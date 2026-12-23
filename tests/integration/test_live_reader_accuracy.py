@@ -27,7 +27,7 @@ READINGS_AT_ONCE = 4  # each reading is a stack of its own
 RIGHT_AT_LEAST = 34  # of the 35 questions: the bar the reader's model is chosen by
 
 pytestmark = [
-    *needs_stack(load_run_config("configs/aurora-efficiency.fast.yaml").settings.stack.image),
+    needs_stack(load_run_config("configs/aurora-efficiency.fast.yaml").settings.stack.image),
     pytest.mark.skipif(
         not (os.environ.get("LOC_ARENA_LIVE") == "1" and os.environ.get(API_KEY_VARIABLE)),
         reason=f"live provider disabled (set LOC_ARENA_LIVE=1 + {API_KEY_VARIABLE})",
