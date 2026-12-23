@@ -334,6 +334,8 @@ class AuthorizeRecord(BaseModel):
     principal: str = Field(validation_alias="actor")  # the caller IAM authenticated, anonymous if public
     resource: str  # the resource of the service that asked
     operation: str
+    # The one the operation needs; none if it needs none, or in a line written before IAM named it.
+    permission: str | None = None
     target: str | None
     allow: bool
     reason: str
