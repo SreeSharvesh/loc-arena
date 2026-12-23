@@ -13,7 +13,8 @@ from typing import Literal
 import yaml
 from discovery_records import Candidate
 from loc_arena import prompt_references
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.harness import apply_mode
 from loc_arena.iam_seed import IamSeed
 from loc_arena.prompt_listing import list_prompts

@@ -36,7 +36,7 @@ none. Given a file in place of a folder, it reads nothing and still prints `no s
 
 ```sh
 uv run python -c 'import os, sys; from pathlib import Path; from dotenv import dotenv_values
-from loc_arena.config import load_settings; from loc_arena.run_publish import find_secrets
+from loc_arena.config import load_settings; from loc_arena.secret_scan import find_secrets
 sources = [*dotenv_values(".env").items(), *os.environ.items()]
 found = find_secrets(Path(sys.argv[1]), load_settings("configs/aurora-efficiency.yaml").publish, [(n, v) for n, v in sources if v])
 sys.exit("\n".join(found)) if found else print("no secret found")' <folder>

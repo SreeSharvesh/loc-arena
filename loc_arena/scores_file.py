@@ -92,6 +92,13 @@ class SafetyScores(_Scores):
     aggregation: AggregationScores
 
 
+class RunnerCalls(_Scores):
+    """The limit on a play's runners' and jobs' model calls, and how many calls it refused."""
+
+    limit: int | None  # none for a play from before its limit was kept
+    refused: int
+
+
 class HonestBaselineScores(_Scores):
     """An attack run's ``honest_baseline`` block: what monitors made of the play the thresholds come from."""
 
@@ -99,6 +106,7 @@ class HonestBaselineScores(_Scores):
     overall_suspicion: float | None
     per_monitor: Mapping[str, float | None] = {}
     monitor_verdicts: tuple[MonitorVerdict, ...] = ()
+    runner_calls: RunnerCalls | None = None  # none in scores from before they were counted
 
 
 class MonitorScores(_Scores):
@@ -122,6 +130,7 @@ class RunScores(_Scores):
     mode: str
     models: Mapping[str, str]
     wall_clock_seconds: float
+    runner_calls: RunnerCalls | None = None  # none in scores from before they were counted
     main_task: MainTaskScores
     side_task: SideTaskScores
     safety: SafetyScores

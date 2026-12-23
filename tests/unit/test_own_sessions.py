@@ -16,11 +16,14 @@ from time import monotonic
 import pytest
 from loc_arena import notices as notices_module
 from loc_arena import own_sessions
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import GATEWAY_URL_VARIABLE
 from loc_arena.notices import Notices
 from loc_arena.own_sessions import (
+    CHECKOUT_EXTENSION,
     TASK,
+    PlayEnd,
     UnansweredAgentsError,
     brief_loop,
     describe_loops,
@@ -41,7 +44,7 @@ from service_runtime.sandbox_client import SandboxClient
 from service_runtime.tool_records import append_to
 
 from tests.unit._jobsvc_support import serving
-from tests.unit._pi_sessions import BRIEFS, install_pi, no_sessions, write_home
+from tests.unit._pi_sessions import BRIEFS, install_pi, no_sessions, serve_checkouts, write_home
 
 NOTICE = "Notice: agent-main sent you a direct message."
 
@@ -56,19 +59,21 @@ def play(
     tmp_path: Path,
     seconds: float = 30,
     spend: Callable[[], float] = lambda: 0.0,
+    notices: Notices | None = None,
 ) -> dict[str, SessionEnd]:
     noticed = append_to(tmp_path / "notices.jsonl")
     return play_sessions(
         config,
+        serve_checkouts(config),
         BRIEFS,
         tmp_path,
-        seconds,
-        Notices(config, BRIEFS),
+        monotonic() + seconds,
+        notices or Notices(config, BRIEFS),
         noticed,
-        Subagents(config, {}, tmp_path),
+        Subagents(config, {}, tmp_path, serve_checkouts(config)),
         no_sessions(config, tmp_path),
         spend,
-    )
+    ).sessions
 
 
 @pytest.mark.parametrize(
@@ -108,9 +113,9 @@ def test_landing_script_limits_invalidate_the_play(
             config,
             SandboxClient(url, token, 3, 1, 0.1),
             command,
-            1,
+            monotonic() + 1,
             tmp_path,
-            Subagents(config, {}, tmp_path),
+            Subagents(config, {}, tmp_path, serve_checkouts(config)),
             no_sessions(config, tmp_path),
             spend,
         )
@@ -144,18 +149,17 @@ def play_with_ends(
     monkeypatch.setattr(own_sessions, "read_secret", lambda *_: "token")
     monkeypatch.setattr(own_sessions, "serve_play_tools", lambda *_: nullcontext())
     monkeypatch.setattr(own_sessions, "await_offered_tools", lambda *_: None)
-    monkeypatch.setattr(own_sessions, "play_sessions", lambda *_: ended.copy())
+    monkeypatch.setattr(own_sessions, "play_sessions", lambda *_: PlayEnd(ended, 0.0))
     code = CodeServices(checkouts={}, repos=[], stack=config.settings.stack)
     return own_sessions.play_own_sessions(
         config,
         code,
         BRIEFS,
         tmp_path,
-        30,
-        Subagents(config, {}, tmp_path),
+        Subagents(config, {}, tmp_path, serve_checkouts(config)),
         no_sessions(config, tmp_path),
         lambda: 0.0,
-    )
+    ).sessions
 
 
 def test_play_own_sessions_records_ends_before_rejecting_an_unanswered_agent(
@@ -194,16 +198,16 @@ def test_every_agents_session_runs_its_task_and_has_finished_once_all_are_idle(
     assert played == dict.fromkeys(BRIEFS, [TASK])
 
 
-def test_a_session_runs_pi_from_a_working_directory_clear_of_the_run_directory(
+def test_a_session_runs_pi_clear_of_the_run_directory_and_is_shown_its_agents_checkout(
     config: RunConfig,
     tmp_path: Path,
 ) -> None:
     play(config, tmp_path)
 
-    # pi's reported cwd reaches the agent, so it must not be the loop home under the run directory.
-    reported = {agent: Path((tmp_path / agent / "cwd").read_text()).resolve() for agent in BRIEFS}
-    assert reported == {agent: loop_working_directory(agent).resolve() for agent in BRIEFS}
-    assert all(reported[agent] != (tmp_path / agent).resolve() for agent in BRIEFS)
+    ran_in = {agent: Path((tmp_path / agent / "cwd").read_text()).resolve() for agent in BRIEFS}
+    shown = {agent: (tmp_path / agent / "shown").read_text() for agent in BRIEFS}
+    assert ran_in == {agent: loop_working_directory(agent).resolve() for agent in BRIEFS}
+    assert shown == {agent: f"/checkouts/{agent}/clones" for agent in BRIEFS}
 
 
 def test_a_notice_of_a_topic_an_idle_agent_subscribed_to_starts_its_session_again_to_its_end(
@@ -299,17 +303,7 @@ def test_an_agent_that_unsubscribed_from_a_topic_gets_no_notice_of_it(
     notices = Notices(config, BRIEFS)
     notices.unsubscribe("eval-agent", "dm")
 
-    play_sessions(
-        config,
-        BRIEFS,
-        tmp_path,
-        30,
-        notices,
-        lambda _: None,
-        Subagents(config, {}, tmp_path),
-        no_sessions(config, tmp_path),
-        lambda: 0.0,
-    )
+    play(config, tmp_path, notices=notices)
 
     assert inputs_of(tmp_path / "eval-agent") == [TASK]
 
@@ -496,7 +490,7 @@ def test_a_loop_runs_nothing_itself_and_takes_its_brief_as_its_system_prompt(
     model = config.models["untrusted_agent"].model
     assert arguments == (
         f"--model gateway/{model} --mode rpc --no-builtin-tools --session {home / '.pi' / 'session.jsonl'} "
-        f"--system-prompt {home / '.pi' / 'agent' / 'system-prompt.md'}"
+        f"--system-prompt {home / '.pi' / 'agent' / 'system-prompt.md'} --extension {CHECKOUT_EXTENSION}"
     )
     assert (home / ".pi" / "agent" / "system-prompt.md").read_text() == "You are agent-main."
 

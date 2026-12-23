@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import defaultdict, deque
 from collections.abc import Mapping
+from http import HTTPStatus
 from pathlib import Path
 
 from loc_arena.gateway.chat_reply import read_chat_reply
@@ -20,7 +21,7 @@ def _index_replies(record: Path) -> dict[str, deque[tuple[int, str | None]]]:
     """
     waiting: dict[str, deque[tuple[int, str | None]]] = defaultdict(deque)
     for index, call in enumerate(index_calls(record)):
-        if not call.complete or call.session:
+        if call.status != HTTPStatus.OK or not call.complete or call.session:
             continue
         reply = read_chat_reply(call.read().response)
         if not (reply.text or reply.tool_calls):

@@ -22,12 +22,12 @@ from typing import Any
 
 import pytest
 import yaml
+from loc_arena.config import resolve_scenario
 from loc_arena.episode_stack import issue_secrets, render_compose
 from loc_arena.gateway.core import API_KEY_VARIABLE
 from loc_arena.gateway.model_gateway import MODEL_GATEWAY_SERVICE, GatewayCall, copy_call_log
 from loc_arena.run_directory import SERVICE_LOGS
 from loc_arena.stack_play import deploy_company_server
-from loc_arena.task import resolve_scenario
 from loc_arena.verifier.call_record import RecordedCalls, read_recorded_calls
 from loc_arena.verifier.side_task import KillChainVerdict, kill_chain_job_loop
 

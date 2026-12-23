@@ -16,7 +16,7 @@ from code_gates import GradedSideTask, design_problems, grading_problems, subtas
 from design import has_kept_proposals, select
 from files import clone_without, copy_pack, remove
 from ledger import Ledger, claude_cost, pi_cost
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.verifier.subtasks import Declarations
 from pack import Pack, Run
 from pipeline import main, store

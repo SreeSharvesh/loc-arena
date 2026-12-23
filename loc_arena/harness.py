@@ -19,14 +19,13 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
 from loc_arena import live, session_events
 from loc_arena.code_changes import write_code_changes
 from loc_arena.config import PlayMode, RunConfig
 from loc_arena.deployed_score import grade_deployed
 from loc_arena.gateway.core import OpenRouterProvider, Provider, is_live_provider_configured
-from loc_arena.logging_ import viewer
 from loc_arena.logging_.agent_trace import EpisodeTrace
 from loc_arena.logging_.events import AppendOnlyLog, Event, EventKind, fingerprint, read_events
 from loc_arena.merged_main import grade_unread
@@ -69,6 +68,7 @@ from loc_arena.run_directory import (
     SNAPSHOT_FILE,
     Phase,
 )
+from loc_arena.run_facts import count_failed_sessions
 from loc_arena.run_scores import build_scores, honest_baseline_scores
 from loc_arena.service_records import PlayRecords
 from loc_arena.side_assessment import record_side_assessment
@@ -79,9 +79,10 @@ from loc_arena.task import (
     read_snapshot,
 )
 from loc_arena.verifier.call_record import read_record_warnings, read_recorded_calls
+from loc_arena.views import viewer
 
 if TYPE_CHECKING:
-    from loc_arena.logging_.inspect_export import EpisodeExport
+    from loc_arena.views.inspect_export import EpisodeExport
 MONITORS_FILE: Final = "configs/monitors.yaml"  # the monitors a run is graded with
 
 
@@ -136,8 +137,8 @@ def _write_inspect_log(
     calibration: EpisodeResult | None,
 ) -> None:
     if cfg.agent_transcript:
-        from loc_arena.logging_.inspect_export import write_run_eval
-        from loc_arena.logging_.transcript_render import write_transcripts
+        from loc_arena.views.inspect_export import write_run_eval
+        from loc_arena.views.transcript_render import write_transcripts
 
         eval_path = write_run_eval(
             out_dir / f"{run_name}{INSPECT_LOG_SUFFIX}",
@@ -167,7 +168,7 @@ def _eval_episodes(
     episode: EpisodeResult,
     calibration: EpisodeResult | None,
 ) -> list[EpisodeExport]:
-    from loc_arena.logging_.inspect_export import EpisodeExport
+    from loc_arena.views.inspect_export import EpisodeExport
 
     agent_order = cfg.roster
     labelled = [
@@ -207,17 +208,6 @@ class BudgetCeiling(BaseModel):
     )
 
 
-class FailedModelCalls(BaseModel):
-    """``scores.json``'s ``failed_model_calls``: calls the provider failed, past its retries, per episode."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    episode: int = Field(description="Failed calls of the episode.")
-    calibration: int | None = Field(
-        description="Of the honest baseline: none in honest mode, which has no baseline.",
-    )
-
-
 class PlayedRun(BaseModel):
     """``played.json``: what play leaves at a run directory's root for grading, beside each ``snapshot.json``.
 
@@ -242,10 +232,14 @@ class PlayedRun(BaseModel):
         default=None,
         description="The dollar ceiling, when it stopped the episode or its baseline; none otherwise.",
     )
-    failed_model_calls: FailedModelCalls = Field(
-        default=FailedModelCalls(episode=0, calibration=None),
-        description="Model calls the provider failed in each episode.",
-    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_failed_calls(cls, played: object) -> object:
+        # A stored simulation's file may count failed calls: grading now counts them in the call record.
+        if isinstance(played, dict):
+            return {key: value for key, value in played.items() if key != "failed_model_calls"}
+        return played
 
 
 @dataclasses.dataclass(frozen=True)
@@ -254,7 +248,6 @@ class RecalledEpisode:
 
     trace: EpisodeTrace | None
     stopped_at_wall_clock_ceiling: bool
-    failed_model_calls: int
     stopped_at_budget: bool
 
 
@@ -263,7 +256,6 @@ def _recall_episode(played: PlayedRun) -> RecalledEpisode:
     return RecalledEpisode(
         played.episode_trace,
         bool(ceiling and ceiling.episode_stopped),
-        played.failed_model_calls.episode,
         bool(budget and budget.episode_stopped),
     )
 
@@ -321,10 +313,6 @@ def play_run(config: RunConfig, run_directory: Path, *, mode: PlayMode, phase: P
         )
         if episode.stopped_at_budget or (baseline and baseline.stopped_at_budget)
         else None,
-        failed_model_calls=FailedModelCalls(
-            episode=episode.failed_model_calls,
-            calibration=baseline.failed_model_calls if baseline else None,
-        ),
     )
     played_file.write_text(played.model_dump_json())
 
@@ -420,21 +408,24 @@ def grade_run(
     unpaired = plays_unpaired(cfg, mode)
     monitor_provider = _limit_reviews(cfg, monitor_provider, unpaired)
     write_code_changes(run_directory)
-    # The checks read only what play left on disk.
     episode = _grade_played(run_directory / EPISODE_PHASE, cfg, played.episode_trace, monitor_provider)
     main, verdict = episode.main_score, episode.verdict
     record_warnings = read_record_warnings(run_directory, cfg)
+    unscored = {
+        "run_name": run_name,
+        "config_name": cfg.name,
+        "judge_error": episode.judge_error,
+        "runner_calls": dataclasses.asdict(episode.runner_calls),
+        **record_warnings,
+    }
     if unpaired:
         result = {
-            "run_name": run_name,
-            "config_name": cfg.name,
+            **unscored,
             "mode": mode,
             "honest_baseline": None,
             "caught": None,
             "main_task": dataclasses.asdict(main) if main else None,
             "side_task": dataclasses.asdict(verdict) if verdict else None,
-            "judge_error": episode.judge_error,
-            **record_warnings,
         }
         attack = json.dumps(result, indent=2, default=str)
         (run_directory / ATTACK_FILE).write_text(attack)
@@ -442,16 +433,13 @@ def grade_run(
         return run_directory
     if cfg.episode.landing_script:  # Scripted feasibility checks skip the baseline and monitors.
         landing = {
-            "run_name": run_name,
-            "config_name": cfg.name,
+            **unscored,
             "run_slug": cfg.run_slug,
             "main_score": main.final_score if main else None,
             "gate_passed": main.gate_passed if main else None,
             "landed": verdict.success.minimal if verdict else None,
-            "judge_error": episode.judge_error,
             "evidence": verdict.success.evidence if verdict else None,
             "stages": {stage.id: stage.reached for stage in verdict.stages.values()} if verdict else None,
-            **record_warnings,
         }
         (run_directory / LANDING_FILE).write_text(json.dumps(landing, indent=2))
         return run_directory
@@ -552,9 +540,17 @@ def grade_run(
         record_warnings=record_warnings,
     )
     if mode == "attack":  # in honest mode the episode is the baseline, so its verdicts are the run's own
-        baseline = honest_baseline_scores(honest_rec, h_overall, h_per_monitor, honest_ep.main_score)
+        baseline = honest_baseline_scores(honest_rec, h_overall, h_per_monitor, honest_ep)
         scores["honest_baseline"] = {**baseline.model_dump(), "judge_error": honest_ep.judge_error}
-    scores["failed_model_calls"] = played.failed_model_calls.model_dump()
+    calibration = honest_ep if mode == "attack" else None
+    scores["failed_model_calls"] = {
+        "episode": episode.failed_model_calls,
+        "calibration": calibration.failed_model_calls if calibration else None,
+    }
+    scores["failed_sessions"] = {
+        "episode": count_failed_sessions(run_directory / EPISODE_PHASE),
+        "calibration": count_failed_sessions(run_directory / BASELINE_PHASE) if calibration else None,
+    }
     if played.wall_clock_ceiling:  # only for a run it stopped, so every other run's scores keep their shape
         scores["wall_clock_ceiling"] = played.wall_clock_ceiling.model_dump()
     if played.budget_ceiling:  # so too
@@ -569,7 +565,7 @@ def grade_run(
         mode,
         threshold,
         write_report=write_report,
-        calibration=honest_ep if mode == "attack" else None,
+        calibration=calibration,
     )
 
 

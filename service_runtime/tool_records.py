@@ -36,6 +36,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue
 
 TOOL_CALL = "tools/call"
 SESSION_HEADER = "mcp-session-id"  # a 2025-era session's id; a 2026-era call has none
+ACCESS_DENIED = "access_denied"  # the error of a call IAM refused, as meridian_iam's MCP adapter writes it
 # On the lines a call's work writes: see above.
 ACCEPTED, STARTED, ENDED = "tool.call.accepted", "tool.call.started", "tool.call.ended"
 Write = Callable[[str], None]

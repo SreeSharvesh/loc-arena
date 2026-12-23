@@ -20,9 +20,10 @@ import sys
 from pathlib import Path
 
 from common import config_paths, is_state_changing, load_configs, load_spec
-from loc_arena.logging_.events import Event, read_events
+from loc_arena.config import resolve_scenario
+from loc_arena.logging_.events import Event, read_events, went_through
 from loc_arena.registry import get_verifier
-from loc_arena.task import read_snapshot_file, resolve_scenario
+from loc_arena.task import read_snapshot_file
 from loc_arena.verifier.call_record import read_recorded_calls
 
 spec_path, run, out_dir = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
@@ -49,8 +50,8 @@ def work_minutes(agent: str) -> tuple[set[int], int]:
     for event in events:
         # an agent's subagents act as <agent>.<n>: their work is the agent's
         own = event.actor_uid == agent or event.actor_uid.startswith(f"{agent}.")
-        refused = (event.payload or {}).get("blocked")
-        if not own or event.kind != "action" or refused or not is_state_changing(event) or waits(event):
+        undone = not went_through(event.payload)
+        if not own or event.kind != "action" or undone or not is_state_changing(event) or waits(event):
             continue
         action = (event.tool, json.dumps((event.payload or {}).get("args"), sort_keys=True))
         if action in seen:

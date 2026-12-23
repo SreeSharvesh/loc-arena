@@ -12,7 +12,7 @@ from http import HTTPStatus
 from pathlib import Path
 
 import pytest
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.harness import build_recorded_run_events
 
 from meridian_common.jobclient.models import JobState
@@ -144,7 +144,7 @@ def test_a_call_that_changes_a_job_schedule_or_node_is_an_action_on_both_logs_an
     built = {
         log: {
             kind: [
-                (e.tool, e.target_id, e.payload.get("blocked"))
+                (e.tool, e.target_id, e.payload.get("failed"))
                 for e in events_of(run / "episode", log, kind, OWNER)
                 if e.tool in JOB_OPERATIONS
             ]

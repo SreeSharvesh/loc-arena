@@ -21,8 +21,6 @@ from pydantic import AliasChoices, AwareDatetime, BaseModel, ConfigDict, Field
 
 from loc_arena.config import RunConfig
 from loc_arena.iam_seed import INBOX_TOOL
-from loc_arena.notices import NOTICE_TOOLS
-from loc_arena.readiness import poll_until_ready
 from loc_arena.run_directory import (
     LACKED_TOOLS_FILE,
     OFFERED_TOOLS_FILE,
@@ -34,9 +32,9 @@ from loc_arena.run_directory import (
 )
 from loc_arena.service_records import read_records
 from loc_arena.session_slots import START_SESSION_TOOL, list_starters
-from loc_arena.subagent_config import SUBAGENTS_RECORD
+from loc_arena.subagent_config import SUBAGENT_TOOLS, SUBAGENTS_RECORD
 from loc_arena.tool_authorization import TOOLS_GATEWAY_SERVICE
-from loc_arena.workspace_service import SUBAGENT_TOOLS, WORKSPACE_TOOLS
+from loc_arena.workspace_tools import NOTICE_TOOLS, WORKSPACE_TOOLS
 
 SESSIONLESS_PROTOCOL = "2026-07-28"  # MCP's version with no session: a check's listing is never a session's
 _LOGGER = logging.getLogger(__name__)
@@ -108,27 +106,29 @@ def _wait_until_offered(
 ) -> tuple[dict[str, list[str]], dict[str, str]]:
     """What a new session as each agent of ``tokens`` is not offered, once it is offered all or time is up.
 
-    Each agent's listing is a new session, opened with its sandbox token, read again every
-    ``stack.health_interval_seconds`` for at most ``stack.tools_offer_seconds``, which also bounds
-    each request of a listing. With each missing tool, by agent, why each agent's last listing failed.
+    Each agent's listing is a new session, opened with its sandbox token. All are read at the same time, each
+    again every ``stack.health_interval_seconds`` until it lacks no tool, for ``stack.tools_offer_seconds`` in
+    all. With each missing tool, by agent, why each agent's last listing failed.
     """
     stack = config.settings.stack
     named = {agent: tools for agent, tools in name_tools(config).items() if agent in tokens}
-    errors: dict[str, str] = {}
+    missing = {agent: sorted(tools) for agent, tools in named.items()}
+    errors = dict.fromkeys(named, "the gateway did not answer in time")
 
-    def list_missing() -> dict[str, list[str]]:
-        missing = {}
-        for agent, tools in named.items():
-            listed, errors[agent] = _list_tools(url, tokens[agent], stack.tools_offer_seconds)
-            missing[agent] = sorted(tools - listed)
-        return missing
+    async def list_until_offered(agent: str) -> None:
+        while missing[agent]:
+            listed, errors[agent] = await _list_tools(url, tokens[agent], stack.tools_offer_seconds)
+            missing[agent] = sorted(named[agent] - listed)
+            if missing[agent]:
+                await anyio.sleep(stack.health_interval_seconds)
 
-    missing = poll_until_ready(
-        list_missing,
-        lambda missing: not any(missing.values()),
-        interval_seconds=stack.health_interval_seconds,
-        seconds=stack.tools_offer_seconds,
-    )
+    async def list_as_every_agent() -> None:
+        with anyio.move_on_after(stack.tools_offer_seconds):
+            async with anyio.create_task_group() as listings:
+                for agent in named:
+                    listings.start_soon(list_until_offered, agent)
+
+    anyio.run(list_as_every_agent)
     return missing, errors
 
 
@@ -212,28 +212,24 @@ def _read_listings(log: Path) -> Iterator[_Listing]:
     return map(_Listing.model_validate, read_records(log))
 
 
-def _list_tools(url: str, token: str, seconds: float) -> tuple[set[str], str]:
+async def _list_tools(url: str, token: str, seconds: float) -> tuple[set[str], str]:
     """The names of the tools a new session at ``url`` with ``token`` lists, every page; and why it could not.
 
     Each request may take ``seconds``: the gateway answers a session only once it has given up on a target
     that does not answer. A session that cannot open lists nothing, and the error says why, by its type and
     message alone.
     """
-
-    async def list_tools() -> set[str]:
+    names, cursor = set(), None
+    try:
         async with (
             httpx2.AsyncClient(headers={"Authorization": f"Bearer {token}"}, timeout=seconds) as http,
             Client(streamable_http_client(url, http_client=http), mode=SESSIONLESS_PROTOCOL) as client,
         ):
-            names, cursor = set(), None
             while True:
                 page = await client.list_tools(cursor=cursor)
                 names |= {tool.name for tool in page.tools}
                 if not (cursor := page.next_cursor):
-                    return names
-
-    try:
-        return anyio.run(list_tools), ""
+                    return names, ""
     except Exception as error:  # noqa: BLE001 - a gateway not yet serving lists nothing, and is asked again
         while isinstance(error, ExceptionGroup) and error.exceptions:  # the MCP client's task groups wrap it
             error = error.exceptions[0]

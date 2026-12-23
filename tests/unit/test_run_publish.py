@@ -18,7 +18,8 @@ import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
 from loc_arena.publish_settings import PublishSettings
-from loc_arena.run_publish import Label, PublishError, SecretFoundError, find_secrets, publish_run, read_label
+from loc_arena.run_publish import Label, PublishError, publish_run, read_label
+from loc_arena.secret_scan import SecretFoundError, find_secrets
 
 from meridian_iam.contracts import load_manifest
 from meridian_iam.core import Iam

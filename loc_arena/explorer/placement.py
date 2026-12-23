@@ -19,11 +19,11 @@ from inspect_ai.log import EvalSample
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 
 from loc_arena.explorer.page import VerdictView
-from loc_arena.explorer.scores import RunScores
 from loc_arena.logging_.events import logical_key, pair_twins
-from loc_arena.logging_.transcript_lanes import BEFORE_FIRST_ROUND, WORLD
 from loc_arena.monitors.registry import MonitorVerdict
 from loc_arena.run_directory import MIRROR_LOG, SEALED_LOG
+from loc_arena.scores_file import RunScores
+from loc_arena.views.transcript_lanes import BEFORE_FIRST_ROUND, WORLD
 
 # A logged event is read as plain JSON: a bundle written by newer code may carry event kinds this code lacks.
 LOGGED_EVENT: Final = TypeAdapter(dict[str, JsonValue])

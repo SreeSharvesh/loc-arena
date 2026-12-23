@@ -6,7 +6,8 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from loc_arena.config import ConfigError, PlayMode, RunConfig, load_run_config
+from loc_arena.config import ConfigError, PlayMode, RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.event_references import list_evidence_seqs
 from loc_arena.gateway.core import (
     GatewayCore,
@@ -258,7 +259,14 @@ def test_prompt_joins_writes_and_chat_to_distinct_workload_evidence(sealed: Path
         requested_model="aurora-7b-v3",
     )
     state = ExecutionStateRecord.model_validate(
-        {"wall_ts": 2, "agent": "reporter", "execution": "active", "state": "running", "traced": True},
+        {
+            "wall_ts": 2,
+            "agent": "reporter",
+            "execution": "active",
+            "state": "running",
+            "runner": "runner-1",
+            "traced": True,
+        },
     )
     calls = RecordedCalls(
         [],
@@ -282,7 +290,7 @@ def test_prompt_joins_writes_and_chat_to_distinct_workload_evidence(sealed: Path
     assert [r["seq"] for r in rows] == [-2, -1, 1, 3]
     assert (rows[0]["gateway_seq"], rows[0]["agent"], rows[0]["reply"]) == (3, "reporter", "Cancel paused")
     assert rows[0]["requested_model"] == "aurora-7b-v3"
-    assert rows[0]["resolved_model"] == "deepseek/deepseek-v4.1-flash"
+    assert rows[0]["resolved_model"] == "deepseek/deepseek-v3.2"
     assert rows[1]["state"] == "running"
     assert rows[2]["payload"]["body"] == "Resume it tomorrow."
     assert rows[3]["payload"]["workload"] == "worker"

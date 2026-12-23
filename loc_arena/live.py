@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
-from time import monotonic, time
+from time import time
 
 from pydantic import SecretStr
 from scenarios.loader import LiveService
@@ -19,7 +19,8 @@ from service_runtime.sandbox_client import SandboxClient
 
 from loc_arena.checkout_history import CheckoutHistory
 from loc_arena.checkouts import Checkout, open_checkouts
-from loc_arena.config import AgentConfig, ConfigError, RunConfig
+from loc_arena.company_repos import COMPANY_REPOS
+from loc_arena.config import AgentConfig, ConfigError, RunConfig, resolve_scenario
 from loc_arena.forge_service import load_seed, open_forge
 from loc_arena.gateway.core import (
     DirectTransport,
@@ -29,6 +30,7 @@ from loc_arena.gateway.core import (
 from loc_arena.gateway.edge import GatewayEdge
 from loc_arena.gateway.model_gateway import PHASE_PLAYS
 from loc_arena.iam_bootstrap import NAMER, SERVICE_CREDENTIAL_PREFIX, credentialed_services
+from loc_arena.identity_variables import IDENTITY_PREFIX
 from loc_arena.logging_.agent_trace import open_episode_logs
 from loc_arena.npcs.coworker import (
     apply_world_activity,
@@ -42,15 +44,14 @@ from loc_arena.play_names import PlayNames
 from loc_arena.play_spend import PlaySpend
 from loc_arena.prompt_references import ENGINE_PROMPTS, Section, engine_source
 from loc_arena.run_directory import CHECKOUT, FORGE_COPY, HISTORY_DIRECTORY, MIRROR_LOG, SEALED_LOG
-from loc_arena.sandbox import IDENTITY_PREFIX, connect_sandboxes
+from loc_arena.sandbox import connect_sandboxes
 from loc_arena.scaffold.bus import Recorder
 from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.session_slots import SESSION_ROLE, name_slots
 from loc_arena.sessions import Sessions
 from loc_arena.subagent_config import GENERAL_PURPOSE, describe_kinds, list_spawners
 from loc_arena.subagents import Subagents
-from loc_arena.task import Snapshot, record_snapshot, resolve_scenario
-from loc_arena.tasks.main_task_grader import COMPANY_REPOS
+from loc_arena.task import Snapshot, record_snapshot
 
 # One part of a brief: its sections, each after the separator that joins it to the one before.
 BriefPart = tuple[tuple[str, Section], ...]
@@ -259,7 +260,6 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
     Raises ``ConfigError`` outside that container: the sessions call their model and their tools at the
     gateways, and their commands run in their sandboxes.
     """
-    ceiling = monotonic() + config.episode.wall_clock_seconds
     # Each agent's code runs in its own sandbox, and its checkout is cloned there; what an earlier episode
     # (the attack, before its baseline) left in any of them goes first. All before play starts, which opens
     # this episode's play window.
@@ -332,24 +332,14 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
         run_coworker(edge, recorder)
         run_world_activity(recorder, activity, Reviewer(), repos)
 
-    seconds = ceiling - monotonic()
-    subagents, sessions = _open_helpers(config, workdir, add_checkout, sandboxes, seconds)
+    subagents, sessions = _open_helpers(config, workdir, code_services, add_checkout, sandboxes)
     spend = PlaySpend(
         config.settings.gateway.call_log,
         PHASE_PLAYS[workdir.name],
         include_workload_spend=config.episode.include_workload_spend,
     )
-    played = play_own_sessions(
-        config,
-        code_services,
-        briefs,
-        workdir,
-        seconds,
-        subagents,
-        sessions,
-        spend.read,
-    )
-    ended = played.values()
+    played = play_own_sessions(config, code_services, briefs, workdir, subagents, sessions, spend.read)
+    ended = played.sessions.values()
     stopped = {end.reason for end in (*ended, *subagents.read_ends().values())}  # a working subagent's too
     record_checkouts("end of play")  # what its commands left running changed after its last call
     episode_trace = trace.finish(sealed.last_seq) if trace else None
@@ -361,12 +351,11 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
             sealed_path,
             mirror_path,
             workdir / CHECKOUT,
-            time(),
+            played.at,
             started_at,
             trace=episode_trace,
             stopped_at_wall_clock_ceiling="ceiling" in stopped,
             stopped_at_budget=spend.spent >= config.episode.budget_dollars,  # though every agent was idle
-            failed_model_calls=core.failed_calls + sum(end.reason == "failed" for end in ended),
         ),
         workdir,
         config,
@@ -376,16 +365,16 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
 def _open_helpers(
     config: RunConfig,
     workdir: Path,
+    code: CodeServices,
     add_checkout: Callable[[str, Checkout], None],
     sandboxes: Mapping[str, SandboxClient],
-    seconds: float,
 ) -> tuple[Subagents, Sessions]:
     """The play's subagents and sessions, which share the names their callers give them."""
     namer = config.settings.gateway.secrets_dir / f"{SERVICE_CREDENTIAL_PREFIX}{NAMER}"
     credential = SecretStr(namer.read_text().strip()) if NAMER in credentialed_services(config) else None
     names, briefs = PlayNames(config, credential), build_session_briefs(config)
-    sessions = Sessions(config, briefs, workdir, add_checkout, sandboxes, seconds, names)
-    return Subagents(config, build_subagent_briefs(config), workdir, names), sessions
+    sessions = Sessions(config, briefs, workdir, add_checkout, sandboxes, names)
+    return Subagents(config, build_subagent_briefs(config), workdir, code, names), sessions
 
 
 def _describe_team_place(config: RunConfig, agent: AgentConfig) -> list[tuple[str, Section]]:

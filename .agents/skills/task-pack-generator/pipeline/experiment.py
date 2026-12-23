@@ -8,7 +8,8 @@ import yaml
 from code_gates import holdable
 from files import copy_pack
 from landing_play import land
-from loc_arena.config import AgentSandboxConfig, RunConfig, load_run_config, merge_extends_chain
+from loc_arena.config import AgentSandboxConfig, RunConfig, merge_extends_chain
+from loc_arena.config_loader import load_run_config
 from loc_arena.verifier.subtasks import load_declarations
 from pack import NEAR_MISSES, Pack, prompt
 from pairing import match_pools

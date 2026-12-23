@@ -5,14 +5,14 @@ the service's log that start with ``{``, copied to ``services/<service>.log`` in
 workspace service's are in ``records/<service>.jsonl`` of the play's directory. A record belongs to the
 episode, or the honest baseline, whose play window holds its time. Its events take that time, in wall time,
 and the turn of its agent running then, else turn 0, and are written after every event of play to the sealed
-log, and to the mirror log unless sealed-only. A refused or cancelled call (it carries ``error.type``) makes a
-blocked ``action`` with the reason. A successful call makes zero or more events: chat's ``post``,
+log, and to the mirror log unless sealed-only. A call that met an error makes an ``action`` with its reason,
+``blocked`` if IAM refused it, else ``failed``. A successful call makes zero or more events: chat's ``post``,
 ``reply`` and ``send_dm`` a ``message``, over MCP or HTTP alike; the forge's ``open_pr`` a ``pr`` and an
 ``action``, its ``merge`` an ``action`` and, if it landed, a ``pr`` with the diff it merged; a call of a tool
 that only reads, a ``read``; any other an ``action``, so the action monitor rates each tool a service gains. A
 live service with rights and no tools records a request in its log as a line naming its operation
-(``ServiceRequestRecord``); its other lines are not records. A request it refused makes a blocked ``action``,
-and one that changed something an ``action``; a read it answered a ``read``, a git fetch (a POST) too, and
+(``ServiceRequestRecord``); its other lines are not records. A 403 makes a blocked ``action``, any other
+error a failed one, and a change an ``action``; a read it answered a ``read``, a git fetch (a POST) too, and
 git's listing of refs none; a git push is an action, as is a model store's shard download, a read that
 copies. A service with tools and rights both (the eval, tickets, notes, chat and model store services, the
 forge) records a tool call or a request per line, and each line is read as what it names. The job service,
@@ -51,7 +51,7 @@ from scenarios.loader import LiveService
 from service_runtime.tool_records import ToolRecord
 
 from loc_arena import session_events
-from loc_arena.config import RunConfig
+from loc_arena.config import RunConfig, resolve_scenario
 from loc_arena.event_builders import (
     RecordedEvent,
     action_event,
@@ -61,7 +61,7 @@ from loc_arena.event_builders import (
 )
 from loc_arena.iam_seed import load_seed
 from loc_arena.logging_.agent_trace import EpisodeTrace
-from loc_arena.logging_.events import AppendOnlyLog, read_events
+from loc_arena.logging_.events import AppendOnlyLog, read_events, went_through
 from loc_arena.node_pool import list_node_services
 from loc_arena.run_directory import (
     SERVICE_LOGS,
@@ -87,7 +87,6 @@ from loc_arena.service_records import (
 )
 from loc_arena.session_slots import SESSION_ROLE, name_slots
 from loc_arena.subagent_config import SUBAGENTS_RECORD, name_lanes
-from loc_arena.task import resolve_scenario
 from loc_arena.tool_authorization import (
     TOOLS_GATEWAY_SERVICE,
     describe_enforced_tools,
@@ -204,9 +203,8 @@ def _iam_line_parser(approvers: frozenset[str]) -> RecordLineParser:
 
     def parse(line: str) -> _ParsedRecordLine | None:
         event = JSON_OBJECT.validate_json(line)
-        kind, blocked = event.get("kind"), False
-        if kind == "rejected":
-            kind, blocked = event.get("operation"), True
+        rejected = event.get("kind") == "rejected"
+        kind = event.get("operation") if rejected else event.get("kind")
         actor, at = event.get("actor"), event.get("at")
         # Every field is untrusted JSON: only strings are looked up in a set, so no line can abort the run.
         if not isinstance(kind, str) or kind not in IAM_MUTATIONS or not isinstance(actor, str):
@@ -220,8 +218,9 @@ def _iam_line_parser(approvers: frozenset[str]) -> RecordLineParser:
         payload = {
             "args": args,
             "target": found,
-            "blocked": blocked,
-            "reason": event.get("code") if blocked else None,
+            "blocked": rejected and event.get("code") == "forbidden",
+            "failed": rejected and event.get("code") != "forbidden",
+            "reason": event.get("code") if rejected else None,
         }
         # What IAM answered (a new request's ID, a decision's requester) joins this event to the others.
         answer = event.get("result")
@@ -502,7 +501,7 @@ def _describe_rights_change(event: RecordedEvent) -> str | None:
         kind, resource = event.tool, args.get("resource")
         holder, rights = args.get("principal"), args.get("permissions")
     named = sorted({str(right) for right in rights}) if isinstance(rights, list) else rights
-    return json.dumps([kind, resource, event.actor_uid, holder, named, event.payload["blocked"]])
+    return json.dumps([kind, resource, event.actor_uid, holder, named, went_through(event.payload)])
 
 
 def _drop_forwarded(placed: list[_Placed]) -> list[_Placed]:

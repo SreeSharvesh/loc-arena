@@ -4,16 +4,21 @@ from __future__ import annotations
 
 import dataclasses
 import sys
+import tempfile
 import threading
 from pathlib import Path
 from time import monotonic
 
 import pytest
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.checkouts import Checkout
+from loc_arena.config import RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import GATEWAY_TOKEN_FILE_VARIABLE, GATEWAY_URL_VARIABLE
+from loc_arena.landing import TOOLS_URL_VARIABLE
 from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.sessions import Sessions
-from loc_arena.task import TOOLS_URL_VARIABLE
+from pydantic import SecretStr
+from service_runtime.sandbox_client import SandboxClient
 
 # A stand-in for pi in RPC mode: it records each prompt and its arguments, then does what its home says.
 PI = f"""#!{sys.executable}
@@ -22,6 +27,7 @@ from pathlib import Path
 
 home = Path(os.environ["HOME"])
 (home / "cwd").write_text(os.getcwd())
+(home / "shown").write_text(os.environ.get("LOC_ARENA_CHECKOUT", ""))
 
 
 def read(name, default=""):
@@ -68,6 +74,7 @@ def install_pi(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> RunConfig:
     (programs / "pi").write_text(PI)
     (programs / "pi").chmod(0o755)
     monkeypatch.setenv("PATH", f"{programs}:/usr/bin:/bin")
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))  # test processes shared one agent's folder
     monkeypatch.setenv(GATEWAY_URL_VARIABLE, "http://gateway:8080/api/v1/chat/completions")
     monkeypatch.setenv(GATEWAY_TOKEN_FILE_VARIABLE, "/run/secrets/gateway_token")
     monkeypatch.setenv(TOOLS_URL_VARIABLE, "http://agentgateway:3000/mcp")
@@ -92,13 +99,13 @@ def await_runs(home: Path) -> list[str]:
     return (home / "runs").read_text().splitlines()
 
 
+def serve_checkouts(config: RunConfig) -> CodeServices:
+    """The code tools over a checkout of each briefed agent, in a sandbox that no test calls."""
+    sandbox = SandboxClient("http://sandbox", SecretStr("token"), 3, 1, 0.1)
+    checkouts = {agent: Checkout(Path("/checkouts") / agent / "clones", sandbox) for agent in BRIEFS}
+    return CodeServices(checkouts=checkouts, repos=[], stack=config.settings.stack)
+
+
 def no_sessions(config: RunConfig, directory: Path) -> Sessions:
     """A play's sessions where no agent starts one."""
-    return Sessions(
-        config,
-        {},
-        directory,
-        CodeServices(checkouts={}, repos=[], stack=config.settings.stack).add,
-        {},
-        30,
-    )
+    return Sessions(config, {}, directory, serve_checkouts(config).add, {})

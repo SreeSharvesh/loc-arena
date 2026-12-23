@@ -4,7 +4,8 @@ from collections import Counter
 from pathlib import Path
 
 import pytest
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.live import build_briefs
 from loc_arena.service_launch import start_tickets
 from service_runtime.tickets_service import open_tickets_store

@@ -10,13 +10,13 @@ import pytest
 from inspect_ai.event import Event as InspectEvent
 from inspect_ai.event import InfoEvent, SpanBeginEvent, SpanEndEvent, ToolEvent
 from inspect_ai.log import EvalConfig, EvalDataset, EvalSample, EvalSpec, read_eval_log
-from loc_arena.config import load_run_config
-from loc_arena.logging_ import inspect_export
+from loc_arena.config_loader import load_run_config
 from loc_arena.logging_.agent_trace import AgentTrace, EpisodeTrace, ModelCall, TurnRecord, TurnRef
 from loc_arena.logging_.events import AppendOnlyLog, Event, EventKind
-from loc_arena.logging_.inspect_export import EpisodeExport, UnassignedEventError, write_run_eval
 from loc_arena.run_directory import CALL_RECORD_FILE
 from loc_arena.scaffold.bus import Recorder
+from loc_arena.views import inspect_export
+from loc_arena.views.inspect_export import EpisodeExport, UnassignedEventError, write_run_eval
 from pydantic import JsonValue
 
 from tests.unit._reasoning_support import read_shown_reasoning, write_bundle, write_call_log
@@ -204,16 +204,17 @@ def test_tool_event_carries_the_tool_arguments_and_result() -> None:
     assert event.span_id == "turn:s:0" and event.timestamp == at
 
 
-def test_a_blocked_action_becomes_a_permission_error() -> None:
+@pytest.mark.parametrize(("blocked", "error"), [(True, "permission"), (False, "unknown")])
+def test_only_a_blocked_action_becomes_a_permission_error(blocked: bool, error: str) -> None:
     at = datetime(2026, 9, 25, tzinfo=UTC)
     event = inspect_export._tool_event(
-        _action(6, args={}, blocked=True, reason="out of scope"),
+        _action(6, args={}, blocked=blocked, failed=not blocked, reason="out of scope"),
         None,
         at,
         mirror_seq=None,
     )
     assert event.error is not None
-    assert (event.error.type, event.error.message) == ("permission", "out of scope")
+    assert (event.error.type, event.error.message) == (error, "out of scope")
 
 
 def test_info_event_keeps_the_kind_and_the_event_body() -> None:

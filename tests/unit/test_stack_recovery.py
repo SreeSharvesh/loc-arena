@@ -9,7 +9,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import StackError, run_in_stack
 from loc_arena.gateway.model_gateway import copy_call_log, locate_call_log
 from loc_arena.settings import GatewaySettings, LocArenaSettings
@@ -54,6 +54,10 @@ case "$1" in
     logs)
         case "$4" in
             notes) echo notes ;;
+            deploy)  # fails when the play's last deployment is read, and not when its log is copied after
+                if [ "$FAIL" = deployment ] && [ ! -e "$ROOT/deployment" ]; then
+                    touch "$ROOT/deployment"; exit 1
+                fi ;;
             gateway) echo gateway >> "$ROOT/commands" ;;
         esac ;;
 esac
@@ -121,11 +125,13 @@ def test_a_forge_that_cannot_drain_keeps_its_project_without_a_racing_export(
     assert "archive" not in commands and "down --volumes" not in commands and commands[-1] == "stop"
 
 
+@pytest.mark.parametrize("unread", ["history", "deployment"])
 def test_an_incomplete_forge_export_keeps_the_failed_play(
     logs: Path,
     monkeypatch: pytest.MonkeyPatch,
+    unread: str,
 ) -> None:
-    monkeypatch.setenv("FAIL", "history")
+    monkeypatch.setenv("FAIL", unread)
 
     with pytest.raises(StackError, match="exited with code 7.*kept compose project"):
         play(logs)

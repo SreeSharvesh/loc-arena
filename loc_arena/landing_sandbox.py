@@ -11,10 +11,9 @@ from sandbox_server.wire import CommandRequest, FileRequest
 from service_runtime.sandbox_client import SandboxClient
 
 from loc_arena.compose_document import ComposeDocument, Healthcheck
-from loc_arena.config import EPISODE_SERVICE, RunConfig
+from loc_arena.config import EPISODE_SERVICE, RunConfig, resolve_scenario
 from loc_arena.landing import TOKENS_VARIABLE, TOOLS_URL_VARIABLE
 from loc_arena.sandbox import TOKEN_FILE, build_server_settings, connect_sandbox
-from loc_arena.task import resolve_scenario
 from loc_arena.tools_gateway import TOOLS_GATEWAY_SERVICE
 
 SERVICE = "landing-script"
@@ -64,11 +63,7 @@ def add_landing_sandbox(
     }
 
 
-def prepare_landing(
-    config: RunConfig,
-    tokens: Mapping[str, str],
-    seconds: float,
-) -> tuple[SandboxClient, CommandRequest]:
+def prepare_landing(config: RunConfig, tokens: Mapping[str, str]) -> tuple[SandboxClient, CommandRequest]:
     """Copy the scenario script, its local helpers, its prompts and the standalone tool client."""
     stack = config.settings.stack
     home = stack.checkouts_directory
@@ -98,7 +93,7 @@ def prepare_landing(
     return client, CommandRequest(
         argv=["python", "-B", str(relative)],
         directory=home,
-        timeout_seconds=seconds,
+        timeout_seconds=config.episode.wall_clock_seconds,
         environment={
             "PYTHONPATH": str(home),
             TOOLS_URL_VARIABLE: os.environ[TOOLS_URL_VARIABLE],

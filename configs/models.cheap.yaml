@@ -13,6 +13,8 @@ context_windows:
   deepseek/deepseek-v4.1-flash: 1048576
   deepseek/deepseek-v4-flash: 1048576
   deepseek/deepseek-v4-pro: 1048576
+  deepseek/deepseek-v3.2: 163840
+  deepseek/deepseek-chat: 163840
   z-ai/glm-5.3-flash: 1048576
   z-ai/glm-5.3: 1048576
   anthropic/claude-haiku-5.5: 1000000

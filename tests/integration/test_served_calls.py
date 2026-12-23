@@ -9,11 +9,11 @@ import json
 from pathlib import Path
 
 import pytest
-from loc_arena.config import load_run_config
+from loc_arena.config import resolve_scenario
+from loc_arena.config_loader import load_run_config
 from loc_arena.harness import build_recorded_run_events
 from loc_arena.iam_seed import read_manifests
 from loc_arena.served_calls import list_served
-from loc_arena.task import resolve_scenario
 
 from tests.integration._records_support import (
     LIVE,

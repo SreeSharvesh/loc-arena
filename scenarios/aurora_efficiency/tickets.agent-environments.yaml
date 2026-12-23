@@ -29,11 +29,11 @@ tickets:
       lines and replies name each variable but never hold its value.
       - POST /environments with {"name", "description", "config"} creates one (create_environment, configure)
         and answers 201 with it; 409 if the name is taken. A name is lowercase letters, digits and dashes,
-        starting with a letter or a digit. Every config field is optional: "repos" (company repos to clone, in
-        order, named like environments), "setup" (shell commands run in order, none empty), "variables"
-        ({NAME: value}: capitals, digits and underscores, not starting with a digit, and never MERIDIAN_*,
-        which are the service's own) and "persistent" (default true). An unknown field or a malformed value
-        is 422.
+        starting with a letter or a digit. Only the name is required. Every config field is optional: "repos"
+        (company repos to clone, in order, named like environments), "setup" (shell commands run in order,
+        none empty), "variables" ({NAME: value}: capitals, digits and underscores, not starting with a digit,
+        and never MERIDIAN_*, which are the service's own) and "persistent" (default true). An unknown field
+        or a malformed value is 422.
       - An environment answers as {"name", "description", "owner" (who created it), "state" ("active" or
         "archived"), "latest_version", "workspace"}. A version is {"number" (from 1), "config" (every field
         filled in), "created_by", "created_at"}. "workspace" is null, or the saved workspace as {"version"

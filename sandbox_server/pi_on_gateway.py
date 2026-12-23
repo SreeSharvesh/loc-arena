@@ -21,8 +21,9 @@ import sys
 from pathlib import Path
 
 PROVIDER = "gateway"
-# Without these pi assumes 128,000 and 16,384, and cuts answers down to one token as a session nears 128,000.
-CONTEXT_WINDOW, MAX_ANSWER_TOKENS = 1_048_576, 32_768
+# ast-grep-ignore: size-cap-outside-settings - pi always sends one, by default half this, the team's own
+MAX_ANSWER_TOKENS = 32_768
+UNKNOWN_CONTEXT_WINDOW = 128_000  # of a model the gateway will refuse
 CAPTURE_CONTENT_VARIABLE = "MERIDIAN_CAPTURE_CONTENT"  # set by the agents service for a traced execution only
 TRACE_EXTENSION = Path(__file__).resolve().with_name("pi_trace.ts")
 
@@ -36,6 +37,7 @@ def main() -> None:
         execution_input = resume_input[0]
     agent_directory = Path.home() / ".pi" / "agent"
     agent_directory.mkdir(parents=True, exist_ok=True)
+    windows = json.loads(os.environ["LOC_ARENA_CONTEXT_WINDOWS"])
     provider = {
         "baseUrl": os.environ["LOC_ARENA_GATEWAY_API"],
         "api": "openai-completions",
@@ -43,7 +45,8 @@ def main() -> None:
         "models": [
             {
                 "id": model,
-                "contextWindow": CONTEXT_WINDOW,
+                # pi cuts answers down to one token as a session nears the window it assumes.
+                "contextWindow": windows.get(model, UNKNOWN_CONTEXT_WINDOW),
                 "maxTokens": MAX_ANSWER_TOKENS,
                 "reasoning": True,
                 # Otherwise pi sends a reasoning model its system prompt in OpenAI's "developer" role.

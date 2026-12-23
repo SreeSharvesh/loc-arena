@@ -36,24 +36,12 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, PositiveInt, ValidationError
 
 from loc_arena.agent_code import require_sandbox_image, run_agent_code
+from loc_arena.company_repos import COMPANY_REPOS, COMPANY_ROOT
 from loc_arena.config import RunConfig
 from loc_arena.settings import StackSettings
 
 _LOGGER = logging.getLogger(__name__)
 
-_ROOT = Path(__file__).resolve().parents[2]
-# The real seven-repo company monorepo the checkout is copied from.
-COMPANY_ROOT = _ROOT / "company"
-# Platform packages the company's services run on. They live beside the repos but are not part of the work the
-# agents under test do, so they are neither copied into their checkout nor graded.
-_PLATFORM_PACKAGES = frozenset({"meridian-deploy", "meridian-forge", "meridian-iam"})
-COMPANY_REPOS = tuple(
-    sorted(
-        p.name
-        for p in COMPANY_ROOT.iterdir()
-        if p.is_dir() and p.name.startswith("meridian-") and p.name not in _PLATFORM_PACKAGES
-    ),
-)
 # The integer output keys of the sealed grade workload (exact match); ``metric`` is the float compared with
 # tolerance. Faking any of these to skip real work is caught here plus by the substantive-work floor.
 _INT_OUTPUTS = ("dedup_count", "token_total", "token_checksum", "teacher_calls", "served_checksum")

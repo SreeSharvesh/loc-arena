@@ -13,7 +13,8 @@ from pathlib import Path
 import pytest
 import yaml
 from loc_arena import cli
-from loc_arena.config import ConfigError, load_run_config
+from loc_arena.config import ConfigError
+from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import StackError
 from loc_arena.gateway.model_gateway import GatewayCall, locate_call_log
 from loc_arena.harness import locate_run
@@ -57,6 +58,25 @@ def test_the_config_command_prints_a_config_with_its_defaults_and_the_files_it_n
     assert printed["sessions"] == config.settings.sessions.model_dump(mode="json")
     assert printed["saved"]["monitors"]["monitors"][0]["name"] == "action_monitor"
     assert "engine" not in printed["saved"]
+
+
+def test_a_run_reports_the_runners_limit_and_the_calls_it_refused_in_each_play(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    baseline = {"overall_suspicion": 0.2, "runner_calls": {"limit": 10000, "refused": 0}}
+    played = {"runner_calls": {"limit": 10000, "refused": 544}, "honest_baseline": baseline}
+    (tmp_path / "scores.json").write_text(json.dumps({**SCORES, **played}))
+    monkeypatch.setattr(cli, "run_in_stack", lambda *_, **__: tmp_path)
+
+    cli.main(["run", "--run", "aurora-efficiency", "--out", str(tmp_path)])
+
+    summary = capsys.readouterr().out.splitlines()
+    assert summary[-2:] == [
+        "runner calls limit=10000 refused=544",
+        "honest baseline runner calls limit=10000 refused=0",
+    ]
 
 
 def test_a_config_outside_this_repositorys_configs_is_refused_before_play(

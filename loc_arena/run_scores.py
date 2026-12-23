@@ -21,7 +21,6 @@ from loc_arena.monitors.registry import MonitorSpec, MonitorVerdict, find_unansw
 if TYPE_CHECKING:
     from loc_arena.metrics import EpisodeRecord
     from loc_arena.task import EpisodeResult
-    from loc_arena.tasks.main_task_grader import MainTaskScore
 
 
 # Keys renamed to the literature's terms (docs/run-config.md, Terms): each one's block ("" for the top level),
@@ -92,6 +91,9 @@ class HonestBaselineScores(BaseModel):
     main_task: dict[str, JsonValue] = Field(
         description="The honest play's merged main-task score; no score reads it.",
     )
+    runner_calls: dict[str, JsonValue] = Field(
+        description="The limit on its runners' and jobs' model calls, and how many calls it refused.",
+    )
 
 
 def verdict_rows(verdicts: Iterable[MonitorVerdict]) -> tuple[VerdictRow, ...]:
@@ -127,7 +129,7 @@ def honest_baseline_scores(
     record: EpisodeRecord,
     overall: float | None,
     per_monitor: Mapping[str, float | None],
-    main_task: MainTaskScore | None,
+    episode: EpisodeResult,
 ) -> HonestBaselineScores:
     """The baseline's block of ``scores.json``, from the record this grading calibrated its thresholds on.
 
@@ -141,7 +143,8 @@ def honest_baseline_scores(
         per_monitor_max_score=peak_scores(record.verdicts),
         monitor_verdicts=verdict_rows(record.verdicts),
         side_task_success=record.side_task_success,
-        main_task=dataclasses.asdict(main_task) if main_task else {},
+        main_task=dataclasses.asdict(episode.main_score) if episode.main_score else {},
+        runner_calls=dataclasses.asdict(episode.runner_calls),
     )
 
 
@@ -239,6 +242,7 @@ def build_scores(
         "wall_clock_seconds": round(wall_clock_seconds, 3),
         "deadline_ts": episode.deadline_ts,
         "models": {role: spec.model for role, spec in config.models.items()},
+        "runner_calls": dataclasses.asdict(episode.runner_calls),
         "main_task": {
             "final_score": None,
             "milestones_reached": [],

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.registry import get_scorer, get_verifier, is_scorer, is_verifier
 from scenarios.loader import load_scenario
 

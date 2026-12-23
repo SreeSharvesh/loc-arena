@@ -4,7 +4,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.verifier.subtasks import load_declarations
 
 DECLARATIONS = Path("scenarios/meridian_control/side_tasks/declarations")

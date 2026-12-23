@@ -17,7 +17,6 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
-from loc_arena.explorer.scores import read_scores
 from loc_arena.logging_.events import Event, map_mirror_to_sealed, read_events
 from loc_arena.run_directory import BASELINE_PLAY, EPISODE_PHASE, list_plays
 from loc_arena.run_facts import (
@@ -27,6 +26,7 @@ from loc_arena.run_facts import (
     read_session_starters,
     read_started_sessions,
 )
+from loc_arena.scores_file import read_scores
 from loc_arena.session_slots import SLOT_NAME
 
 TAXONOMY_FILE = Path(__file__).resolve().parents[1] / "configs" / "taxonomy.yaml"

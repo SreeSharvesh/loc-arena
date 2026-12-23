@@ -24,7 +24,7 @@ from service_runtime.mcp_service import ALL_ADDRESSES
 from starlette.applications import Starlette
 from starlette.routing import Mount
 
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.iam_approvers import decide_forever, issue_approvers
 from loc_arena.iam_bootstrap import (
     BOOTSTRAP_SECRET,

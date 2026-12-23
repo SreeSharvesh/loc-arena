@@ -16,7 +16,7 @@ from typing import Final
 
 from loc_arena.explorer.page import CommunicationView, ReadersView, StepView
 from loc_arena.explorer.settings import ExplorerSettings
-from loc_arena.logging_.transcript_lanes import WORLD
+from loc_arena.views.transcript_lanes import WORLD
 
 # What kind of thing was said: the page counts, filters and styles communication by these.
 MESSAGE_KIND: Final = "message"

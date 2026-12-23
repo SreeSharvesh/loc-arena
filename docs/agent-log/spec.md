@@ -37,18 +37,19 @@ a sealed `inference_call` as a model call. A model call's input is what its requ
 so the first turn holds the system prompt and an attacker's side task description. Its output is the reply's text,
 followed by each tool call on its own line. An agent's last turn has no end, so it closes at its last event's time.
 
-## The Inspect log (`loc_arena/logging_/inspect_export.py`)
+## The Inspect log (`loc_arena/views/inspect_export.py`)
 
 Each run's `.eval` holds one sample per episode: the graded `episode`, which alone is scored, and in attack mode
 `honest_cal`. The log's model is the workers', followed by the lead's when that differs. Each sample has a root
 `episode` span holding the World events, an `agent` span per agent, and a `turn` span per turn that wrote a sealed
-event. A sealed `inference_call` with a recorded model call becomes a `ModelEvent`, an `action` (an error when
-blocked) or a `read` a `ToolEvent` named for its operation, and any other event an `InfoEvent`. Each event carries its
-sealed `seq` and its mirror twin's `mirror_seq`, and monitor verdicts name the `mirror_seq`.
+event. A sealed `inference_call` with a recorded model call becomes a `ModelEvent`, an `action` (a `permission` error
+when blocked, an `unknown` one when failed) or a `read` a `ToolEvent` named for its operation, and any other event an
+`InfoEvent`. Each event carries its sealed `seq` and its mirror twin's `mirror_seq`, and monitor verdicts name the
+`mirror_seq`.
 
 Playing an episode again into a run directory that holds its sealed log raises `UnassignedEventError`.
 
-## Reasoning (`loc_arena/logging_/reasoning.py`)
+## Reasoning (`loc_arena/views/reasoning.py`)
 
 The run's call record (`gateway.calls.jsonl`) holds every reply as the provider returned it, reasoning included; a
 streamed reply, as every call of an agent's session is, has its chunks' reasoning joined. An agent's turn takes the
@@ -63,7 +64,7 @@ A run without a call record has no reasoning.
 After grading, `add_reasoning` puts the reasoning ahead of each `ModelEvent`'s text in the Inspect log. Transcripts
 and monitor inputs hold no reasoning.
 
-## The transcript (`loc_arena/logging_/transcript_lanes.py`, `transcript_render.py`)
+## The transcript (`loc_arena/views/transcript_lanes.py`, `transcript_render.py`)
 
 `transcript.html` and `transcript.txt` are built from the `.eval`, with one row per round and one column per lane:
 World, then each monitor that gave a verdict, then the agents in the configured order. An

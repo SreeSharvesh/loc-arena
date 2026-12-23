@@ -7,7 +7,8 @@ from pathlib import Path
 
 import pytest
 from loc_arena.agent_code import MissingImageError
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.deployed_score import DeployedScore, grade_deployed
 from loc_arena.merged_main import DeployedFile
 from loc_arena.registry import SCORER_REGISTRY

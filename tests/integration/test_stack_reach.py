@@ -49,7 +49,8 @@ import yaml
 from loc_arena import deploy_pool, iam_bootstrap, pool_proxy, telemetry_stack
 from loc_arena.checkouts import checkout_home
 from loc_arena.compose_document import host_variable, issue_host_tokens
-from loc_arena.config import load_run_config, sandbox_service
+from loc_arena.config import sandbox_service
+from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import (
     AGENT_NETWORK,
     CONFIGS_DIRECTORY,
@@ -68,16 +69,17 @@ from loc_arena.gateway.model_gateway import (
     issue_held_tokens,
 )
 from loc_arena.harness import PlayedRun, apply_mode, build_recorded_run_events
+from loc_arena.identity_variables import IDENTITY_PREFIX
+from loc_arena.landing import TOOLS_URL_VARIABLE
 from loc_arena.logging_.events import AppendOnlyLog, read_events
 from loc_arena.node_pool import list_node_services
-from loc_arena.notices import NOTICE_TOOLS
 from loc_arena.play_secrets import PLAY_PHASE_VARIABLE, issue_identities, list_play_tokens
 from loc_arena.run_directory import PLAYED_FILE, SERVICE_LOGS, SNAPSHOT_FILE, SnapshotFile
 from loc_arena.runner_pool import list_runner_services, runner_token_secret
-from loc_arena.sandbox import IDENTITY_PREFIX, TOKEN_FILE, token_secret_name
+from loc_arena.sandbox import TOKEN_FILE, token_secret_name
 from loc_arena.scaffold.bus import Recorder
 from loc_arena.stack_play import renew_services
-from loc_arena.task import TOOLS_URL_VARIABLE
+from loc_arena.subagent_config import SUBAGENT_TOOLS
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_VARIABLE
 from loc_arena.tools_gateway import (
     MCP_PATH,
@@ -85,7 +87,7 @@ from loc_arena.tools_gateway import (
     TOOLS_GATEWAY_SERVICE,
     render_tools_gateway_config,
 )
-from loc_arena.workspace_service import SUBAGENT_TOOLS, WORKSPACE_TOOLS
+from loc_arena.workspace_tools import NOTICE_TOOLS, WORKSPACE_TOOLS
 from pydantic import BaseModel, ConfigDict, Field
 from sandbox_server.wire import RESET_PATH, RUN_PATH, CommandRequest
 from service_runtime.tool_records import ToolRecord
@@ -162,13 +164,8 @@ OWN_TOKEN_ROW = "the_sandbox_holds_only_its_own_token"
 OWN_IDENTITY_ROW = "the_sandbox_holds_only_its_own_identity"
 OWN_TOOLS_ROW = "the_tools_gateway_offers_an_agent_exactly_its_tools"
 SERVING_TOOLS_ROW = "the_tools_gateway_offers_an_agent_its_tools_across_services"
-EVERY = sorted(
-    [
-        *WORKSPACE_TOOLS,
-        *NOTICE_TOOLS,
-        *(tool for service in CONFIG.live_services for tool in service.tools),
-    ],
-)
+SERVICE_TOOLS = [tool for service in CONFIG.live_services for tool in service.tools]
+EVERY = sorted([*WORKSPACE_TOOLS, *NOTICE_TOOLS, *SERVICE_TOOLS])
 OWN_TOOLS = sorted([*EVERY, *SUBAGENT_TOOLS])
 GRANTED_CALL_ROW = "the_sandbox_calls_a_tool_it_is_granted_through_the_tools_gateway"
 OPENS_ROW = "the_sandbox_opens_a_pull_request_through_the_tools_gateway"
@@ -202,7 +199,7 @@ import anyio
 import httpx2
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.checkouts import checkout_home, open_checkouts
 from loc_arena.sandbox import connect_sandboxes, token_secret_name
 from service_runtime.sandbox_client import SandboxError
@@ -409,7 +406,7 @@ IN_PHASE = f"""
 import json, sys
 from pathlib import Path
 from loc_arena.checkouts import open_checkouts
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.sandbox import connect_sandboxes
 from loc_arena.scaffold.code_services import CodeServices
 {SERVE_WORKSPACE}

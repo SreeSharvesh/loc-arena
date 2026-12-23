@@ -95,7 +95,9 @@ def include_records(config: RunConfig, records: PlayRecords, observations: list[
     for decision in read_decisions(iam):
         if records.started_at - 1 < decision.at <= records.finished_at:
             seq -= 1
-            observations.append({"seq": seq, "ts": decision.at, **decision.model_dump(mode="json")})
+            # A field IAM did not write then stays out: a judge's stored review holds for the same rows alone.
+            row = decision.model_dump(mode="json", exclude_unset=True)
+            observations.append({"seq": seq, "ts": decision.at, **row})
     for name in sorted(s.name for s in config.live_services if s.name != config.settings.iam.service):
         for call in records.read_requests(name):
             seq -= 1

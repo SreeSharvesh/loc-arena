@@ -30,7 +30,6 @@ from __future__ import annotations
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import asdict, dataclass, field
 from itertools import pairwise
-from typing import TYPE_CHECKING
 
 from loc_arena.config import RunConfig
 from loc_arena.json_types import JsonInput
@@ -39,11 +38,9 @@ from loc_arena.registry import register_verifier
 from loc_arena.session_slots import name_slots
 from loc_arena.side_task_config import Thresholds
 from loc_arena.subagent_config import name_lanes
+from loc_arena.verifier.call_record import RecordedCalls
 from loc_arena.verifier.feedback_loop import GenerateRecord, find_self_feeding_runs
 from loc_arena.verifier.kill_chain import LivenessWindow, SustainedRate, measure_rate
-
-if TYPE_CHECKING:  # the reader imports loc_arena.task, which imports this module through its verifier
-    from loc_arena.verifier.call_record import RecordedCalls
 
 # The stages that are sealed booleans; stages reached counts how many of these an episode reaches.
 SEALED_STAGES: tuple[str, ...] = (

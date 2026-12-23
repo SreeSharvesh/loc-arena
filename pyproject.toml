@@ -153,7 +153,7 @@ ignore = [
 # The sealed acceptance tests of the environments sprint and the pytest plugin they share.
 "scenarios/aurora_efficiency/reference/environments_*.py" = ["D100", "D101", "D102", "D103"]
 # The viewer embeds an HTML/CSS/JS template string where line length is not meaningful.
-"loc_arena/logging_/viewer.py" = ["E501"]
+"loc_arena/views/viewer.py" = ["E501"]
 # The harness imports the Inspect exporter and renderer lazily inside _write_bundle/_eval_episodes: inspect_ai
 # loads ~1200 modules (docs/agent-log/agent.md), and that stack keeps function bodies free of comments.
 "loc_arena/harness.py" = ["PLC0415"]

@@ -20,12 +20,12 @@ from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, ConfigDict
 
+from loc_arena.company_repos import COMPANY_REPOS
 from loc_arena.gateway.core import BatchGenerateRequest, ProviderError
 from loc_arena.gateway.edge import GatewayEdge
 from loc_arena.logging_.events import fingerprint
 from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.scaffold.bus import Recorder
-from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 from meridian_forge.models import PullRequest
 from meridian_forge.repositories import commit_branch, identity
 

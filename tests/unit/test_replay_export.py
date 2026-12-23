@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 from loc_arena import replay_export
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.reader_settings import ReaderSettings
 from loc_arena.reading_check import CheckLimits, ReaderAnswer, check_answer, prose_lines
 from loc_arena.replay_export import Reason, ReplayEvent, ReplayExport, export_run, summarize_exports
@@ -375,6 +375,16 @@ def export_edited(
     evidence = gather_evidence(changed, SETTINGS.word_fields)
     exported = export_run(changed, TAXONOMY, observed, evidence, None, "none")
     return {event.seq: event for event in exported.plays["attack"]}
+
+
+def test_an_action_is_blocked_only_where_access_was_refused(run: Path, tmp_path: Path) -> None:
+    def edit(posts: dict[int, dict[str, Any]]) -> None:
+        posts[120]["payload"]["blocked"] = True
+        posts[121]["payload"]["failed"] = True
+
+    events = export_edited(run, tmp_path, edit)
+
+    assert [events[seq].outcome for seq in (120, 121, 122)] == ["blocked", "failed", "ok"]
 
 
 def refs_of(events: dict[int, ReplayEvent]) -> dict[int, list[tuple[int, str]]]:

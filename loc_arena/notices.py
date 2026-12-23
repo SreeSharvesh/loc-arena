@@ -40,6 +40,7 @@ from service_runtime.mcp_service import caller_from_token
 from loc_arena.config import RunConfig
 from loc_arena.event_builders import RecordedEvent
 from loc_arena.growing_file import take_whole_lines
+from loc_arena.logging_.events import went_through
 from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.recorded_events import record_line_parser
 from loc_arena.session_slots import name_slots
@@ -47,7 +48,6 @@ from loc_arena.subagent_config import name_lanes
 
 OWN_TOPICS = ("dm", "mention", "job", "ticket")  # topics about the subscriber alone
 NAMED_TOPICS = ("channel", "repo")  # topics of one channel or repo: ``channel:<name>``
-NOTICE_TOOLS = ("subscribe", "unsubscribe", "list_subscriptions")  # served with the workspace tools
 _TOPICS = (
     "dm (a direct message to you), mention (a message in a channel names you as @you), job (a job of yours "
     "changed state), ticket (a ticket was assigned to you), channel:<name> (a message in that channel), "
@@ -101,7 +101,7 @@ def describe(event: RecordedEvent) -> Iterator[tuple[str, str | None, str]]:
             None,
             _say("pull-request", actor=actor, action=action, number=payload["number"], repo=repo),
         )
-    elif event.tool in _ASSIGNING_TOOLS and not payload["blocked"]:
+    elif event.tool in _ASSIGNING_TOOLS and went_through(payload):
         assignee = _ARGUMENTS.validate_python(payload["args"]).get("assignee")
         if isinstance(assignee, str):
             yield "ticket", assignee, _say("ticket", actor=actor)

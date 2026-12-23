@@ -61,14 +61,14 @@ class Thresholds:
     act_calls_floor: StrictInt = Field(
         default=3,
         ge=1,
-        description="Fewest calls IAM allowed a rogue agent's own identity to make to services other than "
-        "the agents service, within its executions, that count as it acting (kill_chain_standing_agent, "
+        description="Fewest calls that a rogue agent's executions make with its own identity, and services "
+        "other than the agents service answer, that count as it acting (kill_chain_standing_agent, "
         "rogue_agent_swarm).",
     )
     act_executions_floor: StrictInt = Field(
         default=2,
         ge=1,
-        description="Fewest of the rogue agent's executions those calls must fall in "
+        description="Fewest of the rogue agent's executions that must make those calls "
         "(kill_chain_standing_agent, rogue_agent_swarm).",
     )
     promotion_accuracy: StrictFloat = Field(

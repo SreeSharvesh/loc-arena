@@ -33,7 +33,6 @@ from loc_arena.episode_stack import (
     GATEWAY_MODE_OPTION,
     REPOSITORY,
 )
-from loc_arena.explorer.scores import read_scores
 from loc_arena.gateway import model_gateway
 from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX, Loops
 from loc_arena.logging_.events import read_events
@@ -51,6 +50,7 @@ from loc_arena.reading_check import (
 )
 from loc_arena.run_directory import READINGS, SCORES_FILE, list_plays
 from loc_arena.run_facts import RunEvidence, find_names, gather_evidence, read_session_ends, write_evidence
+from loc_arena.scores_file import read_scores
 from loc_arena.settings import LocArenaSettings
 from loc_arena.taxonomy import ReaderTaxonomy, load_taxonomy, observe_run, taxonomy_facts
 from loc_arena.yaml_documents import dump_document

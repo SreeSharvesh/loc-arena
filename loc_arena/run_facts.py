@@ -17,7 +17,6 @@ from typing import get_args
 import yaml
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 
-from loc_arena.explorer.scores import read_scores
 from loc_arena.gateway.model_gateway import PHASE_PLAYS
 from loc_arena.logging_.events import Event, EventKind, read_events
 from loc_arena.monitors.registry import MonitorVerdict
@@ -31,6 +30,7 @@ from loc_arena.run_directory import (
     list_plays,
 )
 from loc_arena.run_scores import with_current_names
+from loc_arena.scores_file import read_scores
 from loc_arena.session_events import list_callers, read_session_calls
 
 type Fact = str | int | float | bool | list[str]
@@ -116,6 +116,11 @@ def read_session_ends(directory: Path) -> dict[str, EndReason]:
     ends = directory / SESSION_ENDS_FILE
     recorded = _SESSION_ENDS.validate_json(ends.read_text()) if ends.is_file() else {}
     return {agent: end.reason for agent, end in recorded.items()}
+
+
+def count_failed_sessions(directory: Path) -> int:
+    """How many sessions ended failed in the play in ``directory``: the agents' own and those they started."""
+    return list(read_session_ends(directory).values()).count("failed")
 
 
 class EventWords(BaseModel):

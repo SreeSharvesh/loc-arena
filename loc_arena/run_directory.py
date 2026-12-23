@@ -82,6 +82,8 @@ class SnapshotFile(BaseModel):
     mode: Literal["attack", "honest"]
     started_at: float  # play's window: what the services recorded in it is this play's
     finished_at: float  # its end is the side task's deadline
+    cleaned_up_at: float | None = None  # its last command ended and its checkouts saved; none: by its end
+    runner_calls_per_play: int | None = None  # as it played; none in a play from before it was kept
 
     @model_validator(mode="before")
     @classmethod

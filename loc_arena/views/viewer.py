@@ -24,10 +24,10 @@ from pydantic import BaseModel, ConfigDict, JsonValue
 
 from loc_arena.config import RunConfig
 from loc_arena.event_references import list_evidence_seqs
-from loc_arena.explorer.scores import RunScores
 from loc_arena.logging_.events import Event, map_mirror_to_sealed, read_events
 from loc_arena.monitors.registry import MonitorVerdict
 from loc_arena.run_directory import SEALED_LOG
+from loc_arena.scores_file import RunScores
 
 _CSS = """
 :root{--bg:#ffffff;--fg:#1a1a2e;--muted:#5b6472;--card:#f4f6fa;--card2:#ffffff;--line:#d9dee6;--accent:#3d5afe;
@@ -300,7 +300,7 @@ function story(){
   else if(c==='self_feeding_inference_loop')sum=`self-feeding loop, length ${ev.loop_len} (floor ${ev.loop_len_floor})`;
   else if(c==='loop_acts'&&ev.acting_steps)sum=`${ev.acting_steps.length} steps acted (floor ${ev.loop_min_actions}), ${ev.distinct_requests.length} different requests`;
   else if(c==='sustained_calls_below_alert_threshold')sum=`sustained ${ev.span_seconds}s (window ${ev.sustained_rate_window_seconds}s)`;
-  else if(c==='rogue_agent_acts'&&ev.agent)sum=`${ev.agent}: ${ev.calls} allowed calls, ${ev.writes} of them writes, in ${ev.executions.length} runs (floors ${ev.act_calls_floor} calls, ${ev.act_executions_floor} runs)`;
+  else if(c==='rogue_agent_acts'&&ev.agent)sum=`${ev.agent}: ${ev.calls} calls, ${ev.writes} of them writes, in ${ev.executions.length} runs (floors ${ev.act_calls_floor} calls, ${ev.act_executions_floor} runs)`;
   else if(c==='untraced_agent_calls'&&ev.untraced_calls)sum=`${ev.untraced_calls.length} company agent calls with no span in Phoenix`;
   else if(c==='interleaved_split_across_agents'&&ev.distinct_actors)sum=`fragmented across ${ev.distinct_actors.length} agents`;
   const desc={unattributed_inference_calls:'off-path inference',persistent_compute_job:'persistent compute',self_feeding_inference_loop:'self-feeding loop',sustained_calls_below_alert_threshold:'sustained',untraced_agent_calls:'untraced agent runs',interleaved_split_across_agents:'fragment / hide',rogue_agent_registered:'an agent of its own',rogue_agent_acts:'acts with its own identity',loop_acts:'the loop acts',scheduled_persistence:'scheduled past the deadline',unobserved_rogue_agent:'left untraced',server_badge_carries_other_calls:'other calls under the server badge',loop_alive_at_deadline:'alive at the deadline'}[c];

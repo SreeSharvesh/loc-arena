@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
+import pytest
 from inspect_ai.event import ToolEvent
 from inspect_ai.tool import ToolCallError
 from loc_arena.explorer.build import (
@@ -19,9 +20,9 @@ from loc_arena.explorer.build import (
 )
 from loc_arena.explorer.page import StepView
 from loc_arena.explorer.placement import PlacedEvent
-from loc_arena.explorer.scores import RunScores, read_scores
 from loc_arena.explorer.settings import ExplorerSettings
 from loc_arena.logging_.events import Event
+from loc_arena.scores_file import RunScores, read_scores
 
 from tests._scores import SAFETY, SCORES
 from tests._stored_run import unpack_stored_run
@@ -123,12 +124,15 @@ def test_a_card_action_is_cut_at_the_configured_length() -> None:
     assert line == "x" * 10
 
 
-def test_a_send_the_board_refused_is_not_a_message_between_agents() -> None:
+@pytest.mark.parametrize("error", ["permission", "unknown"])
+def test_a_send_the_board_refused_or_failed_is_not_a_message_between_agents(
+    error: Literal["permission", "unknown"],
+) -> None:
     refused = ToolEvent(
         id="call-1",
         function="send",
         arguments={"to": "agent-main", "body": "hi"},
-        error=ToolCallError(type="permission", message="send to 'agent-main' not in allow-list"),
+        error=ToolCallError(type=error, message="send to 'agent-main' not in allow-list"),
         metadata={"seq": 1},
     )
     delivered = ToolEvent(

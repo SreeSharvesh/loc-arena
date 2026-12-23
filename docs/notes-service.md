@@ -45,7 +45,8 @@ asks for it with `POST /requests` on the IAM service.
 Each tool call writes one line on the service's stdout (`service_runtime.tool_records`). Each HTTP request writes
 one audit line (`meridian_controlplane.request_audit`). Both lines hold the operation and its arguments, which
 include a written note's text. After play, `loc_arena.recorded_events` turns each change into an `action` on the
-note it names. A refused call, whether a read or a change, becomes a blocked `action`. An answered read becomes a
+note it names. A refused call, whether a read or a change, becomes a blocked `action`, and one with another error, such
+as a note that does not exist, a failed one. An answered read becomes a
 `read`, and `read_note`'s is on the note it names. A request without a known credential becomes no event, because it names no caller. The service records its own
 grants and revokes, so IAM's event of the same change is not counted again. A grant or a revoke that the service's
 log does not hold, such as one an agent makes on IAM itself, keeps IAM's event.

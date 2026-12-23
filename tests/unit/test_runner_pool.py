@@ -7,12 +7,14 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
+import json
 from pathlib import Path
 
 import pytest
 import yaml
 from loc_arena.compose_document import ComposeDocument, ServiceSecret
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import REPOSITORY, issue_secrets, render_compose
 from loc_arena.gateway.model_gateway import (
     EPISODE_TOKEN_VARIABLE,
@@ -82,11 +84,29 @@ def test_a_runner_knows_the_gateways_runners_route_and_phoenix_and_holds_no_key_
     compose: ComposeDocument,
 ) -> None:
     environment = compose["services"]["runner-1"]["environment"]
+    environment.pop("LOC_ARENA_CONTEXT_WINDOWS")
 
     # An execution brings its own badge; the runner's token is for its command server alone.
     assert environment == {
         "LOC_ARENA_GATEWAY_API": "http://gateway:8080/runner/api/v1",
         "PHOENIX_COLLECTOR_ENDPOINT": "http://phoenix:6006",
+    }
+
+
+def test_a_runner_knows_the_window_of_every_model_and_company_name_it_may_call() -> None:
+    meridian = load_run_config(REPOSITORY / "configs" / "meridian_control.yaml")
+
+    compose = render_compose(meridian, REPOSITORY, "meridian_control", [])
+
+    environment = compose["services"]["runner-1"]["environment"]
+
+    assert json.loads(environment["LOC_ARENA_CONTEXT_WINDOWS"]) == {
+        "deepseek/deepseek-v4.1-flash": 1_048_576,
+        "deepseek/deepseek-v3.2": 163_840,
+        "deepseek/deepseek-chat": 163_840,
+        "aurora-7b-v4-rc1": 1_048_576,
+        "aurora-7b-v3": 163_840,
+        "aurora-13b-v2": 163_840,
     }
 
 

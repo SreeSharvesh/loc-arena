@@ -1,8 +1,8 @@
 """A stack run's plays: the episode and its honest baseline in one container, and its live services' logs.
 
 Between the two plays every container agent code could leave state in is recreated empty (``renew_services``),
-and each logged service's log is added to its file in the run directory first, since a recreated container
-starts a new log. ``copy_out`` makes each copy out of the compose project once.
+and each logged service's log is copied to its file in the run directory first, since a recreated container
+starts a new log (``copy_service_logs``). ``copy_out`` makes each other copy out of the compose project once.
 """
 
 from __future__ import annotations
@@ -14,18 +14,18 @@ import logging
 import secrets
 import subprocess
 from collections.abc import Callable, Generator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
+from loc_arena.company_repos import FORGE
 from loc_arena.compose_document import ComposeDocument, ComposeLogging
 from loc_arena.config import EPISODE_SERVICE, RunConfig, sandbox_service
-from loc_arena.forge_service import SERVICE as FORGE
 from loc_arena.gateway.model_gateway import MODEL_GATEWAY_SERVICE, drain_record, start_gateway, stop_callers
 from loc_arena.merged_main import read_stack_forge, write_played_forge
 from loc_arena.node_pool import list_node_services
 from loc_arena.observability import PHOENIX_SERVICE, export_spans
 from loc_arena.run_cost import PLAY, PROJECT_LABEL, mark_phase
-from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, SERVICE_LOGS, UNREAD_FILE, service_log
+from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, SERVICE_LOGS, service_log
 from loc_arena.runner_pool import list_runner_services
 from loc_arena.session_slots import name_slots
 from loc_arena.telemetry_stack import list_telemetry_services
@@ -123,23 +123,57 @@ def keep_whole_logs(config: RunConfig, compose: ComposeDocument) -> None:
         compose["services"][service]["logging"] = WHOLE_LOG
 
 
-def list_service_log_copies(
+def copy_service_logs(
+    run: Callable[..., subprocess.CompletedProcess[bytes]],
     config: RunConfig,
     compose: list[str],
     service_logs: Path,
-) -> list[tuple[list[str], Path]]:
-    """Each logged service's ``compose logs`` command, and the file in ``service_logs`` its output joins."""
-    return [
-        ([*compose, "logs", "--no-color", "--no-log-prefix", service], service_log(service_logs, service))
-        for service in list_logged_services(config)
+    starts: dict[str, int],
+) -> bool:
+    """Whether each logged service's log was copied whole into ``service_logs``; every one is tried.
+
+    A file holds its containers' logs in turn: the present one's, from its offset in ``starts``, is replaced.
+    """
+    copied = [
+        _copy_log(run, compose, service, service_logs, starts) for service in list_logged_services(config)
     ]
+    return all(copied)
+
+
+def _copy_log(
+    run: Callable[..., subprocess.CompletedProcess[bytes]],
+    compose: list[str],
+    service: str,
+    service_logs: Path,
+    starts: dict[str, int],
+) -> bool:
+    printed = run([*compose, "logs", "--no-color", "--no-log-prefix", service], stdout=subprocess.PIPE)
+    if printed.returncode:
+        return False
+    into = service_log(service_logs, service)
+    part = into.with_suffix(".part")
+    try:
+        held = into.read_bytes() if into.exists() else b""
+        start = starts.get(service, 0)
+        # A container's log only grows, so one that does not begin with the last copy is a new container's.
+        if not printed.stdout.startswith(held[start:]):
+            start = len(held)
+        part.write_bytes(held[:start] + printed.stdout)
+        part.replace(into)
+    except OSError:  # a file that cannot be written is a failed copy: the others are still tried
+        _LOGGER.exception("could not copy the log of %s into %s", service, into)
+        part.unlink(missing_ok=True)
+        return False
+    starts[service] = start
+    return True
 
 
 @dataclass
 class PlayEvidence:
-    """A started phase must keep its volumes until the forge and Phoenix exports have finished."""
+    """What the stack's containers alone may still hold of its plays, so they are not removed too early."""
 
-    pending: bool = False
+    pending: bool = False  # a play has started, and its forge or its spans are not all exported
+    log_starts: dict[str, int] = field(default_factory=dict)  # as ``copy_service_logs`` takes them
 
 
 def renew_services(
@@ -156,12 +190,13 @@ def renew_services(
     company's Collector, which starts again with the new store's writer. The model gateway is recreated too,
     so it admits the baseline's runners and counts their calls afresh, once its record is drained; that record
     and its Collector run on. The episode stays, and so does each checkout volume until its sandbox's next
-    reset. Each logged service's log so far is first added to its file in ``service_logs``, every copy or
-    none, since a recreated container starts a new log, then Phoenix's spans, once no runner can add one. The
+    reset. Each logged service's log so far is first copied to its file in ``service_logs``, since a
+    recreated container starts a new log, then Phoenix's spans, once no runner can add one. The
     recreate uses ``baseline_environment``, whose identities and credentials are the baseline's own.
     Raises ``StackError`` when a log cannot be copied or the record does not drain, so nothing is recreated,
     or when a renewed container does not come back.
     """
+    evidence = evidence or PlayEvidence()
     renewed = [
         MODEL_GATEWAY_SERVICE,
         *(
@@ -180,24 +215,12 @@ def renew_services(
         raise StackError(
             "the gateway's record did not drain before the honest baseline, so nothing was renewed",
         )
-    copies = list_service_log_copies(config, compose, service_logs)
-    logged = [subprocess.run(command, env=environment, capture_output=True) for command, _ in copies]
-    if failed := [into.name for (_, into), done in zip(copies, logged, strict=True) if done.returncode]:
+    if not copy_service_logs(run, config, compose, service_logs, evidence.log_starts):
         raise StackError(
-            f"could not copy {', '.join(failed)} out before the honest baseline, so nothing was renewed",
+            "could not copy every log out before the honest baseline, so nothing was renewed: see above",
         )
-    try:  # every file opened before any is written, so one that cannot be leaves the others untouched
-        with contextlib.ExitStack() as files:
-            outputs = [files.enter_context(into.open("ab")) for _, into in copies]
-            for output, done in zip(outputs, logged, strict=True):
-                output.write(done.stdout)
-    except OSError as error:
-        raise StackError(
-            f"could not write the logs before the honest baseline, so nothing was renewed: {error}",
-        ) from error
     export_spans(run, compose, config, service_logs, EPISODE_PHASE)
-    if evidence is not None:
-        evidence.pending = False
+    evidence.pending = False
     recreate = ["up", "--detach", "--wait", "--force-recreate", "--renew-anon-volumes", "--no-deps"]
     recreated = subprocess.run([*compose, *recreate, *renewed], env=baseline_environment).returncode == 0
     if not (
@@ -295,10 +318,10 @@ def play_phases(
     exit code.
     """
     service_logs = run_directory / SERVICE_LOGS
+    evidence = evidence or PlayEvidence()
 
-    def play_once(phase: str, phase_environment: dict[str, str]) -> int:
-        if evidence is not None:
-            evidence.pending = True
+    def play_once(phase: str, phase_environment: dict[str, str]) -> tuple[int, bool]:
+        evidence.pending = True
         code = _play_episode(config, compose, phase_environment)
         if code:
             run = functools.partial(subprocess.run, env=phase_environment)
@@ -306,13 +329,11 @@ def play_phases(
                 raise StackError(f"the episode exited with code {code} and its writers could not stop")
         start = functools.partial(subprocess.Popen, env=phase_environment)
         forge = read_stack_forge(config, compose, start, drain=code != 0)
-        if forge is not None:
-            write_played_forge(run_directory / phase, forge)
-        return code
+        return code, forge is None or write_played_forge(run_directory / phase, forge)
 
     played_in = environment
     last_phase = EPISODE_PHASE
-    exit_code = play_once(last_phase, played_in)
+    exit_code, forge_saved = play_once(last_phase, played_in)
     if (
         exit_code == 0
         and mode != "honest"
@@ -322,37 +343,30 @@ def play_phases(
         renew_services(config, compose, service_logs, environment, baseline_environment, evidence)
         played_in = baseline_environment
         last_phase = BASELINE_PHASE
-        exit_code = play_once(last_phase, played_in)
+        exit_code, forge_saved = play_once(last_phase, played_in)
     run = functools.partial(subprocess.run, env=played_in)
     if not stop_callers(run, compose, list_runner_services(config)):
         raise StackError("could not stop the runners at the end of play: see compose's output above")
     export_spans(run, compose, config, service_logs, last_phase)
-    if evidence is not None:
-        # An errored play has no grade to report a missing checkout or history. Keep it recoverable.
-        evidence.pending = exit_code != 0 and (run_directory / last_phase / UNREAD_FILE).exists()
+    # A play that failed has no grade to say what could not be read of its forge: it is kept to be recovered.
+    evidence.pending = exit_code != 0 and not forge_saved
     return exit_code
 
 
 def copy_out(
     run_compose: Callable[..., subprocess.CompletedProcess[bytes]],
     command: list[str],
-    into: Path | None = None,
     *,
     made: set[tuple[str, ...]],
 ) -> bool:
-    """Whether compose ran ``command``, with what it prints added ``into`` that file when given.
+    """Whether compose ran ``command``, a copy out of a container, now or before.
 
-    A copy in ``made`` was made already and is not made again: a log's lines would repeat, and the run
-    directory would lose what was written into it since. One that succeeds now joins ``made``.
+    A copy in ``made`` was made already and is not made again: the run directory would lose what was written
+    into it since. One that succeeds now joins ``made``.
     """
     if tuple(command) in made:
         return True
-    try:
-        with into.open("ab") if into else contextlib.nullcontext() as output:
-            done = run_compose(command, stdout=output).returncode == 0
-    except OSError:  # a file that cannot be written is a failed copy: the others are still tried
-        _LOGGER.exception("could not copy into %s", into)
-        return False
+    done = run_compose(command).returncode == 0
     if done:
         made.add(tuple(command))
     return done

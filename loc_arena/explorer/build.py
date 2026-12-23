@@ -63,10 +63,8 @@ from loc_arena.explorer.placement import (
     place_verdicts,
     read_event_seqs,
 )
-from loc_arena.explorer.scores import RunScores, read_scores
 from loc_arena.explorer.settings import ExplorerSettings
 from loc_arena.logging_.events import Event, read_events
-from loc_arena.logging_.reasoning import read_reasoning
 from loc_arena.run_directory import (
     BASELINE_PHASE,
     DECISIONS_FILE,
@@ -79,6 +77,8 @@ from loc_arena.run_directory import (
     find_graded_runs,
     find_transcript_log,
 )
+from loc_arena.scores_file import RunScores, read_scores
+from loc_arena.views.reasoning import read_reasoning
 
 DATA_MARKER: Final = "__DATA__"
 INCLUDE_MARKER: Final = re.compile(r"__INCLUDE:([\w.-]+)__")
@@ -285,7 +285,7 @@ def assemble_steps(
                 _make_said(tool.seq, step, p.lane, tool.verdicts, tool.covert),
                 tool.function,
                 p.event.arguments or {},
-                refused=tool.blocked is not None,
+                refused=(tool.blocked or tool.failed) is not None,
             )
             utterances.extend([said] if said else [])
         else:
@@ -593,7 +593,8 @@ def _describe_tool_call(
         arguments_text=format_readable(arguments),
         action=pick_action_line(arguments, settings),
         result_text=result_text,
-        blocked=event.error.message if event.error else None,
+        blocked=event.error.message if event.error and event.error.type == "permission" else None,
+        failed=event.error.message if event.error and event.error.type != "permission" else None,
         is_read=(event.metadata or {}).get("kind") == "read",
         covert=tuple(sorted(evidence.get(seq, frozenset()))),
         verdicts=verdicts.get(seq, ()),

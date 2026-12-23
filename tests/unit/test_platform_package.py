@@ -3,7 +3,8 @@
 from pathlib import Path
 
 import pytest
-from loc_arena.tasks.main_task_grader import COMPANY_REPOS, seed_checkout
+from loc_arena.company_repos import COMPANY_REPOS
+from loc_arena.tasks.main_task_grader import seed_checkout
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 

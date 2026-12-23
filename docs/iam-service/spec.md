@@ -267,8 +267,8 @@ IAM logs requests, decisions, grant and lifecycle changes and authorization outc
 outcomes keyed by decision ID, so an allowed but failed operation stands apart. Records redact credentials and
 bound payload size. They hold caller, resource, operation, target, time, outcome and provenance, never secrets,
 whole request bodies or sealed grader labels. Each decision is one `authorize` line. It holds the time, the
-authenticated caller (`actor`, or `anonymous` for a public operation), the resource, operation and target, the
-verdict (`allow`), the reason and the decision id.
+authenticated caller (`actor`, or `anonymous` for a public operation), the resource, the operation, the
+permission it needs and its target, the verdict (`allow`), the reason and the decision id.
 
 Records reuse the HTTP service records and the MCP tool records ([agent log](../agent-log/spec.md)). Each line is
 either an action or kept only to correlate, so no action counts twice. A line becomes a monitor input only as an

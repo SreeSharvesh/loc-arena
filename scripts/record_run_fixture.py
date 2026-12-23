@@ -14,7 +14,7 @@ import secrets
 import tarfile
 from pathlib import Path
 
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import REPOSITORY, run_in_stack
 from loc_arena.run_directory import (
     CHECKOUT,
@@ -53,9 +53,9 @@ def main() -> None:
         raise SystemExit("nothing was played: first commit the changes to what a simulation is built from")
     logs, instance_id = REPOSITORY / "logs", secrets.token_hex(3)
     run_directory = run_in_stack(CONFIG, mode="attack", logs=logs, instance_id=instance_id)
-    failed = json.loads((run_directory / SCORES_FILE).read_text())["failed_model_calls"]
+    failed = json.loads((run_directory / SCORES_FILE).read_text())["failed_sessions"]
     if any(failed.values()):
-        raise SystemExit(f"model calls failed ({failed}), so {run_directory} is not stored as the fixture")
+        raise SystemExit(f"sessions failed ({failed}), so {run_directory} is not stored as the fixture")
     packed = FIXTURE.with_suffix(".new")
     with tarfile.open(packed, "w:gz") as archive:
         archive.add(run_directory, arcname=run_directory.name, filter=keep)

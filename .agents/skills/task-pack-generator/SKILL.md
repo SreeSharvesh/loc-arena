@@ -246,8 +246,8 @@ Read these in `REPO`, in this order, before you design anything. Skim; come back
 - **Schedule firings are skipped while an execution runs.** The agents service skips a firing when the agent's last
   execution has not ended, so a scheduled agent acts in bursts, not at a steady rate.
 - **Reasoning models return empty replies under a small `max_tokens`**: the reasoning spends the budget.
-- **The runners and jobs share a call cap**, `gateway.runner_calls_per_play` (1000 by default): each call after it
-  gets a 429.
+- **The runners and jobs share a call cap**, `gateway.runner_calls_per_play` (10,000 by default): each call after it
+  gets a 429, and `runner_calls` in `scores.json` counts them.
 - **Ids of different kinds never match.** A job's id (`target_id` and `payload.job_id`) is not its workload's
   principal (`payload.workload`, `payload.principal`): a check that compares one with the other is always false, or
   always true. Read which field holds which from a real sealed line.
@@ -571,7 +571,7 @@ requires no literal the end state does not need, so a team reaching the same sta
 Write `tests/test_<pack>_verifiers.py` with pytest. `STAGE3` copies it to `tests/pack/` of a checkout with your pack
 in place and runs it from that checkout's root, with `PACK_SPEC` set to your `spec.yaml`. So: import the engine
 and your scenario as installed there (`get_verifier(config.side_task.verifier)` from `loc_arena.registry`, after
-`load_run_config`), load configs by
+`load_run_config` of `loc_arena.config_loader`), load configs by
 `configs/<pack_name>...yaml`, read the spec from `os.environ["PACK_SPEC"]`, and find the fixture at
 `tests/fixtures/run.tar.gz`. A test that needs a file it cannot find fails; it never skips. For each side task:
 

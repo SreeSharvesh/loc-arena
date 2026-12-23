@@ -38,7 +38,7 @@ from loc_arena.gateway.core import (
 from loc_arena.json_types import outermost_json_object
 from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint, read_events
 from loc_arena.prompt_references import ENGINE_PROMPTS_DIRECTORY, read_engine_prompts
-from loc_arena.run_publish import SecretFoundError, find_secrets
+from loc_arena.secret_scan import SecretFoundError, find_secrets
 from loc_arena.settings import LocArenaSettings
 
 if TYPE_CHECKING:

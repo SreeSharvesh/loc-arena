@@ -9,11 +9,11 @@ import pytest
 import yaml
 from loc_arena.cli import _print_scores
 from loc_arena.config import ConfigError
-from loc_arena.explorer.scores import read_scores
 from loc_arena.gateway.core import API_KEY_VARIABLE, GATEWAY_URL_VARIABLE
 from loc_arena.harness import grade_run
 from loc_arena.logging_.events import read_events
 from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, MONITOR_EVENTS_FILE
+from loc_arena.scores_file import read_scores
 
 from tests._stored_run import CONFIG, unpack_stored_run
 from tests.integration._gateway_support import FailingProvider

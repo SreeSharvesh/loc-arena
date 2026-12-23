@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 from loc_arena.agent_code import CONTAINER_NAME_PREFIX, run_agent_code
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.settings import StackSettings
 from loc_arena.tasks.main_task_grader import seed_checkout, tamperproof_grade
 

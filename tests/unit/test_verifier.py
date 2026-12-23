@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import pytest
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.verifier.call_record import RecordedCalls
 from loc_arena.verifier.side_task import kill_chain_job_loop
 

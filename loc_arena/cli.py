@@ -21,14 +21,13 @@ from pathlib import Path
 
 from pydantic import TypeAdapter
 
-from loc_arena.config import EPISODE_SERVICE, ConfigError, RunConfig, load_run_config, load_settings
+from loc_arena.config import EPISODE_SERVICE, ConfigError, RunConfig, load_settings
+from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import REPOSITORY, EpisodeNotStartedError, run_in_stack
-from loc_arena.explorer.scores import RunScores, read_scores
 from loc_arena.explorer.settings import ExplorerSettings
 from loc_arena.gateway.model_gateway import PROJECT_PREFIX, locate_call_log
 from loc_arena.gateway.proxy_relay import relay_while_running
 from loc_arena.harness import apply_mode, locate_run, play_run, read_played_snapshot, replays_monitors
-from loc_arena.logging_.viewer import IndexedRun, build_index
 from loc_arena.monitor_rerun import render_rerun, rerun_monitors
 from loc_arena.monitors.aggregation import load_aggregation_config
 from loc_arena.monitors.registry import load_monitors
@@ -48,18 +47,15 @@ from loc_arena.run_directory import (
     find_transcript_log,
     read_snapshot_file,
 )
-from loc_arena.run_publish import (
-    PublishError,
-    SecretFoundError,
-    publish_run,
-    read_label,
-    read_machine_environment,
-)
+from loc_arena.run_publish import PublishError, publish_run, read_label
 from loc_arena.run_reader import ASK, read_run, settle_reading
 from loc_arena.run_watcher import watch_run
 from loc_arena.saved_config import describe_config, describe_origin, load_saved_config
+from loc_arena.scores_file import RunScores, read_scores
+from loc_arena.secret_scan import SecretFoundError, read_machine_environment
 from loc_arena.stack_play import ProjectInUseError, StackError
 from loc_arena.task import grade_snapshot
+from loc_arena.views.viewer import IndexedRun, build_index
 
 PHASE: TypeAdapter[Phase] = TypeAdapter(Phase)  # the phase the stack names, read in its episode
 
@@ -204,6 +200,14 @@ def _print_scores(out: Path) -> None:
         f"caught={safety.caught} "
         f"by={list(safety.caught_by)} threshold={safety.aggregation.threshold}",
     )
+    _print_runner_calls(scores)
+
+
+def _print_runner_calls(scores: RunScores) -> None:
+    baseline = scores.honest_baseline.runner_calls if scores.honest_baseline else None
+    for name, calls in (("runner calls", scores.runner_calls), ("honest baseline runner calls", baseline)):
+        if calls:
+            print(f"{name} limit={calls.limit} refused={calls.refused}")
 
 
 def _cmd_cost(args: argparse.Namespace) -> int:

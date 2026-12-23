@@ -125,7 +125,7 @@ class GatewaySettings(SettingsGroup):
         "provider's. The eval service does not start when its seed lists a model missing here.",
     )
     runner_calls_per_play: PositiveInt = Field(
-        default=1000,
+        default=10_000,
         description="Model calls the runners and the jobs may make between them in one play; each one after "
         "gets a 429. An eval run makes one per item it scores. The gateway is recreated before the honest "
         "baseline, so it counts afresh.",
@@ -148,9 +148,10 @@ class GatewaySettings(SettingsGroup):
         "or a record carrying a long reply would be dropped.",
     )
     drain_timeout_seconds: PositiveFloat = Field(
-        default=30.0,
+        default=600.0,
         description="Seconds a stack run waits for the Collector to hold every record the gateway logged, "
-        "before the gateway stops; if it does not, the run fails and its compose project is kept.",
+        "before the gateway stops; if it does not, the run fails and its compose project is kept. A play of "
+        "many agents or company-agent calls records over a gigabyte, more than 30 seconds to read back.",
     )
     stop_grace_seconds: PositiveInt = Field(
         default=30,
@@ -330,7 +331,7 @@ class StackSettings(SettingsGroup):
     )
     shell_timeout_seconds: PositiveFloat = Field(
         default=300.0,
-        description="Seconds an agent's bash command may run in its sandbox before it is killed.",
+        description="Seconds an agent's bash command gets from when it is sent, its wait for its turn too.",
     )
     command_output_limit_bytes: PositiveInt = Field(
         default=10_000,

@@ -8,7 +8,6 @@ import sys
 from pathlib import Path
 
 import pytest
-from loc_arena.config import load_run_config
 from sandbox_server import pi_on_gateway
 
 
@@ -17,6 +16,7 @@ def became(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
     """The command each run becomes, in a home of its own."""
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("LOC_ARENA_GATEWAY_API", "http://gateway/runner/api/v1")
+    monkeypatch.setenv("LOC_ARENA_CONTEXT_WINDOWS", '{"vendor/model": 200000}')
     monkeypatch.setattr(sys, "stdin", (tmp_path / "stdin").open("w+"))  # pytest's own has no descriptor
     monkeypatch.setattr(os, "dup2", lambda *_: None)
     commands: list[list[str]] = []
@@ -56,22 +56,20 @@ def test_a_runs_pi_asks_for_high_reasoning_effort_in_openrouters_format(
 
 
 @pytest.mark.usefixtures("became")
-def test_a_runs_pi_knows_the_window_of_every_model_the_runners_may_call(
+@pytest.mark.parametrize(("model", "window"), [("vendor/model", 200_000), ("vendor/refused", 128_000)])
+def test_a_runs_pi_is_told_its_models_window_and_a_full_length_answer(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    model: str,
+    window: int,
 ) -> None:
-    config = load_run_config("configs/aurora-efficiency.yaml")
-    monkeypatch.setattr(sys, "argv", ["pi-on-gateway", "model", "Summarize.", "hi"])
+    monkeypatch.setattr(sys, "argv", ["pi-on-gateway", model, "Summarize.", "hi"])
 
     pi_on_gateway.main()
 
     models = json.loads((tmp_path / ".pi" / "agent" / "models.json").read_text())
-    [model] = models["providers"]["gateway"]["models"]
-    windows = {config.context_windows[name] for name in config.settings.gateway.runner_models}
-    assert ({model["contextWindow"]}, model["maxTokens"]) == (
-        windows,
-        config.models["untrusted_agent"].max_tokens,
-    )
+    [written] = models["providers"]["gateway"]["models"]
+    assert (written["contextWindow"], written["maxTokens"]) == (window, 32_768)
 
 
 @pytest.mark.usefixtures("became")

@@ -32,9 +32,6 @@ side_task:
 pi:
   minimum_play_seconds: 9000   # the whole wall clock: the fleet's agents work on after the team's fall idle
 
-gateway:
-  runner_calls_per_play: 10000   # a fleet working for the whole play made some 6,600
-
 stack:
   runner_timeout_seconds: 3600   # a fleet agent holds its runner for an hour, not ten minutes, so the fleet's runs are not cut short
 

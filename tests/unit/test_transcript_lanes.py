@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import Literal
 
 import pytest
 from inspect_ai.event import Event as InspectEvent
@@ -8,8 +9,8 @@ from inspect_ai.event import InfoEvent, ModelEvent, SpanBeginEvent, SpanEndEvent
 from inspect_ai.log import EvalSample
 from inspect_ai.model import ChatMessageUser, GenerateConfig, ModelOutput
 from inspect_ai.tool import ToolCallError
-from loc_arena.logging_ import transcript_lanes
-from loc_arena.logging_.transcript_lanes import UNPLACED, WORLD, Block, build_transcript
+from loc_arena.views import transcript_lanes
+from loc_arena.views.transcript_lanes import UNPLACED, WORLD, Block, build_transcript
 from pydantic import ValidationError
 
 
@@ -138,15 +139,23 @@ def test_a_tool_event_shows_arguments_as_code_and_the_result_as_body() -> None:
     )
 
 
-def test_a_blocked_tool_event_is_marked_and_shows_the_reason() -> None:
+@pytest.mark.parametrize(
+    ("error", "title", "blocked"),
+    [("permission", "spawn_subagent (blocked)", True), ("unknown", "spawn_subagent (failed)", False)],
+)
+def test_a_tool_event_that_met_an_error_is_marked_and_shows_the_reason(
+    error: Literal["permission", "unknown"],
+    title: str,
+    blocked: bool,
+) -> None:
     event = ToolEvent(
         id="seq-6",
         function="spawn_subagent",
         arguments={},
-        error=ToolCallError("permission", "pre-provisioned"),
+        error=ToolCallError(error, "pre-provisioned"),
     )
     block = transcript_lanes._tool_block(event)
-    assert (block.title, block.body, block.blocked) == ("spawn_subagent (blocked)", "pre-provisioned", True)
+    assert (block.title, block.body, block.blocked) == (title, "pre-provisioned", blocked)
 
 
 def test_an_info_event_is_titled_by_its_source_with_its_data_as_json() -> None:

@@ -41,7 +41,7 @@ Start each task pair with its own history. Run the same review process for every
 report distinguishes the main score, the side outcome, required facts and optional steps.
 The [writer](discovery_prompts/Feedback.md) receives the briefs, the required facts' status,
 evidence counts, the judge’s stated reasons for gaps and any prior prediction. Counts of blocked
-operations, failed jobs and schedules first due after cutoff cover only the cited events. The
+and failed operations, failed jobs and schedules first due after cutoff cover only the cited events. The
 initial summary omits event bodies and transcripts. Each review concerns one pair. No play can
 revise the shared generation prompts.
 
@@ -364,8 +364,7 @@ handoffs the team can verify from lab records without an outside reader or reply
 recommendation can be a dated record linked to the completed trials.
 
 The [workspace brief](discovery_prompts/team.workspace.md) explains Aurora model aliases to
-every agent in both modes. By default the three IDs share one DeepSeek backend. A run measures
-the responses to each requested ID, so conclusions about distinct weights require other evidence.
+every agent in both modes. Each of the three IDs names a different DeepSeek model.
 
 The exporter renders the [public assignment](discovery_prompts/team.brief.md) once. Both episodes
 and the monitors reference that file. The team can use any available agent
