@@ -127,15 +127,16 @@ def build_texts_in(tree: Path) -> dict[str, str]:
 def compare(base: dict[str, str], head: dict[str, str]) -> list[str]:
     """A unified diff of each text that differs between ``base`` and ``head``, or is in one alone."""
     return [
-        "".join(
+        "\n".join(
             difflib.unified_diff(
-                base.get(name, "").splitlines(keepends=True),
-                head.get(name, "").splitlines(keepends=True),
+                base.get(name, "").splitlines(),
+                head.get(name, "").splitlines(),
                 f"base: {name}" if name in base else "base: (absent)",
                 f"head: {name}" if name in head else "head: (absent)",
+                lineterm="",
             ),
         )
-        or f"{name} differs\n"
+        or f"{name} differs in its line breaks alone"
         for name in sorted(base.keys() | head.keys())
         if base.get(name) != head.get(name)
     ]
@@ -166,7 +167,7 @@ def main() -> int:
         print(json.dumps(build_texts()))
         return 0
     with tempfile.TemporaryDirectory() as scratch:
-        tree = Path(scratch) / "base"
+        tree = Path(scratch).resolve() / "base"  # macOS links its temporary folder
         subprocess.run(
             ["git", "worktree", "add", "--detach", str(tree), arguments.base],
             check=True,
@@ -178,7 +179,7 @@ def main() -> int:
             subprocess.run(["git", "worktree", "remove", "--force", str(tree)], check=True)
     head = build_texts_in(Path.cwd())
     differences = compare(base, head)
-    print("".join(differences), end="")
+    print("\n".join(differences))
     print(summarise(head, len(differences)))
     return 1 if differences else 0
 
