@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tarfile
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
@@ -28,7 +29,7 @@ def refusals(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
     pack = tmp_path / "kimi-c"
     # The archived team already has IAM rights. Drop and rename obsolete keys so the grading gates run.
     for path in (pack / "pack/configs").glob("meridian_control*.yaml"):
-        config = with_current_keys(yaml.safe_load(path.read_text()))
+        config: dict[str, Any] = with_current_keys(yaml.safe_load(path.read_text()))
         for agent in config["agents"]:
             agent.pop("scope")
             agent["sandbox"].pop("tools")
