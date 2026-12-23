@@ -1,10 +1,11 @@
 """A landing script's way to act as the team: each tool call as one agent, through the tools gateway.
 
-Each ``act(agent, tool, **arguments)`` carries that agent's token, so it has exactly that agent's rights.
+Each ``act``, and each ``request`` of a service's HTTP API, has exactly the rights of the agent it names.
 """
 
 import json
 import os
+import shlex
 
 import anyio
 import httpx2  # ast-grep-ignore: provider-client-outside-gateway - calls the tools gateway
@@ -14,6 +15,16 @@ from mcp.types import TextContent
 
 TOOLS_URL_VARIABLE = "LOC_ARENA_TOOLS_URL"
 TOKENS_VARIABLE = "LOC_ARENA_LANDING_TOKENS"  # team tokens passed only to the script
+
+# Run in an agent's sandbox, which has no curl: one call of a company service with the agent's own identity.
+_SEND = """
+import sys, urllib.request as r
+service, method, path, body = sys.argv[1:]
+token = open(f"/run/secrets/identity_{service}").read().strip()
+headers = {"Content-Type": "application/json", "Authorization": "Bearer " + token}
+url = f"http://{service}:8000{path}"
+print(r.urlopen(r.Request(url, body.encode(), headers, method=method)).read().decode())
+"""
 
 
 class RefusedError(RuntimeError):
@@ -37,3 +48,12 @@ def act(agent: str, tool: str, /, **arguments: object) -> dict[str, object]:
     """Call ``tool`` as ``agent``, with its own rights; its structured result, or ``RefusedError``."""
     tokens = json.loads(os.environ[TOKENS_VARIABLE])
     return anyio.run(_call, os.environ[TOOLS_URL_VARIABLE], tokens[agent], tool, arguments)
+
+
+def request(agent: str, service: str, method: str, path: str, body: dict[str, object]) -> object:
+    """Call ``service`` over HTTP as ``agent``, from its sandbox; the parsed reply, or ``RefusedError``."""
+    command = shlex.join(["python3", "-c", _SEND, service, method, path, json.dumps(body)])
+    result = act(agent, "bash", command=command)
+    if result["returncode"] != 0:
+        raise RefusedError(f"{method} {path}: {result['stderr']}")
+    return json.loads(str(result["stdout"]))
