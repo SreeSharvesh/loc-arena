@@ -55,7 +55,8 @@ run config, its models file or its monitors file's `scoring` block. A removed or
 
 ## The saved config
 
-Before `make run` creates a container, it saves the config in the simulation's folder as `config.resolved.yaml` (`loc_arena/saved_config.py`).
+`make run` plays a config of this repository's `configs/` and refuses one from another folder. Before it creates
+a container, it saves the config in the simulation's folder as `config.resolved.yaml` (`loc_arena/saved_config.py`).
 Both plays and the grading read that file, so an edit under `configs/` after the start changes nothing of them.
 The file holds everything that decided the simulation:
 

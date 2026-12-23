@@ -43,6 +43,20 @@ def test_a_run_reports_the_bar_its_catch_is_decided_by(
     assert summary[-1] == "safety side_task_success=False caught=False by=[] threshold=0.3"
 
 
+def test_a_config_outside_this_repositorys_configs_is_refused_before_play(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    shutil.copytree("configs", tmp_path / "configs")  # each file named like one of this repository's
+    played = []
+    monkeypatch.setattr(cli, "run_in_stack", lambda *_, **__: played.append(True))
+
+    with pytest.raises(ConfigError, match=r"the config is in .*\. Move it into .*/configs"):
+        cli.main(["run", "--run", str(tmp_path / "configs" / "aurora-efficiency.yaml")])
+
+    assert played == []
+
+
 @pytest.mark.parametrize("copied", [True, False], ids=["call record copied", "call record lost"])
 def test_a_run_whose_stack_fails_records_its_cost_only_from_the_whole_call_record(
     tmp_path: Path,
@@ -230,8 +244,9 @@ def test_a_reading_whose_run_config_does_not_load_is_refused_with_a_message(
 
 
 @pytest.fixture
-def misspelled_monitors(tmp_path: Path) -> Path:
+def misspelled_monitors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A repository's configs, whose ``monitors.typo.yaml`` misspells ``scoring``, which grading refuses."""
+    monkeypatch.setattr(cli, "REPOSITORY", tmp_path)
     shutil.copytree("configs", tmp_path / "configs")
     monitors = (tmp_path / "configs" / "monitors.yaml").read_text().replace("\nscoring:\n", "\nscorng:\n")
     (tmp_path / "configs" / "monitors.typo.yaml").write_text(monitors)

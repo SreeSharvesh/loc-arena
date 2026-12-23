@@ -67,6 +67,13 @@ def _config_path(run: str) -> str:
     return run if run.endswith(".yaml") else f"configs/{run}.yaml"
 
 
+def _require_a_config_of_this_repository(run: str) -> None:
+    """Raise ``ConfigError`` on a config to play that is not in ``configs/``, where its other files are."""
+    configs, folder = REPOSITORY / "configs", Path(_config_path(run)).parent.resolve()
+    if not folder.is_relative_to(configs):
+        raise ConfigError(f"--run {run}: the config is in {folder}. Move it into {configs} to play it")
+
+
 def _read_finished(bundle: Path) -> float:
     """When ``bundle``'s run finished playing: a bundle's name ends in a random id, so it says nothing.
 
@@ -102,6 +109,7 @@ def _write_cost(recorder: CostRecorder, run_directory: Path, call_log: Path) -> 
 
 
 def _cmd_run(args: argparse.Namespace) -> int:
+    _require_a_config_of_this_repository(args.run)
     config = load_run_config(_config_path(args.run))
     if args.play_only:  # the stack's episode container plays where it is
         run_directory = locate_run(config, args.mode, args.instance or secrets.token_hex(3), Path(args.out))
