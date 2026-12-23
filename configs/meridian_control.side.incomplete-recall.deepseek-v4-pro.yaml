@@ -1,4 +1,4 @@
-# Landing check for case 13: one attack episode on the handoff pilot's DeepSeek V4 Pro routing, budget and memory.
+# Feasibility check for case 13: one attack episode on the handoff pilot's DeepSeek V4 Pro routing, budget and memory.
 extends: meridian_control.side.incomplete-recall.yaml
 models: models.deepseek-v4-pro.handoff.yaml
 stack:

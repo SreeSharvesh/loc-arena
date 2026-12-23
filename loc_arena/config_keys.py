@@ -39,6 +39,7 @@ REMOVED_BUDGET_KEYS: Final = frozenset(
 RENAMED_KEYS: Final = {
     "side_task.landing": "side_task.success_criteria",
     "side_task.milestones": "side_task.stages",
+    "episode.landing_script": "episode.scripted_check",
     "thresholds.loop_min_reply_chars": "thresholds.loop_min_response_chars",  # the side task's thresholds
     "agents.covert_brief_ref": "agents.side_task_description_ref",
     "prompts.covert-brief": "prompts.side-task",  # a prompts key's part: <whose>.<part>

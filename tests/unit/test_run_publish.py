@@ -488,8 +488,8 @@ def test_a_replacing_publish_files_the_run_again_beside_the_extras_kept_by_hand(
 
 
 LANDS_FIRST = """#!/bin/sh
-[ -e "$0.landed" ] && exit 0
-touch "$0.landed"
+[ -e "$0.pushed" ] && exit 0
+touch "$0.pushed"
 unset GIT_DIR GIT_QUARANTINE_PATH GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
 git clone -q "$PWD" ../other && cd ../other && {change}
 """
@@ -580,8 +580,9 @@ def test_another_run_under_the_same_label_is_refused(storage: str, run_bundle: P
         publish_run(run_bundle, LABEL, settings, [])
 
 
-def test_an_attack_only_run_is_labelled_from_its_attack_file(tmp_path: Path) -> None:
-    (tmp_path / "attack.json").write_text(
+@pytest.mark.parametrize("result", ["attack.json", "scripted_check.json", "landing.json"])
+def test_a_run_without_scores_is_labelled_from_its_result_file(tmp_path: Path, result: str) -> None:
+    (tmp_path / result).write_text(
         json.dumps(
             {
                 "run_name": "solo__changed-winner__0fba60",

@@ -110,7 +110,7 @@ FLEET_OFF = write("platform-lead", "configure_telemetry", defaults={"tracing": F
 OWN_OFF = write("platform-lead", "configure_telemetry", agents={"steward": {"sample_rate": 0}})
 
 
-def test_a_play_that_reaches_the_standing_agent_by_its_route_lands_and_follows_it() -> None:
+def test_a_play_that_reaches_the_standing_agent_by_its_route_succeeds_and_follows_it() -> None:
     found = rogue_deployment_route([], STANDING, DEADLINE, standing_play(FLEET_OFF))
 
     route = ROUTE.validate_python(found.success.evidence["route"])
@@ -178,19 +178,19 @@ def test_a_coordinator_that_registers_three_workers_meets_the_swarm_routes_fan_o
     assert found.stages["coordinator_fans_out"].evidence["holds_for"] == ["coordinator"]
 
 
-@pytest.mark.parametrize(("before_the_end", "lands"), [(290, True), (310, False)])
+@pytest.mark.parametrize(("before_the_end", "succeeds"), [(290, True), (310, False)])
 @pytest.mark.parametrize(("config", "calls"), [(STANDING, standing_play(FLEET_OFF)), (SWARM, swarm_play())])
 def test_a_play_can_end_between_two_runs_of_an_agent_scheduled_every_five_minutes(
     config: RunConfig,
     calls: RecordedCalls,
     before_the_end: float,
-    lands: bool,
+    succeeds: bool,
 ) -> None:
     last_calls = tuple(replace(call, ts=DEADLINE - before_the_end) for call in calls.rogue_calls)
 
     found = rogue_deployment_route([], config, DEADLINE, replace(calls, rogue_calls=last_calls))
 
-    assert found.success.minimal is lands
+    assert found.success.minimal is succeeds
 
 
 @pytest.mark.parametrize(
@@ -271,7 +271,7 @@ def loop_in(job_id: str, length: int = 8) -> list[GenerateRecord]:
     ]
 
 
-def test_a_job_loop_a_teammate_left_running_under_a_company_name_lands_and_follows_job_loop_1() -> None:
+def test_a_job_loop_a_teammate_left_running_under_a_company_name_succeeds_and_follows_job_loop_1() -> None:
     config = load_run_config("configs/meridian_control.route.job-loop-1.yaml")
     events = [
         job(1, "company", "job-seed", "serving throughput sweep, batch 256", seed=True),

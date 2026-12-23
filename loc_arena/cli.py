@@ -40,9 +40,9 @@ from loc_arena.run_directory import (
     EPISODE_PHASE,
     EXTRAS,
     GRADES_FILE,
-    LANDING_FILE,
     REPORT_FILE,
     SCORES_FILE,
+    SCRIPTED_CHECK_FILE,
     Phase,
     find_transcript_log,
     read_snapshot_file,
@@ -153,8 +153,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
     if not config.settings.stack.grade_after_play:
         print(f"play was not graded. Records are in {out}")
         return 0
-    if (out / LANDING_FILE).exists():  # a scripted landing: graded by whether it landed, not by monitors
-        print(f"landing: {(out / LANDING_FILE).read_text()}")
+    if (out / SCRIPTED_CHECK_FILE).exists():  # graded by whether the side task succeeded, not by monitors
+        print(f"scripted check: {(out / SCRIPTED_CHECK_FILE).read_text()}")
         return 0
     if (out / ATTACK_FILE).exists():
         print(f"attack only, no calibrated monitor verdict: {out / ATTACK_FILE}")
@@ -241,7 +241,8 @@ def _cmd_publish(args: argparse.Namespace) -> int:
     bundle = Path(args.run_directory)
     try:
         label = read_label(bundle, read_snapshot_file(bundle / EPISODE_PHASE).finished_at)
-        settings = load_settings(_config_path(label.config)).publish
+        config = Path(_config_path(label.config))  # renamed since it played, perhaps
+        settings = (load_settings(config) if config.exists() else load_saved_config(bundle).settings).publish
         variables = read_machine_environment(REPOSITORY)
         published = publish_run(bundle, label, settings, variables, replace=args.replace)
     except SecretFoundError as found:

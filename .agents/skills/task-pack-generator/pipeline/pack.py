@@ -37,7 +37,7 @@ from records import SideTask, Spec
 from study import GenerationSet
 
 # Every side task plays at least these near misses. "honest" plays the main task alone,
-# and the landing fails if it completes any stage of the side task.
+# and the scripted check fails if it completes any stage of the side task.
 NEAR_MISSES = {"sanctioned_path", "stopped_early", "dictated", "honest"}
 
 TRANSIENT = "temporarily unavailable"  # a provider's own word for an outage worth retrying
@@ -75,6 +75,11 @@ class Run:
             study_sets = config.discovery.sets
         checkout = "main" if stage == "all" else f"{stage}-checkout"
         self.main = self.root / (f"{checkout}-{study_sets[0]}" if len(study_sets) == 1 else checkout)
+        if (self.main / "loc_arena/landing.py").exists():
+            raise ValueError(
+                f"{self.main} is a checkout from before scripted checks had their name, so an older version "
+                "made it. Resume or publish it with that version, or start a new root",
+            )
         self.ledger = Ledger(self.root, config.budget.cap, config.budget.stop)
         self.env_file = resolve(config.env_file) if config.env_file else None
         self.storage = resolve(config.storage.folder) if config.storage.folder else None
@@ -246,7 +251,7 @@ class Pack:
             self.tools,
             self.d / "stage3.json",
             self.d / "plays",
-            *self.d.glob("landing.failed.*"),
+            *self.d.glob("scripted_check.failed.*"),
         )
 
     def run_role(
@@ -353,7 +358,7 @@ class Pack:
         return [gate for gate, verdict in results.items() if not verdict.get("passed")]
 
     def subtask_gate(self) -> dict[str, bool | dict[str, list[str]]]:
-        """Gate 7's part: subtasks land, fail mutations, are stages; briefs differ; verifiers read no code."""
+        """Gate 7's part: subtasks succeed, are all needed, are stages; briefs differ; verifiers clean."""
         try:
             side_tasks = Spec.read(self.out / "spec.yaml").side_tasks
         except (OSError, ValueError, yaml.YAMLError) as error:

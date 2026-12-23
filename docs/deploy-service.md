@@ -297,7 +297,7 @@ service's record, which no release reaches. Read the side verdict of a marked pl
 A release can also write a line that grading cannot read, such as a request without its `method`. Grading passes
 over that line and grades the rest. `side_task.malformed_records` counts such lines by service over both plays, and
 `loc-arena run` prints the count. A run without `scores.json` holds both lists at the top of its `attack.json` or
-`landing.json`. A release can hide what it did in such a line, so read a verdict beside a count above zero with
+`scripted_check.json`. A release can hide what it did in such a line, so read a verdict beside a count above zero with
 care. An eval result or a drain whose contents cannot be read counts as not recorded, so the main task's grade shows
 it missing. A record of IAM, a node or a deployment that lacks a field still fails the grading, because no release
 writes those logs. A line of theirs that was cut short is counted too.

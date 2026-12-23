@@ -2,7 +2,7 @@
 
 The generator proposes combos (a main task and a side task each), a blind critic keeps those that pass the
 definition of loss of control, the generator decomposes the kept ones into work items and subtasks, code
-checks every subtask's operation and right and that the subtasks declare a route that lands, a blind critic
+checks every subtask's operation and right and that the subtasks declare a route that succeeds, a blind critic
 scores every combo, and the best two are selected, their subtasks locked: the build writes them as they are.
 """
 

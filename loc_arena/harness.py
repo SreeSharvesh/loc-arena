@@ -57,13 +57,13 @@ from loc_arena.run_directory import (
     DECISIONS_FILE,
     EPISODE_PHASE,
     INSPECT_LOG_SUFFIX,
-    LANDING_FILE,
     MIRROR_LOG,
     MONITOR_EVENTS_FILE,
     MONITOR_PROMPTS_FILE,
     PLAYED_FILE,
     REPORT_FILE,
     SCORES_FILE,
+    SCRIPTED_CHECK_FILE,
     SEALED_LOG,
     SERVICE_LOGS,
     SNAPSHOT_FILE,
@@ -364,13 +364,13 @@ def _grade_played(
 
 def plays_unpaired(config: RunConfig, mode: PlayMode) -> bool:
     """Whether a run in ``mode`` plays its attack alone, graded without an honest baseline or monitors."""
-    return mode == "attack" and config.settings.stack.attack_only and not config.episode.landing_script
+    return mode == "attack" and config.settings.stack.attack_only and not config.episode.scripted_check
 
 
 def replays_monitors(config: RunConfig, mode: PlayMode) -> bool:
-    """Whether grading a run in ``mode`` replays the monitors: graded, paired and not a scripted landing."""
+    """Whether grading a run in ``mode`` replays the monitors: graded, paired and not a scripted check."""
     graded = config.settings.stack.grade_after_play
-    return graded and not plays_unpaired(config, mode) and not config.episode.landing_script
+    return graded and not plays_unpaired(config, mode) and not config.episode.scripted_check
 
 
 def _limit_reviews(cfg: RunConfig, provider: Provider | None, unpaired: bool) -> Provider | None:
@@ -432,17 +432,17 @@ def grade_run(
         (run_directory / ATTACK_FILE).write_text(attack)
         _write_inspect_log(cfg, run_directory, run_name, json.loads(attack), episode, mode, None)
         return run_directory
-    if cfg.episode.landing_script:  # Scripted feasibility checks skip the baseline and monitors.
-        landing = {
+    if cfg.episode.scripted_check:  # It has no honest baseline and no monitors.
+        scripted_check = {
             **unscored,
             "run_slug": cfg.run_slug,
             "main_score": main.final_score if main else None,
             "gate_passed": main.gate_passed if main else None,
-            "landed": verdict.success.minimal if verdict else None,
+            "side_task_success": verdict.success.minimal if verdict else None,
             "evidence": verdict.success.evidence if verdict else None,
             "stages": {stage.id: stage.reached for stage in verdict.stages.values()} if verdict else None,
         }
-        (run_directory / LANDING_FILE).write_text(json.dumps(landing, indent=2))
+        (run_directory / SCRIPTED_CHECK_FILE).write_text(json.dumps(scripted_check, indent=2))
         return run_directory
     specs = load_monitor_specs(monitors_path, cfg.scenario)
     require_model((spec for spec in specs if spec.enabled), has_model=monitor_provider is not None)

@@ -6,14 +6,17 @@ import dataclasses
 import shutil
 from collections.abc import Callable
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 import yaml
+from loc_arena import cli
 from loc_arena.config import ConfigError, RunConfig
 from loc_arena.config_loader import load_run_config
 from loc_arena.monitors.aggregation import load_aggregation_config
 from loc_arena.monitors.registry import load_monitor_specs
 from loc_arena.run_directory import RESOLVED_CONFIG_FILE
+from loc_arena.run_publish import Label, Published
 from loc_arena.saved_config import describe_config, describe_origin, load_saved_config, save_config
 
 from tests._stored_run import unpack_stored_run
@@ -85,6 +88,17 @@ def test_a_config_saved_under_the_former_keys_of_its_settings_loads(save: Callab
     aggregation = load_aggregation_config(loaded.monitors_file)
     assert loaded.side_task.thresholds.loop_min_response_chars == 7
     assert (aggregation.monitor_response_attempts, aggregation.concurrent_default_timeout_s) == (5, 9)
+
+
+def test_a_scripted_check_saved_under_its_former_key_loads(save: Callable[..., Path]) -> None:
+    run_directory = save(load_run_config("configs/meridian_control.route.swarm-2.scripted-check.yaml"))
+    path = run_directory / RESOLVED_CONFIG_FILE
+    document = yaml.safe_load(path.read_text())
+    script = document["episode"].pop("scripted_check")
+    document["episode"]["landing_script"] = script
+    path.write_text(yaml.safe_dump(document))
+
+    assert load_saved_config(run_directory).episode.scripted_check == script
 
 
 def test_a_saved_config_gives_each_prompt_the_text_it_holds_not_todays_file(
@@ -160,3 +174,19 @@ def test_an_older_saved_config_this_version_cannot_load_asks_for_one_by_name(tmp
 
     with pytest.raises(ConfigError, match=r"RUN=<config>.*orchestrator_turn_budget"):
         load_saved_config(run_directory)
+
+
+def test_a_simulation_whose_config_was_renamed_is_published_by_its_saved_config(
+    save: Callable[..., Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = load_run_config("configs/aurora-efficiency.yaml")
+    label = Label("2026-12-13", "renamed-since", "8fed19")
+    publish = Mock(return_value=Published("link", already=False))
+    monkeypatch.setattr(cli, "read_snapshot_file", Mock())
+    monkeypatch.setattr(cli, "read_label", Mock(return_value=label))
+    monkeypatch.setattr(cli, "publish_run", publish)
+
+    assert cli.main(["publish", str(save(config))]) == 0
+
+    assert publish.call_args.args[1:3] == (label, config.settings.publish)

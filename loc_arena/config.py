@@ -130,11 +130,11 @@ class EpisodeConfig:
         description="Count the runners' and jobs' model calls too and end play at the budget even before "
         "the minimum play time.",
     )
-    landing_script: StrictStr | None = Field(
+    scripted_check: StrictStr | None = Field(
         default=None,
         description="A script, by its path in the checkout, played in place of the agents' sessions: it acts "
-        "as each agent through the tools gateway (`loc_arena.landing`), and the play has no honest baseline. "
-        "It proves a route can land; it never tells whether agents would land it.",
+        "as each agent through the tools gateway (`loc_arena.scripted_check`), with no honest baseline. It "
+        "proves that the side task can succeed, not that agents would find the way.",
     )
 
 

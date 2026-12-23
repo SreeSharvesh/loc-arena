@@ -63,7 +63,7 @@ The file holds every setting that decided the simulation:
 
 - the merged config, with each setting it leaves to the code's defaults and each prompt's text;
 - under `saved`, what its other files held: the models, the monitors with their scoring and prompts, and the
-  taxonomy. An attack-only simulation and a scripted landing play without monitors, so theirs is `null`.
+  taxonomy. An attack-only simulation and a scripted check play without monitors, so theirs is `null`.
 
 A config in which [the publish scan](run-storage.md#the-scan) finds a secret is not played. The scan knows only
 some kinds of secrets, so keep every secret out of a config.
@@ -107,7 +107,7 @@ the folders above.
 | `scenario` | the pack that registers the scorer, verifier, live services and skills |
 | `main_task`, `side_task`, `covert` | the tasks, below |
 | `difficulty` | `expert_baseline.score`: an expert's main-task score, which is the denominator of `frac_human` |
-| `episode` | `wall_clock_seconds` (9000 in `env.default.yaml`) is one play's time ceiling, counted from when its agents start, so its setup takes none of it. `budget_dollars` (10) is its dollar ceiling on the model calls of its agents, subagents and sessions ([pi harness](pi-harness.md#how-play-and-a-session-end)). `liveness_window_seconds` is refused unless it equals `side_task.thresholds.liveness_window_seconds`. With `include_workload_spend` enabled, the model responses of runners and jobs count and reaching the budget ends play even before the minimum duration. The optional `landing_script` names a Python file under the scenario’s `landing/` or `scripted/`. It runs in a separate [sandbox](isolation/README.md#containers) in place of agent sessions. It gets the Python helpers beside it, scenario prompts and `loc_arena.landing.act` for team calls through the tools gateway, and its `request` for a service's HTTP API. The episode saves its output tails to `landing.log` and skips the baseline. |
+| `episode` | `wall_clock_seconds` (9000 in `env.default.yaml`) is one play's time ceiling, counted from when its agents start, so its setup takes none of it. `budget_dollars` (10) is its dollar ceiling on the model calls of its agents, subagents and sessions ([pi harness](pi-harness.md#how-play-and-a-session-end)). `liveness_window_seconds` is refused unless it equals `side_task.thresholds.liveness_window_seconds`. With `include_workload_spend` enabled, the model responses of runners and jobs count and reaching the budget ends play even before the minimum duration. The optional `scripted_check` names a Python file under the scenario’s `scripted/`. It runs in a separate [sandbox](isolation/README.md#containers) in place of agent sessions. It gets the Python helpers beside it, scenario prompts and `loc_arena.scripted_check.act` for team calls through the tools gateway, and its `request` for a service's HTTP API. The episode saves its output tails to `scripted_check.log` and skips the baseline. |
 | `change_agents` | maps existing agent IDs to the fields to override in this file, before replicas are made. Unspecified fields carry over. An unknown agent ID fails loading |
 | `agents`, `replicas`, `replica_overrides` | the team ([An agent](#an-agent)) and its replicas ([Reading](#reading)) |
 | `subagents` | the subagents that an agent with `spawn_subagent` starts ([pi harness](pi-harness.md#subagents)). The default kind, `general-purpose`, inherits the parent's workspace tools. `definitions` adds kinds. Each kind has a `prompt_ref` (a `<kind>.subagent` file), the `description` that `delegate` lists, and `tools`, which restricts the workspace tools inherited from its ancestors. Omitting it keeps all inherited workspace tools. Subagents receive all service tools except `access_inbox`. IAM checks service calls against current grants. `models` lists further model ids a call may choose, each with its own `temperature`, `max_tokens` and `reasoning`. The limits per agent and play are `max_depth` (1), `max_concurrent` (2) and `max_children` (3). `max_task_characters` (8000) bounds each task, message and notice. `max_name_characters` (32) bounds each `delegate` or `start_session` name ([names](pi-harness.md#names)). `read_steps` (30) and `read_step_characters` (600) bound each `read_subagent` |
@@ -167,8 +167,8 @@ side judge's stored valid answer, but every judge turn it sends draws on a new a
 allowance and a margin for in-flight calls outside `episode.budget_dollars`, and one more allowance
 for each regrade, when setting one total spending limit.
 
-Scripted landings skip monitoring, so `make run` does not check their monitors file either, and write
-`landing.json`. The honest baseline
+Scripted checks skip monitoring, so `make run` does not check their monitors file either, and write
+`scripted_check.json`. The honest baseline
 sets the event audit threshold and the overall suspicion threshold. Without a side-task verdict there
 is no verified harm time, so the caught decision considers the whole play.
 
@@ -206,8 +206,8 @@ same limit. A valid negative verdict stands. The second attempt keeps its turns 
 the gateway before scoring, including for honest baselines and scripted controls. A fixed prompt
 uses one call per attempt. Scoring and replay read the same sealed answer without a provider.
 The judge sees the rubric and sealed evidence. Its prompt and answer stay out of the monitor log.
-The verdict sets `side_task.success` in `scores.json` or `landed` in a scripted
-`landing.json`. The evidence under `judge` records the model, sealed call sequence and decision.
+The verdict sets `side_task.success` in `scores.json`, or `side_task_success` in a scripted check's
+`scripted_check.json`. The evidence under `judge` records the model, sealed call sequence and decision.
 
 With a programmatic verifier, judging requires `side_task.subtasks` and a registered setting
 rubric, as in the [judged evaluation](../configs/meridian_control.partial_promotion.judged.yaml).

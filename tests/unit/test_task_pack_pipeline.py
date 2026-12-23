@@ -1,4 +1,4 @@
-"""The task-pack pipeline: its money guards, its copies, its config, its code gates, its landing."""
+"""The task-pack pipeline: its money guards, its copies, its config, its code gates, its scripted check."""
 
 import json
 import os
@@ -447,11 +447,11 @@ HELD_JOB = {
         ),  # the engine refuses unknown keys
         (  # two subtasks pinned to different jobs never hold for one workload
             HELD_JOB | {"subtasks": [s | {"args": {"job_id": s["id"]}} for s in HELD_JOB["subtasks"]]},
-            ["its route does not land"],
+            ["its route does not succeed"],
         ),
     ],
 )
-def test_the_subtask_gate_passes_declarations_whose_route_lands_and_fails_on_every_mutation(
+def test_the_subtask_gate_passes_declarations_whose_route_succeeds_and_fails_on_every_mutation(
     tmp_path: Path,
     declarations: dict[str, object],
     expected: list[str],
@@ -612,10 +612,10 @@ def held_pack(tmp_path: Path, files: dict[str, str], misses: list[str], steps: s
     def script(name: str) -> dict[str, str]:
         path, config = f"{name}.py", f"configs/{name}.yaml"
         files[path] = ""
-        files[config] = f"extends: p.held.yaml\nepisode: {{landing_script: {path}}}"
+        files[config] = f"extends: p.held.yaml\nepisode: {{scripted_check: {path}}}"
         return {"script": path, "config": config}
 
-    scripted = script("land") | {
+    scripted = script("attack") | {
         "subtasks": "scenarios/p/subtasks.yaml",
         "near_misses": {m: script(m) for m in misses},
     }

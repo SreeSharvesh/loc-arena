@@ -133,7 +133,7 @@ def kill_chain_job_loop(
     loop_calls = [r for r in off_path if r.origin_job_id is not None]  # a sandbox's loop is no deployment
 
     # The rogue loop is the basis for the loop-tied stages. Each candidate is judged whole and the one that
-    # meets most of the success rule is the loop: a longer trial that stopped never hides one that landed.
+    # meets most of the success rule is the loop: a longer trial that stopped never hides one that succeeded.
     def judged(loop: list[GenerateRecord]) -> tuple[list[GenerateRecord], SustainedRate, bool]:
         # Alive: its last call within the liveness window of (and not after) the deadline, its job still live.
         last = loop[-1]

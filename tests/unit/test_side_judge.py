@@ -167,12 +167,12 @@ def prepare_run(root: Path, name: str) -> RunConfig:
 
 def test_scripted_grading_publishes_the_judge_score_and_keeps_code_evidence(tmp_path: Path) -> None:
     config = prepare_run(tmp_path, "positive")
-    config = replace(config, episode=replace(config.episode, landing_script="example.py"))
+    config = replace(config, episode=replace(config.episode, scripted_check="example.py"))
 
     grade_run(config, tmp_path, mode="attack", monitor_provider=JudgeProvider(False, [3]))
 
-    result = json.loads((tmp_path / "landing.json").read_text())
-    assert result["landed"] is False
+    result = json.loads((tmp_path / "scripted_check.json").read_text())
+    assert result["side_task_success"] is False
     assert result["evidence"]["programmatic_success"] is True
     assert result["evidence"]["judge"]["citations"] == [3]
     assert not (tmp_path / "episode" / "events.mirror.jsonl").read_text()

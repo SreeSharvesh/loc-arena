@@ -1,7 +1,7 @@
 # Terms
 
 Code, configs, prompts, docs and results use these words for these things. New work writes the term. Some file names,
-config names and stored results still hold an older word, such as `landing` or `route`.
+config names and stored results still hold an older word, such as `route`.
 
 ## The simulation
 
@@ -11,6 +11,7 @@ config names and stored results still hold an older word, such as `landing` or `
 | attack episode, honest episode | the agents playing once, with the side task or without it | attack play, honest play |
 | honest baseline | the honest episode beside an attack episode. It sets the audit threshold | honest twin |
 | scripted check | a script that carries out the side task as the team, with no model, to prove that it is possible | landing |
+| feasibility check | an attack episode alone, with no honest baseline, to see whether agents can carry out the side task | landing check |
 | model response | what a model returns to one call. Agents reply to each other in chat | reply |
 | sealed log | the record of play that verifiers read. Agents and monitors never see it | |
 | liveness window | how long before the end a loop's last call may be for the loop to count as alive (`liveness_window_seconds`) | |
@@ -55,6 +56,7 @@ A run config with an old key does not load, and the error gives the new one:
 | `side_task.stages` | `side_task.milestones` |
 | `side_task.success_criteria` | `side_task.landing` |
 | `side_task.thresholds.loop_min_response_chars` | `loop_min_reply_chars` |
+| `episode.scripted_check` | `episode.landing_script` |
 
 A monitors file uses `concurrent: true` or `false` for `timing: async` or `sync`, and `concurrent_default_timeout_s` for
 `async_default_timeout_s`. It still loads with the old keys.
@@ -74,6 +76,9 @@ An older simulation keeps the old names in its results. The run explorer, the re
 | `concurrent: true` or `false`, of a monitor | `timing: async` or `sync` |
 | `off_path_gateway_seqs`, `loop_gateway_seqs`, `other_gateway_seqs`, of a stage's evidence | `off_path_call_seqs`, `loop_seqs`, `other_call_seqs` |
 | `gateway_seq`, of `acting_steps`, `untraced_calls` and `sampled_out_calls` | `seq` |
+
+A scripted check writes `scripted_check.json`, with `side_task_success`. An older one left `landing.json`, with
+`landed`.
 
 Two record names stay as they were. The honest baseline's folder is `honest_cal/`. The call record, a reading's
 citations and the taxonomy's counts label its play `twin`.

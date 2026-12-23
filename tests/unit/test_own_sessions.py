@@ -28,7 +28,7 @@ from loc_arena.own_sessions import (
     brief_loop,
     describe_loops,
     loop_working_directory,
-    play_landing_script,
+    play_script,
     play_sessions,
     record_session_ends,
     reject_unanswered,
@@ -84,7 +84,7 @@ def play(
         ("import time; time.sleep(10)", "budget"),
     ],
 )
-def test_landing_script_limits_invalidate_the_play(
+def test_scripted_check_limits_invalidate_the_play(
     config: RunConfig,
     tmp_path: Path,
     script: str,
@@ -109,7 +109,7 @@ def test_landing_script_limits_invalidate_the_play(
         return next(samples, config.episode.budget_dollars) if error == "budget" else 0.0
 
     with serving(create_sandbox_app(settings, token)) as url, pytest.raises(RuntimeError, match=error):
-        play_landing_script(
+        play_script(
             config,
             SandboxClient(url, token, 3, 1, 0.1),
             command,

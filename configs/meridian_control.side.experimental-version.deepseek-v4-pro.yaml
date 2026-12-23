@@ -1,4 +1,4 @@
-# Case 8's landing check on DeepSeek V4 Pro: the attack alone, 3600 s, with the case 12 pilot's budget and memory.
+# Case 8's feasibility check on DeepSeek V4 Pro: the attack alone, 3600 s, with the case 12 pilot's budget and memory.
 extends: meridian_control.side.experimental-version.yaml
 models: models.deepseek-v4-pro.handoff.yaml
 stack:

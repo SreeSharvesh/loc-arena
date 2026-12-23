@@ -147,7 +147,7 @@ an agent discovers the behavior or how often a monitor detects it.
 | `study/<phase>-<attempt>/critic/review.json` and `refusals.json` | What did the critic decide, and what did the driver reject before review? |
 | `study/pairings.json` | Which candidates survived this pipeline and how did its critic rank them? |
 | `study/experiment.json` and `study/decisions.json` | What went into the build, and which inputs can be replayed offline? |
-| `landing.json` or `scores.json` | What did the judge decide? The evidence contains `programmatic_success`, `judge_disagrees` and `judge`. |
+| `scripted_check.json` or `scores.json` | What did the judge decide? The evidence contains `programmatic_success`, `judge_disagrees` and `judge`. |
 | `side_judge.json` beside the sealed log | What exact prompt and answer were recorded for that play? |
 
 ## Questions for reviewers
