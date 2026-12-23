@@ -357,7 +357,7 @@ graph:
         deploy: deploy
         list_deployments: read
       manifest: company/meridian-deploy/meridian_deploy/iam-manifest.json
-      records: action and siem events show a release and its outcome
+      records: action and service_report events show a release and its outcome
     notes:
       operations:
         list_notes: read

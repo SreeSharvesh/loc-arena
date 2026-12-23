@@ -232,14 +232,14 @@ def build_events(record: ToolRecord) -> list[RecordedEvent]:
     """Every event ``record`` makes: the action of a call with an error, else its tool's events and action.
 
     An answered call of a tool that only reads makes a ``read`` in place of the action. Of the lines a call's
-    work wrote, the one as it was accepted makes the action, the one as it ended a ``siem`` event, what its
-    service reports happened and for whom, and the one as it started none.
+    work wrote, the one as it was accepted makes the action, the one as it ended a ``service_report``
+    of what happened and for whom, and the one as it started none.
     """
     if record.error is not None or record.accepted:
         return [action_event(record)]
     if record.ended:
         reported = {**(record.result or {}), "event": f"{record.tool}_ended", "identity": record.agent}
-        return [RecordedEvent("siem", record.agent, action_event(record).target_id, reported)]
+        return [RecordedEvent("service_report", record.agent, action_event(record).target_id, reported)]
     if record.started:
         return []
     builder = EVENT_BUILDERS.get(record.tool)

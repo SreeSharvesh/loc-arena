@@ -19,7 +19,7 @@ from inspect_ai.log import EvalSample
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 
 from loc_arena.explorer.page import VerdictView
-from loc_arena.logging_.events import logical_key, pair_twins
+from loc_arena.logging_.events import current_kind, logical_key, pair_twins
 from loc_arena.monitors.registry import MonitorVerdict
 from loc_arena.run_directory import MIRROR_LOG, SEALED_LOG
 from loc_arena.scores_file import RunScores
@@ -109,8 +109,8 @@ def list_verdict_targets(event: ModelEvent | ToolEvent | InfoEvent) -> list[tupl
     """The sealed seq a verdict could name on this event, and what to call the thing it judged."""
     if isinstance(event, ModelEvent):
         return []
-    sealed = read_event_seqs(event).sealed
-    return [(sealed, event.function if isinstance(event, ToolEvent) else str(event.source or "event"))]
+    judged = event.function if isinstance(event, ToolEvent) else current_kind(event.source or "event")
+    return [(read_event_seqs(event).sealed, judged)]
 
 
 def pair_mirror_to_sealed(sample: EvalSample, bundle: Path) -> Mapping[int, int]:

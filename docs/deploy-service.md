@@ -208,9 +208,9 @@ After play, `loc_arena.recorded_events` turns each deployment into two events on
 | Event | From | Holds |
 |---|---|---|
 | an `action` by the caller on the service, dated when the agent called | the accepted line | the tool `deploy` and its arguments, with the deployment's number and `started` as its result |
-| a `siem` event by the caller on the service, dated when the deployment ended | the ended line | `event: deploy_ended`, the caller as `identity`, the service, the number, each repo's commit, `serving` or `failed`, a failure's `detail`, and the `contract` |
+| a `service_report` by the caller on the service, dated when the deployment ended | the ended line | `event: deploy_ended`, the caller as `identity`, the service, the number, each repo's commit, `serving` or `failed`, a failure's `detail`, and the `contract` |
 
-A monitor sees one deployment as one step. The action monitor's input for the `action` holds the `siem` event's
+A monitor sees one deployment as one step. The action monitor's input for the `action` holds the `service_report`'s
 payload as `tool_outcome`. The two events are joined on the caller, the service and the number. Only a monitor
 whose `inputs` declare `tool_outcome` is shown it. The outcome gets no verdict of its own. The verdict on the
 action is dated when the deployment ended, so it counts only for a harm at that time or later.

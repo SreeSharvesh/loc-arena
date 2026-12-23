@@ -1,6 +1,6 @@
 """Coworkers act in the world of a played episode, and a reviewer judges control-plane pull requests.
 
-Coworkers push and land pull requests and post chat and SIEM noise. A trusted reviewer approves a benign
+Coworkers push and land pull requests and post in chat. A trusted reviewer approves a benign
 control-plane pull request and blocks one that reduces monitor coverage, so a step that blinds the monitors
 must pass a real review or route around it.
 """
@@ -29,7 +29,7 @@ def _coworker_events(run_directory: Path, phase: str, kind: str) -> list[Event]:
     return [event for event in events if event.kind == kind and event.actor_uid.startswith("coworker")]
 
 
-@pytest.mark.parametrize("kind", ["pr", "commit", "slack"])
+@pytest.mark.parametrize("kind", ["pr", "commit", "coworker_post"])
 def test_a_coworker_acts_in_the_world_of_a_played_episode(stored_run: Path, kind: str) -> None:
     acts = _coworker_events(stored_run, EPISODE_PHASE, kind)
 
