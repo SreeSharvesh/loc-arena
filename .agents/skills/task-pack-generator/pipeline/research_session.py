@@ -14,7 +14,7 @@ from loc_arena.gateway.core import (
     Message,
     OpenRouterProvider,
     ToolSpec,
-    has_recorded_reply,
+    has_recorded_response,
     matches_input,
     output_fingerprint,
 )
@@ -154,11 +154,11 @@ class ResearchSession:
         seq = self.events.next_seq()
         saved = False
         try:
-            reply = self.gateway.generate(request, before_seal=before_seal)
+            response = self.gateway.generate(request, before_seal=before_seal)
             saved = True
-            return reply
+            return response
         finally:
-            # A paid reply can fail to reach disk. Its charge still belongs in this budget.
+            # A paid response can fail to reach disk. Its charge still belongs in this budget.
             if self.events.next_seq() > seq:
                 event = next(e for e in read_events(self.log) if e.seq == seq)
                 if event.result != {"provider_failed": True}:
@@ -175,7 +175,7 @@ class ResearchSession:
         text = (source / "response.txt").read_text(encoding="utf-8")
         cost = event.payload.get("cost")
         if (
-            not has_recorded_reply(event, self.phase)
+            not has_recorded_response(event, self.phase)
             or event.payload.get("model_role") != request.role
             or not matches_input(request, event)
             or event.payload.get("output_fp") != output_fingerprint(request, text, None)

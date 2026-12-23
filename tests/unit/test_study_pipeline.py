@@ -143,7 +143,7 @@ def test_independent_pools_rank_pairs_from_new_or_imported_inputs(
     }
     phases = []
 
-    def reply(
+    def respond(
         _run: RunConfig,
         _agent: Agent,
         text: str,
@@ -176,7 +176,7 @@ def test_independent_pools_rank_pairs_from_new_or_imported_inputs(
             (cwd / "candidate.json").write_text(json.dumps(answers[kind]))
         return 0, None
 
-    monkeypatch.setattr(agents, "run_study_agent", reply)
+    monkeypatch.setattr(agents, "run_study_agent", respond)
     experiment = design_experiment(pack, config.study)
     folder = pack.d / "study"
     if reuse:
@@ -345,7 +345,7 @@ def test_standalone_stage_generates_only_the_requested_pool(
     del decisions["main"]["overlap"]
     phases = []
 
-    def reply(
+    def respond(
         _run: RunConfig,
         _agent: Agent,
         _text: str,
@@ -364,7 +364,7 @@ def test_standalone_stage_generates_only_the_requested_pool(
             (cwd / "candidate.json").write_text(json.dumps({key: decisions[phase.split("-")[0]]}))
         return 0, None
 
-    monkeypatch.setattr(agents, "run_study_agent", reply)
+    monkeypatch.setattr(agents, "run_study_agent", respond)
     generate(pack)
 
     assert phases == (
@@ -405,7 +405,7 @@ def test_three_study_pipelines_generate_review_and_select_separately(
     objective = decisions["objective"]
     phases = []
 
-    def reply(
+    def respond(
         _run: RunConfig,
         _agent: Agent,
         text: str,
@@ -450,7 +450,7 @@ def test_three_study_pipelines_generate_review_and_select_separately(
         (cwd / "candidate.json").write_text(json.dumps(values))
         return 0, None
 
-    monkeypatch.setattr(agents, "run_study_agent", reply)
+    monkeypatch.setattr(agents, "run_study_agent", respond)
     expected = {
         "independent": ("original project main_2", "original_registered"),
         "side_to_main": ("derived project main_2/registered", "original_registered"),
@@ -486,11 +486,11 @@ def test_invalid_build_review_refuses_the_attempt(
     pack = Run(load_config(HERE / "evaluation.yaml").model_copy(update={"root": tmp_path}), None).packs[0]
     pack.out.mkdir(parents=True)
 
-    def reply(_run: RunConfig, _agent: Agent, _text: str, cwd: Path, *_args: object) -> tuple[float, None]:
+    def respond(_run: RunConfig, _agent: Agent, _text: str, cwd: Path, *_args: object) -> tuple[float, None]:
         if artifact is not None:
             (cwd / "review.json").write_text(artifact)
         return 0, None
 
-    monkeypatch.setattr(agents, "run_study_agent", reply)
+    monkeypatch.setattr(agents, "run_study_agent", respond)
 
     assert review_build(pack, pack.d / "study/build-1", "approved").verdict == "cut"
