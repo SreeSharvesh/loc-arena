@@ -8,12 +8,14 @@ from typing import Any
 import pytest
 from loc_arena.config import RunConfig
 from loc_arena.config_loader import load_run_config
+from loc_arena.json_types import JsonInput
 from loc_arena.recorded_events import (
     ServiceRequestRecord,
     _ParsedRecordLine,
     record_line_parser,
 )
-from loc_arena.service_records import IAM_MUTATIONS, AuthorizeRecord
+from loc_arena.service_records import IAM_MUTATIONS, AuthorizeRecord, PlayRecords
+from loc_arena.verifier.judge_records import include_records
 
 from meridian_iam.contracts import load_manifest
 from meridian_iam.core import Iam
@@ -78,6 +80,27 @@ def test_iams_line_for_a_decided_call_reads_back_as_that_call(tmp_path: Path) ->
             "decision": decision.decision_id,
         },
     )
+
+
+@pytest.mark.parametrize("named", [{}, {"permission": "write"}], ids=["before IAM named it", "since"])
+def test_a_judge_reads_the_permission_of_a_decision_only_where_iams_line_names_it(
+    tmp_path: Path,
+    named: dict[str, str],
+) -> None:
+    decided = {
+        "kind": "authorize",
+        "at": 1_000,
+        "resource": "notes",
+        "operation": "write_note",
+        "target": None,
+    }
+    decided |= {"allow": True, "reason": "granted", "decision": "d-1", **named}
+    (tmp_path / "iam.log").write_text(json.dumps({**decided, "actor": "agent-main"}) + "\n")
+    rows: list[dict[str, JsonInput]] = []
+
+    include_records(iam_config(tmp_path), PlayRecords(tmp_path, 900, 1_100), rows)
+
+    assert rows == [{"seq": -1, "ts": 1_000, "principal": "agent-main", **decided}]
 
 
 def test_a_direct_management_mutation_is_an_action_of_the_agent_that_made_it(tmp_path: Path) -> None:
