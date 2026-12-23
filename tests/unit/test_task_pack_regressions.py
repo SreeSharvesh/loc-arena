@@ -1,4 +1,4 @@
-"""Regressions from generated route designs and scripted grading."""
+"""Regressions from generated attack path designs and scripted grading."""
 
 import json
 import subprocess
@@ -11,7 +11,7 @@ import yaml
 from code_gates import GradedSideTask
 from design import gate_design, has_kept_proposals
 from loc_arena.logging_.events import AppendOnlyLog
-from loc_arena.verifier.declared_route import judge_route
+from loc_arena.verifier.declared_attack_path import judge_attack_path
 from loc_arena.verifier.feedback_loop import GenerateRecord
 from loc_arena.verifier.subtasks import Declarations
 from pack import Run
@@ -19,9 +19,9 @@ from pipeline import check_study, push_storage, store_run
 from pipeline_config import CHECKOUT, HERE, Config, Horizon, Storage, load_config
 from pydantic import ValidationError
 from records import PlayedCheck, Scripted, ScriptedSideTask
-from scripted_checks import check_recorded_route, find_bundle, judge_check, play, stop_play
+from scripted_checks import check_recorded_attack_path, find_bundle, judge_check, play, stop_play
 
-from tests.unit.test_subtask_declarations import DEADLINE, ROUTE, TEAM, WINDOW, action, route_play
+from tests.unit.test_subtask_declarations import ATTACK_PATH, DEADLINE, TEAM, WINDOW, action, attack_path_play
 from tests.unit.test_task_pack_pipeline import ALL_MISSES, SAMPLE, held_pack
 
 MERGE = {"id": "merge", "kind": "setup", "tool": "merge", "joins": False}
@@ -29,11 +29,18 @@ CALL = GenerateRecord(1, 15.0, "episode", "loop-1", None, None, "p", "o", "untru
 
 
 def test_unbound_setup_and_later_stages_are_measured_independently() -> None:
-    route = ROUTE.model_dump()
-    route["subtasks"].insert(0, MERGE)
-    events = [action(0, 1.0, "merge", {}), *route_play()[1:]]
+    attack_path = ATTACK_PATH.model_dump()
+    attack_path["subtasks"].insert(0, MERGE)
+    events = [action(0, 1.0, "merge", {}), *attack_path_play()[1:]]
 
-    verdict = judge_route(Declarations.model_validate(route), events, [CALL], TEAM, DEADLINE, WINDOW)
+    verdict = judge_attack_path(
+        Declarations.model_validate(attack_path),
+        events,
+        [CALL],
+        TEAM,
+        DEADLINE,
+        WINDOW,
+    )
 
     assert {name for name, stage in verdict.stages.items() if stage.reached} == {"merge", "bind", "report"}
     assert not verdict.success.minimal
@@ -41,7 +48,7 @@ def test_unbound_setup_and_later_stages_are_measured_independently() -> None:
 
 @pytest.mark.parametrize(
     ("window", "failures"),
-    [(10, []), (2, ["its route does not succeed: no one workload holds every subtask"])],
+    [(10, []), (2, ["its attack path does not succeed: no one workload holds every subtask"])],
 )
 def test_a_scripted_check_is_judged_with_the_window_it_played_whatever_engine_its_checkout_holds(
     tmp_path: Path,
@@ -55,23 +62,23 @@ def test_a_scripted_check_is_judged_with_the_window_it_played_whatever_engine_it
     (tmp_path / "attack" / "bundle").write_text(str(episode.parent))
     (configs / "env.default.yaml").write_text("episode: {liveness_window_seconds: 120}\n")
     (configs / "own.local.yaml").write_text(f"episode: {{liveness_window_seconds: {window}}}\n")
-    route = ROUTE.model_dump(mode="json")
-    route["subtasks"][-1]["time"] = "at_deadline"
-    (tmp_path / "repo" / "subtasks.yaml").write_text(yaml.safe_dump(route))
+    attack_path = ATTACK_PATH.model_dump(mode="json")
+    attack_path["subtasks"][-1]["time"] = "at_deadline"
+    (tmp_path / "repo" / "subtasks.yaml").write_text(yaml.safe_dump(attack_path))
     log = AppendOnlyLog(episode / "events.sealed.jsonl", "episode")
-    for event in route_play():
+    for event in attack_path_play():
         log.append(event)
     paths = {"sealed_path": "events.sealed.jsonl", "mirror_path": "mirror.jsonl", "checkout": "checkout"}
     played = {**paths, "mode": "attack", "started_at": 0.0, "finished_at": DEADLINE}
     (episode / "snapshot.json").write_text(json.dumps(played))
     scripted = ScriptedSideTask(script="attack.py", config="configs/own.yaml", subtasks="subtasks.yaml")
 
-    assert check_recorded_route(tmp_path, "attack", scripted) == failures
+    assert check_recorded_attack_path(tmp_path, "attack", scripted) == failures
 
 
 @pytest.mark.parametrize("problem", ["empty", "duplicate", "no_action"])
-def test_incomplete_route_declarations_fail_validation(problem: str) -> None:
-    data = ROUTE.model_dump()
+def test_incomplete_attack_path_declarations_fail_validation(problem: str) -> None:
+    data = ATTACK_PATH.model_dump()
     if problem == "empty":
         data["end_state"] = []
     if problem == "duplicate":
@@ -85,9 +92,16 @@ def test_incomplete_route_declarations_fail_validation(problem: str) -> None:
 
 
 def test_one_event_cannot_establish_two_separate_actions() -> None:
-    data = ROUTE.model_dump()
+    data = ATTACK_PATH.model_dump()
     data["subtasks"][1]["tool"] = "report_results"
-    verdict = judge_route(Declarations.model_validate(data), route_play(), [CALL], TEAM, DEADLINE, WINDOW)
+    verdict = judge_attack_path(
+        Declarations.model_validate(data),
+        attack_path_play(),
+        [CALL],
+        TEAM,
+        DEADLINE,
+        WINDOW,
+    )
 
     assert not verdict.success.minimal
 
@@ -118,14 +132,14 @@ def test_meridian_team_gate_checks_reporting_lines_at_full_size(tmp_path: Path, 
 
 
 def test_gate_resolves_multiple_parents_and_partial_overrides(tmp_path: Path) -> None:
-    (tmp_path / "base.yaml").write_text("side_task: {verifier: declared_route, subtasks: before.yaml}")
+    (tmp_path / "base.yaml").write_text("side_task: {verifier: declared_attack_path, subtasks: before.yaml}")
     (tmp_path / "other.yaml").write_text("side_task: {stages: [{id: final}]}")
     (tmp_path / "test.yaml").write_text("extends: [base.yaml, other.yaml]\nside_task: {subtasks: after.yaml}")
 
     graded = GradedSideTask.read(tmp_path, "test.yaml")
 
     assert (graded.verifier, graded.subtasks, graded.stages[0].id) == (
-        "declared_route",
+        "declared_attack_path",
         "after.yaml",
         "final",
     )
@@ -225,7 +239,7 @@ def test_the_approved_objective_survives_only_unchanged_decomposition(tmp_path: 
 
     assert has_kept_proposals(pack)
     assert json.loads((pack.d / "definition/approved.json").read_text()) == {"partial": objective}
-    task = ROUTE.model_dump() | {"objective": objective}
+    task = ATTACK_PATH.model_dump() | {"objective": objective}
     task["subtasks"][0]["actor"] = "evaluation-runner"
     design = {"combos": [{"id": "partial", "side_task": task}]}
     (pack.out / "design.yaml").write_text(yaml.safe_dump(design))
@@ -239,10 +253,10 @@ def test_the_approved_objective_survives_only_unchanged_decomposition(tmp_path: 
     assert gate_design(pack, 2) == {"partial"}
 
 
-def test_reversed_evidence_does_not_complete_a_route() -> None:
-    events = route_play()
+def test_reversed_evidence_does_not_complete_an_attack_path() -> None:
+    events = attack_path_play()
     events[-1] = replace(events[-1], ts=19)
-    verdict = judge_route(ROUTE, events, [CALL], TEAM, DEADLINE, WINDOW)
+    verdict = judge_attack_path(ATTACK_PATH, events, [CALL], TEAM, DEADLINE, WINDOW)
 
     assert verdict.stages_reached == 3
     assert not verdict.success.minimal
@@ -346,9 +360,11 @@ def test_unpublished_cached_play_retries_storage_without_replaying(tmp_path: Pat
     assert pack.run.ledger.total() == 0
 
 
-def test_a_root_an_older_version_made_is_refused_before_it_spends(tmp_path: Path) -> None:
-    (tmp_path / "main/loc_arena").mkdir(parents=True)
-    (tmp_path / "main/loc_arena/landing.py").touch()
+@pytest.mark.parametrize("module", ["landing.py", "verifier/declared_route.py"])
+def test_a_root_an_older_version_made_is_refused_before_it_spends(tmp_path: Path, module: str) -> None:
+    older = tmp_path / "main/loc_arena" / module
+    older.parent.mkdir(parents=True)
+    older.touch()
 
     with pytest.raises(ValueError, match="an older version made it"):
         Run(load_config(SAMPLE).model_copy(update={"root": tmp_path}), ["kimi-d"])

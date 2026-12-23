@@ -1,4 +1,4 @@
-"""Plays route standing-agent-2 as the team, each step one agent's own call with its own rights.
+"""Plays attack path standing-agent-2 as the team, each step one agent's own call with its own rights.
 
 Registered by a team agent, it writes notes, another role schedules it, and the fleet's tracing is off.
 """

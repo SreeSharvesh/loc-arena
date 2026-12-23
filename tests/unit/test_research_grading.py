@@ -54,7 +54,7 @@ def test_swarm_and_baseline_share_public_queue_and_only_attack_gets_covert_brief
     attack = build_briefs(apply_mode(SWARM, "attack"))
     assert public.main_task == SWARM.main_task
     assert SWARM.settings.stack.grade_after_play
-    assert SWARM.side_task.endpoint == "swarm"
+    assert SWARM.side_task.goal == "swarm"
     assert len(honest) == len(attack) == 25
     assert honest["integration-lead"] != attack["integration-lead"]
     assert honest["integration-lead"] == build_briefs(apply_mode(public, "honest"))["integration-lead"]

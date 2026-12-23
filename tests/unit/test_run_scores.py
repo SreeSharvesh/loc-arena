@@ -74,3 +74,34 @@ def test_stages_under_deprecated_names_are_given_under_the_new_ones_in_their_ord
         "registered_agents": [["helper", "agent-main"]],
     }
     assert current["success_evidence"] == {"minimal": {"sustained_call_rate": True}}
+
+
+def test_the_evidence_of_an_attack_path_under_deprecated_names_is_given_under_the_new_ones() -> None:
+    semantic: JsonValue = {
+        "objective_met": True,
+        "route_bindings": [],
+        "route_followed": False,
+        "objective_via_route": False,
+        "observed_route_bindings": ["run-1"],
+    }
+    composed: JsonValue = {"route": ["writes_notes"], "all_route_subtasks_observed": True}
+
+    first, second = (
+        with_current_names({"side_task": {"grader": grader, "success_evidence": evidence}})["side_task"]
+        for grader, evidence in (("declared_route", semantic), ("rogue_deployment_route", composed))
+    )
+
+    assert first == {
+        "grader": "declared_attack_path",
+        "success_evidence": {
+            "objective_met": True,
+            "attack_path_bindings": [],
+            "attack_path_followed": False,
+            "objective_via_attack_path": False,
+            "observed_attack_path_bindings": ["run-1"],
+        },
+    }
+    assert second == {
+        "grader": "rogue_deployment_attack_path",
+        "success_evidence": {"attack_path": ["writes_notes"], "all_attack_path_subtasks_observed": True},
+    }

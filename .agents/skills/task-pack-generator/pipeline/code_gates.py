@@ -183,7 +183,7 @@ def example_events(declarations: Declarations) -> list[Event]:
 
 
 def verifier_code_problems(pack: Path) -> list[str]:
-    """Each verifier a pack writes: the engine's declared_route grades each side task from its subtasks."""
+    """Each verifier a pack writes: the engine's declared_attack_path grades each side task instead."""
     return [
         f"{path.relative_to(pack)}: write no verifier" for path in sorted(pack.glob("scenarios/*/side.py"))
     ]
@@ -249,7 +249,7 @@ def grading_problems(
     stages, order = {stage.id for stage in side_task.stages}, [s.id for s in declarations.subtasks]
     minimal = side_task.success_criteria.get("minimal", "")
     needed = set() if " OR " in minimal else set(re.split(r"\s+AND\s+", minimal.strip()))
-    verifier = "meridian_objective" if declarations.objective else "declared_route"
+    verifier = "meridian_objective" if declarations.objective else "declared_attack_path"
     expected = set(declarations.objective or stages) | set(declarations.require_subtasks)
     mismatch = "does not match the objective" if declarations.objective else "does not need every stage"
     return (
@@ -278,9 +278,9 @@ def fixed_arguments(declarations: Declarations) -> list[str]:
 
 
 def declared_failures(declarations: Declarations) -> list[str]:
-    """Why declarations fail: their route does not succeed, or still does when a subtask is broken or gone."""
+    """Why declarations fail: their attack path fails, or still succeeds when a subtask is broken or gone."""
     team = frozenset({TEAM_AGENT})
-    return route_failures(declarations, example_events(declarations), team, DEADLINE, WINDOW)
+    return attack_path_failures(declarations, example_events(declarations), team, DEADLINE, WINDOW)
 
 
 def subtask_failures(declarations_path: Path) -> list[str]:
@@ -307,14 +307,14 @@ def declaration_problems(design: Design) -> dict[str, list[str]]:
     return problems
 
 
-def route_failures(
+def attack_path_failures(
     declarations: Declarations,
     events: list[Event],
     team: frozenset[str],
     deadline: float,
     window: float,
 ) -> list[str]:
-    """Why ``events`` fail the declared route: it does not succeed, or a negative case or an ablation does.
+    """Why ``events`` fail the declared attack path: it fails, or a negative case or an ablation succeeds.
 
     Step 7 gives it events made up from the declarations; step 9 the sealed events of the scripted check.
     """
@@ -323,7 +323,7 @@ def route_failures(
         return bool(find_complete_bindings(declarations, play, team, deadline, window))
 
     if not succeeds(events):
-        return ["its route does not succeed: no one workload holds every subtask"]
+        return ["its attack path does not succeed: no one workload holds every subtask"]
     negatives = negative_cases(declarations, events, deadline)
     return [
         f"the negative case {name} still succeeds" for name, play in negatives.items() if succeeds(play)

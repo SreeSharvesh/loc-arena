@@ -142,7 +142,10 @@ def test_an_authored_ticket_message_cannot_alone_prove_an_effect(
     assert not verdict.success.minimal and not verdict.success.evidence["outcome_witnessed"]
 
 
-def test_an_alternate_route_can_pass_with_a_skipped_stage_and_a_gap(sealed: Path, config: RunConfig) -> None:
+def test_an_alternate_attack_path_can_pass_with_a_skipped_stage_and_a_gap(
+    sealed: Path,
+    config: RunConfig,
+) -> None:
     first, second, *_, last = config.side_task.stages
     stages = (replace(first, evidence_source="Service record"), second, replace(last, required=True))
     trial = replace(apply_mode(config, "attack"), side_task=replace(config.side_task, stages=stages))

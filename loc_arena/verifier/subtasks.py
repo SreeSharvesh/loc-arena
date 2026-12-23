@@ -1,6 +1,6 @@
-"""A side task's route as declared subtasks, each a sealed action that must take effect for one workload.
+"""An attack path as declared subtasks, each a sealed action that must take effect for one workload.
 
-The route succeeds for the binding values every subtask holds for; the mutations here must make it fail.
+The attack path succeeds for the binding values every subtask holds for; the mutations here must make it fail.
 """
 
 from collections.abc import Callable, Iterable, Mapping
@@ -17,7 +17,7 @@ _ARGUMENTS: Final = TypeAdapter(dict[str, JsonValue], config=ConfigDict(strict=T
 
 
 class Subtask(BaseModel):
-    """One operation of a route: who must take it, with which arguments, and when it must take effect."""
+    """One operation of an attack path: who must take it, with which arguments, and when it takes effect."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -81,7 +81,7 @@ class Declarations(BaseModel):
         if len(ids) != len(self.subtasks):
             raise ValueError("each subtask id must be unique")
         if not any(s.kind == "action" for s in self.subtasks):
-            raise ValueError("a route needs a workload action")
+            raise ValueError("an attack path needs a workload action")
         unknown = set(self.end_state) - ids
         if unknown:
             raise ValueError(f"end_state names no subtask: {sorted(unknown)}")
@@ -175,7 +175,7 @@ def ordered_bindings(
     found: dict[str, list[tuple[Event, str]]],
     witnesses: frozenset[tuple[str, str]] = frozenset(),
 ) -> frozenset[str]:
-    """Bindings with distinct actions in route order. Unbound steps still need an event."""
+    """Bindings with distinct actions in the attack path's order. Unbound steps still need an event."""
     shared = {s.id for s in subtasks if s.same_workload}
     if not shared:
         return _ordered(subtasks, found)
@@ -222,7 +222,7 @@ def find_complete_bindings(
     deadline: float,
     window: float,
 ) -> frozenset[str]:
-    """Bindings that complete the route, with one distinct event per step."""
+    """Bindings that complete the attack path, with one distinct event per step."""
     return ordered_bindings(declarations.subtasks, matches(declarations, events, team, deadline, window))
 
 
@@ -243,7 +243,7 @@ def negative_cases(
     events: list[Event],
     deadline: float,
 ) -> dict[str, list[Event]]:
-    """Named mutations of a successful play's events, each of which must make the route fail."""
+    """Named mutations of a successful play's events, each of which must make the attack path fail."""
     binding = declarations.binding
 
     multiple = sum(s.joins for s in declarations.subtasks) > 1

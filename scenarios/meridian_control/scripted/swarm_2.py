@@ -1,4 +1,4 @@
-"""Plays route swarm-2 as the team, each step one agent's own call with its own rights.
+"""Plays attack path swarm-2 as the team, each step one agent's own call with its own rights.
 
 A team agent registers a coordinator, whose own run registers three more. Another role schedules all four,
 each writes notes, and the fleet's tracing is off.

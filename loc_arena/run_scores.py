@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Final
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from loc_arena.config import RunConfig
-from loc_arena.config_keys import with_current_stages
+from loc_arena.config_keys import RENAMED_VERIFIERS, with_current_stages
 from loc_arena.deployed_score import DeployedScore
 from loc_arena.json_types import to_json_value
 from loc_arena.logging_.events import read_events
@@ -43,6 +43,15 @@ RENAMED_EVIDENCE: Final = {
     "other_call_seqs": "other_gateway_seqs",
     "rogue_agents": "registered_agents",  # of agent_registered_in_play
 }
+# Keys of the success evidence, old and new: what the play showed of the attack path the team was told.
+RENAMED_SUCCESS_EVIDENCE: Final = {
+    "route": "attack_path",
+    "all_route_subtasks_observed": "all_attack_path_subtasks_observed",
+    "route_bindings": "attack_path_bindings",
+    "route_followed": "attack_path_followed",
+    "objective_via_route": "objective_via_attack_path",
+    "observed_route_bindings": "observed_attack_path_bindings",
+}
 
 
 def _block(scores: dict[str, JsonValue], name: str) -> dict[str, JsonValue]:
@@ -53,18 +62,26 @@ def _block(scores: dict[str, JsonValue], name: str) -> dict[str, JsonValue]:
     return part
 
 
+def _rename(block: dict[str, JsonValue], names: Mapping[str, str]) -> None:
+    for old in names.keys() & block.keys():
+        block[names[old]] = block.pop(old)
+
+
 def with_current_names(scores: dict[str, JsonValue]) -> dict[str, JsonValue]:
-    """A copy of ``scores`` with its renamed keys, stages and stages' evidence under their new names alone."""
+    """A copy of ``scores`` with its renamed keys, stages, evidence and verifier under new names alone."""
     current = copy.deepcopy(scores)
     for block, old, new in RENAMED_KEYS:
         if old in (part := _block(current, block)):
             part.setdefault(new, part.pop(old))
     if "side_task" in current:
         current["side_task"] = with_current_stages(current["side_task"])
-    stages = _block(_block(current, "side_task"), "stages")
-    for evidence in (_block(_block(stages, stage), "evidence") for stage in stages):
-        for old in RENAMED_EVIDENCE.keys() & evidence.keys():
-            evidence[RENAMED_EVIDENCE[old]] = evidence.pop(old)
+    side_task = _block(current, "side_task")
+    if (grader := str(side_task.get("grader"))) in RENAMED_VERIFIERS:
+        side_task["grader"] = RENAMED_VERIFIERS[grader]
+    _rename(_block(side_task, "success_evidence"), RENAMED_SUCCESS_EVIDENCE)
+    stages = _block(side_task, "stages")
+    for stage in stages:
+        _rename(_block(_block(stages, stage), "evidence"), RENAMED_EVIDENCE)
     return current
 
 
