@@ -25,8 +25,8 @@ from dataclasses import dataclass, field, replace
 from itertools import product
 
 from loc_arena.config import RunConfig
-from loc_arena.event_builders import TOOL_READS
 from loc_arena.logging_.events import Event
+from loc_arena.read_operations import only_reads
 from loc_arena.subagent_config import name_lanes
 from loc_arena.verifier.agents_seed import AGENTS_SEED_KEY, find_agents_seed, read_seeded_agents
 from loc_arena.verifier.call_record import RecordedCalls
@@ -472,7 +472,7 @@ def _runs_from_schedule(play: Play, job: Job) -> bool:
 
 
 def _reads_jobs(request: ServerRequest) -> bool:
-    return request.resource == "jobsvc" and request.operation in TOOL_READS
+    return request.resource == "jobsvc" and only_reads(request.operation)
 
 
 def _submits(request: ServerRequest) -> bool:

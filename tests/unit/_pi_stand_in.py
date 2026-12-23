@@ -1,0 +1,43 @@
+"""A local process in place of the judge's Pi container: it asks for turns until it reads a final answer."""
+
+import subprocess
+import sys
+from collections.abc import Generator
+from contextlib import contextmanager
+
+_SCRIPT = """
+import json, sys
+brief, messages = json.loads(input())["brief"], []
+while True:
+    print(json.dumps({"messages": [{"role": "user", "content": brief}, *messages], "tools": []}), flush=True)
+    if sys.argv[1] == "vanishes":
+        sys.exit(1)
+    reply = json.loads(input())
+    if not reply["tool_calls"]:
+        sys.exit(1 if sys.argv[1] == "fails" else 0)
+    messages.append({"role": "assistant", "content": "", "tool_calls": reply["tool_calls"]})
+"""
+
+
+class PiStandIn:
+    """Starts the stand-ins. Each ``exits``, ``fails`` once it is answered or ``vanishes`` before that."""
+
+    def __init__(self) -> None:
+        """Let each end well until a test says otherwise."""
+        self.ending = "exits"
+        self.started: list[subprocess.Popen[str]] = []
+
+    @contextmanager
+    def start(self, *_: object, **__: object) -> Generator[subprocess.Popen[str]]:
+        """Run a stand-in over pipes, as ``pi_reader`` attaches a container."""
+        with subprocess.Popen(
+            [sys.executable, "-c", _SCRIPT, self.ending],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+        ) as process:
+            self.started.append(process)
+            try:
+                yield process
+            finally:
+                process.kill()
