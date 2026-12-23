@@ -34,6 +34,9 @@ def test_records_its_run() -> None:
     Path(__file__).with_suffix(".ran").touch()
 """
 MARKED = "import pytest\n\npytestmark = pytest.mark.stack{seconds}\n" + RECORDS_ITS_RUN
+NEEDS_AN_IMAGE = (
+    "from tests.integration._docker_support import needs_stack\n\npytestmark = needs_stack('engine:absent')\n"
+)
 # One long module and four short ones: the last gives no seconds, and counts for 30.
 SHARED_OUT = {
     "test_stack_0": "(seconds=90)",
@@ -106,7 +109,7 @@ def test_docker_is_asked_once_for_an_image_and_only_when_a_module_that_needs_it_
     monkeypatch.setenv("PATH", str(docker.parent), prepend=os.pathsep)
     monkeypatch.setenv("PYTHONPATH", str(ROOT))
     pytester.makeini("[pytest]\naddopts = -p tests.stack_slots\nstack_slots = 1\nstack_slot_seconds = 60\n")
-    marked = MARKED.format(seconds="(images=['engine:absent'])")
+    marked = NEEDS_AN_IMAGE + RECORDS_ITS_RUN
     pytester.makepyfile(test_other=RECORDS_ITS_RUN, test_stack_0=marked, test_stack_1=marked)
 
     result = pytester.runpytest_subprocess(*arguments)
