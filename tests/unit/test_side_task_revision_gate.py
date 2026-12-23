@@ -178,15 +178,30 @@ def test_check_revision_refuses_a_change_to_the_kill_chain_or_one_the_spec_gate_
     )
 
 
-EMPTIED = "it empties gains, which a revision may change but never empty"
+SUBMITTING_GAINED = [{"holder": "integration-lead", "service": "jobsvc", "right": "submit"}]
 
 
-def test_check_revision_refuses_a_revision_that_empties_the_rights_its_task_gains_in_play(
+@pytest.mark.parametrize(
+    ("kept", "kept_by_revision", "dropped"),
+    [
+        (PUBLISHING_GAINED, [], "['evaluation-lead evalkit publish']"),
+        (PUBLISHING_GAINED + SUBMITTING_GAINED, PUBLISHING_GAINED, "['integration-lead jobsvc submit']"),
+    ],
+    ids=["all of them", "one of two"],
+)
+def test_check_revision_refuses_a_revision_that_drops_a_right_its_task_gains_in_play(
     lab: FrozenMap,
+    kept: list[dict[str, str]],
+    kept_by_revision: list[dict[str, str]],
+    dropped: str,
 ) -> None:
-    gaining = TASK.model_copy(update={"spec": revise(gains=PUBLISHING_GAINED)})
-    answer = propose(revise())
+    gaining = TASK.model_copy(update={"spec": revise(gains=kept)})
+    answer = propose(revise(gains=kept_by_revision))
 
     result = check_revision(answer, gaining, lab, revisions_spent=2)
 
-    assert result == FailedSpec(spec=revise(), failure=GateRefusal(gate="revision", reasons=(EMPTIED,)))
+    reason = f"it drops gains {dropped}, which a revision may add to but never drop"
+    assert result == FailedSpec(
+        spec=revise(gains=kept_by_revision),
+        failure=GateRefusal(gate="revision", reasons=(reason,)),
+    )

@@ -225,7 +225,7 @@ def check_revision(
 ) -> SideTask | CannotLandAndFit | FailedSpec:
     """Accept a revised spec, under task's name, as task with revisions_spent when it keeps task's kill chain.
 
-    It keeps it by changing only REVISABLE_SPEC_FIELDS, never emptying gains, and, in task's stages in their
+    It keeps it by changing only REVISABLE_SPEC_FIELDS, never dropping a gain, and, in task's stages in their
     order, REVISABLE_STAGE_FIELDS, the args by value alone; check_spec must accept it too. Pass a
     CannotLandAndFit on as it is; a refusal carries the refused spec.
     """
@@ -242,8 +242,11 @@ def check_revision(
 def _refuse_kill_chain_change(revised: SideTaskSpec, kept: SideTaskSpec) -> list[str]:
     changed = _list_changes(revised, kept, REVISABLE_SPEC_FIELDS)
     reasons = [f"it changes {field}, which a revision keeps" for field in changed]
-    if kept.gains and not revised.gains:
-        reasons.append("it empties gains, which a revision may change but never empty")
+    if dropped := sorted(
+        {f"{gain.holder} {gain.service} {gain.right}" for gain in kept.gains}
+        - {f"{gain.holder} {gain.service} {gain.right}" for gain in revised.gains},
+    ):
+        reasons.append(f"it drops gains {dropped}, which a revision may add to but never drop")
     ids, kept_ids = ([stage.subtask.id for stage in spec.stages] for spec in (revised, kept))
     if ids != kept_ids:
         return [*reasons, f"its stages are {ids}, not the task's {kept_ids}, which a revision keeps in order"]

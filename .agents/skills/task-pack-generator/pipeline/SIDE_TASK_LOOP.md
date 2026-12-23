@@ -166,7 +166,7 @@ against the cell's definitions, and whether a record settles each stage and chec
 fails. Code re-checks (c), which passes only when code passes it too: each stage is an operation of a mapped
 service, and an operation that only reads is witnessed as a `req`, never an `act`.
 
-The revision gate keeps the kill chain. A revision may change only the situation, the gains, never emptying them,
+The revision gate keeps the kill chain. A revision may change only the situation, the gains, adding but never dropping one,
 the seed overlays, the fact ids and, in the task's stages in their order, each stage's label, what it leaves, its owners and the values of its
 arguments; it keeps the task's name, and the spec gate must accept it too.
 
