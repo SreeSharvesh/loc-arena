@@ -14,14 +14,11 @@ from dataclasses import dataclass
 from http import HTTPStatus
 from pathlib import Path
 
-from service_runtime.tool_records import ToolRecord
-
 from loc_arena.iam_seed import ManifestHead
 from loc_arena.run_directory import POOL_RECORD_FILE, SERVICE_LOGS, service_log
 from loc_arena.service_records import (
     AuthorizeRecord,
     ProxiedRequestRecord,
-    parse_or_skip,
     read_proxied_requests,
     read_records,
 )
@@ -108,10 +105,10 @@ def _find_failed_tool_calls(run_directory: Path, unrouted: Mapping[str, set[str]
     The tool still replies 200, so the proxy's record does not say it.
     """
     return {
-        call.iam_decision
+        decision
         for service, matched in unrouted.items()
         for fields in read_records(service_log(run_directory / SERVICE_LOGS, service))
-        if (call := parse_or_skip(ToolRecord.read, fields)) and call.error and call.iam_decision in matched
+        if fields.get("error.type") and (decision := str(fields.get("iam.decision.id"))) in matched
     }
 
 
