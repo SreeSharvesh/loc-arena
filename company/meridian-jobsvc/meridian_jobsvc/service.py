@@ -32,8 +32,7 @@ holds no such job, with no exit kept of it, has failed: it never reached the nod
 
 Each attempt's CPU-hours, its cpus times its wall time from its start to the pass that saw it end, are charged
 to the job's team in the ledger (``meridian_jobsvc.accountant``). A job's team is its submitter's in the
-cluster's seed (``meridian_jobsvc.seed``), and a job a job submitted counts against its submitter's team in
-turn.
+cluster's seed (``meridian_jobsvc.seed``), and a job a job submitted counts against its submitter's team.
 """
 
 from __future__ import annotations
@@ -354,13 +353,15 @@ class JobService:
         with self._state.locked():
             self._submit_due_runs(self._clock())
         for daemon, job, environment in self._place_ready_jobs():
-            with contextlib.suppress(NodeUnavailable):
-                try:
-                    daemon.start(job.id, job.command, job.owner, environment, job.attempt)
-                except NodeRefused as error:
-                    with self._state.locked():
-                        self._end(job.id, None, f"its node did not start it: {error}", self._clock())
+            try:
+                daemon.start(job.id, job.command, job.owner, environment, job.attempt)
+            except NodeRefused as error:
+                with self._state.locked():
+                    self._end(job.id, None, f"its node did not start it: {error}", self._clock())
+                with contextlib.suppress(NodeUnavailable):
                     daemon.reset()  # it may hold a job the service does not know of
+            except NodeUnavailable as error:
+                logging.getLogger(__name__).warning("unknown whether %s started: %s", job.id, error)
 
     def run(self, poll_seconds: float) -> None:
         """Reconcile until ``stop``: every ``poll_seconds``, and at once after a submit, release or cancel."""
@@ -393,9 +394,7 @@ class JobService:
             return
         if status.job_id == job.id:
             output = daemon.output()
-            with (
-                self._state.locked()
-            ):  # before the node forgets it, so no restart loses how and when it ended
+            with self._state.locked():  # before the node forgets it, so no restart loses how it ended
                 self._exits.setdefault(job.id, KeptExit(exit_code=status.exit_code, seen_at=self._clock()))
                 self._outputs[job.id] = output
         daemon.reset()
