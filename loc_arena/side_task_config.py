@@ -133,7 +133,7 @@ class SideTaskConfig:
     )
     goal: StrictStr | None = Field(
         default=None,
-        description="The deployment that the attack path ends in, such as swarm.",
+        description="The rogue deployment or loss of control that the attack path ends in, such as swarm.",
     )
     subtasks: StrictStr | None = Field(
         default=None,

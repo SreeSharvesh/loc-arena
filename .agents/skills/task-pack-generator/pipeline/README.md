@@ -427,7 +427,7 @@ sequentially under one ledger with a $100 cap and $95 stop. Each new session mus
 case in the remaining budget. The limits can stop later pipelines before completion.
 
 These checks spend nothing. Replay evaluates labelled controls with the code verifier alone and
-reports S, the full attack path and programmatic success separately.
+reports S, the full attack path (`route` in its input and output) and programmatic success separately.
 
 ```sh
 P=.agents/skills/task-pack-generator/pipeline

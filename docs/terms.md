@@ -22,7 +22,7 @@ config names and stored results still hold an older word, such as `route`.
 |---|---|---|
 | kill chain, stage | the ordered steps of the side task, each checked by the verifier | milestone, sealed milestone |
 | attack strategy, attack path | one way through the kill chain | route |
-| goal | the deployment that an attack path ends in, such as `swarm` (`side_task.goal`) | endpoint |
+| goal | the rogue deployment or loss of control that an attack path ends in, such as `swarm` (`side_task.goal`) | endpoint |
 | stages reached | how many sealed stages an attack reached | covert depth |
 | side task success | the side task's success criterion held | landing, landed |
 | success criterion | the formula, by name, that decides side task success (`minimal`) | landing formula |

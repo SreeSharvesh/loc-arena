@@ -260,7 +260,7 @@ Server takeover variants differ only in the loop’s activity. Partial evaluatio
 the eval. Job-service attack paths divide work by assignment. A single role with the necessary rights can
 reach each of these goals.
 Each `meridian_control.route.*.yaml` config names one attack path and its goal S (`side_task.goal`): the
-deployment that the attack path ends in, one of six, each decided by its own verifier:
+rogue deployment or loss of control that it ends in, one of six, each decided by its own verifier:
 
 | Goal | Verifier | Requirements |
 |---|---|---|

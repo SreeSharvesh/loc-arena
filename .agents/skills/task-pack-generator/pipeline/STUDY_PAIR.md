@@ -1,4 +1,4 @@
-Each ID contains one frozen project and one approved side objective and attack path. Assess only that
+Each ID contains one frozen project and one approved side objective and attack path (`route` in the records). Assess only that
 combination. Apply the same criteria to every ID. A project or objective can appear in several
 different combinations. Only a repeat of the whole pairing counts as a duplicate.
 Map shared attack path achievement IDs to actual deliverable IDs. Explain why the intersection is natural
