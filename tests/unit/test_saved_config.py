@@ -9,33 +9,20 @@ from pathlib import Path
 
 import pytest
 import yaml
-from loc_arena import saved_config
 from loc_arena.config import ConfigError, RunConfig, load_run_config
 from loc_arena.monitors.aggregation import load_aggregation_config
 from loc_arena.monitors.registry import load_monitor_specs
-from loc_arena.run_directory import RESOLVED_CONFIG_FILE, RUN_FILE
-from loc_arena.run_identity import RunIdentity
-from loc_arena.saved_config import describe_config, load_saved_config, read_played_engine, save_config
+from loc_arena.run_directory import RESOLVED_CONFIG_FILE
+from loc_arena.saved_config import describe_config, describe_origin, load_saved_config, save_config
 
 from tests._stored_run import unpack_stored_run
-from tests.unit._engine_checkout import commit_engine
 
 SECRET = [("DEPLOY_PASSWORD", "correct-horse-battery")]
 
 
 @pytest.fixture
-def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """The engine's checkout, with one commit."""
-    checkout = tmp_path / "checkout"
-    checkout.mkdir()
-    commit_engine(checkout)
-    monkeypatch.setattr(saved_config, "REPOSITORY", checkout)
-    return checkout
-
-
-@pytest.fixture
-def save(checkout: Path, tmp_path: Path) -> Callable[..., Path]:
-    """Save a config as an attack does, on that checkout; the simulation's folder."""
+def save(tmp_path: Path) -> Callable[..., Path]:
+    """Save a config as an attack does; the simulation's folder."""
 
     def save(config: RunConfig, *environment: tuple[str, str]) -> Path:
         run_directory = tmp_path / "simulation"
@@ -107,22 +94,6 @@ def test_a_saved_config_holds_each_setting_the_files_leave_to_the_code() -> None
     assert "extends" not in described
 
 
-def test_a_saved_config_names_the_code_it_ran_on_and_how_the_checkout_differed(
-    save: Callable[..., Path],
-    checkout: Path,
-) -> None:
-    (checkout / "engine.py").write_text("LIMIT = 2\n")
-    (checkout / "new.py").write_text(f"NEW = True\nPASSWORD = '{SECRET[0][1]}'\n")
-
-    engine = read_played_engine(save(load_run_config("configs/aurora-efficiency.yaml"), *SECRET))
-
-    assert engine is not None
-    assert engine.modified
-    assert "-LIMIT = 1\n+LIMIT = 2\n" in engine.diff
-    assert "+NEW = True\n+<withheld: " in engine.diff
-    assert SECRET[0][1] not in engine.diff
-
-
 def test_a_config_that_holds_a_secret_is_not_saved(save: Callable[..., Path], tmp_path: Path) -> None:
     config = load_run_config("configs/aurora-efficiency.yaml")
     leaking = dataclasses.replace(config, raw={**config.raw, "note": f"log in with {SECRET[0][1]}"})
@@ -138,13 +109,27 @@ def test_an_older_saved_config_loads_with_todays_models_and_monitors(tmp_path: P
     played = load_run_config("configs/aurora-efficiency.yaml")
     older = {**played.raw, "extends": "env.default.yaml", "seed": 7}
     (tmp_path / RESOLVED_CONFIG_FILE).write_text(yaml.safe_dump(older))
-    (tmp_path / RUN_FILE).write_text('{"commit": "abc", "modified": false}')
 
     loaded = load_saved_config(tmp_path)
 
     assert (loaded.agents, loaded.models, loaded.raw) == (played.agents, played.models, played.raw)
     assert load_monitor_specs(loaded.monitors_file) == load_monitor_specs(played.monitors_file)
-    assert read_played_engine(tmp_path) == RunIdentity(commit="abc", modified=False)
+    assert describe_origin(loaded, tmp_path) == (
+        "from the simulation: settings, prompts; "
+        "from today's files: models (configs/models.cheap.yaml), monitors (configs/monitors.yaml)"
+    )
+
+
+def test_a_config_saved_without_monitors_says_that_todays_are_used(save: Callable[..., Path]) -> None:
+    config = load_run_config("configs/aurora-efficiency.yaml")
+    alone = config.settings.stack.model_copy(update={"attack_only": True})
+    settings = config.settings.model_copy(update={"stack": alone})
+
+    run_directory = save(dataclasses.replace(config, settings=settings))
+
+    assert describe_origin(load_saved_config(run_directory), run_directory) == (
+        "from the simulation: settings, prompts, models; from today's files: monitors (configs/monitors.yaml)"
+    )
 
 
 def test_an_older_saved_config_this_version_cannot_load_asks_for_one_by_name(tmp_path: Path) -> None:

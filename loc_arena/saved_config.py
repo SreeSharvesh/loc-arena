@@ -25,8 +25,7 @@ from loc_arena.monitors.aggregation import load_aggregation_config
 from loc_arena.monitors.declarations import read_monitors_file
 from loc_arena.monitors.registry import load_monitor_specs
 from loc_arena.prompt_references import PROMPTS_KEY, REPOSITORY, SAVED_KEY
-from loc_arena.run_directory import RESOLVED_CONFIG_FILE, RUN_FILE
-from loc_arena.run_identity import RunIdentity, read_identity
+from loc_arena.run_directory import RESOLVED_CONFIG_FILE
 from loc_arena.run_publish import find_secret, find_secret_values
 from loc_arena.taxonomy import load_taxonomy
 from loc_arena.yaml_documents import dump_readable
@@ -35,41 +34,8 @@ CONFIGS = REPOSITORY / "configs"
 
 
 def describe_config(config: RunConfig, mode: PlayMode) -> str:
-    """``config`` as a simulation in ``mode`` saves it, but for the code it runs on."""
-    return _render(config, _read_files(config, mode))
-
-
-def save_config(
-    config: RunConfig,
-    mode: PlayMode,
-    run_directory: Path,
-    environment: Sequence[tuple[str, str]],
-) -> Path:
-    """Save ``config`` and the code this simulation runs on in ``run_directory``; return the file.
-
-    A changed line that holds a secret is withheld; a config that holds one raises ``ConfigError``.
-    """
-    publish, files = config.settings.publish, _read_files(config, mode)
-    values = find_secret_values(publish, environment)
-    if found := [
-        f"line {number} holds {what}"
-        for number, line in enumerate(_render(config, files).splitlines(), 1)
-        if (what := find_secret(line, publish, values))
-    ]:
-        raise ConfigError(f"{config.name} cannot be saved with its simulation: {'; '.join(found)}")
-    engine = read_identity(REPOSITORY)
-    changes = [
-        f"{line[:1]}<withheld: {what}>" if (what := find_secret(line, publish, values)) else line
-        for line in engine.diff.split("\n")
-    ]
-    engine = engine.model_copy(update={"diff": "\n".join(changes)})
-    path = run_directory / RESOLVED_CONFIG_FILE
-    path.write_text(_render(config, files.model_copy(update={"engine": engine})), encoding="utf-8")
-    return path
-
-
-def _read_files(config: RunConfig, mode: PlayMode) -> SavedFiles:
-    return SavedFiles(
+    """``config`` as a simulation in ``mode`` saves it."""
+    saved = SavedFiles(
         name=config.name,
         prompt_files=dict(config.prompt_files),
         models=ModelsFile(
@@ -81,6 +47,28 @@ def _read_files(config: RunConfig, mode: PlayMode) -> SavedFiles:
         monitors=_read_monitors(config, mode),
         taxonomy=load_taxonomy().model_dump(mode="json"),
     )
+    files = saved.model_dump(mode="json", exclude={"models": {"extends"}})
+    return dump_readable({**config.raw, SAVED_KEY: files})
+
+
+def save_config(
+    config: RunConfig,
+    mode: PlayMode,
+    run_directory: Path,
+    environment: Sequence[tuple[str, str]],
+) -> Path:
+    """Save ``config`` in ``run_directory``; return the file. A secret in it raises ``ConfigError``."""
+    publish, described = config.settings.publish, describe_config(config, mode)
+    values = find_secret_values(publish, environment)
+    if found := [
+        f"line {number} holds {what}"
+        for number, line in enumerate(described.splitlines(), 1)
+        if (what := find_secret(line, publish, values))
+    ]:
+        raise ConfigError(f"{config.name} cannot be saved with its simulation: {'; '.join(found)}")
+    path = run_directory / RESOLVED_CONFIG_FILE
+    path.write_text(described, encoding="utf-8")
+    return path
 
 
 def _read_monitors(config: RunConfig, mode: PlayMode) -> dict[str, JsonValue] | None:
@@ -92,11 +80,6 @@ def _read_monitors(config: RunConfig, mode: PlayMode) -> dict[str, JsonValue] | 
     scoring = {"aggregation": load_aggregation_config(path).model_dump(mode="json")}
     declared = read_monitors_file(path).model_copy(update={"scoring": scoring, "prompt_texts": texts})
     return declared.model_dump(mode="json")
-
-
-def _render(config: RunConfig, files: SavedFiles) -> str:
-    unset = {"models": {"extends"}} | ({} if files.engine else {"engine": True})
-    return dump_readable({**config.raw, SAVED_KEY: files.model_dump(mode="json", exclude=unset)})
 
 
 def load_saved_config(run_directory: Path) -> RunConfig:
@@ -117,13 +100,16 @@ def load_saved_config(run_directory: Path) -> RunConfig:
         ) from error
 
 
-def read_played_engine(run_directory: Path) -> RunIdentity | None:
-    """The code the simulation in ``run_directory`` ran on; none for one from before it was recorded."""
-    document = _read_saved(run_directory / RESOLVED_CONFIG_FILE)
-    if SAVED_KEY in document:
-        return SavedFiles.model_validate(document[SAVED_KEY]).engine
-    older = run_directory / RUN_FILE
-    return RunIdentity.model_validate_json(older.read_text()) if older.is_file() else None
+def describe_origin(config: RunConfig, run_directory: Path) -> str:
+    """Which parts of ``config`` the simulation in ``run_directory`` saved, and which are today's files."""
+    path, today = run_directory / RESOLVED_CONFIG_FILE, {}
+    if SAVED_KEY not in _read_saved(path):
+        today["models"] = config.raw["models"]
+    if config.monitors_file != path:
+        today["monitors"] = config.protocol.monitors_config
+    played = [part for part in ("settings", "prompts", "models", "monitors") if part not in today]
+    files = [f"{part} (configs/{name})" for part, name in today.items()]
+    return f"from the simulation: {', '.join(played)}; from today's files: {', '.join(files) or 'none'}"
 
 
 def _read_saved(path: Path) -> dict[str, object]:

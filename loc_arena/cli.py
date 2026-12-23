@@ -57,7 +57,7 @@ from loc_arena.run_publish import (
 )
 from loc_arena.run_reader import ASK, read_run, settle_reading
 from loc_arena.run_watcher import watch_run
-from loc_arena.saved_config import describe_config, load_saved_config
+from loc_arena.saved_config import describe_config, describe_origin, load_saved_config
 from loc_arena.stack_play import ProjectInUseError, StackError
 from loc_arena.task import grade_snapshot
 
@@ -76,8 +76,14 @@ def _require_a_config_of_this_repository(run: str) -> None:
 
 
 def _load_played_config(run: str | None, run_directory: Path) -> RunConfig:
-    """The config ``run`` names, or without one the config saved with the simulation in ``run_directory``."""
-    return load_run_config(_config_path(run)) if run else load_saved_config(run_directory)
+    """The config ``run`` names, or without one the config saved with the simulation; it prints which."""
+    if run:
+        config = load_run_config(_config_path(run))
+        print(f"from the simulation: none; from today's files: {_config_path(run)} and the files it names")
+        return config
+    config = load_saved_config(run_directory)
+    print(describe_origin(config, run_directory))
+    return config
 
 
 def _read_finished(bundle: Path) -> float:

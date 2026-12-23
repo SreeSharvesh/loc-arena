@@ -45,7 +45,6 @@ from loc_arena.registry import (
     is_scorer,
     is_verifier,
 )
-from loc_arena.run_identity import RunIdentity
 from loc_arena.service_grants import find_unknown_grant
 from loc_arena.session_slots import find_session_problem
 from loc_arena.settings import LocArenaSettings
@@ -284,8 +283,7 @@ class SavedFiles(BaseModel):
         default=None,
         description="The monitors file, with its prompts' texts; none where no monitor grades it.",
     )
-    taxonomy: JsonValue = Field(default=None, description="The taxonomy file its records are read with.")
-    engine: RunIdentity | None = Field(default=None, description="The code it ran on.")
+    taxonomy: JsonValue = Field(default=None, description="The taxonomy file, kept as a record.")
 
 
 class _RunDocument(BaseSettings):

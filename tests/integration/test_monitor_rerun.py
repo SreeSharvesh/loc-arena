@@ -226,6 +226,7 @@ def test_the_monitor_command_writes_as_many_verdicts_as_the_run_recorded(
 def test_the_monitor_command_runs_the_monitors_the_run_played_unless_a_config_is_named(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setenv(API_KEY_VARIABLE, "test-key")
     monkeypatch.setattr("loc_arena.monitor_rerun.OpenRouterProvider", lambda **_: PricedVerdictProvider())
@@ -243,7 +244,9 @@ def test_the_monitor_command_runs_the_monitors_the_run_played_unless_a_config_is
         return Rerun.model_validate_json((out / SCORES_FILE).read_text()).monitors[WHOLE_TEAM].usage.calls
 
     assert count_calls(tmp_path / "own") == len(PLAYS)
+    assert "monitors; from today's files: none" in capsys.readouterr().out
     assert count_calls(tmp_path / "named", "--run", "aurora-efficiency.fast") == SAMPLES * len(PLAYS)
+    assert "from today's files: configs/aurora-efficiency.fast.yaml" in capsys.readouterr().out
 
 
 def test_the_monitor_command_asks_for_a_config_when_the_one_the_run_played_no_longer_loads(

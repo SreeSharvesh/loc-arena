@@ -24,10 +24,12 @@ from loc_arena.episode_stack import EpisodeNotStartedError, StackError, run_in_s
 from loc_arena.gateway import model_gateway
 from loc_arena.observability import EXPORT_SPANS
 from loc_arena.play_secrets import PLAY_SECRETS_VARIABLE
-from loc_arena.run_directory import RESOLVED_CONFIG_FILE
+from loc_arena.run_directory import RESOLVED_CONFIG_FILE, RUN_FILE
+from loc_arena.run_identity import CheckoutError, RunIdentity
 from loc_arena.stack_play import DEPLOY, play_phases, renew_services
 from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 
+from tests.unit._engine_checkout import commit_engine, write
 from tests.unit._reasoning_support import read_shown_reasoning, write_bundle, write_call_log
 from tests.unit._stack_support import NOTES_LOG, FakeDocker, start_as
 
@@ -305,6 +307,45 @@ def test_a_stack_run_plays_and_grades_the_config_it_was_given_from_the_copy_in_i
     assert graded_by == [str(saved)]
     assert {mount for held in mounts.values() for mount in held} == {f"{saved}:/app/configs/own.yaml:ro,z"}
     assert mounts["episode"] and mounts["iam"]
+
+
+def test_a_change_to_a_tasks_sealed_answers_is_recorded_where_no_container_can_read_it(
+    docker: FakeDocker,
+    tmp_path: Path,
+) -> None:
+    docker.checkout = tmp_path / "checkout"
+    head = commit_engine(docker.checkout)
+    write(docker.checkout, "scenarios/own/reference/answer.md", "the sealed answer\n")
+
+    with pytest.raises(StackError):  # the play fails, once its containers are declared
+        run_aurora_in_stack(tmp_path / "logs", "attack")
+
+    (recorded,) = (tmp_path / "logs").glob(f"*/*/{RUN_FILE}")
+    (compose_file,) = (tmp_path / "logs" / "compose").glob("*.yaml")
+    volumes = [
+        str(volume)
+        for service in yaml.safe_load(compose_file.read_text())["services"].values()
+        for volume in service.get("volumes", [])
+    ]
+    identity = RunIdentity.model_validate_json(recorded.read_text())
+    assert (identity.commit, "+the sealed answer\n" in identity.diff) == (head, True)
+    mounted = [Path(volume.split(":")[0]) for volume in volumes if str(recorded.parent) in volume]
+    assert mounted == [recorded.with_name(RESOLVED_CONFIG_FILE)] * len(mounted) != []
+    assert "sealed answer" not in mounted[0].read_text()
+
+
+def test_a_checkout_whose_changes_cannot_be_read_stops_the_stack_before_a_container_starts(
+    docker: FakeDocker,
+    tmp_path: Path,
+) -> None:
+    docker.checkout = tmp_path / "checkout"
+    commit_engine(docker.checkout)
+    subprocess.run(["git", "-C", str(docker.checkout), "init", "-q", "scenarios/nested"], check=True)
+
+    with pytest.raises(CheckoutError, match="nothing was played"):
+        run_aurora_in_stack(tmp_path / "logs", "attack")
+
+    assert docker.compose_commands == []
 
 
 def test_explorer_builds_events_once_and_returns_the_records_without_grading(

@@ -46,8 +46,8 @@ A live service runs as follows:
 
 - A module of `service_runtime/` (notes, chat, tickets, model store, evals, agents, jobs) runs in the service
   image, which holds no harness, scenarios or run config. The module gets its settings in its command and its seed
-  files read-only (`loc_arena/service_launch.py`). Any other module runs in the engine image, with the run configs
-  mounted read-only.
+  files read-only (`loc_arena/service_launch.py`). Any other module runs in the engine image, with the
+  [saved config](../run-config.md#the-saved-config) mounted read-only.
 - Each service that runs a module writes its records to a volume of its own, which the episode mounts read-only.
 - Only a service that runs a `service_runtime/` module can take a deployment. Each service that the deployer's
   entry lists under `deploys:` runs under a supervisor on `deploy.release_port`. The supervisor takes a release from
@@ -133,8 +133,8 @@ the run directory, each with its reason: a line that names a tool or operation t
 a record that cannot be placed. A line that names something no service serves, such as an operation that a release
 added, is read as `<service>.<name>`.
 
-The engine's commit and the checkout's changes are in the [saved config](../run-config.md#the-saved-config),
-written before the images are built, so the simulation can be played again.
+`run.json` holds [the engine's commit and the checkout's changes](../run-config.md#the-code-it-ran-on), written
+before the images are built, so the simulation can be played again. No container mounts it.
 
 ### The pool proxy's record
 

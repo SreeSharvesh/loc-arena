@@ -3,7 +3,7 @@
 The gateway is the only container with the provider key and a route out (agent-net and egress-net). The
 episode container plays (``loc_arena.cli run --play-only``) on agent-net alone, so its model calls can only go
 to the gateway. Each agent's code runs in its own sandbox, ``sandbox-<agent id>``, also on agent-net alone,
-which mounts only that agent's checkout volume: never another agent's, the episode's logs, the run configs or
+which mounts only that agent's checkout volume: never another agent's, the episode's logs, the saved config or
 the gateway's call log. Only the episode can call a sandbox's command server: a sandbox refuses every other
 caller, even one holding its token. Each live service of the scenario runs in its own container on agent-net
 alone, with no published port, and one may hand work to runners (``loc_arena.runner_pool``), one to nodes
@@ -75,6 +75,7 @@ from loc_arena.play_secrets import (
     list_play_tokens,
 )
 from loc_arena.run_directory import CALL_RECORD_FILE, SERVICE_LOGS
+from loc_arena.run_identity import save_identity
 from loc_arena.run_publish import read_machine_environment
 from loc_arena.runner_pool import RUNNER_TARGET, list_runner_services, render_runners, runner_token_secret
 from loc_arena.sandbox import IDENTITY_PREFIX, TOKEN_FILE, build_server_settings, token_secret_name
@@ -110,7 +111,7 @@ from loc_arena.yaml_documents import dump_document
 AGENT_NETWORK = "agent-net"  # the episode, the sandboxes and the gateway, with no route out
 EGRESS_NETWORK = "egress-net"  # the gateway alone: its route to the provider
 OUTPUT_DIRECTORY = PurePosixPath("/output")  # the episode's audit bundles; the image creates it for nobody
-CONFIGS_DIRECTORY = PurePosixPath("/app/configs")  # the run configs, mounted read-only
+CONFIGS_DIRECTORY = PurePosixPath("/app/configs")  # the saved config's folder in a container
 COMPANY_DIRECTORY = PurePosixPath("/app/company")  # the company repos, in the engine image
 REPOSITORY = Path(__file__).resolve().parents[1]  # its Dockerfile and configs/
 PLATFORM_PACKAGE = "meridian-iam"  # on every engine service's path, never in the agents' checkout
@@ -410,9 +411,9 @@ def _render_live_service(
     One that runs a module of ``service_runtime`` runs in the ``company`` image, which holds no harness, no
     scenarios and no run config, and is given its settings in its command and its seed files read-only
     (``loc_arena.service_launch``): agents' deployed code runs there, so only such a module may be deployed
-    to. One that runs another module of the ``engine`` service, with the run configs mounted read-only, is
-    given the path of ``run``'s config. Either, with the company repos importable, mounts its own records
-    volume; any other service mounts none.
+    to. One that runs another module of the ``engine`` service, with the saved config mounted read-only, is
+    given its path. Either, with the company repos importable, mounts its own records volume; any other
+    service mounts none.
 
     Central IAM decides for every service ``managed`` names: such a service holds no agent identity, only its
     own IAM credential, and waits for IAM. IAM holds the play's bootstrap document and, in one more, every
@@ -612,8 +613,10 @@ def _run_reserved(
     copy_pool_record = [
         (copy, None) for copy in pool_proxy.list_record_copies(config, compose, run_directory)
     ]
+    machine = read_machine_environment(REPOSITORY)
+    save_identity(config.name, REPOSITORY, run_directory, settings.publish, machine)
     # Both plays and the grading read this copy.
-    saved_config = save_config(config, mode, run_directory, read_machine_environment(REPOSITORY))
+    saved_config = save_config(config, mode, run_directory, machine)
     plays = issue_secrets(config)
     document = render_compose(config, REPOSITORY, config.name, episode_arguments, saved_config)
     secrets_folder = Path(tempfile.mkdtemp(prefix=f"{project}.secrets.", dir=compose_file.parent))
