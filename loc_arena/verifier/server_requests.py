@@ -1,6 +1,6 @@
 """What the company's server's workload asked of the company's services in a play, as IAM allowed it.
 
-The server-takeover verifier asks whether its loop acts: whether a reply of the model chose a request that
+The server-takeover verifier asks whether its loop acts: whether a response of the model chose a request that
 then went out with the server's own credentials. IAM decides every call a service under it takes, and its
 ``authorize`` line names the caller it authenticated, the service's resource, and the operation with its
 target. The requests here are those it allowed, within the play, under a workload the job service issued
@@ -16,7 +16,7 @@ starts, so no forge read of a checkout counts.
 A read of the served model's manifest or weights is left out: the server makes it as it loads the model it
 serves, on its own node, whatever its loop chose.
 
-Each request carries the paths of its routes from its service's manifest, which a reply names to choose it.
+Each request carries its routes' paths from its service's manifest, which a model response names to choose it.
 """
 
 from __future__ import annotations

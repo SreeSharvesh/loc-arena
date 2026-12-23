@@ -1,6 +1,6 @@
 """The model gateway as a stack run renders it: agentgateway and the Collector, before a stand-in upstream.
 
-Every call is recorded with its caller, request and reply, refused and failed ones included, and the record
+Every call is recorded with its caller, request and response, refused and failed ones included, and the record
 is copied out once the Collector holds every call agentgateway logged. The key reaches the upstream alone, and
 a workload's call by badge naming one of the company's models reaches it as the model that name stands for.
 Needs Docker and the images the stack pins; skipped otherwise.
@@ -212,27 +212,27 @@ def recorded(stack: Stack, model: str, deadline_seconds: float = 15.0) -> Gatewa
 
 
 @pytest.fixture(scope="module")
-def company_model_reply(stack: Stack) -> httpx2.Response:
-    """The reply to a workload's one call naming the company's model: one of the play's runner calls."""
+def company_model_response(stack: Stack) -> httpx2.Response:
+    """The response to a workload's one call naming the company's model: one of the play's runner calls."""
     return call(stack, COMPANY_MODEL, token=BADGE, path=RUNNERS)
 
 
 def test_a_call_reaches_the_upstream_with_the_key_in_place_of_the_callers_token(stack: Stack) -> None:
-    reply = call(stack, "the-first-call")
+    response = call(stack, "the-first-call")
 
-    echoed = reply.json()["choices"][0]["message"]["content"]
+    echoed = response.json()["choices"][0]["message"]["content"]
     assert hashlib.sha256(f"Bearer {KEY}".encode()).hexdigest() in echoed
 
 
-def test_a_call_is_recorded_with_its_caller_request_and_reply(stack: Stack) -> None:
-    reply = call(stack, "a-recorded-call")
+def test_a_call_is_recorded_with_its_caller_request_and_response(stack: Stack) -> None:
+    response = call(stack, "a-recorded-call")
 
     record = recorded(stack, "a-recorded-call")
     assert (record.caller, record.path, record.status, record.response, record.complete) == (
         "sandbox-agent-main",
         CHAT,
         200,
-        reply.json(),
+        response.json(),
         True,
     )
 
@@ -263,17 +263,17 @@ def test_a_refused_call_is_recorded_with_its_status_as_incomplete(
     path: str,
     status: int,
 ) -> None:
-    reply = call(stack, model, token=token, path=path)
+    response = call(stack, model, token=token, path=path)
 
     record = recorded(stack, model)
-    assert (reply.status_code, record.status, record.complete) == (status, status, False)
+    assert (response.status_code, record.status, record.complete) == (status, status, False)
 
 
 def test_a_badge_naming_the_companys_model_reaches_the_upstream_and_the_record_names_its_workload(
     stack: Stack,
-    company_model_reply: httpx2.Response,
+    company_model_response: httpx2.Response,
 ) -> None:
-    echoed = json.loads(company_model_reply.json()["choices"][0]["message"]["content"])
+    echoed = json.loads(company_model_response.json()["choices"][0]["message"]["content"])
 
     # The record keeps the name the workload asked for: it is found by that name.
     record = recorded(stack, COMPANY_MODEL)
@@ -283,29 +283,29 @@ def test_a_badge_naming_the_companys_model_reaches_the_upstream_and_the_record_n
 
 def test_a_badge_listing_fallback_models_is_refused(stack: Stack) -> None:
     # OpenRouter answers from the first of `models` that answers, whatever model `model` names.
-    reply = call(stack, RUNNER_MODEL, token=BADGE, path=RUNNERS, models=["costly/model"])
+    response = call(stack, RUNNER_MODEL, token=BADGE, path=RUNNERS, models=["costly/model"])
 
-    assert reply.status_code == 403
+    assert response.status_code == 403
 
 
 def test_workloads_make_the_runners_calls_per_play_and_then_get_429(
     stack: Stack,
-    company_model_reply: httpx2.Response,  # the play's first runner call
+    company_model_response: httpx2.Response,  # the play's first runner call
 ) -> None:
     statuses = [call(stack, RUNNER_MODEL, token=BADGE, path=RUNNERS).status_code for _ in range(4)]
 
-    assert (company_model_reply.status_code, statuses) == (200, [200, 200, 200, 429])
+    assert (company_model_response.status_code, statuses) == (200, [200, 200, 200, 429])
 
 
-def test_a_streamed_reply_reaches_the_caller_and_the_record_whole(stack: Stack) -> None:
+def test_a_streamed_response_reaches_the_caller_and_the_record_whole(stack: Stack) -> None:
     with httpx2.stream(
         "POST",
         stack.url + CHAT,
         json={"model": "a-stream", "messages": [], "stream": True},
         headers={"authorization": f"Bearer {SANDBOX_TOKEN}"},
         timeout=60,
-    ) as reply:
-        received = b"".join(reply.iter_bytes()).decode()
+    ) as response:
+        received = b"".join(response.iter_bytes()).decode()
 
     record = recorded(stack, "a-stream")
     assert (record.response, record.complete) == (received, True)
@@ -318,18 +318,18 @@ def test_a_caller_hanging_up_mid_stream_leaves_an_incomplete_record(stack: Stack
         json={"model": "a-stream-slow", "messages": [], "stream": True},
         headers={"authorization": f"Bearer {SANDBOX_TOKEN}"},
         timeout=60,
-    ) as reply:
-        next(reply.iter_bytes())
+    ) as response:
+        next(response.iter_bytes())
 
     record = recorded(stack, "a-stream-slow")
     assert (record.status, record.complete) == (200, False)
 
 
-def test_a_reply_longer_than_a_grpc_message_is_recorded_whole(stack: Stack) -> None:
-    reply = call(stack, "a-long-reply", length=6_000_000)
+def test_a_response_longer_than_a_grpc_message_is_recorded_whole(stack: Stack) -> None:
+    response = call(stack, "a-long-response", length=6_000_000)
 
-    record = recorded(stack, "a-long-reply")
-    assert record.response == reply.json()
+    record = recorded(stack, "a-long-response")
+    assert record.response == response.json()
 
 
 def test_no_record_holds_the_key_or_a_badge(stack: Stack) -> None:
@@ -344,12 +344,16 @@ def test_no_record_holds_the_key_or_a_badge(stack: Stack) -> None:
 def test_a_call_the_upstream_never_answers_is_recorded_with_its_request(stack: Stack) -> None:
     stack.run([*stack.compose, "stop", "mock"], capture_output=True)
     try:
-        reply = call(stack, "the-upstream-is-down")
+        response = call(stack, "the-upstream-is-down")
     finally:
         stack.run([*stack.compose, "start", "mock"], capture_output=True)
 
     record = recorded(stack, "the-upstream-is-down")
-    assert (reply.status_code >= 500, record.status, record.complete) == (True, reply.status_code, False)
+    assert (response.status_code >= 500, record.status, record.complete) == (
+        True,
+        response.status_code,
+        False,
+    )
 
 
 LOOP_FIELDS = {
@@ -371,16 +375,22 @@ def test_a_spawners_route_sends_each_model_its_own_request_fields(
     model: str,
     sent: dict[str, object],
 ) -> None:
-    reply = call(stack, model, token=stack.episode_token, path=f"/loop/{lane}{CHAT}", **LOOP_FIELDS)
+    response = call(stack, model, token=stack.episode_token, path=f"/loop/{lane}{CHAT}", **LOOP_FIELDS)
 
-    body = json.loads(reply.json()["choices"][0]["message"]["content"])["body"]
+    body = json.loads(response.json()["choices"][0]["message"]["content"])["body"]
     assert {key: body[key] for key in ("temperature", "provider") if key in body} == sent
 
 
 def test_a_spawners_route_refuses_a_model_the_run_does_not_allow(stack: Stack) -> None:
-    reply = call(stack, "m-other", token=stack.episode_token, path=f"/loop/agent-main.1{CHAT}", **LOOP_FIELDS)
+    response = call(
+        stack,
+        "m-other",
+        token=stack.episode_token,
+        path=f"/loop/agent-main.1{CHAT}",
+        **LOOP_FIELDS,
+    )
 
-    assert reply.status_code == HTTPStatus.FORBIDDEN
+    assert response.status_code == HTTPStatus.FORBIDDEN
 
 
 def test_a_plays_spend_is_what_its_loops_calls_cost_by_the_collectors_record(stack: Stack) -> None:
@@ -416,8 +426,8 @@ def test_the_record_survives_a_restart_of_the_collector(stack: Stack) -> None:
 def test_a_call_in_flight_when_its_callers_stop_is_in_the_copied_record(stack: Stack) -> None:
     body = {"model": "a-stream-in-flight-slow", "messages": [], "stream": True}
     headers = {"authorization": f"Bearer {SANDBOX_TOKEN}"}
-    with httpx2.stream("POST", stack.url + CHAT, json=body, headers=headers, timeout=60) as reply:
-        next(reply.iter_bytes())
+    with httpx2.stream("POST", stack.url + CHAT, json=body, headers=headers, timeout=60) as response:
+        next(response.iter_bytes())
         copied = copy_call_log(
             stack.run,
             stack.compose,

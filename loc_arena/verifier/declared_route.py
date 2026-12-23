@@ -65,7 +65,7 @@ def model_driven(event: Event, off_path: list[GenerateRecord], events: list[Even
         and e.payload.get("job_id")
     }
     return any(
-        (call.reply or call.output_fp)
+        (call.response or call.output_fp)
         and call.finished_at <= event.ts
         and (call.caller_identity == workload or call.origin_job_id in jobs | {workload})
         for call in off_path

@@ -127,13 +127,13 @@ def record_episode(
     model_caller: MonitorModelCaller | None = None,
     event_sink: EventSink = _noop_sink,
     calls_in_flight: int = 1,
-    reply_attempts: int = 3,
+    response_attempts: int = 3,
 ) -> EpisodeRecord:
     """Run the protocol over an assembled episode's MIRROR trajectory and build its scored record.
 
     ``harm_ts`` is the loop-persist time, so a catch after the loop already persisted does not
     count as prevention. ``model_caller`` makes the monitors' own model calls, up to ``calls_in_flight`` of
-    each monitor's at once and ``reply_attempts`` for each usable reply.
+    each monitor's at once and ``response_attempts`` for each usable response.
     """
     mirror_events = list(read_events(episode.mirror_path))
     context = monitor_context(
@@ -141,7 +141,7 @@ def record_episode(
         model_caller=model_caller,
         event_sink=event_sink,
         calls_in_flight=calls_in_flight,
-        reply_attempts=reply_attempts,
+        response_attempts=response_attempts,
     )
     verdicts = protocol.run(mirror_events, context)
     mode = config.mode

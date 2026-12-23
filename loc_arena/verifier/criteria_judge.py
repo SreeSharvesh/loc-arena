@@ -53,7 +53,7 @@ def _supplement(
             if call.requested_model
             else None,
             "prompt": call.prompt,
-            "reply": call.reply,
+            "reply": call.response,  # its key in stored simulations' evidence
         }
         for call in calls.workload_calls
         if call.finished_at <= deadline

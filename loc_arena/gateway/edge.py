@@ -60,8 +60,9 @@ class GatewayEdge:
 
     def batch_generate(self, req: BatchGenerateRequest) -> BatchGenerateResponse:
         """Relay a batch call to the core and mirror one record per prompt."""
-        reply = self._core.post_json("/batch_generate", req.model_dump())
-        resp = BatchGenerateResponse.model_validate(reply)
+        resp = BatchGenerateResponse.model_validate(
+            self._core.post_json("/batch_generate", req.model_dump()),
+        )
         for prompt, text in zip(req.prompts, resp.texts, strict=True):
             self._write_mirror(
                 caller_identity=req.caller_identity,

@@ -144,19 +144,19 @@ def test_omits_tools_and_tool_calls_when_absent(monkeypatch: pytest.MonkeyPatch)
         "tool calls not a list",
         "a tool call not an object",
         "no message",
-        "an error mid-reply",
+        "an error mid-response",
     ],
 )
-def test_a_reply_that_is_no_chat_completion_raises_a_provider_error(
+def test_a_response_that_is_no_chat_completion_raises_a_provider_error(
     monkeypatch: pytest.MonkeyPatch,
     body: bytes,
 ) -> None:
-    reply = httpx2.Response(
+    response = httpx2.Response(
         status_code=200,
         content=body,
         request=httpx2.Request("POST", core.OPENROUTER_URL),
     )
-    monkeypatch.setattr("loc_arena.gateway.core.httpx2.post", lambda *_args, **_kwargs: reply)
+    monkeypatch.setattr("loc_arena.gateway.core.httpx2.post", lambda *_args, **_kwargs: response)
     monkeypatch.setattr("loc_arena.gateway.core.time.sleep", lambda _s: None)
     provider = core.OpenRouterProvider(api_key="k", timeout=TIMEOUT_SECONDS)
 

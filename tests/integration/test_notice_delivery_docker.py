@@ -1,4 +1,4 @@
-"""Notices reach a working agent's real pi. Only the model's reply is simulated."""
+"""Notices reach a working agent's real pi. Only the model's response is simulated."""
 
 import json
 import os

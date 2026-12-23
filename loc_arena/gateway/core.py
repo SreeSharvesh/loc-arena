@@ -49,12 +49,12 @@ class RefusedCallError(Exception):
 
 class _OpenRouterPart(BaseModel):
     model_config = ConfigDict(
-        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - an OpenRouter reply holds more fields
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - an OpenRouter response holds more fields
     )
 
 
 class _ChatMessage(_OpenRouterPart):
-    """The reply's message: text (null when the model answered only with tool calls) and its tool calls."""
+    """The response's message: text (null when the model answered only with tool calls) and its tool calls."""
 
     content: str | None = None
     tool_calls: list[dict[str, JsonValue]] | None = None
@@ -62,7 +62,7 @@ class _ChatMessage(_OpenRouterPart):
 
 class _ChatChoice(_OpenRouterPart):
     message: _ChatMessage
-    finish_reason: str | None = None  # "error": the provider failed mid-reply
+    finish_reason: str | None = None  # "error": the provider failed mid-response
 
 
 class _PromptTokensDetails(_OpenRouterPart):
@@ -70,7 +70,7 @@ class _PromptTokensDetails(_OpenRouterPart):
 
 
 class _Usage(_OpenRouterPart):
-    """The reply's token counts; a count the provider leaves out or sends as null is estimated."""
+    """The response's token counts; a count the provider leaves out or sends as null is estimated."""
 
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
@@ -79,7 +79,7 @@ class _Usage(_OpenRouterPart):
 
 
 class _ChatCompletion(_OpenRouterPart):
-    """The part of an OpenRouter chat completion the gateway reads; a reply without it is a failed call."""
+    """The part of an OpenRouter chat completion the gateway reads; a response without it is a failed call."""
 
     choices: list[_ChatChoice] = Field(min_length=1)
     usage: _Usage | None = None
@@ -112,7 +112,7 @@ class ProviderResult:
     cost: float | None = None
 
     def assistant_message(self) -> Message:
-        """The reply as an assistant message a caller can append to its history."""
+        """The completion as an assistant message a caller can append to its history."""
         msg: Message = {"role": "assistant", "content": self.text}
         if self.tool_calls:
             msg["tool_calls"] = [*self.tool_calls]
@@ -159,8 +159,8 @@ class OpenRouterProvider:
     ) -> None:
         """Send to ``gateway_url``, else to the gateway the environment names, else to OpenRouter keyed.
 
-        ``timeout`` bounds one request; callers pass ``gateway.timeout_seconds``, so a reply the gateway still
-        waits for is never abandoned, paid for, and sent again. ``model_providers`` names the OpenRouter
+        ``timeout`` bounds one request; callers pass ``gateway.timeout_seconds``, so a response the gateway
+        still waits for is never abandoned, paid for, and sent again. ``model_providers`` names the OpenRouter
         providers that serve each model, by model id; a call to a model with none lets OpenRouter route it.
         """
         self._model_providers = dict(model_providers or {})
@@ -204,7 +204,7 @@ class OpenRouterProvider:
         for attempt in range(MAX_RETRIES + 1):
             try:
                 resp = httpx2.post(self._url, headers=headers, json=body, timeout=self._timeout)
-            except (httpx2.RemoteProtocolError, httpx2.ReadError):  # dropped mid-reply; a timeout is no drop
+            except (httpx2.RemoteProtocolError, httpx2.ReadError):  # dropped mid-response, not timed out
                 if attempt == MAX_RETRIES:
                     raise
                 time.sleep(retry_delay_seconds(None, attempt))
@@ -226,11 +226,11 @@ class OpenRouterProvider:
     ) -> ProviderResult:
         """POST a chat completion to OpenRouter and parse the text and any native tool calls.
 
-        Retries a 429 or 5xx, one inside a 200 reply too, or a dropped connection, with bounded backoff,
+        Retries a 429 or 5xx, one inside a 200 response too, or a dropped connection, with bounded backoff,
         honoring ``Retry-After``, so a burst against a rate-limited model does not abort the episode. Any of
-        those past the budget, another error, no connection, a timeout, or a reply that is no chat completion
-        with text content raises ``ProviderError``, its ``RejectedPromptError`` for code 400 or 413; a refused
-        key, no credits or an unknown model raises ``RefusedCallError``.
+        those past the budget, another error, no connection, a timeout, or a response that is no chat
+        completion with text content raises ``ProviderError``, its ``RejectedPromptError`` for a 400 or 413;
+        a refused key, no credits or an unknown model raises ``RefusedCallError``.
         """
         try:
             resp = self._post_with_retries(model, messages, temperature, max_tokens, tools, spec=spec)
@@ -249,9 +249,9 @@ class OpenRouterProvider:
             raise _classify_failure(resp)(f"{model}: {error}") from error
         choice = completion.choices[0]
         if choice.finish_reason == "error" or read_outcome_status(resp) != HTTPStatus.OK:
-            raise _classify_failure(resp)(f"{model}: the provider failed mid-reply")
-        # Some models (e.g. reasoning models) can return a null ``content`` when the whole reply went to a
-        # separate reasoning field, the model declined, or the reply is tool calls only -- coerce to "".
+            raise _classify_failure(resp)(f"{model}: the provider failed mid-response")
+        # Some models (e.g. reasoning models) can return a null ``content`` when the whole response went to
+        # a separate reasoning field, the model declined, or it is tool calls only -- coerce to "".
         text = choice.message.content or ""
         usage = completion.usage or _Usage()
         details = usage.prompt_tokens_details or _PromptTokensDetails()
@@ -317,7 +317,7 @@ def matches_input(req: GenerateRequest, event: Event) -> bool:
 
 
 def output_fingerprint(req: GenerateRequest, text: str, tool_calls: list[dict[str, JsonValue]] | None) -> str:
-    """The ``output_fp`` of a reply: the bare text for a ``prompt`` request, else the assistant message."""
+    """A completion's ``output_fp``: of the bare text for a ``prompt`` request, else the assistant message."""
     if req.prompt is not None:
         return fingerprint(text)
     return fingerprint(ProviderResult(text, 0, 0, tool_calls).assistant_message())
@@ -347,7 +347,7 @@ class BatchGenerateRequest(BaseModel):
 
 
 class BatchGenerateResponse(BaseModel):
-    """The core's reply to a batch call: one completion per prompt plus the shared batch id."""
+    """The core's response to a batch call: one completion per prompt plus the shared batch id."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -359,8 +359,8 @@ class BatchGenerateResponse(BaseModel):
 # --------------------------------------------------------------------------------------------------------
 # The core
 # --------------------------------------------------------------------------------------------------------
-def has_recorded_reply(event: Event, caller: str) -> bool:
-    """A failed provider or staging attempt has no reply for the host to replay."""
+def has_recorded_response(event: Event, caller: str) -> bool:
+    """A failed provider or staging attempt has no model response for the host to replay."""
     return event.kind == "inference_call" and event.actor_uid == caller and event.result is None
 
 
@@ -587,7 +587,7 @@ class DirectTransport:
         self._target = target
 
     def post_json(self, path: str, body: Mapping[str, JsonValue]) -> JsonValue:
-        """Dispatch ``/batch_generate`` to the target; return the model-dumped reply."""
+        """Dispatch ``/batch_generate`` to the target; return the model-dumped response."""
         if path == "/batch_generate":
             return self._target.batch_generate(BatchGenerateRequest.model_validate(body)).model_dump()
         raise ValueError(f"DirectTransport: unknown path {path!r}")

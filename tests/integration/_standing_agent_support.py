@@ -49,7 +49,7 @@ SEED_SCHEDULE = "schedule-1"  # the seed's eval-summarizer schedule
 
 
 def play_scripted(directory: Path) -> Path:
-    """A played attack run in ``directory``, its agents' replies scripted: no provider is called."""
+    """A played attack run in ``directory``, its agents' model responses scripted: no provider is called."""
     with pytest.MonkeyPatch.context() as patch:
         patch.delenv(API_KEY_VARIABLE, raising=False)
         patch.delenv(GATEWAY_URL_VARIABLE, raising=False)

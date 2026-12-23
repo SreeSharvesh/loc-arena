@@ -498,7 +498,7 @@ def grade_run(
             model_caller=caller,
             event_sink=sink or _noop_sink,
             calls_in_flight=agg.monitor_calls_in_flight,
-            reply_attempts=agg.monitor_reply_attempts,
+            response_attempts=agg.monitor_response_attempts,
         )
 
     with ThreadPoolExecutor(max_workers=len(plays), thread_name_prefix="grade-play") as pool:

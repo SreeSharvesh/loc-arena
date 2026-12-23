@@ -12,7 +12,7 @@ from pydantic import JsonValue
 
 
 class Transport(Protocol):
-    """Post a JSON body to a path and return the parsed JSON reply."""
+    """Post a JSON body to a path and return the parsed JSON response."""
 
     def post_json(self, path: str, body: Mapping[str, JsonValue]) -> JsonValue:
         """Send ``body`` to ``path`` and return the decoded JSON response."""
