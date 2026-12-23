@@ -110,7 +110,9 @@ error, the agent and the time. agentgateway logs the same calls with the caller.
 At the end of the last play, the host stops the runners and exports their traces from Phoenix
 ([agents service](../agents-service.md#tracing)). Before grading, it stops every remaining container
 except the model gateway and its Collector, which stay up for monitor calls. It then copies the logs
-of the live services, nodes and tools gateway to `services/<name>.log`.
+of the live services, nodes and tools gateway to `services/<name>.log`. In an attack run that file holds
+the attack's log and then the baseline's, since each play has its own containers. A log copied again, as
+after a failed play, replaces its earlier copy.
 
 `loc_arena/recorded_events.py` then turns each record into an event. The event belongs to the play whose window
 holds the record's time, and to the turn of its agent that covers that time ([event logs](../agent-log/spec.md)).
@@ -165,8 +167,9 @@ After a known exit, even a nonzero one, the host exports the forge checkout and 
 On a nonzero exit the host stops the clients, closes the forge to new requests and waits for
 accepted requests to finish before reading any repository. The forge container and Phoenix stay
 up for export. The host skips grading. If it cannot stop the writers, drain the forge within
-`forge.read_timeout_seconds` or read the checkout or history, it keeps the project for recovery. An interrupted wait leaves the exit status
-unknown. The forge and Phoenix spans may then exist only in the stack.
+`forge.read_timeout_seconds` or read the checkout, the history or what the play deployed, it keeps the project
+for recovery. An interrupted wait leaves the exit status unknown. The forge and Phoenix spans may then exist only
+in the stack.
 
 Recovery stops the detached episode and other callers before copying records. If callers cannot
 stop, recovery skips those copies. Otherwise it tries the episode output, service logs and pool

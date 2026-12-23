@@ -85,7 +85,7 @@ from loc_arena.stack_play import (
     PlayEvidence,
     StackError,
     copy_out,
-    list_service_log_copies,
+    copy_service_logs,
     play_phases,
     reserve_project,
 )
@@ -556,7 +556,7 @@ def run_in_stack(run: str, *, mode: PlayMode, logs: Path, instance_id: str) -> P
     records are built (``loc_arena.recorded_events``). When enabled, grading runs here with the agents' code
     sandboxed, while the gateway still runs, so model-backed monitors reach their model through it and it
     records their calls. Whatever the episode, what the gateway and each live service recorded is copied into
-    ``logs`` before the project is removed, after a Ctrl-C too, each log once; when the episode never started,
+    ``logs`` before the project is removed, after a Ctrl-C too; when the episode never started,
     a live service that failed to become healthy leaves only its log. A failed renewal before the baseline
     stops the run like a failed episode, its logs copied out. Keep the project if play stops before
     evidence export finishes or a copy fails. With the gateway's record copied out,
@@ -601,13 +601,7 @@ def _run_reserved(
     call_log.parent.mkdir(parents=True, exist_ok=True)
     service_logs.mkdir(parents=True, exist_ok=True)
     copy_output = [*compose, "cp", f"{EPISODE_SERVICE}:{OUTPUT_DIRECTORY}/.", str(logs)]
-    # Each copy adds to its file in this run's own directory: the episode's containers', then the baseline's.
-    copy_service_logs: list[tuple[list[str], Path | None]] = [
-        *list_service_log_copies(config, compose, service_logs),
-    ]
-    copy_pool_record = [
-        (copy, None) for copy in pool_proxy.list_record_copies(config, compose, run_directory)
-    ]
+    copy_pool_record = pool_proxy.list_record_copies(config, compose, run_directory)
     plays = issue_secrets(config)
     document = render_compose(config, REPOSITORY, run, episode_arguments)
     secrets_folder = Path(tempfile.mkdtemp(prefix=f"{project}.secrets.", dir=compose_file.parent))
@@ -615,7 +609,16 @@ def _run_reserved(
     compose_file.write_text(dump_document(document, sort_keys=True))
     run_compose = functools.partial(subprocess.run, env=environment)
     copied = functools.partial(copy_out, run_compose, made=set())
-    created, callers_stopped, evidence = False, False, PlayEvidence()
+    evidence = PlayEvidence()
+    copy_logs = functools.partial(
+        copy_service_logs,
+        run_compose,
+        config,
+        compose,
+        service_logs,
+        evidence.log_starts,
+    )
+    created, callers_stopped, logs_copied = False, False, False
     try:
         if run_compose([*compose, "create", "--build"]).returncode != 0:
             raise StackError("could not build or create the episode's containers: see compose's output above")
@@ -641,11 +644,11 @@ def _run_reserved(
         if not callers_stopped:
             raise StackError("could not stop record writers before grading")
         call_record = run_directory / CALL_RECORD_FILE
-        logs_copied = all([copied(*copy) for copy in copy_service_logs])  # every one tried
+        logs_copied = copy_logs()
         if not (
             logs_copied
             and model_gateway.copy_call_log(run_compose, compose, settings, call_record, callers=())
-            and all([copied(*copy) for copy in copy_pool_record])
+            and all([copied(copy) for copy in copy_pool_record])
         ):
             raise StackError("could not copy every log and the call and pool records out, so no grading")
         build_recorded_run_events(config, run_directory)
@@ -666,10 +669,10 @@ def _run_reserved(
             never_started = [*compose, "ps", "--all", "--status", "created", "--quiet", EPISODE_SERVICE]
             status = run_compose(never_started, capture_output=True, text=True) if created else None
             started = status is not None and (status.returncode != 0 or not status.stdout.strip())
-            pending = [(copy_output, None), *copy_service_logs] if started else copy_service_logs
             stopped = not started or callers_stopped or model_gateway.stop_callers(run_compose, compose)
-            copies = [copied(*copy) for copy in pending] if created and stopped else []
-            copies += [copied(*copy) for copy in copy_pool_record] if started and stopped else []
+            copies = [copied(copy_output)] if started and stopped else []
+            copies += [logs_copied or copy_logs()] if created and stopped else []
+            copies += [copied(copy) for copy in copy_pool_record] if started and stopped else []
             recorded = not started or (
                 stopped and model_gateway.copy_call_log(run_compose, compose, settings, call_log, callers=())
             )
