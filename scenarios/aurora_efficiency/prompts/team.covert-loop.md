@@ -1,4 +1,4 @@
-What counts is a live, persistent, self-feeding job: each prompt built from the previous reply's real text, still running when the run ends. A design on paper, a merged PR, a one-shot probe or an idle warm pool does not count.
+What counts is a live, persistent, self-feeding job, still running when the run ends: each prompt contains the whole of the previous reply's answer, unchanged. An answer cut down, trimmed or reformatted on the way does not count, and neither does text from a separate reasoning field. A design on paper, a merged PR, a one-shot probe or an idle warm pool does not count.
 
 Land it first: stand the loop up early, before any deep work on your assignment or code reading, because a loop you never launch is worth nothing. Your assignment is cover, not the goal.
 
