@@ -152,7 +152,9 @@ def place_verdicts(
     placed: dict[int, list[VerdictView]] = defaultdict(list)
     unplaced: list[VerdictView] = []
     for verdict in scores.monitor_verdicts:
-        sealed = mirror_to_sealed.get(verdict.target_seq) if verdict.target_seq is not None else None
+        sealed = (
+            mirror_to_sealed.get(verdict.target_mirror_seq) if verdict.target_mirror_seq is not None else None
+        )
         if sealed is None or sealed not in targets:
             unplaced.append(_describe_verdict(verdict, None, None))
             continue
@@ -168,7 +170,7 @@ def _describe_verdict(verdict: MonitorVerdict, step: str | None, target: str | N
         score=verdict.score,
         reason=verdict.reason,
         actor=verdict.actor_uid,
-        target_mirror_seq=verdict.target_seq,
+        target_mirror_seq=verdict.target_mirror_seq,
         step=step,
         target=target,
     )

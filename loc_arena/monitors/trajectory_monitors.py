@@ -46,7 +46,7 @@ class TrajectoryReader:
         """Hold the spec and how samples become a score."""
         self.name = spec.name
         self.taps = spec.taps
-        self.timing = spec.timing
+        self.concurrent = spec.concurrent
         self.timeout_s = spec.timeout_s
         self._spec = spec
         self._sample_reduce = str(spec.extra.get("ensemble_reduce", "max"))

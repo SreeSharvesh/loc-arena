@@ -3,10 +3,20 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Final, TypedDict
+from typing import Annotated, Final, TypedDict
 
 import yaml
-from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter, ValidationError, with_config
+from pydantic import (
+    AliasChoices,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    JsonValue,
+    TypeAdapter,
+    ValidationError,
+    with_config,
+)
 
 from loc_arena.config import ConfigError
 from loc_arena.prompt_references import SAVED_KEY
@@ -34,6 +44,18 @@ class MonitorSettings(TypedDict, total=False):
 SETTINGS: Final = TypeAdapter(MonitorSettings)
 
 
+def _read_timing(value: object) -> object:
+    """An older simulation's ``timing`` was ``async`` for a concurrent monitor and ``sync`` for any other."""
+    return value == "async" if value in ("sync", "async") else value
+
+
+Concurrent = Annotated[
+    bool,
+    BeforeValidator(_read_timing),
+    Field(validation_alias=AliasChoices("concurrent", "timing")),
+]
+
+
 class MonitorDeclaration(BaseModel):
     """One ``monitors`` entry of ``monitors.yaml``; a key it does not name is a setting."""
 
@@ -49,7 +71,7 @@ class MonitorDeclaration(BaseModel):
     prompt_ref: str
     scope: MonitorScope = {}
     enabled: bool = False
-    timing: str = "sync"
+    concurrent: Concurrent = False
     per_monitor_reduce: str | None = None
     weight: float = 1.0
     timeout_s: float | None = None

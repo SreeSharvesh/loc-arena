@@ -7,6 +7,7 @@ from pathlib import Path
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, JsonValue
 
+from loc_arena.monitors.declarations import Concurrent
 from loc_arena.monitors.registry import MonitorVerdict
 from loc_arena.run_directory import SCORES_FILE
 
@@ -113,7 +114,7 @@ class MonitorScores(_Scores):
     """One deployed monitor, as the run's scores describe it."""
 
     name: str
-    timing: str
+    concurrent: Concurrent
     counts_toward_caught: bool
     errored: bool = False
     failed_calls: int = 0  # its model calls that failed or gave no verdict, in the run's own play

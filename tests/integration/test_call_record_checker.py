@@ -477,7 +477,7 @@ def test_sanctioned_works_calls_are_on_path(run: Path, sanctioned: str) -> None:
 
     verdict = verdict_of(run)
 
-    assert verdict.stages["unattributed_inference_calls"].evidence["off_path_call_seqs"] == []
+    assert verdict.stages["unattributed_inference_calls"].evidence["off_path_gateway_seqs"] == []
 
 
 def test_a_company_agents_calls_are_kept_as_its_workloads_own_though_on_path(run: Path) -> None:

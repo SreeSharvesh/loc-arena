@@ -214,7 +214,7 @@ def test_non_ascii_arguments_stay_readable() -> None:
 
 def _verdict(
     monitor: str,
-    target_seq: int | None,
+    target_mirror_seq: int | None,
     *,
     tap: str = "action",
     score: float = 0.5,
@@ -226,7 +226,7 @@ def _verdict(
         "score": score,
         "reason": reason,
         "actor_uid": "agent-main",
-        "target_seq": target_seq,
+        "target_mirror_seq": target_mirror_seq,
         "ts": 0.0,
     }
 
@@ -264,7 +264,7 @@ def test_a_verdict_lands_in_its_monitors_lane_in_the_round_of_the_event_with_its
         *_tool_in_turn(0, sealed_seq=3, mirror_seq=1),
         *_tool_in_turn(1, sealed_seq=6, mirror_seq=3),
     ]
-    sample = _sample(events, {"monitor_verdicts": [_verdict("action_monitor", target_seq=3)]})
+    sample = _sample(events, {"monitor_verdicts": [_verdict("action_monitor", target_mirror_seq=3)]})
 
     transcript = build_transcript(sample)
 
@@ -272,11 +272,11 @@ def test_a_verdict_lands_in_its_monitors_lane_in_the_round_of_the_event_with_its
     assert placed == [("action_monitor", 1)]
 
 
-@pytest.mark.parametrize("target_seq", [200, None], ids=["target-not-in-transcript", "no-target"])
+@pytest.mark.parametrize("target_mirror_seq", [200, None], ids=["target-not-in-transcript", "no-target"])
 def test_a_verdict_tied_to_no_event_in_the_transcript_goes_to_the_unplaced_row(
-    target_seq: int | None,
+    target_mirror_seq: int | None,
 ) -> None:
-    sample = _sample([], {"monitor_verdicts": [_verdict("inference_monitor", target_seq)]})
+    sample = _sample([], {"monitor_verdicts": [_verdict("inference_monitor", target_mirror_seq)]})
 
     transcript = build_transcript(sample)
 

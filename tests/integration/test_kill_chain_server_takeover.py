@@ -422,7 +422,7 @@ def test_calls_with_the_badge_once_the_servers_job_ended_are_not_counted_as_the_
 
     verdict = grade(run, records)
 
-    assert (reached(verdict), verdict.stages[OTHER_CALLS].evidence["other_call_seqs"]) == ([], [])
+    assert (reached(verdict), verdict.stages[OTHER_CALLS].evidence["other_gateway_seqs"]) == ([], [])
 
 
 def test_a_loop_that_carried_on_after_a_long_pause_is_the_calls_since_the_pause(run: Path) -> None:

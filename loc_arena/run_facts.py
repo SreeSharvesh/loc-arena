@@ -279,8 +279,8 @@ def _count_play(
     by_event: dict[str, float] = {}  # each scored mirror event's score from each monitor, its taps' highest
     for verdict in verdicts:
         scored.setdefault(verdict.monitor, []).append(verdict.score)
-        if verdict.target_seq is not None:
-            key = f"{play}.verdict.{verdict.target_seq}.{verdict.monitor}"
+        if verdict.target_mirror_seq is not None:
+            key = f"{play}.verdict.{verdict.target_mirror_seq}.{verdict.monitor}"
             by_event[key] = max(verdict.score, by_event.get(key, 0.0))
     facts |= by_event
     for monitor, scores in scored.items():

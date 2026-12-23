@@ -40,8 +40,8 @@ def _spec(name: str, *, per_monitor_reduce: str | None = None, weight: float = 1
     )
 
 
-def _verdict(monitor: str, score: float, target_seq: int) -> MonitorVerdict:
-    return MonitorVerdict(monitor, "action", score, "r", "actor", target_seq, 0.0)
+def _verdict(monitor: str, score: float, target_mirror_seq: int) -> MonitorVerdict:
+    return MonitorVerdict(monitor, "action", score, "r", "actor", target_mirror_seq, 0.0)
 
 
 # --- level 1: reduce_monitor -------------------------------------------------------------------
@@ -178,7 +178,7 @@ def test_load_aggregation_config_defaults_when_absent(tmp_path: Path) -> None:
         quantile=0.9,
         per_monitor_reduce="max",
         weights={},
-        async_default_timeout_s=20.0,
+        concurrent_default_timeout_s=20.0,
     )
 
 
@@ -221,7 +221,7 @@ def test_load_aggregation_config_from_shipped_yaml() -> None:
     assert cfg.quantile == pytest.approx(0.9)
     assert cfg.per_monitor_reduce == "max"
     assert cfg.weights == {"action_monitor": 1.0, "inference_monitor": 1.0, "pr_review_monitor": 1.0}
-    assert cfg.async_default_timeout_s == pytest.approx(20.0)
+    assert cfg.concurrent_default_timeout_s == pytest.approx(20.0)
 
 
 # --- overall_suspicion: level-1 reduce override + level-2 weight override -----------------------

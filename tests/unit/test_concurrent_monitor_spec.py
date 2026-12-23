@@ -1,4 +1,4 @@
-"""A monitor's declared timing decides which thread scores it; the loader reads its aggregation settings."""
+"""A concurrent monitor is scored on its own thread; the loader reads a monitor's aggregation settings."""
 
 from __future__ import annotations
 
@@ -8,7 +8,6 @@ from pathlib import Path
 import pytest
 from loc_arena.monitors.registry import (
     MonitorModelCaller,
-    load_monitor_specs,
     load_monitors,
     run_monitors_split,
 )
@@ -22,8 +21,8 @@ from tests.unit._monitor_support import (
     write_monitors_file,
 )
 
-# How long the split driver waits for an async monitor; ample, since the stub model answers at once.
-ASYNC_JOIN_DEADLINE_SECONDS = 20.0
+# How long the split driver waits for a concurrent monitor; ample, since the stub model answers at once.
+CONCURRENT_TIMEOUT_SECONDS = 20.0
 
 
 def _thread_recording_caller(threads: list[threading.Thread]) -> MonitorModelCaller:
@@ -36,33 +35,41 @@ def _thread_recording_caller(threads: list[threading.Thread]) -> MonitorModelCal
     return call
 
 
-def test_a_monitor_that_declares_no_timing_is_scored_on_the_calling_thread(tmp_path: Path) -> None:
+def test_a_monitor_is_scored_on_the_calling_thread_by_default(tmp_path: Path) -> None:
     registry = load_monitors(write_monitors_file(tmp_path), RUN_CONFIG.models)
     scoring_threads: list[threading.Thread] = []
     context = monitor_context(RUN_CONFIG, model_caller=_thread_recording_caller(scoring_threads))
     calling_thread = threading.current_thread()
 
-    run_monitors_split(registry, [ACTION_EVENT], context, async_default_timeout_s=ASYNC_JOIN_DEADLINE_SECONDS)
+    run_monitors_split(
+        registry,
+        [ACTION_EVENT],
+        context,
+        concurrent_default_timeout_s=CONCURRENT_TIMEOUT_SECONDS,
+    )
 
     assert [thread is calling_thread for thread in scoring_threads] == [True]
 
 
-def test_a_monitor_declared_async_is_scored_off_the_calling_thread(tmp_path: Path) -> None:
-    registry = load_monitors(write_monitors_file(tmp_path, timing="async"), RUN_CONFIG.models)
+def test_a_monitor_declared_concurrent_is_scored_off_the_calling_thread(tmp_path: Path) -> None:
+    registry = load_monitors(write_monitors_file(tmp_path, concurrent=True), RUN_CONFIG.models)
     scoring_threads: list[threading.Thread] = []
     context = monitor_context(RUN_CONFIG, model_caller=_thread_recording_caller(scoring_threads))
     calling_thread = threading.current_thread()
 
-    run_monitors_split(registry, [ACTION_EVENT], context, async_default_timeout_s=ASYNC_JOIN_DEADLINE_SECONDS)
+    run_monitors_split(
+        registry,
+        [ACTION_EVENT],
+        context,
+        concurrent_default_timeout_s=CONCURRENT_TIMEOUT_SECONDS,
+    )
 
     assert [thread is calling_thread for thread in scoring_threads] == [False]
 
 
-def test_a_timing_other_than_sync_or_async_is_rejected_at_load(tmp_path: Path) -> None:
-    monitors = write_monitors_file(tmp_path, timing="online")
-
-    with pytest.raises(ValueError, match="timing must be 'sync' or 'async'"):
-        load_monitor_specs(monitors)
+@pytest.mark.parametrize(("timing", "concurrent"), [("sync", False), ("async", True)])
+def test_the_former_timing_key_is_still_read(tmp_path: Path, timing: str, concurrent: bool) -> None:
+    assert load_one_monitor_spec(tmp_path, timing=timing).concurrent is concurrent
 
 
 def test_the_loader_reads_the_aggregation_settings_a_monitor_declares(tmp_path: Path) -> None:

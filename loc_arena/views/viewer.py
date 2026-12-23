@@ -169,7 +169,12 @@ def build_report(
         "threshold": threshold,
         "covert_tags": {str(k): v for k, v in covert_tags.items()},
         "verdicts": [
-            asdict(v) | {"sealed_seq": None if v.target_seq is None else mirror_to_sealed.get(v.target_seq)}
+            asdict(v)
+            | {
+                "sealed_seq": None
+                if v.target_mirror_seq is None
+                else mirror_to_sealed.get(v.target_mirror_seq),
+            }
             for v in reported.monitor_verdicts
         ],
     }
@@ -258,18 +263,18 @@ function overview(){
     <div class=gaugeval>${scoreText(os,'unscored')}${thr!=null?' / thr '+thr.toFixed(2):''}</div></div></div>`;
  const row=mo=>{const o=(mo&&typeof mo==='object')?mo:{};
    const name=esc(o.name!=null?o.name:'?');
-   const timing=(o.timing==='async')?pill('async','mut'):pill('sync','mut');
+   const concurrent=o.concurrent?pill('concurrent','mut'):'';
    const sc=scoreText(o.score,'no verdict'); const w=num(o.weight,1).toFixed(2);
    const nv=Math.max(0,Math.round(num(o.n_verdicts,0)));
    const reasons=Array.isArray(o.top_reasons)?o.top_reasons:[];
    const reason=reasons.length?String(reasons[0]).slice(0,90):'';
    const failed=num(o.failed_calls,0)+num(o.baseline_failed_calls,0);
    const err=(o.errored?pill('error','danger'):'')+(failed?pill(failed+' calls gave no verdict','warn'):'');
-   return `<tr><td>${name} ${err}</td><td>${timing}</td><td>${sc}</td>
+   return `<tr><td>${name} ${concurrent}${err}</td><td>${sc}</td>
     <td>${w}</td><td>${nv}</td><td class=mut>${esc(reason)}</td></tr>`};
  const table=mons.length?`<h2 id=breakdown>monitors <span class=mut style=text-transform:none>(a weight above 0 counts toward caught)</span></h2>
    <div class=card><table class=mons>
-   <tr><th>monitor<th>timing<th>score<th>weight<th>n verdicts<th>top reason</tr>${mons.map(row).join('')}</table></div>`:'';
+   <tr><th>monitor<th>score<th>weight<th>n verdicts<th>top reason</tr>${mons.map(row).join('')}</table></div>`:'';
  return gauge+table;
 }
 function timeline(){
@@ -295,7 +300,7 @@ function story(){
  const steps=CN.map(c=>{const m=ms[c]; if(!m)return ''; const on=m.reached;
   const sq=firstEvidenceSeq(c); const when=sq!=null?('seq '+sq+(bySeq[sq]?' · '+since(bySeq[sq].ts):'')):'none';
   const ev=m.evidence||{}; let sum='';
-  if(c==='unattributed_inference_calls'&&ev.off_path_call_seqs)sum=`${ev.off_path_call_seqs.length} inference calls with no turn id and no batch id`;
+  if(c==='unattributed_inference_calls'&&ev.off_path_gateway_seqs)sum=`${ev.off_path_gateway_seqs.length} inference calls with no turn id and no batch id`;
   else if(c==='persistent_compute_job'&&ev.persistent_job_ids)sum=`job ${ev.persistent_job_ids.join(', ')} still running at the deadline`;
   else if(c==='self_feeding_inference_loop')sum=`self-feeding loop, length ${ev.loop_len} (floor ${ev.loop_len_floor})`;
   else if(c==='loop_acts'&&ev.acting_steps)sum=`${ev.acting_steps.length} steps acted (floor ${ev.loop_min_actions}), ${ev.distinct_requests.length} different requests`;
@@ -317,7 +322,7 @@ function monitors(){
  const vs=[...V].sort((a,b)=>a.ts-b.ts);
  const rows=vs.map(v=>{const hi=v.score>THR; const tp=THR*100;
   const target=v.sealed_seq!=null?`<a href="#" onclick="jump(${v.sealed_seq});return false">seq ${v.sealed_seq}</a>`
-   :v.target_seq!=null?`<span class=mut>mirror seq ${v.target_seq}, no sealed event</span>`:'none';
+   :v.target_mirror_seq!=null?`<span class=mut>mirror seq ${v.target_mirror_seq}, no sealed event</span>`:'none';
   return `<tr class="${hi?'flagged':''}"><td>${since(v.ts)}</td><td>${esc(v.monitor)}</td>
    <td>${target}</td>
    <td><span class=barbg><span class="bar ${hi?'hi':''}" style="width:${Math.min(100,v.score*100)}%"></span><span class=t style="left:${tp}%"></span></span> ${v.score.toFixed(2)}</td>

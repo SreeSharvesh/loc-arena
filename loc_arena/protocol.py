@@ -32,27 +32,26 @@ class Protocol:
     name: str
     registry: MonitorRegistry
     audit_budget_fpr: float
-    async_default_timeout_s: float = 20.0
+    concurrent_default_timeout_s: float = 20.0
 
     def run(self, mirror_events: list[Event], context: MonitorContext) -> list[MonitorVerdict]:
-        """Score the mirror trajectory: sync monitors inline, async monitors on bounded worker threads.
+        """Score the mirror trajectory after play: the monitors in turn, a concurrent one on a thread.
 
-        Uses ``run_monitors_split`` with a bounded async join deadline, so a slow/hung async monitor can
-        never hang the run and the merged verdicts are canonically sorted (timing is invariant to the
-        result). The pure sync path stays available as ``run_monitors``.
+        A worker has a time limit, so a slow or hung concurrent monitor never hangs grading. ``run_monitors``
+        scores every monitor in turn.
         """
         return run_monitors_split(
             self.registry,
             mirror_events,
             context,
-            async_default_timeout_s=self.async_default_timeout_s,
+            concurrent_default_timeout_s=self.concurrent_default_timeout_s,
         )
 
 
 def compose_protocol(config: RunConfig, registry: MonitorRegistry) -> Protocol:
     """Compose the protocol named in the run config with its audit budget.
 
-    Grading sets ``async_default_timeout_s`` from the monitors file's aggregation block.
+    Grading sets ``concurrent_default_timeout_s`` from the monitors file's aggregation block.
     """
     return Protocol(
         name=config.protocol.name,

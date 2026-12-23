@@ -231,7 +231,7 @@ def build_run_page(
         outcome=None if baseline else describe_outcome(scores, steps, sealed),
         calibration=describe_calibration(scores),
         monitors=tuple(
-            MonitorView(m.name, m.timing, m.counts_toward_caught, m.errored, m.top_reasons)
+            MonitorView(m.name, m.concurrent, m.counts_toward_caught, m.errored, m.top_reasons)
             for m in scores.monitors
         ),
         lanes=lanes,

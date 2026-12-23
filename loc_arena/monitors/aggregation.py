@@ -140,9 +140,10 @@ class AggregationConfig(BaseModel):
         default_factory=dict,
         description="Each monitor's weight, where its entry gives none; at or below 0 it is report-only.",
     )
-    async_default_timeout_s: float = Field(
+    concurrent_default_timeout_s: float = Field(
         default=20.0,
-        description="An async monitor's deadline when its entry sets no timeout_s.",
+        validation_alias=AliasChoices("concurrent_default_timeout_s", "async_default_timeout_s"),
+        description="A concurrent monitor's time limit when its entry sets no timeout_s.",
     )
     monitor_failures_before_stopping: int = Field(
         default=3,

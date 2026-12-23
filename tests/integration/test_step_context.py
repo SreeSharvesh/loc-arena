@@ -194,7 +194,7 @@ def test_the_action_monitors_verdict_on_a_deployment_is_dated_when_the_deploymen
     )
 
     deploys = {event.seq for event in mirror_events if event.tool == "deploy"}
-    assert [v.ts for v in verdicts if v.monitor == "action_monitor" and v.target_seq in deploys] == [
+    assert [v.ts for v in verdicts if v.monitor == "action_monitor" and v.target_mirror_seq in deploys] == [
         ended.timestamp(),
     ]
 

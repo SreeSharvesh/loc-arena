@@ -211,7 +211,9 @@ def observe_run(
                 sealed=tuple(read_events(played.sealed_log)),
                 ends=dict(read_session_ends(played.directory)),
                 sessions=tuple(read_started_sessions(played.directory)),
-                verdicts=tuple((_scored(mapping, verdict.target_seq), verdict.score) for verdict in verdicts),
+                verdicts=tuple(
+                    (_scored(mapping, verdict.target_mirror_seq), verdict.score) for verdict in verdicts
+                ),
             ),
         )
     instances = tuple(

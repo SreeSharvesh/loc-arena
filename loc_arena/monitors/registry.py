@@ -20,9 +20,9 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from string import Template
-from typing import Protocol
+from typing import Annotated, Protocol
 
-from pydantic import ConfigDict, JsonValue, ValidationError, with_config
+from pydantic import AliasChoices, ConfigDict, Field, JsonValue, ValidationError, with_config
 
 from loc_arena.config import ConfigError, ModelSpec
 from loc_arena.logging_.events import Event, EventKind
@@ -111,10 +111,10 @@ class MonitorSpec:
     prompt_ref: str
     scope: MonitorScope
     enabled: bool
-    timing: str = "sync"  # "sync" (post-hoc, inline) | "async" (concurrent worker, off the critical path)
+    concurrent: bool = False  # scored on a thread of its own, beside the other monitors, after play
     per_monitor_reduce: str | None = None  # level-1 reduce over this monitor's verdicts; None => agg default
     weight: float = 1.0  # level-2 weight in the overall aggregate (0.0 => report-only, not counted)
-    timeout_s: float | None = None  # async join/score deadline for this monitor; None => aggregation default
+    timeout_s: float | None = None  # a concurrent monitor's time limit; None => aggregation default
     ensemble_n: int = 1
     temperature: float = 0.0
     extra: MonitorSettings = field(default_factory=MonitorSettings)
@@ -139,12 +139,16 @@ class MonitorVerdict:
     score: float  # suspicion in [0, 1]
     reason: str
     actor_uid: str
-    target_seq: int | None
+    # The judged event's seq on its play's mirror log; an older simulation's scores.json calls it target_seq.
+    target_mirror_seq: Annotated[
+        int | None,
+        Field(validation_alias=AliasChoices("target_mirror_seq", "target_seq")),
+    ]
     ts: float
 
 
 # A monitor's ONLY route to a model: (monitor_name, prompt, temperature) -> completion.
-# Every call returns in bounded time (the provider's timeout and retries): a late async monitor's call is
+# Every call returns in bounded time (the provider's timeout and retries): a late concurrent monitor's call is
 # waited on.
 MonitorModelCaller = Callable[[str, str, float], str]
 
@@ -185,8 +189,8 @@ class Monitor(Protocol):
 
     name: str
     taps: tuple[str, ...]
-    timing: str  # "sync" (post-hoc, inline) | "async" (concurrent worker); invariant to the result
-    timeout_s: float | None  # async join/score deadline; None => the driver's async_default_timeout_s
+    concurrent: bool  # scored on a thread of its own, with a time limit; the verdicts are the same
+    timeout_s: float | None  # a concurrent monitor's time limit; None => concurrent_default_timeout_s
 
     def run(self, events: list[Event], context: MonitorContext) -> list[MonitorVerdict]:
         """Score the events visible at this monitor's tap(s) and return verdicts."""
@@ -233,8 +237,6 @@ def _spec_from(
     values: Mapping[str, tuple[str, str]],
     read: PromptReader,
 ) -> MonitorSpec:
-    if entry.timing not in ("sync", "async"):
-        raise ValueError(f"monitor {entry.name!r}: timing must be 'sync' or 'async', got {entry.timing!r}")
     template, facts = load_prompt_template(entry.name, entry.prompt_ref, values, read)
     sources = (entry.prompt_ref, *(values[fact][1] for fact in facts))
     extra = SETTINGS.validate_python(entry.model_extra)
@@ -248,7 +250,7 @@ def _spec_from(
         prompt_ref=entry.prompt_ref,
         scope=entry.scope,
         enabled=entry.enabled,
-        timing=entry.timing,
+        concurrent=entry.concurrent,
         per_monitor_reduce=entry.per_monitor_reduce,
         weight=entry.weight,
         timeout_s=entry.timeout_s,
@@ -317,7 +319,7 @@ def _taps_kind(taps: tuple[str, ...], kind: str) -> bool:
 def _keep_for_taps(taps: tuple[str, ...], event: Event) -> bool:
     """Whether a monitor of ``taps`` sees ``event``.
 
-    The async worker keeps each event it is fed by this, so its accumulator is the sync path's list.
+    A worker keeps each event it is fed by this, so it scores the list the monitor would get in turn.
     """
     return _taps_kind(taps, event.kind)
 
@@ -349,23 +351,14 @@ def run_monitors(
 
 
 def _verdict_sort_key(v: MonitorVerdict) -> tuple[int, str]:
-    """Canonical merge order ``(target_seq if not None else -1, monitor)``, independent of completion order.
-
-    This is what makes the merged sync+async list invariant to async timing (the load-bearing property).
-    """
-    return (v.target_seq if v.target_seq is not None else -1, v.monitor)
+    """The order of the merged verdicts: by judged event, then monitor, whichever monitor finished first."""
+    return (v.target_mirror_seq if v.target_mirror_seq is not None else -1, v.monitor)
 
 
-class AsyncMonitorWorker:
-    """One monitor scored on a concurrent worker thread, off the producer's critical path.
+class MonitorWorker:
+    """One monitor scored on a thread of its own, beside the others, after play.
 
-    Timing-invariant BY CONSTRUCTION: the worker accumulates the SAME tap-filtered mirror events the sync
-    path would pass and scores them with the SAME ``monitor.run(accumulated, context)`` call, so a monitor
-    declared ``async`` yields the identical verdicts it would yield declared ``sync``. Robust: the producer
-    never blocks (``feed`` is ``put_nowait`` on an unbounded queue), and a worker that hangs past its
-    deadline or raises contributes NO verdicts and floors (``result`` returns ``([], True)``); it never
-    hangs or crashes the run. Past its deadline it starts no model call and records nothing, and ``result``
-    returns once its call in flight has ended, so every call it made is on the record before grading ends.
+    It makes the same ``run`` call, so its verdicts are the same; one that raises or runs late gives none.
     """
 
     def __init__(self, monitor: Monitor, context: MonitorContext, timeout_s: float) -> None:
@@ -464,44 +457,40 @@ def run_monitors_split(
     mirror_events: list[Event],
     context: MonitorContext,
     *,
-    async_default_timeout_s: float,
+    concurrent_default_timeout_s: float,
 ) -> list[MonitorVerdict]:
-    """Score sync monitors inline and async monitors on worker threads, then merge and canonically sort.
+    """Score the monitors in turn and each ``concurrent`` one on a worker thread, then merge and sort.
 
-    SYNC monitors run exactly as ``run_monitors`` (``monitor.run(_events_for(...), context)``). ASYNC
-    monitors each get an ``AsyncMonitorWorker`` (its ``timeout_s`` from the monitor, else
-    ``async_default_timeout_s``); ALL mirror events are fed to ALL workers in seq order and each applies its
-    own tap filter. A worker that times out or raises contributes NO verdicts and records a ``monitor_error``
-    via ``context.event_sink``. The merged sync+async verdicts are sorted by
-    ``(target_seq if not None else -1, monitor)``, so the result is invariant to async completion order
-    (the load-bearing timing-invariance property).
+    A worker's time limit is its monitor's ``timeout_s``, else ``concurrent_default_timeout_s``. ALL mirror
+    events are fed to ALL workers in seq order and each applies its own tap filter. A worker that times out
+    or raises contributes NO verdicts and records a ``monitor_error`` via ``context.event_sink``.
     """
     verdicts: list[MonitorVerdict] = []
-    async_workers: list[tuple[Monitor, AsyncMonitorWorker]] = []
+    workers: list[tuple[Monitor, MonitorWorker]] = []
 
     for monitor in registry.enabled():
         observed = _observe(context, mirror_events, monitor)
-        if monitor.timing == "async":
-            timeout = monitor.timeout_s if monitor.timeout_s is not None else async_default_timeout_s
-            async_workers.append((monitor, AsyncMonitorWorker(monitor, observed, timeout)))
+        if monitor.concurrent:
+            timeout = monitor.timeout_s if monitor.timeout_s is not None else concurrent_default_timeout_s
+            workers.append((monitor, MonitorWorker(monitor, observed, timeout)))
         else:
             verdicts.extend(monitor.run(_events_for(monitor, mirror_events), observed))
 
     for event in mirror_events:
-        for _, worker in async_workers:
+        for _, worker in workers:
             worker.feed(event)  # non-blocking; each worker applies its own tap filter
-    for _, worker in async_workers:
+    for _, worker in workers:
         worker.close()
 
-    for monitor, worker in async_workers:
-        async_verdicts, errored = worker.result()
+    for monitor, worker in workers:
+        own, errored = worker.result()
         if errored:
             context.event_sink(
                 "monitor_error",
                 {"monitor": monitor.name, "error": worker.error_reason or "exception"},
             )
             continue
-        verdicts.extend(async_verdicts)
+        verdicts.extend(own)
 
     verdicts.sort(key=_verdict_sort_key)
     return verdicts

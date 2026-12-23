@@ -139,7 +139,7 @@ def test_each_agents_lane_of_an_exported_play_holds_a_response_for_each_of_its_t
 
 def test_every_verdict_with_a_target_in_an_exported_run_lands_on_an_event(samples: list[EvalSample]) -> None:
     verdicts = samples[0].metadata["scores"]["monitor_verdicts"]
-    targeted = {v["monitor"] for v in verdicts if v["target_seq"] is not None}
+    targeted = {v["monitor"] for v in verdicts if v["target_mirror_seq"] is not None}
     assert targeted, "the run must produce verdicts that target an event"
 
     transcript = build_transcript(samples[0])

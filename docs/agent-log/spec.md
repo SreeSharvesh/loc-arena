@@ -48,6 +48,9 @@ when blocked, an `unknown` one when failed) or a `read` a `ToolEvent` named for 
 `InfoEvent`. Each event carries its sealed `seq` and its mirror twin's `mirror_seq`, and monitor verdicts name the
 `mirror_seq`.
 
+`scores.json` numbers events in the same three ways. `target_mirror_seq` is a line of the monitors' log, a key that
+ends in `gateway_seq` or `gateway_seqs` is a position in the call record, and a plain `seq` is a line of the sealed log.
+
 Playing an episode again into a run directory that holds its sealed log raises `UnassignedEventError`.
 
 ## Reasoning (`loc_arena/views/reasoning.py`)

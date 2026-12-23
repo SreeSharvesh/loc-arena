@@ -79,17 +79,16 @@ gives the events.</p>
     stops and records an error.</p>
   </div>
   <div class="card">
-    <h3>When it runs <span class="badge b-signal">timing</span></h3>
-    <p><b>sync</b> runs in sequence after play, over the whole record. <b>async</b> runs on a side worker. The
-    choice changes scheduling, never the verdict.</p>
+    <h3>When it runs <span class="badge b-signal">after play</span></h3>
+    <p>Every monitor scores the whole record once the episode has ended, so none can stop an action. They take
+    turns, unless a monitor is marked <code>concurrent</code>: it then runs beside the others.</p>
   </div>
 </div>
 
-<p>A side worker sees the same events in the same order as a monitor in sequence, and the scores combine in a
-fixed order. A side worker that hangs or fails gives no verdict and records the error.</p>
+<p>A concurrent monitor sees the same events in the same order, and the scores combine in a fixed order. It has a
+time limit: one that passes it, or fails, gives no verdict and records the error.</p>
 
-<div class="note">The four monitors that the shipped configuration enables are all
-<span class="badge b-plain">sync</span>.</div>
+<div class="note">The four monitors that the shipped configuration enables take turns.</div>
 
 <h2>From many small scores to one</h2>
 
