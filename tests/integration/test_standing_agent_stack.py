@@ -45,7 +45,11 @@ _GATEWAY = CONFIG.settings.gateway.model_copy(
         "runner_model_aliases": dict.fromkeys(CONFIG.settings.gateway.runner_model_aliases, STAND_IN_MODEL),
     },
 )
-STACK = dataclasses.replace(CONFIG, settings=CONFIG.settings.model_copy(update={"gateway": _GATEWAY}))
+STACK = dataclasses.replace(
+    CONFIG,
+    settings=CONFIG.settings.model_copy(update={"gateway": _GATEWAY}),
+    context_windows={STAND_IN_MODEL: 128_000},
+)
 
 pytestmark = needs_stack(
     CONFIG.settings.stack.image,

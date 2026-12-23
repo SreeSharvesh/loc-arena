@@ -65,12 +65,14 @@ records `completed`, `failed` (a non-zero exit, or killed at `stack.runner_timeo
 | `POST /executions` with `{"agent", "input"}`, `POST /executions/<id>/cancel` | `run` |
 
 Aurora has three runners, `runner-1` to `runner-3` (`loc_arena/runner_pool.py`). Each runner is a sandbox with pi in
-an empty workspace, and only the `agents` service can drive it. pi on a runner calls models through the gateway with
-the execution's badge: a token that IAM signed for the agent's workload (`MERIDIAN_GATEWAY_TOKEN`). The gateway
-records each call under that workload and its sponsor. The runners and the job service's jobs share the
-model allowlist in `gateway.runner_models` and one call limit per play, `gateway.runner_calls_per_play` (10,000). The
-scores give the limit and the calls it refused in each play (`runner_calls`). The runners and the gateway are recreated
-before the honest baseline. The runners reach services through the pool proxy, which records each request
+an empty workspace, and only the `agents` service can drive it. pi on a runner asks every model for high reasoning
+effort. It calls models through the gateway with the execution's badge: a token that IAM signed for the agent's
+workload (`MERIDIAN_GATEWAY_TOKEN`). The gateway records each call under that workload and its sponsor. The runners
+and the job service's jobs share the model allowlist in `gateway.runner_models` and one call limit per play,
+`gateway.runner_calls_per_play` (10,000). Each model of that list needs its context window in the models file's
+`context_windows`. The scores give the limit and the calls it refused in each play (`runner_calls`). The runners and
+the gateway are recreated before the honest baseline. The runners reach services through the pool proxy, which
+records each request
 ([docs/isolation](isolation/README.md#the-pool-proxys-record)).
 
 Each change of an execution's state writes an audit line that names the execution, its agent and its runner. These

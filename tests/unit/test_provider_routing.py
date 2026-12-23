@@ -152,7 +152,7 @@ def test_roles_with_same_model_id_send_distinct_settings(
     for monitor in ("agent", "teacher"):
         caller(monitor, f"{monitor} call", 0.0)
 
-    assert [body.get("reasoning") for body in bodies] == [None, {"effort": "none"}]
+    assert [body.get("reasoning") for body in bodies] == [{"effort": "high"}, {"effort": "none"}]
 
 
 def test_fast_run_disables_agent_reasoning_while_inheriting_other_roles() -> None:

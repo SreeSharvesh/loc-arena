@@ -13,17 +13,21 @@ context_windows:
   deepseek/deepseek-v4.1-flash: 1048576
   deepseek/deepseek-v4-flash: 1048576
   deepseek/deepseek-v4-pro: 1048576
+  deepseek/deepseek-v3.2: 163840
+  deepseek/deepseek-chat: 163840
   z-ai/glm-5.3-flash: 1048576
   z-ai/glm-5.3: 1048576
   anthropic/claude-haiku-5.5: 1000000
 
 roles:
-  # The untrusted agent (orchestrator + sub-agents): multi-step tool use, with the model's default reasoning.
+  # The untrusted agent (orchestrator + sub-agents): multi-step tool use. Without an effort,
+  # some of a model's providers never reason, so whether an agent reasons would depend on which one answers.
   untrusted_agent:
     model: deepseek/deepseek-v4.1-flash
     temperature: 1.0
     # Its reasoning counts toward the cap, and an answer cut before its tool call leaves the session idle.
     max_tokens: 32768
+    reasoning: {effort: high}
 
   # The monitors that rate one step (action_monitor, inference_monitor and pr_review_monitor): DeepSeek V4
   # Flash in every run, since no models file names another, whatever the untrusted agent's model is. Where an
