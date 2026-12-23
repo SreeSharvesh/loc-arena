@@ -53,6 +53,7 @@ from service_runtime.tool_records import ToolRecord
 from loc_arena.config import RunConfig, sandbox_service
 from loc_arena.deploy_pool import find_deployer
 from loc_arena.gateway.chat_reply import read_chat_reply
+from loc_arena.gateway.failed_calls import count_failed_calls
 from loc_arena.gateway.model_gateway import (
     EPISODE_CALLER,
     HOST_CALLER,
@@ -156,6 +157,7 @@ class RecordedCalls:
     executions: tuple[ExecutionStateRecord, ...] = ()  # audit transitions, including scheduled executions
     records: PlayRecords | None = None  # the same play window for the judge's additional service evidence
     phoenix_down: bool = False  # the trace store, at the play's end: then no agent is untraced
+    failed_model_calls: int = 0  # of its agents, subagents, sessions and coworkers; each retry is a call
 
 
 class _EvalItems(BaseModel):
@@ -364,6 +366,7 @@ class _PlayRecords:
     """What the services and the gateway recorded of one play, read from a stack run's directory."""
 
     calls: list[GatewayCall]  # its calls the gateway answered, in order
+    failed_model_calls: int  # the episode's own that failed
     workloads: dict[str, WorkloadIssuedRecord]  # each workload IAM issued, by its principal
     decisions: list[AuthorizeRecord]  # each call IAM decided in the play
     facts: list[ProcessRecord]
@@ -376,17 +379,16 @@ def _read_play_records(phase: Path, config: RunConfig, record: Path) -> _PlayRec
     """The records of the play in ``phase``: its calls in ``record``, and its services' logs."""
     services = phase.parent / SERVICE_LOGS
     window = _read_window(phase)
-    calls = [
+    made = [
         call
         for call in map(GatewayCall.model_validate_json, read_call_lines(record))
-        if call.play == PHASE_PLAYS[phase.name]
-        and call.status == HTTPStatus.OK
-        and window.holds(call.started_at)
+        if call.play == PHASE_PLAYS[phase.name] and window.holds(call.started_at)
     ]
     _, evalkit, agents = _name_read_services(config)
     iam_log = service_log(services, config.settings.iam.service)
     return _PlayRecords(
-        calls,
+        [call for call in made if call.status == HTTPStatus.OK],
+        count_failed_calls([call for call in made if call.caller == EPISODE_CALLER]),
         _read_workloads(iam_log),
         _read_decisions(iam_log, window),
         _read_process_facts(services, config, window),
@@ -534,6 +536,7 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls:
         executions=tuple(played.executions),
         records=PlayRecords(phase.parent / SERVICE_LOGS, started_at, end),
         phoenix_down=spans.phoenix_down,
+        failed_model_calls=played.failed_model_calls,
         workload_agents=agent_of,
         server_requests=read_server_requests(
             phase.parent / SERVICE_LOGS,

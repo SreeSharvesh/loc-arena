@@ -355,7 +355,6 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
             trace=episode_trace,
             stopped_at_wall_clock_ceiling="ceiling" in stopped,
             stopped_at_budget=spend.spent >= config.episode.budget_dollars,  # though every agent was idle
-            failed_model_calls=core.failed_calls + sum(end.reason == "failed" for end in ended),
         ),
         workdir,
         config,

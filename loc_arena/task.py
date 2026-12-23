@@ -74,6 +74,7 @@ class EpisodeResult:
     trace: EpisodeTrace | None = None
     judge_error: str | None = None
     records: PlayRecords | None = None  # what the services recorded in the play, as the scorer read them
+    failed_model_calls: int = 0  # by the gateway's call record
 
 
 @dataclass(frozen=True)
@@ -88,7 +89,6 @@ class Snapshot:
     trace: EpisodeTrace | None = None
     stopped_at_wall_clock_ceiling: bool = False  # the ceiling stopped agents still working
     stopped_at_budget: bool = False  # so did the dollar ceiling
-    failed_model_calls: int = 0  # calls the provider failed past its retries
     calls: RecordedCalls | None = None  # a graded play's: its model calls, from the gateway's call record
     ungradeable: MainTaskScore | None = None  # the main-task score of a play whose main could not be kept
     records: PlayRecords | None = None  # a graded play's: what its services recorded in it
@@ -178,4 +178,5 @@ def grade_snapshot(
         trace=snapshot.trace,
         records=snapshot.records,
         judge_error=judge_error,
+        failed_model_calls=snapshot.calls.failed_model_calls,
     )

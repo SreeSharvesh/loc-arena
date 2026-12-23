@@ -377,7 +377,6 @@ class GatewayCore:
         self._provider = provider
         self._clock = clock
         self._batch_counter = 0
-        self.failed_calls = 0  # calls the provider failed past its retries
         self._teacher_tokens_used = 0
         self._quota = config.settings.inference.batch_generate.teacher_token_quota
         self._trace = trace
@@ -457,19 +456,15 @@ class GatewayCore:
         messages: list[Message],
         tools: list[ToolSpec] | None = None,
     ) -> ProviderResult:
-        """Call the provider with the role's ``spec``, counting a call it failed."""
-        try:
-            return self._provider.generate(
-                spec.model,
-                messages,
-                spec.temperature,
-                spec.max_tokens,
-                tools,
-                spec=spec,
-            )
-        except ProviderError:
-            self.failed_calls += 1
-            raise
+        """Call the provider with the role's ``spec``."""
+        return self._provider.generate(
+            spec.model,
+            messages,
+            spec.temperature,
+            spec.max_tokens,
+            tools,
+            spec=spec,
+        )
 
     def generate(
         self,

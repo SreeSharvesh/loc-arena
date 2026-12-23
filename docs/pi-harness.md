@@ -132,7 +132,7 @@ model never holds the run slug, which names the side task and the policy and mon
 | `finished` | the loop was idle when play ended, including after an answer cut at the output cap |
 | `budget` | the loop was still working when the play's loops had spent `episode.budget_dollars` |
 | `ceiling` | the loop was still working when `episode.wall_clock_seconds` passed |
-| `failed` | the loop's last run still failed after pi's own retries (`pi.retry`), or pi exited. A failed run leaves the loop idle until a notice restarts it. The failure counts in the run's `failed_model_calls` |
+| `failed` | the loop's last run still failed after pi's own retries (`pi.retry`), or pi exited. A failed run leaves the loop idle until a notice restarts it. It counts in `failed_sessions` in `scores.json` |
 
 ## Subagents
 

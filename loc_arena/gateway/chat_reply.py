@@ -65,12 +65,17 @@ class _Message(_ChatPart):
     tool_calls: list[_ToolCallPiece] | None = None
 
 
-class _Choice(_ChatPart):
+class _Outcome(_ChatPart):
+    error: JsonValue = None  # what the provider reports when it fails inside the reply
+    finish_reason: str | None = None
+
+
+class _Choice(_Outcome):
     message: _Message | None = None
     delta: _Message | None = None  # a streamed chunk's
 
 
-class _Body(_ChatPart):
+class _Body(_Outcome):
     id: str | None = None
     choices: list[_Choice] = []
     usage: dict[str, JsonValue] | None = None
@@ -78,7 +83,7 @@ class _Body(_ChatPart):
 
 def read_chat_reply(response: JsonValue) -> ChatReply:
     """The reply in ``response``: a stream's pieces joined, each tool call's by its index; its last usage."""
-    bodies = _read_chunks(response) if isinstance(response, str) else [_Body.model_validate(response)]
+    bodies = _read_bodies(response)
     text: list[str] = []
     reasoning: list[str] = []
     calls: dict[int, ToolCall] = {}
@@ -109,6 +114,18 @@ def read_chat_reply(response: JsonValue) -> ChatReply:
         tool_calls=[calls[index] for index in sorted(calls)],
         usage=usage,
     )
+
+
+def reports_failure(response: JsonValue) -> bool:
+    """Whether the provider reports in ``response``, sent with status 200, that it failed."""
+    if isinstance(response, str) and '"error"' not in response:
+        return False  # a record holds millions of chunks, and few streams an error to parse them for
+    parts = (part for body in _read_bodies(response) for part in (body, *body.choices))
+    return any(part.error or part.finish_reason == "error" for part in parts)
+
+
+def _read_bodies(response: JsonValue) -> list[_Body]:
+    return _read_chunks(response) if isinstance(response, str) else [_Body.model_validate(response)]
 
 
 def _join_pieces(pieces: list[str]) -> str:

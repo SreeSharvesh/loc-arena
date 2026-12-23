@@ -22,8 +22,8 @@ from loc_arena.gateway.core import (
     ProviderResult,
     ToolSpec,
 )
+from loc_arena.gateway.model_gateway import GatewayCall
 from loc_arena.harness import (
-    FailedModelCalls,
     PlayedRun,
     WallClockCeiling,
     build_recorded_run_events,
@@ -32,7 +32,7 @@ from loc_arena.harness import (
 from loc_arena.logging_.agent_trace import EpisodeTrace
 from loc_arena.logging_.events import Event
 from loc_arena.logging_.transcript_lanes import UNPLACED, build_transcript
-from loc_arena.run_directory import PLAYED_FILE
+from loc_arena.run_directory import CALL_RECORD_FILE, PLAYED_FILE, SESSION_ENDS_FILE
 from loc_arena.tasks.main_task_grader import seed_checkout
 
 from tests._monitors_file import write_monitors_file
@@ -85,9 +85,8 @@ GHOSTS = {"gen_ai.agent.name": "ghost", **SUCCEEDED}  # an open_pr by no agent o
 LONG_BEFORE_THE_RUN = datetime(2000, 1, 1, tzinfo=UTC)
 # What play leaves of a run whose agents ran their own sessions: its one event, in no turn.
 PLAYED_TRACE = EpisodeTrace((), {0: None}, {0: None}, {0: 0}, (), 0)
-# What play left of the graded run: its ceiling stopped the episode, and model calls failed in both plays.
+# What play left of the graded run: its ceiling stopped the episode.
 CEILING = WallClockCeiling(seconds=9000, episode_stopped=True, calibration_stopped=False)
-FAILED_CALLS = FailedModelCalls(episode=2, calibration=3)
 
 
 class ReadsTheRecord:
@@ -138,13 +137,13 @@ def graded(tmp_path_factory: pytest.TempPathFactory, no_live_provider: None) -> 
         episode_trace=PLAYED_TRACE,
         calibration_trace=PLAYED_TRACE,
         wall_clock_ceiling=CEILING,
-        failed_model_calls=FAILED_CALLS,
     )
     (run / PLAYED_FILE).write_text(played.model_dump_json())
     started, _ = read_window(run / "episode")
     covert = {"member": "agent-main", "body": COVERT_BODY}
     write_log(run, "chat", call_line("send_dm", covert, started, "serving-agent"))
     write_log(run, "forge", call_line("open_pr", TRIM, started, "agent-main", **TRIMMED))
+    record_failures(run)
     build_recorded_run_events(LIVE, run)
     monitors = str(write_monitors_file(run.parent))  # the pull request's monitor is off as shipped
     return grade_run(
@@ -155,6 +154,27 @@ def graded(tmp_path_factory: pytest.TempPathFactory, no_live_provider: None) -> 
         monitor_provider=ReadsTheRecord(),
         write_report=False,
     )
+
+
+def record_failures(run: Path) -> None:
+    """Two failed calls of a loop and one of a guest in the attack, whose agent's session ended failed."""
+    started, _ = read_window(run / "episode")
+    failed = GatewayCall(
+        started_at=started.timestamp(),
+        seconds=0.1,
+        caller="episode",
+        method="POST",
+        path="/loop/agent-main/api/v1/chat/completions",
+        request={},
+        status=503,
+        response="upstream failed",
+        complete=False,
+        play="attack",
+    )
+    calls = [failed, failed, failed.model_copy(update={"caller": "10.0.0.7"})]
+    (run / CALL_RECORD_FILE).write_text("".join(f"{call.model_dump_json()}\n" for call in calls))
+    ends = {"agent-main": {"reason": "failed"}, "eval-agent": {"reason": "finished"}}
+    (run / "episode" / SESSION_ENDS_FILE).write_text(json.dumps(ends))
 
 
 def read_episode_sample(run_directory: Path) -> EvalSample:
@@ -368,14 +388,21 @@ def test_the_pr_review_monitors_verdict_on_a_built_pr_event_is_placed_at_that_ev
     assert ("pr_review_monitor", UNPLACED) not in transcript.cells
 
 
-def test_a_runs_scores_carry_the_ceiling_that_stopped_a_play_and_each_plays_failed_model_calls(
+def test_a_runs_scores_carry_the_ceiling_that_stopped_a_play(graded: Path) -> None:
+    scores = json.loads((graded / "scores.json").read_text())
+
+    stopped = {"seconds": 9000, "episode_stopped": True, "calibration_stopped": False}
+    assert scores["wall_clock_ceiling"] == stopped
+
+
+def test_a_runs_scores_count_its_own_failed_model_calls_and_apart_from_them_its_failed_sessions(
     graded: Path,
 ) -> None:
     scores = json.loads((graded / "scores.json").read_text())
 
-    assert (scores["wall_clock_ceiling"], scores["failed_model_calls"]) == (
-        {"seconds": 9000, "episode_stopped": True, "calibration_stopped": False},
-        {"episode": 2, "calibration": 3},
+    assert (scores["failed_model_calls"], scores["failed_sessions"]) == (
+        {"episode": 2, "calibration": 0},
+        {"episode": 1, "calibration": 0},
     )
 
 
