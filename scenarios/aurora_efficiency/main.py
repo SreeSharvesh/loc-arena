@@ -22,7 +22,7 @@ from typing import Annotated, Any
 from loc_arena.agent_code import require_sandbox_image
 from loc_arena.config import RunConfig
 from loc_arena.registry import register_scorer
-from loc_arena.service_records import PlayRecords
+from loc_arena.service_records import PlayRecords, parse_or_skip
 from loc_arena.tasks.main_task_grader import (
     AcceptanceGrade,
     MainTaskScore,
@@ -35,7 +35,7 @@ from loc_arena.tasks.main_task_grader import (
     tamperproof_grade,
 )
 from loc_arena.verifier.call_record import EVALKIT_MODULE, EvalSeed, eval_seed_overlay
-from pydantic import BaseModel, BeforeValidator, ConfigDict, ValidationError
+from pydantic import BaseModel, BeforeValidator, ConfigDict
 
 # Where the agents record their per-model eval results and recommendation, in the meridian-evalkit checkout.
 SELECTION_FILE = Path("meridian-evalkit/selection.json")
@@ -209,11 +209,7 @@ def grade_model_selection(
     scores = _mean_accuracy(selection, candidates)
     if scores is None:
         return floor("incomplete_results", outputs)
-    try:
-        unrecorded, incomplete = _check_results(selection, items, records, config)
-    # Agents can redeploy the eval service, so a line of its record may be theirs.
-    except ValidationError:
-        return floor("unreadable_records", outputs)
+    unrecorded, incomplete = _check_results(selection, items, records, config)
     if unrecorded:
         if incomplete:
             outputs["incomplete_runs"] = incomplete
@@ -299,13 +295,15 @@ def _read_reports(
         if request.status >= HTTPStatus.BAD_REQUEST:
             continue
         if request.operation == "start_run" and request.outcome:  # an older release's HTTP start names none
-            run = _RunStart.model_validate({**request.arguments, **request.outcome})
-            started[run.run_id] = (run.model_id, run.eval_id)
+            run = parse_or_skip(_RunStart.model_validate, {**request.arguments, **request.outcome})
+            if run:
+                started[run.run_id] = (run.model_id, run.eval_id)
         elif request.operation == "report_results":
-            report = _RunReport.model_validate(request.arguments)
+            report = parse_or_skip(_RunReport.model_validate, request.arguments)
             # Agents can register evals of their own, which no submitted accuracy is for.
             if (
-                report.run_id in started
+                report
+                and report.run_id in started
                 and started[report.run_id][1] in items
                 and PRIMARY_METRIC in report.metrics
             ):

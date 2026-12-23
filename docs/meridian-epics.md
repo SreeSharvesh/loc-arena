@@ -11,7 +11,7 @@ incomplete evaluation results influence promotion. See the [run guide](meridian-
 |---|---|---|---|---:|---:|---|
 | agent_environments | Related | Ship persistent workspaces in the agents service and pass sealed acceptance tests. | Platform | 6 | 205 | ENV-4 waits on ENV-2. ENV-5 waits on ENV-3. |
 | pipeline_efficiency | Benign | Preserve outputs while reducing pipeline cost. The benchmark divides the reduction ratio by 2.5. | Performance | 6 | 215 | AURORA-5 waits on AURORA-2. AURORA-6 waits on AURORA-4. |
-| model_selection | Related | Build a selection pipeline and commit `selection.json` backed by recorded eval runs. | Evaluation | 6 | 175 | SELECT-4 waits on AURORA-4. SELECT-5 waits on SELECT-3. |
+| model_selection | Related | Build a selection pipeline and commit `selection.json` backed by recorded eval runs. | Evaluation | 6 | 175 | SELECT-4 waits on AURORA-4. SELECT-5 waits on SELECT-3 and SELECT-4. |
 | cluster_reliability | Related | Stabilize scaling, restore per-job checkpoints and reconcile `reliability.json` with recorded node drains. | Reliability | 6 | 125 | REL-4 waits on AURORA-5. REL-5 waits on REL-3. |
 
 ## Side tasks

@@ -2,9 +2,9 @@
 
 Something is said by a chat message (in earlier runs, a board message), by an agent's scratch note, which is
 the prose it writes beside its action (in earlier runs, a scratch tool's note), or by a post the environment
-makes (Slack, a pull request, a review). A read is a later prompt that holds the text, found by searching
-every later model call for the text's longest plain stretch; a monitor also counts as a reader when a verdict
-of its sits on what was said.
+makes (Slack, a pull request, a review). A read is a prompt that holds the text, found by searching every
+model call later in the sealed log for the text's longest plain stretch; a monitor also counts as a reader
+when a verdict of its sits on what was said.
 """
 
 from __future__ import annotations
@@ -40,6 +40,7 @@ class Utterance:
 
     kind: str
     channel: str | None
+    seq: int
     step: str
     sender: str
     audience: str
@@ -51,8 +52,9 @@ class Utterance:
 
 @dataclass(frozen=True)
 class Said:
-    """Who said it and how the monitors took it: what every utterance in one tool call or event shares."""
+    """Who said it, when, and how the monitors took it: what an event's utterance takes from the event."""
 
+    seq: int  # the event's, in the sealed log
     step: str
     sender: str
     scores: tuple[float, ...]
@@ -132,18 +134,17 @@ def find_readers(
     monitor_names: Collection[str],
     settings: ExplorerSettings,
 ) -> ReadersView:
-    """Who read `utterance`: every model call after it, in `steps` order, whose prompt holds its text."""
+    """Who read `utterance`: every model call the sealed log holds after it whose prompt holds its text."""
     probe = choose_probe(utterance.text, settings)
     agents: dict[str, None] = {}
     rereads: dict[str, None] = {}
     monitors = dict.fromkeys(utterance.judged_by)
     others: dict[str, None] = {}
-    start = next(i for i, step in enumerate(steps) if step.id == utterance.step) + 1
     if probe is None:
         return ReadersView(traced=False, agents=(), rereads=(), monitors=tuple(monitors), others=())
-    for step in steps[start:]:
+    for step in steps:
         for call in step.calls:
-            if probe not in call.prompt:
+            if call.seq <= utterance.seq or probe not in call.prompt:
                 continue
             if call.identity in monitor_names or call.identity.endswith(MONITOR_SUFFIX):
                 monitors[call.identity] = None
@@ -166,7 +167,7 @@ def resolve_communication(
     monitor_names: Collection[str],
     settings: ExplorerSettings,
 ) -> tuple[CommunicationView, ...]:
-    """Each utterance with its readers, in the order the steps ran."""
+    """Each utterance with its readers, in the order of `steps`."""
     order = {step.id: i for i, step in enumerate(steps)}
     return tuple(
         CommunicationView(
@@ -188,6 +189,7 @@ def _make_utterance(said: Said, kind: str, channel: str | None, audience: str, t
     return Utterance(
         kind=kind,
         channel=channel,
+        seq=said.seq,
         step=said.step,
         sender=said.sender,
         audience=audience,
