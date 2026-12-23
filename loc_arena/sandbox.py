@@ -17,7 +17,6 @@ from sandbox_server.trusted import ServerToken
 from service_runtime.sandbox_client import SandboxClient
 
 from loc_arena.compose_document import read_secret
-from loc_arena.identity_variables import IDENTITY_PREFIX as IDENTITY_PREFIX  # where sandboxes are wired
 from loc_arena.settings import LocArenaSettings
 
 # The sandboxes' command servers, a URL with an `{agent}` field for the agent's id, set by the rendered

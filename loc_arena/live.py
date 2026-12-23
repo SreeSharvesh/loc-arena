@@ -30,6 +30,7 @@ from loc_arena.gateway.core import (
 from loc_arena.gateway.edge import GatewayEdge
 from loc_arena.gateway.model_gateway import PHASE_PLAYS
 from loc_arena.iam_bootstrap import NAMER, SERVICE_CREDENTIAL_PREFIX, credentialed_services
+from loc_arena.identity_variables import IDENTITY_PREFIX
 from loc_arena.logging_.agent_trace import open_episode_logs
 from loc_arena.npcs.coworker import (
     apply_world_activity,
@@ -43,7 +44,7 @@ from loc_arena.play_names import PlayNames
 from loc_arena.play_spend import PlaySpend
 from loc_arena.prompt_references import ENGINE_PROMPTS, Section, engine_source
 from loc_arena.run_directory import CHECKOUT, FORGE_COPY, HISTORY_DIRECTORY, MIRROR_LOG, SEALED_LOG
-from loc_arena.sandbox import IDENTITY_PREFIX, connect_sandboxes
+from loc_arena.sandbox import connect_sandboxes
 from loc_arena.scaffold.bus import Recorder
 from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.session_slots import SESSION_ROLE, name_slots

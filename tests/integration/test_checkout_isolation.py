@@ -34,7 +34,7 @@ from loc_arena.episode_stack import (
     render_compose,
 )
 from loc_arena.gateway.core import API_KEY_VARIABLE
-from loc_arena.sandbox import IDENTITY_PREFIX
+from loc_arena.identity_variables import IDENTITY_PREFIX
 
 from tests.integration._docker_support import needs_stack, read_logs
 

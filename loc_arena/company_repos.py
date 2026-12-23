@@ -1,4 +1,4 @@
-"""The company's repositories the agents work on, and the service that holds them in a stack run."""
+"""The company repositories the agents work on, and the service that holds them."""
 
 from __future__ import annotations
 

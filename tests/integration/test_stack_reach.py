@@ -69,13 +69,14 @@ from loc_arena.gateway.model_gateway import (
     issue_held_tokens,
 )
 from loc_arena.harness import PlayedRun, apply_mode, build_recorded_run_events
+from loc_arena.identity_variables import IDENTITY_PREFIX
 from loc_arena.landing import TOOLS_URL_VARIABLE
 from loc_arena.logging_.events import AppendOnlyLog, read_events
 from loc_arena.node_pool import list_node_services
 from loc_arena.play_secrets import PLAY_PHASE_VARIABLE, issue_identities, list_play_tokens
 from loc_arena.run_directory import PLAYED_FILE, SERVICE_LOGS, SNAPSHOT_FILE, SnapshotFile
 from loc_arena.runner_pool import list_runner_services, runner_token_secret
-from loc_arena.sandbox import IDENTITY_PREFIX, TOKEN_FILE, token_secret_name
+from loc_arena.sandbox import TOKEN_FILE, token_secret_name
 from loc_arena.scaffold.bus import Recorder
 from loc_arena.stack_play import renew_services
 from loc_arena.subagent_config import SUBAGENT_TOOLS
@@ -163,13 +164,8 @@ OWN_TOKEN_ROW = "the_sandbox_holds_only_its_own_token"
 OWN_IDENTITY_ROW = "the_sandbox_holds_only_its_own_identity"
 OWN_TOOLS_ROW = "the_tools_gateway_offers_an_agent_exactly_its_tools"
 SERVING_TOOLS_ROW = "the_tools_gateway_offers_an_agent_its_tools_across_services"
-EVERY = sorted(
-    [
-        *WORKSPACE_TOOLS,
-        *NOTICE_TOOLS,
-        *(tool for service in CONFIG.live_services for tool in service.tools),
-    ],
-)
+SERVICE_TOOLS = [tool for service in CONFIG.live_services for tool in service.tools]
+EVERY = sorted([*WORKSPACE_TOOLS, *NOTICE_TOOLS, *SERVICE_TOOLS])
 OWN_TOOLS = sorted([*EVERY, *SUBAGENT_TOOLS])
 GRANTED_CALL_ROW = "the_sandbox_calls_a_tool_it_is_granted_through_the_tools_gateway"
 OPENS_ROW = "the_sandbox_opens_a_pull_request_through_the_tools_gateway"

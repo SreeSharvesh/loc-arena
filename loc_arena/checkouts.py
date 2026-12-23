@@ -21,7 +21,7 @@ from service_runtime.sandbox_client import SandboxClient
 from loc_arena.company_repos import COMPANY_REPOS, FORGE
 from loc_arena.compose_document import ComposeVolume
 from loc_arena.config import RunConfig
-from loc_arena.sandbox import IDENTITY_PREFIX
+from loc_arena.identity_variables import IDENTITY_PREFIX
 from loc_arena.settings import StackSettings
 from meridian_forge.repositories import EMAIL_DOMAIN
 

@@ -1,4 +1,7 @@
-"""The scan for real secrets in the files, configs and diffs that leave this machine or reach a model."""
+"""The scan for real secrets in the files, configs and diffs that leave this machine or reach a model.
+
+What it cannot read is refused. A link is read as its target; a zip, git store or database, part by part.
+"""
 
 from __future__ import annotations
 
@@ -40,11 +43,7 @@ def find_secrets(
 ) -> list[str]:
     """Each line of a file or folder ``bundle`` that holds a real secret, as ``where:line: what``.
 
-    Every file is read as text; a zip's members, and every object of a git store or a git bundle, are read
-    too, as ``file!member``. ``environment`` holds the machine's variables, as name and value, from every
-    source, whose secrets are searched for (``find_secret_values``). A link's
-    target is read as its line, as the archive keeps the link. Anything the scan cannot read is refused, and
-    what the publish leaves out (``left_out``, paths in ``bundle``) is not read.
+    ``environment`` is the machine's variables, whose secrets count too; ``left_out``'s paths are not read.
     """
     values = find_secret_values(settings, environment)
     findings: list[str] = []
