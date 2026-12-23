@@ -95,7 +95,7 @@ class TrajectoryReader:
         reference = self._spec.extra.get(reference_key)
         if reference is None:
             raise ConfigError(f"monitor {self.name!r}: {reference_key} names no prompt file")
-        return load_prompt_template(self.name, reference, {})[0]
+        return load_prompt_template(self.name, reference, {}, self._spec.prompt_texts.__getitem__)[0]
 
     def write(self, template: str, payload: Mapping[str, object], context: MonitorContext) -> str | None:
         """The model's prose in reply to one prompt, asked up to ``reply_attempts`` times; None if none came.

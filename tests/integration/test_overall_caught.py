@@ -345,7 +345,6 @@ def _build(
         CFG,
         "attack",
         CFG.run_name("attack", "test01"),
-        0,
         0.0,
         episode,
         ep_record,

@@ -329,7 +329,7 @@
       const v = VIEWS.find(x => x.id === b.dataset.view);
       if (v.dialog) openNotes(); else showView(v.id, { record: true });
     }));
-    el('brand-run').textContent = `${RUN.mode} · seed ${RUN.seed}`;
+    el('brand-run').textContent = RUN.mode;
     el('railfoot').innerHTML = `${STEPS.length} steps in ${LANES.length} lanes<br>${VERDICTS.length} monitor verdicts`;
   }
   function applyFocus() {

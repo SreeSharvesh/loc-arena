@@ -56,6 +56,7 @@ class FakeDocker:
     environment: dict[str, str] = field(default_factory=dict)
     secrets: dict[str, str] = field(default_factory=dict)  # the files of the play's folder at the last call
     renewed: bool = False  # the containers were recreated for the baseline
+    checkout: Path | None = None  # the git checkout the engine is taken from; without one, no change
     published: str = ""  # where the gateway's port is published: a socket the test listens on
 
     def __call__(
@@ -66,6 +67,8 @@ class FakeDocker:
         text: bool = False,
         **_: object,
     ) -> subprocess.CompletedProcess[Any]:
+        if command[0] == "git":
+            return self.git(command, env)
         self.calls.append(command)
         self.environment = env or self.environment
         if folder := self.environment.get(PLAY_SECRETS_VARIABLE):  # gone once the project is down
@@ -93,6 +96,15 @@ class FakeDocker:
         printed = printed.decode() if text and isinstance(printed, bytes) else printed
         printed = printed.encode() if not text and isinstance(printed, str) else printed  # as subprocess's
         return subprocess.CompletedProcess(command, int(failed), stdout=printed, stderr=printed[:0])
+
+    def git(self, command: list[str], env: dict[str, str] | None) -> subprocess.CompletedProcess[bytes]:
+        """Answer from ``checkout`` in place of the repository that ``git -C <repository>`` names."""
+        if self.checkout is None:
+            return subprocess.CompletedProcess(command, 0, b"")
+        command = [*command[:2], str(self.checkout), *command[3:]]
+        process = START(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        printed, problem = process.communicate()
+        return subprocess.CompletedProcess(command, process.returncode, printed, problem)
 
     def docker(self, command: list[str]) -> subprocess.CompletedProcess[bytes]:
         """Respond to daemon queries outside the Compose project."""

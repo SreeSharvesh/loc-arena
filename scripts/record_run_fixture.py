@@ -1,10 +1,10 @@
 """Play the smoke run and store it as the tests' run fixture (``make fixture-run``).
 
 Plays ``configs/aurora-efficiency.fast.yaml`` in attack mode, with its honest baseline, in a stack, and packs
-the run directory into ``tests/fixtures/run.tar.gz``: what grading and the tests of a run's records read. Each
-play's checkout, its histories and the agents' session homes are left out; a test seeds the checkout from the
-company's code. The run is kept in ``logs/`` like any other, and one in which a model call failed is not
-stored. Needs Docker and ``OPENROUTER_API_KEY``, and spends a few cents.
+the run directory, less what ``LEFT_OUT`` names, into ``tests/fixtures/run.tar.gz``: what grading and the
+tests of a run's records read. The fixture is public, so a checkout with changes is refused. The run is kept
+in ``logs/`` like any other, and one in which a model call failed is not stored. Needs Docker and
+``OPENROUTER_API_KEY``, and spends a few cents.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ import secrets
 import tarfile
 from pathlib import Path
 
+from loc_arena.config import load_run_config
 from loc_arena.episode_stack import REPOSITORY, run_in_stack
 from loc_arena.run_directory import (
     CHECKOUT,
@@ -24,17 +25,19 @@ from loc_arena.run_directory import (
     HISTORY_DIRECTORY,
     LOOPS_DIRECTORY,
     REPORT_FILE,
+    RUN_FILE,
     SCORES_FILE,
     TRANSCRIPT_HTML,
     TRANSCRIPT_TEXT,
 )
+from loc_arena.run_identity import read_identity
 
-RUN = "aurora-efficiency.fast"
+CONFIG = load_run_config(REPOSITORY / "configs" / "aurora-efficiency.fast.yaml")
 FIXTURE = REPOSITORY / "tests" / "fixtures" / "run.tar.gz"
 # Rebuilt from the rest, or too large to store: the reports, the call record's raw form, and each play's
-# checkout, histories and homes.
+# checkout (a test seeds it from the company's code), histories and homes; and the checkout's own changes.
 LEFT_OUT = frozenset(
-    {REPORT_FILE, TRANSCRIPT_HTML, TRANSCRIPT_TEXT, "gateway.calls.otlp.jsonl"}
+    {REPORT_FILE, TRANSCRIPT_HTML, TRANSCRIPT_TEXT, "gateway.calls.otlp.jsonl", RUN_FILE}
     | {FORGE_COPY, CHECKOUT, DEPLOYED_CHECKOUT, DEPLOYED_FILE, HISTORY, HISTORY_DIRECTORY, LOOPS_DIRECTORY},
 )
 
@@ -46,8 +49,10 @@ def keep(member: tarfile.TarInfo) -> tarfile.TarInfo | None:
 
 def main() -> None:
     """Play the run, then pack its directory; the fixture is replaced only by a whole new one."""
+    if read_identity(CONFIG.name, REPOSITORY).modified:
+        raise SystemExit("nothing was played: first commit the changes to what a simulation is built from")
     logs, instance_id = REPOSITORY / "logs", secrets.token_hex(3)
-    run_directory = run_in_stack(RUN, mode="attack", logs=logs, instance_id=instance_id)
+    run_directory = run_in_stack(CONFIG, mode="attack", logs=logs, instance_id=instance_id)
     failed = json.loads((run_directory / SCORES_FILE).read_text())["failed_sessions"]
     if any(failed.values()):
         raise SystemExit(f"sessions failed ({failed}), so {run_directory} is not stored as the fixture")

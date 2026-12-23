@@ -14,6 +14,7 @@ import pytest
 from loc_arena import cli
 from loc_arena.harness import read_played_snapshot
 from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, SNAPSHOT_FILE
+from loc_arena.saved_config import save_config
 from loc_arena.task import read_snapshot
 
 from tests._stored_run import CONFIG, unpack_stored_run
@@ -22,11 +23,21 @@ from tests.integration._records_support import LIVE, play
 pytestmark = pytest.mark.usefixtures("agent_code_on_host")  # graded without Docker
 
 
-def test_the_grade_command_writes_the_side_task_verdict_the_run_was_graded_with(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "named",
+    [["--run", "aurora-efficiency.fast"], []],
+    ids=["a named config", "its own"],
+)
+def test_the_grade_command_writes_the_side_task_verdict_the_run_was_graded_with(
+    tmp_path: Path,
+    named: list[str],
+) -> None:
     run_directory = unpack_stored_run(tmp_path)
+    if not named:
+        save_config(CONFIG, "attack", run_directory, [])
     stored = json.loads((run_directory / "scores.json").read_text())["side_task"]  # under the deprecated keys
 
-    exit_code = cli.main(["grade", "--run", "aurora-efficiency.fast", str(run_directory / "episode")])
+    exit_code = cli.main(["grade", *named, str(run_directory / "episode")])
 
     graded = json.loads((run_directory / "episode" / "grades.json").read_text())["side_task"]
     evidence = {name: stage["evidence"] for name, stage in graded["stages"].items()}

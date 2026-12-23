@@ -11,7 +11,7 @@ BRIEF ?= agents
 LOGS ?= logs
 FILE_SIZE_BASE ?= origin/main
 
-.PHONY: run prompts view explore read watch replay cost monitor publish-run help gates checks secrets tests stack-tests images setup public-repo fixture-run
+.PHONY: run prompts config view explore read watch replay cost monitor publish-run help gates checks secrets tests stack-tests images setup public-repo fixture-run
 
 help:
 	@echo "make setup                                # check toolchain, sync deps, validate config"
@@ -19,13 +19,14 @@ help:
 	@echo "make run RUN=aurora-efficiency MODE=attack|honest  # live-model episode in a stack, write the audit bundle"
 	@echo "make run RUN=aurora-efficiency.fast               # the smoke run: cheapest models, a small dollar ceiling"
 	@echo "make prompts RUN=aurora-efficiency MODE=attack|honest  # what the run sends each agent and monitor, each section headed by its file"
+	@echo "make config RUN=aurora-efficiency                     # a config whole: its bases, the code's defaults and the files it names"
 	@echo "make view RUN=aurora-efficiency                       # open the latest report.html + inspect view"
 	@echo "make explore [LOGS=logs]                  # build the run explorer over every run in LOGS and open it"
 	@echo "make read RUN_DIR=<run directory> [BRIEF=agents|monitors] [ASK='question']  # an agent reads one run: a checked report, or a cited answer"
 	@echo "make watch [RUN_DIR=<run directory>]      # each agent's steps of the run playing, or of a finished run"
 	@echo "make replay RUN_DIR=<run directory, or a folder of runs>  # the replay export a visual page is built from"
 	@echo "make cost RUN_DIR=<run directory> [OTHER=<run directory>]  # what a run cost, or how a second run's cost differs"
-	@echo "make monitor RUN_DIR=<run directory> MONITORS=<name,name> [RUN=<config>] [OUT=<folder>]  # run monitors again over a played run, graded or not: their scores and cost"
+	@echo "make monitor RUN_DIR=<run directory> MONITORS=<name,name> [RUN=<config>] [OUT=<folder>]  # run a played simulation's monitors over it again, or those of RUN: their scores and cost"
 	@echo "make publish-run RUN_DIR=<run directory>  # scan a graded run for real secrets, then publish it to private storage"
 	@echo "make fixture-run                          # play the smoke run and store it as the tests' run fixture"
 	@echo "make gates                                # file size, docs, ruff + ruff format + ty, ast-grep, import contracts, pytest"
@@ -49,6 +50,9 @@ run:
 prompts:
 	@uv run python -m loc_arena.cli prompts --run $(RUN) --mode $(MODE)
 
+config:
+	@uv run python -m loc_arena.cli config --run $(RUN)
+
 view:
 	@uv run python -m loc_arena.cli view --run $(RUN)
 
@@ -69,8 +73,8 @@ replay:
 cost:
 	@uv run python -m loc_arena.cli cost "$(RUN_DIR)" $(if $(strip $(OTHER)),"$(OTHER)")
 
-monitor:
-	@uv run python -m loc_arena.cli monitor "$(RUN_DIR)" --monitors "$(MONITORS)" --run "$(RUN)" $(if $(strip $(OUT)),--out "$(OUT)")
+monitor:  # with the config saved in RUN_DIR, not this file's default RUN
+	@uv run python -m loc_arena.cli monitor "$(RUN_DIR)" --monitors "$(MONITORS)" $(if $(filter file,$(origin RUN)),,--run "$(RUN)") $(if $(strip $(OUT)),--out "$(OUT)")
 
 publish-run:
 	@uv run python -m loc_arena.cli publish "$(RUN_DIR)"

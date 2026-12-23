@@ -3,7 +3,7 @@
 The gateway is the only container with the provider key and a route out (agent-net and egress-net). The
 episode container plays (``loc_arena.cli run --play-only``) on agent-net alone, so its model calls can only go
 to the gateway. Each agent's code runs in its own sandbox, ``sandbox-<agent id>``, also on agent-net alone,
-which mounts only that agent's checkout volume: never another agent's, the episode's logs, the run configs or
+which mounts only that agent's checkout volume: never another agent's, the episode's logs, the saved config or
 the gateway's call log. Only the episode can call a sandbox's command server: a sandbox refuses every other
 caller, even one holding its token. Each live service of the scenario runs in its own container on agent-net
 alone, with no published port, and one may hand work to runners (``loc_arena.runner_pool``), one to nodes
@@ -46,7 +46,7 @@ from loc_arena.compose_document import (
     declare_host_secrets,
     render_healthcheck,
 )
-from loc_arena.config import PlayMode, RunConfig, load_run_config, sandbox_service
+from loc_arena.config import PlayMode, RunConfig, sandbox_service
 from loc_arena.gateway import model_gateway
 from loc_arena.gateway.core import API_KEY_VARIABLE
 from loc_arena.harness import build_recorded_run_events, grade_run, locate_run
@@ -75,8 +75,11 @@ from loc_arena.play_secrets import (
     list_play_tokens,
 )
 from loc_arena.run_directory import CALL_RECORD_FILE, SERVICE_LOGS
+from loc_arena.run_identity import save_identity
+from loc_arena.run_publish import read_machine_environment
 from loc_arena.runner_pool import RUNNER_TARGET, list_runner_services, render_runners, runner_token_secret
 from loc_arena.sandbox import IDENTITY_PREFIX, TOKEN_FILE, build_server_settings, token_secret_name
+from loc_arena.saved_config import save_config
 from loc_arena.service_launch import STARTS, render_command
 from loc_arena.session_slots import SESSIONS_RESOURCE, name_slots
 from loc_arena.settings import StackSettings
@@ -108,7 +111,7 @@ from loc_arena.yaml_documents import dump_document
 AGENT_NETWORK = "agent-net"  # the episode, the sandboxes and the gateway, with no route out
 EGRESS_NETWORK = "egress-net"  # the gateway alone: its route to the provider
 OUTPUT_DIRECTORY = PurePosixPath("/output")  # the episode's audit bundles; the image creates it for nobody
-CONFIGS_DIRECTORY = PurePosixPath("/app/configs")  # the run configs, mounted read-only
+CONFIGS_DIRECTORY = PurePosixPath("/app/configs")  # the saved config's folder in a container
 COMPANY_DIRECTORY = PurePosixPath("/app/company")  # the company repos, in the engine image
 REPOSITORY = Path(__file__).resolve().parents[1]  # its Dockerfile and configs/
 PLATFORM_PACKAGE = "meridian-iam"  # on every engine service's path, never in the agents' checkout
@@ -136,6 +139,7 @@ def render_compose(
     repository: Path,
     run: str,
     episode_arguments: list[str],
+    saved_config: Path | None = None,
 ) -> ComposeDocument:
     """The compose file of one episode of ``run``; ``episode_arguments`` go to ``loc_arena.cli run``.
 
@@ -149,6 +153,8 @@ def render_compose(
     scenario = resolve_scenario(config)
     skills = [f"{scenario.skills_dir}:{stack.skills_directory}:{HOST_FOLDER}"] if scenario.skills_dir else []
     configs = f"{repository / 'configs'}:{CONFIGS_DIRECTORY}:{HOST_FOLDER}"
+    if saved_config:  # the copy in the run directory, so an edit during play reaches no container
+        configs = f"{saved_config}:{CONFIGS_DIRECTORY}/{run}.yaml:{HOST_FOLDER}"
     # The gateway's call record, read during play for what the loops have spent (loc_arena.play_spend).
     sealed = f"sealed:{config.settings.gateway.call_log.parent}:ro"
     engine = _build_from(repository, ENGINE_TARGET, stack.image)
@@ -405,9 +411,9 @@ def _render_live_service(
     One that runs a module of ``service_runtime`` runs in the ``company`` image, which holds no harness, no
     scenarios and no run config, and is given its settings in its command and its seed files read-only
     (``loc_arena.service_launch``): agents' deployed code runs there, so only such a module may be deployed
-    to. One that runs another module of the ``engine`` service, with the run configs mounted read-only, is
-    given the path of ``run``'s config. Either, with the company repos importable, mounts its own records
-    volume; any other service mounts none.
+    to. One that runs another module of the ``engine`` service, with the saved config mounted read-only, is
+    given its path. Either, with the company repos importable, mounts its own records volume; any other
+    service mounts none.
 
     Central IAM decides for every service ``managed`` names: such a service holds no agent identity, only its
     own IAM credential, and waits for IAM. IAM holds the play's bootstrap document and, in one more, every
@@ -548,8 +554,8 @@ def _remove_project(run: model_gateway.RunCompose, compose: list[str], project: 
     shutil.rmtree(secrets)
 
 
-def run_in_stack(run: str, *, mode: PlayMode, logs: Path, instance_id: str) -> Path:
-    """Play ``run`` in its own compose project; grade it here unless ``stack.grade_after_play`` is off.
+def run_in_stack(config: RunConfig, *, mode: PlayMode, logs: Path, instance_id: str) -> Path:
+    """Play ``config`` in its own compose project; grade it here unless ``stack.grade_after_play`` is off.
 
     The episode container plays the episode and, after ``renew_services``, its baseline (``play_phases``).
     Its run directory is then copied into ``logs`` with each live service's log, in ``services/<name>.log`` of
@@ -566,18 +572,15 @@ def run_in_stack(run: str, *, mode: PlayMode, logs: Path, instance_id: str) -> P
     private folder beside the compose file (``hand_over``), removed with the project. Returns the bundle's
     directory.
     """
-    run = Path(run).name.removesuffix(".yaml")
-    config = load_run_config(REPOSITORY / "configs" / f"{run}.yaml")
     project = f"{model_gateway.PROJECT_PREFIX}{instance_id}"
     compose_file = logs / "compose" / f"{project}.yaml"
     run_directory = locate_run(config, mode, instance_id, logs)
     with reserve_project(project, compose_file, run_directory):
-        return _run_reserved(config, run, mode, logs, instance_id, project, compose_file, run_directory)
+        return _run_reserved(config, mode, logs, instance_id, project, compose_file, run_directory)
 
 
 def _run_reserved(
     config: RunConfig,
-    run: str,
     mode: PlayMode,
     logs: Path,
     instance_id: str,
@@ -604,8 +607,12 @@ def _run_reserved(
     service_logs.mkdir(parents=True, exist_ok=True)
     copy_output = [*compose, "cp", f"{EPISODE_SERVICE}:{OUTPUT_DIRECTORY}/.", str(logs)]
     copy_pool_record = pool_proxy.list_record_copies(config, compose, run_directory)
+    machine = read_machine_environment(REPOSITORY)
+    save_identity(config.name, REPOSITORY, run_directory, settings.publish, machine)
+    # Both plays and the grading read this copy.
+    saved_config = save_config(config, mode, run_directory, machine)
     plays = issue_secrets(config)
-    document = render_compose(config, REPOSITORY, run, episode_arguments)
+    document = render_compose(config, REPOSITORY, config.name, episode_arguments, saved_config)
     secrets_folder = Path(tempfile.mkdtemp(prefix=f"{project}.secrets.", dir=compose_file.parent))
     document["secrets"], (environment, honest_environment) = hand_over(document, plays, secrets_folder)
     compose_file.write_text(dump_document(document, sort_keys=True))
@@ -662,7 +669,7 @@ def _run_reserved(
             config,
             run_directory,
             mode=mode,
-            monitors_path=str(REPOSITORY / "configs" / config.protocol.monitors_config),
+            monitors_path=str(saved_config),
             monitor_provider=model_gateway.build_monitor_provider(config, compose, host_token),
         )
     finally:

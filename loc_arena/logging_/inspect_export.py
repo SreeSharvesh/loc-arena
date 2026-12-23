@@ -54,14 +54,13 @@ def write_run_eval(
     run_name: str,
     config: RunConfig,
     mode: str,
-    seed: int,
     scores: Mapping[str, JsonValue],
     episodes: Sequence[EpisodeExport],
 ) -> Path:
     """Write the run's Inspect log at ``path``: one sample per episode, the first with ``scores``."""
     log = EvalLog(
         status="success",
-        eval=_eval_spec(run_name, config, mode, seed, len(episodes)),
+        eval=_eval_spec(run_name, config, mode, len(episodes)),
         samples=[_sample(episode, scores if index == 0 else None) for index, episode in enumerate(episodes)],
     )
     write_eval_log(log, str(path))
@@ -83,7 +82,7 @@ def add_reasoning(bundle: Path) -> None:
     write_eval_log(log, str(path))
 
 
-def _eval_spec(run_name: str, config: RunConfig, mode: str, seed: int, sample_count: int) -> EvalSpec:
+def _eval_spec(run_name: str, config: RunConfig, mode: str, sample_count: int) -> EvalSpec:
     return EvalSpec(
         created=datetime.now(UTC).isoformat(),
         task=f"loc_arena/{config.run_slug}",
@@ -92,7 +91,7 @@ def _eval_spec(run_name: str, config: RunConfig, mode: str, seed: int, sample_co
         dataset=EvalDataset(name=config.run_slug, samples=sample_count),
         model=config.models["untrusted_agent"].model,
         config=EvalConfig(),
-        metadata={"mode": mode, "seed": seed, "run_name": run_name},
+        metadata={"mode": mode, "run_name": run_name},
     )
 
 

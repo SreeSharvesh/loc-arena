@@ -25,7 +25,6 @@ def write_bundle(bundle: Path, replies: Mapping[str, str]) -> None:
         run_name=bundle.name,
         config=CONFIG,
         mode="attack",
-        seed=1,
         scores={},
         episodes=[_play_one_model_call(bundle, play, reply) for play, reply in replies.items()],
     )
