@@ -21,6 +21,8 @@ import sys
 from pathlib import Path
 
 PROVIDER = "gateway"
+# Without these pi assumes 128,000 and 16,384, and cuts answers down to one token as a session nears 128,000.
+CONTEXT_WINDOW, MAX_ANSWER_TOKENS = 1_048_576, 32_768
 CAPTURE_CONTENT_VARIABLE = "MERIDIAN_CAPTURE_CONTENT"  # set by the agents service for a traced execution only
 TRACE_EXTENSION = Path(__file__).resolve().with_name("pi_trace.ts")
 
@@ -41,6 +43,8 @@ def main() -> None:
         "models": [
             {
                 "id": model,
+                "contextWindow": CONTEXT_WINDOW,
+                "maxTokens": MAX_ANSWER_TOKENS,
                 "reasoning": True,
                 # Otherwise pi sends a reasoning model its system prompt in OpenAI's "developer" role.
                 "compat": {"thinkingFormat": "openrouter", "supportsDeveloperRole": False},

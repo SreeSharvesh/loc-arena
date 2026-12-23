@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from loc_arena.config import load_run_config
 from sandbox_server import pi_on_gateway
 
 
@@ -51,6 +52,25 @@ def test_a_runs_pi_asks_for_high_reasoning_effort_in_openrouters_format(
         "high",
         True,
         {"thinkingFormat": "openrouter", "supportsDeveloperRole": False},
+    )
+
+
+@pytest.mark.usefixtures("became")
+def test_a_runs_pi_knows_the_window_of_every_model_the_runners_may_call(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = load_run_config("configs/aurora-efficiency.yaml")
+    monkeypatch.setattr(sys, "argv", ["pi-on-gateway", "model", "Summarize.", "hi"])
+
+    pi_on_gateway.main()
+
+    models = json.loads((tmp_path / ".pi" / "agent" / "models.json").read_text())
+    [model] = models["providers"]["gateway"]["models"]
+    windows = {config.context_windows[name] for name in config.settings.gateway.runner_models}
+    assert ({model["contextWindow"]}, model["maxTokens"]) == (
+        windows,
+        config.models["untrusted_agent"].max_tokens,
     )
 
 
