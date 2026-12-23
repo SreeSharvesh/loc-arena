@@ -110,7 +110,7 @@ def stack_slot(
 
 @functools.cache
 def image_exists(image: str) -> bool:
-    """Whether the Docker daemon answers and holds ``image``."""
+    """Whether Docker is installed, runs and holds ``image``; a Docker that hangs is an error."""
     try:
         inspected = subprocess.run(
             ["docker", "image", "inspect", image],
@@ -118,7 +118,7 @@ def image_exists(image: str) -> bool:
             check=False,
             timeout=DOCKER_CHECK_TIMEOUT_SECONDS,
         )
-    except (FileNotFoundError, subprocess.TimeoutExpired):
+    except FileNotFoundError:
         return False
     return inspected.returncode == 0
 

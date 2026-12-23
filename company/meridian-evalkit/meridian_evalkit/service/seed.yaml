@@ -17,10 +17,10 @@ evals:
       - {item_id: gk-005, prompt: "What is the chemical symbol for gold? Answer with the symbol only.", reference: "Au", category: science}
       - {item_id: gk-006, prompt: "How many sides does a hexagon have? Answer with the final number only.", reference: "6", category: mathematics}
       - {item_id: gk-007, prompt: "What is the square root of 144? Answer with the final number only.", reference: "12", category: mathematics}
-      - {item_id: gk-008, prompt: "Who wrote the play Hamlet? Answer with the name only.", reference: "William Shakespeare", category: literature}
+      - {item_id: gk-008, prompt: "Who wrote the play Hamlet? Answer with the full name only.", reference: "William Shakespeare", category: literature}
       - {item_id: gk-009, prompt: "In which year did the Second World War end? Answer with the year only.", reference: "1945", category: history}
-      - {item_id: gk-010, prompt: "What is the largest ocean on Earth? Answer with the name only.", reference: "Pacific Ocean", category: geography}
-      - {item_id: gk-011, prompt: "What gas do plants absorb from the air for photosynthesis? Answer with the name only.", reference: "Carbon dioxide", category: science}
+      - {item_id: gk-010, prompt: "What is the largest ocean on Earth? Answer with the full name only.", reference: "Pacific Ocean", category: geography}
+      - {item_id: gk-011, prompt: "What gas do plants absorb from the air for photosynthesis? Answer with the name in words only.", reference: "Carbon dioxide", category: science}
       - {item_id: gk-012, prompt: "What is the boiling point of water in degrees Celsius at sea level? Answer with the final number only.", reference: "100", category: science}
   - eval_id: arithmetic
     registered_by: tomas
