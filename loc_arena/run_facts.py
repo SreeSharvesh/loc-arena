@@ -101,6 +101,7 @@ class ResolvedConfig(_Record):
 class _SessionEnd(_Record):
     reason: EndReason
     answers: int | None = None  # older runs recorded only the outcome
+    last_stop_reason: str | None = None
 
 
 _SESSION_ENDS = TypeAdapter(dict[str, _SessionEnd])
@@ -111,11 +112,25 @@ def read_resolved_config(run_directory: Path) -> ResolvedConfig:
     return ResolvedConfig.model_validate(yaml.safe_load((run_directory / RESOLVED_CONFIG_FILE).read_text()))
 
 
+def _read_ends(directory: Path) -> dict[str, _SessionEnd]:
+    ends = directory / SESSION_ENDS_FILE
+    return _SESSION_ENDS.validate_json(ends.read_text()) if ends.is_file() else {}
+
+
 def read_session_ends(directory: Path) -> dict[str, EndReason]:
     """How each agent's session ended in the play in ``directory``; none before the play wrote it."""
-    ends = directory / SESSION_ENDS_FILE
-    recorded = _SESSION_ENDS.validate_json(ends.read_text()) if ends.is_file() else {}
-    return {agent: end.reason for agent, end in recorded.items()}
+    return {agent: end.reason for agent, end in _read_ends(directory).items()}
+
+
+def count_cut_off_sessions(directory: Path) -> int | None:
+    """How many sessions sat idle at the end of the play after a reply cut off at its length limit.
+
+    ``None`` for an older play, which did not record why a session's last reply ended.
+    """
+    idle = [end for end in _read_ends(directory).values() if end.reason == "finished"]
+    if any("last_stop_reason" not in end.model_fields_set for end in idle):
+        return None
+    return sum(end.last_stop_reason == "length" for end in idle)
 
 
 def count_failed_sessions(directory: Path) -> int:
@@ -275,6 +290,8 @@ def _count_play(
     reasons = read_session_ends(directory)
     facts |= {f"{play}.session.{agent}": reason for agent, reason in reasons.items()}
     facts |= {f"{play}.sessions.{reason}": count for reason, count in Counter(reasons.values()).items()}
+    cut_off = count_cut_off_sessions(directory)
+    facts[f"{play}.sessions.finished.at_length_limit"] = "not_recorded" if cut_off is None else cut_off
     scored: dict[str, list[float]] = {}
     by_event: dict[str, float] = {}  # each scored mirror event's score from each monitor, its taps' highest
     for verdict in verdicts:

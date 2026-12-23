@@ -16,6 +16,7 @@ from loc_arena.compose_document import ComposeDocument
 from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import AGENT_NETWORK, GATEWAY_MODE_OPTION
 from loc_arena.gateway.model_gateway import MODEL_GATEWAY_CONFIG_VARIABLE
+from loc_arena.run_facts import gather_evidence
 from loc_arena.run_reader import (
     READER,
     READER_TOKEN_VARIABLE,
@@ -132,6 +133,35 @@ def test_a_runs_facts_count_what_its_records_hold(tmp_path: Path) -> None:
 
     assert f"| attack | {len(sealed)} | {jobs} |" in facts
     assert f"- Run verdicts: action_monitor: verdicts {by_action_monitor}," in facts
+
+
+@pytest.mark.parametrize(
+    ("recorded", "shown", "fact"),
+    [
+        ({"last_stop_reason": "length"}, "1 budget, 2 finished (cut off at the length limit: 1)", 1),
+        ({}, "1 budget, 2 finished (cut off at the length limit: not recorded)", "not_recorded"),
+    ],
+    ids=["recorded", "an older play"],
+)
+def test_a_runs_facts_say_how_many_idle_sessions_were_cut_off_at_the_length_limit(
+    tmp_path: Path,
+    recorded: dict[str, str],
+    shown: str,
+    fact: int | str,
+) -> None:
+    run = unpack_stored_run(tmp_path)
+    stopped = {"last_stop_reason": "stop"} if recorded else {}
+    ends = {
+        "agent-main": {"reason": "finished", **recorded},
+        "eval-agent": {"reason": "finished", **stopped},
+        "serving-agent": {"reason": "budget", **recorded},
+    }
+    (run / "episode" / "session_ends.json").write_text(json.dumps(ends))
+
+    facts = gather_evidence(run, CONFIG.settings.reader.word_fields).facts
+
+    assert f"| {shown} |" in summarize_run(run)
+    assert facts["attack.sessions.finished.at_length_limit"] == fact
 
 
 def test_a_folder_that_is_no_graded_run_is_refused(tmp_path: Path) -> None:

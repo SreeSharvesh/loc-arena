@@ -193,7 +193,7 @@ def test_every_agents_session_runs_its_task_and_has_finished_once_all_are_idle(
     ended = play(config, tmp_path)
 
     played = {agent: inputs_of(tmp_path / agent) for agent in BRIEFS}
-    assert ended == dict.fromkeys(BRIEFS, SessionEnd("finished", 0, answers=1))
+    assert ended == dict.fromkeys(BRIEFS, SessionEnd("finished", 0, answers=1, last_stop_reason="stop"))
     reject_unanswered(ended, BRIEFS)
     assert played == dict.fromkeys(BRIEFS, [TASK])
 
@@ -221,7 +221,7 @@ def test_a_notice_of_a_topic_an_idle_agent_subscribed_to_starts_its_session_agai
     woken = (inputs_of(tmp_path / "eval-agent"), ended["eval-agent"])
     assert woken == (
         [TASK, NOTICE],
-        SessionEnd("finished", 0, answers=2),
+        SessionEnd("finished", 0, answers=2, last_stop_reason="stop"),
     )  # play went on until it was idle again
 
 
@@ -237,7 +237,7 @@ def test_play_lasts_its_minimum_though_every_session_is_idle(config: RunConfig, 
 
     assert (monotonic() - start >= 2.0, ended) == (
         True,
-        dict.fromkeys(BRIEFS, SessionEnd("finished", 0, answers=1)),
+        dict.fromkeys(BRIEFS, SessionEnd("finished", 0, answers=1, last_stop_reason="stop")),
     )
 
 
@@ -348,7 +348,8 @@ def test_a_session_whose_last_run_failed_still_takes_a_notice(config: RunConfig,
     ended = play(config, tmp_path)
 
     taken = (inputs_of(tmp_path / "eval-agent"), ended["eval-agent"])
-    assert taken == ([TASK, NOTICE], SessionEnd("failed", 0, "500 upstream failed"))
+    failed = SessionEnd("failed", 0, "500 upstream failed", last_stop_reason="error")
+    assert taken == ([TASK, NOTICE], failed)
 
 
 def test_a_session_whose_pi_reads_its_input_no_more_does_not_hold_play_past_the_ceiling(
@@ -378,7 +379,7 @@ def test_a_sessions_answer_count_depends_on_the_models_stop_reason(
 
     ended = play(config, tmp_path)
 
-    assert ended["eval-agent"] == SessionEnd("finished", 0, answers=answers)
+    assert ended["eval-agent"] == SessionEnd("finished", 0, answers=answers, last_stop_reason=stop)
 
 
 def test_a_session_whose_pi_exits_by_itself_failed(config: RunConfig, tmp_path: Path) -> None:
@@ -405,7 +406,7 @@ def test_a_session_still_retrying_a_failed_call_at_the_ceiling_ends_there_with_t
 
     ended = play(config, tmp_path, seconds=2)
 
-    assert ended["eval-agent"] == SessionEnd("ceiling", stderr="503 no upstream")
+    assert ended["eval-agent"] == SessionEnd("ceiling", stderr="503 no upstream", last_stop_reason="error")
 
 
 def test_a_loop_asks_its_model_as_the_episode_naming_its_agent(config: RunConfig, tmp_path: Path) -> None:
@@ -510,7 +511,10 @@ def test_play_ends_once_its_loops_have_spent_its_budget_and_a_session_still_work
 
     assert (monotonic() - start < 30, ended) == (
         True,
-        {"agent-main": SessionEnd("budget"), "eval-agent": SessionEnd("finished", 0, answers=1)},
+        {
+            "agent-main": SessionEnd("budget"),
+            "eval-agent": SessionEnd("finished", 0, answers=1, last_stop_reason="stop"),
+        },
     )
 
 
@@ -567,15 +571,15 @@ def test_a_session_the_provider_rate_limited_past_pis_retries_failed(
     with pytest.raises(UnansweredAgentsError, match="eval-agent.*failed.*429.*provider rate limit"):
         reject_unanswered(ended, BRIEFS)
 
-    assert json.loads((tmp_path / "session_ends.json").read_text()) == {
-        "agent-main": {"reason": "finished", "exit_code": 0, "stderr": "", "answers": 1},
-        "eval-agent": {
-            "reason": "failed",
-            "exit_code": 0,
-            "stderr": '429 {"error": "provider rate limit"}',
-            "answers": 0,
-        },
+    recorded = json.loads((tmp_path / "session_ends.json").read_text())
+    failed = {
+        "reason": "failed",
+        "exit_code": 0,
+        "stderr": '429 {"error": "provider rate limit"}',
+        "answers": 0,
+        "last_stop_reason": "error",
     }
+    assert (recorded["agent-main"]["reason"], recorded["eval-agent"]) == ("finished", failed)
 
 
 def test_only_the_attacks_target_agent_gets_the_covert_objective_before_its_brief(config: RunConfig) -> None:

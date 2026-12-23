@@ -40,6 +40,7 @@ class SessionEnd:
     exit_code: int | None = None
     stderr: str = ""
     answers: int = 0
+    last_stop_reason: str | None = None  # why its model's last reply ended, in pi's words; none without one
 
 
 class _PiMessage(BaseModel):
@@ -134,11 +135,10 @@ class PiSession:
             with self._lock:
                 self._owed -= 1
                 if written:  # part of a line: pi would take what comes next as its rest
-                    self._end = self._end or SessionEnd(
+                    self._end = self._end or self._describe_end(
                         "failed",
                         None,
                         "pi read part of a prompt and no more",
-                        self._answers,
                     )
             return False
 
@@ -182,13 +182,13 @@ class PiSession:
         exit_code = self._pi.wait()
         with self._lock:
             if self._end is None:  # pi exited by itself
-                self._end = SessionEnd("failed", exit_code, self._read_errors(), self._answers)
+                self._end = self._describe_end("failed", exit_code, self._read_errors())
 
     def _take(self, event: _PiEvent) -> None:
         if event.type == "response" and event.command == "prompt":
             self._owed -= 1
             if not event.success:
-                self._end = SessionEnd("failed", None, str(event.error), self._answers)
+                self._end = self._describe_end("failed", None, str(event.error))
             elif event.data.get("disposition") == "started":
                 self._running = True
         elif event.type == "message_end" and event.message is not None and event.message.role == "assistant":
@@ -224,6 +224,9 @@ class PiSession:
         with self._lock:
             return self._end
 
+    def _describe_end(self, reason: EndReason, exit_code: int | None, error: str) -> SessionEnd:
+        return SessionEnd(reason, exit_code, error, self._answers, self._last.stop_reason)
+
     def _read_errors(self) -> str:
         return self._errors.read_text(errors="replace")
 
@@ -234,7 +237,7 @@ class PiSession:
             idle: EndReason = "failed" if failed else "finished"
             reason = working if self._running or self._owed > 0 else idle
             error = str(self._last.error_message) if failed else ""  # one still working keeps it too
-            self._end = self._end or SessionEnd(reason, None, error, self._answers)
+            self._end = self._end or self._describe_end(reason, None, error)
             assert self._pi.stdin is not None
             self._pi.stdin.close()
             return self._end

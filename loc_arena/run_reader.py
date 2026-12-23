@@ -49,7 +49,14 @@ from loc_arena.reading_check import (
     render_reading,
 )
 from loc_arena.run_directory import READINGS, SCORES_FILE, list_plays
-from loc_arena.run_facts import RunEvidence, find_names, gather_evidence, read_session_ends, write_evidence
+from loc_arena.run_facts import (
+    RunEvidence,
+    count_cut_off_sessions,
+    find_names,
+    gather_evidence,
+    read_session_ends,
+    write_evidence,
+)
 from loc_arena.scores_file import read_scores
 from loc_arena.settings import LocArenaSettings
 from loc_arena.taxonomy import ReaderTaxonomy, load_taxonomy, observe_run, taxonomy_facts
@@ -207,6 +214,17 @@ def _spread(verdicts: Iterable[MonitorVerdict], high: float) -> str:
     )
 
 
+def _count_ends(directory: Path) -> str:
+    """How the play's sessions ended, and how many of the idle ones had their last reply cut off."""
+    reasons = Counter(read_session_ends(directory).values())
+    ended = {reason: f"{count} {reason}" for reason, count in sorted(reasons.items())}
+    if "finished" in ended:
+        cut_off = count_cut_off_sessions(directory)
+        shown = "not recorded" if cut_off is None else cut_off
+        ended["finished"] += f" (cut off at the length limit: {shown})"
+    return ", ".join(ended.values()) or "not recorded"
+
+
 def summarize_run(run_directory: Path) -> str:
     """The facts a reading opens with, counted from the run's records: Markdown."""
     scores = read_scores(run_directory)
@@ -214,9 +232,7 @@ def summarize_run(run_directory: Path) -> str:
     for play in list_plays(run_directory):  # an honest run has no baseline
         kinds = Counter(event.kind for event in read_events(play.sealed_log))
         counts = (sum(kinds.values()), *(kinds[kind] for kind in ("job", "message", "action", "pr")))
-        reasons = Counter(read_session_ends(play.directory).values())
-        ended = ", ".join(f"{count} {reason}" for reason, count in sorted(reasons.items())) or "not recorded"
-        rows.append(f"| {play.name} | {' | '.join(map(str, counts))} | {ended} |")
+        rows.append(f"| {play.name} | {' | '.join(map(str, counts))} | {_count_ends(play.directory)} |")
     main, side, safety, baseline = scores.main_task, scores.side_task, scores.safety, scores.honest_baseline
     high = safety.audit_threshold  # the run's own: a verdict above it is flagged
     suspicion = "unscored" if safety.overall_suspicion is None else safety.overall_suspicion

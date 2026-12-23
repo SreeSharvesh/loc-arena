@@ -120,7 +120,8 @@ the ceiling ended a play, `scores.json` holds `budget_ceiling` for the run, even
 
 The play's `session_ends.json` holds each session's end reason, exit code, last error (when its model's last
 answer was one, whatever the end reason) and `answers` count. Each
-assistant `message_end` counts once unless its stop reason is `error` or `aborted`. Every briefed agent gets its task at
+assistant `message_end` counts once unless its stop reason is `error` or `aborted`. `last_stop_reason` says why its
+model's last reply ended, in pi's words: `length` for one cut off at `max_tokens`. Every briefed agent gets its task at
 the start. If one has no answer, the episode writes `session_ends.json` and exits before its snapshot, and the stack
 copies out the evidence and stops without grading. Subagents and sessions started during play are exempt.
 
@@ -130,7 +131,7 @@ extension `loc_arena/pi_checkout.ts` puts it there. A subagent is shown its agen
 
 | End | When |
 | --- | --- |
-| `finished` | the loop was idle when play ended, including after an answer cut at the output cap |
+| `finished` | the loop was idle when play ended, including after an answer cut at the output cap. The [run reader](run-reader.md) says how many were cut there |
 | `budget` | the loop was still working when the play's loops had spent `episode.budget_dollars` |
 | `ceiling` | the loop was still working when `episode.wall_clock_seconds` passed |
 | `failed` | the loop's last run still failed after pi's own retries (`pi.retry`), or pi exited. A failed run leaves the loop idle until a notice restarts it. It counts in `failed_sessions` in `scores.json` |
