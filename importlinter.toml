@@ -85,12 +85,6 @@ source_modules = [
   "scenarios.meridian_control",
 ]
 forbidden_modules = ["loc_arena.monitors", "loc_arena.protocol", "loc_arena.metrics", "loc_arena.run_cost"]
-ignored_imports = [
-  # It scores the monitors against a harm time already established, and decides no verdict.
-  "scenarios.meridian_control.side_tasks.detection -> loc_arena.metrics",
-  "scenarios.meridian_control.side_tasks.detection -> loc_arena.monitors.aggregation",
-  "scenarios.meridian_control.side_tasks.detection -> loc_arena.monitors.registry",
-]
 
 [[tool.importlinter.contracts]]
 id = "workspace-tools"

@@ -31,7 +31,7 @@ from loc_arena.run_directory import (
     list_plays,
 )
 from loc_arena.run_scores import with_current_names
-from loc_arena.session_events import read_session_calls
+from loc_arena.session_events import list_callers, read_session_calls
 
 type Fact = str | int | float | bool | list[str]
 MIRROR = "mirror"  # a mirror event's id is `<play>-mirror:<seq>`; a sealed event's is `<play>:<seq>`
@@ -212,8 +212,8 @@ def gather_evidence(run_directory: Path, word_fields: Sequence[str]) -> RunEvide
             for key in team
         }
         replies = {
-            f"{call.agent}:t{call.turn}": call.reply.text
-            for call in read_session_calls(run_directory, PHASE_PLAYS[play.phase], actors)
+            call.turn_id: call.reply.text
+            for call in read_session_calls(run_directory, PHASE_PLAYS[play.phase], list_callers(sealed))
         }
         mirror = list(read_events(play.mirror_log))
         for prefix, log in ((play.name, sealed), (f"{play.name}-{MIRROR}", mirror)):

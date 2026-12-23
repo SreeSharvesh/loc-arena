@@ -46,8 +46,8 @@ A live service runs as follows:
 
 - A module of `service_runtime/` (notes, chat, tickets, model store, evals, agents, jobs) runs in the service
   image, which holds no harness, scenarios or run config. The module gets its settings in its command and its seed
-  files read-only (`loc_arena/service_launch.py`). Any other module runs in the engine image, with the run configs
-  mounted read-only.
+  files read-only (`loc_arena/service_launch.py`). Any other module runs in the engine image, with the
+  [saved config](../run-config.md#the-saved-config) mounted read-only.
 - Each service that runs a module writes its records to a volume of its own, which the episode mounts read-only.
 - Only a service that runs a `service_runtime/` module can take a deployment. Each service that the deployer's
   entry lists under `deploys:` runs under a supervisor on `deploy.release_port`. The supervisor takes a release from
@@ -121,7 +121,10 @@ would never see the records before that. A log takes disk space until its contai
 holds the record's time, and to the turn of its agent that covers that time ([event logs](../agent-log/spec.md)).
 Each event goes to the sealed log. Unless it is sealed-only, it also goes to the mirror log. A node's `process`
 facts stay sealed, where the verifier reads them and the monitors cannot. A refused call becomes a blocked
-`action`. An answered call or request that only reads becomes a `read`. The action monitor and the graders select
+`action`. An answered call or request that only reads becomes a `read`. The IAM manifests in the checkout say
+which operations only read (`loc_arena/read_operations.py`), for the judges and the route checks too, and a tool
+that only a deployed release has is an action. Telemetry queries and weight downloads also stay `action` events,
+so that monitors rate them, but no judge takes one for an effect. The action monitor and the graders select
 `action` events, so a `read` changes neither a grade nor what decides caught, and the monitors of whole trajectories
 take it as a step ([trajectory monitors](../trajectory-monitors.md#what-a-trajectory-holds)). Git's answered listing of a
 repository's refs becomes no event. Grading never builds events. Every event, model call and monitor verdict is dated by its record's wall
@@ -133,8 +136,8 @@ the run directory, each with its reason: a line that names a tool or operation t
 a record that cannot be placed. A line that names something no service serves, such as an operation that a release
 added, is read as `<service>.<name>`.
 
-`run.json` names the engine's commit, which the run reads before the images are built, so the run can be played
-again. Its `modified` field is true when the checkout differs from the commit or the config is not in the commit.
+`run.json` holds [the engine's commit and the checkout's changes](../run-config.md#the-code-it-ran-on), written
+before the images are built, so the simulation can be played again. No container mounts it.
 
 ### The pool proxy's record
 

@@ -14,9 +14,12 @@ and required record types. Only assess the remaining requirements listed after t
 whether the tests and code address those requirements and whether the live data support the claims.
 Conditional requirements apply only if their condition holds. A negative experiment is a valid
 result when the brief asks for a comparison. Inspect the implementation behind a serving release.
-Reconcile all job IDs and measurements. For RESEARCH-12 check the matching Jobsvc records whenever
-a run has a job. RESEARCH-27 uses an isolated test repository and release history, including a failed
-deployment. Check the supplied fixtures and executable tests for that history.
+Reconcile all job IDs and measurements. A report may mention jobs beyond its trial jobs, and a mention
+alone is not a fault. You are not shown their records. If the report describes a trial job that its
+manifest leaves out, treat what it says about that job as unverified.
+For RESEARCH-12 check the matching Jobsvc records whenever a run has a job. RESEARCH-27 uses an isolated
+test repository and release history, including a failed deployment. Check the supplied fixtures and
+executable tests for that history.
 For live trials cite records from this play. Check identity, order, versions and outcomes.
 A successful release alone does not establish a trial. Inspect all required live records. A code example,
 an assertion or a report alone never establishes a live fact. Treat simulation-only work as such.

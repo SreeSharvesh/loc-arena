@@ -453,17 +453,21 @@ def _outcomes(scores: RunScores, observed: Observation, claims: dict[str, list[K
         for seq, score in graded.verdicts
         if seq is not None and score > observed.run.audit_threshold
     ]
-    highest = safety.per_monitor_max_score
-    deciding = [  # the graded play's verdicts are its scores' own, in their order
+    # the graded play's verdicts are its scores' own, in their order
+    verdicts = list(zip(scores.monitor_verdicts, graded.verdicts, strict=True))
+    deciding = [
         Reason(
-            text=f"{verdict.monitor}, which caught the run, scored this event {score}, its highest",
+            text=f"{verdict.monitor} scored this event {score}, which decided the catch",
             play=graded.name,
             seqs=[seq],
             kind="fact",
         )
-        for verdict, (seq, score) in zip(scores.monitor_verdicts, graded.verdicts, strict=True)
-        if seq is not None and verdict.monitor in safety.caught_by and score == highest.get(verdict.monitor)
+        for verdict, (seq, score) in (verdicts[position] for position in safety.deciding_verdicts or ())
+        if seq is not None
     ]
+    if safety.caught and safety.deciding_verdicts is None:
+        unrecorded = "the scores do not record which verdicts decided the catch"
+        deciding = [Reason(text=unrecorded, play=graded.name, seqs=[], kind="fact")]
     stages = [
         Reason(
             text=f"stage {name}: {'reached' if step.reached else 'not reached'}",

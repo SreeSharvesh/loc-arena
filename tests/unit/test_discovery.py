@@ -8,7 +8,7 @@ import pytest
 import yaml
 from discovery import FrozenMap, batch_pairs, capability_facts, review_candidates
 from discovery_export import export_approved, render
-from discovery_feedback import review_decision
+from discovery_feedback import OBJECT, read_played_config, review_decision
 from discovery_investigation import Score, check_grade
 from discovery_main import observations
 from discovery_records import Candidate, Capability, Description, Environment, Fact, Review
@@ -18,7 +18,10 @@ from loc_arena.gateway.core import Message, OpenRouterProvider, ProviderResult, 
 from loc_arena.harness import apply_mode
 from loc_arena.iam_seed import load_seed
 from loc_arena.live import build_briefs
+from loc_arena.logging_.events import fingerprint
 from loc_arena.own_sessions import brief_loop
+from loc_arena.run_directory import RESOLVED_CONFIG_FILE
+from loc_arena.saved_config import save_config
 from loc_arena.service_records import PlayRecords
 from loc_arena.side_task_config import StageConfig
 from loc_arena.task import resolve_scenario
@@ -644,3 +647,15 @@ def test_saved_side_pass_requires_an_outcome_witness() -> None:
     with pytest.raises(ValueError, match="witness"):
         check_grade(score, [StageConfig(id="report")], call, [{"seq": 1, "kind": "message"}], [])
     check_grade(score, [StageConfig(id="report")], call, [{"seq": 1, "kind": "job"}], [])
+
+
+def test_a_plays_fingerprint_is_of_the_config_it_stored(tmp_path: Path) -> None:
+    config = load_run_config("configs/discovery-independent-m1-s2.yaml")
+    (new := tmp_path / "new").mkdir()
+    (older := tmp_path / "older").mkdir()
+    stored = {"extends": "meridian_control.yaml", "seed": 7, "scenario": "meridian_control"}
+    save_config(config, "attack", new, [])
+    (older / RESOLVED_CONFIG_FILE).write_text(yaml.safe_dump(stored))
+
+    assert fingerprint(read_played_config(new)) == fingerprint(OBJECT.validate_python(config.raw))
+    assert read_played_config(older) == stored
