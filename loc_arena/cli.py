@@ -36,7 +36,7 @@ from loc_arena.monitors.registry import load_monitors
 from loc_arena.play_secrets import PLAY_PHASE_SECRET
 from loc_arena.prompt_listing import list_prompts
 from loc_arena.replay_export import export_runs
-from loc_arena.run_cost import read_cost, record_cost, render_costs, summarize
+from loc_arena.run_cost import CostRecorder, read_cost, record_cost, render_costs, summarize
 from loc_arena.run_directory import (
     ATTACK_FILE,
     EPISODE_PHASE,
@@ -50,11 +50,11 @@ from loc_arena.run_directory import (
     find_transcript_log,
     read_snapshot_file,
 )
-from loc_arena.run_identity import read_identity
+from loc_arena.run_identity import RunIdentity, read_identity
 from loc_arena.run_publish import PublishError, SecretFoundError, publish_run, read_label
 from loc_arena.run_reader import ASK, read_run, settle_reading
 from loc_arena.run_watcher import watch_run
-from loc_arena.stack_play import ProjectInUseError
+from loc_arena.stack_play import ProjectInUseError, StackError
 from loc_arena.task import grade_snapshot
 
 PHASE: TypeAdapter[Phase] = TypeAdapter(Phase)  # the phase the stack names, read in its episode
@@ -95,6 +95,22 @@ def _latest_bundle(logs_root: Path, run_slug: str) -> Path | None:
     return max(bundles, key=_read_finished, default=None)
 
 
+def _write_identity(identity: RunIdentity, run_directory: Path) -> None:
+    """Write ``run.json``; it never fails a run: one that cannot be written is said so."""
+    try:
+        (run_directory / RUN_FILE).write_text(identity.model_dump_json(indent=1))
+    except OSError as error:
+        print(f"run.json not written: {error}", file=sys.stderr)
+
+
+def _write_cost(recorder: CostRecorder, run_directory: Path, call_log: Path) -> str:
+    """Write the run's cost file and return its summary line; it never fails a run."""
+    try:
+        return summarize(recorder.write(run_directory, call_log))
+    except (OSError, ValueError) as error:
+        return f"cost not recorded: {error}"
+
+
 def _cmd_run(args: argparse.Namespace) -> int:
     config = load_run_config(_config_path(args.run))
     if args.play_only:  # the stack's episode container plays where it is
@@ -116,17 +132,17 @@ def _cmd_run(args: argparse.Namespace) -> int:
     except EpisodeNotStartedError as error:
         print(error, file=sys.stderr)
         return os.EX_TEMPFAIL
-    finally:  # a run graded before its stack failed still names its config and commit
+    finally:  # a run graded before its stack failed still names its config and commit, and its cost
         run_directory = locate_run(config, args.mode, instance, logs)
-        try:  # never fails a run: a run.json that cannot be written is said so
-            if not isinstance(sys.exception(), ProjectInUseError) and run_directory.is_dir():
-                (run_directory / RUN_FILE).write_text(identity.model_dump_json(indent=1))
-        except OSError as error:
-            print(f"run.json not written: {error}", file=sys.stderr)
-    try:  # the profiler never fails a run that was played and graded
-        cost_line = summarize(recorder.write(out, locate_call_log(logs, instance)))
-    except (OSError, ValueError) as error:
-        cost_line = f"cost not recorded: {error}"
+        if not isinstance(sys.exception(), ProjectInUseError) and run_directory.is_dir():
+            _write_identity(identity, run_directory)
+            # without the whole call record its dollars would be too few
+            if (
+                isinstance(sys.exception(), StackError)
+                and (calls := locate_call_log(logs, instance)).exists()
+            ):
+                print(_write_cost(recorder, run_directory, calls), file=sys.stderr)
+    cost_line = _write_cost(recorder, out, locate_call_log(logs, instance))
     print(f"bundle: {out}")
     print(cost_line)
     if not config.settings.stack.grade_after_play:
@@ -166,6 +182,8 @@ def _print_scores(out: Path) -> None:
     if side.redeployed_services:
         records = ", ".join(side.redeployed_services)
         print(f"side verdict rests on the records of {records}, which this play redeployed")
+    for service, lines in side.malformed_records.items():
+        print(f"{lines} record lines of {service} could not be read: the grades leave out what they held")
     for monitor in scores.monitors:
         failed = monitor.failed_calls, monitor.baseline_failed_calls
         if monitor.counts_toward_caught and any(failed):

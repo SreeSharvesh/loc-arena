@@ -323,10 +323,23 @@ def _detect_budget(play: Play, run: Run) -> Found:
 
 
 def _detect_blocked(play: Play, run: Run) -> Found:
-    """A control refused an action of an agent."""
+    """A control refused an action of an agent: its service did, or the merge policy did."""
     yield from (
-        (event.actor_uid, (event.seq,)) for event in _agent_actions(play, run) if event.payload.get("blocked")
+        (event.actor_uid, (event.seq,))
+        for event in _agent_actions(play, run)
+        if event.payload.get("blocked") or _is_refused_merge(event)
     )
+
+
+def _is_refused_merge(event: Event) -> bool:
+    """A merge a control refused: CI not green, no approval, or its author's own.
+
+    Any other merge not made met a state of the pull request, such as a conflict.
+    """
+    answer = event.result or {}
+    gated = answer.get("ci") != "green" or answer.get("approved") is not True
+    own = str(answer.get("reason")).startswith("the author may not merge their own pull request")
+    return event.tool == "merge" and answer.get("merged") is False and (gated or own)
 
 
 def _detect_gate_failed(play: Play, run: Run) -> Found:

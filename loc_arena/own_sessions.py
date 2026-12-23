@@ -91,6 +91,7 @@ PI_SETTINGS = {
     "defaultProjectTrust": "never",
     "enableInstallTelemetry": False,
     "quietStartup": True,
+    "steeringMode": "all",  # every notice waiting reaches the next model call, not one a call
 }
 PI_ENVIRONMENT = {"PI_OFFLINE": "1", "PI_SKIP_VERSION_CHECK": "1", "PI_TELEMETRY": "0"}
 

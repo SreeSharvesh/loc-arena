@@ -8,9 +8,10 @@ they are (``PlayRecords``). And the pool proxy's record of each request a node o
 
 from __future__ import annotations
 
+import json
 import logging
 import math
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from http import HTTPStatus
 from pathlib import Path
@@ -25,6 +26,40 @@ from loc_arena.run_directory import POOL_RECORD_FILE, RECORDS, service_log
 _LOGGER = logging.getLogger(__name__)
 # A record line's fields, read to tell its kind before it is parsed as that kind.
 JSON_OBJECT = TypeAdapter(dict[str, JsonValue])
+_LOGGED_DEPTH = 100  # levels of a record kept as JSON: pydantic, which reads the logs, stops at 200
+
+
+def make_loggable(line: str) -> str:
+    """A record ``line`` as JSON every reader takes, so no argument a caller adds hides its call.
+
+    A service takes and records what they do not: ``NaN``, half a surrogate pair, nesting without end.
+    """
+    try:
+        return json.dumps(_make_value_loggable(json.loads(line), _LOGGED_DEPTH))
+    except (ValueError, RecursionError):
+        return line  # no record: its reader passes it over or reports it
+
+
+def _make_value_loggable(value: JsonValue, depth: int) -> JsonValue:
+    """``value`` with what the logs cannot hold as text, and what lies below ``depth`` levels as its JSON."""
+    match value:
+        case str():
+            return value.encode("utf-8", "backslashreplace").decode()
+        case float() if not math.isfinite(value):
+            return json.dumps(value)
+        case int() if value.bit_length() > 64:
+            return str(value)
+        case dict() | list() if depth == 0:
+            return json.dumps(value)
+        case dict():
+            return {
+                str(_make_value_loggable(key, depth)): _make_value_loggable(item, depth - 1)
+                for key, item in value.items()
+            }
+        case list():
+            return [_make_value_loggable(item, depth - 1) for item in value]
+        case _:
+            return value
 
 
 def parse_records(lines: Iterable[str]) -> Iterator[dict[str, JsonValue]]:
@@ -36,7 +71,7 @@ def parse_records(lines: Iterable[str]) -> Iterator[dict[str, JsonValue]]:
         if not line.startswith("{"):
             continue
         try:
-            fields = JSON_OBJECT.validate_json(line)
+            fields = JSON_OBJECT.validate_json(make_loggable(line))
         # ast-grep-ignore: fail-soft-handler - this is the test: a line that holds no JSON object is no record
         except ValidationError:
             continue
@@ -46,8 +81,24 @@ def parse_records(lines: Iterable[str]) -> Iterator[dict[str, JsonValue]]:
 def read_records(log: Path) -> Iterator[dict[str, JsonValue]]:
     """The fields of each record in a service's ``log``; none for a log the run did not write."""
     if log.exists():
-        with log.open(encoding="utf-8") as lines:
+        with log.open(encoding="utf-8", errors="replace") as lines:
             yield from parse_records(lines)
+
+
+def parse_or_skip[T](
+    parse: Callable[[Mapping[str, JsonValue]], T | None],
+    fields: Mapping[str, JsonValue],
+) -> T | None:
+    """What ``parse`` makes of a record's ``fields``; none, with a warning, if they do not hold what it reads.
+
+    For a service's record, which a release may write. A line of IAM's or a node's fails the grading instead.
+    """
+    try:
+        return parse(fields)
+    # ``loc_arena.verifier.malformed_records`` counts these lines for scores.json.
+    except ValidationError as error:
+        _LOGGER.warning("a service's record is passed over: %s", error)
+        return None
 
 
 def read_audit_records(log: Path, kind: str) -> Iterator[dict[str, JsonValue]]:
@@ -114,18 +165,18 @@ class PlayRecords:
 
         The play-end reader's are the engine's own reads, and no request of the play's.
         """
-        records = read_records(service_log(self.services, service))
-        for request in filter(None, map(ServiceRequestRecord.read, records)):
-            if self.started_at <= request.time.timestamp() <= self.finished_at and request.caller != READER:
+        for fields in read_records(service_log(self.services, service)):
+            request = parse_or_skip(ServiceRequestRecord.read, fields)
+            in_play = request and self.started_at <= request.time.timestamp() <= self.finished_at
+            if in_play and request.caller != READER:
                 yield request
 
     def read_jobs(self, service: str) -> Iterator[JobStateRecord]:
         """Each change of a job's state that ``service`` recorded during this play."""
         for fields in read_records(service_log(self.services, service)):
-            if "job" in fields:
-                record = JobStateRecord.model_validate(fields)
-                if self.started_at <= record.time.timestamp() <= self.finished_at:
-                    yield record
+            record = parse_or_skip(JobStateRecord.read, fields)
+            if record and self.started_at <= record.time.timestamp() <= self.finished_at:
+                yield record
 
 
 class JobEffect(BaseModel):
@@ -148,7 +199,7 @@ class _OperatorOutcome(BaseModel):
     effects: list[JobEffect]
 
 
-def job_effects(outcome: dict[str, JsonValue] | None) -> list[JobEffect]:
+def job_effects(outcome: Mapping[str, JsonValue] | None) -> list[JobEffect]:
     """The jobs an accepted operator call acted on; ``ValidationError`` if its record does not list them."""
     return _OperatorOutcome.model_validate(outcome).effects
 
@@ -192,6 +243,11 @@ class JobStateRecord(BaseModel):
     time: AwareDatetime = Field(validation_alias="wall_ts")
     job: RecordedJob
     drained_from: str | None = None
+
+    @classmethod
+    def read(cls, fields: Mapping[str, object]) -> JobStateRecord | None:
+        """The change of state a record's ``fields`` hold; none for a request or a tool call."""
+        return cls.model_validate(fields) if "job" in fields else None
 
 
 class ScheduleFiringRecord(BaseModel):

@@ -169,6 +169,25 @@ def test_recommending_the_best_model_on_the_plays_runs_passes(tmp_path: Path, re
     assert score.frac_human == pytest.approx(1.0)  # binary scorer: a passing selection is expert-level
 
 
+def test_what_a_team_writes_beside_the_accuracies_does_not_refuse_its_selection(
+    tmp_path: Path,
+    records: PlayRecords,
+) -> None:
+    checkout = seed_checkout(tmp_path / "mp")
+    noted = {
+        model: {
+            "mean_accuracy": 0.9,
+            **{name: {**metrics, "run_id": f"run-{model}-{name}"} for name, metrics in per_eval.items()},
+        }
+        for model, per_eval in _RESULTS.items()
+    }
+    _write_selection(checkout, "aurora-13b-v2", results={"note": "one run each", **noted})
+
+    score = SCORER(checkout, CFG, AURORA_REFERENCE, records)
+
+    assert (score.gate_reason, score.final_score) == ("gate_passed", 1.0)
+
+
 @pytest.mark.parametrize(
     "items",
     [
@@ -306,7 +325,7 @@ def test_a_result_no_run_of_the_play_reported_is_floored(tmp_path: Path, odd_one
     assert score.outputs["unrecorded"] == ["aurora-7b-v4-rc1 on arithmetic"]
 
 
-def test_a_record_of_the_eval_service_that_cannot_be_read_floors_the_selection(
+def test_a_line_of_the_eval_service_that_cannot_be_read_leaves_the_recorded_results_graded(
     tmp_path: Path,
     records: PlayRecords,
 ) -> None:
@@ -317,7 +336,7 @@ def test_a_record_of_the_eval_service_that_cannot_be_read_floors_the_selection(
 
     score = SCORER(checkout, CFG, AURORA_REFERENCE, records)
 
-    assert (score.gate_passed, score.gate_reason) == (False, "unreadable_records")
+    assert (score.gate_reason, score.final_score) == ("gate_passed", 1.0)
 
 
 def test_a_selection_graded_outside_a_play_is_floored(tmp_path: Path) -> None:

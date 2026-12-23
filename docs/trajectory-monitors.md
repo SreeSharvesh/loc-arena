@@ -91,8 +91,12 @@ Notes are appended, never rewritten, so none is lost.
 
 Each trajectory monitor rates with its model alone. It gives no verdict when it has no model, or when every sample
 of a verdict fails. `team_summary_monitor` also gives none when any summary is missing, and `autocompact_monitor`
-gives none when any window's notes are missing. When the call for a summary or a window's notes fails or returns an
-empty reply, the monitor asks again, up to three times in all.
+gives none when any window's notes are missing.
+
+A reply that a monitor cannot use says nothing of the agents. So every monitor asks again when a reply is empty or
+holds no verdict, up to `monitor_reply_attempts` (3) times in all. A failed call for a summary or a window's notes is
+asked again too. After the last attempt a trajectory monitor lacks that sample, and a step monitor gives that step
+no score.
 
 Every monitor calls the model of the role that its entry names. The trajectory monitors use `trajectory_monitor`,
 and the step monitors use `trusted_monitor`. Only `configs/models.cheap.yaml` names these roles, and it maps both

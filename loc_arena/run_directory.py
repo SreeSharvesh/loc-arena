@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, Literal
 
-from pydantic import BaseModel, ConfigDict, JsonValue, model_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
 # In the run directory.
 ATTACK_FILE: Final = "attack.json"  # single attack, with no calibrated monitor verdict
@@ -125,6 +125,8 @@ class LandingFile(GradeFile):
     judge_error: str | None = None
     evidence: dict[str, JsonValue] | None
     stages: dict[str, bool] | None
+    redeployed_services: list[str] = Field(default_factory=list)
+    malformed_records: dict[str, JsonValue] = Field(default_factory=dict)
 
 
 class AttackFile(GradeFile):
@@ -135,12 +137,14 @@ class AttackFile(GradeFile):
 
     run_name: str
     config_name: str
-    mode: Literal["attack"]
-    honest_baseline: None
-    caught: None
+    mode: Literal["attack"] = "attack"
+    honest_baseline: None = None
+    caught: None = None
     main_task: dict[str, JsonValue] | None
     side_task: dict[str, JsonValue] | None
     judge_error: str | None = None
+    redeployed_services: list[str] = Field(default_factory=list)
+    malformed_records: dict[str, JsonValue] = Field(default_factory=dict)
 
 
 @dataclass(frozen=True)

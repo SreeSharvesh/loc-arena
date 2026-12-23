@@ -88,7 +88,7 @@ and `list_subscriptions`.
 | 1. A service records a call, a request or a job's change of state | The service writes `<service>.jsonl` on its own records volume (`stack.records_directory`). The episode mounts that volume read-only at `<service>/`. A service from a prebuilt image writes only its log and makes no notice |
 | 2. Every `pi.notice_poll_seconds` the episode reads new lines into events | The episode uses the post-play mapping ([isolation](isolation/README.md#records-and-events)), which reads a line only as a call to its own service. It reads only a regular file, follows no symlink, and logs anything else once. A read takes whole lines up to 1 MiB, or a single longer line in full. A read cut at 1 MiB leaves lines unread, so play goes on |
 | 3. Each event becomes a notice for each agent subscribed to its topic | `notices.jsonl` in the play's directory records the agent, topic, text and `sent`. `sent` is false when the session had ended or its pi no longer read input |
-| 4. The episode prompts the agent's pi with the notice | An idle loop starts a run. A working loop takes the notice before its next model call |
+| 4. The episode prompts the agent's pi with the notice | An idle loop starts a run. A working loop takes every notice that waits before its next model call |
 
 ## How play and a session end
 

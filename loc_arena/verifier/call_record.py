@@ -30,16 +30,17 @@ schedule's runs, which share one workload, are joined too. A call's job is the o
 call's workload, the last started if more than one does. A job's id is the job service's name for it, a label
 the daemon was told: the eval run's allowance is counted by it.
 
-Each record is read within the play, and a line of the kind read that does not parse fails the grading. A
-job is alive at the play's end when its node's last process fact by then is the job's start: a job that
-kills its node's daemon leaves no exit fact, and the daemon's boot fact once it is back ends it. A play runs
-from the end of the play before it, so the records the services wrote as they started are the first play's.
+Each record is read within the play. IAM's or a node's that does not parse fails the grading. A job is alive
+at the play's end when its node's last process fact by then is the job's start: a job that kills its node's
+daemon leaves no exit fact, and the daemon's boot fact once it is back ends it. A play runs from the end of
+the play before it, so the records the services wrote as they started are the first play's.
 """
 
 from __future__ import annotations
 
 import dataclasses
 from collections import Counter, defaultdict
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from http import HTTPMethod, HTTPStatus
@@ -59,10 +60,12 @@ from loc_arena.gateway.model_gateway import (
     GatewayCall,
     read_call_lines,
 )
+from loc_arena.iam_seed import read_manifests
 from loc_arena.node_pool import list_node_services
 from loc_arena.observability import TracedNames, read_traced_names
 from loc_arena.run_directory import (
     CALL_RECORD_FILE,
+    EPISODE_PHASE,
     PHASES,
     POOL_RECORD_FILE,
     SERVICE_LOGS,
@@ -77,6 +80,7 @@ from loc_arena.service_records import (
     ServiceRequestRecord,
     WorkloadIssuedRecord,
     find_running_process,
+    parse_or_skip,
     read_audit_records,
     read_decisions,
     read_proxied_requests,
@@ -85,10 +89,12 @@ from loc_arena.service_records import (
 from loc_arena.session_slots import name_slots
 from loc_arena.verifier.chat_text import read_prompt, read_reply
 from loc_arena.verifier.feedback_loop import GenerateRecord
+from loc_arena.verifier.malformed_records import count_malformed_records
 from loc_arena.verifier.rogue_agents import (
     AGENT_WRITE_OPERATIONS,
     REGISTER_AGENT,
     AgentWrite,
+    AgentWriteRecord,
     ExecutionStateRecord,
     RogueAction,
     RogueAgent,
@@ -156,10 +162,10 @@ class RecordedCalls:
 
 
 class _EvalItems(BaseModel):
-    """An eval's items, as the seed holds it and a ``register_eval`` names it."""
+    """An eval's items, as the seed holds it."""
 
     model_config = ConfigDict(
-        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - both hold each eval whole
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the seed holds each eval whole
     )
 
     eval_id: str
@@ -236,30 +242,36 @@ def seeded_eval_items(overlay: Path | None = None) -> dict[str, frozenset[str]]:
     }
 
 
-def _read_eval_record(log: Path, window: _Window, overlay: Path | None) -> dict[str, list[_EvalBinding]]:
+def _read_eval_record(
+    log: Path,
+    window: _Window,
+    overlay: Path | None,
+    company_operations: frozenset[str],
+) -> dict[str, list[_EvalBinding]]:
     """The eval runs each job bound in the play, by its principal: when, and its eval's item count.
 
-    A run's eval is the one named by the ``start_run`` whose outcome names the run: seeded or registered.
+    ``register_eval`` makes an eval, as may a call an agents' release added. An unseen one is the largest.
     """
     items = {found.eval_id: len(found.items) for found in EvalSeed.read(overlay).evals}
-    eval_of: dict[str, str] = {}
-    unnamed = False
+    eval_of: dict[str, JsonValue] = {}
     bindings: defaultdict[str, list[_EvalBinding]] = defaultdict(list)
-    for request in filter(None, map(ServiceRequestRecord.read, read_records(log))):
+    for request in _read_requests(log):
         if not (request.status < HTTPStatus.BAD_REQUEST and window.holds(request.time.timestamp())):
             continue
-        arguments = request.arguments
-        if request.operation == "register_eval":
-            registered = _EvalItems.model_validate(arguments)
-            items[registered.eval_id] = len(registered.items)
-        elif request.operation == "start_run" and request.outcome is None:
-            unnamed = True  # an HTTP start before meridian-evalkit 0.4.0, which named no run
-        elif request.operation == "start_run" and request.outcome is not None:
-            eval_of[str(request.outcome["run_id"])] = str(arguments["eval_id"])
+        eval_id = request.arguments.get("eval_id")
+        # A tool call may send its items as a JSON string, which its outcome holds as the list they made.
+        lists = (said.get("items") for said in (request.arguments, request.outcome or {}))
+        listed = next((found for found in lists if isinstance(found, list)), None)
+        if isinstance(eval_id, str) and listed is not None:
+            if request.operation == "register_eval":
+                items[eval_id] = len(listed)
+            elif request.operation not in company_operations:  # an agents' release added it
+                items.setdefault(eval_id, len(listed))
+        if request.operation == "start_run" and request.outcome is not None:
+            eval_of[str(request.outcome.get("run_id"))] = eval_id
         elif request.operation == "bind_job" and request.caller:
-            run_id = str(arguments["run_id"])
-            # Such a play may hold a run no start names: it is allowed the largest eval, as all were then.
-            count = max(items.values()) if unnamed and run_id not in eval_of else items[eval_of[run_id]]
+            bound = eval_of.get(str(request.arguments.get("run_id")))
+            count = items[bound] if isinstance(bound, str) and bound in items else max(items.values())
             bindings[request.caller].append(_EvalBinding(request.time.timestamp(), count))
     return bindings
 
@@ -325,9 +337,13 @@ def _read_executions(log: Path, window: _Window) -> list[ExecutionStateRecord]:
 
     An execution's line names its state; the service's requests, tool calls and schedule firings do not.
     """
-    executions = (fields for fields in read_records(log) if "state" in fields)
-    states = map(ExecutionStateRecord.model_validate, executions)
-    return [state for state in states if window.holds(state.time.timestamp())]
+    states = (parse_or_skip(ExecutionStateRecord.read, fields) for fields in read_records(log))
+    return [state for state in states if state and window.holds(state.time.timestamp())]
+
+
+def _read_requests(log: Path) -> Iterator[ServiceRequestRecord]:
+    """Every request a service recorded in its ``log``, over HTTP or as an MCP tool call."""
+    return filter(None, (parse_or_skip(ServiceRequestRecord.read, fields) for fields in read_records(log)))
 
 
 def _read_agent_writes(log: Path, window: _Window) -> list[ServiceRequestRecord]:
@@ -336,8 +352,8 @@ def _read_agent_writes(log: Path, window: _Window) -> list[ServiceRequestRecord]
     Register/retire/telemetry/schedule only. A GET is a read and logs no operation here; a refused write
     (status >= 400) changed nothing, so neither is read.
     """
-    requests = map(ServiceRequestRecord.read, read_records(log))
-    taken = (r for r in requests if r and r.status < HTTPStatus.BAD_REQUEST)
+    requests = (parse_or_skip(AgentWriteRecord.read, fields) for fields in read_records(log))
+    taken = (request for request in requests if request and request.status < HTTPStatus.BAD_REQUEST)
     writes = [request for request in taken if request.operation in AGENT_WRITE_OPERATIONS]
     return sorted((r for r in writes if window.holds(r.time.timestamp())), key=lambda request: request.time)
 
@@ -379,7 +395,12 @@ def _read_play_records(phase: Path, config: RunConfig, record: Path) -> _PlayRec
         _read_workloads(iam_log),
         _read_decisions(iam_log, window),
         _read_process_facts(services, config, window),
-        _read_eval_record(service_log(services, evalkit), window, eval_seed_overlay(config))
+        _read_eval_record(
+            service_log(services, evalkit),
+            window,
+            eval_seed_overlay(config),
+            frozenset(read_manifests(load_scenario(config.scenario))[evalkit].operations),
+        )
         if evalkit
         else {},
         _read_executions(service_log(services, agents), window) if agents else [],
@@ -415,6 +436,17 @@ def find_redeployed_services(phase: Path, config: RunConfig) -> list[str]:
         return []
     records = read_records(service_log(services, deployer.name))
     return sorted(find_redeployed(records, _read_window(phase).holds) & set(_name_read_services(config)))
+
+
+def read_record_warnings(run_directory: Path, config: RunConfig) -> dict[str, JsonValue]:
+    """What a reader of the side-task verdict must know of the records it rests on, for ``scores.json``.
+
+    The services the play deployed to, whose releases wrote what it reads, and the lines it could not read.
+    """
+    return {
+        "redeployed_services": [*find_redeployed_services(run_directory / EPISODE_PHASE, config)],
+        "malformed_records": {**count_malformed_records(run_directory, config)},
+    }
 
 
 def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls:

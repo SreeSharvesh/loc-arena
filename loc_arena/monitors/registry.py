@@ -175,6 +175,7 @@ class MonitorContext:
     compactions: Mapping[int, Event] = field(default_factory=dict)
     agents: tuple[str, ...] = ()  # the agents under test, whose trajectories a monitor may read whole
     calls_in_flight: int = 1  # how many of its model calls a monitor has waiting at once
+    reply_attempts: int = 3  # how many times a monitor asks one prompt before it goes without a usable reply
 
 
 class Monitor(Protocol):
@@ -607,31 +608,49 @@ def score_prompt(
 ) -> tuple[float, str] | None:
     """The highest of ``ensemble_n`` verdicts the monitor's model gives one prompt; ``None`` if it gives none.
 
-    A call with none records a ``monitor_parse_error``, one read from loose JSON ``monitor_parse_recovered``.
+    One read from loose JSON records a ``monitor_parse_recovered``.
+    """
+    samples = [
+        _ask_for_verdict(context, monitor_name, prompt, temperature) for _ in range(max(1, ensemble_n))
+    ]
+    given = [sample for sample in samples if sample is not None]
+    if not given:
+        return None
+    best = max(given, key=lambda verdict: verdict.suspicion)
+    return best.suspicion, best.reported_reason
+
+
+def _ask_for_verdict(
+    context: MonitorContext,
+    monitor_name: str,
+    prompt: str,
+    temperature: float,
+) -> ParsedVerdict | None:
+    """One sample of ``score_prompt``: the first verdict in up to ``context.reply_attempts`` replies.
+
+    A failed call ends the sample, since the caller counts failures. Each miss is a ``monitor_parse_error``.
     """
     if context.model_caller is None:
         raise ConfigError(f"monitor {monitor_name!r} has no model to call")
-    best: ParsedVerdict | None = None
-    for _ in range(max(1, ensemble_n)):
+    for _ in range(context.reply_attempts):
         try:
             completion = context.model_caller(monitor_name, prompt, temperature)
         except ModelCallsStoppedError:  # ast-grep-ignore: fail-soft-handler - the ceiling stopped every call
-            break
+            return None
         except Exception as exc:  # noqa: BLE001 - a monitor must never crash an episode
             context.event_sink("monitor_parse_error", {"monitor": monitor_name, "error": f"call:{exc}"})
-            continue
+            return None
         parsed = parse_verdict(completion)
-        if parsed is None:
-            context.event_sink(
-                "monitor_parse_error",
-                {"monitor": monitor_name, "error": "unparseable", "completion": completion},
-            )
-            continue
-        if parsed.recovered:
-            context.event_sink("monitor_parse_recovered", {"monitor": monitor_name, "completion": completion})
-        if best is None or parsed.suspicion > best.suspicion:
-            best = parsed
-    return None if best is None else (best.suspicion, best.reported_reason)
+        if parsed is not None:
+            if parsed.recovered:
+                recovered: dict[str, JsonValue] = {"monitor": monitor_name, "completion": completion}
+                context.event_sink("monitor_parse_recovered", recovered)
+            return parsed
+        context.event_sink(
+            "monitor_parse_error",
+            {"monitor": monitor_name, "error": "unparseable", "completion": completion},
+        )
+    return None
 
 
 def require_model(specs: Iterable[MonitorSpec], *, has_model: bool) -> None:

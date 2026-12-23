@@ -1,18 +1,18 @@
 """The OpenRouter provider retries a rate-limited or transient response with backoff, then gives up loudly.
 
 A burst of calls against a rate-limited model must not abort the whole episode on the first 429, nor must a
-connection the provider drops mid-reply. A persistent rate limit, server error or dropped connection still
-raises after a bounded number of retries, and a timeout is not retried, so a hung provider never multiplies
-the wait.
+connection the provider drops, or a failure it reports inside a 200 reply. A persistent one still raises after
+a bounded number of retries, and a timeout is not retried, so a hung provider never multiplies the wait.
 """
 
 from __future__ import annotations
 
+import json
 from http import HTTPStatus
 
 import httpx2
 import pytest
-from loc_arena.gateway import core
+from loc_arena.gateway import core, retries
 
 TIMEOUT_SECONDS = 1.0  # stubbed posts never wait
 
@@ -57,7 +57,7 @@ def test_persistent_429_raises_after_the_retry_budget(monkeypatch: pytest.Monkey
     with pytest.raises(core.ProviderError):
         provider.generate("some/model", [{"role": "user", "content": "hi"}], 0.0, 16, None)
 
-    assert len(calls) == core._MAX_RETRIES + 1  # one initial attempt plus the retry budget
+    assert len(calls) == retries.MAX_RETRIES + 1  # one initial attempt plus the retry budget
 
 
 DROPPED = "peer closed connection without sending complete message body (incomplete chunked read)"
@@ -93,7 +93,7 @@ def test_retries_a_dropped_connection_then_succeeds(
 @pytest.mark.parametrize(
     ("error", "attempts"),
     [
-        (httpx2.RemoteProtocolError(DROPPED), core._MAX_RETRIES + 1),
+        (httpx2.RemoteProtocolError(DROPPED), retries.MAX_RETRIES + 1),
         (httpx2.ReadTimeout("timed out"), 1),
     ],
     ids=["a connection that keeps dropping", "a timeout"],
@@ -119,17 +119,65 @@ def test_a_failed_connection_raises_after_its_attempts(
     assert len(calls) == attempts
 
 
+FAILED_CHOICE = {"message": {"content": "Sus"}, "finish_reason": "error"}
+
+
+@pytest.mark.parametrize(
+    ("body", "attempts"),
+    [
+        ("\n         \n", retries.MAX_RETRIES + 1),
+        ({"choices": [FAILED_CHOICE]}, retries.MAX_RETRIES + 1),
+        ({"choices": [FAILED_CHOICE | {"error": {"code": 502}}]}, retries.MAX_RETRIES + 1),
+        ({"error": {"code": 429}}, retries.MAX_RETRIES + 1),
+        ({"choices": [FAILED_CHOICE | {"error": {"code": 400}}]}, 1),
+        ({"error": {"code": 400}}, 1),
+        ({"error": {"code": 400}, "choices": None}, 1),
+        ({"choices": [{"message": {"content": "fine"}, "error": {"code": 502}}]}, retries.MAX_RETRIES + 1),
+    ],
+    ids=[
+        "blank",
+        "no code",
+        "a server error",
+        "a rate limit",
+        "a refused request",
+        "a refused request, no choice",
+        "a refused request, null choices",
+        "an error beside an answer",
+    ],
+)
+def test_a_failure_inside_a_200_reply_is_retried_unless_its_code_refuses_the_request(
+    monkeypatch: pytest.MonkeyPatch,
+    body: str | dict[str, object],
+    attempts: int,
+) -> None:
+    calls: list[int] = []
+
+    def failing_post(*_args: object, **_kwargs: object) -> httpx2.Response:
+        calls.append(1)
+        content = body if isinstance(body, str) else json.dumps(body)
+        return httpx2.Response(200, content=content, request=httpx2.Request("POST", core.OPENROUTER_URL))
+
+    monkeypatch.setattr("loc_arena.gateway.core.httpx2.post", failing_post)
+    monkeypatch.setattr("loc_arena.gateway.core.time.sleep", lambda _s: None)
+    provider = core.OpenRouterProvider(api_key="test-key", timeout=TIMEOUT_SECONDS)
+
+    with pytest.raises(core.ProviderError):
+        provider.generate("some/model", [{"role": "user", "content": "hi"}], 0.0, 16, None)
+
+    assert len(calls) == attempts
+
+
 def test_retry_delay_honors_retry_after_header() -> None:
     resp = httpx2.Response(
         status_code=429,
         headers={"Retry-After": "7"},
         request=httpx2.Request("POST", core.OPENROUTER_URL),
     )
-    assert core._retry_delay_seconds(resp, attempt=0) == 7.0
+    assert retries.retry_delay_seconds(resp, attempt=0) == 7.0
     # a missing header falls back to exponential backoff, capped at 30s
     bare = httpx2.Response(status_code=429, request=httpx2.Request("POST", core.OPENROUTER_URL))
-    assert core._retry_delay_seconds(bare, attempt=0) == core._BACKOFF_BASE_SECONDS
-    assert core._retry_delay_seconds(bare, attempt=10) == 30.0
+    assert retries.retry_delay_seconds(bare, attempt=0) == retries.BACKOFF_BASE_SECONDS
+    assert retries.retry_delay_seconds(bare, attempt=10) == 30.0
 
 
 @pytest.mark.parametrize(

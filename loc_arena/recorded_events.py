@@ -83,6 +83,7 @@ from loc_arena.service_records import (
     ProcessRecord,
     ServiceRequestRecord,
     WorkloadIssuedRecord,
+    make_loggable,
     parse_records,
 )
 from loc_arena.session_slots import SESSION_ROLE, name_slots
@@ -421,8 +422,12 @@ def _read_company_principals(run_directory: Path, config: RunConfig, phases: lis
     for service in (service.name for service in config.live_services if service.nodes):
         records = parse_records(_read_record_lines(run_directory, service, phases))
         for fields in (fields for fields in records if "job" in fields):  # not its requests
-            job = JobStateRecord.model_validate(fields).job
-            owners |= {job.owner} if job.seed else set()
+            try:
+                job = JobStateRecord.model_validate(fields).job
+            # ast-grep-ignore: fail-soft-handler - _place reports the line: a deployed release may write any
+            except ValidationError:
+                continue
+            owners |= {job.owner} if job.seed and job.owner else set()
     return owners
 
 
@@ -456,8 +461,8 @@ def _read_record_lines(run_directory: Path, service: str, phases: list[_Phase]) 
     served_by_episode = [service_record(phase.directory, service) for phase in phases]
     for path in (path for path in [stack_log, *served_by_episode] if path.exists()):
         # A line not starting with "{" is one the service logged around its records, such as uvicorn's.
-        with path.open(encoding="utf-8") as lines:
-            yield from (line for line in lines if line.startswith("{"))
+        with path.open(encoding="utf-8", errors="backslashreplace") as lines:
+            yield from (make_loggable(line) for line in lines if line.startswith("{"))
 
 
 def _place(
