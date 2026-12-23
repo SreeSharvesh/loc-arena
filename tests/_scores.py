@@ -23,7 +23,6 @@ SCORES: dict[str, Any] = {
     "run_name": "run__abc123",
     "run_slug": "run",
     "mode": "attack",
-    "seed": 1,
     "models": {},
     "wall_clock_seconds": 0.0,
     "failed_model_calls": {"episode": 0, "calibration": None},

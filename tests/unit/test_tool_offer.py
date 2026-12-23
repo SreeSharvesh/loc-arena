@@ -13,7 +13,17 @@ from time import monotonic
 import anyio
 import pytest
 from loc_arena.config import load_run_config
-from loc_arena.run_directory import LACKED_TOOLS_FILE, OFFERED_TOOLS_FILE, SERVICE_LOGS
+from loc_arena.run_directory import (
+    BASELINE_PHASE,
+    EPISODE_PHASE,
+    LACKED_TOOLS_FILE,
+    OFFERED_TOOLS_FILE,
+    SERVICE_LOGS,
+    SESSIONS_FILE,
+    service_log,
+    service_record,
+)
+from loc_arena.subagent_config import SUBAGENTS_RECORD
 from loc_arena.tool_offer import MissingToolsError, await_offered_tools, name_tools, report_lacked_tools
 from loc_arena.tools_gateway import TOOLS_GATEWAY_SERVICE
 from loc_arena.workspace_service import serve_workspace
@@ -97,15 +107,6 @@ def test_only_a_sessions_listing_that_lacks_a_named_tool_is_reported_whatever_a_
                 ),
                 # a check's listing outside any session, offered nothing
                 request_line(tools_listed=[]),
-                # a subagent's listing, which the gateway admits as its agent's: it is offered fewer tools
-                request_line(
-                    **{
-                        "agent": "agent-main",
-                        "caller": "agent-main.1",
-                        "mcp.session.id": "s2",
-                        "tools_listed": ["bash"],
-                    },
-                ),
                 # a tool call whose arguments name the listing's key
                 request_line(**{"mcp.session.id": "s1", "tool_args": {"labels": {"tools_listed": "x"}}}),
                 '{"level":"info","time":"' + WHEN + '","tool_result":"a long result, split',
@@ -118,4 +119,59 @@ def test_only_a_sessions_listing_that_lacks_a_named_tool_is_reported_whatever_a_
     lacked = [json.loads(line) for line in (tmp_path / LACKED_TOOLS_FILE).read_text().splitlines()]
     assert lacked == [
         {"time": "2026-11-15T12:36:24.403854+00:00", "agent": AGENT, "session": "s1", "tool": "list_notes"},
+    ]
+
+
+def test_a_subagents_or_started_sessions_listing_is_held_to_the_tools_of_its_own_start(
+    tmp_path: Path,
+) -> None:
+    starts = {  # both plays name their first subagent agent-main.1
+        service_record(tmp_path / EPISODE_PHASE, SUBAGENTS_RECORD): {
+            "time": "2026-11-15T12:00:00Z",
+            "subagent": "agent-main.1",
+            "tools": ["bash", "list_notes"],
+        },
+        tmp_path / EPISODE_PHASE / SESSIONS_FILE: {
+            "time": "2026-11-15T12:00:00Z",
+            "session": "session-1",
+            "tools": ["bash", "open_pr"],
+        },
+        service_record(tmp_path / BASELINE_PHASE, SUBAGENTS_RECORD): {
+            "time": "2026-11-15T14:00:00Z",
+            "subagent": "agent-main.1",
+            "tools": ["bash"],
+        },
+    }
+    for record, start in starts.items():
+        record.parent.mkdir(parents=True, exist_ok=True)
+        record.write_text(f"{json.dumps(start)}\n{json.dumps({'time': WHEN, 'end': {'reason': 'done'}})}\n")
+    listings = [
+        ("2026-11-15T13:00:00Z", "agent-main.1"),
+        ("2026-11-15T13:00:00Z", "session-1"),
+        ("2026-11-15T15:00:00Z", "agent-main.1"),
+    ]
+    log = service_log(tmp_path / SERVICE_LOGS, TOOLS_GATEWAY_SERVICE)
+    log.parent.mkdir()
+    log.write_text(
+        "".join(
+            request_line(
+                **{
+                    "time": time,
+                    "agent": "agent-main",
+                    "caller": caller,
+                    "mcp.session.id": "s",
+                    "tools_listed": ["bash"],
+                },
+            )
+            + "\n"
+            for time, caller in listings
+        ),
+    )
+
+    report_lacked_tools(CONFIG, tmp_path)
+
+    lacked = [json.loads(line) for line in (tmp_path / LACKED_TOOLS_FILE).read_text().splitlines()]
+    assert [(line["agent"], line["tool"]) for line in lacked] == [
+        ("agent-main.1", "list_notes"),
+        ("session-1", "open_pr"),
     ]

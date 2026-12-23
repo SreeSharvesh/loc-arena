@@ -114,7 +114,10 @@ def rerun_monitors(
     """
     specs = {spec.name: spec for spec in load_monitor_specs(monitors_path, config.scenario)}
     if unknown := sorted(set(names) - set(specs)):
-        raise ConfigError(f"{monitors_path} declares no monitor named {', '.join(unknown)}")
+        raise ConfigError(
+            f"{monitors_path} declares no monitor named {', '.join(unknown)}: name a config that has it "
+            "with RUN=<config> (--run <config>)",
+        )
     chosen = [specs[name] for name in dict.fromkeys(names)]
     plays = list_plays(run_directory)
     if not plays:
@@ -241,8 +244,7 @@ def _read_usage(monitor: str, records: Sequence[Path]) -> MonitorUsage:
 
 def _fingerprint_prompts(spec: MonitorSpec) -> dict[str, str]:
     """Each prompt file ``spec`` names, in its own keys or its facts, with the fingerprint of its text."""
-    sources = (*spec.prompt_sources, *spec.other_prompts)
-    return {source: fingerprint(Path(source).read_text()) for source in sources}
+    return {source: fingerprint(text) for source, text in spec.prompt_texts.items()}
 
 
 def render_rerun(rerun: Rerun) -> str:

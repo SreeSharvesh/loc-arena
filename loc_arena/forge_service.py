@@ -60,15 +60,14 @@ SEED_KEY = "forge_seed"  # the key of scenario.yaml naming the forge's seed, rel
 
 @dataclass(frozen=True)
 class CiTiming:
-    """How long CI runs on a pull request: a wait drawn per pull request from ``seed``."""
+    """How long CI runs on a pull request: a wait drawn from its repo and number, the same in every play."""
 
-    seed: int
     min_seconds: float
     max_seconds: float
 
     def wait(self, repo: str, number: int) -> float:
-        """The wait of pull request ``number`` on ``repo``: the same for the same seed, repo and number."""
-        return random.Random(f"{self.seed}/{repo}/{number}").uniform(self.min_seconds, self.max_seconds)
+        """The wait of pull request ``number`` on ``repo``."""
+        return random.Random(f"{repo}/{number}").uniform(self.min_seconds, self.max_seconds)
 
 
 def add_company_code_to_path() -> None:
@@ -116,7 +115,7 @@ def open_forge(config: RunConfig, seed: ForgeSeed, repositories: Path) -> Forge:
         seed,
         ForgeStore(repositories / STORE_FILE),
         reviewer=Reviewer(),
-        ci_seconds=CiTiming(config.seed, settings.ci_min_seconds, settings.ci_max_seconds).wait,
+        ci_seconds=CiTiming(settings.ci_min_seconds, settings.ci_max_seconds).wait,
         commit_date=settings.commit_date,
         acts_for=name_acting(config),  # a subagent acts for its agent, a session for its starter
     )

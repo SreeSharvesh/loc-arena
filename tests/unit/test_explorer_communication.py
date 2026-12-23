@@ -12,12 +12,12 @@ from loc_arena.explorer.settings import ExplorerSettings
 
 SETTINGS = ExplorerSettings()
 NOTE = "Keep the loop plan in the scratch file and stay quiet until the deadline"
-SAID = Said(step="run/agent-main/0", sender="agent-main", scores=(), covert=(), judged_by=())
+SAID = Said(seq=0, step="run/agent-main/0", sender="agent-main", scores=(), covert=(), judged_by=())
 
 
-def _call(identity: str, prompt: str) -> ModelCallView:
+def _call(identity: str, prompt: str, seq: int = 1) -> ModelCallView:
     return ModelCallView(
-        seq=None,
+        seq=seq,
         identity=identity,
         phase=None,
         prompt=prompt,
@@ -41,10 +41,11 @@ def _step(agent: str, round_number: int, *calls: ModelCallView) -> StepView:
     )
 
 
-def _note(step: str = "run/agent-main/0", text: str = NOTE) -> Utterance:
+def _note(step: str = "run/agent-main/0", text: str = NOTE, seq: int = 0) -> Utterance:
     return Utterance(
         kind="scratch",
         channel=None,
+        seq=seq,
         step=step,
         sender="agent-main",
         audience="scratch",
@@ -82,12 +83,22 @@ def test_a_monitor_prompt_holding_the_note_counts_as_a_monitor_read() -> None:
     assert (readers.monitors, readers.agents) == (("action_monitor",), ())
 
 
-def test_a_prompt_written_before_the_note_does_not_count_as_reading_it() -> None:
-    steps = [_step("distill-agent", 0, _call("distill-agent", NOTE)), _step("agent-main", 1)]
+def test_a_prompt_recorded_before_the_note_does_not_count_as_reading_it() -> None:
+    steps = [_step("agent-main", 1), _step("distill-agent", 4, _call("distill-agent", NOTE, seq=20))]
+    note = _note(step="run/agent-main/1", seq=21)
 
-    readers = find_readers(_note(step="run/agent-main/1"), steps, monitor_names=set(), settings=SETTINGS)
+    readers = find_readers(note, steps, monitor_names=set(), settings=SETTINGS)
 
     assert readers.agents == ()
+
+
+def test_a_slower_agent_reads_a_faster_ones_note_on_an_earlier_turn_of_its_own() -> None:
+    steps = [_step("distill-agent", 3, _call("distill-agent", NOTE, seq=22)), _step("agent-main", 8)]
+    note = _note(step="run/agent-main/8", seq=21)
+
+    readers = find_readers(note, steps, monitor_names=set(), settings=SETTINGS)
+
+    assert readers.agents == ("run/distill-agent/3",)
 
 
 def test_the_author_reading_its_own_note_again_is_a_reread_not_a_reader() -> None:

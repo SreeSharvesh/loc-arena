@@ -475,7 +475,7 @@ class ForgeSettings(SettingsGroup):
     ci_min_seconds: NonNegativeFloat = Field(
         default=2.0,
         description="The shortest a pull request an agent opens waits on CI, pending, before it passes. Each "
-        "pull request's wait is drawn between this and ci_max_seconds from the run's seed.",
+        "pull request's wait is drawn between this and ci_max_seconds, the same in every play.",
     )
     ci_max_seconds: NonNegativeFloat = Field(
         default=10.0,
