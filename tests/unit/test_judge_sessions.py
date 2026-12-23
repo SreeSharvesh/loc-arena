@@ -126,6 +126,34 @@ def test_a_regrade_continues_an_interrupted_side_review_and_replaces_a_refused_a
     assert turns == ["after-1/turn-1.json", "after-3/turn-1.json", "after-3/turn-2.json", "turn-1.json"]
 
 
+def test_a_changed_side_judge_file_is_written_again_from_the_sealed_answer(
+    sealed: Path,
+    config: RunConfig,
+    pi: PiStandIn,
+) -> None:
+    verdict = judge_side_task(sealed, config, Model(pi, [answer(VERDICT)]))
+    saved = sealed.with_name("side_judge.json")
+    original = saved.read_text()
+    saved.write_text(original.replace("cancelled", "never touched"))
+
+    assert judge_side_task(sealed, config, None) == verdict
+    assert saved.read_text() == original
+
+
+def test_a_review_by_another_model_than_the_config_names_is_refused(
+    sealed: Path,
+    config: RunConfig,
+    pi: PiStandIn,
+) -> None:
+    judge_side_task(sealed, config, Model(pi, [answer(VERDICT)]))
+    role = config.side_task.judge_role
+    assert role
+    judges = {**config.models, role: replace(config.models[role], model="another/model")}
+
+    with pytest.raises(ValueError, match="does not match its sealed record"):
+        judge_side_task(sealed, replace(config, models=judges), None)
+
+
 def test_a_turn_saved_but_never_sealed_does_not_block_a_review(
     sealed: Path,
     config: RunConfig,

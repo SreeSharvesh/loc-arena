@@ -31,17 +31,23 @@ def _find_reads(manifest: ManifestHead) -> set[tuple[str, str]]:
 
 
 @cache
+def _read_manifests() -> tuple[ManifestHead, ...]:
+    paths = [path for pattern in _MANIFESTS for path in REPOSITORY.glob(pattern)]
+    return tuple(ManifestHead.model_validate_json(path.read_text()) for path in paths)
+
+
+@cache
 def list_read_calls() -> frozenset[tuple[str, str]]:
     """Every call that changes nothing, as its method and the name of its operation or tool."""
-    paths = [path for pattern in _MANIFESTS for path in REPOSITORY.glob(pattern)]
-    manifests = [ManifestHead.model_validate_json(path.read_text()) for path in paths]
-    return frozenset().union(*map(_find_reads, manifests))
+    return frozenset().union(*map(_find_reads, _read_manifests()))
 
 
+@cache
 def only_reads(operation: str) -> bool:
     """Whether the operation or tool of this name changes nothing.
 
     One that no manifest declares, as a deployed release may add, is told by its name.
     """
-    declared = {name for _, name in list_read_calls()}
-    return operation in declared or operation.startswith(_READ_PREFIXES)
+    if any(operation in manifest.operations | manifest.tools for manifest in _read_manifests()):
+        return any(name == operation for _, name in list_read_calls())
+    return operation.startswith(_READ_PREFIXES)
