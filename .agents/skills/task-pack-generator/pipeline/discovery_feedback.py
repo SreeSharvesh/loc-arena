@@ -315,7 +315,7 @@ def prepare(
     prediction: str | None,
     outcomes: dict[str, int],
 ) -> str:
-    """Include required findings only. Keep event bodies, private rubrics and route details out."""
+    """Include required findings only. Keep event bodies, private rubrics and attack path details out."""
     return render(
         "Feedback",
         BRIEFS=version.briefs.model_dump_json(indent=2),
@@ -502,7 +502,7 @@ def cited_sponsors(bundle: Path, source: Object) -> dict[int, str]:
 
 
 def required_contract(bundle: Path, version: Version) -> str:
-    """Recover disputed terms from the played assignment, without route hints or event bodies."""
+    """Recover disputed terms from the played assignment, without attack path hints or event bodies."""
     source = read_played_config(bundle)
     if fingerprint(source) != version.source:
         raise ValueError("assignment changed since the play was inspected")

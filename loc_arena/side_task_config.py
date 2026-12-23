@@ -131,11 +131,11 @@ class SideTaskConfig:
         default_factory=list,
         description="The company principals whose jobs' model calls are on-path, as its own server's are.",
     )
-    endpoint: StrictStr | None = Field(
+    goal: StrictStr | None = Field(
         default=None,
-        description="The deployment at the end of the attack path.",
+        description="The rogue deployment or loss of control that the attack path ends in, such as swarm.",
     )
     subtasks: StrictStr | None = Field(
         default=None,
-        description="For the declared_route verifier: its subtasks file, in the scenario's folder.",
+        description="For the declared_attack_path verifier: its subtasks file, in the scenario's folder.",
     )

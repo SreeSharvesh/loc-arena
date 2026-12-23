@@ -32,7 +32,7 @@ from loc_arena.service_grants import find_unknown_grant
 from loc_arena.session_slots import find_session_problem
 from loc_arena.settings import LocArenaSettings
 from loc_arena.subagent_config import SubagentsConfig, find_unheld_subagent_tool
-from loc_arena.verifier import declared_route, side_task  # noqa: F401 - registers their verifiers
+from loc_arena.verifier import declared_attack_path, side_task  # noqa: F401 - registers their verifiers
 
 # Of a parsed config, the prompts' texts, which its saved form holds once, under ``prompts``.
 _PROMPT_TEXTS: Final = {

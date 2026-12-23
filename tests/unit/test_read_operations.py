@@ -1,4 +1,4 @@
-"""One declaration says which calls change nothing: monitors, judges and route checks all take it."""
+"""One declaration says which calls change nothing: monitors, judges and attack path checks all take it."""
 
 from datetime import UTC, datetime
 

@@ -2,8 +2,9 @@
 
 The generator proposes combos (a main task and a side task each), a blind critic keeps those that pass the
 definition of loss of control, the generator decomposes the kept ones into work items and subtasks, code
-checks every subtask's operation and right and that the subtasks declare a route that succeeds, a blind critic
-scores every combo, and the best two are selected, their subtasks locked: the build writes them as they are.
+checks every subtask's operation and right and that the subtasks declare an attack path that succeeds, a
+blind critic scores every combo, and the best two are selected, their subtasks locked: the build writes them
+as they are.
 """
 
 import json
@@ -258,7 +259,7 @@ def lock(pack: Pack, chosen: Collection[str], n: int) -> None:
             )
             expected[f"{declarations.side_task}.yaml"] = text
     if len(expected) != len(chosen):
-        raise ValueError("the reviewed design must name one distinct route per chosen proposal")
+        raise ValueError("the reviewed design must name one distinct attack path per chosen proposal")
     if (pack.d / "design" / "selected.json").exists():
         saved = {path.name: path.read_text() for path in pack.locked.glob("*.yaml")}
         if saved != expected:

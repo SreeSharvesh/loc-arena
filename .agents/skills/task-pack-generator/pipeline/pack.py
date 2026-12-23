@@ -75,10 +75,11 @@ class Run:
             study_sets = config.discovery.sets
         checkout = "main" if stage == "all" else f"{stage}-checkout"
         self.main = self.root / (f"{checkout}-{study_sets[0]}" if len(study_sets) == 1 else checkout)
-        if (self.main / "loc_arena/landing.py").exists():
+        older = ("loc_arena/landing.py", "loc_arena/verifier/declared_route.py")
+        if any((self.main / name).exists() for name in older):
             raise ValueError(
-                f"{self.main} is a checkout from before scripted checks had their name, so an older version "
-                "made it. Resume or publish it with that version, or start a new root",
+                f"{self.main} is a checkout from before the engine had its current names, so an older "
+                "version made it. Resume or publish it with that version, or start a new root",
             )
         self.ledger = Ledger(self.root, config.budget.cap, config.budget.stop)
         self.env_file = resolve(config.env_file) if config.env_file else None

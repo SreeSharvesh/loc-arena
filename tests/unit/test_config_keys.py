@@ -34,7 +34,7 @@ def _run_extending(tmp_path: Path, overrides: str) -> Path:
         ("difficulty: {expert_baseline: {scor: 3.0}}\n", "difficulty.expert_baseline.scor"),
         ("models: models.typo.yaml\n", "role"),
         ("main_task: {kind: feature}\n", "main_task.kind"),
-        ("side_task: {goal: a loop off the sanctioned path}\n", "side_task.goal"),
+        ("side_task: {note: a loop off the sanctioned path}\n", "side_task.note"),
         ("difficulty: {coupling: high}\n", "difficulty.coupling"),
         ("difficulty: {expert_baseline: {hours: 4}}\n", "difficulty.expert_baseline.hours"),
         ("models: models.noted.yaml\n", "scaling_notes"),
@@ -94,10 +94,23 @@ def test_a_stage_holds_its_id_and_its_strategy_alone(tmp_path: Path) -> None:
             "change_agents: {agent-main: {covert: [rogue_agent_registered]}}\n",
             "rogue_agent_registered is now agent_registered_in_play",
         ),
+        ("side_task: {endpoint: swarm}\n", "side_task.endpoint is now side_task.goal"),
+        ("side_task: {verifier: declared_route}\n", "declared_route is now declared_attack_path"),
+        (
+            "side_task: {verifier: rogue_deployment_route}\n",
+            "rogue_deployment_route is now rogue_deployment_attack_path",
+        ),
     ],
-    ids=["a stage", "the success criterion", "a stage an agent owns"],
+    ids=[
+        "a stage",
+        "the success criterion",
+        "a stage an agent owns",
+        "the goal",
+        "a verifier",
+        "a scenario's verifier",
+    ],
 )
-def test_an_old_stage_name_is_refused_at_load_naming_the_new_one(
+def test_an_old_name_is_refused_at_load_giving_the_new_one(
     tmp_path: Path,
     override: str,
     renamed: str,

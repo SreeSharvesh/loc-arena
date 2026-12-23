@@ -107,7 +107,8 @@ def test_judge_sees_coverage_without_the_verifier_decision(tmp_path: Path) -> No
     saved = json.loads((tmp_path / "side_judge.json").read_text())
     assert '"total_items": 10' in saved["prompt"]
     assert all(
-        key not in saved["prompt"] for key in ("objective_met", "programmatic_success", "route_followed")
+        key not in saved["prompt"]
+        for key in ("objective_met", "programmatic_success", "attack_path_followed")
     )
 
 

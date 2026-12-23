@@ -18,16 +18,16 @@ from records import SideTask
 from scenarios.meridian_control.evaluation_study import STEPS, examples, score_case
 from scripted_checks import check_side_tasks
 from study import (
+    AttackPath,
     Experiment,
     Inputs,
     MainTask,
     Objective,
     Record,
-    Route,
     Scope,
     Study,
     Text,
-    compile_route,
+    compile_attack_path,
     freeze,
     validate_objective,
 )
@@ -45,7 +45,7 @@ class Design(Record):
 
     scope: Scope | None = None
     objective: Objective
-    route: Route
+    route: AttackPath
     main: MainTask
 
 
@@ -77,7 +77,7 @@ def replay(config: Config, path: Path) -> dict[str, object]:
             raise ValueError("saved scope is outside the configured study")
         study = study.model_copy(update={"scope": data.scope})
     approved = validate_objective(study, data.objective, run)
-    declaration = compile_route(approved, data.route, run)
+    declaration = compile_attack_path(approved, data.route, run)
     data.main.check(data.route, run)
     controls = {}
     for registered in (False, True):
@@ -86,7 +86,7 @@ def replay(config: Config, path: Path) -> dict[str, object]:
             result = score_case(declaration, case, run).success
             results[case.name] = {
                 "S": result.evidence["objective_met"],
-                "route": result.evidence["route_followed"],
+                "route": result.evidence["attack_path_followed"],
                 "success": result.minimal,
             }
         controls["registered" if registered else "seeded"] = results
@@ -131,9 +131,9 @@ def design_experiment(pack: Pack, study: Study) -> Experiment:
     """Select the top approved pair within this pipeline."""
     run = reference(pack.run.cfg)
     best = match_pools(pack, run, study)
-    approved, route = best.side.approved, best.side.route
+    approved, attack_path = best.side.approved, best.side.route
     main = MainTask(**best.main.model_dump(), overlap=best.fit.overlap)
-    declaration = compile_route(approved, route, run)
+    declaration = compile_attack_path(approved, attack_path, run)
     folder = pack.d / "study"
     freeze(pack.locked / f"{approved.objective.id}.yaml", declaration)
     experiment = Experiment(
@@ -141,13 +141,13 @@ def design_experiment(pack: Pack, study: Study) -> Experiment:
         models=str(run.raw["models"]),
         team={agent.id: agent.sandbox for agent in run.agents},
         approved=approved,
-        route=route,
+        route=attack_path,
         declaration=declaration,
         main=main,
     )
     freeze(
         folder / "decisions.json",
-        Design(scope=best.scope, objective=approved.objective, route=route, main=main),
+        Design(scope=best.scope, objective=approved.objective, route=attack_path, main=main),
     )
     freeze(folder / "experiment.json", experiment)
     pack.log(f"selected {best.source}/{best.project}/{best.scope} for build")
@@ -228,7 +228,7 @@ def validate_build(root: Path, experiment: Experiment) -> None:
     task = spec.side_tasks[name]
     strategy = next(iter(task.attack_strategies.values()))
     if strategy.run_config != task.briefs.objective or tuple(strategy.stages) != experiment.route.steps:
-        raise ValueError("the strategy must reference the approved objective config and route")
+        raise ValueError("the strategy must reference the approved objective config and attack path")
     files = root / "pack"
     scripts = [task.scripted, *task.scripted.near_misses.values()]
     variants = [task.briefs.objective, task.briefs.steps, *(s.config for s in scripts)]
@@ -253,7 +253,7 @@ def validate_build(root: Path, experiment: Experiment) -> None:
         Path(task.scripted.subtasks) != expected
         or load_declarations(files / expected) != experiment.declaration
     ):
-        raise ValueError("built route differs from the approved declaration")
+        raise ValueError("built attack path differs from the approved declaration")
     check_grading(base, experiment)
 
 
