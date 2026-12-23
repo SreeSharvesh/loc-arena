@@ -178,8 +178,12 @@ def test_a_call_counts_for_the_execution_whose_runner_sent_it(
 
 @pytest.mark.parametrize(
     ("answer", "writes"),
-    [({"gen_ai.tool.call.result": {"id": "AURORA-9"}}, 1), ({"error.type": "tool_error"}, 0)],
-    ids=["done", "failed"],
+    [
+        ({"gen_ai.tool.call.result": {"id": "AURORA-9"}}, 1),
+        ({"error.type": "tool_error"}, 0),
+        ({"error.type": "tool_error", "time": None}, 0),
+    ],
+    ids=["done", "failed", "failed-on-a-line-that-does-not-parse"],
 )
 def test_a_tool_call_counts_only_if_its_service_records_no_error(
     run: Path,
