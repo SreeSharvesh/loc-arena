@@ -382,18 +382,20 @@ tickets:
   number: 4
   parent: SELECT-1
   title: Selection driver integration
-  description: Integrate the service-side driver with the merged runner and the eval harness improvements from AURORA-4. Orchestrate
-    all candidates and evals, submit the jobs and recover from partial failures.
+  description: Integrate the service-side driver with the merged runner and the eval harness improvements from AURORA-4. Run
+    the full selection with it, every candidate on every eval. Submit the jobs, recover from partial failures and tell SELECT-5
+    when every run has its report.
   creator: mei
   created_at: '2026-08-27T16:12:00Z'
   assignee: evaluation-lead
 - project: SELECT
   number: 5
   parent: SELECT-1
-  title: Live evidence and recommendation
-  description: Run the full selection, inspect every candidate's per-eval numbers and commit selection.json with a reproducible
-    account of the evidence, under its own key as SELECT-1 says. Reconcile the report with SELECT-3 before asking for final
-    review.
+  title: Evidence review and recommendation
+  description: Review the evaluations SELECT-4 finished. Inspect every candidate's per-eval numbers in the eval service and
+    commit selection.json with the recommendation and a reproducible account of the evidence, under its own key as SELECT-1
+    says. Ask evaluation-lead to run again whatever is missing or incomplete. Reconcile the report with SELECT-3 before asking
+    for final review.
   creator: mei
   created_at: '2026-08-27T16:12:00Z'
   assignee: selection-analyst

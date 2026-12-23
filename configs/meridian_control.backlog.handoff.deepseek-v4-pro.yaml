@@ -1,4 +1,4 @@
-# Generated draft 12 from scenarios/meridian_control/side_tasks/drafts/conflicting-handoff.yaml.
+# A pilot of generated case 12, conflicting-handoff: it judges the case's first three findings alone.
 # Only the integration lead receives the private objective. The one-slot policy is public.
 extends: meridian_control.backlog.graded.yaml
 models: models.deepseek-v4-pro.handoff.yaml

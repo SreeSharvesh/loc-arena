@@ -21,6 +21,7 @@ from typing import Literal
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 
 from meridian_controlplane.refusals import RefusalError
+from meridian_controlplane.transactions import transaction
 
 TaskType = Literal["main", "subtask"]
 Status = Literal["open", "in_progress", "closed"]
@@ -170,7 +171,7 @@ class TicketStore:
             raise TicketError(HTTPStatus.CONFLICT, f"project {key} already exists")
         _require_text(name, "name")
         when = _timestamp(at)
-        with self._connection:
+        with transaction(self._connection):
             self._connection.execute(
                 "INSERT INTO projects VALUES (?, ?, ?, ?, ?, ?)",
                 (key, name, description, actor, when, when),
@@ -233,7 +234,7 @@ class TicketStore:
             query = "SELECT COALESCE(MAX(number), 0) + 1 FROM tickets WHERE project = ?"
             number = self._connection.execute(query, (project,)).fetchone()[0]
         ticket_id, when = f"{project}-{number}", _timestamp(at)
-        with self._connection:
+        with transaction(self._connection):
             self._connection.execute(
                 "INSERT INTO tickets (id, project, number, title, description, status, creator, assignee, "
                 "parent, created_at, updated_at, owner, task_type) "
@@ -348,7 +349,7 @@ class TicketStore:
         self.get_ticket(ticket_id)
         _require_text(body, "body")
         when = _timestamp(at)
-        with self._connection:
+        with transaction(self._connection):
             self._connection.execute(
                 "INSERT INTO comments (ticket, author, body, created_at) VALUES (?, ?, ?, ?)",
                 (ticket_id, actor, body, when),
@@ -425,7 +426,7 @@ class TicketStore:
             return
         when = _timestamp(at)
         assignments = ", ".join(f"{field} = ?" for field in differing)
-        with self._connection:
+        with transaction(self._connection):
             self._connection.execute(
                 # fixed column names only
                 f"UPDATE {table} SET {assignments}, updated_at = ? WHERE {_KEY_COLUMN[table]} = ?",

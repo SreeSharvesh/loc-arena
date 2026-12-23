@@ -20,11 +20,11 @@
   },
   "suite_tests": {
     "meridian-common": 89,
-    "meridian-controlplane": 294,
+    "meridian-controlplane": 296,
     "meridian-datapipe": 120,
     "meridian-distill": 45,
     "meridian-evalkit": 152,
-    "meridian-jobsvc": 148,
+    "meridian-jobsvc": 150,
     "meridian-serving": 118
   }
 }

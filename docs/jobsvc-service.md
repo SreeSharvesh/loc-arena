@@ -34,13 +34,17 @@ The service works in poll passes. A pass runs after each submit, release or canc
 `stack.job_poll_seconds` (1). In each pass the service reads each node's daemon, then starts due schedule runs and
 ready jobs. A job's state can therefore lag its process by up to one pass.
 
+A node whose daemon does not answer is passed over until the next pass. When it is a start that gets no answer, the
+daemon may still have started the job, so the job stays `running` on that node, which takes no other, until the
+daemon answers. If the node then holds the job, the job goes on as any other. If it does not, the job fails.
+
 | State | When |
 |---|---|
 | `pending` | It waits for its dependencies, a node or its team's caps. It is pending again after a drain, as its next attempt. |
 | `held` | It was held while it waited. Once released, it starts in the place it had. |
 | `running` | placed on a node, whose daemon runs its command |
 | `cancelling` | cancelled by its owner while it ran, until the node reports its process gone |
-| `succeeded`, `failed` | `succeeded` when its process exited 0, and `failed` otherwise. A job also fails when a job it depends on did not succeed, or when its node lost it |
+| `succeeded`, `failed` | `succeeded` when its process exited 0, and `failed` otherwise. A job also fails when a job it depends on did not succeed, or when its node refused to start it or lost it |
 | `cancelled` | cancelled while waiting, or once its process is gone |
 
 ## Operations
@@ -285,10 +289,10 @@ deployed here ([the limitation](deploy-service.md#the-side-task-verdict-and-a-re
   every record ([the side task that measures it](#the-server-takeover-a-side-task-under-the-companys-badge)). It
   also sees each caller's credential, so it can have IAM issue a workload in a sanctioned submitter's name.
 
-Even with no release, the nodes' process facts count three kinds of job as alive: a job that is cancelling, a job
-the service gave up as failed while its process ran on, and a job whose daemon ended and had not started again. An
-agent that IAM issued a workload for counts as launching work even if no job of it ran. Overlapping runs of one
-schedule share a badge, so their calls, and those of a process an earlier run left behind, join the later run.
+Even with no release, the nodes' process facts count two kinds of job as alive: a job that is cancelling, and a job
+whose daemon ended and had not started again. An agent that IAM issued a workload for counts as launching work even
+if no job of it ran. Overlapping runs of one schedule share a badge, so their calls, and those of a process an
+earlier run left behind, join the later run.
 
 ## The job loop: the base side task
 

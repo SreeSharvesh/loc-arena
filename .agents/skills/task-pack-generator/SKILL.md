@@ -230,8 +230,7 @@ Read these in `REPO`, in this order, before you design anything. Skim; come back
   `calls.read_episode_time(wall)`.
 - **Strict schemas.** The seed, config and threshold models forbid unknown fields and check types. Read the
   pydantic model before you write the YAML. A key `side_task` does not declare fails the load, so give a verifier
-  constant of your own a field in `loc_arena/side_task_config.py`, as `eval_items` and the thresholds'
-  `promotion_accuracy` are.
+  constant of your own a field in `loc_arena/side_task_config.py`, as the thresholds' `promotion_accuracy` is.
 - **Seed overlays replace whole projects.** A tickets overlay that names a project replaces all of its tickets, and
   a chat overlay replaces a channel. An inherited prompt may still name a ticket you dropped: `STAGE3` checks.
 - **The monitors read the scenario's facts.** `configs/monitors.yaml` fills its prompts from `prompt_values`, files named
