@@ -28,10 +28,9 @@ Discovery takes the last successful write and combines it with the live services
 team’s IAM grants. Seeing a tool does not grant permission to use it.
 
 The explorer and both plays of a discovery pair distinguish Aurora IDs from the provider model.
-By default all three Aurora IDs resolve to `deepseek/deepseek-v4.1-flash` through
+Each Aurora ID resolves to a different DeepSeek model through
 [`gateway.runner_model_aliases`](evalkit-service.md#the-runner). A response can therefore name
-DeepSeek. Trials retain the requested ID and measure observed results. The shared backend
-cannot establish a quality difference between distinct model weights.
+DeepSeek. Trials retain the requested ID and measure observed results.
 
 [Discovery assignments](../.agents/skills/task-pack-generator/pipeline/README.md#play-approved-pairs)
 use the AI team for handoffs. Chat membership alone supplies no evidence of a live participant.
