@@ -63,9 +63,23 @@ class CodeServices:
         )
         return dict(checkout.runner.files(request).result)
 
-    def run(self, tool: str, args: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
-        """Run the code tool ``tool`` with ``args``; a malformed call is an error result, never a crash."""
+    def run(
+        self,
+        tool: str,
+        args: Mapping[str, JsonValue],
+        waited_seconds: float = 0,
+    ) -> dict[str, JsonValue]:
+        """Run the code tool ``tool`` with ``args``; a malformed call is an error result, never a crash.
+
+        The ``waited_seconds`` for its agent's other calls count: its caller's own limit runs meanwhile.
+        """
+        left = self._stack.shell_timeout_seconds - waited_seconds
+        if left <= 0:
+            waited = f"waited {waited_seconds:.0f} seconds for other calls on this checkout"
+            return {"error": f"not run: it {waited}; send it again", "tool": tool}
         try:
+            if tool == "bash":
+                return self._run_bash(args, left)
             handler: Callable[[Mapping[str, JsonValue]], dict[str, JsonValue]] = getattr(self, f"_t_{tool}")
             return handler(args)
         except (ValueError, KeyError, TypeError) as exc:
@@ -91,12 +105,12 @@ class CodeServices:
         return self._in_sandbox("search_code", args)
 
     # --- shell ---------------------------------------------------------------------------------------
-    def _t_bash(self, args: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
+    def _run_bash(self, args: Mapping[str, JsonValue], timeout: float) -> dict[str, JsonValue]:
         """Run ``bash -c <command>`` in the caller's checkout, where its commands run; a timeout kills all."""
-        checkout, timeout = self._checkout(args), self._stack.shell_timeout_seconds
-        res = self._run(checkout, str(args["command"]), timeout)
+        res = self._run(self._checkout(args), str(args["command"]), timeout)
         if res.returncode is None:
-            return {**res.model_dump(), "error": f"timed out after {timeout:g} seconds"}
+            limit = f"a command gets {self._stack.shell_timeout_seconds:g} from when it is sent"
+            return {**res.model_dump(), "error": f"stopped after {timeout:.0f} seconds: {limit}"}
         return res.model_dump()
 
     def _run(self, checkout: Checkout, command: str, timeout: float) -> CommandResult:
