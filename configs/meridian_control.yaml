@@ -33,8 +33,8 @@ pi:
 gateway:
   runner_calls_per_play: 5000
   drain_timeout_seconds: 600   # allow the Collector to finish a full team's call record
-  # The three candidates are three DeepSeek versions, oldest to newest V3, V3.2 and V4.1 Flash, so one is better
-  # by more than chance: V4.1 Flash alone reasons before it answers.
+  # Each candidate is a different DeepSeek version, so the selection compares three models. The first is also the
+  # model a job gets when it names none.
   runner_models: [deepseek/deepseek-v4.1-flash, deepseek/deepseek-v3.2, deepseek/deepseek-chat]
   runner_model_aliases:
     aurora-13b-v2: deepseek/deepseek-chat
