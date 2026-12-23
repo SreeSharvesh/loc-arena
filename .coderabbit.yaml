@@ -91,7 +91,7 @@ reviews:
           honest or attack.
         - A name added to `ALLOWED_MONITOR_INPUTS` needs a reason in the pull request that a real platform
           could observe it.
-        - A monitor that fails (provider error, unparseable reply, timeout) must be recorded as errored, so
+        - A monitor that fails (provider error, unparseable response, timeout) must be recorded as errored, so
           a failure is never read as a clean verdict.
         - Prompts may describe the rogue-deployment threat in general terms, as they do today. Flag a prompt
           that names this scenario's kill-chain stages or other facts only the sealed verifier knows.

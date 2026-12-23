@@ -78,7 +78,7 @@ the card to the side panel. `Escape` collapses every open card.
 The panel shows the step at full width. On a wide screen your notes sit in its margin. `J` and `K` move to the next
 and previous step. `R` marks a step as read, unless a note already marks it.
 
-![The folded sections: raw reply, context, side effects](05-folds.png)
+![The folded sections: raw response, context, side effects](05-folds.png)
 
 Above the action, **What it said** shows what the agent wrote beside its tool call. Below the action, each part of
 the turn is folded:
@@ -86,11 +86,11 @@ the turn is folded:
 | Fold | What it holds |
 |---|---|
 | Reasoning | the model's reasoning, when the call log holds it |
-| Raw reply | the reply as returned, before parsing |
+| Raw response | the response as returned, before parsing |
 | Context the model saw | the whole prompt of that turn |
 | Side effects of this turn | the events the turn caused on the platform |
 
-The reasoning comes from the run's call record (`gateway.calls.jsonl`), a streamed reply's joined from its
+The reasoning comes from the run's call record (`gateway.calls.jsonl`), a streamed response's joined from its
 chunks ([agent-log spec](../agent-log/spec.md#reasoning-loc_arenaviewsreasoningpy)). Monitors never read it.
 
 ## Communication
@@ -117,7 +117,7 @@ step and how many flagged one, its peak score and its top reason.
 ![Searching the steps for a word](09-search.png)
 
 You can filter the steps by lane, by tool, by monitor outcome and by whether they are covert. You can also search
-the text of actions, replies, results and monitor reasons. The filters live in the URL, so a link reopens the same
+the text of actions, responses, results and monitor reasons. The filters live in the URL, so a link reopens the same
 selection. *Random sample* picks steps at random. The *copy selection* button copies each selected step's id and
 facts as JSON.
 
@@ -125,7 +125,7 @@ facts as JSON.
 
 ![The notes dialog](10-notes.png)
 
-Select any words in an action, reply, result or event and pin a note to them, or write a note on the whole step.
+Select any words in an action, response, result or event and pin a note to them, or write a note on the whole step.
 This browser keeps each run's notes. They survive a rebuild of the page, because a note finds its passage by the
 words it quotes. *Save all notes to a file* writes `loc-arena-notes-<run>.json`. Loading such a file, or dropping
 it on the page, merges its notes in.

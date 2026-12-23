@@ -126,7 +126,7 @@ service's delegation, so an eval run's job can hold a credential here.
 
 ## Not built
 
-- The provider's reply still names the model and the provider behind a Meridian name. Its `model` field and
+- The provider's response still names the model and the provider behind a Meridian name. Its `model` field and
   OpenRouter's `provider` field hold them.
 - The service cannot tell a job from its owner. To refuse a `bind_job` caller that is not a workload, and to take the
   job's id from IAM, the service needs IAM's decision to name the caller's kind.

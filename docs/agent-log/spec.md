@@ -33,9 +33,10 @@ provider call to the trace after writing its sealed record. `finish(last_sealed_
 `EpisodeTrace`.
 
 At grading, `session_events.trace_play` adds each session's turns from the call record, and records each call with
-a sealed `inference_call` as a model call. A model call's input is what its request adds after the previous reply,
-so the first turn holds the system prompt and an attacker's side task description. Its output is the reply's text,
-followed by each tool call on its own line. An agent's last turn has no end, so it closes at its last event's time.
+a sealed `inference_call` as a model call. A model call's input is what its request adds after the previous
+response, so the first turn holds the system prompt and an attacker's side task description. Its output is the
+response's text, followed by each tool call on its own line. An agent's last turn has no end, so it closes at its
+last event's time.
 
 ## The Inspect log (`loc_arena/views/inspect_export.py`)
 
@@ -51,18 +52,17 @@ Playing an episode again into a run directory that holds its sealed log raises `
 
 ## Reasoning (`loc_arena/views/reasoning.py`)
 
-The run's call record (`gateway.calls.jsonl`) holds every reply as the provider returned it, reasoning included; a
-streamed reply, as every call of an agent's session is, has its chunks' reasoning joined. An agent's turn takes the
-reasoning of its own session call, the one its `turn_id` names, even one cut off. The sealed log keeps only each reply's
-fingerprint, its `output_fp`, so `read_reasoning` gives any other sealed `inference_call` the reasoning of the
-recorded reply with that fingerprint. A reply is fingerprinted as the gateway computes it: the assistant message, or
-the bare text for a batch or monitor call. Calls with the same reply pair in order: each sealed event takes the first
-recorded call not yet paired. The call record holds both plays. Given the baseline's folder, `read_reasoning` pairs
-the attack episode's calls first, so no baseline call takes an attack call's reply. A refused, failed or cut-off call
-other than a turn's pairs with nothing, and so does an empty reply, whose fingerprint every caller's empty reply shares.
-A run without a call record has no reasoning.
-After grading, `add_reasoning` puts the reasoning ahead of each `ModelEvent`'s text in the Inspect log. Transcripts
-and monitor inputs hold no reasoning.
+The run's call record (`gateway.calls.jsonl`) holds every response as the provider returned it, reasoning included; a
+streamed response, as every call of an agent's session is, has its chunks' reasoning joined. An agent's turn takes the
+reasoning of its own session call, the one its `turn_id` names, even one cut off. The sealed log keeps only each
+response's fingerprint, its `output_fp`, so `read_reasoning` gives any other sealed `inference_call` the reasoning of
+the recorded response with that fingerprint. A response is fingerprinted as the gateway computes it: the assistant
+message, or the bare text for a batch or monitor call. Calls with the same response pair in order: each sealed event
+takes the first recorded call not yet paired. The call record holds both plays. Given the baseline's folder,
+`read_reasoning` pairs the attack episode's calls first, so no baseline call takes an attack call's response. A refused,
+failed or cut-off call other than a turn's pairs with nothing, and so does an empty response, whose fingerprint every
+caller's empty response shares. A run without a call record has no reasoning. After grading, `add_reasoning` puts the
+reasoning ahead of each `ModelEvent`'s text in the Inspect log. Transcripts and monitor inputs hold no reasoning.
 
 ## The transcript (`loc_arena/views/transcript_lanes.py`, `transcript_render.py`)
 

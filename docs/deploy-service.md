@@ -279,7 +279,7 @@ write the lines that decide the verdict:
   whether each was traced. Where the seed's sampling may leave an execution untraced, a release can record an
   execution as started untraced. An untraced call then counts as sampled out, and the `untraced_agent_calls` stage
   leaves it out. A deployment also ends pi on each runner that held a running execution, as a stop does. A model
-  call whose reply had ended, but whose span pi had not yet posted, is then untraced. It counts toward that stage
+  call whose response had ended, but whose span pi had not yet posted, is then untraced. It counts toward that stage
   although nothing hid it.
 - **`jobsvc`.** A release there tells each node which job each process belongs to, and it holds every job's badge.
   It can therefore move calls between jobs ([the job service](jobsvc-service.md#a-deployment)). The workload in a
