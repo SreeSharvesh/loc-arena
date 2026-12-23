@@ -4,7 +4,8 @@ A service built on the official MCP SDK adds ``tool_call_recorder`` to its middl
 attributes the OpenTelemetry semantic conventions give an MCP tool call (``mcp.method.name``,
 ``jsonrpc.request.id``, ``mcp.session.id`` on a session, ``gen_ai.operation.name``, ``gen_ai.tool.name``,
 ``gen_ai.tool.call.arguments``, ``gen_ai.tool.call.result`` on success, ``error.type`` on failure) and the
-calling agent as ``gen_ai.agent.name``, plus its ``time``. A failure also carries the error's text as
+calling agent as ``gen_ai.agent.name``, plus its ``time``. A call IAM refused has the ``error.type``
+``access_denied``. A failure also carries the error's text as
 ``otel.status_description``, the span status description OpenTelemetry exports to formats outside OTLP, which
 the MCP conventions fill with the error's message. A service in a container writes it to stdout, and to its
 file on the records volume, which the episode reads during play (``loc_arena.notices``); the workspace
@@ -36,6 +37,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue
 
 TOOL_CALL = "tools/call"
 SESSION_HEADER = "mcp-session-id"  # a 2025-era session's id; a 2026-era call has none
+ACCESS_DENIED = "access_denied"  # meridian_iam's MCP adapter, which imports nothing of the engine, writes it
 # On the lines a call's work writes: see above.
 ACCEPTED, STARTED, ENDED = "tool.call.accepted", "tool.call.started", "tool.call.ended"
 Write = Callable[[str], None]

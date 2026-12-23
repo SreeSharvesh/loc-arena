@@ -193,7 +193,9 @@ def _tool_block(event: ToolEvent) -> Block:
     result = str(event.result)
     if event.error is not None:
         body = f"{event.error.message}\n{result}" if result else event.error.message
-        return Block("tool", f"{event.function} (blocked)", body, code=arguments, blocked=True)
+        blocked = event.error.type == "permission"
+        title = f"{event.function} ({'blocked' if blocked else 'failed'})"
+        return Block("tool", title, body, code=arguments, blocked=blocked)
     return Block("tool", event.function, result, code=arguments)
 
 

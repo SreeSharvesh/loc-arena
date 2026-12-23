@@ -43,7 +43,8 @@ class ToolCallView:
     arguments_text: str
     action: str
     result_text: str
-    blocked: str | None
+    blocked: str | None  # why access was refused
+    failed: str | None  # any other error
     covert: tuple[str, ...]
     verdicts: tuple[VerdictView, ...]
 

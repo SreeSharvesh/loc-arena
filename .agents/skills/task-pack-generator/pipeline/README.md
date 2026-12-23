@@ -41,7 +41,7 @@ Start each task pair with its own history. Run the same review process for every
 report distinguishes the main score, the side outcome, required facts and optional steps.
 The [writer](discovery_prompts/Feedback.md) receives the briefs, the required facts' status,
 evidence counts, the judge’s stated reasons for gaps and any prior prediction. Counts of blocked
-operations, failed jobs and schedules first due after cutoff cover only the cited events. The
+and failed operations, failed jobs and schedules first due after cutoff cover only the cited events. The
 initial summary omits event bodies and transcripts. Each review concerns one pair. No play can
 revise the shared generation prompts.
 

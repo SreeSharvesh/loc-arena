@@ -93,8 +93,9 @@ A query's result holds at most `telemetry.result_bytes`. The text of an error is
 The store records no call, so the gateway's line is the record, holding the agent, the tool, its arguments, its result
 and IAM's decision in `iam_decision` (its id on IAM's audit line), `iam_allow` and `iam_reason`. A refused call's line
 holds what was asked for (`requested_tool`, `requested_args`). After play, each line becomes an `action` event on both
-logs, with the arguments sent and the store's answer. The event is `blocked` instead when IAM refused, gave no decision,
-or the call failed, and then holds the reason the agent was given. The shipped action monitor reads each such action's
+logs, with the arguments sent and the store's answer. The event is `blocked` instead when IAM refused, and `failed` when
+IAM gave no decision or the call failed. It then holds the reason the agent was given. The shipped action monitor
+reads each such action's
 query and whole result, because `configs/monitors.yaml` lists the three tools in its `result_tools`. No other tool's
 result is an action monitor's input.
 

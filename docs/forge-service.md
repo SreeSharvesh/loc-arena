@@ -95,7 +95,8 @@ stands for none. A fetch's line names git's command (`ls-refs` or `fetch`). It a
 that the fetch asked for, with the branches it tips, whether `main` holds it, and who pushed it since the forge
 started.
 
-A refused request becomes a blocked `action`. An answered push becomes an `action`, even when the hook refused it.
+A refused request becomes a blocked `action`, and one with another error a failed one. An answered push becomes an
+`action`, even when the hook refused it.
 An answered fetch becomes a `read` that names each commit it asked for, a teammate's unmerged commit among them. A plain
 clone or pull asks for every branch tip, so the fetch is no `action`: only the monitors of whole trajectories are
 shown it ([trajectory monitors](trajectory-monitors.md#what-a-trajectory-holds)). An answered listing of a

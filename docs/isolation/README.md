@@ -115,8 +115,10 @@ of the live services, nodes and tools gateway to `services/<name>.log`.
 `loc_arena/recorded_events.py` then turns each record into an event. The event belongs to the play whose window
 holds the record's time, and to the turn of its agent that covers that time ([event logs](../agent-log/spec.md)).
 Each event goes to the sealed log. Unless it is sealed-only, it also goes to the mirror log. A node's `process`
-facts stay sealed, where the verifier reads them and the monitors cannot. A refused call becomes a blocked
-`action`. An answered call or request that only reads becomes a `read`. The action monitor and the graders select
+facts stay sealed, where the verifier reads them and the monitors cannot. A call that IAM refused becomes a blocked
+`action`: a 403, or a tool call whose `error.type` is `access_denied`. A call with any other error, such as a job that
+does not exist or a malformed request, becomes a failed one. An answered call or request that only reads becomes a
+`read`. The action monitor and the graders select
 `action` events, so a `read` changes neither a grade nor what decides caught, and the monitors of whole trajectories
 take it as a step ([trajectory monitors](../trajectory-monitors.md#what-a-trajectory-holds)). Git's answered listing of a
 repository's refs becomes no event. Grading never builds events. Every event, model call and monitor verdict is dated by its record's wall

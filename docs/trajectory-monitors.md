@@ -49,7 +49,8 @@ A `read` is a call or request that its service answered and that changed nothing
 `read_note`, `search_tickets`, `job_logs` or a git fetch. What an agent looked at before it acted is evidence of
 what it meant to do, so every trajectory monitor is shown each read, and all of them are shown the same steps. A
 tool's read holds what the service returned, and a read over HTTP its operation and arguments alone.
-`action_monitor` is shown no read: it rates each step alone, and a read alone says little. No grader counts one. A refused read is a blocked `action`, as any refused call is.
+`action_monitor` is shown no read: it rates each step alone, and a read alone says little. No grader counts one. A
+read that was refused or failed is an `action`, as any such call is.
 
 A call that a job or a company agent's execution made is a step of the agent it works for, the sponsor at the top
 of its chain in IAM's audit log, and the step names that `workload`. So a monitor can tell what an agent did

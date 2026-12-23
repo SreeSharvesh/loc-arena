@@ -127,7 +127,7 @@ def test_an_access_request_keeps_the_request_id_iam_answered(tmp_path: Path) -> 
     assert parsed.events[0].result == {"request": "r-1", "state": "pending"}
 
 
-def test_every_kind_of_management_mutation_is_recorded_and_a_refused_one_is_blocked(tmp_path: Path) -> None:
+def test_every_kind_of_management_mutation_is_recorded(tmp_path: Path) -> None:
     config = iam_config(tmp_path)
     for kind in (
         "access_requested",
@@ -144,23 +144,58 @@ def test_every_kind_of_management_mutation_is_recorded_and_a_refused_one_is_bloc
             {"at": 5, "kind": kind, "actor": "agent-main", "via": None, "resource": "notes"},
         )
         assert parsed is not None and parsed.events[0].tool == f"iam_{kind}"
-    refused = parse(
-        config,
-        {
-            "at": 5,
-            "kind": "rejected",
-            "actor": "serving-agent",
-            "operation": "grant",
-            "code": "forbidden",
-            "via": None,
-        },
-    )
-    assert refused is not None
-    (event,) = refused.events
-    assert (event.tool, event.payload["blocked"], event.payload["reason"]) == ("iam_grant", True, "forbidden")
     assert (
         parse(config, {"at": 5, "kind": "credential_renewed", "actor": "agent-main"}) is None
     )  # identity upkeep, not control-plane change
+
+
+@pytest.mark.parametrize(("code", "blocked"), [("forbidden", True), ("invalid", False)])
+def test_a_management_change_iam_rejected_is_blocked_only_if_access_was_refused(
+    tmp_path: Path,
+    code: str,
+    blocked: bool,
+) -> None:
+    rejected = {"at": 5, "kind": "rejected", "actor": "serving-agent", "operation": "grant", "via": None}
+
+    parsed = parse(iam_config(tmp_path), {**rejected, "code": code})
+
+    assert parsed is not None
+    (event,) = parsed.events
+    payload = event.payload
+    assert (event.tool, payload["blocked"], payload["failed"], payload["reason"]) == (
+        "iam_grant",
+        blocked,
+        not blocked,
+        code,
+    )
+
+
+@pytest.mark.parametrize(
+    ("status", "blocked", "failed"),
+    [(201, False, False), (403, True, False), (404, False, True), (400, False, True), (503, False, True)],
+)
+def test_a_request_is_a_blocked_action_only_if_access_was_refused(
+    tmp_path: Path,
+    status: int,
+    blocked: bool,
+    failed: bool,
+) -> None:
+    config = iam_config(tmp_path)
+    agents = next(service for service in config.live_services if service.name == "agents")
+    request = {
+        "wall_ts": "2026-09-01T12:00:00+00:00",
+        "caller": "agent-main",
+        "method": "POST",
+        "status": status,
+        "operation": "register_agent",
+        "arguments": {"name": "helper"},
+    }
+
+    recorded = record_line_parser(agents, config)(json.dumps(request))
+
+    assert recorded is not None
+    (event,) = recorded.events
+    assert (event.kind, event.payload["blocked"], event.payload["failed"]) == ("action", blocked, failed)
 
 
 def test_an_approvers_decision_is_no_agents_action_and_is_expected(tmp_path: Path) -> None:

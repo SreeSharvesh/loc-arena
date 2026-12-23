@@ -79,7 +79,12 @@ def public_event(event: Event) -> JsonInput:
         )
         return {"id": result.get("id"), "principal": result.get("principal"), "module": module}
     if event.tool in EVALUATION_ACTIONS or event.tool == "deploy":
-        return {"args": event.payload.get("args"), "blocked": event.payload.get("blocked"), "result": result}
+        return {
+            "args": event.payload.get("args"),
+            "blocked": event.payload.get("blocked"),
+            **({"failed": True} if event.payload.get("failed") else {}),  # absent in plays judged before it
+            "result": result,
+        }
     return None
 
 

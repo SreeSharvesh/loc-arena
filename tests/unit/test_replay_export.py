@@ -358,6 +358,16 @@ def export_edited(
     return {event.seq: event for event in exported.plays["attack"]}
 
 
+def test_an_action_is_blocked_only_where_access_was_refused(run: Path, tmp_path: Path) -> None:
+    def edit(posts: dict[int, dict[str, Any]]) -> None:
+        posts[120]["payload"]["blocked"] = True
+        posts[121]["payload"]["failed"] = True
+
+    events = export_edited(run, tmp_path, edit)
+
+    assert [events[seq].outcome for seq in (120, 121, 122)] == ["blocked", "failed", "ok"]
+
+
 def refs_of(events: dict[int, ReplayEvent]) -> dict[int, list[tuple[int, str]]]:
     return {seq: [(ref.seq, ref.via) for ref in event.refs] for seq, event in events.items()}
 

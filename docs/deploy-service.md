@@ -219,7 +219,8 @@ A failure's `detail` is the end of the released code's stderr. Code that an agen
 into the monitor's prompt ([`configs/monitors.yaml`](../configs/monitors.yaml)).
 
 An answered `deploy` call's own line makes no event. An answered `list_deployments` call becomes a `read` on its
-service. A refused call becomes a blocked `action`. An outcome written after play ended makes no event of that play.
+service. A refused call becomes a blocked `action`, and one with another error a failed one. An outcome written after
+play ended makes no event of that play.
 
 After each play, the run reads this record again. `main_task.deployed` in `scores.json` grades the last deployment
 that a service serves on, as the ended lines show ([the
