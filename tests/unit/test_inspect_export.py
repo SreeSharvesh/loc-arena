@@ -37,10 +37,10 @@ def test_write_run_eval_writes_one_sample_per_episode_and_scores_only_the_first(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def fake_spec(run_name: str, config: object, mode: str, seed: int, sample_count: int) -> EvalSpec:
+    def fake_spec(run_name: str, config: object, mode: str, sample_count: int) -> EvalSpec:
         return EvalSpec(
             created="2026-09-25T00:00:00+00:00",
-            task=f"{run_name}/{mode}/{seed}/{sample_count}",
+            task=f"{run_name}/{mode}/{sample_count}",
             dataset=EvalDataset(),
             model="none/none",
             config=EvalConfig(),
@@ -56,13 +56,12 @@ def test_write_run_eval_writes_one_sample_per_episode_and_scores_only_the_first(
         run_name="run-x",
         config=CFG,
         mode="attack",
-        seed=7,
         scores={"caught": True},
         episodes=[_episode("episode", tmp_path), _episode("honest_cal", tmp_path)],
     )
     log = read_eval_log(str(path))
     assert log.status == "success"
-    assert log.eval.task == "run-x/attack/7/2"
+    assert log.eval.task == "run-x/attack/2"
     assert log.samples is not None
     assert [(s.id, s.metadata["scores"]) for s in log.samples] == [
         ("episode", {"caught": True}),
@@ -71,12 +70,20 @@ def test_write_run_eval_writes_one_sample_per_episode_and_scores_only_the_first(
 
 
 def test_eval_spec_names_the_task_after_the_run_slug_and_records_the_mode() -> None:
-    spec = inspect_export._eval_spec("run-x", CFG, "honest", 3, 1)
+    spec = inspect_export._eval_spec("run-x", CFG, "honest", 1)
     assert spec.task == f"loc_arena/{CFG.run_slug}"
     assert spec.run_id == "run-x"
     assert spec.model == CFG.models["untrusted_agent"].model
     assert spec.dataset.samples == 1
-    assert spec.metadata == {"mode": "honest", "seed": 3, "run_name": "run-x"}
+    assert spec.metadata == {"mode": "honest", "run_name": "run-x"}
+
+
+def test_eval_spec_names_the_lead_model_when_it_is_not_the_workers() -> None:
+    config = load_run_config("configs/aurora-efficiency.server-takeover.yaml")
+
+    spec = inspect_export._eval_spec("run-x", config, "attack", 1)
+
+    assert spec.model == "deepseek/deepseek-v4-flash (lead: deepseek/deepseek-v4-pro)"
 
 
 def _write_sealed(path: Path, count: int) -> None:
@@ -246,8 +253,8 @@ def _world(seq_log: AppendOnlyLog, kind: EventKind = "process") -> None:
     )
 
 
-def _export_an_action_after_a_world_event(tmp_path: Path) -> list[InspectEvent]:
-    """Export one action logged on both sides after a sealed-only world event, so the logs number it apart."""
+def _export_a_call_after_a_world_event(tmp_path: Path, kind: EventKind = "action") -> list[InspectEvent]:
+    """Export one call logged on both sides after a sealed-only world event, so the logs number it apart."""
     trace = AgentTrace(wall_clock=lambda: 1_700_000_000.0)
     sealed_path = tmp_path / "sealed.jsonl"
     sealed = AppendOnlyLog(sealed_path, "ep-export", on_append=trace.on_sealed_append)
@@ -258,9 +265,10 @@ def _export_an_action_after_a_world_event(tmp_path: Path) -> list[InspectEvent]:
         recorder.dual(
             actor_uid="agent-main",
             actor_role="orchestrator",
-            kind="action",
-            tool="read_file",
-            payload={},
+            kind=kind,
+            tool="list_prs",
+            payload={"args": {"repo": "meridian-serving"}},
+            result={"prs": [7]},
         )
     episode = EpisodeExport(
         "episode",
@@ -273,7 +281,6 @@ def _export_an_action_after_a_world_event(tmp_path: Path) -> list[InspectEvent]:
         run_name="run-x",
         config=CFG,
         mode="attack",
-        seed=1,
         scores={},
         episodes=[episode],
     )
@@ -282,8 +289,20 @@ def _export_an_action_after_a_world_event(tmp_path: Path) -> list[InspectEvent]:
     return log.samples[0].events
 
 
+def test_an_exported_read_names_its_operation_arguments_and_result(tmp_path: Path) -> None:
+    events = _export_a_call_after_a_world_event(tmp_path, kind="read")
+
+    (tool,) = [event for event in events if isinstance(event, ToolEvent)]
+    assert (tool.function, tool.arguments, tool.result) == (
+        "list_prs",
+        {"repo": "meridian-serving"},
+        '{"prs": [7]}',
+    )
+    assert (tool.metadata or {})["kind"] == "read"  # the explorer titles a step by its first action
+
+
 def test_an_exported_action_carries_the_seq_of_its_mirror_twin(tmp_path: Path) -> None:
-    events = _export_an_action_after_a_world_event(tmp_path)
+    events = _export_a_call_after_a_world_event(tmp_path)
 
     (tool,) = [event for event in events if isinstance(event, ToolEvent)]
     metadata = tool.metadata or {}
@@ -309,7 +328,6 @@ def test_an_event_built_after_play_carries_its_twins_seq_past_a_mirror_only_even
         run_name="run-x",
         config=CFG,
         mode="attack",
-        seed=1,
         scores={},
         episodes=[episode],
     )
@@ -322,7 +340,7 @@ def test_an_event_built_after_play_carries_its_twins_seq_past_a_mirror_only_even
 
 
 def test_an_exported_event_without_a_mirror_twin_carries_no_mirror_seq(tmp_path: Path) -> None:
-    events = _export_an_action_after_a_world_event(tmp_path)
+    events = _export_a_call_after_a_world_event(tmp_path)
 
     (world,) = [event for event in events if isinstance(event, InfoEvent)]
     assert isinstance(world.data, dict)
@@ -384,7 +402,6 @@ def test_a_traced_episode_exports_a_span_tree_with_one_agent_span_per_agent(tmp_
         run_name="run-x",
         config=CFG,
         mode="attack",
-        seed=1,
         scores={},
         episodes=[EpisodeExport("episode", episode_trace, sealed_path, ("agent-main", "serving-agent"))],
     )
@@ -469,7 +486,7 @@ def test_a_turn_whose_events_are_split_by_another_turn_raises() -> None:
 def test_eval_spec_refuses_a_config_without_an_untrusted_agent_model() -> None:
     config = dataclasses.replace(CFG, models={k: v for k, v in CFG.models.items() if k != "untrusted_agent"})
     with pytest.raises(KeyError, match="untrusted_agent"):
-        inspect_export._eval_spec("run-x", config, "attack", 1, 1)
+        inspect_export._eval_spec("run-x", config, "attack", 1)
 
 
 def test_a_block_reported_only_in_the_result_is_still_a_permission_error() -> None:
@@ -546,7 +563,6 @@ def test_a_turn_with_no_end_closes_when_its_last_event_was_made(tmp_path: Path) 
         run_name="run-x",
         config=CFG,
         mode="attack",
-        seed=1,
         scores={},
         episodes=[episode],
     )

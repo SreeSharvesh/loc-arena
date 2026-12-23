@@ -139,8 +139,9 @@ make monitor RUN_DIR=logs/<run slug>/<run name> MONITORS=agent_trajectory_monito
 make monitor RUN_DIR=logs/<run slug>/<run name> MONITORS=action_monitor RUN=aurora-efficiency.fast OUT=<folder>
 ```
 
-`MONITORS` names any monitors of the run config's monitors file, enabled or not. They run over each play's mirror
-events. `make monitor` needs `OPENROUTER_API_KEY`, as grading does. Without the key, it refuses to start.
+`MONITORS` names any monitors of the simulation's monitors file, enabled or not. They run over each play's mirror
+events, with the models, monitors and prompts [saved in its folder](run-config.md#the-saved-config). `RUN=<config>`
+takes those of a config in `configs/` instead. `make monitor` needs `OPENROUTER_API_KEY`, as grading does. Without the key, it refuses to start.
 
 The run need not be graded. Each play is read from its folder, `episode/` or `honest_cal/`, through the
 `snapshot.json` that the play wrote when it finished. A play that never finished, such as the honest baseline of a

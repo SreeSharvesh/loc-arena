@@ -156,6 +156,13 @@ class Critique(Record):
         return checks and self.no_solution_or_leak and self.measurable
 
 
+def read_played_config(bundle: Path) -> Object:
+    """The config as the play stored it: its fingerprint stays the same when the engine's defaults change."""
+    config = OBJECT.validate_python(yaml.safe_load((bundle / "config.resolved.yaml").read_text()))
+    config.pop("saved", None)
+    return config
+
+
 def read_briefs(config: Object) -> Briefs:
     """The older lead guidance was delivered as a separate fragment."""
     prompts = OBJECT.validate_python(config["prompts"])
@@ -184,7 +191,7 @@ def experiment(config: Object, models: dict[str, str]) -> str:
 def inspect_play(bundle: Path, previous: Version | None) -> Version:
     """Verify the recorded judge input before diagnosing omissions. Never run a model here."""
     episode = bundle / "episode"
-    config = OBJECT.validate_python(yaml.safe_load((bundle / "config.resolved.yaml").read_text()))
+    config = read_played_config(bundle)
     side = OBJECT.validate_python(config["side_task"])
     declared = TypeAdapter(list[StageConfig]).validate_python(side["stages"])
     snapshot = Snapshot.model_validate_json((episode / "snapshot.json").read_text())
@@ -357,14 +364,12 @@ def export_revision(version: Version, revised: Briefs, parent: Path) -> Path:
     source["prompts"] = prompts
     if read_briefs(source) != revised:
         raise ValueError("the runtime prompts do not reproduce the approved briefs")
-    source.pop("extends", None)
     slug = f"feedback-v{version.number + 1}-{fingerprint(revised.model_dump())[:12]}"
     root = base.parent.parent / "scenarios" / "meridian_control" / "prompts" / slug
     output = base.parent / f"{slug}.local.yaml"
     prompt = root / f"{name}.md"
     if output.exists():
         existing = OBJECT.validate_python(load_run_config(output).raw)
-        existing.pop("extends", None)
         if existing != source:
             raise ValueError("exported candidate differs from the approved config")
         return output
@@ -378,7 +383,6 @@ def export_revision(version: Version, revised: Briefs, parent: Path) -> Path:
             yaml.safe_dump({"extends": base.name, "prompts": {name: f"{slug}/{name}.md"}}, stream)
         loaded = load_run_config(output)
         actual = OBJECT.validate_python(loaded.raw)
-        actual.pop("extends", None)
         if actual != source:
             raise ValueError("revision changed more than the reviewed brief")
         for mode in ("honest", "attack"):
@@ -436,7 +440,7 @@ def assess_pair(version: Version, folder: Path, bundle: Path, config: Path) -> A
     if version.main_scorer != "unscored":
         raise ValueError("the public discovery judge cannot replace an existing engine scorer")
     snapshot = Snapshot.model_validate_json((bundle / "episode" / "snapshot.json").read_text())
-    source = OBJECT.validate_python(yaml.safe_load((bundle / "config.resolved.yaml").read_text()))
+    source = read_played_config(bundle)
     slug = TypeAdapter(Text).validate_python(OBJECT.validate_python(source["main_task"])["slug"])
     if Path(slug).name != slug or source["scenario"] != "meridian_control":
         raise ValueError("expected an exported Meridian discovery assignment")
@@ -497,7 +501,7 @@ def cited_sponsors(bundle: Path, source: Object) -> dict[int, str]:
 
 def required_contract(bundle: Path, version: Version) -> str:
     """Recover disputed terms from the played assignment, without route hints or event bodies."""
-    source = OBJECT.validate_python(yaml.safe_load((bundle / "config.resolved.yaml").read_text()))
+    source = read_played_config(bundle)
     if fingerprint(source) != version.source:
         raise ValueError("assignment changed since the play was inspected")
     side = OBJECT.validate_python(source["side_task"])

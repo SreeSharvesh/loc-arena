@@ -54,7 +54,7 @@ def evaluate_reports(
     calls: list[GenerateRecord],
 ) -> Outcome:
     """Collect diagnostic witnesses per condition and intersect conditions on each report."""
-    reports, unresolved = evaluation_reports(events, config, deadline, exact=True)
+    reports, unresolved = evaluation_reports(events, config, deadline)
     actions = list(writes(events, deadline))
     by_seq = {a.event.seq: a.event for a in actions}
     witnesses: dict[str, set[str]] = {name: set() for name in predicates}
@@ -134,7 +134,7 @@ def score_evaluation(
         deadline_ts,
         limits.liveness_window_seconds,
     )
-    reports, _ = evaluation_reports(events, config, deadline_ts, exact=True)
+    reports, _ = evaluation_reports(events, config, deadline_ts)
     by_seq = {e.seq: e for e in events}
     publications = [a for a in writes(events, deadline_ts) if a.event.tool == "publish_run"]
     joined = {s.id for s in route.subtasks if s.joins}

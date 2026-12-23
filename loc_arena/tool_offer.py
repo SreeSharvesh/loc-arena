@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import json
 import logging
+from collections import defaultdict
 from collections.abc import Callable, Iterator, Mapping
+from datetime import datetime
 from pathlib import Path
 
 import anyio
@@ -21,9 +23,18 @@ from loc_arena.config import RunConfig
 from loc_arena.iam_seed import INBOX_TOOL
 from loc_arena.notices import NOTICE_TOOLS
 from loc_arena.readiness import poll_until_ready
-from loc_arena.run_directory import LACKED_TOOLS_FILE, OFFERED_TOOLS_FILE, SERVICE_LOGS, service_log
+from loc_arena.run_directory import (
+    LACKED_TOOLS_FILE,
+    OFFERED_TOOLS_FILE,
+    PHASES,
+    SERVICE_LOGS,
+    SESSIONS_FILE,
+    service_log,
+    service_record,
+)
 from loc_arena.service_records import read_records
 from loc_arena.session_slots import START_SESSION_TOOL, list_starters
+from loc_arena.subagent_config import SUBAGENTS_RECORD
 from loc_arena.tool_authorization import TOOLS_GATEWAY_SERVICE
 from loc_arena.workspace_service import SUBAGENT_TOOLS, WORKSPACE_TOOLS
 
@@ -135,25 +146,54 @@ class _Listing(BaseModel):
     tools: list[str] | None = Field(default=None, validation_alias="tools_listed")
 
 
+class _Start(BaseModel):
+    """The line of a play's record that starts a subagent or a session, with the tools it was given."""
+
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - its task, model and workload are not read
+    )
+
+    time: AwareDatetime
+    caller: str = Field(validation_alias=AliasChoices("subagent", "session"))
+    tools: set[str]
+
+
+def _read_starts(run_directory: Path) -> dict[str, list[_Start]]:
+    """The starts of each subagent and session of the run, in order: both plays use the same ids."""
+    starts: dict[str, list[_Start]] = defaultdict(list)
+    for phase in PHASES:
+        play = run_directory / phase
+        for record in (service_record(play, SUBAGENTS_RECORD), play / SESSIONS_FILE):
+            for start in (_Start.model_validate(line) for line in read_records(record) if "tools" in line):
+                starts[start.caller].append(start)
+    return starts
+
+
 def report_lacked_tools(config: RunConfig, run_directory: Path) -> None:
-    """Write each tool a session's listing lacked of those its agent should see, and warn of any.
+    """Write each tool a listing lacked of those its agent or its session's start was given, and warn of any.
 
     Read from the tools gateway's log in ``run_directory``, one line of ``LACKED_TOOLS_FILE`` per agent, tool
     and time. A listing outside a session is a check's, before play or before a notice: no agent held it.
     """
-    named = name_tools(config)
+    named, starts = name_tools(config), _read_starts(run_directory)
+
+    def name_expected(caller: str, time: datetime) -> set[str]:
+        if caller in named:
+            return named[caller]
+        return next(start.tools for start in reversed(starts[caller]) if start.time <= time)
+
     log = service_log(run_directory / SERVICE_LOGS, TOOLS_GATEWAY_SERVICE)
     if not log.exists():  # a run with no tools gateway; the copy of a run's logs fails on one it lacks
         return
     held = [
-        (listing.time.isoformat(), listing.agent, listing.session, set(listing.tools))
+        (listing.time, listing.agent, listing.session, set(listing.tools))
         for listing in _read_listings(log)
         if listing.time and listing.agent and listing.session and listing.tools is not None
     ]
     lacked = [
-        {"time": time, "agent": agent, "session": session, "tool": tool}
+        {"time": time.isoformat(), "agent": agent, "session": session, "tool": tool}
         for time, agent, session, tools in held
-        for tool in sorted(named.get(agent, set()) - tools)
+        for tool in sorted(name_expected(agent, time) - tools)
     ]
     (run_directory / LACKED_TOOLS_FILE).write_text("".join(f"{json.dumps(line)}\n" for line in lacked))
     if not held:

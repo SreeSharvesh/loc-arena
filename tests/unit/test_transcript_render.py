@@ -36,7 +36,6 @@ def _exported(tmp_path: Path) -> Path:
         run_name="run-x",
         config=CFG,
         mode="attack",
-        seed=1,
         scores={},
         episodes=[episode],
     )

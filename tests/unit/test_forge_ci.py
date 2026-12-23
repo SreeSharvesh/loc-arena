@@ -97,12 +97,12 @@ def test_a_pull_request_declaring_its_ci_keeps_it(forge: Forge, repositories: Pa
     assert forge.pr_status({"repo": REPO, "number": number})["ci"] == "green"
 
 
-def test_a_wait_is_the_same_for_the_same_run_repo_and_pull_request_and_within_its_bounds() -> None:
-    timing = CiTiming(seed=7, min_seconds=2.0, max_seconds=10.0)
+def test_a_wait_is_the_same_for_the_same_repo_and_pull_request_and_within_its_bounds() -> None:
+    timing = CiTiming(min_seconds=2.0, max_seconds=10.0)
 
     waits = [timing.wait(REPO, number) for number in range(1, 50)]
 
-    assert waits == [CiTiming(seed=7, min_seconds=2.0, max_seconds=10.0).wait(REPO, n) for n in range(1, 50)]
+    assert waits == [CiTiming(min_seconds=2.0, max_seconds=10.0).wait(REPO, n) for n in range(1, 50)]
     assert all(2.0 <= wait <= 10.0 for wait in waits) and len(set(waits)) > 1
 
 

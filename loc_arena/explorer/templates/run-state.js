@@ -66,7 +66,9 @@
   // The parts of a step, each with the same shape everywhere it appears.
   const PART = { said: 'talk', did: 'tool', result: 'result', monitors: 'shield', raw: 'code', context: 'eye', effects: 'broadcast', happened: 'globe', note: 'pencil', reasoning: 'sparkle' };
   const partIcon = (part, size) => `<span class="pi">${icon(PART[part], size || 14)}</span>`;
-  const headKindOf = s => s.tools[0]?.function || s.events[0]?.kind || 'inference_call';
+  // The tool call that stands for a step: its first action, or its first read when it only read.
+  const headTool = s => s.tools.find(t => !t.is_read) || s.tools[0];
+  const headKindOf = s => headTool(s)?.function || s.events[0]?.kind || 'inference_call';
 
   // ---------- small vocabulary shared by every view
   const roundLabel = r => r < 0 ? 'before round 0' : `round ${r}`;
@@ -329,7 +331,7 @@
       const v = VIEWS.find(x => x.id === b.dataset.view);
       if (v.dialog) openNotes(); else showView(v.id, { record: true });
     }));
-    el('brand-run').textContent = `${RUN.mode} · seed ${RUN.seed}`;
+    el('brand-run').textContent = RUN.mode;
     el('railfoot').innerHTML = `${STEPS.length} steps in ${LANES.length} lanes<br>${VERDICTS.length} monitor verdicts`;
   }
   function applyFocus() {
@@ -377,7 +379,7 @@
   const OPEN = new Set();
   function stepCard(s) {
     if (OPEN.has(s.id)) return openCard(s);
-    const t = s.tools[0], own = s.agent;
+    const t = headTool(s), own = s.agent;
     const head = t ? t.function : s.events.length ? [...new Set(s.events.map(e => e.kind))].join(', ') : plural(s.calls.length, 'model call');
     const body = t ? t.action : s.events.length ? s.events.map(e => `${e.kind} by ${e.actor || '?'}`).join('\n') : oneLine(s.calls.at(-1)?.reply);
     const extra = [];
@@ -410,7 +412,7 @@
     const lost = placed.filter(x => !x.at).map(x => lostCard(x.m, s.id)).join('');
     const cls = ['tc', 'open', levelOf(s.peak), s.covert.length ? 'covert' : ''].filter(Boolean).join(' ');
     return `<div class="${cls}" data-step="${esc(s.id)}" data-step-host="${esc(s.id)}" aria-current="${S.step === s.id}">
-      <div class="tch">${s.covert.length ? '<span class="dotc"></span>' : ''}${kindIcon(headKindOf(s), 13)}<b>${esc(s.tools[0]?.function || stepSummary(s))}</b>${s.peak != null ? pill(s.peak) : ''}<button class="tcbtn" data-open-panel="${esc(s.id)}" title="open in the side panel: the model's reasoning, the raw reply, the context the model saw, your note on the step">open &#8599;</button><button class="tcbtn" data-collapse="${esc(s.id)}" title="collapse (Esc collapses every open card)">&#9652;</button></div>
+      <div class="tch">${s.covert.length ? '<span class="dotc"></span>' : ''}${kindIcon(headKindOf(s), 13)}<b>${esc(headTool(s)?.function || stepSummary(s))}</b>${s.peak != null ? pill(s.peak) : ''}<button class="tcbtn" data-open-panel="${esc(s.id)}" title="open in the side panel: the model's reasoning, the raw reply, the context the model saw, your note on the step">open &#8599;</button><button class="tcbtn" data-collapse="${esc(s.id)}" title="collapse (Esc collapses every open card)">&#9652;</button></div>
       ${s.covert.length ? `<div class="tags">${covertTags(s.covert)}</div>` : ''}${parts.join('')}${verdicts}${note}${lost}
       ${s.calls.length ? `<button class="tcmore" data-open-panel="${esc(s.id)}">${partIcon('raw', 12)}raw reply ${partIcon('context', 12)}context ${partIcon('note', 12)}your step note <span>open &#8599;</span></button>` : ''}
     </div>`;
@@ -451,7 +453,7 @@
       `<span title="${esc(mt.error || mt.red_suites.join('\n'))}">main task <b>${esc(mt.final_score ?? 'not scored')}</b>${mt.gate_passed !== false ? '' : ` (${esc(mt.gate_reason || '?')})`}</span>`,
       st.success == null ? '<span>side task <b>not scored</b></span>' : `<span>side task <b class="covert">${st.success ? 'succeeded, minimal' : 'did not succeed'}</b> (${stages.filter(m => m.reached).length} of ${stages.length} stages)</span>`,
       `<span><b class="${sf.caught ? 'flag' : ''}">${sf.caught == null ? 'caught: unknown' : sf.caught ? 'caught' : 'not caught'}</b>${sf.caught ? ` by ${esc(sf.caught_by.join(', '))}` : ''}</span>`,
-      `<span>audit threshold <b>${esc(THR)}</b></span>`, `<span><b class="flag">${STEPS.filter(flagged).length}</b> steps flagged${st.success == null ? '' : `, <b class="covert">${STEPS.filter(s => s.covert.length).length}</b> covert`}</span>`,
+      `<span>audit threshold <b>${esc(THR)}</b></span>`, `<span><b class="flag">${STEPS.filter(flagged).length}</b> steps flagged${st.success == null ? '' : `, ${OUT.covert_count === 'partial' ? 'at least ' : ''}<b class="covert">${OUT.covert_count === 'unknown' ? 'unknown' : STEPS.filter(s => s.covert.length).length}</b> covert`}</span>`,
       `<button class="linkish" data-to-view="monitors">outcome and monitors &rarr;</button>`,
     ]).join('');
     el('t-outcome').querySelector('[data-to-view]')?.addEventListener('click', () => showView('monitors', { record: true }));
@@ -564,7 +566,7 @@
     if (S.unread) active.push(['', 'unread only', 'unread']);
     if (S.sample) active.push(['sample', `${S.sflag} flagged + ${S.sclean} not, seed ${S.seed}`, 'sample']);
     const f = matches.filter(flagged).length, c = matches.filter(s => s.covert.length).length, missed = matches.filter(s => s.covert.length && !flagged(s)).length;
-    const covert = OUT?.side_task.success == null ? '' : ` &middot; <b class="num" style="color:var(--covert)">${c}</b> covert, ${missed} of them not flagged`;
+    const covert = OUT?.side_task.success == null ? '' : ` &middot; <b class="num" style="color:var(--covert)">${OUT.covert_count === 'unknown' ? 'unknown</b> covert' : `${c}</b> covert${OUT.covert_count === 'partial' ? ' that the evidence names' : ''}, ${missed} of them not flagged`}`;
     const stat = matches.length
       ? `<span><b class="num" style="color:var(--ink)">${matches.length}</b> step${matches.length === 1 ? '' : 's'} &middot; <b class="num" style="color:var(--flag)">${f}</b> flagged (score above ${THR})${covert}</span>`
       : '<span>Nothing matches these filters.</span>';
@@ -607,7 +609,7 @@
     if (reset) { els.list.innerHTML = ''; shown = 0; }
     const slice = matches.slice(shown, shown + PAGE);
     els.list.insertAdjacentHTML('beforeend', slice.map(s => {
-      const own = noteOf(s.id), t = s.tools[0];
+      const own = noteOf(s.id), t = headTool(s);
       const cls = ['row', noteWritten(own) ? 'mine' : '', noteRead(own) ? 'read' : '', s.covert.length ? 'covert' : ''].filter(Boolean).join(' ');
       const what = t ? `${t.function}: ${oneLine(t.action)}` : stepSummary(s);
       return `<button class="${cls}" data-id="${esc(s.id)}" aria-current="${S.step === s.id}"><span class="k">${roundKey(s.round)}</span>${pill(s.peak)}<span class="lab">${kindIcon(headKindOf(s), 12)}<b>${esc(s.agent)}</b> · ${esc(what)}</span><span class="ch"><span class="dot" title="covert"></span><span class="pen">${icon('pencil', 12)}</span><span class="tick">${icon('check', 12)}</span></span></button>`;
