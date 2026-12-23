@@ -1,16 +1,30 @@
-"""The run's report after play of each tool a session was not offered, read from the gateway's log."""
+"""The check before play that each agent is offered its tools, and the report after it of any it lacked."""
 
 from __future__ import annotations
 
+import contextlib
+import dataclasses
 import json
+import socket
+from collections.abc import Generator
 from pathlib import Path
+from time import monotonic
 
+import anyio
+import pytest
 from loc_arena.config import load_run_config
-from loc_arena.run_directory import LACKED_TOOLS_FILE, SERVICE_LOGS
-from loc_arena.tool_offer import name_tools, report_lacked_tools
+from loc_arena.run_directory import LACKED_TOOLS_FILE, OFFERED_TOOLS_FILE, SERVICE_LOGS
+from loc_arena.tool_offer import MissingToolsError, await_offered_tools, name_tools, report_lacked_tools
 from loc_arena.tools_gateway import TOOLS_GATEWAY_SERVICE
+from loc_arena.workspace_service import serve_workspace
+from mcp.server import MCPServer
+from mcp.server.context import CallNext, HandlerResult
+from service_runtime.tool_records import MiddlewareContext
 
 CONFIG = load_run_config("configs/aurora-efficiency.yaml")
+STACK = CONFIG.settings.stack.model_copy(update={"tools_offer_seconds": 3, "health_interval_seconds": 0.1})
+QUICK = dataclasses.replace(CONFIG, settings=CONFIG.settings.model_copy(update={"stack": STACK}))
+TOKENS = {agent.id: f"token-of-{agent.id}" for agent in CONFIG.agents}
 AGENT = "serving-agent"
 WHEN = "2026-11-15T12:36:24.403854Z"
 
@@ -21,6 +35,51 @@ def request_line(**fields: object) -> str:
         {"level": "info", "time": WHEN, "scope": "request", "agent": AGENT, **fields},
         ensure_ascii=False,
     )
+
+
+@contextlib.contextmanager
+def serve_tools(listings: int) -> Generator[str]:
+    """A tools gateway that offers every tool, and answers no listing before it has ``listings`` at once."""
+    waiting, all_asked = 0, anyio.Event()
+
+    async def hold_listings(ctx: MiddlewareContext, call_next: CallNext) -> HandlerResult:
+        nonlocal waiting
+        if ctx.method == "tools/list":
+            waiting += 1
+            if waiting == listings:
+                all_asked.set()
+            await all_asked.wait()
+        return await call_next(ctx)
+
+    server = MCPServer("tools", middleware=[hold_listings], log_level="WARNING")
+    for tool in set().union(*name_tools(CONFIG).values()):
+        server.add_tool(lambda: "", name=tool)
+    with socket.socket() as free:
+        free.bind(("127.0.0.1", 0))
+        port = free.getsockname()[1]
+    with serve_workspace(server, "127.0.0.1", port):
+        yield f"http://127.0.0.1:{port}/mcp"
+
+
+def test_every_agents_tools_are_asked_for_at_the_same_time(tmp_path: Path) -> None:
+    with serve_tools(listings=len(TOKENS)) as url:
+        await_offered_tools(QUICK, url, TOKENS, tmp_path)
+
+    offered = json.loads((tmp_path / OFFERED_TOOLS_FILE).read_text())
+    assert {agent: (entry["missing"], entry["error"]) for agent, entry in offered.items()} == dict.fromkeys(
+        TOKENS,
+        ([], ""),
+    )
+
+
+def test_a_gateway_that_answers_no_agent_is_given_up_on_after_one_limit(tmp_path: Path) -> None:
+    with serve_tools(listings=len(TOKENS) + 1) as url:
+        asked = monotonic()
+        with pytest.raises(MissingToolsError, match=AGENT):
+            await_offered_tools(QUICK, url, TOKENS, tmp_path)
+        waited = monotonic() - asked
+
+    assert waited < 2 * STACK.tools_offer_seconds
 
 
 def test_only_a_sessions_listing_that_lacks_a_named_tool_is_reported_whatever_a_call_records(

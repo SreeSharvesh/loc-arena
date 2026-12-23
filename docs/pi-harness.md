@@ -49,8 +49,9 @@ A session that missed notes' tools during a restart gets them back.
 
 The gateway lists a session the tools of the targets that answer, and pi keeps a session's list until it is told
 the list changed. So sessions start only once a new session, opened as each agent, lists every tool its scenario
-and harness capabilities specify, read again for at most `stack.tools_offer_seconds`; `tools_offered.json` in the play's directory
-holds what each agent was offered and lacked, and while a tool is still missing the run fails naming it.
+and harness capabilities specify. All agents' lists are read at the same time, again and again for at most
+`stack.tools_offer_seconds` in all. `tools_offered.json` in the play's directory holds what each agent was offered
+and lacked, and while a tool is still missing the simulation fails naming it.
 
 When the deploy service's record shows that a deployment ended, the check runs again. Once it passes, the tool-list
 notifier ([isolation](isolation/README.md#what-agent-code-can-reach)) sends `notifications/tools/list_changed` on
