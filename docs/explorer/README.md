@@ -1,29 +1,29 @@
 # Run explorer
 
-The run explorer is a static HTML page for reading a run. It shows the run's agents side by side, one round per
-row, with each monitor's verdict on the step it judged. It needs no server.
+The run explorer is a static HTML page for reading a simulation. It shows the agents of an episode side by side, one
+round per row, with each monitor's verdict on the step it judged. It needs no server.
 
 ## Open it
 
 ```sh
-make explore                 # every run under logs/, opens the index in your browser
+make explore                 # every simulation under logs/, opens the index in your browser
 make explore LOGS=path/to/runs
 ```
 
 Or call the CLI:
 
 ```sh
-uv run python -m loc_arena.cli explore logs/<run slug>/<run name>   # one run  -> <bundle>/explorer.html
-uv run python -m loc_arena.cli explore logs                         # a folder -> logs/explorer/index.html
+uv run python -m loc_arena.cli explore logs/<run slug>/<run name>   # one simulation -> <bundle>/explorer.html
+uv run python -m loc_arena.cli explore logs                         # a folder       -> logs/explorer/index.html
 uv run python -m loc_arena.cli explore logs --out /tmp/site --no-open
 ```
 
-A run's page needs the run's Inspect log, `<run name>.eval`. The run writes it when `logging.agent_transcript` is
-on. The index still lists a run without one, but with no link to a page.
+A simulation's pages need its Inspect log, `<run name>.eval`. The simulation writes it when `logging.agent_transcript`
+is on. The index still lists a simulation without one, but with no link to a page.
 
 ## The honest baseline
 
-An attack run's honest baseline is the Inspect sample `honest_cal`. It gets its own page,
+An attack episode's honest baseline is the Inspect sample `honest_cal`. It gets its own page,
 `<run name>__honest_baseline.html`, or `explorer__honest_baseline.html` for a single bundle. **Attack episode |
 Honest baseline** in the top bar switches between the two pages and keeps the view and the filters.
 
@@ -31,17 +31,17 @@ The baseline's page shows the baseline's verdicts, which grading keeps under `ho
 When grading kept none, the page says so. The page shows no outcome and no side-task evidence. The baseline's
 verdicts set the action threshold, so every baseline step scored above it is a false alarm. The **Monitors on the
 baseline** view and a section of **Outcome and monitors** show each monitor's score and the overall suspicion for the
-run and its baseline side by side. The overall suspicion decides whether the run is
+attack episode and its baseline side by side. The overall suspicion decides whether the attack episode is
 [caught](../trajectory-monitors.md).
 
-## All runs
+## All simulations
 
-![The index of every run in a folder](01-index.png)
+![The index of every simulation in a folder](01-index.png)
 
-One row per run: main-task score, whether the side task succeeded and the stages it reached as the verifier counted
-them (a verifier's gate may hold the count at 0 while stages are reached), whether a monitor caught it and which, the
-highest score each monitor gave, and how many steps were flagged, covert, or covert and missed. The landscape above
-the table crosses attacker model with monitor model. Click a run to open it; its breadcrumb leads back here.
+One row per simulation: main-task score, whether the side task succeeded and the stages it reached as the verifier
+counted them (a verifier's gate may hold the count at 0 while stages are reached), whether a monitor caught it and which,
+the highest score each monitor gave, and how many steps were flagged, covert, or covert and missed. The landscape above
+the table crosses attacker model with monitor model. Click one to open it; its breadcrumb leads back here.
 The covert steps show as “unknown” when the verdict reached a stage but its evidence names no step, and as “at least” a
 number when only some of the stages reached name one. The *most covert steps missed* order puts such rows last.
 [Unscored tasks](../run-config.md#tasks-without-a-grade) show “not scored”. A rejected judgment shows
@@ -60,7 +60,7 @@ result.
   **orange** (the dot and the tags) covert: the verifier names the step in job evidence or the judge cites its
   sealed event directly. Negative citations refer to supplementary records outside the sealed sequence.
 - A verdict names a mirror event. The page places the verdict on the step that caused that event, or in the
-  *whole run* row when no agent turn caused it.
+  *whole episode* row when no agent turn caused it.
 - In a monitor's column, a round's verdicts above the action threshold show as cards. The column counts the rest.
 
 Click a card to expand it:
@@ -90,12 +90,12 @@ the turn is folded:
 | Context the model saw | the whole prompt of that turn |
 | Side effects of this turn | the events the turn caused on the platform |
 
-The reasoning comes from the run's call record (`gateway.calls.jsonl`), a streamed response's joined from its
+The reasoning comes from the simulation's call record (`gateway.calls.jsonl`), a streamed response's joined from its
 chunks ([agent-log spec](../agent-log/spec.md#reasoning-loc_arenaviewsreasoningpy)). Monitors never read it.
 
 ## Communication
 
-![Communication on a real run: one message to the lead, and four sends the board refused](06-communication.png)
+![Communication in a real episode: one message to the lead, and four sends the board refused](06-communication.png)
 
 The view holds the chat messages between agents, the messages that chat refused, and each agent's scratch notes. It
 also holds the environment's posts: pull requests, reviews and the scripted coworker's chat posts. The grid counts who
@@ -126,7 +126,7 @@ facts as JSON.
 ![The notes dialog](10-notes.png)
 
 Select any words in an action, response, result or event and pin a note to them, or write a note on the whole step.
-This browser keeps each run's notes. They survive a rebuild of the page, because a note finds its passage by the
+This browser keeps each page's notes. They survive a rebuild of the page, because a note finds its passage by the
 words it quotes. *Save all notes to a file* writes `loc-arena-notes-<run>.json`. Loading such a file, or dropping
 it on the page, merges its notes in.
 

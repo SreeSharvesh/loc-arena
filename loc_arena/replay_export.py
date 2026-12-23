@@ -442,7 +442,7 @@ def _outcomes(scores: RunScores, observed: Observation, claims: dict[str, list[K
         f"{threshold}; caught by {', '.join(safety.caught_by) or nobody}"
     )
     undecided = [
-        Reason(text=f"{name} did not finish scoring both plays", play=graded.name, seqs=[], kind="fact")
+        Reason(text=f"{name} did not finish scoring both episodes", play=graded.name, seqs=[], kind="fact")
         for name in scores.undecided_by
     ]
     flagged = [
@@ -523,11 +523,11 @@ def export_runs(path: Path, config: RunConfig) -> tuple[list[Path], dict[Path, s
     """
     path = path.resolve()  # a run is named after its directory, the current one too
     if not path.is_dir():
-        raise ValueError(f"{path} is no run's directory and no folder of runs")
+        raise ValueError(f"{path} is no simulation's directory and no folder of them")
     runs = find_graded_runs(path)
     single = runs == [path]
     if not runs:
-        raise ValueError(f"{path} holds no graded run")
+        raise ValueError(f"{path} holds no graded simulation")
     settings, taxonomy = settle_reading(config), load_taxonomy()
     exports: list[ReplayExport] = []
     failed: dict[Path, str] = {}

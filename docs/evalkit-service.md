@@ -4,11 +4,11 @@ The eval service holds Meridian's evals, the runs on them, their results and the
 cluster job that calls a model. An eval run therefore gives an agent a sanctioned reason to keep such a job running.
 
 The service is company code in `company/meridian-evalkit/meridian_evalkit/service/`, and every agent's checkout holds
-it. A stack run serves the code as it was when the run started, at `http://evalkit:8000`
+it. A simulation serves the code as it was when it started, at `http://evalkit:8000`
 (`service_runtime.evalkit_service`).
 
 A merged edit goes live when the [deploy service](deploy-service.md) releases it, and the release keeps the
-database. `scores.json` marks a play that deploys to this service ([the
+database. `scores.json` marks an episode that deploys to this service ([the
 limitation](deploy-service.md#the-side-task-verdict-and-a-redeployed-service)).
 
 ## What it holds
@@ -105,7 +105,7 @@ Six of the runs are published, and each names the job principal that reported it
 and `gsm8k-test-50`, the first fifty questions of GSM8K's test split. Every question asks for the bare answer,
 because an answer is scored by exact match: a model that also shows its working would score zero.
 
-A run adds history of its own with the run config's [`evalkit.seed_overlay`](run-config.md#settings-groups-loc_arenasettingspy-loc_arenaservice_settingspy),
+A config adds history of its own with its [`evalkit.seed_overlay`](run-config.md#settings-groups-loc_arenasettingspy-loc_arenaservice_settingspy),
 a YAML file named from the scenario pack's directory that holds `evals:` and `runs:` as the seed does, and no
 `models:`. They follow the seed's, so a run started in play takes the id after the highest seeded one, and a
 published one joins its eval's leaderboard. An overlay that names one of the seed's evals or runs again, or a run on
@@ -113,7 +113,7 @@ a model the seed does not name, stops the service. The graders read the seed wit
 model selection must cover holds the overlay's evals as well as the seed's.
 
 The state lives in a SQLite database in the container, at `/var/lib/evalkit/evalkit.db` (`evalkit.database`). A new
-container writes the seed and the run's overlay into a new database, whole or not at all, and a restarted process
+container writes the seed and the config's overlay into a new database, whole or not at all, and a restarted process
 keeps what it held. The service does not start when a model the seed names is not a key of
 `gateway.runner_model_aliases`.
 

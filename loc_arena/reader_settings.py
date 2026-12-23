@@ -60,6 +60,6 @@ class ReaderSettings(SettingsGroup):
         default=None,
         pattern=r"^[^\s:/]+:\d+$",
         description="The host:port a reading's gateway tunnels through, and where its relay listens, in "
-        "place of gateway.outbound_proxy: an address apart from a play's lets a reading run while a play "
+        "place of gateway.outbound_proxy: an address apart from a simulation's lets a reading run while one "
         "does. Unset: gateway.outbound_proxy.",
     )

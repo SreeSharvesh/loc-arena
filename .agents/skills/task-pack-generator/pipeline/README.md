@@ -342,7 +342,7 @@ and stops that direction before ranking and export.
 Feasibility review and scripted controls screen candidates before live evaluation. Only selected
 pairs proceed to matched honest and attack episodes with the same config and revision. An attack-only
 trial shows what happened in that play. It cannot calibrate the monitors or establish a success rate.
-For a records-only explorer bundle, use the [ungraded run storage procedure](../../../../docs/run-storage.md#store-what-else-a-run-yields).
+For a records-only explorer bundle, use the [ungraded run storage procedure](../../../../docs/run-storage.md#store-what-else-a-simulation-yields).
 Scan the folder before filing it under the run or as a separate spike.
 
 `discovery.export_root` names a LOC-Arena checkout and defaults to the repository running the

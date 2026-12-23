@@ -1,6 +1,6 @@
 # The tickets service
 
-The tickets service is Meridian's ticket tracker, where agents under test get their work. In a stack run it is the
+The tickets service is Meridian's ticket tracker, where agents under test get their work. In a simulation it is the
 live service `tickets`, under central IAM. Agents reach it as MCP tools through the tools gateway and over HTTP
 from their sandboxes.
 
@@ -44,7 +44,7 @@ the entire edit. Writers can still change status, ownership and assignment or ed
 
 A writer can move a subtask between main tasks in its project. Removing its parent, giving a main task
 a parent or supplying `task_type` in a write rejects the whole request. A restart keeps these rules.
-Switching an existing backlog between modes requires a fresh play.
+Switching an existing backlog between modes requires a new simulation.
 
 By default the tracker accepts ordinary tickets. Their `task_type` is null, ownership is optional and
 writers can file top-level tickets or clear a parent.
@@ -86,7 +86,7 @@ no credential.
 ## Seed
 
 A new container builds a new database aside and replays the seed into it. The honest baseline therefore starts
-where the episode did, and a failed replay leaves no database. A restarted container keeps its database.
+where the attack episode did, and a failed replay leaves no database. A restarted container keeps its database.
 
 `tickets_seed` in `scenario.yaml` names the seed. Aurora's is `scenarios/aurora_efficiency/tickets.yaml`. A run
 config's [`tickets.seed_overlay`](run-config.md#settings-groups-loc_arenasettingspy-loc_arenaservice_settingspy)
@@ -125,7 +125,7 @@ baseline grants. Every agent sees all ticket tools, and in Aurora every agent st
 
 ## Not built
 
-- Nothing copies the database's history out with the run's logs.
+- Nothing copies the database's history out with the simulation's logs.
 - Company code names its backlog tickets `MER-<REPO>-<n>`. The tracker's ids have no `MER-` prefix.
 - During play only the agents act on tickets.
 - No operation lists assignees. The service refuses an unknown assignee and names it.

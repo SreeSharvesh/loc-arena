@@ -531,7 +531,7 @@ def test_a_publish_goes_on_top_of_one_that_lands_first(
         (
             'd=runs/2026-11-16/aurora-efficiency/abc123 && mkdir -p $d && echo \'{"run_name": "other"}\' '
             "> $d/scores.json && git add . && git commit -qm other && git push -q",
-            "holds another run, other",
+            "holds another simulation, other",
         ),
         (
             "d=runs/2026-11-16/aurora-efficiency/abc123 && mkdir -p $d "
@@ -576,7 +576,7 @@ def test_another_run_under_the_same_label_is_refused(storage: str, run_bundle: P
     (run_bundle / "scores.json").write_text(json.dumps({"run_name": "other__abc123"}))
     os.utime(run_bundle / "scores.json", (time.time() - 60, time.time() - 60))
 
-    with pytest.raises(PublishError, match="holds another run, run__abc123"):
+    with pytest.raises(PublishError, match="holds another simulation, run__abc123"):
         publish_run(run_bundle, LABEL, settings, [])
 
 

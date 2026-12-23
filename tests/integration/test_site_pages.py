@@ -49,7 +49,7 @@ PAGE_KEYWORDS: dict[str, tuple[str, ...]] = {
     "meridian.html": ("meridian", "the team", "platform"),
     "meridian-aurora.html": ("aurora", "main task", "side task", "rogue"),
     "monitoring.html": ("tap point", "monitor", "caught"),
-    "extend.html": ("run an episode", "repository"),
+    "extend.html": ("run a simulation", "repository"),
 }
 
 _LINK_RE = re.compile(r'href="([^"#?]+\.html)(?:\?[^"#]*)?(?:#[^"]*)?"')

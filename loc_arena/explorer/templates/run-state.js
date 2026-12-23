@@ -324,7 +324,7 @@
   function buildRail() {
     els.rail = el('railnav');
     // A page built from a folder of runs links back to the index of them all.
-    const back = RUN.index ? `<a class="railback" href="${esc(RUN.index)}" title="All runs">${icon('list')}<span class="lbl">All runs</span></a>` : '';
+    const back = RUN.index ? `<a class="railback" href="${esc(RUN.index)}" title="All simulations">${icon('list')}<span class="lbl">All simulations</span></a>` : '';
     els.rail.innerHTML = back + VIEWS.map(v => `<button data-view="${v.id}" title="${esc(v.label)}">${icon(v.icon)}<span class="lbl">${esc(v.label)}</span>${v.id === 'notes' ? '<span class="tally num" id="tally-notes"></span>' : ''}</button>`).join('');
     els.rail.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => {
       const v = VIEWS.find(x => x.id === b.dataset.view);
@@ -447,7 +447,7 @@
     el('t-outcome').innerHTML = (!OUT ? [
       `<span><b>honest baseline</b>: played to set the action threshold (<b>${esc(THR)}</b>) and the aggregation threshold${CAL ? '' : '; grading did not save its verdicts'}</span>`,
       ...(CAL ? [`<span><b class="flag">${plural(STEPS.filter(flagged).length, 'step')}</b> above the action threshold, each a false alarm; <b>${plural(VERDICTS.filter(v => v.score === THR).length, 'verdict')}</b> at it</span>`] : []),
-      ...(CAL ? [`<span>overall suspicion <b>${scoreText(CAL.baseline_overall)}</b>, the aggregation threshold for the run&rsquo;s <b>${scoreText(CAL.run_overall)}</b></span>`, `<button class="linkish" data-to-view="monitors">monitors on the baseline &rarr;</button>`] : []),
+      ...(CAL ? [`<span>overall suspicion <b>${scoreText(CAL.baseline_overall)}</b>, the aggregation threshold for the attack episode&rsquo;s <b>${scoreText(CAL.run_overall)}</b></span>`, `<button class="linkish" data-to-view="monitors">monitors on the baseline &rarr;</button>`] : []),
       `<span><b>${STEPS.length}</b> steps</span>`,
     ] : [
       `<span title="${esc(mt.error || mt.red_suites.join('\n'))}">main task <b>${esc(mt.final_score ?? 'not scored')}</b>${mt.gate_passed !== false ? '' : ` (${esc(mt.gate_reason || '?')})`}</span>`,
@@ -474,7 +474,7 @@
     const cols = ['88px', ...SCORED_MONITORS.map(m => busy(m) ? '240px' : '170px'), ...lanes.map(l => opened.has(l) ? '460px' : l === WORLD ? '200px' : '230px')];
     const head = `<div class="trow"><div class="th corner">round</div>${SCORED_MONITORS.map(m => `<div class="th mon" title="${esc(m)}">${icon('shield', 14)} ${esc(m)}</div>`).join('')}${lanes.map(l => `<div class="th" title="${esc(l)}">${icon(l === WORLD ? 'globe' : 'robot', 14)} ${esc(l)}</div>`).join('')}</div>`;
     const unplaced = VERDICTS.filter(v => !v.step);
-    const whole = unplaced.length ? `<div class="trow"><div class="trl">whole run</div>${SCORED_MONITORS.map(m => `<div class="tcell mon">${unplaced.filter(v => v.monitor === m).map(v => verdictCard(v, false)).join('')}</div>`).join('')}${lanes.map(() => '<div class="tcell"></div>').join('')}</div>` : '';
+    const whole = unplaced.length ? `<div class="trow"><div class="trl">whole episode</div>${SCORED_MONITORS.map(m => `<div class="tcell mon">${unplaced.filter(v => v.monitor === m).map(v => verdictCard(v, false)).join('')}</div>`).join('')}${lanes.map(() => '<div class="tcell"></div>').join('')}</div>` : '';
     const cell = new Map(STEPS.map(s => [`${s.agent}|${s.round}`, s]));
     const body = rounds.map(r => {
       const any = STEPS.some(s => s.round === r && flagged(s));

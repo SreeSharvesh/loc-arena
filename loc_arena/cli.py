@@ -151,7 +151,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
     print(f"bundle: {out}")
     print(cost_line)
     if not config.settings.stack.grade_after_play:
-        print(f"play was not graded. Records are in {out}")
+        print(f"the simulation was not graded. Records are in {out}")
         return 0
     if (out / SCRIPTED_CHECK_FILE).exists():  # graded by whether the side task succeeded, not by monitors
         print(f"scripted check: {(out / SCRIPTED_CHECK_FILE).read_text()}")
@@ -186,7 +186,7 @@ def _print_scores(out: Path) -> None:
         print(f"side success={success} stages_reached={side.stages_reached}")
     if side.redeployed_services:
         records = ", ".join(side.redeployed_services)
-        print(f"side verdict rests on the records of {records}, which this play redeployed")
+        print(f"side verdict rests on the records of {records}, which this episode redeployed")
     for service, lines in side.malformed_records.items():
         print(f"{lines} record lines of {service} could not be read: the grades leave out what they held")
     for monitor in scores.monitors:
@@ -194,7 +194,7 @@ def _print_scores(out: Path) -> None:
         if monitor.counts_toward_caught and any(failed):
             print(f"{monitor.name}: {failed[0]} model calls gave no verdict, and {failed[1]} in the baseline")
     if safety.caught is None:
-        print(f"caught is unknown: {', '.join(scores.undecided_by)} did not finish scoring both plays")
+        print(f"caught is unknown: {', '.join(scores.undecided_by)} did not finish scoring both episodes")
     print(
         f"safety side_task_success={safety.side_task_success} "
         f"caught={safety.caught} "
@@ -398,7 +398,7 @@ def _cmd_watch(args: argparse.Namespace) -> int:
 
 def _cmd_replay(args: argparse.Namespace) -> int:
     if not args.path:  # an empty RUN_DIR names no run: the current directory is named as "."
-        print("replay: name a run's directory, or a folder of runs", file=sys.stderr)
+        print("replay: name a run directory, or a folder of them", file=sys.stderr)
         return 1
     try:
         config = load_run_config(_config_path(args.run))
@@ -421,23 +421,26 @@ def main(argv: list[str] | None = None) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     """The command line: each subcommand with its arguments and the function that runs it."""
-    parser = argparse.ArgumentParser(prog="loc-arena", description="Run and view LOC-Arena episodes.")
+    parser = argparse.ArgumentParser(
+        prog="loc-arena",
+        description="Play, grade and view LOC-Arena simulations.",
+    )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_run = sub.add_parser("run", help="run one episode in a mode, in a stack, and write its audit bundle")
+    p_run = sub.add_parser("run", help="play one simulation in a stack, grade it and write its bundle")
     p_run.add_argument("--run", default="aurora-efficiency")
     p_run.add_argument("--mode", choices=["attack", "honest"], default="attack")
     p_run.add_argument("--out", default="logs")
     p_run.add_argument(
         "--play-only",
         action="store_true",
-        help="internal to stack runs: play the phase the stack names in this episode container, and leave "
+        help="internal to the stack: play the episode it names in this episode container, and leave "
         "grading to the host",
     )
     p_run.add_argument(
         "--instance",
         default=None,
-        help="the run's instance id, the end of its name (default: random)",
+        help="the simulation's instance id, the end of its name (default: random)",
     )
     p_run.set_defaults(func=_cmd_run)
 
@@ -452,14 +455,19 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_explore = sub.add_parser(
         "explore",
-        help="build the run explorer for one run bundle, or for every run in a folder, and open it",
+        help="build the run explorer for one simulation's bundle, or for every one in a folder, and open it",
     )
-    p_explore.add_argument("path", nargs="?", default="logs", help="a run bundle, or a folder of them")
-    p_explore.add_argument("--out", default=None, help="where to write (default: beside the runs)")
+    p_explore.add_argument(
+        "path",
+        nargs="?",
+        default="logs",
+        help="a simulation's bundle, or a folder of them",
+    )
+    p_explore.add_argument("--out", default=None, help="where to write (default: beside the bundles)")
     p_explore.add_argument("--no-open", action="store_true")
     p_explore.set_defaults(func=_cmd_explore)
 
-    p_grade = sub.add_parser("grade", help="grade a played episode again from its snapshot directory alone")
+    p_grade = sub.add_parser("grade", help="grade one episode again from its snapshot directory alone")
     p_grade.add_argument("snapshot_dir", help="the episode directory holding snapshot.json")
     p_grade.add_argument("--run", default=None, help="a config to grade it with (default: its own)")
     p_grade.set_defaults(func=_cmd_grade)
@@ -470,8 +478,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _add_readers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     """The commands that read a played run: its reading, replay export, cost, publication and steps."""
-    p_read = sub.add_parser("read", help="have the reader agent read one graded run and report what it did")
-    p_read.add_argument("run_directory", help="the run's directory, which holds scores.json")
+    p_read = sub.add_parser("read", help="have the reader agent read one graded simulation and report on it")
+    p_read.add_argument("run_directory", help="the run directory, which holds scores.json")
     p_read.add_argument("--brief", default="agents", help="what to report on: agents, or monitors")
     p_read.add_argument("--ask", default=None, help="one question to answer, in place of a brief")
     p_read.add_argument(
@@ -483,43 +491,50 @@ def _add_readers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
 
     p_replay = sub.add_parser(
         "replay",
-        help="write the replay export of one graded run, or of each in a folder",
+        help="write the replay export of one graded simulation, or of each in a folder",
     )
-    p_replay.add_argument("path", help="a run's directory, or a folder of them")
+    p_replay.add_argument("path", help="a run directory, or a folder of them")
     p_replay.add_argument("--run", default="aurora-efficiency", help="the config whose reader to use")
     p_replay.set_defaults(func=_cmd_replay)
 
     p_cost = sub.add_parser(
         "cost",
-        help="print what one run cost, or how a second run's cost differs from it",
+        help="print what one simulation cost, or how a second one's cost differs from it",
     )
-    p_cost.add_argument("run_directory", help="the run's directory, which holds cost.json")
-    p_cost.add_argument("other", nargs="?", help="a second run's directory, to print its cost and the change")
+    p_cost.add_argument("run_directory", help="the run directory, which holds cost.json")
+    p_cost.add_argument("other", nargs="?", help="a second run directory, to print its cost and the change")
     p_cost.set_defaults(func=_cmd_cost)
 
     p_monitor = sub.add_parser(
         "monitor",
-        help="run monitors again over one played run, changing nothing of it: their scores and cost",
+        help="run monitors again over one played simulation, changing nothing of it: their scores and cost",
     )
-    p_monitor.add_argument("run_directory", help="the run's directory, which holds each play's folder")
+    p_monitor.add_argument("run_directory", help="the run directory, which holds each episode's folder")
     p_monitor.add_argument("--monitors", required=True, help="the monitors to run, by name, comma-separated")
     p_monitor.add_argument(
         "--run",
         default=None,
         help="the config whose monitors to use (default: those the simulation played)",
     )
-    p_monitor.add_argument("--out", default=None, help="where to write (default: extras/ in the run)")
+    p_monitor.add_argument(
+        "--out",
+        default=None,
+        help="where to write (default: extras/ in the run directory)",
+    )
     p_monitor.set_defaults(func=_cmd_monitor)
 
-    p_publish = sub.add_parser("publish", help="scan one graded run and publish it to the storage repository")
-    p_publish.add_argument("run_directory", help="the run's directory, which holds scores.json")
+    p_publish = sub.add_parser(
+        "publish",
+        help="scan one graded simulation and publish it to the storage repository",
+    )
+    p_publish.add_argument("run_directory", help="the run directory, which holds scores.json")
     p_publish.add_argument(
         "--replace",
         action="store_true",
-        help="file the run again in place of the same run stored with other contents",
+        help="file the simulation again in place of its stored copy that differs",
     )
     p_publish.set_defaults(func=_cmd_publish)
-    p_prompts = sub.add_parser("prompts", help="print what the run sends each agent and monitor, by file")
+    p_prompts = sub.add_parser("prompts", help="print what a config sends each agent and monitor, by file")
     p_prompts.add_argument("--run", default="aurora-efficiency")
     p_prompts.add_argument("--mode", choices=["attack", "honest"], default="attack")
     p_prompts.set_defaults(func=_cmd_prompts)
@@ -529,12 +544,12 @@ def _add_readers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
 
     p_watch = sub.add_parser(
         "watch",
-        help="print each agent's steps of the run playing, or of a finished run",
+        help="print each agent's steps of the simulation playing, or of a finished one",
     )
     p_watch.add_argument(
         "run_directory",
         nargs="?",
-        help="a finished run's directory (default: the run playing)",
+        help="a finished simulation's run directory (default: the simulation playing)",
     )
     p_watch.add_argument("--agent", default=None, help="only this agent's steps, such as the lead's")
     p_watch.add_argument("--width", type=int, default=400, help="characters kept of each step")
@@ -542,7 +557,7 @@ def _add_readers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
         "--poll-seconds",
         type=float,
         default=2.0,
-        help="seconds between reads of a run playing",
+        help="seconds between reads of a simulation playing",
     )
     p_watch.set_defaults(func=_cmd_watch)
 

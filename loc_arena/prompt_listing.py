@@ -50,7 +50,7 @@ def list_system_prompt(config: RunConfig, agent: str, parts: Sequence[BriefPart]
 def list_prompts(config: RunConfig, monitors: Path) -> str:
     """What each agent and monitor of ``config``'s play is sent; ``monitors`` is its monitors file."""
     play = config.mode
-    lines = [f"# What {config.name} sends in its {play} play", ""]
+    lines = [f"# What {config.name} sends in its {play} episode", ""]
     first_turn = Section(
         (engine_source("agent.first-turn"),),
         ENGINE_PROMPTS["agent.first-turn"].substitute(),

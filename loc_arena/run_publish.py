@@ -92,11 +92,11 @@ def _read_scores(bundle: Path) -> dict[str, object]:
 def read_label(bundle: Path, finished_at: float | None) -> Label:
     """The label of the graded run in ``bundle``, which finished at ``finished_at`` by its own record."""
     if finished_at is None or not math.isfinite(finished_at):
-        raise PublishError(f"{bundle} records no time its play finished, so it has no date to be filed under")
+        raise PublishError(f"{bundle} records no time its episode finished, so no date to file it under")
     scores = _read_scores(bundle)
     config, run_id = scores.get("config_name"), read_instance_id(str(scores.get("run_name", "")))
     if not isinstance(config, str):
-        raise PublishError(f"{bundle / _scores_name(bundle)} names no config_name: the run predates it")
+        raise PublishError(f"{bundle / _scores_name(bundle)} names no config_name: it predates that key")
     for label in (config, run_id):
         if not LABEL.fullmatch(label):
             raise PublishError(f"{label!r} in {bundle / _scores_name(bundle)} is no config name or run id")
@@ -214,7 +214,7 @@ def _holds_run(settings: PublishSettings, clone: Path, revision: str, label: Lab
     scores = f"{revision}:{label.directory}/{_scores_name(bundle)}"
     filed = json.loads(_run(settings, "git", "-C", clone, "show", scores))
     if filed.get("run_name") != _read_scores(bundle).get("run_name"):
-        raise PublishError(f"{label.directory} holds another run, {filed.get('run_name')}")
+        raise PublishError(f"{label.directory} holds another simulation, {filed.get('run_name')}")
     return True
 
 
@@ -279,7 +279,7 @@ def _list_differences(
 
 
 def _refuse_other_contents(label: Label, differing: list[str]) -> PublishError:
-    told = "the run is filed there with other contents; publish it with --replace (REPLACE=1) to replace it"
+    told = "the simulation is filed there with other contents; to replace it, use --replace (REPLACE=1)"
     return PublishError("\n".join([f"{label.directory}: {told}", *differing]))
 
 
@@ -332,7 +332,7 @@ def _push(
 
 def _refuse_if_changed(mtime: float, scanned_at: int, path: Path | str) -> None:
     if mtime >= scanned_at:
-        raise PublishError(f"{path} changed after the scan began; publish the run once it is finished")
+        raise PublishError(f"{path} changed after the scan began; publish the simulation once it is finished")
 
 
 def _write_archive(

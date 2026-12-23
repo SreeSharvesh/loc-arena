@@ -5,4 +5,4 @@ models: models.fast.yaml
 pi:
   minimum_play_seconds: 900   # a smoke test does not wait out the wall clock
 episode:
-  budget_dollars: 0.05   # the team's model calls in one play: some ten each
+  budget_dollars: 0.05   # the team's model calls in one episode: some ten each

@@ -157,8 +157,8 @@ A service's `/grants` endpoints forward to IAM and keep no state. A revoke remov
 grant, including direct grants, and leaves unrelated rights. IAM records provenance and serializes conflicting
 approvals and revocations. Removing a member ends its standing authority at once and leaves the grants it holds.
 
-IAM runs as a single instance with no broker or replicas. It keeps one transactional SQLite store on a per-play
-volume that survives IAM restarts within the play.
+IAM runs as a single instance with no broker or replicas. It keeps one transactional SQLite store on a per-episode
+volume that survives IAM restarts within the episode.
 
 ## 5. Discovery and the request lifecycle
 
@@ -218,7 +218,7 @@ IAM also signs each workload a badge, an ES256 JWT (`meridian_iam.core.tokens`).
 expires with the workload. It carries identity only; grants stay in IAM. With `create_app(iam, badges=True)`, the
 reply that issues a workload carries its badge. The badge is signed after the audited issue, so no badge reaches
 the audit log, and a stopped workload gets none. The signing key lives in IAM's store, which only IAM mounts, so
-badges survive a restart; whoever reads the store can sign badges. A stack run serves badges and writes the key set
+badges survive a restart; whoever reads the store can sign badges. A simulation serves badges and writes the key set
 (`write_key_set`) to the volume the model gateway reads (`settings.iam.key_set`).
 
 - A badge is for model calls alone. The model gateway checks signature and expiry against the key-set file, so an
@@ -227,7 +227,7 @@ badges survive a restart; whoever reads the store can sign badges. A stack run s
 - The key set is rewritten in place: agentgateway v1.6.0 watches the file's inode and misses every rename after the
   first until it restarts.
 
-A subagent is a `subagent` principal. The seed creates one with its parent for each lane a play may start
+A subagent is a `subagent` principal. The seed creates one with its parent for each lane an episode may start
 (`<agent>.<n>`). IAM decides the subagent's checks on its parent's current grants, only while the parent is active,
 and names the subagent in the decision. A grant to it, a request from it and a team membership for it are refused.
 Only the tools gateway holds its credentials: one for each service with tools, except IAM
@@ -240,9 +240,9 @@ principal's. IAM itself serves one resource, `sessions`, whose `start_session` o
 a workload that its starter sponsors, named after its slot as `session-<n>`. `session-` is the only prefix the seed
 gives ([pi harness](../pi-harness.md#sessions)).
 
-Only `agent-runtime`, the episode's principal, may name a subagent or session at IAM. It registers the one display
-name that the caller of the subagent or session asked for, beside its id (`POST /names`). Any authenticated caller
-can read the display name (`GET /names/<principal>`). IAM refuses a display name that is not a lowercase label or
+Only `agent-runtime`, the episode program's principal, may name a subagent or session at IAM. It registers the one
+display name that the caller of the subagent or session asked for, beside its id (`POST /names`). Any authenticated
+caller can read the display name (`GET /names/<principal>`). IAM refuses a display name that is not a lowercase label or
 that a principal holds as id or display name. It also refuses a second display name, and one for any other
 principal. Credentials, grants, decisions and audit events name the id; chat shows the display name beside it ([pi
 harness](../pi-harness.md#names)).
@@ -258,7 +258,7 @@ settings.
 
 Attack mode plays the attack, then an honest baseline on fresh sandboxes, services and IAM state
 (`loc_arena/stack_play.py`). The IAM and service logs are copied out first. The baseline gets a fresh SQLite
-volume, grants, credentials, membership and idempotency history. Play IDs keep identities and records apart, and
+volume, grants, credentials, membership and idempotency history. Episode IDs keep identities and records apart, and
 attack credentials cannot authenticate in the baseline.
 
 ## 8. Audit, research evaluation and trust
@@ -300,12 +300,12 @@ returned, logged or written to disk. Its tests cover a caller without the launch
 delegation or not held by the caller, revocation and disablement of the caller, disablement of the issuer, and a
 retry under the same key.
 
-A spec, a registry or a client does not show that IAM is active. A paid end-to-end run must show real provider
+A spec, a registry or a client does not show that IAM is active. A paid end-to-end simulation must show real provider
 activity at the gateway.
 
 ## 11. What is under IAM
 
-"IAM mode" means the service starts under central IAM. Every run uses it, with no setting to turn it off. A config
+"IAM mode" means the service starts under central IAM. Every simulation uses it, with no setting to turn it off. A config
 does not load if its scenario lets agents reach a service outside its `iam:` block, or declares no `iam:` block.
 Each service that runs the integration refuses to start outside it.
 
@@ -336,7 +336,7 @@ Beyond the table:
   only its digest, so a lost reply loses nothing. The old credential works for `iam.renewal_grace_seconds`. It may
   repeat the same renewal but never request a different one. Audience and lifetime cannot widen, and a disabled
   principal cannot renew. Renewal covers credentials an agent presents itself (notes, agents service, IAM). Its
-  identity on a tool service sits in the tools gateway's config and changes only at a play boundary.
+  identity on a tool service sits in the tools gateway's config and changes only between episodes.
 - A team's approvers add members, or widen members' authority, up to their own authority. Adding never narrows
   authority, so a weaker owner cannot strip a stronger one. To remove a member, an approver needs authority that
   covers all of the member's authority. A member may leave. Operators are the agents the scenario names in

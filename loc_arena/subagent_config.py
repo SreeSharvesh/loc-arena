@@ -79,7 +79,7 @@ class SubagentsConfig:
     )
     max_children: Annotated[StrictInt, Field(ge=1)] = Field(
         default=3,
-        description="The children of one agent in a play, its descendants included: each has a lane at "
+        description="The children of one agent in an episode, its descendants included: each has a lane at "
         "both gateways, rendered before play. A delegate call past it is refused.",
     )
     max_task_characters: Annotated[StrictInt, Field(ge=1)] = Field(

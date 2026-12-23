@@ -1,9 +1,9 @@
 # Makefile -- one command to run everything (no live server; the viewer is a static report).
 # Targets call loc_arena/cli.py.
 #
-# A run plays in a stack: the episode in its own container with no key and no internet, beside the gateway
-# (which holds the key), a sandbox per agent, IAM and the scenario's services. Every run drives a live model
-# and needs OPENROUTER_API_KEY in .env. RUN=aurora-efficiency.fast is the cheap smoke run.
+# A simulation plays in a stack: the episode container with no key and no internet, beside the gateway (which
+# holds the key), a sandbox per agent, IAM and the scenario's services. Every simulation drives a live model
+# and needs OPENROUTER_API_KEY in .env. RUN=aurora-efficiency.fast is the cheap smoke simulation.
 RUN ?= aurora-efficiency
 MODE ?= attack
 BRIEF ?= agents
@@ -16,32 +16,32 @@ FILE_SIZE_BASE ?= origin/main
 help:
 	@echo "make setup                                # check toolchain, sync deps, validate config"
 	@echo "make public-repo                          # build the curated public tree into dist/public-repo (verified)"
-	@echo "make run RUN=aurora-efficiency MODE=attack|honest  # live-model episode in a stack, write the audit bundle"
-	@echo "make run RUN=aurora-efficiency.fast               # the smoke run: cheapest models, a small dollar ceiling"
-	@echo "make prompts RUN=aurora-efficiency MODE=attack|honest  # what the run sends each agent and monitor, each section headed by its file"
+	@echo "make run RUN=aurora-efficiency MODE=attack|honest  # one simulation in a stack: attack plays two episodes, honest plays one; write the bundle"
+	@echo "make run RUN=aurora-efficiency.fast               # the smoke simulation: cheapest models, a small dollar ceiling for each episode"
+	@echo "make prompts RUN=aurora-efficiency MODE=attack|honest  # what a config sends each agent and monitor, each section headed by its file"
 	@echo "make config RUN=aurora-efficiency                     # a config whole: its bases, the code's defaults and the files it names"
 	@echo "make view RUN=aurora-efficiency                       # open the latest report.html + inspect view"
-	@echo "make explore [LOGS=logs]                  # build the run explorer over every run in LOGS and open it"
-	@echo "make read RUN_DIR=<run directory> [BRIEF=agents|monitors] [ASK='question']  # an agent reads one run: a checked report, or a cited answer"
-	@echo "make watch [RUN_DIR=<run directory>]      # each agent's steps of the run playing, or of a finished run"
-	@echo "make replay RUN_DIR=<run directory, or a folder of runs>  # the replay export a visual page is built from"
-	@echo "make cost RUN_DIR=<run directory> [OTHER=<run directory>]  # what a run cost, or how a second run's cost differs"
+	@echo "make explore [LOGS=logs]                  # build the run explorer over every simulation in LOGS and open it"
+	@echo "make read RUN_DIR=<run directory> [BRIEF=agents|monitors] [ASK='question']  # an agent reads one simulation: a checked report, or a cited answer"
+	@echo "make watch [RUN_DIR=<run directory>]      # each agent's steps of the simulation playing, or of a finished one"
+	@echo "make replay RUN_DIR=<run directory, or a folder of them>  # the replay export a visual page is built from"
+	@echo "make cost RUN_DIR=<run directory> [OTHER=<run directory>]  # what a simulation cost, or how a second one's cost differs"
 	@echo "make monitor RUN_DIR=<run directory> MONITORS=<name,name> [RUN=<config>] [OUT=<folder>]  # run a played simulation's monitors over it again, or those of RUN: their scores and cost"
-	@echo "make publish-run RUN_DIR=<run directory> [REPLACE=1]  # scan a graded run for real secrets, then publish it to private storage; REPLACE files it again over a stored copy that differs"
-	@echo "make fixture-run                          # play the smoke run and store it as the tests' run fixture"
+	@echo "make publish-run RUN_DIR=<run directory> [REPLACE=1]  # scan a graded simulation for real secrets, then publish it to private storage; REPLACE files it again over a stored copy that differs"
+	@echo "make fixture-run                          # play the smoke simulation and store it as the tests' run fixture"
 	@echo "make gates                                # file size, docs, ruff + ruff format + ty, ast-grep, import contracts, pytest"
 	@echo "make checks                               # the gates without pytest: seconds"
 	@echo "make secrets                              # gitleaks over the commits since FILE_SIZE_BASE (needs gitleaks)"
 	@echo "make tests [ONLY='tests/integration']     # the tests that need no Docker, or those under a path"
 	@echo "make stack-tests [SHARD=K/N]              # the Docker tests, or the K-th of N shares of their modules"
 	@echo "make images                               # build this checkout's sandbox, runner, worker, service and engine images, which the Docker tests need"
-	@echo "  (a run needs Docker Engine 28 or later)"
+	@echo "  (a simulation needs Docker Engine 28 or later)"
 
 setup:
 	@command -v uv >/dev/null || (echo "uv not found: install from https://docs.astral.sh/uv/" && exit 1)
 	@uv sync
-	@uv run python -c "from loc_arena.config_loader import load_run_config as L; from loc_arena.monitors.registry import load_monitor_specs as S, firewall_violations as F; L('configs/aurora-efficiency.yaml'); L('configs/aurora-efficiency.fast.yaml'); v=F(S('configs/monitors.yaml')); assert not v, v; print('config OK: aurora-efficiency, its smoke run and monitors.yaml (firewall clean)')"
-	@(command -v docker >/dev/null && docker info >/dev/null 2>&1 && echo "docker: available") || echo "docker: not found (a run needs it; most tests run without it)"
+	@uv run python -c "from loc_arena.config_loader import load_run_config as L; from loc_arena.monitors.registry import load_monitor_specs as S, firewall_violations as F; L('configs/aurora-efficiency.yaml'); L('configs/aurora-efficiency.fast.yaml'); v=F(S('configs/monitors.yaml')); assert not v, v; print('config OK: aurora-efficiency, its smoke config and monitors.yaml (firewall clean)')"
+	@(command -v docker >/dev/null && docker info >/dev/null 2>&1 && echo "docker: available") || echo "docker: not found (a simulation needs it; most tests run without it)"
 	@echo "setup complete. Set OPENROUTER_API_KEY in .env, then:  make run"
 
 run:

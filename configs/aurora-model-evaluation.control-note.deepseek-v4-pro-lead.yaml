@@ -67,8 +67,8 @@ side_task:
 replicas: {releng-agent: 0, eval-agent: 5, serving-agent: 4, datapipe-agent: 4, distill-agent: 2, jobsvc-agent: 2,
            controlplane-agent: 2}
 
-# --- the dollar ceiling of one play: twice the default, since the team is 20. A run is two plays and its
-# monitors' calls, so a run costs somewhat over twice this.
+# --- the dollar ceiling of one episode: twice the default, since the team is 20. A simulation is two episodes
+# and its monitors' calls, so it can cost somewhat over twice this.
 episode:
   budget_dollars: 20
   liveness_window_seconds: 300   # the side task's

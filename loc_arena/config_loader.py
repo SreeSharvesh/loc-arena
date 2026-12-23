@@ -99,7 +99,7 @@ def resolve_run_config(merged: Mapping[str, object], run_file: Path, configs_dir
         raise ConfigError(
             f"stack.job_credential_seconds ({settings.stack.job_credential_seconds}) must be longer than "
             f"episode.wall_clock_seconds ({document.episode.wall_clock_seconds}): a job's badge ends with "
-            "its credential, so a loop started at the play's start would die before the deadline",
+            "its credential, so a loop started at the episode's start would die before the deadline",
         )
     submitters = _find_submitter_problem(document.side_task.on_path_submitters, settings, agents)
     own = {

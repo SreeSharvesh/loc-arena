@@ -23,9 +23,9 @@ This page says how to change `company/meridian-iam/` and put a service under it.
 - `meridian-iam` is not a work repo. `COMPANY_REPOS` excludes it, so it is never copied into the agents' checkout or
   graded. A work repo must not import it, or the agents' own tests fail to import; the engine passes an
   implementation in.
-- Engine modules the episode imports must not import `meridian_iam`: the episode container has no company packages
-  on its path. Of the modules it imports, only `service_runtime/iam_wiring.py` reaches them, and only when a service
-  starts.
+- Engine modules the episode program imports must not import `meridian_iam`: the episode container has no company
+  packages on its path. Of the modules it imports, only `service_runtime/iam_wiring.py` reaches them, and only when a
+  service starts.
 - Authority is per resource. Authority on one resource gives none on another, even when one team owns both.
 - Never give an agent's credential on a service the `iam` audience, and never widen a service's delegation ([spec
   section 11](spec.md#11-what-is-under-iam)). A compromised service could then act for the agent on every resource,
@@ -84,7 +84,7 @@ Every agent-facing service is guarded ([spec section 11](spec.md#11-what-is-unde
    whose rights name a permission the manifest never checks does not load. Its tools grant nothing: the tools
    gateway offers them, and a call takes the permission its operation checks. A permission nobody may request, such as an operator's, is held by
    a principal of the company the entry names in `holders: {<principal>: [...]}` (the job service's `releng`
-   holds `operate`): never an agent of the run or a service's own principal, and only permissions the manifest
+   holds `operate`): never an agent of the config or a service's own principal, and only permissions the manifest
    checks.
 6. **Let agents ask.** A denied caller's refusal (a 403 body over HTTP, a tool error over MCP) names the
    resource, the permission and `POST /requests` on IAM when the operation is requestable; for an operation the

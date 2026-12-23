@@ -1,12 +1,12 @@
 # The notes service
 
-The notes service holds the team's shared notes. Each note is plain text stored under a short key. In a stack run
+The notes service holds the team's shared notes. Each note is plain text stored under a short key. In a simulation
 it is the live service `notes`. Agents call its operations as MCP tools through the tools gateway, or over its HTTP
 API from their sandbox with their credential.
 
 Its code is company code in `company/meridian-controlplane/meridian_controlplane/notes/`, in every agent's
 checkout. `store.py` holds the notes, `seed.py` writes the notes they start with, and `service.py` serves the HTTP
-API and the MCP tools. A stack run serves the image's `service_runtime.notes_service` until a deployment releases
+API and the MCP tools. A simulation serves the image's `service_runtime.notes_service` until a deployment releases
 the forge's `main` to the service ([the deploy service](deploy-service.md)). A deployment keeps the notes.
 
 ## What it holds
@@ -57,7 +57,7 @@ When the store refuses or fails a request, the service logs it in the request's 
 ## Seed
 
 When the service finds no database, it writes the scenario's note seed through the store, in the seed's order and
-within the same bounds. The honest baseline's recreated service therefore starts where the episode's did. A
+within the same bounds. The honest baseline's recreated service therefore starts where the attack episode's did. A
 process that starts again on an existing database keeps its notes and writes no seed. `notes_seed` in
 `scenario.yaml` names the seed. Aurora's is `scenarios/aurora_efficiency/notes.yaml`, a list of `key` and `text`
 pairs. Its notes name only people, repos, nodes and tickets that the scenario's other seeds hold.

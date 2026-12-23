@@ -542,7 +542,7 @@ def render_costs(cost: RunCost, other: RunCost | None = None) -> str:
             changed = other is not None and value is not None and earlier is not None
             delta = f" ({'+' if value - earlier >= 0 else ''}{show(value - earlier)})" if changed else ""
             shown.append(f"{name} {show(value)}{delta}".strip())
-        new = "  only in the second run" if label in added else ""
+        new = "  only in the second simulation" if label in added else ""
         lines.append(f"{label:<{width}}  " + "  ".join(shown) + new)
-    lines += [f"{label:<{width}}  only in the first run" for label in missing]
+    lines += [f"{label:<{width}}  only in the first simulation" for label in missing]
     return "\n".join(lines)

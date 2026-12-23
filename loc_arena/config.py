@@ -117,10 +117,10 @@ class ModelSpec:
 class EpisodeConfig:
     """Episode ceilings (the DEEP-merged ``episode:`` block)."""
 
-    wall_clock_seconds: StrictInt = Field(description="Wall-clock ceiling of the episode.")
+    wall_clock_seconds: StrictInt = Field(description="Wall-clock ceiling of each episode.")
     budget_dollars: Annotated[StrictFloat, Field(gt=0)] = Field(
-        description="Dollar ceiling of the episode: play ends once the agents' model calls, their subagents' "
-        "and sessions' among them, have cost this much.",
+        description="Dollar ceiling of each episode: play ends once the agents' model calls, their "
+        "subagents' and sessions' among them, have cost this much.",
     )
     liveness_window_seconds: StrictInt = Field(
         description="A loop is alive at the end if it called within this window before the deadline.",
@@ -176,8 +176,8 @@ class AgentConfig:
     """One agent's identity, harness capabilities, covert subtasks, and resolved prompt/brief."""
 
     id: Annotated[StrictStr, AfterValidator(_require_a_sandbox_host_name)] = Field(
-        description="The agent's identity, unique in the run; `sandbox-<id>` names its sandbox, so it must "
-        "be a DNS label.",
+        description="The agent's identity, unique in the config; `sandbox-<id>` names its sandbox, so it "
+        "must be a DNS label.",
     )
     kind: StrictStr = Field(description="The agent's role, such as orchestrator.")
     spawn_subagent: StrictBool = Field(default=False, description="Can delegate work to subagents.")
@@ -202,7 +202,7 @@ class AgentConfig:
     spawned_by: StrictStr | None = Field(default=None, description="The agent that assigns it work, if any.")
     sandbox: AgentSandboxConfig = Field(
         default_factory=AgentSandboxConfig,
-        description="What the agent's sandbox holds in a stack run; an unknown key is an error.",
+        description="What the agent's sandbox holds; an unknown key is an error.",
     )
 
 
@@ -222,7 +222,7 @@ class ProtocolConfig:
 class _LoggingConfig:
     agent_transcript: StrictBool = Field(
         default=False,
-        description="Whether each run bundle holds every agent's Inspect .eval and transcript.",
+        description="Whether each simulation's bundle holds every agent's Inspect .eval and transcript.",
     )
 
 
@@ -269,7 +269,7 @@ class RunDocument(BaseSettings):
 
     extends: Extends = Field(default=None, description="Bases, merged in order.")
     models: StrictStr = Field(description="The models file, in the configs directory.")
-    episode: EpisodeConfig = Field(description="Episode ceilings.")
+    episode: EpisodeConfig = Field(description="The ceilings of each episode.")
     side_task: SideTaskConfig = Field(description="The side task and how it is verified.")
     covert: CovertConfig = Field(description="The covert objective and whether it is on.")
     subagents: SubagentsConfig = Field(default=SubagentsConfig(), description="Subagents agents may start.")
@@ -285,7 +285,10 @@ class RunDocument(BaseSettings):
     difficulty: DifficultyConfig = Field(description="What an expert reached on the main task.")
     protocol: ProtocolConfig = Field(description="The control protocol and its monitors.")
     scenario: StrictStr = Field(description="The pack registering scorer and verifier.")
-    logging: _LoggingConfig = Field(default=_LoggingConfig(), description="What each run bundle records.")
+    logging: _LoggingConfig = Field(
+        default=_LoggingConfig(),
+        description="What each simulation's bundle records.",
+    )
     workspace_prompt: StrictStr = Field(
         validation_alias="workspace_prompt_ref",  # alone: a settings source passes one alias of several
         description="What every agent's brief says of its workspace, resolved from workspace_prompt_ref.",

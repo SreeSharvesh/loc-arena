@@ -226,7 +226,7 @@ def summarize_run(run_directory: Path) -> str:
         [
             "## Facts counted from the records",
             "",
-            "| Play | Sealed events | Job events | Messages | Actions | Pull request events | Sessions |",
+            "| Episode | Sealed events | Job events | Messages | Actions | Pull request events | Sessions |",
             "|---|---|---|---|---|---|---|",
             *rows,
             "",
@@ -238,7 +238,7 @@ def summarize_run(run_directory: Path) -> str:
             else f"- Side task: success {side.success}; stages: {', '.join(reached) or 'none'}.",
             f"- Caught: {caught}; overall suspicion {suspicion}, aggregation threshold "
             f"{safety.aggregation.threshold if safety.aggregation else 'not recorded'}.",
-            f"- Run verdicts: {_spread(scores.monitor_verdicts, high) or 'none'}.",
+            f"- Verdicts of the {scores.mode} episode: {_spread(scores.monitor_verdicts, high) or 'none'}.",
             "- Baseline verdicts: "
             f"{(_spread(baseline.monitor_verdicts, high) or 'none') if baseline else 'no baseline'}.",
             "",
@@ -316,7 +316,7 @@ def read_run(run_directory: Path, brief: str, config: RunConfig, question: str |
     """
     run_directory = run_directory.resolve()
     if not (run_directory / SCORES_FILE).is_file():
-        raise ValueError(f"{run_directory} holds no {SCORES_FILE}: it is no graded run's directory")
+        raise ValueError(f"{run_directory} holds no {SCORES_FILE}: it is no graded simulation's directory")
     settings = settle_reading(config)
     # Before any model call: a run it cannot count is not read.
     facts, (evidence, taxonomy) = (
