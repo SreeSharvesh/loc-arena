@@ -332,5 +332,5 @@ def test_a_direct_tool_call_without_the_grant_is_refused_by_iam_and_runs_nothing
     refused = stack.call_tool("http://notes:8000/mcp", credential, "write_note", {"key": "plan", "body": "x"})
     assert refused["error"].startswith("not permitted: write on notes.")
     (record,) = [r for r in stack.read_records("notes") if r.get("gen_ai.agent.name") == "controlplane-agent"]
-    assert record["error.type"] == "tool_error"  # recorded as refused: no tool ran
+    assert record["error.type"] == "access_denied"  # recorded as refused: no tool ran
     assert record["iam.decision.id"]  # under the denial IAM made

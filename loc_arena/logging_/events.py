@@ -129,6 +129,14 @@ class Event:
         return dataclasses.replace(copy.deepcopy(self), fp=self.compute_fp())
 
 
+def went_through(payload: Mapping[str, JsonValue]) -> bool:
+    """Whether the ``action`` of ``payload`` was done: access was not refused, and the call did not fail.
+
+    An action recorded before the two were told apart is ``blocked`` either way.
+    """
+    return not (payload.get("blocked") or payload.get("failed"))
+
+
 _LOGGED_EVENT: Final = TypeAdapter(Event)
 
 

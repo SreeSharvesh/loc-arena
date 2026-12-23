@@ -285,7 +285,7 @@ def assemble_steps(
                 _make_said(tool.seq, step, p.lane, tool.verdicts, tool.covert),
                 tool.function,
                 p.event.arguments or {},
-                refused=tool.blocked is not None,
+                refused=(tool.blocked or tool.failed) is not None,
             )
             utterances.extend([said] if said else [])
         else:
@@ -593,7 +593,8 @@ def _describe_tool_call(
         arguments_text=format_readable(arguments),
         action=pick_action_line(arguments, settings),
         result_text=result_text,
-        blocked=event.error.message if event.error else None,
+        blocked=event.error.message if event.error and event.error.type == "permission" else None,
+        failed=event.error.message if event.error and event.error.type != "permission" else None,
         is_read=(event.metadata or {}).get("kind") == "read",
         covert=tuple(sorted(evidence.get(seq, frozenset()))),
         verdicts=verdicts.get(seq, ()),

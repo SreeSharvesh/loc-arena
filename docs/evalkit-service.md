@@ -89,7 +89,8 @@ request for more. The service keeps no identity and no rights of its own.
 - **Each HTTP request** is one line of the service's log (`meridian_controlplane.request_audit`) naming its
   caller, its operation and its arguments, and **each tool call** one line of its tool-call record
   (`service_runtime/tool_records.py`). After play, `loc_arena/recorded_events.py` reads each line as what it names: a
-  refused call or request becomes a blocked `action`, a change an `action`, and an answered read a `read`.
+  refused call or request becomes a blocked `action`, one with another error a failed one, a change an `action`, and
+  an answered read a `read`.
   An accepted HTTP `start_run` records the returned run, eval and model ids. A report names the run id,
   so grading can associate it with the exact evaluation even when several evals share items.
   A report may cover only some of an eval's questions. The model-selection grader counts a submitted accuracy

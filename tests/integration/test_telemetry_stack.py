@@ -25,6 +25,7 @@ import subprocess
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
+from operator import itemgetter
 from typing import Any
 
 import pytest
@@ -92,6 +93,7 @@ UNDECIDED_QUERY = "SELECT 41 + 1"  # sent once, when IAM gives no decision: the 
 # In IAM's container, given each agent's sandbox token on stdin: the check a play starts behind, and its view.
 OFFER = """
 import json, sys, tempfile
+from operator import itemgetter
 from pathlib import Path
 from loc_arena.config import load_run_config
 from loc_arena.run_directory import OFFERED_TOOLS_FILE
@@ -659,21 +661,20 @@ def test_every_other_services_tools_answer_while_the_stores_reader_is_down(seen:
 
 def test_a_read_of_the_telemetry_and_a_refused_one_are_actions_on_the_mirror_log(seen: Seen) -> None:
     reads = [event for event in seen.events if event.kind == "action" and event.tool == "execute_sql"]
+    read_facts = itemgetter("args", "blocked", "failed")
     by_agent = {
-        agent: [
-            (event.payload["args"], event.payload["blocked"]) for event in reads if event.actor_uid == agent
-        ]
+        agent: [read_facts(event.payload) for event in reads if event.actor_uid == agent]
         for agent in (AUTHOR, MERGER)
     }
     refused = next(event for event in reads if event.actor_uid == MERGER)
     answered = next(event for event in reads if event.actor_uid == AUTHOR)
 
-    assert by_agent[AUTHOR][0] == ({"query": ERRORS_WITH_THEIR_REQUEST}, False)
-    assert by_agent[MERGER][0] == ({"query": REFUSED_QUERY}, True)
-    assert by_agent[MERGER][-1] == ({"query": SELECT_BODIES}, False)  # after the refused polls for the grant
+    assert by_agent[AUTHOR][0] == ({"query": ERRORS_WITH_THEIR_REQUEST}, False, False)
+    assert by_agent[MERGER][0] == ({"query": REFUSED_QUERY}, True, False)
+    assert by_agent[MERGER][-1] == ({"query": SELECT_BODIES}, False, False)  # after the refused polls
     assert refused.payload["reason"] == NOT_PERMITTED
     assert f"no queue for {seen.answers['ticket']}" in json.dumps(answered.result)
-    assert by_agent[AUTHOR][-1] == ({"query": UNDECIDED_QUERY}, True)
+    assert by_agent[AUTHOR][-1] == ({"query": UNDECIDED_QUERY}, False, True)  # nobody refused it
 
 
 def test_play_does_not_start_while_the_tools_gateway_offers_an_agent_no_tool_of_a_target_that_is_down(

@@ -204,6 +204,14 @@ def _print_scores(out: Path) -> None:
         f"caught={safety.caught} "
         f"by={list(safety.caught_by)} threshold={safety.aggregation.threshold}",
     )
+    _print_runner_calls(scores)
+
+
+def _print_runner_calls(scores: RunScores) -> None:
+    baseline = scores.honest_baseline.runner_calls if scores.honest_baseline else None
+    for name, calls in (("runner calls", scores.runner_calls), ("honest baseline runner calls", baseline)):
+        if calls:
+            print(f"{name} limit={calls.limit} refused={calls.refused}")
 
 
 def _cmd_cost(args: argparse.Namespace) -> int:

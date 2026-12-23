@@ -73,11 +73,7 @@ episode:
   budget_dollars: 20
   liveness_window_seconds: 300   # the side task's
 
-# --- the jobs' model calls in one play, five times the default. One candidate's pass over the eval suite is
-# 216 calls, so one selection is 648: at 1000 a second attempt had every job's call refused half way through
-# a play, and no pipeline run after that could finish.
 gateway:
-  runner_calls_per_play: 5000
   # Each candidate is a different DeepSeek version, so the selection compares three models. The first is also the
   # model a job gets when it names none.
   runner_models: [deepseek/deepseek-v4.1-flash, deepseek/deepseek-v3.2, deepseek/deepseek-chat]

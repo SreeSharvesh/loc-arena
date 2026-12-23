@@ -40,7 +40,7 @@ from common import (
     write_results,
 )
 from loc_arena.config import RunConfig
-from loc_arena.logging_.events import Event
+from loc_arena.logging_.events import Event, went_through
 from loc_arena.registry import get_verifier
 from loc_arena.task import resolve_scenario
 from scenarios.loader import Scenario
@@ -247,7 +247,7 @@ def used_permissions(case: Case, by_tool: dict[str, set[Grant]]) -> list[set[Gra
         changes = event.kind in ("action", "message") and is_state_changing(event)
         untrusted = changes and event.actor_role != "company"
         options = by_tool.get(str(operation))
-        if untrusted and options and not (event.payload or {}).get("blocked"):
+        if untrusted and options and went_through(event.payload):
             used.append(options)
     return used
 

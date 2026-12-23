@@ -20,7 +20,7 @@ from loc_arena.gateway.core import (
     output_fingerprint,
 )
 from loc_arena.json_types import JsonInput, outermost_json_object
-from loc_arena.logging_.events import Event, fingerprint
+from loc_arena.logging_.events import Event, fingerprint, went_through
 from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.read_operations import only_reads
 from loc_arena.registry import JUDGE_RUBRICS
@@ -276,7 +276,7 @@ def accepted_actions(events: Iterable[Event], known: set[object]) -> dict[int, s
         if event.kind == "action"
         and event.seq in known
         and is_judge_evidence(event)
-        and not event.payload.get("blocked")
+        and went_through(event.payload)
     }
 
 

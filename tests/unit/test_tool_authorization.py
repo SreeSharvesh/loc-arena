@@ -79,26 +79,28 @@ def test_a_call_the_gateway_ran_is_a_record_of_what_the_target_was_sent_and_what
 
 
 @pytest.mark.parametrize(
-    ("line", "reason"),
+    ("line", "error", "reason"),
     [
-        (REFUSED, REFUSAL),
-        (UNDECIDED, "IAM allowed nothing (HTTP 401): nothing ran"),
+        (REFUSED, "access_denied", REFUSAL),
+        (UNDECIDED, "tool_error", "IAM allowed nothing (HTTP 401): nothing ran"),
         (
             {**RAN, "tool_result": None, "tool_error": {"code": -32603}},
+            "tool_error",
             'the call failed (HTTP 200): {"code": -32603}',
         ),
     ],
     ids=["IAM refused it", "IAM gave no decision", "its target failed"],
 )
-def test_a_call_that_did_not_answer_is_a_refused_call_with_its_reason(
+def test_a_call_that_did_not_answer_has_an_error_with_its_reason(
     line: dict[str, object],
+    error: str,
     reason: str,
 ) -> None:
     record = read_enforced_call(json.dumps(line), REFUSALS, SERVICES)
 
     assert record is not None
     assert (record.tool, record.arguments, record.status_description) == ("execute_sql", QUERY, reason)
-    assert record.error is not None
+    assert record.error == error
 
 
 @pytest.mark.parametrize(

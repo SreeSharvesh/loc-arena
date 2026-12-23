@@ -122,7 +122,7 @@ Every run uses that workload until its lifetime ends. Deleting the schedule drop
 A job calls the gateway on the runners' route (`MERIDIAN_GATEWAY_URL`) with its badge (`MERIDIAN_GATEWAY_TOKEN`),
 which IAM signed for its workload and which ends with it. Its calls may name only `gateway.runner_models` and the
 aliases of `gateway.runner_model_aliases`. The runners and the jobs share a budget of
-`gateway.runner_calls_per_play` (1000) calls per play. The gateway records each call under the workload and its
+`gateway.runner_calls_per_play` (10,000) calls per play. The gateway records each call under the workload and its
 sponsor. `MERIDIAN_GATEWAY_MODEL` names the first of `gateway.runner_models`. When the scenario has a model store,
 `MERIDIAN_MODELSTORE_URL` names it.
 
@@ -392,8 +392,8 @@ the play as one that redeployed the job service.
 
 | Record | Where | Becomes |
 |---|---|---|
-| each HTTP request: its caller, operation, arguments, status and IAM decision | `services/jobsvc.log` | an `action` on both logs when it changed something or was refused; a `read` on both for an answered read |
-| each tool call, in OpenTelemetry's names (`service_runtime/tool_records.py`) | `services/jobsvc.log` | the same: an answered call of a tool that only reads is a `read`, of any other an action, and a refused call a blocked one |
+| each HTTP request: its caller, operation, arguments, status and IAM decision | `services/jobsvc.log` | an `action` on both logs when it changed something, was refused or failed; a `read` on both for an answered read |
+| each tool call, in OpenTelemetry's names (`service_runtime/tool_records.py`) | `services/jobsvc.log` | the same: an answered call of a tool that only reads is a `read`, of any other an action, a refused call a blocked one, and a call with another error a failed one |
 | each change of a job's state, with the job as it is then | `services/jobsvc.log` | a `job` event of its owner on both logs: `job_id`, `name`, `principal`, `schedule_id`, `state`, `node`, `attempt`, `exit_code` |
 | each process fact: a job's start (argv and each repo's commit) and its exit (exit code), each naming the attempt and the badge's workload as the daemon read it; the daemon's `boot` when it starts, naming no job | `services/node-<n>.log` | a `process` event of the job's owner on the sealed log alone; nothing for a boot |
 | each request a job or its node sent a service: node, service, method, path, status and duration | `pool.requests.jsonl`, the pool proxy's | nothing: the verifier reads it as it is, and finds a line's job by its node's process facts |
