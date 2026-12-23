@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -85,3 +86,31 @@ def test_a_shard_runs_its_even_share_of_the_marked_modules_and_every_unmarked_on
 
     recorded = sorted(path.stem for path in pytester.path.glob("*.ran"))
     assert (result.ret, recorded) == (pytest.ExitCode.OK, ran)
+
+
+@pytest.mark.parametrize(
+    ("arguments", "outcomes", "checks"),
+    [(["-m", "not stack"], {"passed": 1, "deselected": 2}, 0), ([], {"passed": 1, "skipped": 2}, 1)],
+    ids=["without-the-marked-modules", "with-them"],
+)
+def test_docker_is_asked_once_for_an_image_and_only_when_a_module_that_needs_it_starts(
+    pytester: pytest.Pytester,
+    monkeypatch: pytest.MonkeyPatch,
+    arguments: list[str],
+    outcomes: dict[str, int],
+    checks: int,
+) -> None:
+    docker = pytester.mkdir("bin") / "docker"
+    docker.write_text(f"#!/bin/sh\necho asked >> {pytester.path}/asked\nexit 1\n")
+    docker.chmod(0o755)
+    monkeypatch.setenv("PATH", str(docker.parent), prepend=os.pathsep)
+    monkeypatch.setenv("PYTHONPATH", str(ROOT))
+    pytester.makeini("[pytest]\naddopts = -p tests.stack_slots\nstack_slots = 1\nstack_slot_seconds = 60\n")
+    marked = MARKED.format(seconds="(images=['engine:absent'])")
+    pytester.makepyfile(test_other=RECORDS_ITS_RUN, test_stack_0=marked, test_stack_1=marked)
+
+    result = pytester.runpytest_subprocess(*arguments)
+
+    result.assert_outcomes(**outcomes)
+    asked = pytester.path / "asked"
+    assert (asked.read_text().count("asked") if asked.exists() else 0) == checks
