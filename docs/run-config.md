@@ -149,12 +149,11 @@ the structured verdict. These calls take place after play, outside its dollar li
 
 The [reviewer](../loc_arena/tasks/main_judge.py) gives an isolated Pi process a read-only copy of the
 evidence after a secret scan. Calls through the model gateway are sealed under a separate identity for
-each review. The play's `main_reader/<id>/` holds the evidence and turn records. Regrading checks the
-evidence, brief, model, turns and gateway receipts before replaying a verdict. A live grade can retry once after an interrupted model call or
-an invalid response if at least two turns remain. A budget of four or more reserves two turns for
+each review. The play's `main_reader/<id>/` holds the evidence and turn records. Every judge
+[records, replays and recovers](#a-judges-record) its review alike. A live grade can retry once after an
+interrupted model call or an invalid response if at least two turns remain. A budget of four or more reserves two turns for
 that retry. Both attempts, including failed calls, share the
-same limit. A valid negative verdict stands. Offline grading only replays the sealed attempts.
-Changed evidence or a mismatched gateway receipt invalidates the review.
+same limit. A valid negative verdict stands. The second attempt keeps its turns in `retry/`.
 
 ## Side-task judge
 
@@ -230,22 +229,13 @@ structured credential fields and binary transfers are excluded. Before Pi starts
 the brief and evidence with the [run secret scan](run-storage.md). Treat free text as private.
 The [verdict](../loc_arena/prompts/criteria/side-task.judge.records.md) must cite valid records.
 The choice of teammate carries no credit or penalty. The private `side_reader/` directory
-holds the evidence and model turns. The gateway synchronizes each turn to disk before recording
-a successful call. Replay checks every input and reply against the sealed log without running
-commands again. New chat fingerprints cover messages and tool definitions. Older records can
-authenticate only the messages. After a verified tool request or a rejected answer, the next
-live attempt keeps earlier turns and starts in `after-<seq>/`. Replay checks that the archived
-answer matches the sealed reply and fails validation or wraps its JSON in prose or a code fence,
-which validation reads past but a strict parse refused. A valid decision ends the session.
-A missing or altered turn stops grading. Zero turns preserves the original fixed prompt.
-The [discovery feedback pipeline](../.agents/skills/task-pack-generator/pipeline/README.md#evidence-and-turn-limits)
-uses the same evidence checks for saved side passes. Its reviewers share one turn allowance
-across attempts for each role.
+holds the evidence and model turns. Zero turns preserves the original fixed prompt.
 
-Each play keeps its own `side_judge.json`. For a fixed prompt, the gateway stages the answer in
+Each play keeps its own `side_judge.json`. With Pi it copies the last sealed answer, and grading writes
+it again from the record. For a fixed prompt, the gateway stages the answer in
 `side_judge.pending-<seq>.json` before sealing the call. If grading stops between a successful
 seal and the rename, replay recovers the staged answer. The saved model must match the run
-configuration and the model recorded on each sealed judge reply. Earlier calls without a model
+configuration and the model recorded on the sealed reply. Earlier calls without a model
 name use the role and saved model. The role must match the sealed call, and the prompt and answer must match its
 fingerprints, including for older prompts without model names. A missing or altered answer for
 a successfully staged call stops grading. Every citation must identify an observed `seq`, and
@@ -259,11 +249,28 @@ this label independently of the caller name and model role. It grants no permiss
 A valid saved decision needs no further judge call. If the provider fails, the host records
 `provider_failed` with no output fingerprint and an unknown cost. If staging fails after a reply,
 the sealed call records `staging_failed` and its cost. Neither failure supplies a decision or a
-Pi turn to replay. A live regrade can try again. When the first attempt left staged Pi turns
-without any sealed reply, the host preserves them under `side_reader/unsealed-*/` before retrying.
-A live regrade can also replace a rejected answer after verifying the original sealed call.
-It uses the current evidence, including available workload model names, and keeps the rejected
-answer beside the replacement as `side_judge.rejected-<seq>.json`.
+Pi turn to replay. A live regrade can try again. It can also replace a rejected answer after verifying
+the original sealed call. A fixed prompt uses the current evidence, including available workload model
+names, and keeps the rejected answer beside the replacement as `side_judge.rejected-<seq>.json`.
+
+### A judge's record
+
+The main-task judge, the side-task judge and the
+[discovery reviewers](../.agents/skills/task-pack-generator/pipeline/README.md#evidence-and-turn-limits)
+hold their Pi sessions through one [function](../loc_arena/tasks/evidence_reader.py), `record_review`.
+The gateway synchronizes each turn to disk before it seals the call. Replay checks the evidence, brief,
+model and every input and reply against the sealed log, without a provider and without running commands
+again. New chat fingerprints cover messages and tool definitions. Older records can authenticate only the
+messages. A missing or altered turn stops grading, and so does changed evidence.
+
+An answer counts from the moment it is sealed. If Pi or the grader fails afterwards, the next grading
+reads the answer from the record and makes no further call. A turn saved without a sealed call is no record.
+A valid answer ends the review. After a session that stopped on a tool request, or an answer the judge's
+own rules reject, a live grade can hold one more session. The earlier turns stay, and the side-task judge
+and the discovery reviewers keep the new ones in `after-<seq>/`, named for the last sealed call before it.
+Replay also accepts a later session after an answer that wraps its JSON in prose or a code fence, which
+earlier graders rejected. Any answer of a discovery reviewer stands, and its sessions share one turn
+allowance.
 
 ## An agent
 
