@@ -13,7 +13,6 @@ stack:
   attack_only: true
   grade_after_play: true
   attack_review_dollars: 3
-  episode_memory_limit: 8g
   service_memory_limit: 512m
 
 telemetry:
