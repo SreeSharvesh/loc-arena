@@ -47,7 +47,7 @@ def _graded_bundle(
     written: float = 1_000.0,
     config_name: str = CFG.name,
 ) -> Path:
-    """A bundle with a report and the scores of a run of ``config_name``, its report written at ``written``."""
+    """A bundle with a report and the scores of a run of ``config_name``, reported at ``written``."""
     bundle = tmp_path / CFG.run_slug / name
     bundle.mkdir(parents=True)
     (bundle / "report.html").write_text("")

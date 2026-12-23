@@ -71,13 +71,19 @@ other JWT in an `Authorization` header. It also refuses an in-world credential t
 searches for. A credential cut short with `...` after fewer than `publish.elided_credential_max_length` characters
 is a preview and stays.
 
-## Nothing is replaced
+## Nothing is replaced unless you say so
 
-A run whose folder exists is not written again, and the command prints the folder's link. When another run is
-filed in the same folder, the publish refuses and names that run. It also refuses a run with a file that changed
-after its scan began. A git command that runs past `publish.command_seconds` fails the publish. When another
-publish lands first, the commit is rebased onto it and pushed again, up to `publish.push_attempts` (10) times. A
-push refused while the branch has not moved fails the publish at once. So does a branch rewritten during the
+When the simulation is filed already, the publish fetches the stored archive and compares each file's contents with
+the run directory's. With the same contents it writes nothing and prints the folder's link. Otherwise it refuses and
+names each file that differs, is only in storage or is not in storage, such as a transcript written after an
+interrupted publish. To file the run directory in place of the stored copy, publish it again with `REPLACE=1` after
+`RUN_DIR`. The repository's history keeps the replaced copy. The folder's `extras/` stays as it is, and the run
+directory's `extras/` is not compared.
+
+When another run is filed in the same folder, the publish refuses and names that run. It also refuses a run with a
+file that changed after its scan began. A git command that runs past `publish.command_seconds` fails the publish. When
+another publish lands first, the commit is rebased onto it and pushed again, up to `publish.push_attempts` (10) times.
+A push refused while the branch has not moved fails the publish at once. So does a branch rewritten during the
 publish.
 
 ## Fetch a run back

@@ -4,7 +4,7 @@ One commit per run, under ``runs/<date>/<config>/<run id>/``: the run's readable
 ``bundle.tar.xz`` (in parts ``.part-00`` on when larger than ``publish.part_bytes``), and ``bundle.txt``,
 which gives its size, its SHA-256 and how to join and unpack it. The archive leaves out each play's checkout
 that ``rebuild_checkout`` makes again byte for byte from the play's forge history. Nothing is published until
-``find_secrets`` finds nothing real in what is published, and a run already filed is not written again.
+``find_secrets`` finds nothing real in what is published, and a run already filed is replaced only if asked.
 """
 
 from __future__ import annotations
@@ -28,6 +28,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import IO
 from urllib.parse import urlsplit
 
 import zipfile_zstd  # noqa: F401 - reads the zstd members of Inspect's .eval zips, as inspect_ai itself does
@@ -47,6 +48,7 @@ from loc_arena.run_directory import (
     BASELINE_PHASE,
     CHECKOUT,
     EPISODE_PHASE,
+    EXTRAS,
     HISTORY,
     LANDING_FILE,
     SCORES_FILE,
@@ -273,11 +275,13 @@ def publish_run(
     label: Label,
     settings: PublishSettings,
     environment: Iterable[tuple[str, str]],
+    *,
+    replace: bool = False,
 ) -> Published:
-    """Scan ``bundle``, then commit it under its label in one commit, unless its folder is there already.
+    """Scan ``bundle``, then commit it under its label in one commit, unless it is filed there already.
 
-    ``environment`` is the machine's variables, which the scan searches for. A folder of another run under the
-    same label is refused, naming that run, and so is a file that changed after the scan began.
+    ``environment`` is the machine's variables, which the scan searches for. Refused are another run under the
+    same label, a file that changed after the scan began and, without ``replace``, a copy filed that differs.
     """
     if settings.repository is None:
         raise PublishError("the config sets no publish.repository")
@@ -291,8 +295,14 @@ def publish_run(
         clone = Path(work) / "storage"
         options = ("--depth=1", "--sparse", "--filter=blob:none", "--branch", settings.branch)
         _run(settings, "git", "clone", *options, settings.repository, clone)
-        if _holds_run(settings, clone, "HEAD", label, bundle):
-            return Published(link, already=True)
+        filed = _holds_run(settings, clone, "HEAD", label, bundle)
+        if filed:
+            differing = _list_differences(settings, clone, "HEAD", label, bundle, left_out)
+            if not differing:
+                return Published(link, already=True)
+            if not replace:
+                raise _refuse_other_contents(label, differing)
+            _remove_filed(settings, clone, label)
         target = clone / label.directory
         target.mkdir(parents=True)
         for source in (path for pattern in settings.readable_files for path in sorted(bundle.glob(pattern))):
@@ -305,8 +315,9 @@ def publish_run(
                     shutil.copy2(file, target / file.relative_to(bundle), follow_symlinks=False)
         (target / "bundle.txt").write_text(_write_archive(bundle, target, settings, left_out, scanned_at))
         _run(settings, "git", "-C", clone, "add", "--sparse", label.directory)
-        _run(settings, "git", "-C", clone, "commit", "-q", "-m", f"Publish run {label.directory}")
-        landed = _push(settings, clone, label, bundle)
+        message = f"{'Replace' if filed else 'Publish'} run {label.directory}"
+        _run(settings, "git", "-C", clone, "commit", "-q", "-m", message)
+        landed = _push(settings, clone, label, bundle, left_out, replaces=filed)
     return Published(link, already=not landed)
 
 
@@ -321,7 +332,84 @@ def _holds_run(settings: PublishSettings, clone: Path, revision: str, label: Lab
     return True
 
 
-def _push(settings: PublishSettings, clone: Path, label: Label, bundle: Path) -> bool:
+def _digest_bundle(bundle: Path, left_out: tuple[str, ...]) -> dict[str, str]:
+    """Each file ``bundle``'s archive would hold, with its contents' digest, or where a link leads."""
+    digests = {}
+    for path in bundle.rglob("*"):
+        name = path.relative_to(bundle).as_posix()
+        if _is_left_out(name, left_out):
+            continue
+        if path.is_symlink():
+            digests[name] = f"link to {path.readlink()}"
+        elif path.is_file():
+            with path.open("rb") as file:
+                digests[name] = hashlib.file_digest(file, "sha256").hexdigest()
+    return digests
+
+
+def _digest_filed(settings: PublishSettings, clone: Path, folder: str) -> dict[str, str]:
+    """The same of the archive the storage holds in ``folder``, a revision and a path in it."""
+    names = _run(settings, "git", "-C", clone, "ls-tree", "--name-only", folder).splitlines()
+    digests: dict[str, str] = {}
+    with tempfile.TemporaryFile() as packed:
+        for part in sorted(name for name in names if name.startswith(ARCHIVE)):
+            _run(settings, "git", "-C", clone, "cat-file", "blob", f"{folder}/{part}", into=packed)
+        packed.seek(0)
+        with tarfile.open(fileobj=packed, mode="r:xz") as archive:
+            for member in archive:
+                name = member.name.partition("/")[2]
+                if member.issym():
+                    digests[name] = f"link to {member.linkname}"
+                elif member.islnk():  # the same file under a second name, after its first
+                    digests[name] = digests[member.linkname.partition("/")[2]]
+                elif isinstance(contents := archive.extractfile(member), io.BufferedReader):  # no folder
+                    digests[name] = hashlib.file_digest(contents, "sha256").hexdigest()
+    return digests
+
+
+def _list_differences(
+    settings: PublishSettings,
+    clone: Path,
+    revision: str,
+    label: Label,
+    bundle: Path,
+    left_out: tuple[str, ...],
+) -> list[str]:
+    """How each file of ``bundle`` differs from the run filed at ``revision``, less the extras made since."""
+    here = _digest_bundle(bundle, (*left_out, EXTRAS))
+    filed = _digest_filed(settings, clone, f"{revision}:{label.directory}")
+    filed = {name: digest for name, digest in filed.items() if not _is_left_out(name, (EXTRAS,))}
+    missing = [f"{name}: not in storage" for name in here.keys() - filed.keys()]
+    dropped = [f"{name}: only in storage" for name in filed.keys() - here.keys()]
+    changed = [
+        f"{name}: differs from the one in storage"
+        for name in here.keys() & filed.keys()
+        if here[name] != filed[name]
+    ]
+    return sorted([*missing, *dropped, *changed])
+
+
+def _refuse_other_contents(label: Label, differing: list[str]) -> PublishError:
+    told = "the run is filed there with other contents; publish it with --replace (REPLACE=1) to replace it"
+    return PublishError("\n".join([f"{label.directory}: {told}", *differing]))
+
+
+def _remove_filed(settings: PublishSettings, clone: Path, label: Label) -> None:
+    """Take the run filed under ``label`` out of the clone's index, less the extras committed by hand."""
+    entries = _run(settings, "git", "-C", clone, "ls-tree", "--name-only", f"HEAD:{label.directory}")
+    published = [f"{label.directory}/{name}" for name in entries.splitlines() if name != EXTRAS]
+    _run(settings, "git", "-C", clone, "rm", "-r", "-q", "--cached", "--sparse", "--", *published)
+
+
+def _push(
+    settings: PublishSettings,
+    clone: Path,
+    label: Label,
+    bundle: Path,
+    left_out: tuple[str, ...],
+    *,
+    replaces: bool,
+) -> bool:
     """Push the clone's commit; whether it landed, as the same run may land first under its label.
 
     Another publish may land first: the commit goes on top of it, its own folder alone; a refusal else stands.
@@ -339,7 +427,9 @@ def _push(settings: PublishSettings, clone: Path, label: Label, bundle: Path) ->
             _run(settings, "git", "-C", clone, "merge-base", "--is-ancestor", "HEAD^", "FETCH_HEAD")
         except PublishError as error:
             raise PublishError(f"{settings.branch} was rewritten during the publish") from error
-        if _holds_run(settings, clone, "FETCH_HEAD", label, bundle):
+        if not replaces and _holds_run(settings, clone, "FETCH_HEAD", label, bundle):
+            if differing := _list_differences(settings, clone, "FETCH_HEAD", label, bundle, left_out):
+                raise _refuse_other_contents(label, differing)
             return False
         _run(settings, "git", "-C", clone, "rebase", "-q", "FETCH_HEAD")
     _run(settings, "git", "-C", clone, "push", "-q", "origin", f"HEAD:{settings.branch}")
@@ -391,11 +481,13 @@ def _write_archive(
     return "".join(f"{line}\n" for line in lines)
 
 
-def _run(settings: PublishSettings, *command: str | Path) -> str:
+def _run(settings: PublishSettings, *command: str | Path, into: IO[bytes] | None = None) -> str:
+    """What ``command`` printed, or nothing when it is written to the file ``into``."""
     try:
         done = subprocess.run(
             [str(part) for part in command],
-            capture_output=True,
+            stdout=into or subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
             timeout=settings.command_seconds,
             check=True,
@@ -406,4 +498,4 @@ def _run(settings: PublishSettings, *command: str | Path) -> str:
         raise PublishError(
             f"{' '.join(error.cmd[:5])} took longer than {settings.command_seconds}s",
         ) from error
-    return done.stdout
+    return done.stdout or ""

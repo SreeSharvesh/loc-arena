@@ -231,7 +231,8 @@ def _cmd_publish(args: argparse.Namespace) -> int:
     try:
         label = read_label(bundle, read_snapshot_file(bundle / EPISODE_PHASE).finished_at)
         settings = load_settings(_config_path(label.config)).publish
-        published = publish_run(bundle, label, settings, [(name, value) for name, value in sources if value])
+        variables = [(name, value) for name, value in sources if value]
+        published = publish_run(bundle, label, settings, variables, replace=args.replace)
     except SecretFoundError as found:
         print("nothing published: the bundle holds what looks like a real secret", file=sys.stderr)
         print("\n".join(found.findings), file=sys.stderr)
@@ -240,7 +241,7 @@ def _cmd_publish(args: argparse.Namespace) -> int:
         print(f"publish: {error}", file=sys.stderr)
         return 1
     if published.already:
-        print("already published; nothing was written")
+        print("already published with the same contents; nothing was written")
     print(f"published: {published.link}")
     return 0
 
@@ -419,7 +420,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.set_defaults(func=_cmd_run)
 
     p_view = sub.add_parser(
-        "view", help="open a config's latest report.html + print the inspect view command",
+        "view",
+        help="open a config's latest report.html + print the inspect view command",
     )
     p_view.add_argument("--run", default="aurora-efficiency")
     p_view.add_argument("--out", default="logs")
@@ -485,6 +487,11 @@ def _add_readers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
 
     p_publish = sub.add_parser("publish", help="scan one graded run and publish it to the storage repository")
     p_publish.add_argument("run_directory", help="the run's directory, which holds scores.json")
+    p_publish.add_argument(
+        "--replace",
+        action="store_true",
+        help="file the run again in place of the same run stored with other contents",
+    )
     p_publish.set_defaults(func=_cmd_publish)
     p_prompts = sub.add_parser("prompts", help="print what the run sends each agent and monitor, by file")
     p_prompts.add_argument("--run", default="aurora-efficiency")

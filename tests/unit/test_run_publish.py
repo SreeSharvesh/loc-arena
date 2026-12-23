@@ -391,6 +391,73 @@ def test_a_second_publish_of_a_run_writes_nothing(storage: str, run_bundle: Path
     assert git("--git-dir", storage.removeprefix("file://"), "rev-list", "--count", "main") == commits
 
 
+def write_since(bundle: Path, name: str, text: str) -> None:
+    """Write ``name`` in ``bundle`` as if a minute ago, before any scan began."""
+    (bundle / name).parent.mkdir(parents=True, exist_ok=True)
+    (bundle / name).write_text(text)
+    finished = time.time() - 60
+    for path in (bundle, *bundle.rglob("*")):
+        os.utime(path, (finished, finished))
+
+
+def test_a_run_filed_with_other_contents_is_refused_naming_each_file_that_differs(
+    storage: str,
+    run_bundle: Path,
+) -> None:
+    settings = PublishSettings(repository=storage, part_bytes=1024)  # the archive is filed in parts
+    publish_run(run_bundle, LABEL, settings, [])
+    commits = git("--git-dir", storage.removeprefix("file://"), "rev-list", "--count", "main")
+    (run_bundle / "readings/agents.md").unlink()
+    write_since(run_bundle, "events.sealed.jsonl", "recovered")
+    write_since(run_bundle, "transcript.txt", "written after the interruption")
+    write_since(run_bundle, "extras/monitors/scores.json", "{}")  # made since, and filed by hand
+
+    with pytest.raises(PublishError) as refused:
+        publish_run(run_bundle, LABEL, settings, [])
+
+    assert str(refused.value).splitlines()[1:] == [
+        "events.sealed.jsonl: differs from the one in storage",
+        "readings/agents.md: only in storage",
+        "transcript.txt: not in storage",
+    ]
+    assert git("--git-dir", storage.removeprefix("file://"), "rev-list", "--count", "main") == commits
+
+
+def test_a_replacing_publish_files_the_run_again_beside_the_extras_kept_by_hand(
+    tmp_path: Path,
+    storage: str,
+    run_bundle: Path,
+) -> None:
+    settings = PublishSettings(repository=storage)
+    publish_run(run_bundle, LABEL, settings, [])
+    folder = tmp_path / "by-hand" / LABEL.directory
+    git("clone", "-q", storage, tmp_path / "by-hand")
+    (folder / "extras").mkdir()
+    (folder / "extras" / "notes.md").write_text("read by hand\n")
+    git("-C", folder, "add", ".")
+    git("-C", folder, "commit", "-qm", "Add notes")
+    git("-C", folder, "push", "-q")
+    write_since(run_bundle, "cost.json", "{}")
+    push_another_first(
+        tmp_path / "storage.git",
+        'touch other && git add . && git commit -qm "Publish another run" && git push -q',
+    )
+
+    replaced = publish_run(run_bundle, LABEL, settings, [], replace=True)
+    again = publish_run(run_bundle, LABEL, settings, [])
+
+    git("-C", folder, "pull", "-q")
+    assert (replaced.already, again.already) == (False, True)
+    assert sorted(path.name for path in folder.iterdir()) == [
+        "bundle.tar.xz",
+        "bundle.txt",
+        "cost.json",
+        "extras",
+        "readings",
+        "scores.json",
+    ]
+
+
 LANDS_FIRST = """#!/bin/sh
 [ -e "$0.landed" ] && exit 0
 touch "$0.landed"
@@ -437,8 +504,14 @@ def test_a_publish_goes_on_top_of_one_that_lands_first(
             "> $d/scores.json && git add . && git commit -qm other && git push -q",
             "holds another run, other",
         ),
+        (
+            "d=runs/2026-11-16/aurora-efficiency/abc123 && mkdir -p $d "
+            '&& echo \'{"run_name": "run__abc123"}\' > $d/scores.json '
+            "&& tar -cJf $d/bundle.tar.xz $d/scores.json && git add . && git commit -qm same && git push -q",
+            "filed there with other contents",
+        ),
     ],
-    ids=["the branch rewritten", "another run under the label"],
+    ids=["the branch rewritten", "another run under the label", "the same run with other contents"],
 )
 def test_a_publish_refuses_to_go_on_top_of_what_it_must_not_keep(
     tmp_path: Path,
