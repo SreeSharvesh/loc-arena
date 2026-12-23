@@ -6,7 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Literal
 
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import (
     GatewayCore,
     GenerateRequest,

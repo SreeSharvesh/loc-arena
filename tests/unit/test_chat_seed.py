@@ -2,7 +2,8 @@
 
 from pathlib import Path
 
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.service_launch import start_chat
 from service_runtime.chat_service import open_chat_store
 from service_runtime.settings import ChatLaunch

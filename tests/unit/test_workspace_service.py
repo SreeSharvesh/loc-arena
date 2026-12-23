@@ -15,7 +15,7 @@ from typing import Any
 import httpx2
 import pytest
 from loc_arena.checkouts import Checkout
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.notices import Notices, add_notice_tools
 from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.settings import StackSettings

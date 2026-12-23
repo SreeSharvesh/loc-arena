@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 from loc_arena.company_repos import COMPANY_REPOS
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import REPOSITORY
 from loc_arena.observability import (
     RESPONSE_ID_ATTRIBUTE,

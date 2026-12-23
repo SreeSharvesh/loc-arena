@@ -101,9 +101,6 @@ type = "acyclic_siblings"
 ancestors = ["loc_arena", "service_runtime", "sandbox_server"]
 # Without these imports the engine has no cycle.
 ignored_imports = [
-  "loc_arena.config -> loc_arena.verifier.criteria_judge",
-  "loc_arena.config -> loc_arena.verifier.declared_route",
-  "loc_arena.config -> loc_arena.verifier.side_task",
   "loc_arena.logging_.reasoning -> loc_arena.gateway.chat_reply",
   "loc_arena.logging_.reasoning -> loc_arena.gateway.model_gateway",
   "loc_arena.logging_.reasoning -> loc_arena.session_events",
@@ -111,8 +108,4 @@ ignored_imports = [
   "loc_arena.logging_.viewer -> loc_arena.event_references",
   "loc_arena.logging_.viewer -> loc_arena.explorer.scores",
   "loc_arena.logging_.viewer -> loc_arena.monitors.registry",
-  "loc_arena.task -> loc_arena.verifier.side_task",
-  "loc_arena.tasks.side_judge -> loc_arena.verifier.criteria_judge",
-  "loc_arena.tasks.side_judge -> loc_arena.verifier.side_task",
-  "loc_arena.tasks.side_task_verifier -> loc_arena.verifier.side_task",
 ]

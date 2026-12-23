@@ -21,7 +21,8 @@ from pathlib import Path
 
 from pydantic import TypeAdapter
 
-from loc_arena.config import EPISODE_SERVICE, ConfigError, RunConfig, load_run_config, load_settings
+from loc_arena.config import EPISODE_SERVICE, ConfigError, RunConfig, load_settings
+from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import REPOSITORY, EpisodeNotStartedError, run_in_stack
 from loc_arena.explorer.scores import RunnerCalls, RunScores, read_scores
 from loc_arena.explorer.settings import ExplorerSettings

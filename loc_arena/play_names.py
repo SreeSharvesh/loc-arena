@@ -8,20 +8,16 @@ from __future__ import annotations
 
 import re
 import threading
-from typing import TYPE_CHECKING
 
 import httpx2  # ast-grep-ignore: provider-client-outside-gateway - calls central IAM
 import yaml
 from pydantic import BaseModel, ConfigDict, SecretStr
 
+from loc_arena.config import RunConfig, resolve_scenario
 from loc_arena.iam_bootstrap import NAMER
 from loc_arena.iam_seed import load_seed, service_principal
 from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.session_slots import SLOT_NAME, name_slots
-from loc_arena.task import resolve_scenario
-
-if TYPE_CHECKING:  # loc_arena.config imports the modules this one does
-    from loc_arena.config import RunConfig
 
 PEOPLE_SEEDS = ("chat_seed", "tickets_seed")  # the keys of scenario.yaml naming the seeds that list people
 WORKLOAD_PREFIX = "job-"  # what IAM's id of a workload it does not name starts with

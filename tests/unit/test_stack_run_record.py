@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 import yaml
 from loc_arena import episode_stack
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import StackError, run_in_stack
 from loc_arena.run_directory import RESOLVED_CONFIG_FILE, RUN_FILE
 from loc_arena.run_identity import CheckoutError, RunIdentity

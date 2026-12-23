@@ -5,7 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from loc_arena.config import PlayMode, RunConfig, load_run_config
+from loc_arena.config import PlayMode, RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.harness import apply_mode
 from loc_arena.live import build_briefs
 

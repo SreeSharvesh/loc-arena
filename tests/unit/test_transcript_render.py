@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.logging_ import transcript_render
 from loc_arena.logging_.agent_trace import AgentTrace
 from loc_arena.logging_.events import AppendOnlyLog, Event

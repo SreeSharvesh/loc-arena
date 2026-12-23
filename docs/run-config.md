@@ -1,6 +1,7 @@
 # Run config
 
-`loc_arena/config.py` turns a run file into one frozen `RunConfig`. `load_settings` reads only the
+`load_run_config` (`loc_arena/config_loader.py`) turns a run file into one frozen `RunConfig`, whose blocks
+`loc_arena/config.py` declares. `load_settings` reads only the
 [settings groups](#settings-groups-loc_arenasettingspy-loc_arenaservice_settingspy).
 
 ## Reading

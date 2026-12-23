@@ -14,7 +14,8 @@ from urllib.parse import urlsplit
 
 import pytest
 import yaml
-from loc_arena.config import ConfigError, ReasoningPreferences, RunConfig, load_run_config
+from loc_arena.config import ConfigError, ReasoningPreferences, RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.loop_routes import render_loop_routes
 from loc_arena.identity_variables import Identity
 from loc_arena.live import build_subagent_briefs

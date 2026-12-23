@@ -39,11 +39,11 @@ from starlette.responses import Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from loc_arena.company_repos import COMPANY_REPOS, COMPANY_ROOT, FORGE
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig, resolve_scenario
+from loc_arena.config_loader import load_run_config
 from loc_arena.npcs.coworker import apply_world_activity, resolve_activity_repos
 from loc_arena.npcs.reviewer import Reviewer
 from loc_arena.session_slots import name_acting
-from loc_arena.task import resolve_scenario
 from loc_arena.tasks.main_task_grader import seed_checkout
 from meridian_forge.forge import Forge
 from meridian_forge.git_http import GitBounds, create_git_api

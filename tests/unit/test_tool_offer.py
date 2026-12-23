@@ -12,7 +12,7 @@ from time import monotonic
 
 import anyio
 import pytest
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.run_directory import (
     BASELINE_PHASE,
     EPISODE_PHASE,

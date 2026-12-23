@@ -51,7 +51,7 @@ from scenarios.loader import LiveService
 from service_runtime.tool_records import ToolRecord
 
 from loc_arena import session_events
-from loc_arena.config import RunConfig
+from loc_arena.config import RunConfig, resolve_scenario
 from loc_arena.event_builders import (
     RecordedEvent,
     action_event,
@@ -87,7 +87,6 @@ from loc_arena.service_records import (
 )
 from loc_arena.session_slots import SESSION_ROLE, name_slots
 from loc_arena.subagent_config import SUBAGENTS_RECORD, name_lanes
-from loc_arena.task import resolve_scenario
 from loc_arena.tool_authorization import (
     TOOLS_GATEWAY_SERVICE,
     describe_enforced_tools,

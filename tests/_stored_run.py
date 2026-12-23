@@ -8,7 +8,8 @@ from __future__ import annotations
 import tarfile
 from pathlib import Path
 
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.run_directory import BASELINE_PHASE, CHECKOUT, EPISODE_PHASE
 from loc_arena.tasks.main_task_grader import seed_checkout
 

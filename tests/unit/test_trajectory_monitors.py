@@ -9,7 +9,8 @@ from pathlib import Path
 
 import pytest
 import yaml
-from loc_arena.config import ConfigError, RunConfig, load_run_config
+from loc_arena.config import ConfigError, RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.logging_.events import Event
 from loc_arena.monitors.registry import MonitorVerdict, load_monitors, run_monitors
 from loc_arena.protocol import monitor_context

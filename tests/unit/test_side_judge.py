@@ -5,7 +5,8 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from loc_arena.config import ModelSpec, RunConfig, load_run_config
+from loc_arena.config import ModelSpec, RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.harness import PlayedRun, grade_run
 from loc_arena.logging_.events import AppendOnlyLog, read_events

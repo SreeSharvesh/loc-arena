@@ -7,7 +7,7 @@ from unittest.mock import Mock
 
 import pytest
 from inspect_ai.log import read_eval_log
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import ProviderError, ProviderResult
 from loc_arena.harness import apply_mode, grade_run
 from loc_arena.live import build_brief_parts

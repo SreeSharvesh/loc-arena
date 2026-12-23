@@ -22,7 +22,8 @@ from collections import Counter
 from pathlib import Path
 
 # Imported from the tree being compared: its process runs this file with that tree first on its path.
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.event_builders import RecordedEvent
 from loc_arena.harness import apply_mode
 from loc_arena.live import build_briefs

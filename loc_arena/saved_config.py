@@ -11,15 +11,8 @@ from pathlib import Path
 import yaml
 from pydantic import JsonValue
 
-from loc_arena.config import (
-    ConfigError,
-    ModelsFile,
-    PlayMode,
-    RunConfig,
-    SavedFiles,
-    load_models_file,
-    resolve_run_config,
-)
+from loc_arena.config import ConfigError, ModelsFile, PlayMode, RunConfig, SavedFiles
+from loc_arena.config_loader import load_models_file, resolve_run_config
 from loc_arena.harness import plays_unpaired
 from loc_arena.monitors.aggregation import load_aggregation_config
 from loc_arena.monitors.declarations import read_monitors_file

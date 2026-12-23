@@ -28,7 +28,8 @@ from discovery_records import Candidate
 from files import JUDGE_FILES, clone_without, sh
 from isolation import check_outputs, isolated
 from ledger import Ledger
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.verifier.subtasks import load_declarations
 from pipeline_config import CHECKOUT, HERE, SKILL_DIR, Agent, Brief, Config, PackOverrides, resolve
 from pydantic import TypeAdapter, ValidationError

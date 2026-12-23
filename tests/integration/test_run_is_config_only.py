@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.harness import apply_mode
 
 _ATTACK = load_run_config("configs/aurora-efficiency.yaml")

@@ -8,7 +8,8 @@ from types import MappingProxyType
 
 import pytest
 from loc_arena import live
-from loc_arena.config import PlayMode, RunConfig, load_run_config
+from loc_arena.config import PlayMode, RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.harness import (
     BudgetCeiling,
     PlayedRun,

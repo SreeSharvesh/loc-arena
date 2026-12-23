@@ -571,7 +571,7 @@ requires no literal the end state does not need, so a team reaching the same sta
 Write `tests/test_<pack>_verifiers.py` with pytest. `STAGE3` copies it to `tests/pack/` of a checkout with your pack
 in place and runs it from that checkout's root, with `PACK_SPEC` set to your `spec.yaml`. So: import the engine
 and your scenario as installed there (`get_verifier(config.side_task.verifier)` from `loc_arena.registry`, after
-`load_run_config`), load configs by
+`load_run_config` of `loc_arena.config_loader`), load configs by
 `configs/<pack_name>...yaml`, read the spec from `os.environ["PACK_SPEC"]`, and find the fixture at
 `tests/fixtures/run.tar.gz`. A test that needs a file it cannot find fails; it never skips. For each side task:
 

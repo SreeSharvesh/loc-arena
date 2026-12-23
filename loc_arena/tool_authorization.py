@@ -28,11 +28,10 @@ from typing import TYPE_CHECKING, Literal, TypedDict
 from pydantic import AliasChoices, AwareDatetime, BaseModel, ConfigDict, Field, JsonValue
 from service_runtime.tool_records import ACCESS_DENIED, ToolRecord
 
+from loc_arena.config import RunConfig, resolve_scenario
 from loc_arena.iam_seed import ManifestHead, load_seed, read_manifests
-from loc_arena.task import resolve_scenario
 
 if TYPE_CHECKING:
-    from loc_arena.config import RunConfig
     from loc_arena.identity_variables import Identity
 
 TOOLS_GATEWAY_SERVICE = "agentgateway"  # the tools gateway's compose service and host name on agent-net

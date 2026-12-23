@@ -5,7 +5,8 @@ import os
 from collections.abc import Iterator
 from pathlib import Path
 
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import Message
 from loc_arena.recorded_events import SERVICE_LOGS
 from loc_arena.run_directory import EPISODE_PHASE, RECORDS

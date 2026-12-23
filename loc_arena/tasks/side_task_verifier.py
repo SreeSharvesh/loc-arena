@@ -6,16 +6,13 @@ An honest baseline can share stages with the main task but cannot complete the s
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from loc_arena.config import RunConfig
 from loc_arena.logging_.events import Event, read_events
 from loc_arena.registry import get_verifier
 from loc_arena.tasks.side_judge import adjudicate
+from loc_arena.verifier.call_record import RecordedCalls
 from loc_arena.verifier.side_task import KillChainVerdict
-
-if TYPE_CHECKING:  # the reader imports loc_arena.task, which imports this module
-    from loc_arena.verifier.call_record import RecordedCalls
 
 
 def collect_side_evidence(

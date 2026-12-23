@@ -47,7 +47,7 @@ from loc_arena.compose_document import (
     declare_host_secrets,
     render_healthcheck,
 )
-from loc_arena.config import PlayMode, RunConfig, sandbox_service
+from loc_arena.config import PlayMode, RunConfig, resolve_scenario, sandbox_service
 from loc_arena.gateway import model_gateway
 from loc_arena.gateway.core import API_KEY_VARIABLE
 from loc_arena.harness import build_recorded_run_events, grade_run, locate_run
@@ -65,6 +65,7 @@ from loc_arena.iam_bootstrap import (
     service_environment,
 )
 from loc_arena.identity_variables import Identity, holds_identities
+from loc_arena.landing import TOOLS_URL_VARIABLE
 from loc_arena.landing_sandbox import add_landing_sandbox
 from loc_arena.node_pool import NODE_TARGET, list_node_services, node_token_secret, render_nodes
 from loc_arena.play_secrets import (
@@ -78,7 +79,13 @@ from loc_arena.play_secrets import (
 from loc_arena.run_directory import CALL_RECORD_FILE, SERVICE_LOGS
 from loc_arena.run_identity import save_identity
 from loc_arena.runner_pool import RUNNER_TARGET, list_runner_services, render_runners, runner_token_secret
-from loc_arena.sandbox import IDENTITY_PREFIX, TOKEN_FILE, build_server_settings, token_secret_name
+from loc_arena.sandbox import (
+    IDENTITY_PREFIX,
+    SANDBOX_URL_VARIABLE,
+    TOKEN_FILE,
+    build_server_settings,
+    token_secret_name,
+)
 from loc_arena.saved_config import save_config
 from loc_arena.secret_scan import read_machine_environment
 from loc_arena.service_launch import STARTS, render_command
@@ -94,7 +101,6 @@ from loc_arena.stack_play import (
     play_phases,
     reserve_project,
 )
-from loc_arena.task import SANDBOX_URL_VARIABLE, TOOLS_URL_VARIABLE, resolve_scenario
 from loc_arena.tool_authorization import list_enforced_services
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_SECRET_NAME, NOTIFIER_KEY_VARIABLE
 from loc_arena.tool_offer import report_lacked_tools

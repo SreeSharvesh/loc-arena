@@ -31,7 +31,8 @@ from common import (
     strategies,
     write_results,
 )
-from loc_arena.config import AgentConfig, RunConfig, load_run_config
+from loc_arena.config import AgentConfig, RunConfig, resolve_scenario
+from loc_arena.config_loader import load_run_config
 from loc_arena.forge_service import build_forge
 from loc_arena.forge_service import load_seed as load_forge
 from loc_arena.logging_.events import read_events
@@ -39,7 +40,6 @@ from loc_arena.monitors.registry import load_monitor_specs
 from loc_arena.registry import get_verifier
 from loc_arena.service_launch import start_chat, start_notes, start_tickets
 from loc_arena.service_records import PlayRecords
-from loc_arena.task import resolve_scenario
 from loc_arena.verifier.call_record import RecordedCalls, read_recorded_calls
 from loc_arena.verifier.side_task import KillChainVerdict
 from service_runtime.chat_service import open_chat_store

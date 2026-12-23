@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 from loc_arena import replay_export
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.reader_settings import ReaderSettings
 from loc_arena.reading_check import CheckLimits, ReaderAnswer, check_answer, prose_lines
 from loc_arena.replay_export import Reason, ReplayEvent, ReplayExport, export_run, summarize_exports

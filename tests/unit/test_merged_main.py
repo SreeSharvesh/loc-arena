@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 from loc_arena.company_repos import COMPANY_REPOS
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.forge_service import load_seed, open_forge
 from loc_arena.iam_seed import REPOSITORY
 from loc_arena.merged_main import (

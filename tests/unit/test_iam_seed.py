@@ -5,7 +5,8 @@ import json
 from pathlib import Path
 
 import pytest
-from loc_arena.config import ConfigError, load_run_config
+from loc_arena.config import ConfigError
+from loc_arena.config_loader import load_run_config
 from loc_arena.iam_bootstrap import managed_services, render_bootstrap
 from loc_arena.iam_seed import IamSeed, add_iam_service
 from loc_arena.settings import IamSettings

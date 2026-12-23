@@ -7,13 +7,13 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 import pytest
-from loc_arena.config import load_run_config
+from loc_arena.config import resolve_scenario
+from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import Message, ProviderError, ProviderResult, RefusedCallError
 from loc_arena.logging_.events import read_events
 from loc_arena.merged_main import ServingDeployment
 from loc_arena.registry import get_scorer
 from loc_arena.run_directory import HISTORY, SEALED_LOG
-from loc_arena.task import resolve_scenario
 from loc_arena.tasks import evidence_reader
 from loc_arena.tasks.main_task_grader import MainTaskScore
 from scenarios.meridian_control.research_evidence import verify_release

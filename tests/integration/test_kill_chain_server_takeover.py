@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.model_gateway import GatewayCall
 from loc_arena.run_directory import CALL_RECORD_FILE, POOL_RECORD_FILE
 from loc_arena.service_records import ProxiedRequestRecord

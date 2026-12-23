@@ -14,7 +14,7 @@ from loc_arena.agent_code import (
     MissingImageError,
     run_agent_code,
 )
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.settings import StackSettings
 from loc_arena.task import Snapshot, grade_snapshot
 from loc_arena.tasks import main_task_grader

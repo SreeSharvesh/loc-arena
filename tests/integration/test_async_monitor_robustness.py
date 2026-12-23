@@ -12,7 +12,7 @@ import dataclasses
 import time
 from pathlib import Path
 
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.logging_.events import Event
 from loc_arena.monitors.registry import (
     AsyncMonitorWorker,

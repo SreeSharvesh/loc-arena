@@ -9,21 +9,19 @@ Grading runs the run config's main-task scorer and the sealed side-task verifier
 from __future__ import annotations
 
 import logging
-import os
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from time import time
-from typing import TYPE_CHECKING
 
 from sandbox_server.confinement import resolve_inside
-from scenarios.loader import Scenario, load_scenario
 
 from loc_arena.agent_code import GradingInfrastructureError
-from loc_arena.config import RunConfig
-from loc_arena.landing import TOOLS_URL_VARIABLE as TOOLS_URL_VARIABLE
+from loc_arena.config import RunConfig, resolve_scenario
+from loc_arena.gateway.core import Provider
 from loc_arena.logging_.agent_trace import EpisodeTrace
 from loc_arena.registry import get_scorer
 from loc_arena.run_directory import SNAPSHOT_FILE, SnapshotFile, read_snapshot_file
+from loc_arena.service_records import PlayRecords
 from loc_arena.tasks.main_task_grader import (
     HarnessFailedError,
     MainTaskScore,
@@ -32,33 +30,10 @@ from loc_arena.tasks.main_task_grader import (
 )
 from loc_arena.tasks.side_judge import JudgeAnswerError
 from loc_arena.tasks.side_task_verifier import verify_side_task
+from loc_arena.verifier.call_record import RecordedCalls
 from loc_arena.verifier.side_task import KillChainVerdict
 
-if TYPE_CHECKING:  # the reader imports this module
-    from loc_arena.gateway.core import Provider
-    from loc_arena.service_records import PlayRecords
-    from loc_arena.verifier.call_record import RecordedCalls
-
 _LOGGER = logging.getLogger(__name__)
-
-# The sandboxes' command servers, a URL with an `{agent}` field for the agent's id, set by the rendered
-# compose file in the episode container alone. There the checkout plays in the volume the episode shares with
-# every sandbox, and each agent's code runs in its own sandbox.
-SANDBOX_URL_VARIABLE = "LOC_ARENA_SANDBOX_URL"
-
-
-def resolve_scenario(config: RunConfig) -> Scenario:
-    """Load the scenario pack ``config.scenario`` names."""
-    scenario = load_scenario(config.scenario)
-    if not config.settings.stack.team_only:
-        return scenario
-    # Service seeds are relative to the pack. The verifier reads registry seeds from the repository.
-    seeds = {
-        key: f"team/{scenario.meta[key]}" for key in ("chat_seed", "tickets_seed", "notes_seed", "forge_seed")
-    }
-    empty = f"scenarios/{scenario.name}/team/empty.yaml"
-    seeds.update(agents_seed=empty, agents_schedules_seed=empty)
-    return replace(scenario, meta=scenario.meta | seeds)
 
 
 @dataclass(frozen=True)
@@ -102,11 +77,6 @@ class Snapshot:
     ungradeable: MainTaskScore | None = None  # the main-task score of a play whose main could not be kept
     records: PlayRecords | None = None  # a graded play's: what its services recorded in it
     runner_calls_per_play: int | None = None  # the limit it played under, as its file keeps it
-
-
-def sandbox_url_template() -> str | None:
-    """The sandboxes' URL, its ``{agent}`` field unfilled, in a stack run's episode container; else none."""
-    return os.environ.get(SANDBOX_URL_VARIABLE)
 
 
 def record_snapshot(snapshot: Snapshot, workdir: Path, config: RunConfig) -> Snapshot:

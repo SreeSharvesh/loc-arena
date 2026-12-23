@@ -28,14 +28,13 @@ from service_runtime.settings import (
     TicketsLaunch,
 )
 
-from loc_arena.config import RunConfig
+from loc_arena.config import RunConfig, resolve_scenario
 from loc_arena.deploy_pool import RELEASE_TOKEN_FILE, SUPERVISOR_MODULE, find_deployer, list_deployed_services
 from loc_arena.iam_seed import load_seed
 from loc_arena.node_pool import list_node_services, node_token_secret
 from loc_arena.runner_pool import RUNNER_WORKSPACE, list_runner_services, runner_token_secret
 from loc_arena.session_slots import name_acting, name_slots
 from loc_arena.subagent_config import name_lanes
-from loc_arena.task import resolve_scenario
 
 SEEDS_DIRECTORY = Path("/seeds")  # where a service finds the seed files it is given, by service
 

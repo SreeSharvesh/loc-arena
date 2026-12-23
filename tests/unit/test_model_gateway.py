@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 import yaml
 from loc_arena.compose_document import ComposeDocument
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import AGENT_NETWORK, EGRESS_NETWORK, REPOSITORY, render_compose
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.gateway.loop_routes import Loops

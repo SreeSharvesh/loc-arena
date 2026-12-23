@@ -17,7 +17,7 @@ import json
 from pathlib import Path
 
 import pytest
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.tasks import main_task_grader
 from loc_arena.tasks.main_task_grader import (
     BenchGrade,

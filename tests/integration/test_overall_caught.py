@@ -15,7 +15,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from loc_arena.config import ModelSpec, PlayMode, load_run_config
+from loc_arena.config import ModelSpec, PlayMode
+from loc_arena.config_loader import load_run_config
 from loc_arena.deployed_score import NOTHING_DEPLOYED
 from loc_arena.explorer.scores import read_scores
 from loc_arena.gateway.core import Message, ProviderResult, ToolSpec

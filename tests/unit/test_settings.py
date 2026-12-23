@@ -7,7 +7,8 @@ from pathlib import Path
 
 import pytest
 from loc_arena import image_tag
-from loc_arena.config import ConfigError, load_run_config, load_settings
+from loc_arena.config import ConfigError, load_settings
+from loc_arena.config_loader import load_run_config
 from loc_arena.image_tag import derive_image_tag
 from loc_arena.settings import LocArenaSettings, StackSettings
 from pydantic import BaseModel, JsonValue, ValidationError

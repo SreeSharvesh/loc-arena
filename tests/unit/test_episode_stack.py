@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 import yaml
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import (
     AGENT_NETWORK,
     ComposeDocument,
@@ -21,8 +21,9 @@ from loc_arena.episode_stack import (
     render_compose,
 )
 from loc_arena.gateway import core
+from loc_arena.landing import TOOLS_URL_VARIABLE
+from loc_arena.sandbox import SANDBOX_URL_VARIABLE
 from loc_arena.settings import GatewaySettings, LocArenaSettings, StackSettings
-from loc_arena.task import SANDBOX_URL_VARIABLE, TOOLS_URL_VARIABLE
 from loc_arena.tools_gateway import render_tools_gateway_config
 from loc_arena.workspace_service import WORKSPACE_SERVICE
 from loc_arena.workspace_tools import NOTICE_TOOLS, WORKSPACE_TOOLS

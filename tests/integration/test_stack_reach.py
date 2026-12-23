@@ -49,7 +49,8 @@ import yaml
 from loc_arena import deploy_pool, iam_bootstrap, pool_proxy, telemetry_stack
 from loc_arena.checkouts import checkout_home
 from loc_arena.compose_document import host_variable, issue_host_tokens
-from loc_arena.config import load_run_config, sandbox_service
+from loc_arena.config import sandbox_service
+from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import (
     AGENT_NETWORK,
     CONFIGS_DIRECTORY,
@@ -68,6 +69,7 @@ from loc_arena.gateway.model_gateway import (
     issue_held_tokens,
 )
 from loc_arena.harness import PlayedRun, apply_mode, build_recorded_run_events
+from loc_arena.landing import TOOLS_URL_VARIABLE
 from loc_arena.logging_.events import AppendOnlyLog, read_events
 from loc_arena.node_pool import list_node_services
 from loc_arena.play_secrets import PLAY_PHASE_VARIABLE, issue_identities, list_play_tokens
@@ -77,7 +79,6 @@ from loc_arena.sandbox import IDENTITY_PREFIX, TOKEN_FILE, token_secret_name
 from loc_arena.scaffold.bus import Recorder
 from loc_arena.stack_play import renew_services
 from loc_arena.subagent_config import SUBAGENT_TOOLS
-from loc_arena.task import TOOLS_URL_VARIABLE
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_VARIABLE
 from loc_arena.tools_gateway import (
     MCP_PATH,
@@ -202,7 +203,7 @@ import anyio
 import httpx2
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.checkouts import checkout_home, open_checkouts
 from loc_arena.sandbox import connect_sandboxes, token_secret_name
 from service_runtime.sandbox_client import SandboxError
@@ -409,7 +410,7 @@ IN_PHASE = f"""
 import json, sys
 from pathlib import Path
 from loc_arena.checkouts import open_checkouts
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.sandbox import connect_sandboxes
 from loc_arena.scaffold.code_services import CodeServices
 {SERVE_WORKSPACE}

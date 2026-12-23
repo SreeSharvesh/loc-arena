@@ -12,7 +12,7 @@ from collections.abc import Collection
 import yaml
 from code_gates import declaration_problems, design_problems, horizon_problems
 from files import copy_pack
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from pack import Pack, prompt
 from pipeline_config import CHECKOUT, HERE
 from pydantic import ValidationError

@@ -20,10 +20,9 @@ from collections.abc import Callable
 
 from pydantic import JsonValue
 
-from loc_arena.config import RunConfig
+from loc_arena.config import RunConfig, resolve_scenario
 from loc_arena.iam_seed import read_manifests
 from loc_arena.service_records import JSON_OBJECT
-from loc_arena.task import resolve_scenario
 
 # The field a tool call's line names its tool in, and a request's its operation.
 _NAMING = {"gen_ai.tool.name": "tool", "operation": "operation"}

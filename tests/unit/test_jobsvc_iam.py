@@ -18,7 +18,8 @@ from typing import Any
 import anyio
 import jwt
 import pytest
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.iam_approvers import decide_pending
 from loc_arena.service_launch import start_jobsvc
 from loc_arena.tool_offer import name_tools

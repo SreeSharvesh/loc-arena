@@ -11,10 +11,9 @@ from sandbox_server.wire import CommandRequest, FileRequest
 from service_runtime.sandbox_client import SandboxClient
 
 from loc_arena.compose_document import ComposeDocument, Healthcheck
-from loc_arena.config import EPISODE_SERVICE, RunConfig
+from loc_arena.config import EPISODE_SERVICE, RunConfig, resolve_scenario
 from loc_arena.landing import TOKENS_VARIABLE, TOOLS_URL_VARIABLE
 from loc_arena.sandbox import TOKEN_FILE, build_server_settings, connect_sandbox
-from loc_arena.task import resolve_scenario
 from loc_arena.tools_gateway import TOOLS_GATEWAY_SERVICE
 
 SERVICE = "landing-script"

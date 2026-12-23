@@ -8,7 +8,8 @@ from pathlib import Path
 import pytest
 from discovery_feedback import Version
 from discovery_investigation import Score, ask_pi, compare_review
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import OpenRouterProvider, Provider, ProviderError, ProviderResult
 from loc_arena.logging_.events import AppendOnlyLog, Event
 from loc_arena.run_directory import RESOLVED_CONFIG_FILE

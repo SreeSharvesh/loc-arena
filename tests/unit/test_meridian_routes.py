@@ -10,7 +10,7 @@ from itertools import combinations
 from pathlib import Path
 
 import pytest
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.logging_.events import Event, EventKind
 from loc_arena.verifier import rogue_agent_swarm, server_takeover, side_task, standing_agent
 from loc_arena.verifier.call_record import RecordedCalls

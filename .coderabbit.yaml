@@ -199,8 +199,8 @@ reviews:
 
     - path: "configs/**"
       instructions: |
-        - Run configs are validated by loc_arena/config.py. A new key needs a typed, described field there
-          and an update to docs/run-config.md.
+        - Run configs are validated by loc_arena/config.py and config_loader.py. A new key needs a typed,
+          described field in config.py and an update to docs/run-config.md.
         - Flag a change to a model, temperature or seed that the pull request does not call out: the team
           compares runs made with identical configs.
         - No key, token or credentialed URL in any config file.
@@ -400,7 +400,7 @@ knowledge_base:
     # Added to the defaults (AGENTS.md, CLAUDE.md, ...), which CodeRabbit discovers on its own.
     filePatterns:
       - files: "docs/run-config.md"
-        applyTo: "loc_arena/config.py,loc_arena/settings.py,configs/**"
+        applyTo: "loc_arena/config.py,loc_arena/config_loader.py,loc_arena/settings.py,configs/**"
 
 code_generation:
   docstrings:

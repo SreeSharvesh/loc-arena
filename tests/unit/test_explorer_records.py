@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from discovery import capability_facts, describe_environment
 from explorer_records import harvest, read_explorer
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import Message
 from loc_arena.secret_scan import SecretFoundError
 from pack import Run

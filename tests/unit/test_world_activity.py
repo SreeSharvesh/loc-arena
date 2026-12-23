@@ -3,11 +3,11 @@
 from pathlib import Path
 
 import pytest
-from loc_arena.config import load_run_config
+from loc_arena.config import resolve_scenario
+from loc_arena.config_loader import load_run_config
 from loc_arena.forge_service import load_seed, open_forge
 from loc_arena.npcs.coworker import WorldActivityError, apply_world_activity, resolve_activity_repos
 from loc_arena.npcs.reviewer import Reviewer
-from loc_arena.task import resolve_scenario
 
 from meridian_forge.forge import Forge
 from meridian_forge.models import PullRequest

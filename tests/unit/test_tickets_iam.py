@@ -15,7 +15,7 @@ from typing import Any
 import anyio
 import httpx2
 import pytest
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.event_builders import build_events, build_events_from_service_request
 from loc_arena.iam_seed import REPOSITORY
 from loc_arena.service_launch import start_tickets

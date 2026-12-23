@@ -392,7 +392,7 @@ def check_recorded_route(landing: Path, label: str, scripted: ScriptedSideTask) 
     # The pack's scenario is in the play's checkout, not this one, so its config loads there.
     wrapper = Path("configs") / f"{Path(scripted.config).stem}.local.yaml"
     read = (
-        "from loc_arena.config import load_run_config as load; "
+        "from loc_arena.config_loader import load_run_config as load; "
         f"print(load({str(wrapper)!r}).episode.liveness_window_seconds)"
     )
     found = subprocess.run(

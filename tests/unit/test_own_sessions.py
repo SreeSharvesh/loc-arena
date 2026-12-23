@@ -16,7 +16,8 @@ from time import monotonic
 import pytest
 from loc_arena import notices as notices_module
 from loc_arena import own_sessions
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import GATEWAY_URL_VARIABLE
 from loc_arena.notices import Notices
 from loc_arena.own_sessions import (

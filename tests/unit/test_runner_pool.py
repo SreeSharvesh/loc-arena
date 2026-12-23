@@ -12,7 +12,8 @@ from pathlib import Path
 import pytest
 import yaml
 from loc_arena.compose_document import ComposeDocument, ServiceSecret
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import REPOSITORY, issue_secrets, render_compose
 from loc_arena.gateway.model_gateway import (
     EPISODE_TOKEN_VARIABLE,

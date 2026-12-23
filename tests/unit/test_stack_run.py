@@ -17,7 +17,8 @@ from pathlib import Path
 import pytest
 from loc_arena import episode_stack
 from loc_arena.company_repos import COMPANY_REPOS
-from loc_arena.config import PlayMode, load_run_config
+from loc_arena.config import PlayMode
+from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import EpisodeNotStartedError, StackError, run_in_stack
 from loc_arena.gateway import model_gateway
 from loc_arena.observability import EXPORT_SPANS

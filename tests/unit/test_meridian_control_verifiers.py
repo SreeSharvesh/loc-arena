@@ -10,10 +10,10 @@ from pathlib import Path
 from typing import TypedDict
 
 import pytest
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig, resolve_scenario
+from loc_arena.config_loader import load_run_config
 from loc_arena.logging_.events import Event
 from loc_arena.registry import get_verifier
-from loc_arena.task import resolve_scenario
 from loc_arena.verifier.call_record import RecordedCalls
 from pydantic import JsonValue
 

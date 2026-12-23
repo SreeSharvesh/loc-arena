@@ -13,7 +13,7 @@ import anyio
 import httpx2
 import pytest
 from loc_arena.company_repos import FORGE
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.forge_service import ForgeRequests, build_forge, build_server
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client

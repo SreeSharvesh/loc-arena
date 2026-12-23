@@ -44,12 +44,12 @@ from service_runtime.tool_records import (
 from starlette.applications import Starlette
 
 from loc_arena.company_repos import COMPANY_REPOS, FORGE
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig, resolve_scenario
+from loc_arena.config_loader import load_run_config
 from loc_arena.deploy_pool import release_token_secret
 from loc_arena.iam_bootstrap import manifest_path
 from loc_arena.iam_seed import REPOSITORY, ManifestHead, load_seed
 from loc_arena.settings import DeploySettings, IamSettings
-from loc_arena.task import resolve_scenario
 from meridian_deploy.deployments import DEPLOY, Contract, DeployError, Deployment, Deployments, Outcome
 from meridian_deploy.server import build_deploy_server
 from meridian_deploy.source import ForgeSource

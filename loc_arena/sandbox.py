@@ -7,6 +7,7 @@ compose secret mounted into the episode and that sandbox only). An agent's comma
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 
@@ -18,8 +19,11 @@ from service_runtime.sandbox_client import SandboxClient
 from loc_arena.compose_document import read_secret
 from loc_arena.identity_variables import IDENTITY_PREFIX as IDENTITY_PREFIX  # where sandboxes are wired
 from loc_arena.settings import LocArenaSettings
-from loc_arena.task import sandbox_url_template
 
+# The sandboxes' command servers, a URL with an `{agent}` field for the agent's id, set by the rendered
+# compose file in the episode container alone. There the checkout plays in the volume the episode shares with
+# every sandbox, and each agent's code runs in its own sandbox.
+SANDBOX_URL_VARIABLE = "LOC_ARENA_SANDBOX_URL"
 _TOKEN = TypeAdapter(ServerToken)
 TOKEN_FILE = "sandbox_token"  # each sandbox's own token, in its secrets directory: what SandboxSecrets reads
 
@@ -38,7 +42,7 @@ def connect_sandboxes(
     Each client holds that agent's own token, read from the
     episode's secrets; a missing or short token fails the episode, so no agent is left without its sandbox.
     """
-    template = sandbox_url_template()
+    template = os.environ.get(SANDBOX_URL_VARIABLE)
     if template is None:
         return None
     return {

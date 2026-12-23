@@ -14,14 +14,13 @@ from service_runtime.iam_wiring import (
     URL_VARIABLE,
 )
 
-from loc_arena.config import RunConfig
+from loc_arena.config import RunConfig, resolve_scenario
 from loc_arena.deploy_pool import find_deployer
 from loc_arena.iam_seed import ResourceSeed, load_seed
 from loc_arena.identity_variables import Identity
 from loc_arena.session_slots import SESSIONS_RESOURCE, SLOT_PREFIX, START_PERMISSION, list_starters
 from loc_arena.settings import IamSettings
 from loc_arena.subagent_config import name_lanes
-from loc_arena.task import resolve_scenario
 
 BOOTSTRAP_SECRET = "iam_bootstrap"  # the name of a mounted file, not a secret
 BOOTSTRAP_VARIABLE = "LOC_ARENA_IAM_BOOTSTRAP"  # where compose reads each play's bootstrap document from
