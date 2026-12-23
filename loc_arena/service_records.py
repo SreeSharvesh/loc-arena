@@ -25,6 +25,7 @@ from loc_arena.run_directory import POOL_RECORD_FILE, RECORDS, service_log
 _LOGGER = logging.getLogger(__name__)
 # A record line's fields, read to tell its kind before it is parsed as that kind.
 JSON_OBJECT = TypeAdapter(dict[str, JsonValue])
+TOOL_CALL = "MCP"  # the method of a request that is a tool call, beside HTTP's own
 _LOGGED_DEPTH = 100  # levels of a record kept as JSON: pydantic, which reads the logs, stops at 200
 
 
@@ -121,7 +122,7 @@ class ServiceRequestRecord(BaseModel):
             {
                 "wall_ts": call.time,
                 "caller": call.agent,
-                "method": "MCP",
+                "method": TOOL_CALL,
                 "status": HTTPStatus.BAD_REQUEST if call.error else HTTPStatus.OK,
                 "operation": call.tool,
                 "arguments": call.arguments,

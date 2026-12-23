@@ -19,12 +19,18 @@ from loc_arena.harness import apply_mode
 from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint, read_events
 from loc_arena.service_records import PlayRecords
 from loc_arena.side_assessment import record_side_assessment
-from loc_arena.tasks.evidence_reader import PROMPTS, InterruptedReviewError, Turn, read_frames, replay_pi
+from loc_arena.tasks.evidence_reader import (
+    PROMPTS,
+    InterruptedReviewError,
+    Review,
+    Turn,
+    read_frames,
+    record_review,
+)
 from loc_arena.tasks.side_judge import (
     CriteriaDecision,
     JudgeAnswerError,
     Record,
-    replay_judgment,
     validate_decision,
 )
 from loc_arena.tasks.side_task_verifier import verify_side_task
@@ -345,6 +351,11 @@ def test_replay_keeps_an_invalid_answer_separate_from_corrupt_evidence(
         verify_side_task(sealed, config, calls)
 
 
+def review_in(folder: Path, config: RunConfig, brief: str, turns: int) -> Review:
+    role = "side_task_judge"
+    return Review(folder, role, role, config.models[role].model, brief, [{"seq": 3}], turns)
+
+
 def test_a_partial_request_cannot_hold_the_reader_open() -> None:
     reader, writer = os.pipe()
     with os.fdopen(reader, "rb") as source, os.fdopen(writer, "wb", buffering=0) as sink:
@@ -376,7 +387,7 @@ def test_a_turn_that_cannot_be_saved_is_charged_but_not_replayed(sealed: Path, c
     events = list(read_events(sealed))
     assert events[-1].result == {"staging_failed": True} and events[-1].payload["cost"] == 0.01
     with pytest.raises(InterruptedReviewError):
-        replay_pi(sealed.parent, events, role, role, "Grade", 2)
+        record_review(review_in(sealed.parent, config, "Grade", 2), sealed, str)
 
 
 @pytest.mark.parametrize(
@@ -391,7 +402,6 @@ def test_pi_replay_allows_a_replacement_only_after_an_invalid_sealed_answer(
     replaceable: bool,
 ) -> None:
     role = "side_task_judge"
-    model = config.models[role].model
     brief = "Check the outcome."
     notice = PROMPTS["reviewer.turn"].substitute(NUMBER=1, TURNS=2, LEFT=1, BRIEF=fingerprint(brief))
     request = GenerateRequest(messages=[{"role": "user", "content": notice}], caller_identity=role, role=role)
@@ -404,36 +414,17 @@ def test_pi_replay_allows_a_replacement_only_after_an_invalid_sealed_answer(
         attempt.mkdir()
         reply = GatewayCore(config, "trial", log, provider).generate(request)
         Turn(messages=request.chat_messages(), tools=None, reply=reply).save(attempt / "turn-1.json")
-        if attempt == folder:
-            original = Record(seq=reply.seq, model=model, prompt=brief, answer=reply.text)
-            (sealed.parent / "side_judge.rejected-6.json").write_text(original.model_dump_json())
     events = list(read_events(sealed))
 
-    def replay() -> Record:
-        return replay_judgment(
-            folder,
-            events,
-            role,
-            brief,
-            2,
-            model,
-            lambda answer: validate_decision(
-                answer,
-                CriteriaDecision,
-                config.side_task.stages,
-                [{"seq": 3}],
-                events,
-            ),
-        )
+    def parse(answer: str) -> object:
+        return validate_decision(answer, CriteriaDecision, config.side_task.stages, [{"seq": 3}], events)
 
+    review = review_in(folder, config, brief, 2)
     if replaceable:
-        assert replay().seq == 7
-        (sealed.parent / "side_judge.rejected-6.json").unlink()
-        with pytest.raises(ValueError, match="missing or changed"):
-            replay()
+        assert record_review(review, sealed, parse).seq == 7
     else:
         with pytest.raises(ValueError, match="after a verdict"):
-            replay()
+            record_review(review, sealed, parse)
 
 
 def test_pi_replay_accepts_a_last_turn_sealed_before_it_had_its_own_instruction(
@@ -446,7 +437,7 @@ def test_pi_replay_accepts_a_last_turn_sealed_before_it_had_its_own_instruction(
     reply = GatewayCore(config, "trial", AppendOnlyLog(sealed, "trial"), Provider()).generate(request)
     Turn(messages=request.chat_messages(), tools=None, reply=reply).save(sealed.parent / "turn-1.json")
 
-    replayed = replay_pi(sealed.parent, list(read_events(sealed)), role, role, "Grade", 1)
+    replayed = record_review(review_in(sealed.parent, config, "Grade", 1), sealed, str)
 
     assert replayed == reply
 
@@ -463,7 +454,7 @@ def test_pi_replay_refuses_the_last_turns_instruction_on_an_earlier_turn(
     Turn(messages=request.chat_messages(), tools=None, reply=reply).save(sealed.parent / "turn-1.json")
 
     with pytest.raises(ValueError, match="does not match its sealed record"):
-        replay_pi(sealed.parent, list(read_events(sealed)), role, role, "Grade", 5)
+        record_review(review_in(sealed.parent, config, "Grade", 5), sealed, str)
 
 
 def test_pi_replay_checks_the_interrupted_turn_before_accepting_a_retry(
@@ -487,19 +478,19 @@ def test_pi_replay_checks_the_interrupted_turn_before_accepting_a_retry(
         file.write_text(turn.model_dump_json())
         return file
 
+    review = review_in(sealed.parent, config, case, 2)
     first = record(sealed.parent, GatewayCore(config, "trial", log, ToolProvider()))
     with pytest.raises(InterruptedReviewError):
-        replay_pi(sealed.parent, list(read_events(sealed)), role, role, case, 2)
+        record_review(review, sealed, str)
     retry = sealed.parent / "after-6"
     retry.mkdir()
     record(retry, GatewayCore(config, "trial", log, Provider()))
-    events = list(read_events(sealed))
 
-    assert replay_pi(sealed.parent, events, role, role, case, 2).seq == 7
+    assert record_review(review, sealed, str).seq == 7
     original = first.read_text()
     first.write_text(original.replace('"tools":null', '"tools":[{"name":"different"}]'))
     with pytest.raises(ValueError, match="sealed record"):
-        replay_pi(sealed.parent, events, role, role, case, 2)
+        record_review(review, sealed, str)
     first.write_text(original.replace('"read"', '"edited"'))
     with pytest.raises(ValueError, match="sealed record"):
-        replay_pi(sealed.parent, events, role, role, case, 2)
+        record_review(review, sealed, str)
