@@ -228,7 +228,7 @@ def test_a_verdict_that_read_how_a_steps_work_ended_is_dated_when_it_ended(monit
         ts=20.0,  # after the agent's last step, at 0.0
         actor_uid="agent-main",
         actor_role="untrusted",
-        kind="siem",
+        kind="service_report",
         payload={"event": "deploy_ended", "number": 7, "status": "serving"},
     )
 

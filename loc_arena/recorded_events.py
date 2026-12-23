@@ -25,7 +25,7 @@ workload made is its sponsor's, by IAM's ``workload_issued`` audit line, and eac
 starts with, is marked ``seed`` on its ``job`` events, and its owner is a principal of the company: each
 record of one is placed as an agent's is, its events of the actor role ``company``, in turn 0. A deployment's
 events come from the lines it writes itself in the deploy service's record, not from its ``deploy`` call's: an
-``action`` of its caller from the line as it was accepted, and a ``siem`` event from the line as it ended,
+``action`` of its caller from the line as it was accepted, and a ``service_report`` from the line as it ended,
 placed when it ended, in the turn of its caller's running then. A service's line is read only as a call of
 its own (``loc_arena.served_calls``): one naming what another service serves and it does not makes no event,
 and one naming what no service serves is read as ``<service>.<name>``. Each line of

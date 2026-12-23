@@ -178,7 +178,10 @@ class Notices:
     def read(self) -> list[Notice]:
         """The notices of every record line written since the last read, in each service's order."""
         events = list(self._read_events())
-        if any(event.kind == "siem" and event.payload.get("event") == "deploy_ended" for event in events):
+        if any(
+            event.kind == "service_report" and event.payload.get("event") == "deploy_ended"
+            for event in events
+        ):
             self._deployment_ended()
         return [notice for event in events for notice in self._notify(event)]
 

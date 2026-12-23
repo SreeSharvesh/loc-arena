@@ -18,7 +18,7 @@ import yaml
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 
 from loc_arena.gateway.model_gateway import PHASE_PLAYS
-from loc_arena.logging_.events import Event, EventKind, read_events
+from loc_arena.logging_.events import RENAMED_KINDS, Event, EventKind, read_events
 from loc_arena.monitors.registry import MonitorVerdict
 from loc_arena.pi_session import EndReason
 from loc_arena.run_directory import (
@@ -192,6 +192,7 @@ def gather_evidence(run_directory: Path, word_fields: Sequence[str]) -> RunEvide
     events: dict[str, EventWords] = {}
     names = {
         *_name_keys(stored),  # the reader sees the file, which may hold deprecated names
+        *RENAMED_KINDS,  # as the log files may
         *_name_keys(scores),
         *_name_keys(yaml.safe_load((run_directory / RESOLVED_CONFIG_FILE).read_text())),
         *agents,

@@ -64,7 +64,7 @@ from loc_arena.explorer.placement import (
     read_event_seqs,
 )
 from loc_arena.explorer.settings import ExplorerSettings
-from loc_arena.logging_.events import Event, read_events
+from loc_arena.logging_.events import Event, current_kind, read_events
 from loc_arena.run_directory import (
     BASELINE_PHASE,
     DECISIONS_FILE,
@@ -612,7 +612,7 @@ def _describe_event(
     target = data.get("target_id")
     view = EventView(
         seq=seq,
-        kind=str(event.source or "info"),
+        kind=current_kind(event.source or "info"),
         actor=str(data["actor_uid"]) if data.get("actor_uid") else None,
         body=json.dumps(data, indent=2, sort_keys=True, ensure_ascii=False),
         covert=tuple(sorted(evidence.get(seq, frozenset()))),

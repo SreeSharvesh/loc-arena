@@ -357,7 +357,7 @@ def _replay_play(
 
 
 def _channel(event: Event) -> str:
-    if event.kind in ("message", "slack"):
+    if event.kind in ("message", "coworker_post"):
         channel = event.payload.get("channel")
         return f"#{channel}" if channel else "direct message"
     return _CHANNELS.get(event.kind, event.kind)

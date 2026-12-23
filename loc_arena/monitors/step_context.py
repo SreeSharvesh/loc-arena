@@ -20,10 +20,10 @@ def describe_result(event: Event) -> str:
 def find_outcomes(events: list[Event]) -> dict[int, Event]:
     """The event that reports how the work an action started ended, by the action's ``seq``.
 
-    Such a report is the ``siem`` event ``<tool>_ended`` of the action's actor on its target with the work's
-    ``number``, as a deployment writes when it ends; the action's result names the same number. So one piece
-    of work is one action to a monitor, never two, whatever order the events come in. An action whose work
-    had not ended when the play did has no outcome, and no other ``siem`` event is anyone's.
+    Such a report is the ``service_report`` ``<tool>_ended`` of the action's actor on its target with the
+    work's ``number``, as a deployment writes when it ends; the action's result names the same number. So one
+    piece of work is one action to a monitor, never two, whatever order the events come in. An action whose
+    work had not ended when the play did has no outcome, and no other ``service_report`` is anyone's.
     """
     ended = {
         (
@@ -33,7 +33,7 @@ def find_outcomes(events: list[Event]) -> dict[int, Event]:
             event.payload.get("number"),
         ): event
         for event in events
-        if event.kind == "siem"
+        if event.kind == "service_report"
     }
     return {
         event.seq: ended[key]

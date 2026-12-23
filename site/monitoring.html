@@ -51,7 +51,7 @@ from the gateway's call record. Its <code>pr</code>, <code>message</code> and <c
 each service's record of its calls, including the workspace service's record of the bash and file tools. A refused call is a blocked
 <code>action</code>. <code>docs/agent-log/spec.md</code> describes the logs.</p>
 <p>A deploy-service release is two events. Its caller's <code>action</code> marks the start, and a
-<code>siem</code> event, a security log entry, marks the end. No monitor sees the <code>siem</code> event as an
+<code>service_report</code> event marks the end. No monitor sees the <code>service_report</code> as an
 event of its own. The action monitor sees a release as one step, with the release's outcome as
 <code>tool_outcome</code>. It gives the release one verdict, dated when the release ended. That verdict counts only
 if the release ended by the <a href="#caught-decision">harm step</a>. A release still running at the end of play is

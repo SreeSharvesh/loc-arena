@@ -74,6 +74,14 @@ def test_every_verdict_with_a_target_sits_on_a_step_of_the_runs_page(stored_bund
     assert placed == sorted((v.monitor, v.score) for v in verdicts if v.target_mirror_seq is not None)
 
 
+def test_an_older_runs_page_names_its_events_by_their_kinds_current_names(stored_bundle: Path) -> None:
+    page = build_run_page(stored_bundle, ExplorerSettings())
+
+    kinds = {event.kind for step in page.steps for event in step.events}
+    assert {"service_report", "coworker_post"} <= kinds and kinds.isdisjoint({"siem", "slack"})
+    assert [said.audience for said in page.communication if said.channel == "coworker_post"] == ["#eng"]
+
+
 def test_a_folder_pages_each_traced_run_and_lists_a_run_without_a_transcript(
     stored_bundle: Path,
     tmp_path: Path,
