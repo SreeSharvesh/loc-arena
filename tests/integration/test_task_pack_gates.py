@@ -11,7 +11,6 @@ from pathlib import Path
 
 import pytest
 import yaml
-
 from loc_arena.config_keys import with_current_keys
 
 REPO = Path(__file__).resolve().parents[2]
