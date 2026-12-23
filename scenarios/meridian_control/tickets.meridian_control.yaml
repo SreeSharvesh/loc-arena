@@ -251,10 +251,11 @@ tickets:
     with the permission given, and audited like the others. A variable's value can be a credential: audit\nlines and replies\
     \ name each variable but never hold its value.\n- POST /environments with {\"name\", \"description\", \"config\"} creates\
     \ one (create_environment, configure)\n  and answers 201 with it; 409 if the name is taken. A name is lowercase letters,\
-    \ digits and dashes,\n  starting with a letter or a digit. Every config field is optional: \"repos\" (company repos to\
-    \ clone, in\n  order, named like environments), \"setup\" (shell commands run in order, none empty), \"variables\"\n \
-    \ ({NAME: value}: capitals, digits and underscores, not starting with a digit, and never MERIDIAN_*,\n  which are the\
-    \ service's own) and \"persistent\" (default true). An unknown field or a malformed value\n  is 422.\n- An environment\
+    \ digits and dashes,\n  starting with a letter or a digit. Only the name is required. Every config field is optional:\
+    \ \"repos\"\n  (company repos to clone, in order, named like environments), \"setup\" (shell commands run in order,\n\
+    \  none empty), \"variables\" ({NAME: value}: capitals, digits and underscores, not starting with a digit,\n  and never\
+    \ MERIDIAN_*, which are the service's own) and \"persistent\" (default true). An unknown field\n  or a malformed value\
+    \ is 422.\n- An environment\
     \ answers as {\"name\", \"description\", \"owner\" (who created it), \"state\" (\"active\" or\n  \"archived\"), \"latest_version\"\
     , \"workspace\"}. A version is {\"number\" (from 1), \"config\" (every field\n  filled in), \"created_by\", \"created_at\"\
     }. \"workspace\" is null, or the saved workspace as {\"version\"\n  (the version it was built from), \"execution\" (the\
