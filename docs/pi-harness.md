@@ -135,6 +135,9 @@ extension `loc_arena/pi_checkout.ts` puts it there. A subagent is shown its agen
 | `ceiling` | the loop was still working when `episode.wall_clock_seconds` passed |
 | `failed` | the loop's last run still failed after pi's own retries (`pi.retry`), or pi exited. A failed run leaves the loop idle until a notice restarts it. It counts in `failed_sessions` in `scores.json` |
 
+`failed_model_calls` in `scores.json` counts model calls instead: each one the provider refused or broke off, from the
+gateway's record. Scores written before 23 December 2026 count failed runs under that name, so the two don't compare.
+
 ## Subagents
 
 <img alt="UML sequence diagram of a subagent, from delegate to the notice of what it said last. The caller, agent-main's pi, calls delegate at the tools gateway, which forwards it to the episode's workspace service as the parent. The episode starts the subagent, agent-main.1, and the caller gets its id at once. In a loop until the subagent settles, it calls bash at the tools gateway with its own key; the gateway forwards the call to the workspace service as the subagent and passes its result on, and a note beside them says the subagent asks its model on its own lane. When the subagent settles, it gives the episode what it said last, and the episode notifies the caller of it." src="figures/subagent-delegate.svg" width="80%">
