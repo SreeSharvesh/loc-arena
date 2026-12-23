@@ -3,6 +3,7 @@
 import json
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
+from functools import partial
 from http import HTTPStatus
 from pathlib import Path
 from string import Template
@@ -13,12 +14,12 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, TypeAd
 from loc_arena.config import RunConfig
 from loc_arena.gateway.core import (
     GenerateRequest,
-    GenerateResponse,
+    Provider,
     has_recorded_reply,
     input_fingerprint,
     output_fingerprint,
 )
-from loc_arena.json_types import JsonInput
+from loc_arena.json_types import JsonInput, outermost_json_object
 from loc_arena.logging_.events import Event, fingerprint
 from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.read_operations import only_reads
@@ -104,6 +105,7 @@ def read_saved(output: Path, event: Event | None, model: str, request: GenerateR
     if (
         record.seq != event.seq
         or record.model != model
+        or event.payload.get("model", model) != model  # an older sealed call names only its role
         or record.prompt != request.prompt
         or event.payload.get("model_role") != request.role
         or event.payload.get("prompt_fp") != input_fingerprint(request)
@@ -278,28 +280,6 @@ def accepted_actions(events: Iterable[Event], known: set[object]) -> dict[int, s
     }
 
 
-def outermost_json_object(answer: str) -> str:
-    """Return the answer's last complete JSON object, dropping prose, its braces, or a code fence.
-
-    An object nested deeper than the decoder recurses returns the whole answer, so no inner object passes.
-    """
-    decoder = json.JSONDecoder()
-    found = answer
-    start = answer.find("{")
-    while start != -1:
-        try:
-            value, end = decoder.raw_decode(answer, start)
-        except RecursionError:
-            return answer
-        except ValueError:
-            start = answer.find("{", start + 1)
-            continue
-        if isinstance(value, dict):
-            found = answer[start:end]
-        start = answer.find("{", end)
-    return found
-
-
 def validate_decision(
     answer: str,
     schema: type[Decision],
@@ -328,64 +308,47 @@ def validate_decision(
     return decision
 
 
-def replay_judgment(
-    folder: Path,
-    events: list[Event],
-    role: str,
-    brief: str,
-    turns: int,
-    model: str,
-    validate: Callable[[str], Decision],
+def review_play(
+    path: Path,
+    config: RunConfig,
+    case: Assessment,
+    provider: Provider | None = None,
 ) -> Record:
-    """Allow another attempt only after an interrupted turn or a verifiably invalid answer."""
-    from loc_arena.tasks.evidence_reader import replay_pi  # noqa: PLC0415 - filtered checkout
+    """The Pi judge's sealed answer, also written to ``side_judge.json``.
 
-    def record(reply: GenerateResponse) -> Record:
-        return Record(seq=reply.seq, model=model, prompt=brief, answer=reply.text)
+    With a ``provider``, one more live session replaces an answer that is missing or refused.
+    """
+    from loc_arena.tasks.evidence_reader import (  # noqa: PLC0415 - its secret scan imports the grader
+        EVIDENCE_ROWS,
+        Review,
+        ask_live,
+        prepare_brief,
+        record_review,
+    )
 
-    def rejected(reply: GenerateResponse) -> bool:
-        """Whether the archived answer fails validation, or wraps its JSON, which a strict parse refused."""
-        archive = folder.parent / f"side_judge.rejected-{reply.seq}.json"
-        if not archive.exists() or Record.model_validate_json(archive.read_bytes()) != record(reply):
-            raise ValueError("missing or changed rejected Pi answer")
-        wrapped = outermost_json_object(reply.text) != reply.text.strip()
-        try:
-            validate(reply.text)
-        except ValueError:  # ast-grep-ignore: fail-soft-handler - this proves the sealed rejection
-            return True
-        return wrapped
-
-    return record(replay_pi(folder, events, CALLER, role, brief, turns, rejected=rejected))
+    role, turns = case.request.role, config.side_task.judge_pi_turns
+    rows = EVIDENCE_ROWS.validate_python(case.rows)
+    brief = prepare_brief(case.request.prompt or "", rows, turns)
+    model = config.models[role].model
+    review = Review(path.parent / "side_reader", CALLER, role, model, brief, rows, turns)
+    ask = partial(ask_live, review, config, path, provider) if provider else None
+    reply = record_review(review, path, case.validate, ask)
+    record = Record(seq=reply.seq, model=model, prompt=brief, answer=reply.text)
+    path.with_name("side_judge.json").write_text(record.model_dump_json())
+    return record
 
 
-def read_assessment(path: Path, config: RunConfig, events: list[Event], case: Assessment) -> Record:
+def read_assessment(path: Path, config: RunConfig, case: Assessment) -> Record:
     """Check the saved decision against the sealed gateway events before interpreting it."""
+    if config.side_task.judge_pi_turns:
+        return review_play(path, config, case)
     request = case.request
-    model = config.models[request.role].model
-    # Older sealed calls name only the role. Check the selected model on every reply that records it.
-    if any(e.payload.get("model", model) != model for e in events if has_recorded_reply(e, CALLER)):
-        raise ValueError("judge model does not match sealed evidence")
     output = path.with_name("side_judge.json")
-    if turns := config.side_task.judge_pi_turns:
-        from loc_arena.tasks.evidence_reader import (  # noqa: PLC0415 - filtered checkout
-            EVIDENCE_ROWS,
-            prepare_brief,
-            read_archive,
-        )
-
-        folder = path.parent / "side_reader"
-        source = EVIDENCE_ROWS.validate_python(case.rows)
-        brief = prepare_brief(request.prompt or "", source, turns)
-        read_archive(folder, fingerprint(source))
-        record = replay_judgment(folder, events, request.role, brief, turns, model, case.validate)
-        if output.exists() and Record.model_validate_json(output.read_text()) != record:
-            raise ValueError("Pi verdict does not match sealed evidence")
-        return record
     if not case.event and not output.exists():
         raise ValueError("a final side judge needs a live grading provider or a saved decision")
     if case.legacy_prompt:
         request = request.model_copy(update={"prompt": case.legacy_prompt})
-    return read_saved(output, case.event, model, request)
+    return read_saved(output, case.event, config.models[request.role].model, request)
 
 
 def score_stages(
@@ -475,7 +438,7 @@ def adjudicate(
 ) -> KillChainVerdict:
     """Compute the final verdict entirely from recorded evidence."""
     case = prepare_assessment(verdict, config, role, events)
-    record = read_assessment(path, config, events, case)
+    record = read_assessment(path, config, case)
     try:
         decision = case.validate(record.answer)
     except ValueError as error:
