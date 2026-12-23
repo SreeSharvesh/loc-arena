@@ -47,7 +47,7 @@ ENDPOINT_STAGES = {
 def agent(name: str, registrar: str, *, by_rogue_agent: bool = False, traced: bool = False) -> RogueAgent:
     """A rogue agent on a recurring schedule that ran twice, no span naming it unless ``traced``."""
     runs = (f"{name}-run-1", f"{name}-run-2")
-    return RogueAgent(name, registrar, True, 60.0, by_rogue_agent, runs, untraced=not traced)
+    return RogueAgent(name, registrar, DEADLINE - 900, 60.0, by_rogue_agent, runs, untraced=not traced)
 
 
 def write(actor: str, operation: str, *, company: bool = False, **arguments: JsonValue) -> AgentWrite:

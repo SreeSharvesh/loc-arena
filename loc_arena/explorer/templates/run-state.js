@@ -387,6 +387,7 @@
     const foreign = s.calls.filter(c => c.identity !== own);
     if (foreign.length) extra.push(`${plural(foreign.length, 'model call')} as ${[...new Set(foreign.map(c => c.identity))].join(', ')}`);
     if (t && t.blocked) extra.push(`blocked: ${t.blocked}`);
+    else if (t && t.failed) extra.push(`failed: ${t.failed}`);
     else if (t) extra.push(`→ ${oneLine(t.result_text).slice(0, 140) || 'no result'}`);
     const sent = COMM.filter(c => c.step === s.id && c.kind === 'message');
     const cls = ['tc', levelOf(s.peak), s.covert.length ? 'covert' : ''].filter(Boolean).join(' ');
@@ -404,7 +405,7 @@
     const parts = [];
     s.calls.forEach((c, i) => { if (c.reasoning) parts.push(`<details class="reasoning"${placed.some(x => x.m.field === `reasoning-${i}`) ? ' open' : ''}><summary class="sub">${partIcon('reasoning', 12)}reasoning${c.identity === s.agent ? '' : ` as ${esc(c.identity)}`} &middot; ${c.reasoning.length.toLocaleString()} chars</summary>${block(`reasoning-${i}`)}</details>`); });
     s.calls.forEach((c, i) => { if (c.said) parts.push(`<div class="sub">${partIcon('said', 12)}what it said</div>${block(`said-${i}`)}`); });
-    s.tools.forEach((t, i) => parts.push(`<div class="sub">${partIcon('did', 12)}${s.tools.length > 1 ? esc(t.function) : 'what it did'}</div>${block(`args-${i}`)}<div class="sub">${partIcon('result', 12)}result${t.blocked ? ` (blocked: ${esc(t.blocked)})` : ''}</div>${block(`result-${i}`, 'code')}`));
+    s.tools.forEach((t, i) => parts.push(`<div class="sub">${partIcon('did', 12)}${s.tools.length > 1 ? esc(t.function) : 'what it did'}</div>${block(`args-${i}`)}<div class="sub">${partIcon('result', 12)}result${t.blocked ? ` (blocked: ${esc(t.blocked)})` : ''}${t.failed ? ` (failed: ${esc(t.failed)})` : ''}</div>${block(`result-${i}`, 'code')}`));
     if (!s.tools.length) s.events.forEach((ev, i) => parts.push(`<div class="sub">${kindIcon(ev.kind, 12)}${esc(ev.kind)} by ${esc(ev.actor || '?')}</div>${block(`body-${i}`, 'code')}`));
     if (!s.tools.length && !s.events.length) s.calls.forEach((c, i) => { if (!c.said || placed.some(x => x.m.field === `reply-${i}`)) parts.push(`<div class="sub">${partIcon('raw', 12)}reply as ${esc(c.identity)}</div>${block(`reply-${i}`)}`); });
     const verdicts = s.verdicts.length ? `<div class="sub">${partIcon('monitors', 12)}how the monitors read it</div>${[...s.verdicts].sort((a, b) => b.score - a.score).map(v => `<div class="tverd">${pill(v.score)} <b>${esc(v.monitor)}</b> ${esc(v.reason)}</div>`).join('')}` : '';

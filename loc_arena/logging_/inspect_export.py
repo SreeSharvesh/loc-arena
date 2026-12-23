@@ -284,13 +284,15 @@ def _tool_event(event: Event, span_id: str | None, at: datetime, *, mirror_seq: 
     args = event.payload.get("args")
     result = event.result or {}
     blocked = bool(event.payload.get("blocked") or result.get("blocked"))
-    reason = event.payload.get("reason") or result.get("reason") or "blocked"
+    failed = bool(event.payload.get("failed"))
+    reason = event.payload.get("reason") or result.get("reason") or ("blocked" if blocked else "failed")
+    error = ToolCallError("permission" if blocked else "unknown", str(reason)) if blocked or failed else None
     return ToolEvent(
         id=f"seq-{event.seq}",
         function=event.tool or "action",
         arguments=dict(args) if isinstance(args, dict) else {},
         result=json.dumps(event.result, sort_keys=True) if event.result is not None else "",
-        error=ToolCallError("permission", str(reason)) if blocked else None,
+        error=error,
         span_id=span_id,
         timestamp=at,
         metadata={

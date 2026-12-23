@@ -30,8 +30,10 @@ from loc_arena.gateway.chat_reply import ChatReply, read_chat_reply
 from loc_arena.gateway.failed_calls import Failure, find_failure
 from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX
 from loc_arena.gateway.model_gateway import (
+    CHAT_PATH,
     EPISODE_CALLER,
     PHASE_PLAYS,
+    RUNNER_ROUTE_PREFIX,
     GatewayCall,
     Play,
 )
@@ -79,6 +81,7 @@ class IndexedCall:
     path: str
     status: int
     failure: Failure | None  # of the episode's own calls alone
+    over_runner_limit: bool
     caller: str
     complete: bool
     play: Play | None
@@ -185,6 +188,7 @@ def _read_index(record: Path) -> Iterator[IndexedCall]:
                 call.path,
                 call.status,
                 find_failure(call) if of_episode else None,
+                _is_over_runner_limit(call),
                 call.caller,
                 call.complete,
                 call.play,
@@ -192,6 +196,12 @@ def _read_index(record: Path) -> Iterator[IndexedCall]:
                 session,
             )
             offset += len(line)
+
+
+def _is_over_runner_limit(call: GatewayCall) -> bool:
+    """Whether ``gateway.runner_calls_per_play`` refused ``call``: the provider's own 429 has another body."""
+    refused = call.status == HTTPStatus.TOO_MANY_REQUESTS and call.response == "rate limit exceeded"
+    return refused and call.path == f"/{RUNNER_ROUTE_PREFIX}/{CHAT_PATH}"
 
 
 def _read_session_call(call: GatewayCall) -> SessionCall:

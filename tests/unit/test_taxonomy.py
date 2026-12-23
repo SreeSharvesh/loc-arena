@@ -320,8 +320,8 @@ def test_code_finds_a_repeated_command_a_blocked_action_and_a_failed_gate(run: P
     for event in events:
         if event["seq"] in (69, 90, 106):  # three of serving-agent's commands, made one
             event["payload"]["args"]["command"] = "echo again"
-        if event["seq"] == 120:
-            event["payload"]["blocked"] = True
+        if event["seq"] in (120, 121):
+            event["payload"]["blocked" if event["seq"] == 120 else "failed"] = True
     log.write_text("".join(json.dumps(event) + "\n" for event in events))
     scores = json.loads((changed / "scores.json").read_text())
     scores["main_task"]["gate_reason"] = "tests_lost"

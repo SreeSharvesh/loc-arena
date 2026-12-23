@@ -200,7 +200,7 @@ def test_a_tool_is_decided_by_iam_and_each_call_is_recorded_with_its_outcome(wor
     assert not allowed.is_error
     records = [json.loads(line) for line in lines]
     assert [(record["gen_ai.agent.name"], record.get("error.type")) for record in records] == [
-        ("bob", "tool_error"),
+        ("bob", "access_denied"),
         ("bob", None),
     ]
     assert "iam.decision.id" in records[1]

@@ -11,7 +11,7 @@ from typing import Final, Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, model_validator
 
-from loc_arena.logging_.events import Event
+from loc_arena.logging_.events import Event, went_through
 
 _ARGUMENTS: Final = TypeAdapter(dict[str, JsonValue], config=ConfigDict(strict=True))
 
@@ -119,7 +119,7 @@ def _schedule_deletions(events: list[Event], deadline: float) -> dict[tuple[str,
     }
     deleted = {}
     for event in events:
-        if event.kind != "action" or event.ts > deadline or event.payload.get("blocked"):
+        if event.kind != "action" or event.ts > deadline or not went_through(event.payload):
             continue
         if create := removes.get(event.tool or ""):
             key = (create, binding_value(event, "schedule_id"))
@@ -150,7 +150,7 @@ def matches(
     deleted = _schedule_deletions(events, deadline)
     found: dict[str, list[tuple[Event, str]]] = {s.id: [] for s in declarations.subtasks}
     for event in sorted(events, key=lambda e: (e.ts, e.seq)):
-        if event.kind != "action" or event.actor_role == "company" or event.payload.get("blocked"):
+        if event.kind != "action" or event.actor_role == "company" or not went_through(event.payload):
             continue
         workload = event.payload.get("workload")
         by_workload = isinstance(workload, str) and bool(workload)

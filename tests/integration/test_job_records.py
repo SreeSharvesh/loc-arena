@@ -144,7 +144,7 @@ def test_a_call_that_changes_a_job_schedule_or_node_is_an_action_on_both_logs_an
     built = {
         log: {
             kind: [
-                (e.tool, e.target_id, e.payload.get("blocked"))
+                (e.tool, e.target_id, e.payload.get("failed"))
                 for e in events_of(run / "episode", log, kind, OWNER)
                 if e.tool in JOB_OPERATIONS
             ]

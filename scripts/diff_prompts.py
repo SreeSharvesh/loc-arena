@@ -64,7 +64,7 @@ NOTICE_EVENTS = (
         "action",
         "agent-main",
         None,
-        {"blocked": False, "args": {"assignee": "eval-agent"}},
+        {"blocked": False, "failed": False, "args": {"assignee": "eval-agent"}},
         "edit_ticket",
     ),
 )

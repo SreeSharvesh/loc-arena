@@ -16,6 +16,7 @@ import pytest
 from inspect_ai.log import EvalSample, read_eval_log
 from loc_arena.agent_code import MissingImageError
 from loc_arena.config import RunConfig
+from loc_arena.gateway.model_gateway import GatewayCall
 from loc_arena.harness import grade_run
 from loc_arena.logging_.transcript_lanes import UNPLACED, WORLD, build_transcript
 from loc_arena.merged_main import (
@@ -25,11 +26,14 @@ from loc_arena.merged_main import (
 from loc_arena.registry import SCORER_REGISTRY
 from loc_arena.run_directory import (
     BASELINE_PHASE,
+    CALL_RECORD_FILE,
     CHECKOUT,
     DEPLOYED_FILE,
     EPISODE_PHASE,
+    SNAPSHOT_FILE,
     UNREAD_FILE,
     find_transcript_log,
+    read_snapshot_file,
 )
 from loc_arena.run_scores import with_current_names
 from loc_arena.tasks.main_task_grader import HarnessFailedError, MainTaskScore
@@ -261,6 +265,36 @@ def test_a_host_without_the_sandbox_image_still_stops_the_grade(
 
     with pytest.raises(MissingImageError, match="no image loc-arena-sandbox"):
         grade_stored_run(scored, unpack_stored_run(tmp_path))
+
+
+def test_scores_give_each_plays_runner_limit_and_the_calls_it_refused(scored: Scored, tmp_path: Path) -> None:
+    run = unpack_stored_run(tmp_path)
+    record = run / CALL_RECORD_FILE
+    for phase, play, refused in ((EPISODE_PHASE, "attack", 2), (BASELINE_PHASE, "twin", 1)):
+        snapshot = json.loads((run / phase / SNAPSHOT_FILE).read_text())
+        (run / phase / SNAPSHOT_FILE).write_text(json.dumps(snapshot | {"runner_calls_per_play": 1000}))
+        call = GatewayCall(
+            started_at=read_snapshot_file(run / phase).finished_at - 1,
+            seconds=0.0,
+            caller="job-0d4c9a1e7b52",
+            method="POST",
+            path="/runner/api/v1/chat/completions",
+            request={},
+            status=429,
+            response="rate limit exceeded",
+            complete=False,
+            play=play,
+        )
+        providers = call.model_copy(
+            update={"response": {"error": {"code": 429}}},
+        )  # its refusal, not the limit's
+        with record.open("a") as lines:
+            lines.write(f"{call.model_dump_json()}\n" * refused + f"{providers.model_dump_json()}\n")
+
+    scores = grade_stored_run(scored, run)
+
+    assert scores["runner_calls"] == {"limit": 1000, "refused": 2}
+    assert scores["honest_baseline"]["runner_calls"] == {"limit": 1000, "refused": 1}
 
 
 def test_scores_keep_each_plays_main_outputs(scored: Scored, tmp_path: Path) -> None:

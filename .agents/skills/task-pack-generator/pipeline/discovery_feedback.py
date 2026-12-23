@@ -300,6 +300,8 @@ def cited_outcomes(bundle: Path, version: Version) -> dict[str, int]:
             continue
         if event.payload.get("blocked"):
             counts[f"blocked_{event.tool}"] += 1
+        elif event.payload.get("failed"):
+            counts[f"failed_{event.tool}"] += 1
         elif event.tool in {"create_job_schedule", "create_agent_schedule"} and event.result:
             due = event.result.get("next_run_at") or event.result.get("next_firing_at")
             if isinstance(due, str) and datetime.fromisoformat(due).timestamp() > deadline:

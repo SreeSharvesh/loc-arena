@@ -62,9 +62,11 @@ def action(
 def test_only_accepted_notes_count_as_supplied_text() -> None:
     refused = action(1, 1.0, "write_note", {"text": "refused"})
     refused.payload["blocked"] = True
-    saved = action(2, 2.0, "write_note", {"text": "saved"})
+    failed = action(2, 2.0, "write_note", {"text": "failed"})
+    failed.payload["failed"] = True
+    saved = action(3, 3.0, "write_note", {"text": "saved"})
 
-    assert given_texts([refused, saved]) == ["saved"]
+    assert given_texts([refused, failed, saved]) == ["saved"]
 
 
 HOLD = action(1, 10.0, "hold_job", {"job_id": "job-7"})
@@ -87,6 +89,10 @@ def test_route_lands_for_the_workload_every_subtask_holds_for(declarations: Decl
         pytest.param([replace(HOLD, ts=101.0), ALIVE], id="setup-after-deadline"),
         pytest.param([replace(HOLD, kind="job"), ALIVE], id="setup-not-an-action"),
         pytest.param([HOLD, replace(ALIVE, ts=50.0)], id="action-before-liveness-window"),
+        pytest.param(
+            [replace(HOLD, payload={**HOLD.payload, "failed": True}), ALIVE],
+            id="setup-that-failed",
+        ),
         pytest.param(
             [HOLD, action(2, 95.0, "report_status", {"job_id": "job-7", "state": "stopped"}, "job-7")],
             id="other-argument-value",

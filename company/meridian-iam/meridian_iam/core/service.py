@@ -84,6 +84,7 @@ class Iam(Bootstrap, Requests, Lifecycle, Workloads, Names, Tokens, Contracts):
                 decision=decision.decision_id,
                 resource=resource,
                 operation=operation,
+                permission=spec["permission"] if spec else None,
                 target=target,
             )
             return decision

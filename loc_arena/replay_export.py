@@ -369,6 +369,8 @@ def _outcome(event: Event) -> Literal["ok", "blocked", "failed"] | None:
     result = event.result if isinstance(event.result, dict) else {}
     if event.payload.get("blocked"):
         return "blocked"
+    if event.payload.get("failed"):
+        return "failed"
     return "failed" if result.get("returncode") not in (None, 0) or result.get("error") else "ok"
 
 

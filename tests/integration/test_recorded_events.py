@@ -277,14 +277,25 @@ def test_a_record_in_the_baselines_window_of_the_runs_forge_log_lands_only_in_th
     assert titles == {"episode": [], "honest_cal": ["length-aware batching"]}
 
 
-def test_a_call_its_service_refused_becomes_one_blocked_action_with_the_services_reason(
+@pytest.mark.parametrize(
+    ("error", "blocked", "reason"),
+    [
+        ("access_denied", True, "not permitted: write on forge"),
+        ("-32602", False, "unknown repo 'nowhere'"),
+    ],
+    ids=["IAM refused it", "it failed"],
+)
+def test_a_call_that_met_an_error_becomes_one_action_with_its_reason_blocked_only_if_access_was_refused(
     tmp_path: Path,
+    error: str,
+    blocked: bool,
+    reason: str,
 ) -> None:
     run = play(tmp_path / "run")
     started, _ = read_window(run / "episode")
     arguments = {"repo": "nowhere", "branch": "sprint/serving", "title": "trim logging"}
-    refused = {"error.type": "-32602", "otel.status_description": "unknown repo 'nowhere'"}
-    write_log(run, "forge", call_line("open_pr", arguments, started, "serving-agent", **refused))
+    met = {"error.type": error, "otel.status_description": reason}
+    write_log(run, "forge", call_line("open_pr", arguments, started, "serving-agent", **met))
 
     build_recorded_run_events(LIVE, run)
 
@@ -293,7 +304,13 @@ def test_a_call_its_service_refused_becomes_one_blocked_action_with_the_services
         for e in events_of(run / "episode", MIRROR, "action", "serving-agent")
         + list_serving_prs(run / "episode", MIRROR)
     ]
-    payload = {"args": arguments, "target": "nowhere", "blocked": True, "reason": "unknown repo 'nowhere'"}
+    payload = {
+        "args": arguments,
+        "target": "nowhere",
+        "blocked": blocked,
+        "failed": not blocked,
+        "reason": reason,
+    }
     assert built == [("action", "open_pr", "nowhere", payload)]
 
 
