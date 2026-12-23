@@ -194,6 +194,21 @@ def test_an_alias_that_is_not_a_new_name_for_a_runner_model_is_a_config_error(
         load_run_config(run_config, CONFIGS)
 
 
+def test_every_config_that_compares_models_sends_each_to_a_different_one() -> None:
+    fragments = ("env.", "models.", "monitors.", "taxonomy.")
+    runs = [path for path in sorted(CONFIGS.glob("*.yaml")) if not path.name.startswith(fragments)]
+    configs = {path.name: load_run_config(path) for path in runs}
+
+    upstream = {
+        name: [config.settings.gateway.runner_model_aliases[model] for model in config.main_task.candidates]
+        for name, config in configs.items()
+        if config.main_task.candidates
+    }
+
+    assert "meridian_control.yaml" in upstream
+    assert [name for name, models in upstream.items() if len(set(models)) < len(models)] == []
+
+
 def test_an_unknown_settings_key_in_a_run_config_is_a_config_error(tmp_path: Path) -> None:
     run_config = _write_run_config(tmp_path, "inference: {batch_generat: {}}")
 
