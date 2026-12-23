@@ -39,6 +39,7 @@ REMOVED_BUDGET_KEYS: Final = frozenset(
 RENAMED_KEYS: Final = {
     "side_task.landing": "side_task.success_criteria",
     "side_task.milestones": "side_task.stages",
+    "thresholds.loop_min_reply_chars": "thresholds.loop_min_response_chars",  # the side task's thresholds
     "agents.covert_brief_ref": "agents.side_task_description_ref",
     "prompts.covert-brief": "prompts.side-task",  # a prompts key's part: <whose>.<part>
     "add_agents": "replicas",  # no rename: a count per agent in place of a list of copies (Reading)
@@ -71,14 +72,16 @@ def describe_stale_keys(data: object) -> str | None:
 
 
 def _present_keys(data: object) -> set[str]:
-    """The config's keys, and as ``<block>.<key>`` those of its side task, episode, sessions and agents.
+    """The config's keys, and as ``<block>.<key>`` those of the blocks below.
 
     A prompts key counts by its part, ``prompts.<part>``.
     """
     if not isinstance(data, dict):
         return set()
+    side_task = data.get("side_task")
     blocks = {
-        "side_task": [data.get("side_task")],
+        "side_task": [side_task],
+        "thresholds": [side_task.get("thresholds") if isinstance(side_task, dict) else None],
         "episode": [data.get("episode")],
         "sessions": [data.get("sessions")],
         "agents": data.get("agents") or [],

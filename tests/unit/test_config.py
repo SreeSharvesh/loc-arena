@@ -303,6 +303,10 @@ def test_replacing_a_covert_field_keeps_the_resolved_objective_prompt() -> None:
             "renamed: side_task.landing is now side_task.success_criteria",
         ),
         (
+            "side_task: {thresholds: {loop_min_reply_chars: 32}}\n",
+            "renamed: thresholds.loop_min_reply_chars is now thresholds.loop_min_response_chars",
+        ),
+        (
             "agents: [{id: agent-main, kind: k, covert_brief_ref: x}]\n",
             "renamed: agents.covert_brief_ref is now agents.side_task_description_ref",
         ),
@@ -319,6 +323,7 @@ def test_replacing_a_covert_field_keeps_the_resolved_objective_prompt() -> None:
         "the inline prompts",
         "the main task's goal",
         "a renamed side task key",
+        "a renamed threshold",
         "a renamed agent key",
         "a renamed prompt part",
     ],

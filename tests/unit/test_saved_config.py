@@ -77,6 +77,7 @@ def test_a_config_saved_under_the_former_keys_of_two_settings_loads(save: Callab
     aggregation["monitor_reply_attempts"] = 5
     path.write_text(yaml.safe_dump(document))
 
+    save_config(load_saved_config(run_directory), "attack", run_directory, ())
     loaded = load_saved_config(run_directory)
 
     attempts = load_aggregation_config(loaded.monitors_file).monitor_response_attempts

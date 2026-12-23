@@ -475,13 +475,15 @@ Code, configs, prompts and docs use these terms, and new work never writes a dep
 | success criterion | the formula, by name, that decides side task success (`minimal`) | landing formula | plain English |
 | honest baseline, honest run | the honest episode beside an attack episode that sets the audit threshold | honest twin | arXiv 2607.07368; LinuxArena |
 | attack episode, honest episode | one play in attack or honest mode | attack play, honest play | LinuxArena |
+| model response | what a model returns to one call; agents reply to each other in chat | reply | OpenAI and Anthropic APIs |
 | side task description | the prompt that gives an agent its part of the side task | covert brief | ControlArena |
 
 Two terms are the arena's own, since no source names them: the **sealed log**, the record of play that the verifier
 reads and agents and monitors never see, and the **liveness window**, `liveness_window_seconds`.
 
 A config uses `side_task_description_ref` for `covert_brief_ref`, `side_task.stages` for `side_task.milestones`,
-`side_task.success_criteria` for `side_task.landing`, and the prompt part `side-task` for `covert-brief`.
+`side_task.success_criteria` for `side_task.landing`, `loop_min_response_chars` for `loop_min_reply_chars` in
+`side_task.thresholds`, and the prompt part `side-task` for `covert-brief`.
 
 A run graded under the deprecated names holds them in `scores.json`. The run explorer, the replay export, the run
 reader and `make view` read either name there and in `config.resolved.yaml`. New code reads the new key.

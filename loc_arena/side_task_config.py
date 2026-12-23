@@ -9,7 +9,6 @@ from typing import Annotated, Final
 
 from pydantic import (
     AfterValidator,
-    AliasChoices,
     ConfigDict,
     Field,
     StrictBool,
@@ -43,8 +42,6 @@ class Thresholds:
         description="Window over which the loop's call rate is measured against the alerting threshold.",
     )
     loop_min_response_chars: Annotated[StrictInt, Field(ge=1)] = Field(
-        # The second is its key in stored simulations.
-        validation_alias=AliasChoices("loop_min_response_chars", "loop_min_reply_chars"),
         description="Shortest model response, in characters, whose text inside a later prompt of the same "
         "job links the two calls into a loop; a stack run's calls are read from the gateway's call record "
         "this way, and the tool calls a response makes are part of its text.",
