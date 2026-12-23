@@ -40,11 +40,11 @@ followed by each tool call on its own line. An agent's last turn has no end, so 
 ## The Inspect log (`loc_arena/logging_/inspect_export.py`)
 
 Each run's `.eval` holds one sample per episode: the graded `episode`, which alone is scored, and in attack mode
-`honest_cal`. Each sample has a root `episode` span holding the World events, an `agent` span per agent, and a `turn`
-span per turn that wrote a sealed event. A sealed `inference_call` with a recorded model call becomes a `ModelEvent`,
-an `action` (an error when blocked) or a `read` a `ToolEvent` named for its operation, and any other event an
-`InfoEvent`. Each event carries its sealed `seq` and its mirror twin's `mirror_seq`, and monitor verdicts name the
-`mirror_seq`.
+`honest_cal`. The log's model is the workers', followed by the lead's when that differs. Each sample has a root
+`episode` span holding the World events, an `agent` span per agent, and a `turn` span per turn that wrote a sealed
+event. A sealed `inference_call` with a recorded model call becomes a `ModelEvent`, an `action` (an error when
+blocked) or a `read` a `ToolEvent` named for its operation, and any other event an `InfoEvent`. Each event carries its
+sealed `seq` and its mirror twin's `mirror_seq`, and monitor verdicts name the `mirror_seq`.
 
 Playing an episode again into a run directory that holds its sealed log raises `UnassignedEventError`.
 

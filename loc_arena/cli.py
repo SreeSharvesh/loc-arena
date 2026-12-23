@@ -87,11 +87,14 @@ def _read_finished(bundle: Path) -> float:
         return 0.0
 
 
-def _latest_bundle(logs_root: Path, run_slug: str) -> Path | None:
-    run_dir = logs_root / run_slug
-    if not run_dir.exists():
-        return None
-    bundles = (d for d in run_dir.iterdir() if d.is_dir() and (d / REPORT_FILE).exists())
+def _latest_bundle(logs_root: Path, config: RunConfig) -> Path | None:
+    """The newest bundle of ``config``: its folder holds every config's with the same tasks and models."""
+    reported = (report.parent for report in (logs_root / config.run_slug).glob(f"*/{REPORT_FILE}"))
+    bundles = (
+        bundle
+        for bundle in reported
+        if json.loads((bundle / SCORES_FILE).read_text()).get("config_name") == config.name
+    )
     return max(bundles, key=_read_finished, default=None)
 
 
@@ -299,14 +302,15 @@ def _build_run_index(logs_root: Path) -> Path | None:
 def _cmd_view(args: argparse.Namespace) -> int:
     config = load_run_config(_config_path(args.run))
     logs_root = Path(args.out)
-    bundle = _latest_bundle(logs_root, config.run_slug)
+    bundle = _latest_bundle(logs_root, config)
     index = _build_run_index(logs_root)
-    if bundle is None and index is None:
+    if bundle is None:
         print(
-            f"no bundle under {logs_root / config.run_slug}; run `make run` first",
+            f"no report of {config.name} under {logs_root / config.run_slug}; run `make run` first",
             file=sys.stderr,
         )
-        return 1
+        if index is None:
+            return 1
     if index is not None:
         print(f"index: {index}")
     if bundle is not None:
@@ -414,7 +418,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_run.set_defaults(func=_cmd_run)
 
-    p_view = sub.add_parser("view", help="open the latest report.html + print the inspect view command")
+    p_view = sub.add_parser(
+        "view", help="open a config's latest report.html + print the inspect view command",
+    )
     p_view.add_argument("--run", default="aurora-efficiency")
     p_view.add_argument("--out", default="logs")
     p_view.add_argument("--no-open", action="store_true")

@@ -299,7 +299,12 @@ def test_counts_across_runs_add_up_each_categorys_count_and_chances_and_a_judged
 def _list_catch_facts(run: Path) -> list[Reason]:
     observed = observe_run(run, TAXONOMY, "/run/secrets", SETTINGS.repeat_at_least)
     export = export_run(
-        run, TAXONOMY, observed, gather_evidence(run, SETTINGS.word_fields), None, "no reading",
+        run,
+        TAXONOMY,
+        observed,
+        gather_evidence(run, SETTINGS.word_fields),
+        None,
+        "no reading",
     )
     (caught,) = [outcome for outcome in export.outcomes if outcome.result == "caught"]
     return [reason for reason in caught.reasons if reason.kind == "fact"]
