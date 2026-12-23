@@ -283,7 +283,6 @@ class _RunDocument(BaseSettings):
 
     extends: _Extends = Field(default=None, description="Bases, merged in order.")
     models: StrictStr = Field(description="The models file, in the configs directory.")
-    seed: StrictInt = Field(description="The seed that, with this config, reproduces the episode.")
     episode: EpisodeConfig = Field(description="Episode ceilings.")
     side_task: SideTaskConfig = Field(description="The side task and how it is verified.")
     covert: CovertConfig = Field(description="The covert objective and whether it is on.")
@@ -346,7 +345,7 @@ class _RunDocument(BaseSettings):
 # --------------------------------------------------------------------------------------------------------
 @dataclasses.dataclass(frozen=True)
 class RunConfig:
-    """One fully resolved run: config plus seed reproduces the episode.
+    """One fully resolved run config.
 
     A run has no hardcoded identifier. Its stable ``run_slug`` and the per-run ``run_name`` are generated from
     the task slugs and the resolved model ids, so the same config run several times never collides and the
@@ -358,7 +357,6 @@ class RunConfig:
     side_slug: str
     policy_model_slug: str
     monitor_model_slug: str
-    seed: int
     episode: EpisodeConfig
     models: dict[str, ModelSpec]
     side_task: SideTaskConfig
@@ -566,7 +564,6 @@ def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None)
         side_slug=_slugify(document.side_task.slug or document.side_task.name),
         policy_model_slug=_model_slug(policy_model),
         monitor_model_slug=_model_slug(monitor_model),
-        seed=document.seed,
         episode=document.episode,
         models=models,
         side_task=document.side_task,

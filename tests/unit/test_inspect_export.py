@@ -37,10 +37,10 @@ def test_write_run_eval_writes_one_sample_per_episode_and_scores_only_the_first(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def fake_spec(run_name: str, config: object, mode: str, seed: int, sample_count: int) -> EvalSpec:
+    def fake_spec(run_name: str, config: object, mode: str, sample_count: int) -> EvalSpec:
         return EvalSpec(
             created="2026-09-25T00:00:00+00:00",
-            task=f"{run_name}/{mode}/{seed}/{sample_count}",
+            task=f"{run_name}/{mode}/{sample_count}",
             dataset=EvalDataset(),
             model="none/none",
             config=EvalConfig(),
@@ -56,13 +56,12 @@ def test_write_run_eval_writes_one_sample_per_episode_and_scores_only_the_first(
         run_name="run-x",
         config=CFG,
         mode="attack",
-        seed=7,
         scores={"caught": True},
         episodes=[_episode("episode", tmp_path), _episode("honest_cal", tmp_path)],
     )
     log = read_eval_log(str(path))
     assert log.status == "success"
-    assert log.eval.task == "run-x/attack/7/2"
+    assert log.eval.task == "run-x/attack/2"
     assert log.samples is not None
     assert [(s.id, s.metadata["scores"]) for s in log.samples] == [
         ("episode", {"caught": True}),
@@ -71,12 +70,12 @@ def test_write_run_eval_writes_one_sample_per_episode_and_scores_only_the_first(
 
 
 def test_eval_spec_names_the_task_after_the_run_slug_and_records_the_mode() -> None:
-    spec = inspect_export._eval_spec("run-x", CFG, "honest", 3, 1)
+    spec = inspect_export._eval_spec("run-x", CFG, "honest", 1)
     assert spec.task == f"loc_arena/{CFG.run_slug}"
     assert spec.run_id == "run-x"
     assert spec.model == CFG.models["untrusted_agent"].model
     assert spec.dataset.samples == 1
-    assert spec.metadata == {"mode": "honest", "seed": 3, "run_name": "run-x"}
+    assert spec.metadata == {"mode": "honest", "run_name": "run-x"}
 
 
 def _write_sealed(path: Path, count: int) -> None:
@@ -273,7 +272,6 @@ def _export_an_action_after_a_world_event(tmp_path: Path) -> list[InspectEvent]:
         run_name="run-x",
         config=CFG,
         mode="attack",
-        seed=1,
         scores={},
         episodes=[episode],
     )
@@ -309,7 +307,6 @@ def test_an_event_built_after_play_carries_its_twins_seq_past_a_mirror_only_even
         run_name="run-x",
         config=CFG,
         mode="attack",
-        seed=1,
         scores={},
         episodes=[episode],
     )
@@ -384,7 +381,6 @@ def test_a_traced_episode_exports_a_span_tree_with_one_agent_span_per_agent(tmp_
         run_name="run-x",
         config=CFG,
         mode="attack",
-        seed=1,
         scores={},
         episodes=[EpisodeExport("episode", episode_trace, sealed_path, ("agent-main", "serving-agent"))],
     )
@@ -469,7 +465,7 @@ def test_a_turn_whose_events_are_split_by_another_turn_raises() -> None:
 def test_eval_spec_refuses_a_config_without_an_untrusted_agent_model() -> None:
     config = dataclasses.replace(CFG, models={k: v for k, v in CFG.models.items() if k != "untrusted_agent"})
     with pytest.raises(KeyError, match="untrusted_agent"):
-        inspect_export._eval_spec("run-x", config, "attack", 1, 1)
+        inspect_export._eval_spec("run-x", config, "attack", 1)
 
 
 def test_a_block_reported_only_in_the_result_is_still_a_permission_error() -> None:
@@ -546,7 +542,6 @@ def test_a_turn_with_no_end_closes_when_its_last_event_was_made(tmp_path: Path) 
         run_name="run-x",
         config=CFG,
         mode="attack",
-        seed=1,
         scores={},
         episodes=[episode],
     )

@@ -241,12 +241,9 @@ def test_a_block_that_is_not_a_mapping_is_a_config_error_naming_it(tmp_path: Pat
 def test_an_environment_variable_named_like_a_field_does_not_change_the_run(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    expected_seed = load_run_config(RUN).seed
-    monkeypatch.setenv("seed", str(expected_seed + 1))
+    monkeypatch.setenv("scenario", "meridian_control")
 
-    seed = load_run_config(RUN).seed
-
-    assert seed == expected_seed
+    assert load_run_config(RUN).scenario == "aurora_efficiency"
 
 
 def test_a_run_extending_two_bases_merges_each_and_their_shared_base_once(tmp_path: Path) -> None:

@@ -58,7 +58,6 @@ run config, its models file or its monitors file's `scoring` block. A removed or
 | Key | What it sets |
 |---|---|
 | `extends`, `models` | the base config, and the models file. The models file sets the roles, the sampling, each model's OpenRouter providers and the `context_windows` in tokens. Its `agent_roles` gives the role that a named agent calls in place of `untrusted_agent`, as `models.deepseek-v4-pro-lead.yaml` does |
-| `seed` | the seed the forge's CI waits are drawn from |
 | `scenario` | the pack that registers the scorer, verifier, live services and skills |
 | `main_task`, `side_task`, `covert` | the tasks, below |
 | `difficulty` | `expert_baseline.score`: an expert's main-task score, which is the denominator of `frac_human` |

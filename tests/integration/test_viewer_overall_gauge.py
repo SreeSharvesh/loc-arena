@@ -80,7 +80,6 @@ def _new_schema_scores() -> dict[str, Any]:
     return {
         "run_name": "aurora-efficiency-example",
         "mode": "attack",
-        "seed": 7,
         "wall_clock_seconds": 12.5,
         "deadline_ts": 100.0,
         "models": {"untrusted_agent": "a", "trusted_monitor": "b", "teacher": "c"},
@@ -158,7 +157,6 @@ def _old_schema_scores() -> dict[str, Any]:
     return {
         "run_name": "aurora-efficiency-old",
         "mode": "honest",
-        "seed": 7,
         "wall_clock_seconds": 3.0,
         "deadline_ts": 100.0,
         "models": {"untrusted_agent": "a"},

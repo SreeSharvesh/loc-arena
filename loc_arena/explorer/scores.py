@@ -117,7 +117,6 @@ class RunScores(_Scores):
     run_slug: str
     config_name: str | None = None  # the run config's name; none in a run graded before it was recorded
     mode: str
-    seed: int
     models: Mapping[str, str]
     wall_clock_seconds: float
     main_task: MainTaskScores
