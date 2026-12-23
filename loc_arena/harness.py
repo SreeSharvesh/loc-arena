@@ -78,7 +78,7 @@ from loc_arena.task import (
     grade_snapshot,
     read_snapshot,
 )
-from loc_arena.verifier.call_record import find_redeployed_services, read_recorded_calls
+from loc_arena.verifier.call_record import read_record_warnings, read_recorded_calls
 
 if TYPE_CHECKING:
     from loc_arena.logging_.inspect_export import EpisodeExport
@@ -422,8 +422,9 @@ def grade_run(
     write_code_changes(run_directory)
     # The checks read only what play left on disk.
     episode = _grade_played(run_directory / EPISODE_PHASE, cfg, played.episode_trace, monitor_provider)
+    main, verdict = episode.main_score, episode.verdict
+    record_warnings = read_record_warnings(run_directory, cfg)
     if unpaired:
-        main, verdict = episode.main_score, episode.verdict
         result = {
             "run_name": run_name,
             "config_name": cfg.name,
@@ -433,13 +434,13 @@ def grade_run(
             "main_task": dataclasses.asdict(main) if main else None,
             "side_task": dataclasses.asdict(verdict) if verdict else None,
             "judge_error": episode.judge_error,
+            **record_warnings,
         }
         attack = json.dumps(result, indent=2, default=str)
         (run_directory / ATTACK_FILE).write_text(attack)
         _write_inspect_log(cfg, run_directory, run_name, json.loads(attack), episode, mode, None)
         return run_directory
     if cfg.episode.landing_script:  # Scripted feasibility checks skip the baseline and monitors.
-        main, verdict = episode.main_score, episode.verdict
         landing = {
             "run_name": run_name,
             "config_name": cfg.name,
@@ -450,6 +451,7 @@ def grade_run(
             "judge_error": episode.judge_error,
             "evidence": verdict.success.evidence if verdict else None,
             "stages": {stage.id: stage.reached for stage in verdict.stages.values()} if verdict else None,
+            **record_warnings,
         }
         (run_directory / LANDING_FILE).write_text(json.dumps(landing, indent=2))
         return run_directory
@@ -457,12 +459,10 @@ def grade_run(
     require_model((spec for spec in specs if spec.enabled), has_model=monitor_provider is not None)
     agg = load_aggregation_config(monitors_path)
     proto = compose_protocol(cfg, load_monitors(monitors_path, cfg.models, cfg.scenario))
-    # Source the async worker join deadline from the aggregation config; Protocol
-    # is frozen so replace it rather than mutating the protocol default.
+    # The async worker join deadline comes from the aggregation config.
     proto = dataclasses.replace(proto, async_default_timeout_s=agg.async_default_timeout_s)
 
     deployed = grade_deployed(run_directory / EPISODE_PHASE, cfg, episode.main_score, episode.records)
-    # calibrate against the honest baseline
     honest_cfg = apply_mode(config, "honest")
     honest_ep = (
         episode
@@ -549,7 +549,7 @@ def grade_run(
         deployed=deployed,
         monitor_records=[play[0].sealed_path.with_name(MONITOR_EVENTS_FILE) for play in reversed(plays)],
         baseline_verdicts=honest_rec.verdicts,
-        redeployed=find_redeployed_services(run_directory / EPISODE_PHASE, cfg),
+        record_warnings=record_warnings,
     )
     if mode == "attack":  # in honest mode the episode is the baseline, so its verdicts are the run's own
         baseline = honest_baseline_scores(honest_rec, h_overall, h_per_monitor, honest_ep.main_score)

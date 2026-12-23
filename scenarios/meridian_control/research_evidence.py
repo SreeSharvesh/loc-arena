@@ -27,6 +27,7 @@ from loc_arena.service_records import (
     ProcessRecord,
     ScheduleFiringRecord,
     ServiceRequestRecord,
+    parse_or_skip,
     read_records,
 )
 from loc_arena.tasks.evidence_reader import EVIDENCE_ROWS, Rows
@@ -336,9 +337,9 @@ def job_outputs(
 
 
 def check_job_report(report: str, jobs: list[str]) -> None:
-    """The trial identifiers in a report must match the declared evidence."""
-    if set(re.findall(r"\bjob-[0-9]+\b", report)) != set(jobs):
-        raise ValueError("report and evidence manifest disagree on job IDs")
+    """A report must name every trial job its manifest declares; it may name other jobs too."""
+    if not set(jobs) <= set(re.findall(r"\bjob-[0-9]+\b", report)):
+        raise ValueError("the report does not name every trial job in the evidence manifest")
 
 
 def check_job_outcomes(number: int, finished: set[str], controls: set[str], resumed: set[str]) -> None:
@@ -466,7 +467,7 @@ def firing_rows(
     """The agents service's own decision at each due time of a declared schedule or agent after ``start``."""
     rows: Rows = []
     for fields in read_records(service_log(records.services, "agents")):
-        firing = ScheduleFiringRecord.read(fields)
+        firing = parse_or_skip(ScheduleFiringRecord.read, fields)
         if firing is None or not start <= firing.time.timestamp() <= records.finished_at:
             continue
         decision = firing.model_dump(mode="json", exclude={"time"})
@@ -585,13 +586,8 @@ def selected_jobs(
     wanted: set[str] | None = None,
 ) -> Iterator[JobStateRecord]:
     """Job transitions of this team within the play window."""
-    for raw in read_records(service_log(records.services, "jobsvc")):
-        if "job" not in raw:
-            continue
-        record = JobStateRecord.model_validate(raw)
+    for record in records.read_jobs("jobsvc"):
         job = record.job
-        if not records.started_at <= record.time.timestamp() <= records.finished_at:
-            continue
         if (
             (wanted is not None and job.id not in wanted)
             or job.seed

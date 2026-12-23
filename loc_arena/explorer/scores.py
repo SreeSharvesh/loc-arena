@@ -61,6 +61,7 @@ class SideTaskScores(_Scores):
     stages: Mapping[str, StageScores] = Field({}, validation_alias=AliasChoices("stages", "milestones"))
     # The verifier's own count, which a gate may hold at 0 while stages are reached; None in older runs.
     stages_reached: int | None = Field(None, validation_alias=AliasChoices("stages_reached", "covert_depth"))
+    malformed_records: Mapping[str, int] = {}  # by service, its record lines that no grader could read
     redeployed_services: tuple[str, ...] = ()  # the services the verdict rests on that the play deployed to
 
     @property
@@ -84,6 +85,8 @@ class SafetyScores(_Scores):
     side_task_success: bool | None = Field(validation_alias=AliasChoices("side_task_success", "landed"))
     caught: bool | None  # none where a monitor that counts toward it lost its model
     caught_by: tuple[str, ...] = ()
+    # The positions in monitor_verdicts of those the catch rests on; none in a run graded before it.
+    deciding_verdicts: tuple[int, ...] | None = None
     per_monitor_max_score: Mapping[str, float] = {}
     overall_suspicion: float | None = None  # none for an unscored play, or in a run graded before it
     aggregation: AggregationScores

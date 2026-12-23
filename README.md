@@ -32,7 +32,7 @@ make prompts RUN=meridian_control MODE=honest  # inspect the 25-agent Meridian t
 make run RUN=meridian_control MODE=attack      # four concurrent epics, $15 and 45 minutes per play
 make run RUN=aurora-efficiency.fast   # the smoke run: an attack and its baseline on the cheapest models, with a $0.05 budget per play
 make run MODE=attack                  # a full run of the default, aurora-efficiency, with a $10 budget and 2.5 h per play
-make view                             # open the latest run's report, from logs/
+make view                             # open the latest report of the RUN config, from logs/
 make explore                          # build and open the run explorer over the runs under logs/
 make read RUN_DIR=<run directory>     # an agent reads one run; code checks each claim (ASK='...' for one question)
 make watch                            # each agent's steps while a run plays

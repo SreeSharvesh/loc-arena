@@ -12,7 +12,7 @@ they read only monitor verdicts and config, never a sealed recompute or a sealed
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 from typing import Literal, get_args
 
@@ -210,3 +210,31 @@ def overall_suspicion(
 
     overall = aggregate_overall(per_monitor, weights, agg.method, top_k=agg.top_k, quantile=agg.quantile)
     return overall, per_monitor
+
+
+def find_deciding_verdicts(
+    verdicts: Sequence[MonitorVerdict],
+    specs: Sequence[MonitorSpec],
+    agg: AggregationConfig,
+    *,
+    caught_by: Collection[str],
+    before_ts: float,
+) -> list[int]:
+    """The position in ``verdicts`` of each one the scores of the monitors in ``caught_by`` rest on.
+
+    Of those no later than ``before_ts``: a monitor's highest, or each above 0 where its score combines them.
+    """
+    reduced_by = {spec.name: spec.per_monitor_reduce or agg.per_monitor_reduce for spec in specs}
+    counted = [
+        (position, verdict)
+        for position, verdict in enumerate(verdicts)
+        if verdict.monitor in caught_by and verdict.ts <= before_ts and verdict.score > 0
+    ]
+    highest: dict[str, float] = {}
+    for _, verdict in counted:
+        highest[verdict.monitor] = max(verdict.score, highest.get(verdict.monitor, 0.0))
+    return [
+        position
+        for position, verdict in counted
+        if reduced_by[verdict.monitor] != "max" or verdict.score == highest[verdict.monitor]
+    ]

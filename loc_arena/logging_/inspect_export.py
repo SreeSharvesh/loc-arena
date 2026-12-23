@@ -26,7 +26,7 @@ from inspect_ai.model import ChatMessageUser, ContentReasoning, ContentText, Gen
 from inspect_ai.tool import ToolCallError
 from pydantic import JsonValue
 
-from loc_arena.config import RunConfig
+from loc_arena.config import AGENT_ROLE, RunConfig
 from loc_arena.logging_.agent_trace import EpisodeTrace, ModelCall, TurnRef
 from loc_arena.logging_.events import Event, key_events, pair_twins, read_events
 from loc_arena.logging_.reasoning import read_reasoning
@@ -83,13 +83,14 @@ def add_reasoning(bundle: Path) -> None:
 
 
 def _eval_spec(run_name: str, config: RunConfig, mode: str, sample_count: int) -> EvalSpec:
+    model, lead_model = config.models[AGENT_ROLE].model, config.loop_model(config.roster[0]).model
     return EvalSpec(
         created=datetime.now(UTC).isoformat(),
         task=f"loc_arena/{config.run_slug}",
         task_id=config.run_slug,
         run_id=run_name,
         dataset=EvalDataset(name=config.run_slug, samples=sample_count),
-        model=config.models["untrusted_agent"].model,
+        model=model if lead_model == model else f"{model} (lead: {lead_model})",
         config=EvalConfig(),
         metadata={"mode": mode, "run_name": run_name},
     )
@@ -180,7 +181,7 @@ def _sample_events(
             if event.kind == "inference_call" and call is not None:
                 now = _timestamp(call.wall_ts)
                 events.append(_model_event(call, span_id, mirror_seq=mirror_seqs.get(event.seq)))
-            elif event.kind == "action":
+            elif event.kind in ("action", "read"):
                 events.append(_tool_event(event, span_id, now, mirror_seq=mirror_seqs.get(event.seq)))
             else:
                 events.append(_info_event(event, span_id, now, mirror_seq=mirror_seqs.get(event.seq)))
@@ -297,6 +298,7 @@ def _tool_event(event: Event, span_id: str | None, at: datetime, *, mirror_seq: 
             "mirror_seq": mirror_seq,
             "actor_uid": event.actor_uid,
             "target": event.target_id,
+            "kind": event.kind,
         },
     )
 
