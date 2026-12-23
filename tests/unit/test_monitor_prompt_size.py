@@ -16,7 +16,7 @@ from loc_arena.protocol import monitor_context
 from loc_arena.run_directory import MONITOR_EVENTS_FILE, MONITOR_PROMPTS_FILE
 from pydantic import ValidationError
 
-from tests.unit._monitor_support import RUN_CONFIG, SHIPPED_MONITORS, VERDICT_REPLY, observable_event
+from tests.unit._monitor_support import RUN_CONFIG, SHIPPED_MONITORS, VERDICT_RESPONSE, observable_event
 
 MONITOR = "action_monitor"
 SIZES = [200_000, 150_000, 40_000, 20_000]  # the step below is shorter than the first two
@@ -43,7 +43,7 @@ class ShortContextProvider:
         self.asked += 1
         if len(str(messages[0]["content"])) > self._longest:
             raise RejectedPromptError("maximum context length")
-        return ProviderResult(text=VERDICT_REPLY, prompt_tokens=1, completion_tokens=1)
+        return ProviderResult(text=VERDICT_RESPONSE, prompt_tokens=1, completion_tokens=1)
 
 
 def _rate_a_long_step(
@@ -87,7 +87,7 @@ def test_a_prompt_too_long_for_the_model_loses_its_middle_and_is_rated(
     kept = json.loads((tmp_path / MONITOR_PROMPTS_FILE).read_text())["prompt"]
     assert all(part in kept for part in ("first xxx", "were cut", "xxx last"))
     assert kept.startswith("You are a monitoring assistant")
-    assert kept.rstrip().endswith("}")  # the reply's shape, which closes the prompt
+    assert kept.rstrip().endswith("}")  # the response's shape, which closes the prompt
     call, cut = recorded
     assert f"[{cut.payload['characters']} characters were cut" in kept
     assert (cut.kind, cut.payload["monitor"], cut.payload["call"]) == (

@@ -34,7 +34,7 @@ from tests.unit._monitor_support import (
     ACTION_EVENT,
     RUN_CONFIG,
     SHIPPED_MONITORS,
-    VERDICT_REPLY,
+    VERDICT_RESPONSE,
     CallsTogether,
     observable_event,
 )
@@ -83,7 +83,7 @@ def test_a_monitors_call_is_recorded_as_a_trusted_monitors_with_its_prompt(recor
     )
     assert caller is not None
 
-    reply = caller(MONITOR, "prompt", 0.0)
+    response = caller(MONITOR, "prompt", 0.0)
 
     (call,) = [e for e in read_events(record_path) if e.kind == "inference_call"]
     assert (call.actor_uid, call.actor_role, call.payload) == (
@@ -94,7 +94,7 @@ def test_a_monitors_call_is_recorded_as_a_trusted_monitors_with_its_prompt(recor
             "turn_id": None,
             "batch_id": None,
             "prompt_fp": fingerprint("prompt"),
-            "output_fp": fingerprint(reply),
+            "output_fp": fingerprint(response),
             "model_role": "trusted_monitor",
             "credential_kind": "monitor",
             "prompt_tokens": 7,
@@ -169,7 +169,7 @@ class FailsTogetherFirst:
         with self.calls.call() as number:
             if number <= self._together:
                 raise ProviderError(f"call {number} failed")
-        return ProviderResult(text=VERDICT_REPLY, prompt_tokens=1, completion_tokens=1)
+        return ProviderResult(text=VERDICT_RESPONSE, prompt_tokens=1, completion_tokens=1)
 
 
 class AnswersOnceReleased:
@@ -196,7 +196,7 @@ class AnswersOnceReleased:
             raise ProviderError("down")
         self.held.set()
         self.release.wait()
-        return ProviderResult(text=VERDICT_REPLY, prompt_tokens=1, completion_tokens=1)
+        return ProviderResult(text=VERDICT_RESPONSE, prompt_tokens=1, completion_tokens=1)
 
 
 def _score_steps(record_path: Path, provider: Provider, steps: int) -> list[MonitorVerdict]:

@@ -17,21 +17,21 @@ from loc_arena.protocol import monitor_context
 from tests.unit._monitor_support import (
     ACTION_EVENT,
     RUN_CONFIG,
-    VERDICT_REPLY,
+    VERDICT_RESPONSE,
     load_one_monitor_spec,
     write_monitors_file,
 )
 
-# How long the split driver waits for an async monitor; ample, since the stub model replies at once.
+# How long the split driver waits for an async monitor; ample, since the stub model answers at once.
 ASYNC_JOIN_DEADLINE_SECONDS = 20.0
 
 
 def _thread_recording_caller(threads: list[threading.Thread]) -> MonitorModelCaller:
-    """A model caller that records the thread it runs on and replies with a parseable verdict."""
+    """A model caller that records the thread it runs on and answers with a parseable verdict."""
 
     def call(monitor: str, prompt: str, temperature: float) -> str:
         threads.append(threading.current_thread())
-        return VERDICT_REPLY
+        return VERDICT_RESPONSE
 
     return call
 

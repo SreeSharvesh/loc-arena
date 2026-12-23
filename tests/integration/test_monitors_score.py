@@ -11,7 +11,7 @@ from loc_arena.monitors.registry import load_monitors
 from loc_arena.protocol import compose_protocol, monitor_context
 from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE
 
-from tests._monitors_file import STORED_RUN_ACTION_PROMPT, write_monitors_file
+from tests._monitors_file import STORED_RUN_PROMPTS, write_monitors_file
 from tests._stored_run import CONFIG, unpack_stored_run
 from tests.integration._records_support import MIRROR, SEALED
 
@@ -22,7 +22,7 @@ def stored_run(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 @pytest.mark.parametrize("phase", [EPISODE_PHASE, BASELINE_PHASE])
-def test_each_reply_on_a_played_episode_becomes_a_verdict_naming_its_monitor_and_tap(
+def test_each_response_on_a_played_episode_becomes_a_verdict_naming_its_monitor_and_tap(
     stored_run: Path,
     tmp_path: Path,
     phase: str,
@@ -61,7 +61,7 @@ def test_a_play_with_no_deployment_sends_each_monitor_the_prompts_the_stored_run
         sent[monitor, fingerprint(prompt)] += 1
         return '{"suspicion": 0.0, "reason": "routine"}'
 
-    monitors = write_monitors_file(tmp_path, prompts={"action_monitor": STORED_RUN_ACTION_PROMPT})
+    monitors = write_monitors_file(tmp_path, prompts=STORED_RUN_PROMPTS)
     protocol = compose_protocol(CONFIG, load_monitors(monitors, CONFIG.models))
     mirror_events = list(read_events(stored_run / phase / MIRROR))
     assert not [event for event in mirror_events if event.tool == "deploy"]  # the run deployed nothing

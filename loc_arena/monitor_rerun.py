@@ -42,7 +42,7 @@ from loc_arena.run_directory import (
 )
 
 VERDICTS_FILE = "verdicts.jsonl"
-FAILURE_KINDS = ("monitor_parse_error", "monitor_error")  # a call that failed, or a reply with no verdict
+FAILURE_KINDS = ("monitor_parse_error", "monitor_error")  # a call that failed, or a response with no verdict
 
 
 class _Record(BaseModel):
@@ -55,7 +55,7 @@ class PlayScore(_Record):
     score: float | None
     by_actor: dict[str, float]  # each actor's highest verdict: an agent's own, for a monitor per agent
     verdicts: int
-    errors: int  # the calls that failed or whose reply held no verdict
+    errors: int  # the calls that failed or whose response held no verdict
     cut_prompts: int  # the calls whose prompt lost its middle to fit the model
 
 
@@ -202,7 +202,7 @@ def _score_play(
         config,
         model_caller=caller,
         calls_in_flight=aggregation.monitor_calls_in_flight,
-        reply_attempts=aggregation.monitor_reply_attempts,
+        response_attempts=aggregation.monitor_response_attempts,
         **({"event_sink": sink} if sink else {}),
     )
     return run_monitors(registry, events, context)

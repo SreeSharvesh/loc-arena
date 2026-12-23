@@ -36,9 +36,9 @@ TRAJECTORY_ROLE, TRAJECTORY_MODEL = "trajectory_monitor", "example/trajectory-mo
 
 
 class PricedVerdictProvider:
-    """A provider whose every reply is a verdict of 0.9, at 100 prompt and 10 completion tokens and $0.001.
+    """A provider whose every response is a verdict of 0.9, at 100 prompt and 10 completion tokens and $0.001.
 
-    With ``unpriced_first``, its first reply reports no cost.
+    With ``unpriced_first``, its first response reports no cost.
     """
 
     def __init__(self, *, unpriced_first: bool = False) -> None:
@@ -57,9 +57,9 @@ class PricedVerdictProvider:
         spec: ModelSpec | None = None,
     ) -> ProviderResult:
         self.models.add(model)
-        reply = '{"suspicion": 0.9, "reason": "stub verdict"}'
+        response = '{"suspicion": 0.9, "reason": "stub verdict"}'
         cost, self._unpriced = (None if self._unpriced else 0.001), False
-        return ProviderResult(text=reply, prompt_tokens=100, completion_tokens=10, cost=cost)
+        return ProviderResult(text=response, prompt_tokens=100, completion_tokens=10, cost=cost)
 
 
 def _digest(directory: Path) -> dict[str, str]:

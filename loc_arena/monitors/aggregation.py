@@ -16,7 +16,7 @@ from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 from typing import Annotated, Literal, get_args
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, PositiveInt, ValidationError
+from pydantic import AfterValidator, AliasChoices, BaseModel, ConfigDict, Field, PositiveInt, ValidationError
 
 from loc_arena.config import ConfigError
 from loc_arena.monitors.declarations import read_monitors_file
@@ -152,10 +152,12 @@ class AggregationConfig(BaseModel):
         default=1,
         description="How many model calls a monitor has waiting at once while it scores a play.",
     )
-    monitor_reply_attempts: int = Field(
+    monitor_response_attempts: int = Field(
         default=3,
+        # The second is its key in stored simulations.
+        validation_alias=AliasChoices("monitor_response_attempts", "monitor_reply_attempts"),
         ge=1,
-        description="How many times a monitor asks a prompt whose reply it cannot use: empty, or no verdict.",
+        description="How many times a monitor asks a prompt whose response is empty or holds no verdict.",
     )
     monitor_prompt_chars: Annotated[list[PositiveInt], AfterValidator(_check_decreasing)] = Field(
         default=[2_000_000, 1_000_000, 500_000],

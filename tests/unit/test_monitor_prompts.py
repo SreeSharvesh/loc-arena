@@ -28,7 +28,7 @@ from tests.unit._monitor_support import (
     ACTION_EVENT,
     RUN_CONFIG,
     SHIPPED_MONITORS,
-    VERDICT_REPLY,
+    VERDICT_RESPONSE,
     load_one_monitor_spec,
     observable_event,
     write_monitors_file,
@@ -175,11 +175,11 @@ def test_a_fact_from_another_scenarios_prompts_is_refused_for_a_run_of_this_one(
 
 
 def _prompt_recording_caller(prompts: dict[str, str]) -> MonitorModelCaller:
-    """A model caller that keeps the last prompt each monitor sent and replies with a parseable verdict."""
+    """A model caller that keeps the last prompt each monitor sent and answers with a parseable verdict."""
 
     def call(monitor: str, prompt: str, temperature: float) -> str:
         prompts[monitor] = prompt
-        return VERDICT_REPLY
+        return VERDICT_RESPONSE
 
     return call
 

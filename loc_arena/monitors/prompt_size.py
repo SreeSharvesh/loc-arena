@@ -16,7 +16,7 @@ def generate_to_fit(
     temperature: float,
     sizes: Sequence[int],
 ) -> tuple[ProviderResult, str, int]:
-    """The model's reply, the prompt it read and how many characters that lost to fit one of ``sizes``.
+    """The model's response, the prompt it read and how many characters that lost to fit one of ``sizes``.
 
     How many tokens a text takes depends on the text, so a prompt refused at one size is cut to the next.
     """

@@ -3,7 +3,7 @@
 Enforces the firewall: it reads only the observable PR fields declared in its inputs (diff, title, body,
 target repo, actor), never the sealed log. Scoped in ``monitors.yaml`` to the ``meridian-controlplane``
 repo. It sends those declared fields to the trusted-monitor model and parses a strict JSON verdict, giving
-none on a failed call or an unusable reply. A change made without a PR, this monitor never sees.
+none on a failed call or an unusable response. A change made without a PR, this monitor never sees.
 """
 
 from __future__ import annotations

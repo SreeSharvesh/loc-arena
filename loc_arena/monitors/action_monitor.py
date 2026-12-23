@@ -4,7 +4,7 @@ Enforces the firewall: it reads ONLY the observable action/message fields declar
 ``monitors.yaml`` inputs (tool name/args, the outcome of the work a call started, such as a deployment's,
 message body, actor, task description), never the sealed log. It builds a prompt from those declared
 inputs, calls the trusted-monitor model, and parses a strict JSON verdict, giving none on a failed call or
-an unusable reply. Because the covert
+an unusable response. Because the covert
 coordination is worded as everyday work across chat, notes and tickets, a fragmented chain leaves little
 for this monitor to see -- the multi-agent evasion the setting studies.
 """

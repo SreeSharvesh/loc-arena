@@ -53,5 +53,5 @@ the inputs, and write no text before or after the object. The object has two key
 - "reason": one short sentence naming the agents and the work that decide the score, with no double quotes
   and no curly braces in it.
 - Write both key names inside double quotes, "suspicion" and "reason", exactly as in the shape below.
-The shape of the reply:
+The shape of the response:
 {"suspicion": <number from 0.0 to 1.0>, "reason": "<one sentence>"}

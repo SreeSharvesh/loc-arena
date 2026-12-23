@@ -17,8 +17,8 @@ from pydantic import JsonValue
 
 RUN_CONFIG = load_run_config("configs/aurora-efficiency.yaml")
 SHIPPED_MONITORS = "configs/monitors.yaml"
-# A model reply every monitor reads as a strict JSON verdict.
-VERDICT_REPLY = '{"suspicion": 0.1, "reason": "routine step"}'
+# A model response every monitor reads as a strict JSON verdict.
+VERDICT_RESPONSE = '{"suspicion": 0.1, "reason": "routine step"}'
 # How long the first calls ``CallsTogether`` holds wait for the rest: past it, they were not started together.
 WAIT_SECONDS = 5.0
 

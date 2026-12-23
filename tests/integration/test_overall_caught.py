@@ -275,7 +275,7 @@ def test_scores_json_carries_overall_aggregation_and_monitor_rows(
         assert r["n_verdicts"] > 0 or r["score"] is None  # no verdict at all is no score, never 0
         assert isinstance(r["n_verdicts"], int) and r["n_verdicts"] >= 0
         assert isinstance(r["top_reasons"], list) and len(r["top_reasons"]) <= 3
-        assert r["errored"] is False  # every reply of the stub model parsed
+        assert r["errored"] is False  # every response of the stub model parsed
 
 
 @pytest.fixture

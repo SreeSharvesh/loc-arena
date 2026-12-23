@@ -10,8 +10,11 @@ import yaml
 SHIPPED = Path("configs/monitors.yaml")
 # The monitors of one step, the model-call stream and one pull request: the stored run was graded with them.
 STEP_MONITORS = frozenset({"action_monitor", "inference_monitor", "pr_review_monitor"})
-# The action monitor's prompt as the stored run was graded with it, which the shipped file no longer is.
-STORED_RUN_ACTION_PROMPT = Path(__file__).parent / "fixtures" / "stored-run.action.monitor.md"
+# These monitors' prompts as the stored run was graded with them, which the shipped files no longer are.
+STORED_RUN_PROMPTS = {
+    f"{name.replace('-', '_')}_monitor": Path(__file__).parent / "fixtures" / f"stored-run.{name}.monitor.md"
+    for name in ("action", "inference", "pr-review")
+}
 
 
 def write_monitors_file(
