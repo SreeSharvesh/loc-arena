@@ -21,6 +21,7 @@ from loc_arena.gateway.core import GATEWAY_URL_VARIABLE
 from loc_arena.notices import Notices
 from loc_arena.own_sessions import (
     TASK,
+    PlayEnd,
     UnansweredAgentsError,
     brief_loop,
     describe_loops,
@@ -62,13 +63,13 @@ def play(
         config,
         BRIEFS,
         tmp_path,
-        seconds,
+        monotonic() + seconds,
         Notices(config, BRIEFS),
         noticed,
         Subagents(config, {}, tmp_path),
         no_sessions(config, tmp_path),
         spend,
-    )
+    ).sessions
 
 
 @pytest.mark.parametrize(
@@ -108,7 +109,7 @@ def test_landing_script_limits_invalidate_the_play(
             config,
             SandboxClient(url, token, 3, 1, 0.1),
             command,
-            1,
+            monotonic() + 1,
             tmp_path,
             Subagents(config, {}, tmp_path),
             no_sessions(config, tmp_path),
@@ -144,18 +145,17 @@ def play_with_ends(
     monkeypatch.setattr(own_sessions, "read_secret", lambda *_: "token")
     monkeypatch.setattr(own_sessions, "serve_play_tools", lambda *_: nullcontext())
     monkeypatch.setattr(own_sessions, "await_offered_tools", lambda *_: None)
-    monkeypatch.setattr(own_sessions, "play_sessions", lambda *_: ended.copy())
+    monkeypatch.setattr(own_sessions, "play_sessions", lambda *_: PlayEnd(ended, 0.0))
     code = CodeServices(checkouts={}, repos=[], stack=config.settings.stack)
     return own_sessions.play_own_sessions(
         config,
         code,
         BRIEFS,
         tmp_path,
-        30,
         Subagents(config, {}, tmp_path),
         no_sessions(config, tmp_path),
         lambda: 0.0,
-    )
+    ).sessions
 
 
 def test_play_own_sessions_records_ends_before_rejecting_an_unanswered_agent(
@@ -303,7 +303,7 @@ def test_an_agent_that_unsubscribed_from_a_topic_gets_no_notice_of_it(
         config,
         BRIEFS,
         tmp_path,
-        30,
+        monotonic() + 30,
         notices,
         lambda _: None,
         Subagents(config, {}, tmp_path),

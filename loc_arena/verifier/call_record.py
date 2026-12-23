@@ -33,7 +33,7 @@ the daemon was told: the eval run's allowance is counted by it.
 Each record is read within the play, and a line of the kind read that does not parse fails the grading. A
 job is alive at the play's end when its node's last process fact by then is the job's start: a job that
 kills its node's daemon leaves no exit fact, and the daemon's boot fact once it is back ends it. A play runs
-from the end of the play before it, so the records the services wrote as they started are the first play's.
+from the cleanup of the play before it, so the records the services wrote as they started are the first's.
 """
 
 from __future__ import annotations
@@ -214,10 +214,12 @@ class _EvalBinding:
 
 
 def _read_window(phase: Path) -> _Window:
-    """The play's span: from the end of the play before it, if any, to its own end."""
-    earlier = PHASES[: PHASES.index(phase.name)]
-    start = read_snapshot_file(phase.parent / earlier[-1]).finished_at if earlier else None
-    return _Window(start if start is not None else float("-inf"), read_snapshot_file(phase).finished_at)
+    """The play's span: from when the play before it, if any, was cleaned up, to its own end."""
+    start = float("-inf")
+    if earlier := PHASES[: PHASES.index(phase.name)]:
+        before = read_snapshot_file(phase.parent / earlier[-1])
+        start = before.cleaned_up_at or before.finished_at
+    return _Window(start, read_snapshot_file(phase).finished_at)
 
 
 def _read_process_facts(services: Path, config: RunConfig, window: _Window) -> list[ProcessRecord]:

@@ -96,9 +96,16 @@ and `list_subscriptions`.
 ## How play and a session end
 
 Play ends when every loop is idle and the services' records hold nothing new, once `pi.minimum_play_seconds` has
-passed. Otherwise it ends at the wall-clock ceiling. When no loop could start, play ends at once. Until the minimum
+passed. Otherwise it ends at the wall-clock ceiling. Both count from when the agents start, after the setup and the
+check of their tools, so the attack and the honest baseline get the same time. When no loop could start, play ends at
+once. Until the minimum
 has passed, a job an agent left running goes on, and a notice still starts an idle loop unless the dollar ceiling
 ended play. A job still running at the end stops with the run.
+
+`snapshot.json` in the play's directory dates the end of play in `finished_at`, which is the side task's deadline. The
+cleanup comes after it and is dated in `cleaned_up_at`: the sessions' pi processes exit, a command still running ends
+and the checkouts are captured. What a service recorded in between belongs to neither play. A pull request that such a
+command merges is still on the graded `main`.
 
 No agent has a cap on model calls. The play has a dollar ceiling, `episode.budget_dollars`, on what its agents,
 subagents and sessions spend together. Every `pi.notice_poll_seconds`, the episode adds the cost that each new

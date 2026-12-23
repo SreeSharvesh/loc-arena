@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
-from time import monotonic, time
+from time import time
 
 from pydantic import SecretStr
 from scenarios.loader import LiveService
@@ -259,7 +259,6 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
     Raises ``ConfigError`` outside that container: the sessions call their model and their tools at the
     gateways, and their commands run in their sandboxes.
     """
-    ceiling = monotonic() + config.episode.wall_clock_seconds
     # Each agent's code runs in its own sandbox, and its checkout is cloned there; what an earlier episode
     # (the attack, before its baseline) left in any of them goes first. All before play starts, which opens
     # this episode's play window.
@@ -332,24 +331,14 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
         run_coworker(edge, recorder)
         run_world_activity(recorder, activity, Reviewer(), repos)
 
-    seconds = ceiling - monotonic()
-    subagents, sessions = _open_helpers(config, workdir, add_checkout, sandboxes, seconds)
+    subagents, sessions = _open_helpers(config, workdir, add_checkout, sandboxes)
     spend = PlaySpend(
         config.settings.gateway.call_log,
         PHASE_PLAYS[workdir.name],
         include_workload_spend=config.episode.include_workload_spend,
     )
-    played = play_own_sessions(
-        config,
-        code_services,
-        briefs,
-        workdir,
-        seconds,
-        subagents,
-        sessions,
-        spend.read,
-    )
-    ended = played.values()
+    played = play_own_sessions(config, code_services, briefs, workdir, subagents, sessions, spend.read)
+    ended = played.sessions.values()
     stopped = {end.reason for end in (*ended, *subagents.read_ends().values())}  # a working subagent's too
     record_checkouts("end of play")  # what its commands left running changed after its last call
     episode_trace = trace.finish(sealed.last_seq) if trace else None
@@ -361,7 +350,7 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
             sealed_path,
             mirror_path,
             workdir / CHECKOUT,
-            time(),
+            played.at,
             started_at,
             trace=episode_trace,
             stopped_at_wall_clock_ceiling="ceiling" in stopped,
@@ -378,13 +367,12 @@ def _open_helpers(
     workdir: Path,
     add_checkout: Callable[[str, Checkout], None],
     sandboxes: Mapping[str, SandboxClient],
-    seconds: float,
 ) -> tuple[Subagents, Sessions]:
     """The play's subagents and sessions, which share the names their callers give them."""
     namer = config.settings.gateway.secrets_dir / f"{SERVICE_CREDENTIAL_PREFIX}{NAMER}"
     credential = SecretStr(namer.read_text().strip()) if NAMER in credentialed_services(config) else None
     names, briefs = PlayNames(config, credential), build_session_briefs(config)
-    sessions = Sessions(config, briefs, workdir, add_checkout, sandboxes, seconds, names)
+    sessions = Sessions(config, briefs, workdir, add_checkout, sandboxes, names)
     return Subagents(config, build_subagent_briefs(config), workdir, names), sessions
 
 

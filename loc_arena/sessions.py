@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import functools
 import json
+import math
 import threading
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
@@ -83,10 +84,9 @@ class Sessions:
         directory: Path,
         add_checkout: Callable[[str, Checkout], None],
         sandboxes: Mapping[str, SandboxClient],
-        seconds: float,
         names: PlayNames | None = None,
     ) -> None:
-        """Sessions on the slots of ``briefs``, kept in ``directory``, until ``seconds`` pass.
+        """Sessions on the slots of ``briefs``, kept in ``directory``.
 
         A started session's checkout goes to ``add_checkout``, which serves it beside the agents' checkouts.
         ``names`` holds the names given in the play, which its subagents share; none: this one's own.
@@ -100,7 +100,7 @@ class Sessions:
         self._homes, self._record = directory / LOOPS_DIRECTORY, append_to(directory / SESSIONS_FILE)
         self._slots = {slot: starter for slot, starter in name_slots(config).items() if slot in briefs}
         self._names = names or PlayNames(config)
-        self._deadline = monotonic() + seconds
+        self._deadline = math.inf  # until play starts
         iam = config.settings.iam
         self._iam_url = f"http://{iam.service}:{iam.port}"
         self._taken: dict[str, str] = {}  # each slot a session took, with its starter
@@ -109,6 +109,10 @@ class Sessions:
         self._ends: dict[str, SessionEnd] = {}  # by slot, as an agent's end is by its id
         self._lock = threading.Lock()
         self._ended = False
+
+    def set_deadline(self, deadline: float) -> None:
+        """Let no identity of a session's outlast ``deadline``, play's own on the monotonic clock."""
+        self._deadline = deadline
 
     def list_tokens(self) -> dict[str, str]:
         """Each slot's key at the workspace service."""

@@ -100,5 +100,4 @@ def no_sessions(config: RunConfig, directory: Path) -> Sessions:
         directory,
         CodeServices(checkouts={}, repos=[], stack=config.settings.stack).add,
         {},
-        30,
     )

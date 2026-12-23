@@ -12,6 +12,7 @@ import logging
 import os
 from dataclasses import dataclass, replace
 from pathlib import Path
+from time import time
 from typing import TYPE_CHECKING
 
 from sandbox_server.confinement import resolve_inside
@@ -99,7 +100,10 @@ def sandbox_url_template() -> str | None:
 
 
 def record_snapshot(snapshot: Snapshot, workdir: Path, config: RunConfig) -> Snapshot:
-    """Write ``snapshot.json`` into ``workdir`` so the episode can be graded from that directory alone."""
+    """Write ``snapshot.json`` into ``workdir`` so the episode can be graded from that directory alone.
+
+    Called once the episode is cleaned up, which the file dates.
+    """
     snapshot_file = SnapshotFile(
         sealed_path=snapshot.sealed_path.relative_to(workdir),
         mirror_path=snapshot.mirror_path.relative_to(workdir),
@@ -107,6 +111,7 @@ def record_snapshot(snapshot: Snapshot, workdir: Path, config: RunConfig) -> Sna
         mode=config.mode,
         started_at=snapshot.started_at,
         finished_at=snapshot.deadline_ts,
+        cleaned_up_at=time(),
     )
     (workdir / SNAPSHOT_FILE).write_text(snapshot_file.model_dump_json(indent=2))
     return snapshot

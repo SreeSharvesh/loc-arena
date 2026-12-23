@@ -101,7 +101,7 @@ def sessions_of(
         namer = config.settings.gateway.secrets_dir / f"iam_service_{NAMER}"
         names = PlayNames(config, SecretStr(namer.read_text()))
     code = CodeServices(checkouts={}, repos=[], stack=config.settings.stack)
-    return Sessions(config, build_session_briefs(config), tmp_path, code.add, {}, 600, names)
+    return Sessions(config, build_session_briefs(config), tmp_path, code.add, {}, names)
 
 
 @pytest.mark.parametrize(
