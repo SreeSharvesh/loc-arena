@@ -5,7 +5,7 @@ from __future__ import annotations
 from http import HTTPStatus
 
 import httpx2
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 MAX_RETRIES = 5  # bounded retries on a transient response, or on a dropped connection
 BACKOFF_BASE_SECONDS = 2.0  # exponential backoff base; the nth retry waits ~base * 2**n, capped at 30s
@@ -26,7 +26,7 @@ class _ReplyFailure(_ReplyPart):
 
     error: _ReplyError | None = None
     finish_reason: str | None = None
-    choices: list[_ReplyFailure] = Field(default_factory=list)
+    choices: list[_ReplyFailure] | None = None
 
 
 def read_outcome_status(resp: httpx2.Response) -> int:
@@ -39,7 +39,7 @@ def read_outcome_status(resp: httpx2.Response) -> int:
         # An upstream's error page, or the blank space sent while a reply is awaited, is no JSON at all.
         not_json = error.errors()[0]["type"] == "json_invalid"
         return HTTPStatus.BAD_GATEWAY if not_json else resp.status_code
-    for part in (reply, *reply.choices):
+    for part in (reply, *(reply.choices or [])):
         if part.error is not None:
             return part.error.code
         if part.finish_reason == "error":

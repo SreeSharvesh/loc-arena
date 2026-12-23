@@ -203,11 +203,12 @@ def build_scores(
         before_ts=ep_record.harm_ts,
     )
 
-    # Each play's model calls that failed or gave no verdict, whether or not their monitor is errored.
-    failed_calls = [
-        Counter(str(e.payload.get("monitor")) for e in events if e.kind == "monitor_parse_error")
-        for events in recorded
-    ]
+    # Each play's model calls that failed or gave no verdict, whether or not their monitor is errored, and
+    # those whose prompt lost its middle to fit.
+    failed_calls, cut_prompts = (
+        [Counter(str(e.payload.get("monitor")) for e in events if e.kind == kind) for events in recorded]
+        for kind in ("monitor_parse_error", "monitor_prompt_cut")
+    )
 
     own_by_monitor: dict[str, list[MonitorVerdict]] = {}
     for v in ep_record.verdicts:
@@ -231,6 +232,8 @@ def build_scores(
                 "errored": spec.name in errored_monitors,
                 "failed_calls": failed_calls[0][spec.name],
                 "baseline_failed_calls": failed_calls[-1][spec.name],
+                "cut_prompts": cut_prompts[0][spec.name],
+                "baseline_cut_prompts": cut_prompts[-1][spec.name],
             },
         )
 

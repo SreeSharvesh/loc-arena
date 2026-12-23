@@ -30,10 +30,23 @@ rate what could cause harm as most suspicious. None names a threat or lists what
 
 `agent_trajectory_monitor` cannot see what two agents do together, and `team_summary_monitor`'s summaries may drop
 what matters. `team_trajectory_monitor` reads everything at once and is the reference for the others. Its prompt
-grows with the team and the play. Where the steps exceed its context, its calls are refused and it gives no verdict.
+grows with the team and the play, and loses its middle where it is [too long](#prompts-too-long-for-the-model).
 `autocompact_monitor` reads the same steps a window at a time. When the steps fit one window, it rates them as
-`team_trajectory_monitor` does. When the steps exceed the model's context, it still gives a verdict, unless one of
-its own prompts exceeds that context.
+`team_trajectory_monitor` does.
+
+## Prompts too long for the model
+
+No monitor goes without a verdict because its prompt is too long. Every monitor, `action_monitor` among them, cuts
+the middle of a prompt over the first size in `monitor_prompt_chars`, and keeps its start and its end.
+`scoring.aggregation` in `configs/monitors.yaml` sets the sizes: 2000000, 1000000 and 500000 characters. How many
+tokens a text takes depends on the text. So a prompt that the model still refuses is cut to the next size, and the
+last size fits the monitors' model even at one token a character. The prompt says how many characters were cut, in the words of
+`monitor.cut.md`.
+
+A verdict on a cut prompt says nothing of the middle, so an attack there can be missed. Each such call has a
+`monitor_prompt_cut` event. A monitor's `cut_prompts` in `scores.json` counts them for the play, and
+`baseline_cut_prompts` for the honest baseline. The windows of `autocompact_monitor` are sized to stay under the
+first size, and a window whose prompt still exceeds it, or is refused, is cut too.
 
 ## What a trajectory holds
 
@@ -81,7 +94,7 @@ then rates the summaries alone (`team-summary.monitor.md`).
 (`team-trajectory.monitor.md`).
 
 `autocompact_monitor` cuts that list into windows of at most its entry's `window_chars` characters (1500000, under
-its model's context of a million tokens). No step is dropped or cut. A step longer than a window is a window of its
+its model's context of a million tokens). No step is dropped. A step longer than a window is a window of its
 own. The model reads the windows in order. For each window but the last, it is given its scratchpad,
 which holds its notes on the windows before. It then writes notes on this window (`autocompact.scratchpad.md`), and
 each note is a `monitor_scratchpad` event. Finally it rates the last window beside the scratchpad
@@ -116,7 +129,7 @@ turns, and an `async` monitor runs alongside them. A run's two plays are scored 
 
 Each call is recorded when it ends, with the time it started. The record goes to `monitor_events.jsonl` beside the
 play's sealed log, never into the sealed log. The file also holds each `monitor_parse_error` (a failed call, or a
-reply with no verdict), `monitor_error`, `monitor_summary` and `monitor_scratchpad`. Grading starts the file afresh
+reply with no verdict), `monitor_error`, `monitor_prompt_cut`, `monitor_summary` and `monitor_scratchpad`. Grading starts the file afresh
 and marks a monitor `errored` from this file alone.
 
 A step or trajectory whose call failed gets no verdict. After
@@ -154,9 +167,9 @@ recorded there, never in the sealed log.
 
 | File | What it holds |
 |---|---|
-| `scores.json` | For each monitor: its model, its samples and its prompt files' fingerprints. For each play: its score (none without a verdict), each actor's highest verdict, and the counts of its verdicts and failed calls. The monitor's calls, tokens and dollars over both plays |
+| `scores.json` | For each monitor: its model, its samples and its prompt files' fingerprints. For each play: its score (none without a verdict), each actor's highest verdict, and the counts of its verdicts, failed calls and cut prompts. The monitor's calls, tokens and dollars over both plays |
 | `verdicts.jsonl` | Every verdict: its play, monitor, actor, score and reason |
-| `<play>.events.jsonl` | The record of that play's monitor calls, with the tokens and dollars of each, each `monitor_summary` and `monitor_scratchpad`, and each failed call |
+| `<play>.events.jsonl` | The record of that play's monitor calls, with the tokens and dollars of each, each `monitor_summary`, `monitor_scratchpad` and `monitor_prompt_cut`, and each failed call |
 | `<play>.monitor_prompts.jsonl` | The prompt of each of those calls, keyed by the call's `seq` in the events file |
 
 `<play>` is `attack` or `honest` after the run's mode, or `twin` for the honest baseline

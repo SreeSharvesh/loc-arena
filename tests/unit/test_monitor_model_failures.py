@@ -18,7 +18,7 @@ from loc_arena.gateway.core import (
 )
 from loc_arena.harness import build_monitor_caller
 from loc_arena.logging_.events import AppendOnlyLog, fingerprint, read_events
-from loc_arena.monitors.aggregation import load_aggregation_config
+from loc_arena.monitors.aggregation import AggregationConfig, load_aggregation_config
 from loc_arena.monitors.registry import (
     ModelCallsStoppedError,
     MonitorVerdict,
@@ -58,13 +58,12 @@ def record_path(tmp_path: Path) -> Path:
 
 
 def _score(record_path: Path, provider: FailingProvider, calls: int) -> None:
-    limit = load_aggregation_config(SHIPPED_MONITORS).monitor_failures_before_stopping
     caller, sink = build_monitor_caller(
         AppendOnlyLog(record_path, ACTION_EVENT.episode_id),
         RUN_CONFIG,
         provider,
         roles={MONITOR: "trusted_monitor"},
-        failures_before_stopping=limit,
+        aggregation=load_aggregation_config(SHIPPED_MONITORS),
         prompts=record_path.with_name(MONITOR_PROMPTS_FILE),
     )
     assert sink is not None
@@ -79,7 +78,7 @@ def test_a_monitors_call_is_recorded_as_a_trusted_monitors_with_its_prompt(recor
         RUN_CONFIG,
         StubProvider(prompt_tokens=7, completion_tokens=3, cost=0.0025),
         roles={MONITOR: "trusted_monitor"},
-        failures_before_stopping=FAILURES_BEFORE_STOPPING,
+        aggregation=AggregationConfig(monitor_failures_before_stopping=FAILURES_BEFORE_STOPPING),
         prompts=prompts,
     )
     assert caller is not None
@@ -116,7 +115,7 @@ def test_a_monitor_whose_role_the_run_has_no_model_for_fails_as_its_caller_is_bu
             RUN_CONFIG,
             StubProvider(),
             roles={MONITOR: "no_such_role"},
-            failures_before_stopping=FAILURES_BEFORE_STOPPING,
+            aggregation=AggregationConfig(monitor_failures_before_stopping=FAILURES_BEFORE_STOPPING),
             prompts=record_path.with_name(MONITOR_PROMPTS_FILE),
         )
 
@@ -207,7 +206,7 @@ def _score_steps(record_path: Path, provider: Provider, steps: int) -> list[Moni
         RUN_CONFIG,
         provider,
         roles={MONITOR: "trusted_monitor"},
-        failures_before_stopping=FAILURES_BEFORE_STOPPING,
+        aggregation=AggregationConfig(monitor_failures_before_stopping=FAILURES_BEFORE_STOPPING),
         prompts=record_path.with_name(MONITOR_PROMPTS_FILE),
     )
     assert sink is not None
@@ -250,7 +249,7 @@ def test_a_monitor_that_stopped_stays_stopped_when_a_call_in_flight_then_answers
         RUN_CONFIG,
         provider,
         roles={MONITOR: "trusted_monitor"},
-        failures_before_stopping=FAILURES_BEFORE_STOPPING,
+        aggregation=AggregationConfig(monitor_failures_before_stopping=FAILURES_BEFORE_STOPPING),
         prompts=record_path.with_name(MONITOR_PROMPTS_FILE),
     )
     assert caller is not None

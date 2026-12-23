@@ -74,6 +74,8 @@ _MONITOR_ROW_KEYS = {
     "errored",
     "failed_calls",
     "baseline_failed_calls",
+    "cut_prompts",
+    "baseline_cut_prompts",
 }
 _ENABLED_MONITORS = {
     "action_monitor",

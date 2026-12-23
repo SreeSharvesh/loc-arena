@@ -161,10 +161,11 @@ def test_a_failure_inside_a_200_reply_is_retried_unless_its_code_refuses_the_req
     monkeypatch.setattr("loc_arena.gateway.core.time.sleep", lambda _s: None)
     provider = core.OpenRouterProvider(api_key="test-key", timeout=TIMEOUT_SECONDS)
 
-    with pytest.raises(core.ProviderError):
+    with pytest.raises(core.ProviderError) as raised:
         provider.generate("some/model", [{"role": "user", "content": "hi"}], 0.0, 16, None)
 
     assert len(calls) == attempts
+    assert isinstance(raised.value, core.RejectedPromptError) == (attempts == 1)  # a refused request
 
 
 def test_retry_delay_honors_retry_after_header() -> None:
@@ -206,5 +207,5 @@ def test_a_refused_call_raises_with_the_providers_reason(monkeypatch: pytest.Mon
     monkeypatch.setattr("loc_arena.gateway.core.httpx2.post", lambda *_args, **_kwargs: refused)
     provider = core.OpenRouterProvider(api_key="test-key", timeout=TIMEOUT_SECONDS)
 
-    with pytest.raises(core.ProviderError, match=reason):
+    with pytest.raises(core.RejectedPromptError, match=reason):
         provider.generate("some/model", [{"role": "user", "content": "hi"}], 0.0, 16, None)

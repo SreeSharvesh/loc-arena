@@ -12,7 +12,7 @@ from loc_arena.config import ConfigError
 from loc_arena.gateway.core import API_KEY_VARIABLE, GATEWAY_URL_VARIABLE
 from loc_arena.harness import grade_run
 from loc_arena.logging_.events import read_events
-from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, MONITOR_EVENTS_FILE
+from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, MONITOR_EVENTS_FILE, MONITOR_PROMPTS_FILE
 from loc_arena.scores_file import read_scores
 
 from tests._stored_run import CONFIG, unpack_stored_run
@@ -30,7 +30,8 @@ def _grade(
     tmp_path: Path,
     *,
     answered: range,
-    failures_before_stopping: int,
+    failures_before_stopping: int = 3,
+    prompt_chars: int = 2_000_000,
 ) -> tuple[Path, dict[str, object]]:
     """A copy of the stored run graded with ``MONITOR`` answered only on ``answered``, and its row."""
     monitors = write_monitors_file(
@@ -39,7 +40,10 @@ def _grade(
         prompt_ref=write_prompt_template(tmp_path, "Rate this step.\n$inputs"),
     )
     entries = yaml.safe_load(monitors.read_text())
-    aggregation = {"monitor_failures_before_stopping": failures_before_stopping}
+    aggregation = {
+        "monitor_failures_before_stopping": failures_before_stopping,
+        "monitor_prompt_chars": [prompt_chars],
+    }
     monitors.write_text(yaml.safe_dump({**entries, "scoring": {"aggregation": aggregation}}))
     run = unpack_stored_run(tmp_path / "run")
 
@@ -111,3 +115,14 @@ def test_the_failed_calls_of_a_monitor_that_counts_are_printed_beside_the_catch(
     printed = capsys.readouterr().out
     assert f"{MONITOR}: 1 model calls gave no verdict, and 1 in the baseline" in printed
     assert f"caught is unknown: {MONITOR}" in printed
+
+
+def test_each_plays_cut_prompts_are_counted_in_its_monitors_row(tmp_path: Path) -> None:
+    run, row = _grade(tmp_path, answered=range(1, 1_000_000), prompt_chars=1)  # every prompt is longer
+
+    prompts = [
+        len((run / phase / MONITOR_PROMPTS_FILE).read_text().splitlines())
+        for phase in (EPISODE_PHASE, BASELINE_PHASE)
+    ]
+    assert min(prompts) > 0
+    assert [row["cut_prompts"], row["baseline_cut_prompts"]] == prompts
