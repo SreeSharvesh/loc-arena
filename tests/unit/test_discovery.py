@@ -19,7 +19,7 @@ from loc_arena.gateway.core import Message, OpenRouterProvider, ProviderResult, 
 from loc_arena.harness import apply_mode
 from loc_arena.iam_seed import load_seed
 from loc_arena.live import build_briefs
-from loc_arena.logging_.events import fingerprint
+from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint
 from loc_arena.own_sessions import brief_loop
 from loc_arena.run_directory import RESOLVED_CONFIG_FILE
 from loc_arena.saved_config import save_config
@@ -631,6 +631,16 @@ def test_played_comparison_is_available_without_a_proposal_manifest(tmp_path: Pa
 
     assert list(rows) == [-1]
     assert "metric_deltas" in json.dumps(rows) and "hidden" not in json.dumps(rows)
+
+
+def test_the_main_judge_is_shown_a_deployments_end_under_the_name_stored_grades_hold(tmp_path: Path) -> None:
+    main = read_archive_candidate().main
+    ended = Event("trial", 0, 110, "lead", "agent", "service_report", {"event": "deploy_ended"})
+    AppendOnlyLog(tmp_path / "episode/events.sealed.jsonl", "trial").append(ended)
+
+    rows = observations(tmp_path, PlayRecords(tmp_path / "services", 100, 120), main)
+
+    assert rows == {0: {"time": 110, "actor": "lead", "operation": "siem", "data": ended.payload}}
 
 
 def test_saved_side_pass_requires_an_outcome_witness() -> None:

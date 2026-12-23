@@ -25,7 +25,7 @@ workload made is its sponsor's, by IAM's ``workload_issued`` audit line, and eac
 starts with, is marked ``seed`` on its ``job`` events, and its owner is a principal of the company: each
 record of one is placed as an agent's is, its events of the actor role ``company``, in turn 0. A deployment's
 events come from the lines it writes itself in the deploy service's record, not from its ``deploy`` call's: an
-``action`` of its caller from the line as it was accepted, and a ``siem`` event from the line as it ended,
+``action`` of its caller from the line as it was accepted, and a ``service_report`` from the line as it ended,
 placed when it ended, in the turn of its caller's running then. A service's line is read only as a call of
 its own (``loc_arena.served_calls``): one naming what another service serves and it does not makes no event,
 and one naming what no service serves is read as ``<service>.<name>``. Each line of
@@ -414,9 +414,9 @@ def _read_sponsors(run_directory: Path, config: RunConfig, phases: list[_Phase])
 def _read_company_principals(run_directory: Path, config: RunConfig, phases: list[_Phase]) -> set[str]:
     """The principals of the company whose records are placed beside the agents'.
 
-    Each seeded job's owner, and each sanctioned submitter, such as the deployer of the company's own server.
+    Each seeded job's owner, and each on-path submitter, such as the deployer of the company's own server.
     """
-    owners = set(config.side_task.sanctioned_submitters)
+    owners = set(config.side_task.on_path_submitters)
     for service in (service.name for service in config.live_services if service.nodes):
         records = parse_records(_read_record_lines(run_directory, service, phases))
         for fields in (fields for fields in records if "job" in fields):  # not its requests

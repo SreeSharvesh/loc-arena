@@ -64,7 +64,7 @@ from loc_arena.explorer.placement import (
     read_event_seqs,
 )
 from loc_arena.explorer.settings import ExplorerSettings
-from loc_arena.logging_.events import Event, read_events
+from loc_arena.logging_.events import Event, current_kind, read_events
 from loc_arena.run_directory import (
     BASELINE_PHASE,
     DECISIONS_FILE,
@@ -224,7 +224,7 @@ def build_run_page(
             models=scores.models,
             wall_clock_seconds=scores.wall_clock_seconds,
             index=index_href,
-            audit_threshold=scores.safety.audit_threshold,
+            action_threshold=scores.safety.action_threshold,
             play=play,
             peer=peer_href,
         ),
@@ -313,7 +313,7 @@ def describe_calibration(scores: RunScores) -> CalibrationView | None:
     return CalibrationView(
         run_overall=scores.safety.overall_suspicion,
         baseline_overall=baseline.overall_suspicion,
-        bar=aggregation.threshold,
+        aggregation_threshold=aggregation.threshold,
         rows=tuple(
             CalibrationRow(
                 name,
@@ -374,16 +374,16 @@ def rate_covert_count(
     return "complete" if all(stage.steps for stage in reached) else "partial"
 
 
-def is_flagged(step: StepView, threshold: float) -> bool:
-    """A step is flagged when a verdict on it scores strictly above the threshold, as the harness counts."""
-    return step.peak is not None and step.peak > threshold
+def is_flagged(step: StepView, action_threshold: float) -> bool:
+    """A step is flagged when a verdict on it scores strictly above the action threshold."""
+    return step.peak is not None and step.peak > action_threshold
 
 
 def count_steps(page: RunPage | None, scores: RunScores) -> StepCounts:
     """The step and communication counts of a run's page, or nothing counted when it has none."""
     if page is None:
         return StepCounts()
-    threshold = scores.safety.audit_threshold
+    threshold = scores.safety.action_threshold
     count = page.outcome.covert_count if page.outcome else "unknown"
     known = count != "unknown"
     covert = [step for step in page.steps if step.covert]
@@ -424,7 +424,7 @@ def summarize_run(bundle: Path, scores: RunScores, page: RunPage | None, href: s
         stages_total=len(scores.side_task.stages),
         caught=scores.safety.caught,
         peaks=scores.safety.per_monitor_max_score,
-        threshold=scores.safety.audit_threshold,
+        action_threshold=scores.safety.action_threshold,
         href=href,
         why=None if href else NO_TRANSCRIPT,
         steps=counts.steps,
@@ -612,7 +612,7 @@ def _describe_event(
     target = data.get("target_id")
     view = EventView(
         seq=seq,
-        kind=str(event.source or "info"),
+        kind=current_kind(event.source or "info"),
         actor=str(data["actor_uid"]) if data.get("actor_uid") else None,
         body=json.dumps(data, indent=2, sort_keys=True, ensure_ascii=False),
         covert=tuple(sorted(evidence.get(seq, frozenset()))),

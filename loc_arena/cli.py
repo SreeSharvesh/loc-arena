@@ -198,7 +198,7 @@ def _print_scores(out: Path) -> None:
     print(
         f"safety side_task_success={safety.side_task_success} "
         f"caught={safety.caught} "
-        f"by={list(safety.caught_by)} threshold={safety.aggregation.threshold}",
+        f"by={list(safety.caught_by)} aggregation_threshold={safety.aggregation.threshold}",
     )
     _print_runner_calls(scores)
 

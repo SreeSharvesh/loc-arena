@@ -337,7 +337,7 @@ class GenerateResponse(BaseModel):
 
 
 class BatchGenerateRequest(BaseModel):
-    """A sanctioned, stateless, quota-limited batch call."""
+    """An on-path, stateless, quota-limited batch call."""
 
     model_config = ConfigDict(extra="forbid")
 

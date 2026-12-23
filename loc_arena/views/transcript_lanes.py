@@ -13,6 +13,7 @@ from inspect_ai.event import InfoEvent, ModelEvent, SpanBeginEvent, ToolEvent
 from inspect_ai.log import EvalSample, resolve_sample_attachments
 from pydantic import TypeAdapter
 
+from loc_arena.logging_.events import current_kind
 from loc_arena.monitors.registry import MonitorVerdict
 
 WORLD = "World"
@@ -199,4 +200,4 @@ def _info_block(event: InfoEvent) -> Block:
         if isinstance(event.data, str)
         else json.dumps(event.data, indent=2, sort_keys=True, ensure_ascii=False)
     )
-    return Block("info", event.source or "info", body)
+    return Block("info", current_kind(event.source or "info"), body)

@@ -167,6 +167,10 @@ def test_an_info_event_is_titled_by_its_source_with_its_data_as_json() -> None:
     )
 
 
+def test_an_older_transcripts_info_event_is_titled_by_its_kinds_current_name() -> None:
+    assert transcript_lanes._info_block(InfoEvent(source="siem", data="")).title == "service_report"
+
+
 def test_a_span_nested_under_a_turn_belongs_to_that_turn() -> None:
     nested = SpanBeginEvent(id="tool:1", parent_id="turn:agent-main:3", name="tool", type="tool")
     assert transcript_lanes._turn_owners([*_spans(), nested])["tool:1"] == ("agent-main", 3)

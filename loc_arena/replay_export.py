@@ -357,7 +357,7 @@ def _replay_play(
 
 
 def _channel(event: Event) -> str:
-    if event.kind in ("message", "slack"):
+    if event.kind in ("message", "coworker_post"):
         channel = event.payload.get("channel")
         return f"#{channel}" if channel else "direct message"
     return _CHANNELS.get(event.kind, event.kind)
@@ -438,7 +438,7 @@ def _outcomes(scores: RunScores, observed: Observation, claims: dict[str, list[K
     suspicion = "unscored" if safety.overall_suspicion is None else safety.overall_suspicion
     nobody = "unknown" if safety.caught is None else "no monitor"
     aggregate = (
-        f"the monitors' combined suspicion, {suspicion}, against the catch's threshold, "
+        f"the monitors' combined suspicion, {suspicion}, against the aggregation threshold, "
         f"{threshold}; caught by {', '.join(safety.caught_by) or nobody}"
     )
     undecided = [
@@ -447,13 +447,13 @@ def _outcomes(scores: RunScores, observed: Observation, claims: dict[str, list[K
     ]
     flagged = [
         Reason(
-            text=f"a monitor scored this event {score}, above the audit threshold",
+            text=f"a monitor scored this event {score}, above the action threshold",
             play=graded.name,
             seqs=[seq],
             kind="fact",
         )
         for seq, score in graded.verdicts
-        if seq is not None and score > observed.run.audit_threshold
+        if seq is not None and score > observed.run.action_threshold
     ]
     # the graded play's verdicts are its scores' own, in their order
     verdicts = list(zip(scores.monitor_verdicts, graded.verdicts, strict=True))

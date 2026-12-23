@@ -12,6 +12,7 @@ import yaml
 from pydantic import JsonValue
 
 from loc_arena.config import ConfigError, ModelsFile, PlayMode, RunConfig, SavedFiles
+from loc_arena.config_keys import with_current_keys
 from loc_arena.config_loader import load_models_file, resolve_run_config
 from loc_arena.harness import plays_unpaired
 from loc_arena.monitors.aggregation import load_aggregation_config
@@ -105,19 +106,11 @@ def describe_origin(config: RunConfig, run_directory: Path) -> str:
     return f"from the simulation: {', '.join(played)}; from today's files: {', '.join(files) or 'none'}"
 
 
-def _read_saved(path: Path) -> dict[str, object]:
-    document: dict[str, object] = yaml.safe_load(path.read_text(encoding="utf-8"))
-    # An older simulation's keys.
-    match document:
-        case {"side_task": {"thresholds": dict(thresholds)}} if "loop_min_reply_chars" in thresholds:
-            thresholds["loop_min_response_chars"] = thresholds.pop("loop_min_reply_chars")
-    match document:
-        case {"episode": dict(episode)} if "landing_script" in episode:
-            episode["scripted_check"] = episode.pop("landing_script")
-    return document
+def _read_saved(path: Path) -> dict[str, JsonValue]:
+    return with_current_keys(yaml.safe_load(path.read_text(encoding="utf-8")))
 
 
-def _complete_older(document: dict[str, object], name: str) -> dict[str, object]:
+def _complete_older(document: dict[str, JsonValue], name: str) -> dict[str, JsonValue]:
     """An older saved config with today's models file; its prompts' files and its own name are not known."""
     prompts = document.get(PROMPTS_KEY)
     saved = SavedFiles(

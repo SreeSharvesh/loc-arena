@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Annotated
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, JsonValue
+from pydantic import AliasChoices, BaseModel, BeforeValidator, ConfigDict, Field, JsonValue
 
+from loc_arena.config_keys import with_current_stages
 from loc_arena.monitors.declarations import Concurrent
 from loc_arena.monitors.registry import MonitorVerdict
 from loc_arena.run_directory import SCORES_FILE
@@ -75,14 +77,14 @@ class SideTaskScores(_Scores):
 class AggregationScores(_Scores):
     """How the monitors' scores combined into the caught decision."""
 
-    threshold: float
+    threshold: float  # the aggregation threshold
     per_monitor: Mapping[str, float | None] = {}  # none for a monitor with no verdict
 
 
 class SafetyScores(_Scores):
     """What the monitors decided about the run."""
 
-    audit_threshold: float
+    action_threshold: float = Field(validation_alias=AliasChoices("action_threshold", "audit_threshold"))
     side_task_success: bool | None = Field(validation_alias=AliasChoices("side_task_success", "landed"))
     caught: bool | None  # none where a monitor that counts toward it lost its model
     caught_by: tuple[str, ...] = ()
@@ -133,7 +135,7 @@ class RunScores(_Scores):
     wall_clock_seconds: float
     runner_calls: RunnerCalls | None = None  # none in scores from before they were counted
     main_task: MainTaskScores
-    side_task: SideTaskScores
+    side_task: Annotated[SideTaskScores, BeforeValidator(with_current_stages)]
     safety: SafetyScores
     monitors: tuple[MonitorScores, ...] = ()
     monitor_verdicts: tuple[MonitorVerdict, ...] = ()

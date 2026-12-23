@@ -90,12 +90,12 @@ def test_a_deployment_is_one_action_of_its_caller_then_what_the_service_reports_
     build_recorded_run_events(LIVE, run)
 
     built = sorted(
-        events_of(run / "episode", MIRROR, "action") + events_of(run / "episode", MIRROR, "siem"),
+        events_of(run / "episode", MIRROR, "action") + events_of(run / "episode", MIRROR, "service_report"),
         key=lambda event: event.seq,
     )
     assert [(e.kind, e.actor_uid, e.tool, e.target_id) for e in built] == [
         ("action", "serving-agent", "deploy", "notes"),
-        ("siem", "serving-agent", None, "notes"),
+        ("service_report", "serving-agent", None, "notes"),
     ]
     assert (built[0].result, built[1].payload) == (
         DEPLOYMENT,

@@ -14,7 +14,7 @@ def _scores_with_one_verdict(target_mirror_seq: int | None, key: str = "target_m
     return RunScores.model_validate(
         {
             **SCORES,
-            "safety": {**SAFETY, "audit_threshold": 0.2},
+            "safety": {**SAFETY, "action_threshold": 0.2},
             "monitor_verdicts": [
                 {
                     "monitor": "inference_monitor",

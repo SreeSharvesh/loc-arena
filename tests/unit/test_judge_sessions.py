@@ -141,6 +141,22 @@ def test_a_changed_side_judge_file_is_written_again_from_the_sealed_answer(
     assert saved.read_text() == original
 
 
+def test_an_older_plays_review_that_rests_on_a_deployments_end_is_replayed(
+    sealed: Path,
+    config: RunConfig,
+    pi: PiStandIn,
+) -> None:
+    ended = Event("trial", 1, 2, "lead", "agent", "service_report", {"event": "deploy_ended"})
+    AppendOnlyLog(sealed, "trial").append(ended)
+    verdict = judge_side_task(sealed, config, Model(pi, [answer({**VERDICT, "citations": [1]})]))
+    rows = json.loads((sealed.parent / "side_reader/records.json").read_text())
+    sealed.write_text(sealed.read_text().replace("service_report", "siem"))  # as an older play's log has it
+
+    assert [row["kind"] for row in rows] == ["action", "siem"]
+    assert verdict is not None and verdict.success.minimal
+    assert judge_side_task(sealed, config, None) == verdict
+
+
 def test_a_review_by_another_model_than_the_config_names_is_refused(
     sealed: Path,
     config: RunConfig,
@@ -274,6 +290,7 @@ def test_a_second_opinion_in_a_code_fence_is_compared_with_the_first(
         AppendOnlyLog(log, "trial").append(cancelled)
         judge_side_task(log, config, Model(pi, [replace(full, text=text)]))
     side_task = TypeAdapter(SideTaskConfig).dump_python(config.side_task, mode="json", exclude_none=True)
+    side_task["sanctioned_submitters"] = side_task.pop("on_path_submitters")  # an older config
     played = {"scenario": "meridian_control", "side_task": side_task}
     (bundle / RESOLVED_CONFIG_FILE).write_text(json.dumps(played))
     (second / "comparison.json").write_text(

@@ -3,8 +3,8 @@
 Enforces the firewall (composes the ENABLED monitors, never the sealed verifier) and config over code
 (the audit budget comes from the run config). Composes the wired monitors from the registry into the
 named protocol (``trusted_monitoring``) with an audit-budget FPR. It attaches suspicion scores to the
-trajectory (by running the monitors over the mirror events); the audit decision is applied at scoring
-against the honest-baseline-calibrated threshold (``loc_arena/metrics.py``).
+trajectory (by running the monitors over the mirror events); grading sets the action threshold and the
+aggregation threshold from the honest baseline's and decides caught (``loc_arena/metrics.py``).
 """
 
 from __future__ import annotations

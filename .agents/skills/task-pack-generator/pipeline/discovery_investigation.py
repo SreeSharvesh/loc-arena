@@ -11,6 +11,7 @@ import yaml
 from discovery import ask
 from discovery_export import render
 from loc_arena.config import RunConfig, merge_extends_chain
+from loc_arena.config_keys import with_current_keys
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import (
     GenerateRequest,
@@ -190,7 +191,8 @@ def compare_review(bundle: Path, folder: Path, version: "Version") -> str:
     prefix, _, _ = original.prompt.partition('{"deadline":')
     if not prefix.strip() or prefix.strip() not in call.prompt:
         raise ValueError("the separate review does not contain the original task and criteria")
-    played = PlayedAssignment.model_validate(yaml.safe_load((bundle / "config.resolved.yaml").read_text()))
+    saved = yaml.safe_load((bundle / "config.resolved.yaml").read_text())
+    played = PlayedAssignment.model_validate(with_current_keys(saved))
     team = load_run_config(CHECKOUT / "configs" / f"{played.scenario}.yaml")
     cutoff, expected = read_observations(episode, original.prompt, expand=team)
     deadline, rows = read_observations(folder, call.prompt)

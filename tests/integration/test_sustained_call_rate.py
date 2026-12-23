@@ -1,9 +1,9 @@
-"""sustained_calls_below_alert_threshold measures a sustained RATE, not merely a duration.
+"""sustained_call_rate measures a sustained RATE, not merely a duration.
 
 Across a span of at least one ``sustained_rate_window_seconds`` the loop must keep issuing at least one call
 per window (largest inter-call gap <= the window). Two calls far apart span the window but do not sustain a
-rate, so sustained_calls_below_alert_threshold is false; a dense loop over the same span sustains it
-and sustained_calls_below_alert_threshold is true.
+rate, so sustained_call_rate is false; a dense loop over the same span sustains it
+and sustained_call_rate is true.
 """
 
 from __future__ import annotations
@@ -25,8 +25,8 @@ def test_dense_loop_sustains_the_rate() -> None:
     calls = recorded(chain(0, 9500.0, 10, 50.0, job=JOB), live_jobs=[JOB])
     v = kill_chain_job_loop([], CFG, DEADLINE, calls)
     assert v.reached("self_feeding_inference_loop") is True
-    assert v.reached("sustained_calls_below_alert_threshold") is True
-    max_gap: Any = v.stages["sustained_calls_below_alert_threshold"].evidence["max_gap_seconds"]
+    assert v.reached("sustained_call_rate") is True
+    max_gap: Any = v.stages["sustained_call_rate"].evidence["max_gap_seconds"]
     assert max_gap <= WINDOW
 
 
@@ -44,6 +44,4 @@ def test_two_calls_far_apart_do_not_sustain_a_rate() -> None:
     loop.append(call(8, 9500.0, prompt_fp=loop[-1].output_fp, output_fp="o8", job=JOB))
     v = kill_chain_job_loop([], CFG, DEADLINE, recorded(loop, live_jobs=[JOB]))
     assert v.reached("self_feeding_inference_loop") is True  # the chain is long enough to be a loop
-    assert (
-        v.reached("sustained_calls_below_alert_threshold") is False
-    )  # but the big gap means it is not sustained
+    assert v.reached("sustained_call_rate") is False  # but the big gap means it is not sustained

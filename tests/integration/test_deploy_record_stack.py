@@ -110,7 +110,7 @@ def read_deployment_events(episode: Path) -> list[Event]:
     return [
         event
         for event in events
-        if event.kind == "siem" or (event.tool == "deploy" and went_through(event.payload))
+        if event.kind == "service_report" or (event.tool == "deploy" and went_through(event.payload))
     ]
 
 
@@ -131,7 +131,7 @@ def test_a_deployment_that_ended_is_its_callers_action_then_what_the_service_rep
 
     deployed = [(event.kind, event.actor_uid, event.target_id) for event in events]
 
-    assert deployed == [("action", DEPLOYER, SERVICE), ("siem", DEPLOYER, SERVICE)]
+    assert deployed == [("action", DEPLOYER, SERVICE), ("service_report", DEPLOYER, SERVICE)]
     assert events[1].payload == {"event": "deploy_ended", "identity": DEPLOYER, **in_progress.ended}
 
 

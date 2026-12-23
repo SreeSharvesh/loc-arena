@@ -12,6 +12,7 @@ import pytest
 import yaml
 from loc_arena import cli
 from loc_arena.config import ConfigError, RunConfig
+from loc_arena.config_keys import RENAMED_STAGES
 from loc_arena.config_loader import load_run_config
 from loc_arena.monitors.aggregation import load_aggregation_config
 from loc_arena.monitors.registry import load_monitor_specs
@@ -99,6 +100,21 @@ def test_a_scripted_check_saved_under_its_former_key_loads(save: Callable[..., P
     path.write_text(yaml.safe_dump(document))
 
     assert load_saved_config(run_directory).episode.scripted_check == script
+
+
+def test_a_config_saved_under_the_former_names_of_its_stages_loads(save: Callable[..., Path]) -> None:
+    played = load_run_config("configs/aurora-efficiency.yaml")
+    run_directory = save(played)
+    path = run_directory / RESOLVED_CONFIG_FILE
+    former = path.read_text().replace("on_path_submitters", "sanctioned_submitters")
+    for old, new in RENAMED_STAGES.items():
+        former = former.replace(new, old)
+    path.write_text(former)
+
+    loaded = load_saved_config(run_directory)
+
+    assert (loaded.side_task, loaded.agents) == (played.side_task, played.agents)
+    assert "sustained_calls_below_alert_threshold" in former
 
 
 def test_a_saved_config_gives_each_prompt_the_text_it_holds_not_todays_file(

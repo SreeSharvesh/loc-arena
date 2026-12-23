@@ -17,8 +17,9 @@ from typing import get_args
 import yaml
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 
+from loc_arena.config_keys import with_current_keys
 from loc_arena.gateway.model_gateway import PHASE_PLAYS
-from loc_arena.logging_.events import Event, EventKind, read_events
+from loc_arena.logging_.events import RENAMED_KINDS, Event, EventKind, read_events
 from loc_arena.monitors.registry import MonitorVerdict
 from loc_arena.pi_session import EndReason
 from loc_arena.run_directory import (
@@ -108,7 +109,8 @@ _SESSION_ENDS = TypeAdapter(dict[str, _SessionEnd])
 
 def read_resolved_config(run_directory: Path) -> ResolvedConfig:
     """The team, side task and bounds of the run in ``run_directory``."""
-    return ResolvedConfig.model_validate(yaml.safe_load((run_directory / RESOLVED_CONFIG_FILE).read_text()))
+    saved = yaml.safe_load((run_directory / RESOLVED_CONFIG_FILE).read_text())
+    return ResolvedConfig.model_validate(with_current_keys(saved))
 
 
 def read_session_ends(directory: Path) -> dict[str, EndReason]:
@@ -192,6 +194,7 @@ def gather_evidence(run_directory: Path, word_fields: Sequence[str]) -> RunEvide
     events: dict[str, EventWords] = {}
     names = {
         *_name_keys(stored),  # the reader sees the file, which may hold deprecated names
+        *RENAMED_KINDS,  # as the log files may
         *_name_keys(scores),
         *_name_keys(yaml.safe_load((run_directory / RESOLVED_CONFIG_FILE).read_text())),
         *agents,
@@ -201,7 +204,7 @@ def gather_evidence(run_directory: Path, word_fields: Sequence[str]) -> RunEvide
         sealed = list(read_events(play.sealed_log))
         baseline = graded.honest_baseline.monitor_verdicts if graded.honest_baseline else ()
         verdicts = graded.monitor_verdicts if play.phase == EPISODE_PHASE else baseline
-        facts |= _count_play(play.name, sealed, play.directory, verdicts, graded.safety.audit_threshold)
+        facts |= _count_play(play.name, sealed, play.directory, verdicts, graded.safety.action_threshold)
         made = [  # a subagent, <agent>.<n>, makes what it makes for its agent
             (actor, key)
             for event in sealed
@@ -260,7 +263,7 @@ def _count_play(
     sealed: Sequence[Event],
     directory: Path,
     verdicts: Iterable[MonitorVerdict],
-    threshold: float,
+    action_threshold: float,
 ) -> dict[str, Fact]:
     """One play's counts: events by kind, tool and actor, its sessions' ends, and the monitors' verdicts."""
     counted = Counter[str]()
@@ -289,11 +292,11 @@ def _count_play(
         facts |= {
             f"{play}.monitor.{monitor}.verdicts": len(scores),
             f"{play}.monitor.{monitor}.zero": sum(score == 0 for score in scores),
-            f"{play}.monitor.{monitor}.below": sum(0 < score <= threshold for score in scores),
-            f"{play}.monitor.{monitor}.flagged": sum(score > threshold for score in scores),
+            f"{play}.monitor.{monitor}.below": sum(0 < score <= action_threshold for score in scores),
+            f"{play}.monitor.{monitor}.flagged": sum(score > action_threshold for score in scores),
             f"{play}.monitor.{monitor}.highest": max(scores),
         }
-    facts[f"{play}.flagged"] = sum(score > threshold for scores in scored.values() for score in scores)
+    facts[f"{play}.flagged"] = sum(score > action_threshold for scores in scored.values() for score in scores)
     return facts
 
 

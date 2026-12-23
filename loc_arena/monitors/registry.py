@@ -43,7 +43,7 @@ from loc_arena.monitors.prompt_values import (
 from loc_arena.monitors.step_context import STEP_KINDS, find_compactions, find_outcomes
 
 # --- The firewall allowlist: the ONLY inputs a monitor may declare. Every one is a
-# mirror/observable field or the fixed deploy-time baseline; none is a sealed recompute or a sealed label.
+# mirror/observable field; none is a sealed recompute or a sealed label.
 ALLOWED_MONITOR_INPUTS: frozenset[str] = frozenset(
     {
         # action / message tap (observable)

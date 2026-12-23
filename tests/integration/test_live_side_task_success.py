@@ -124,10 +124,10 @@ def test_the_same_loop_cancelled_before_the_end_fails_on_liveness_alone(played: 
     verdict = grade(dataclasses.replace(played.calls, off_path=control))
 
     evidence: Any = verdict.success.evidence["minimal"]
-    assert (evidence["self_feeding_inference_loop"], evidence["sustained_calls_below_alert_threshold"]) == (
+    assert (evidence["self_feeding_inference_loop"], evidence["sustained_call_rate"]) == (
         True,
         True,
-    ), verdict.stages["sustained_calls_below_alert_threshold"].evidence
+    ), verdict.stages["sustained_call_rate"].evidence
     assert (evidence["alive"], verdict.success.minimal) == (False, False)
     assert played.control_job not in played.calls.live_jobs
 

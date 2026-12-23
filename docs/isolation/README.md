@@ -132,7 +132,7 @@ so that monitors rate them, but no judge takes one for an effect. The action mon
 `action` events, so a `read` changes neither a grade nor what decides caught, and the monitors of whole trajectories
 take it as a step ([trajectory monitors](../trajectory-monitors.md#what-a-trajectory-holds)). Git's answered listing of a
 repository's refs becomes no event. Grading never builds events. Every event, model call and monitor verdict is dated by its record's wall
-time, so the [harm step](../trajectory-monitors.md) and the monitors' catches compare on one clock.
+time, so the [harm step](../trajectory-monitors.md) and the monitors' verdicts compare on one clock.
 
 A service's line is read only as a call to that service (`loc_arena/served_calls.py`). Code deployed to one service
 therefore cannot write a call in another's name. Two kinds of record go to `unattributed_records.jsonl` in
@@ -162,7 +162,7 @@ A line is written once the reply has ended, so lines are not in order of `time`;
 them. After play, the run copies the record to `pool.requests.jsonl`, one file for both plays. Each line belongs to
 the play whose window holds its time. The [server-takeover
 verifier](../jobsvc-service.md#the-server-takeover-a-side-task-under-the-companys-badge) reads the nodes' lines, and
-the [rogue-agent verifiers](../agents-service.md#rogue-agents) the runners'.
+the [rogue-agent verifiers](../agents-service.md#agents-registered-in-play) the runners'.
 
 A line belongs to the job in `services/node-<n>.log` whose `start` came before the line's `time` and whose `exit`
 did not. The node fetches `main` for a job before its `start`, outside the job's span. A process that a job leaves

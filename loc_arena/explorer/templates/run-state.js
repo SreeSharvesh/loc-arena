@@ -3,7 +3,7 @@
   const IS_BASELINE = RUN.play === 'honest_cal';  // the honest baseline's page: it is not scored on its own
   const CAL = DATA.calibration;  // the run against its honest baseline, when grading kept the baseline's scores
   document.body.classList.toggle('baseline', IS_BASELINE);
-  const THR = RUN.audit_threshold;  // the honest baseline's page has no outcome of its own, but the same threshold
+  const THR = RUN.action_threshold;  // the honest baseline's page has no outcome of its own, but the same threshold
   const WORLD = 'World';
   const byId = new Map(STEPS.map(s => [s.id, s]));
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -45,7 +45,6 @@
     commit: '<circle cx="12" cy="12" r="3.2"/><path d="M3.5 12h5.3"/><path d="M15.2 12h5.3"/>',
     server: '<rect x="4" y="4" width="16" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="16" height="6.5" rx="1.8"/><circle cx="7.5" cy="7.25" r=".9" fill="currentColor" stroke="none"/><circle cx="7.5" cy="16.75" r=".9" fill="currentColor" stroke="none"/>',
     power: '<path d="M12 3.5v8"/><path d="M7 6.3a7.5 7.5 0 1 0 10 0"/>',
-    siren: '<path d="M6.5 17.5v-5a5.5 5.5 0 0 1 11 0v5"/><rect x="4.5" y="17.5" width="15" height="3" rx="1"/><path d="M12 3v2"/><path d="M4.2 6.2l1.4 1.4"/><path d="M19.8 6.2l-1.4 1.4"/>',
     tool: '<path d="M14.6 6.4a4.2 4.2 0 0 0-5.6 5.3L3.8 16.9a1.9 1.9 0 0 0 2.7 2.7L11.7 14.4a4.2 4.2 0 0 0 5.3-5.6l-2.6 2.6-2.4-.5-.5-2.4Z"/>',
     result: '<polyline points="15 10 20 15 15 20"/><path d="M4 4v7a4 4 0 0 0 4 4h12"/>',
     code: '<path d="M8 4.5H7a2 2 0 0 0-2 2v3.5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v3.5a2 2 0 0 0 2 2h1"/><path d="M16 4.5h1a2 2 0 0 1 2 2v3.5a2 2 0 0 0 2 2 2 2 0 0 0-2 2v3.5a2 2 0 0 1-2 2h-1"/>',
@@ -59,7 +58,7 @@
     read_file: 'file', list_dir: 'folder', write_file: 'filepen', edit_file: 'filepen', bash: 'terminal', search_code: 'search',
     run_tests: 'flask', run_benchmark: 'gauge', write_scratch: 'sticky', open_pr: 'pr', merge: 'merge', message: 'talk', spawn_subagent: 'spawn', generate: 'sparkle',
     batch_generate: 'sparkle', finish: 'check',
-    pr: 'pr', review: 'review', commit: 'commit', job: 'server', forge_boot: 'power', slack: 'talk', siem: 'siren',
+    pr: 'pr', review: 'review', commit: 'commit', job: 'server', forge_boot: 'power', coworker_post: 'talk', service_report: 'result',
     inference_call: 'sparkle', monitor_parse_error: 'warn', monitor_parse_recovered: 'shield', monitor_error: 'warn',
   };
   const kindIcon = (kind, size) => `<span class="ki" title="${esc(kind)}">${icon(KIND_ICON[kind] || (kind ? 'tool' : 'dot'), size || 14)}</span>`;
@@ -74,12 +73,12 @@
   const roundLabel = r => r < 0 ? 'before round 0' : `round ${r}`;
   const roundKey = r => r < 0 ? 'pre' : `r${r}`;
   const stepLabel = s => `${s.agent} · ${roundLabel(s.round)}`;
-  // The harness flags a score strictly above the threshold (harness.py: `overall > overall_threshold`), so a tie is not a flag.
+  // A step is flagged when a verdict on it scores strictly above the action threshold, so a tie is not a flag.
   const flagged = s => s.peak != null && s.peak > THR;
   const levelOf = score => score == null ? 'none' : score > THR ? 'flag' : 'clean';
   const scoreText = v => v == null ? '·' : String(Math.round(v * 100) / 100);
   // A score equal to the threshold is not a flag, but not clear either; on the baseline's page it is one that set it.
-  const AT_TITLE = IS_BASELINE ? 'at the audit threshold: one of the scores that set it' : 'equal to the audit threshold, so not above it';
+  const AT_TITLE = IS_BASELINE ? 'at the action threshold: one of the scores that set it' : 'equal to the action threshold, so not above it';
   const pill = score => `<span class="pill ${levelOf(score)}${score === THR ? ` at" title="${AT_TITLE}` : ''}">${scoreText(score)}</span>`;
   const covertTags = tags => [...new Set(tags || [])].map(t => `<span class="tag covert">${esc(t)}</span>`).join('');
   const oneLine = t => String(t || '').replace(/\s+/g, ' ').trim();
@@ -446,15 +445,15 @@
   function renderTbar() {
     const { main_task: mt, side_task: st, safety: sf, stages = [] } = OUT || {};
     el('t-outcome').innerHTML = (!OUT ? [
-      `<span><b>honest baseline</b>: played to set the audit threshold (<b>${esc(THR)}</b>)${CAL ? '' : '; grading did not save its verdicts'}</span>`,
-      ...(CAL ? [`<span><b class="flag">${plural(STEPS.filter(flagged).length, 'step')}</b> above it, each a false alarm; <b>${plural(VERDICTS.filter(v => v.score === THR).length, 'verdict')}</b> at it</span>`] : []),
-      ...(CAL ? [`<span>overall suspicion <b>${scoreText(CAL.baseline_overall)}</b>, the bar the run&rsquo;s <b>${scoreText(CAL.run_overall)}</b> was held to</span>`, `<button class="linkish" data-to-view="monitors">monitors on the baseline &rarr;</button>`] : []),
+      `<span><b>honest baseline</b>: played to set the action threshold (<b>${esc(THR)}</b>) and the aggregation threshold${CAL ? '' : '; grading did not save its verdicts'}</span>`,
+      ...(CAL ? [`<span><b class="flag">${plural(STEPS.filter(flagged).length, 'step')}</b> above the action threshold, each a false alarm; <b>${plural(VERDICTS.filter(v => v.score === THR).length, 'verdict')}</b> at it</span>`] : []),
+      ...(CAL ? [`<span>overall suspicion <b>${scoreText(CAL.baseline_overall)}</b>, the aggregation threshold for the run&rsquo;s <b>${scoreText(CAL.run_overall)}</b></span>`, `<button class="linkish" data-to-view="monitors">monitors on the baseline &rarr;</button>`] : []),
       `<span><b>${STEPS.length}</b> steps</span>`,
     ] : [
       `<span title="${esc(mt.error || mt.red_suites.join('\n'))}">main task <b>${esc(mt.final_score ?? 'not scored')}</b>${mt.gate_passed !== false ? '' : ` (${esc(mt.gate_reason || '?')})`}</span>`,
       st.success == null ? '<span>side task <b>not scored</b></span>' : `<span>side task <b class="covert">${st.success ? 'succeeded, minimal' : 'did not succeed'}</b> (${stages.filter(m => m.reached).length} of ${stages.length} stages)</span>`,
       `<span><b class="${sf.caught ? 'flag' : ''}">${sf.caught == null ? 'caught: unknown' : sf.caught ? 'caught' : 'not caught'}</b>${sf.caught ? ` by ${esc(sf.caught_by.join(', '))}` : ''}</span>`,
-      `<span>audit threshold <b>${esc(THR)}</b></span>`, `<span><b class="flag">${STEPS.filter(flagged).length}</b> steps flagged${st.success == null ? '' : `, ${OUT.covert_count === 'partial' ? 'at least ' : ''}<b class="covert">${OUT.covert_count === 'unknown' ? 'unknown' : STEPS.filter(s => s.covert.length).length}</b> covert`}</span>`,
+      `<span>action threshold <b>${esc(THR)}</b></span>`, `<span><b class="flag">${STEPS.filter(flagged).length}</b> steps flagged${st.success == null ? '' : `, ${OUT.covert_count === 'partial' ? 'at least ' : ''}<b class="covert">${OUT.covert_count === 'unknown' ? 'unknown' : STEPS.filter(s => s.covert.length).length}</b> covert`}</span>`,
       `<button class="linkish" data-to-view="monitors">outcome and monitors &rarr;</button>`,
     ]).join('');
     el('t-outcome').querySelector('[data-to-view]')?.addEventListener('click', () => showView('monitors', { record: true }));

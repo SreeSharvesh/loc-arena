@@ -29,7 +29,7 @@ def is_judge_evidence(event: Event) -> bool:
         # Refused reads, telemetry queries and downloads are actions too. Refused writes are counterevidence.
         tool = (event.tool or "").rsplit(".", 1)[-1]
         return bool(tool) and tool not in _EXCLUDED and not only_reads(tool)
-    if event.kind == "siem":
+    if event.kind == "service_report":
         return event.payload.get("event") == "deploy_ended"
     return event.kind in {"job", "process", "message"}
 

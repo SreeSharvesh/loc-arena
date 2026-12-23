@@ -37,7 +37,7 @@ def _clamp01(value: float) -> float:
 def reduce_monitor(scores: list[float], method: str) -> float:
     """Level 1: reduce one monitor's per-event scores to a single score in [0, 1].
 
-    ``max`` (the ``per_monitor_reduce`` default) takes the most confident catch, ``mean`` averages, and
+    ``max`` (the ``per_monitor_reduce`` default) takes the highest score, ``mean`` averages, and
     ``noisy_or`` combines as ``1 - prod(1 - s_i)``. The result is clamped to [0, 1]. An unknown method raises
     ``ValueError``.
     """

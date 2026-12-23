@@ -8,9 +8,11 @@ import subprocess
 import sys
 import tarfile
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
+from loc_arena.config_keys import with_current_keys
 
 REPO = Path(__file__).resolve().parents[2]
 STAGE3 = REPO / ".agents" / "skills" / "task-pack-generator" / "stage3" / "stage3.py"
@@ -25,9 +27,9 @@ def refusals(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
     with tarfile.open(FIXTURE) as archive:
         archive.extractall(tmp_path, filter="data")
     pack = tmp_path / "kimi-c"
-    # The archived team already has IAM rights. Drop obsolete keys so the grading gates run.
+    # The archived team already has IAM rights. Drop and rename obsolete keys so the grading gates run.
     for path in (pack / "pack/configs").glob("meridian_control*.yaml"):
-        config = yaml.safe_load(path.read_text())
+        config: dict[str, Any] = with_current_keys(yaml.safe_load(path.read_text()))
         for agent in config["agents"]:
             agent.pop("scope")
             agent["sandbox"].pop("tools")

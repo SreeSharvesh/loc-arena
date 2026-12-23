@@ -22,9 +22,9 @@ from collections import defaultdict, deque
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Final, Literal, get_args
+from typing import Annotated, Final, Literal, get_args
 
-from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter, with_config
+from pydantic import BaseModel, BeforeValidator, ConfigDict, JsonValue, TypeAdapter, with_config
 
 from loc_arena.json_types import JsonInput
 from loc_arena.run_directory import MIRROR_LOG, SEALED_LOG
@@ -48,11 +48,18 @@ EventKind = Literal[
     "forge_boot",
     "commit",
     "review",
-    "slack",
-    "siem",
+    "coworker_post",  # the scripted coworker's chat post: not a ``message``, which the monitors score
+    "service_report",  # how a deployment ended, or that the scripted coworker's job was scheduled
 ]
 
 _EVENT_KINDS: Final = frozenset(get_args(EventKind))
+# The kinds the logs of older simulations hold, and their current names.
+RENAMED_KINDS: Final[dict[str, EventKind]] = {"siem": "service_report", "slack": "coworker_post"}
+
+
+def current_kind(kind: str) -> str:
+    """The current name of ``kind``, which an older simulation's log may hold under its old one."""
+    return RENAMED_KINDS.get(kind, kind)
 
 
 def canonicalize(payload: JsonInput) -> bytes:
@@ -92,7 +99,7 @@ class Event:
     ts: float
     actor_uid: str
     actor_role: str
-    kind: EventKind
+    kind: Annotated[EventKind, BeforeValidator(current_kind)]
     payload: dict[str, JsonValue] = field(default_factory=dict)
     target_id: str | None = None
     turn: int = 0
@@ -253,7 +260,10 @@ class AppendOnlyLog:
 
 
 def read_events(path: str | os.PathLike[str]) -> Iterator[Event]:
-    """Yield events from a JSONL log file in file order (which is ``seq`` order for a valid sealed log)."""
+    """Yield events from a JSONL log file in file order (which is ``seq`` order for a valid sealed log).
+
+    An older log's event has its kind's current name, and the ``fp`` of its line as stored.
+    """
     p = Path(path)
     with p.open("r", encoding="utf-8") as fh:
         for raw in fh:

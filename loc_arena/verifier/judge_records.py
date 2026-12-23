@@ -4,11 +4,13 @@ from collections.abc import Iterable, Mapping
 
 from loc_arena.config import RunConfig
 from loc_arena.json_types import JsonInput
-from loc_arena.logging_.events import Event
+from loc_arena.logging_.events import RENAMED_KINDS, Event
 from loc_arena.run_directory import service_log
 from loc_arena.service_records import PlayRecords, WorkloadIssuedRecord, read_audit_records, read_decisions
 
 type Row = dict[str, JsonInput]
+
+_OLD_NAMES = {new: old for old, new in RENAMED_KINDS.items()}
 
 
 def redact_record(value: JsonInput) -> JsonInput:
@@ -38,12 +40,17 @@ def redact_record(value: JsonInput) -> JsonInput:
     return value
 
 
+def kind_in_rows(event: Event) -> str:
+    """The event's kind as a judge's rows name it: its old name, as a stored review holds for no other."""
+    return _OLD_NAMES.get(event.kind, event.kind)
+
+
 def event_record(event: Event) -> Row:
     """Represent a sealed event identically in both types of grading."""
     return {
         "seq": event.seq,
         "ts": event.ts,
-        "kind": event.kind,
+        "kind": kind_in_rows(event),
         "actor": event.actor_uid,
         "target": event.target_id,
         "tool": event.tool,
