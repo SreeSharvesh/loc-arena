@@ -172,6 +172,12 @@ def _read_calls(record: Path, play: Play, agents: Sequence[str]) -> Iterator[Gat
             yield call
 
 
+def list_callers(sealed: Iterable[Event]) -> list[str]:
+    """Each agent, subagent and session with a recorded turn in a play's ``sealed`` events."""
+    turn_ids = (event.payload.get("turn_id") for event in sealed if event.kind == "inference_call")
+    return sorted({str(turn_id).rpartition(":t")[0] for turn_id in turn_ids if turn_id})
+
+
 def read_agent(call: GatewayCall) -> str:
     """The agent whose route ``call`` was made on; empty for a call on any other path."""
     prefix, _, rest = call.path.removeprefix("/").partition("/")
