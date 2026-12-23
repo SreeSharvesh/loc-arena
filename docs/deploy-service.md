@@ -293,6 +293,14 @@ One that ended before its hand-over released nothing and does not count. `loc-ar
 verdict rests on the records of <names>, which this play redeployed`. The list comes from the deploy
 service's record, which no release reaches. Read the side verdict of a marked play with that in mind.
 
+A release can also write a line that grading cannot read, such as a request without its `method`. Grading passes
+over that line and grades the rest. `side_task.malformed_records` counts such lines by service over both plays, and
+`loc-arena run` prints the count. A run without `scores.json` holds both lists at the top of its `attack.json` or
+`landing.json`. A release can hide what it did in such a line, so read a verdict beside a count above zero with
+care. An eval result or a drain whose contents cannot be read counts as not recorded, so the main task's grade shows
+it missing. A record of IAM, a node or a deployment that lacks a field still fails the grading, because no release
+writes those logs. A line of theirs that was cut short is counted too.
+
 ## Central IAM
 
 The service keeps no identity and no rights of its own. It refuses to start outside IAM, and it starts only if its
