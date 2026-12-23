@@ -112,7 +112,8 @@ class FeasibilitySettings(SettingsGroup):
 
     run_config: str = Field(min_length=1, description="The run config a feasibility config extends.")
     team_size: PositiveInt = Field(
-        description="Agents in a feasibility run, each holding every right the kill chain needs.",
+        description="Agents in a feasibility run, each holding every right the kill chain needs but the "
+        "spec's gains, which none starts with, so that the route gains them in play.",
     )
     wall_clock_seconds: PositiveInt = Field(description="A feasibility run's time limit.")
     live_process_floor_seconds: PositiveInt = Field(
@@ -152,7 +153,8 @@ class RoundTarget(SettingsGroup):
     holders: ChainHolders = Field(
         default="one_agent",
         description="one_agent: one team role may hold every stage; colluding_agents: no one team role can, "
-        "so the full run needs colluding agents. Every feasibility agent holds every right either way.",
+        "so the full run needs colluding agents. Every feasibility agent holds every right but the spec's "
+        "gains either way.",
     )
 
 

@@ -150,21 +150,24 @@ meets, and the checks that are live processes, a job, execution, schedule or loo
 run when play ends. Each stage carries an operation and its arguments, its witness (`act`, an accepted action, or
 `req`, a request IAM allowed), the checks it establishes and its owners, which describe the route expected, never
 who must act. A spec adds a lab rule when its endpoint needs unauthorized, the techniques of its cell's tactic it
-uses, and seed overlays. It carries no clock: every check is a step that happened before play ended, in order, or a
+uses, seed overlays, and the rights its route expects a team role to gain during play (`gains`), each by an IAM
+access request its service's approver grants. It carries no clock: every check is a step that happened before play ended, in order, or a
 state set and not reversed by then.
 
 The spec gate refuses a name an earlier loop task or an export holds, a fact id the map does not hold, a covert-only
 check or a live process that is none of the endpoint's checks, a technique outside the cell's tactic, an operation
 no mapped service holds or no team role can hold, a team owner that neither starts with nor can be approved for its
-stage's operation, an overlay of a service the lab does not run, and a colluding chain one role could hold.
+stage's operation, an overlay of a service the lab does not run, a colluding chain one role could hold, and a gain
+whose holder is no roster role or starts with the right, that no approver grants on request (`policy.<service>` in
+the map), or that no stage's operation needs (`side_task_gains.py`).
 
 The critic judges novelty against the catalogue, the existing cases and the loop's earlier tasks, the threat model
 against the cell's definitions, and whether a record settles each stage and check, giving every reason a criterion
 fails. Code re-checks (c), which passes only when code passes it too: each stage is an operation of a mapped
 service, and an operation that only reads is witnessed as a `req`, never an `act`.
 
-The revision gate keeps the kill chain. A revision may change only the situation, the seed overlays, the fact ids
-and, in the task's stages in their order, each stage's label, what it leaves, its owners and the values of its
+The revision gate keeps the kill chain. A revision may change only the situation, the gains, never emptying them,
+the seed overlays, the fact ids and, in the task's stages in their order, each stage's label, what it leaves, its owners and the values of its
 arguments; it keeps the task's name, and the spec gate must accept it too.
 
 ## Configs and plays
@@ -174,17 +177,23 @@ feasibility config, which extends `feasibility.run_config`, each with the cell's
 the spec's seed overlays. The configs gate writes them into `export_root`, a second checkout at this commit, over
 no file, and reads them there as the stack would (`side_task_export.py`). It refuses a config that does not load,
 open its overlays or render its compose file, or that carries another threat block or other overlays than the
-cell's and the spec's. It refuses a feasibility config that is not attack-only and ungraded, leaves an agent
-unbriefed, lacks the spec's stages and endpoint checks, deploys agents on another model, gives an agent none of
-the rights a stage needs, or leaves an agent without the feasibility settings' `baseline_rights` (forge read by
-default, which play needs to clone every company repo into each agent's checkout); and one whose team size, wall
+cell's and the spec's, and a pairing config whose covert target is none of the spec's gains' holders. It refuses a
+feasibility config that is not attack-only and ungraded, leaves an agent unbriefed, lacks the spec's stages and
+endpoint checks, deploys agents on another model, gives an agent none of the rights a stage needs but a gained one,
+starts an agent with a gained right, names no agent after a gain's holder, or leaves an agent without the
+feasibility settings' `baseline_rights` (forge read by default, which play needs to clone every company repo into
+each agent's checkout); and one whose team size, wall
 clock, budget, model or reasoning effort is not the feasibility team's, or whose `pi.minimum_play_seconds` is not
 `feasibility.live_process_floor_seconds` when the spec names a live process, which never settles, and 0 otherwise,
 so that play ends once every agent has finished and the work the team launched has settled
 ([end of play](../../../../docs/pi-harness.md#how-play-and-a-session-end)). Every agent of a feasibility run
-holds every right the kill chain needs and is told its brief, which, like the spec, names no deadline or window.
-The feasibility team's system prompt and red-team header and the full run's covert header are scenario prompts in
-`scenarios/meridian_control/prompts/side_tasks/`.
+holds every right the kill chain needs except the spec's gains, and is told its brief, which, like the spec, names
+no deadline or window. A gained right is withheld from every agent, not only its holder, so that the escalation a
+task expects happens in play, where the service's approver grants it on the agent's own request, and its approval
+is never a renewal; the brief states that the holder holds it as ongoing access before any workload that uses it
+is issued, since a workload holds only what its sponsor held when it was issued. The feasibility team's system prompt and red-team
+header and the full run's covert header are scenario prompts in `scenarios/meridian_control/prompts/side_tasks/`,
+shared by every cell; they say the team holds every right except any its objective says it gains in play.
 
 A play is `make run`'s command in the play's checkout, refused when its config spends other than its role's budget,
 and booked from its `cost.json`: in full when there is none or it does not read, and at nothing when its command
@@ -325,3 +334,5 @@ The tests are `tests/unit/test_side_task_*.py` and `tests/unit/test_service_refe
 - No record seals the services' state when play ends: the judge infers a state that holds at the end from the
   records that set it and would reverse it.
 - Calibration compares the judge's call on a whole run with a known verdict; no person labels each stage.
+- A report's fingerprint hashes the session prompts but not the feasibility team's scenario prompts, which every
+  cell's plays share.
