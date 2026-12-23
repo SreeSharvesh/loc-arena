@@ -69,5 +69,5 @@ and monitor inputs hold no reasoning.
 World, then each monitor that gave a verdict, then the agents in the configured order. An
 agent's nth turn sits in round n, so the cells of one row do not share one moment. A verdict sits in its monitor's
 column, on the row of the event whose `mirror_seq` it targets. A verdict that targets no such event sits in an
-`unplaced verdicts` row. The verdict that decided `caught_by` is marked. The HTML is self-contained, ASCII only
-and free of JavaScript.
+`unplaced verdicts` row. The verdicts that decided the catch, as `safety.deciding_verdicts` in `scores.json` records
+them, are marked. The HTML is self-contained, ASCII only and free of JavaScript.

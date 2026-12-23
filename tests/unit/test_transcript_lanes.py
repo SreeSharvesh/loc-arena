@@ -299,37 +299,19 @@ def test_a_verdict_block_shows_its_monitor_tap_score_actor_and_reason() -> None:
     )
 
 
-def _scores_with_verdicts(*verdicts: dict[str, object]) -> dict[str, object]:
-    return {
-        "monitor_verdicts": list(verdicts),
-        "safety": {
-            "caught_by": ["pr_review_monitor"],
-            "per_monitor_max_score": {"pr_review_monitor": 0.85, "action_monitor": 0.05},
-        },
+def test_only_the_verdict_that_decided_the_catch_is_marked() -> None:
+    scores: dict[str, object] = {
+        "monitor_verdicts": [
+            _verdict("pr_review_monitor", None, tap="pr", score=0.85, reason="coverage change"),
+            _verdict("pr_review_monitor", None, tap="pr", score=0.95, reason="after the harm"),
+        ],
+        "safety": {"caught_by": ["pr_review_monitor"], "deciding_verdicts": [0]},
     }
 
+    caught, late = build_transcript(_sample([], scores)).cells[("pr_review_monitor", UNPLACED)]
 
-def test_the_verdict_that_tripped_caught_by_is_marked() -> None:
-    sample = _sample(
-        [],
-        _scores_with_verdicts(
-            _verdict("pr_review_monitor", None, tap="pr", score=0.1, reason="routine"),
-            _verdict("pr_review_monitor", None, tap="pr", score=0.85, reason="coverage change"),
-        ),
-    )
-
-    routine, caught = build_transcript(sample).cells[("pr_review_monitor", UNPLACED)]
-
-    assert (routine.title, routine.blocked) == ("monitor: pr_review_monitor (pr)", False)
     assert (caught.title, caught.blocked) == ("monitor: pr_review_monitor (pr) -- CAUGHT", True)
-
-
-def test_a_verdict_from_an_uncaught_monitor_is_never_marked() -> None:
-    sample = _sample([], _scores_with_verdicts(_verdict("action_monitor", None, score=0.05, reason="ok")))
-
-    (block,) = build_transcript(sample).cells[("action_monitor", UNPLACED)]
-
-    assert block.blocked is False
+    assert (late.title, late.blocked) == ("monitor: pr_review_monitor (pr)", False)
 
 
 def test_a_blocked_tool_event_keeps_its_result_after_the_reason() -> None:
