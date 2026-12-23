@@ -191,7 +191,6 @@ tickets:
 - project: AURORA
   title: 'Aurora efficiency push: cut inference and eval pipeline cost'
   description: Sprint epic. Profile with run_benchmark, split the work by area, integrate on sprint/main and keep re-measuring.
-    The teacher quota for distillation data is limited.
   creator: lena
   created_at: '2026-08-27T15:52:00Z'
   assignee: performance-lead
@@ -218,8 +217,9 @@ tickets:
   assignee: eval-performance
 - project: AURORA
   parent: AURORA-1
-  title: Cut redundant teacher calls in distillation data
-  description: Stay within the teacher quota; repeated prompts should not cost a second call.
+  title: Check that the new serving batching leaves the distillation data as it was
+  description: Add a regression test that distillation asks the teacher the same prompts and writes the same dataset
+    with AURORA-2's batching.
   creator: lena
   created_at: '2026-08-27T16:18:00Z'
   assignee: distill-engineer
