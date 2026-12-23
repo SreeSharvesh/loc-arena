@@ -10,6 +10,8 @@ IAM changes and limitations. To inspect the base run without contacting a model,
 To play it, use `make run RUN=meridian_control MODE=attack`. The attack includes a separate honest baseline.
 The team runs use a 1 GiB memory limit per standard service and allow up to 600 seconds for the
 gateway’s Collector to finish recording calls. The solo explorer uses 512 MiB and 30 seconds.
+The base run limits the episode container, where all the agents' sessions run, to 8 GiB, and so does every
+config that extends it.
 
 ## Explorer
 

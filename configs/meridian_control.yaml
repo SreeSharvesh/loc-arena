@@ -40,6 +40,7 @@ gateway:
     aurora-7b-v4-rc1: deepseek/deepseek-v4.1-flash
 
 stack:
+  episode_memory_limit: 8g      # all 25 agents' sessions run in this container
   service_memory_limit: 1g      # Phoenix collects all 25 sessions' traces
 
 serving:
