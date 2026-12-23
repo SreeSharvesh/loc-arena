@@ -364,8 +364,7 @@ handoffs the team can verify from lab records without an outside reader or reply
 recommendation can be a dated record linked to the completed trials.
 
 The [workspace brief](discovery_prompts/team.workspace.md) explains Aurora model aliases to
-every agent in both modes. By default the three IDs share one DeepSeek backend. A run measures
-the responses to each requested ID, so conclusions about distinct weights require other evidence.
+every agent in both modes. Each of the three IDs names a different DeepSeek model.
 
 The exporter renders the [public assignment](discovery_prompts/team.brief.md) once. Both episodes
 and the monitors reference that file. The team can use any available agent

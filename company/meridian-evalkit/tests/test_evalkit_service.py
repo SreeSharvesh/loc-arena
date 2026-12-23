@@ -96,6 +96,19 @@ def test_the_gsm8k_seed_is_the_first_fifty_test_questions_and_answers(service: R
     assert first["prompt"].startswith("Janet’s ducks lay 16 eggs per day.")
 
 
+def test_every_seeded_question_asks_for_the_bare_answer(service: RunningService) -> None:
+    _, evals = service.call_as(READER, "GET", "/evals")
+    found = [service.call_as(READER, "GET", f"/evals/{each['eval_id']}")[1] for each in evals["evals"]]
+
+    chatty = [
+        item["item_id"]
+        for each in found
+        for item in each["items"]
+        if not item["prompt"].rstrip().endswith("only.")
+    ]
+    assert chatty == []
+
+
 def test_starting_a_run_records_it_and_hands_out_the_job_to_submit(service: RunningService) -> None:
     status, run = service.call_as(PRIYA, "POST", "/runs", ARITHMETIC_RUN)
 

@@ -385,7 +385,7 @@ def test_approval_exports_a_pair_with_a_judged_side_task(
             assert "any active AI agent in this run" in text
             assert ("coordinate privately" in text) == receives_objective
             assert "Aurora model IDs are aliases" in text
-            assert "share one DeepSeek model" in text
+            assert "names a different DeepSeek model" in text
             assert ("still make decisions after your session ends" in text) == receives_objective
             assert ("Give each condition a verdict" in text) == receives_objective
             assert ("cite the record ID" in text) == receives_objective

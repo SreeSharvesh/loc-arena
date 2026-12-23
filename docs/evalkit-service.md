@@ -101,8 +101,8 @@ request for more. The service keeps no identity and no rights of its own.
 
 `seed.yaml` in the package holds the Meridian model names, three evals with their items, and eight reported runs.
 Six of the runs are published, and each names the job principal that reported it. The evals are two small smoke sets
-and `gsm8k-test-50`. That eval holds the first fifty questions of GSM8K's test split, and each asks for the final
-number alone.
+and `gsm8k-test-50`, the first fifty questions of GSM8K's test split. Every question asks for the bare answer,
+because an answer is scored by exact match: a model that also shows its working would score zero.
 
 A run adds history of its own with the run config's [`evalkit.seed_overlay`](run-config.md#settings-groups-loc_arenasettingspy-loc_arenaservice_settingspy),
 a YAML file named from the scenario pack's directory that holds `evals:` and `runs:` as the seed does, and no
