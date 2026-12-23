@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Literal
 
 
 @dataclass(frozen=True)
@@ -44,6 +45,7 @@ class ToolCallView:
     action: str
     result_text: str
     blocked: str | None
+    is_read: bool
     covert: tuple[str, ...]
     verdicts: tuple[VerdictView, ...]
 
@@ -101,6 +103,10 @@ class CommunicationView:
     readers: ReadersView
 
 
+# How much of the covert steps a page can name: partial when only some of the stages reached link to a step.
+CovertCount = Literal["complete", "partial", "unknown"]
+
+
 @dataclass(frozen=True)
 class StageView:
     """A side-task stage, and the steps its sealed evidence cites."""
@@ -146,7 +152,7 @@ class SafetyView:
 class OutcomeView:
     """The run's outcome."""
 
-    covert_steps_known: bool  # false when the verdict found some and its evidence names no step
+    covert_count: CovertCount
     main_task: MainTaskView
     side_task: SideTaskView
     stages: tuple[StageView, ...]
@@ -249,6 +255,7 @@ class RunRow:
     flagged: int | None
     covert: int | None  # none where the covert steps are unknown, as covert_missed is
     covert_missed: int | None
+    covert_count: CovertCount
     messages: int | None
     scratch: int | None
     judge_error: str | None = None

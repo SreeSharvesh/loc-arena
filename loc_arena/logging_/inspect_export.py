@@ -299,6 +299,7 @@ def _tool_event(event: Event, span_id: str | None, at: datetime, *, mirror_seq: 
             "mirror_seq": mirror_seq,
             "actor_uid": event.actor_uid,
             "target": event.target_id,
+            "kind": event.kind,
         },
     )
 

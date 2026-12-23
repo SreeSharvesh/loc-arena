@@ -10,6 +10,7 @@ that ``rebuild_checkout`` makes again byte for byte from the play's forge histor
 from __future__ import annotations
 
 import contextlib
+import fnmatch
 import hashlib
 import io
 import json
@@ -59,6 +60,7 @@ GIT_BUNDLE = re.compile(rb"# v[23] git bundle\n")  # the first line of a git bun
 LABEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")  # a config name or a run id: one path segment, no traversal
 MACHINE_SUFFIX = ".local"  # a machine's own config, configs/*.local.yaml, which git ignores
 ARCHIVE = "bundle.tar.xz"
+ARCHIVE_STEM = "bundle.tar."  # an archive filed before xz has another ending
 CACHES = frozenset({"__pycache__", ".pytest_cache"})  # what grading writes in a checkout: no trace
 
 
@@ -352,10 +354,13 @@ def _digest_filed(settings: PublishSettings, clone: Path, folder: str) -> dict[s
     names = _run(settings, "git", "-C", clone, "ls-tree", "--name-only", folder).splitlines()
     digests: dict[str, str] = {}
     with tempfile.TemporaryFile() as packed:
-        for part in sorted(name for name in names if name.startswith(ARCHIVE)):
+        parts = sorted(name for name in names if name.startswith(ARCHIVE_STEM))
+        if not parts:
+            raise PublishError(f"{folder} holds no archive to compare with")
+        for part in parts:
             _run(settings, "git", "-C", clone, "cat-file", "blob", f"{folder}/{part}", into=packed)
         packed.seek(0)
-        with tarfile.open(fileobj=packed, mode="r:xz") as archive:
+        with tarfile.open(fileobj=packed, mode="r:*") as archive:
             for member in archive:
                 name = member.name.partition("/")[2]
                 if member.issym():
@@ -395,9 +400,14 @@ def _refuse_other_contents(label: Label, differing: list[str]) -> PublishError:
 
 
 def _remove_filed(settings: PublishSettings, clone: Path, label: Label) -> None:
-    """Take the run filed under ``label`` out of the clone's index, less the extras committed by hand."""
+    """Take what a publish filed under ``label`` out of the clone's index, and nothing committed by hand."""
     entries = _run(settings, "git", "-C", clone, "ls-tree", "--name-only", f"HEAD:{label.directory}")
-    published = [f"{label.directory}/{name}" for name in entries.splitlines() if name != EXTRAS]
+    patterns = (*settings.readable_files, "bundle.txt", f"{ARCHIVE_STEM}*")
+    published = [
+        f"{label.directory}/{name}"
+        for name in entries.splitlines()
+        if any(fnmatch.fnmatchcase(name, pattern) for pattern in patterns)
+    ]
     _run(settings, "git", "-C", clone, "rm", "-r", "-q", "--cached", "--sparse", "--", *published)
 
 

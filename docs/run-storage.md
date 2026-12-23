@@ -77,8 +77,8 @@ When the simulation is filed already, the publish fetches the stored archive and
 the run directory's. With the same contents it writes nothing and prints the folder's link. Otherwise it refuses and
 names each file that differs, is only in storage or is not in storage, such as a transcript written after an
 interrupted publish. To file the run directory in place of the stored copy, publish it again with `REPLACE=1` after
-`RUN_DIR`. The repository's history keeps the replaced copy. The folder's `extras/` stays as it is, and the run
-directory's `extras/` is not compared.
+`RUN_DIR`. The repository's history keeps the replaced copy. Files added to the folder by hand, such as a note or
+`extras/`, stay as they are, and the run directory's `extras/` is not compared.
 
 When another run is filed in the same folder, the publish refuses and names that run. It also refuses a run with a
 file that changed after its scan began. A git command that runs past `publish.command_seconds` fails the publish. When

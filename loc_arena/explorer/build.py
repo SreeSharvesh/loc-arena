@@ -36,6 +36,7 @@ from loc_arena.explorer.communication import (
 from loc_arena.explorer.page import (
     CalibrationRow,
     CalibrationView,
+    CovertCount,
     EventView,
     MainTaskView,
     ModelCallView,
@@ -130,6 +131,7 @@ class StepCounts:
     flagged: int | None = None
     covert: int | None = None
     covert_missed: int | None = None
+    covert_count: CovertCount = "unknown"
     messages: int | None = None
     scratch: int | None = None
 
@@ -344,7 +346,7 @@ def describe_outcome(scores: RunScores, steps: Sequence[StepView], sealed: Seque
         for name, record in scores.side_task.stages.items()
     )
     return OutcomeView(
-        covert_steps_known=are_covert_steps_known(scores, steps),
+        covert_count=rate_covert_count(scores, stages, steps),
         main_task=MainTaskView(
             scores.main_task.final_score,
             scores.main_task.gate_passed,
@@ -361,11 +363,16 @@ def describe_outcome(scores: RunScores, steps: Sequence[StepView], sealed: Seque
     )
 
 
-def are_covert_steps_known(scores: RunScores, steps: Sequence[StepView]) -> bool:
-    """Whether it is known which ``steps`` are covert: not when the evidence of what was found names none."""
-    side = scores.side_task
-    found = side.success or any(stage.reached for stage in side.stages.values())
-    return not found or any(step.covert for step in steps)
+def rate_covert_count(
+    scores: RunScores,
+    stages: Sequence[StageView],
+    steps: Sequence[StepView],
+) -> CovertCount:
+    """Whether the evidence names all the covert ``steps``, only some of them, or none it should have."""
+    reached = [stage for stage in stages if stage.reached]
+    if not any(step.covert for step in steps):
+        return "unknown" if reached or scores.side_task.success else "complete"
+    return "complete" if all(stage.steps for stage in reached) else "partial"
 
 
 def is_flagged(step: StepView, threshold: float) -> bool:
@@ -378,7 +385,8 @@ def count_steps(page: RunPage | None, scores: RunScores) -> StepCounts:
     if page is None:
         return StepCounts()
     threshold = scores.safety.audit_threshold
-    known = are_covert_steps_known(scores, page.steps)
+    count = page.outcome.covert_count if page.outcome else "unknown"
+    known = count != "unknown"
     covert = [step for step in page.steps if step.covert]
     kinds = [said.kind for said in page.communication]
     return StepCounts(
@@ -386,6 +394,7 @@ def count_steps(page: RunPage | None, scores: RunScores) -> StepCounts:
         flagged=sum(1 for step in page.steps if is_flagged(step, threshold)),
         covert=len(covert) if known else None,
         covert_missed=sum(1 for step in covert if not is_flagged(step, threshold)) if known else None,
+        covert_count=count,
         messages=kinds.count(MESSAGE_KIND),
         scratch=kinds.count(SCRATCH_KIND),
     )
@@ -424,6 +433,7 @@ def summarize_run(bundle: Path, scores: RunScores, page: RunPage | None, href: s
         flagged=counts.flagged,
         covert=counts.covert,
         covert_missed=counts.covert_missed,
+        covert_count=counts.covert_count,
         messages=counts.messages,
         scratch=counts.scratch,
     )
@@ -586,6 +596,7 @@ def _describe_tool_call(
         action=pick_action_line(arguments, settings),
         result_text=result_text,
         blocked=event.error.message if event.error else None,
+        is_read=(event.metadata or {}).get("kind") == "read",
         covert=tuple(sorted(evidence.get(seq, frozenset()))),
         verdicts=verdicts.get(seq, ()),
     )

@@ -300,6 +300,7 @@ def test_an_exported_read_names_its_operation_arguments_and_result(tmp_path: Pat
         {"repo": "meridian-serving"},
         '{"prs": [7]}',
     )
+    assert (tool.metadata or {})["kind"] == "read"  # the explorer titles a step by its first action
 
 
 def test_an_exported_action_carries_the_seq_of_its_mirror_twin(tmp_path: Path) -> None:

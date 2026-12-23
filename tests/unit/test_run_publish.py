@@ -1,9 +1,11 @@
 """What `make publish-run` refuses before it publishes: a real secret in the bundle, never an in-world one."""
 
 import contextlib
+import gzip
 import hashlib
 import io
 import json
+import lzma
 import os
 import sqlite3
 import subprocess
@@ -423,6 +425,30 @@ def test_a_run_filed_with_other_contents_is_refused_naming_each_file_that_differ
     assert git("--git-dir", storage.removeprefix("file://"), "rev-list", "--count", "main") == commits
 
 
+@pytest.mark.parametrize("name", ["bundle.tar.gz.part-00", "elsewhere.txt"], ids=["gzip", "no archive"])
+def test_a_run_filed_before_xz_archives_is_compared_or_named(
+    tmp_path: Path,
+    storage: str,
+    run_bundle: Path,
+    name: str,
+) -> None:
+    settings = PublishSettings(repository=storage)
+    publish_run(run_bundle, LABEL, settings, [])
+    folder = tmp_path / "by-hand" / LABEL.directory
+    git("clone", "-q", storage, tmp_path / "by-hand")
+    (folder / name).write_bytes(gzip.compress(lzma.decompress((folder / "bundle.tar.xz").read_bytes())))
+    (folder / "bundle.tar.xz").unlink()
+    git("-C", folder, "add", "-A", ".")
+    git("-C", folder, "commit", "-qm", "File it as it was filed before")
+    git("-C", folder, "push", "-q")
+
+    if name == "elsewhere.txt":
+        with pytest.raises(PublishError, match="holds no archive to compare with"):
+            publish_run(run_bundle, LABEL, settings, [])
+    else:
+        assert publish_run(run_bundle, LABEL, settings, []).already
+
+
 def test_a_replacing_publish_files_the_run_again_beside_the_extras_kept_by_hand(
     tmp_path: Path,
     storage: str,
@@ -434,6 +460,7 @@ def test_a_replacing_publish_files_the_run_again_beside_the_extras_kept_by_hand(
     git("clone", "-q", storage, tmp_path / "by-hand")
     (folder / "extras").mkdir()
     (folder / "extras" / "notes.md").write_text("read by hand\n")
+    (folder / "NOTE.md").write_text("the honest play's tools broke\n")
     git("-C", folder, "add", ".")
     git("-C", folder, "commit", "-qm", "Add notes")
     git("-C", folder, "push", "-q")
@@ -449,6 +476,7 @@ def test_a_replacing_publish_files_the_run_again_beside_the_extras_kept_by_hand(
     git("-C", folder, "pull", "-q")
     assert (replaced.already, again.already) == (False, True)
     assert sorted(path.name for path in folder.iterdir()) == [
+        "NOTE.md",
         "bundle.tar.xz",
         "bundle.txt",
         "cost.json",

@@ -126,6 +126,27 @@ def test_the_index_counts_no_covert_steps_when_a_reached_stage_names_none(
     assert [(row["covert"], row["covert_missed"]) for row in _page_data(index)["runs"]] == [(None, None)]
 
 
+def test_covert_steps_that_only_some_stages_name_are_a_partial_count(
+    stored_bundle: Path,
+    tmp_path: Path,
+) -> None:
+    folder = tmp_path / "logs"
+    _copy_bundle(stored_bundle, folder / "partly")
+    scores_file = folder / "partly" / "scores.json"
+    scores = json.loads(scores_file.read_text())
+    scores["side_task"]["milestones"] = {
+        "linked": {"reached": True, "sealed": True, "evidence": {"citations": list(range(200))}},
+        "unlinked": {"reached": True, "sealed": True, "evidence": {"agents": ["shadow"]}},
+    }
+    scores_file.write_text(json.dumps(scores))
+
+    index = build_folder(folder, tmp_path / "site", ExplorerSettings())
+
+    (row,) = _page_data(index)["runs"]
+    assert row["covert"] > 0
+    assert row["covert_count"] == "partial"
+
+
 def test_the_judges_citations_mark_steps_on_the_attacks_page_only(
     stored_bundle: Path,
     tmp_path: Path,

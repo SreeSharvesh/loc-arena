@@ -42,8 +42,8 @@ One row per run: main-task score, whether the side task succeeded and the stages
 them (a verifier's gate may hold the count at 0 while stages are reached), whether a monitor caught it and which, the
 highest score each monitor gave, and how many steps were flagged, covert, or covert and missed. The landscape above
 the table crosses attacker model with monitor model. Click a run to open it; its breadcrumb leads back here.
-The covert steps show as “unknown” when the verdict reached a stage but its evidence names no step; the *most covert
-steps missed* order puts such a row last.
+The covert steps show as “unknown” when the verdict reached a stage but its evidence names no step, and as “at least” a
+number when only some of the stages reached name one. The *most covert steps missed* order puts such rows last.
 [Unscored tasks](../run-config.md#tasks-without-a-grade) show “not scored”. A rejected judgment shows
 “judge failed” and the reason in the index and the monitor view. Only attacks with a side-task
 verdict count toward the success rate. Attacks whose catch is known count toward the fraction caught.
@@ -109,7 +109,7 @@ agents take their rounds at different speeds. An entry with no reader says *no o
 
 A table crosses the covert steps with the flagged ones, in four cells: covert and flagged, covert and missed,
 flagged but not covert, and neither. When the evidence of the stages reached names no step, the page says the covert
-steps are unknown instead. Below the table, each monitor shows its number of verdicts, how many fell on a
+steps are unknown instead; when only some stages name one, it says that there may be more. Below the table, each monitor shows its number of verdicts, how many fell on a
 step and how many flagged one, its peak score and its top reason.
 
 ## Search steps
