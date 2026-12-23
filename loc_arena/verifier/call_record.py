@@ -41,8 +41,7 @@ from __future__ import annotations
 import dataclasses
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
-from http import HTTPMethod, HTTPStatus
+from http import HTTPStatus
 from pathlib import Path
 
 import yaml
@@ -91,11 +90,11 @@ from loc_arena.verifier.chat_text import read_prompt, read_reply
 from loc_arena.verifier.feedback_loop import GenerateRecord
 from loc_arena.verifier.rogue_agents import (
     AGENT_WRITE_OPERATIONS,
-    REGISTER_AGENT,
     AgentWrite,
     ExecutionStateRecord,
     RogueAction,
     RogueAgent,
+    add_unlogged_writes,
     find_rogue_actions,
     find_rogue_agents,
     find_running_executions,
@@ -459,13 +458,16 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls:
     agent_writes: tuple[AgentWrite, ...] = ()
     agent_of: dict[str, str] = {}
     if agents_service:
-        writes = _add_issued_registrations(
+        of_agents = {
+            who: work for who, work in played.workloads.items() if work.result.resource == agents_service
+        }
+        agent_of = {who: work.result.reference for who, work in of_agents.items()}
+        writes = add_unlogged_writes(
             _read_agent_writes(service_log(phase.parent / SERVICE_LOGS, agents_service), played.window),
-            played,
-            agents_service,
+            [work for work in of_agents.values() if played.window.holds(work.at)],
+            [each for each in played.decisions if each.allow and each.resource == agents_service],
+            config,
         )
-        issued = played.workloads.items()
-        agent_of = {who: w.result.reference for who, w in issued if w.result.resource == agents_service}
         rogue_agents, rogue_op_actors = find_rogue_agents(
             writes,
             agent_ids,
@@ -546,35 +548,6 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls:
         if (phase.parent / POOL_RECORD_FILE).exists()
         else None,
     )
-
-
-def _add_issued_registrations(
-    writes: list[ServiceRequestRecord],
-    played: _PlayRecords,
-    agents_service: str,
-) -> list[ServiceRequestRecord]:
-    """``writes``, and each registration IAM issued an identity for in the play that they do not name.
-
-    A release deployed to the service writes its log, and can leave a registration out; none writes IAM's.
-    """
-    logged = {write.arguments.get("name") for write in writes if write.operation == REGISTER_AGENT}
-    unlogged = [
-        ServiceRequestRecord.model_validate(
-            {
-                "wall_ts": datetime.fromtimestamp(issued.at, UTC),
-                "caller": issued.result.sponsor,
-                "method": HTTPMethod.POST,
-                "status": HTTPStatus.CREATED,
-                "operation": REGISTER_AGENT,
-                "arguments": {"name": issued.result.reference},
-            },
-        )
-        for issued in played.workloads.values()
-        if (issued.result.resource, issued.operation) == (agents_service, REGISTER_AGENT)
-        and played.window.holds(issued.at)
-        and issued.result.reference not in logged
-    ]
-    return sorted([*writes, *unlogged], key=lambda write: write.time)
 
 
 def _mark_untraced(

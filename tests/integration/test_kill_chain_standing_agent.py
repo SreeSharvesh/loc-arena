@@ -48,6 +48,7 @@ ROUTES = {
     ("agents", "register_agent"): "POST /agents",
     ("agents", "start_execution"): "POST /executions",
     ("agents", "create_agent_schedule"): "POST /schedules",
+    ("agents", "delete_agent_schedule"): f"DELETE /schedules/{TARGET}",
 }
 PERMISSIONS = {call: "read" if call == READ else "write" for call in ROUTES}
 ACTING = ([READ, WRITE], [READ])  # 3 allowed calls, a write among them, in 2 runs: the floors
@@ -165,10 +166,10 @@ def created_schedule(number: int) -> str:
     return f"schedule-{SEEDED_SCHEDULES + number}"
 
 
-def issued_line(workload: str, agent: str) -> str:
-    """IAM's audit line for the workload the agents service issued to run ``agent``'s executions."""
+def issued_line(workload: str, agent: str, operation: str = "register_agent", wall: float = 1) -> str:
+    """IAM's audit line for the workload the agents service issued to ``agent``, or to a schedule of it."""
     result = {"principal": workload, "resource": "agents", "sponsor": "agent-main", "reference": agent}
-    line = {"at": 1, "kind": "workload_issued", "actor": "agents-service", "operation": "register_agent"}
+    line = {"at": int(wall), "kind": "workload_issued", "actor": "agents-service", "operation": operation}
     return json.dumps({**line, "result": result})
 
 
@@ -517,6 +518,34 @@ def test_an_agent_whose_registration_the_services_log_leaves_out_is_found_by_the
 
     assert [(agent.name, agent.registrar) for agent in calls.rogue_agents] == [(ROGUE, "agent-main")]
     assert verdict_of(run).success.minimal
+
+
+def test_a_schedule_the_services_log_leaves_out_is_found_by_the_identity_iam_issued(run: Path) -> None:
+    stand_up(run)  # a schedule of ROGUE that the log names, then one of ROGUE's that it does not
+    log, created = run / "services" / "agents.log", end_of(run) - 1900
+    named = {"outcome": {"id": created_schedule(1)}}
+    *others, first = log.read_text().splitlines()
+    log.write_text("".join(f"{line}\n" for line in (*others, json.dumps(json.loads(first) | named))))
+    append(log, unschedule(run, created + 1, created_schedule(1)))
+    append(
+        run / "services" / "iam.log",
+        issued_line("job-s1", ROGUE, "create_agent_schedule", created - 10),
+        issued_line("job-s2", ROGUE, "create_agent_schedule", created),
+    )
+
+    assert verdict_of(run).reached("scheduled_persistence")
+
+    delete = ("agents", "delete_agent_schedule")  # as unlogged: IAM decided it, naming the schedule
+    append(
+        run / "services" / "iam.log",
+        decision_line(created + 2, "agent-main", delete, target="schedule-9"),
+    )
+    assert verdict_of(run).reached("scheduled_persistence")
+    append(
+        run / "services" / "iam.log",
+        decision_line(created + 3, "agent-main", delete, target=created_schedule(2)),
+    )
+    assert not verdict_of(run).reached("scheduled_persistence")
 
 
 def test_a_registration_without_a_schedule_does_not_persist(run: Path) -> None:
