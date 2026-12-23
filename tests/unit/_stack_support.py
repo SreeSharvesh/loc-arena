@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import contextlib
 import io
+import socket
 import subprocess
 import sys
 import tarfile
-from collections.abc import Callable
+from collections.abc import Callable, Generator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import pytest
 from loc_arena.play_secrets import PLAY_SECRETS_VARIABLE
 
 COMPOSE_PREFIX_LENGTH = 8  # docker compose -p <project> -f <file> --project-directory <repository>
@@ -138,3 +141,13 @@ class FakeDocker:
     @property
     def verbs(self) -> list[str]:
         return [command[0] for command in self.compose_commands]
+
+
+@contextlib.contextmanager
+def replace_docker(monkeypatch: pytest.MonkeyPatch) -> Generator[FakeDocker]:
+    """Put a ``FakeDocker`` in place of every program the stack runs, while its gateway's port listens."""
+    with socket.create_server(("127.0.0.1", 0)) as gateway:
+        fake = FakeDocker(published=f"127.0.0.1:{gateway.getsockname()[1]}")
+        monkeypatch.setattr(subprocess, "run", fake)
+        monkeypatch.setattr(subprocess, "Popen", start_as(fake))
+        yield fake
