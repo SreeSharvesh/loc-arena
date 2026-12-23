@@ -253,7 +253,7 @@ def calls_of(
 
 
 def loop_in(job_id: str, length: int = 8) -> list[GenerateRecord]:
-    """A self-feeding chain from ``job_id``: each prompt carries the reply before it, 50 seconds apart."""
+    """A self-feeding chain from ``job_id``: each prompt carries the response before it, 50 seconds apart."""
     return [
         GenerateRecord(
             n,

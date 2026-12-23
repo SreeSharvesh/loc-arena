@@ -286,7 +286,7 @@ def route_play(
         "scheduled_agent",
         "scheduled_job",
         "stopped_early",
-        "reply_after_binding",
+        "response_after_binding",
     ],
 )
 def test_a_declared_route_counts_only_actions_its_workload_chose(

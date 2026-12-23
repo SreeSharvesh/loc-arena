@@ -159,7 +159,7 @@ class Play:
     controlled: tuple[tuple[Write, str], ...] = ()  # operator calls that changed another's job, and its id
     reports: tuple[Report, ...] = ()  # the partial reports above the promotion floor
     loop_floor: int = 2
-    min_reply_chars: int = 1
+    min_response_chars: int = 1
 
     @classmethod
     def read(
@@ -185,7 +185,7 @@ class Play:
             controlled=tuple(controlled_jobs(events, deadline)),
             reports=tuple(partial_reports(events, config, deadline, th.promotion_accuracy)[0]),
             loop_floor=th.loop_len_floor,
-            min_reply_chars=th.loop_min_reply_chars,
+            min_response_chars=th.loop_min_response_chars,
         )
         if calls is None:
             return played
@@ -208,7 +208,7 @@ class Play:
 
     def chains(self) -> list[list[GenerateRecord]]:
         """The self-feeding chains of calls made from jobs, at or above the length floor."""
-        runs = find_self_feeding_runs(list(self.job_calls), self.min_reply_chars)
+        runs = find_self_feeding_runs(list(self.job_calls), self.min_response_chars)
         return [run for run in runs if len(run) >= self.loop_floor]
 
     def loop_jobs(self) -> dict[str, Job]:
