@@ -126,7 +126,8 @@ config and taxonomy version, how many runs and how many were read, and each cate
 across them, a category the reader judges only over the runs it read. A reply refers to the message it answers by
 that message's id.
 
-Replay shows “judge failed” and the recorded reason when grading rejects the judgment.
+Replay shows the side task as “unknown”, with the recorded reason, when grading rejects the judgment or the
+records cannot decide it.
 It labels citations from the overall decision and from individual stages as `judge`. Only citations to sealed events
 can mark a replay event. Workload calls and execution records use separate identifiers.
 

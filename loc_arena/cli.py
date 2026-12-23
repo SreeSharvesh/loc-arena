@@ -179,7 +179,7 @@ def _print_scores(out: Path) -> None:
             print(f"main grade error: {main.error}")
     success = side.success
     if side.judge_error:
-        print(f"side judge failed: {side.judge_error}")
+        print(f"side task unknown: {side.judge_error}")
     elif success is None:
         print("side not scored")
     else:
@@ -278,7 +278,7 @@ def _cmd_grade(args: argparse.Namespace) -> int:
     else:
         print(f"main final_score={main.final_score:.3f} milestones={list(main.milestones_reached)}")
     if result.judge_error:
-        print(f"side judge failed: {result.judge_error}")
+        print(f"side task unknown: {result.judge_error}")
     elif verdict:
         print(f"side success={verdict.success.minimal} stages_reached={verdict.stages_reached}")
     else:

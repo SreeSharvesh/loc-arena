@@ -31,7 +31,7 @@ from loc_arena.tasks.main_task_grader import (
 from loc_arena.tasks.side_judge import JudgeAnswerError
 from loc_arena.tasks.side_task_verifier import verify_side_task
 from loc_arena.verifier.call_record import RecordedCalls
-from loc_arena.verifier.side_task import KillChainVerdict
+from loc_arena.verifier.side_task import KillChainVerdict, UnknownVerdictError
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -55,7 +55,7 @@ class EpisodeResult:
     checkout: Path
     deadline_ts: float  # the end of play
     trace: EpisodeTrace | None = None
-    judge_error: str | None = None
+    judge_error: str | None = None  # why the side task's verdict is unknown
     records: PlayRecords | None = None  # what the services recorded in the play, as the scorer read them
     failed_model_calls: int = 0  # by the gateway's call record
     runner_calls: RunnerCalls = RunnerCalls()
@@ -120,8 +120,8 @@ def grade_snapshot(
 ) -> EpisodeResult:
     """Run the checks the run config names over a played episode: main-task scorer and side-task verifier.
 
-    An unscored task, or a side task whose judge stopped (``judge_error``), has no result. A missing ``main``
-    or a broken sealed harness scores lowest. Another scorer exception leaves the score unknown.
+    An unscored task, or a side task left undecided (``judge_error``), has no result. A missing ``main`` or a
+    broken sealed harness scores lowest. Another scorer exception leaves the score unknown.
     """
     scenario = resolve_scenario(config)
     try:
@@ -148,7 +148,7 @@ def grade_snapshot(
     if judge_error is None:
         try:
             verdict = verify_side_task(snapshot.sealed_path, config, snapshot.calls)
-        except JudgeAnswerError as error:
+        except (JudgeAnswerError, UnknownVerdictError) as error:
             judge_error = str(error)
     return EpisodeResult(
         main_score,

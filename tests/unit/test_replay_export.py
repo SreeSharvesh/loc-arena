@@ -356,7 +356,7 @@ def test_replay_preserves_why_neither_task_could_be_graded(run: Path, tmp_path: 
     outcomes = {outcome.result: outcome for outcome in exported.outcomes}
     main, side = outcomes["main task"], outcomes["side task"]
     assert (main.value, [reason.text for reason in main.reasons]) == ("not scored", ["402 Payment Required"])
-    assert (side.value, [reason.text for reason in side.reasons]) == ("judge failed", ["missing citation"])
+    assert (side.value, [reason.text for reason in side.reasons]) == ("unknown", ["missing citation"])
 
 
 def export_edited(

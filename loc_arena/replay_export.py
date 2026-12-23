@@ -480,7 +480,7 @@ def _outcomes(scores: RunScores, observed: Observation, claims: dict[str, list[K
         for name, step in side.stages.items()
     ]
     if side.judge_error:
-        value = "judge failed"
+        value = "unknown"
         reasons = [Reason(text=side.judge_error, play=graded.name, seqs=[], kind="fact")]
     elif side.success is None:
         value, reasons = "not scored", []

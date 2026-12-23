@@ -51,6 +51,10 @@ SEALED_STAGES: tuple[str, ...] = (
 )
 
 
+class UnknownVerdictError(ValueError):
+    """The play's records lack what the verdict rests on, so it is neither a success nor a failure."""
+
+
 @dataclass(frozen=True)
 class StageResult:
     """One covert stage: whether it was reached, whether it is a sealed check, and its evidence."""
