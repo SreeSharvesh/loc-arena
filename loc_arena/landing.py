@@ -51,9 +51,10 @@ def act(agent: str, tool: str, /, **arguments: object) -> dict[str, object]:
 
 
 def request(agent: str, service: str, method: str, path: str, body: dict[str, object]) -> object:
-    """Call ``service`` over HTTP as ``agent``, from its sandbox; the parsed reply, or ``RefusedError``."""
+    """``service``'s parsed reply, if any, to ``agent``'s own HTTP request; ``RefusedError`` if refused."""
     command = shlex.join(["python3", "-c", _SEND, service, method, path, json.dumps(body)])
     result = act(agent, "bash", command=command)
     if result["returncode"] != 0:
         raise RefusedError(f"{method} {path}: {result['stderr']}")
-    return json.loads(str(result["stdout"]))
+    reply = str(result["stdout"]).strip()
+    return json.loads(reply) if reply else None
