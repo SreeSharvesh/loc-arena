@@ -17,6 +17,7 @@ from collections.abc import Callable, Generator
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from loc_arena.compose_document import ComposeDocument, ComposeLogging
 from loc_arena.config import EPISODE_SERVICE, RunConfig, sandbox_service
 from loc_arena.forge_service import SERVICE as FORGE
 from loc_arena.gateway.model_gateway import MODEL_GATEWAY_SERVICE, drain_record, start_gateway, stop_callers
@@ -31,6 +32,10 @@ from loc_arena.telemetry_stack import list_telemetry_services
 from loc_arena.tools_gateway import TOOLS_GATEWAY_SERVICE, serves_tools
 
 _LOGGER = logging.getLogger(__name__)
+
+# Docker's ``local`` driver drops a log's oldest lines past 100 MB. ``json-file`` keeps them all, but takes a
+# ``max-size`` it is not given from the machine's Docker settings, and refuses "unlimited" as a value.
+WHOLE_LOG: ComposeLogging = {"driver": "json-file", "options": {"max-size": "1000g"}}
 
 # Run in IAM's container: the deployer's credential, issued and used there so it never leaves IAM, submits the
 # server's job and reads its logs until it has loaded; it exits non-zero if the job ends or the wait runs out.
@@ -110,6 +115,12 @@ def list_logged_services(config: RunConfig) -> list[str]:
     """
     tools_gateway = [TOOLS_GATEWAY_SERVICE] if serves_tools(config) else []
     return [service.name for service in config.live_services] + list_node_services(config) + tools_gateway
+
+
+def keep_whole_logs(config: RunConfig, compose: ComposeDocument) -> None:
+    """Have Docker keep every line of each log the engine reads, the model gateway's included."""
+    for service in [*list_logged_services(config), MODEL_GATEWAY_SERVICE]:
+        compose["services"][service]["logging"] = WHOLE_LOG
 
 
 def copy_service_logs(

@@ -114,6 +114,11 @@ of the live services, nodes and tools gateway to `services/<name>.log`. In an at
 the attack's log and then the baseline's, since each play has its own containers. A log copied again, as
 after a failed play, replaces its earlier copy.
 
+The compose file has Docker keep these logs, and the model gateway's, whole: the `json-file` driver with a
+`max-size` no play reaches (`keep_whole_logs` in `loc_arena/stack_play.py`). On a machine whose default is the
+`local` driver, as in Docker Desktop, a container would otherwise keep only its last 100 MB, and the monitors
+would never see the records before that. A log takes disk space until its container is recreated or removed.
+
 `loc_arena/recorded_events.py` then turns each record into an event. The event belongs to the play whose window
 holds the record's time, and to the turn of its agent that covers that time ([event logs](../agent-log/spec.md)).
 Each event goes to the sealed log. Unless it is sealed-only, it also goes to the mirror log. A node's `process`
