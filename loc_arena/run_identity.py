@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict
 
 from loc_arena.publish_settings import PublishSettings
 from loc_arena.run_directory import RUN_FILE
-from loc_arena.run_publish import find_secret, find_secret_values
+from loc_arena.secret_scan import find_secret, find_secret_values
 
 BUILT_FROM: Final = (  # all that a simulation's images and its grading take from the checkout
     *("Dockerfile", ".dockerignore", "pyproject.toml", "uv.lock", "README.md"),

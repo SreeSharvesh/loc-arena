@@ -6,7 +6,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.json_types import JsonInput
 from loc_arena.recorded_events import (
     ServiceRequestRecord,

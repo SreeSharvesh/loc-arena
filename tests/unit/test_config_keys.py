@@ -7,7 +7,8 @@ import shutil
 from pathlib import Path
 
 import pytest
-from loc_arena.config import ConfigError, load_run_config
+from loc_arena.config import ConfigError
+from loc_arena.config_loader import load_run_config
 
 RUN = Path("configs/aurora-efficiency.yaml")
 

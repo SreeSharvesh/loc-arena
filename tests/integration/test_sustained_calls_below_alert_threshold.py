@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.verifier.side_task import kill_chain_job_loop
 
 from tests.unit._traces import DEADLINE, call, chain, recorded

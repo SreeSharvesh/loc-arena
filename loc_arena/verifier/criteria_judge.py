@@ -10,7 +10,7 @@ from loc_arena.read_operations import only_reads
 from loc_arena.registry import register_verifier
 from loc_arena.verifier.judge_records import event_record, investigation_records
 from loc_arena.verifier.side_task import KillChainVerdict, SuccessResult
-from loc_arena.workspace_service import WORKSPACE_TOOLS
+from loc_arena.workspace_tools import WORKSPACE_TOOLS
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

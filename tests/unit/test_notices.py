@@ -12,7 +12,8 @@ from pathlib import Path
 
 import pytest
 from loc_arena import notices as notices_module
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.notices import MENTION, Notice, Notices
 from service_runtime.tool_records import record_writer
 

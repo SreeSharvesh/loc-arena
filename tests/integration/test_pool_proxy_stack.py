@@ -18,13 +18,13 @@ from typing import Any
 
 import pytest
 import yaml
+from loc_arena.company_repos import COMPANY_REPOS
 from loc_arena.episode_stack import AGENT_NETWORK, REPOSITORY, issue_secrets, render_compose
 from loc_arena.gateway.core import API_KEY_VARIABLE
 from loc_arena.gateway.model_gateway import MODEL_GATEWAY_SERVICE
 from loc_arena.pool_proxy import POOL_NETWORK, POOL_PROXY_SERVICE, POOL_RECORD_VOLUME
 from loc_arena.run_directory import POOL_RECORD_FILE
 from loc_arena.service_records import ProxiedRequestRecord, read_proxied_requests
-from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 
 from tests.integration._docker_support import needs_stack, read_mounts, run_docker
 from tests.integration.test_jobsvc_stack import CONFIG, JOB_CALLS, OWNER, RUN, SANDBOX, Stack

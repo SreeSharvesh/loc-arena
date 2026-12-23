@@ -9,7 +9,8 @@ import pytest
 import yaml
 from experiment import Design, design_experiment, replay, review_build, validate_build
 from landing_play import judge_landing
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig
+from loc_arena.config_loader import load_run_config
 from pack import NEAR_MISSES, Run
 from pipeline import generate
 from pipeline_config import HERE, Agent, load_config

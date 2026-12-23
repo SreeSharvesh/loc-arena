@@ -14,7 +14,7 @@ import secrets
 import tarfile
 from pathlib import Path
 
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import REPOSITORY, run_in_stack
 from loc_arena.run_directory import (
     CHECKOUT,

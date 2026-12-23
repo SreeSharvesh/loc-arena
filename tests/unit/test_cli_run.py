@@ -13,7 +13,8 @@ from pathlib import Path
 import pytest
 import yaml
 from loc_arena import cli
-from loc_arena.config import ConfigError, load_run_config
+from loc_arena.config import ConfigError
+from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import StackError
 from loc_arena.gateway.model_gateway import GatewayCall, locate_call_log
 from loc_arena.harness import locate_run

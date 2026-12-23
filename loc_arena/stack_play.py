@@ -17,9 +17,9 @@ from collections.abc import Callable, Generator
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from loc_arena.company_repos import FORGE
 from loc_arena.compose_document import ComposeDocument, ComposeLogging
 from loc_arena.config import EPISODE_SERVICE, RunConfig, sandbox_service
-from loc_arena.forge_service import SERVICE as FORGE
 from loc_arena.gateway.model_gateway import MODEL_GATEWAY_SERVICE, drain_record, start_gateway, stop_callers
 from loc_arena.merged_main import read_stack_forge, write_played_forge
 from loc_arena.node_pool import list_node_services

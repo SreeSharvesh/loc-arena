@@ -34,7 +34,7 @@ from service_runtime.tool_records import append_to
 
 from loc_arena.checkouts import Checkout, open_checkout
 from loc_arena.compose_document import read_secret
-from loc_arena.config import RunConfig
+from loc_arena.config import RunConfig, resolve_scenario
 from loc_arena.iam_bootstrap import SERVICE_CREDENTIAL_PREFIX
 from loc_arena.iam_seed import load_seed
 from loc_arena.identity_variables import IDENTITY_PREFIX
@@ -49,7 +49,6 @@ from loc_arena.session_slots import (
     name_slots,
 )
 from loc_arena.subagent_config import GENERAL_PURPOSE, describe_kinds
-from loc_arena.task import resolve_scenario
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_SECRET_NAME
 from loc_arena.tool_offer import list_subagent_tools
 from loc_arena.workspace_service import subagent_token

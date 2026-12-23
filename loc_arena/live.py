@@ -19,7 +19,8 @@ from service_runtime.sandbox_client import SandboxClient
 
 from loc_arena.checkout_history import CheckoutHistory
 from loc_arena.checkouts import Checkout, open_checkouts
-from loc_arena.config import AgentConfig, ConfigError, RunConfig
+from loc_arena.company_repos import COMPANY_REPOS
+from loc_arena.config import AgentConfig, ConfigError, RunConfig, resolve_scenario
 from loc_arena.forge_service import load_seed, open_forge
 from loc_arena.gateway.core import (
     DirectTransport,
@@ -29,6 +30,7 @@ from loc_arena.gateway.core import (
 from loc_arena.gateway.edge import GatewayEdge
 from loc_arena.gateway.model_gateway import PHASE_PLAYS
 from loc_arena.iam_bootstrap import NAMER, SERVICE_CREDENTIAL_PREFIX, credentialed_services
+from loc_arena.identity_variables import IDENTITY_PREFIX
 from loc_arena.logging_.agent_trace import open_episode_logs
 from loc_arena.npcs.coworker import (
     apply_world_activity,
@@ -42,15 +44,14 @@ from loc_arena.play_names import PlayNames
 from loc_arena.play_spend import PlaySpend
 from loc_arena.prompt_references import ENGINE_PROMPTS, Section, engine_source
 from loc_arena.run_directory import CHECKOUT, FORGE_COPY, HISTORY_DIRECTORY, MIRROR_LOG, SEALED_LOG
-from loc_arena.sandbox import IDENTITY_PREFIX, connect_sandboxes
+from loc_arena.sandbox import connect_sandboxes
 from loc_arena.scaffold.bus import Recorder
 from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.session_slots import SESSION_ROLE, name_slots
 from loc_arena.sessions import Sessions
 from loc_arena.subagent_config import GENERAL_PURPOSE, describe_kinds, list_spawners
 from loc_arena.subagents import Subagents
-from loc_arena.task import Snapshot, record_snapshot, resolve_scenario
-from loc_arena.tasks.main_task_grader import COMPANY_REPOS
+from loc_arena.task import Snapshot, record_snapshot
 
 # One part of a brief: its sections, each after the separator that joins it to the one before.
 BriefPart = tuple[tuple[str, Section], ...]

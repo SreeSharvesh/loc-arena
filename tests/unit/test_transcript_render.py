@@ -4,13 +4,13 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
-from loc_arena.config import load_run_config
-from loc_arena.logging_ import transcript_render
+from loc_arena.config_loader import load_run_config
 from loc_arena.logging_.agent_trace import AgentTrace
 from loc_arena.logging_.events import AppendOnlyLog, Event
-from loc_arena.logging_.inspect_export import EpisodeExport, write_run_eval
-from loc_arena.logging_.transcript_lanes import UNPLACED, WORLD, Block, SampleTranscript
-from loc_arena.logging_.transcript_render import write_transcripts
+from loc_arena.views import transcript_render
+from loc_arena.views.inspect_export import EpisodeExport, write_run_eval
+from loc_arena.views.transcript_lanes import UNPLACED, WORLD, Block, SampleTranscript
+from loc_arena.views.transcript_render import write_transcripts
 
 CFG = load_run_config("configs/aurora-efficiency.yaml")
 

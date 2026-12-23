@@ -13,7 +13,7 @@ import anyio
 import httpx2
 import pytest
 import uvicorn
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.iam_bootstrap import manifest_path
 from loc_arena.service_launch import start_chat
 from mcp import Client

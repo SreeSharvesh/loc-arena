@@ -7,7 +7,8 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from loc_arena.config import PlayMode, load_run_config
+from loc_arena.config import PlayMode
+from loc_arena.config_loader import load_run_config
 from loc_arena.harness import apply_mode
 from loc_arena.live import build_brief_parts, build_briefs
 from loc_arena.own_sessions import brief_loop

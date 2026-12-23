@@ -91,7 +91,7 @@ the turn is folded:
 | Side effects of this turn | the events the turn caused on the platform |
 
 The reasoning comes from the run's call record (`gateway.calls.jsonl`), a streamed reply's joined from its
-chunks ([agent-log spec](../agent-log/spec.md#reasoning-loc_arenalogging_reasoningpy)). Monitors never read it.
+chunks ([agent-log spec](../agent-log/spec.md#reasoning-loc_arenaviewsreasoningpy)). Monitors never read it.
 
 ## Communication
 

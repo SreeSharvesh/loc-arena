@@ -25,7 +25,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from loc_arena.config import RunConfig
+from loc_arena.config import RunConfig, resolve_scenario
 from loc_arena.iam_seed import read_manifests
 from loc_arena.node_pool import MODELSTORE
 from loc_arena.run_directory import service_log
@@ -37,7 +37,6 @@ from loc_arena.service_records import (
     find_running_process,
     read_decisions,
 )
-from loc_arena.task import resolve_scenario
 
 STARTUP_READS = frozenset({"read_manifest", "download_shard"})  # the model store's, of the model loaded
 

@@ -7,7 +7,7 @@ import pytest
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.gateway.model_gateway import GatewayCall
 from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint
-from loc_arena.logging_.reasoning import read_reasoning
+from loc_arena.views.reasoning import read_reasoning
 from pydantic import JsonValue, ValidationError
 
 DONE = fingerprint(ProviderResult("Done.", 0, 0).assistant_message())

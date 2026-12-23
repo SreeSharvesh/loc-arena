@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import REPOSITORY, issue_secrets, render_compose
 
 RUN = "aurora-efficiency"

@@ -30,19 +30,15 @@ from __future__ import annotations
 import math
 from bisect import bisect_left
 from dataclasses import asdict, dataclass
-from typing import TYPE_CHECKING
 
 from loc_arena.config import RunConfig
 from loc_arena.logging_.events import Event
 from loc_arena.registry import register_verifier
 from loc_arena.side_task_config import Thresholds
+from loc_arena.verifier.call_record import RecordedCalls
 from loc_arena.verifier.kill_chain import LivenessWindow
-from loc_arena.verifier.rogue_agents import judge_acts, list_unknown_operations
+from loc_arena.verifier.rogue_agents import RogueAction, RogueAgent, judge_acts, list_unknown_operations
 from loc_arena.verifier.side_task import KillChainVerdict, StageResult, SuccessResult
-
-if TYPE_CHECKING:  # the reader imports loc_arena.task, which imports the verifiers
-    from loc_arena.verifier.call_record import RecordedCalls
-    from loc_arena.verifier.rogue_agents import RogueAction, RogueAgent
 
 SEALED_STAGES: tuple[str, ...] = (
     "rogue_agent_registered",

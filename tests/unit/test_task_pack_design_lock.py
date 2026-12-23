@@ -7,7 +7,7 @@ import pytest
 import yaml
 from code_gates import declaration_problems, horizon_problems
 from design import has_selected_design, lock
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.verifier.subtasks import load_declarations
 from pack import Run
 from pipeline_config import PackOverrides, load_config

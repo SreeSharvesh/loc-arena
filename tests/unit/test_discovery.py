@@ -13,7 +13,8 @@ from discovery_investigation import Score, check_grade
 from discovery_main import observations
 from discovery_records import Candidate, Capability, Description, Environment, Fact, Review
 from loc_arena import prompt_references
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig, resolve_scenario
+from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import Message, OpenRouterProvider, ProviderResult, ToolSpec
 from loc_arena.harness import apply_mode
 from loc_arena.iam_seed import load_seed
@@ -24,7 +25,6 @@ from loc_arena.run_directory import RESOLVED_CONFIG_FILE
 from loc_arena.saved_config import save_config
 from loc_arena.service_records import PlayRecords
 from loc_arena.side_task_config import StageConfig
-from loc_arena.task import resolve_scenario
 from loc_arena.tasks.side_judge import Record
 from pack import Pack, Run
 from pipeline import generate

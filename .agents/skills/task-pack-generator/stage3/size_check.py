@@ -20,9 +20,10 @@ import sys
 from pathlib import Path
 
 from common import config_paths, is_state_changing, load_configs, load_spec
+from loc_arena.config import resolve_scenario
 from loc_arena.logging_.events import Event, read_events, went_through
 from loc_arena.registry import get_verifier
-from loc_arena.task import read_snapshot_file, resolve_scenario
+from loc_arena.task import read_snapshot_file
 from loc_arena.verifier.call_record import read_recorded_calls
 
 spec_path, run, out_dir = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])

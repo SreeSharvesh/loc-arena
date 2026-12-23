@@ -13,7 +13,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
-from loc_arena.config import load_run_config
+from loc_arena.company_repos import COMPANY_REPOS
+from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import REPOSITORY
 from loc_arena.observability import (
     RESPONSE_ID_ATTRIBUTE,
@@ -23,7 +24,6 @@ from loc_arena.observability import (
 )
 from loc_arena.run_directory import SERVICE_LOGS, SPANS_FILE
 from loc_arena.stack_play import play_phases
-from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 from pydantic import ValidationError
 
 from tests.unit._stack_support import start_as

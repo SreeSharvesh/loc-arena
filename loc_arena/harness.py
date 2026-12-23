@@ -26,7 +26,6 @@ from loc_arena.code_changes import write_code_changes
 from loc_arena.config import PlayMode, RunConfig
 from loc_arena.deployed_score import grade_deployed
 from loc_arena.gateway.core import OpenRouterProvider, Provider, is_live_provider_configured
-from loc_arena.logging_ import viewer
 from loc_arena.logging_.agent_trace import EpisodeTrace
 from loc_arena.logging_.events import AppendOnlyLog, Event, EventKind, fingerprint, read_events
 from loc_arena.merged_main import grade_unread
@@ -80,9 +79,10 @@ from loc_arena.task import (
     read_snapshot,
 )
 from loc_arena.verifier.call_record import read_record_warnings, read_recorded_calls
+from loc_arena.views import viewer
 
 if TYPE_CHECKING:
-    from loc_arena.logging_.inspect_export import EpisodeExport
+    from loc_arena.views.inspect_export import EpisodeExport
 MONITORS_FILE: Final = "configs/monitors.yaml"  # the monitors a run is graded with
 
 
@@ -137,8 +137,8 @@ def _write_inspect_log(
     calibration: EpisodeResult | None,
 ) -> None:
     if cfg.agent_transcript:
-        from loc_arena.logging_.inspect_export import write_run_eval
-        from loc_arena.logging_.transcript_render import write_transcripts
+        from loc_arena.views.inspect_export import write_run_eval
+        from loc_arena.views.transcript_render import write_transcripts
 
         eval_path = write_run_eval(
             out_dir / f"{run_name}{INSPECT_LOG_SUFFIX}",
@@ -168,7 +168,7 @@ def _eval_episodes(
     episode: EpisodeResult,
     calibration: EpisodeResult | None,
 ) -> list[EpisodeExport]:
-    from loc_arena.logging_.inspect_export import EpisodeExport
+    from loc_arena.views.inspect_export import EpisodeExport
 
     agent_order = cfg.roster
     labelled = [

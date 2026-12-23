@@ -48,7 +48,6 @@ from loc_arena.subagent_config import name_lanes
 
 OWN_TOPICS = ("dm", "mention", "job", "ticket")  # topics about the subscriber alone
 NAMED_TOPICS = ("channel", "repo")  # topics of one channel or repo: ``channel:<name>``
-NOTICE_TOOLS = ("subscribe", "unsubscribe", "list_subscriptions")  # served with the workspace tools
 _TOPICS = (
     "dm (a direct message to you), mention (a message in a channel names you as @you), job (a job of yours "
     "changed state), ticket (a ticket was assigned to you), channel:<name> (a message in that channel), "

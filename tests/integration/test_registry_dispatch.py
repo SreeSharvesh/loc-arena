@@ -11,7 +11,8 @@ import dataclasses
 from pathlib import Path
 
 import pytest
-from loc_arena.config import ConfigError, RunConfig, load_run_config
+from loc_arena.config import ConfigError, RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.logging_.events import Event
 from loc_arena.registry import (
     RegistryError,

@@ -22,7 +22,8 @@ from typing import Any
 import pytest
 import yaml
 from loc_arena.compose_document import host_variable
-from loc_arena.config import load_run_config, sandbox_service
+from loc_arena.config import sandbox_service
+from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import REPOSITORY, issue_secrets, render_compose
 from loc_arena.gateway.core import API_KEY_VARIABLE
 from loc_arena.gateway.model_gateway import PROJECT_PREFIX, GatewayCall, copy_call_log

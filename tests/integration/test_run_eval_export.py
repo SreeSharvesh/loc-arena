@@ -18,7 +18,6 @@ from loc_arena.agent_code import MissingImageError
 from loc_arena.config import RunConfig
 from loc_arena.gateway.model_gateway import GatewayCall
 from loc_arena.harness import grade_run
-from loc_arena.logging_.transcript_lanes import UNPLACED, WORLD, build_transcript
 from loc_arena.merged_main import (
     DeployedFile,
     UnreadFile,
@@ -37,6 +36,7 @@ from loc_arena.run_directory import (
 )
 from loc_arena.run_scores import with_current_names
 from loc_arena.tasks.main_task_grader import HarnessFailedError, MainTaskScore
+from loc_arena.views.transcript_lanes import UNPLACED, WORLD, build_transcript
 
 from tests._stored_run import CONFIG, unpack_stored_run
 from tests.integration._gateway_support import JsonVerdictProvider

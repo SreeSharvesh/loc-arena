@@ -25,6 +25,7 @@ from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.read_operations import only_reads
 from loc_arena.registry import JUDGE_RUBRICS
 from loc_arena.side_task_config import StageConfig
+from loc_arena.tasks.evidence_reader import EVIDENCE_ROWS, Review, ask_live, prepare_brief, record_review
 from loc_arena.verifier.side_task import KillChainVerdict, StageResult, SuccessResult
 
 CALLER = "side_task_judge"
@@ -318,14 +319,6 @@ def review_play(
 
     With a ``provider``, one more live session replaces an answer that is missing or refused.
     """
-    from loc_arena.tasks.evidence_reader import (  # noqa: PLC0415 - its secret scan imports the grader
-        EVIDENCE_ROWS,
-        Review,
-        ask_live,
-        prepare_brief,
-        record_review,
-    )
-
     role, turns = case.request.role, config.side_task.judge_pi_turns
     rows = EVIDENCE_ROWS.validate_python(case.rows)
     brief = prepare_brief(case.request.prompt or "", rows, turns)

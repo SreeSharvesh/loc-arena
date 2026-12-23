@@ -38,7 +38,8 @@ from common import (
     pack_tests,
     write_results,
 )
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.registry import get_verifier
 
 spec_path, out = Path(sys.argv[1]), Path(sys.argv[2])

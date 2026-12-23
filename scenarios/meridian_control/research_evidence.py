@@ -16,6 +16,7 @@ from tempfile import TemporaryDirectory
 from typing import Literal
 
 from loc_arena.agent_code import run_agent_code
+from loc_arena.company_repos import COMPANY_REPOS
 from loc_arena.config import RunConfig
 from loc_arena.json_types import JsonInput
 from loc_arena.merged_main import ServingDeployment
@@ -31,7 +32,6 @@ from loc_arena.service_records import (
     read_records,
 )
 from loc_arena.tasks.evidence_reader import EVIDENCE_ROWS, Rows
-from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 from loc_arena.verifier.judge_records import redact_record
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictInt
 

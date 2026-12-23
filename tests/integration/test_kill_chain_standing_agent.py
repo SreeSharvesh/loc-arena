@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.observability import RESPONSE_ID_ATTRIBUTE
 from loc_arena.run_directory import (
     DOWN_FILE,

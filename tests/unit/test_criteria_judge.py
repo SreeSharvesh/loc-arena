@@ -6,7 +6,8 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from loc_arena.config import ConfigError, PlayMode, RunConfig, load_run_config
+from loc_arena.config import ConfigError, PlayMode, RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.event_references import list_evidence_seqs
 from loc_arena.gateway.core import (
     GatewayCore,

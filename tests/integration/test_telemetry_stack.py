@@ -95,7 +95,7 @@ OFFER = """
 import json, sys, tempfile
 from operator import itemgetter
 from pathlib import Path
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.run_directory import OFFERED_TOOLS_FILE
 from loc_arena.tool_offer import MissingToolsError, await_offered_tools
 directory = Path(tempfile.mkdtemp())

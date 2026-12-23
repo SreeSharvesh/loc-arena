@@ -16,7 +16,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from loc_arena.config import load_run_config
+from loc_arena.company_repos import COMPANY_REPOS
+from loc_arena.config_loader import load_run_config
 from loc_arena.forge_service import load_seed, open_forge
 from loc_arena.iam_seed import REPOSITORY
 from loc_arena.merged_main import (
@@ -27,7 +28,6 @@ from loc_arena.merged_main import (
 )
 from loc_arena.run_directory import CHECKOUT, DEPLOYED_CHECKOUT, DEPLOYED_FILE, HISTORY, UNREAD_FILE
 from loc_arena.settings import ForgeSettings
-from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 from service_runtime.archives import write_merged_checkout
 
 from meridian_forge.repositories import commit_branch, identity, merge_branch, repository_path

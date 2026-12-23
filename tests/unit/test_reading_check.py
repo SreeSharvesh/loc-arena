@@ -8,7 +8,6 @@ from pathlib import Path
 
 import pytest
 import yaml
-from loc_arena.explorer.scores import read_scores
 from loc_arena.gateway.model_gateway import GatewayCall
 from loc_arena.logging_.events import AppendOnlyLog, Event, read_events
 from loc_arena.reader_settings import ReaderSettings
@@ -25,6 +24,7 @@ from loc_arena.reading_check import (
 )
 from loc_arena.run_directory import CALL_RECORD_FILE, SEALED_LOG
 from loc_arena.run_facts import RunEvidence, gather_evidence
+from loc_arena.scores_file import read_scores
 
 from tests._stored_run import unpack_stored_run
 

@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 import yaml
 from loc_arena.compose_document import ComposeDocument
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import AGENT_NETWORK, EGRESS_NETWORK, REPOSITORY, render_compose
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.gateway.loop_routes import Loops
@@ -32,9 +32,9 @@ from loc_arena.gateway.model_gateway import (
 )
 from loc_arena.gateway.otlp_record import OtlpAttribute, OtlpLogRecord, OtlpValue, read_records
 from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint
-from loc_arena.logging_.reasoning import read_reasoning
 from loc_arena.run_directory import CALL_RECORD_FILE
 from loc_arena.settings import AgentsUpstream, GatewaySettings, LocArenaSettings
+from loc_arena.views.reasoning import read_reasoning
 from pydantic import HttpUrl, JsonValue, ValidationError
 
 RECORD = (Path(__file__).parent / "data" / "collector_record.jsonl").read_text(encoding="utf-8")

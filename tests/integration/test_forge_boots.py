@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import Counter
 from pathlib import Path
 
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.forge_service import load_seed, open_forge
 from loc_arena.logging_.events import read_events
 from loc_arena.run_directory import EPISODE_PHASE

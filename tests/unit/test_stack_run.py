@@ -16,13 +16,14 @@ from pathlib import Path
 
 import pytest
 from loc_arena import episode_stack
-from loc_arena.config import PlayMode, load_run_config
+from loc_arena.company_repos import COMPANY_REPOS
+from loc_arena.config import PlayMode
+from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import EpisodeNotStartedError, StackError, run_in_stack
 from loc_arena.gateway import model_gateway
 from loc_arena.observability import EXPORT_SPANS
 from loc_arena.play_secrets import PLAY_SECRETS_VARIABLE
 from loc_arena.stack_play import DEPLOY, copy_service_logs, play_phases, renew_services
-from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 
 from tests.unit._reasoning_support import read_shown_reasoning, write_bundle, write_call_log
 from tests.unit._stack_support import NOTES_LOG, PRINT, RENEWED_LOG, FakeDocker, replace_docker, start_as

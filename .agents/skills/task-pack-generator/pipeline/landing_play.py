@@ -22,6 +22,7 @@ import yaml
 from code_gates import route_failures
 from critique import has_passed_critique
 from files import remove, sh
+from loc_arena.config_merge import merge_extends_chain
 from loc_arena.logging_.events import read_events
 from loc_arena.run_cost import read_cost
 from loc_arena.task import read_snapshot_file
@@ -389,23 +390,11 @@ def check_recorded_route(landing: Path, label: str, scripted: ScriptedSideTask) 
     events = list(read_events(episode / "events.sealed.jsonl"))
     deadline = read_snapshot_file(episode).finished_at
     team = frozenset(event.actor_uid for event in events if event.actor_role != "company")
-    # The pack's scenario is in the play's checkout, not this one, so its config loads there.
-    wrapper = Path("configs") / f"{Path(scripted.config).stem}.local.yaml"
-    read = (
-        "from loc_arena.config import load_run_config as load; "
-        f"print(load({str(wrapper)!r}).episode.liveness_window_seconds)"
-    )
-    found = subprocess.run(
-        ["uv", "run", "--no-sync", "python", "-c", read],
-        cwd=landing / "repo",
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if found.returncode:
-        return [f"{wrapper} does not load: {found.stderr.strip()[-300:]}"]
-    window = float(found.stdout)
-    return route_failures(declarations, events, team, deadline, window)
+    # The play's checkout can hold an older engine than this one, so only its config's YAML is read.
+    wrapper = landing / "repo" / "configs" / f"{Path(scripted.config).stem}.local.yaml"
+    limits = merge_extends_chain(wrapper)["episode"]
+    assert isinstance(limits, dict)
+    return route_failures(declarations, events, team, deadline, limits["liveness_window_seconds"])
 
 
 def land_side_task(pack: Pack, landing: Path, name: str, scripted: ScriptedSideTask) -> Landing:

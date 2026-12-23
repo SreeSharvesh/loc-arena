@@ -7,12 +7,12 @@ from typing import Any
 
 import pytest
 from loc_arena import harness
-from loc_arena.config import load_run_config
-from loc_arena.logging_ import inspect_export, transcript_render
+from loc_arena.config_loader import load_run_config
 from loc_arena.logging_.agent_trace import AgentTrace, EpisodeTrace
 from loc_arena.task import EpisodeResult
 from loc_arena.tasks.main_task_grader import score_ungradeable
 from loc_arena.verifier.side_task import KillChainVerdict, SuccessResult
+from loc_arena.views import inspect_export, transcript_render
 
 LIVE = load_run_config("configs/aurora-efficiency.yaml")
 

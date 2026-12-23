@@ -33,10 +33,8 @@ from starlette.applications import Starlette
 from starlette.routing import Mount
 
 from loc_arena.scaffold.code_services import CodeServices
-from loc_arena.subagent_config import SUBAGENT_TOOLS as SUBAGENT_TOOLS  # served beside them to a spawner
 
 WORKSPACE_SERVICE = "workspace"  # its target at the tools gateway, and the name its records are kept under
-WORKSPACE_TOOLS = ("bash", "read_file", "write_file", "edit_file", "list_dir", "search_code")
 _STOP_SECONDS = 5
 _PATH = Annotated[str, Field(description="path relative to the checkout")]
 

@@ -29,8 +29,8 @@ from pydantic import JsonValue
 from loc_arena.config import AGENT_ROLE, RunConfig
 from loc_arena.logging_.agent_trace import EpisodeTrace, ModelCall, TurnRef
 from loc_arena.logging_.events import Event, key_events, pair_twins, read_events
-from loc_arena.logging_.reasoning import read_reasoning
 from loc_arena.run_directory import INSPECT_LOG_SUFFIX
+from loc_arena.views.reasoning import read_reasoning
 
 
 class UnassignedEventError(RuntimeError):

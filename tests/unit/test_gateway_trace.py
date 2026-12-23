@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import BatchGenerateRequest, GatewayCore
 from loc_arena.harness import apply_mode
 from loc_arena.logging_.agent_trace import AgentTrace

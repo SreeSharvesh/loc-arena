@@ -10,7 +10,7 @@ from pathlib import Path
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 
-from loc_arena.forge_service import SERVICE as FORGE
+from loc_arena.company_repos import FORGE
 from loc_arena.run_directory import CODE_CHANGES, SERVICE_LOGS, list_plays, read_snapshot_file, service_log
 from loc_arena.service_records import PlayRecords
 

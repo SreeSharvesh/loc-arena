@@ -9,8 +9,8 @@ from inspect_ai.event import InfoEvent, ModelEvent, SpanBeginEvent, SpanEndEvent
 from inspect_ai.log import EvalSample
 from inspect_ai.model import ChatMessageUser, GenerateConfig, ModelOutput
 from inspect_ai.tool import ToolCallError
-from loc_arena.logging_ import transcript_lanes
-from loc_arena.logging_.transcript_lanes import UNPLACED, WORLD, Block, build_transcript
+from loc_arena.views import transcript_lanes
+from loc_arena.views.transcript_lanes import UNPLACED, WORLD, Block, build_transcript
 from pydantic import ValidationError
 
 

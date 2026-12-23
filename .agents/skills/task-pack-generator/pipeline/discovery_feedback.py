@@ -27,7 +27,7 @@ from discovery_investigation import (
 from discovery_main import Assessment, judge_main, prepare_main
 from dotenv import load_dotenv
 from loc_arena import prompt_references
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.harness import apply_mode
 from loc_arena.json_types import JsonInput
 from loc_arena.logging_.events import fingerprint, read_events

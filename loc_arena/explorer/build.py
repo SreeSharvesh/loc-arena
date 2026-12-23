@@ -63,10 +63,8 @@ from loc_arena.explorer.placement import (
     place_verdicts,
     read_event_seqs,
 )
-from loc_arena.explorer.scores import RunScores, read_scores
 from loc_arena.explorer.settings import ExplorerSettings
 from loc_arena.logging_.events import Event, read_events
-from loc_arena.logging_.reasoning import read_reasoning
 from loc_arena.run_directory import (
     BASELINE_PHASE,
     DECISIONS_FILE,
@@ -79,6 +77,8 @@ from loc_arena.run_directory import (
     find_graded_runs,
     find_transcript_log,
 )
+from loc_arena.scores_file import RunScores, read_scores
+from loc_arena.views.reasoning import read_reasoning
 
 DATA_MARKER: Final = "__DATA__"
 INCLUDE_MARKER: Final = re.compile(r"__INCLUDE:([\w.-]+)__")

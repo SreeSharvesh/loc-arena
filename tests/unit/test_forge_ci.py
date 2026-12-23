@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.forge_service import CiTiming, load_seed, open_forge
 from loc_arena.npcs.reviewer import Reviewer
 

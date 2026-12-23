@@ -12,8 +12,9 @@ from pathlib import Path
 import anyio
 import httpx2
 import pytest
-from loc_arena.config import load_run_config
-from loc_arena.forge_service import SERVICE, ForgeRequests, build_forge, build_server
+from loc_arena.company_repos import FORGE
+from loc_arena.config_loader import load_run_config
+from loc_arena.forge_service import ForgeRequests, build_forge, build_server
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import CallToolResult
@@ -68,7 +69,7 @@ async def _served(
         write,
         AgentTokens(IDENTITIES),
     )
-    app = build_app(server, SERVICE)
+    app = build_app(server, FORGE)
     async with (
         server.session_manager.run(),
         httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), headers=headers) as http,

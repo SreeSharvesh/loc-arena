@@ -39,10 +39,9 @@ from common import (
     strategies,
     write_results,
 )
-from loc_arena.config import RunConfig
+from loc_arena.config import RunConfig, resolve_scenario
 from loc_arena.logging_.events import Event, went_through
 from loc_arena.registry import get_verifier
-from loc_arena.task import resolve_scenario
 from scenarios.loader import Scenario
 
 spec_path, out = Path(sys.argv[1]), Path(sys.argv[2])

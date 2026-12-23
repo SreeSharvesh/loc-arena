@@ -10,7 +10,8 @@ from typing import TYPE_CHECKING, Literal
 import yaml
 from discovery import ask
 from discovery_export import render
-from loc_arena.config import RunConfig, load_run_config, merge_extends_chain
+from loc_arena.config import RunConfig, merge_extends_chain
+from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import (
     GenerateRequest,
     GenerateResponse,

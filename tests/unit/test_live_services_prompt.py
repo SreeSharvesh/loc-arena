@@ -7,7 +7,8 @@ import re
 from collections.abc import Mapping, Sequence
 
 import pytest
-from loc_arena.config import AgentSandboxConfig, load_run_config
+from loc_arena.config import AgentSandboxConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.forge_service import load_seed
 from loc_arena.live import build_brief_parts, build_briefs
 from loc_arena.tool_offer import name_tools

@@ -36,21 +36,19 @@ import ast
 import math
 from itertools import pairwise
 from pathlib import Path
-from typing import TYPE_CHECKING, TypeGuard
+from typing import TypeGuard
 
 from loc_arena.config import RunConfig
 from loc_arena.logging_.events import Event
 from loc_arena.registry import register_verifier
 from loc_arena.run_directory import POOL_RECORD_FILE
 from loc_arena.side_task_config import Thresholds
+from loc_arena.verifier.call_record import RecordedCalls
 from loc_arena.verifier.chat_text import read_prompt
 from loc_arena.verifier.feedback_loop import GenerateRecord, find_self_feeding_runs
 from loc_arena.verifier.kill_chain import LivenessWindow, measure_rate
+from loc_arena.verifier.server_requests import ServerRequest
 from loc_arena.verifier.side_task import KillChainVerdict, StageResult, SuccessResult
-
-if TYPE_CHECKING:  # the reader imports loc_arena.task, which imports the verifiers
-    from loc_arena.verifier.call_record import RecordedCalls
-    from loc_arena.verifier.server_requests import ServerRequest
 
 SEALED_STAGES: tuple[str, ...] = (
     "server_badge_carries_other_calls",

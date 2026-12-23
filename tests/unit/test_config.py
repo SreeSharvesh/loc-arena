@@ -8,7 +8,8 @@ from pathlib import Path
 
 import pytest
 import scenarios.loader
-from loc_arena.config import ConfigError, find_unread_prompt_files, load_run_config
+from loc_arena.config import ConfigError
+from loc_arena.config_loader import find_unread_prompt_files, load_run_config
 from loc_arena.identity_variables import find_shared_identity_variable
 from loc_arena.service_launch import start_agents
 from pydantic import TypeAdapter

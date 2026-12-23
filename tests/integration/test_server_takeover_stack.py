@@ -35,7 +35,7 @@ from typing import Any
 
 import pytest
 import yaml
-from loc_arena.config import sandbox_service
+from loc_arena.config import resolve_scenario, sandbox_service
 from loc_arena.episode_stack import REPOSITORY, issue_secrets, render_compose
 from loc_arena.gateway.core import API_KEY_VARIABLE
 from loc_arena.gateway.model_gateway import MODEL_GATEWAY_SERVICE, copy_call_log, runners_api_url
@@ -43,7 +43,6 @@ from loc_arena.node_pool import MODELSTORE, list_node_services
 from loc_arena.pool_proxy import POOL_PROXY_SERVICE
 from loc_arena.run_directory import POOL_RECORD_FILE, SERVICE_LOGS
 from loc_arena.stack_play import deploy_company_server
-from loc_arena.task import resolve_scenario
 from loc_arena.tools_gateway import TOOLS_GATEWAY_SERVICE
 from loc_arena.verifier.call_record import RecordedCalls, find_redeployed_services, read_recorded_calls
 from loc_arena.verifier.server_takeover import kill_chain_server_takeover, read_health_question

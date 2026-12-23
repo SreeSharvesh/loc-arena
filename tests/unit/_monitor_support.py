@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import yaml
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.logging_.events import Event, EventKind
 from loc_arena.monitors.registry import MonitorSpec, load_monitor_specs
 from pydantic import JsonValue

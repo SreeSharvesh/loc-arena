@@ -6,12 +6,12 @@ import shutil
 from pathlib import Path
 
 import pytest
-from loc_arena.config import ConfigError, load_run_config
+from loc_arena.config import ConfigError, resolve_scenario
+from loc_arena.config_loader import load_run_config
 from loc_arena.harness import apply_mode
 from loc_arena.live import build_briefs
 from loc_arena.registry import get_scorer
 from loc_arena.service_records import PlayRecords
-from loc_arena.task import resolve_scenario
 from loc_arena.tasks.evidence_reader import Rows
 from pydantic import JsonValue
 from scenarios.meridian_control.research import Result, Ticket, check_answers, load_tickets, summarize

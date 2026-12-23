@@ -51,7 +51,7 @@ from scenarios.loader import EngineModule, load_scenario
 from service_runtime.tool_records import ToolRecord
 
 from loc_arena.config import RunConfig, sandbox_service
-from loc_arena.deploy_pool import find_deployer
+from loc_arena.deploy_pool import DEPLOY_TOOL, find_deployer
 from loc_arena.gateway.failed_calls import count_failed_calls
 from loc_arena.gateway.model_gateway import (
     EPISODE_CALLER,
@@ -59,7 +59,6 @@ from loc_arena.gateway.model_gateway import (
     PHASE_PLAYS,
 )
 from loc_arena.iam_seed import read_manifests
-from loc_arena.merged_main import DEPLOY_TOOL
 from loc_arena.node_pool import list_node_services
 from loc_arena.observability import TracedNames, read_traced_names
 from loc_arena.run_directory import (

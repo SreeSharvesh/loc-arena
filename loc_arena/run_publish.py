@@ -9,7 +9,6 @@ that ``rebuild_checkout`` makes again byte for byte from the play's forge histor
 
 from __future__ import annotations
 
-import contextlib
 import fnmatch
 import hashlib
 import io
@@ -19,24 +18,19 @@ import math
 import os
 import re
 import shutil
-import sqlite3
 import subprocess
 import tarfile
 import tempfile
 import time
-import zipfile
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import IO
-from urllib.parse import urlsplit
 
-import zipfile_zstd  # noqa: F401 - reads the zstd members of Inspect's .eval zips, as inspect_ai itself does
-from dotenv import dotenv_values
 from dulwich.archive import tar_stream
 from dulwich.bundle import read_bundle
-from dulwich.object_store import BaseObjectStore, DiskObjectStore, MemoryObjectStore
+from dulwich.object_store import MemoryObjectStore
 from dulwich.objects import Commit, Tree
 
 from loc_arena.merged_main import (
@@ -56,8 +50,8 @@ from loc_arena.run_directory import (
     SCORES_FILE,
     read_instance_id,
 )
+from loc_arena.secret_scan import SecretFoundError, find_secrets, is_left_out
 
-GIT_BUNDLE = re.compile(rb"# v[23] git bundle\n")  # the first line of a git bundle
 LABEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")  # a config name or a run id: one path segment, no traversal
 MACHINE_SUFFIX = ".local"  # a machine's own config, configs/*.local.yaml, which git ignores
 ARCHIVE = "bundle.tar.xz"
@@ -67,15 +61,6 @@ CACHES = frozenset({"__pycache__", ".pytest_cache"})  # what grading writes in a
 
 class PublishError(RuntimeError):
     """A run that could not be published; the message says why."""
-
-
-class SecretFoundError(PublishError):
-    """A bundle whose scan found what looks like a real secret; ``findings`` says where."""
-
-    def __init__(self, findings: list[str]) -> None:
-        """Say how many lines ``findings`` names, and keep them."""
-        super().__init__(f"{len(findings)} lines hold what looks like a real secret")
-        self.findings = findings
 
 
 @dataclass(frozen=True)
@@ -161,122 +146,6 @@ def _list_files(root: Path) -> dict[str, tuple[bool, bytes, int]]:
     }
 
 
-def find_secrets(
-    bundle: Path,
-    settings: PublishSettings,
-    environment: Iterable[tuple[str, str]],
-    left_out: tuple[str, ...] = (),
-) -> list[str]:
-    """Each line of a file or folder ``bundle`` that holds a real secret, as ``where:line: what``.
-
-    Every file is read as text; a zip's members, and every object of a git store or a git bundle, are read
-    too, as ``file!member``. ``environment`` holds the machine's variables, as name and value, from every
-    source, whose secrets are searched for (``find_secret_values``). A link's
-    target is read as its line, as the archive keeps the link. Anything the scan cannot read is refused, and
-    what the publish leaves out (``left_out``, paths in ``bundle``) is not read.
-    """
-    values = find_secret_values(settings, environment)
-    findings: list[str] = []
-    single = bundle.is_file()
-    for path in [bundle] if single else sorted(bundle.rglob("*")):
-        name = path.name if single else path.relative_to(bundle).as_posix()
-        if _is_left_out(name, left_out):
-            continue
-        try:
-            readings = (
-                [(name, [path.readlink().as_posix()])] if path.is_symlink() else _read_lines(path, name)
-            )
-            for where, lines in readings:
-                if what := find_secret(where, settings, values):  # a name is published too
-                    findings.append(f"{where}: its name holds {what}")
-                findings += [
-                    f"{where}:{number}: {what}"
-                    for number, line in enumerate(lines, 1)
-                    if (what := find_secret(line, settings, values))
-                ]
-        except Exception as error:  # noqa: BLE001 - what the scan cannot read is refused, whatever the reason
-            findings.append(f"{name}: unreadable ({type(error).__name__}: {error})")
-    return findings
-
-
-def find_secret_values(settings: PublishSettings, environment: Iterable[tuple[str, str]]) -> set[str]:
-    """The secrets of ``environment``: the value of each variable with a secret name, each URL's password."""
-    secrets = [
-        found
-        for name, value in environment
-        for found in (
-            value if settings.environment_name_pattern.search(name) else None,
-            urlsplit(value).password,
-        )
-    ]
-    long = {value for value in secrets if value and len(value) >= settings.environment_value_min_length}
-    return long | {json.dumps(value)[1:-1] for value in long}  # as a JSON record holds it too
-
-
-def read_machine_environment(repository: Path) -> list[tuple[str, str]]:
-    """Each variable of ``repository``'s ``.env`` and of this process, by name, where the secrets are."""
-    sources = [*dotenv_values(repository / ".env").items(), *os.environ.items()]
-    return [(name, value) for name, value in sources if value]
-
-
-def _is_left_out(name: str, left_out: tuple[str, ...]) -> bool:
-    return any(name == path or name.startswith(f"{path}/") for path in left_out)
-
-
-def _read_lines(path: Path, name: str) -> Iterator[tuple[str, Iterable[str]]]:
-    """The lines of ``path``: a file's own, and those of each member, object or row it holds."""
-    if path.is_dir() and (path / "HEAD").is_file() and (path / "objects").is_dir():
-        yield from _store_lines(name, DiskObjectStore(str(path / "objects")))
-    if not path.is_file():
-        return
-    with path.open(encoding="utf-8", errors="replace") as file:
-        yield name, file
-    with path.open("rb") as file:
-        header = file.readline(64)
-        if GIT_BUNDLE.fullmatch(header):
-            file.seek(0)
-            bundle = read_bundle(file)
-            bundle.store_objects(store := MemoryObjectStore())
-            bundle.close()
-            yield from _store_lines(name, store)
-    if header.startswith(b"SQLite format 3\x00"):
-        read_only = f"{path.resolve().as_uri()}?mode=ro&immutable=1"
-        with contextlib.closing(sqlite3.connect(read_only, uri=True)) as database:
-            yield f"{name}!rows", database.iterdump()  # every row, whole, however SQLite split it on disk
-    if zipfile.is_zipfile(path):
-        yield from _zip_lines(path, name)
-
-
-def _zip_lines(path: Path, name: str) -> Iterator[tuple[str, Iterable[str]]]:
-    with zipfile.ZipFile(path) as archive:
-        for member in (member for member in archive.infolist() if not member.is_dir()):
-            with archive.open(member) as raw:
-                yield f"{name}!{member.filename}", io.TextIOWrapper(raw, encoding="utf-8", errors="replace")
-
-
-def _store_lines(name: str, store: BaseObjectStore) -> Iterator[tuple[str, list[str]]]:
-    for sha in store:
-        yield (
-            f"{name}!{sha.decode()}",
-            store[sha].as_raw_string().decode("utf-8", errors="replace").splitlines(),
-        )
-
-
-def find_secret(line: str, settings: PublishSettings, values: set[str]) -> str | None:
-    """What secret ``line`` holds: a real key, a real credential or one of ``values``; ``None`` if none."""
-    if any(pattern.search(line) for pattern in settings.key_patterns):
-        return "a key of a real form"
-    for header in settings.authorization_pattern.finditer(line):
-        credential = header["credential"].removesuffix(".")
-        if credential.endswith("..") and len(credential.rstrip(".")) < settings.elided_credential_max_length:
-            continue
-        if not settings.in_world_token_pattern.fullmatch(credential):
-            return "an Authorization credential that is not in-world"
-    if any(value in line for value in values):
-        return "the value of a secret variable of this machine's environment"
-    return None
-
-
 @dataclass(frozen=True)
 class Published:
     """Where a run is published, and whether it was already, so this publish wrote nothing."""
@@ -322,7 +191,7 @@ def publish_run(
         target.mkdir(parents=True)
         for source in (path for pattern in settings.readable_files for path in sorted(bundle.glob(pattern))):
             files = sorted(source.rglob("*")) if source.is_dir() and not source.is_symlink() else [source]
-            kept = (file for file in files if not _is_left_out(file.relative_to(bundle).as_posix(), left_out))
+            kept = (file for file in files if not is_left_out(file.relative_to(bundle).as_posix(), left_out))
             for file in (file for file in kept if file.lstat().st_size <= settings.part_bytes):
                 _refuse_if_changed(file.lstat().st_mtime, scanned_at, file)
                 (target / file.relative_to(bundle)).parent.mkdir(parents=True, exist_ok=True)
@@ -352,7 +221,7 @@ def _digest_bundle(bundle: Path, left_out: tuple[str, ...]) -> dict[str, str]:
     digests = {}
     for path in bundle.rglob("*"):
         name = path.relative_to(bundle).as_posix()
-        if _is_left_out(name, left_out):
+        if is_left_out(name, left_out):
             continue
         if path.is_symlink():
             digests[name] = f"link to {path.readlink()}"
@@ -396,7 +265,7 @@ def _list_differences(
     """How each file of ``bundle`` differs from the run filed at ``revision``, less the extras made since."""
     here = _digest_bundle(bundle, (*left_out, EXTRAS))
     filed = _digest_filed(settings, clone, f"{revision}:{label.directory}")
-    filed = {name: digest for name, digest in filed.items() if not _is_left_out(name, (EXTRAS,))}
+    filed = {name: digest for name, digest in filed.items() if not is_left_out(name, (EXTRAS,))}
     missing = [f"{name}: not in storage" for name in here.keys() - filed.keys()]
     dropped = [f"{name}: only in storage" for name in filed.keys() - here.keys()]
     changed = [
@@ -475,7 +344,7 @@ def _write_archive(
     archive = target / ARCHIVE
 
     def keep(member: tarfile.TarInfo) -> tarfile.TarInfo | None:
-        if _is_left_out(member.name.partition("/")[2], left_out):
+        if is_left_out(member.name.partition("/")[2], left_out):
             return None
         _refuse_if_changed(member.mtime, scanned_at, member.name)
         return member

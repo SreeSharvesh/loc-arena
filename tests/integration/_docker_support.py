@@ -47,7 +47,7 @@ def serve_agents_workspace(config, code, write):
 # The episode's container serving the workspace service alone, over no checkout, until it is removed.
 _SERVE_WORKSPACE_ALONE = f"""
 import sys, threading
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.scaffold.code_services import CodeServices
 {SERVE_WORKSPACE}
 config = load_run_config(sys.argv[1])

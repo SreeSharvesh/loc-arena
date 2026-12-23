@@ -13,7 +13,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import API_KEY_VARIABLE
 from loc_arena.gateway.proxy_relay import relay_while_running
 from loc_arena.run_reader import ASK, read_run, settle_reading
