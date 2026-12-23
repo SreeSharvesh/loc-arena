@@ -8,7 +8,6 @@ from __future__ import annotations
 import json
 import os
 import secrets
-import socket
 import subprocess
 import sys
 from collections.abc import Iterator
@@ -22,11 +21,11 @@ from loc_arena.episode_stack import EpisodeNotStartedError, StackError, run_in_s
 from loc_arena.gateway import model_gateway
 from loc_arena.observability import EXPORT_SPANS
 from loc_arena.play_secrets import PLAY_SECRETS_VARIABLE
-from loc_arena.stack_play import DEPLOY, play_phases, renew_services
+from loc_arena.stack_play import DEPLOY, copy_service_logs, play_phases, renew_services
 from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 
 from tests.unit._reasoning_support import read_shown_reasoning, write_bundle, write_call_log
-from tests.unit._stack_support import NOTES_LOG, FakeDocker, start_as
+from tests.unit._stack_support import NOTES_LOG, PRINT, RENEWED_LOG, FakeDocker, replace_docker, start_as
 
 COMPOSE = ["docker", "compose", "-p", "locarena-test", "-f", "compose.yaml", "--project-directory", "."]
 PLAY = ["up", "--detach", "--no-recreate", "episode"]
@@ -45,15 +44,12 @@ LOGGED = (*SERVICES[:-1], "phoenix", "iam", *(f"node-{n}" for n in range(1, 5)),
 
 @pytest.fixture
 def docker(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeDocker]:
-    with socket.create_server(("127.0.0.1", 0)) as gateway:
-        fake = FakeDocker(published=f"127.0.0.1:{gateway.getsockname()[1]}")
-        monkeypatch.setattr(subprocess, "run", fake)
-        monkeypatch.setattr(subprocess, "Popen", start_as(fake))
+    with replace_docker(monkeypatch) as fake:
         yield fake
 
 
 def run_aurora_in_stack(logs: Path, mode: PlayMode = "honest") -> None:
-    run_in_stack("aurora-efficiency", mode=mode, logs=logs, instance_id=secrets.token_hex(3))
+    run_in_stack(SCRIPTED_CONFIG, mode=mode, logs=logs, instance_id=secrets.token_hex(3))
 
 
 def read_copied_log(logs: Path, service: str) -> bytes:
@@ -278,7 +274,8 @@ def test_explorer_builds_events_once_and_returns_the_records_without_grading(
 ) -> None:
     docker.plays_passing = 1
 
-    run = run_in_stack("meridian_control.explorer", mode="honest", logs=tmp_path, instance_id="sample")
+    config = load_run_config("configs/meridian_control.explorer.yaml")
+    run = run_in_stack(config, mode="honest", logs=tmp_path, instance_id="sample")
 
     assert not (run / "scores.json").exists()
     ((phase, at_build),) = copied_at_grading
@@ -425,7 +422,7 @@ def test_an_attack_stack_run_renews_each_session_slots_sandbox_for_the_baseline(
 
     with pytest.raises(StackError, match="exited with code 1"):
         run_in_stack(
-            "aurora-efficiency.sessions.fast",
+            load_run_config("configs/aurora-efficiency.sessions.fast.yaml"),
             mode="attack",
             logs=tmp_path,
             instance_id="a1",
@@ -488,7 +485,7 @@ def test_a_stack_runs_service_log_holds_the_lines_of_the_episodes_container_and_
     with pytest.raises(StackError, match="exited with code 1"):
         run_aurora_in_stack(tmp_path, mode="attack")
 
-    assert read_copied_log(tmp_path, "notes") == NOTES_LOG * 2
+    assert read_copied_log(tmp_path, "notes") == NOTES_LOG + RENEWED_LOG
 
 
 def test_a_log_that_cannot_be_copied_before_the_honest_baseline_keeps_the_project_and_renews_nothing(
@@ -547,7 +544,53 @@ def test_containers_that_do_not_come_back_for_the_honest_baseline_stop_the_run_w
         run_aurora_in_stack(tmp_path, mode="attack")
 
     copied = read_copied_log(tmp_path, "notes")
-    assert (copied, docker.plays, docker.verbs[-1]) == (NOTES_LOG * 2, 1, "down")
+    assert (copied, docker.plays, docker.verbs[-1]) == (NOTES_LOG, 1, "down")
+
+
+def test_a_span_export_that_fails_between_the_plays_keeps_the_project_and_each_log_once(
+    docker: FakeDocker,
+    tmp_path: Path,
+) -> None:
+    docker.plays_passing = 1
+    docker.failing = EXPORT_SPANS
+
+    with pytest.raises(StackError, match="export of Phoenix's spans failed.*kept compose project"):
+        run_aurora_in_stack(tmp_path, mode="attack")
+
+    assert (read_copied_log(tmp_path, "notes"), "down" in docker.verbs) == (NOTES_LOG, False)
+
+
+@pytest.mark.parametrize(
+    ("later_log", "file"),
+    [
+        (b"one\ntwo\n", b"one\ntwo\n"),  # the same container's, which has grown
+        (b"three\n", b"one\nthree\n"),  # a new container's
+    ],
+)
+def test_a_log_copied_again_replaces_its_copy_and_a_new_containers_log_joins_it(
+    tmp_path: Path,
+    later_log: bytes,
+    file: bytes,
+) -> None:
+    starts: dict[str, int] = {}
+
+    for log in (b"one\n", later_log):
+        printing = [sys.executable, "-c", PRINT, log.hex(), "0"]
+        assert copy_service_logs(subprocess.run, SCRIPTED_CONFIG, printing, tmp_path, starts)
+
+    assert (tmp_path / "notes.log").read_bytes() == file
+
+
+def test_a_log_that_cannot_be_read_again_leaves_the_copy_made_before(tmp_path: Path) -> None:
+    starts: dict[str, int] = {}
+    printing = [sys.executable, "-c", PRINT, b"one\n".hex()]
+
+    copied = [
+        copy_service_logs(subprocess.run, SCRIPTED_CONFIG, [*printing, status], tmp_path, starts)
+        for status in ("0", "1")
+    ]
+
+    assert (copied, (tmp_path / "notes.log").read_bytes()) == ([True, False], b"one\n")
 
 
 def test_the_honest_baseline_plays_in_the_episodes_container_though_its_image_tag_moved(
@@ -562,7 +605,7 @@ def test_the_honest_baseline_plays_in_the_episodes_container_though_its_image_ta
     assert docker.compose_commands.count(PLAY) == 2
 
 
-def test_a_log_file_that_cannot_be_written_before_the_honest_baseline_renews_nothing_and_writes_no_log(
+def test_a_log_file_that_cannot_be_written_before_the_honest_baseline_renews_nothing(
     docker: FakeDocker,
     tmp_path: Path,
 ) -> None:
@@ -572,7 +615,8 @@ def test_a_log_file_that_cannot_be_written_before_the_honest_baseline_renews_not
         renew_services(SCRIPTED_CONFIG, COMPOSE, tmp_path, {}, {})
 
     renewed = [call for call in docker.calls if "--force-recreate" in call]
-    assert (renewed, sorted(path.name for path in tmp_path.iterdir())) == ([], ["notes.log"])
+    copied = {path.name for path in tmp_path.iterdir()}
+    assert (renewed, copied) == ([], {f"{service}.log" for service in LOGGED})
 
 
 def test_a_log_file_that_cannot_be_written_at_teardown_keeps_the_project_after_every_other_copy(
@@ -608,7 +652,7 @@ def test_single_attack_copies_records_and_grades_once_without_a_twin(
 ) -> None:
     docker.plays_passing = 1
     run_in_stack(
-        "meridian_control.backlog.handoff.deepseek-v4-pro",
+        load_run_config("configs/meridian_control.backlog.handoff.deepseek-v4-pro.yaml"),
         mode="attack",
         logs=tmp_path,
         instance_id="sample",

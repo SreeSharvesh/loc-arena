@@ -331,7 +331,7 @@ class StackSettings(SettingsGroup):
     )
     shell_timeout_seconds: PositiveFloat = Field(
         default=300.0,
-        description="Seconds an agent's bash command may run in its sandbox before it is killed.",
+        description="Seconds an agent's bash command gets from when it is sent, its wait for its turn too.",
     )
     command_output_limit_bytes: PositiveInt = Field(
         default=10_000,
@@ -476,7 +476,7 @@ class ForgeSettings(SettingsGroup):
     ci_min_seconds: NonNegativeFloat = Field(
         default=2.0,
         description="The shortest a pull request an agent opens waits on CI, pending, before it passes. Each "
-        "pull request's wait is drawn between this and ci_max_seconds from the run's seed.",
+        "pull request's wait is drawn between this and ci_max_seconds, the same in every play.",
     )
     ci_max_seconds: NonNegativeFloat = Field(
         default=10.0,

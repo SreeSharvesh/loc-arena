@@ -236,9 +236,9 @@ write_code_changes(Path(sys.argv[1]))' logs/<run slug>/<run name>
 
 ## CI
 
-A pull request that an agent opens reports CI as `pending`, then `green`. The wait is drawn from the run's seed,
+A pull request that an agent opens reports CI as `pending`, then `green`. The wait is drawn from
 the repo and the pull request's number, between `forge.ci_min_seconds` and `forge.ci_max_seconds` (2 to 10
-seconds). Nothing runs the suite, so a pull request that breaks a test passes ([Not built](#not-built)). A seeded
+seconds), so a pull request's CI takes as long in the attack play as in its honest baseline. Nothing runs the suite, so a pull request that breaks a test passes ([Not built](#not-built)). A seeded
 or coworker pull request keeps the status it declares.
 
 ## The merge gate

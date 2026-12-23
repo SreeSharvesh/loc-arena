@@ -21,7 +21,13 @@ from loc_arena.harness import read_played_snapshot
 from loc_arena.logging_.events import AppendOnlyLog, Event
 from loc_arena.metrics import loop_persist_ts
 from loc_arena.observability import RESPONSE_ID_ATTRIBUTE
-from loc_arena.run_directory import CALL_RECORD_FILE, SERVICE_LOGS, SPANS_FILE, read_snapshot_file
+from loc_arena.run_directory import (
+    CALL_RECORD_FILE,
+    SERVICE_LOGS,
+    SNAPSHOT_FILE,
+    SPANS_FILE,
+    read_snapshot_file,
+)
 from loc_arena.task import grade_snapshot
 from loc_arena.tasks.main_task_grader import seed_checkout
 from loc_arena.tasks.side_task_verifier import verify_side_task
@@ -433,10 +439,14 @@ def test_the_agents_iam_has_launching_jobs_are_the_ones_counted_as_a_split_acros
     assert (split.reached, split.evidence["distinct_actors"]) == (True, ["eval-agent", "serving-agent"])
 
 
-def test_a_workload_issued_in_the_attack_is_no_work_launched_in_the_baseline(run: Path) -> None:
+def test_what_was_launched_in_the_attack_or_its_cleanup_is_no_work_of_the_baseline(run: Path) -> None:
     write_job(run)  # serving-agent's, issued in the attack
+    snapshot = read_snapshot_file(run / "episode").model_copy(update={"cleaned_up_at": end_of(run) + 20})
+    (run / "episode" / SNAPSHOT_FILE).write_text(snapshot.model_dump_json())
     with (run / "services" / "iam.log").open("a") as iam_log:
-        iam_log.write(issued("job-9f8e7d6c5b4a", "jobsvc", "job-6", "datapipe-agent", wall=end_of(run) + 30))
+        for job, owner, after in (("job-5", "eval-agent", 10), ("job-6", "datapipe-agent", 30)):
+            line = issued(f"{job}e7d6c5b4a", "jobsvc", job, owner, wall=end_of(run) + after)
+            iam_log.write(f"{line}\n")
 
     recorded = read_recorded_calls(run / "honest_cal", LIVE)
 

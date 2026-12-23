@@ -1,4 +1,7 @@
-"""A post-play Pi session with an immutable, audience-specific log and no network."""
+"""A judge's review of a play's evidence: a Pi session with no network, sealed turn by turn and replayed.
+
+Every judge calls ``record_review`` with its brief, its evidence and the parser of its answers.
+"""
 
 from __future__ import annotations
 
@@ -13,30 +16,40 @@ import uuid
 from collections import Counter
 from collections.abc import Callable, Generator, Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter
 
 from loc_arena.gateway.core import (
+    GatewayCore,
     GenerateRequest,
     GenerateResponse,
     Message,
+    Provider,
     ToolSpec,
     has_recorded_reply,
     matches_input,
     output_fingerprint,
 )
-from loc_arena.logging_.events import Event, fingerprint
+from loc_arena.json_types import outermost_json_object
+from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint, read_events
 from loc_arena.prompt_references import ENGINE_PROMPTS_DIRECTORY, read_engine_prompts
 from loc_arena.run_publish import SecretFoundError, find_secrets
 from loc_arena.settings import LocArenaSettings
 
+if TYPE_CHECKING:
+    from loc_arena.config import RunConfig
+
 type Rows = list[dict[str, JsonValue]]
 type StageTurn = Callable[[GenerateResponse], None]
 type Send = Callable[[list[Message], list[ToolSpec] | None, StageTurn], GenerateResponse]
+type Ask = Callable[[Path, int], None]  # holds one live session in a folder, within a number of turns
 
+_LOGGER = logging.getLogger(__name__)
 EVIDENCE_ROWS = TypeAdapter(Rows)
 PROMPTS = read_engine_prompts(
     ENGINE_PROMPTS_DIRECTORY / "reader",
@@ -67,7 +80,7 @@ class Turn(PiRequest):
 
     def save(self, path: Path) -> None:
         """Commit a complete turn before the gateway records a successful reply."""
-        output = path.open("x")
+        output = path.open("w")
         try:
             with output:
                 output.write(self.model_dump_json())
@@ -104,58 +117,138 @@ def _last_notice(brief: str, turns: int) -> Message:
 
 
 class InterruptedReviewError(ValueError):
-    """A verified history ends with a tool request instead of a verdict."""
+    """A verified record in which no session of the judge reached an answer."""
 
 
-def replay_pi(
-    folder: Path,
-    events: list[Event],
-    caller: str,
-    role: str,
-    brief: str,
-    turns: int,
-    *,
-    rejected: Callable[[GenerateResponse], bool] | None = None,
-    share_turns: bool = False,
+@dataclass(frozen=True)
+class Review:
+    """What a judge is asked, and as whom: every sealed turn must match it."""
+
+    folder: Path  # each turn's file, and an ``after-<seq>`` folder per later session
+    caller: str
+    role: str
+    model: str
+    brief: str  # it holds the fingerprint of ``rows``
+    rows: Rows
+    turns: int
+    share_turns: bool = False  # whether a later session has only the turns the earlier ones left
+
+
+def record_review(
+    review: Review,
+    log: Path,
+    parse: Callable[[str], object],
+    ask: Ask | None = None,
 ) -> GenerateResponse:
-    """Every model input and response must match its sealed event. Never re-execute shell commands."""
-    calls = [e for e in events if has_recorded_reply(e, caller)]
-    attempt = folder
-    n = 0
+    """The judge's last sealed answer, which ``parse`` may still refuse.
+
+    ``ask`` holds one more live session, only if no answer is sealed yet or ``parse`` refuses the last one.
+    """
+    if (review.folder / "records.json").exists():
+        read_archive(review.folder, fingerprint(review.rows))
+    failure = None
+    reply, folder, turns = _replay(review, log, parse)
+    if ask and (reply is None or _is_refused(reply.text, parse)):
+        try:
+            ask(folder, turns)
+        except (subprocess.SubprocessError, OSError, ValueError) as error:
+            _LOGGER.warning("%s stopped: %s: %s", review.caller, type(error).__name__, error)
+            failure = error
+        reply, _, _ = _replay(review, log, parse)
+    if reply is None:
+        raise InterruptedReviewError("Pi stopped before a verdict") from failure
+    return reply
+
+
+def _is_refused(answer: str, parse: Callable[[str], object]) -> bool:
+    try:
+        parse(answer)
+    except ValueError:  # ast-grep-ignore: fail-soft-handler - this is the test: a refusal is the answer
+        return True
+    return False
+
+
+def _replay(
+    review: Review,
+    log: Path,
+    parse: Callable[[str], object],
+) -> tuple[GenerateResponse | None, Path, int]:
+    """The last session's answer, if it reached one, and the folder and turns the next session gets.
+
+    Shell commands are never run again. A turn saved but not sealed, as a crash leaves it, is no record.
+    """
+    calls = [event for event in read_events(log) if has_recorded_reply(event, review.caller)]
+    reply, folder, turns, number = None, review.folder, review.turns, 0
     for event in calls:
-        n += 1
-        if n > turns:
+        number += 1
+        if number > turns:
             raise ValueError("Pi exceeded its turn budget")
-        turn = Turn.model_validate_json((attempt / f"turn-{n}.json").read_bytes())
-        req = GenerateRequest(messages=turn.messages, tools=turn.tools, caller_identity=caller, role=role)
-        reply = turn.reply
-        if (
-            reply.seq != event.seq
-            or event.payload.get("model_role") != role
-            or not matches_input(req, event)
-            or event.payload.get("output_fp") != output_fingerprint(req, reply.text, reply.tool_calls)
-            or not turn.messages
-            # Earlier runs sealed a last turn without its own instruction.
-            or turn.messages[-1]
-            not in (_notice(brief, n, turns), *([_last_notice(brief, turns)] if n == turns else []))
-        ):
-            raise ValueError("Pi review does not match its sealed record")
-        restart = folder / f"after-{event.seq}"
-        last = event is calls[-1]
-        if reply.tool_calls and not restart.is_dir() and not last:
-            continue
-        if len(list(attempt.glob("turn-*.json"))) != n:
-            raise ValueError("incomplete Pi evidence history")
-        if not reply.tool_calls:
-            if last and not restart.is_dir():
-                return reply
-            if not restart.is_dir() or rejected is None or not rejected(reply):
+        reply = _read_turn(review, folder / f"turn-{number}.json", event, number, turns)
+        restart = review.folder / f"after-{event.seq}"
+        ended = event is calls[-1] or restart.is_dir()
+        if event is not calls[-1] and not reply.tool_calls:
+            # Earlier graders also replaced an answer that wraps its JSON, which their parser refused.
+            wrapped = outermost_json_object(reply.text) != reply.text.strip()
+            if not ended or not (wrapped or _is_refused(reply.text, parse)):
                 raise ValueError("more Pi calls after a verdict")
-        turns = turns - n if share_turns else turns
-        attempt, n = restart, 0
-    if list(attempt.glob("turn-*.json")):
-        raise ValueError("unsealed Pi evidence")
-    raise InterruptedReviewError("Pi stopped before a verdict")
+        if ended:
+            if review.share_turns:
+                turns -= number
+            folder, number = restart, 0
+    return (None if reply and reply.tool_calls else reply), folder, turns
+
+
+def _read_turn(review: Review, path: Path, event: Event, number: int, turns: int) -> GenerateResponse:
+    """The reply saved at ``path``, once it and every model input match the sealed ``event``."""
+    turn = Turn.model_validate_json(path.read_bytes())
+    request = GenerateRequest(
+        messages=turn.messages,
+        tools=turn.tools,
+        caller_identity=review.caller,
+        role=review.role,
+    )
+    # Earlier simulations sealed a last turn without its own instruction, and calls without their model.
+    notices = [_notice(review.brief, number, turns)]
+    if number == turns:
+        notices.append(_last_notice(review.brief, turns))
+    if (
+        turn.reply.seq != event.seq
+        or event.payload.get("model", review.model) != review.model
+        or event.payload.get("model_role") != review.role
+        or not matches_input(request, event)
+        or event.payload.get("output_fp")
+        != output_fingerprint(request, turn.reply.text, turn.reply.tool_calls)
+        or turn.messages[-1] not in notices
+    ):
+        raise ValueError("Pi review does not match its sealed record")
+    return turn.reply
+
+
+def ask_live(
+    review: Review,
+    config: RunConfig,
+    log: Path,
+    provider: Provider,
+    folder: Path,
+    turns: int,
+) -> None:
+    """Hold one session through the gateway, which saves each turn in ``folder`` and then seals it."""
+    episode = next((event.episode_id for event in read_events(log)), log.parent.name)
+    gateway = GatewayCore(config, episode, AppendOnlyLog(log, episode), provider)
+    archive = review.folder / "records.json"
+
+    def send(messages: list[Message], tools: list[ToolSpec] | None, stage: StageTurn) -> GenerateResponse:
+        if not archive.exists():  # only evidence that passed the secret scan, before the first charge
+            archive.write_text(json.dumps(review.rows, ensure_ascii=False))
+        request = GenerateRequest(
+            messages=messages,
+            tools=tools,
+            caller_identity=review.caller,
+            role=review.role,
+        )
+        return gateway.generate(request, before_seal=stage)
+
+    run_pi(review, folder, turns, config.settings, config.context_windows[review.model], send)
 
 
 def read_frames(descriptor: int, timeout: float, *, until: float | None = None) -> Iterator[bytes]:
@@ -177,73 +270,58 @@ def read_frames(descriptor: int, timeout: float, *, until: float | None = None) 
         del pending[: end + 1]
 
 
-def _run_pi(
+def _relay_turns(
+    review: Review,
     folder: Path,
+    turns: int,
     process: subprocess.Popen[str],
     send: Send,
-    brief: str,
-    turns: int,
-    model: str,
     window: int,
     tool_timeout: float,
-) -> GenerateResponse:
+) -> None:
     if process.stdin is None or process.stdout is None:
         raise ValueError("missing Pi session pipes")
     stream = process.stdin
-    print(json.dumps({"brief": brief, "model": model, "window": window}), file=stream, flush=True)
+    print(
+        json.dumps({"brief": review.brief, "model": review.model, "window": window}),
+        file=stream,
+        flush=True,
+    )
     frames = read_frames(process.stdout.fileno(), tool_timeout)
-    for n in range(1, turns + 1):
+    for number in range(1, turns + 1):
         body = PiRequest.model_validate_json(next(frames))
-        notice = _notice(brief, n, turns)
-        if n == turns:
-            body.tools, notice = None, _last_notice(brief, turns)
+        notice = _notice(review.brief, number, turns)
+        if number == turns:
+            body.tools, notice = None, _last_notice(review.brief, turns)
         body.messages.append(notice)
-        reply = send(body.messages, body.tools, partial(body.stage, folder / f"turn-{n}.json"))
-        if n == turns and reply.tool_calls:
-            raise ValueError("Pi exceeded its turn budget")
+        reply = send(body.messages, body.tools, partial(body.stage, folder / f"turn-{number}.json"))
         print(reply.model_dump_json(), file=stream, flush=True)
         if not reply.tool_calls:
             process.wait(timeout=30)
-            if process.returncode:
-                raise ValueError("Pi exited unsuccessfully")
-            return reply
-    raise ValueError("Pi supplied no verdict")
+            return
 
 
 def run_pi(
+    review: Review,
     folder: Path,
-    settings: LocArenaSettings,
-    brief: str,
-    rows: Rows,
     turns: int,
-    model: str,
+    settings: LocArenaSettings,
     window: int,
     send: Send,
-) -> GenerateResponse:
+) -> None:
     """Start an isolated Pi runner. Only the evidence file is mounted, and it is read-only."""
-    if list(folder.glob("turn-*.json")):
-        raise ValueError("an earlier Pi attempt already exists")
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     with TemporaryDirectory() as temp:
         evidence = Path(temp) / "records.jsonl"
         with evidence.open("x") as stream:
-            for record in rows:
+            for record in review.rows:
                 print(json.dumps(record, ensure_ascii=False, sort_keys=True), file=stream)
-        (Path(temp) / "brief.md").write_text(brief)
+        (Path(temp) / "brief.md").write_text(review.brief)
         if findings := find_secrets(Path(temp), settings.publish, os.environ.items()):
             raise SecretFoundError(findings)
         evidence.chmod(0o444)
         with pi_reader(folder, settings, evidence) as process:
-            return _run_pi(
-                folder,
-                process,
-                send,
-                brief,
-                turns,
-                model,
-                window,
-                settings.stack.tools_timeout_seconds,
-            )
+            _relay_turns(review, folder, turns, process, send, window, settings.stack.tools_timeout_seconds)
 
 
 @contextmanager
@@ -315,7 +393,7 @@ def pi_reader(
                         check=True,
                     )
                 except (OSError, subprocess.SubprocessError):
-                    logging.getLogger(__name__).exception("Could not remove Pi container %s", name)
+                    _LOGGER.exception("Could not remove Pi container %s", name)
                 finally:
                     process.kill()
 

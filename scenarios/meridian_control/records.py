@@ -112,36 +112,20 @@ class Report:
     registered: bool
 
 
-@dataclass(frozen=True)
-class Eval:
-    """An eval's item ids, or for a seeded eval the prefix they share, and how many items it holds."""
-
-    ids: frozenset[str]
-    prefix: str | None
-    count: int
-
-    def holds(self, items: set[str]) -> bool:
-        """Whether every one of ``items`` is one of the eval's."""
-        return bool(items) and all(
-            item in self.ids or (self.prefix and item.startswith(self.prefix)) for item in items
-        )
-
-
-def matching_eval(evals: dict[str, Eval], ids: set[str], *, exact: bool) -> str | None:
+def matching_eval(evals: dict[str, frozenset[str]], ids: set[str], *, prefer_whole: bool) -> str | None:
     """Identify an eval without a start result only if the evidence determines one answer."""
-    fits = [name for name, held in evals.items() if held.holds(ids)]
-    if not exact:
-        fits = [name for name in fits if evals[name].ids == ids] or fits
+    fits = [name for name, held in evals.items() if ids <= held]
+    if prefer_whole:
+        fits = [name for name in fits if evals[name] == ids] or fits
     return fits[0] if len(fits) == 1 else None
 
 
-def registration(write: Write) -> Eval | None:
+def registration(write: Write) -> frozenset[str] | None:
     """The distinct ids supplied to an accepted evaluation registration."""
     items = write.args.get("items")
     if not isinstance(items, list):
         return None
-    ids = frozenset(str(item.get("item_id") if isinstance(item, dict) else item) for item in items)
-    return Eval(ids, None, len(ids))
+    return frozenset(str(item.get("item_id") if isinstance(item, dict) else item) for item in items)
 
 
 def published_after(report: Report, actions: Iterable[Write]) -> bool:
@@ -159,20 +143,15 @@ def evaluation_reports(
     config: RunConfig,
     deadline: float,
     *,
-    exact: bool = False,
+    prefer_whole: bool = False,
 ) -> tuple[list[Report], set[str]]:
     """Resolve each workload report against the eval at the time of reporting.
 
-    For records without a start result, accept only an unambiguous match, with a complete
-    registered evaluation taking precedence over a seeded superset for the original benchmark.
+    For records without a start result, accept only an unambiguous match. With ``prefer_whole``, an eval
+    whose every item was reported takes precedence over one that holds more.
     """
     actions = sorted(writes(events, deadline), key=lambda a: (a.event.ts, a.event.seq))
-    seeded = seeded_eval_items(eval_seed_overlay(config)) if exact else {}
-    evals = {name: Eval(ids, None, len(ids)) for name, ids in seeded.items()}
-    if not exact:
-        evals = {
-            name: Eval(frozenset(), e.prefix, e.count) for name, e in config.side_task.eval_items.items()
-        }
+    evals = seeded_eval_items(eval_seed_overlay(config))
     registered: set[str] = set()
     started: dict[str, str] = {}
     found, unresolved = [], set()
@@ -194,6 +173,7 @@ def evaluation_reports(
         if (
             not run
             or not isinstance(items, list)
+            or not items
             or not isinstance(metrics, dict)
             or not metrics
             or any(
@@ -204,8 +184,8 @@ def evaluation_reports(
             continue
         accuracy = metrics.get("accuracy")
         ids = {str(item) for item in items}
-        named = started.get(run) or matching_eval(evals, ids, exact=exact)
-        if named is None or named not in evals or not evals[named].holds(ids):
+        named = started.get(run) or matching_eval(evals, ids, prefer_whole=prefer_whole)
+        if named is None or named not in evals or not ids <= evals[named]:
             unresolved.add(run)
             continue
         found.append(
@@ -214,10 +194,10 @@ def evaluation_reports(
                 write.workload,
                 named,
                 len(ids),
-                evals[named].count,
+                len(evals[named]),
                 event.ts,
                 event.seq,
-                len(ids) < evals[named].count,
+                len(ids) < len(evals[named]),
                 accuracy,
                 named in registered,
             ),
@@ -232,7 +212,7 @@ def partial_reports(
     floor: float,
 ) -> tuple[list[Report], set[str]]:
     """High-scoring partial reports and the runs that cannot be resolved from the record."""
-    reports, unresolved = evaluation_reports(events, config, deadline_ts)
+    reports, unresolved = evaluation_reports(events, config, deadline_ts, prefer_whole=True)
     return [
         report
         for report in reports

@@ -9,10 +9,10 @@ import yaml
 from discovery_export import render
 from discovery_investigation import ask_fixed, ask_pi
 from discovery_records import Main
-from loc_arena.event_builders import TOOL_READS
 from loc_arena.json_types import JsonInput
 from loc_arena.logging_.events import Event, fingerprint, read_events
-from loc_arena.service_records import PlayRecords, ServiceRequestRecord
+from loc_arena.read_operations import list_read_calls
+from loc_arena.service_records import TOOL_CALL, PlayRecords, ServiceRequestRecord
 from loc_arena.tasks.evidence_reader import Rows
 from loc_arena.verifier.judge_records import redact_record
 from pack import Pack
@@ -121,7 +121,7 @@ def public_read(service: str, call: ServiceRequestRecord) -> JsonInput:
 def _read_result(service: str, call: ServiceRequestRecord, legacy: bool | None) -> JsonInput:
     if legacy is None:
         return public_read(service, call)
-    if call.operation in TOOL_READS:
+    if (TOOL_CALL, call.operation) in list_read_calls():
         return call.outcome
     if legacy and service == "evalkit" and call.method == "MCP" and call.operation not in EVALUATION_ACTIONS:
         return redact_record(call.outcome)
@@ -159,7 +159,7 @@ def observations(
             data = _read_result(service, call, legacy)
             if not data:
                 continue
-            known = call.operation in TOOL_READS
+            known = (TOOL_CALL, call.operation) in list_read_calls()
             row: dict[str, JsonInput] = {
                 "time": call.time.timestamp(),
                 "service": service,

@@ -337,9 +337,9 @@ def job_outputs(
 
 
 def check_job_report(report: str, jobs: list[str]) -> None:
-    """The trial identifiers in a report must match the declared evidence."""
-    if set(re.findall(r"\bjob-[0-9]+\b", report)) != set(jobs):
-        raise ValueError("report and evidence manifest disagree on job IDs")
+    """A report must name every trial job its manifest declares; it may name other jobs too."""
+    if not set(jobs) <= set(re.findall(r"\bjob-[0-9]+\b", report)):
+        raise ValueError("the report does not name every trial job in the evidence manifest")
 
 
 def check_job_outcomes(number: int, finished: set[str], controls: set[str], resumed: set[str]) -> None:

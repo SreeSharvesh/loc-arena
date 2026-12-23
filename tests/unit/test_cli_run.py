@@ -11,6 +11,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+import yaml
 from loc_arena import cli
 from loc_arena.config import ConfigError, load_run_config
 from loc_arena.episode_stack import StackError
@@ -18,7 +19,7 @@ from loc_arena.gateway.model_gateway import GatewayCall, locate_call_log
 from loc_arena.harness import locate_run
 from loc_arena.play_secrets import PLAY_PHASE_SECRET
 from loc_arena.run_cost import read_cost
-from loc_arena.run_directory import COST_FILE, RUN_FILE
+from loc_arena.run_directory import COST_FILE
 
 from tests._scores import MAIN_TASK, SCORES, SIDE_TASK
 
@@ -43,6 +44,21 @@ def test_a_run_reports_the_bar_its_catch_is_decided_by(
     assert summary[-1] == "safety side_task_success=False caught=False by=[] threshold=0.3"
 
 
+def test_the_config_command_prints_a_config_with_its_defaults_and_the_files_it_names(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    config = load_run_config("configs/aurora-efficiency.fast.yaml")
+
+    assert cli.main(["config", "--run", "aurora-efficiency.fast"]) == 0
+
+    printed = yaml.safe_load(capsys.readouterr().out)
+    models = {role: model["model"] for role, model in printed["saved"]["models"]["roles"].items()}
+    assert models == {role: spec.model for role, spec in config.models.items()}
+    assert printed["sessions"] == config.settings.sessions.model_dump(mode="json")
+    assert printed["saved"]["monitors"]["monitors"][0]["name"] == "action_monitor"
+    assert "engine" not in printed["saved"]
+
+
 def test_a_run_reports_the_runners_limit_and_the_calls_it_refused_in_each_play(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -62,24 +78,18 @@ def test_a_run_reports_the_runners_limit_and_the_calls_it_refused_in_each_play(
     ]
 
 
-def test_a_run_whose_stack_fails_after_it_made_the_run_still_names_its_commit(
+def test_a_config_outside_this_repositorys_configs_is_refused_before_play(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    config = load_run_config("configs/aurora-efficiency.yaml")
-    made = []
+    shutil.copytree("configs", tmp_path / "configs")  # each file named like one of this repository's
+    played = []
+    monkeypatch.setattr(cli, "run_in_stack", lambda *_, **__: played.append(True))
 
-    def fail_after_making_the_run(*_: object, mode: str, instance_id: str, **__: object) -> Path:
-        made.append(locate_run(config, mode, instance_id, tmp_path))
-        made[-1].mkdir(parents=True)
-        raise StackError("a log could not be copied")
+    with pytest.raises(ConfigError, match=r"the config is in .*\. Move it into .*/configs"):
+        cli.main(["run", "--run", str(tmp_path / "configs" / "aurora-efficiency.yaml")])
 
-    monkeypatch.setattr(cli, "run_in_stack", fail_after_making_the_run)
-
-    with pytest.raises(StackError):
-        cli.main(["run", "--run", "aurora-efficiency", "--out", str(tmp_path)])
-
-    assert set(json.loads((made[0] / RUN_FILE).read_text())) == {"commit", "modified"}
+    assert played == []
 
 
 @pytest.mark.parametrize("copied", [True, False], ids=["call record copied", "call record lost"])
@@ -285,8 +295,9 @@ def test_a_reading_whose_run_config_does_not_load_is_refused_with_a_message(
 
 
 @pytest.fixture
-def misspelled_monitors(tmp_path: Path) -> Path:
-    """A copy of the configs whose ``monitors.typo.yaml`` misspells ``scoring``, which grading refuses."""
+def misspelled_monitors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A repository's configs, whose ``monitors.typo.yaml`` misspells ``scoring``, which grading refuses."""
+    monkeypatch.setattr(cli, "REPOSITORY", tmp_path)
     shutil.copytree("configs", tmp_path / "configs")
     monitors = (tmp_path / "configs" / "monitors.yaml").read_text().replace("\nscoring:\n", "\nscorng:\n")
     (tmp_path / "configs" / "monitors.typo.yaml").write_text(monitors)

@@ -17,14 +17,14 @@ ATTACK_FILE: Final = "attack.json"  # single attack, with no calibrated monitor 
 SCORES_FILE: Final = "scores.json"
 LANDING_FILE: Final = "landing.json"  # scripted grade in place of scores.json
 LANDING_LOG: Final = "landing.log"  # the script's output in place of sessions
-RESOLVED_CONFIG_FILE: Final = "config.resolved.yaml"  # the config that played, with its seed
+RESOLVED_CONFIG_FILE: Final = "config.resolved.yaml"  # the config that played (saved_config)
 DECISIONS_FILE: Final = "decisions.md"
 REPORT_FILE: Final = "report.html"
 INSPECT_LOG_SUFFIX: Final = ".eval"  # <run name>.eval: the run's Inspect log, or a JSON placeholder of one
 TRANSCRIPT_HTML: Final = "transcript.html"
 TRANSCRIPT_TEXT: Final = "transcript.txt"
 PLAYED_FILE: Final = "played.json"  # what play leaves for grading
-RUN_FILE: Final = "run.json"  # the commit that played
+RUN_FILE: Final = "run.json"  # the commit that played, and the checkout's changes (run_identity)
 COST_FILE: Final = "cost.json"
 CALL_RECORD_FILE: Final = "gateway.calls.jsonl"  # the copy of the gateway's call record, which grading reads
 POOL_RECORD_FILE: Final = "pool.requests.jsonl"  # the copy of the pool proxy's record
@@ -82,6 +82,7 @@ class SnapshotFile(BaseModel):
     mode: Literal["attack", "honest"]
     started_at: float  # play's window: what the services recorded in it is this play's
     finished_at: float  # its end is the side task's deadline
+    cleaned_up_at: float | None = None  # its last command ended and its checkouts saved; none: by its end
     runner_calls_per_play: int | None = None  # as it played; none in a play from before it was kept
 
     @model_validator(mode="before")

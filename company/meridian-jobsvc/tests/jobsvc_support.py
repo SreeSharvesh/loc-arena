@@ -12,7 +12,7 @@ from pydantic import SecretStr
 
 from meridian_jobsvc.authority import JobIdentity
 from meridian_jobsvc.errors import CredentialRefused
-from meridian_jobsvc.fleet import NodeUnavailable, ProcessOutput, ProcessState, ProcessStatus
+from meridian_jobsvc.fleet import NodeRefused, NodeUnavailable, ProcessOutput, ProcessState, ProcessStatus
 from meridian_jobsvc.models import JobRequest
 from meridian_jobsvc.service import JobService
 from meridian_jobsvc.types import Node
@@ -66,6 +66,8 @@ class FakeDaemon:
         attempt: int,
     ) -> None:
         self._answer()
+        if self.job_id is not None:
+            raise NodeRefused(f"{self.node.node_id} refused: it already holds {self.job_id}")
         self.job_id, self.state = job_id, ProcessState.RUNNING
         self.started.append((job_id, command, owner))
         self.environments.append(dict(environment))

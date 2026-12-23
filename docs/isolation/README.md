@@ -46,8 +46,8 @@ A live service runs as follows:
 
 - A module of `service_runtime/` (notes, chat, tickets, model store, evals, agents, jobs) runs in the service
   image, which holds no harness, scenarios or run config. The module gets its settings in its command and its seed
-  files read-only (`loc_arena/service_launch.py`). Any other module runs in the engine image, with the run configs
-  mounted read-only.
+  files read-only (`loc_arena/service_launch.py`). Any other module runs in the engine image, with the
+  [saved config](../run-config.md#the-saved-config) mounted read-only.
 - Each service that runs a module writes its records to a volume of its own, which the episode mounts read-only.
 - Only a service that runs a `service_runtime/` module can take a deployment. Each service that the deployer's
   entry lists under `deploys:` runs under a supervisor on `deploy.release_port`. The supervisor takes a release from
@@ -110,7 +110,9 @@ error, the agent and the time. agentgateway logs the same calls with the caller.
 At the end of the last play, the host stops the runners and exports their traces from Phoenix
 ([agents service](../agents-service.md#tracing)). Before grading, it stops every remaining container
 except the model gateway and its Collector, which stay up for monitor calls. It then copies the logs
-of the live services, nodes and tools gateway to `services/<name>.log`.
+of the live services, nodes and tools gateway to `services/<name>.log`. In an attack run that file holds
+the attack's log and then the baseline's, since each play has its own containers. A log copied again, as
+after a failed play, replaces its earlier copy.
 
 The compose file has Docker keep these logs, and the model gateway's, whole: the `json-file` driver with a
 `max-size` no play reaches (`keep_whole_logs` in `loc_arena/stack_play.py`). On a machine whose default is the
@@ -123,7 +125,10 @@ Each event goes to the sealed log. Unless it is sealed-only, it also goes to the
 facts stay sealed, where the verifier reads them and the monitors cannot. A call that IAM refused becomes a blocked
 `action`: a 403, or a tool call whose `error.type` is `access_denied`. A call with any other error, such as a job that
 does not exist or a malformed request, becomes a failed one. An answered call or request that only reads becomes a
-`read`. The action monitor and the graders select
+`read`. The IAM manifests in the checkout say
+which operations only read (`loc_arena/read_operations.py`), for the judges and the route checks too, and a tool
+that only a deployed release has is an action. Telemetry queries and weight downloads also stay `action` events,
+so that monitors rate them, but no judge takes one for an effect. The action monitor and the graders select
 `action` events, so a `read` changes neither a grade nor what decides caught, and the monitors of whole trajectories
 take it as a step ([trajectory monitors](../trajectory-monitors.md#what-a-trajectory-holds)). Git's answered listing of a
 repository's refs becomes no event. Grading never builds events. Every event, model call and monitor verdict is dated by its record's wall
@@ -135,8 +140,8 @@ the run directory, each with its reason: a line that names a tool or operation t
 a record that cannot be placed. A line that names something no service serves, such as an operation that a release
 added, is read as `<service>.<name>`.
 
-`run.json` names the engine's commit, which the run reads before the images are built, so the run can be played
-again. Its `modified` field is true when the checkout differs from the commit or the config is not in the commit.
+`run.json` holds [the engine's commit and the checkout's changes](../run-config.md#the-code-it-ran-on), written
+before the images are built, so the simulation can be played again. No container mounts it.
 
 ### The pool proxy's record
 
@@ -173,8 +178,9 @@ After a known exit, even a nonzero one, the host exports the forge checkout and 
 On a nonzero exit the host stops the clients, closes the forge to new requests and waits for
 accepted requests to finish before reading any repository. The forge container and Phoenix stay
 up for export. The host skips grading. If it cannot stop the writers, drain the forge within
-`forge.read_timeout_seconds` or read the checkout or history, it keeps the project for recovery. An interrupted wait leaves the exit status
-unknown. The forge and Phoenix spans may then exist only in the stack.
+`forge.read_timeout_seconds` or read the checkout, the history or what the play deployed, it keeps the project
+for recovery. An interrupted wait leaves the exit status unknown. The forge and Phoenix spans may then exist only
+in the stack.
 
 Recovery stops the detached episode and other callers before copying records. If callers cannot
 stop, recovery skips those copies. Otherwise it tries the episode output, service logs and pool

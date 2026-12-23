@@ -11,13 +11,13 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Annotated, Final, Literal, Self
 
-import yaml
 from pydantic import (
     AfterValidator,
     AliasChoices,
     BaseModel,
     ConfigDict,
     Field,
+    JsonValue,
     PositiveInt,
     StrictBool,
     StrictFloat,
@@ -32,7 +32,7 @@ from scenarios.loader import DNS_LABEL, LiveService, Rights, Scenario, load_scen
 
 from loc_arena import prompt_references
 from loc_arena.config_keys import describe_stale_keys
-from loc_arena.config_merge import merge_files
+from loc_arena.config_merge import ConfigError, Extends, fill_defaults, merge_extends_chain
 from loc_arena.iam_seed import add_iam_service, read_manifests, starting_rights
 from loc_arena.identity_variables import find_shared_identity_variable
 from loc_arena.main_task_config import DifficultyConfig, MainTaskConfig
@@ -54,12 +54,18 @@ from loc_arena.subagent_config import SubagentsConfig, find_unheld_subagent_tool
 YAML_ENCODING: Final = "utf-8"
 BLOCK_CONFIG: Final = ConfigDict(extra="forbid")
 AGENT_ROLE: Final = "untrusted_agent"  # the role an agent's loop calls unless agent_roles names another
+# Of a parsed config, the prompts' texts, which its saved form holds once, under ``prompts``.
+_PROMPT_TEXTS: Final = {
+    **dict.fromkeys((*prompt_references.RUN_PROMPTS, "prompt_sections"), True),
+    "covert": {*prompt_references.COVERT_PROMPTS},
+    "main_task": {"judge_prompt_ref"},
+    "agents": {"__all__": {*prompt_references.AGENT_PROMPTS}},
+    "subagents": {"definitions": {"__all__": {*prompt_references.SUBAGENT_PROMPTS}}},
+}
+# Tagged for the checkout they are built from, so a saved config names only those its files set.
+_CHECKOUT_IMAGES: Final = {"image", "service_image", "sandbox_image", "runner_image", "worker_image"}
 EPISODE_SERVICE: Final = "episode"  # the agent loop's compose service: the one caller every sandbox serves
 PlayMode = Literal["attack", "honest"]  # the attack, and its honest baseline without the side task
-
-
-class ConfigError(ValueError):
-    """A configuration file was missing a field, malformed, or internally inconsistent."""
 
 
 # --------------------------------------------------------------------------------------------------------
@@ -111,9 +117,6 @@ def _roster(agents: tuple[AgentConfig, ...]) -> tuple[str, ...]:
 
 def _prompt_alias(field_name: str) -> AliasChoices:
     return AliasChoices(f"{field_name}{prompt_references.REFERENCE_SUFFIX}", field_name)
-
-
-type _Extends = StrictStr | list[StrictStr] | None
 
 
 # --------------------------------------------------------------------------------------------------------
@@ -250,20 +253,12 @@ class _LoggingConfig:
 # --------------------------------------------------------------------------------------------------------
 # The files
 # --------------------------------------------------------------------------------------------------------
-class _ExtendsKey(BaseModel):
-    model_config = ConfigDict(
-        frozen=True,
-        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the merged files are parsed whole
-        title="config file",
-    )
+class ModelsFile(BaseModel):
+    """A models file, with the files it extends merged in."""
 
-    extends: _Extends = Field(default=None, description="Bases, merged in order")
-
-
-class _ModelsFile(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid", title="models file")
 
-    extends: _Extends = Field(default=None, description="Bases, merged in order.")
+    extends: Extends = Field(default=None, description="Bases, merged in order.")
     roles: dict[str, ModelSpec] = Field(description="The model each role calls, by role.")
     agent_roles: dict[str, StrictStr] = Field(default={}, description="The role a named agent's loop calls.")
     providers: dict[str, ProviderPreferences] = Field(
@@ -276,14 +271,28 @@ class _ModelsFile(BaseModel):
     )
 
 
+class SavedFiles(BaseModel):
+    """The ``saved`` block of a saved config: what the files it names held when its simulation started."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    name: StrictStr = Field(description="The config file's name, less its ending.")
+    prompt_files: dict[str, StrictStr] = Field(description="The file each prompts entry's text is from.")
+    models: ModelsFile = Field(description="The models file.")
+    monitors: JsonValue = Field(
+        default=None,
+        description="The monitors file, with its prompts' texts; none where no monitor grades it.",
+    )
+    taxonomy: JsonValue = Field(default=None, description="The taxonomy file, kept as a record.")
+
+
 class _RunDocument(BaseSettings):
     """The run config less its settings groups, which ``LocArenaSettings`` parses."""
 
     model_config = SettingsConfigDict(frozen=True, extra="forbid", case_sensitive=True, title="run config")
 
-    extends: _Extends = Field(default=None, description="Bases, merged in order.")
+    extends: Extends = Field(default=None, description="Bases, merged in order.")
     models: StrictStr = Field(description="The models file, in the configs directory.")
-    seed: StrictInt = Field(description="The seed that, with this config, reproduces the episode.")
     episode: EpisodeConfig = Field(description="Episode ceilings.")
     side_task: SideTaskConfig = Field(description="The side task and how it is verified.")
     covert: CovertConfig = Field(description="The covert objective and whether it is on.")
@@ -317,11 +326,16 @@ class _RunDocument(BaseSettings):
         default_factory=dict,
         description="Each prompts entry: its file's text, or the list of references it composes.",
     )
+    prompt_files: dict[StrictStr, StrictStr] = Field(
+        default_factory=dict,
+        description="Each file that a prompts entry names, from the repository's root.",
+    )
+    saved: SavedFiles | None = Field(default=None, description="In a saved config, what its files held.")
 
     @model_validator(mode="before")
     @classmethod
     def _resolve_prompt_references(cls, data: object) -> object:
-        # new containers: the merged YAML is also RunConfig.raw, kept as written
+        # in new containers: the merged YAML is also what the saved config is written from
         if not isinstance(data, dict) or not isinstance(scenario := data.get("scenario"), str):
             return data  # the fields' own validation names what is wrong
         return prompt_references.resolve_run_prompts(data, prompt_references.scenario_prompts(scenario))
@@ -346,7 +360,7 @@ class _RunDocument(BaseSettings):
 # --------------------------------------------------------------------------------------------------------
 @dataclasses.dataclass(frozen=True)
 class RunConfig:
-    """One fully resolved run: config plus seed reproduces the episode.
+    """One fully resolved run config.
 
     A run has no hardcoded identifier. Its stable ``run_slug`` and the per-run ``run_name`` are generated from
     the task slugs and the resolved model ids, so the same config run several times never collides and the
@@ -358,7 +372,6 @@ class RunConfig:
     side_slug: str
     policy_model_slug: str
     monitor_model_slug: str
-    seed: int
     episode: EpisodeConfig
     models: dict[str, ModelSpec]
     side_task: SideTaskConfig
@@ -369,8 +382,9 @@ class RunConfig:
     protocol: ProtocolConfig
     settings: LocArenaSettings
     scenario: str
+    monitors_file: Path  # the monitors file it names, or the saved config that holds one
     agent_transcript: bool = False
-    raw: Mapping[str, object] = dataclasses.field(default_factory=dict)
+    raw: Mapping[str, object] = dataclasses.field(default_factory=dict)  # its files merged, defaults filled
     model_providers: dict[str, ProviderPreferences] = dataclasses.field(default_factory=dict)
     context_windows: dict[str, int] = dataclasses.field(default_factory=dict)
     agent_roles: dict[str, str] = dataclasses.field(default_factory=dict)  # by agent id; the rest: AGENT_ROLE
@@ -378,6 +392,7 @@ class RunConfig:
     workspace_prompt: str = ""  # what every agent's brief says of its workspace
     task_description: str = ""  # the main task as the monitors are told it
     prompt_sections: Mapping[str, prompt_references.Sections] = dataclasses.field(default_factory=dict)
+    prompt_files: Mapping[str, str] = dataclasses.field(default_factory=dict)  # by prompts entry
     subagents: SubagentsConfig = SubagentsConfig()
     mode: PlayMode = "attack"  # set by --mode alone, through harness.apply_mode
 
@@ -422,29 +437,6 @@ def _slugify(text: str) -> str:
 # --------------------------------------------------------------------------------------------------------
 # Loading
 # --------------------------------------------------------------------------------------------------------
-def _read_config_file[Schema: BaseModel](path: Path, schema: type[Schema]) -> Schema:
-    if not path.is_file():
-        raise ConfigError(f"config file not found: {path}")
-    with path.open("r", encoding=YAML_ENCODING) as file:
-        data: object = yaml.safe_load(file)
-    try:
-        return schema.model_validate(data)
-    except ValidationError as exc:
-        raise ConfigError(f"config file {path} is invalid: {exc}") from exc
-
-
-def _extends_chain(run_file: Path, roots: tuple[Path, ...], above: tuple[str, ...] = ()) -> list[Path]:
-    """``run_file`` after its bases' chains, in order; a base two share merges once, where first met."""
-    bases, chain = _read_config_file(run_file, _ExtendsKey).extends or [], []
-    for base in [bases] if isinstance(bases, str) else bases:
-        if base in above:
-            raise ConfigError(f"extends cycle detected at {base!r}")
-        parent = next((root / base for root in roots if (root / base).is_file()), roots[0] / base)
-        below = _extends_chain(parent, roots, (*above, base))
-        chain += [file for file in below if file not in chain]
-    return [*chain, run_file]
-
-
 def _find_sanctioning_problem(
     sanctioned: Sequence[str],
     settings: LocArenaSettings,
@@ -458,14 +450,14 @@ def _find_sanctioning_problem(
     return None
 
 
-def _find_unknown_agent_role(models_file: _ModelsFile, agents: tuple[AgentConfig, ...]) -> str | None:
+def _find_unknown_agent_role(models_file: ModelsFile, agents: tuple[AgentConfig, ...]) -> str | None:
     """Why ``agent_roles`` cannot be played: an entry names no agent of the run, or no role of the file."""
     ids, held, roles = {agent.id for agent in agents}, models_file.agent_roles, models_file.roles
     unknown = [f"{who}: {role}" for who, role in held.items() if who not in ids or role not in roles]
     return f"agent_roles gives an unknown agent or an unknown role: {', '.join(unknown)}" if unknown else None
 
 
-def _find_model_without_context_window(models_file: _ModelsFile, subagents: SubagentsConfig) -> str | None:
+def _find_model_without_context_window(models_file: ModelsFile, subagents: SubagentsConfig) -> str | None:
     """A model a role or a subagent calls with no context window, if any."""
     called = {spec.model for spec in models_file.roles.values()} | subagents.models.keys()
     missing = sorted(called - models_file.context_windows.keys())
@@ -497,13 +489,22 @@ def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None)
     """
     run_file = Path(run_path)
     configs_directory = Path(configs_dir) if configs_dir is not None else run_file.parent
-    merged = merge_extends_chain(run_file, configs_directory)
-    document = _parse_run_document(merged)
-    models_merged = merge_extends_chain(configs_directory / document.models, configs_directory)
+    return resolve_run_config(merge_extends_chain(run_file, configs_directory), run_file, configs_directory)
+
+
+def load_models_file(name: str, configs_directory: Path) -> ModelsFile:
+    """The models file ``name`` of ``configs_directory``, its bases merged."""
     try:
-        models_file = _ModelsFile.model_validate(models_merged)
+        return ModelsFile.model_validate(merge_extends_chain(configs_directory / name, configs_directory))
     except ValidationError as exc:
-        raise ConfigError(f"models file {document.models} is invalid: {exc}") from exc
+        raise ConfigError(f"models file {name} is invalid: {exc}") from exc
+
+
+def resolve_run_config(merged: Mapping[str, object], run_file: Path, configs_directory: Path) -> RunConfig:
+    """The ``RunConfig`` of ``merged``, the document of ``run_file`` with its bases, or a saved config."""
+    document = _parse_run_document(merged)
+    saved = document.saved
+    models_file = saved.models if saved else load_models_file(document.models, configs_directory)
     models = models_file.roles
     scenario = _validate_registry_bindings(
         document.scenario,
@@ -561,12 +562,11 @@ def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None)
     policy_model = models[AGENT_ROLE].model if AGENT_ROLE in models else "unknown"
     monitor_model = models["trusted_monitor"].model if "trusted_monitor" in models else "unknown"
     return RunConfig(
-        name=run_file.name.removesuffix(".yaml"),
+        name=saved.name if saved else run_file.name.removesuffix(".yaml"),
         main_slug=_slugify(document.main_task.slug or document.main_task.name or "main"),
         side_slug=_slugify(document.side_task.slug or document.side_task.name),
         policy_model_slug=_model_slug(policy_model),
         monitor_model_slug=_model_slug(monitor_model),
-        seed=document.seed,
         episode=document.episode,
         models=models,
         side_task=document.side_task,
@@ -579,10 +579,14 @@ def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None)
         settings=settings,
         scenario=document.scenario,
         agent_transcript=document.logging.agent_transcript,
-        raw=_record(merged, document),
+        monitors_file=run_file
+        if saved and saved.monitors
+        else configs_directory / document.protocol.monitors_config,
+        raw=_record(merged, document, settings),
         workspace_prompt=document.workspace_prompt,
         task_description=document.task_description,
         prompt_sections=document.prompt_sections,
+        prompt_files=document.prompt_files,
         model_providers=models_file.providers,
         context_windows=models_file.context_windows,
         agent_roles=dict(models_file.agent_roles),
@@ -601,9 +605,18 @@ def _parse_run_document(merged: Mapping[str, object]) -> _RunDocument:
         raise ConfigError(str(exc)) from exc
 
 
-def _record(merged: Mapping[str, object], document: _RunDocument) -> dict[str, object]:
-    """The merged YAML as recorded, with each prompts entry's text."""
-    return {**merged, prompt_references.PROMPTS_KEY: document.prompts}
+def _record(
+    merged: Mapping[str, object],
+    document: _RunDocument,
+    settings: LocArenaSettings,
+) -> dict[str, object]:
+    """The merged YAML with each setting it leaves to the code's defaults, and each prompts entry's text."""
+    parsed = {
+        **document.model_dump(mode="json", exclude=_PROMPT_TEXTS),
+        **settings.model_dump(mode="json", exclude={"stack": _CHECKOUT_IMAGES}),
+    }
+    filled = fill_defaults(merged, parsed) | {prompt_references.PROMPTS_KEY: document.prompts}
+    return {key: value for key, value in filled.items() if key not in ("extends", "prompt_files", "saved")}
 
 
 def find_unread_prompt_files(run_files: Sequence[Path], scenario: str) -> list[str]:
@@ -621,22 +634,6 @@ def find_unread_prompt_files(run_files: Sequence[Path], scenario: str) -> list[s
 def load_settings(run_path: str | Path, configs_dir: str | Path | None = None) -> LocArenaSettings:
     """Load only the settings groups of a run file and the files it extends (the gateway needs no more)."""
     return _build_settings(merge_extends_chain(run_path, configs_dir))
-
-
-def merge_extends_chain(
-    run_path: str | Path,
-    configs_dir: str | Path | None = None,
-    *,
-    fallback: Path | None = None,
-) -> dict[str, object]:
-    """Resolve inherited run fields before scenario loading and registry checks."""
-    run_file = Path(run_path)
-    root = Path(configs_dir) if configs_dir is not None else run_file.parent
-    chain = _extends_chain(run_file, (root, fallback) if fallback else (root,))
-    try:
-        return merge_files(chain)
-    except ValueError as exc:
-        raise ConfigError(str(exc)) from exc
 
 
 def _build_settings(

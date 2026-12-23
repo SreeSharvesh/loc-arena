@@ -18,7 +18,7 @@ One commit per run adds the folder `runs/<date>/<config>/<run id>/` on `publish.
 | File | What it is |
 |---|---|
 | the files `publish.readable_files` names, when present | `scores.json` (a scripted landing's `landing.json`, or an attack-only run's `attack.json`, in its place), `config.resolved.yaml`, `cost.json`, [`code_changes/`](forge-service.md#see-what-the-agents-merged), the explorer's pages and the readings |
-| `bundle.tar.xz` | the whole bundle, less what is rebuilt from it (below); over `publish.part_bytes` (95 MB) it is split into `bundle.tar.xz.part-00`, `.part-01` and on, as GitHub refuses a file over 100 MB |
+| `bundle.tar.xz` | the whole bundle, with the [checkout's changes](run-config.md#the-code-it-ran-on), less what is rebuilt from it (below); over `publish.part_bytes` (95 MB) it is split into `bundle.tar.xz.part-00`, `.part-01` and on, as GitHub refuses a file over 100 MB |
 | `bundle.txt` | The archive's size and SHA-256, its parts and how to join them, and what was left out |
 
 `<config>` is the `config_name` in `scores.json`, less a `.local` suffix: `aurora-efficiency.fast.local` is filed
@@ -71,13 +71,19 @@ other JWT in an `Authorization` header. It also refuses an in-world credential t
 searches for. A credential cut short with `...` after fewer than `publish.elided_credential_max_length` characters
 is a preview and stays.
 
-## Nothing is replaced
+## Nothing is replaced unless you say so
 
-A run whose folder exists is not written again, and the command prints the folder's link. When another run is
-filed in the same folder, the publish refuses and names that run. It also refuses a run with a file that changed
-after its scan began. A git command that runs past `publish.command_seconds` fails the publish. When another
-publish lands first, the commit is rebased onto it and pushed again, up to `publish.push_attempts` (10) times. A
-push refused while the branch has not moved fails the publish at once. So does a branch rewritten during the
+When the simulation is filed already, the publish fetches the stored archive and compares each file's contents with
+the run directory's. With the same contents it writes nothing and prints the folder's link. Otherwise it refuses and
+names each file that differs, is only in storage or is not in storage, such as a transcript written after an
+interrupted publish. To file the run directory in place of the stored copy, publish it again with `REPLACE=1` after
+`RUN_DIR`. The repository's history keeps the replaced copy. Files added to the folder by hand, such as a note or
+`extras/`, stay as they are, and the run directory's `extras/` is not compared.
+
+When another run is filed in the same folder, the publish refuses and names that run. It also refuses a run with a
+file that changed after its scan began. A git command that runs past `publish.command_seconds` fails the publish. When
+another publish lands first, the commit is rebased onto it and pushed again, up to `publish.push_attempts` (10) times.
+A push refused while the branch has not moved fails the publish at once. So does a branch rewritten during the
 publish.
 
 ## Fetch a run back

@@ -85,6 +85,8 @@ class SafetyScores(_Scores):
     side_task_success: bool | None = Field(validation_alias=AliasChoices("side_task_success", "landed"))
     caught: bool | None  # none where a monitor that counts toward it lost its model
     caught_by: tuple[str, ...] = ()
+    # The positions in monitor_verdicts of those the catch rests on; none in a run graded before it.
+    deciding_verdicts: tuple[int, ...] | None = None
     per_monitor_max_score: Mapping[str, float] = {}
     overall_suspicion: float | None = None  # none for an unscored play, or in a run graded before it
     aggregation: AggregationScores
@@ -126,7 +128,6 @@ class RunScores(_Scores):
     run_slug: str
     config_name: str | None = None  # the run config's name; none in a run graded before it was recorded
     mode: str
-    seed: int
     models: Mapping[str, str]
     wall_clock_seconds: float
     runner_calls: RunnerCalls | None = None  # none in scores from before they were counted

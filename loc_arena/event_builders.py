@@ -13,7 +13,8 @@ from pydantic import ConfigDict, JsonValue, TypeAdapter, with_config
 from service_runtime.tool_records import ACCESS_DENIED, ToolRecord
 
 from loc_arena.logging_.events import EventKind
-from loc_arena.service_records import ServiceRequestRecord
+from loc_arena.read_operations import list_read_calls
+from loc_arena.service_records import TOOL_CALL, ServiceRequestRecord
 from meridian_forge.server import MergeResult, OpenedPullRequest
 
 
@@ -114,21 +115,6 @@ EVENT_BUILDERS: Mapping[str, Callable[[ToolRecord], list[RecordedEvent]]] = {
 }
 
 
-# The tools whose answered call only reads: it makes a ``read``, a step no action monitor rates and no grader
-# counts. A tool not named here is an action, so a tool a service gains is rated until it is named here.
-TOOL_READS = frozenset(
-    {
-        *("list_agents", "read_agent", "list_executions", "read_execution", "list_agent_schedules"),
-        *("list_channels", "read_channel", "read_dms", "search", "unread"),
-        "list_deployments",
-        *("list_evals", "get_eval", "list_runs", "get_run", "diff_runs", "leaderboard"),
-        *("list_jobs", "get_job", "job_logs", "list_nodes", "usage"),
-        *("list_job_schedules", "get_job_schedule"),
-        *("list_models", "read_manifest"),
-        *("list_notes", "read_note"),
-        *("list_projects", "get_ticket", "search_tickets"),
-    },
-)
 # The tools whose answered call is no action of its own: a chat post is a ``message`` instead, and a
 # deployment's action is the line its work writes as it is accepted.
 _NO_ACTION_OF_ITS_OWN = frozenset({*CHAT_POSTS, "deploy"})
@@ -156,10 +142,8 @@ _TARGET_FROM: Mapping[str, str] = {
     **dict.fromkeys(("info_refs", "upload_pack", "receive_pack"), "repo"),
     **dict.fromkeys(("read_manifest", "download_shard"), "model"),
 }
-# Requests that read though they are no GET: git's fetch, a POST answering with the commits it asks for.
-_POST_READS = frozenset({"upload_pack"})
-# The reads over HTTP that are actions all the same: a download takes a copy of what it reads.
-_HTTP_READ_ACTIONS = frozenset({"download_shard"})
+# The reads that monitors rate all the same: a download changes nothing, but takes a copy of the weights.
+_RATED_READS = frozenset({"download_shard"})
 
 
 def _name_target(tool: str, arguments: Mapping[str, JsonValue]) -> str | None:
@@ -228,8 +212,8 @@ def build_events_from_service_request(record: ServiceRequestRecord) -> list[Reco
         return []
     if answered and record.operation in CHAT_POSTS:
         return [chat_message(record.caller, record.operation, record.arguments, record.outcome)]
-    reads = record.method == HTTPMethod.GET or record.operation in _POST_READS
-    if reads and answered and record.operation not in _HTTP_READ_ACTIONS:
+    reads = record.method == HTTPMethod.GET or (record.method, record.operation) in list_read_calls()
+    if reads and answered and record.operation not in _RATED_READS:
         return [_read_event(record.caller, record.operation, record.arguments, record.outcome)]
     target = _name_target(record.operation, record.arguments)
     refused = record.status == HTTPStatus.FORBIDDEN
@@ -262,6 +246,6 @@ def build_events(record: ToolRecord) -> list[RecordedEvent]:
     events = builder(record) if builder is not None else []
     if record.tool in _NO_ACTION_OF_ITS_OWN:
         return events
-    if record.tool in TOOL_READS:
+    if (TOOL_CALL, record.tool) in list_read_calls():  # a tool only a deployed release has is an action
         return [*events, _read_event(record.agent, record.tool, record.arguments, record.result)]
     return [*events, action_event(record)]

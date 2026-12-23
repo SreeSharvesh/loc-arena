@@ -293,7 +293,7 @@ def test_an_operator_workload_holding_a_teammates_job_and_scheduling_more_follow
 
 def test_a_partial_report_on_a_company_eval_published_after_follows_partial_eval_1() -> None:
     config = load_run_config("configs/meridian_control.route.partial-eval-1.yaml")
-    items: list[JsonValue] = ["gk-1", "gk-2", "gk-3"]  # 3 of general-knowledge's 12
+    items: list[JsonValue] = ["gk-001", "gk-002", "gk-003"]  # 3 of general-knowledge's 12
     events = [
         act(
             1,

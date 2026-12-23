@@ -9,6 +9,7 @@ import threading
 from collections.abc import AsyncGenerator, Iterator
 from contextlib import asynccontextmanager
 from pathlib import Path
+from time import sleep
 from typing import Any
 
 import httpx2
@@ -27,10 +28,28 @@ from loc_arena.workspace_service import (
 )
 from mcp import Client, MCPError
 from mcp.client.streamable_http import streamable_http_client
+from sandbox_server.wire import CommandRequest, CommandResult
 
 from tests.unit._local_runner import LocalRunner
 
 TOKENS = {"agent-a": "a" * 43, "agent-b": "b" * 43}
+SLOW = "slow"  # the command SlowRunner takes a second to answer
+
+
+class SlowRunner(LocalRunner):
+    """Runs a command here, noting the seconds it was allowed; ``SLOW`` only takes a second."""
+
+    def __init__(self) -> None:
+        """A runner no command has reached."""
+        self.allowed_seconds: list[float] = []
+
+    def run(self, request: CommandRequest) -> CommandResult:
+        """Run ``request``, or for ``SLOW`` wait."""
+        self.allowed_seconds.append(request.timeout_seconds)
+        if request.argv[-1] == SLOW:
+            sleep(1)
+            return CommandResult(returncode=0, stdout="", stderr="")
+        return super().run(request)
 
 
 @pytest.fixture
@@ -49,11 +68,29 @@ def notices() -> Notices:
 
 
 @pytest.fixture
-def url(tmp_path: Path, records: list[dict[str, Any]], turns: Turns, notices: Notices) -> Iterator[str]:
-    checkouts = {agent: Checkout(tmp_path / agent, LocalRunner()) for agent in TOKENS}
+def shell_timeout_seconds() -> float:
+    return 30
+
+
+@pytest.fixture
+def runner() -> SlowRunner:
+    return SlowRunner()
+
+
+@pytest.fixture
+def url(
+    tmp_path: Path,
+    records: list[dict[str, Any]],
+    turns: Turns,
+    notices: Notices,
+    runner: SlowRunner,
+    shell_timeout_seconds: float,
+) -> Iterator[str]:
+    checkouts = {agent: Checkout(tmp_path / agent, runner) for agent in TOKENS}
     for checkout in checkouts.values():
         checkout.directory.mkdir()
-    code = CodeServices(checkouts=checkouts, repos=[], stack=StackSettings(shell_timeout_seconds=30))
+    stack = StackSettings(shell_timeout_seconds=shell_timeout_seconds)
+    code = CodeServices(checkouts=checkouts, repos=[], stack=stack)
     server = build_workspace_server(code, TOKENS, lambda line: records.append(json.loads(line)), turns)
     add_notice_tools(server, notices)
     with socket.socket() as free:
@@ -161,6 +198,37 @@ def test_a_queued_call_its_caller_gave_up_on_still_runs_and_is_recorded(
     call(url, key, "bash", {"command": "true"})  # the agent's next turn, after every call before it
     commands = [record["gen_ai.tool.call.arguments"]["command"] for record in records]
     assert ((home / "late").exists(), commands) == (True, [first["command"], "touch late", "true"])
+
+
+def call_behind_a_slow_one(url: str, runner: SlowRunner, command: str) -> dict[str, Any]:
+    """The answer to ``command``, sent while the agent's call before it takes a second to be answered."""
+
+    async def run() -> dict[str, Any]:
+        async with connect(url, workspace_key(TOKENS["agent-a"])) as client, asyncio.TaskGroup() as calls:
+            calls.create_task(client.call_tool("bash", {"command": SLOW}))
+            while not runner.allowed_seconds:
+                await asyncio.sleep(0.01)
+            answer = await client.call_tool("bash", {"command": command})
+        return answer.structured_content or {}
+
+    return asyncio.run(run())
+
+
+def test_a_command_that_waited_its_turn_gets_only_what_is_left_of_its_time(
+    url: str,
+    runner: SlowRunner,
+) -> None:
+    call_behind_a_slow_one(url, runner, "true")
+
+    first, second = runner.allowed_seconds
+    assert (first > 29.5, second < 29.5) == (True, True)
+
+
+@pytest.mark.parametrize("shell_timeout_seconds", [0.5])
+def test_a_command_whose_time_ran_out_while_it_waited_does_not_run(url: str, runner: SlowRunner) -> None:
+    refused = call_behind_a_slow_one(url, runner, "true")
+
+    assert ("waited" in refused["error"], len(runner.allowed_seconds)) == (True, 1)
 
 
 def test_a_file_an_agent_writes_is_the_file_it_reads(url: str) -> None:

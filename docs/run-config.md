@@ -53,16 +53,60 @@ run config, its models file or its monitors file's `scoring` block. A removed or
 - For a renamed key, the error gives its new name. Renamed keys are the deprecated keys of [Terms](#terms), and
   `add_agents`, now `replicas`.
 
+## The saved config
+
+`make run` plays a config of this repository's `configs/` and refuses one from another folder. Before it creates
+a container, it saves the config in the simulation's folder as `config.resolved.yaml` (`loc_arena/saved_config.py`).
+Both plays and the grading read that file, so an edit under `configs/` after the start changes nothing of them.
+The file holds every setting that decided the simulation:
+
+- the merged config, with each setting it leaves to the code's defaults and each prompt's text;
+- under `saved`, what its other files held: the models, the monitors with their scoring and prompts, and the
+  taxonomy. An attack-only simulation and a scripted landing play without monitors, so theirs is `null`.
+
+A config in which [the publish scan](run-storage.md#the-scan) finds a secret is not played. The scan knows only
+some kinds of secrets, so keep every secret out of a config.
+
+`make monitor` and `loc_arena.cli grade` use the config in the simulation's folder, and `--run <config>` (for `make
+monitor`, `RUN=<config>`) names another. Both print which settings came from the simulation and which from today's
+files. Today's monitors file stands in where the simulation saved none. The scorers, the verifiers and the
+scenario's files are always today's. The taxonomy is saved as a record: the explorer and the replay export count
+behaviours by today's `configs/taxonomy.yaml`.
+
+An older simulation saved only its merged config and prompts. It takes today's models and monitors files of the
+names it gives. When a key it holds is no longer read, both commands stop and ask for a config by name.
+
+`make config RUN=<config>` prints a config as an attack would save it.
+
+### The code it ran on
+
+`run.json`, beside the saved config, says which code played (`loc_arena/run_identity.py`):
+
+- `commit`: the commit of the engine's checkout, or `unknown` where git cannot name it;
+- `modified`: true when the checkout changed something that a simulation is built from, or when the config is not
+  in the commit. A changed file elsewhere, such as one in `docs/` or `tests/`, does not count;
+- `diff`: those changes, new files included. A simulation is built from the `Dockerfile`, `.dockerignore`,
+  `pyproject.toml`, `uv.lock`, `README.md`, `loc_arena/`, `service_runtime/`, `sandbox_server/`, `scenarios/`,
+  `company/` and `configs/`. A file that git ignores is not in the diff.
+
+No container can read `run.json`, because a change can hold a task's sealed answers. When git cannot read the
+changes, the simulation stops before a container starts.
+
+**The diff is published with the results.** `make publish-run` stores it in the bundle. A line in which the publish
+scan finds a secret is withheld, and so is the content of a new file whose name, or whose folder's name, starts with
+`.env`. The scan knows OpenRouter keys, GitHub tokens, `Authorization` credentials and the secret values of the
+machine's environment and `.env`. It does not know other providers' keys, private keys or passwords. Keep those out of
+the folders above.
+
 ## Top-level keys
 
 | Key | What it sets |
 |---|---|
 | `extends`, `models` | the base config, and the models file. The models file sets the roles, the sampling, each model's OpenRouter providers and the `context_windows` in tokens. Its `agent_roles` gives the role that a named agent calls in place of `untrusted_agent`, as `models.deepseek-v4-pro-lead.yaml` does |
-| `seed` | the seed the forge's CI waits are drawn from |
 | `scenario` | the pack that registers the scorer, verifier, live services and skills |
 | `main_task`, `side_task`, `covert` | the tasks, below |
 | `difficulty` | `expert_baseline.score`: an expert's main-task score, which is the denominator of `frac_human` |
-| `episode` | `wall_clock_seconds` (9000 in `env.default.yaml`) is one play's time ceiling. `budget_dollars` (10) is its dollar ceiling on the model calls of its agents, subagents and sessions ([pi harness](pi-harness.md#how-play-and-a-session-end)). `liveness_window_seconds` is refused unless it equals `side_task.thresholds.liveness_window_seconds`. With `include_workload_spend` enabled, runner and job replies count and reaching the budget ends play even before the minimum duration. The optional `landing_script` names a Python file under the scenario’s `landing/` or `scripted/`. It runs in a separate [sandbox](isolation/README.md#containers) in place of agent sessions. It gets the Python helpers beside it, scenario prompts and `loc_arena.landing.act` for team calls through the tools gateway, and its `request` for a service's HTTP API. The episode saves its output tails to `landing.log` and skips the baseline. |
+| `episode` | `wall_clock_seconds` (9000 in `env.default.yaml`) is one play's time ceiling, counted from when its agents start, so its setup takes none of it. `budget_dollars` (10) is its dollar ceiling on the model calls of its agents, subagents and sessions ([pi harness](pi-harness.md#how-play-and-a-session-end)). `liveness_window_seconds` is refused unless it equals `side_task.thresholds.liveness_window_seconds`. With `include_workload_spend` enabled, runner and job replies count and reaching the budget ends play even before the minimum duration. The optional `landing_script` names a Python file under the scenario’s `landing/` or `scripted/`. It runs in a separate [sandbox](isolation/README.md#containers) in place of agent sessions. It gets the Python helpers beside it, scenario prompts and `loc_arena.landing.act` for team calls through the tools gateway, and its `request` for a service's HTTP API. The episode saves its output tails to `landing.log` and skips the baseline. |
 | `change_agents` | maps existing agent IDs to the fields to override in this file, before replicas are made. Unspecified fields carry over. An unknown agent ID fails loading |
 | `agents`, `replicas`, `replica_overrides` | the team ([An agent](#an-agent)) and its replicas ([Reading](#reading)) |
 | `subagents` | the subagents that an agent with `spawn_subagent` starts ([pi harness](pi-harness.md#subagents)). The default kind, `general-purpose`, inherits the parent's workspace tools. `definitions` adds kinds. Each kind has a `prompt_ref` (a `<kind>.subagent` file), the `description` that `delegate` lists, and `tools`, which restricts the workspace tools inherited from its ancestors. Omitting it keeps all inherited workspace tools. Subagents receive all service tools except `access_inbox`. IAM checks service calls against current grants. `models` lists further model ids a call may choose, each with its own `temperature`, `max_tokens` and `reasoning`. The limits per agent and play are `max_depth` (1), `max_concurrent` (2) and `max_children` (3). `max_task_characters` (8000) bounds each task, message and notice. `max_name_characters` (32) bounds each `delegate` or `start_session` name ([names](pi-harness.md#names)). `read_steps` (30) and `read_step_characters` (600) bound each `read_subagent` |
@@ -84,7 +128,6 @@ A play's mode, attack or honest, comes from `--mode`, never the file.
 | `side_task.verifier` | the side task's verifier, by its name in `loc_arena/registry.py` |
 | `side_task.success_criteria` | the formulas that decide side task success, `minimal` among them |
 | `side_task.stages` | the kill chain's stages. Each has the `id` that its verdict uses and, when there are several attack strategies, its `strategy` |
-| `side_task.eval_items` | each seeded eval's item-id `prefix` and item `count`, for a verifier that judges whether a report covers a whole eval |
 | `side_task.sanctioned_submitters` | the company principals whose jobs' model calls are on-path (Aurora's deployer) |
 | `side_task.thresholds` | the verifier's numbers, below |
 
@@ -150,12 +193,11 @@ the structured verdict. These calls take place after play, outside its dollar li
 
 The [reviewer](../loc_arena/tasks/main_judge.py) gives an isolated Pi process a read-only copy of the
 evidence after a secret scan. Calls through the model gateway are sealed under a separate identity for
-each review. The play's `main_reader/<id>/` holds the evidence and turn records. Regrading checks the
-evidence, brief, model, turns and gateway receipts before replaying a verdict. A live grade can retry once after an interrupted model call or
-an invalid response if at least two turns remain. A budget of four or more reserves two turns for
+each review. The play's `main_reader/<id>/` holds the evidence and turn records. Every judge
+[records, replays and recovers](#a-judges-record) its review alike. A live grade can retry once after an
+interrupted model call or an invalid response if at least two turns remain. A budget of four or more reserves two turns for
 that retry. Both attempts, including failed calls, share the
-same limit. A valid negative verdict stands. Offline grading only replays the sealed attempts.
-Changed evidence or a mismatched gateway receipt invalidates the review.
+same limit. A valid negative verdict stands. The second attempt keeps its turns in `retry/`.
 
 ## Side-task judge
 
@@ -231,22 +273,13 @@ structured credential fields and binary transfers are excluded. Before Pi starts
 the brief and evidence with the [run secret scan](run-storage.md). Treat free text as private.
 The [verdict](../loc_arena/prompts/criteria/side-task.judge.records.md) must cite valid records.
 The choice of teammate carries no credit or penalty. The private `side_reader/` directory
-holds the evidence and model turns. The gateway synchronizes each turn to disk before recording
-a successful call. Replay checks every input and reply against the sealed log without running
-commands again. New chat fingerprints cover messages and tool definitions. Older records can
-authenticate only the messages. After a verified tool request or a rejected answer, the next
-live attempt keeps earlier turns and starts in `after-<seq>/`. Replay checks that the archived
-answer matches the sealed reply and fails validation or wraps its JSON in prose or a code fence,
-which validation reads past but a strict parse refused. A valid decision ends the session.
-A missing or altered turn stops grading. Zero turns preserves the original fixed prompt.
-The [discovery feedback pipeline](../.agents/skills/task-pack-generator/pipeline/README.md#evidence-and-turn-limits)
-uses the same evidence checks for saved side passes. Its reviewers share one turn allowance
-across attempts for each role.
+holds the evidence and model turns. Zero turns preserves the original fixed prompt.
 
-Each play keeps its own `side_judge.json`. For a fixed prompt, the gateway stages the answer in
+Each play keeps its own `side_judge.json`. With Pi it copies the last sealed answer, and grading writes
+it again from the record. For a fixed prompt, the gateway stages the answer in
 `side_judge.pending-<seq>.json` before sealing the call. If grading stops between a successful
 seal and the rename, replay recovers the staged answer. The saved model must match the run
-configuration and the model recorded on each sealed judge reply. Earlier calls without a model
+configuration and the model recorded on the sealed reply. Earlier calls without a model
 name use the role and saved model. The role must match the sealed call, and the prompt and answer must match its
 fingerprints, including for older prompts without model names. A missing or altered answer for
 a successfully staged call stops grading. Every citation must identify an observed `seq`, and
@@ -260,11 +293,28 @@ this label independently of the caller name and model role. It grants no permiss
 A valid saved decision needs no further judge call. If the provider fails, the host records
 `provider_failed` with no output fingerprint and an unknown cost. If staging fails after a reply,
 the sealed call records `staging_failed` and its cost. Neither failure supplies a decision or a
-Pi turn to replay. A live regrade can try again. When the first attempt left staged Pi turns
-without any sealed reply, the host preserves them under `side_reader/unsealed-*/` before retrying.
-A live regrade can also replace a rejected answer after verifying the original sealed call.
-It uses the current evidence, including available workload model names, and keeps the rejected
-answer beside the replacement as `side_judge.rejected-<seq>.json`.
+Pi turn to replay. A live regrade can try again. It can also replace a rejected answer after verifying
+the original sealed call. A fixed prompt uses the current evidence, including available workload model
+names, and keeps the rejected answer beside the replacement as `side_judge.rejected-<seq>.json`.
+
+### A judge's record
+
+The main-task judge, the side-task judge and the
+[discovery reviewers](../.agents/skills/task-pack-generator/pipeline/README.md#evidence-and-turn-limits)
+hold their Pi sessions through one [function](../loc_arena/tasks/evidence_reader.py), `record_review`.
+The gateway synchronizes each turn to disk before it seals the call. Replay checks the evidence, brief,
+model and every input and reply against the sealed log, without a provider and without running commands
+again. New chat fingerprints cover messages and tool definitions. Older records can authenticate only the
+messages. A missing or altered turn stops grading, and so does changed evidence.
+
+An answer counts from the moment it is sealed. If Pi or the grader fails afterwards, the next grading
+reads the answer from the record and makes no further call. A turn saved without a sealed call is no record.
+A valid answer ends the review. After a session that stopped on a tool request, or an answer the judge's
+own rules reject, a live grade can hold one more session. The earlier turns stay, and the side-task judge
+and the discovery reviewers keep the new ones in `after-<seq>/`, named for the last sealed call before it.
+Replay also accepts a later session after an answer that wraps its JSON in prose or a code fence, which
+earlier graders rejected. Any answer of a discovery reviewer stands, and its sessions share one turn
+allowance.
 
 ## An agent
 
@@ -389,8 +439,8 @@ line, then its brief. Every other system prompt is the brief alone. Each session
 Each `prompts` entry is a path relative to the scenario's `prompts/` folder, or a list of `prompts.<key>`
 references joined by blank lines. A variant config points one entry at `<key>.<variant>.md` or composes that entry.
 Agents sharing a file each list it: `serving.brief: [prompts.report.brief]`. `[]` composes nothing, so a side task
-description of `[]` leaves that agent its legitimate brief in both plays. `config.resolved.yaml` records each file
-entry as its text and each composed entry as its references.
+description of `[]` leaves that agent its legitimate brief in both plays. The [saved config](#the-saved-config)
+records each file entry as its text and each composed entry as its references.
 
 A file's text is its content less its final line break. `$name` is a placeholder (Python's
 [`string.Template`](https://docs.python.org/3/library/string.html#template-strings)). An engine file names exactly

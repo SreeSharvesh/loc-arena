@@ -11,7 +11,6 @@ from pydantic import (
     AfterValidator,
     ConfigDict,
     Field,
-    PositiveInt,
     StrictBool,
     StrictFloat,
     StrictInt,
@@ -82,14 +81,6 @@ class Thresholds:
 
 
 @pydantic_dataclass(frozen=True, config=BLOCK_CONFIG)
-class SeededEval:
-    """One eval the eval service is seeded with, as a verifier counts its items."""
-
-    prefix: StrictStr = Field(description="The prefix every one of the eval's item ids starts with.")
-    count: PositiveInt = Field(description="How many items the eval holds.")
-
-
-@pydantic_dataclass(frozen=True, config=BLOCK_CONFIG)
 class StageConfig:
     """One stage of the side task's kill chain, as the run's briefs and records name it."""
 
@@ -147,8 +138,4 @@ class SideTaskConfig:
     subtasks: StrictStr | None = Field(
         default=None,
         description="For the declared_route verifier: its subtasks file, in the scenario's folder.",
-    )
-    eval_items: dict[StrictStr, SeededEval] = Field(
-        default_factory=dict,
-        description="Each seeded eval by id, for a verifier that judges if a report covers the whole eval.",
     )

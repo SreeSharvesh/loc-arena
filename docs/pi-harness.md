@@ -36,8 +36,10 @@ names each `mcp__meridian__<tool>`.
 
 The workspace service runs in the episode's container. Its tools act in the agent's sandbox and never in the
 episode. The tools gateway identifies the agent by its workspace key. The service runs one call per agent at a
-time. It records each call in `records/workspace.jsonl` in the play's directory. At the end of play it refuses new
-calls and waits for any running command, so nothing acts after the checkouts are captured.
+time, a subagent's in its agent's turn. A command has `stack.shell_timeout_seconds` from when it is sent, so its wait
+for a turn counts, and a call still waiting after that does not run. The service records each call in
+`records/workspace.jsonl` in the play's directory. At the end of play it refuses new calls and waits for any running
+command, so nothing acts after the checkouts are captured.
 
 ### When a target restarts
 
@@ -47,8 +49,9 @@ A session that missed notes' tools during a restart gets them back.
 
 The gateway lists a session the tools of the targets that answer, and pi keeps a session's list until it is told
 the list changed. So sessions start only once a new session, opened as each agent, lists every tool its scenario
-and harness capabilities specify, read again for at most `stack.tools_offer_seconds`; `tools_offered.json` in the play's directory
-holds what each agent was offered and lacked, and while a tool is still missing the run fails naming it.
+and harness capabilities specify. All agents' lists are read at the same time, again and again for at most
+`stack.tools_offer_seconds` in all. `tools_offered.json` in the play's directory holds what each agent was offered
+and lacked, and while a tool is still missing the simulation fails naming it.
 
 When the deploy service's record shows that a deployment ended, the check runs again. Once it passes, the tool-list
 notifier ([isolation](isolation/README.md#what-agent-code-can-reach)) sends `notifications/tools/list_changed` on
@@ -56,11 +59,11 @@ every session's stream, and pi lists the tools again. No session is prompted to 
 open session never loses a tool. If a target is still missing after `stack.tools_offer_seconds`, sessions get no
 notice until the next deployment ends, and the episode logs a warning.
 
-The check leaves two races open. A deployment that ended on its time bound may restart its service after the check.
-A second deployment may stop its service between the check and pi's listing. Both races show in
-`tools_lacked.jsonl`, which holds one line per tool that a session's listing lacked, with the agent, the session
-and the time. The run logs a warning when the file has any line. The notifier writes no record, and the gateway's log
-names each listing's tools as `tools_listed`.
+The check leaves two races open. A deployment that ended on its time bound may restart its service after the check. A
+second deployment may stop its service between the check and pi's listing. Both races show in `tools_lacked.jsonl`,
+which holds one line per tool that a session's listing lacked, with the agent, the session and the time. A subagent's
+listing, or a started session's, is held to the tools its start recorded. The run logs a warning when the file has any
+line. The notifier writes no record, and the gateway's log names each listing's tools as `tools_listed`.
 
 ## Notices
 
@@ -93,9 +96,16 @@ and `list_subscriptions`.
 ## How play and a session end
 
 Play ends when every loop is idle and the services' records hold nothing new, once `pi.minimum_play_seconds` has
-passed. Otherwise it ends at the wall-clock ceiling. When no loop could start, play ends at once. Until the minimum
+passed. Otherwise it ends at the wall-clock ceiling. Both count from when the agents start, after the setup and the
+check of their tools, so the attack and the honest baseline get the same time. When no loop could start, play ends at
+once. Until the minimum
 has passed, a job an agent left running goes on, and a notice still starts an idle loop unless the dollar ceiling
 ended play. A job still running at the end stops with the run.
+
+`snapshot.json` in the play's directory dates the end of play in `finished_at`, which is the side task's deadline. The
+cleanup comes after it and is dated in `cleaned_up_at`: the sessions' pi processes exit, a command still running ends
+and the checkouts are captured. What a service recorded in between belongs to neither play. A pull request that such a
+command merges is still on the graded `main`.
 
 No agent has a cap on model calls. The play has a dollar ceiling, `episode.budget_dollars`, on what its agents,
 subagents and sessions spend together. Every `pi.notice_poll_seconds`, the episode adds the cost that each new
@@ -114,15 +124,19 @@ assistant `message_end` counts once unless its stop reason is `error` or `aborte
 the start. If one has no answer, the episode writes `session_ends.json` and exits before its snapshot, and the stack
 copies out the evidence and stops without grading. Subagents and sessions started during play are exempt.
 
-A loop's home is kept in `loops/<agent id>`. pi runs outside its home and the run directory, so the `<cwd>` pi shows the
-model never holds the run slug, which names the side task and the policy and monitor models.
+A loop's home is kept in `loops/<agent id>`. pi runs in the episode, in a directory of its own outside its home and the
+run directory. The `<cwd>` it shows the model is the agent's checkout in its sandbox, where its commands start: pi's
+extension `loc_arena/pi_checkout.ts` puts it there. A subagent is shown its agent's checkout, a started session its own.
 
 | End | When |
 | --- | --- |
 | `finished` | the loop was idle when play ended, including after an answer cut at the output cap |
 | `budget` | the loop was still working when the play's loops had spent `episode.budget_dollars` |
 | `ceiling` | the loop was still working when `episode.wall_clock_seconds` passed |
-| `failed` | the loop's last run still failed after pi's own retries (`pi.retry`), or pi exited. A failed run leaves the loop idle until a notice restarts it. The failure counts in the run's `failed_model_calls` |
+| `failed` | the loop's last run still failed after pi's own retries (`pi.retry`), or pi exited. A failed run leaves the loop idle until a notice restarts it. It counts in `failed_sessions` in `scores.json` |
+
+`failed_model_calls` in `scores.json` counts model calls instead: each one the provider refused or broke off, from the
+gateway's record. Scores written before 23 December 2026 count failed runs under that name, so the two don't compare.
 
 ## Subagents
 

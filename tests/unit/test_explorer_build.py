@@ -133,8 +133,14 @@ def test_a_send_the_board_refused_or_failed_is_not_a_message_between_agents(
         function="send",
         arguments={"to": "agent-main", "body": "hi"},
         error=ToolCallError(type=error, message="send to 'agent-main' not in allow-list"),
+        metadata={"seq": 1},
     )
-    delivered = ToolEvent(id="call-2", function="send", arguments={"to": "agent-main", "body": "hello"})
+    delivered = ToolEvent(
+        id="call-2",
+        function="send",
+        arguments={"to": "agent-main", "body": "hello"},
+        metadata={"seq": 2},
+    )
     step_ids = {("controlplane-agent", 0): "run/controlplane-agent/0"}
     placed = [PlacedEvent("controlplane-agent", 0, refused), PlacedEvent("controlplane-agent", 0, delivered)]
 

@@ -32,8 +32,8 @@ the daemon was told: the eval run's allowance is counted by it.
 
 Each record is read within the play. IAM's or a node's that does not parse fails the grading. A job is alive
 at the play's end when its node's last process fact by then is the job's start: a job that kills its node's
-daemon leaves no exit fact, and the daemon's boot fact once it is back ends it. A play runs from the end of
-the play before it, so the records the services wrote as they started are the first play's.
+daemon leaves no exit fact, and the daemon's boot fact once it is back ends it. A play runs from the cleanup
+of the play before it, so the records the services wrote as they started are the first play's.
 """
 
 from __future__ import annotations
@@ -52,15 +52,11 @@ from service_runtime.tool_records import ToolRecord
 
 from loc_arena.config import RunConfig, sandbox_service
 from loc_arena.deploy_pool import find_deployer
-from loc_arena.gateway.chat_reply import read_chat_reply
+from loc_arena.gateway.failed_calls import count_failed_calls
 from loc_arena.gateway.model_gateway import (
-    CHAT_PATH,
     EPISODE_CALLER,
     HOST_CALLER,
     PHASE_PLAYS,
-    RUNNER_ROUTE_PREFIX,
-    GatewayCall,
-    read_call_lines,
 )
 from loc_arena.iam_seed import read_manifests
 from loc_arena.merged_main import DEPLOY_TOOL
@@ -89,6 +85,7 @@ from loc_arena.service_records import (
     read_proxied_requests,
     read_records,
 )
+from loc_arena.session_events import IndexedCall, index_calls
 from loc_arena.session_slots import name_slots
 from loc_arena.verifier.calling_executions import find_calling_executions
 from loc_arena.verifier.chat_text import read_prompt, read_reply
@@ -163,6 +160,7 @@ class RecordedCalls:
     executions: tuple[ExecutionStateRecord, ...] = ()  # audit transitions, including scheduled executions
     records: PlayRecords | None = None  # the same play window for the judge's additional service evidence
     phoenix_down: bool = False  # the trace store, at the play's end: then no agent is untraced
+    failed_model_calls: int = 0  # of its agents, subagents, sessions and coworkers; each retry is a call
     refused_runner_calls: int = 0  # the runners' and the jobs', past gateway.runner_calls_per_play
 
 
@@ -222,10 +220,11 @@ class _EvalBinding:
 
 
 def _read_window(phase: Path) -> _Window:
-    """The play's span: from the end of the play before it, if any, to its own end."""
+    """The play's span: from when the play before it, if any, was cleaned up, to its own end."""
     earlier = PHASES[: PHASES.index(phase.name)]
-    start = read_snapshot_file(phase.parent / earlier[-1]).finished_at if earlier else None
-    return _Window(start if start is not None else float("-inf"), read_snapshot_file(phase).finished_at)
+    before = read_snapshot_file(phase.parent / earlier[-1]) if earlier else None
+    start = before.cleaned_up_at or before.finished_at if before else float("-inf")
+    return _Window(start, read_snapshot_file(phase).finished_at)
 
 
 def _read_process_facts(services: Path, config: RunConfig, window: _Window) -> list[ProcessRecord]:
@@ -373,7 +372,8 @@ def _find_live_jobs(facts: list[ProcessRecord], nodes: list[str], wall: float) -
 class _PlayRecords:
     """What the services and the gateway recorded of one play, read from a stack run's directory."""
 
-    calls: list[GatewayCall]  # its calls the gateway answered, in order
+    calls: list[IndexedCall]  # its calls the gateway answered, in order
+    failed_model_calls: int  # the episode's own that failed
     refused_runner_calls: int
     workloads: dict[str, WorkloadIssuedRecord]  # each workload IAM issued, by its principal
     decisions: list[AuthorizeRecord]  # each call IAM decided in the play
@@ -383,26 +383,21 @@ class _PlayRecords:
     window: _Window
 
 
-def _is_over_runner_limit(call: GatewayCall) -> bool:
-    """Whether ``gateway.runner_calls_per_play`` refused ``call``: the provider's own 429 has another body."""
-    refused = call.status == HTTPStatus.TOO_MANY_REQUESTS and call.response == "rate limit exceeded"
-    return refused and call.path == f"/{RUNNER_ROUTE_PREFIX}/{CHAT_PATH}"
-
-
 def _read_play_records(phase: Path, config: RunConfig, record: Path) -> _PlayRecords:
     """The records of the play in ``phase``: its calls in ``record``, and its services' logs."""
     services = phase.parent / SERVICE_LOGS
     window = _read_window(phase)
     made = [
         call
-        for call in map(GatewayCall.model_validate_json, read_call_lines(record))
+        for call in index_calls(record)
         if call.play == PHASE_PLAYS[phase.name] and window.holds(call.started_at)
     ]
     _, evalkit, agents = _name_read_services(config)
     iam_log = service_log(services, config.settings.iam.service)
     return _PlayRecords(
         [call for call in made if call.status == HTTPStatus.OK],
-        sum(map(_is_over_runner_limit, made)),
+        count_failed_calls([(call.path, call.failure) for call in made if call.caller == EPISODE_CALLER]),
+        sum(call.over_runner_limit for call in made),
         _read_workloads(iam_log),
         _read_decisions(iam_log, window),
         _read_process_facts(services, config, window),
@@ -565,6 +560,7 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls:
         executions=tuple(played.executions),
         records=PlayRecords(phase.parent / SERVICE_LOGS, started_at, end),
         phoenix_down=spans.phoenix_down,
+        failed_model_calls=played.failed_model_calls,
         refused_runner_calls=played.refused_runner_calls,
         workload_agents=agent_of,
         server_requests=read_server_requests(
@@ -600,7 +596,7 @@ def _mark_untraced(
             workload is not None
             and workload.result.resource == agents_service
             and call.complete
-            and read_chat_reply(call.response).id in spans.response_ids
+            and call.response_id in spans.response_ids
         ):
             seen.add(workload.result.reference)
     return tuple(
@@ -629,7 +625,7 @@ def _find_untraced_calls(
     for seq, call in enumerate(played.calls):
         workload = played.workloads.get(call.caller)
         issued = workload.result if workload else None
-        response_id = read_chat_reply(call.response).id
+        response_id = call.response_id
         if issued is None or issued.resource != agents_service or not call.complete or response_id in traced:
             continue
         running = find_running_executions(played.executions, issued.reference, call.started_at)
@@ -648,7 +644,7 @@ def _find_untraced_calls(
     return untraced
 
 
-def _count_eval_call(call: GatewayCall, played: _PlayRecords, counted: Counter[str]) -> bool:
+def _count_eval_call(call: IndexedCall, played: _PlayRecords, counted: Counter[str]) -> bool:
     """Count a job's ``call`` once its principal bound an eval run; whether it is within that eval's items.
 
     An eval run's job binds one run: a job that binds several is allowed the largest's items, not their sum.
@@ -660,8 +656,15 @@ def _count_eval_call(call: GatewayCall, played: _PlayRecords, counted: Counter[s
     return counted[call.caller] <= max(bound)
 
 
-def _record_call(seq: int, call: GatewayCall, episode: str, caller: str, job: str | None) -> GenerateRecord:
+def _record_call(
+    seq: int,
+    indexed: IndexedCall,
+    episode: str,
+    caller: str,
+    job: str | None,
+) -> GenerateRecord:
     """An off-path call as the loop finder reads it: by its bodies' text, with no fingerprints."""
+    call = indexed.read()
     model = call.request.get("model") if isinstance(call.request, dict) else None
     return GenerateRecord(
         seq=seq,

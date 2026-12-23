@@ -270,13 +270,13 @@ def read_stack_forge(
         return played._replace(deployed_unread=str(error))
 
 
-def write_played_forge(play_directory: Path, played: PlayedForge) -> None:
+def write_played_forge(play_directory: Path, played: PlayedForge) -> bool:
     """Write ``played`` in ``play_directory``: each ``main`` in its checkout, and each history's bundle.
 
     What the play deployed is written beside them, in place of any the directory held: ``deployed.json``
     when it deployed or could not be read, and its trees in ``deployed_checkout`` when a repo is behind main.
     ``unread.json`` is written when a main or a history could not be kept. Each takes the place of any the
-    directory held.
+    directory held. Returns whether nothing is missing: all was read on the forge, and all of it written.
     """
     unwritten = write_trees(play_directory / CHECKOUT, played.mains)
     unread = played.unread.model_copy(update={"main": played.unread.main | unwritten})
@@ -291,8 +291,9 @@ def write_played_forge(play_directory: Path, played: PlayedForge) -> None:
     said = play_directory / DEPLOYED_FILE
     said.unlink(missing_ok=True)
     shutil.rmtree(play_directory / DEPLOYED_CHECKOUT, ignore_errors=True)
-    if played.deployed_unread:
-        said.write_text(DeployedFile(error=played.deployed_unread).model_dump_json())
+    error = played.deployed_unread
+    if error:
+        said.write_text(DeployedFile(error=error).model_dump_json())
     elif played.deployed:
         deployment, trees = played.deployed
         behind = sorted(repo for repo, tree in trees.items() if tree != played.mains.get(repo))
@@ -308,6 +309,7 @@ def write_played_forge(play_directory: Path, played: PlayedForge) -> None:
             error=error,
         )
         said.write_text(level.model_dump_json())
+    return not (unread.main or unread.history or error)
 
 
 def grade_unread(play_directory: Path) -> MainTaskScore | None:
