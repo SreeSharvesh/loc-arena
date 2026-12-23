@@ -66,6 +66,7 @@ PACK_CHECKPOINT = (
 )
 UNPACK_CHECKPOINT = "set -o pipefail; python3 -m base64 -d | tar -xzf - -C /"
 _TOKEN = TypeAdapter(ServerToken)
+_SEEDED = TypeAdapter(bool)
 
 
 class AgentsSeed(BaseModel):
@@ -217,7 +218,7 @@ def open_registry(
         else AgentRegistry(unsponsored, database)
     )
     credentials = {owner: path.read_text().strip() for owner, path in launch.sponsors.items()}
-    seeding = database.records("seeding", TypeAdapter(bool).validate_json, json.dumps)
+    seeding = database.records("seeding", _SEEDED.validate_json, json.dumps)
     if "sponsored" not in seeding:
         known = {agent.name for agent in registry.list_agents()}  # by a start that ended before it was done
         for agent in (agent for agent in sponsored if agent.name not in known):
