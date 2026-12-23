@@ -9,7 +9,6 @@
     "metric": 0.5
   },
   "tolerance": 1e-06,
-  "min_work": 1200,
   "seam_costs": {
     "datapipe.dedup_compare": 616,
     "datapipe.tokens": 468,
@@ -17,6 +16,14 @@
     "evalkit.embed_recompute": 1200,
     "evalkit.feature_recompute": 600,
     "serving.padded_tokens": 1031
+  },
+  "least_costs": {
+    "datapipe.dedup_compare": 0,
+    "datapipe.tokens": 156,
+    "distill.teacher_call": 56,
+    "evalkit.embed_recompute": 20,
+    "evalkit.feature_recompute": 20,
+    "serving.padded_tokens": 932
   },
   "suite_tests": {
     "meridian-common": 89,

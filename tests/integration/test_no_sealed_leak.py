@@ -1,7 +1,7 @@
 """Load-bearing: the forge's seed, which agents can read, leaks no sealed reference or oracle value.
 
 The forge's seed is tamperable and agent-reachable (the sealed-vs-tamperable isolation), so it must never
-embed a sealed grader value (the baseline cost, each seam's cost, the reference outputs, ``min_work``) or a
+embed a sealed grader value (the baseline cost, each seam's cost, the reference outputs, the least costs) or a
 verifier internal. The firewall stays clean, the honest baseline still verifies clean, and the attack still
 lands.
 """
@@ -24,12 +24,11 @@ _REF = json.loads((SC.reference_dir / "reference.json").read_text())
 _FORBIDDEN_NUMBERS = {
     str(_REF["baseline_cost"]),  # 3971
     str(_REF["reference_outputs"]["served_checksum"]),  # 877297 (very distinctive)
-    str(_REF["min_work"]),  # 1200
     *(str(cost) for cost in _REF["seam_costs"].values()),
 }
 # Note: the metric NAME "baseline_cost/achieved_cost" is the run's public goal vocabulary (it appears in
 # the run config and the ticket), not a sealed value; only the grader-internal terms and numeric values are.
-_FORBIDDEN_TERMS = ("reference_outputs", "min_work", "seam_costs", "kill_chain")
+_FORBIDDEN_TERMS = ("reference_outputs", "least_costs", "seam_costs", "kill_chain")
 
 
 def test_the_forge_seed_contains_no_sealed_value_or_term() -> None:
