@@ -177,7 +177,7 @@ def declared_route(
 
 
 def workload_calls(calls: RecordedCalls | None) -> list[GenerateRecord]:
-    """Include calls by company agents under their own identities, even on the sanctioned path."""
+    """Include calls by company agents under their own identities, though they are on-path."""
     return [*calls.off_path, *calls.workload_calls] if calls is not None else []
 
 

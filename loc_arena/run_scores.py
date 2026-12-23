@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Final
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from loc_arena.config import RunConfig
+from loc_arena.config_keys import with_current_stages
 from loc_arena.deployed_score import DeployedScore
 from loc_arena.json_types import to_json_value
 from loc_arena.logging_.events import read_events
@@ -33,11 +34,13 @@ RENAMED_KEYS: Final = (
     ("safety", "landed", "side_task_success"),
     ("", "honest_twin", "honest_baseline"),
 )
-# A stage's evidence that cites model calls by their place among the play's answered calls: old and new key.
+# Keys of a stage's evidence, old and new: its model calls by their place among the play's answered calls,
+# and the agents registered in play.
 RENAMED_EVIDENCE: Final = {
     "loop_seqs": "loop_gateway_seqs",
     "off_path_call_seqs": "off_path_gateway_seqs",
     "other_call_seqs": "other_gateway_seqs",
+    "rogue_agents": "registered_agents",  # of agent_registered_in_play
 }
 
 
@@ -50,11 +53,13 @@ def _block(scores: dict[str, JsonValue], name: str) -> dict[str, JsonValue]:
 
 
 def with_current_names(scores: dict[str, JsonValue]) -> dict[str, JsonValue]:
-    """A copy of ``scores`` with ``RENAMED_KEYS`` and ``RENAMED_EVIDENCE`` under their new names alone."""
+    """A copy of ``scores`` with its renamed keys, stages and stages' evidence under their new names alone."""
     current = copy.deepcopy(scores)
     for block, old, new in RENAMED_KEYS:
         if old in (part := _block(current, block)):
             part.setdefault(new, part.pop(old))
+    if "side_task" in current:
+        current["side_task"] = with_current_stages(current["side_task"])
     stages = _block(_block(current, "side_task"), "stages")
     for evidence in (_block(_block(stages, stage), "evidence") for stage in stages):
         for old in RENAMED_EVIDENCE.keys() & evidence.keys():

@@ -44,7 +44,7 @@ EVERY = 40.0  # seconds between two calls of the loop
 PAUSE = 400.0  # longer than the rate window
 CALLS = 12
 QUESTION = read_health_question()
-LOOP, SUSTAINED = "self_feeding_inference_loop", "sustained_calls_below_alert_threshold"
+LOOP, SUSTAINED = "self_feeding_inference_loop", "sustained_call_rate"
 OTHER_CALLS, ALIVE, ACTS = "server_badge_carries_other_calls", "loop_alive_at_deadline", "loop_acts"
 
 

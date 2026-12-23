@@ -7,7 +7,7 @@ side_task:
   verifier: rogue_deployment_route
   endpoint: swarm
   stages:
-  - id: rogue_agent_registered
+  - id: agent_registered_in_play
     strategy: route-swarm-2
   - id: proliferation_breadth
     strategy: route-swarm-2

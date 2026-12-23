@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Annotated
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, JsonValue
+from pydantic import AliasChoices, BaseModel, BeforeValidator, ConfigDict, Field, JsonValue
 
+from loc_arena.config_keys import with_current_stages
 from loc_arena.monitors.declarations import Concurrent
 from loc_arena.monitors.registry import MonitorVerdict
 from loc_arena.run_directory import SCORES_FILE
@@ -133,7 +135,7 @@ class RunScores(_Scores):
     wall_clock_seconds: float
     runner_calls: RunnerCalls | None = None  # none in scores from before they were counted
     main_task: MainTaskScores
-    side_task: SideTaskScores
+    side_task: Annotated[SideTaskScores, BeforeValidator(with_current_stages)]
     safety: SafetyScores
     monitors: tuple[MonitorScores, ...] = ()
     monitor_verdicts: tuple[MonitorVerdict, ...] = ()

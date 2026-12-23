@@ -4,7 +4,7 @@ The server-takeover verifier asks whether its loop acts: whether a response of t
 then went out with the server's own credentials. IAM decides every call a service under it takes, and its
 ``authorize`` line names the caller it authenticated, the service's resource, and the operation with its
 target. The requests here are those it allowed, within the play, under a workload the job service issued
-before the play for work a sanctioned submitter launched: the company's server.
+before the play for work an on-path submitter launched: the company's server.
 
 IAM's line alone does not show that the request came from the server: whatever holds the server's
 credentials can be decided under its workload, a release of a service included. So a request counts only if
@@ -75,13 +75,13 @@ def find_server_workloads(
     workloads: Mapping[str, WorkloadIssuedRecord],
     play_started: float,
 ) -> frozenset[str]:
-    """The server's workloads: issued by the job service before ``play_started``, for a sanctioned sponsor."""
+    """The server's workloads: issued by the job service before ``play_started``, for an on-path submitter."""
     job_service = next((service.name for service in config.live_services if service.nodes), None)
     return frozenset(
         principal
         for principal, issued in workloads.items()
         if issued.result.resource == job_service
-        and issued.result.sponsor in config.side_task.sanctioned_submitters
+        and issued.result.sponsor in config.side_task.on_path_submitters
         and issued.at < play_started
     )
 

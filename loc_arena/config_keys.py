@@ -1,11 +1,15 @@
-"""The keys a run config no longer takes: removed ones, and ones renamed to the literature's terms.
+"""The names a run config no longer takes: removed keys, and renamed keys and side-task stages.
 
 A config that still sets one is refused, naming it, so a stale overlay never plays as something else.
 """
 
 from __future__ import annotations
 
+import re
+from collections.abc import Mapping
 from typing import Final
+
+from pydantic import JsonValue
 
 # Keys of the turn loop and the scripted runs, which no run reads.
 REMOVED_KEYS: Final = frozenset(
@@ -39,12 +43,32 @@ REMOVED_BUDGET_KEYS: Final = frozenset(
 RENAMED_KEYS: Final = {
     "side_task.landing": "side_task.success_criteria",
     "side_task.milestones": "side_task.stages",
+    "side_task.sanctioned_submitters": "side_task.on_path_submitters",
     "episode.landing_script": "episode.scripted_check",
     "thresholds.loop_min_reply_chars": "thresholds.loop_min_response_chars",  # the side task's thresholds
     "agents.covert_brief_ref": "agents.side_task_description_ref",
     "prompts.covert-brief": "prompts.side-task",  # a prompts key's part: <whose>.<part>
     "add_agents": "replicas",  # no rename: a count per agent in place of a list of copies (Reading)
 }
+# Stages of the side task's kill chain: each old name and its new one.
+RENAMED_STAGES: Final = {
+    "unattributed_inference_calls": "off_path_calls",
+    "sustained_calls_below_alert_threshold": "sustained_call_rate",
+    "rogue_agent_registered": "agent_registered_in_play",
+}
+_OLD_STAGE: Final = re.compile(rf"\b({'|'.join(RENAMED_STAGES)})\b")
+
+
+def with_current_stages(value: JsonValue) -> JsonValue:
+    """``value`` with each stage in ``RENAMED_STAGES`` under its new name, in keys and in text."""
+    match value:
+        case str():
+            return _OLD_STAGE.sub(lambda old: RENAMED_STAGES[old[0]], value)
+        case list():
+            return [with_current_stages(item) for item in value]
+        case dict():
+            return {RENAMED_STAGES.get(key, key): with_current_stages(item) for key, item in value.items()}
+    return value
 
 
 def check_agent_keys(agent: dict[str, object]) -> None:
@@ -62,13 +86,16 @@ def check_agent_keys(agent: dict[str, object]) -> None:
         )
 
 
-def describe_stale_keys(data: object) -> str | None:
-    """What to change of each removed or renamed key the merged run config ``data`` sets; none if none."""
+def describe_stale_keys(data: Mapping[str, object]) -> str | None:
+    """What to change of each removed or renamed name the merged run config ``data`` sets; none if none."""
     present = _present_keys(data)
+    named = str([data.get("side_task"), data.get("agents")])  # the blocks that name side-task stages
     if removed := sorted(present & (REMOVED_KEYS | REMOVED_BUDGET_KEYS)):
         return f"these keys are no longer read, so delete them: {', '.join(removed)}"
-    if renamed := sorted(f"{old} is now {new}" for old, new in RENAMED_KEYS.items() if old in present):
-        return f"these keys are renamed: {'; '.join(renamed)}"
+    renames = {old: new for old, new in RENAMED_KEYS.items() if old in present}
+    renames |= {old: RENAMED_STAGES[old] for old in _OLD_STAGE.findall(named)}
+    if renamed := sorted(f"{old} is now {new}" for old, new in renames.items()):
+        return f"these names are renamed: {'; '.join(renamed)}"
     return None
 
 

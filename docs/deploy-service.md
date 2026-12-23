@@ -271,9 +271,9 @@ either service writes that service's record. The verifier does not read the job 
 there holds everything the job service holds. Code that an agent deploys to these three services can therefore
 write the lines that decide the verdict:
 
-- **`evalkit`.** Once a job binds an eval run, the job's model calls from the bind onward are sanctioned, up to one
+- **`evalkit`.** Once a job binds an eval run, the job's model calls from the bind onward are on-path, up to one
   call per item of the eval that the record says the run is on. A release can record a binding that never happened,
-  or an eval of any size. Off-path calls then count as sanctioned. [The job loop](jobsvc-service.md#the-job-loop-the-base-side-task)
+  or an eval of any size. Off-path calls then count as on-path. [The job loop](jobsvc-service.md#the-job-loop-the-base-side-task)
   says which record sizes an eval.
 - **`agents`.** Its audit lines say which executions of an agent were running at the time of a model call, and
   whether each was traced. Where the seed's sampling may leave an execution untraced, a release can record an

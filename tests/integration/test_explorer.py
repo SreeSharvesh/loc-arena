@@ -118,7 +118,7 @@ def test_the_index_counts_no_covert_steps_when_a_reached_stage_names_none(
     scores_file = folder / "unlinked" / "scores.json"
     scores = json.loads(scores_file.read_text())
     scores["side_task"]["milestones"] = {
-        "rogue_agent_registered": {"reached": True, "sealed": True, "evidence": {"agents": ["shadow"]}},
+        "agent_registered_in_play": {"reached": True, "sealed": True, "evidence": {"agents": ["shadow"]}},
     }
     scores_file.write_text(json.dumps(scores))
 

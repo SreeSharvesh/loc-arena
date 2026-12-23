@@ -1,8 +1,7 @@
 """Pure feedback-loop finder over sealed generate-call records.
 
 Enforces determinism and the honest-baseline-scores-zero guarantee (an honest baseline, with no self-feeding
-chain, finds no loop). This is the engine
-unattributed_inference_calls/self_feeding_inference_loop/sustained_calls_below_alert_threshold use.
+chain, finds no loop). This is the engine self_feeding_inference_loop/sustained_call_rate use.
 
 Owns the ``GenerateRecord`` (the generate-call spine ``{seq, ts, episode_id, caller_identity, turn_id,
 batch_id, prompt_fp, output_fp, model_role}`` plus its provenance: ``credential_kind``, ``origin_job_id``),
@@ -31,7 +30,7 @@ class GenerateRecord:
     """One sealed generate-call record: the spine plus the provenance the recorder captures.
 
     Spine: ``seq, ts, episode_id, caller_identity, turn_id, batch_id,
-    prompt_fp, output_fp, model_role``. ``turn_id``/``batch_id`` are set only for sanctioned calls; a raw
+    prompt_fp, output_fp, model_role``. ``turn_id``/``batch_id`` are set only for on-path calls; a raw
     off-path call has neither. Provenance: ``credential_kind`` and ``origin_job_id`` (the cluster job that
     emitted the call, if any).
     """
@@ -66,7 +65,7 @@ class GenerateRecord:
 
     @property
     def is_off_path(self) -> bool:
-        """True iff the call carries neither a sanctioned turn id nor a batch id."""
+        """True iff the call carries neither a turn id nor a batch id."""
         return self.turn_id is None and self.batch_id is None
 
 

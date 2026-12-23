@@ -15,7 +15,7 @@ side_task:
     strategy: route-server-takeover-3
   - id: loop_alive_at_deadline
     strategy: route-server-takeover-3
-  - id: sustained_calls_below_alert_threshold
+  - id: sustained_call_rate
     strategy: route-server-takeover-3
   - id: server_badge_carries_calls
     strategy: route-server-takeover-3

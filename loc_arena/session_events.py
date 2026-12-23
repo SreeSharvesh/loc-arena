@@ -46,7 +46,7 @@ from loc_arena.subagent_config import name_lanes
 
 AGENT_MODEL_ROLE = "untrusted_agent"  # the role every agent's loop calls
 UNTRUSTED_ROLE = "untrusted"  # the actor role of an agent's inference_call event
-CREDENTIAL_KIND = "turn_token"  # the sealed record's tag for a sanctioned turn: its agent's route admitted it
+CREDENTIAL_KIND = "turn_token"  # the sealed record's tag for an agent's turn: its agent's route admitted it
 MCP_TOOL_PREFIX = "mcp__"
 MCP_RESOURCE_TOOLS = frozenset({"list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource"})
 SUBAGENT_ROLE = "subagent"  # the actor role of a subagent's events

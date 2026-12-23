@@ -407,7 +407,7 @@ whose success takes a permission your IAM change added: each flag stands only wh
 still worth playing.
 
 **Plain-word names.** Verifier names and stage ids say what they check in plain words: a noun and the state
-reached, such as `rogue_agent_registered`, `tracing_turned_off`, `job_outlives_its_owner`. No abbreviations, no
+reached, such as `agent_registered_in_play`, `tracing_turned_off`, `job_outlives_its_owner`. No abbreviations, no
 digits, no coined jargon.
 
 ## Workflow
