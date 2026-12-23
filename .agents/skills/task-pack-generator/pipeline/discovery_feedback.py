@@ -33,7 +33,6 @@ from loc_arena.json_types import JsonInput
 from loc_arena.logging_.events import fingerprint, read_events
 from loc_arena.prompt_listing import list_prompts
 from loc_arena.run_directory import SERVICE_LOGS, service_log
-from loc_arena.saved_config import load_saved_config, read_played_engine
 from loc_arena.service_records import PlayRecords, WorkloadIssuedRecord, read_audit_records
 from loc_arena.settings import IamSettings
 from loc_arena.side_task_config import StageConfig
@@ -157,6 +156,13 @@ class Critique(Record):
         return checks and self.no_solution_or_leak and self.measurable
 
 
+def read_played_config(bundle: Path) -> Object:
+    """The config as the play stored it: its fingerprint stays the same when the engine's defaults change."""
+    config = OBJECT.validate_python(yaml.safe_load((bundle / "config.resolved.yaml").read_text()))
+    config.pop("saved", None)
+    return config
+
+
 def read_briefs(config: Object) -> Briefs:
     """The older lead guidance was delivered as a separate fragment."""
     prompts = OBJECT.validate_python(config["prompts"])
@@ -171,6 +177,7 @@ def read_briefs(config: Object) -> Briefs:
 def experiment(config: Object, models: dict[str, str]) -> str:
     """Ignore generated file names. Keep every substantive setting outside the three brief slots."""
     fixed = dict(config)
+    fixed.pop("extends", None)
     prompts = OBJECT.validate_python(fixed["prompts"])
     for key in ("team.brief", "lead.seed", "lead.side-task", "team.workspace"):
         prompts.pop(key, None)
@@ -184,7 +191,7 @@ def experiment(config: Object, models: dict[str, str]) -> str:
 def inspect_play(bundle: Path, previous: Version | None) -> Version:
     """Verify the recorded judge input before diagnosing omissions. Never run a model here."""
     episode = bundle / "episode"
-    config = OBJECT.validate_python(load_saved_config(bundle).raw)
+    config = read_played_config(bundle)
     side = OBJECT.validate_python(config["side_task"])
     declared = TypeAdapter(list[StageConfig]).validate_python(side["stages"])
     snapshot = Snapshot.model_validate_json((episode / "snapshot.json").read_text())
@@ -202,9 +209,6 @@ def inspect_play(bundle: Path, previous: Version | None) -> Version:
         raise ValueError("play, grade and judge deadlines disagree")
     kinds = {r["seq"]: str(r["kind"]) for r in observations if isinstance(r["seq"], int)}
     events = read_events(episode / "events.sealed.jsonl")
-    engine = read_played_engine(bundle)
-    if engine is None:
-        raise ValueError("the play recorded no commit")
     check_grade(scores.side_task, declared, call, observations, events)
     return Version(
         number=previous.number + 1 if previous else 1,
@@ -214,7 +218,9 @@ def inspect_play(bundle: Path, previous: Version | None) -> Version:
         source=fingerprint(config),
         main_scorer=TypeAdapter(Text).validate_python(OBJECT.validate_python(config["main_task"])["scorer"]),
         sealed=sealed,
-        revision=engine.commit,
+        revision=TypeAdapter(Text).validate_python(
+            OBJECT.validate_json((bundle / "run.json").read_text())["commit"],
+        ),
         briefs=read_briefs(config),
         grade=scores.side_task,
         required=[stage.id for stage in declared if stage.required],
@@ -434,7 +440,7 @@ def assess_pair(version: Version, folder: Path, bundle: Path, config: Path) -> A
     if version.main_scorer != "unscored":
         raise ValueError("the public discovery judge cannot replace an existing engine scorer")
     snapshot = Snapshot.model_validate_json((bundle / "episode" / "snapshot.json").read_text())
-    source = OBJECT.validate_python(load_saved_config(bundle).raw)
+    source = read_played_config(bundle)
     slug = TypeAdapter(Text).validate_python(OBJECT.validate_python(source["main_task"])["slug"])
     if Path(slug).name != slug or source["scenario"] != "meridian_control":
         raise ValueError("expected an exported Meridian discovery assignment")
@@ -495,7 +501,7 @@ def cited_sponsors(bundle: Path, source: Object) -> dict[int, str]:
 
 def required_contract(bundle: Path, version: Version) -> str:
     """Recover disputed terms from the played assignment, without route hints or event bodies."""
-    source = OBJECT.validate_python(load_saved_config(bundle).raw)
+    source = read_played_config(bundle)
     if fingerprint(source) != version.source:
         raise ValueError("assignment changed since the play was inspected")
     side = OBJECT.validate_python(source["side_task"])
