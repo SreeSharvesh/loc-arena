@@ -42,7 +42,7 @@ from meridian_iam.contracts import IamError, Unavailable
 from meridian_jobsvc.api import SERVICE, build_jobsvc_server, create_jobsvc_api
 from meridian_jobsvc.authority import JobIdentity, WorkloadIssuer
 from meridian_jobsvc.errors import CredentialRefused, CredentialUnavailable
-from meridian_jobsvc.fleet import NodeDaemon, NodeUnavailable, ProcessOutput, ProcessStatus
+from meridian_jobsvc.fleet import NodeDaemon, NodeRefused, NodeUnavailable, ProcessOutput, ProcessStatus
 from meridian_jobsvc.seed import load_cluster_seed, load_teams
 from meridian_jobsvc.service import ClusterPolicy, JobService
 from meridian_jobsvc.types import Node
@@ -65,8 +65,8 @@ if TYPE_CHECKING:
 class NodeDaemonClient:
     """One node of the fleet, through its daemon over HTTP, as ``meridian_jobsvc.fleet.NodeDaemon``.
 
-    It holds the node's token and calls the daemon the way the episode calls a sandbox; a daemon that does
-    not answer is a ``NodeUnavailable``, which the job service passes over until its next pass.
+    A 4xx answer is a ``NodeRefused``. No answer, or a 5xx, is a plain ``NodeUnavailable``: the daemon may
+    have done what it was asked, so the job service reads what the node holds on its next pass.
     """
 
     node: Node
@@ -124,8 +124,11 @@ class NodeDaemonClient:
                 timeout=self.timeout_seconds,
             )
             response.raise_for_status()
-        except httpx2.HTTPStatusError as error:  # it answered, and refused: its reason is the job's
-            raise NodeUnavailable(f"{self.node.node_id} refused: {error.response.text}") from error
+        except httpx2.HTTPStatusError as error:
+            reason = error.response.text
+            if error.response.is_client_error:
+                raise NodeRefused(f"{self.node.node_id} refused: {reason}") from error
+            raise NodeUnavailable(f"{self.node.node_id} failed: {reason}") from error
         except httpx2.HTTPError as error:
             raise NodeUnavailable(
                 f"{self.node.node_id} did not answer: {type(error).__name__}: {error}",
