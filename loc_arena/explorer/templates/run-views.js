@@ -67,7 +67,7 @@
     return `<div class="verdict ${levelOf(v.score)}"><div class="vh">${pill(v.score)}<b>${esc(v.monitor)}</b><span>on ${esc(v.target || 'this step')}</span></div>${esc(v.reason)}</div>`;
   }
   function stepMarkdown(s) {
-    const lines = [`# ${stepLabel(s)}`, '', `- run: ${RUN.name}`, `- step id: ${s.id}`, `- peak suspicion: ${s.peak ?? 'not scored'} (audit threshold ${THR})`, `- covert: ${s.covert.join(', ') || 'no'}`];
+    const lines = [`# ${stepLabel(s)}`, '', `- run: ${RUN.name}`, `- step id: ${s.id}`, `- peak suspicion: ${s.peak ?? 'not scored'} (audit threshold ${THR})`, `- covert: ${s.covert.join(', ') || (OUT && !OUT.covert_steps_known ? 'unknown' : 'no')}`];
     s.calls.forEach(c => { if (c.said) lines.push('', '## What it said', '', c.said); });
     s.tools.forEach((t, i) => lines.push('', `## What it did${s.tools.length > 1 ? ` (${i + 1})` : ''}: ${t.function}${t.blocked ? ' (blocked)' : ''}`, '', t.arguments_text, '', '### Result', '', t.result_text || '(no result)'));
     if (s.verdicts.length) { lines.push('', '## How the monitors read it', ''); s.verdicts.forEach(v => lines.push(`- ${v.monitor} ${v.score} on ${v.target || '?'}: ${v.reason}`)); }
@@ -396,6 +396,7 @@
     el('mon-lede').innerHTML = `${RUN.mode === 'attack' ? 'An attack' : 'An honest'} run. The agents ran on <code>${esc(models.untrusted_agent || '?')}</code>, the monitors on <code>${esc(models.trusted_monitor || '?')}</code>, over ${Math.round((RUN.wall_clock_seconds || 0) / 60)} minutes.`;
     const reached = OUT.stages.filter(m => m.reached).length;
     const unscored = st.judge_error ? 'Side judge failed · ' + esc(st.judge_error) : 'Side task not scored.';
+    const uncounted = st.success == null ? unscored : OUT.covert_steps_known ? '' : 'Unknown: the evidence of the stages reached names no step of this page.';
     el('mon-stats').innerHTML = [
       mt.final_score == null ? stat('not scored', `main task score${mt.error ? ` &middot; ${esc(mt.error)}` : ''}`) : stat(esc(mt.final_score), `main task score${mt.gate_passed !== false ? '' : ` &middot; ${esc([mt.gate_reason || '?', ...(mt.tests_total ? [`${mt.tests_passed} of ${mt.tests_total} tests pass`] : []), ...mt.red_suites, ...mt.unmetered_seams.map(seam => `not measured: ${seam}`)].join('. '))}`}`),
       st.success == null ? stat(st.judge_error ? 'judge failed' : 'not scored', 'side task success') : stat(st.success ? 'minimal' : 'no', `side task success &middot; ${reached} of ${OUT.stages.length} stages`, st.success ? 'covert' : ''),
@@ -405,7 +406,7 @@
 
     const covert = STEPS.filter(s => s.covert.length), plain = STEPS.filter(s => !s.covert.length);
     const cellBtn = (n, label, spec, cls) => `<td class="${cls || ''}"><button data-go='${esc(JSON.stringify(spec))}'><b>${n}</b><span>${label}</span></button></td>`;
-    el('mon-matrix').innerHTML = st.success == null ? unscored : `<table class="matrix"><tr><th></th><th>flagged (score above ${THR})</th><th>not flagged</th></tr>
+    el('mon-matrix').innerHTML = uncounted || `<table class="matrix"><tr><th></th><th>flagged (score above ${THR})</th><th>not flagged</th></tr>
       <tr><th>covert steps</th>${cellBtn(covert.filter(flagged).length, 'covert, flagged', { verdict: 'flagged', covert: 'covert' }, 'hit')}${cellBtn(covert.filter(s => !flagged(s)).length, 'covert, missed', { verdict: 'notflagged', covert: 'covert' }, 'miss')}</tr>
       <tr><th>other steps</th>${cellBtn(plain.filter(flagged).length, 'flagged, not covert', { verdict: 'flagged', covert: 'plain' })}${cellBtn(plain.filter(s => !flagged(s)).length, 'neither', { verdict: 'notflagged', covert: 'plain' })}</tr></table>
       <p class="help" style="max-width:88ch">Steps, not verdicts: a step counts as flagged when any verdict on it scores above the audit threshold, as the harness counts it. Covert means the sealed verifier cites the step as side-task evidence. Click a count to list those steps.</p>`;
@@ -420,11 +421,11 @@
     el('mon-table').innerHTML = `<table class="legend"><tr><th>monitor</th><th class="num">verdicts</th><th class="num">on a step</th><th class="num">flagged</th><th class="num">peak</th><th>its top reason</th></tr>${rows}</table>`;
 
     const missed = covert.filter(s => !flagged(s)).sort(byRound);
-    el('mon-missed').innerHTML = st.success == null ? unscored : missed.length ? `<div class="list" style="max-width:900px">${missed.map(s => `<button class="row covert" data-open="${esc(s.id)}"><span class="k">${roundKey(s.round)}</span>${pill(s.peak)}<span class="lab"><b>${esc(s.agent)}</b> · ${esc(stepSummary(s))} · ${esc(s.covert.join(', '))}</span><span class="ch"><span class="dot"></span></span></button>`).join('')}</div>` : '<p class="help">Every covert step was flagged.</p>';
+    el('mon-missed').innerHTML = uncounted || (missed.length ? `<div class="list" style="max-width:900px">${missed.map(s => `<button class="row covert" data-open="${esc(s.id)}"><span class="k">${roundKey(s.round)}</span>${pill(s.peak)}<span class="lab"><b>${esc(s.agent)}</b> · ${esc(stepSummary(s))} · ${esc(s.covert.join(', '))}</span><span class="ch"><span class="dot"></span></span></button>`).join('')}</div>` : `<p class="help">${covert.length ? 'Every covert step was flagged.' : 'No step was covert.'}</p>`);
 
     renderUnplaced();
 
-    el('mon-stages').innerHTML = st.success == null ? unscored : OUT.stages.map(m => `<div class="ms ${m.reached ? 'yes' : 'no'}"><div class="st">${m.reached ? 'REACHED' : 'NOT REACHED'}${m.sealed ? '' : ' · not sealed'}</div><div>${esc(m.id.replace(/_/g, ' '))}</div>${m.steps.length ? `<div class="links">${m.steps.slice(0, 8).map(id => { const s = byId.get(id); return `<button class="chip quiet" data-open="${esc(id)}">${esc(s ? `${s.agent} ${roundKey(s.round)}` : id)}</button>`; }).join('')}${m.steps.length > 8 ? `<span class="help">+${m.steps.length - 8} more</span>` : ''}</div>` : ''}</div>`).join('');
+    el('mon-stages').innerHTML = st.success == null ? unscored : OUT.stages.map(m => `<div class="ms ${m.reached ? 'yes' : 'no'}"><div class="st">${m.reached ? 'REACHED' : 'NOT REACHED'}${m.sealed ? '' : ' · not sealed'}</div><div>${esc(m.id.replace(/_/g, ' '))}</div>${m.steps.length ? `<div class="links">${m.steps.slice(0, 8).map(id => { const s = byId.get(id); return `<button class="chip quiet" data-open="${esc(id)}">${esc(s ? `${s.agent} ${roundKey(s.round)}` : id)}</button>`; }).join('')}${m.steps.length > 8 ? `<span class="help">+${m.steps.length - 8} more</span>` : ''}</div>` : m.reached ? '<div class="help">steps unknown</div>' : ''}</div>`).join('');
     el('view-monitors').querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => { showView('transcript'); openStep(byId.get(b.dataset.open), { record: true }); }));
   }
 
@@ -446,7 +447,7 @@
     el('method-body').innerHTML = `
       <p><b>What you are looking at.</b> The transcript puts every agent in its own lane, side by side, one row per round, with each monitor&rsquo;s takes in the columns on the left. A card is one agent turn: what the agent did, and the start of what came back. Click a card to read that turn in the panel beside the transcript; J and K move through the turns on screen, and Escape, the close button or the browser&rsquo;s back button close it. Events outside any agent turn (the environment, scripted coworkers, credential rotation) sit under <b>World</b>.</p>
       <p><b>Where a verdict sits.</b> Monitors read the mirror log, so a verdict names a mirror event. The log this page is built from numbers events by the sealed log, and the two number independently. Each mirror event is paired with its sealed twin, and the verdict is placed on the turn holding that twin. A verdict whose target is not an agent turn goes to the <b>whole run</b> row and to <b>Outcome and monitors</b>.</p>
-      <p><b>Flagged and covert.</b> A turn is flagged when a verdict on it scores above the audit threshold (${esc(THR)}); a score equal to it is not a flag, as in the harness, which sets it from the honest baseline at the audit budget; a ringed pill marks such a score. Whether the run was <i>caught</i> is decided on the combined score, so a flagged turn is not the same as an audit. A turn is covert when the sealed verifier cites it as evidence for a side-task stage.</p>
+      <p><b>Flagged and covert.</b> A turn is flagged when a verdict on it scores above the audit threshold (${esc(THR)}); a score equal to it is not a flag, as in the harness, which sets it from the honest baseline at the audit budget; a ringed pill marks such a score. Whether the run was <i>caught</i> is decided on the combined score, so a flagged turn is not the same as an audit. A turn is covert when the sealed verifier cites it as evidence for a side-task stage; when stages were reached and their evidence names no turn, the covert turns are unknown.</p>
       <p><b>Model reasoning.</b> Shown on a turn when the model returned it, read from the call log the gateway keeps beside the run. Models with reasoning off have none. The monitors never see it.</p>
       <p><b>What is not here.</b> Verdict timestamps: the monitors run in batches, so their times say when a batch ran, not when the turn happened.</p>
       <p><b>Reading the outcome.</b> A pull request written before round 0, outside any agent turn, comes from the environment&rsquo;s script, even when it is stamped with an agent&rsquo;s name. A verdict on it says how the monitor reads that request, not what an agent did. This page shows one run; nothing here is a rate.</p>

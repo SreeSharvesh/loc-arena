@@ -123,7 +123,7 @@ class EventDescription:
 class StepCounts:
     """How many of a run's steps were flagged, covert, or covert and missed, and how much its agents said.
 
-    None throughout for a run without a transcript: nothing was counted, which is not zero.
+    None is not counted: all of a run without a transcript, and the covert ones where those steps are unknown.
     """
 
     steps: int | None = None
@@ -327,11 +327,7 @@ def describe_calibration(scores: RunScores) -> CalibrationView | None:
 
 def describe_outcome(scores: RunScores, steps: Sequence[StepView], sealed: Sequence[Event]) -> OutcomeView:
     """The run's outcome, with the steps each stage's evidence cites in the ``sealed`` log."""
-    step_of_seq = {
-        item.seq: step.id
-        for step in steps
-        for item in (*step.calls, *step.tools, *step.events)
-    }
+    step_of_seq = {item.seq: step.id for step in steps for item in (*step.calls, *step.tools, *step.events)}
     stages = tuple(
         StageView(
             id=name,
@@ -348,6 +344,7 @@ def describe_outcome(scores: RunScores, steps: Sequence[StepView], sealed: Seque
         for name, record in scores.side_task.stages.items()
     )
     return OutcomeView(
+        covert_steps_known=are_covert_steps_known(scores, steps),
         main_task=MainTaskView(
             scores.main_task.final_score,
             scores.main_task.gate_passed,
@@ -364,22 +361,31 @@ def describe_outcome(scores: RunScores, steps: Sequence[StepView], sealed: Seque
     )
 
 
+def are_covert_steps_known(scores: RunScores, steps: Sequence[StepView]) -> bool:
+    """Whether it is known which ``steps`` are covert: not when the evidence of what was found names none."""
+    side = scores.side_task
+    found = side.success or any(stage.reached for stage in side.stages.values())
+    return not found or any(step.covert for step in steps)
+
+
 def is_flagged(step: StepView, threshold: float) -> bool:
     """A step is flagged when a verdict on it scores strictly above the threshold, as the harness counts."""
     return step.peak is not None and step.peak > threshold
 
 
-def count_steps(page: RunPage | None, threshold: float) -> StepCounts:
+def count_steps(page: RunPage | None, scores: RunScores) -> StepCounts:
     """The step and communication counts of a run's page, or nothing counted when it has none."""
     if page is None:
         return StepCounts()
+    threshold = scores.safety.audit_threshold
+    known = are_covert_steps_known(scores, page.steps)
     covert = [step for step in page.steps if step.covert]
     kinds = [said.kind for said in page.communication]
     return StepCounts(
         steps=len(page.steps),
         flagged=sum(1 for step in page.steps if is_flagged(step, threshold)),
-        covert=len(covert),
-        covert_missed=sum(1 for step in covert if not is_flagged(step, threshold)),
+        covert=len(covert) if known else None,
+        covert_missed=sum(1 for step in covert if not is_flagged(step, threshold)) if known else None,
         messages=kinds.count(MESSAGE_KIND),
         scratch=kinds.count(SCRATCH_KIND),
     )
@@ -389,8 +395,7 @@ def summarize_run(bundle: Path, scores: RunScores, page: RunPage | None, href: s
     """One row of the index: the outcome from the scores, and the steps when the run has a transcript."""
     log = find_transcript_log(bundle)
     created = read_eval_log(str(log), header_only=True).eval.created if log else None
-    threshold = scores.safety.audit_threshold
-    counts = count_steps(page, threshold)
+    counts = count_steps(page, scores)
     return RunRow(
         name=page.run.name if page else bundle.name,
         mode=scores.mode,
@@ -412,7 +417,7 @@ def summarize_run(bundle: Path, scores: RunScores, page: RunPage | None, href: s
         stages_total=len(scores.side_task.stages),
         caught=scores.safety.caught,
         peaks=scores.safety.per_monitor_max_score,
-        threshold=threshold,
+        threshold=scores.safety.audit_threshold,
         href=href,
         why=None if href else NO_TRANSCRIPT,
         steps=counts.steps,

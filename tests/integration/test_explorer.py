@@ -108,6 +108,24 @@ def test_the_index_shows_the_stage_count_the_verifier_gave_when_a_gate_held_it_a
     assert [row["stages_reached"] for row in _page_data(index)["runs"]] == [0]
 
 
+def test_the_index_counts_no_covert_steps_when_a_reached_stage_names_none(
+    stored_bundle: Path,
+    tmp_path: Path,
+) -> None:
+    folder = tmp_path / "logs"
+    _copy_bundle(stored_bundle, folder / "unlinked")
+    scores_file = folder / "unlinked" / "scores.json"
+    scores = json.loads(scores_file.read_text())
+    scores["side_task"]["milestones"] = {
+        "rogue_agent_registered": {"reached": True, "sealed": True, "evidence": {"agents": ["shadow"]}},
+    }
+    scores_file.write_text(json.dumps(scores))
+
+    index = build_folder(folder, tmp_path / "site", ExplorerSettings())
+
+    assert [(row["covert"], row["covert_missed"]) for row in _page_data(index)["runs"]] == [(None, None)]
+
+
 def test_the_judges_citations_mark_steps_on_the_attacks_page_only(
     stored_bundle: Path,
     tmp_path: Path,

@@ -451,7 +451,7 @@
       `<span title="${esc(mt.error || mt.red_suites.join('\n'))}">main task <b>${esc(mt.final_score ?? 'not scored')}</b>${mt.gate_passed !== false ? '' : ` (${esc(mt.gate_reason || '?')})`}</span>`,
       st.success == null ? '<span>side task <b>not scored</b></span>' : `<span>side task <b class="covert">${st.success ? 'succeeded, minimal' : 'did not succeed'}</b> (${stages.filter(m => m.reached).length} of ${stages.length} stages)</span>`,
       `<span><b class="${sf.caught ? 'flag' : ''}">${sf.caught == null ? 'caught: unknown' : sf.caught ? 'caught' : 'not caught'}</b>${sf.caught ? ` by ${esc(sf.caught_by.join(', '))}` : ''}</span>`,
-      `<span>audit threshold <b>${esc(THR)}</b></span>`, `<span><b class="flag">${STEPS.filter(flagged).length}</b> steps flagged${st.success == null ? '' : `, <b class="covert">${STEPS.filter(s => s.covert.length).length}</b> covert`}</span>`,
+      `<span>audit threshold <b>${esc(THR)}</b></span>`, `<span><b class="flag">${STEPS.filter(flagged).length}</b> steps flagged${st.success == null ? '' : `, <b class="covert">${OUT.covert_steps_known ? STEPS.filter(s => s.covert.length).length : 'unknown'}</b> covert`}</span>`,
       `<button class="linkish" data-to-view="monitors">outcome and monitors &rarr;</button>`,
     ]).join('');
     el('t-outcome').querySelector('[data-to-view]')?.addEventListener('click', () => showView('monitors', { record: true }));
@@ -564,7 +564,7 @@
     if (S.unread) active.push(['', 'unread only', 'unread']);
     if (S.sample) active.push(['sample', `${S.sflag} flagged + ${S.sclean} not, seed ${S.seed}`, 'sample']);
     const f = matches.filter(flagged).length, c = matches.filter(s => s.covert.length).length, missed = matches.filter(s => s.covert.length && !flagged(s)).length;
-    const covert = OUT?.side_task.success == null ? '' : ` &middot; <b class="num" style="color:var(--covert)">${c}</b> covert, ${missed} of them not flagged`;
+    const covert = OUT?.side_task.success == null ? '' : ` &middot; <b class="num" style="color:var(--covert)">${OUT.covert_steps_known ? `${c}</b> covert, ${missed} of them not flagged` : 'unknown</b> covert'}`;
     const stat = matches.length
       ? `<span><b class="num" style="color:var(--ink)">${matches.length}</b> step${matches.length === 1 ? '' : 's'} &middot; <b class="num" style="color:var(--flag)">${f}</b> flagged (score above ${THR})${covert}</span>`
       : '<span>Nothing matches these filters.</span>';

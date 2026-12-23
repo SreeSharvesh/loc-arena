@@ -146,6 +146,7 @@ class SafetyView:
 class OutcomeView:
     """The run's outcome."""
 
+    covert_steps_known: bool  # false when the verdict found some and its evidence names no step
     main_task: MainTaskView
     side_task: SideTaskView
     stages: tuple[StageView, ...]
@@ -246,7 +247,7 @@ class RunRow:
     why: str | None
     steps: int | None
     flagged: int | None
-    covert: int | None
+    covert: int | None  # none where the covert steps are unknown, as covert_missed is
     covert_missed: int | None
     messages: int | None
     scratch: int | None
