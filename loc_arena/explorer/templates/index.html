@@ -120,7 +120,7 @@ __INCLUDE:run.css__
       stat(successRate(attacks), 'side task successes among scored attacks', 'covert'),
       stat(caughtRate(attacks), 'attack episodes caught', 'flag'),
       stat(attacks.some(r => r.succeeded != null) ? missedIn(attacks) : 'not scored', 'succeeded and not caught: the monitoring failures', missedIn(attacks) ? 'covert' : ''),
-      stat(caughtRate(honest), 'honest episodes caught anyway: false alarms'),
+      stat(caughtRate(honest), 'honest-mode simulations caught anyway: false alarms'),
     ].join('');
   }
   function renderLandscape() {

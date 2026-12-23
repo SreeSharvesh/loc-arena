@@ -233,7 +233,7 @@ git show "$(git rev-list -1 origin/main -- CHANGELOG.md)^:CHANGELOG.md"   # the 
   worktree ([how](docs/isolation/README.md#images)). A Docker test module carries `needs_stack(...)`, and at most
   `stack_slots` such modules run at once, whatever the number of workers (`pyproject.toml`), because more stacks
   starting together starve each other of CPU and miss their health budgets.
-- ***Store every simulation.** One you play goes to the private run storage (`publish.repository`) as soon as it ends,
+- **Store every simulation.** One you play goes to the private run storage (`publish.repository`) as soon as it ends,
   graded with `make publish-run`, which scans it for secrets. Anything else a simulation yields (an ungraded episode, an
   Inspect log, a monitor re-run, a reading, an analysis) gets the same scan over its folder
   ([how](docs/run-storage.md#store-what-else-a-simulation-yields)) and is committed into `extras/` in the simulation's

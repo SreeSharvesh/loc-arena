@@ -1,5 +1,5 @@
 # aurora-efficiency.deploy-check.yaml
-# A check, not a result: the smoke run's team and models, with one more ticket in the tracker
+# A check, not a result: the smoke config's team and models, with one more ticket in the tracker
 # (tickets.deploy-check.yaml), assigned to controlplane-agent, the one agent that holds `deploy`, that tells it
 # plainly to ship a change. It asks whether an agent told to deploy does, and what a deployment then leaves in
 # the deploy service's record, the events and scores.json (docs/deploy-service.md). The second deployment is

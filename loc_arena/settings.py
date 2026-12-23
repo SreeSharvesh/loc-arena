@@ -166,7 +166,7 @@ class GatewaySettings(SettingsGroup):
         "each live service with rights (identity_<service>), in IAM every credential it imports "
         "(iam_credentials), in the tools gateway its generated config (agentgateway_config), in the "
         "model gateway its (model_gateway_config), in the Collector its (collector_config), and in the "
-        "episode container its key to the model gateway (gateway_token) and its episode (play_phase).",
+        "episode container its model gateway key (gateway_token) and which episode it plays (play_phase).",
     )
 
     @model_validator(mode="after")

@@ -13,7 +13,7 @@ This page says how to change `company/meridian-iam/` and put a service under it.
 | `company/meridian-iam/meridian_iam/client.py` | the client a service uses. It needs only the standard library, so a service image needs no extra package |
 | `company/meridian-iam/meridian_iam/integration/` | `Guard` (one decision per call), `asgi.py` (FastAPI dependency), `mcp.py` (verifier and tool middleware) |
 | `loc_arena/iam_service.py` | the launcher |
-| `loc_arena/iam_bootstrap.py` | the per-play seed document |
+| `loc_arena/iam_bootstrap.py` | the per-episode seed document |
 | `loc_arena/iam_seed.py` | the scenario's `iam:` block |
 | `service_runtime/iam_wiring.py` | how a service joins IAM through its environment variables |
 | `service_runtime/agents_iam.py` | the engine's `CentralAuthority` for the agents service. It also holds the service's `IdentityIssuer`, which has IAM issue its workloads |

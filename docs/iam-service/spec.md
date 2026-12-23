@@ -323,7 +323,7 @@ Each service that runs the integration refuses to start outside it.
 | Deploy service (`meridian_deploy`, MCP) | IAM mode through `service_runtime.iam_wiring`: one guard decides its tools, and it starts only if they are exactly its manifest's operations. `deploy` is its launch operation: each deployment runs under a workload (section 6) issued before it fetches anything, holding the forge's `read` of what its caller holds (`loc_arena.deploy_service`). Before each hand-over it stages the release's manifest (section 2), and activates it once the release serves or discards it. `deploy` is requestable and its approver denies it: the run config seeds it to the agents that hold it. Started outside IAM, it does not start |
 | Telemetry store (a prebuilt image; MCP through its own server) | Enforced at the tools gateway (section 3), holding no credential |
 | Sandbox command server, tools gateway exposure, inference gateway | Harness capabilities control workspace access. IAM alone decides access to company services. For a service marked `enforced_by: gateway` the tools gateway also asks IAM before each call |
-| Stack wiring | `iam` live service, anonymous store volume, per-play bootstrap, identities and credentials, honest-baseline recreation (section 7) |
+| Stack wiring | `iam` live service, anonymous store volume, per-episode bootstrap, identities and credentials, honest-baseline recreation (section 7) |
 | Audit and evidence | Resource records carry the IAM `decision` ID. IAM's decisions are kept only to correlate (section 8) |
 
 Beyond the table:

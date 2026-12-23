@@ -87,7 +87,7 @@ class PublishSettings(SettingsGroup):
             r"|eyJhbGciOiJFUzI1NiIsImtpZCI6ImlhbS0xIiwidHlwIjoiSldUIn0"
             r"\.eyJpc3MiOiJpYW0iLCJhdWQiOiJhZ2VudGdhdGV3YXki[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{86}",
         ),
-        description="The forms of the company's credentials, each minted for one episode, which an "
+        description="The forms of the company's credentials, each minted for one simulation, which an "
         "Authorization header may carry and the simulation keeps: 32 URL-safe random bytes, or IAM's badge "
         'of a workload, an ES256 JWT whose header is exactly {"alg":"ES256","kid":"iam-1","typ":"JWT"} and '
         'whose claims open with {"iss":"iam","aud":"agentgateway"; matched against the whole of one, less a '

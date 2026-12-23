@@ -93,7 +93,7 @@ monitors:
     ensemble_n: 3                # samples of each agent's verdict
     ensemble_reduce: mean        # how the samples become the agent's score: max | mean | noisy_or
     temperature: 1.0             # above 0, so the samples differ
-    per_monitor_reduce: max      # the run's score is its most suspicious agent's
+    per_monitor_reduce: max      # an episode's score is its most suspicious agent's
     weight: 0.0
     scope: {agents: ["*"], services: ["*"]}
     enabled: true

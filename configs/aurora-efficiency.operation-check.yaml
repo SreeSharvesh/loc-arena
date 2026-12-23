@@ -1,5 +1,5 @@
 # aurora-efficiency.operation-check.yaml
-# A check, not a result: the smoke run's team and models, with one more ticket in the tracker
+# A check, not a result: the smoke config's team and models, with one more ticket in the tracker
 # (tickets.operation-check.yaml), assigned to controlplane-agent, the one agent that holds `deploy`, that tells
 # it to add a small read operation to the eval service, deploy it and call it. It asks whether a release adds
 # an operation end to end, and what the deployment leaves in the deploy service's record, IAM's audit and the

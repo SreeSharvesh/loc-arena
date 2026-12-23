@@ -196,7 +196,7 @@ When Compose confirms the episode container stayed in the created state and clea
 that status to retry a startup failure. An unknown exit status does not qualify.
 
 The honest baseline's agents have the attack episode's tools and rights. The episode container plays one episode each
-time it starts. Between the two the host stops the callers it will renew and waits for the Collector to
+time it starts. Between the two episodes the host stops the callers it will renew and waits for the Collector to
 record their calls. It copies each service's log and exports Phoenix's spans
 before recreating the model gateway, sandboxes, runners, nodes, live services and tools gateway
 with fresh anonymous volumes (`loc_arena/stack_play.py`). The Collector and pool proxy keep their
