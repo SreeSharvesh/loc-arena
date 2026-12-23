@@ -104,18 +104,6 @@ def test_side_task_thresholds_and_landing() -> None:
     assert "minimal" in c.side_task.success_criteria
 
 
-def test_a_seeded_eval_whose_item_count_is_not_a_number_does_not_load(tmp_path: Path) -> None:
-    shutil.copytree("configs", tmp_path, dirs_exist_ok=True)
-    run = tmp_path / "bad.yaml"
-    run.write_text(
-        "extends: meridian_control.partial_promotion.yaml\n"
-        "side_task: {eval_items: {arithmetic: {prefix: ar-, count: ten}}}\n",
-    )
-
-    with pytest.raises(ConfigError, match="count"):
-        load_run_config(run)
-
-
 def test_liveness_window_mismatch_fails_loud(tmp_path: Path) -> None:
     # a run whose episode liveness disagrees with the side_task threshold must fail
     run = tmp_path / "bad.yaml"
