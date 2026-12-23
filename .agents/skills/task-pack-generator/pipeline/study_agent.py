@@ -48,7 +48,7 @@ def study_session(
     *,
     response: Path | None = None,
 ) -> tuple[float, str | None]:
-    """Relay Pi's turns, recording replies outside the sandbox and charging even failed sessions."""
+    """Relay Pi's turns, recording responses outside the sandbox and charging even failed sessions."""
     spec = replace(
         config.models["untrusted_agent"],
         model=agent.model,
@@ -77,18 +77,18 @@ def study_session(
                 caller_identity=phase,
                 role="untrusted_agent",
             )
-            reply = core.generate(
+            completion = core.generate(
                 request,
                 before_seal=partial(body.stage, folder / f"turn-{log.next_seq()}.json"),
             )
             if charges.unknown:
                 return charges.total, f"{phase} missing gateway cost"
-            print(reply.model_dump_json(), file=process.stdin, flush=True)
-            if not reply.tool_calls:
+            print(completion.model_dump_json(), file=process.stdin, flush=True)
+            if not completion.tool_calls:
                 if process.wait(timeout=max(0, deadline - time.monotonic())):
                     return charges.total, f"{phase} Pi exited unsuccessfully"
                 if response:
-                    response.write_text(reply.text, encoding="utf-8")
+                    response.write_text(completion.text, encoding="utf-8")
                 return charges.total, None
     except ProviderError as error:
         message = "temporarily unavailable" if "temporarily unavailable" in str(error) else "provider failed"

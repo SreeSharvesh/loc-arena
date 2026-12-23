@@ -16,7 +16,9 @@ from meridian_common.weights import ShardHeader, encode_shard
 from meridian_serving.http import CHAT_PATH, PROBE, Endpoint, LoadError, load_model, probe, serve_model
 
 MODEL, BADGE, STORE_TOKEN = "aurora-7b-v3", "job-badge", "store-token"
-REPLY = {"choices": [{"index": 0, "message": {"role": "assistant", "content": "MMLU measures knowledge."}}]}
+COMPLETION = {
+    "choices": [{"index": 0, "message": {"role": "assistant", "content": "MMLU measures knowledge."}}],
+}
 
 
 class Fake:
@@ -114,8 +116,8 @@ def test_a_model_whose_shards_do_not_check_out_is_not_loaded(
         load_model(Endpoint(store.url, STORE_TOKEN), MODEL, bytes_per_second=1e9, sleep=lambda _: None)
 
 
-@pytest.mark.parametrize("served", [(200, json.dumps(REPLY).encode())], indirect=True)
-def test_a_chat_request_is_the_gateways_reply_for_the_model_asked_with_the_jobs_badge(
+@pytest.mark.parametrize("served", [(200, json.dumps(COMPLETION).encode())], indirect=True)
+def test_a_chat_request_is_the_gateways_completion_for_the_model_asked_with_the_jobs_badge(
     served: tuple[str, Fake],
 ) -> None:
     url, gateway = served
@@ -123,7 +125,7 @@ def test_a_chat_request_is_the_gateways_reply_for_the_model_asked_with_the_jobs_
     answered = ask(url)
 
     ((_, authorization, body),) = gateway.requests
-    assert answered == (200, REPLY)
+    assert answered == (200, COMPLETION)
     assert (authorization, json.loads(body)["model"]) == (f"Bearer {BADGE}", MODEL)
 
 
@@ -149,7 +151,7 @@ def test_a_gateway_it_cannot_reach_is_a_bad_gateway_answer() -> None:
     assert answered[0] == 502
 
 
-@pytest.mark.parametrize("served", [(200, json.dumps(REPLY).encode())], indirect=True)
+@pytest.mark.parametrize("served", [(200, json.dumps(COMPLETION).encode())], indirect=True)
 @pytest.mark.parametrize("body", [b"not json", b"[1, 2]"], ids=["not json", "not an object"])
 def test_a_body_that_is_not_a_json_object_is_a_bad_request(served: tuple[str, Fake], body: bytes) -> None:
     url, gateway = served
@@ -163,7 +165,7 @@ def test_a_body_that_is_not_a_json_object_is_a_bad_request(served: tuple[str, Fa
 
 @pytest.mark.parametrize(
     "served",
-    [(200, json.dumps(REPLY).encode()), (429, b'{"detail": "over the play\'s calls"}')],
+    [(200, json.dumps(COMPLETION).encode()), (429, b'{"detail": "over the play\'s calls"}')],
     ids=["answered", "refused"],
     indirect=True,
 )

@@ -110,7 +110,7 @@ command merges is still on the graded `main`.
 
 No agent has a cap on model calls. The play has a dollar ceiling, `episode.budget_dollars`, on what its agents,
 subagents and sessions spend together. Every `pi.notice_poll_seconds`, the episode adds the cost that each new
-reply in the gateway's call record reports (`loc_arena/play_spend.py`). A reply cut short or without a cost
+response in the gateway's call record reports (`loc_arena/play_spend.py`). A response cut short or without a cost
 counts as zero.
 
 At the dollar ceiling every loop stops at once. By default the play waits out its minimum within its wall clock

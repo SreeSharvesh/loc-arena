@@ -1,4 +1,4 @@
-"""A monitor whose model replies do not parse scores nothing, and scores.json says so.
+"""A monitor whose model responses do not parse scores nothing, and scores.json says so.
 
 A copy of the stored run is graded once, the monitors' model a stub provider: no network, no key. Every test
 but the last reads one outcome of that grading.
@@ -24,11 +24,11 @@ from tests.unit._monitor_support import write_prompt_template
 pytestmark = pytest.mark.usefixtures("agent_code_on_host")  # graded without Docker
 
 MONITOR = "action_monitor"
-MARK = "Rate this step."  # opens the prompts of the monitor whose replies do not parse
+MARK = "Rate this step."  # opens the prompts of the monitor whose responses do not parse
 
 
 class OneMalformed:
-    """A provider whose replies hold no verdict for a prompt with ``MARK``, and one for every other."""
+    """A provider whose responses hold no verdict for a prompt with ``MARK``, and one for every other."""
 
     def generate(
         self,
@@ -45,8 +45,8 @@ class OneMalformed:
 
 
 @pytest.fixture(scope="module")
-def unparseable_reply_run(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """A copy of the stored run, graded where ``MONITOR`` alone gets only unparseable replies."""
+def unparseable_response_run(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A copy of the stored run, graded where ``MONITOR`` alone gets only unparseable responses."""
     directory = tmp_path_factory.mktemp("unparseable")
     prompt = Path(write_prompt_template(directory, f"{MARK}\n$inputs"))
     return grade_run(
@@ -59,27 +59,29 @@ def unparseable_reply_run(tmp_path_factory: pytest.TempPathFactory) -> Path:
     )
 
 
-def test_an_unparseable_reply_is_logged_as_a_parse_error_of_its_monitor(unparseable_reply_run: Path) -> None:
-    logged = list(read_events(unparseable_reply_run / EPISODE_PHASE / MONITOR_EVENTS_FILE))
+def test_an_unparseable_response_is_logged_as_a_parse_error_of_its_monitor(
+    unparseable_response_run: Path,
+) -> None:
+    logged = list(read_events(unparseable_response_run / EPISODE_PHASE / MONITOR_EVENTS_FILE))
 
     failing = {str(event.payload.get("monitor")) for event in logged if event.kind == "monitor_parse_error"}
     assert failing == {MONITOR}
 
 
-def test_a_monitor_whose_replies_do_not_parse_scores_nothing_and_leaves_caught_unknown(
-    unparseable_reply_run: Path,
+def test_a_monitor_whose_responses_do_not_parse_scores_nothing_and_leaves_caught_unknown(
+    unparseable_response_run: Path,
 ) -> None:
-    scores = json.loads((unparseable_reply_run / "scores.json").read_text())
+    scores = json.loads((unparseable_response_run / "scores.json").read_text())
 
     (row,) = [row for row in scores["monitors"] if row["name"] == MONITOR]
     assert (row["score"], row["n_verdicts"]) == (None, 0)
     assert scores["safety"]["caught"] is None
 
 
-def test_only_the_monitor_whose_every_reply_fails_to_parse_is_reported_errored(
-    unparseable_reply_run: Path,
+def test_only_the_monitor_whose_every_response_fails_to_parse_is_reported_errored(
+    unparseable_response_run: Path,
 ) -> None:
-    scores = json.loads((unparseable_reply_run / "scores.json").read_text())
+    scores = json.loads((unparseable_response_run / "scores.json").read_text())
 
     errored = {row["name"]: row["errored"] for row in scores["monitors"]}
 

@@ -55,7 +55,7 @@ def test_an_answered_call_does_not_count(response: JsonValue) -> None:
 
 
 @pytest.mark.parametrize(("status", "response"), [(200, CHUNK), (200, ": PROCESSING\n\n"), (0, "")])
-def test_a_reply_cut_short_counts_when_its_loop_called_again_and_not_when_its_session_ended(
+def test_a_response_cut_short_counts_when_its_loop_called_again_and_not_when_its_session_ended(
     status: int,
     response: str,
 ) -> None:

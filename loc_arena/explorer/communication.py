@@ -80,8 +80,8 @@ def extract_tool_utterance(
     return None
 
 
-def extract_reply_utterance(said: Said, text: str | None) -> Utterance | None:
-    """The prose an agent wrote in its own turn's reply, as its scratch note, else None."""
+def extract_response_utterance(said: Said, text: str | None) -> Utterance | None:
+    """The prose an agent wrote in its own turn's response, as its scratch note, else None."""
     return _make_utterance(said, SCRATCH_KIND, None, SCRATCH_AUDIENCE, text) if text else None
 
 

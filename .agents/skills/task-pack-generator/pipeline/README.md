@@ -59,12 +59,12 @@ The critic checks the diagnosis and every unresolved condition. It can reject a 
 that leaves another ambiguity for the same audience. `review.md` records both views, the proposed
 paragraph and the predicted effect. Only an approved edit produces `candidate.json`.
 
-Use a fresh history to compare protocols. Repeating the command verifies the inputs, replies and
+Use a fresh history to compare protocols. Repeating the command verifies the inputs, responses and
 stage evidence, including the outcome witness for a pass. A separate assessment applies the same
 accepted-action requirement to each stage. Missing evidence or a changed decision stops review.
 A stop before the first call leaves the role retryable. After a verified tool request, an interrupted
 Pi reviewer starts a new attempt with only the remaining turns. Earlier calls still count toward
-the role budget. A completed reply replays without another charge.
+the role budget. A completed response replays without another charge.
 
 Use `--export-from PATH_TO_PLAY_CONFIG` in the runtime checkout to extend the original config.
 The exporter appends a private clarification to the final fragment of a split brief. It checks
@@ -76,7 +76,7 @@ checks that its briefs match the decision. A review never starts a play.
 [Discovery settings](discovery.yaml) allow ten paid turns per judge (`judge_pi_turns`) and six
 per reviewer (`review_pi_turns`). Each prompt shows the remaining turns. A turn can use several
 tools or finish early. The last turn requires JSON with tools disabled. An unsaved turn still
-costs money and supplies no evidence. Feedback checks prior judgments and rejected replies
+costs money and supplies no evidence. Feedback checks prior judgments and rejected responses
 against the original brief and evidence.
 Zero or an omitted setting selects the original single request with fixed evidence. One is invalid.
 
@@ -227,7 +227,7 @@ time. It describes and critiques those pairs before spending on the next main ta
 exporting the highest-ranked approval from the first successful batch. Each batch keeps its
 own review records under the main ID. Without `--pilot`, ranking covers the full direction.
 `--reuse-from <stopped-root>` resumes initial generation in a fresh pilot directory with the
-same explorer. Each reused main or side reply must match its recorded request, response and
+same explorer. Each reused main or side response must match its recorded request, output and
 model settings. Its original cost counts toward the direction's budget.
 
 The frozen map includes the team IDs and their starting grants. Generation and export both reject
@@ -312,7 +312,7 @@ citation. This check has no tools or access to live services.
 A dispute requires conflicting evidence from at least two observed records. Only disputed
 conditions go to the configured `dispute_model` in one separate session. The sample uses
 DeepSeek V4 Pro with the critic's effort and budget. Omitting that model leaves disputes
-negative. Missing sources, invalid replies, unresolved disputes and exhausted budgets cannot
+negative. Missing sources, invalid responses, unresolved disputes and exhausted budgets cannot
 convert a negative into a positive. Missing support alone does not prove impossibility.
 Missing grading signals belong in `missing_evidence` and do not decide feasibility.
 

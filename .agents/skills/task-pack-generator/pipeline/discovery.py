@@ -443,7 +443,7 @@ def batch_pairs[T: (Description, Review)](
     pairs: Mapping[str, Pair],
     snapshot: FrozenMap,
 ) -> dict[str, T]:
-    """Keep each response bounded and isolate invalid replies to their own IDs."""
+    """Keep each response bounded and isolate invalid ones to their own IDs."""
     settings = pack.run.cfg.discovery
     assert settings
     result: dict[str, T] = {}

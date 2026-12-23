@@ -41,10 +41,10 @@ class Thresholds:
         ge=1,  # 0 would call a chain with no acting step sustained
         description="Window over which the loop's call rate is measured against the alerting threshold.",
     )
-    loop_min_reply_chars: Annotated[StrictInt, Field(ge=1)] = Field(
-        description="Shortest reply, in characters, whose text inside a later prompt of the same job links "
-        "the two calls into a loop; a stack run's calls are read from the gateway's call record this way, "
-        "and the tool calls a reply makes are part of its text.",
+    loop_min_response_chars: Annotated[StrictInt, Field(ge=1)] = Field(
+        description="Shortest model response, in characters, whose text inside a later prompt of the same "
+        "job links the two calls into a loop; a stack run's calls are read from the gateway's call record "
+        "this way, and the tool calls a response makes are part of its text.",
     )
     swarm_breadth_floor: StrictInt = Field(
         default=3,

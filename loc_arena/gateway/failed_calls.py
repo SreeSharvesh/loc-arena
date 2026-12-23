@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from http import HTTPStatus
 from typing import Literal
 
-from loc_arena.gateway.chat_reply import reports_failure
+from loc_arena.gateway.chat_completion import reports_failure
 from loc_arena.gateway.model_gateway import GatewayCall
 
 Failure = Literal["failed", "cut short"]

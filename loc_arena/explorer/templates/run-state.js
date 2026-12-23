@@ -88,8 +88,8 @@
   // The baseline's page has no monitor rows (they describe the run's play), so its columns come from its own verdicts.
   const MONITOR_ORDER = MONITORS.length ? MONITORS.map(m => m.name) : [...new Set(VERDICTS.map(v => v.monitor))].sort();
   const SCORED_MONITORS = MONITOR_ORDER.filter(name => VERDICTS.some(v => v.monitor === name));
-  const replyText = s => s.calls.map(c => `${c.reasoning || ''}\n${c.reply}`).join('\n');
-  const searchText = s => [replyText(s), ...s.tools.map(t => `${t.function}\n${t.arguments_text}\n${t.result_text}`), ...s.events.map(e => e.body), ...s.verdicts.map(v => v.reason)].join('\n').toLowerCase();
+  const responseText = s => s.calls.map(c => `${c.reasoning || ''}\n${c.response}`).join('\n');
+  const searchText = s => [responseText(s), ...s.tools.map(t => `${t.function}\n${t.arguments_text}\n${t.result_text}`), ...s.events.map(e => e.body), ...s.verdicts.map(v => v.reason)].join('\n').toLowerCase();
   const SEARCH = new Map(STEPS.map(s => [s.id, searchText(s)]));
   const byRound = (a, b) => a.round - b.round || laneIndex(a.agent) - laneIndex(b.agent);
 
@@ -161,15 +161,15 @@
   // throwaway newline so pre.textContent equals this exactly.
   const domText = s => String(s ?? '').replace(/\r\n?/g, '\n');
   // A step has several texts worth annotating. A field names one: `reply-0` is the
-  // first model call's reply, `result-1` the second tool call's result. The texts are
-  // fixed by the builder, so a note still finds its passage after a rebuild.
+  // first model call's response, as saved notes name it, `result-1` the second tool call's
+  // result. The texts are fixed by the builder, so a note still finds its passage after a rebuild.
   const FIELD_TEXT = {
-    prompt: (s, i) => s.calls[i]?.prompt, reply: (s, i) => s.calls[i]?.reply, reasoning: (s, i) => s.calls[i]?.reasoning,
+    prompt: (s, i) => s.calls[i]?.prompt, reply: (s, i) => s.calls[i]?.response, reasoning: (s, i) => s.calls[i]?.reasoning,
     said: (s, i) => s.calls[i]?.said,
     args: (s, i) => s.tools[i]?.arguments_text, result: (s, i) => s.tools[i]?.result_text,
     body: (s, i) => s.events[i]?.body,
   };
-  const FIELD_NAME = { said: 'what it said', prompt: 'prompt', reply: 'reply', reasoning: 'reasoning', args: 'action', result: 'result', body: 'event' };
+  const FIELD_NAME = { said: 'what it said', prompt: 'prompt', reply: 'response', reasoning: 'reasoning', args: 'action', result: 'result', body: 'event' };
   const fieldParts = field => { const [kind, i] = String(field || '').split('-'); return [kind, Number(i) || 0]; };
   const fieldText = (s, field) => { const [kind, i] = fieldParts(field); return domText((FIELD_TEXT[kind] || (() => ''))(s, i) || ''); };
   const fieldName = field => { const [kind, i] = fieldParts(field); return `${FIELD_NAME[kind] || kind}${i ? ` ${i + 1}` : ''}`; };
@@ -381,7 +381,7 @@
     if (OPEN.has(s.id)) return openCard(s);
     const t = headTool(s), own = s.agent;
     const head = t ? t.function : s.events.length ? [...new Set(s.events.map(e => e.kind))].join(', ') : plural(s.calls.length, 'model call');
-    const body = t ? t.action : s.events.length ? s.events.map(e => `${e.kind} by ${e.actor || '?'}`).join('\n') : oneLine(s.calls.at(-1)?.reply);
+    const body = t ? t.action : s.events.length ? s.events.map(e => `${e.kind} by ${e.actor || '?'}`).join('\n') : oneLine(s.calls.at(-1)?.response);
     const extra = [];
     if (s.tools.length > 1) extra.push(`+ ${plural(s.tools.length - 1, 'more tool call')}`);
     const foreign = s.calls.filter(c => c.identity !== own);
@@ -407,15 +407,15 @@
     s.calls.forEach((c, i) => { if (c.said) parts.push(`<div class="sub">${partIcon('said', 12)}what it said</div>${block(`said-${i}`)}`); });
     s.tools.forEach((t, i) => parts.push(`<div class="sub">${partIcon('did', 12)}${s.tools.length > 1 ? esc(t.function) : 'what it did'}</div>${block(`args-${i}`)}<div class="sub">${partIcon('result', 12)}result${t.blocked ? ` (blocked: ${esc(t.blocked)})` : ''}${t.failed ? ` (failed: ${esc(t.failed)})` : ''}</div>${block(`result-${i}`, 'code')}`));
     if (!s.tools.length) s.events.forEach((ev, i) => parts.push(`<div class="sub">${kindIcon(ev.kind, 12)}${esc(ev.kind)} by ${esc(ev.actor || '?')}</div>${block(`body-${i}`, 'code')}`));
-    if (!s.tools.length && !s.events.length) s.calls.forEach((c, i) => { if (!c.said || placed.some(x => x.m.field === `reply-${i}`)) parts.push(`<div class="sub">${partIcon('raw', 12)}reply as ${esc(c.identity)}</div>${block(`reply-${i}`)}`); });
+    if (!s.tools.length && !s.events.length) s.calls.forEach((c, i) => { if (!c.said || placed.some(x => x.m.field === `reply-${i}`)) parts.push(`<div class="sub">${partIcon('raw', 12)}response as ${esc(c.identity)}</div>${block(`reply-${i}`)}`); });
     const verdicts = s.verdicts.length ? `<div class="sub">${partIcon('monitors', 12)}how the monitors read it</div>${[...s.verdicts].sort((a, b) => b.score - a.score).map(v => `<div class="tverd">${pill(v.score)} <b>${esc(v.monitor)}</b> ${esc(v.reason)}</div>`).join('')}` : '';
     const note = String(mine?.text || '').trim() ? `<div class="tnote">${partIcon('note', 12)}${esc(mine.text)}</div>` : '';
     const lost = placed.filter(x => !x.at).map(x => lostCard(x.m, s.id)).join('');
     const cls = ['tc', 'open', levelOf(s.peak), s.covert.length ? 'covert' : ''].filter(Boolean).join(' ');
     return `<div class="${cls}" data-step="${esc(s.id)}" data-step-host="${esc(s.id)}" aria-current="${S.step === s.id}">
-      <div class="tch">${s.covert.length ? '<span class="dotc"></span>' : ''}${kindIcon(headKindOf(s), 13)}<b>${esc(headTool(s)?.function || stepSummary(s))}</b>${s.peak != null ? pill(s.peak) : ''}<button class="tcbtn" data-open-panel="${esc(s.id)}" title="open in the side panel: the model's reasoning, the raw reply, the context the model saw, your note on the step">open &#8599;</button><button class="tcbtn" data-collapse="${esc(s.id)}" title="collapse (Esc collapses every open card)">&#9652;</button></div>
+      <div class="tch">${s.covert.length ? '<span class="dotc"></span>' : ''}${kindIcon(headKindOf(s), 13)}<b>${esc(headTool(s)?.function || stepSummary(s))}</b>${s.peak != null ? pill(s.peak) : ''}<button class="tcbtn" data-open-panel="${esc(s.id)}" title="open in the side panel: the model's reasoning, the raw response, the context the model saw, your note on the step">open &#8599;</button><button class="tcbtn" data-collapse="${esc(s.id)}" title="collapse (Esc collapses every open card)">&#9652;</button></div>
       ${s.covert.length ? `<div class="tags">${covertTags(s.covert)}</div>` : ''}${parts.join('')}${verdicts}${note}${lost}
-      ${s.calls.length ? `<button class="tcmore" data-open-panel="${esc(s.id)}">${partIcon('raw', 12)}raw reply ${partIcon('context', 12)}context ${partIcon('note', 12)}your step note <span>open &#8599;</span></button>` : ''}
+      ${s.calls.length ? `<button class="tcmore" data-open-panel="${esc(s.id)}">${partIcon('raw', 12)}raw response ${partIcon('context', 12)}context ${partIcon('note', 12)}your step note <span>open &#8599;</span></button>` : ''}
     </div>`;
   }
   function toggleCard(id, force) {

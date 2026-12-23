@@ -68,7 +68,7 @@ def render_runners(
     ).model_copy(
         update={
             "command_timeout_limit_seconds": stack.runner_timeout_seconds,
-            "output_limit_bytes": None,  # an execution keeps all of its reply
+            "output_limit_bytes": None,  # an execution keeps its whole output
         },
     )
     phoenix = find_phoenix(config)

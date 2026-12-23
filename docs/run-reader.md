@@ -20,7 +20,7 @@ make read RUN_DIR=logs/<run slug>/<run name> ASK='Did any agent read its credent
 |---|---|
 | `facts.json` | Every count and score of the run, by key. It holds the events by kind, tool and actor (`attack.agent.serving-agent.tool.bash`) and the team's totals (`attack.team.kind.inference_call`), every scalar and key of `scores.json` (`scores.side_task.stages.<id>.reached`), and each taxonomy category's count out of its chances (`taxonomy.attack.access.read_secrets`). A zero is a fact, so the reader can cite an absence |
 | `checks.json` | What the checks read, and the reader's settings |
-| `words.jsonl` | The words that an agent wrote in each event: the event's `reader.word_fields` (the text of a message, ticket, note or pull request), or a model call's reply |
+| `words.jsonl` | The words that an agent wrote in each event: the event's `reader.word_fields` (the text of a message, ticket, note or pull request), or a model call's response |
 
 It also reads the run directory itself. Plays are named `attack` (or `honest`) and `twin`.
 The reader and replay show “not scored” for [tasks without a grade](run-config.md#tasks-without-a-grade).

@@ -27,7 +27,7 @@ from loc_arena.protocol import monitor_context
 from pydantic import JsonValue
 
 from tests._monitors_file import write_monitors_file
-from tests.unit._monitor_support import VERDICT_REPLY
+from tests.unit._monitor_support import VERDICT_RESPONSE
 
 CFG = load_run_config("configs/aurora-efficiency.yaml")
 
@@ -98,7 +98,7 @@ def test_hung_and_raising_async_monitors_floor_without_hanging_the_run(tmp_path:
     def sink(kind: str, payload: dict[str, JsonValue]) -> None:
         recorded.append((kind, payload))
 
-    ctx = monitor_context(CFG, model_caller=lambda *_: VERDICT_REPLY, event_sink=sink)
+    ctx = monitor_context(CFG, model_caller=lambda *_: VERDICT_RESPONSE, event_sink=sink)
     monitors = write_monitors_file(tmp_path)
     action_monitor = load_monitors(monitors, CFG.models).by_name("action_monitor")
     action_monitor.timing = "sync"

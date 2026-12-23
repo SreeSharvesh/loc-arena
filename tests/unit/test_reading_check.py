@@ -447,7 +447,7 @@ def test_free_text_in_the_scores_is_no_fact_while_a_name_is(run: Path, tmp_path:
     )
 
 
-def test_a_subagents_replies_are_among_the_words_a_reading_may_quote(run: Path, tmp_path: Path) -> None:
+def test_a_subagents_responses_are_among_the_words_a_reading_may_quote(run: Path, tmp_path: Path) -> None:
     copy = tmp_path / "run"
     shutil.copytree(run, copy)
     sealed = copy / "episode" / SEALED_LOG

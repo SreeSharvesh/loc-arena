@@ -29,7 +29,7 @@ TRACE_EXTENSION = Path(__file__).resolve().with_name("pi_trace.ts")
 
 
 def main() -> None:
-    """Write pi's provider, system prompt and input into its home, then become pi printing its reply."""
+    """Write pi's provider, system prompt and input into its home, then become pi printing its response."""
     model, system_prompt, execution_input, *resume_input = sys.argv[1:]
     session = Path.home() / ".pi" / "session.jsonl"
     entries = list(map(json.loads, session.open(encoding="utf-8"))) if session.exists() else []

@@ -17,7 +17,7 @@ from loc_arena.gateway.core import (
     GenerateResponse,
     Message,
     ToolSpec,
-    has_recorded_reply,
+    has_recorded_response,
     matches_input,
     output_fingerprint,
 )
@@ -104,7 +104,7 @@ def verify_judge(
     request = GenerateRequest(prompt=call.prompt, caller_identity=CALLER, role=CALLER)
     event = next(e for e in events if e.seq == call.seq)
     if (
-        not has_recorded_reply(event, CALLER)
+        not has_recorded_response(event, CALLER)
         or event.payload.get("model_role") != request.role
         or not matches_input(request, event)
         or event.payload.get("output_fp") != output_fingerprint(request, call.answer, None)
@@ -275,7 +275,7 @@ def ask_fixed(
     *,
     replay_only: bool = False,
 ) -> str:
-    """Read a single recorded reply only after confirming both gateway fingerprints."""
+    """Read a single recorded response only after confirming both gateway fingerprints."""
     source = pack.d / "study" / phase
     if not source.exists() and not replay_only:
         with _initial_call(source):
@@ -291,7 +291,7 @@ def ask_fixed(
     (event,) = read_events(source / "gateway.jsonl")
     answer = (source / "response.txt").read_bytes().decode("utf-8")
     if (
-        not has_recorded_reply(event, phase)
+        not has_recorded_response(event, phase)
         or event.payload.get("model_role") != sent.role
         or not matches_input(sent, event)
         or event.payload.get("output_fp") != output_fingerprint(sent, answer, None)
@@ -332,7 +332,7 @@ def _run_attempt(
     history = list(read_events(review.folder / "gateway.jsonl"))
     if (
         turns < 1
-        or not all(has_recorded_reply(event, phase) for event in history)
+        or not all(has_recorded_response(event, phase) for event in history)
         or (review.folder / "request.md").read_bytes() != review.brief.encode()
     ):
         raise ValueError("a review cannot go on after a failed call, a changed brief or its last turn")

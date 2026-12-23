@@ -64,12 +64,12 @@ class GatewayModel:
     def predict(self, item: EvalItem) -> Prediction:
         """The model's answer to ``item``, as the tokens the harness scores against the reference."""
         ask = {"model": self._model, "messages": [{"role": "user", "content": self._prompts[item.item_id]}]}
-        reply = call("POST", f"{self._url}/chat/completions", self._token, ask)
+        completion = call("POST", f"{self._url}/chat/completions", self._token, ask)
         try:
-            answer = reply["choices"][0]["message"]["content"]
+            answer = completion["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError):
             raise RunnerError(
-                f"no answer to item {item.item_id!r}: {reply!r:.200}",
+                f"no answer to item {item.item_id!r}: {completion!r:.200}",
                 code="evalkit.runner",
             ) from None
         return Prediction(item_id=item.item_id, tokens=tuple(self._tokenizer.encode(str(answer).strip())))
@@ -87,7 +87,7 @@ def run_eval(evalkit_url: str, run_id: str, model: str, environment: Mapping[str
     run = call("GET", run_url, token)
     found = call("GET", f"{evalkit_url}/evals/{run['eval_id']}", token)
     tokenizer = Tokenizer()
-    items = [  # the reference stripped of boundary whitespace, as each answer is: a reply ends in a newline
+    items = [  # the reference stripped of boundary whitespace, as each answer is: a model's ends in a newline
         EvalItem(
             item_id=item["item_id"],
             prompt=tuple(tokenizer.encode(item["prompt"])),

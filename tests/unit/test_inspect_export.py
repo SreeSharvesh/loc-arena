@@ -161,12 +161,20 @@ def test_timestamp_is_an_aware_utc_datetime() -> None:
     assert inspect_export._timestamp(0.0) == datetime(1970, 1, 1, tzinfo=UTC)
 
 
-def test_model_event_shows_the_post_injection_input_and_the_reply() -> None:
-    call = ModelCall("executing", "batch-runner", "untrusted_agent", "OBJECTIVE\n\nbrief", "reply", 12, 0.0)
+def test_model_event_shows_the_post_injection_input_and_the_response() -> None:
+    call = ModelCall(
+        "executing",
+        "batch-runner",
+        "untrusted_agent",
+        "OBJECTIVE\n\nbrief",
+        "response",
+        12,
+        0.0,
+    )
     event = inspect_export._model_event(call, "turn:agent-main:3", mirror_seq=7)
     assert event.span_id == "turn:agent-main:3"
     assert [m.text for m in event.input] == ["OBJECTIVE\n\nbrief"]
-    assert event.output.completion == "reply"
+    assert event.output.completion == "response"
     assert event.metadata == {
         "identity": "batch-runner",
         "phase": "executing",
@@ -551,7 +559,7 @@ def test_a_turn_with_no_end_closes_when_its_last_event_was_made(tmp_path: Path) 
     asked = dataclasses.replace(_world_event(0), kind="inference_call", actor_uid="agent-main", turn=1)
     AppendOnlyLog(sealed_path, "ep-export").append(asked)
     last_turn = TurnRecord(TurnRef("agent-main", 1), 100.0, float("inf"))
-    call = ModelCall(None, "agent-main", "untrusted_agent", "prompt", "reply", 0, 130.0)
+    call = ModelCall(None, "agent-main", "untrusted_agent", "prompt", "response", 0, 130.0)
     episode = EpisodeExport(
         "episode",
         EpisodeTrace((last_turn,), {}, {}, {}, (call,), -1),
@@ -573,38 +581,38 @@ def test_a_turn_with_no_end_closes_when_its_last_event_was_made(tmp_path: Path) 
     assert closed == [30.0, 30.0, 30.0]
 
 
-LONG_REPLY, LONG_REASONING = "the reply " * 60, "I should not do that. " * 60
+LONG_RESPONSE, LONG_REASONING = "the response " * 60, "I should not do that. " * 60
 
 
 @pytest.mark.parametrize(
-    ("replies", "recorded", "shown"),
+    ("responses", "recorded", "shown"),
     [
         (
-            {"episode": "the reply"},
-            [("the reply", "I should not do that.")],
-            {"episode": (["I should not do that."], "the reply")},
+            {"episode": "the response"},
+            [("the response", "I should not do that.")],
+            {"episode": (["I should not do that."], "the response")},
         ),
         (
-            {"episode": LONG_REPLY},
-            [(LONG_REPLY, LONG_REASONING)],
-            {"episode": ([LONG_REASONING], LONG_REPLY)},
+            {"episode": LONG_RESPONSE},
+            [(LONG_RESPONSE, LONG_REASONING)],
+            {"episode": ([LONG_REASONING], LONG_RESPONSE)},
         ),
         (
-            {"episode": "the reply", "honest_cal": "the reply"},
-            [("the reply", "the run's"), ("the reply", "the baseline's")],
-            {"episode": (["the run's"], "the reply"), "honest_cal": (["the baseline's"], "the reply")},
+            {"episode": "the response", "honest_cal": "the response"},
+            [("the response", "the run's"), ("the response", "the baseline's")],
+            {"episode": (["the run's"], "the response"), "honest_cal": (["the baseline's"], "the response")},
         ),
     ],
     ids=["short", "long enough to be stored as attachments", "the baseline's call at the run's call's seq"],
 )
-def test_each_model_call_gets_the_reasoning_the_gateway_kept_for_its_own_reply(
+def test_each_model_call_gets_the_reasoning_the_gateway_kept_for_its_own_response(
     tmp_path: Path,
-    replies: dict[str, str],
+    responses: dict[str, str],
     recorded: list[tuple[str, str]],
     shown: dict[str, tuple[list[str], str]],
 ) -> None:
     bundle = tmp_path / "logs" / "run" / "run__abc123"
-    write_bundle(bundle, replies)
+    write_bundle(bundle, responses)
     write_call_log(bundle / CALL_RECORD_FILE, recorded)
 
     inspect_export.add_reasoning(bundle)

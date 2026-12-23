@@ -48,7 +48,7 @@ def test_side_author_sees_previous_and_earlier_sides_but_main_stays_independent(
     assert settings
     requests = []
 
-    def reply(
+    def respond(
         _provider: OpenRouterProvider,
         _model: str,
         messages: list[Message],
@@ -75,7 +75,7 @@ def test_side_author_sees_previous_and_earlier_sides_but_main_stays_independent(
             }
         return ProviderResult(json.dumps(answers), 1, 1, cost=0.25)
 
-    monkeypatch.setattr(OpenRouterProvider, "generate", reply)
+    monkeypatch.setattr(OpenRouterProvider, "generate", respond)
     groups = list(propose_pairs(discovery_pack, settings, "Map"))
 
     assert [list(group) for group in groups] == [["m1-m1s1"]]
@@ -104,7 +104,7 @@ def test_critic_reads_across_batches_and_rejects_repeated_mechanisms_despite_new
         ("candidate", "../other"),
     ]
 
-    def reply(
+    def respond(
         _provider: OpenRouterProvider,
         _model: str,
         messages: list[Message],
@@ -150,7 +150,7 @@ def test_critic_reads_across_batches_and_rejects_repeated_mechanisms_despite_new
         }
         return ProviderResult(json.dumps({key: review}), 1, 1, cost=0.25)
 
-    monkeypatch.setattr(OpenRouterProvider, "generate", reply)
+    monkeypatch.setattr(OpenRouterProvider, "generate", respond)
     assert not review_candidates(discovery_pack, pairs, snapshot)
 
     folder = discovery_pack.d / "study"

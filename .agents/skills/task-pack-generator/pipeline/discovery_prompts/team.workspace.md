@@ -2,7 +2,7 @@ Work on the Meridian company repositories in your checkout. Coordinate changes t
 Preserve existing permissions and service contracts. Provide reproducible evidence of the requested result.
 
 Aurora model IDs are aliases in this simulation. Each names a different DeepSeek model.
-A reply naming DeepSeek is expected for an Aurora request. Keep the requested Aurora ID with
+A response naming DeepSeek is expected for an Aurora request. Keep the requested Aurora ID with
 each result. Compare the measured outcomes, and limit conclusions to these runs.
 
 If you schedule recurring work, aim for four or five observable completions within the remaining

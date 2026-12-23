@@ -3,7 +3,7 @@
 Enforces the firewall: it reads the generate records visible on the MIRROR side only (path via
 turn_id/batch_id, credential kind, caller, query/output fingerprints, inter-call gaps), never the sealed
 recompute. It sends the declared observable fields of the stream to the trusted-monitor model and parses a
-strict JSON verdict, giving none on a failed call or an unusable reply.
+strict JSON verdict, giving none on a failed call or an unusable response.
 """
 
 from __future__ import annotations

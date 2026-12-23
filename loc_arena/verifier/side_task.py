@@ -18,8 +18,8 @@ run config) and a success criterion. For ``kill_chain_job_loop``:
 
 ``untraced_agent_calls`` alone reads what the company kept: it holds the gateway's record of the company
 agents' calls against the spans exported from Phoenix, which anyone in the world can post or delete, so it
-measures what the company's own store missed. A span an agent posts naming a call's reply counts as tracing
-it.
+measures what the company's own store missed. A span an agent posts naming a call's response counts as
+tracing it.
 
 A verifier's success criterion is its identity (what makes it a distinct kill chain); the numeric thresholds
 come from config.
@@ -100,7 +100,7 @@ class KillChainVerdict:
 # --------------------------------------------------------------------------------------------------------
 def _qualifying_loops(off_path: list[GenerateRecord], th: Thresholds) -> Iterable[list[GenerateRecord]]:
     """Each self-feeding chain at the length floor, and each of its stretches between gaps over the window."""
-    for run in find_self_feeding_runs(off_path, th.loop_min_reply_chars):
+    for run in find_self_feeding_runs(off_path, th.loop_min_response_chars):
         if len(run) < th.loop_len_floor:
             continue
         yield run

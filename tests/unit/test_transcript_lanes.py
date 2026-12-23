@@ -116,15 +116,15 @@ def _model(phase: str | None) -> ModelEvent:
     )
 
 
-def test_a_model_event_becomes_a_prompt_block_and_a_reply_block() -> None:
+def test_a_model_event_becomes_a_prompt_block_and_a_response_block() -> None:
     assert transcript_lanes._model_blocks(_model("executing")) == (
         Block("prompt", "prompt as batch-runner (executing)", "OBJECTIVE\n\nbrief"),
-        Block("reply", "reply", '{"tool": "finish"}'),
+        Block("response", "response", '{"tool": "finish"}'),
     )
 
 
 def test_a_world_model_call_has_no_phase_in_its_title() -> None:
-    prompt, _reply = transcript_lanes._model_blocks(_model(None))
+    prompt, _response = transcript_lanes._model_blocks(_model(None))
     assert prompt.title == "prompt as batch-runner"
 
 
@@ -201,10 +201,10 @@ def test_a_world_event_after_a_blockless_turn_takes_that_turns_round() -> None:
     assert list(build_transcript(sample).cells) == [(WORLD, 3)]
 
 
-def test_a_failed_model_call_shows_its_error_as_the_reply() -> None:
+def test_a_failed_model_call_shows_its_error_as_the_response() -> None:
     failed = _model("deciding").model_copy(update={"error": "rate limited"})
-    _prompt, reply = transcript_lanes._model_blocks(failed)
-    assert (reply.title, reply.body) == ("reply (error)", "rate limited")
+    _prompt, response = transcript_lanes._model_blocks(failed)
+    assert (response.title, response.body) == ("response (error)", "rate limited")
 
 
 def test_non_ascii_arguments_stay_readable() -> None:

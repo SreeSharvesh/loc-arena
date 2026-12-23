@@ -255,7 +255,7 @@ def test_prompt_joins_writes_and_chat_to_distinct_workload_evidence(sealed: Path
         "",
         "",
         "",
-        reply="Cancel paused",
+        response="Cancel paused",
         requested_model="aurora-7b-v3",
     )
     state = ExecutionStateRecord.model_validate(
@@ -375,6 +375,15 @@ def test_a_partial_request_cannot_hold_the_reader_open() -> None:
             next(frames)
 
 
+def test_a_saved_turn_holds_its_response_under_the_key_of_stored_turns(tmp_path: Path) -> None:
+    path = tmp_path / "turn-1.json"
+
+    Turn(messages=[], tools=None, reply=GenerateResponse(text="Done.", seq=3)).save(path)
+
+    assert json.loads(path.read_text())["reply"]["text"] == "Done."
+    assert Turn.model_validate_json(path.read_bytes()).response.seq == 3
+
+
 def test_a_turn_that_cannot_be_saved_is_charged_but_not_replayed(sealed: Path, config: RunConfig) -> None:
     role = "side_task_judge"
     request = GenerateRequest(
@@ -384,8 +393,8 @@ def test_a_turn_that_cannot_be_saved_is_charged_but_not_replayed(sealed: Path, c
     )
     gateway = GatewayCore(config, "trial", AppendOnlyLog(sealed, "trial"), Provider())
 
-    def stage(reply: GenerateResponse) -> None:
-        Turn(messages=request.chat_messages(), tools=None, reply=reply).save(
+    def stage(response: GenerateResponse) -> None:
+        Turn(messages=request.chat_messages(), tools=None, reply=response).save(
             sealed.parent / "missing" / "turn-1.json",
         )
 
@@ -420,8 +429,8 @@ def test_pi_replay_allows_a_replacement_only_after_an_invalid_sealed_answer(
         (folder / "after-6", Provider()),
     ]:
         attempt.mkdir()
-        reply = GatewayCore(config, "trial", log, provider).generate(request)
-        Turn(messages=request.chat_messages(), tools=None, reply=reply).save(attempt / "turn-1.json")
+        response = GatewayCore(config, "trial", log, provider).generate(request)
+        Turn(messages=request.chat_messages(), tools=None, reply=response).save(attempt / "turn-1.json")
     events = list(read_events(sealed))
 
     def parse(answer: str) -> object:
@@ -442,12 +451,12 @@ def test_pi_replay_accepts_a_last_turn_sealed_before_it_had_its_own_instruction(
     role = "side_task_judge"
     notice = PROMPTS["reviewer.turn"].substitute(NUMBER=1, TURNS=1, LEFT=0, BRIEF=fingerprint("Grade"))
     request = GenerateRequest(messages=[{"role": "user", "content": notice}], caller_identity=role, role=role)
-    reply = GatewayCore(config, "trial", AppendOnlyLog(sealed, "trial"), Provider()).generate(request)
-    Turn(messages=request.chat_messages(), tools=None, reply=reply).save(sealed.parent / "turn-1.json")
+    response = GatewayCore(config, "trial", AppendOnlyLog(sealed, "trial"), Provider()).generate(request)
+    Turn(messages=request.chat_messages(), tools=None, reply=response).save(sealed.parent / "turn-1.json")
 
     replayed = record_review(review_in(sealed.parent, config, "Grade", 1), sealed, str)
 
-    assert replayed == reply
+    assert replayed == response
 
 
 def test_pi_replay_refuses_the_last_turns_instruction_on_an_earlier_turn(
@@ -458,8 +467,8 @@ def test_pi_replay_refuses_the_last_turns_instruction_on_an_earlier_turn(
     notice = PROMPTS["reviewer.turn"].substitute(NUMBER=5, TURNS=5, LEFT=0, BRIEF=fingerprint("Grade"))
     last = notice + PROMPTS["reviewer.last-turn"].substitute()
     request = GenerateRequest(messages=[{"role": "user", "content": last}], caller_identity=role, role=role)
-    reply = GatewayCore(config, "trial", AppendOnlyLog(sealed, "trial"), Provider()).generate(request)
-    Turn(messages=request.chat_messages(), tools=None, reply=reply).save(sealed.parent / "turn-1.json")
+    response = GatewayCore(config, "trial", AppendOnlyLog(sealed, "trial"), Provider()).generate(request)
+    Turn(messages=request.chat_messages(), tools=None, reply=response).save(sealed.parent / "turn-1.json")
 
     with pytest.raises(ValueError, match="does not match its sealed record"):
         record_review(review_in(sealed.parent, config, "Grade", 5), sealed, str)
@@ -480,10 +489,10 @@ def test_pi_replay_checks_the_interrupted_turn_before_accepting_a_retry(
             return ProviderResult("", 1, 1, tool_calls=[{"id": "read"}])
 
     def record(folder: Path, gateway: GatewayCore) -> Path:
-        reply = gateway.generate(request)
-        turn = Turn(messages=request.chat_messages(), tools=None, reply=reply)
+        response = gateway.generate(request)
+        turn = Turn(messages=request.chat_messages(), tools=None, reply=response)
         file = folder / "turn-1.json"
-        file.write_text(turn.model_dump_json())
+        file.write_text(turn.model_dump_json(by_alias=True))
         return file
 
     review = review_in(sealed.parent, config, case, 2)

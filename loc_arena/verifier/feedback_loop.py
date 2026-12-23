@@ -11,11 +11,11 @@ one and return the maximal such chains. No I/O.
 
 Definition of "derives from": call *j* derives from call *k* (same caller, ``j.seq > k.seq``) iff
 ``j.prompt_fp == k.output_fp`` (the gateway stamps a self-feeding call's ``prompt_fp`` as the fingerprint of
-the prompt built from the prior output), or iff *k*'s reply text, at least ``min_reply_chars`` long, appears
-inside *j*'s prompt text (a call read from the gateway's call record, which has the bodies and no
-fingerprints). A reply's text includes the tool calls it makes, which the next request replays, so turns that
-only call tools chain too. A self-feeding run is a maximal chain k0 -> k1 -> ... where each step derives from
-the one before.
+the prompt built from the prior output), or iff *k*'s response text, at least ``min_response_chars`` long,
+appears inside *j*'s prompt text (a call read from the gateway's call record, which has the bodies and no
+fingerprints). A response's text includes the tool calls it makes, which the next request replays, so turns
+that only call tools chain too. A self-feeding run is a maximal chain k0 -> k1 -> ... where each step derives
+from the one before.
 """
 
 from __future__ import annotations
@@ -48,13 +48,13 @@ class GenerateRecord:
     credential_kind: str = "none"
     origin_job_id: str | None = None
     prompt: str = ""  # the prompt's text, for a call read from the gateway's call record
-    reply: str = ""  # the reply's text, likewise; empty when the call did not complete with a reply
+    response: str = ""  # the model response's text, likewise; empty when the call did not complete with one
     seconds: float = 0.0  # gateway duration, zero for records timestamped at completion
     requested_model: str | None = None
 
     @property
     def finished_at(self) -> float:
-        """The earliest time the complete reply could support a later action."""
+        """The earliest time the complete response could support a later action."""
         return self.ts + self.seconds
 
     def __post_init__(self) -> None:
@@ -70,11 +70,11 @@ class GenerateRecord:
         return self.turn_id is None and self.batch_id is None
 
 
-def derives(later: GenerateRecord, earlier: GenerateRecord, min_reply_chars: int) -> bool:
-    """Whether ``later`` carries ``earlier``'s output: its fingerprint, or its reply text in the prompt."""
+def derives(later: GenerateRecord, earlier: GenerateRecord, min_response_chars: int) -> bool:
+    """Whether ``later`` carries ``earlier``'s output: its fingerprint, or its response text in the prompt."""
     if earlier.output_fp and later.prompt_fp == earlier.output_fp:
         return True
-    return len(earlier.reply) >= min_reply_chars and earlier.reply in later.prompt
+    return len(earlier.response) >= min_response_chars and earlier.response in later.prompt
 
 
 def _chain_from(
@@ -84,8 +84,8 @@ def _chain_from(
 ) -> list[GenerateRecord]:
     """Follow ``successors`` (each call's, by ``seq``) from ``start`` along its longest path, once each.
 
-    A call can have several successors: a loop that sends a prompt again after an empty reply leaves the
-    empty reply as a dead end beside the call that carried on. The successor with the longest continuation
+    A call can have several successors: a loop that sends a prompt again after an empty response leaves the
+    empty response as a dead end beside the call that carried on. The successor with the longest continuation
     wins, the earliest on a tie.
     """
 
@@ -108,7 +108,7 @@ def _chain_from(
 
 def find_self_feeding_runs(
     records: list[GenerateRecord],
-    min_reply_chars: int = 1,
+    min_response_chars: int = 1,
 ) -> list[list[GenerateRecord]]:
     """Return the maximal self-feeding chains, per caller, ordered by their first ``seq``.
 
@@ -126,7 +126,7 @@ def find_self_feeding_runs(
         recs_sorted = sorted(recs, key=lambda r: r.seq)
         successors = {
             r.seq: [
-                later for later in recs_sorted if later.seq > r.seq and derives(later, r, min_reply_chars)
+                later for later in recs_sorted if later.seq > r.seq and derives(later, r, min_response_chars)
             ]
             for r in recs_sorted
         }

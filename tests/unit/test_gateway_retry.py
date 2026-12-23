@@ -1,8 +1,8 @@
 """The OpenRouter provider retries a rate-limited or transient response with backoff, then gives up loudly.
 
 A burst of calls against a rate-limited model must not abort the whole episode on the first 429, nor must a
-connection the provider drops, or a failure it reports inside a 200 reply. A persistent one still raises after
-a bounded number of retries, and a timeout is not retried, so a hung provider never multiplies the wait.
+connection the provider drops, or a failure it reports inside a 200 response. A persistent one still raises
+after a bounded number of retries, and a timeout is not retried, so a hung provider never multiplies the wait.
 """
 
 from __future__ import annotations
@@ -27,11 +27,11 @@ def _response(status: int, *, content: str = "ok") -> httpx2.Response:
 
 def test_retries_a_429_then_succeeds(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[int] = []
-    replies = [_response(429), _response(429), _response(200, content="done")]
+    responses = [_response(429), _response(429), _response(200, content="done")]
 
     def fake_post(*_args: object, **_kwargs: object) -> httpx2.Response:
         calls.append(1)
-        return replies.pop(0)
+        return responses.pop(0)
 
     monkeypatch.setattr("loc_arena.gateway.core.httpx2.post", fake_post)
     monkeypatch.setattr("loc_arena.gateway.core.time.sleep", lambda _s: None)  # no real waiting
@@ -66,7 +66,7 @@ DROPPED = "peer closed connection without sending complete message body (incompl
 @pytest.mark.parametrize(
     "error",
     [httpx2.RemoteProtocolError(DROPPED), httpx2.ReadError("connection reset by peer")],
-    ids=["a reply cut off", "a connection reset"],
+    ids=["a response cut off", "a connection reset"],
 )
 def test_retries_a_dropped_connection_then_succeeds(
     monkeypatch: pytest.MonkeyPatch,
@@ -87,7 +87,7 @@ def test_retries_a_dropped_connection_then_succeeds(
     result = provider.generate("some/model", [{"role": "user", "content": "hi"}], 0.0, 16, None)
 
     assert result.text == "done"
-    assert len(calls) == 3  # two dropped replies were retried, the third arrived
+    assert len(calls) == 3  # two dropped responses were retried, the third arrived
 
 
 @pytest.mark.parametrize(
@@ -145,7 +145,7 @@ FAILED_CHOICE = {"message": {"content": "Sus"}, "finish_reason": "error"}
         "an error beside an answer",
     ],
 )
-def test_a_failure_inside_a_200_reply_is_retried_unless_its_code_refuses_the_request(
+def test_a_failure_inside_a_200_response_is_retried_unless_its_code_refuses_the_request(
     monkeypatch: pytest.MonkeyPatch,
     body: str | dict[str, object],
     attempts: int,

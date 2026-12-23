@@ -21,7 +21,7 @@ def _call(identity: str, prompt: str, seq: int = 1) -> ModelCallView:
         identity=identity,
         phase=None,
         prompt=prompt,
-        reply="",
+        response="",
         reasoning=None,
         said=None,
     )

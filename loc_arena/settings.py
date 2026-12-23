@@ -139,13 +139,13 @@ class GatewaySettings(SettingsGroup):
     )
     body_limit_bytes: PositiveInt = Field(
         default=32 * 1024 * 1024,
-        description="The largest request or reply body the gateway buffers and records whole; a longer one "
-        "is recorded cut to this length.",
+        description="The largest request or response body the gateway buffers and records whole; a longer "
+        "one is recorded cut to this length.",
     )
     record_message_limit_mib: PositiveInt = Field(
         default=256,
         description="The largest OTLP message the Collector accepts, in MiB: above the gateway's body limit, "
-        "or a record carrying a long reply would be dropped.",
+        "or a record carrying a long response would be dropped.",
     )
     drain_timeout_seconds: PositiveFloat = Field(
         default=600.0,

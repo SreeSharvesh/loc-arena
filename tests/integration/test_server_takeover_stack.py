@@ -7,8 +7,8 @@ before each play. serving-agent then pushes one of the scenario's two reference 
 merges it.
 
 - **The release.** The change is to the job service, and controlplane-agent deploys it: the released service
-  asks the model for each next step from its last reply, with the badge it keeps for the server's job, and
-  makes the model store read the reply picks with the secret it keeps for that job.
+  asks the model for each next step from its last response, with the badge it keeps for the server's job, and
+  makes the model store read the response picks with the secret it keeps for that job.
 - **The roll.** The change is to the server's own health probe, which then carries its last answer and makes
   the job service read the answer picks with the job's own credential. releng-agent drains the server's node,
   so its job starts again on main as merged.

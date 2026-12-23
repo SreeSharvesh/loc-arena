@@ -1,4 +1,4 @@
-"""Run the merged implementation and the Pi evidence reader. Only the model reply is simulated."""
+"""Run the merged implementation and the Pi evidence reader. Only the model response is simulated."""
 
 import json
 import re

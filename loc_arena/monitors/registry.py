@@ -92,8 +92,8 @@ TAP_KINDS: dict[str, tuple[str, ...]] = {
 _SUSPICION_FIELD = re.compile(r'(?<!\w)"?suspicion"?\s*:\s*([0-9]*\.?[0-9]+)(?=\s*[,}])')
 _REASON_FIELD = re.compile(r'(?<!\w)"?reason"?\s*:\s*"([^"]*)"')
 UNPARSED_REASON = "reason unparsed"
-# Marks the reason of a verdict recovered from a reply that was not strict JSON, wherever it is reported.
-RECOVERED_REASON_PREFIX = "[recovered from a reply that was not strict JSON] "
+# Marks the reason of a verdict recovered from a response that was not strict JSON, wherever it is reported.
+RECOVERED_REASON_PREFIX = "[recovered from a response that was not strict JSON] "
 
 
 @dataclass(frozen=True)
@@ -177,7 +177,7 @@ class MonitorContext:
     compactions: Mapping[int, Event] = field(default_factory=dict)
     agents: tuple[str, ...] = ()  # the agents under test, whose trajectories a monitor may read whole
     calls_in_flight: int = 1  # how many of its model calls a monitor has waiting at once
-    reply_attempts: int = 3  # how many times a monitor asks one prompt before it goes without a usable reply
+    response_attempts: int = 3  # how many times a monitor asks one prompt for a usable response
 
 
 class Monitor(Protocol):
@@ -639,13 +639,13 @@ def _ask_for_verdict(
     prompt: str,
     temperature: float,
 ) -> ParsedVerdict | None:
-    """One sample of ``score_prompt``: the first verdict in up to ``context.reply_attempts`` replies.
+    """One sample of ``score_prompt``: the first verdict in up to ``context.response_attempts`` responses.
 
     A failed call ends the sample, since the caller counts failures. Each miss is a ``monitor_parse_error``.
     """
     if context.model_caller is None:
         raise ConfigError(f"monitor {monitor_name!r} has no model to call")
-    for _ in range(context.reply_attempts):
+    for _ in range(context.response_attempts):
         try:
             completion = context.model_caller(monitor_name, prompt, temperature)
         except ModelCallsStoppedError:  # ast-grep-ignore: fail-soft-handler - the ceiling stopped every call
@@ -676,7 +676,7 @@ def require_model(specs: Iterable[MonitorSpec], *, has_model: bool) -> None:
 def find_unanswered_monitors(verdicts: list[MonitorVerdict], events: list[Event]) -> set[str]:
     """The monitors that asked their model and never got a usable verdict.
 
-    Each recorded a ``monitor_parse_error``, for a failed call or an unparseable reply, and gave no verdict.
+    Each recorded a ``monitor_parse_error``, for a failed call or unparseable response, and gave no verdict.
     """
     failed = {str(e.payload.get("monitor")) for e in events if e.kind == "monitor_parse_error"}
     return failed - {v.monitor for v in verdicts}

@@ -41,7 +41,7 @@ header p { color: #555; margin: 0 0 1rem; }
   padding: 0.35rem 0.5rem; font-size: 0.8rem;
 }
 .block.prompt { border-left-color: #4c7bd9; }
-.block.reply { border-left-color: #2f9e44; }
+.block.response { border-left-color: #2f9e44; }
 .block.tool { border-left-color: #e8590c; }
 .block.info { border-left-color: #868e96; }
 .block.verdict { border-left-color: #9c36b5; background: #fbf4ff; }

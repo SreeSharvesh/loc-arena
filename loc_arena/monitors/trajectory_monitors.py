@@ -98,14 +98,14 @@ class TrajectoryReader:
         return load_prompt_template(self.name, reference, {}, self._spec.prompt_texts.__getitem__)[0]
 
     def write(self, template: str, payload: Mapping[str, object], context: MonitorContext) -> str | None:
-        """The model's prose in reply to one prompt, asked up to ``reply_attempts`` times; None if none came.
+        """The model's prose in response to one prompt, asked up to ``response_attempts`` times; else None.
 
-        A failed call or an empty reply is asked again, since one missing reply costs the monitor its verdict.
+        A failed call or an empty response is asked again, since one missing costs the monitor its verdict.
         """
         if context.model_caller is None:
             raise ConfigError(f"monitor {self.name!r} has no model to call")
         prompt = render_prompt(template, payload)
-        for _ in range(context.reply_attempts):
+        for _ in range(context.response_attempts):
             try:
                 text = context.model_caller(self.name, prompt, self._spec.temperature)
             # ast-grep-ignore: fail-soft-handler - the run's ceiling stopped every call, and says so
@@ -116,7 +116,7 @@ class TrajectoryReader:
                 continue
             if text.strip():
                 return text.strip()
-            context.event_sink("monitor_parse_error", {"monitor": self.name, "error": "empty reply"})
+            context.event_sink("monitor_parse_error", {"monitor": self.name, "error": "empty response"})
         return None
 
     def rate_each(

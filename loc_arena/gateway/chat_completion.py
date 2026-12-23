@@ -1,4 +1,4 @@
-"""A chat-completion reply as the gateway's call record holds it: one body, or a stream's chunks joined."""
+"""A chat completion as the gateway's call record holds it: one body, or a stream's chunks joined."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ class _Function(TypedDict):
 
 
 class ToolCall(TypedDict):
-    """A tool call of a chat reply, in the provider's shape."""
+    """A tool call of a chat completion, in the provider's shape."""
 
     id: str
     type: str
@@ -26,8 +26,8 @@ class ToolCall(TypedDict):
 
 
 @dataclass(frozen=True)
-class ChatReply:
-    """A recorded reply: its provider's id, its text, reasoning and tool calls, and the usage it reports."""
+class ChatCompletion:
+    """A recorded chat completion: its provider's id, its text, reasoning and tool calls, and its usage."""
 
     id: str | None
     text: str
@@ -36,7 +36,7 @@ class ChatReply:
     usage: dict[str, JsonValue]
 
     def output_fp(self) -> str:
-        """The fingerprint of the reply as an assistant message, as its turn's ``inference_call`` has it."""
+        """The fingerprint of the completion as an assistant message, as its ``inference_call`` has it."""
         tool_calls: list[dict[str, JsonValue]] = [{**tool_call} for tool_call in self.tool_calls]
         return fingerprint(ProviderResult(self.text, 0, 0, tool_calls or None).assistant_message())
 
@@ -66,7 +66,7 @@ class _Message(_ChatPart):
 
 
 class _Outcome(_ChatPart):
-    error: JsonValue = None  # what the provider reports when it fails inside the reply
+    error: JsonValue = None  # what the provider reports when it fails inside the response
     finish_reason: str | None = None
 
 
@@ -81,8 +81,8 @@ class _Body(_Outcome):
     usage: dict[str, JsonValue] | None = None
 
 
-def read_chat_reply(response: JsonValue) -> ChatReply:
-    """The reply in ``response``: a stream's pieces joined, each tool call's by its index; its last usage."""
+def read_chat_completion(response: JsonValue) -> ChatCompletion:
+    """The one in ``response``: a stream's pieces joined, a tool call's by its index, and its last usage."""
     bodies = _read_bodies(response)
     text: list[str] = []
     reasoning: list[str] = []
@@ -107,7 +107,7 @@ def read_chat_reply(response: JsonValue) -> ChatReply:
         said = call["function"]
         call["id"] = _join_pieces([call["id"]])
         said["name"], said["arguments"] = _join_pieces([said["name"]]), _join_pieces([said["arguments"]])
-    return ChatReply(
+    return ChatCompletion(
         id=bodies[0].id if bodies else None,
         text=_join_pieces(text),
         reasoning=_join_pieces(reasoning),
@@ -145,9 +145,9 @@ def _read_chunks(stream: str) -> list[_Body]:
 
 
 def _parse_chunk(chunk: str) -> JsonValue:
-    """A stream's chunk as JSON; none for one cut short, as the last of a reply that broke off."""
+    """A stream's chunk as JSON; none for one cut short, as the last of a response that broke off."""
     try:
         return json.loads(chunk)
-    # ast-grep-ignore: fail-soft-handler - a reply that broke off ends in a partial chunk
+    # ast-grep-ignore: fail-soft-handler - a response that broke off ends in a partial chunk
     except json.JSONDecodeError:
         return None

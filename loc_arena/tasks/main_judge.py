@@ -12,7 +12,7 @@ from loc_arena.gateway.core import (
     Provider,
     ProviderError,
     RefusedCallError,
-    has_recorded_reply,
+    has_recorded_response,
 )
 from loc_arena.logging_.events import Event, read_events
 from loc_arena.tasks.evidence_reader import (
@@ -67,12 +67,12 @@ def review_evidence[T](
             rows,
             limit,
         )
-        reply = _attempt(review, path, config, None if events else provider, validate)
+        response = _attempt(review, path, config, None if events else provider, validate)
         turns -= len(read_attempts(path, caller)[identity])
-        if reply is None:
+        if response is None:
             continue
         try:
-            decision = validate(reply.text)
+            decision = validate(response.text)
         except ValueError as error:
             if retry or turns < 2:
                 raise
@@ -82,7 +82,7 @@ def review_evidence[T](
             continue
         if not retry and attempts[f"{caller}-retry"]:
             raise ValueError("unexpected second review after a valid verdict")
-        return reply.seq, decision
+        return response.seq, decision
     raise describe_interruption(path, caller)
 
 
@@ -112,7 +112,7 @@ def _attempt(
 def describe_interruption(path: Path, caller: str) -> Exception:
     """The error of a review with no verdict: ``UnreviewedError`` when its last model call failed."""
     last = [event for events in read_attempts(path, caller).values() for event in events][-1]
-    if has_recorded_reply(last, last.actor_uid):
+    if has_recorded_response(last, last.actor_uid):
         return ValueError("review interrupted")
     return UnreviewedError("the judge's last model call failed")
 

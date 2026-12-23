@@ -67,7 +67,7 @@ def monitor_context(
     model_caller: MonitorModelCaller | None = None,
     event_sink: EventSink = _noop_sink,
     calls_in_flight: int = 1,
-    reply_attempts: int = 3,
+    response_attempts: int = 3,
 ) -> MonitorContext:
     """Build the observable context a monitor may read, with the caller it asks its model through."""
     return MonitorContext(
@@ -79,5 +79,5 @@ def monitor_context(
             *name_slots(config),
         ),  # a session is an agent of its own
         calls_in_flight=calls_in_flight,
-        reply_attempts=reply_attempts,
+        response_attempts=response_attempts,
     )

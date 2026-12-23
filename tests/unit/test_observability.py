@@ -149,7 +149,7 @@ def test_a_play_that_ends_with_phoenix_down_is_marked_down(
     assert read_traced_names(tmp_path / SERVICE_LOGS, lambda _: True, "episode").phoenix_down is True
 
 
-def test_the_spans_name_the_replies_they_trace_and_one_pydantic_cannot_read_is_left_out(
+def test_the_spans_name_the_responses_they_trace_and_one_pydantic_cannot_read_is_left_out(
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
@@ -158,7 +158,7 @@ def test_the_spans_name_the_replies_they_trace_and_one_pydantic_cannot_read_is_l
         nested = [nested]
     lines = [
         span_line("a", {RESPONSE_ID_ATTRIBUTE: "gen-1"}),
-        span_line("b", {RESPONSE_ID_ATTRIBUTE: ["gen-2"]}),  # an agent's span, naming no reply
+        span_line("b", {RESPONSE_ID_ATTRIBUTE: ["gen-2"]}),  # an agent's span, naming no response
         span_line("c", {RESPONSE_ID_ATTRIBUTE: "gen-3", "padding": nested}),
         span_line("d", {"gen_ai.tool.name": "bash"}),
     ]
@@ -170,7 +170,7 @@ def test_the_spans_name_the_replies_they_trace_and_one_pydantic_cannot_read_is_l
     assert (traced, "Left out a span" in caplog.text) == (frozenset({"gen-1"}), True)
 
 
-def test_no_export_names_no_reply(tmp_path: Path) -> None:
+def test_no_export_names_no_response(tmp_path: Path) -> None:
     assert read_traced_names(tmp_path, lambda _: True, "episode").response_ids == frozenset()
 
 

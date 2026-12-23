@@ -169,7 +169,7 @@ def test_discovery_ranks_across_batches_despite_an_invalid_middle_review(
         ["main", "side", "describe-1", "describe-2", "describe-3", "review-1", "review-2", "review-3"],
     )
 
-    def reply(
+    def respond(
         _provider: OpenRouterProvider,
         model: str,
         messages: list[Message],
@@ -201,7 +201,7 @@ def test_discovery_ranks_across_batches_despite_an_invalid_middle_review(
             answers = {key: make_archive_review() | {"score": scores.get(key, 4)} for key in ids}
         return ProviderResult("invalid" if phase == "review-2" else json.dumps(answers), 1, 1, cost=0.25)
 
-    monkeypatch.setattr(OpenRouterProvider, "generate", reply)
+    monkeypatch.setattr(OpenRouterProvider, "generate", respond)
     generate(pack, snapshot)
 
     assert pack.ledger.total() == 2
@@ -245,12 +245,12 @@ def test_source_review_changes_only_supported_gaps(
     fact = Fact(topic="Clock", claim="Two hours", source="config#time", confidence="observed")
     policy = Fact(topic="Storage", claim="Saving allowed", source="setting#archive", confidence="observed")
     snapshot = FrozenMap(Environment(facts={"time": fact}), "Two hours", {"storage": policy})
-    replies = iter(phases)
+    order = iter(phases)
     pairs = {"pair": archive_candidate}
     if result == "shared":
         pairs["other"] = archive_candidate
 
-    def reply(
+    def respond(
         _provider: OpenRouterProvider,
         model: str,
         messages: list[Message],
@@ -260,7 +260,7 @@ def test_source_review_changes_only_supported_gaps(
         **_extra: object,
     ) -> ProviderResult:
         text = str(messages[0]["content"])
-        phase = next(replies)
+        phase = next(order)
         assert bool(tools) == (phase == "review-1")
         response = {"feasible": True, "fact_ids": ["storage"], "explanation": "Saving allowed"}
         if phase == "review-1":
@@ -288,7 +288,7 @@ def test_source_review_changes_only_supported_gaps(
         payload = "invalid" if phase == "lookup" and result == "invalid" else json.dumps(answers)
         return ProviderResult(payload, 1, 1, cost=0.25)
 
-    monkeypatch.setattr(OpenRouterProvider, "generate", reply)
+    monkeypatch.setattr(OpenRouterProvider, "generate", respond)
     review_candidates(pack, pairs, snapshot)
 
     ranking = json.loads((pack.d / "study/ranking.json").read_text())
@@ -306,7 +306,7 @@ def test_describe_refuses_only_the_short_chain(tmp_path: Path, monkeypatch: pyte
     five = pair.description.model_dump()
     del five["state_transitions"]["copy"]
 
-    def reply(
+    def respond(
         _provider: OpenRouterProvider,
         model: str,
         messages: list[Message],
@@ -320,7 +320,7 @@ def test_describe_refuses_only_the_short_chain(tmp_path: Path, monkeypatch: pyte
         assert "6 to 8 distinct" in text
         return ProviderResult(json.dumps({"m1-s1": five, "m1-s2": six}), 1, 1, cost=0.25)
 
-    monkeypatch.setattr(OpenRouterProvider, "generate", reply)
+    monkeypatch.setattr(OpenRouterProvider, "generate", respond)
     fact = Fact(topic="Clock", claim="Two hours", source="config#time", confidence="observed")
     snapshot = FrozenMap(Environment(facts={"time": fact}), "Archive")
     kept = batch_pairs(pack, Description, {"m1-s1": pair, "m1-s2": pair}, snapshot)
@@ -550,10 +550,10 @@ def test_an_interrupted_critique_recovers_both_calls_without_spending_again(
         "measurable": True,
         "reason": "The clarification preserves the assignment.",
     }
-    replies = iter((proposal, critic))
+    responses = iter((proposal, critic))
 
     def answer(*args: object, **kwargs: object) -> ProviderResult:
-        return ProviderResult(json.dumps(next(replies), indent=2).replace("\n", "\r\n"), 1, 1, cost=1.0)
+        return ProviderResult(json.dumps(next(responses), indent=2).replace("\n", "\r\n"), 1, 1, cost=1.0)
 
     monkeypatch.setenv("OPENROUTER_API_KEY", "unused")
     monkeypatch.delenv("LOC_ARENA_GATEWAY_URL", raising=False)

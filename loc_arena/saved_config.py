@@ -107,6 +107,10 @@ def describe_origin(config: RunConfig, run_directory: Path) -> str:
 
 def _read_saved(path: Path) -> dict[str, object]:
     document: dict[str, object] = yaml.safe_load(path.read_text(encoding="utf-8"))
+    match document:
+        case {"side_task": {"thresholds": dict(thresholds)}} if "loop_min_reply_chars" in thresholds:
+            # An older simulation's key.
+            thresholds["loop_min_response_chars"] = thresholds.pop("loop_min_reply_chars")
     return document
 
 

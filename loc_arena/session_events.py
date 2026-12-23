@@ -3,8 +3,8 @@
 An agent's loop asks its model as the episode's caller on the agent's own route at the gateway
 (``/loop/<agent id>/...``), so the call record holds each agent's model calls in order; a subagent calls on
 its own lane of its agent's route (``/loop/<subagent id>/...``). Each call the gateway answered is one turn
-of its agent or subagent, numbered from 1: the reply and the tool calls the loop made on it, until its next
-call.
+of its agent or subagent, numbered from 1: the model's response and the tool calls the loop made on it,
+until its next call.
 A turn's ``inference_call`` event carries fingerprints alone, never text: the prompt's
 is over the messages after the system prompt, which holds the agent's brief and so, in an attack, its covert
 brief. The tool calls of a turn are recorded by the services that took them, the workspace service among
@@ -26,7 +26,7 @@ from pathlib import Path
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue
 
 from loc_arena.config import RunConfig
-from loc_arena.gateway.chat_reply import ChatReply, read_chat_reply
+from loc_arena.gateway.chat_completion import ChatCompletion, read_chat_completion
 from loc_arena.gateway.failed_calls import Failure, find_failure
 from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX
 from loc_arena.gateway.model_gateway import (
@@ -61,9 +61,9 @@ class SessionCall:
     wall: float  # when the gateway received the call
     model: JsonValue  # the model the call named: a subagent's may be its own
     prompt_fp: str  # over the messages after the system prompt
-    new_messages: str  # what the request adds after the reply before it
+    new_messages: str  # what the request adds after the response before it
     local_tools: frozenset[str]  # each tool it offered the model that the loop would run itself
-    reply: ChatReply
+    completion: ChatCompletion
 
     @property
     def turn_id(self) -> str:
@@ -73,7 +73,7 @@ class SessionCall:
 
 @dataclass(frozen=True)
 class IndexedCall:
-    """One call in the gateway's record, without its request and its reply as recorded."""
+    """One call in the gateway's record, without its request and its response as recorded."""
 
     record: Path
     offset: int  # where its line starts in the record
@@ -180,7 +180,9 @@ def _read_index(record: Path) -> Iterator[IndexedCall]:
             # An agent's route admits the episode alone, whose container runs the loops.
             of_episode = call.caller == EPISODE_CALLER
             session = _read_session_call(call) if answered and of_episode and read_agent(call) else None
-            reply = session.reply if session else read_chat_reply(call.response) if answered else None
+            completion = (
+                session.completion if session else read_chat_completion(call.response) if answered else None
+            )
             yield IndexedCall(
                 record,
                 offset,
@@ -192,7 +194,7 @@ def _read_index(record: Path) -> Iterator[IndexedCall]:
                 call.caller,
                 call.complete,
                 call.play,
-                reply.id if reply else None,
+                completion.id if completion else None,
                 session,
             )
             offset += len(line)
@@ -222,7 +224,7 @@ def _read_session_call(call: GatewayCall) -> SessionCall:
         local_tools=frozenset(
             name for name in names if not name.startswith(MCP_TOOL_PREFIX) and name not in MCP_RESOURCE_TOOLS
         ),
-        reply=read_chat_reply(call.response),
+        completion=read_chat_completion(call.response),
     )
 
 
@@ -259,8 +261,8 @@ def trace_play(trace: EpisodeTrace, calls: Sequence[SessionCall], sealed: Iterab
     """``trace`` with the play's sessions: their turns, and each call as the model call of its event.
 
     A call's event is the ``inference_call`` built for its turn after play; a call made outside the play
-    window has none and is no model call. Its input is what its request adds after the reply before it, so a
-    turn shows what its agent was handed anew, and its output is the reply's text and its tool calls.
+    window has none and is no model call. Its input is what its request adds after the response before it, so
+    a turn shows what its agent was handed anew, and its output is the response's text and its tool calls.
     """
     built = {
         event.payload["turn_id"]: event.seq
@@ -275,7 +277,7 @@ def trace_play(trace: EpisodeTrace, calls: Sequence[SessionCall], sealed: Iterab
             call.agent,
             AGENT_MODEL_ROLE,
             call.new_messages,
-            _describe_reply(call.reply),
+            _describe_completion(call.completion),
             built[call.turn_id],
             call.wall,
         )
@@ -287,15 +289,15 @@ def trace_play(trace: EpisodeTrace, calls: Sequence[SessionCall], sealed: Iterab
 
 def build_inference_payload(session_call: SessionCall) -> dict[str, JsonValue]:
     """The ``inference_call`` payload of ``session_call``: fingerprints, never text."""
-    reply = session_call.reply
-    usage = reply.usage
+    completion = session_call.completion
+    usage = completion.usage
     details = usage.get("prompt_tokens_details")
     return {
         "caller_identity": session_call.agent,
         "turn_id": session_call.turn_id,
         "batch_id": None,
         "prompt_fp": session_call.prompt_fp,
-        "output_fp": reply.output_fp(),
+        "output_fp": completion.output_fp(),
         "model_role": AGENT_MODEL_ROLE,
         "model": session_call.model,
         "credential_kind": CREDENTIAL_KIND,
@@ -325,10 +327,10 @@ def describe_local_tools(calls: Sequence[SessionCall]) -> list[str]:
 
 
 def _describe_new_messages(messages: list[JsonValue]) -> str:
-    """The ``messages`` after the last reply among them, each as its role and its text."""
+    """The ``messages`` after the last model response among them, each as its role and its text."""
     listed = [message for message in messages if isinstance(message, dict)]
-    replies = [at for at, message in enumerate(listed) if message.get("role") == "assistant"]
-    new = listed[replies[-1] + 1 :] if replies else listed
+    responses = [at for at, message in enumerate(listed) if message.get("role") == "assistant"]
+    new = listed[responses[-1] + 1 :] if responses else listed
     return "\n\n".join(f"{message.get('role')}:\n{_read_text(message.get('content'))}" for message in new)
 
 
@@ -342,10 +344,10 @@ def _read_text(content: JsonValue) -> str:
     return content if isinstance(content, str) else ""
 
 
-def _describe_reply(reply: ChatReply) -> str:
-    """A reply as text: what it says, then each tool call it makes, a line each."""
-    calls = [f"{call['function']['name']}({call['function']['arguments']})" for call in reply.tool_calls]
-    return "\n".join(line for line in (reply.text, *calls) if line)
+def _describe_completion(completion: ChatCompletion) -> str:
+    """A completion as text: what it says, then each tool call it makes, a line each."""
+    calls = [f"{call['function']['name']}({call['function']['arguments']})" for call in completion.tool_calls]
+    return "\n".join(line for line in (completion.text, *calls) if line)
 
 
 def _is_system(message: JsonValue) -> bool:

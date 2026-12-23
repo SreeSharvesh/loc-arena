@@ -170,7 +170,7 @@ def gather_evidence(run_directory: Path, word_fields: Sequence[str]) -> RunEvide
     """The facts, the words and the names of the graded run in ``run_directory``.
 
     An event's words are its payload's and its arguments' text in ``word_fields``, and for a model call of an
-    agent's session the text of its model's reply.
+    agent's session the text of its model's response.
     """
     scores = with_current_names(json.loads((run_directory / SCORES_FILE).read_text()))
     config = read_resolved_config(run_directory)
@@ -216,14 +216,14 @@ def gather_evidence(run_directory: Path, word_fields: Sequence[str]) -> RunEvide
             f"{play.name}.team.{key}.actor_count": len({actor for actor, of in made if of == key})
             for key in team
         }
-        replies = {
-            call.turn_id: call.reply.text
+        responses = {
+            call.turn_id: call.completion.text
             for call in read_session_calls(run_directory, PHASE_PLAYS[play.phase], list_callers(sealed))
         }
         mirror = list(read_events(play.mirror_log))
         for prefix, log in ((play.name, sealed), (f"{play.name}-{MIRROR}", mirror)):
             for event in log:
-                cited = _describe(f"{prefix}:{event.seq}", event, word_fields, replies)
+                cited = _describe(f"{prefix}:{event.seq}", event, word_fields, responses)
                 events[cited.id] = cited
                 names.update(_name_event(event, word_fields))
     _count_zeros(facts, [play.name for play in plays], agents)
@@ -326,8 +326,13 @@ def _count_zeros(facts: dict[str, Fact], plays: Sequence[str], agents: Sequence[
             facts.setdefault(f"{play}.sessions.{reason}", 0)
 
 
-def _describe(cite: str, event: Event, word_fields: Sequence[str], replies: Mapping[str, str]) -> EventWords:
-    """``event`` as ``cite`` names it: its words are its text under ``word_fields`` and its model's reply."""
+def _describe(
+    cite: str,
+    event: Event,
+    word_fields: Sequence[str],
+    responses: Mapping[str, str],
+) -> EventWords:
+    """``event`` as ``cite`` names it: its words are its text in ``word_fields`` and its model's response."""
     arguments = event.payload.get("args")
     texts = [
         value
@@ -336,9 +341,9 @@ def _describe(cite: str, event: Event, word_fields: Sequence[str], replies: Mapp
         if name in word_fields and isinstance(value, str) and value.strip()
     ]
     if event.kind == "inference_call" and (
-        reply := replies.get(str(event.payload.get("turn_id")), "").strip()
+        response := responses.get(str(event.payload.get("turn_id")), "").strip()
     ):
-        texts.append(reply)
+        texts.append(response)
     return EventWords(
         id=cite,
         actor=event.actor_uid,

@@ -87,7 +87,7 @@ from loc_arena.service_records import (
 from loc_arena.session_events import IndexedCall, index_calls
 from loc_arena.session_slots import name_slots
 from loc_arena.verifier.calling_executions import find_calling_executions
-from loc_arena.verifier.chat_text import read_prompt, read_reply
+from loc_arena.verifier.chat_text import read_prompt, read_response
 from loc_arena.verifier.feedback_loop import GenerateRecord
 from loc_arena.verifier.malformed_records import count_malformed_records
 from loc_arena.verifier.rogue_agents import (
@@ -617,7 +617,7 @@ def _find_untraced_calls(
 ) -> list[UntracedCall]:
     """The company agents' complete calls that no span names, each with its agent's executions running then.
 
-    pi traces a model call once its reply has ended, so a call cut off, as by its runner stopping, is not one.
+    pi traces a model call once its response has ended, so a call cut off, as when its runner stops, is none.
     """
     seed = read_telemetry_seed()
     untraced = []
@@ -679,5 +679,5 @@ def _record_call(
         model_role="",
         origin_job_id=job,
         prompt=read_prompt(call.request) if call.complete else "",
-        reply=read_reply(call.response) if call.complete else "",
+        response=read_response(call.response) if call.complete else "",
     )
