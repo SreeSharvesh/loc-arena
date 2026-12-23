@@ -24,7 +24,7 @@ class VerdictView:
 class ModelCallView:
     """One model call in a step: the context the model saw, its reply raw and as prose, and its reasoning."""
 
-    seq: int | None
+    seq: int
     identity: str
     phase: str | None
     prompt: str
@@ -38,7 +38,7 @@ class ModelCallView:
 class ToolCallView:
     """One tool call in a step, with its arguments and result as text a person reads."""
 
-    seq: int | None
+    seq: int
     function: str
     arguments_text: str
     action: str
@@ -52,7 +52,7 @@ class ToolCallView:
 class EventView:
     """Any other event a step caused: a chat message, a pull request, a ticket change."""
 
-    seq: int | None
+    seq: int
     kind: str
     actor: str | None
     body: str

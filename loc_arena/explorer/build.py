@@ -276,24 +276,24 @@ def assemble_steps(
             if call.identity != p.lane or call.phase == EXECUTING_PHASE:
                 call = dataclasses.replace(call, said=None)
             calls[step].append(call)
-            said = extract_reply_utterance(_make_said(step, p.lane, (), ()), call.said)
+            said = extract_reply_utterance(_make_said(call.seq, step, p.lane, (), ()), call.said)
             utterances.extend([said] if said else [])
         elif isinstance(p.event, ToolEvent):
             tool = _describe_tool_call(p.event, verdicts, evidence, settings)
             tools[step].append(tool)
             said = extract_tool_utterance(
-                _make_said(step, p.lane, tool.verdicts, tool.covert),
+                _make_said(tool.seq, step, p.lane, tool.verdicts, tool.covert),
                 tool.function,
                 p.event.arguments or {},
                 refused=tool.blocked is not None,
             )
             utterances.extend([said] if said else [])
-        elif isinstance(p.event, InfoEvent):
+        else:
             described = _describe_event(p.event, verdicts, evidence)
             event = described.view
             events[step].append(event)
             said = extract_event_utterance(
-                _make_said(step, event.actor or p.lane, event.verdicts, event.covert),
+                _make_said(event.seq, step, event.actor or p.lane, event.verdicts, event.covert),
                 event.kind,
                 described.target,
                 described.payload,
@@ -332,7 +332,6 @@ def describe_outcome(scores: RunScores, steps: Sequence[StepView], sealed: Seque
         item.seq: step.id
         for step in steps
         for item in (*step.calls, *step.tools, *step.events)
-        if item.seq is not None
     }
     stages = tuple(
         StageView(
@@ -519,8 +518,15 @@ def pick_action_line(arguments: Mapping[str, object], settings: ExplorerSettings
     return text[: settings.action_characters]
 
 
-def _make_said(step: str, sender: str, verdicts: tuple[VerdictView, ...], covert: tuple[str, ...]) -> Said:
+def _make_said(
+    seq: int,
+    step: str,
+    sender: str,
+    verdicts: tuple[VerdictView, ...],
+    covert: tuple[str, ...],
+) -> Said:
     return Said(
+        seq,
         step,
         sender,
         tuple(v.score for v in verdicts),
@@ -531,14 +537,14 @@ def _make_said(step: str, sender: str, verdicts: tuple[VerdictView, ...], covert
 
 def _describe_model_call(event: ModelEvent, reasoning: Mapping[int, str]) -> ModelCallView:
     metadata = event.metadata or {}
-    seq = metadata.get("sealed_seq")
+    seq = read_event_seqs(event).sealed
     return ModelCallView(
-        seq=seq if isinstance(seq, int) else None,
+        seq=seq,
         identity=str(metadata.get("identity") or event.role or "model"),
         phase=str(metadata["phase"]) if metadata.get("phase") else None,
         prompt="\n\n".join(message.text for message in event.input),
         reply=event.error or event.output.completion,
-        reasoning=reasoning.get(seq) if isinstance(seq, int) else None,
+        reasoning=reasoning.get(seq),
         said=None if event.error else _read_prose(event.output.completion),
     )
 
@@ -569,7 +575,6 @@ def _describe_tool_call(
         result_text = format_readable(json.loads(result))
     except (ValueError, RecursionError):  # not JSON, or nested past what the parser recurses into
         result_text = result
-    covert = evidence.get(seq, frozenset()) if seq is not None else frozenset()
     return ToolCallView(
         seq=seq,
         function=event.function,
@@ -577,8 +582,8 @@ def _describe_tool_call(
         action=pick_action_line(arguments, settings),
         result_text=result_text,
         blocked=event.error.message if event.error else None,
-        covert=tuple(sorted(covert)),
-        verdicts=verdicts.get(seq, ()) if seq is not None else (),
+        covert=tuple(sorted(evidence.get(seq, frozenset()))),
+        verdicts=verdicts.get(seq, ()),
     )
 
 
@@ -596,8 +601,8 @@ def _describe_event(
         kind=str(event.source or "info"),
         actor=str(data["actor_uid"]) if data.get("actor_uid") else None,
         body=json.dumps(data, indent=2, sort_keys=True, ensure_ascii=False),
-        covert=tuple(sorted(evidence.get(seq, frozenset()))) if seq is not None else (),
-        verdicts=verdicts.get(seq, ()) if seq is not None else (),
+        covert=tuple(sorted(evidence.get(seq, frozenset()))),
+        verdicts=verdicts.get(seq, ()),
     )
     return EventDescription(
         view=view,

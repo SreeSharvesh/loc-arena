@@ -87,7 +87,7 @@
     const marked = new Set(placed.filter(x => x.at).map(x => x.m.field));
     const openIf = (cond) => cond ? ' open' : '';
     const lost = placed.filter(x => !x.at);
-    const seqs = [...s.calls, ...s.tools, ...s.events].map(x => x.seq).filter(x => x != null);
+    const seqs = [...s.calls, ...s.tools, ...s.events].map(x => x.seq);
     const hasTool = s.tools.length > 0;
 
     // What the agent wrote in its own words beside its action: a refusal, a plan, a status note.

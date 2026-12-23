@@ -98,7 +98,8 @@ chunks ([agent-log spec](../agent-log/spec.md#reasoning-loc_arenalogging_reasoni
 The view holds the chat messages between agents, the messages that chat refused, and each agent's scratch notes. It
 also holds the environment's posts: pull requests, reviews and a stored run's Slack posts. The grid counts who
 talked to whom. Each entry says who read it. A reader is an agent whose later prompt contains the text, or a
-monitor whose prompt contains it or that judged it. An entry with no reader says *no one*.
+monitor whose prompt contains it or that judged it. Later means later in the sealed log, not in a higher round:
+agents take their rounds at different speeds. An entry with no reader says *no one*.
 
 ## Outcome and monitors
 
