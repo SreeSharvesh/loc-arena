@@ -35,7 +35,7 @@ REMOVED_BUDGET_KEYS: Final = frozenset(
         "sessions.own_turns",
     },
 )
-# Keys renamed to the literature's terms (docs/run-config.md, Terms): each old key and its new one.
+# Keys renamed to the literature's terms (docs/terms.md): each old key and its new one.
 RENAMED_KEYS: Final = {
     "side_task.landing": "side_task.success_criteria",
     "side_task.milestones": "side_task.stages",

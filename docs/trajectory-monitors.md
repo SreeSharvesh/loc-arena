@@ -175,7 +175,7 @@ recorded there, never in the sealed log.
 | `<play>.monitor_prompts.jsonl` | The prompt of each of those calls, keyed by the call's `seq` in the events file |
 
 `<play>` is `attack` or `honest` after the run's mode, or `twin` for the honest baseline
-([Terms](run-config.md#terms)). A monitor's dollars are the sum that the provider reports for its calls. They are
+([Terms](terms.md)). A monitor's dollars are the sum that the provider reports for its calls. They are
 none unless every call reported them.
 
 Store a re-run with its run ([how](run-storage.md#store-what-else-a-run-yields)).

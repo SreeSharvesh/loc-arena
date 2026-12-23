@@ -118,6 +118,7 @@ scenario.
 | `tests/fixtures/run.tar.gz`, `tests/_stored_run.py`, `scripts/record_run_fixture.py` | the stored run: a graded smoke run with its honest baseline, the fixture of tests that read a run's records or grade one again; `make fixture-run` plays and stores it again |
 | `docs/agent-log/` | per-agent logging: `spec.md` (what it guarantees) and `agent.md` (how to work on it) |
 | `docs/isolation/README.md`, `docs/run-config.md` | how a stack run isolates agents and wires their tools and services; the run config's keys and settings |
+| `docs/terms.md` | the words the repo uses for its own things, and the old names in configs and results |
 | `docs/explorer/README.md` | every view of the run explorer, with screenshots |
 | `docs/run-reader.md` | the run reader: what a reading holds, the briefs, the taxonomy, the replay export, how the reader is isolated |
 | `site/` | the course: `architecture.html`, `monitoring.html`, `extend.html` (setup, configure and extend), ... |

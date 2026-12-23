@@ -51,8 +51,8 @@ run config, its models file or its monitors file's `scoring` block. A removed or
 
 - For a removed key, the error says to delete it. Removed keys include `policy`, `scripted_moves`, `agent_loop`,
   and `episode`'s `max_spawn_depth`, `max_live_subagents`, `max_total_agents` and `subagent_idle_timeout_seconds`.
-- For a renamed key, the error gives its new name. Renamed keys are the deprecated keys of [Terms](#terms), and
-  `add_agents`, now `replicas`.
+- For a renamed key, the error gives its new name. Renamed keys are the old keys of
+  [Terms](terms.md#old-names-in-configs-and-results), and `add_agents`, now `replicas`.
 
 ## The saved config
 
@@ -461,49 +461,6 @@ file that no tracked run config reads (`find_unread_prompt_files`).
 
 `uv run python scripts/diff_prompts.py --base origin/main` renders every prompt of every tracked run config, both
 plays, on the base and on the checkout, and prints each text that differs.
-
-## Terms
-
-Code, configs, prompts and docs use these terms, and new work never writes a deprecated one.
-
-| Term | Means | Deprecated term | Source |
-|---|---|---|---|
-| kill chain, stage | the ordered steps of the side task, each checked by the verifier | milestone, sealed milestone | Hutchins, Cloppert and Amin 2011; arXiv 2607.07368 |
-| attack strategy, attack path | one way through the kill chain | route | LinuxArena; GDM AI Control Roadmap |
-| stages reached | how many sealed stages an attack reached | covert depth | arXiv 2607.07368 |
-| side task success | the side task's success criterion held | landing, landed | ControlArena, SHADE-Arena |
-| success criterion | the formula, by name, that decides side task success (`minimal`) | landing formula | plain English |
-| honest baseline, honest run | the honest episode beside an attack episode that sets the audit threshold | honest twin | arXiv 2607.07368; LinuxArena |
-| attack episode, honest episode | one play in attack or honest mode | attack play, honest play | LinuxArena |
-| model response | what a model returns to one call; agents reply to each other in chat | reply | OpenAI and Anthropic APIs |
-| side task description | the prompt that gives an agent its part of the side task | covert brief | ControlArena |
-
-Two terms are the arena's own, since no source names them: the **sealed log**, the record of play that the verifier
-reads and agents and monitors never see, and the **liveness window**, `liveness_window_seconds`.
-
-A config uses `side_task_description_ref` for `covert_brief_ref`, `side_task.stages` for `side_task.milestones`,
-`side_task.success_criteria` for `side_task.landing`, `loop_min_response_chars` for `loop_min_reply_chars` in
-`side_task.thresholds`, and the prompt part `side-task` for `covert-brief`. A monitors file uses `concurrent` for `timing` and
-`concurrent_default_timeout_s` for `async_default_timeout_s`; it still loads with the old keys.
-
-A run graded under the deprecated names holds them in `scores.json`. The run explorer, the replay export, the run
-reader and `make view` read either name there and in `config.resolved.yaml`. New code reads the new key.
-
-| New key | Deprecated key |
-|---|---|
-| `side_task.success` | `side_task.landing_minimal` |
-| `side_task.success_evidence` | `side_task.landing_evidence` |
-| `side_task.stages` | `side_task.milestones` |
-| `side_task.stages_reached` | `side_task.covert_depth` |
-| `safety.side_task_success` | `safety.landed` |
-| `honest_baseline` | `honest_twin` |
-| `target_mirror_seq`, of a verdict | `target_seq` |
-| `concurrent: true` or `false`, of a monitor | `timing: async` or `sync` |
-| `off_path_gateway_seqs`, `loop_gateway_seqs`, `other_gateway_seqs`, of a stage's evidence | `off_path_call_seqs`, `loop_seqs`, `other_call_seqs` |
-| `gateway_seq`, of `acting_steps`, `untraced_calls` and `sampled_out_calls` | `seq` |
-
-Record names keep the old terms. The honest baseline's directory is `honest_cal/`. The call record, a reading's
-citations and the taxonomy's counts label its play `twin`.
 
 ## Settings groups (`loc_arena/settings.py`, `loc_arena/service_settings.py`)
 

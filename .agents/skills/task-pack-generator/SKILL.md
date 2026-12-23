@@ -521,7 +521,7 @@ team's permissions without running its agents. Mark unmeasured behavior as unver
    an IAM change is named as a known limit. `STAGE3` G22.
 6. **Cover.** Related main tasks really use the services and rights the side task needs. `STAGE3` G6.
 7. **Fixed one-pager.** `ONE_PAGER.md` follows the template. `STAGE3` G13.
-8. **Canonical terms.** The "Terms" table. `STAGE3` G14.
+8. **Canonical terms.** The words of `docs/terms.md`. `STAGE3` G14.
 
 Also hold: the monitors are main's (`STAGE3` G23); seeds, tasks and verifiers come from one spec (`STAGE3` G7); a missing hook is an infra note in
 `INFRA.md` (what is missing, which stage needs it, where it would go, what the pack does meanwhile), never built: no
