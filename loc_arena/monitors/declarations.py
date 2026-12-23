@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Final, TypedDict
 
-from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter, with_config
+import yaml
+from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter, ValidationError, with_config
+
+from loc_arena.config import ConfigError
+from loc_arena.prompt_references import SAVED_KEY
 
 
 @with_config(ConfigDict(strict=True, extra="forbid"))
@@ -60,4 +65,16 @@ class MonitorsFile(BaseModel):
 
     prompt_values: JsonValue = None
     monitors: list[MonitorDeclaration] = []
-    scoring: JsonValue = None  # the aggregation block, which load_aggregation_config parses
+    scoring: JsonValue = {}  # the aggregation block, which load_aggregation_config parses
+    prompt_texts: dict[str, str] = {}  # each prompt file named above and its text, in a saved config alone
+
+
+def read_monitors_file(path: str | Path) -> MonitorsFile:
+    """The monitors file at ``path``, or the one that a saved config at ``path`` holds."""
+    data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    if isinstance(data, dict) and SAVED_KEY in data:
+        data = data[SAVED_KEY]["monitors"]
+    try:
+        return MonitorsFile.model_validate(data)
+    except ValidationError as exc:
+        raise ConfigError(f"monitors file {path} is invalid: {exc}") from exc

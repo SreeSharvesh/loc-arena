@@ -46,7 +46,7 @@ from loc_arena.compose_document import (
     declare_host_secrets,
     render_healthcheck,
 )
-from loc_arena.config import PlayMode, RunConfig, load_run_config, sandbox_service
+from loc_arena.config import PlayMode, RunConfig, sandbox_service
 from loc_arena.gateway import model_gateway
 from loc_arena.gateway.core import API_KEY_VARIABLE
 from loc_arena.harness import build_recorded_run_events, grade_run, locate_run
@@ -75,8 +75,10 @@ from loc_arena.play_secrets import (
     list_play_tokens,
 )
 from loc_arena.run_directory import CALL_RECORD_FILE, SERVICE_LOGS
+from loc_arena.run_publish import read_machine_environment
 from loc_arena.runner_pool import RUNNER_TARGET, list_runner_services, render_runners, runner_token_secret
 from loc_arena.sandbox import IDENTITY_PREFIX, TOKEN_FILE, build_server_settings, token_secret_name
+from loc_arena.saved_config import save_config
 from loc_arena.service_launch import STARTS, render_command
 from loc_arena.session_slots import SESSIONS_RESOURCE, name_slots
 from loc_arena.settings import StackSettings
@@ -135,6 +137,7 @@ def render_compose(
     repository: Path,
     run: str,
     episode_arguments: list[str],
+    saved_config: Path | None = None,
 ) -> ComposeDocument:
     """The compose file of one episode of ``run``; ``episode_arguments`` go to ``loc_arena.cli run``.
 
@@ -148,6 +151,8 @@ def render_compose(
     scenario = resolve_scenario(config)
     skills = [f"{scenario.skills_dir}:{stack.skills_directory}:{HOST_FOLDER}"] if scenario.skills_dir else []
     configs = f"{repository / 'configs'}:{CONFIGS_DIRECTORY}:{HOST_FOLDER}"
+    if saved_config:  # the copy in the run directory, so an edit during play reaches no container
+        configs = f"{saved_config}:{CONFIGS_DIRECTORY}/{run}.yaml:{HOST_FOLDER}"
     # The gateway's call record, read during play for what the loops have spent (loc_arena.play_spend).
     sealed = f"sealed:{config.settings.gateway.call_log.parent}:ro"
     engine = _build_from(repository, ENGINE_TARGET, stack.image)
@@ -546,8 +551,8 @@ def _remove_project(run: model_gateway.RunCompose, compose: list[str], project: 
     shutil.rmtree(secrets)
 
 
-def run_in_stack(run: str, *, mode: PlayMode, logs: Path, instance_id: str) -> Path:
-    """Play ``run`` in its own compose project; grade it here unless ``stack.grade_after_play`` is off.
+def run_in_stack(config: RunConfig, *, mode: PlayMode, logs: Path, instance_id: str) -> Path:
+    """Play ``config`` in its own compose project; grade it here unless ``stack.grade_after_play`` is off.
 
     The episode container plays the episode and, after ``renew_services``, its baseline (``play_phases``).
     Its run directory is then copied into ``logs`` with each live service's log, in ``services/<name>.log`` of
@@ -564,18 +569,15 @@ def run_in_stack(run: str, *, mode: PlayMode, logs: Path, instance_id: str) -> P
     private folder beside the compose file (``hand_over``), removed with the project. Returns the bundle's
     directory.
     """
-    run = Path(run).name.removesuffix(".yaml")
-    config = load_run_config(REPOSITORY / "configs" / f"{run}.yaml")
     project = f"{model_gateway.PROJECT_PREFIX}{instance_id}"
     compose_file = logs / "compose" / f"{project}.yaml"
     run_directory = locate_run(config, mode, instance_id, logs)
     with reserve_project(project, compose_file, run_directory):
-        return _run_reserved(config, run, mode, logs, instance_id, project, compose_file, run_directory)
+        return _run_reserved(config, mode, logs, instance_id, project, compose_file, run_directory)
 
 
 def _run_reserved(
     config: RunConfig,
-    run: str,
     mode: PlayMode,
     logs: Path,
     instance_id: str,
@@ -608,8 +610,10 @@ def _run_reserved(
     copy_pool_record = [
         (copy, None) for copy in pool_proxy.list_record_copies(config, compose, run_directory)
     ]
+    # Both plays and the grading read this copy.
+    saved_config = save_config(config, mode, run_directory, read_machine_environment(REPOSITORY))
     plays = issue_secrets(config)
-    document = render_compose(config, REPOSITORY, run, episode_arguments)
+    document = render_compose(config, REPOSITORY, config.name, episode_arguments, saved_config)
     secrets_folder = Path(tempfile.mkdtemp(prefix=f"{project}.secrets.", dir=compose_file.parent))
     document["secrets"], (environment, honest_environment) = hand_over(document, plays, secrets_folder)
     compose_file.write_text(dump_document(document, sort_keys=True))
@@ -657,7 +661,7 @@ def _run_reserved(
             config,
             run_directory,
             mode=mode,
-            monitors_path=str(REPOSITORY / "configs" / config.protocol.monitors_config),
+            monitors_path=str(saved_config),
             monitor_provider=model_gateway.build_monitor_provider(config, compose, host_token),
         )
     finally:

@@ -31,6 +31,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import zipfile_zstd  # noqa: F401 - reads the zstd members of Inspect's .eval zips, as inspect_ai itself does
+from dotenv import dotenv_values
 from dulwich.archive import tar_stream
 from dulwich.bundle import read_bundle
 from dulwich.object_store import BaseObjectStore, DiskObjectStore, MemoryObjectStore
@@ -166,20 +167,11 @@ def find_secrets(
 
     Every file is read as text; a zip's members, and every object of a git store or a git bundle, are read
     too, as ``file!member``. ``environment`` holds the machine's variables, as name and value, from every
-    source: the values of those with secret names, and the password of each URL, are searched for. A link's
+    source, whose secrets are searched for (``find_secret_values``). A link's
     target is read as its line, as the archive keeps the link. Anything the scan cannot read is refused, and
     what the publish leaves out (``left_out``, paths in ``bundle``) is not read.
     """
-    secrets = [
-        found
-        for name, value in environment
-        for found in (
-            value if settings.environment_name_pattern.search(name) else None,
-            urlsplit(value).password,
-        )
-    ]
-    long = {value for value in secrets if value and len(value) >= settings.environment_value_min_length}
-    values = long | {json.dumps(value)[1:-1] for value in long}  # as a JSON record holds it too
+    values = find_secret_values(settings, environment)
     findings: list[str] = []
     single = bundle.is_file()
     for path in [bundle] if single else sorted(bundle.rglob("*")):
@@ -191,16 +183,36 @@ def find_secrets(
                 [(name, [path.readlink().as_posix()])] if path.is_symlink() else _read_lines(path, name)
             )
             for where, lines in readings:
-                if what := _find_secret(where, settings, values):  # a name is published too
+                if what := find_secret(where, settings, values):  # a name is published too
                     findings.append(f"{where}: its name holds {what}")
                 findings += [
                     f"{where}:{number}: {what}"
                     for number, line in enumerate(lines, 1)
-                    if (what := _find_secret(line, settings, values))
+                    if (what := find_secret(line, settings, values))
                 ]
         except Exception as error:  # noqa: BLE001 - what the scan cannot read is refused, whatever the reason
             findings.append(f"{name}: unreadable ({type(error).__name__}: {error})")
     return findings
+
+
+def find_secret_values(settings: PublishSettings, environment: Iterable[tuple[str, str]]) -> set[str]:
+    """The secrets of ``environment``: the value of each variable with a secret name, each URL's password."""
+    secrets = [
+        found
+        for name, value in environment
+        for found in (
+            value if settings.environment_name_pattern.search(name) else None,
+            urlsplit(value).password,
+        )
+    ]
+    long = {value for value in secrets if value and len(value) >= settings.environment_value_min_length}
+    return long | {json.dumps(value)[1:-1] for value in long}  # as a JSON record holds it too
+
+
+def read_machine_environment(repository: Path) -> list[tuple[str, str]]:
+    """Each variable of ``repository``'s ``.env`` and of this process, by name, where the secrets are."""
+    sources = [*dotenv_values(repository / ".env").items(), *os.environ.items()]
+    return [(name, value) for name, value in sources if value]
 
 
 def _is_left_out(name: str, left_out: tuple[str, ...]) -> bool:
@@ -246,7 +258,8 @@ def _store_lines(name: str, store: BaseObjectStore) -> Iterator[tuple[str, list[
         )
 
 
-def _find_secret(line: str, settings: PublishSettings, values: set[str]) -> str | None:
+def find_secret(line: str, settings: PublishSettings, values: set[str]) -> str | None:
+    """What secret ``line`` holds: a real key, a real credential or one of ``values``; ``None`` if none."""
     if any(pattern.search(line) for pattern in settings.key_patterns):
         return "a key of a real form"
     for header in settings.authorization_pattern.finditer(line):

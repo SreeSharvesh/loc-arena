@@ -22,7 +22,6 @@ from pathlib import Path
 from string import Template
 from typing import Protocol
 
-import yaml
 from pydantic import ConfigDict, JsonValue, ValidationError, with_config
 
 from loc_arena.config import ConfigError, ModelSpec
@@ -32,11 +31,13 @@ from loc_arena.monitors.declarations import (
     MonitorDeclaration,
     MonitorScope,
     MonitorSettings,
-    MonitorsFile,
+    read_monitors_file,
 )
 from loc_arena.monitors.prompt_values import (
     PROMPT_INPUTS,
+    PromptReader,
     load_prompt_template,
+    read_prompt_file,
     read_prompt_values,
 )
 from loc_arena.monitors.step_context import STEP_KINDS, find_compactions, find_outcomes
@@ -120,11 +121,12 @@ class MonitorSpec:
     prompt_template: str = ""  # the text of ``prompt_ref``, its facts filled
     prompt_facts: tuple[str, ...] = ()  # the scenario's facts ``prompt_ref`` names, filled from prompt_values
     prompt_sources: tuple[str, ...] = ()  # ``prompt_ref`` and the files of the facts it names
+    prompt_texts: Mapping[str, str] = field(default_factory=dict)  # each of these and other_prompts: its text
 
     @property
     def other_prompts(self) -> tuple[str, ...]:
         """The prompt files its other keys name, each ending ``prompt_ref``, such as a summarizer's."""
-        return tuple(str(value) for key, value in self.extra.items() if key.endswith("prompt_ref"))
+        return _name_other_prompts(self.extra)
 
 
 @with_config(ConfigDict(extra="forbid"))
@@ -222,10 +224,22 @@ class MonitorRegistry:
         return [m for m in self.monitors if tap in m.taps]
 
 
-def _spec_from(entry: MonitorDeclaration, values: Mapping[str, tuple[str, str]]) -> MonitorSpec:
+def _name_other_prompts(settings: MonitorSettings) -> tuple[str, ...]:
+    return tuple(str(value) for key, value in settings.items() if key.endswith("prompt_ref"))
+
+
+def _spec_from(
+    entry: MonitorDeclaration,
+    values: Mapping[str, tuple[str, str]],
+    read: PromptReader,
+) -> MonitorSpec:
     if entry.timing not in ("sync", "async"):
         raise ValueError(f"monitor {entry.name!r}: timing must be 'sync' or 'async', got {entry.timing!r}")
-    template, facts = load_prompt_template(entry.name, entry.prompt_ref, values)
+    template, facts = load_prompt_template(entry.name, entry.prompt_ref, values, read)
+    sources = (entry.prompt_ref, *(values[fact][1] for fact in facts))
+    extra = SETTINGS.validate_python(entry.model_extra)
+    for other in (others := _name_other_prompts(extra)):  # refused here, before a play, not as it scores
+        load_prompt_template(entry.name, other, {}, read)
     return MonitorSpec(
         name=entry.name,
         taps=(entry.tap,) if isinstance(entry.tap, str) else tuple(entry.tap),
@@ -240,25 +254,24 @@ def _spec_from(entry: MonitorDeclaration, values: Mapping[str, tuple[str, str]])
         timeout_s=entry.timeout_s,
         ensemble_n=entry.ensemble_n,
         temperature=entry.temperature,
-        extra=SETTINGS.validate_python(entry.model_extra),
+        extra=extra,
         prompt_template=template,
         prompt_facts=facts,
-        prompt_sources=(
-            entry.prompt_ref,
-            *(values[fact][1] for fact in facts),
-        ),
+        prompt_sources=sources,
+        prompt_texts={source: read(source) for source in (*sources, *others)},
     )
 
 
 def load_monitor_specs(monitors_path: str | Path, scenario: str | None = None) -> list[MonitorSpec]:
-    """Load every monitor declaration from ``monitors.yaml`` (enabled or not).
+    """Load every monitor declaration from ``monitors.yaml`` (enabled or not), or from a saved config.
 
     With ``scenario``, the run's, a fact from another scenario's prompts is a ``ConfigError``.
     """
+    declared = read_monitors_file(monitors_path)
+    read = declared.prompt_texts.__getitem__ if declared.prompt_texts else read_prompt_file
     try:
-        declared = MonitorsFile.model_validate(yaml.safe_load(Path(monitors_path).read_text()))
-        values = read_prompt_values(declared.prompt_values, scenario)
-        specs = [_spec_from(entry, values) for entry in declared.monitors]
+        values = read_prompt_values(declared.prompt_values, scenario, read)
+        specs = [_spec_from(entry, values, read) for entry in declared.monitors]
     except ValidationError as exc:
         raise ConfigError(f"monitors file {monitors_path} is invalid: {exc}") from exc
     if unused := sorted(set(values) - {fact for spec in specs for fact in spec.prompt_facts}):

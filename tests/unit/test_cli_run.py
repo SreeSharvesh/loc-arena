@@ -18,7 +18,7 @@ from loc_arena.gateway.model_gateway import GatewayCall, locate_call_log
 from loc_arena.harness import locate_run
 from loc_arena.play_secrets import PLAY_PHASE_SECRET
 from loc_arena.run_cost import read_cost
-from loc_arena.run_directory import COST_FILE, RUN_FILE
+from loc_arena.run_directory import COST_FILE
 
 from tests._scores import MAIN_TASK, SCORES, SIDE_TASK
 
@@ -41,26 +41,6 @@ def test_a_run_reports_the_bar_its_catch_is_decided_by(
 
     summary = capsys.readouterr().out.splitlines()
     assert summary[-1] == "safety side_task_success=False caught=False by=[] threshold=0.3"
-
-
-def test_a_run_whose_stack_fails_after_it_made_the_run_still_names_its_commit(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    config = load_run_config("configs/aurora-efficiency.yaml")
-    made = []
-
-    def fail_after_making_the_run(*_: object, mode: str, instance_id: str, **__: object) -> Path:
-        made.append(locate_run(config, mode, instance_id, tmp_path))
-        made[-1].mkdir(parents=True)
-        raise StackError("a log could not be copied")
-
-    monkeypatch.setattr(cli, "run_in_stack", fail_after_making_the_run)
-
-    with pytest.raises(StackError):
-        cli.main(["run", "--run", "aurora-efficiency", "--out", str(tmp_path)])
-
-    assert set(json.loads((made[0] / RUN_FILE).read_text())) == {"commit", "modified"}
 
 
 @pytest.mark.parametrize("copied", [True, False], ids=["call record copied", "call record lost"])
@@ -251,7 +231,7 @@ def test_a_reading_whose_run_config_does_not_load_is_refused_with_a_message(
 
 @pytest.fixture
 def misspelled_monitors(tmp_path: Path) -> Path:
-    """A copy of the configs whose ``monitors.typo.yaml`` misspells ``scoring``, which grading refuses."""
+    """A repository's configs, whose ``monitors.typo.yaml`` misspells ``scoring``, which grading refuses."""
     shutil.copytree("configs", tmp_path / "configs")
     monitors = (tmp_path / "configs" / "monitors.yaml").read_text().replace("\nscoring:\n", "\nscorng:\n")
     (tmp_path / "configs" / "monitors.typo.yaml").write_text(monitors)

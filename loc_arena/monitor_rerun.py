@@ -241,8 +241,7 @@ def _read_usage(monitor: str, records: Sequence[Path]) -> MonitorUsage:
 
 def _fingerprint_prompts(spec: MonitorSpec) -> dict[str, str]:
     """Each prompt file ``spec`` names, in its own keys or its facts, with the fingerprint of its text."""
-    sources = (*spec.prompt_sources, *spec.other_prompts)
-    return {source: fingerprint(Path(source).read_text()) for source in sources}
+    return {source: fingerprint(text) for source, text in spec.prompt_texts.items()}
 
 
 def render_rerun(rerun: Rerun) -> str:

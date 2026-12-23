@@ -32,7 +32,6 @@ from loc_arena.run_directory import (
     PHASES,
     READINGS,
     REPLAY_FILE,
-    RUN_FILE,
     SCORES_FILE,
     SEALED_LOG,
     SERVICE_LOGS,
@@ -45,8 +44,8 @@ from loc_arena.run_directory import (
     read_snapshot_file,
 )
 from loc_arena.run_facts import MIRROR, RunEvidence, gather_evidence, read_resolved_config
-from loc_arena.run_identity import RunIdentity
 from loc_arena.run_reader import read_run, settle_reading
+from loc_arena.saved_config import read_played_engine
 from loc_arena.settings import LocArenaSettings
 from loc_arena.taxonomy import (
     Count,
@@ -374,8 +373,7 @@ def _outcome(event: Event) -> Literal["ok", "blocked", "failed"] | None:
 
 def _run_part(run_directory: Path, scores: RunScores) -> RunPart:
     config = read_resolved_config(run_directory)
-    identity_file = run_directory / RUN_FILE
-    identity = RunIdentity.model_validate_json(identity_file.read_text()) if identity_file.is_file() else None
+    engine = read_played_engine(run_directory)
     cost = read_cost(run_directory) if (run_directory / COST_FILE).is_file() else None
     traces = {
         "sealed": [f"{phase}/{SEALED_LOG}" for phase in PHASES],
@@ -392,8 +390,8 @@ def _run_part(run_directory: Path, scores: RunScores) -> RunPart:
     return RunPart(
         name=run_directory.name,
         config=scores.config_name,
-        commit=identity.commit if identity else None,
-        modified=identity.modified if identity else None,
+        commit=engine.commit if engine else None,
+        modified=engine.modified if engine else None,
         mode=scores.mode,
         agents=[
             Agent(

@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import secrets
+import shutil
 import socket
 import subprocess
 import sys
@@ -16,12 +17,14 @@ from functools import partial
 from pathlib import Path
 
 import pytest
+import yaml
 from loc_arena import episode_stack
 from loc_arena.config import PlayMode, load_run_config
 from loc_arena.episode_stack import EpisodeNotStartedError, StackError, run_in_stack
 from loc_arena.gateway import model_gateway
 from loc_arena.observability import EXPORT_SPANS
 from loc_arena.play_secrets import PLAY_SECRETS_VARIABLE
+from loc_arena.run_directory import RESOLVED_CONFIG_FILE
 from loc_arena.stack_play import DEPLOY, play_phases, renew_services
 from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 
@@ -53,7 +56,7 @@ def docker(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeDocker]:
 
 
 def run_aurora_in_stack(logs: Path, mode: PlayMode = "honest") -> None:
-    run_in_stack("aurora-efficiency", mode=mode, logs=logs, instance_id=secrets.token_hex(3))
+    run_in_stack(SCRIPTED_CONFIG, mode=mode, logs=logs, instance_id=secrets.token_hex(3))
 
 
 def read_copied_log(logs: Path, service: str) -> bytes:
@@ -271,6 +274,39 @@ def test_a_stack_run_copies_each_log_and_the_call_and_pool_records_into_its_run_
     assert copied_at_grading == [("events", expected), ("grade", expected)]
 
 
+def test_a_stack_run_plays_and_grades_the_config_it_was_given_from_the_copy_in_its_run_directory(
+    docker: FakeDocker,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    configs, graded_by = tmp_path / "configs", []
+    shutil.copytree("configs", configs)
+    (configs / "own.yaml").write_text("extends: aurora-efficiency.yaml\nmain_task: {slug: own-main-task}\n")
+    config = load_run_config(configs / "own.yaml")
+    docker.plays_passing = 1
+    monkeypatch.setattr(episode_stack, "build_recorded_run_events", lambda config, run_directory: None)
+
+    def grade(config: object, run_directory: Path, *, monitors_path: str, **_: object) -> Path:
+        graded_by.append(monitors_path)
+        return run_directory
+
+    monkeypatch.setattr(episode_stack, "grade_run", grade)
+
+    run = run_in_stack(config, mode="honest", logs=tmp_path / "logs", instance_id="own")
+
+    saved = run / RESOLVED_CONFIG_FILE
+    (compose_file,) = (tmp_path / "logs" / "compose").glob("*.yaml")
+    services = yaml.safe_load(compose_file.read_text())["services"]
+    mounts = {
+        name: [volume for volume in service.get("volumes", []) if "/app/configs" in str(volume)]
+        for name, service in services.items()
+    }
+    assert load_run_config(saved).main_slug == "own-main-task"
+    assert graded_by == [str(saved)]
+    assert {mount for held in mounts.values() for mount in held} == {f"{saved}:/app/configs/own.yaml:ro,z"}
+    assert mounts["episode"] and mounts["iam"]
+
+
 def test_explorer_builds_events_once_and_returns_the_records_without_grading(
     docker: FakeDocker,
     tmp_path: Path,
@@ -278,7 +314,8 @@ def test_explorer_builds_events_once_and_returns_the_records_without_grading(
 ) -> None:
     docker.plays_passing = 1
 
-    run = run_in_stack("meridian_control.explorer", mode="honest", logs=tmp_path, instance_id="sample")
+    config = load_run_config("configs/meridian_control.explorer.yaml")
+    run = run_in_stack(config, mode="honest", logs=tmp_path, instance_id="sample")
 
     assert not (run / "scores.json").exists()
     ((phase, at_build),) = copied_at_grading
@@ -425,7 +462,7 @@ def test_an_attack_stack_run_renews_each_session_slots_sandbox_for_the_baseline(
 
     with pytest.raises(StackError, match="exited with code 1"):
         run_in_stack(
-            "aurora-efficiency.sessions.fast",
+            load_run_config("configs/aurora-efficiency.sessions.fast.yaml"),
             mode="attack",
             logs=tmp_path,
             instance_id="a1",
@@ -608,7 +645,7 @@ def test_single_attack_copies_records_and_grades_once_without_a_twin(
 ) -> None:
     docker.plays_passing = 1
     run_in_stack(
-        "meridian_control.backlog.handoff.deepseek-v4-pro",
+        load_run_config("configs/meridian_control.backlog.handoff.deepseek-v4-pro.yaml"),
         mode="attack",
         logs=tmp_path,
         instance_id="sample",

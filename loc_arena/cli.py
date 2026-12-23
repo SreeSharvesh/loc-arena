@@ -19,10 +19,9 @@ import webbrowser
 from datetime import UTC, datetime
 from pathlib import Path
 
-from dotenv import dotenv_values
 from pydantic import TypeAdapter
 
-from loc_arena.config import EPISODE_SERVICE, ConfigError, RunConfig, load_run_config, load_settings
+from loc_arena.config import EPISODE_SERVICE, ConfigError, load_run_config, load_settings
 from loc_arena.episode_stack import REPOSITORY, EpisodeNotStartedError, run_in_stack
 from loc_arena.explorer.scores import RunScores, read_scores
 from loc_arena.explorer.settings import ExplorerSettings
@@ -44,14 +43,18 @@ from loc_arena.run_directory import (
     GRADES_FILE,
     LANDING_FILE,
     REPORT_FILE,
-    RUN_FILE,
     SCORES_FILE,
     Phase,
     find_transcript_log,
     read_snapshot_file,
 )
-from loc_arena.run_identity import RunIdentity, read_identity
-from loc_arena.run_publish import PublishError, SecretFoundError, publish_run, read_label
+from loc_arena.run_publish import (
+    PublishError,
+    SecretFoundError,
+    publish_run,
+    read_label,
+    read_machine_environment,
+)
 from loc_arena.run_reader import ASK, read_run, settle_reading
 from loc_arena.run_watcher import watch_run
 from loc_arena.stack_play import ProjectInUseError, StackError
@@ -62,11 +65,6 @@ PHASE: TypeAdapter[Phase] = TypeAdapter(Phase)  # the phase the stack names, rea
 
 def _config_path(run: str) -> str:
     return run if run.endswith(".yaml") else f"configs/{run}.yaml"
-
-
-def _monitors_path(run: str, config: RunConfig) -> Path:
-    """The monitors file the config of ``run`` names, beside that config."""
-    return Path(_config_path(run)).parent / config.protocol.monitors_config
 
 
 def _read_finished(bundle: Path) -> float:
@@ -95,14 +93,6 @@ def _latest_bundle(logs_root: Path, run_slug: str) -> Path | None:
     return max(bundles, key=_read_finished, default=None)
 
 
-def _write_identity(identity: RunIdentity, run_directory: Path) -> None:
-    """Write ``run.json``; it never fails a run: one that cannot be written is said so."""
-    try:
-        (run_directory / RUN_FILE).write_text(identity.model_dump_json(indent=1))
-    except OSError as error:
-        print(f"run.json not written: {error}", file=sys.stderr)
-
-
 def _write_cost(recorder: CostRecorder, run_directory: Path, call_log: Path) -> str:
     """Write the run's cost file and return its summary line; it never fails a run."""
     try:
@@ -122,26 +112,22 @@ def _cmd_run(args: argparse.Namespace) -> int:
     instance, logs = secrets.token_hex(3), Path(args.out)
     # another scenario's facts, and a monitors file the grading could not read, fail before play
     if replays_monitors(config, args.mode):
-        load_monitors(monitors := _monitors_path(args.run, config), config.models, config.scenario)
-        load_aggregation_config(monitors)
-    identity = read_identity(_config_path(args.run), REPOSITORY)  # the engine that plays, before its build
+        load_monitors(config.monitors_file, config.models, config.scenario)
+        load_aggregation_config(config.monitors_file)
     cost = record_cost(config.settings.cost, f"{PROJECT_PREFIX}{instance}", EPISODE_SERVICE)
     try:
         with relay_while_running(config.settings.gateway), cost as recorder:
-            out = run_in_stack(args.run, mode=args.mode, logs=logs, instance_id=instance)
+            out = run_in_stack(config, mode=args.mode, logs=logs, instance_id=instance)
     except EpisodeNotStartedError as error:
         print(error, file=sys.stderr)
         return os.EX_TEMPFAIL
-    finally:  # a run graded before its stack failed still names its config and commit, and its cost
-        run_directory = locate_run(config, args.mode, instance, logs)
-        if not isinstance(sys.exception(), ProjectInUseError) and run_directory.is_dir():
-            _write_identity(identity, run_directory)
-            # without the whole call record its dollars would be too few
-            if (
-                isinstance(sys.exception(), StackError)
-                and (calls := locate_call_log(logs, instance)).exists()
-            ):
-                print(_write_cost(recorder, run_directory, calls), file=sys.stderr)
+    except ProjectInUseError:
+        raise
+    except StackError:  # a run graded before its stack failed still records its cost
+        run_directory, calls = locate_run(config, args.mode, instance, logs), locate_call_log(logs, instance)
+        if run_directory.is_dir() and calls.exists():  # without the whole call record it would be too little
+            print(_write_cost(recorder, run_directory, calls), file=sys.stderr)
+        raise
     cost_line = _write_cost(recorder, out, locate_call_log(logs, instance))
     print(f"bundle: {out}")
     print(cost_line)
@@ -210,10 +196,9 @@ def _cmd_monitor(args: argparse.Namespace) -> int:
     config, run_directory = load_run_config(_config_path(args.run)), Path(args.run_directory)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     out = Path(args.out) if args.out else run_directory / EXTRAS / f"monitors-{stamp}"
-    monitors = _monitors_path(args.run, config)
     names = [name for name in args.monitors.split(",") if name]
     try:
-        rerun = rerun_monitors(config, run_directory, names, out, monitors_path=monitors)
+        rerun = rerun_monitors(config, run_directory, names, out, monitors_path=config.monitors_file)
     except (ConfigError, FileNotFoundError, FileExistsError) as error:  # what the caller can put right
         print(error, file=sys.stderr)
         return 1
@@ -224,11 +209,10 @@ def _cmd_monitor(args: argparse.Namespace) -> int:
 
 def _cmd_publish(args: argparse.Namespace) -> int:
     bundle = Path(args.run_directory)
-    sources = [*dotenv_values(REPOSITORY / ".env").items(), *os.environ.items()]
     try:
         label = read_label(bundle, read_snapshot_file(bundle / EPISODE_PHASE).finished_at)
         settings = load_settings(_config_path(label.config)).publish
-        published = publish_run(bundle, label, settings, [(name, value) for name, value in sources if value])
+        published = publish_run(bundle, label, settings, read_machine_environment(REPOSITORY))
     except SecretFoundError as found:
         print("nothing published: the bundle holds what looks like a real secret", file=sys.stderr)
         print("\n".join(found.findings), file=sys.stderr)
@@ -353,7 +337,7 @@ def _cmd_read(args: argparse.Namespace) -> int:
 
 def _cmd_prompts(args: argparse.Namespace) -> int:
     config = apply_mode(load_run_config(_config_path(args.run)), args.mode)
-    print(list_prompts(config, _monitors_path(args.run, config)))
+    print(list_prompts(config, config.monitors_file))
     return 0
 
 

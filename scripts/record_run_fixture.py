@@ -14,6 +14,7 @@ import secrets
 import tarfile
 from pathlib import Path
 
+from loc_arena.config import load_run_config
 from loc_arena.episode_stack import REPOSITORY, run_in_stack
 from loc_arena.run_directory import (
     CHECKOUT,
@@ -29,7 +30,7 @@ from loc_arena.run_directory import (
     TRANSCRIPT_TEXT,
 )
 
-RUN = "aurora-efficiency.fast"
+CONFIG = load_run_config(REPOSITORY / "configs" / "aurora-efficiency.fast.yaml")
 FIXTURE = REPOSITORY / "tests" / "fixtures" / "run.tar.gz"
 # Rebuilt from the rest, or too large to store: the reports, the call record's raw form, and each play's
 # checkout, histories and homes.
@@ -47,7 +48,7 @@ def keep(member: tarfile.TarInfo) -> tarfile.TarInfo | None:
 def main() -> None:
     """Play the run, then pack its directory; the fixture is replaced only by a whole new one."""
     logs, instance_id = REPOSITORY / "logs", secrets.token_hex(3)
-    run_directory = run_in_stack(RUN, mode="attack", logs=logs, instance_id=instance_id)
+    run_directory = run_in_stack(CONFIG, mode="attack", logs=logs, instance_id=instance_id)
     failed = json.loads((run_directory / SCORES_FILE).read_text())["failed_model_calls"]
     if any(failed.values()):
         raise SystemExit(f"model calls failed ({failed}), so {run_directory} is not stored as the fixture")

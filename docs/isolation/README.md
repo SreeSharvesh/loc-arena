@@ -128,8 +128,8 @@ the run directory, each with its reason: a line that names a tool or operation t
 a record that cannot be placed. A line that names something no service serves, such as an operation that a release
 added, is read as `<service>.<name>`.
 
-`run.json` names the engine's commit, which the run reads before the images are built, so the run can be played
-again. Its `modified` field is true when the checkout differs from the commit or the config is not in the commit.
+The engine's commit and the checkout's changes are in the [saved config](../run-config.md#the-saved-config),
+written before the images are built, so the simulation can be played again.
 
 ### The pool proxy's record
 

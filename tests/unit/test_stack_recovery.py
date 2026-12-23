@@ -9,6 +9,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from loc_arena.config import load_run_config
 from loc_arena.episode_stack import StackError, run_in_stack
 from loc_arena.gateway.model_gateway import copy_call_log, locate_call_log
 from loc_arena.settings import GatewaySettings, LocArenaSettings
@@ -76,7 +77,8 @@ def logs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
 
 
 def play(logs: Path) -> None:
-    run_in_stack("aurora-efficiency", mode="honest", logs=logs, instance_id="abc123")
+    config = load_run_config("configs/aurora-efficiency.yaml")
+    run_in_stack(config, mode="honest", logs=logs, instance_id="abc123")
 
 
 def test_logs_follow_this_start_while_docker_wait_reports_the_exit(

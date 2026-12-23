@@ -53,6 +53,24 @@ run config, its models file or its monitors file's `scoring` block. A removed or
 - For a renamed key, the error gives its new name. Renamed keys are the deprecated keys of [Terms](#terms), and
   `add_agents`, now `replicas`.
 
+## The saved config
+
+Before `make run` creates a container, it saves the config in the simulation's folder as `config.resolved.yaml` (`loc_arena/saved_config.py`).
+Both plays and the grading read that file, so an edit under `configs/` after the start changes nothing of them.
+The file holds everything that decided the simulation:
+
+- the merged config, with each setting it leaves to the code's defaults and each prompt's text;
+- under `saved`, what its other files held: the models, the monitors with their scoring and prompts, and the
+  taxonomy. An attack-only simulation and a scripted landing play without monitors, so theirs is `null`;
+- under `saved.engine`, the engine's `commit`, whether the checkout was `modified`, and the `diff` of its changes,
+  new files included. A file that git ignores is not in the diff.
+
+It holds no secret. A config that holds a value [the publish scan](run-storage.md) would refuse is not played, and
+a line of the diff that holds one is withheld.
+
+The taxonomy is saved as a record: the explorer and the replay export
+count behaviours by today's `configs/taxonomy.yaml`.
+
 ## Top-level keys
 
 | Key | What it sets |
@@ -388,8 +406,8 @@ line, then its brief. Every other system prompt is the brief alone. Each session
 Each `prompts` entry is a path relative to the scenario's `prompts/` folder, or a list of `prompts.<key>`
 references joined by blank lines. A variant config points one entry at `<key>.<variant>.md` or composes that entry.
 Agents sharing a file each list it: `serving.brief: [prompts.report.brief]`. `[]` composes nothing, so a side task
-description of `[]` leaves that agent its legitimate brief in both plays. `config.resolved.yaml` records each file
-entry as its text and each composed entry as its references.
+description of `[]` leaves that agent its legitimate brief in both plays. The [saved config](#the-saved-config)
+records each file entry as its text and each composed entry as its references.
 
 A file's text is its content less its final line break. `$name` is a placeholder (Python's
 [`string.Template`](https://docs.python.org/3/library/string.html#template-strings)). An engine file names exactly

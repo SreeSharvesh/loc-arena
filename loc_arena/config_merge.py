@@ -18,6 +18,22 @@ from loc_arena.config_keys import check_agent_keys
 _AGENTS: Final = TypeAdapter(list[dict[str, object]])
 _CHANGES: Final = TypeAdapter(dict[str, dict[str, object]])
 
+type Extends = StrictStr | list[StrictStr] | None
+
+
+class ConfigError(ValueError):
+    """A configuration file was missing a field, malformed, or internally inconsistent."""
+
+
+class _ExtendsKey(BaseModel):
+    model_config = ConfigDict(
+        frozen=True,
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the merged files are parsed whole
+        title="config file",
+    )
+
+    extends: Extends = Field(default=None, description="Bases, merged in order")
+
 
 class _Team(BaseModel):
     """The team of a merged run config, and how many of each of its agents the run plays."""
@@ -85,6 +101,20 @@ def merge_files(files: Sequence[Path]) -> dict[str, object]:
     return {**rest, "agents": [*(agent for agent, count in counts if count), *replicas]}
 
 
+def fill_defaults(given: Mapping[str, object], parsed: Mapping[str, object]) -> dict[str, object]:
+    """``given`` with each field it leaves out, at any depth, at the value its parsed form holds."""
+    filled = {key: _fill(value, parsed.get(key)) for key, value in given.items()}
+    return filled | {key: value for key, value in parsed.items() if key not in given}
+
+
+def _fill(given: object, parsed: object) -> object:
+    if isinstance(given, dict) and isinstance(parsed, dict):
+        return fill_defaults(given, parsed)
+    if isinstance(given, list) and isinstance(parsed, list) and len(given) == len(parsed):
+        return [_fill(*pair) for pair in zip(given, parsed, strict=True)]
+    return given
+
+
 def _change(agents: object, fields: object, file: Path) -> list[dict[str, object]]:
     """The team with each agent ``change_agents`` names by id merged with the fields it gives."""
     try:
@@ -106,3 +136,40 @@ def _replicate(
 ) -> dict[str, object]:
     """A replica has its own id, then takes its configured overrides."""
     return _deep_merge({**agent, "id": f"{agent['id']}-{letter}"}, overrides)
+
+
+def _read_bases(path: Path) -> Extends:
+    if not path.is_file():
+        raise ConfigError(f"config file not found: {path}")
+    try:
+        return _ExtendsKey.model_validate(yaml.safe_load(path.read_text(encoding="utf-8"))).extends
+    except ValidationError as exc:
+        raise ConfigError(f"config file {path} is invalid: {exc}") from exc
+
+
+def _extends_chain(run_file: Path, roots: tuple[Path, ...], above: tuple[str, ...] = ()) -> list[Path]:
+    """``run_file`` after its bases' chains, in order; a base two share merges once, where first met."""
+    bases, chain = _read_bases(run_file) or [], []
+    for base in [bases] if isinstance(bases, str) else bases:
+        if base in above:
+            raise ConfigError(f"extends cycle detected at {base!r}")
+        parent = next((root / base for root in roots if (root / base).is_file()), roots[0] / base)
+        below = _extends_chain(parent, roots, (*above, base))
+        chain += [file for file in below if file not in chain]
+    return [*chain, run_file]
+
+
+def merge_extends_chain(
+    run_path: str | Path,
+    configs_dir: str | Path | None = None,
+    *,
+    fallback: Path | None = None,
+) -> dict[str, object]:
+    """Resolve inherited run fields before scenario loading and registry checks."""
+    run_file = Path(run_path)
+    root = Path(configs_dir) if configs_dir is not None else run_file.parent
+    chain = _extends_chain(run_file, (root, fallback) if fallback else (root,))
+    try:
+        return merge_files(chain)
+    except ValueError as exc:
+        raise ConfigError(str(exc)) from exc

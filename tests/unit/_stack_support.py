@@ -65,6 +65,8 @@ class FakeDocker:
         text: bool = False,
         **_: object,
     ) -> subprocess.CompletedProcess[Any]:
+        if command[0] == "git":  # the engine's commit and its changes: none
+            return subprocess.CompletedProcess(command, 0, b"")
         self.calls.append(command)
         self.environment = env or self.environment
         if folder := self.environment.get(PLAY_SECRETS_VARIABLE):  # gone once the project is down

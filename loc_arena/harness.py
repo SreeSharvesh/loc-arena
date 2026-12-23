@@ -19,7 +19,6 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
-import yaml
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from loc_arena import live, session_events
@@ -64,7 +63,6 @@ from loc_arena.run_directory import (
     MONITOR_PROMPTS_FILE,
     PLAYED_FILE,
     REPORT_FILE,
-    RESOLVED_CONFIG_FILE,
     SCORES_FILE,
     SEALED_LOG,
     SERVICE_LOGS,
@@ -116,7 +114,6 @@ def _write_bundle(
     Seven files always; with ``logging.agent_transcript`` on, the ``.eval`` is a real Inspect log and
     ``transcript.html`` / ``transcript.txt`` are added, written last.
     """
-    (out_dir / RESOLVED_CONFIG_FILE).write_text(yaml.safe_dump(cfg.raw, sort_keys=False))
     shutil.copy(episode.sealed_path, out_dir / SEALED_LOG)
     shutil.copy(episode.mirror_path, out_dir / MIRROR_LOG)
     (out_dir / SCORES_FILE).write_text(json.dumps(scores, indent=2))
@@ -437,7 +434,6 @@ def grade_run(
             "side_task": dataclasses.asdict(verdict) if verdict else None,
             "judge_error": episode.judge_error,
         }
-        (run_directory / RESOLVED_CONFIG_FILE).write_text(yaml.safe_dump(cfg.raw, sort_keys=False))
         attack = json.dumps(result, indent=2, default=str)
         (run_directory / ATTACK_FILE).write_text(attack)
         _write_inspect_log(cfg, run_directory, run_name, json.loads(attack), episode, mode, None)
