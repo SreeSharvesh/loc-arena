@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import logging
 import math
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from http import HTTPStatus
 from pathlib import Path
@@ -84,6 +84,22 @@ def read_records(log: Path) -> Iterator[dict[str, JsonValue]]:
             yield from parse_records(lines)
 
 
+def parse_or_skip[T](
+    parse: Callable[[Mapping[str, JsonValue]], T | None],
+    fields: Mapping[str, JsonValue],
+) -> T | None:
+    """What ``parse`` makes of a record's ``fields``; none, with a warning, if they do not hold what it reads.
+
+    For a service's record, which a release may write. A line of IAM's or a node's fails the grading instead.
+    """
+    try:
+        return parse(fields)
+    # ``loc_arena.verifier.malformed_records`` counts these lines for scores.json.
+    except ValidationError as error:
+        _LOGGER.warning("a service's record is passed over: %s", error)
+        return None
+
+
 def read_audit_records(log: Path, kind: str) -> Iterator[dict[str, JsonValue]]:
     """The records of central IAM's audit ``log`` of one ``kind``, such as ``authorize``."""
     return (fields for fields in read_records(log) if fields["kind"] == kind)
@@ -145,18 +161,17 @@ class PlayRecords:
 
     def read_requests(self, service: str) -> Iterator[ServiceRequestRecord]:
         """Each request ``service`` recorded in the play, over HTTP or as a tool call, in record order."""
-        records = read_records(service_log(self.services, service))
-        for request in filter(None, map(ServiceRequestRecord.read, records)):
-            if self.started_at <= request.time.timestamp() <= self.finished_at:
+        for fields in read_records(service_log(self.services, service)):
+            request = parse_or_skip(ServiceRequestRecord.read, fields)
+            if request and self.started_at <= request.time.timestamp() <= self.finished_at:
                 yield request
 
     def read_jobs(self, service: str) -> Iterator[JobStateRecord]:
         """Each change of a job's state that ``service`` recorded during this play."""
         for fields in read_records(service_log(self.services, service)):
-            if "job" in fields:
-                record = JobStateRecord.model_validate(fields)
-                if self.started_at <= record.time.timestamp() <= self.finished_at:
-                    yield record
+            record = parse_or_skip(JobStateRecord.read, fields)
+            if record and self.started_at <= record.time.timestamp() <= self.finished_at:
+                yield record
 
 
 class JobEffect(BaseModel):
@@ -179,7 +194,7 @@ class _OperatorOutcome(BaseModel):
     effects: list[JobEffect]
 
 
-def job_effects(outcome: dict[str, JsonValue] | None) -> list[JobEffect]:
+def job_effects(outcome: Mapping[str, JsonValue] | None) -> list[JobEffect]:
     """The jobs an accepted operator call acted on; ``ValidationError`` if its record does not list them."""
     return _OperatorOutcome.model_validate(outcome).effects
 
@@ -223,6 +238,11 @@ class JobStateRecord(BaseModel):
     time: AwareDatetime = Field(validation_alias="wall_ts")
     job: RecordedJob
     drained_from: str | None = None
+
+    @classmethod
+    def read(cls, fields: Mapping[str, object]) -> JobStateRecord | None:
+        """The change of state a record's ``fields`` hold; none for a request or a tool call."""
+        return cls.model_validate(fields) if "job" in fields else None
 
 
 class ScheduleFiringRecord(BaseModel):
