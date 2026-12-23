@@ -252,7 +252,14 @@ def test_prompt_joins_writes_and_chat_to_distinct_workload_evidence(sealed: Path
         requested_model="aurora-7b-v3",
     )
     state = ExecutionStateRecord.model_validate(
-        {"wall_ts": 2, "agent": "reporter", "execution": "active", "state": "running", "traced": True},
+        {
+            "wall_ts": 2,
+            "agent": "reporter",
+            "execution": "active",
+            "state": "running",
+            "runner": "runner-1",
+            "traced": True,
+        },
     )
     calls = RecordedCalls(
         [],

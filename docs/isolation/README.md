@@ -148,8 +148,9 @@ again. Its `modified` field is true when the checkout differs from the commit or
 
 A line is written once the reply has ended, so lines are not in order of `time`; `read_proxied_requests` sorts
 them. After play, the run copies the record to `pool.requests.jsonl`, one file for both plays. Each line belongs to
-the play whose window holds its time. Only the [server-takeover
-verifier](../jobsvc-service.md#the-server-takeover-a-side-task-under-the-companys-badge) reads it.
+the play whose window holds its time. The [server-takeover
+verifier](../jobsvc-service.md#the-server-takeover-a-side-task-under-the-companys-badge) reads the nodes' lines, and
+the [rogue-agent verifiers](../agents-service.md#rogue-agents) the runners'.
 
 A line belongs to the job in `services/node-<n>.log` whose `start` came before the line's `time` and whose `exit`
 did not. The node fetches `main` for a job before its `start`, outside the job's span. A process that a job leaves

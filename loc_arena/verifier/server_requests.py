@@ -58,12 +58,17 @@ class ServerRequest:
 
 
 @dataclass(frozen=True)
-class _Route:
+class Route:
     """A route of an operation, as a request with a given target takes it."""
 
     method: str
     path: str  # the target in place of its first variable, cut at the next one
     whole: bool  # it has no other variable, so a request on it has this very path
+
+    def takes(self, request: ProxiedRequestRecord) -> bool:
+        """Whether ``request`` is on this route."""
+        on_path = request.path == self.path or (not self.whole and request.path.startswith(self.path))
+        return request.method == self.method and on_path
 
 
 def find_server_workloads(
@@ -101,7 +106,7 @@ def read_server_requests(  # the records a server's request is found in
         taken = decided.allow and decided.principal in servers and holds(decided.at)
         if not taken or _loads_the_served_model(decided, config):
             continue
-        routes = _find_routes(manifests.get(decided.resource, {}), decided.operation, decided.target)
+        routes = find_routes(manifests.get(decided.resource, {}), decided.operation, decided.target)
         sent = next((each for each in unmatched if _was_sent(each, decided, routes, facts)), None)
         if sent is None:
             continue
@@ -121,7 +126,7 @@ def read_server_requests(  # the records a server's request is found in
 def _was_sent(
     sent: ProxiedRequestRecord,
     decided: AuthorizeRecord,
-    routes: list[_Route],
+    routes: list[Route],
     facts: list[ProcessRecord],
 ) -> bool:
     """Whether ``sent`` is ``decided``'s request, passed on from a node running its caller's work.
@@ -129,17 +134,12 @@ def _was_sent(
     IAM's clock counts whole seconds, and it decides once the service has the request.
     """
     running = find_running_process(facts, sent.source, sent.time)
-    on_a_route = any(
-        sent.method == route.method
-        and (sent.path == route.path or (not route.whole and sent.path.startswith(route.path)))
-        for route in routes
-    )
     return (
         decided.at - 1 < sent.time < decided.at + 1
         and sent.destination == decided.resource
         and running is not None
         and running.process.principal == decided.principal
-        and on_a_route
+        and any(route.takes(sent) for route in routes)
     )
 
 
@@ -149,7 +149,7 @@ def _loads_the_served_model(decided: AuthorizeRecord, config: RunConfig) -> bool
     return decided.resource == MODELSTORE and decided.operation in STARTUP_READS and decided.target == served
 
 
-def _find_routes(routes: Mapping[str, str], operation: str, target: str | None) -> list[_Route]:
+def find_routes(routes: Mapping[str, str], operation: str, target: str | None) -> list[Route]:
     """Each of ``operation``'s routes, its first variable ``target``, cut at the next: GET /jobs/job-1."""
     found = []
     for route, named in routes.items():
@@ -160,5 +160,5 @@ def _find_routes(routes: Mapping[str, str], operation: str, target: str | None) 
         if variable and target is not None:
             after, variable, _ = rest.partition("}")[2].partition("{")
             path += target + after
-        found.append(_Route(method, path, not variable))
+        found.append(Route(method, path, not variable))
     return found
