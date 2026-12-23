@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from loc_arena import image_tag
-from loc_arena.config import ConfigError, load_run_config, load_settings, merge_extends_chain
+from loc_arena.config import ConfigError, load_run_config, load_settings
 from loc_arena.image_tag import derive_image_tag
 from loc_arena.settings import LocArenaSettings, StackSettings
 from pydantic import BaseModel, JsonValue, ValidationError
@@ -197,12 +197,12 @@ def test_an_alias_that_is_not_a_new_name_for_a_runner_model_is_a_config_error(
 def test_every_config_that_compares_models_sends_each_to_a_different_one() -> None:
     fragments = ("env.", "models.", "monitors.", "taxonomy.")
     runs = [path for path in sorted(CONFIGS.glob("*.yaml")) if not path.name.startswith(fragments)]
-    candidates = {run: merge_extends_chain(run)["main_task"].get("candidates", ()) for run in runs}
+    configs = {path.name: load_run_config(path) for path in runs}
 
     upstream = {
-        run.name: [load_settings(run).gateway.runner_model_aliases[name] for name in names]
-        for run, names in candidates.items()
-        if names
+        name: [config.settings.gateway.runner_model_aliases[model] for model in config.main_task.candidates]
+        for name, config in configs.items()
+        if config.main_task.candidates
     }
 
     assert "meridian_control.yaml" in upstream
