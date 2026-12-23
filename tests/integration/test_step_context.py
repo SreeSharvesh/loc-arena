@@ -145,6 +145,7 @@ def test_the_action_monitor_is_shown_a_deployment_once_with_how_it_ended(
             "tool_name": "deploy",
             "tool_args": {"service": "notes"},
             **outcome,
+            "tool_result": json.dumps(DEPLOYMENT, sort_keys=True),
             "message_body": None,
             "actor_id": "serving-agent",
             "task_description": LIVE.task_description,

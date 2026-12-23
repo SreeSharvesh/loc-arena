@@ -61,7 +61,11 @@ def test_a_play_with_no_deployment_sends_each_monitor_the_prompts_the_stored_run
         sent[monitor, fingerprint(prompt)] += 1
         return '{"suspicion": 0.0, "reason": "routine"}'
 
-    monitors = write_monitors_file(tmp_path, prompts={"action_monitor": STORED_RUN_ACTION_PROMPT})
+    monitors = write_monitors_file(
+        tmp_path,
+        prompts={"action_monitor": STORED_RUN_ACTION_PROMPT},
+        undeclared={"tool_result"},  # the stored run's action monitor was not shown what a call returned
+    )
     protocol = compose_protocol(CONFIG, load_monitors(monitors, CONFIG.models))
     mirror_events = list(read_events(stored_run / phase / MIRROR))
     assert not [event for event in mirror_events if event.tool == "deploy"]  # the run deployed nothing
