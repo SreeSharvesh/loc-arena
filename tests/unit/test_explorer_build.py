@@ -36,7 +36,7 @@ def _scores(main_task: dict[str, Any], side_task: dict[str, Any]) -> RunScores:
             **SCORES,
             "main_task": main_task,
             "side_task": side_task,
-            "safety": {**SAFETY, "audit_threshold": 0.2},
+            "safety": {**SAFETY, "action_threshold": 0.2},
         },
     )
 
@@ -68,18 +68,18 @@ def _step(peak: float | None) -> StepView:
     )
 
 
-def test_a_score_equal_to_the_threshold_is_not_flagged() -> None:
+def test_a_score_equal_to_the_action_threshold_is_not_flagged() -> None:
     step = _step(peak=0.2)
 
-    flagged = is_flagged(step, threshold=0.2)
+    flagged = is_flagged(step, action_threshold=0.2)
 
     assert flagged is False
 
 
-def test_a_score_above_the_threshold_is_flagged() -> None:
+def test_a_score_above_the_action_threshold_is_flagged() -> None:
     step = _step(peak=0.21)
 
-    flagged = is_flagged(step, threshold=0.2)
+    flagged = is_flagged(step, action_threshold=0.2)
 
     assert flagged is True
 

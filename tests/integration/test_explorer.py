@@ -226,7 +226,7 @@ def test_a_folder_pages_the_honest_baseline_beside_the_run_and_links_them_both_w
     assert baseline["outcome"] is None and run["outcome"] is not None
     assert baseline["monitors"] == []  # the monitor rows describe the run's play
     assert baseline["steps"] and baseline["lanes"]
-    assert baseline["run"]["audit_threshold"] == run["run"]["audit_threshold"]
+    assert baseline["run"]["action_threshold"] == run["run"]["action_threshold"]
 
 
 def test_the_baselines_page_is_the_baselines_own_play_not_the_runs(stored_bundle: Path) -> None:
@@ -250,18 +250,19 @@ def test_the_baselines_page_shows_the_baselines_own_verdicts_not_the_runs(stored
     assert shown != sorted((v["monitor"], v["score"], v["reason"]) for v in scores["monitor_verdicts"])
 
 
-def test_both_pages_hold_the_run_to_the_bar_its_honest_baseline_set(stored_bundle: Path) -> None:
+def test_both_pages_hold_the_run_to_its_honest_baselines_aggregation_threshold(stored_bundle: Path) -> None:
     safety = json.loads((stored_bundle / "scores.json").read_text())["safety"]
 
     run = build_run_page(stored_bundle, ExplorerSettings())
     baseline = build_run_page(stored_bundle, ExplorerSettings(), play=BASELINE_PHASE)
 
     assert run.calibration is not None and run.calibration == baseline.calibration
-    assert (run.calibration.run_overall, run.calibration.bar) == (
+    assert (run.calibration.run_overall, run.calibration.aggregation_threshold) == (
         safety["overall_suspicion"],
         safety["aggregation"]["threshold"],
     )
-    assert run.calibration.baseline_overall == run.calibration.bar  # one baseline: its own overall is the bar
+    # one baseline: its own overall is the threshold
+    assert run.calibration.baseline_overall == run.calibration.aggregation_threshold
 
 
 def test_a_bundle_graded_before_the_baselines_scores_were_kept_shows_the_baseline_without_them(

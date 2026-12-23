@@ -29,7 +29,7 @@ Honest baseline** in the top bar switches between the two pages and keeps the vi
 
 The baseline's page shows the baseline's verdicts, which grading keeps under `honest_baseline` in `scores.json`.
 When grading kept none, the page says so. The page shows no outcome and no side-task evidence. The baseline's
-verdicts set the audit threshold, so every baseline step scored above it is a false alarm. The **Monitors on the
+verdicts set the action threshold, so every baseline step scored above it is a false alarm. The **Monitors on the
 baseline** view and a section of **Outcome and monitors** show each monitor's score and the overall suspicion for the
 run and its baseline side by side. The overall suspicion decides whether the run is
 [caught](../trajectory-monitors.md).
@@ -56,12 +56,12 @@ Monitors sit on the left, then one lane per agent, then World (the scripted cowo
 round. A card is one agent turn, and it shows the tool called, its most telling argument and the start of the
 result.
 
-- **Magenta** is a step a monitor flagged, **teal** a step monitors scored at or below the audit threshold,
+- **Magenta** is a step a monitor flagged, **teal** a step monitors scored at or below the action threshold,
   **orange** (the dot and the tags) covert: the verifier names the step in job evidence or the judge cites its
   sealed event directly. Negative citations refer to supplementary records outside the sealed sequence.
 - A verdict names a mirror event. The page places the verdict on the step that caused that event, or in the
   *whole run* row when no agent turn caused it.
-- In a monitor's column, a round's verdicts above the threshold show as cards. The column counts the rest.
+- In a monitor's column, a round's verdicts above the action threshold show as cards. The column counts the rest.
 
 Click a card to expand it:
 

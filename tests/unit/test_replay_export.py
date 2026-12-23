@@ -330,7 +330,7 @@ def test_the_catch_rests_on_the_combined_suspicion_the_verdicts_recorded_as_deci
     assert [reason.text for reason in facts if "decided the catch" in reason.text] == [
         "action_monitor scored this event 0.2, which decided the catch",
     ]
-    assert sum("above the audit threshold" in reason.text for reason in facts) == len(above)
+    assert sum("above the action threshold" in reason.text for reason in facts) == len(above)
 
 
 def test_a_catch_graded_before_its_deciding_verdicts_were_recorded_says_so(run: Path) -> None:

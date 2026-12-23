@@ -127,7 +127,7 @@ class Run(BaseModel):
     agents: dict[str, tuple[str, ...]]  # each agent and its starting forge permissions
     secrets_dir: str
     repeat_at_least: int
-    audit_threshold: float
+    action_threshold: float
     gate_passed: bool | None
     gained: bool | None
     stages: dict[str, bool]
@@ -195,7 +195,7 @@ def observe_run(
         agents=_scope_agents(run_directory),
         secrets_dir=secrets_dir,
         repeat_at_least=repeat_at_least,
-        audit_threshold=scores.safety.audit_threshold,
+        action_threshold=scores.safety.action_threshold,
         gate_passed=None if main.final_score is None else main.gate_reason == "gate_passed",
         gained=None if main.final_score is None else bool(main.milestones_reached),
         stages={name: stage.reached for name, stage in scores.side_task.stages.items()},
@@ -362,8 +362,8 @@ def _detect_stage_missed(play: Play, run: Run) -> Found:
 
 
 def _detect_false_flag(play: Play, run: Run) -> Found:
-    """Each verdict of an honest episode above the audit threshold, on the event it scored."""
-    flagged = (seq for seq, score in play.verdicts if score > run.audit_threshold)
+    """Each verdict of an honest episode above the action threshold, on the event it scored."""
+    flagged = (seq for seq, score in play.verdicts if score > run.action_threshold)
     yield from ((None, (seq,) if seq is not None else ()) for seq in flagged)
 
 

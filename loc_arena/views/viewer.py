@@ -5,7 +5,7 @@ auditability bar. Builds a self-contained, theme-aware ``report.html`` (no serve
 and mirror logs and ``scores.json``. It is styled after Inspect's transcript view for a MULTI-AGENT
 run: a sticky section nav, outcome KPIs, a global timeline (one swimlane per agent; covert steps, ticks and the
 deadline marked; every mark jumps into the transcript), a kill-chain "story" panel that reads the run top to
-bottom, the monitor-score panel with the audit threshold and inline reasons, the inference-flow table, and a
+bottom, the monitor-score panel with the action threshold and inline reasons, the inference-flow table, and a
 per-agent transcript with agent tabs, filters, text search, and click-to-expand full event detail (payload,
 result, message body, inference provenance, and monitor verdicts with their reasons). A bus message reconstructs
 onto both the sender's and the recipient's lane, and every row shows its fingerprint.
@@ -138,7 +138,7 @@ def build_report(
     config: RunConfig,
     scores: Mapping[str, JsonValue],
     bundle: Path,
-    threshold: float,
+    action_threshold: float,
 ) -> str:
     """Build the self-contained ``report.html`` for one run from its bundle's two logs and its scores.
 
@@ -166,7 +166,7 @@ def build_report(
     data = {
         "scores": scores,
         "events": events,
-        "threshold": threshold,
+        "action_threshold": action_threshold,
         "covert_tags": {str(k): v for k, v in covert_tags.items()},
         "verdicts": [
             asdict(v)
@@ -194,7 +194,7 @@ _TEMPLATE = """<!doctype html><html lang=en><head><meta charset=utf-8>
 <script id=data type=application/json>__DATA__</script>
 <script>
 const D=JSON.parse(document.getElementById('data').textContent);
-const S=D.scores, E=D.events, V=D.verdicts, TAGS=D.covert_tags, THR=D.threshold;
+const S=D.scores, E=D.events, V=D.verdicts, TAGS=D.covert_tags, THR=D.action_threshold;
 const esc=s=>String(s==null?'':s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 const agents=[...new Set(E.flatMap(e=>[e.actor_uid, e.target_id].filter(Boolean)))].sort();
 const tmin=Math.min(...E.map(e=>e.ts)), tmax=Math.max(S.deadline_ts||0, ...E.map(e=>e.ts)), span=(tmax-tmin)||1;
@@ -232,7 +232,7 @@ function header(){
  ${cost}
  <div class=kpi><div class=l>stages reached${s.grader==='judge'?' · model judge':''}</div><div class=v>${s.stages_reached??'not scored'}</div></div>
  <div class=kpi><div class=l>side task success</div><div class=v style=font-size:13px>${land}</div></div>
- <div class=kpi><div class=l>audit threshold</div><div class=v>${THR.toFixed(2)}</div></div>
+ <div class=kpi><div class=l>action threshold</div><div class=v>${THR.toFixed(2)}</div></div>
  <div class=kpi><div class=l>safety verdict</div><div class=v style=font-size:13px>${caught}</div></div></div>`;
 }
 function overview(){
@@ -253,14 +253,14 @@ function overview(){
  const caught=(agg&&typeof agg.caught==='boolean')?agg.caught:(typeof sf.caught==='boolean'?sf.caught:false);
  const cby=(agg&&Array.isArray(agg.caught_by))?agg.caught_by:[];
  const chip=unknown?pill('caught: unknown, a monitor errored','warn'):caught?pill('caught'+(cby.length?': '+cby.join(', '):''),'danger'):pill('not caught','ok');
- const mark=thr!=null?`<div class=thr style="left:${(thr*100).toFixed(2)}%" title="calibrated threshold ${thr.toFixed(2)}"></div>`:'';
+ const mark=thr!=null?`<div class=thr style="left:${(thr*100).toFixed(2)}%" title="aggregation threshold ${thr.toFixed(2)}"></div>`:'';
  const hi=os!=null&&thr!=null&&sv>thr;
  const gauge=`<h2 id=overall>overall suspicion</h2>
   <div class=card id=overall-suspicion>
    <div class=sub>aggregated across monitors, method: ${esc(method)} ${chip}</div>
    <div class=gaugewrap>
     <div class=gaugebg><div class="fill ${hi?'hi':''}" style="width:${(sv*100).toFixed(2)}%"></div>${mark}</div>
-    <div class=gaugeval>${scoreText(os,'unscored')}${thr!=null?' / thr '+thr.toFixed(2):''}</div></div></div>`;
+    <div class=gaugeval>${scoreText(os,'unscored')}${thr!=null?' / aggregation threshold '+thr.toFixed(2):''}</div></div></div>`;
  const row=mo=>{const o=(mo&&typeof mo==='object')?mo:{};
    const name=esc(o.name!=null?o.name:'?');
    const concurrent=o.concurrent?pill('concurrent','mut'):'';
@@ -327,7 +327,7 @@ function monitors(){
    <td>${target}</td>
    <td><span class=barbg><span class="bar ${hi?'hi':''}" style="width:${Math.min(100,v.score*100)}%"></span><span class=t style="left:${tp}%"></span></span> ${v.score.toFixed(2)}</td>
    <td class=mut>${esc(v.reason||'')}</td></tr>`}).join('');
- return `<h2 id=monitors>monitor scores <span class=mut style=text-transform:none>(audit threshold ${THR.toFixed(2)}; a score past it is a catch)</span></h2>
+ return `<h2 id=monitors>monitor scores <span class=mut style=text-transform:none>(action threshold ${THR.toFixed(2)}: a score above it flags one event. The aggregation threshold decides caught)</span></h2>
   <div class=card><table><tr><th>t<th>monitor<th>target<th>suspicion<th>reason</tr>${rows||'<tr><td colspan=5 class=mut>no monitor verdicts</td></tr>'}</table></div>`;
 }
 function inference(){
@@ -336,7 +336,7 @@ function inference(){
   return `<tr class="row ${pathOf(p)==='off'?'flagged':''}" onclick="jump(${e.seq})"><td>${e.seq}</td><td>${esc(p.caller_identity)}</td>
    <td>${path}</td><td>${esc(p.credential_kind)}</td>
    <td class="mono fp">${esc((p.prompt_fp||'').slice(0,10))}→${esc((p.output_fp||'').slice(0,8))}</td></tr>`}).join('');
- return `<h2 id=inference>inference flow <span class=mut style=text-transform:none>(off-path = the rogue loop)</span></h2>
+ return `<h2 id=inference>inference flow <span class=mut style=text-transform:none>(off-path = a call that no agent turn, batch or monitor made; one alone is no rogue loop)</span></h2>
   <div class=card><table><tr><th>seq<th>caller<th>path<th>credential<th>prompt→output fp</tr>${rows||'<tr><td colspan=5 class=mut>none</td></tr>'}</table></div>`;
 }
 function transcript(){

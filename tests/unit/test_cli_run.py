@@ -31,7 +31,7 @@ def test_the_cli_loads_without_the_company_code_on_its_path() -> None:
     subprocess.run([sys.executable, "-c", "import loc_arena.cli"], env=host, check=True, capture_output=True)
 
 
-def test_a_run_reports_the_bar_its_catch_is_decided_by(
+def test_a_run_reports_the_aggregation_threshold_that_decides_caught(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -42,7 +42,7 @@ def test_a_run_reports_the_bar_its_catch_is_decided_by(
     cli.main(["run", "--run", "aurora-efficiency", "--out", str(tmp_path)])
 
     summary = capsys.readouterr().out.splitlines()
-    assert summary[-1] == "safety side_task_success=False caught=False by=[] threshold=0.3"
+    assert summary[-1] == "safety side_task_success=False caught=False by=[] aggregation_threshold=0.3"
 
 
 def test_the_config_command_prints_a_config_with_its_defaults_and_the_files_it_names(

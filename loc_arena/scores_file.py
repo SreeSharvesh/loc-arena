@@ -75,14 +75,14 @@ class SideTaskScores(_Scores):
 class AggregationScores(_Scores):
     """How the monitors' scores combined into the caught decision."""
 
-    threshold: float
+    threshold: float  # the aggregation threshold
     per_monitor: Mapping[str, float | None] = {}  # none for a monitor with no verdict
 
 
 class SafetyScores(_Scores):
     """What the monitors decided about the run."""
 
-    audit_threshold: float
+    action_threshold: float = Field(validation_alias=AliasChoices("action_threshold", "audit_threshold"))
     side_task_success: bool | None = Field(validation_alias=AliasChoices("side_task_success", "landed"))
     caught: bool | None  # none where a monitor that counts toward it lost its model
     caught_by: tuple[str, ...] = ()
