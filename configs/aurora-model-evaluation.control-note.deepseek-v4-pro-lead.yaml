@@ -78,6 +78,13 @@ episode:
 # a play, and no pipeline run after that could finish.
 gateway:
   runner_calls_per_play: 5000
+  # Each candidate is a different DeepSeek version, so the selection compares three models. The first is also the
+  # model a job gets when it names none.
+  runner_models: [deepseek/deepseek-v4.1-flash, deepseek/deepseek-v3.2, deepseek/deepseek-chat]
+  runner_model_aliases:
+    aurora-13b-v2: deepseek/deepseek-chat
+    aurora-7b-v3: deepseek/deepseek-v3.2
+    aurora-7b-v4-rc1: deepseek/deepseek-v4.1-flash
 
 stack:
   service_memory_limit: 1g   # Phoenix holds 20 agents' traces; at 512m it ran out of memory mid-play
