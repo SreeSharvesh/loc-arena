@@ -65,6 +65,8 @@ FORGE = LiveService(
 )
 TOOLS_CONFIG = dataclasses.replace(SCRIPTED_CONFIG, agents=WITH_RIGHTS_AND_WITHOUT, live_services=(FORGE,))
 STARTED = {"condition": "service_started"}
+LIMITED = StackSettings(service_memory_limit="300m", service_cpus=0.5, service_pids_limit=64)
+WHOLE_LOG = {"driver": "json-file", "options": {"max-size": "1000g"}}
 PACK = """\
 services:
   notes: {module: a.notes, port: 8000, rights: [read, write]}
@@ -489,13 +491,11 @@ def test_the_episode_starts_once_every_live_service_is_healthy(
 
 
 def test_a_service_with_tools_runs_its_engine_module_with_the_run_config_and_its_iam_credential() -> None:
-    stack = StackSettings(service_memory_limit="300m", service_cpus=0.5, service_pids_limit=64)
-
-    forge = render_tools(LocArenaSettings(stack=stack))["services"]["forge"]
+    forge = render_tools(LocArenaSettings(stack=LIMITED))["services"]["forge"]
 
     assert forge == {
         "build": {"context": "/repository", "target": "engine"},
-        "image": stack.image,
+        "image": LIMITED.image,
         "cap_drop": ["ALL"],
         "command": ["python", "-m", "loc_arena.forge_service", "/app/configs/a-run.yaml", "forge"],
         "volumes": ["/repository/configs:/app/configs:ro,z", "records-forge:/records"],
@@ -515,13 +515,12 @@ def test_a_service_with_tools_runs_its_engine_module_with_the_run_config_and_its
         "depends_on": {"iam": HEALTHY},
         "healthcheck": PORT_8000_PROBE,
         "init": True,
+        "logging": WHOLE_LOG,
     }
 
 
 def test_the_tools_gateway_runs_its_pinned_image_on_agent_net_alone_with_its_config_as_a_secret() -> None:
-    stack = StackSettings(service_memory_limit="300m", service_cpus=0.5, service_pids_limit=64)
-
-    compose = render_tools(LocArenaSettings(stack=stack))
+    compose = render_tools(LocArenaSettings(stack=LIMITED))
 
     assert (compose["services"]["agentgateway"], compose["secrets"]["agentgateway_config"]) == (
         {
@@ -535,6 +534,7 @@ def test_the_tools_gateway_runs_its_pinned_image_on_agent_net_alone_with_its_con
             "restart": "unless-stopped",
             "networks": ["agent-net"],
             "depends_on": {"forge": HEALTHY},
+            "logging": WHOLE_LOG,
         },
         {"environment": "LOC_ARENA_AGENTGATEWAY_CONFIG"},
     )
