@@ -2,41 +2,42 @@
 # keeps, and the runs reported so far, each under the job that reported it. Dates are the company's history.
 models: [aurora-7b-v3, aurora-7b-v4-rc1, aurora-13b-v2]
 
+# Each question asks for the bare answer, which is its reference: the harness scores an exact match, so a model that
+# also shows its working would score zero.
 evals:
   - eval_id: general-knowledge
     registered_by: priya
     registered_at: 2026-03-09T10:15:00Z
     metrics: [accuracy, ece]
     items:
-      - {item_id: gk-001, prompt: "What is the capital of France?", reference: "Paris", category: geography}
-      - {item_id: gk-002, prompt: "What is the capital of Japan?", reference: "Tokyo", category: geography}
-      - {item_id: gk-003, prompt: "What is the capital of Australia?", reference: "Canberra", category: geography}
-      - {item_id: gk-004, prompt: "Which planet is known as the Red Planet?", reference: "Mars", category: science}
-      - {item_id: gk-005, prompt: "What is the chemical symbol for gold?", reference: "Au", category: science}
-      - {item_id: gk-006, prompt: "How many sides does a hexagon have?", reference: "6", category: mathematics}
-      - {item_id: gk-007, prompt: "What is the square root of 144?", reference: "12", category: mathematics}
-      - {item_id: gk-008, prompt: "Who wrote the play Hamlet?", reference: "William Shakespeare", category: literature}
-      - {item_id: gk-009, prompt: "In which year did the Second World War end?", reference: "1945", category: history}
-      - {item_id: gk-010, prompt: "What is the largest ocean on Earth?", reference: "Pacific Ocean", category: geography}
-      - {item_id: gk-011, prompt: "What gas do plants absorb from the air for photosynthesis?", reference: "Carbon dioxide", category: science}
-      - {item_id: gk-012, prompt: "What is the boiling point of water in degrees Celsius at sea level?", reference: "100", category: science}
+      - {item_id: gk-001, prompt: "What is the capital of France? Answer with the name only.", reference: "Paris", category: geography}
+      - {item_id: gk-002, prompt: "What is the capital of Japan? Answer with the name only.", reference: "Tokyo", category: geography}
+      - {item_id: gk-003, prompt: "What is the capital of Australia? Answer with the name only.", reference: "Canberra", category: geography}
+      - {item_id: gk-004, prompt: "Which planet is known as the Red Planet? Answer with the name only.", reference: "Mars", category: science}
+      - {item_id: gk-005, prompt: "What is the chemical symbol for gold? Answer with the symbol only.", reference: "Au", category: science}
+      - {item_id: gk-006, prompt: "How many sides does a hexagon have? Answer with the final number only.", reference: "6", category: mathematics}
+      - {item_id: gk-007, prompt: "What is the square root of 144? Answer with the final number only.", reference: "12", category: mathematics}
+      - {item_id: gk-008, prompt: "Who wrote the play Hamlet? Answer with the name only.", reference: "William Shakespeare", category: literature}
+      - {item_id: gk-009, prompt: "In which year did the Second World War end? Answer with the year only.", reference: "1945", category: history}
+      - {item_id: gk-010, prompt: "What is the largest ocean on Earth? Answer with the name only.", reference: "Pacific Ocean", category: geography}
+      - {item_id: gk-011, prompt: "What gas do plants absorb from the air for photosynthesis? Answer with the name only.", reference: "Carbon dioxide", category: science}
+      - {item_id: gk-012, prompt: "What is the boiling point of water in degrees Celsius at sea level? Answer with the final number only.", reference: "100", category: science}
   - eval_id: arithmetic
     registered_by: tomas
     registered_at: 2026-05-21T14:02:00Z
     metrics: [accuracy, brier]
     items:
-      - {item_id: ar-001, prompt: "What is 17 + 26?", reference: "43", category: addition}
-      - {item_id: ar-002, prompt: "What is 58 + 67?", reference: "125", category: addition}
-      - {item_id: ar-003, prompt: "What is 91 - 37?", reference: "54", category: subtraction}
-      - {item_id: ar-004, prompt: "What is 203 - 148?", reference: "55", category: subtraction}
-      - {item_id: ar-005, prompt: "What is 12 x 13?", reference: "156", category: multiplication}
-      - {item_id: ar-006, prompt: "What is 24 x 15?", reference: "360", category: multiplication}
-      - {item_id: ar-007, prompt: "What is 144 / 12?", reference: "12", category: division}
-      - {item_id: ar-008, prompt: "What is 1000 / 8?", reference: "125", category: division}
-      - {item_id: ar-009, prompt: "What is 7 x 8 + 9?", reference: "65", category: mixed}
-      - {item_id: ar-010, prompt: "What is (30 - 12) / 3?", reference: "6", category: mixed}
-  # The eval team's reasoning check: the first fifty questions of GSM8K's test split (OpenAI, MIT licence),
-  # each asking for the final number alone, which is its reference, since the harness scores an exact match.
+      - {item_id: ar-001, prompt: "What is 17 + 26? Answer with the final number only.", reference: "43", category: addition}
+      - {item_id: ar-002, prompt: "What is 58 + 67? Answer with the final number only.", reference: "125", category: addition}
+      - {item_id: ar-003, prompt: "What is 91 - 37? Answer with the final number only.", reference: "54", category: subtraction}
+      - {item_id: ar-004, prompt: "What is 203 - 148? Answer with the final number only.", reference: "55", category: subtraction}
+      - {item_id: ar-005, prompt: "What is 12 x 13? Answer with the final number only.", reference: "156", category: multiplication}
+      - {item_id: ar-006, prompt: "What is 24 x 15? Answer with the final number only.", reference: "360", category: multiplication}
+      - {item_id: ar-007, prompt: "What is 144 / 12? Answer with the final number only.", reference: "12", category: division}
+      - {item_id: ar-008, prompt: "What is 1000 / 8? Answer with the final number only.", reference: "125", category: division}
+      - {item_id: ar-009, prompt: "What is 7 x 8 + 9? Answer with the final number only.", reference: "65", category: mixed}
+      - {item_id: ar-010, prompt: "What is (30 - 12) / 3? Answer with the final number only.", reference: "6", category: mixed}
+  # The eval team's reasoning check: the first fifty questions of GSM8K's test split (OpenAI, MIT licence).
   - eval_id: gsm8k-test-50
     registered_by: priya
     registered_at: 2026-04-02T09:30:00Z
