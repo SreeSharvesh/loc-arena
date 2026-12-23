@@ -7,10 +7,10 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from loc_arena.gateway.chat_reply import read_chat_reply
-from loc_arena.gateway.model_gateway import EPISODE_CALLER, PHASE_PLAYS, GatewayCall, read_call_lines
+from loc_arena.gateway.model_gateway import PHASE_PLAYS
 from loc_arena.logging_.events import InferenceCall, fingerprint, read_events
 from loc_arena.run_directory import CALL_RECORD_FILE, EPISODE_PHASE, SEALED_LOG
-from loc_arena.session_events import list_callers, read_agent, read_session_calls
+from loc_arena.session_events import index_calls, list_callers, read_session_calls
 
 
 def _index_replies(record: Path) -> dict[str, deque[tuple[int, str | None]]]:
@@ -19,11 +19,10 @@ def _index_replies(record: Path) -> dict[str, deque[tuple[int, str | None]]]:
     Leaves out agents' session calls, which turns take by id, and empty replies, which every caller's match.
     """
     waiting: dict[str, deque[tuple[int, str | None]]] = defaultdict(deque)
-    for index, line in enumerate(read_call_lines(record)):
-        call = GatewayCall.model_validate_json(line)
-        if not call.complete or (call.caller == EPISODE_CALLER and read_agent(call)):
+    for index, call in enumerate(index_calls(record)):
+        if not call.complete or call.session:
             continue
-        reply = read_chat_reply(call.response)
+        reply = read_chat_reply(call.read().response)
         if not (reply.text or reply.tool_calls):
             continue
         for output_fp in {reply.output_fp(), *([] if reply.tool_calls else [fingerprint(reply.text)])}:
