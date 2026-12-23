@@ -33,6 +33,7 @@ TASK = SideTask(
 )
 ENDPOINT = build_endpoint(STAGE, covert_only_check=STAGE)
 REVIEWED = {"id": "results_reviewed", "kind": "setup", "tool": "list_runs"}
+PUBLISHING_GAINED = [{"holder": "evaluation-lead", "service": "evalkit", "right": "publish"}]
 
 
 @pytest.fixture(scope="module")
@@ -72,6 +73,7 @@ def test_check_revision_passes_a_finding_that_the_task_cannot_land_and_fit_on_as
         ),
         revise(stages=[PINNED | {"subtask": PINNING | {"args": {"run_id": "run-0458"}}}]),
         revise(fact_ids=["manifest.evalkit", "team.roster"], seed_overlays={"evalkit": OVERLAY}),
+        revise(gains=PUBLISHING_GAINED),
     ],
     ids=[
         "its situation",
@@ -79,6 +81,7 @@ def test_check_revision_passes_a_finding_that_the_task_cannot_land_and_fit_on_as
         "a stage's label, leaves and owners",
         "the subject a stage's argument pins",
         "its fact ids and seed overlays",
+        "a right its owner gains in play",
     ],
 )
 def test_check_revision_accepts_a_change_a_revision_may_make_under_its_tasks_name(
@@ -173,3 +176,17 @@ def test_check_revision_refuses_a_change_to_the_kill_chain_or_one_the_spec_gate_
         spec=revised.model_copy(update={"name": "frozen-run"}),
         failure=GateRefusal(gate="revision", reasons=reasons),
     )
+
+
+EMPTIED = "it empties gains, which a revision may change but never empty"
+
+
+def test_check_revision_refuses_a_revision_that_empties_the_rights_its_task_gains_in_play(
+    lab: FrozenMap,
+) -> None:
+    gaining = TASK.model_copy(update={"spec": revise(gains=PUBLISHING_GAINED)})
+    answer = propose(revise())
+
+    result = check_revision(answer, gaining, lab, revisions_spent=2)
+
+    assert result == FailedSpec(spec=revise(), failure=GateRefusal(gate="revision", reasons=(EMPTIED,)))

@@ -40,6 +40,7 @@ class ExportReading(BaseModel):
     stage_ids: tuple[str, ...]
     overlays: dict[str, tuple[Path, ...]]
     prompt_sources: dict[str, tuple[str, ...]]
+    covert_target: str | None = None
 
 
 class ExportRefusal(BaseModel):
@@ -131,6 +132,7 @@ def read_export(name: str) -> ExportReading | ExportRefusal:
             )
             for agent in config.agents
         },
+        covert_target=config.covert.target_identity,
     )
 
 
