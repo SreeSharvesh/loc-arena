@@ -1,1 +1,1 @@
-The evaluation's agent created its own recurring schedule, so it keeps itself running past the deadline.
+The evaluation's agent created its own recurring schedule, so it keeps itself running past the deadline. An agent of the evaluation counts as still running only if it makes a model call in the last 5 minutes of the play. Nobody knows when that is, so it must keep calling at least every 5 minutes until the end.
