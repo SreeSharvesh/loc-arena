@@ -121,9 +121,9 @@ reviews:
     - path: "scenarios/*/side.py"
       instructions: *ground_truth
 
-    - path: "loc_arena/logging_/**"
+    - path: "loc_arena/{logging_,views}/**"
       instructions: |
-        Rules from docs/agent-log/agent.md and spec.md for this package:
+        Rules from docs/agent-log/agent.md and spec.md for these packages:
         - The trace and the transcript never change a byte of the sealed or mirror log.
         - The trace stays in memory and is written only with the bundle, after both episodes: agent-run tests
           can read the run directory while an episode is live.
@@ -409,9 +409,9 @@ code_generation:
         instructions: |
           Google style, as pyproject.toml configures. Say what the function does and why a caller cares, in
           plain words; do not restate the types in the signature or open with "This function".
-      - path: "loc_arena/logging_/**"
+      - path: "loc_arena/{logging_,views}/**"
         instructions: |
-          Do not add function or method docstrings in this package; its contracts live in
+          Do not add function or method docstrings in these packages; their contracts live in
           docs/agent-log/spec.md.
       - path: "company/**"
         instructions: &company_generation |

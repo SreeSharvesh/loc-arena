@@ -20,9 +20,9 @@ from loc_arena.explorer.build import (
 )
 from loc_arena.explorer.page import StepView
 from loc_arena.explorer.placement import PlacedEvent
-from loc_arena.explorer.scores import RunScores, read_scores
 from loc_arena.explorer.settings import ExplorerSettings
 from loc_arena.logging_.events import Event
+from loc_arena.scores_file import RunScores, read_scores
 
 from tests._scores import SAFETY, SCORES
 from tests._stored_run import unpack_stored_run

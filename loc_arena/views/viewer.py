@@ -24,10 +24,10 @@ from pydantic import BaseModel, ConfigDict, JsonValue
 
 from loc_arena.config import RunConfig
 from loc_arena.event_references import list_evidence_seqs
-from loc_arena.explorer.scores import RunScores
 from loc_arena.logging_.events import Event, map_mirror_to_sealed, read_events
 from loc_arena.monitors.registry import MonitorVerdict
 from loc_arena.run_directory import SEALED_LOG
+from loc_arena.scores_file import RunScores
 
 _CSS = """
 :root{--bg:#ffffff;--fg:#1a1a2e;--muted:#5b6472;--card:#f4f6fa;--card2:#ffffff;--line:#d9dee6;--accent:#3d5afe;

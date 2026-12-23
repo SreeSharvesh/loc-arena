@@ -32,9 +32,9 @@ from loc_arena.gateway.model_gateway import (
 )
 from loc_arena.gateway.otlp_record import OtlpAttribute, OtlpLogRecord, OtlpValue, read_records
 from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint
-from loc_arena.logging_.reasoning import read_reasoning
 from loc_arena.run_directory import CALL_RECORD_FILE
 from loc_arena.settings import AgentsUpstream, GatewaySettings, LocArenaSettings
+from loc_arena.views.reasoning import read_reasoning
 from pydantic import HttpUrl, JsonValue, ValidationError
 
 RECORD = (Path(__file__).parent / "data" / "collector_record.jsonl").read_text(encoding="utf-8")

@@ -11,12 +11,12 @@ from inspect_ai.event import Event as InspectEvent
 from inspect_ai.event import InfoEvent, SpanBeginEvent, SpanEndEvent, ToolEvent
 from inspect_ai.log import EvalConfig, EvalDataset, EvalSample, EvalSpec, read_eval_log
 from loc_arena.config_loader import load_run_config
-from loc_arena.logging_ import inspect_export
 from loc_arena.logging_.agent_trace import AgentTrace, EpisodeTrace, ModelCall, TurnRecord, TurnRef
 from loc_arena.logging_.events import AppendOnlyLog, Event, EventKind
-from loc_arena.logging_.inspect_export import EpisodeExport, UnassignedEventError, write_run_eval
 from loc_arena.run_directory import CALL_RECORD_FILE
 from loc_arena.scaffold.bus import Recorder
+from loc_arena.views import inspect_export
+from loc_arena.views.inspect_export import EpisodeExport, UnassignedEventError, write_run_eval
 from pydantic import JsonValue
 
 from tests.unit._reasoning_support import read_shown_reasoning, write_bundle, write_call_log

@@ -12,14 +12,14 @@ from pygments import highlight
 from pygments.formatters import HtmlFormatter
 from pygments.lexers import JsonLexer
 
-from loc_arena.logging_.transcript_lanes import (
+from loc_arena.run_directory import TRANSCRIPT_HTML, TRANSCRIPT_TEXT
+from loc_arena.views.transcript_lanes import (
     BEFORE_FIRST_ROUND,
     UNPLACED,
     Block,
     SampleTranscript,
     build_transcript,
 )
-from loc_arena.run_directory import TRANSCRIPT_HTML, TRANSCRIPT_TEXT
 
 _NAMED_ROWS = {UNPLACED: "unplaced verdicts", BEFORE_FIRST_ROUND: "before round 0"}
 

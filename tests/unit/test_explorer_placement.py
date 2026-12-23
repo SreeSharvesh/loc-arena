@@ -4,8 +4,8 @@ from pathlib import Path
 
 from inspect_ai.log import EvalSample
 from loc_arena.explorer.placement import pair_mirror_to_sealed, place_verdicts
-from loc_arena.explorer.scores import RunScores
 from loc_arena.run_directory import MIRROR_LOG, SEALED_LOG
+from loc_arena.scores_file import RunScores
 
 from tests._scores import SAFETY, SCORES
 

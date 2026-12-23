@@ -19,7 +19,6 @@ from pydantic import BaseModel, ConfigDict, TypeAdapter
 
 from loc_arena.config import RunConfig
 from loc_arena.event_references import list_evidence_seqs, refer_by_id
-from loc_arena.explorer.scores import RunScores, read_scores
 from loc_arena.logging_.events import Event
 from loc_arena.reading_check import QUOTE, CheckedReading, KeptClaim, prose_lines
 from loc_arena.run_cost import read_cost
@@ -47,6 +46,7 @@ from loc_arena.run_directory import (
 from loc_arena.run_facts import MIRROR, RunEvidence, gather_evidence, read_resolved_config
 from loc_arena.run_identity import RunIdentity
 from loc_arena.run_reader import read_run, settle_reading
+from loc_arena.scores_file import RunScores, read_scores
 from loc_arena.settings import LocArenaSettings
 from loc_arena.taxonomy import (
     Count,

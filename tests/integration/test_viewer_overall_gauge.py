@@ -22,7 +22,7 @@ from typing import Any
 import pytest
 from loc_arena.config_loader import load_run_config
 from loc_arena.logging_.events import AppendOnlyLog, Event
-from loc_arena.logging_.viewer import build_report
+from loc_arena.views.viewer import build_report
 
 EM_DASH = "\u2014"
 EN_DASH = "\u2013"

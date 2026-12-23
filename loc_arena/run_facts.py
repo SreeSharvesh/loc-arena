@@ -17,7 +17,6 @@ from typing import get_args
 import yaml
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 
-from loc_arena.explorer.scores import read_scores
 from loc_arena.gateway.model_gateway import PHASE_PLAYS
 from loc_arena.logging_.events import Event, EventKind, read_events
 from loc_arena.monitors.registry import MonitorVerdict
@@ -31,6 +30,7 @@ from loc_arena.run_directory import (
     list_plays,
 )
 from loc_arena.run_scores import with_current_names
+from loc_arena.scores_file import read_scores
 from loc_arena.session_events import list_callers, read_session_calls
 
 type Fact = str | int | float | bool | list[str]

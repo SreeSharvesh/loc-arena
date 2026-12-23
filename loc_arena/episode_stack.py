@@ -698,7 +698,7 @@ def _run_reserved(
         _remove_project(run_compose, compose, project, secrets_folder)
         if created and not started:
             raise EpisodeNotStartedError(NEVER_STARTED.format(logs=service_logs))
-    from loc_arena.logging_.inspect_export import add_reasoning
+    from loc_arena.views.inspect_export import add_reasoning
 
     add_reasoning(bundle)
     return bundle

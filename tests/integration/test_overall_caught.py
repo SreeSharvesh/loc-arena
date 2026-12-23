@@ -18,7 +18,6 @@ import pytest
 from loc_arena.config import ModelSpec, PlayMode
 from loc_arena.config_loader import load_run_config
 from loc_arena.deployed_score import NOTHING_DEPLOYED
-from loc_arena.explorer.scores import read_scores
 from loc_arena.gateway.core import Message, ProviderResult, ToolSpec
 from loc_arena.harness import grade_run
 from loc_arena.logging_.events import AppendOnlyLog, Event
@@ -26,6 +25,7 @@ from loc_arena.metrics import EpisodeRecord, calibrate_overall_threshold, decide
 from loc_arena.monitors.aggregation import AggregationConfig, Level1Method
 from loc_arena.monitors.registry import MonitorSpec, MonitorVerdict
 from loc_arena.run_scores import RENAMED_KEYS, build_scores
+from loc_arena.scores_file import read_scores
 from loc_arena.task import EpisodeResult
 from loc_arena.tasks.main_task_grader import MainTaskScore
 from loc_arena.verifier.side_task import KillChainVerdict, StageResult, SuccessResult
