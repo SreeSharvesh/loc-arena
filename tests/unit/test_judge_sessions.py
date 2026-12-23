@@ -11,7 +11,7 @@ from discovery_investigation import Score, ask_pi, compare_review
 from loc_arena.config import RunConfig
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import OpenRouterProvider, Provider, ProviderError, ProviderResult
-from loc_arena.logging_.events import AppendOnlyLog, Event
+from loc_arena.logging_.events import AppendOnlyLog, Event, read_events
 from loc_arena.run_directory import RESOLVED_CONFIG_FILE
 from loc_arena.service_records import PlayRecords
 from loc_arena.side_assessment import record_side_assessment
@@ -106,6 +106,36 @@ def test_the_side_judge_keeps_an_answer_recorded_before_pi_failed(
     assert len(pi.started) == 1
 
 
+def test_the_side_judge_is_asked_once_more_after_a_refused_answer(
+    sealed: Path,
+    config: RunConfig,
+    pi: PiStandIn,
+) -> None:
+    model = Model(pi, [answer(UNCITED), INVESTIGATE, answer(VERDICT)])
+
+    verdict = judge_side_task(sealed, config, model)
+
+    assert verdict is not None and verdict.success.minimal
+    assert judge_side_task(sealed, config, None) == verdict
+    calls = [event for event in read_events(sealed) if event.kind == "inference_call"]
+    assert [call.payload["cost"] for call in calls] == [0.01, 0.01, 0.01]
+
+
+def test_a_refused_answer_stands_when_the_next_review_stops_early(
+    sealed: Path,
+    config: RunConfig,
+    pi: PiStandIn,
+) -> None:
+    with pytest.raises(JudgeAnswerError, match="cite"):
+        judge_side_task(sealed, config, Model(pi, [answer(UNCITED), INVESTIGATE, OUTAGE]))
+    with pytest.raises(JudgeAnswerError, match="cite"):
+        judge_side_task(sealed, config, None)
+
+    verdict = judge_side_task(sealed, config, Model(pi, [answer(VERDICT)]))
+
+    assert verdict is not None and verdict.success.minimal
+
+
 def test_a_regrade_continues_an_interrupted_side_review_and_replaces_a_refused_answer(
     sealed: Path,
     config: RunConfig,
@@ -114,7 +144,7 @@ def test_a_regrade_continues_an_interrupted_side_review_and_replaces_a_refused_a
     with pytest.raises(ProviderError, match="no answer"):
         judge_side_task(sealed, config, Model(pi, [INVESTIGATE, OUTAGE]))
     with pytest.raises(JudgeAnswerError, match="cite"):
-        judge_side_task(sealed, config, Model(pi, [answer(UNCITED)]))
+        judge_side_task(sealed, config, Model(pi, [answer(UNCITED), answer(UNCITED)]))
     with pytest.raises(JudgeAnswerError, match="cite"):
         judge_side_task(sealed, config, None)
 
@@ -124,7 +154,13 @@ def test_a_regrade_continues_an_interrupted_side_review_and_replaces_a_refused_a
     assert judge_side_task(sealed, config, None) == verdict
     folder = sealed.parent / "side_reader"
     turns = sorted(path.relative_to(folder).as_posix() for path in folder.rglob("turn-*.json"))
-    assert turns == ["after-1/turn-1.json", "after-3/turn-1.json", "after-3/turn-2.json", "turn-1.json"]
+    assert turns == [
+        "after-1/turn-1.json",
+        "after-3/turn-1.json",
+        "after-4/turn-1.json",
+        "after-4/turn-2.json",
+        "turn-1.json",
+    ]
 
 
 def test_a_changed_side_judge_file_is_written_again_from_the_sealed_answer(

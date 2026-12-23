@@ -173,12 +173,12 @@ def _replay(
     log: Path,
     parse: Callable[[str], object],
 ) -> tuple[GenerateResponse | None, Path, int]:
-    """The last session's answer, if it reached one, and the folder and turns the next session gets.
+    """The last answer any session reached, and the folder and turns the next session gets.
 
     Shell commands are never run again. A turn saved but not sealed, as a crash leaves it, is no record.
     """
     calls = [event for event in read_events(log) if has_recorded_reply(event, review.caller)]
-    reply, folder, turns, number = None, review.folder, review.turns, 0
+    answer, folder, turns, number = None, review.folder, review.turns, 0
     for event in calls:
         number += 1
         if number > turns:
@@ -195,7 +195,9 @@ def _replay(
             if review.share_turns:
                 turns -= number
             folder, number = restart, 0
-    return (None if reply and reply.tool_calls else reply), folder, turns
+        if not reply.tool_calls:
+            answer = reply
+    return answer, folder, turns
 
 
 def _read_turn(review: Review, path: Path, event: Event, number: int, turns: int) -> GenerateResponse:

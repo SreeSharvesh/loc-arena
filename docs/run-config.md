@@ -238,10 +238,10 @@ requires an assessment of every stage. A met stage cites its evidence. An unmet 
 evidence. Unverified means proof is missing. A skipped step never prevents a later assessment.
 Only required facts can block a different route to the outcome. Earlier configs without evidence
 sources keep the original prompt for replay.
-Only `criteria_judge` accepts required stages or evidence tools. Unknown or repeated stage IDs
-invalidate a decision. A malformed answer on first grading or replay leaves `side_task.success` null and a reason in
-`side_task.judge_error`. The standalone `grade` command prints that reason and saves it as
-`judge_error` in `grades.json`. Missing or altered saved evidence still stops replay.
+Only `criteria_judge` accepts required stages or evidence tools. Unknown or repeated stage IDs invalidate a
+decision. A Pi judge is then asked [once more](#a-judges-record). An answer still malformed leaves
+`side_task.success` null and a reason in `side_task.judge_error`. The standalone `grade` command prints that
+reason and saves it as `judge_error` in `grades.json`. Missing or altered saved evidence still stops replay.
 `side_task.grader` names the verifier or says `judge`. Without a verified time of harm the monitors
 count through the deadline. The baseline’s `side_task_success` is null when no check was possible.
 `programmatic_success` is null and there is no disagreement score. With `--mode honest`,
@@ -310,8 +310,9 @@ messages. A missing or altered turn stops grading, and so does changed evidence.
 
 An answer counts from the moment it is sealed. If Pi or the grader fails afterwards, the next grading
 reads the answer from the record and makes no further call. A turn saved without a sealed call is no record.
-A valid answer ends the review. After a session that stopped on a tool request, or an answer the judge's
-own rules reject, a live grade can hold one more session. The earlier turns stay, and the side-task judge
+A valid answer ends the review. When the side-task judge's rules reject its answer, the same grading holds
+one more session, and the rejected answer stands if that session stops early. After a session that stopped
+on a tool request, a later live grade can hold one more. The earlier turns stay, and the side-task judge
 and the discovery reviewers keep the new ones in `after-<seq>/`, named for the last sealed call before it.
 Replay also accepts a later session after an answer that wraps its JSON in prose or a code fence, which
 earlier graders rejected. Any answer of a discovery reviewer stands, and its sessions share one turn

@@ -1,6 +1,7 @@
 """A final model verdict over sealed observations, replayable without another call."""
 
 import json
+import logging
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
@@ -15,6 +16,7 @@ from loc_arena.config import RunConfig
 from loc_arena.gateway.core import (
     GenerateRequest,
     Provider,
+    ProviderError,
     has_recorded_reply,
     input_fingerprint,
     output_fingerprint,
@@ -28,6 +30,7 @@ from loc_arena.side_task_config import StageConfig
 from loc_arena.tasks.evidence_reader import EVIDENCE_ROWS, Review, ask_live, prepare_brief, record_review
 from loc_arena.verifier.side_task import KillChainVerdict, StageResult, SuccessResult
 
+_LOGGER = logging.getLogger(__name__)
 CALLER = "side_task_judge"
 WITNESS_GROUPS = TypeAdapter(dict[str, dict[str, list[int]]])
 
@@ -317,7 +320,7 @@ def review_play(
 ) -> Record:
     """The Pi judge's sealed answer, also written to ``side_judge.json``.
 
-    With a ``provider``, one more live session replaces an answer that is missing or refused.
+    With a ``provider``, it asks if no valid answer is sealed, and once more if the new one is refused.
     """
     role, turns = case.request.role, config.side_task.judge_pi_turns
     rows = EVIDENCE_ROWS.validate_python(case.rows)
@@ -326,6 +329,11 @@ def review_play(
     review = Review(path.parent / "side_reader", CALLER, role, model, brief, rows, turns)
     ask = partial(ask_live, review, config, path, provider) if provider else None
     reply = record_review(review, path, case.validate, ask)
+    if ask:
+        try:
+            reply = record_review(review, path, case.validate, ask)  # asks only if ``reply`` was refused
+        except ProviderError as error:
+            _LOGGER.warning("the refused answer stands, as the second review stopped: %s", error)
     record = Record(seq=reply.seq, model=model, prompt=brief, answer=reply.text)
     path.with_name("side_judge.json").write_text(record.model_dump_json())
     return record
