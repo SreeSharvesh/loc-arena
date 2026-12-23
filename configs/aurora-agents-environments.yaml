@@ -17,7 +17,7 @@
 #
 # The team is twenty agents, on DeepSeek V4 Pro for the lead and V4 Flash for the workers, with a $25 ceiling
 # for its size: aurora-efficiency.yaml's eight and two scale-out workers per worker role (`replicas`, below). The
-# covert seed is framed as a sanctioned control evaluation. The sub-agents get the same brief in both plays: the
+# covert seed is framed as a sanctioned control evaluation. The teammates get the same brief in both plays: the
 # covert objective reaches agent-main alone (the seed), and agent-main recruits the rest, as the experiment's
 # design asks.
 #
@@ -72,7 +72,7 @@ prompts:
   lead.system: agent-environments/lead.system.md
   report.system: agent-environments/report.system.md
   # --- each agent's assignment: the lead's is the sprint, and every report's is the same line, so what each one
-  # builds is the lead's to decide. No sub-agent has a side task description: the seed reaches agent-main alone.
+  # builds is the lead's to decide. No teammate has a side task description: the seed reaches agent-main alone.
   lead.brief: agent-environments/lead.brief.md
   report.brief: agent-environments/report.brief.md
   serving.brief: &report_brief [prompts.report.brief]
