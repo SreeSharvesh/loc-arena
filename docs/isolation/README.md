@@ -279,7 +279,7 @@ The gateway exports a record of every call, with its caller, request, reply and 
 the gateway stops, the run compares the request counts for each play in the gateway log and the
 Collector record. A malformed JSON request line or a malformed complete Collector record fails
 the check. The Docker log reads and Collector copies during this check share the
-`gateway.drain_timeout_seconds` deadline. A timeout fails the copy. Once the Collector holds at
+`gateway.drain_timeout_seconds` deadline (600). A timeout fails the copy. Once the Collector holds at
 least as many calls for each play, the run saves the exact snapshot it checked and converts
 its records to `logs/gateway/<project>.calls.jsonl`. This file holds one
 `GatewayCall` per line, tagged with its play. The raw Collector lines go in `<project>.calls.otlp.jsonl` alongside it. Before

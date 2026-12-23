@@ -30,9 +30,6 @@ episode:
 pi:
   minimum_play_seconds: 900      # a job an agent left running gets the time a verifier asks for
 
-gateway:
-  drain_timeout_seconds: 600   # allow the Collector to finish a full team's call record
-
 stack:
   service_memory_limit: 1g      # Phoenix collects all 25 sessions' traces
 

@@ -385,7 +385,7 @@
     const foreign = s.calls.filter(c => c.identity !== own);
     if (foreign.length) extra.push(`${plural(foreign.length, 'model call')} as ${[...new Set(foreign.map(c => c.identity))].join(', ')}`);
     if (t && t.blocked) extra.push(`blocked: ${t.blocked}`);
-    if (t && t.failed) extra.push(`failed: ${t.failed}`);
+    else if (t && t.failed) extra.push(`failed: ${t.failed}`);
     else if (t) extra.push(`→ ${oneLine(t.result_text).slice(0, 140) || 'no result'}`);
     const sent = COMM.filter(c => c.step === s.id && c.kind === 'message');
     const cls = ['tc', levelOf(s.peak), s.covert.length ? 'covert' : ''].filter(Boolean).join(' ');

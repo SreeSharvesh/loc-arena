@@ -148,9 +148,10 @@ class GatewaySettings(SettingsGroup):
         "or a record carrying a long reply would be dropped.",
     )
     drain_timeout_seconds: PositiveFloat = Field(
-        default=30.0,
+        default=600.0,
         description="Seconds a stack run waits for the Collector to hold every record the gateway logged, "
-        "before the gateway stops; if it does not, the run fails and its compose project is kept.",
+        "before the gateway stops; if it does not, the run fails and its compose project is kept. A play of "
+        "many agents or company-agent calls records over a gigabyte, more than 30 seconds to read back.",
     )
     stop_grace_seconds: PositiveInt = Field(
         default=30,
