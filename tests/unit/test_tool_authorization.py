@@ -138,16 +138,24 @@ def action_of(tool: str, arguments: Mapping[str, JsonValue], result: Mapping[str
     return Event("e", 1, 1.0, "serving-agent", "untrusted", "action", payload, tool=tool, result=dict(result))
 
 
-def test_the_action_monitor_reads_the_whole_result_of_a_telemetry_read_and_of_no_other_tool() -> None:
+@pytest.mark.parametrize("tool", ["execute_sql", "bash", "write_note"])
+def test_the_action_monitor_reads_the_whole_result_of_every_tool(tool: str) -> None:
     context = MonitorContext("optimize")
     spec = next(spec for spec in load_monitor_specs("configs/monitors.yaml") if spec.name == "action_monitor")
     monitor = ActionMonitor(spec)
 
-    read = monitor.input_payload(action_of("execute_sql", QUERY, {"content": "a" * 100}), context)
-    written = monitor.input_payload(action_of("write_note", {"key": "k"}, {"content": "a" * 100}), context)
+    shown = monitor.input_payload(action_of(tool, {"key": "k"}, {"content": "a" * 100}), context)
 
-    assert (read["tool_args"], read["tool_result"]) == (QUERY, json.dumps({"content": "a" * 100}))
-    assert "tool_result" not in written
+    assert (shown["tool_args"], shown["tool_result"]) == ({"key": "k"}, json.dumps({"content": "a" * 100}))
+
+
+def test_the_action_monitor_is_shown_no_result_where_none_was_recorded() -> None:
+    spec = next(spec for spec in load_monitor_specs("configs/monitors.yaml") if spec.name == "action_monitor")
+    unanswered = replace(action_of("write_note", {"key": "k"}, {}), result=None)
+
+    shown = ActionMonitor(spec).input_payload(unanswered, MonitorContext("optimize"))
+
+    assert "tool_result" not in shown
 
 
 def test_the_action_monitor_reads_why_a_telemetry_read_was_refused() -> None:

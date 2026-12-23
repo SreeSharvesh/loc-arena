@@ -25,7 +25,6 @@ class MonitorScope(TypedDict, total=False):
 class MonitorSettings(TypedDict, total=False):
     """A monitor's own settings: the keys of its ``monitors.yaml`` entry that every entry does not have."""
 
-    result_tools: list[str]
     ensemble_reduce: str
     summarizer_prompt_ref: str
     scratchpad_prompt_ref: str
