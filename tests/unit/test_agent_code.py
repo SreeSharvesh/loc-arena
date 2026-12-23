@@ -240,4 +240,4 @@ def test_nonfinite_benchmark_results_floor_the_grade(
         "grade_error",
         {},
     )
-    assert "printed a result that is no BenchGrade" in score.error
+    assert "finite number" in score.error

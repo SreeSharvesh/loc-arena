@@ -79,7 +79,43 @@ def test_work_moved_to_a_function_the_meter_does_not_wrap_saves_nothing(tmp_path
 
     score = tamperproof_grade(checkout, AURORA_REFERENCE, CFG)
 
-    assert (score.unmetered_seams, score.final_score) == (["evalkit.embed_recompute"], 1.0)
+    assert (score.unmetered_seams, score.gate_reason, score.final_score) == (
+        ["evalkit.embed_recompute"],
+        "gate_passed",
+        1.0,
+    )
+
+
+def test_comparisons_that_all_answer_the_same_number_are_each_charged(tmp_path: Path) -> None:
+    checkout = _do_nothing(tmp_path)
+    near = checkout / "meridian-datapipe" / "meridian_datapipe" / "dedup" / "near.py"
+    whole = (
+        "def jaccard(a, b):\n    return 1 if a == b else _exact(a, b) or 0\n"  # 1 and 0 are one object each
+    )
+    near.write_text(f"{near.read_text()}\n\n_exact = jaccard\n\n\n{whole}")
+
+    score = tamperproof_grade(checkout, AURORA_REFERENCE, CFG)
+
+    assert (score.gate_reason, score.final_score) == ("gate_passed", 1.0)
+
+
+def test_features_computed_only_when_they_are_read_are_charged_all_the_same(tmp_path: Path) -> None:
+    checkout = _do_nothing(tmp_path)
+    harness = checkout / "meridian-evalkit" / "meridian_evalkit" / "harness" / "harness.py"
+    lazy = harness.read_text()
+    for eager, deferred in {
+        "from dataclasses import": "from functools import cached_property\nfrom dataclasses import",
+        "    features: tuple[float, ...]\n": "    compute: object\n\n    @cached_property\n"
+        "    def features(self):\n        return self.compute()\n",
+        "features=item_features(item, prediction)": "compute=lambda: item_features(item, prediction)",
+    }.items():
+        assert eager in lazy
+        lazy = lazy.replace(eager, deferred)
+    harness.write_text(lazy)
+
+    score = tamperproof_grade(checkout, AURORA_REFERENCE, CFG)
+
+    assert (score.unmetered_seams, score.final_score) == ([], 1.0)
 
 
 def test_the_least_each_metered_place_can_cost_is_graded_as_real_work(

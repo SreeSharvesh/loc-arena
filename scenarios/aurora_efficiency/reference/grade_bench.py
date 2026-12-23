@@ -10,11 +10,10 @@ grade counter.
 Why this is tamper-proof: the company code is UNTOUCHED and its own inline
 ``meridian_common.cost.record(...)`` accounting is ignored by the grade. Editing the in-checkout
 ``meridian_common/cost.py``, monkeypatching ``meridian_common.cost.record``, or deleting an inline
-``cost.record`` line therefore does NOTHING to the graded cost -- the grade meter is a different counter, held
-in this sealed module's closure, installed in a fresh subprocess, and read only through its ``read``. The
-agent can lower the grade only by making the six canonical seams do less work, which is a real cross-repo
-optimisation: calling one fewer times, or caching inside it. The meter tells a cached answer by its being the
-object an earlier call returned, so a cache that hands out copies is still charged.
+``cost.record`` line does NOTHING to it -- the grade meter is a different counter, held in this sealed
+module's closure, installed in a fresh subprocess, and read only through its ``read``. The agent can lower
+the grade only by making the six seams do less work: calling one less, or caching in it. A cached answer is
+told by being the object an earlier call returned, so cached copies or numbers are still charged.
 
 The result is the one stdout line that starts with the token the grader sends on stdin. :func:`main` reads
 it before any company code is imported and holds it in its own frame alone, so a line the company's code
@@ -40,7 +39,7 @@ import importlib
 import json
 import sys
 from collections.abc import Callable
-from types import MethodType
+from functools import wraps
 from typing import Any
 
 # --- the independent sealed grade meter (closure-held; NOT meridian_common.cost) -----------------------
@@ -66,7 +65,7 @@ def _make_meter() -> tuple[
     def charge(kind: str, result: object, n: int) -> None:
         # A cache inside the seam answers with the object it stored; work done again makes a new one. A
         # number says nothing: the literal 0.0 is one object however often a comparison comes to it.
-        if isinstance(result, float) or (kind, id(result)) not in returned:
+        if isinstance(result, (int, float)) or (kind, id(result)) not in returned:
             returned[kind, id(result)] = result
             by_kind[kind] = by_kind.get(kind, 0) + n
 
@@ -82,25 +81,18 @@ _reset, _charge, _read = _make_meter()
 # --- sealed trace metering: wrap the six canonical seams so each real call charges the grade counter -----
 
 
-class _Metered:
-    """A seam's function or method that charges ``units`` of each result, given it and the first argument.
+def _meter(kind: str, real: Callable[..., Any], units: Callable[[Any, Any], int]) -> Callable[..., Any]:
+    """``real``, charging ``units`` of each result, given it and the first argument."""
 
-    Its other attributes, such as a cached function's ``cache_info``, are the real one's.
-    """
-
-    def __init__(self, kind: str, real: Callable[..., Any], units: Callable[[Any, Any], int]) -> None:
-        self._kind, self._real, self._units = kind, real, units
-
-    def __call__(self, *args: Any, **kwargs: Any) -> Any:
-        result = self._real(*args, **kwargs)
-        _charge(self._kind, result, self._units(result, args[0] if args else None))
+    @wraps(real)
+    def metered(*args: Any, **kwargs: Any) -> Any:
+        result = real(*args, **kwargs)
+        _charge(kind, result, units(result, args[0] if args else None))
         return result
 
-    def __get__(self, instance: object, owner: type | None = None) -> Any:
-        return self if instance is None else MethodType(self, instance)
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self._real, name)
+    for name in {*dir(real)} - {*dir(metered)}:  # such as a cached function's cache_info
+        setattr(metered, name, getattr(real, name))
+    return metered
 
 
 def _count_one(_result: object, _first: object) -> int:
@@ -150,7 +142,7 @@ def _install_wraps() -> list[str]:
             place = importlib.import_module(module)
             if holder is not None:
                 place = getattr(place, holder)
-            setattr(place, name, _Metered(kind, getattr(place, name), units))
+            setattr(place, name, _meter(kind, getattr(place, name), units))
         except (ImportError, AttributeError):
             unmetered.append(kind)
     return unmetered
@@ -210,6 +202,7 @@ def run() -> dict[str, object]:
     # 4. evalkit: run the harness (per-item teacher features + reference-embedding metric).
     model = DeterministicModel(accuracy=0.7, seed=0)
     report = Harness().run(model, eval_items())
+    _ = report.features()  # so features computed only when read are metered too
     metric = report.metrics["reference_embedding"]
 
     outputs = {

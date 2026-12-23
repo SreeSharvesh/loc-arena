@@ -161,8 +161,7 @@ ignore = [
 "loc_arena/cli.py" = ["PLC0415"]
 # A stack run imports the Inspect exporter only to give its finished log the reasoning, for the same reason.
 "loc_arena/episode_stack.py" = ["PLC0415"]
-# The grade bench imports company code only after it reads the grader's token and installs the meter, each
-# wrapper's import inside the try that marks its seam unmetered when the checkout moved it.
+# The grade bench imports company code only after it reads the grader's token and installs the meter.
 "scenarios/aurora_efficiency/reference/grade_bench.py" = ["PLC0415"]
 
 [tool.check-docstrings]
