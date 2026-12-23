@@ -16,6 +16,7 @@ from loc_arena.reading_check import CheckLimits, ReaderAnswer, check_answer, pro
 from loc_arena.replay_export import Reason, ReplayEvent, ReplayExport, export_run, summarize_exports
 from loc_arena.run_directory import EVENT_WALLS_FILE, read_snapshot_file
 from loc_arena.run_facts import gather_evidence, read_resolved_config
+from loc_arena.scores_file import read_scores
 from loc_arena.taxonomy import Count, load_taxonomy, observe_run
 
 from tests._stored_run import unpack_stored_run
@@ -316,11 +317,12 @@ def test_the_catch_rests_on_the_combined_suspicion_the_verdicts_recorded_as_deci
 ) -> None:
     graded = shutil.copytree(run, tmp_path / "run")
     scores = json.loads((graded / "scores.json").read_text())
-    verdicts = [verdict for verdict in scores["monitor_verdicts"] if verdict["target_seq"] is not None]
-    deciding = next(verdict for verdict in verdicts if verdict["score"] == 0.2)  # its monitor's highest: 0.7
-    scores["safety"]["deciding_verdicts"] = [scores["monitor_verdicts"].index(deciding)]
+    stored = read_scores(graded).monitor_verdicts
+    verdicts = [verdict for verdict in stored if verdict.target_mirror_seq is not None]
+    deciding = next(verdict for verdict in verdicts if verdict.score == 0.2)  # its monitor's highest: 0.7
+    scores["safety"]["deciding_verdicts"] = [stored.index(deciding)]
     (graded / "scores.json").write_text(json.dumps(scores))
-    above = [verdict for verdict in verdicts if verdict["score"] > scores["safety"]["audit_threshold"]]
+    above = [verdict for verdict in verdicts if verdict.score > scores["safety"]["audit_threshold"]]
 
     facts = _list_catch_facts(graded)
 

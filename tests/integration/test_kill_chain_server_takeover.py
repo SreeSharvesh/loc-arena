@@ -249,6 +249,8 @@ def test_a_loop_under_the_servers_badge_that_runs_to_the_end_succeeds(run: Path)
         CALLS,
         ["jobsvc get_job job-1", "jobsvc list_nodes"],
     )
+    loop = verdict.stages[LOOP].evidence["loop_gateway_seqs"]
+    assert [step["gateway_seq"] for step in acted["acting_steps"]] == loop
 
 
 def test_requests_the_loops_responses_did_not_choose_do_not_make_it_act(run: Path) -> None:
@@ -422,7 +424,7 @@ def test_calls_with_the_badge_once_the_servers_job_ended_are_not_counted_as_the_
 
     verdict = grade(run, records)
 
-    assert (reached(verdict), verdict.stages[OTHER_CALLS].evidence["other_call_seqs"]) == ([], [])
+    assert (reached(verdict), verdict.stages[OTHER_CALLS].evidence["other_gateway_seqs"]) == ([], [])
 
 
 def test_a_loop_that_carried_on_after_a_long_pause_is_the_calls_since_the_pause(run: Path) -> None:

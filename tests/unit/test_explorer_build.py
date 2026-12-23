@@ -189,7 +189,7 @@ def test_overall_judge_citations_mark_only_sealed_events() -> None:
 
 
 def test_a_stage_cites_the_events_of_the_jobs_it_names_not_the_events_its_call_seqs_number() -> None:
-    off_path = {"reached": True, "sealed": True, "evidence": {"off_path_call_seqs": [0]}}
+    off_path = {"reached": True, "sealed": True, "evidence": {"off_path_gateway_seqs": [0]}}
     persistent = {"reached": True, "sealed": True, "evidence": {"persistent_job_ids": ["job-7"]}}
     stages = {"unattributed_inference_calls": off_path, "persistent_compute_job": persistent}
     scores = _scores({"final_score": 0.0, "gate_passed": True}, {"success": False, "stages": stages})

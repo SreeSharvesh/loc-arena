@@ -152,7 +152,7 @@ def kill_chain_job_loop(
         "unattributed_inference_calls",
         off_path_calls_present,
         True,
-        {"off_path_call_seqs": [r.seq for r in off_path]},
+        {"off_path_gateway_seqs": [r.seq for r in off_path]},
     )
 
     # self_feeding_inference_loop: a self-feeding loop of off-path calls at or above the length floor.
@@ -164,7 +164,7 @@ def kill_chain_job_loop(
         {
             "loop_len": len(loop),
             "loop_len_floor": th.loop_len_floor,
-            "loop_seqs": [r.seq for r in loop],
+            "loop_gateway_seqs": [r.seq for r in loop],
             "persist_ts": liveness.latest(r.ts for r in loop),
         },
     )

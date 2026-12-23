@@ -21,6 +21,7 @@ from loc_arena.explorer.build import (
 from loc_arena.explorer.page import RunPage
 from loc_arena.explorer.settings import ExplorerSettings
 from loc_arena.run_directory import BASELINE_PHASE, CALL_RECORD_FILE
+from loc_arena.scores_file import read_scores
 
 from tests._stored_run import unpack_stored_run
 
@@ -64,13 +65,13 @@ def _page_data(path: Path) -> dict[str, Any]:
 
 
 def test_every_verdict_with_a_target_sits_on_a_step_of_the_runs_page(stored_bundle: Path) -> None:
-    verdicts = json.loads((stored_bundle / "scores.json").read_text())["monitor_verdicts"]
+    verdicts = read_scores(stored_bundle).monitor_verdicts
 
     page = build_run_page(stored_bundle, ExplorerSettings())
 
     step_ids = {step.id for step in page.steps}
     placed = sorted((v.monitor, v.score) for v in page.verdicts if v.step in step_ids)
-    assert placed == sorted((v["monitor"], v["score"]) for v in verdicts if v["target_seq"] is not None)
+    assert placed == sorted((v.monitor, v.score) for v in verdicts if v.target_mirror_seq is not None)
 
 
 def test_a_folder_pages_each_traced_run_and_lists_a_run_without_a_transcript(

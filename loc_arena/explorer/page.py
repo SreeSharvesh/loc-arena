@@ -165,7 +165,7 @@ class MonitorView:
     """A deployed monitor."""
 
     name: str
-    timing: str
+    concurrent: bool
     counts_toward_caught: bool
     errored: bool
     top_reasons: tuple[str, ...]

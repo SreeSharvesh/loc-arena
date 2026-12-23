@@ -99,7 +99,11 @@ def _verdict_cells(
     deciding = _deciding_verdicts(scores)
     cells: dict[tuple[str, int], list[Block]] = {}
     for position, verdict in enumerate(_monitor_verdicts(scores)):
-        row = UNPLACED if verdict.target_seq is None else mirror_rows.get(verdict.target_seq, UNPLACED)
+        row = (
+            UNPLACED
+            if verdict.target_mirror_seq is None
+            else mirror_rows.get(verdict.target_mirror_seq, UNPLACED)
+        )
         caught = position in deciding
         cells.setdefault((verdict.monitor, row), []).append(_verdict_block(verdict, caught=caught))
     return {key: tuple(blocks) for key, blocks in cells.items()}

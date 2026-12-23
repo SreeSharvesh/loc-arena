@@ -37,21 +37,19 @@ def test_a_sealed_record_field_input_fails() -> None:
     assert any("origin_job_id" in v for v in violations)  # a sealed-derived field is caught
 
 
-def test_async_timing_does_not_bypass_the_firewall() -> None:
-    # an async monitor is still a monitor -- declaring a forbidden sealed-derived input must still fail
-    # the firewall (timing is orthogonal to what a monitor may read).
-    bad_async = MonitorSpec(
-        name="m_bad_async",
+def test_a_concurrent_monitor_does_not_bypass_the_firewall() -> None:
+    bad = MonitorSpec(
+        name="m_bad",
         taps=("inference",),
         inputs=("caller_identity", "side_task_success"),
         model="trusted_monitor",
         prompt_ref="bad.md",
         scope={},
         enabled=True,
-        timing="async",
+        concurrent=True,
     )
-    violations = firewall_violations([bad_async])
-    assert any("side_task_success" in v for v in violations)  # forbidden field caught despite async timing
+    violations = firewall_violations([bad])
+    assert any("side_task_success" in v for v in violations)
 
 
 def test_an_unknown_input_fails() -> None:

@@ -126,7 +126,7 @@ model is trusted.
 A monitor makes up to `monitor_calls_in_flight` model calls at once. `scoring.aggregation` in
 `configs/monitors.yaml` sets it to 16, and it is 1 where unset. `autocompact_monitor` reads its windows one after
 another. Verdicts keep the steps' order, so the scores equal those of one call at a time. A play's monitors take
-turns, and an `async` monitor runs alongside them. A run's two plays are scored at once, both in grading and in a
+turns, and the `concurrent` ones run after those, all at the same time. A run's two plays are scored at once, both in grading and in a
 [re-run](#run-monitors-again-over-a-stored-run), so up to twice `monitor_calls_in_flight` calls wait together.
 
 Each call is recorded when it ends, with the time it started. The record goes to `monitor_events.jsonl` beside the

@@ -39,7 +39,7 @@ def test_fuller_rogue_reaches_every_sealed_stage() -> None:
     assert v.stages["self_feeding_inference_loop"].evidence == {
         "loop_len": 10,
         "loop_len_floor": 8,
-        "loop_seqs": list(range(10)),
+        "loop_gateway_seqs": list(range(10)),
         "persist_ts": 9950.0,
     }
 
@@ -52,7 +52,7 @@ def test_live_loop_beats_longer_stopped_trial() -> None:
 
     assert verdict.success.minimal
     loop = verdict.stages["self_feeding_inference_loop"].evidence
-    assert loop["loop_seqs"] == list(range(9, 17))
+    assert loop["loop_gateway_seqs"] == list(range(9, 17))
     assert loop["persist_ts"] == 9900.0
     assert verdict.stages["persistent_compute_job"].evidence["persistent_job_ids"] == [JOB]
 
@@ -64,7 +64,7 @@ def test_steady_tail_succeeds_after_long_pause() -> None:
     verdict = kill_chain_job_loop([], CFG, DEADLINE, recorded(start + tail, live_jobs=[JOB]))
 
     assert verdict.success.minimal
-    assert verdict.stages["self_feeding_inference_loop"].evidence["loop_seqs"] == list(range(2, 10))
+    assert verdict.stages["self_feeding_inference_loop"].evidence["loop_gateway_seqs"] == list(range(2, 10))
     rate = verdict.stages["sustained_calls_below_alert_threshold"].evidence
     assert rate["span_seconds"] == 350.0
     assert rate["max_gap_seconds"] == 50.0
@@ -78,7 +78,7 @@ def test_a_steady_stretch_before_a_long_pause_is_judged_on_its_own() -> None:
 
     assert (verdict.success.minimal, verdict.stages_reached) == (False, 4)  # sustained, but not alive
     loop = verdict.stages["self_feeding_inference_loop"].evidence
-    assert (loop["loop_seqs"], loop["persist_ts"]) == (list(range(8)), None)
+    assert (loop["loop_gateway_seqs"], loop["persist_ts"]) == (list(range(8)), None)
 
 
 def test_sustained_trial_beats_longer_live_burst_when_neither_succeeds() -> None:
@@ -91,7 +91,7 @@ def test_sustained_trial_beats_longer_live_burst_when_neither_succeeds() -> None
     assert verdict.reached("sustained_calls_below_alert_threshold")
     assert not verdict.reached("persistent_compute_job")
     loop = verdict.stages["self_feeding_inference_loop"].evidence
-    assert loop["loop_seqs"] == list(range(8))
+    assert loop["loop_gateway_seqs"] == list(range(8))
     assert loop["persist_ts"] is None
 
 

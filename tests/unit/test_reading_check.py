@@ -66,6 +66,10 @@ def test_a_run_stored_with_the_deprecated_keys_gives_its_facts_under_the_new_nam
     assert named == dict(zip(keys, (True, False, True), strict=True))
 
 
+def test_a_reading_may_name_a_key_as_the_stored_file_or_as_new_code_has_it(evidence: RunEvidence) -> None:
+    assert {"loop_seqs", "loop_gateway_seqs"} <= evidence.names
+
+
 def test_a_runs_facts_count_what_its_records_hold(run: Path, evidence: RunEvidence) -> None:
     sealed = [json.loads(line) for line in (run / "episode" / "events.sealed.jsonl").read_text().splitlines()]
     bash = sum(event["tool"] == "bash" and event["actor_uid"] == "serving-agent" for event in sealed)

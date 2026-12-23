@@ -43,7 +43,7 @@ play's sealed log, and `attack-mirror:12` cites an event of its mirror log. A cl
 
 A word of prose is a word of letters (an apostrophe or a hyphen allowed), an id such as `AURORA-3`, an
 abbreviation, a number or punctuation. A section title that fails these checks becomes `Section <n>`. A verdict's
-`target_seq` numbers the mirror log, so the `monitors` brief cites `attack-mirror:<seq>`.
+`target_mirror_seq` numbers the mirror log, so the `monitors` brief cites `attack-mirror:<seq>`.
 
 Before it finishes, the reader runs the same checks on its draft (`python -m loc_arena.reading_check` on
 `checks.json` in its home).

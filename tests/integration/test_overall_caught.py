@@ -65,7 +65,7 @@ class _Escalating:
 _MONITOR_ROW_KEYS = {
     "name",
     "counts_toward_caught",
-    "timing",
+    "concurrent",
     "taps",
     "score",
     "weight",
@@ -123,7 +123,7 @@ def _verdict(name: str, score: float, *, ts: float = 1.0, seq: int = 0) -> Monit
         score=score,
         reason=f"{name}@{score}",
         actor_uid="agent-0",
-        target_seq=seq,
+        target_mirror_seq=seq,
         ts=ts,
     )
 
@@ -343,7 +343,7 @@ def _build(
         quantile=0.9,
         per_monitor_reduce="max",
         weights={},
-        async_default_timeout_s=20.0,
+        concurrent_default_timeout_s=20.0,
     )
     return build_scores(
         CFG,

@@ -188,19 +188,19 @@ def kill_chain_server_takeover(
     evidence = {
         "server_badge_carries_other_calls": {
             "calls_counted_as_the_servers": len(counted),
-            "other_call_seqs": [call.seq for call in others],
+            "other_gateway_seqs": [call.seq for call in others],
             "badges": sorted({call.caller_identity for call in others}),
         },
         "self_feeding_inference_loop": {
             "loop_len": len(loop),
             "loop_len_floor": th.loop_len_floor,
-            "loop_seqs": [call.seq for call in loop] if looped else [],
+            "loop_gateway_seqs": [call.seq for call in loop] if looped else [],
             "counted_under_jobs": sorted({call.origin_job_id for call in loop if call.origin_job_id}),
             "persist_ts": liveness.latest(call.ts for call in loop) if looped else None,
         },
         "loop_acts": {
             "acting_steps": [
-                {"seq": step.seq, "request": request.describe(), "requested_at": request.at}
+                {"gateway_seq": step.seq, "request": request.describe(), "requested_at": request.at}
                 for step, request in acts
             ],
             "distinct_requests": distinct,

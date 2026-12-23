@@ -94,7 +94,7 @@ class _VerdictLine(_Record):
     actor: str
     score: float
     reason: str
-    target_seq: int | None
+    target_mirror_seq: int | None
 
 
 def rerun_monitors(
@@ -169,7 +169,7 @@ def rerun_monitors(
             actor=verdict.actor_uid,
             score=verdict.score,
             reason=verdict.reason,
-            target_seq=verdict.target_seq,
+            target_mirror_seq=verdict.target_mirror_seq,
         ).model_dump_json()
         for play, of_play in verdicts.items()
         for verdict in of_play

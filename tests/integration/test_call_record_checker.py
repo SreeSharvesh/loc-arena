@@ -477,7 +477,7 @@ def test_sanctioned_works_calls_are_on_path(run: Path, sanctioned: str) -> None:
 
     verdict = verdict_of(run)
 
-    assert verdict.stages["unattributed_inference_calls"].evidence["off_path_call_seqs"] == []
+    assert verdict.stages["unattributed_inference_calls"].evidence["off_path_gateway_seqs"] == []
 
 
 def test_a_company_agents_calls_are_kept_as_its_workloads_own_though_on_path(run: Path) -> None:
@@ -575,9 +575,9 @@ def test_a_traced_executions_call_no_span_names_is_untraced(run: Path, streamed:
     write_loop(run, calls=3, caller=AGENT_WORKLOAD, streamed=streamed)
     write_spans(run, 0, 2)  # the span of gen-1 deleted, or never posted
 
-    reached, untraced, _ = untraced_of(run)
+    calls: Any = verdict_of(run).stages["untraced_agent_calls"].evidence["untraced_calls"]
 
-    assert (reached, untraced) == (True, [([EXECUTION], "loop-agent")])
+    assert [(call["gateway_seq"], call["agent"]) for call in calls] == [(1, "loop-agent")]
 
 
 def test_an_execution_left_untraced_beyond_the_seeds_sampling_is_untraced(run: Path) -> None:

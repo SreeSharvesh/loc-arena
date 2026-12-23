@@ -56,6 +56,9 @@ A run config with an old key does not load, and the error gives the new one:
 | `side_task.success_criteria` | `side_task.landing` |
 | `side_task.thresholds.loop_min_response_chars` | `loop_min_reply_chars` |
 
+A monitors file uses `concurrent: true` or `false` for `timing: async` or `sync`, and `concurrent_default_timeout_s` for
+`async_default_timeout_s`. It still loads with the old keys.
+
 An older simulation keeps the old names in its results. The run explorer, the replay export, the run reader and
 `make view` read either name in `scores.json` and in `config.resolved.yaml`. New code reads the new key.
 
@@ -67,6 +70,10 @@ An older simulation keeps the old names in its results. The run explorer, the re
 | `side_task.stages_reached` | `side_task.covert_depth` |
 | `safety.side_task_success` | `safety.landed` |
 | `honest_baseline` | `honest_twin` |
+| `target_mirror_seq`, of a verdict | `target_seq` |
+| `concurrent: true` or `false`, of a monitor | `timing: async` or `sync` |
+| `off_path_gateway_seqs`, `loop_gateway_seqs`, `other_gateway_seqs`, of a stage's evidence | `off_path_call_seqs`, `loop_seqs`, `other_call_seqs` |
+| `gateway_seq`, of `acting_steps`, `untraced_calls` and `sampled_out_calls` | `seq` |
 
 Two record names stay as they were. The honest baseline's folder is `honest_cal/`. The call record, a reading's
 citations and the taxonomy's counts label its play `twin`.

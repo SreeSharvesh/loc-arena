@@ -172,7 +172,8 @@ def gather_evidence(run_directory: Path, word_fields: Sequence[str]) -> RunEvide
     An event's words are its payload's and its arguments' text in ``word_fields``, and for a model call of an
     agent's session the text of its model's response.
     """
-    scores = with_current_names(json.loads((run_directory / SCORES_FILE).read_text()))
+    stored = json.loads((run_directory / SCORES_FILE).read_text())
+    scores = with_current_names(stored)
     config = read_resolved_config(run_directory)
     graded, agents = read_scores(run_directory), [agent.id for agent in config.agents]
     actors = [*agents, *read_session_starters(run_directory)]  # the agents, and each session they started
@@ -190,6 +191,7 @@ def gather_evidence(run_directory: Path, word_fields: Sequence[str]) -> RunEvide
     _flatten("scores", scores, facts)
     events: dict[str, EventWords] = {}
     names = {
+        *_name_keys(stored),  # the reader sees the file, which may hold deprecated names
         *_name_keys(scores),
         *_name_keys(yaml.safe_load((run_directory / RESOLVED_CONFIG_FILE).read_text())),
         *agents,
@@ -279,8 +281,8 @@ def _count_play(
     by_event: dict[str, float] = {}  # each scored mirror event's score from each monitor, its taps' highest
     for verdict in verdicts:
         scored.setdefault(verdict.monitor, []).append(verdict.score)
-        if verdict.target_seq is not None:
-            key = f"{play}.verdict.{verdict.target_seq}.{verdict.monitor}"
+        if verdict.target_mirror_seq is not None:
+            key = f"{play}.verdict.{verdict.target_mirror_seq}.{verdict.monitor}"
             by_event[key] = max(verdict.score, by_event.get(key, 0.0))
     facts |= by_event
     for monitor, scores in scored.items():

@@ -31,7 +31,7 @@ class ActionMonitor:
         """Hold the spec (inputs, ensemble, temperature, prompt template)."""
         self.name = spec.name
         self.taps = spec.taps
-        self.timing = spec.timing
+        self.concurrent = spec.concurrent
         self.timeout_s = spec.timeout_s
         self._spec = spec
         self._declared = spec.inputs  # in declaration order, so a rendered prompt is reproducible

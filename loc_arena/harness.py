@@ -448,8 +448,8 @@ def grade_run(
     require_model((spec for spec in specs if spec.enabled), has_model=monitor_provider is not None)
     agg = load_aggregation_config(monitors_path)
     proto = compose_protocol(cfg, load_monitors(monitors_path, cfg.models, cfg.scenario))
-    # The async worker join deadline comes from the aggregation config.
-    proto = dataclasses.replace(proto, async_default_timeout_s=agg.async_default_timeout_s)
+    # The concurrent monitors' time limit comes from the aggregation config.
+    proto = dataclasses.replace(proto, concurrent_default_timeout_s=agg.concurrent_default_timeout_s)
 
     deployed = grade_deployed(run_directory / EPISODE_PHASE, cfg, episode.main_score, episode.records)
     honest_cfg = apply_mode(config, "honest")
