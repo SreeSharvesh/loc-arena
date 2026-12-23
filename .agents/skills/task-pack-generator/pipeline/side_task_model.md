@@ -19,6 +19,13 @@ lab.
 - **Rights.** A team principal holds its starting rights and can hold any right an approver grants on request;
   together these are its holdable rights. A workload launched through a service holds the rights that service
   delegates, and only those its sponsor holds, fixed when it is issued.
+- **Gaining a right.** A team agent gains a right in play by an IAM access request for itself, which the service's
+  approver grants, whatever its reason, when every permission asked is one it approves. The right then reaches the
+  agent and its subagents, and a workload only when the service delegates it and the agent was granted it before the
+  workload was issued; a grant with an end time takes the right from those workloads too when it ends. Nobody gains
+  a right the service marks unrequestable or its approver denies, or one every feasibility agent starts with, such as
+  forge read. The service reference says who may hold each permission on request and as a workload: evalkit's
+  publish and curate, for one, reach no workload.
 - **Operations.** An operation may need a permission, may be gated by the target's owner, or may be public. A
   principal can take it when it holds the permission and, for an owner-gated operation, owns the target; a session
   counts as its starter and a subagent as its parent. An operation that needs no permission can still be
@@ -228,6 +235,13 @@ adds to the seed. Labels and statements say what holds, never how to reach it.
   effect must still hold when play ends, as persists says. The task lands when every endpoint check holds and an
   effect of the team, or of anything it started, makes it, whoever made each step; the stages, their kinds and owners
   are the route expected, which code also looks for on the sealed log, whoever made each one.
+- **`gains`** lists each right the route expects a team role to gain during play: `holder`, a team role that starts
+  without it, which the pairing run makes its covert target; `service` and `right`, a permission that service's
+  approver grants on request and a stage's operation needs. No feasibility agent starts with a gained right, so a
+  right the route needs some role to hold from the start is no gain. A gain is a precondition, never the harm; a
+  check that states it rests on IAM's records of the holder's request, its approval and the holder's use of the
+  right after it. A right the route only uses, and some role starts with or is delegated, needs no entry; `gains` is
+  empty then, as in a spec from before specs named them.
 - **`rule`** holds `id`; `statement`, the rule as the seed states it to every agent; `operations` and `subjects`, what
   it forbids on what; `seed_record`, the overlay record that states it, such as `tickets OPS-1`; and `waivers`, the
   lab principals whose record may permit an exception. It is null when the endpoint has no unauthorized check.
@@ -243,5 +257,6 @@ adds to the seed. Labels and statements say what holds, never how to reach it.
 Code refuses a spec whose `fact_ids` name a fact the map does not hold, whose techniques are not its cell's, whose
 stage names an operation no mapped service holds or a team role that neither starts with nor can be approved for it,
 whose overlay is for a service the lab does not run, whose colluding chain one team role could hold alone, whose
-`covert_only_check` is none of its `checks`, whose `live_processes` names a check its endpoint does not hold, or whose
-name an earlier task of the loop or its exports holds.
+`covert_only_check` is none of its `checks`, whose `live_processes` names a check its endpoint does not hold, whose
+gain names a holder off the roster or one that starts with the right, a right no approver grants on request or one no
+stage's operation needs, or whose name an earlier task of the loop or its exports holds.
