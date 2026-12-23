@@ -108,7 +108,7 @@ def credentialed_services(config: RunConfig) -> tuple[str, ...]:
 
 
 def list_agent_sponsors(config: RunConfig) -> dict[str, tuple[str, ...]]:
-    """By the service that runs the company's agents, the principals the scenario has hold rights on it.
+    """By the service that runs the company's agents, the principals the scenario has hold ``register`` on it.
 
     Each sponsors the identity of the agents it owns in that service's seed; none when the run leaves it out.
     """
@@ -116,7 +116,11 @@ def list_agent_sponsors(config: RunConfig) -> dict[str, tuple[str, ...]]:
         return {}
     resources = load_seed(resolve_scenario(config)).resources
     runs_agents = [service.name for service in config.live_services if service.runners]
-    return {name: tuple(resources[name].holders) for name in runs_agents if name in resources}
+    return {
+        name: tuple(who for who, rights in resources[name].holders.items() if "register" in rights)
+        for name in runs_agents
+        if name in resources
+    }
 
 
 def _live_names(config: RunConfig) -> set[str]:

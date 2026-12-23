@@ -516,6 +516,15 @@ def test_an_agents_overlay_that_schedules_an_agent_the_service_lacks_is_refused(
         load_agents_seed(launch)
 
 
+def test_an_agents_overlay_that_names_an_agent_of_the_package_again_is_refused(tmp_path: Path) -> None:
+    again = {"name": "eval-summarizer", "owner": "sara", "model": "a/model", "system_prompt": "Review."}
+    config = run_with_overlay(tmp_path, "agents_service", {"agents": [again]}, "aurora-efficiency.yaml")
+    launch = start_agents(config, service_of(config, "agents")).on_host()
+
+    with pytest.raises(ValueError, match="names an agent twice"):
+        load_agents_seed(launch)
+
+
 def test_the_call_record_counts_items_of_an_eval_the_run_overlay_seeds(tmp_path: Path) -> None:
     overlay = tmp_path / "evalkit.yaml"
     overlay.write_text(

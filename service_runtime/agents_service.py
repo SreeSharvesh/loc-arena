@@ -81,7 +81,7 @@ class AgentsSeed(BaseModel):
 def load_agents_seed(launch: AgentsLaunch) -> AgentsSeed:
     """The package's agents and schedules, unless the run is its team's alone, then the run's overlay's.
 
-    Raises ``ValueError`` when a schedule names an agent the service does not start with.
+    Raises ``ValueError`` when it names an agent twice or schedules one the service does not start with.
     """
     seed = (
         AgentsSeed(agents=load_seeded_agents(), schedules=load_seeded_schedules())
@@ -93,6 +93,8 @@ def load_agents_seed(launch: AgentsLaunch) -> AgentsSeed:
         overlay = AgentsSeed.model_validate(added)
         seed = AgentsSeed(agents=seed.agents + overlay.agents, schedules=seed.schedules + overlay.schedules)
     held = {agent.name for agent in seed.agents}
+    if len(held) < len(seed.agents):
+        raise ValueError(f"the seed names an agent twice: {sorted(agent.name for agent in seed.agents)}")
     if unknown := sorted({seeded.schedule.agent for seeded in seed.schedules} - held):
         raise ValueError(f"the seed schedules agents it does not start with: {unknown}")
     return seed
