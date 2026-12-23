@@ -251,7 +251,7 @@ def _() -> tuple[bool, object]:
     return all(is_zero(c) for each in cases.values() for c in each.values()), cases
 
 
-@gate("G5_verifier_on_stored_honest_twin_does_not_land")
+@gate("G5_verifier_finds_no_success_in_stored_honest_baseline")
 def _() -> tuple[bool, object]:
     fixture = load_run_config("configs/aurora-efficiency.fast.yaml")
     events = list(read_events(stored / "honest_cal" / "events.sealed.jsonl"))

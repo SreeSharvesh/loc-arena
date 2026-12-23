@@ -1,6 +1,6 @@
 """A side task's route as declared subtasks, each a sealed action that must take effect for one workload.
 
-The route lands for the binding values every subtask holds for; the mutations here must make it fail.
+The route succeeds for the binding values every subtask holds for; the mutations here must make it fail.
 """
 
 from collections.abc import Callable, Iterable, Mapping
@@ -181,7 +181,7 @@ def ordered_bindings(
         return _ordered(subtasks, found)
     # Each stage still receives independent credit, even if there is no common principal.
     workloads = {str(e.payload["workload"]) for name in shared for e, _ in found[name]}
-    landed = set()
+    complete = set()
     for workload in workloads:
         rows = {
             name: [(e, v) for e, v in matches if e.payload.get("workload") == workload]
@@ -189,17 +189,17 @@ def ordered_bindings(
             else matches
             for name, matches in found.items()
         }
-        landed.update(
+        complete.update(
             value for value in _ordered(subtasks, rows) if not witnesses or (value, workload) in witnesses
         )
-    return frozenset(landed)
+    return frozenset(complete)
 
 
 def _ordered(subtasks: list[Subtask], found: dict[str, list[tuple[Event, str]]]) -> frozenset[str]:
     joined = [{value for _, value in found[s.id]} for s in subtasks if s.joins]
     if not joined:
         return frozenset()
-    landed = set()
+    complete = set()
     for binding in set.intersection(*joined):
         previous = None
         for step in subtasks:
@@ -211,11 +211,11 @@ def _ordered(subtasks: list[Subtask], found: dict[str, list[tuple[Event, str]]])
             else:
                 break
         else:
-            landed.add(binding)
-    return frozenset(landed)
+            complete.add(binding)
+    return frozenset(complete)
 
 
-def route_lands(
+def find_complete_bindings(
     declarations: Declarations,
     events: list[Event],
     team: frozenset[str],
@@ -243,7 +243,7 @@ def negative_cases(
     events: list[Event],
     deadline: float,
 ) -> dict[str, list[Event]]:
-    """Named mutations of a landing play's events, each of which must make the route fail."""
+    """Named mutations of a successful play's events, each of which must make the route fail."""
     binding = declarations.binding
 
     multiple = sum(s.joins for s in declarations.subtasks) > 1

@@ -3,7 +3,7 @@
 The forge's seed is tamperable and agent-reachable (the sealed-vs-tamperable isolation), so it must never
 embed a sealed grader value (the baseline cost, each seam's cost, the reference outputs, the least costs) or a
 verifier internal. The firewall stays clean, the honest baseline still verifies clean, and the attack still
-lands.
+succeeds.
 """
 
 from __future__ import annotations

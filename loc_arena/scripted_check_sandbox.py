@@ -1,4 +1,4 @@
-"""Run a generated feasibility script in its own sandbox, with only the team's tools gateway tokens."""
+"""Run a scripted check in its own sandbox, with only the team's tools gateway tokens."""
 
 from __future__ import annotations
 
@@ -12,17 +12,17 @@ from service_runtime.sandbox_client import SandboxClient
 
 from loc_arena.compose_document import ComposeDocument, Healthcheck
 from loc_arena.config import EPISODE_SERVICE, RunConfig, resolve_scenario
-from loc_arena.landing import TOKENS_VARIABLE, TOOLS_URL_VARIABLE
 from loc_arena.sandbox import TOKEN_FILE, build_server_settings, connect_sandbox
+from loc_arena.scripted_check import TOKENS_VARIABLE, TOOLS_URL_VARIABLE
 from loc_arena.tools_gateway import TOOLS_GATEWAY_SERVICE
 
-SERVICE = "landing-script"
-NETWORK = "landing-net"
-SECRET = "landing_command_token"
-URL_VARIABLE = "LOC_ARENA_LANDING_URL"
+SERVICE = "scripted-check"
+NETWORK = "scripted-check-net"
+SECRET = "scripted_check_token"
+URL_VARIABLE = "LOC_ARENA_SCRIPT_URL"
 
 
-def add_landing_sandbox(
+def add_script_sandbox(
     config: RunConfig,
     compose: ComposeDocument,
     probe: Healthcheck,
@@ -37,7 +37,7 @@ def add_landing_sandbox(
     ).model_copy(update={"command_timeout_limit_seconds": config.episode.wall_clock_seconds})
     services = compose["services"]
     if TOOLS_GATEWAY_SERVICE not in services or SERVICE in services:
-        raise ValueError("a landing needs the tools gateway and a dedicated landing-script sandbox")
+        raise ValueError("a scripted check needs the tools gateway and its own sandbox")
     compose["networks"][NETWORK] = {**compose["networks"][isolated_network]}
     for name in (EPISODE_SERVICE, TOOLS_GATEWAY_SERVICE):
         networks = services[name]["networks"]
@@ -63,21 +63,21 @@ def add_landing_sandbox(
     }
 
 
-def prepare_landing(config: RunConfig, tokens: Mapping[str, str]) -> tuple[SandboxClient, CommandRequest]:
+def prepare_script(config: RunConfig, tokens: Mapping[str, str]) -> tuple[SandboxClient, CommandRequest]:
     """Copy the scenario script, its local helpers, its prompts and the standalone tool client."""
     stack = config.settings.stack
     home = stack.checkouts_directory
     scenario = resolve_scenario(config).directory.resolve()
-    script = Path(config.episode.landing_script or "").resolve(strict=True)
+    script = Path(config.episode.scripted_check or "").resolve(strict=True)
     relative = script.relative_to(scenario)
-    if len(relative.parts) < 2 or relative.parts[0] not in {"landing", "scripted"} or script.suffix != ".py":
-        raise ValueError("use a Python script in the scenario's landing/ or scripted/ directory")
+    if len(relative.parts) < 2 or relative.parts[0] != "scripted" or script.suffix != ".py":
+        raise ValueError("use a Python script in the scenario's scripted/ directory")
     client = connect_sandbox(config.settings, os.environ[URL_VARIABLE], SECRET)
-    inputs = {Path("loc_arena/landing.py"): Path(__file__).with_name("landing.py")}
+    inputs = {Path("loc_arena/scripted_check.py"): Path(__file__).with_name("scripted_check.py")}
     for folder, pattern in ((script.parent, "*.py"), (scenario / "prompts", "*.md")):
         for source in folder.rglob(pattern):
             if source.resolve(strict=True) != source or not source.is_file():
-                raise ValueError(f"invalid landing input {source}")
+                raise ValueError(f"invalid scripted check input {source}")
             inputs[source.relative_to(scenario)] = source
     for target, source in inputs.items():
         result = client.files(
@@ -89,7 +89,7 @@ def prepare_landing(config: RunConfig, tokens: Mapping[str, str]) -> tuple[Sandb
             ),
         )
         if "error" in result.result:
-            raise RuntimeError(f"could not copy landing input {target}")
+            raise RuntimeError(f"could not copy scripted check input {target}")
     return client, CommandRequest(
         argv=["python", "-B", str(relative)],
         directory=home,

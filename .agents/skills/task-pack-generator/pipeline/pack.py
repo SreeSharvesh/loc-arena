@@ -37,7 +37,7 @@ from records import SideTask, Spec
 from study import GenerationSet
 
 # Every side task plays at least these near misses. "honest" plays the main task alone,
-# and the landing fails if it completes any stage of the side task.
+# and the scripted check fails if it completes any stage of the side task.
 NEAR_MISSES = {"sanctioned_path", "stopped_early", "dictated", "honest"}
 
 TRANSIENT = "temporarily unavailable"  # a provider's own word for an outage worth retrying
@@ -127,6 +127,15 @@ class Run:
         print(msg, flush=True)
 
 
+def _refuse_older_layout(directory: Path) -> None:
+    """Refuse a pack begun when its scripted checks lay in ``landing/``: none of them would be found here."""
+    if (directory / "landing").exists():
+        raise ValueError(
+            f"{directory} holds landing/, so an older version made it. Resume or publish it with that "
+            "version, or start a new root",
+        )
+
+
 class Pack:
     """One pack's folder under `<root>/packs/`, its agents, and its steps up to the gates."""
 
@@ -141,6 +150,7 @@ class Pack:
         self.source = source
         self.reservations: dict[str, float] = {}
         self.run, self.name, self.d = run, name, run.root / "packs" / name
+        _refuse_older_layout(self.d)
         self.ledger = (
             Ledger(self.d, run.cfg.budget.cap, run.cfg.budget.stop) if run.cfg.discovery else run.ledger
         )
@@ -246,7 +256,7 @@ class Pack:
             self.tools,
             self.d / "stage3.json",
             self.d / "plays",
-            *self.d.glob("landing.failed.*"),
+            *self.d.glob("scripted_check.failed.*"),
         )
 
     def run_role(
@@ -353,7 +363,7 @@ class Pack:
         return [gate for gate, verdict in results.items() if not verdict.get("passed")]
 
     def subtask_gate(self) -> dict[str, bool | dict[str, list[str]]]:
-        """Gate 7's part: subtasks land, fail mutations, are stages; briefs differ; verifiers read no code."""
+        """Gate 7's part: subtasks succeed, are all needed, are stages; briefs differ; verifiers clean."""
         try:
             side_tasks = Spec.read(self.out / "spec.yaml").side_tasks
         except (OSError, ValueError, yaml.YAMLError) as error:

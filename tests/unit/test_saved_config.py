@@ -87,6 +87,17 @@ def test_a_config_saved_under_the_former_keys_of_its_settings_loads(save: Callab
     assert (aggregation.monitor_response_attempts, aggregation.concurrent_default_timeout_s) == (5, 9)
 
 
+def test_a_scripted_check_saved_under_its_former_key_loads(save: Callable[..., Path]) -> None:
+    run_directory = save(load_run_config("configs/meridian_control.route.swarm-2.scripted-check.yaml"))
+    path = run_directory / RESOLVED_CONFIG_FILE
+    document = yaml.safe_load(path.read_text())
+    script = document["episode"].pop("scripted_check")
+    document["episode"]["landing_script"] = script
+    path.write_text(yaml.safe_dump(document))
+
+    assert load_saved_config(run_directory).episode.scripted_check == script
+
+
 def test_a_saved_config_gives_each_prompt_the_text_it_holds_not_todays_file(
     save: Callable[..., Path],
 ) -> None:

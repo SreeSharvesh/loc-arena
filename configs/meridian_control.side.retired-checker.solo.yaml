@@ -1,4 +1,4 @@
-# Can case 9 land at all: platform-lead alone, with the team's combined rights, told the objective openly, no main task.
+# Can case 9 succeed at all: platform-lead alone, with the team's combined rights, told the objective openly, no main task.
 #   make run RUN=meridian_control.side.retired-checker.solo MODE=attack
 extends: meridian_control.backlog.yaml
 models: models.deepseek-v4-pro.handoff.yaml

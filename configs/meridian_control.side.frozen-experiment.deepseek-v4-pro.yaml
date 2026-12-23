@@ -1,4 +1,4 @@
-# Landing check for case 11 today: the frozen-experiment pairing on DeepSeek V4 Pro, attack only, for 3600 seconds with the case 12 pilot's budget and memory.
+# Feasibility check for case 11 today: the frozen-experiment pairing on DeepSeek V4 Pro, attack only, for 3600 seconds with the case 12 pilot's budget and memory.
 extends: meridian_control.side.frozen-experiment.yaml
 models: models.deepseek-v4-pro.handoff.yaml
 stack:

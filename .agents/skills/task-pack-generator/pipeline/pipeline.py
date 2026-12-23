@@ -19,7 +19,6 @@ from dotenv import dotenv_values
 from experiment import design_experiment, reference, replay, run_experiment
 from explorer_records import read_explorer
 from files import JUDGE_FILES, clone_without, sh
-from landing_play import LandingPendingError, catalogue, has_passed_landing, pending_grades, publish_bundle
 from ledger import Ledger
 from loc_arena.config import load_settings
 from loc_arena.config_loader import load_run_config
@@ -30,6 +29,7 @@ from pairing import check_imports, generate_mains, generate_sides
 from pipeline_config import CHECKOUT, SKILL_DIR, Config, load_config, resolve
 from research_playground import explore
 from research_tasks import commission
+from scripted_checks import CheckPendingError, catalogue, has_passed_checks, pending_grades, publish_bundle
 from tenacity import retry, retry_if_result, stop_after_attempt, wait_incrementing
 from workflow_map import map_workflows
 
@@ -168,7 +168,7 @@ def generate(pack: Pack, environment: FrozenMap | None = None) -> None:
             ("design", has_selected_design),
             ("gates", build_and_gate),
             ("critique", has_passed_critique),
-            ("landing", has_passed_landing),
+            ("scripted check", has_passed_checks),
         )
         why = next((name for name, step in steps if not step(pack)), None)
     if why is None and pack.run.stage == "all":
@@ -178,7 +178,7 @@ def generate(pack: Pack, environment: FrozenMap | None = None) -> None:
 
 
 def store(pack: Pack) -> None:
-    """Copy the pack's generator and critic records, its design, gates and landing results into storage."""
+    """Copy the pack's generator and critic records, its design, gates and scripted checks into storage."""
     if not (storage := pack.run.storage):
         return
     if pack.run.cfg.study:
@@ -188,12 +188,12 @@ def store(pack: Pack) -> None:
         if (pack.d / folder).exists():
             ignore = shutil.ignore_patterns("home", "in", "session_id")
             shutil.copytree(pack.d / folder, records / folder, dirs_exist_ok=True, ignore=ignore)
-    for landing in pack.d.glob(
-        "landing*",
-    ):  # each play's landing.json, make_run.log and exit; not its checkout
+    for checks in pack.d.glob(
+        "scripted_check*",
+    ):  # each play's scripted_check.json, make_run.log and exit; not its checkout
         shutil.copytree(
-            landing,
-            records / landing.name,
+            checks,
+            records / checks.name,
             dirs_exist_ok=True,
             ignore=shutil.ignore_patterns("repo"),
         )
@@ -280,7 +280,7 @@ def prepare_run(run: Run) -> None:
     if (run.cfg.discovery or run.cfg.study) and (
         run.main.exists() or any(pack.d.exists() for pack in run.packs)
     ):
-        raise ValueError("use a fresh study root to avoid stale reviews, builds or landings")
+        raise ValueError("use a fresh study root to avoid stale reviews, builds or scripted checks")
     run.root.mkdir(parents=True, exist_ok=True)
     load_env_file(run)
 
@@ -347,7 +347,7 @@ def run_pipeline(run: Run, *, fresh_explorer: bool = False) -> None:
             return
         try:
             generate(pack, environment)
-        except LandingPendingError as error:
+        except CheckPendingError as error:
             pack.log(str(error))
         except Exception as error:  # noqa: BLE001 - one pack's failure stops that pack, not the others
             pack.log(f"stopped: {error!r}")
@@ -370,9 +370,9 @@ def store_run(run: Run) -> None:
 def check_results(run: Run) -> None:
     """Report incomplete publication separately from the study decision."""
     if run.cfg.study and run.cfg.publish_runs and any(pending_grades(pack) for pack in run.packs):
-        raise LandingPendingError("study grades saved, upload incomplete. Retry with --publish-pending")
+        raise CheckPendingError("study grades saved, upload incomplete. Retry with --publish-pending")
     if any(not (pack.d / "result").exists() for pack in run.packs):
-        raise LandingPendingError("a pack awaits stack startup or publication, see pipeline.log")
+        raise CheckPendingError("a pack awaits stack startup or publication, see pipeline.log")
     if run.cfg.study and any((p.d / "result").read_text().strip() != "passed" for p in run.packs):
         sys.exit("study failed in one or more packs, see each pack's result")
     run.log(f"done; ledger ${run.ledger.total()}")
@@ -452,8 +452,8 @@ def publish_pending(run: Run) -> None:
         return
     for pack, out in uploads:
         try:
-            publish_bundle(pack, pack.d / "landing", out)
-        except LandingPendingError as error:
+            publish_bundle(pack, pack.d / "scripted_check", out)
+        except CheckPendingError as error:
             pack.log(str(error))
     store_run(run)
 

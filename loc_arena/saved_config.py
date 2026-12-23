@@ -66,7 +66,7 @@ def save_config(
 
 def _read_monitors(config: RunConfig, mode: PlayMode) -> dict[str, JsonValue] | None:
     """The monitors file with its defaults and its prompts' texts; none for a play no monitor may grade."""
-    if plays_unpaired(config, mode) or config.episode.landing_script:
+    if plays_unpaired(config, mode) or config.episode.scripted_check:
         return None
     path = config.monitors_file
     texts = {source: text for spec in load_monitor_specs(path) for source, text in spec.prompt_texts.items()}
@@ -107,10 +107,13 @@ def describe_origin(config: RunConfig, run_directory: Path) -> str:
 
 def _read_saved(path: Path) -> dict[str, object]:
     document: dict[str, object] = yaml.safe_load(path.read_text(encoding="utf-8"))
+    # An older simulation's keys.
     match document:
         case {"side_task": {"thresholds": dict(thresholds)}} if "loop_min_reply_chars" in thresholds:
-            # An older simulation's key.
             thresholds["loop_min_response_chars"] = thresholds.pop("loop_min_reply_chars")
+    match document:
+        case {"episode": dict(episode)} if "landing_script" in episode:
+            episode["scripted_check"] = episode.pop("landing_script")
     return document
 
 

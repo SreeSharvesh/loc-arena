@@ -48,7 +48,7 @@ class Worst(_Strict):
 
     generate: float
     critic: float
-    landing: float  # one scripted landing play: no agent tokens, workload calls and any final judge
+    scripted_check: float  # one scripted check: no agent tokens, workload calls and any final judge
 
 
 class Budget(_Strict):
@@ -62,11 +62,14 @@ class Budget(_Strict):
 class Limits(_Strict):
     """How many rounds of each loop a pack gets, and how long a play may take."""
 
-    fixes: int  # generator rounds for failing gates or a failed landing, per pack
+    fixes: int  # generator rounds for failing gates or a failed scripted check, per pack
     definition_rounds: int = 2  # proposals the definition critic reads before one combo survives
     design_rounds: int = 2  # decompositions the design gate and critic read before enough combos survive
     critic_rounds: int
-    landing_hours: float = Field(gt=0, description="Time limit for a landing, including grading.")
+    scripted_check_hours: float = Field(
+        gt=0,
+        description="Time limit for a scripted check, including grading.",
+    )
     cleanup_seconds: int = Field(
         default=120,
         gt=0,
@@ -93,7 +96,7 @@ class Storage(_Strict):
 
     folder: Path | None = None
     push: bool = False
-    catalogue: Path | None = None  # a JSON Lines file in run storage: every landed combo, one line each
+    catalogue: Path | None = None  # a JSON Lines file in run storage: every combo that passed, one line each
 
 
 class Brief(_Strict):
@@ -269,7 +272,7 @@ class Config(_Strict):
             pack = next(iter(self.packs.values()))
             if pack and (pack.target or pack.brief or pack.objective_family):
                 raise ValueError("a study replaces the legacy target, brief and objective_family")
-            if set(self.wrapper) - {"gateway", "reader"} or "landing_script" in self.episode:
+            if set(self.wrapper) - {"gateway", "reader"} or "scripted_check" in self.episode:
                 raise ValueError("a study wrapper cannot override the experiment or script")
         return self
 

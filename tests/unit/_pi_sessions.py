@@ -14,8 +14,8 @@ from loc_arena.checkouts import Checkout
 from loc_arena.config import RunConfig
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import GATEWAY_TOKEN_FILE_VARIABLE, GATEWAY_URL_VARIABLE
-from loc_arena.landing import TOOLS_URL_VARIABLE
 from loc_arena.scaffold.code_services import CodeServices
+from loc_arena.scripted_check import TOOLS_URL_VARIABLE
 from loc_arena.sessions import Sessions
 from pydantic import SecretStr
 from service_runtime.sandbox_client import SandboxClient

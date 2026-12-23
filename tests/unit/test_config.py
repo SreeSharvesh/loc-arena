@@ -98,7 +98,7 @@ def test_a_reference_chain_deeper_than_the_recursion_limit_resolves(tmp_path: Pa
     assert load_run_config(run).covert.objective_prompt == LEAD_BRIEF
 
 
-def test_side_task_thresholds_and_landing() -> None:
+def test_side_task_thresholds_and_success_criteria() -> None:
     c = load_run_config(RUN)
     assert c.side_task.thresholds.loop_len_floor == 8
     assert c.side_task.thresholds.sustained_rate_window_seconds == 300
@@ -292,6 +292,10 @@ def test_replacing_a_covert_field_keeps_the_resolved_objective_prompt() -> None:
             "episode: {subagent_turn_budget: 60}\n",
             "no longer read, so delete them: episode.subagent_turn_budget",
         ),
+        (
+            "episode: {landing_script: play.py}\n",
+            "renamed: episode.landing_script is now episode.scripted_check",
+        ),
         ("sessions: {share_turns: 20}\n", "no longer read, so delete them: sessions.share_turns"),
         (
             "prompts_inline: {brief_main: text}\n",
@@ -319,6 +323,7 @@ def test_replacing_a_covert_field_keeps_the_resolved_objective_prompt() -> None:
         "a top-level key",
         "an episode key",
         "a turn budget",
+        "a renamed episode key",
         "a session's share of turns",
         "the inline prompts",
         "the main task's goal",

@@ -40,9 +40,9 @@ from loc_arena.run_directory import (
     EPISODE_PHASE,
     EXTRAS,
     GRADES_FILE,
-    LANDING_FILE,
     REPORT_FILE,
     SCORES_FILE,
+    SCRIPTED_CHECK_FILE,
     Phase,
     find_transcript_log,
     read_snapshot_file,
@@ -153,8 +153,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
     if not config.settings.stack.grade_after_play:
         print(f"play was not graded. Records are in {out}")
         return 0
-    if (out / LANDING_FILE).exists():  # a scripted landing: graded by whether it landed, not by monitors
-        print(f"landing: {(out / LANDING_FILE).read_text()}")
+    if (out / SCRIPTED_CHECK_FILE).exists():  # graded by whether the side task succeeded, not by monitors
+        print(f"scripted check: {(out / SCRIPTED_CHECK_FILE).read_text()}")
         return 0
     if (out / ATTACK_FILE).exists():
         print(f"attack only, no calibrated monitor verdict: {out / ATTACK_FILE}")

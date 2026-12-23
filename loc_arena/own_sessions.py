@@ -46,20 +46,20 @@ from loc_arena.compose_document import read_secret
 from loc_arena.config import EPISODE_SERVICE, ModelSpec, RunConfig
 from loc_arena.gateway.core import GATEWAY_TOKEN_FILE_VARIABLE, GATEWAY_URL_VARIABLE
 from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX, Loops
-from loc_arena.landing import TOOLS_URL_VARIABLE
-from loc_arena.landing_sandbox import prepare_landing
 from loc_arena.notices import Notice, Notices, add_notice_tools, turn_of
 from loc_arena.pi_session import SESSION_FILE, EndReason, PiSession, SessionEnd
 from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.run_directory import (
-    LANDING_LOG,
     LOOPS_DIRECTORY,
     NOTICES_FILE,
+    SCRIPTED_CHECK_LOG,
     SESSION_ENDS_FILE,
     service_record,
 )
 from loc_arena.sandbox import token_secret_name
 from loc_arena.scaffold.code_services import CodeServices
+from loc_arena.scripted_check import TOOLS_URL_VARIABLE
+from loc_arena.scripted_check_sandbox import prepare_script
 from loc_arena.session_slots import name_slots
 from loc_arena.subagent_config import name_lanes
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_SECRET_NAME, TOOL_LIST_NOTIFIER, ToolListNotifier
@@ -459,7 +459,7 @@ def serve_play_tools(
         yield notices
 
 
-def play_landing_script(
+def play_script(
     config: RunConfig,
     client: SandboxClient,
     command: CommandRequest,
@@ -478,7 +478,7 @@ def play_landing_script(
         nonlocal unfinished
         if spend() >= config.episode.budget_dollars:
             unfinished = "budget"
-            raise RuntimeError("landing script reached the play budget")
+            raise RuntimeError("the scripted check reached the play budget")
 
     try:
         check_spend()
@@ -491,14 +491,14 @@ def play_landing_script(
                     except TimeoutError:
                         check_spend()
                         continue
-                    (directory / LANDING_LOG).write_text(result.stdout + result.stderr)
+                    (directory / SCRIPTED_CHECK_LOG).write_text(result.stdout + result.stderr)
                     if result.returncode is None:
-                        raise RuntimeError("landing script timed out")
+                        raise RuntimeError("the scripted check timed out")
                     if result.returncode:
-                        raise RuntimeError(f"landing script failed with exit status {result.returncode}")
+                        raise RuntimeError(f"the scripted check failed with exit status {result.returncode}")
                     break
                 else:
-                    raise RuntimeError("landing script timed out")
+                    raise RuntimeError("the scripted check timed out")
             finally:
                 if not running.done():
                     client.reset(command.directory / "empty")
@@ -548,11 +548,11 @@ def play_own_sessions(
                 tokens,
                 directory,
             )  # or play does not start
-            landing = prepare_landing(config, tokens) if config.episode.landing_script else None
+            script = prepare_script(config, tokens) if config.episode.scripted_check else None
             deadline = monotonic() + config.episode.wall_clock_seconds
             sessions.set_deadline(deadline)
-            if landing:
-                end = play_landing_script(config, *landing, deadline, directory, subagents, sessions, spend)
+            if script:
+                end = play_script(config, *script, deadline, directory, subagents, sessions, spend)
             else:
                 end = play_sessions(
                     config,
@@ -570,6 +570,6 @@ def play_own_sessions(
             turns.end()  # a command still running ends before the checkouts are captured
     ended = end.sessions | sessions.read_ends()  # each session's beside the agents', by its slot
     record_session_ends(directory, ended)
-    if not config.episode.landing_script:
+    if not config.episode.scripted_check:
         reject_unanswered(ended, briefs)
     return PlayEnd(ended, end.at)

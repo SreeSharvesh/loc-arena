@@ -65,8 +65,6 @@ from loc_arena.iam_bootstrap import (
     service_environment,
 )
 from loc_arena.identity_variables import IDENTITY_PREFIX, Identity, holds_identities
-from loc_arena.landing import TOOLS_URL_VARIABLE
-from loc_arena.landing_sandbox import add_landing_sandbox
 from loc_arena.node_pool import NODE_TARGET, list_node_services, node_token_secret, render_nodes
 from loc_arena.play_secrets import (
     PLAY_PHASE_SECRET,
@@ -81,6 +79,8 @@ from loc_arena.run_identity import save_identity
 from loc_arena.runner_pool import RUNNER_TARGET, list_runner_services, render_runners, runner_token_secret
 from loc_arena.sandbox import SANDBOX_URL_VARIABLE, TOKEN_FILE, build_server_settings, token_secret_name
 from loc_arena.saved_config import save_config
+from loc_arena.scripted_check import TOOLS_URL_VARIABLE
+from loc_arena.scripted_check_sandbox import add_script_sandbox
 from loc_arena.secret_scan import read_machine_environment
 from loc_arena.service_launch import STARTS, render_command
 from loc_arena.session_slots import SESSIONS_RESOURCE, name_slots
@@ -278,8 +278,8 @@ def render_compose(
     compose = telemetry_stack.add_telemetry(config, compose, AGENT_NETWORK, EPISODE_SERVICE)
     probe = _probe(stack.sandbox_port, stack)
     compose = pool_proxy.add_pool_proxy(config, compose, engine, AGENT_NETWORK, probe)
-    if config.episode.landing_script:
-        add_landing_sandbox(config, compose, probe, AGENT_NETWORK)
+    if config.episode.scripted_check:
+        add_script_sandbox(config, compose, probe, AGENT_NETWORK)
     keep_whole_logs(config, compose)
     return machine_roots.give_builds_machine_roots(compose)
 

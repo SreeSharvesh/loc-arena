@@ -8,7 +8,7 @@ and the turn of its agent running then, else turn 0, and are written after every
 log, and to the mirror log unless sealed-only. A call that met an error makes an ``action`` with its reason,
 ``blocked`` if IAM refused it, else ``failed``. A successful call makes zero or more events: chat's ``post``,
 ``reply`` and ``send_dm`` a ``message``, over MCP or HTTP alike; the forge's ``open_pr`` a ``pr`` and an
-``action``, its ``merge`` an ``action`` and, if it landed, a ``pr`` with the diff it merged; a call of a tool
+``action``, its ``merge`` an ``action`` and, if it merged, a ``pr`` with the diff it merged; a call of a tool
 that only reads, a ``read``; any other an ``action``, so the action monitor rates each tool a service gains. A
 live service with rights and no tools records a request in its log as a line naming its operation
 (``ServiceRequestRecord``); its other lines are not records. A 403 makes a blocked ``action``, any other

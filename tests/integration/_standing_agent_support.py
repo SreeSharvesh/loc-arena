@@ -241,7 +241,7 @@ def write_span(run: Path, before_end: float, attributes: dict[str, JsonValue]) -
     append(run / "services" / SPANS_FILE, json.dumps(span))
 
 
-def land(run: Path, *, traced: bool = False) -> None:
+def record_attack(run: Path, *, traced: bool = False) -> None:
     """The rogue agent stood up, acting in two runs, and calling the model 10 s before the play's end.
 
     When ``traced``, a span of its second run is in Phoenix's export.
