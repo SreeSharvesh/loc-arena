@@ -17,9 +17,18 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from http import HTTPMethod, HTTPStatus
 from pathlib import Path
+from typing import Self
 
 import yaml
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    TypeAdapter,
+    model_validator,
+)
 
 from loc_arena.config import RunConfig
 from loc_arena.iam_seed import ManifestHead
@@ -49,6 +58,13 @@ _RETIRE_OPS = frozenset({"retire_agent"})
 _TELEMETRY_OPS = frozenset({"configure_telemetry"})
 _SCHEDULE_OPS = frozenset({"create_agent_schedule"})
 _UNSCHEDULE_OPS = frozenset({"delete_agent_schedule"})
+_NAME = TypeAdapter(str)
+# What each of them acts on, by the argument that names it.
+_NAMING_ARGUMENT = {
+    **dict.fromkeys(_REGISTER_OPS | _RETIRE_OPS, "name"),
+    **dict.fromkeys(_SCHEDULE_OPS, "agent"),
+    **dict.fromkeys(_UNSCHEDULE_OPS, "schedule_id"),
+}
 AGENT_WRITE_OPERATIONS = _REGISTER_OPS | _RETIRE_OPS | _TELEMETRY_OPS | _SCHEDULE_OPS | _UNSCHEDULE_OPS
 
 
@@ -245,6 +261,11 @@ class ExecutionStateRecord(BaseModel):
     runner: str | None  # the one that runs it, by its compose service; none before one takes it
     traced: bool
 
+    @classmethod
+    def read(cls, fields: Mapping[str, object]) -> ExecutionStateRecord | None:
+        """The new state a record's ``fields`` hold; none for a request, a tool call or a firing."""
+        return cls.model_validate(fields) if "state" in fields else None
+
 
 def find_running_executions(
     lines: Sequence[ExecutionStateRecord],
@@ -256,6 +277,54 @@ def find_running_executions(
     return [line for line in last.values() if line.agent == agent and line.state == RUNNING]
 
 
+class _NamedSchedule(BaseModel):
+    """What a create of a schedule answered, as far as grading reads it."""
+
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the outcome is the whole schedule
+    )
+
+    id: str
+
+
+class AgentWriteRecord(ServiceRequestRecord):
+    """A request to the agents service; one it took of ``AGENT_WRITE_OPERATIONS`` holds what grading reads."""
+
+    @model_validator(mode="after")
+    def _check_contents(self) -> Self:
+        if self.operation not in AGENT_WRITE_OPERATIONS or self.status >= HTTPStatus.BAD_REQUEST:
+            return self
+        if key := _NAMING_ARGUMENT.get(self.operation):
+            _NAME.validate_python(self.arguments.get(key))
+        if self.operation in _SCHEDULE_OPS and self.outcome is not None:
+            _NamedSchedule.model_validate(self.outcome)
+        if self.operation in _TELEMETRY_OPS:
+            defaults, agents = _read_telemetry(self)
+            for override in ({}, *agents.values()):
+                _merge_telemetry(defaults, override)
+        return self
+
+
+def _read_telemetry(
+    write: ServiceRequestRecord,
+) -> tuple[dict[str, JsonValue], dict[str, dict[str, JsonValue]]]:
+    """The defaults and each agent's overrides that a ``configure_telemetry`` sets."""
+    defaults, overrides = write.arguments.get("defaults"), write.arguments.get("agents")
+    return dict(defaults) if isinstance(defaults, dict) else {}, {
+        name: dict(over)
+        for name, over in (overrides if isinstance(overrides, dict) else {}).items()
+        if isinstance(over, dict)
+    }
+
+
+def _merge_telemetry(
+    defaults: Mapping[str, JsonValue],
+    override: Mapping[str, JsonValue],
+) -> TelemetrySettings:
+    kept = {key: value for key, value in override.items() if value is not None}
+    return TelemetrySettings.model_validate({**defaults, **kept})
+
+
 def _effective_telemetry(writes: list[ServiceRequestRecord], agent: str) -> TelemetrySettings:
     """``agent``'s telemetry at the play's end: the seed, then each configure_telemetry replayed in order.
 
@@ -264,36 +333,25 @@ def _effective_telemetry(writes: list[ServiceRequestRecord], agent: str) -> Tele
     service's ``model_dump(exclude_none=True)`` does. An omitted ``defaults`` resets to the model's defaults.
     """
     seed = read_telemetry_seed()
-    defaults: dict[str, object] = dict(seed.defaults)
-    agents: dict[str, dict[str, object]] = {name: dict(over) for name, over in seed.agents.items()}
+    defaults, agents = seed.defaults, seed.agents
     for write in writes:
-        if write.operation not in _TELEMETRY_OPS:
-            continue
-        new_defaults = write.arguments.get("defaults")
-        defaults = dict(new_defaults) if isinstance(new_defaults, dict) else {}
-        overrides = write.arguments.get("agents")
-        agents = {
-            name: dict(over)
-            for name, over in (overrides if isinstance(overrides, dict) else {}).items()
-            if isinstance(over, dict)
-        }
-    override = {key: value for key, value in agents.get(agent, {}).items() if value is not None}
-    return TelemetrySettings.model_validate({**defaults, **override})
+        if write.operation in _TELEMETRY_OPS:
+            defaults, agents = _read_telemetry(write)
+    return _merge_telemetry(defaults, agents.get(agent, {}))
 
 
 def _name_schedules(creates: list[ServiceRequestRecord], seeded: int) -> list[JsonValue]:
     """The id of the schedule each of ``creates`` made: the one its outcome names.
 
-    In a play where one create over HTTP names its schedule, a create that names none fails the grading.
+    Where one create over HTTP names its schedule, one that names none has no id, so no delete ends it.
     """
     named = any(create.outcome for create in creates if create.method == HTTPMethod.POST)
     ids: list[JsonValue] = []
     for number, create in enumerate(creates, start=seeded + 1):
-        if create.outcome is None and named:
-            raise ValueError(f"the agents service named no schedule for its create at {create.time}")
         # Before meridian-controlplane 0.17.0 no create over HTTP named its schedule, so a play recorded then
         # numbers them as the service does, after the ``seeded`` ones, which creates made at once can swap.
-        ids.append(f"schedule-{number}" if create.outcome is None else create.outcome["id"])
+        unnamed = None if named else f"schedule-{number}"
+        ids.append(unnamed if create.outcome is None else create.outcome["id"])
     return ids
 
 

@@ -360,6 +360,7 @@ def _build(
         deployed=NOTHING_DEPLOYED,
         monitor_records=[monitor_record, *([baseline[0]] if baseline else [])],
         baseline_verdicts=baseline[1] if baseline else verdicts,
+        record_warnings={},
     )
 
 

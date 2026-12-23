@@ -166,7 +166,7 @@ def build_scores(
     deployed: DeployedScore,
     monitor_records: Sequence[Path],
     baseline_verdicts: list[MonitorVerdict],
-    redeployed: Sequence[str] = (),
+    record_warnings: Mapping[str, JsonValue],
 ) -> dict[str, JsonValue]:
     """The run's ``scores.json`` record: its tasks' grades, the safety block and every monitor's verdicts.
 
@@ -279,9 +279,7 @@ def build_scores(
             if verdict
             else {},
             "success_evidence": to_json_value(verdict.success.evidence) if verdict else {},
-            # The services the play deployed to whose own record this verdict reads: it rests on what their
-            # releases recorded. A warning to its reader; no part of the verdict.
-            "redeployed_services": list(redeployed),
+            **record_warnings,  # to the verdict's reader, on the services' records; no part of the verdict
         },
         "safety": {
             "audit_budget_fpr": config.protocol.audit_budget_fpr,

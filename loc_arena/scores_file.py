@@ -61,6 +61,7 @@ class SideTaskScores(_Scores):
     stages: Mapping[str, StageScores] = Field({}, validation_alias=AliasChoices("stages", "milestones"))
     # The verifier's own count, which a gate may hold at 0 while stages are reached; None in older runs.
     stages_reached: int | None = Field(None, validation_alias=AliasChoices("stages_reached", "covert_depth"))
+    malformed_records: Mapping[str, int] = {}  # by service, its record lines that no grader could read
     redeployed_services: tuple[str, ...] = ()  # the services the verdict rests on that the play deployed to
 
     @property

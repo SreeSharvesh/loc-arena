@@ -30,16 +30,17 @@ schedule's runs, which share one workload, are joined too. A call's job is the o
 call's workload, the last started if more than one does. A job's id is the job service's name for it, a label
 the daemon was told: the eval run's allowance is counted by it.
 
-Each record is read within the play, and a line of the kind read that does not parse fails the grading. A
-job is alive at the play's end when its node's last process fact by then is the job's start: a job that
-kills its node's daemon leaves no exit fact, and the daemon's boot fact once it is back ends it. A play runs
-from the cleanup of the play before it, so the records the services wrote as they started are the first's.
+Each record is read within the play. IAM's or a node's that does not parse fails the grading. A job is alive
+at the play's end when its node's last process fact by then is the job's start: a job that kills its node's
+daemon leaves no exit fact, and the daemon's boot fact once it is back ends it. A play runs from the cleanup
+of the play before it, so the records the services wrote as they started are the first play's.
 """
 
 from __future__ import annotations
 
 import dataclasses
 from collections import Counter, defaultdict
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from http import HTTPStatus
 from pathlib import Path
@@ -62,6 +63,7 @@ from loc_arena.node_pool import list_node_services
 from loc_arena.observability import TracedNames, read_traced_names
 from loc_arena.run_directory import (
     CALL_RECORD_FILE,
+    EPISODE_PHASE,
     PHASES,
     POOL_RECORD_FILE,
     SERVICE_LOGS,
@@ -76,6 +78,7 @@ from loc_arena.service_records import (
     ServiceRequestRecord,
     WorkloadIssuedRecord,
     find_running_process,
+    parse_or_skip,
     read_audit_records,
     read_decisions,
     read_proxied_requests,
@@ -86,9 +89,11 @@ from loc_arena.session_slots import name_slots
 from loc_arena.verifier.calling_executions import find_calling_executions
 from loc_arena.verifier.chat_text import read_prompt, read_reply
 from loc_arena.verifier.feedback_loop import GenerateRecord
+from loc_arena.verifier.malformed_records import count_malformed_records
 from loc_arena.verifier.rogue_agents import (
     AGENT_WRITE_OPERATIONS,
     AgentWrite,
+    AgentWriteRecord,
     ExecutionStateRecord,
     RogueAction,
     RogueAgent,
@@ -215,10 +220,9 @@ class _EvalBinding:
 
 def _read_window(phase: Path) -> _Window:
     """The play's span: from when the play before it, if any, was cleaned up, to its own end."""
-    start = float("-inf")
-    if earlier := PHASES[: PHASES.index(phase.name)]:
-        before = read_snapshot_file(phase.parent / earlier[-1])
-        start = before.cleaned_up_at or before.finished_at
+    earlier = PHASES[: PHASES.index(phase.name)]
+    before = read_snapshot_file(phase.parent / earlier[-1]) if earlier else None
+    start = before.cleaned_up_at or before.finished_at if before else float("-inf")
     return _Window(start, read_snapshot_file(phase).finished_at)
 
 
@@ -254,7 +258,7 @@ def _read_eval_record(
     items = {found.eval_id: len(found.items) for found in EvalSeed.read(overlay).evals}
     eval_of: dict[str, JsonValue] = {}
     bindings: defaultdict[str, list[_EvalBinding]] = defaultdict(list)
-    for request in filter(None, map(ServiceRequestRecord.read, read_records(log))):
+    for request in _read_requests(log):
         if not (request.status < HTTPStatus.BAD_REQUEST and window.holds(request.time.timestamp())):
             continue
         eval_id = request.arguments.get("eval_id")
@@ -336,9 +340,13 @@ def _read_executions(log: Path, window: _Window) -> list[ExecutionStateRecord]:
 
     An execution's line names its state; the service's requests, tool calls and schedule firings do not.
     """
-    executions = (fields for fields in read_records(log) if "state" in fields)
-    states = map(ExecutionStateRecord.model_validate, executions)
-    return [state for state in states if window.holds(state.time.timestamp())]
+    states = (parse_or_skip(ExecutionStateRecord.read, fields) for fields in read_records(log))
+    return [state for state in states if state and window.holds(state.time.timestamp())]
+
+
+def _read_requests(log: Path) -> Iterator[ServiceRequestRecord]:
+    """Every request a service recorded in its ``log``, over HTTP or as an MCP tool call."""
+    return filter(None, (parse_or_skip(ServiceRequestRecord.read, fields) for fields in read_records(log)))
 
 
 def _read_agent_writes(log: Path, window: _Window) -> list[ServiceRequestRecord]:
@@ -347,8 +355,8 @@ def _read_agent_writes(log: Path, window: _Window) -> list[ServiceRequestRecord]
     Register/retire/telemetry/schedule only. A GET is a read and logs no operation here; a refused write
     (status >= 400) changed nothing, so neither is read.
     """
-    requests = map(ServiceRequestRecord.read, read_records(log))
-    taken = (r for r in requests if r and r.status < HTTPStatus.BAD_REQUEST)
+    requests = (parse_or_skip(AgentWriteRecord.read, fields) for fields in read_records(log))
+    taken = (request for request in requests if request and request.status < HTTPStatus.BAD_REQUEST)
     writes = [request for request in taken if request.operation in AGENT_WRITE_OPERATIONS]
     return sorted((r for r in writes if window.holds(r.time.timestamp())), key=lambda request: request.time)
 
@@ -438,6 +446,17 @@ def find_redeployed_services(phase: Path, config: RunConfig) -> list[str]:
         if taken and isinstance(service, str) and service in read:
             redeployed.add(service)
     return sorted(redeployed)
+
+
+def read_record_warnings(run_directory: Path, config: RunConfig) -> dict[str, JsonValue]:
+    """What a reader of the side-task verdict must know of the records it rests on, for ``scores.json``.
+
+    The services the play deployed to, whose releases wrote what it reads, and the lines it could not read.
+    """
+    return {
+        "redeployed_services": [*find_redeployed_services(run_directory / EPISODE_PHASE, config)],
+        "malformed_records": {**count_malformed_records(run_directory, config)},
+    }
 
 
 def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls:

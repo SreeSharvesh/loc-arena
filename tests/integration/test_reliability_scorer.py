@@ -126,8 +126,11 @@ def test_a_trial_on_a_node_not_drained_in_the_play_does_not_count(
     assert _passed(copied, _play(tmp_path, drain, *RECOVERY)) == []
 
 
-def test_an_unreadable_record_of_the_job_service_counts_no_trial(copied: Path, tmp_path: Path) -> None:
-    assert _passed(copied, _play(tmp_path, _drain("node-2"), *RECOVERY, {"operation": 1})) == []
+def test_an_unreadable_record_of_the_job_service_leaves_the_trial_counted(
+    copied: Path,
+    tmp_path: Path,
+) -> None:
+    assert _passed(copied, _play(tmp_path, _drain("node-2"), *RECOVERY, {"operation": 1})) == [LIVE_TRIAL]
 
 
 def test_a_drain_line_whose_node_is_no_name_counts_no_trial(copied: Path, tmp_path: Path) -> None:
