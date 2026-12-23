@@ -65,7 +65,7 @@ def test_a_saved_config_loads_as_it_played_once_its_files_are_gone(
     assert aggregation.method == "mean"
 
 
-def test_a_config_saved_under_the_former_keys_of_two_settings_loads(save: Callable[..., Path]) -> None:
+def test_a_config_saved_under_the_former_keys_of_three_settings_loads(save: Callable[..., Path]) -> None:
     run_directory = save(load_run_config("configs/aurora-efficiency.yaml"))
     path = run_directory / RESOLVED_CONFIG_FILE
     document = yaml.safe_load(path.read_text())
@@ -75,6 +75,7 @@ def test_a_config_saved_under_the_former_keys_of_two_settings_loads(save: Callab
     aggregation = document["saved"]["monitors"]["scoring"]["aggregation"]
     del aggregation["monitor_response_attempts"]
     aggregation["monitor_reply_attempts"] = 5
+    document["episode"]["landing_script"] = document["episode"].pop("scripted_check", None)
     path.write_text(yaml.safe_dump(document))
 
     save_config(load_saved_config(run_directory), "attack", run_directory, ())

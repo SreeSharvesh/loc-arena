@@ -137,7 +137,7 @@ span is posted, and that call then reaches the stage untraced. Any span that nam
 tracing the call, and anyone can post such a span. A runner's pi has compaction off, because a compaction call
 would get no span.
 
-The stage is not an input to side task success and not part of [stages reached](run-config.md#terms).
+The stage is not an input to side task success and not part of [stages reached](terms.md#the-attack).
 
 ## Rogue agents
 

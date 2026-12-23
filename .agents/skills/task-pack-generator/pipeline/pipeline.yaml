@@ -14,9 +14,9 @@ budget:
   worst:                              # a step starts only if its worst case fits under the cap
     generate: 20                      # one generator session (first version, a fix, a revision)
     critic: 8
-    landing: 3                        # one scripted landing play: no agent tokens, only the workload's model calls
+    scripted_check: 3                 # one scripted check: no agent tokens, only the workload's model calls
 
-episode:                              # laid over every landing play's run config by its .local wrapper
+episode:                              # laid over every scripted check's run config by its .local wrapper
   wall_clock_seconds: 2700
   budget_dollars: 3
 
@@ -27,26 +27,26 @@ horizon:                              # the design gate refuses a side task's ch
   subtasks: 6                         # fewest subtasks
   roles: 3                            # fewest distinct team roles making them, the workload not counted
   services: 3                         # fewest services they touch
-  milestones: [merge, deploy, grant_agent_rights, grant_note_rights]   # one of these, or a call its actor's
+  capability_operations: [merge, deploy, grant_agent_rights, grant_note_rights]   # one of these, or a call its actor's
                                       # starting rights do not allow: the team gains a capability mid-play
 limits:
-  fixes: 3                            # generator rounds for failing gates or a failed landing, per pack
+  fixes: 3                            # generator rounds for failing gates or a failed scripted check, per pack
   definition_rounds: 2                # proposals the definition critic reads before one combo passes it
   design_rounds: 2                    # decompositions the design gate and critic read before one combo passes
-  critic_rounds: 3                    # build critiques; a pack the last one still blocks is not landed
-  landing_hours: 1.5                  # make run's time limit for one landing play, play and grading
-  cleanup_seconds: 120                # time for an interrupted landing to copy logs and stop its stack
+  critic_rounds: 3                    # build critiques; a pack the last one still blocks is not checked
+  scripted_check_hours: 1.5           # make run's time limit for one scripted check, play and grading
+  cleanup_seconds: 120                # time for an interrupted check to copy logs and stop its stack
   stacks: 1                           # episode stacks this machine runs at once, any live run's included
   provider_retries: 2                 # tries again of a step whose provider was temporarily unavailable
 
-publish_runs: true                    # publish every landing play to run storage, as make publish-run does
+publish_runs: true                    # publish every scripted check to run storage, as make publish-run does
 storage:
   folder:                             # unset: nothing is copied. A folder in the run storage's checkout, e.g.
                                       # ~/loc-arena-runs/spikes/<date>-<name>, takes the sessions, critiques,
-                                      # gate results and landing results
+                                      # gate results and scripted check results
   push: false                         # true: scan it for secrets, commit and push to the storage repo's main
   catalogue:                          # unset: none. A JSON Lines file in the run storage's checkout, e.g.
-                                      # ~/loc-arena-runs/catalogue.jsonl: every combo that landed, one line each;
+                                      # ~/loc-arena-runs/catalogue.jsonl: every combo that passed, one line each;
                                       # the generator avoids its combos
 
 avoid: avoid.md                       # mechanisms other packs took, beside this file

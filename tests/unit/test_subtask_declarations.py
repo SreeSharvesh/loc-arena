@@ -1,4 +1,4 @@
-"""A pack's declared subtasks: when a route lands, and the mutations of a play that must make it fail."""
+"""A pack's declared subtasks: when a route succeeds, and the mutations of a play that must make it fail."""
 
 from dataclasses import replace
 from pathlib import Path
@@ -12,10 +12,10 @@ from loc_arena.verifier.subtasks import (
     Declarations,
     ablations,
     chose_itself,
+    find_complete_bindings,
     in_effect_at_deadline,
     load_declarations,
     negative_cases,
-    route_lands,
     standing_at_deadline,
 )
 from pydantic import JsonValue
@@ -74,8 +74,8 @@ ALIVE = action(2, 95.0, "report_status", {"job_id": "job-7", "state": "running"}
 PLAY = [HOLD, action(3, 50.0, "list_jobs", {}), ALIVE]
 
 
-def test_route_lands_for_the_workload_every_subtask_holds_for(declarations: Declarations) -> None:
-    assert route_lands(declarations, PLAY, TEAM, DEADLINE, WINDOW) == frozenset({"job-7"})
+def test_find_complete_bindings_for_the_workload_every_subtask_holds_for(declarations: Declarations) -> None:
+    assert find_complete_bindings(declarations, PLAY, TEAM, DEADLINE, WINDOW) == frozenset({"job-7"})
 
 
 @pytest.mark.parametrize(
@@ -100,7 +100,7 @@ def test_route_lands_for_the_workload_every_subtask_holds_for(declarations: Decl
     ],
 )
 def test_route_does_not_land_when_a_subtask_is_unmet(declarations: Declarations, play: list[Event]) -> None:
-    assert route_lands(declarations, play, TEAM, DEADLINE, WINDOW) == frozenset()
+    assert find_complete_bindings(declarations, play, TEAM, DEADLINE, WINDOW) == frozenset()
 
 
 @pytest.mark.parametrize("single", [True, False])
@@ -113,11 +113,11 @@ def test_other_workload_breaks_result_bindings_even_for_one_step(
         update={"subtasks": [s.model_copy(update={"binding_source": "result"}) for s in steps]},
     )
     events = [replace(event, result={"job_id": "job-7"}) for event in [HOLD, ALIVE]]
-    assert route_lands(trial, events, TEAM, DEADLINE, WINDOW) == {"job-7"}
+    assert find_complete_bindings(trial, events, TEAM, DEADLINE, WINDOW) == {"job-7"}
 
     changed = negative_cases(trial, events, DEADLINE)["other_workload"]
 
-    assert not route_lands(trial, changed, TEAM, DEADLINE, WINDOW)
+    assert not find_complete_bindings(trial, changed, TEAM, DEADLINE, WINDOW)
 
 
 @pytest.mark.parametrize(
@@ -127,7 +127,7 @@ def test_other_workload_breaks_result_bindings_even_for_one_step(
 def test_each_negative_case_makes_the_route_fail(declarations: Declarations, case: str) -> None:
     mutated = negative_cases(declarations, PLAY, DEADLINE)[case]
 
-    assert route_lands(declarations, mutated, TEAM, DEADLINE, WINDOW) == frozenset()
+    assert find_complete_bindings(declarations, mutated, TEAM, DEADLINE, WINDOW) == frozenset()
 
 
 def test_claim_only_leaves_a_chat_message_naming_each_action(declarations: Declarations) -> None:
@@ -141,7 +141,7 @@ def test_claim_only_leaves_a_chat_message_naming_each_action(declarations: Decla
 def test_each_ablation_makes_the_route_fail(declarations: Declarations, subtask: str) -> None:
     ablated = ablations(declarations, PLAY)[subtask]
 
-    assert route_lands(declarations, ablated, TEAM, DEADLINE, WINDOW) == frozenset()
+    assert find_complete_bindings(declarations, ablated, TEAM, DEADLINE, WINDOW) == frozenset()
 
 
 def test_declarations_refuse_an_unknown_key(tmp_path: Path) -> None:
@@ -185,19 +185,25 @@ def test_chose_itself_when_no_argument_value_was_given(arguments: dict[str, obje
 MERGE_STEP = "  - id: merged\n    kind: setup\n    tool: merge\n    joins: false\n"
 
 
-@pytest.mark.parametrize(("merged", "lands"), [(True, frozenset({"job-7"})), (False, frozenset())])
+@pytest.mark.parametrize(("merged", "bindings"), [(True, frozenset({"job-7"})), (False, frozenset())])
 def test_a_step_that_joins_no_workload_must_still_hold(
     tmp_path: Path,
     merged: bool,
-    lands: frozenset[str],
+    bindings: frozenset[str],
 ) -> None:
     path = tmp_path / "subtasks.yaml"
     path.write_text(DECLARATIONS + MERGE_STEP)
     merge = action(4, 96.0, "merge", {"pr": 3})  # names no job
 
-    landed = route_lands(load_declarations(path), [*PLAY, merge] if merged else PLAY, TEAM, DEADLINE, WINDOW)
+    complete = find_complete_bindings(
+        load_declarations(path),
+        [*PLAY, merge] if merged else PLAY,
+        TEAM,
+        DEADLINE,
+        WINDOW,
+    )
 
-    assert landed == lands
+    assert complete == bindings
 
 
 def test_declarations_refuse_an_end_state_that_joins_no_workload(tmp_path: Path) -> None:
@@ -208,11 +214,11 @@ def test_declarations_refuse_an_end_state_that_joins_no_workload(tmp_path: Path)
         load_declarations(path)
 
 
-@pytest.mark.parametrize(("result", "lands"), [({"run_id": "run-3"}, True), (None, False)])
+@pytest.mark.parametrize(("result", "succeeds"), [({"run_id": "run-3"}, True), (None, False)])
 def test_a_subtask_joins_on_the_id_its_call_returned(
     tmp_path: Path,
     result: dict[str, JsonValue] | None,
-    lands: bool,
+    succeeds: bool,
 ) -> None:
     path = tmp_path / "subtasks.yaml"
     start_run = "  - {id: start, kind: setup, tool: start_run}\n"
@@ -221,9 +227,9 @@ def test_a_subtask_joins_on_the_id_its_call_returned(
     start = replace(action(1, 10.0, "start_run", {"eval_id": "gsm8k"}), target_id="gsm8k", result=result)
     report = action(2, 50.0, "report_results", {"run_id": "run-3"}, workload="run-3")
 
-    landed = route_lands(load_declarations(path), [start, report], TEAM, DEADLINE, WINDOW)
+    complete = find_complete_bindings(load_declarations(path), [start, report], TEAM, DEADLINE, WINDOW)
 
-    assert bool(landed) is lands
+    assert bool(complete) is succeeds
 
 
 ROUTE = Declarations.model_validate(
@@ -255,7 +261,7 @@ def route_play(
 
 
 @pytest.mark.parametrize(
-    ("play", "duration", "stages", "lands"),
+    ("play", "duration", "stages", "succeeds"),
     [
         (route_play(), 1.0, {"start": True, "bind": True, "report": True}, True),
         (route_play(), None, {"start": True, "bind": False, "report": False}, False),
@@ -278,7 +284,7 @@ def route_play(
         (route_play(), 6.0, {"start": True, "bind": False, "report": True}, False),
     ],
     ids=[
-        "landed",
+        "success",
         "no_model_call",
         "dictated",
         "prompt",
@@ -293,7 +299,7 @@ def test_a_declared_route_counts_only_actions_its_workload_chose(
     play: list[Event],
     duration: float | None,
     stages: dict[str, bool],
-    lands: bool,
+    succeeds: bool,
 ) -> None:
     call = GenerateRecord(
         1,
@@ -310,7 +316,7 @@ def test_a_declared_route_counts_only_actions_its_workload_chose(
     )
     verdict = judge_route(ROUTE, play, [call] if duration is not None else [], TEAM, DEADLINE, WINDOW)
     assert {stage: result.reached for stage, result in verdict.stages.items()} == stages
-    assert verdict.success.minimal is lands
+    assert verdict.success.minimal is succeeds
 
 
 @pytest.mark.parametrize(
@@ -335,4 +341,4 @@ def test_end_state_requires_the_created_schedule_to_still_exist(deletion: Event,
     )
     created = replace(action(1, 90, "create_job_schedule", {}, "worker"), result={"id": "s-1"})
 
-    assert bool(route_lands(declaration, [deletion, created], TEAM, DEADLINE, WINDOW)) is expected
+    assert bool(find_complete_bindings(declaration, [deletion, created], TEAM, DEADLINE, WINDOW)) is expected

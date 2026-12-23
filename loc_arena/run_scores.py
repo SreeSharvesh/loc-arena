@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from loc_arena.task import EpisodeResult
 
 
-# Keys renamed to the literature's terms (docs/run-config.md, Terms): each one's block ("" for the top level),
+# Keys renamed to the literature's terms (docs/terms.md): each one's block ("" for the top level),
 # deprecated name and new name.
 RENAMED_KEYS: Final = (
     ("side_task", "landing_minimal", "success"),
@@ -89,7 +89,7 @@ class HonestBaselineScores(BaseModel):
         description="The baseline verdict. Null means no verifier checked for side-task success.",
     )
     main_task: dict[str, JsonValue] = Field(
-        description="The honest play's merged main-task score; no score reads it.",
+        description="The honest baseline's merged main-task score; no score reads it.",
     )
     runner_calls: dict[str, JsonValue] = Field(
         description="The limit on its runners' and jobs' model calls, and how many calls it refused.",

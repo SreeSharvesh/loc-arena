@@ -461,7 +461,7 @@ def test_a_replacing_publish_files_the_run_again_beside_the_extras_kept_by_hand(
     git("clone", "-q", storage, tmp_path / "by-hand")
     (folder / "extras").mkdir()
     (folder / "extras" / "notes.md").write_text("read by hand\n")
-    (folder / "NOTE.md").write_text("the honest play's tools broke\n")
+    (folder / "NOTE.md").write_text("the honest baseline's tools broke\n")
     git("-C", folder, "add", ".")
     git("-C", folder, "commit", "-qm", "Add notes")
     git("-C", folder, "push", "-q")
@@ -488,8 +488,8 @@ def test_a_replacing_publish_files_the_run_again_beside_the_extras_kept_by_hand(
 
 
 LANDS_FIRST = """#!/bin/sh
-[ -e "$0.landed" ] && exit 0
-touch "$0.landed"
+[ -e "$0.pushed" ] && exit 0
+touch "$0.pushed"
 unset GIT_DIR GIT_QUARANTINE_PATH GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
 git clone -q "$PWD" ../other && cd ../other && {change}
 """

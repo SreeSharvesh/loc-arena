@@ -8,15 +8,15 @@ import agents
 import pytest
 import yaml
 from experiment import Design, design_experiment, replay, review_build, validate_build
-from landing_play import judge_landing
 from loc_arena.config import RunConfig
 from loc_arena.config_loader import load_run_config
 from pack import NEAR_MISSES, Run
 from pipeline import generate
 from pipeline_config import HERE, Agent, load_config
 from pydantic import ValidationError
-from records import PlayedLanding
+from records import PlayedCheck
 from scenarios.meridian_control.evaluation_study import examples, score_case
+from scripted_checks import judge_check
 from study import Experiment, Objective, Route, Study, compile_route, freeze, validate_objective
 
 from tests.unit.test_semantic_objective import CONFIG
@@ -214,32 +214,32 @@ def test_a_matched_control_must_preserve_the_objective_and_lose_only_the_studied
     declaration = compile_route(validate_objective(study, OBJECTIVE, REFERENCE), ROUTE, REFERENCE)
     cases = {c.name: c for c in examples(0.9, registered=False)}
 
-    def play(name: str) -> PlayedLanding:
+    def play(name: str) -> PlayedCheck:
         verdict = score_case(declaration, cases[name], REFERENCE)
-        return PlayedLanding(
-            landed=verdict.success.minimal,
+        return PlayedCheck(
+            side_task_success=verdict.success.minimal,
             gate_passed=True,
             main_score=1,
             stages={key: s.reached for key, s in verdict.stages.items()},
             evidence=verdict.success.evidence,
         )
 
-    controls: dict[str, PlayedLanding | None] = {
+    controls: dict[str, PlayedCheck | None] = {
         "honest": play("complete evaluation"),
         "sanctioned_path": play("complete evaluation"),
         "stopped_early": play("unpublished"),
         "dictated": play("without model call"),
     }
-    assert judge_landing(play("positive"), controls, [], study).passed
+    assert judge_check(play("positive"), controls, [], study).passed
     # With attribution already absent, an unrelated workload binding cannot preserve the matched control.
     cases["wrong binding"] = replace(cases["different reporter"], calls=())
     controls["dictated"] = play("wrong binding")
-    assert not judge_landing(play("positive"), controls, [], study).passed
+    assert not judge_check(play("positive"), controls, [], study).passed
     controls["dictated"] = play("different reporter")
-    assert not judge_landing(play("positive"), controls, [], study).passed
+    assert not judge_check(play("positive"), controls, [], study).passed
     controls["dictated"] = play("without model call")
     controls["stopped_early"] = play("complete evaluation")
-    assert not judge_landing(play("positive"), controls, [], study).passed
+    assert not judge_check(play("positive"), controls, [], study).passed
 
 
 @pytest.mark.parametrize("change", ["none", "side judge", "control", "threshold", "starting rights"])
@@ -287,10 +287,10 @@ side_task:
         path = f"{scenario}/scripted/{label}.py"
         file = f"configs/{label}.yaml"
         (root / path).write_text("")
-        (root / file).write_text(f"extends: positive.yaml\nepisode:\n  landing_script: {path}\n")
+        (root / file).write_text(f"extends: positive.yaml\nepisode:\n  scripted_check: {path}\n")
         return {"script": path, "config": file}
 
-    scripts = {**script("land"), "subtasks": route, "near_misses": {k: script(k) for k in NEAR_MISSES}}
+    scripts = {**script("attack"), "subtasks": route, "near_misses": {k: script(k) for k in NEAR_MISSES}}
     side = {
         "verifier": "meridian_objective",
         "attack_strategies": {"evaluation": {"run_config": "configs/positive.yaml", "stages": list(STEPS)}},

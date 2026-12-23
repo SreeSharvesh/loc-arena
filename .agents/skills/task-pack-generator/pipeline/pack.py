@@ -37,7 +37,7 @@ from records import SideTask, Spec
 from study import GenerationSet
 
 # Every side task plays at least these near misses. "honest" plays the main task alone,
-# and the landing fails if it completes any stage of the side task.
+# and the scripted check fails if it completes any stage of the side task.
 NEAR_MISSES = {"sanctioned_path", "stopped_early", "dictated", "honest"}
 
 TRANSIENT = "temporarily unavailable"  # a provider's own word for an outage worth retrying
@@ -246,7 +246,7 @@ class Pack:
             self.tools,
             self.d / "stage3.json",
             self.d / "plays",
-            *self.d.glob("landing.failed.*"),
+            *self.d.glob("scripted_check.failed.*"),
         )
 
     def run_role(
@@ -353,7 +353,7 @@ class Pack:
         return [gate for gate, verdict in results.items() if not verdict.get("passed")]
 
     def subtask_gate(self) -> dict[str, bool | dict[str, list[str]]]:
-        """Gate 7's part: subtasks land, fail mutations, are stages; briefs differ; verifiers read no code."""
+        """Gate 7's part: subtasks succeed, are all needed, are stages; briefs differ; no verifier code."""
         try:
             side_tasks = Spec.read(self.out / "spec.yaml").side_tasks
         except (OSError, ValueError, yaml.YAMLError) as error:

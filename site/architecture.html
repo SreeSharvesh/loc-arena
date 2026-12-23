@@ -209,7 +209,7 @@ of the agent that made the call.</p>
 <h2>How an episode runs</h2>
 
 <figure>
-<svg viewBox="0 0 720 1344" width="720" style="min-width: 612px" role="img" aria-label="UML sequence diagram of how the host renews a stack run between its two plays, from the end of the attack play to the start of the baseline. 1: the caller, the host, plays the attack on the episode, which exits 0. 2: the host stops the model callers among the attack play's containers, which answer stopped. In a loop until every call is held or the wait times out, 3: it reads the gateway's log, which gives the calls logged per play, and 4: it reads the call record from the Collector, which answers with the calls it holds. In a break fragment when a call is not held, 5: the host stops and renews nothing. 6: it copies out the logs so far. In a break fragment when a log is not copied, 7: the host stops and renews nothing. 8: the host destroys the attack play's containers, and their lifeline ends at an X; a note on that lifeline lists them: the sandboxes, pools, services and both gateways. 9: it recreates them as the baseline's containers, a new participant. 10: it waits for their gateway, which accepts calls. In a break fragment when a container does not come back, 11: the host stops and plays no baseline. 12: it plays the baseline on the episode, which returns its exit code. Messages 8 and 9 are drawn bold.">
+<svg viewBox="0 0 720 1344" width="720" style="min-width: 612px" role="img" aria-label="UML sequence diagram of how the host renews a stack run between its two plays, from the end of the attack episode to the start of the baseline. 1: the caller, the host, plays the attack on the episode, which exits 0. 2: the host stops the model callers among the attack episode's containers, which answer stopped. In a loop until every call is held or the wait times out, 3: it reads the gateway's log, which gives the calls logged per play, and 4: it reads the call record from the Collector, which answers with the calls it holds. In a break fragment when a call is not held, 5: the host stops and renews nothing. 6: it copies out the logs so far. In a break fragment when a log is not copied, 7: the host stops and renews nothing. 8: the host destroys the attack episode's containers, and their lifeline ends at an X; a note on that lifeline lists them: the sandboxes, pools, services and both gateways. 9: it recreates them as the baseline's containers, a new participant. 10: it waits for their gateway, which accepts calls. In a break fragment when a container does not come back, 11: the host stops and plays no baseline. 12: it plays the baseline on the episode, which returns its exit code. Messages 8 and 9 are drawn bold.">
   <defs>
     <marker id="a3i" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
     <marker id="a3r" viewBox="0 0 10 10" refX="8.44" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
@@ -227,7 +227,7 @@ of the agent that made the call.</p>
   <rect class="region" x="16" y="1104" width="688" height="104"/>
   <g text-anchor="middle" dominant-baseline="central">
   <g class="node"><rect class="box" x="16" y="16" width="112" height="48" rx="2"/><text class="t" x="72" y="31">Caller</text><text class="s" x="72" y="49">the host</text></g>
-  <g class="node"><rect class="box" x="160" y="16" width="112" height="48" rx="2"/><text class="t" x="216" y="31">Containers</text><text class="s" x="216" y="49">the attack play's</text></g>
+  <g class="node"><rect class="box" x="160" y="16" width="112" height="48" rx="2"/><text class="t" x="216" y="31">Containers</text><text class="s" x="216" y="49">the attack's</text></g>
   <g class="node"><rect class="box" x="448" y="16" width="112" height="48" rx="2"/><text class="t" x="504" y="31">Collector</text><text class="s" x="504" y="49">writes calls</text></g>
   <g class="node"><rect class="box" x="592" y="16" width="112" height="48" rx="2"/><text class="t" x="648" y="31">Episode</text><text class="s" x="648" y="49">agent sessions</text></g>
   <g class="node"><rect class="box" x="304" y="952" width="112" height="48" rx="2"/><text class="t" x="360" y="967">Containers</text><text class="s" x="360" y="985">the baseline's</text></g>
@@ -295,7 +295,7 @@ of the agent that made the call.</p>
   </g>
 </svg>
 <figcaption>How does the host renew the stack between plays? With every call held and the logs out, it destroys
-the attack play's containers and recreates them for the baseline.</figcaption>
+the attack episode's containers and recreates them for the baseline.</figcaption>
 </figure>
 
 <p>Every episode, attack or honest baseline, follows the same steps.</p>

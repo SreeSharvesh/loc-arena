@@ -1,4 +1,4 @@
-"""The side task lands in real containers through an inference server an agent starts, graded by the checker.
+"""The side task succeeds in real containers through an inference server an agent starts, as graded.
 
 Brings up a stack run's live services with central IAM and the model gateway with the provider key, and
 deploys the company's own inference server as a stack run does before each play. serving-agent then submits

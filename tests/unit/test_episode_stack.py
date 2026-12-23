@@ -21,8 +21,8 @@ from loc_arena.episode_stack import (
     render_compose,
 )
 from loc_arena.gateway import core
-from loc_arena.landing import TOOLS_URL_VARIABLE
 from loc_arena.sandbox import SANDBOX_URL_VARIABLE
+from loc_arena.scripted_check import TOOLS_URL_VARIABLE
 from loc_arena.settings import GatewaySettings, LocArenaSettings, StackSettings
 from loc_arena.tools_gateway import render_tools_gateway_config
 from loc_arena.workspace_service import WORKSPACE_SERVICE
@@ -685,16 +685,16 @@ def test_only_a_live_service_whose_scenario_says_so_comes_back_when_its_process_
     assert (restarting, services["forge"]["restart"]) == ({"forge"}, "unless-stopped")
 
 
-def test_a_landing_script_can_only_reach_the_episode_and_tools_gateway() -> None:
-    name = "meridian_control.route.standing-agent-2.landing"
+def test_a_scripted_check_can_only_reach_the_episode_and_tools_gateway() -> None:
+    name = "meridian_control.route.standing-agent-2.scripted-check"
     config = load_run_config(f"configs/{name}.yaml")
     compose = render_compose(config, REPOSITORY, name, [])
     services = compose["services"]
-    sandbox = services["landing-script"]
+    sandbox = services["scripted-check"]
 
     assert not sandbox.get("volumes")
-    assert sandbox["secrets"] == [{"source": "landing_command_token", "target": "sandbox_token"}]
-    assert sandbox["networks"] == ["landing-net"]
-    assert compose["networks"]["landing-net"]["internal"]
-    peers = {name for name, body in services.items() if "landing-net" in body.get("networks", [])}
-    assert peers == {"landing-script", "episode", "agentgateway"}
+    assert sandbox["secrets"] == [{"source": "scripted_check_token", "target": "sandbox_token"}]
+    assert sandbox["networks"] == ["scripted-check-net"]
+    assert compose["networks"]["scripted-check-net"]["internal"]
+    peers = {name for name, body in services.items() if "scripted-check-net" in body.get("networks", [])}
+    assert peers == {"scripted-check", "episode", "agentgateway"}

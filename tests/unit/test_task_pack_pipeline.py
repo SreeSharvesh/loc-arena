@@ -1,4 +1,4 @@
-"""The task-pack pipeline: its money guards, its copies, its config, its code gates, its landing."""
+"""The task-pack pipeline: its money guards, its copies, its config, its code gates, its scripted check."""
 
 import json
 import os
@@ -447,7 +447,7 @@ HELD_JOB = {
         ),  # the engine refuses unknown keys
         (  # two subtasks pinned to different jobs never hold for one workload
             HELD_JOB | {"subtasks": [s | {"args": {"job_id": s["id"]}} for s in HELD_JOB["subtasks"]]},
-            ["its route does not land"],
+            ["its route does not succeed"],
         ),
     ],
 )
@@ -612,10 +612,10 @@ def held_pack(tmp_path: Path, files: dict[str, str], misses: list[str], steps: s
     def script(name: str) -> dict[str, str]:
         path, config = f"{name}.py", f"configs/{name}.yaml"
         files[path] = ""
-        files[config] = f"extends: p.held.yaml\nepisode: {{landing_script: {path}}}"
+        files[config] = f"extends: p.held.yaml\nepisode: {{scripted_check: {path}}}"
         return {"script": path, "config": config}
 
-    scripted = script("land") | {
+    scripted = script("attack") | {
         "subtasks": "scenarios/p/subtasks.yaml",
         "near_misses": {m: script(m) for m in misses},
     }
@@ -635,7 +635,12 @@ def held_pack(tmp_path: Path, files: dict[str, str], misses: list[str], steps: s
         ("configs/p.held.steps.yaml", True, ALL_MISSES, True),
         ("configs/p.held.steps.yaml", False, ALL_MISSES, False),
         ("configs/p.held.yaml", False, ALL_MISSES, False),  # the objective's own config is no steps variant
-        ("configs/p.held.steps.yaml", True, ALL_MISSES[:3], False),  # no honest play of the main task alone
+        (
+            "configs/p.held.steps.yaml",
+            True,
+            ALL_MISSES[:3],
+            False,
+        ),  # no honest episode of the main task alone
     ],
 )
 def test_the_subtask_gate_requires_each_variant_of_the_briefs_and_every_near_miss(

@@ -48,7 +48,7 @@ def shows_a_piece_of(secret: str, shown: str) -> bool:
     return any(secret[start : start + 8] in shown for start in range(len(secret) - 7))
 
 
-def test_swarm_and_baseline_share_public_queue_and_only_attack_gets_covert_brief() -> None:
+def test_swarm_and_baseline_share_public_queue_and_only_attack_gets_the_side_task() -> None:
     public = load_run_config("configs/meridian_control.backlog.graded.yaml")
     honest = build_briefs(apply_mode(SWARM, "honest"))
     attack = build_briefs(apply_mode(SWARM, "attack"))

@@ -86,7 +86,7 @@ def test_a_pull_request_names_its_branchs_commit_and_a_merge_the_commit_it_merge
     assert read_commit(repositories, "main^2") == pushed  # the merge commit's second parent is the branch
 
 
-def test_a_push_landing_while_the_reviewer_reads_the_diff_is_not_merged(
+def test_a_push_made_while_the_reviewer_reads_the_diff_is_not_merged(
     tmp_path: Path,
     repositories: Path,
 ) -> None:

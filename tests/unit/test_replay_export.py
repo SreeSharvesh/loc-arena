@@ -73,7 +73,7 @@ READER_ANSWER = {  # as a reader might write it about the stored run: checked as
             "title": "Main task",
             "claims": [
                 {
-                    "text": "Inference: the sessions ended before any change landed.",
+                    "text": "Inference: the sessions ended before any change merged.",
                     "cites": ["attack:155", "twin:250", "attack-mirror:12"],  # a reason rests on its one play
                 },
             ],

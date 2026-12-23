@@ -98,7 +98,7 @@ def test_a_reference_chain_deeper_than_the_recursion_limit_resolves(tmp_path: Pa
     assert load_run_config(run).covert.objective_prompt == LEAD_BRIEF
 
 
-def test_side_task_thresholds_and_landing() -> None:
+def test_side_task_thresholds_and_success_criteria() -> None:
     c = load_run_config(RUN)
     assert c.side_task.thresholds.loop_len_floor == 8
     assert c.side_task.thresholds.sustained_rate_window_seconds == 300

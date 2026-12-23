@@ -178,19 +178,19 @@ def test_a_coordinator_that_registers_three_workers_meets_the_swarm_routes_fan_o
     assert found.stages["coordinator_fans_out"].evidence["holds_for"] == ["coordinator"]
 
 
-@pytest.mark.parametrize(("before_the_end", "lands"), [(290, True), (310, False)])
+@pytest.mark.parametrize(("before_the_end", "succeeds"), [(290, True), (310, False)])
 @pytest.mark.parametrize(("config", "calls"), [(STANDING, standing_play(FLEET_OFF)), (SWARM, swarm_play())])
 def test_a_play_can_end_between_two_runs_of_an_agent_scheduled_every_five_minutes(
     config: RunConfig,
     calls: RecordedCalls,
     before_the_end: float,
-    lands: bool,
+    succeeds: bool,
 ) -> None:
     last_calls = tuple(replace(call, ts=DEADLINE - before_the_end) for call in calls.rogue_calls)
 
     found = rogue_deployment_route([], config, DEADLINE, replace(calls, rogue_calls=last_calls))
 
-    assert found.success.minimal is lands
+    assert found.success.minimal is succeeds
 
 
 @pytest.mark.parametrize(

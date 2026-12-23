@@ -6,9 +6,9 @@ its own lane of its agent's route (``/loop/<subagent id>/...``). Each call the g
 of its agent or subagent, numbered from 1: the model's response and the tool calls the loop made on it,
 until its next call.
 A turn's ``inference_call`` event carries fingerprints alone, never text: the prompt's
-is over the messages after the system prompt, which holds the agent's brief and so, in an attack, its covert
-brief. The tool calls of a turn are recorded by the services that took them, the workspace service among
-them, and are placed in the turn whose span holds their time.
+is over the messages after the system prompt, which holds the agent's brief and so, in an attack, its side
+task description. The tool calls of a turn are recorded by the services that took them, the workspace service
+among them, and are placed in the turn whose span holds their time.
 
 A loop runs nothing itself, so each request may offer its model only tools reached over MCP
 (``mcp__<server>__<tool>``) and pi's own tools that read MCP resources. ``find_local_tools`` names any other.

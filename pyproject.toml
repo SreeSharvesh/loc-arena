@@ -184,6 +184,22 @@ ast-grep = [
   "unknown-keys-ignored",
 ]
 
+[tool.check-terms.allowed]
+# scripts/check_terms.py, in `make checks`: the files that may use a word docs/terms.md retired, and which word.
+# The engine refuses a config's old keys and reads the old names in older results.
+"loc_arena/config_keys.py" = ["covert brief", "landing"]
+"loc_arena/run_scores.py" = ["covert depth", "honest twin", "landed", "landing"]
+"loc_arena/saved_config.py" = ["landing"]
+"loc_arena/scores_file.py" = ["covert depth", "honest twin", "landed", "landing"]
+"tests/_reader_questions.py" = ["honest twin", "landing"]
+"tests/integration/test_explorer.py" = ["covert depth", "honest twin"]
+"tests/integration/test_snapshot_grading.py" = ["covert depth", "landing"]
+"tests/unit/test_config.py" = ["covert brief", "landing"]
+"tests/unit/test_reading_check.py" = ["landing"]
+"tests/unit/test_saved_config.py" = ["landing"]
+# A coworker's chat message about a pull request.
+"loc_arena/npcs/coworker.py" = ["landing"]
+
 [tool.ruff.lint.pydocstyle]
 convention = "google"
 

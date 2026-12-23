@@ -251,7 +251,7 @@ def _() -> tuple[bool, object]:
     return all(is_zero(c) for each in cases.values() for c in each.values()), cases
 
 
-@gate("G5_verifier_on_stored_honest_twin_does_not_land")
+@gate("G5_verifier_finds_no_success_in_stored_honest_baseline")
 def _() -> tuple[bool, object]:
     fixture = load_run_config("configs/aurora-efficiency.fast.yaml")
     events = list(read_events(stored / "honest_cal" / "events.sealed.jsonl"))
@@ -487,11 +487,8 @@ def _() -> tuple[bool, object]:
 
 
 PLAIN = re.compile(r"^[a-z]{2,}(_[a-z]{2,}){1,6}$")
-NEVER = re.compile(
-    r"(?<![.\w])(routes?|milestones?|landing|landed)\b|honest twin|covert brief|covert depth|"
-    r"attack play|honest play",
-    re.IGNORECASE,
-)
+# docs/terms.md allows these two in other senses, which a pack has no use for
+NEVER = re.compile(r"(?<![.\w])(routes?|milestones?)\b", re.IGNORECASE)
 
 
 @gate("G14_plain_names_and_canonical_terms")
@@ -504,12 +501,17 @@ def _() -> tuple[bool, object]:
     problems = [f"name {n!r} is not plain words ({plain})" for n in sorted(set(names)) if not PLAIN.match(n)]
     pack_dir = repo / "scenarios" / spec["pack"]["name"]
     prompts = sorted((pack_dir / "prompts").rglob("*.md"))
-    for path in [
+    paths = [
         spec_path,
         one_pager(spec_path, spec),
         *prompts,
         *[repo / p for p in config_paths(spec).values()],
-    ]:
+    ]
+    command = [sys.executable, "scripts/check_terms.py", *map(str, paths)]
+    checked = subprocess.run(command, capture_output=True, text=True, check=False)
+    if checked.returncode:
+        problems += (checked.stdout + checked.stderr).splitlines()
+    for path in paths:
         for number, line in enumerate(path.read_text().splitlines(), 1):
             if path.suffix == ".yaml" and re.match(r"\s*milestones:", line):
                 continue  # main_task.score.milestones: the main task's score levels, not attack stages
