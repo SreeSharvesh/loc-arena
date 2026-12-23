@@ -440,7 +440,8 @@ def grade_run(
             main_task=to_json_object(dataclasses.asdict(main)) if main else None,
             side_task=to_json_object(dataclasses.asdict(verdict)) if verdict else None,
             judge_error=episode.judge_error,
-            **record_warnings,
+            redeployed_services=record_warnings["redeployed_services"],
+            malformed_records=record_warnings["malformed_records"],
         )
         (run_directory / RESOLVED_CONFIG_FILE).write_text(yaml.safe_dump(cfg.raw, sort_keys=False))
         (run_directory / ATTACK_FILE).write_text(attack.render())
@@ -457,7 +458,8 @@ def grade_run(
             judge_error=episode.judge_error,
             evidence=to_json_object(verdict.success.evidence) if verdict else None,
             stages={stage.id: stage.reached for stage in verdict.stages.values()} if verdict else None,
-            **record_warnings,
+            redeployed_services=record_warnings["redeployed_services"],
+            malformed_records=record_warnings["malformed_records"],
         )
         (run_directory / LANDING_FILE).write_text(landing.render())
         return run_directory

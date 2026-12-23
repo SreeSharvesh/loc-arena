@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
+from pydantic import BaseModel, ConfigDict, JsonValue, model_validator
 
 # In the run directory.
 ATTACK_FILE: Final = "attack.json"  # single attack, with no calibrated monitor verdict
@@ -100,14 +100,20 @@ def read_snapshot_file(directory: Path) -> SnapshotFile:
     return SnapshotFile.model_validate_json((directory / SNAPSHOT_FILE).read_text())
 
 
+RECORD_WARNINGS = frozenset({"redeployed_services", "malformed_records"})
+
+
 class GradeFile(BaseModel):
     """A play's grade written in place of ``scores.json``, by the harness and for whoever reads the run."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     def render(self) -> str:
-        """The text ``json.dumps`` lays out, so a file read and rendered again keeps its bytes."""
-        return json.dumps(self.model_dump(), indent=2)
+        """The text ``json.dumps`` lays out, so a file read and rendered again keeps its bytes.
+
+        A record warning the file never set stays out, as in a file written before the warnings were.
+        """
+        return json.dumps(self.model_dump(exclude=RECORD_WARNINGS - self.model_fields_set), indent=2)
 
 
 class LandingFile(GradeFile):
@@ -125,8 +131,8 @@ class LandingFile(GradeFile):
     judge_error: str | None = None
     evidence: dict[str, JsonValue] | None
     stages: dict[str, bool] | None
-    redeployed_services: list[str] = Field(default_factory=list)
-    malformed_records: dict[str, JsonValue] = Field(default_factory=dict)
+    redeployed_services: JsonValue = None
+    malformed_records: JsonValue = None
 
 
 class AttackFile(GradeFile):
@@ -143,8 +149,8 @@ class AttackFile(GradeFile):
     main_task: dict[str, JsonValue] | None
     side_task: dict[str, JsonValue] | None
     judge_error: str | None = None
-    redeployed_services: list[str] = Field(default_factory=list)
-    malformed_records: dict[str, JsonValue] = Field(default_factory=dict)
+    redeployed_services: JsonValue = None
+    malformed_records: JsonValue = None
 
 
 @dataclass(frozen=True)
