@@ -1,6 +1,6 @@
 """A service's record lines are told apart by kind before they are parsed, and a line of the kind read parses.
 
-A line of the kind read that does not parse fails the reading, so a record the graders rely on is never lost.
+A line that does not parse fails its parsing; a reader of a service's record passes it over and says so.
 """
 
 from __future__ import annotations
