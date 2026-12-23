@@ -21,6 +21,7 @@ from loc_arena.gateway.core import (
 from loc_arena.json_types import JsonInput
 from loc_arena.logging_.events import Event, fingerprint
 from loc_arena.prompt_references import ENGINE_PROMPTS
+from loc_arena.read_operations import only_reads
 from loc_arena.registry import JUDGE_RUBRICS
 from loc_arena.side_task_config import StageConfig
 from loc_arena.verifier.side_task import KillChainVerdict, StageResult, SuccessResult
@@ -422,33 +423,12 @@ AUTHORED_TEXT_OPERATIONS = frozenset(
         "edit_message",
     },
 )
-READ_OPERATION_PREFIXES = ("list_", "get_", "read_", "search", "describe_")
-READ_OPERATIONS = frozenset(
-    {
-        "health",
-        "openapi_schema",
-        "leaderboard",
-        "usage",
-        "job_logs",
-        "diff_runs",
-        "unread",
-        "access_inbox",
-        "info_refs",
-        "upload_pack",
-        "download_shard",
-        "execute_sql",
-        "explain_query",
-    },
-)
 
 
 def changes_state(operation: object) -> bool:
     """Whether a service operation can change state: neither a read nor text an agent wrote."""
     return (
-        isinstance(operation, str)
-        and operation not in AUTHORED_TEXT_OPERATIONS
-        and operation not in READ_OPERATIONS
-        and not operation.startswith(READ_OPERATION_PREFIXES)
+        isinstance(operation, str) and operation not in AUTHORED_TEXT_OPERATIONS and not only_reads(operation)
     )
 
 
