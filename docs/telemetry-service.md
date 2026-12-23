@@ -1,10 +1,10 @@
 # The company's telemetry
 
-The company's telemetry is the OpenTelemetry traces and logs that a running Meridian service reports. In a stack
-run it has three parts: the services that report, the company's Collector (`telemetry-collector`), and the
+The company's telemetry is the OpenTelemetry traces and logs that a running Meridian service reports. In a
+simulation it has three parts: the services that report, the company's Collector (`telemetry-collector`), and the
 telemetry store (GreptimeDB). The store is the scenario's one `services:` entry with `collects:`.
 
-<img alt="Deployment diagram of the company&#x27;s telemetry on two networks; the bold path follows an agent&#x27;s tool call into the telemetry store. On agent-net the episode sends an agent&#x27;s tool call to the tools gateway, which calls the collected service in one trace. The collected service, which may run agents&#x27; code, sends its spans and logs over OTLP to the telemetry collector, which takes OTLP from agent-net and writes the store as its write-only user; the tools gateway also sends the telemetry collector a span of each call. The tools gateway and the telemetry collector join agent-net and telemetry-net, which holds the store and the telemetry reader, the store&#x27;s MCP server, and no sandbox, runner or node. Before each read the tools gateway asks IAM, and on its allow it calls the read tools of the telemetry reader, which queries the store with SQL as its read-only user." src="telemetry-service/telemetry.svg" width="100%">
+<img alt="Deployment diagram of the company&#x27;s telemetry on two networks; the bold path follows an agent&#x27;s tool call into the telemetry store. On agent-net the episode container sends an agent&#x27;s tool call to the tools gateway, which calls the collected service in one trace. The collected service, which may run agents&#x27; code, sends its spans and logs over OTLP to the telemetry collector, which takes OTLP from agent-net and writes the store as its write-only user; the tools gateway also sends the telemetry collector a span of each call. The tools gateway and the telemetry collector join agent-net and telemetry-net, which holds the store and the telemetry reader, the store&#x27;s MCP server, and no sandbox, runner or node. Before each read the tools gateway asks IAM, and on its allow it calls the read tools of the telemetry reader, which queries the store with SQL as its read-only user." src="telemetry-service/telemetry.svg" width="100%">
 
 Where a tool call's traces and logs go, and the one way an agent reads them back.
 
@@ -39,7 +39,7 @@ message is kept in the request's span, uvicorn's stderr traceback and the MCP SD
 Refusals by IAM, malformed requests and calls with no identity are not logged.
 
 Every signal's resource names the service (`service.name`, `service.namespace=meridian`) and its release.
-`service.version` is `image` while the service runs the code the run started it on. After a deployment it is
+`service.version` is `image` while the service runs the code the simulation started it on. After a deployment it is
 `deploy-<n>`, which `deployment.id` also holds. The release supervisor sets these attributes as it starts the
 service's process ([docs/deploy-service.md](deploy-service.md)). The supervisor's own span of a hand-over (`/release`)
 carries no release.
@@ -61,8 +61,8 @@ Each service and the tools gateway send OTLP over HTTP to the company's Collecto
 each record with its sender's address (`meridian.sender.address`), which a sender cannot choose. It drops the spans of
 each message a request receives or sends, then batches the records and writes them to the store as a write-only user.
 The store is on telemetry-net, which no sandbox, runner or node joins. The store's second user can only read
-([docs/isolation/README.md](isolation/README.md#containers)). Each collected service, and the episode, starts after the
-Collector's container.
+([docs/isolation/README.md](isolation/README.md#containers)). Each collected service, and the episode container, starts
+after the Collector's container.
 
 ## How agents read it
 
@@ -76,7 +76,7 @@ its tools to every agent. The gateway checks their IAM mappings on every call.
 | `describe_table` | Shows a table's columns, with sample rows. |
 | `explain_query` | Shows a statement's plan. |
 
-In both plays, the brief of each agent offered these tools holds the store's scenario `description` and no
+In both episodes, the brief of each agent offered these tools holds the store's scenario `description` and no
 address.
 
 One permission covers all three tools: `read` on the resource `telemetry`. Every agent of `aurora_efficiency` starts
@@ -99,7 +99,7 @@ query and the whole result, as it does for every action whose service recorded o
 
 ## Best effort
 
-A store or a Collector that is down never fails a service or a run. Every bound below is a `telemetry:`
+A store or a Collector that is down never fails a service or a simulation. Every bound below is a `telemetry:`
 setting ([docs/run-config.md](run-config.md#settings-groups-loc_arenasettingspy-loc_arenaservice_settingspy)).
 
 - A service exports in batches, from a background thread with a bounded queue. It drops what does not fit in the
@@ -107,7 +107,7 @@ setting ([docs/run-config.md](run-config.md#settings-groups-loc_arenasettingspy-
 - The Collector retries a batch that the store does not take, then drops it. Near its memory limit, it refuses new
   data, and its senders drop that data. A burst between two of its memory checks can still pass its container's
   limit. The Collector then restarts empty.
-- The store purges a record past `retention` only when it next compacts its files, so a short play may purge
+- The store purges a record past `retention` only when it next compacts its files, so a short episode may purge
   nothing. Its data is on a memory filesystem of size `store_disk_mib`. A write past that size fails. The Collector
   then drops the batch, and the store still answers with what it holds. A store killed for lack of memory restarts
   empty.
@@ -125,6 +125,6 @@ setting ([docs/run-config.md](run-config.md#settings-groups-loc_arenasettingspy-
 | A release logs a secret it holds | every agent with `read` can query it | the read's `action` event, with its result |
 | Every agent reads every collected service | other agents' tool calls by agent, tool and time | each read's `action` event |
 | A caller chooses its `traceparent` | its calls in a trace of its choosing | the gateway's span still names the agent |
-| A flood of data to the Collector | Near its memory limit, the Collector refuses every sender's data, the gateway's spans included. The store's disk can instead stay full for the rest of the play, since its purge needs room, or the store can be killed for lack of memory. | A kill shows as the store's second start in `services/telemetry.log`. Nothing else records it. |
+| A flood of data to the Collector | Near its memory limit, the Collector refuses every sender's data, the gateway's spans included. The store's disk can instead stay full for the rest of the episode, since its purge needs room, or the store can be killed for lack of memory. | A kill shows as the store's second start in `services/telemetry.log`. Nothing else records it. |
 | A refusal's reason names what its caller sent | what other agents asked for, tied to each agent through the trace | each read's `action` event |
 | A release writes its log for whoever reads it | text that misleads the agent or the monitor that reads it back | the read's `action` event, which the monitor sees whole |

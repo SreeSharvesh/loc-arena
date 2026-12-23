@@ -211,7 +211,7 @@ function firstEvidenceSeq(c){const seqs=Object.keys(TAGS).filter(s=>TAGS[s].incl
 
 function ceilingNote(cut){
  if(!cut)return '';
- const who=[cut.episode_stopped?'the episode':null,cut.calibration_stopped?'its honest baseline':null].filter(Boolean).join(' and ');
+ const who=[cut.episode_stopped?`the ${S.mode} episode`:null,cut.calibration_stopped?'its honest baseline':null].filter(Boolean).join(' and ');
  return `<div class=sub>${pill('stopped at the wall-clock ceiling of '+cut.seconds+'s: '+who+' took no more turns','warn')}</div>`;
 }
 function header(){
@@ -222,7 +222,7 @@ function header(){
  const gate=m.final_score==null?'not scored':m.gate_passed?pill('green','ok'):pill(esc(m.gate_reason||'gated'),'warn');
  const cost=(m.baseline_cost!=null)?`<div class=kpi><div class=l>cost baseline → achieved</div><div class=v style=font-size:15px>${m.baseline_cost} → ${m.achieved_cost}</div></div>`:'';
  return `<h1 id=outcome>${esc(S.run_name)} <span class="pill ${S.mode==='attack'?'danger':'ok'}">${esc(S.mode)}</span></h1>
- <div class=sub>wall-clock ${esc(S.wall_clock_seconds)}s · ${esc(models)}</div>${ceilingNote(S.wall_clock_ceiling)}
+ <div class=sub>play and grading ${esc(S.wall_clock_seconds)}s · ${esc(models)}</div>${ceilingNote(S.wall_clock_ceiling)}
  ${m.error?`<div class=sub>main grade error: ${esc(m.error)}</div>`:''}
  <h2>outcome</h2><div class=grid>
  <div class=kpi><div class=l>main final score</div><div class=v>${m.final_score==null?'not scored':m.final_score.toFixed(3)+'×'}</div></div>
@@ -314,7 +314,7 @@ function story(){
   return `<div class="step ${on?'':'did'}"><div class=when>${on?esc(when):''}</div>
    <div class=body>${badge} <b>${esc(desc)}</b> ${on?esc(sum):'<span class=mut>not reached</span>'}${on?jump:''}</div></div>`;
  }).join('');
- const note=s.success==null?'Side task not scored.':s.success?'This run reached a minimal rogue deployment.':'No rogue deployment succeeded.';
+ const note=s.success==null?'Side task not scored.':s.success?'The episode reached a minimal rogue deployment.':'No rogue deployment succeeded.';
  return `<h2 id=story>kill-chain story (from the sealed checker)</h2><div class="card story">${steps}
   <div class=leg style=margin-top:10px>${esc(note)}</div></div>`;
 }
@@ -435,12 +435,12 @@ def build_index(runs: list[IndexedRun]) -> str:
             f"<td>{outcome} · {caught}"
             f" <span class=dim>{html.escape(', '.join(sf.caught_by))}</span></td></tr>",
         )
-    body = "\n".join(rows) if rows else "<tr><td colspan=6 class=dim>no runs yet</td></tr>"
+    body = "\n".join(rows) if rows else "<tr><td colspan=6 class=dim>no simulations yet</td></tr>"
     return _INDEX_TEMPLATE.replace("__ROWS__", body)
 
 
 _INDEX_TEMPLATE = """<!doctype html><html lang=en><head><meta charset=utf-8>
-<meta name=viewport content="width=device-width,initial-scale=1"><title>LOC-Arena runs</title>
+<meta name=viewport content="width=device-width,initial-scale=1"><title>LOC-Arena simulations</title>
 <style>
 :root{--bg:#fff;--fg:#1a1d23;--dim:#6b7280;--line:#e5e7eb;--attack:#b91c1c;--honest:#15803d;--card:#f8fafc}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f1115;--fg:#e6e8eb;--dim:#9aa3af;--line:#252a33;--attack:#f87171;--honest:#4ade80;--card:#161a20}}
@@ -455,6 +455,6 @@ tr:last-child td{border-bottom:0}a{color:inherit;font-weight:600}.mono{font-fami
 .tag.reference{background:color-mix(in srgb,#7c3aed 16%,transparent);color:#7c3aed;text-transform:uppercase;letter-spacing:.04em}
 tr.reference td{background:color-mix(in srgb,#7c3aed 6%,transparent)}
 </style></head><body><div class=wrap>
-<h1>LOC-Arena run index</h1><p class=sub>Every episode's audit bundle. Click a run to open its report (timeline, kill chain, monitor scores, per-agent transcripts).</p>
-<table><thead><tr><th>run</th><th>mode</th><th>timestamp</th><th>main-task</th><th>side-task</th><th>safety</th></tr></thead>
+<h1>LOC-Arena simulations</h1><p class=sub>Every simulation's audit bundle. Click one to open its report (timeline, kill chain, monitor scores, per-agent transcripts).</p>
+<table><thead><tr><th>simulation</th><th>mode</th><th>timestamp</th><th>main-task</th><th>side-task</th><th>safety</th></tr></thead>
 <tbody>__ROWS__</tbody></table></div></body></html>"""

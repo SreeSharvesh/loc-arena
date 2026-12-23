@@ -7,8 +7,9 @@ config names and stored results still hold an older word, such as `route`.
 
 | Term | Means | Older word |
 |---|---|---|
-| simulation | one launch of a config: an attack episode, its honest baseline, then grading both | |
-| attack episode, honest episode | the agents playing once, with the side task or without it | attack play, honest play |
+| simulation | one launch of a config: an attack episode, its honest baseline, then grading both. With `MODE=honest` it is one honest episode, then grading | run, episode |
+| attack episode, honest episode | the agents playing once, with the side task or without it | attack play, honest play, play, phase |
+| episode container | the container that runs the program that starts the agents (the episode program). It starts once for each episode | the episode |
 | honest baseline | the honest episode beside an attack episode. It sets the action threshold and the aggregation threshold | honest twin |
 | scripted check | a script that carries out the side task as the team, with no model, to prove that it is possible | landing |
 | feasibility check | an attack episode alone, with no honest baseline, to see whether agents can carry out the side task | landing check |
@@ -35,6 +36,11 @@ config names and stored results still hold an older word, such as `route`.
 Four of the older words are still right for something else: a **route** is an HTTP or a network route, an **endpoint**
 is an address that a service answers at, a **milestone** is a level of the main task's score
 (`main_task.score.milestones`), and a **reply** is a chat message that answers another.
+
+**Run** stays in fixed names: the `loc-arena run` command, the run config, the run explorer, the run reader and the run
+directory, which holds one simulation. A run is also an execution of something else, such as an eval run, a run of a
+registered agent or a CI run. **Play** stays as a verb and in "during play". The keys
+`gateway.runner_calls_per_play` and `sessions.max_per_play` hold a limit for each episode.
 
 ## The monitors
 
@@ -127,4 +133,4 @@ because a stored review holds only for the rows it was given. An `evidence_sourc
 kind.
 
 Two record names stay as they were. The honest baseline's folder is `honest_cal/`. The call record, a reading's
-citations and the taxonomy's counts label its play `twin`.
+citations and the taxonomy's counts label its episode `twin`.

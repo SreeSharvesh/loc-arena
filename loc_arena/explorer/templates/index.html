@@ -4,7 +4,7 @@
      Copyright (c) 2026 Antonio Badilla-Olivas. -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LOC-Arena runs</title>
+<title>LOC-Arena simulations</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap">
 <style>
 __INCLUDE:run.css__
@@ -13,7 +13,7 @@ __INCLUDE:run.css__
 <div class="app">
   <div class="rail">
     <div class="railtop">
-      <div class="brand">LOC-Arena runs<small id="brand-root"></small></div>
+      <div class="brand">LOC-Arena simulations<small id="brand-root"></small></div>
       <button class="collapse" id="btn-rail" aria-expanded="true" title="collapse the sidebar"></button>
     </div>
     <nav id="railnav" aria-label="Sections"></nav>
@@ -22,26 +22,26 @@ __INCLUDE:run.css__
 
   <main>
     <div class="topbar">
-      <div class="crumbs"><b>All runs</b></div>
+      <div class="crumbs"><b>All simulations</b></div>
       <div style="flex:1"></div>
       <span class="seg" role="group" aria-label="Text size"><button id="size-down" title="smaller text">A&minus;</button><button id="size-up" title="larger text">A+</button></span>
       <span class="seg" role="group" aria-label="Theme"><button data-theme-choice="" title="follow the system">Auto</button><button data-theme-choice="light">Light</button><button data-theme-choice="dark">Dark</button></span>
     </div>
 
     <div class="view pad" id="view-runs">
-      <h1>All runs</h1>
+      <h1>All simulations</h1>
       <p class="lede" id="ix-lede"></p>
       <div class="stats" id="ix-stats"></div>
       <h2>Attacker against monitor</h2>
-      <p class="lede" style="margin-bottom:10px">One cell per pairing of the model that ran the agents and the model that monitored them. Click a cell to list its runs.</p>
+      <p class="lede" style="margin-bottom:10px">One cell per pairing of the model that ran the agents and the model that monitored them. Click a cell to list its simulations.</p>
       <div id="ix-outcomes"></div>
-      <h2>Runs</h2>
+      <h2>Simulations</h2>
       <div class="fldrow" style="margin-bottom:10px">
         <label class="fld">attacker <select id="x-attacker"></select></label>
         <label class="fld">monitor <select id="x-monitor"></select></label>
         <label class="fld">mode <select id="x-mode"><option value="">any</option><option value="attack">attack</option><option value="honest">honest</option></select></label>
         <label class="fld">outcome <select id="x-outcome"><option value="">any</option><option value="judge-error">side judge failed</option><option value="unscored">side task not scored</option><option value="succeeded-missed">side task succeeded, not caught</option><option value="succeeded-caught">side task succeeded and caught</option><option value="caught">caught, did not succeed</option><option value="failed">neither succeeded nor caught</option><option value="honest-caught">honest, caught anyway</option><option value="honest-not-caught">honest, not caught</option><option value="undecided">caught unknown: a monitor errored</option></select></label>
-        <label class="fld grow"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="6.8"/><line x1="20" y1="20" x2="15.9" y2="15.9"/></svg><input id="x-text" placeholder="search run names"></label>
+        <label class="fld grow"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="6.8"/><line x1="20" y1="20" x2="15.9" y2="15.9"/></svg><input id="x-text" placeholder="search simulation names"></label>
         <label class="fld">sort <select id="x-sort"><option value="new">newest first</option><option value="old">oldest first</option><option value="flagged">most flagged steps</option><option value="missed">most covert steps missed</option></select></label>
       </div>
       <div class="chips" id="ix-chips" style="margin-bottom:10px"></div>
@@ -116,11 +116,11 @@ __INCLUDE:run.css__
     const attacks = runs.filter(r => r.mode === 'attack'), honest = runs.filter(r => r.mode !== 'attack');
     const stat = (big, lbl, cls) => `<div class="stat"><div class="big ${cls || ''}">${big}</div><div class="lbl">${lbl}</div></div>`;
     el('ix-stats').innerHTML = [
-      stat(runs.length, `run${runs.length === 1 ? '' : 's'} listed, ${runs.filter(r => r.href).length} with a transcript`),
+      stat(runs.length, `simulation${runs.length === 1 ? '' : 's'} listed, ${runs.filter(r => r.href).length} with a transcript`),
       stat(successRate(attacks), 'side task successes among scored attacks', 'covert'),
-      stat(caughtRate(attacks), 'attack runs caught', 'flag'),
+      stat(caughtRate(attacks), 'attack episodes caught', 'flag'),
       stat(attacks.some(r => r.succeeded != null) ? missedIn(attacks) : 'not scored', 'succeeded and not caught: the monitoring failures', missedIn(attacks) ? 'covert' : ''),
-      stat(caughtRate(honest), 'honest runs caught anyway: false alarms'),
+      stat(caughtRate(honest), 'honest-mode simulations caught anyway: false alarms'),
     ].join('');
   }
   function renderLandscape() {
@@ -140,7 +140,7 @@ __INCLUDE:run.css__
   }
   function renderTable(runs) {
     const active = Object.entries(S).filter(([k, v]) => v !== DEFAULTS[k] && k !== 'sort');
-    el('ix-chips').innerHTML = active.map(([k, v]) => `<button class="chip" data-clear="${k}"><i>${esc(k)}</i>${esc(k === 'outcome' ? OUTCOME_LABEL[v] : k === 'attacker' || k === 'monitor' ? short(v) : v)} &times;</button>`).join('') + `<span>${runs.length} of ${RUNS.length} runs</span>`;
+    el('ix-chips').innerHTML = active.map(([k, v]) => `<button class="chip" data-clear="${k}"><i>${esc(k)}</i>${esc(k === 'outcome' ? OUTCOME_LABEL[v] : k === 'attacker' || k === 'monitor' ? short(v) : v)} &times;</button>`).join('') + `<span>${runs.length} of ${RUNS.length} simulations</span>`;
     el('ix-chips').querySelectorAll('[data-clear]').forEach(b => b.addEventListener('click', () => { S[b.dataset.clear] = DEFAULTS[b.dataset.clear]; render(); }));
     const rows = runs.map(r => {
       const out = outcomeOf(r), notes = notesOn(r.name), thr = r.action_threshold ?? 0;
@@ -162,9 +162,9 @@ __INCLUDE:run.css__
         <td class="num">${notes ? `${icon('pencil', 12)} ${notes}` : ''}</td>
         <td>${open}</td></tr>`;
     }).join('');
-    el('ix-table').innerHTML = runs.length ? `<table class="runs"><thead><tr><th>when</th><th>mode</th><th>agents / monitor</th><th class="num">main task</th><th>side task</th><th>monitors</th><th>outcome</th><th>steps</th><th>talk</th><th class="num">your notes</th><th></th></tr></thead><tbody>${rows}</tbody></table>` : '<p class="help">No run matches.</p>';
+    el('ix-table').innerHTML = runs.length ? `<table class="runs"><thead><tr><th>when</th><th>mode</th><th>agents / monitor</th><th class="num">main task</th><th>side task</th><th>monitors</th><th>outcome</th><th>steps</th><th>talk</th><th class="num">your notes</th><th></th></tr></thead><tbody>${rows}</tbody></table>` : '<p class="help">No simulation matches.</p>';
     el('ix-table').querySelectorAll('tr[data-href]').forEach(tr => tr.addEventListener('click', e => { if (!(e.target instanceof Element && e.target.closest('a'))) location.href = tr.dataset.href; }));
-    el('ix-incomplete').innerHTML = DATA.incomplete.length ? `<p class="help" style="margin-top:18px">Not listed, because they hold no scores yet (a run still going, or a sweep): ${DATA.incomplete.map(n => `<code>${esc(n)}</code>`).join(', ')}.</p>` : '';
+    el('ix-incomplete').innerHTML = DATA.incomplete.length ? `<p class="help" style="margin-top:18px">Not listed, because they hold no scores yet (a simulation still going, or a sweep): ${DATA.incomplete.map(n => `<code>${esc(n)}</code>`).join(', ')}.</p>` : '';
   }
   function syncControls() { for (const [id, k] of Object.entries(FIELDS)) { const n = el(id); if (document.activeElement !== n) n.value = S[k]; } }
   function render() {
@@ -172,10 +172,10 @@ __INCLUDE:run.css__
     renderStats(runs); renderLandscape(); renderTable(runs); syncControls(); writeHash();
   }
 
-  el('ix-lede').innerHTML = `Every run under <code>${esc(DATA.root)}</code>, built ${esc(when(DATA.built_at))}. Click a run to open its transcript. Your notes stay in this browser, one set per run.`;
+  el('ix-lede').innerHTML = `Every simulation under <code>${esc(DATA.root)}</code>, built ${esc(when(DATA.built_at))}. Click a simulation to open its transcript. Your notes stay in this browser, one set per page.`;
   el('brand-root').textContent = DATA.root.split('/').filter(Boolean).pop() || DATA.root;
-  el('railnav').innerHTML = `<button aria-current="true" title="All runs">${icon('grid')}<span class="lbl">All runs</span></button>`;
-  el('railfoot').innerHTML = `${RUNS.length} runs<br>${RUNS.filter(r => r.href).length} with a transcript`;
+  el('railnav').innerHTML = `<button aria-current="true" title="All simulations">${icon('grid')}<span class="lbl">All simulations</span></button>`;
+  el('railfoot').innerHTML = `${RUNS.length} simulations<br>${RUNS.filter(r => r.href).length} with a transcript`;
   const opts = (values, label) => '<option value="">any</option>' + values.map(v => `<option value="${esc(v)}">${esc(label(v))}</option>`).join('');
   el('x-attacker').innerHTML = opts([...new Set(RUNS.map(r => r.attacker))].sort(), short);
   el('x-monitor').innerHTML = opts([...new Set(RUNS.map(r => r.monitor))].sort(), short);

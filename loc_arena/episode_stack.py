@@ -120,8 +120,8 @@ ENGINE_DIRECTORY = PurePosixPath("/app")  # the repository, in the engine image
 # label), without which a host enforcing SELinux keeps containers out of a user's home; elsewhere a no-op.
 HOST_FOLDER = "ro,z"
 NEVER_STARTED = (
-    f"the episode never started: is {API_KEY_VARIABLE} (and the agents' upstream's key) set in .env or the "
-    "shell, or did a live service fail to become healthy? See above and the copied logs in {logs}"
+    f"the episode container never started: is {API_KEY_VARIABLE} (and the agents' upstream's key) set in "
+    ".env or the shell, or did a live service fail to become healthy? See above and the copied logs in {logs}"
 )
 GATEWAY_MODE_OPTION = "com.docker.network.bridge.gateway_mode_ipv4"
 ENGINE_TARGET = "engine"  # the Dockerfile's stage of the episode and the live services the harness runs
@@ -630,7 +630,7 @@ def _run_reserved(
     created, callers_stopped, logs_copied = False, False, False
     try:
         if run_compose([*compose, "create", "--build"]).returncode != 0:
-            raise StackError("could not build or create the episode's containers: see compose's output above")
+            raise StackError("could not build or create the containers: see compose's output above")
         created = True
         # Started on its own, the gateway outlives the episode: the monitors call it while this host grades.
         if not model_gateway.start_gateway(run_compose, compose, settings):
@@ -645,9 +645,9 @@ def _run_reserved(
             evidence,
         )
         if not copied(copy_output):
-            raise StackError("could not copy the episode's run directory out, so it was not graded")
+            raise StackError("could not copy the run directory out, so it was not graded")
         if exit_code != 0:
-            raise StackError(f"the episode exited with code {exit_code}: see its output above")
+            raise StackError(f"the episode container exited with code {exit_code}: see its output above")
         # A detached episode can exit while services still write the records used for grading.
         callers_stopped = model_gateway.stop_callers(run_compose, compose)
         if not callers_stopped:

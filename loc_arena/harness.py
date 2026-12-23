@@ -281,7 +281,7 @@ def play_run(config: RunConfig, run_directory: Path, *, mode: PlayMode, phase: P
     services before the baseline; a phase played already, or an honest run's baseline, raises ``ValueError``.
     """
     if (run_directory / phase / SNAPSHOT_FILE).exists() or (phase == BASELINE_PHASE and mode == "honest"):
-        raise ValueError(f"{run_directory} has no {phase} left to play in its {mode} run")
+        raise ValueError(f"{run_directory} has no {phase} left to play in its {mode} simulation")
     run_directory.mkdir(parents=True, exist_ok=True)
     start = time.perf_counter()
     played_file = run_directory / PLAYED_FILE

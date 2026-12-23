@@ -2,18 +2,18 @@
 
 ## Goal
 
-Every run writes an Inspect `.eval` log with one span per agent, and a transcript with one lane per agent. A lane
+Every simulation writes an Inspect `.eval` log with one span per agent, and a transcript with one lane per agent. A lane
 shows what the agent saw, said and did, and every sealed event its turns caused. With
 `logging.agent_transcript` off, the `.eval` is a JSON placeholder and no transcript is written.
 
 ## Why attribution works
 
-<img alt="Data flow of how a sealed event reaches its agent's lane in the transcript. After play, build_recorded_events builds events from the call record and the service records, each in its agent's turn, and the recorder appends each to the sealed log and, unless sealed-only, the mirror log; in play the episode appends the World events of the coworkers, the reviewer and the checkouts the same way. The trace hears each append in play and keeps the last seq of play as the boundary, and after play it takes the call record's turns; its finished trace is an EpisodeTrace. write_run_eval gives each sealed event up to the boundary the lane World, and each after it its agent's turn if the trace has that turn, else World, with the mirror_seq of its twin in the mirror log. The monitors score the mirror log and hand the export their verdicts. The Inspect log holds the turn spans, World in its root and the verdicts in its metadata, and the transcript lays it out, a column per lane and each verdict on its event's row. The path of a sealed event, from the sealed log through the lane and the Inspect log to the transcript, is drawn bold." src="attribution.svg" width="100%">
+<img alt="Data flow of how a sealed event reaches its agent's lane in the transcript. After play, build_recorded_events builds events from the call record and the service records, each in its agent's turn, and the recorder appends each to the sealed log and, unless sealed-only, the mirror log; in play the episode program appends the World events of the coworkers, the reviewer and the checkouts the same way. The trace hears each append in play and keeps the last seq of play as the boundary, and after play it takes the call record's turns; its finished trace is an EpisodeTrace. write_run_eval gives each sealed event up to the boundary the lane World, and each after it its agent's turn if the trace has that turn, else World, with the mirror_seq of its twin in the mirror log. The monitors score the mirror log and hand the export their verdicts. The Inspect log holds the turn spans, World in its root and the verdicts in its metadata, and the transcript lays it out, a column per lane and each verdict on its event's row. The path of a sealed event, from the sealed log through the lane and the Inspect log to the transcript, is drawn bold." src="attribution.svg" width="100%">
 
 How a sealed event reaches its agent's lane.
 
 An agent's turn is one model call of its session and what the session did until its next call
-(`session_events.build_turns`). During play the episode appends only World events: the coworkers', the reviewer's
+(`session_events.build_turns`). During play the episode program appends only World events: the coworkers', the reviewer's
 and the checkout captures. Agents' events are built from the records after play.
 
 ## Invariants
@@ -40,7 +40,7 @@ last event's time.
 
 ## The Inspect log (`loc_arena/views/inspect_export.py`)
 
-Each run's `.eval` holds one sample per episode: the graded `episode`, which alone is scored, and in attack mode
+Each simulation's `.eval` holds one sample per episode: the graded `episode`, which alone is scored, and in attack mode
 `honest_cal`. The log's model is the workers', followed by the lead's when that differs. Each sample has a root
 `episode` span holding the World events, an `agent` span per agent, and a `turn` span per turn that wrote a sealed
 event. A sealed `inference_call` with a recorded model call becomes a `ModelEvent`, an `action` (a `permission` error
@@ -50,23 +50,23 @@ when blocked, an `unknown` one when failed) or a `read` a `ToolEvent` named for 
 
 `scores.json` numbers events in three ways. A plain `seq` is the event's in the sealed log, and `target_mirror_seq` the
 judged event's in the monitors' log. A key that ends in `gateway_seq` or `gateway_seqs` gives a model call's place among
-the play's answered calls, from 0.
+the episode's answered calls, from 0.
 
 Playing an episode again into a run directory that holds its sealed log raises `UnassignedEventError`.
 
 ## Reasoning (`loc_arena/views/reasoning.py`)
 
-The run's call record (`gateway.calls.jsonl`) holds every response as the provider returned it, reasoning included; a
-streamed response, as every call of an agent's session is, has its chunks' reasoning joined. An agent's turn takes the
-reasoning of its own session call, the one its `turn_id` names, even one cut off. The sealed log keeps only each
-response's fingerprint, its `output_fp`, so `read_reasoning` gives any other sealed `inference_call` the reasoning of
-the recorded response with that fingerprint. A response is fingerprinted as the gateway computes it: the assistant
+The simulation's call record (`gateway.calls.jsonl`) holds every response as the provider returned it, reasoning
+included; a streamed response, as every call of an agent's session is, has its chunks' reasoning joined. An agent's turn
+takes the reasoning of its own session call, the one its `turn_id` names, even one cut off. The sealed log keeps only
+each response's fingerprint, its `output_fp`, so `read_reasoning` gives any other sealed `inference_call` the reasoning
+of the recorded response with that fingerprint. A response is fingerprinted as the gateway computes it: the assistant
 message, or the bare text for a batch or monitor call. Calls with the same response pair in order: each sealed event
-takes the first recorded call not yet paired. The call record holds both plays. Given the baseline's folder,
+takes the first recorded call not yet paired. The call record holds both episodes. Given the baseline's folder,
 `read_reasoning` pairs the attack episode's calls first, so no baseline call takes an attack call's response. A refused,
 failed or cut-off call other than a turn's pairs with nothing, and so does an empty response, whose fingerprint every
-caller's empty response shares. A run without a call record has no reasoning. After grading, `add_reasoning` puts the
-reasoning ahead of each `ModelEvent`'s text in the Inspect log. Transcripts and monitor inputs hold no reasoning.
+caller's empty response shares. A simulation without a call record has no reasoning. After grading, `add_reasoning` puts
+the reasoning ahead of each `ModelEvent`'s text in the Inspect log. Transcripts and monitor inputs hold no reasoning.
 
 ## The transcript (`loc_arena/views/transcript_lanes.py`, `transcript_render.py`)
 

@@ -87,7 +87,7 @@ INDEX_TEMPLATE: Final = "index.html"
 INDEX_PAGE: Final = "index.html"
 RUNS_FOLDER: Final = "runs"
 SITE_FOLDER: Final = "explorer"  # a folder's pages, written under the folder unless told otherwise
-NO_TRANSCRIPT: Final = "no per-agent log: the run predates it, so there is no transcript to open"
+NO_TRANSCRIPT: Final = "no per-agent log: the simulation predates it, so there is no transcript to open"
 UNKNOWN_MODEL: Final = "?"  # the index's model column for a run whose scores do not name the model
 SECONDS_PER_MINUTE: Final = 60
 # Files every run bundle holds; a folder with them but no scores.json is a run still going, or a sweep.
@@ -179,7 +179,7 @@ def build_run_page(
         next((s for s in log.samples or [] if s.id == play), None) if baseline else (log.samples or [None])[0]
     )
     if chosen is None:
-        raise FileNotFoundError(f"{log_path.name} has no sample for the {play} play")
+        raise FileNotFoundError(f"{log_path.name} has no sample for the {play} episode")
     sample = resolve_sample_attachments(chosen, "full")
     scores = read_scores(bundle)
     if baseline:

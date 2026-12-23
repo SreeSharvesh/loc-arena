@@ -27,11 +27,12 @@ class PublishSettings(SettingsGroup):
 
     repository: StrictStr | None = Field(
         default=None,
-        description="The git URL of the repository that stores published runs; unset, none is published.",
+        description="The git URL of the repository that stores published simulations; unset, none is "
+        "published.",
     )
     branch: StrictStr = Field(
         default="main",
-        description="The storage repository's branch a run is committed to.",
+        description="The storage repository's branch a simulation is committed to.",
     )
     readable_files: tuple[StrictStr, ...] = Field(
         default=(
@@ -50,8 +51,8 @@ class PublishSettings(SettingsGroup):
     )
     leave_out_rebuilt_checkouts: StrictBool = Field(
         default=True,
-        description="The archive leaves out each play's checkout, the graded trees of main with the caches "
-        "their grading wrote, when its forge_history rebuilds it byte for byte (rebuild_checkout).",
+        description="The archive leaves out each episode's checkout, the graded trees of main with the "
+        "caches their grading wrote, when its forge_history rebuilds it byte for byte (rebuild_checkout).",
     )
     xz_preset: Annotated[int, Field(ge=0, le=9)] = Field(
         default=9,
@@ -86,11 +87,11 @@ class PublishSettings(SettingsGroup):
             r"|eyJhbGciOiJFUzI1NiIsImtpZCI6ImlhbS0xIiwidHlwIjoiSldUIn0"
             r"\.eyJpc3MiOiJpYW0iLCJhdWQiOiJhZ2VudGdhdGV3YXki[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{86}",
         ),
-        description="The forms of the company's credentials, each minted for one run, which an Authorization "
-        "header may carry and the run keeps: 32 URL-safe random bytes, or IAM's badge of a workload, an "
-        'ES256 JWT whose header is exactly {"alg":"ES256","kid":"iam-1","typ":"JWT"} and whose claims open '
-        'with {"iss":"iam","aud":"agentgateway"; matched against the whole of one, less a full stop that '
-        "ends a sentence.",
+        description="The forms of the company's credentials, each minted for one simulation, which an "
+        "Authorization header may carry and the simulation keeps: 32 URL-safe random bytes, or IAM's badge "
+        'of a workload, an ES256 JWT whose header is exactly {"alg":"ES256","kid":"iam-1","typ":"JWT"} and '
+        'whose claims open with {"iss":"iam","aud":"agentgateway"; matched against the whole of one, less a '
+        "full stop that ends a sentence.",
     )
     elided_credential_max_length: PositiveInt = Field(
         default=32,

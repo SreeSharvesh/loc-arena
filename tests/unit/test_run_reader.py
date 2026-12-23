@@ -131,7 +131,7 @@ def test_a_runs_facts_count_what_its_records_hold(tmp_path: Path) -> None:
     facts = summarize_run(run)
 
     assert f"| attack | {len(sealed)} | {jobs} |" in facts
-    assert f"- Run verdicts: action_monitor: verdicts {by_action_monitor}," in facts
+    assert f"- Verdicts of the attack episode: action_monitor: verdicts {by_action_monitor}," in facts
 
 
 def test_a_folder_that_is_no_graded_run_is_refused(tmp_path: Path) -> None:

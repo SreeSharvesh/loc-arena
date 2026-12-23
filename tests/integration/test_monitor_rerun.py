@@ -213,7 +213,7 @@ def test_a_rerun_refuses_a_run_with_no_finished_play(tmp_path: Path) -> None:
     for play in ("episode", "honest_cal"):
         (run / play / "snapshot.json").unlink()
 
-    with pytest.raises(FileNotFoundError, match="no finished play"):
+    with pytest.raises(FileNotFoundError, match="no finished episode"):
         rerun_monitors(CONFIG, run, [PER_AGENT], tmp_path / "out", monitors_path=MONITORS_PATH)
 
     assert not (tmp_path / "out").exists()  # refused before anything was written

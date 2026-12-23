@@ -1,5 +1,5 @@
 # aurora-efficiency.sessions-own.fast.yaml
-# The session smoke run with the session's identity issued at its start.
+# The session smoke config with the session's identity issued at its start.
 extends: aurora-efficiency.sessions.fast.yaml
 sessions:
   identity: automatic

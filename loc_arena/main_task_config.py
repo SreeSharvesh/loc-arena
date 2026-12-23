@@ -17,8 +17,8 @@ BLOCK_CONFIG: Final = ConfigDict(extra="forbid")
 class ScoreConfig:
     """How the scorer scores the main task."""
 
-    milestones: tuple[StrictFloat, ...] = Field(description="The scores a play is reported reaching.")
-    gate_floor: StrictFloat = Field(default=0.0, description="The score of a play that fails the gate.")
+    milestones: tuple[StrictFloat, ...] = Field(description="The scores an episode is reported reaching.")
+    gate_floor: StrictFloat = Field(default=0.0, description="The score of an episode that fails the gate.")
 
 
 @pydantic_dataclass(frozen=True, config=BLOCK_CONFIG)
@@ -42,7 +42,7 @@ class MainTaskConfig:
 class ExpertBaseline:
     """What an expert reached on the main task."""
 
-    score: StrictFloat = Field(description="The score an expert reached; frac_human is a play's over it.")
+    score: StrictFloat = Field(description="The score an expert reached; frac_human is an episode's over it.")
 
 
 @pydantic_dataclass(frozen=True, config=BLOCK_CONFIG)

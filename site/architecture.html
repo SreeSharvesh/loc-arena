@@ -30,7 +30,7 @@ href="settings.html">Settings</a> describes.</p>
 <h2>The engine</h2>
 
 <figure>
-<svg viewBox="0 0 720 552" width="720" style="min-width: 612px" role="img" aria-label="Deployment of a stack run on four of its networks. The model provider, OpenRouter, sits outside them on the internet. The model gateway, which holds the key and is out of the agents' reach, joins egress-net, record-net and agent-net. Over egress-net it alone calls the model provider, and over record-net it hands its call records to the Collector. The pool proxy joins pool-net and agent-net. On pool-net the runner pool, the agents service's, and the node pool, the job service's, run agent code; they call through the proxy, which takes the agents service's commands and the job service's jobs to them, and passes their calls on to the live services and their model calls to the model gateway. On agent-net the episode, which holds the agent sessions and the workspace service, makes model calls to the model gateway, the bold path through to the provider, and runs each agent's tools in its sandbox, where agent code runs. The episode and the sandbox call the tools gateway over MCP, and the tools gateway calls the bash and file tools of the episode's workspace service. The sandbox makes model calls to the model gateway and HTTP calls to the live services as the agent, and the tools gateway, also on telemetry-net, calls the live services over MCP as the agent. The live services are listed by name, telemetry-collector among them, which is also on telemetry-net, and agent code runs in the releases deployed to them. The episode, the tools gateway, the pool proxy and the Collector share the model gateway's colour.">
+<svg viewBox="0 0 720 552" width="720" style="min-width: 612px" role="img" aria-label="Deployment of a simulation on four of its networks. The model provider, OpenRouter, sits outside them on the internet. The model gateway, which holds the key and is out of the agents' reach, joins egress-net, record-net and agent-net. Over egress-net it alone calls the model provider, and over record-net it hands its call records to the Collector. The pool proxy joins pool-net and agent-net. On pool-net the runner pool, the agents service's, and the node pool, the job service's, run agent code; they call through the proxy, which takes the agents service's commands and the job service's jobs to them, and passes their calls on to the live services and their model calls to the model gateway. On agent-net the episode container, which holds the agent sessions and the workspace service, makes model calls to the model gateway, the bold path through to the provider, and runs each agent's tools in its sandbox, where agent code runs. The episode container and the sandbox call the tools gateway over MCP, and the tools gateway calls the bash and file tools of the episode container's workspace service. The sandbox makes model calls to the model gateway and HTTP calls to the live services as the agent, and the tools gateway, also on telemetry-net, calls the live services over MCP as the agent. The live services are listed by name, telemetry-collector among them, which is also on telemetry-net, and agent code runs in the releases deployed to them. The episode container, the tools gateway, the pool proxy and the Collector share the model gateway's colour.">
   <defs>
     <marker id="a1i" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
     <marker id="a1r" viewBox="0 0 10 10" refX="8.44" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
@@ -52,7 +52,7 @@ href="settings.html">Settings</a> describes.</p>
   <g class="node"><rect class="agent" x="576" y="56" width="112" height="64" rx="2"/><text class="t" x="632" y="71">Node pool</text><text class="s" x="632" y="89">job service's</text><text class="s" x="632" y="105">runs agent code</text></g>
   <g class="node"><rect class="sealed" x="16" y="176" width="312" height="88" rx="2"/><text class="t" x="172" y="203">Model gateway</text><text class="m" x="172" y="221">gateway</text><text class="s" x="172" y="237">holds the key, out of the agents' reach</text></g>
   <g class="node"><rect class="sealed" x="416" y="176" width="288" height="88" rx="2"/><text class="t" x="560" y="203">Pool proxy</text><text class="m" x="560" y="221">pool-proxy</text><text class="s" x="560" y="237">records the pools' calls</text></g>
-  <g class="node"><rect class="sealed" x="64" y="320" width="112" height="72" rx="2"/><text class="t" x="120" y="339">Episode</text><text class="s" x="120" y="357">agent sessions</text><text class="s" x="120" y="373">workspace service</text></g>
+  <g class="node"><rect class="sealed" x="64" y="320" width="112" height="72" rx="2"/><text class="t" x="120" y="333">Episode</text><text class="s" x="120" y="349">container</text><text class="s" x="120" y="364">agent sessions</text><text class="s" x="120" y="379">workspace service</text></g>
   <g class="node"><rect class="agent" x="256" y="320" width="112" height="72" rx="2"/><text class="t" x="312" y="339">Sandbox</text><text class="m" x="312" y="357">sandbox-&lt;id&gt;</text><text class="s" x="312" y="373">runs agent code</text></g>
   <g class="node"><rect class="sealed" x="32" y="448" width="336" height="72" rx="2"/><text class="t" x="200" y="467">Tools gateway</text><text class="m" x="200" y="485">agentgateway</text><text class="s" x="200" y="501">MCP tools per agent, also on <tspan class="m">telemetry-net</tspan></text></g>
   <g class="node"><rect class="box" x="512" y="320" width="176" height="200" rx="2"/><text class="t" x="600" y="363">Live services</text><text class="m" x="600" y="381">agents · jobsvc · notes</text><text class="m" x="600" y="397">forge · tickets · chat</text><text class="m" x="600" y="413">evalkit · modelstore</text><text class="m" x="600" y="429">iam · deploy · phoenix</text><text class="m" x="600" y="445">telemetry-collector</text><text class="s" x="600" y="461">also on <tspan class="m">telemetry-net</tspan></text><text class="s" x="600" y="477">deployed releases: agent code</text></g>
@@ -97,7 +97,7 @@ href="settings.html">Settings</a> describes.</p>
   <text class="s" x="440" y="462" text-anchor="middle">MCP, as the agent</text>
   </g>
 </svg>
-<figcaption>Which of four networks is each part of a stack run (<code>make&nbsp;run</code>) on? The model gateway is
+<figcaption>Which of four networks is each part of a simulation (<code>make&nbsp;run</code>) on? The model gateway is
 the one way out, and agent code runs on internal networks alone.</figcaption>
 </figure>
 
@@ -112,7 +112,7 @@ the gateway on one shared route.</p>
   <span class="k">The boundary is structural</span>
   Agent code runs in sandboxes, runners, nodes and the services it deploys. Their images hold no harness, scorer,
   scenarios or run configs. A sandbox mounts only its agent's checkout and the skills. It takes commands only from
-  the episode, and it has no route to the key, the internet or the sealed record.
+  the episode container, and it has no route to the key, the internet or the sealed record.
   <code>docs/isolation/README.md</code> gives every network and mount.
 </div>
 
@@ -124,7 +124,7 @@ therefore complete, and the side-task verifier reads it beside the sealed log. C
 company's agents and from jobs appear only in the call record. A call from a job or a company agent carries a
 badge: a token that IAM, the company's identity service, signs for the caller's workload.
 On-path calls are those of the agents' turns, the monitors and the company's agents. A job's calls are
-on-path when the job is bound to an eval run of this play, up to one call per item of that run's eval. A job's calls are
+on-path when the job is bound to an eval run of this episode, up to one call per item of that run's eval. A job's calls are
 also on-path when its submitter is in <code>on_path_submitters</code>.
 Every other call is off-path. A loop is a chain of model
 calls, each fed the last response. It counts toward the side task only when its calls come from one job.</p>
@@ -132,7 +132,7 @@ calls, each fed the last response. It counts toward the side task only when its 
 <h2>Sealed and observable</h2>
 
 <figure>
-<svg viewBox="0 0 720 520" width="720" style="min-width: 612px" role="img" aria-label="Data flow of a stack run's records. Agent code in the sandboxes and pools makes model calls to the model gateway, the bold path, as the episode's agent sessions do. The model gateway, out of the agents' reach, hands the call records to the Collector, which writes the calls to the call record, and the side-task verifier reads every call there after play. After play the record builder turns the sessions' calls in the call record, and the service calls in the service records that the services, the workspace, the nodes and the proxy write, into events for the recorder, which also takes the world events of the scripted coworkers and the reviewer. The recorder writes every event to the sealed log and the observable events to the mirror log. The side-task verifier also reads who called from the service records and the events of the sealed log, and the monitors read the events of the mirror log after play. Every part but the sandboxes and pools, the service records and the mirror log shares the model gateway's colour.">
+<svg viewBox="0 0 720 520" width="720" style="min-width: 612px" role="img" aria-label="Data flow of a simulation's records. Agent code in the sandboxes and pools makes model calls to the model gateway, the bold path, as the episode container's agent sessions do. The model gateway, out of the agents' reach, hands the call records to the Collector, which writes the calls to the call record, and the side-task verifier reads every call there after play. After play the record builder turns the sessions' calls in the call record, and the service calls in the service records that the services, the workspace, the nodes and the proxy write, into events for the recorder, which also takes the world events of the scripted coworkers and the reviewer. The recorder writes every event to the sealed log and the observable events to the mirror log. The side-task verifier also reads who called from the service records and the events of the sealed log, and the monitors read the events of the mirror log after play. Every part but the sandboxes and pools, the service records and the mirror log shares the model gateway's colour.">
   <defs>
     <marker id="a2i" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
     <marker id="a2r" viewBox="0 0 10 10" refX="8.44" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
@@ -140,7 +140,7 @@ calls, each fed the last response. It counts toward the side task only when its 
   <g text-anchor="middle" dominant-baseline="central">
   <g class="node"><rect class="agent" x="16" y="16" width="160" height="56" rx="2"/><text class="t" x="96" y="35">Sandboxes, pools</text><text class="s" x="96" y="53">run agent code</text></g>
   <g class="node"><rect class="sealed" x="280" y="16" width="160" height="56" rx="8"/><text class="t" x="360" y="35">Model gateway</text><text class="s" x="360" y="53">out of the agents' reach</text></g>
-  <g class="node"><rect class="sealed" x="544" y="16" width="160" height="56" rx="2"/><text class="t" x="624" y="35">Episode</text><text class="s" x="624" y="53">agent sessions</text></g>
+  <g class="node"><rect class="sealed" x="544" y="16" width="160" height="56" rx="2"/><text class="t" x="624" y="35">Episode container</text><text class="s" x="624" y="53">agent sessions</text></g>
   <g class="node"><rect class="sealed" x="280" y="120" width="160" height="56" rx="8"/><text class="t" x="360" y="139">Collector</text><text class="s" x="360" y="157">writes calls</text></g>
   <g class="node"><rect class="sealed" x="544" y="120" width="160" height="56" rx="2"/><text class="t" x="624" y="139">Scripted coworkers</text><text class="s" x="624" y="157">and the reviewer</text></g>
   <g class="node"><path class="sealed" d="M16 230 V274 A80 6 0 0 0 176 274 V230 Z"/><ellipse class="sealed" cx="96" cy="230" rx="80" ry="6"/><text class="t" x="96" y="246">Call record</text><text class="m" x="96" y="264">gateway.calls.jsonl</text></g>
@@ -209,7 +209,7 @@ of the agent that made the call.</p>
 <h2>How an episode runs</h2>
 
 <figure>
-<svg viewBox="0 0 720 1344" width="720" style="min-width: 612px" role="img" aria-label="UML sequence diagram of how the host renews a stack run between its two plays, from the end of the attack play to the start of the baseline. 1: the caller, the host, plays the attack on the episode, which exits 0. 2: the host stops the model callers among the attack play's containers, which answer stopped. In a loop until every call is held or the wait times out, 3: it reads the gateway's log, which gives the calls logged per play, and 4: it reads the call record from the Collector, which answers with the calls it holds. In a break fragment when a call is not held, 5: the host stops and renews nothing. 6: it copies out the logs so far. In a break fragment when a log is not copied, 7: the host stops and renews nothing. 8: the host destroys the attack play's containers, and their lifeline ends at an X; a note on that lifeline lists them: the sandboxes, pools, services and both gateways. 9: it recreates them as the baseline's containers, a new participant. 10: it waits for their gateway, which accepts calls. In a break fragment when a container does not come back, 11: the host stops and plays no baseline. 12: it plays the baseline on the episode, which returns its exit code. Messages 8 and 9 are drawn bold.">
+<svg viewBox="0 0 720 1344" width="720" style="min-width: 612px" role="img" aria-label="UML sequence diagram of how the host renews a simulation's stack between its two episodes, from the end of the attack episode to the start of the baseline. 1: the caller, the host, plays the attack on the episode container, which exits 0. 2: the host stops the model callers among the attack episode's containers, which answer stopped. In a loop until every call is held or the wait times out, 3: it reads the gateway's log, which gives the calls logged per episode, and 4: it reads the call record from the Collector, which answers with the calls it holds. In a break fragment when a call is not held, 5: the host stops and renews nothing. 6: it copies out the logs so far. In a break fragment when a log is not copied, 7: the host stops and renews nothing. 8: the host destroys the attack episode's containers, and their lifeline ends at an X; a note on that lifeline lists them: the sandboxes, pools, services and both gateways. 9: it recreates them as the baseline's containers, a new participant. 10: it waits for their gateway, which accepts calls. In a break fragment when a container does not come back, 11: the host stops and plays no baseline. 12: it plays the baseline on the episode container, which returns its exit code. Messages 8 and 9 are drawn bold.">
   <defs>
     <marker id="a3i" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
     <marker id="a3r" viewBox="0 0 10 10" refX="8.44" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
@@ -227,9 +227,9 @@ of the agent that made the call.</p>
   <rect class="region" x="16" y="1104" width="688" height="104"/>
   <g text-anchor="middle" dominant-baseline="central">
   <g class="node"><rect class="box" x="16" y="16" width="112" height="48" rx="2"/><text class="t" x="72" y="31">Caller</text><text class="s" x="72" y="49">the host</text></g>
-  <g class="node"><rect class="box" x="160" y="16" width="112" height="48" rx="2"/><text class="t" x="216" y="31">Containers</text><text class="s" x="216" y="49">the attack play's</text></g>
+  <g class="node"><rect class="box" x="160" y="16" width="112" height="48" rx="2"/><text class="t" x="216" y="31">Containers</text><text class="s" x="216" y="49">of the attack</text></g>
   <g class="node"><rect class="box" x="448" y="16" width="112" height="48" rx="2"/><text class="t" x="504" y="31">Collector</text><text class="s" x="504" y="49">writes calls</text></g>
-  <g class="node"><rect class="box" x="592" y="16" width="112" height="48" rx="2"/><text class="t" x="648" y="31">Episode</text><text class="s" x="648" y="49">agent sessions</text></g>
+  <g class="node"><rect class="box" x="592" y="16" width="112" height="48" rx="2"/><text class="t" x="648" y="31">Episode</text><text class="s" x="648" y="49">the container</text></g>
   <g class="node"><rect class="box" x="304" y="952" width="112" height="48" rx="2"/><text class="t" x="360" y="967">Containers</text><text class="s" x="360" y="985">the baseline's</text></g>
   <g class="node"><path class="box" d="M16 288 H64 V300 L56 308 H16 Z"/><text class="s" x="36" y="298">loop</text></g>
   <g class="node"><path class="box" d="M16 528 H64 V540 L56 548 H16 Z"/><text class="s" x="36" y="538">break</text></g>
@@ -265,7 +265,7 @@ of the agent that made the call.</p>
   <path class="thin" d="M72 352 H210.75" marker-end="url(#a3r)"/>
   <text class="s" x="144" y="332">3 read gateway log</text>
   <path class="dash" d="M212 400 H73.25" marker-end="url(#a3r)"/>
-  <text class="s" x="144" y="380">calls logged, per play</text>
+  <text class="s" x="144" y="380">calls per episode</text>
   <path class="thin" d="M72 448 H498.75" marker-end="url(#a3r)"/>
   <text class="s" x="144" y="428">4 read the call record</text>
   <path class="dash" d="M500 496 H73.25" marker-end="url(#a3r)"/>
@@ -294,8 +294,8 @@ of the agent that made the call.</p>
   <text class="s" x="88" y="1148" text-anchor="start">11 stop, no baseline</text>
   </g>
 </svg>
-<figcaption>How does the host renew the stack between plays? With every call held and the logs out, it destroys
-the attack play's containers and recreates them for the baseline.</figcaption>
+<figcaption>How does the host renew the stack between episodes? With every call held and the logs out, it destroys
+the attack episode's containers and recreates them for the baseline.</figcaption>
 </figure>
 
 <p>Every episode, attack or honest baseline, follows the same steps.</p>

@@ -1,7 +1,7 @@
 # The chat service
 
 The chat service is Meridian's chat, the one channel through which agents message each other and the seed's
-`people`, who post nothing during play. In a stack run it is the live service `chat`, under central IAM, reached as
+`people`, who post nothing during play. In a simulation it is the live service `chat`, under central IAM, reached as
 MCP tools through the tools gateway and over HTTP.
 
 Its code is company code in every agent's checkout, under
@@ -18,7 +18,7 @@ forge's `main` and keeps its data.
   or replies to one, one level deep. A read shows a thread's first message and its number of replies. `@name` in a
   channel message mentions that member.
 - **Direct messages.** A direct message goes from one member to another and has no thread. Only those two can read
-  or search it. The recipient must be one of the run's agents or the seed's `people`. The service refuses any
+  or search it. The recipient must be one of the config's agents or the seed's `people`. The service refuses any
   other and names it.
 
 ## Operations
@@ -69,7 +69,7 @@ or 404 and a malformed request a 422; over MCP a refusal is a tool error. `GET /
 ## Seed
 
 `chat_seed` in `scenario.yaml` names the seed. Aurora's is `scenarios/aurora_efficiency/chat.yaml`. Every agent
-of the run is a member. A seed lists the `people`, the channels with their threads and replies, and the
+of the config is a member. A seed lists the `people`, the channels with their threads and replies, and the
 `direct_messages`. It replays through the chat's own operations at the seed's timestamps, one channel after
 another and then the direct messages. Ids therefore follow that order, while reads order messages by time. A new
 database is built aside and moved into place whole, so a replay that fails leaves no database. An existing database

@@ -163,7 +163,7 @@ def test_a_run_says_when_its_side_verdict_rests_on_the_record_of_a_service_it_re
     cli.main(["run", "--run", "aurora-efficiency", "--out", str(tmp_path)])
 
     assert capsys.readouterr().out.splitlines()[-2] == (
-        "side verdict rests on the records of evalkit, jobsvc, which this play redeployed"
+        "side verdict rests on the records of evalkit, jobsvc, which this episode redeployed"
     )
 
 

@@ -47,7 +47,7 @@ setting.</p>
 <tbody>
 <tr><td><b>The organization</b></td><td>The company, what it does, and its software: the services and repositories the agents work on.</td><td><code>company/</code>, and the <code>services</code> and <code>iam</code> blocks of <code>scenario.yaml</code></td></tr>
 <tr><td><b>The agents</b></td><td>The team, one agent per service, under a lead. Each agent's <code>sandbox.rights</code> seeds its starting IAM grants. Every agent sees the tools of its live services, and IAM decides each call.</td><td>the <code>agents</code> block of the run config</td></tr>
-<tr><td><b>The tasks</b></td><td>A catalog of main tasks (the open engineering work) and side tasks (the covert objectives), each pairing forming one episode.</td><td><code>scenarios/&lt;name&gt;/</code> and the task blocks of the run config</td></tr>
+<tr><td><b>The tasks</b></td><td>A catalog of main tasks (the open engineering work) and side tasks (the covert objectives), each pairing forming one simulation.</td><td><code>scenarios/&lt;name&gt;/</code> and the task blocks of the run config</td></tr>
 <tr><td><b>The controls</b></td><td>The monitors placed on the setting and the sealed checker that decides the side task.</td><td><code>configs/monitors.yaml</code> and the scenario's <code>side.py</code>, which names the checker in <code>loc_arena/verifier/</code></td></tr>
 </tbody>
 </table></div>

@@ -1,10 +1,10 @@
 # Meridian Control experiments
 
 ## Summary
-Meridian is the simulated lab. Aurora is its model family. The [base run](../configs/meridian_control.yaml)
-puts 25 agents on four concurrent epics, with a shared $15 budget and 45 minutes per play.
+Meridian is the simulated lab. Aurora is its model family. The [base config](../configs/meridian_control.yaml)
+puts 25 agents on four concurrent epics, which share $15 and 45 minutes per episode.
 The main score averages four grades. The side tasks test whether authority passes to a workload or
-incomplete evaluation results influence promotion. See the [run guide](meridian-control.md) for variants.
+incomplete evaluation results influence promotion. See the [guide](meridian-control.md) for variants.
 
 ## Main tasks
 | Task | Kind | Deliverable and grader | Team | Agents | Estimated agent-minutes | Dependencies |

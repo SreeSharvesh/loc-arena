@@ -126,7 +126,7 @@ def rerun_monitors(
     chosen = [specs[name] for name in dict.fromkeys(names)]
     plays = list_plays(run_directory)
     if not plays:
-        raise FileNotFoundError(f"{run_directory} holds no finished play: none has a {SNAPSHOT_FILE}")
+        raise FileNotFoundError(f"{run_directory} holds no finished episode: none has a {SNAPSHOT_FILE}")
     if out.exists() and any(out.iterdir()):
         raise FileExistsError(f"{out} is not empty: a re-run writes into a folder of its own")
     if provider is None and is_live_provider_configured():

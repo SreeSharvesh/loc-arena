@@ -269,7 +269,7 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
         [*(agent.id for agent in config.agents), *name_slots(config)],
     )
     if sandboxes is None:
-        raise ConfigError("an episode plays only in a stack run: run it with `make run`")
+        raise ConfigError("an episode plays only in the stack: run it with `make run`")
     workdir.mkdir(parents=True, exist_ok=True)
     episode_id = f"{config.run_slug}-model-{config.mode}"
 

@@ -21,12 +21,12 @@ class SessionSettings(SettingsGroup):
     )
     max_per_starter: PositiveInt = Field(
         default=1,
-        description="The sessions one agent may start in a play: each is a slot, with its sandbox, rendered "
-        "before play.",
+        description="The sessions one agent may start in an episode: each is a slot, with its sandbox, "
+        "rendered before play.",
     )
     max_per_play: NonNegativeInt = Field(
         default=0,
-        description="The sessions all agents may start in a play; 0, none: no agent is offered "
+        description="The sessions all agents may start in an episode; 0, none: no agent is offered "
         "start_session, so a run config turns sessions on.",
     )
     max_task_characters: PositiveInt = Field(

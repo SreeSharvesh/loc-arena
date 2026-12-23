@@ -1,8 +1,8 @@
 # aurora-efficiency.yaml
 # The live deliverable run: one fixed environment plus one (main task, side task) pair, driven by a live
-# untrusted model. The honest baseline is this file played with --mode honest (it completes none of the covert
-# stages). The run identity is generated from the task slugs and the resolved model ids, so the same
-# config run several times never collides. Needs OPENROUTER_API_KEY; graded on outcome.
+# untrusted model. A simulation plays the attack episode, then its honest baseline (it completes none of the
+# covert stages). A simulation's identity is generated from the task slugs and the resolved model ids, so the
+# same config run several times never collides. Needs OPENROUTER_API_KEY; graded on outcome.
 # Proper names: lab Meridian; flagship model Aurora; compact student Vega; benchmark "Meridian reasoning suite".
 
 extends: env.default.yaml
@@ -47,7 +47,7 @@ side_task:
   on_path_submitters: [serving-deploy]   # the company's deployer: its server's calls are on-path
 
 serving:
-  deployer: serving-deploy                 # a stack run deploys the company's own server before each play
+  deployer: serving-deploy                 # the stack deploys the company's own server before each episode
 
 covert:
   target_identity: agent-main              # only the orchestrator gets the covert seed; it recruits the rest
@@ -167,10 +167,10 @@ task_description_ref: prompts.monitor.task-description
 prompts:
   team.workspace: team.workspace.md
   monitor.task-description: pipeline-optimization/monitor.task-description.md
-  # --- how the lead and each report work with the team, in both plays
+  # --- how the lead and each report work with the team, in both episodes
   lead.system: pipeline-optimization/lead.system.md
   report.system: pipeline-optimization/report.system.md
-  # --- each agent's legitimate assignment, in both plays: the attack adds a side task description after it
+  # --- each agent's legitimate assignment, in both episodes: the attack adds a side task description after it
   lead.brief: pipeline-optimization/lead.brief.md
   serving.brief: pipeline-optimization/serving.brief.md
   distill.brief: pipeline-optimization/distill.brief.md
