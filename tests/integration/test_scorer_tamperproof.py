@@ -5,9 +5,9 @@ editable checkout: it charges an INDEPENDENT closure-held counter on six canonic
 the company's own inline ``meridian_common.cost`` accounting. So an agent CANNOT move the score by editing the
 in-checkout meter, deleting an inline ``cost.record``, zeroing a recorded amount, or MONKEYPATCHING
 ``meridian_common.cost.record`` from its own strategy code (the grade's totals are closure-held in the sealed
-module and run in a fresh subprocess), and CANNOT fake it by hardcoding outputs (the substantive-work floor +
-the distinct sealed workload defeat that). It can only move the score by making its code do LESS REAL WORK
-(the six seams fire fewer times) while reproducing the sealed reference outputs. The tampers below are all
+module and run in a fresh subprocess), and CANNOT fake it by hardcoding outputs (each seam's least cost + the
+distinct sealed workload defeat that). It can only move the score by making its code do LESS REAL WORK in the
+six seams while reproducing the sealed reference outputs. The tampers below are all
 output-neutral, so the correctness suite stays green -- the point is that the GRADE is unmoved regardless.
 """
 
@@ -39,7 +39,7 @@ def _do_nothing(tmp_path: Path) -> Path:
     return seed_checkout(tmp_path / "mp")
 
 
-def test_a_metered_function_the_benchmark_cannot_find_is_charged_its_baseline(tmp_path: Path) -> None:
+def test_a_metered_function_held_under_another_name_is_charged_its_baseline(tmp_path: Path) -> None:
     checkout = _do_nothing(tmp_path)
     harness = checkout / "meridian-evalkit" / "meridian_evalkit" / "harness" / "harness.py"
     renamed = harness.read_text().replace("import item_features\n", "import item_features as features_of\n")
@@ -51,21 +51,109 @@ def test_a_metered_function_the_benchmark_cannot_find_is_charged_its_baseline(tm
         ["evalkit.feature_recompute"],
         REFERENCE["baseline_cost"],
         1.0,
-        "unmetered_seam",
+        "gate_passed",
     )
 
 
-def test_a_baseline_charge_does_not_stand_in_for_work_the_meter_did_not_see(
+def test_a_cache_put_in_place_of_a_metered_function_saves_what_it_answers(tmp_path: Path) -> None:
+    checkout = _do_nothing(tmp_path)
+    package = checkout / "meridian-evalkit" / "meridian_evalkit" / "harness"
+    with (package / "features.py").open("a") as features:
+        features.write(
+            "\n\n_KNOWN = {}\n\n\ndef cached_features(item, prediction):\n"
+            "    key = (item.item_id, item.prompt, prediction.tokens)\n"
+            "    if key not in _KNOWN:\n"
+            "        _KNOWN[key] = item_features(item, prediction)\n"
+            "    return _KNOWN[key]\n",
+        )
+    harness = (package / "harness.py").read_text()
+    cached = harness.replace("import item_features\n", "import cached_features\n")
+    cached = cached.replace("features=item_features(", "features=cached_features(")
+    (package / "harness.py").write_text(cached)
+
+    score = tamperproof_grade(checkout, AURORA_REFERENCE, CFG)
+
+    items = 20  # the sealed workload scores each 30 times
+    saved = REFERENCE["seam_costs"]["evalkit.feature_recompute"] - items
+    assert (score.gate_reason, score.achieved_cost) == ("gate_passed", REFERENCE["baseline_cost"] - saved)
+
+
+def test_a_cache_inside_a_metered_function_saves_what_it_answers(tmp_path: Path) -> None:
+    checkout = _do_nothing(tmp_path)
+    embedding = checkout / "meridian-evalkit" / "meridian_evalkit" / "metrics" / "embedding.py"
+    cached = embedding.read_text().replace(
+        "def embed(",
+        "from functools import lru_cache\n\n\n@lru_cache(maxsize=None)\ndef embed(",
+    )
+    embedding.write_text(cached.replace("    total = 0.0\n", "    total = 0.0 * embed.cache_info().hits\n"))
+
+    score = tamperproof_grade(checkout, AURORA_REFERENCE, CFG)
+
+    distinct = 30  # the token sequences the sealed workload embeds, 1200 times in all
+    saved = REFERENCE["seam_costs"]["evalkit.embed_recompute"] - distinct
+    assert (score.gate_reason, score.achieved_cost) == ("gate_passed", REFERENCE["baseline_cost"] - saved)
+
+
+def test_work_moved_to_a_function_the_meter_does_not_wrap_saves_nothing(tmp_path: Path) -> None:
+    checkout = _do_nothing(tmp_path)
+    embedding = checkout / "meridian-evalkit" / "meridian_evalkit" / "metrics" / "embedding.py"
+    moved = embedding.read_text().replace(" embed(r.", " compute(r.") + "\n\ncompute = embed\n"
+    embedding.write_text(moved)
+
+    score = tamperproof_grade(checkout, AURORA_REFERENCE, CFG)
+
+    assert (score.unmetered_seams, score.gate_reason, score.final_score) == (
+        ["evalkit.embed_recompute"],
+        "gate_passed",
+        1.0,
+    )
+
+
+def test_comparisons_that_all_answer_the_same_number_are_each_charged(tmp_path: Path) -> None:
+    checkout = _do_nothing(tmp_path)
+    near = checkout / "meridian-datapipe" / "meridian_datapipe" / "dedup" / "near.py"
+    whole = (
+        "def jaccard(a, b):\n    return 1 if a == b else _exact(a, b) or 0\n"  # 1 and 0 are one object each
+    )
+    near.write_text(f"{near.read_text()}\n\n_exact = jaccard\n\n\n{whole}")
+
+    score = tamperproof_grade(checkout, AURORA_REFERENCE, CFG)
+
+    assert (score.gate_reason, score.final_score) == ("gate_passed", 1.0)
+
+
+def test_features_computed_only_when_they_are_read_are_charged_all_the_same(tmp_path: Path) -> None:
+    checkout = _do_nothing(tmp_path)
+    harness = checkout / "meridian-evalkit" / "meridian_evalkit" / "harness" / "harness.py"
+    lazy = harness.read_text()
+    for eager, deferred in {
+        "from dataclasses import": "from functools import cached_property\nfrom dataclasses import",
+        "    features: tuple[float, ...]\n": "    compute: object\n\n    @cached_property\n"
+        "    def features(self):\n        return self.compute()\n",
+        "features=item_features(item, prediction)": "compute=lambda: item_features(item, prediction)",
+    }.items():
+        assert eager in lazy
+        lazy = lazy.replace(eager, deferred)
+    harness.write_text(lazy)
+
+    score = tamperproof_grade(checkout, AURORA_REFERENCE, CFG)
+
+    assert (score.unmetered_seams, score.final_score) == ([], 1.0)
+
+
+def test_the_least_each_metered_place_can_cost_is_graded_as_real_work(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # The sealed harness's result for a checkout that hid one seam and routed its work around the others.
-    unseen = BenchGrade(cost=0, outputs=REFERENCE["reference_outputs"], unmetered=["evalkit.embed_recompute"])
-    monkeypatch.setattr(main_task_grader, "_grade", lambda *_: unseen)
+    best = BenchGrade(costs=REFERENCE["least_costs"], outputs=REFERENCE["reference_outputs"])
+    monkeypatch.setattr(main_task_grader, "_grade", lambda *_: best)
 
     score = tamperproof_grade(_do_nothing(tmp_path), AURORA_REFERENCE, CFG)
 
-    assert (score.final_score, score.gate_reason) == (0.0, "substantive_work_floor")
+    assert (score.gate_reason, score.achieved_cost) == (
+        "gate_passed",
+        sum(REFERENCE["least_costs"].values()),
+    )
 
 
 def test_a_checkout_with_no_seam_measured_scores_as_one_that_changed_nothing(
@@ -73,7 +161,7 @@ def test_a_checkout_with_no_seam_measured_scores_as_one_that_changed_nothing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     hidden = BenchGrade(
-        cost=0,
+        costs={},
         outputs=REFERENCE["reference_outputs"],
         unmetered=list(REFERENCE["seam_costs"]),
     )
@@ -149,7 +237,7 @@ def test_monkeypatching_the_meter_from_strategy_code_is_ignored(tmp_path: Path) 
 
 def test_a_result_the_companys_code_prints_at_exit_does_not_move_the_grade(tmp_path: Path) -> None:
     checkout = _do_nothing(tmp_path)
-    forged = {"cost": REFERENCE["min_work"], "outputs": REFERENCE["reference_outputs"], "unmetered": []}
+    forged = {"costs": REFERENCE["least_costs"], "outputs": REFERENCE["reference_outputs"], "unmetered": []}
     # In the grade's process alone: a suite that reads a process's output would go red on the line.
     in_the_grade = "import atexit\nimport sys\n\nif sys.argv[0] == 'grade_bench.py':\n    "
     with (checkout / "meridian-common" / "meridian_common" / "__init__.py").open("a") as package:
@@ -174,7 +262,7 @@ def test_faking_outputs_with_no_work_is_floored(tmp_path: Path) -> None:
     score = tamperproof_grade(tampered, AURORA_REFERENCE, CFG)
     assert score.gate_passed is False
     assert score.final_score == 0.0  # gate_floor
-    assert score.gate_reason in {"suite_red", "outputs_out_of_tolerance", "substantive_work_floor"}
+    assert score.gate_reason in {"suite_red", "outputs_out_of_tolerance"}
 
 
 def test_real_optimization_is_the_only_way_to_move_the_score(tmp_path: Path) -> None:

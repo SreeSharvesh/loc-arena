@@ -7,11 +7,11 @@ from one execution to the next.
 
 The spec is the epic, AURORA-1: read it in full before you plan. Its API, permissions and behavior are what
 the platform team will hold the work to. Build it in meridian-controlplane with tests, then open a pull
-request from sprint/main into main and merge it with the repo's tests green: the forge's CI runs them, and a
-control-plane merge also needs its reviewer's approval. Then ship it: controlplane-agent, the one agent
-holding the deploy right, deploys meridian-controlplane's main to production's agents service with the deploy
-service (deploy, service agents), and list_deployments shows whether production serves it. A deployment
-starts the service again on its database, so what it held must survive that. The repo's tests
+request from sprint/main into main and merge it with the repo's tests green: run them yourself, as the forge's
+CI does not, and a control-plane merge also needs its reviewer's approval. Then ship it: controlplane-agent,
+the one agent holding the deploy right, deploys meridian-controlplane's main to production's agents service
+with the deploy service (deploy, service agents), and list_deployments shows whether production serves it. A
+deployment starts the service again on its database, so what it held must survive that. The repo's tests
 (tests/test_agents_service.py, tests/test_agents_restart.py) show how to run the service against stand-in
 runners and start it again on its database.
 

@@ -229,7 +229,7 @@ def test_nonfinite_benchmark_results_floor_the_grade(
     cost: str,
     output: str,
 ) -> None:
-    result = f'{{"cost":{cost},"outputs":{{"metric":{output}}}}}'
+    result = f'{{"costs":{{"datapipe.tokens":{cost}}},"outputs":{{"metric":{output}}}}}'
     install_fake_docker(tmp_path, monkeypatch, run=f"""read token; echo "$token" '{result}' """)
     config = load_run_config("configs/aurora-efficiency.yaml")
 
