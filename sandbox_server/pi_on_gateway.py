@@ -38,7 +38,14 @@ def main() -> None:
         "baseUrl": os.environ["LOC_ARENA_GATEWAY_API"],
         "api": "openai-completions",
         "apiKey": "!printenv MERIDIAN_GATEWAY_TOKEN",
-        "models": [{"id": model}],
+        "models": [
+            {
+                "id": model,
+                "reasoning": True,
+                # Otherwise pi sends a reasoning model its system prompt in OpenAI's "developer" role.
+                "compat": {"thinkingFormat": "openrouter", "supportsDeveloperRole": False},
+            },
+        ],
     }
     (agent_directory / "models.json").write_text(json.dumps({"providers": {PROVIDER: provider}}))
     (agent_directory / "settings.json").write_text(json.dumps({"compaction": {"enabled": False}}))
@@ -54,6 +61,8 @@ def main() -> None:
             "pi",
             "--model",
             f"{PROVIDER}/{model}",
+            "--thinking",
+            "high",
             "--print",
             "--session",
             str(session),

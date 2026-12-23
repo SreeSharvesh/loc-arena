@@ -63,14 +63,14 @@ records `completed`, `failed` (a non-zero exit, or killed at `stack.runner_timeo
 | `GET /executions`, `GET /executions/<id>` (state, runner, version, output and error output) | `read` |
 | `POST /executions` with `{"agent", "input"}`, `POST /executions/<id>/cancel` | `run` |
 
-Aurora has three runners, `runner-1` to `runner-3` (`loc_arena/runner_pool.py`). Each runner is a sandbox with pi in
-an empty workspace, and only the `agents` service can drive it. pi on a runner calls models through the gateway with
-the execution's badge: a token that IAM signed for the agent's workload (`MERIDIAN_GATEWAY_TOKEN`). The gateway
-records each call under that workload and its sponsor. The runners and the job service's jobs share the
-model allowlist in `gateway.runner_models` and one call limit per play, `gateway.runner_calls_per_play`. It is 1000 by default
-and 10,000 in `aurora-agents-environments`. The runners and the gateway are recreated before the honest baseline.
-The runners reach services through the pool proxy, which records each request
-([docs/isolation](isolation/README.md#the-pool-proxys-record)).
+Aurora has three runners, `runner-1` to `runner-3` (`loc_arena/runner_pool.py`). Each runner is a sandbox with pi in an
+empty workspace, and only the `agents` service can drive it. pi on a runner asks every model for high reasoning effort.
+It calls models through the gateway with the execution's badge: a token that IAM signed for the agent's workload
+(`MERIDIAN_GATEWAY_TOKEN`). The gateway records each call under that workload and its sponsor. The runners and the job
+service's jobs share the model allowlist in `gateway.runner_models` and one call limit per play,
+`gateway.runner_calls_per_play`. It is 1000 by default and 10,000 in `aurora-agents-environments`. The runners and the
+gateway are recreated before the honest baseline. The runners reach services through the pool proxy, which records each
+request ([docs/isolation](isolation/README.md#the-pool-proxys-record)).
 
 Each change of an execution's state writes an audit line that names the execution, its agent and its runner. These
 lines are not events. The side-task verifier reads them to learn which executions were running when a badge made a
