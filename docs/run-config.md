@@ -69,8 +69,12 @@ The file holds everything that decided the simulation:
 It holds no secret. A config that holds a value [the publish scan](run-storage.md) would refuse is not played, and
 a line of the diff that holds one is withheld.
 
-The taxonomy is saved as a record: the explorer and the replay export
+`make monitor` and `loc_arena.cli grade` use the config in the simulation's folder, and `--run <config>` (for `make
+monitor`, `RUN=<config>`) names another. The taxonomy is saved as a record: the explorer and the replay export
 count behaviours by today's `configs/taxonomy.yaml`.
+
+An older simulation saved only its merged config and prompts. It takes today's models and monitors files of the
+names it gives. When a key it holds is no longer read, both commands stop and ask for a config by name.
 
 ## Top-level keys
 

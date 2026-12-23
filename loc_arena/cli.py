@@ -21,7 +21,7 @@ from pathlib import Path
 
 from pydantic import TypeAdapter
 
-from loc_arena.config import EPISODE_SERVICE, ConfigError, load_run_config, load_settings
+from loc_arena.config import EPISODE_SERVICE, ConfigError, RunConfig, load_run_config, load_settings
 from loc_arena.episode_stack import REPOSITORY, EpisodeNotStartedError, run_in_stack
 from loc_arena.explorer.scores import RunScores, read_scores
 from loc_arena.explorer.settings import ExplorerSettings
@@ -57,6 +57,7 @@ from loc_arena.run_publish import (
 )
 from loc_arena.run_reader import ASK, read_run, settle_reading
 from loc_arena.run_watcher import watch_run
+from loc_arena.saved_config import load_saved_config
 from loc_arena.stack_play import ProjectInUseError, StackError
 from loc_arena.task import grade_snapshot
 
@@ -72,6 +73,11 @@ def _require_a_config_of_this_repository(run: str) -> None:
     configs, folder = REPOSITORY / "configs", Path(_config_path(run)).parent.resolve()
     if not folder.is_relative_to(configs):
         raise ConfigError(f"--run {run}: the config is in {folder}. Move it into {configs} to play it")
+
+
+def _load_played_config(run: str | None, run_directory: Path) -> RunConfig:
+    """The config ``run`` names, or without one the config saved with the simulation in ``run_directory``."""
+    return load_run_config(_config_path(run)) if run else load_saved_config(run_directory)
 
 
 def _read_finished(bundle: Path) -> float:
@@ -201,11 +207,12 @@ def _cmd_cost(args: argparse.Namespace) -> int:
 
 
 def _cmd_monitor(args: argparse.Namespace) -> int:
-    config, run_directory = load_run_config(_config_path(args.run)), Path(args.run_directory)
+    run_directory = Path(args.run_directory)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     out = Path(args.out) if args.out else run_directory / EXTRAS / f"monitors-{stamp}"
     names = [name for name in args.monitors.split(",") if name]
     try:
+        config = _load_played_config(args.run, run_directory)
         rerun = rerun_monitors(config, run_directory, names, out, monitors_path=config.monitors_file)
     except (ConfigError, FileNotFoundError, FileExistsError) as error:  # what the caller can put right
         print(error, file=sys.stderr)
@@ -235,8 +242,13 @@ def _cmd_publish(args: argparse.Namespace) -> int:
 
 
 def _cmd_grade(args: argparse.Namespace) -> int:
-    directory = Path(args.snapshot_dir)
-    config = apply_mode(load_run_config(_config_path(args.run)), read_snapshot_file(directory).mode)
+    directory = Path(args.snapshot_dir).resolve()
+    try:
+        played = _load_played_config(args.run, directory.parent)
+    except ConfigError as error:
+        print(error, file=sys.stderr)
+        return 1
+    config = apply_mode(played, read_snapshot_file(directory).mode)
     result = grade_snapshot(read_played_snapshot(directory, config), config)
     main, verdict = result.main_score, result.verdict
     grades = {
@@ -423,7 +435,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_grade = sub.add_parser("grade", help="grade a played episode again from its snapshot directory alone")
     p_grade.add_argument("snapshot_dir", help="the episode directory holding snapshot.json")
-    p_grade.add_argument("--run", default="aurora-efficiency")
+    p_grade.add_argument("--run", default=None, help="a config to grade it with (default: its own)")
     p_grade.set_defaults(func=_cmd_grade)
 
     _add_readers(sub)
@@ -465,7 +477,11 @@ def _add_readers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
     )
     p_monitor.add_argument("run_directory", help="the run's directory, which holds each play's folder")
     p_monitor.add_argument("--monitors", required=True, help="the monitors to run, by name, comma-separated")
-    p_monitor.add_argument("--run", default="aurora-efficiency", help="the config whose monitors to use")
+    p_monitor.add_argument(
+        "--run",
+        default=None,
+        help="the config whose monitors to use (default: those the simulation played)",
+    )
     p_monitor.add_argument("--out", default=None, help="where to write (default: extras/ in the run)")
     p_monitor.set_defaults(func=_cmd_monitor)
 

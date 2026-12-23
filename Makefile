@@ -25,7 +25,7 @@ help:
 	@echo "make watch [RUN_DIR=<run directory>]      # each agent's steps of the run playing, or of a finished run"
 	@echo "make replay RUN_DIR=<run directory, or a folder of runs>  # the replay export a visual page is built from"
 	@echo "make cost RUN_DIR=<run directory> [OTHER=<run directory>]  # what a run cost, or how a second run's cost differs"
-	@echo "make monitor RUN_DIR=<run directory> MONITORS=<name,name> [RUN=<config>] [OUT=<folder>]  # run monitors again over a played run, graded or not: their scores and cost"
+	@echo "make monitor RUN_DIR=<run directory> MONITORS=<name,name> [RUN=<config>] [OUT=<folder>]  # run a played simulation's monitors over it again, or those of RUN: their scores and cost"
 	@echo "make publish-run RUN_DIR=<run directory>  # scan a graded run for real secrets, then publish it to private storage"
 	@echo "make fixture-run                          # play the smoke run and store it as the tests' run fixture"
 	@echo "make gates                                # file size, docs, ruff + ruff format + ty, ast-grep, import contracts, pytest"
@@ -69,8 +69,8 @@ replay:
 cost:
 	@uv run python -m loc_arena.cli cost "$(RUN_DIR)" $(if $(strip $(OTHER)),"$(OTHER)")
 
-monitor:
-	@uv run python -m loc_arena.cli monitor "$(RUN_DIR)" --monitors "$(MONITORS)" --run "$(RUN)" $(if $(strip $(OUT)),--out "$(OUT)")
+monitor:  # with the config saved in RUN_DIR, not this file's default RUN
+	@uv run python -m loc_arena.cli monitor "$(RUN_DIR)" --monitors "$(MONITORS)" $(if $(filter file,$(origin RUN)),,--run "$(RUN)") $(if $(strip $(OUT)),--out "$(OUT)")
 
 publish-run:
 	@uv run python -m loc_arena.cli publish "$(RUN_DIR)"

@@ -114,7 +114,10 @@ def rerun_monitors(
     """
     specs = {spec.name: spec for spec in load_monitor_specs(monitors_path, config.scenario)}
     if unknown := sorted(set(names) - set(specs)):
-        raise ConfigError(f"{monitors_path} declares no monitor named {', '.join(unknown)}")
+        raise ConfigError(
+            f"{monitors_path} declares no monitor named {', '.join(unknown)}: name a config that has it "
+            "with RUN=<config> (--run <config>)",
+        )
     chosen = [specs[name] for name in dict.fromkeys(names)]
     plays = list_plays(run_directory)
     if not plays:

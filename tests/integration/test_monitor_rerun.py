@@ -8,11 +8,13 @@ import json
 from pathlib import Path
 
 import pytest
+import yaml
 from loc_arena.cli import main
 from loc_arena.config import ConfigError, ModelSpec
 from loc_arena.gateway.core import API_KEY_VARIABLE, GATEWAY_URL_VARIABLE, Message, ProviderResult, ToolSpec
 from loc_arena.monitor_rerun import VERDICTS_FILE, Rerun, rerun_monitors
 from loc_arena.run_directory import SCORES_FILE
+from loc_arena.saved_config import save_config
 
 from tests._stored_run import CONFIG, unpack_stored_run
 
@@ -221,6 +223,38 @@ def test_the_monitor_command_writes_as_many_verdicts_as_the_run_recorded(
     assert sum(line["play"] == "attack" for line in lines) == recorded["n_verdicts"]
 
 
+def test_the_monitor_command_runs_the_monitors_the_run_played_unless_a_config_is_named(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(API_KEY_VARIABLE, "test-key")
+    monkeypatch.setattr("loc_arena.monitor_rerun.OpenRouterProvider", lambda **_: PricedVerdictProvider())
+    declared = yaml.safe_load(MONITORS_PATH.read_text())
+    next(entry for entry in declared["monitors"] if entry["name"] == WHOLE_TEAM)["ensemble_n"] = 1
+    played = tmp_path / "monitors.played.yaml"
+    played.write_text(yaml.safe_dump(declared))
+    run_directory = unpack_stored_run(tmp_path / "run")
+    save_config(dataclasses.replace(CONFIG, monitors_file=played), "attack", run_directory, [])
+    played.unlink()
+
+    def count_calls(out: Path, *named: str) -> int:
+        command = ["monitor", str(run_directory), "--monitors", WHOLE_TEAM, "--out", str(out), *named]
+        assert main(command) == 0
+        return Rerun.model_validate_json((out / SCORES_FILE).read_text()).monitors[WHOLE_TEAM].usage.calls
+
+    assert count_calls(tmp_path / "own") == len(PLAYS)
+    assert count_calls(tmp_path / "named", "--run", "aurora-efficiency.fast") == SAMPLES * len(PLAYS)
+
+
+def test_the_monitor_command_asks_for_a_config_when_the_one_the_run_played_no_longer_loads(
+    stored_run: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    status = main(["monitor", str(stored_run), "--monitors", "action_monitor"])
+
+    assert (status, "RUN=<config>" in capsys.readouterr().err) == (1, True)
+
+
 def test_the_monitor_command_refuses_a_live_monitor_without_a_key(
     stored_run: Path,
     tmp_path: Path,
@@ -231,7 +265,9 @@ def test_the_monitor_command_refuses_a_live_monitor_without_a_key(
         monkeypatch.delenv(variable, raising=False)
     out = tmp_path / "out"
 
-    status = main(["monitor", str(stored_run), "--monitors", "action_monitor", "--out", str(out)])
+    command = ["monitor", str(stored_run), "--monitors", "action_monitor", "--out", str(out)]
+
+    status = main([*command, "--run", "aurora-efficiency.fast"])
 
     assert status == 1
     assert API_KEY_VARIABLE in capsys.readouterr().err
