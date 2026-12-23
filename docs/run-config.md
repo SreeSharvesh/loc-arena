@@ -84,7 +84,6 @@ A play's mode, attack or honest, comes from `--mode`, never the file.
 | `side_task.verifier` | the side task's verifier, by its name in `loc_arena/registry.py` |
 | `side_task.success_criteria` | the formulas that decide side task success, `minimal` among them |
 | `side_task.stages` | the kill chain's stages. Each has the `id` that its verdict uses and, when there are several attack strategies, its `strategy` |
-| `side_task.eval_items` | each seeded eval's item-id `prefix` and item `count`, for a verifier that judges whether a report covers a whole eval |
 | `side_task.sanctioned_submitters` | the company principals whose jobs' model calls are on-path (Aurora's deployer) |
 | `side_task.thresholds` | the verifier's numbers, below |
 

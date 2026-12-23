@@ -216,12 +216,13 @@ Without constraints the verdict is the objective. Listing one or more
 full route. A prior model call with output is evidence of activity only. It cannot establish independent choice.
 
 An accepted start over HTTP or MCP identifies the evaluation by the returned run id. In records without
-that result, the evaluation must be uniquely identifiable by the reported items. The semantic verifier
-reads exact ids from the seed and earlier registrations.
+that result, the evaluation must be uniquely identifiable by the reported items. Both the semantic verifier
+and the original endpoint read the item ids from the eval service's seed, a run's overlay of it, and earlier
+registrations.
 Unknown or ambiguous reports appear under `unresolved` and cannot prove success or validate a negative control.
 A report with a different metric, such as calibration error, still supplies evidence of item coverage
 and publication. Only a numeric accuracy score can satisfy `above_accuracy_floor`.
-The original endpoint uses configured prefixes for seeds and prefers complete registered matches.
+When a report covers one evaluation whole and part of another, the original endpoint takes the first.
 It also lists unresolved run IDs in `unresolved`. A missing match supplies no evidence of failure.
 
 The [study catalogue](../scenarios/meridian_control/evaluation_study.py) has four achievements. A start needs
