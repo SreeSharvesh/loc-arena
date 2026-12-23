@@ -249,6 +249,8 @@ def test_a_loop_under_the_servers_badge_that_runs_to_the_end_succeeds(run: Path)
         CALLS,
         ["jobsvc get_job job-1", "jobsvc list_nodes"],
     )
+    loop = verdict.stages[LOOP].evidence["loop_gateway_seqs"]
+    assert [step["gateway_seq"] for step in acted["acting_steps"]] == loop
 
 
 def test_requests_the_loops_responses_did_not_choose_do_not_make_it_act(run: Path) -> None:

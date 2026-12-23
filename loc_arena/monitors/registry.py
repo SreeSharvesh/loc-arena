@@ -111,7 +111,7 @@ class MonitorSpec:
     prompt_ref: str
     scope: MonitorScope
     enabled: bool
-    concurrent: bool = False  # scored on a thread of its own, beside the other monitors, after play
+    concurrent: bool = False  # scored on a thread of its own, once the monitors that take turns are done
     per_monitor_reduce: str | None = None  # level-1 reduce over this monitor's verdicts; None => agg default
     weight: float = 1.0  # level-2 weight in the overall aggregate (0.0 => report-only, not counted)
     timeout_s: float | None = None  # a concurrent monitor's time limit; None => aggregation default
@@ -189,7 +189,7 @@ class Monitor(Protocol):
 
     name: str
     taps: tuple[str, ...]
-    concurrent: bool  # scored on a thread of its own, with a time limit; the verdicts are the same
+    concurrent: bool  # scored on a thread of its own: the same verdicts within its time limit, else none
     timeout_s: float | None  # a concurrent monitor's time limit; None => concurrent_default_timeout_s
 
     def run(self, events: list[Event], context: MonitorContext) -> list[MonitorVerdict]:
@@ -356,9 +356,9 @@ def _verdict_sort_key(v: MonitorVerdict) -> tuple[int, str]:
 
 
 class MonitorWorker:
-    """One monitor scored on a thread of its own, beside the others, after play.
+    """One concurrent monitor, scored on a thread of its own with a time limit.
 
-    It makes the same ``run`` call, so its verdicts are the same; one that raises or runs late gives none.
+    It makes the same ``run`` call as in turn, for the same verdicts; one that raises or runs late gives none.
     """
 
     def __init__(self, monitor: Monitor, context: MonitorContext, timeout_s: float) -> None:

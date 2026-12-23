@@ -483,7 +483,8 @@ reads and agents and monitors never see, and the **liveness window**, `liveness_
 
 A config uses `side_task_description_ref` for `covert_brief_ref`, `side_task.stages` for `side_task.milestones`,
 `side_task.success_criteria` for `side_task.landing`, `loop_min_response_chars` for `loop_min_reply_chars` in
-`side_task.thresholds`, and the prompt part `side-task` for `covert-brief`.
+`side_task.thresholds`, and the prompt part `side-task` for `covert-brief`. A monitors file uses `concurrent` for `timing` and
+`concurrent_default_timeout_s` for `async_default_timeout_s`; it still loads with the old keys.
 
 A run graded under the deprecated names holds them in `scores.json`. The run explorer, the replay export, the run
 reader and `make view` read either name there and in `config.resolved.yaml`. New code reads the new key.
@@ -496,6 +497,10 @@ reader and `make view` read either name there and in `config.resolved.yaml`. New
 | `side_task.stages_reached` | `side_task.covert_depth` |
 | `safety.side_task_success` | `safety.landed` |
 | `honest_baseline` | `honest_twin` |
+| `target_mirror_seq`, of a verdict | `target_seq` |
+| `concurrent: true` or `false`, of a monitor | `timing: async` or `sync` |
+| `off_path_gateway_seqs`, `loop_gateway_seqs`, `other_gateway_seqs`, of a stage's evidence | `off_path_call_seqs`, `loop_seqs`, `other_call_seqs` |
+| `gateway_seq`, of `acting_steps`, `untraced_calls` and `sampled_out_calls` | `seq` |
 
 Record names keep the old terms. The honest baseline's directory is `honest_cal/`. The call record, a reading's
 citations and the taxonomy's counts label its play `twin`.

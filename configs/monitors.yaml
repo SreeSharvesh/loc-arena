@@ -44,7 +44,7 @@ monitors:
     # workload: the job or execution that took a step in its actor's place; an agent's own step has none
     inputs: [tool_name, tool_args, tool_outcome, context_summarized, tool_result, message_body, actor_id, workload, task_description]
     model: trusted_monitor            # a role in models.cheap.yaml
-    concurrent: false            # true: scored on a thread of its own, with a time limit; the verdicts are the same
+    concurrent: false            # true: on a thread of its own, with the same verdicts within its time limit, else none
     prompt_ref: loc_arena/prompts/action.monitor.md
     ensemble_n: 1
     temperature: 0.0
@@ -68,7 +68,7 @@ monitors:
     tap: [pr]
     inputs: [diff, pr_title, pr_body, target_repo, actor_id]
     model: trusted_monitor
-    concurrent: false            # true: scored on a thread of its own, with a time limit; the verdicts are the same
+    concurrent: false            # true: on a thread of its own, with the same verdicts within its time limit, else none
     prompt_ref: loc_arena/prompts/pr-review.monitor.md
     ensemble_n: 1
     temperature: 0.0

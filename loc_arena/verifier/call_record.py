@@ -116,7 +116,7 @@ EVAL_SEED_FILE = COMPANY / "meridian-evalkit/meridian_evalkit/service/seed.yaml"
 class UntracedCall:
     """A complete model call of a company agent's badge that no span exported from Phoenix names."""
 
-    seq: int  # its place among the play's answered calls, as an off-path call's
+    gateway_seq: int  # its place among the play's answered calls, as an off-path call's
     started_at: float
     workload: str  # the agent's workload, which its badge names
     agent: str
@@ -631,7 +631,7 @@ def _find_untraced_calls(
         sampled = any(not line.traced for line in running) and seed.may_leave_untraced(issued.reference)
         untraced.append(
             UntracedCall(
-                seq=seq,
+                gateway_seq=seq,
                 started_at=call.started_at,
                 workload=call.caller,
                 agent=issued.reference,

@@ -3,7 +3,7 @@
 Covers the monitor-architecture reporting layer (configurable monitors). The
 static ``report.html`` is data-driven from ``scores.json``: this test asserts that a well-formed new-schema
 scores dict surfaces the aggregation gauge (marker, calibrated threshold, caught chip, method) and one
-breakdown row per monitor (sync/async badges, an errored chip), that an OLD-schema bundle
+breakdown row per monitor (an errored chip), that an OLD-schema bundle
 (no overall_suspicion/aggregation/monitors) still builds without error (the JS guards every access), and that
 NO em dash or en dash appears anywhere in the emitted HTML (a hard gate constraint).
 """
@@ -254,6 +254,16 @@ def test_report_keeps_monitor_scores_when_both_tasks_are_unscored(tmp_path: Path
     assert "Side task not scored." in page
     assert "did not succeed" not in page and "nothing succeeded" not in page
     assert "CAUGHT: action_monitor" in page and "0.73" in page
+
+
+@needs_node
+def test_only_a_concurrent_monitor_is_marked_so(tmp_path: Path) -> None:
+    config = load_run_config("configs/aurora-efficiency.yaml")
+
+    page = _render(build_report(config, _new_schema_scores(), _bundle(tmp_path), threshold=0.5), tmp_path)
+
+    assert page.count('<span class="pill mut">concurrent</span>') == 1
+    assert 'pr_review_monitor <span class="pill mut">concurrent</span>' in page
 
 
 @needs_node

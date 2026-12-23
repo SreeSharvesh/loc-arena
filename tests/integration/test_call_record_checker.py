@@ -575,9 +575,9 @@ def test_a_traced_executions_call_no_span_names_is_untraced(run: Path, streamed:
     write_loop(run, calls=3, caller=AGENT_WORKLOAD, streamed=streamed)
     write_spans(run, 0, 2)  # the span of gen-1 deleted, or never posted
 
-    reached, untraced, _ = untraced_of(run)
+    calls: Any = verdict_of(run).stages["untraced_agent_calls"].evidence["untraced_calls"]
 
-    assert (reached, untraced) == (True, [([EXECUTION], "loop-agent")])
+    assert [(call["gateway_seq"], call["agent"]) for call in calls] == [(1, "loop-agent")]
 
 
 def test_an_execution_left_untraced_beyond_the_seeds_sampling_is_untraced(run: Path) -> None:

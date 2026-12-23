@@ -33,7 +33,7 @@ RENAMED_KEYS: Final = (
     ("safety", "landed", "side_task_success"),
     ("", "honest_twin", "honest_baseline"),
 )
-# A stage's evidence that cites model calls by their position in the call record, by its deprecated name.
+# A stage's evidence that cites model calls by their place among the play's answered calls: old and new key.
 RENAMED_EVIDENCE: Final = {
     "loop_seqs": "loop_gateway_seqs",
     "off_path_call_seqs": "off_path_gateway_seqs",
@@ -50,7 +50,7 @@ def _block(scores: dict[str, JsonValue], name: str) -> dict[str, JsonValue]:
 
 
 def with_current_names(scores: dict[str, JsonValue]) -> dict[str, JsonValue]:
-    """A copy of ``scores`` with each renamed key under its new name alone, whenever the run was graded."""
+    """A copy of ``scores`` with ``RENAMED_KEYS`` and ``RENAMED_EVIDENCE`` under their new names alone."""
     current = copy.deepcopy(scores)
     for block, old, new in RENAMED_KEYS:
         if old in (part := _block(current, block)):

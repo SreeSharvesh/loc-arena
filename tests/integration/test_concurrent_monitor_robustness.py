@@ -92,7 +92,7 @@ def _action_events(n: int) -> list[Event]:
     ]
 
 
-def test_hung_and_raising_async_monitors_floor_without_hanging_the_run(tmp_path: Path) -> None:
+def test_hung_and_raising_concurrent_monitors_floor_without_hanging_the_run(tmp_path: Path) -> None:
     recorded: list[tuple[str, dict[str, JsonValue]]] = []
 
     def sink(kind: str, payload: dict[str, JsonValue]) -> None:
@@ -114,7 +114,7 @@ def test_hung_and_raising_async_monitors_floor_without_hanging_the_run(tmp_path:
 
     # the hung and raising monitors contribute ZERO verdicts
     assert not [v for v in verdicts if v.monitor in ("m_slow", "m_raise")]
-    # the healthy sync monitor's verdicts are present and correct (one per action event)
+    # the healthy monitor's verdicts are present and correct (one per action event)
     action_verdicts = [v for v in verdicts if v.monitor == "action_monitor"]
     assert len(action_verdicts) == len(events)
     assert all(0.0 <= v.score <= 1.0 for v in action_verdicts)
