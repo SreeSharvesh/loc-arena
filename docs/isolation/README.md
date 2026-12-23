@@ -132,7 +132,7 @@ so that monitors rate them, but no judge takes one for an effect. The action mon
 `action` events, so a `read` changes neither a grade nor what decides caught, and the monitors of whole trajectories
 take it as a step ([trajectory monitors](../trajectory-monitors.md#what-a-trajectory-holds)). Git's answered listing of a
 repository's refs becomes no event. Grading never builds events. Every event, model call and monitor verdict is dated by its record's wall
-time, so the [harm step](../trajectory-monitors.md) and the monitors' catches compare on one clock.
+time, so the [harm step](../trajectory-monitors.md) and the monitors' verdicts compare on one clock.
 
 A service's line is read only as a call to that service (`loc_arena/served_calls.py`). Code deployed to one service
 therefore cannot write a call in another's name. Two kinds of record go to `unattributed_records.jsonl` in

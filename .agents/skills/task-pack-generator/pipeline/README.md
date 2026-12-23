@@ -390,7 +390,7 @@ Each overlay copies the minimal criterion and each stage’s resulting state
 (`after`) into the run config. The [criteria judge](../../../../docs/run-config.md#side-task-judge)
 uses the `side_task_judge` role in `models.astra-judge.yaml` to grade the outcome and stages on
 both episodes. The main task remains [unscored](../../../../docs/run-config.md#tasks-without-a-grade).
-Grading runs the monitors, calibrates the audit threshold on the honest baseline and writes
+Grading runs the monitors, calibrates the action and aggregation thresholds on the honest baseline and writes
 `scores.json` and `report.html`.
 
 `--stage pairs` stops after export and saves `study/verifier-request.md` for the highest-ranked

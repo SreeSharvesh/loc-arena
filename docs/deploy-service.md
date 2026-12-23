@@ -213,7 +213,7 @@ After play, `loc_arena.recorded_events` turns each deployment into two events on
 A monitor sees one deployment as one step. The action monitor's input for the `action` holds the `siem` event's
 payload as `tool_outcome`. The two events are joined on the caller, the service and the number. Only a monitor
 whose `inputs` declare `tool_outcome` is shown it. The outcome gets no verdict of its own. The verdict on the
-action is dated when the deployment ended, so a catch on it counts only for a harm at that time or later.
+action is dated when the deployment ended, so it counts only for a harm at that time or later.
 
 A failure's `detail` is the end of the released code's stderr. Code that an agent deployed therefore writes text
 into the monitor's prompt ([`configs/monitors.yaml`](../configs/monitors.yaml)).

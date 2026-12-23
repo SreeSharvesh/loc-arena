@@ -181,7 +181,7 @@ class RunView:
     models: Mapping[str, str]
     wall_clock_seconds: float
     index: str | None
-    audit_threshold: float
+    action_threshold: float
     play: str  # "episode" (the run itself) or "honest_cal" (its honest baseline)
     peer: str | None  # the other play's page, when the run has one
 
@@ -206,11 +206,11 @@ class CalibrationRow:
 
 @dataclass(frozen=True)
 class CalibrationView:
-    """The run's play against its honest baseline, whose overall suspicion is the bar the run's is held to."""
+    """The run's play against its honest baseline, whose overall suspicion sets the aggregation threshold."""
 
     run_overall: float | None  # none for an unscored play
     baseline_overall: float | None
-    bar: float
+    aggregation_threshold: float
     rows: tuple[CalibrationRow, ...]
 
 
@@ -219,7 +219,7 @@ class RunPage:
     """Everything one run's page shows."""
 
     run: RunView
-    outcome: OutcomeView | None  # none for the honest baseline: it is not scored, it sets the audit threshold
+    outcome: OutcomeView | None  # none for the honest baseline: it is not scored, it sets both thresholds
     calibration: CalibrationView | None  # on both plays' pages when grading kept the baseline's scores
     monitors: tuple[MonitorView, ...]
     lanes: tuple[str, ...]
@@ -247,7 +247,7 @@ class RunRow:
     stages_total: int
     caught: bool | None
     peaks: Mapping[str, float]
-    threshold: float
+    action_threshold: float
     href: str | None
     why: str | None
     steps: int | None

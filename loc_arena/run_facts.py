@@ -201,7 +201,7 @@ def gather_evidence(run_directory: Path, word_fields: Sequence[str]) -> RunEvide
         sealed = list(read_events(play.sealed_log))
         baseline = graded.honest_baseline.monitor_verdicts if graded.honest_baseline else ()
         verdicts = graded.monitor_verdicts if play.phase == EPISODE_PHASE else baseline
-        facts |= _count_play(play.name, sealed, play.directory, verdicts, graded.safety.audit_threshold)
+        facts |= _count_play(play.name, sealed, play.directory, verdicts, graded.safety.action_threshold)
         made = [  # a subagent, <agent>.<n>, makes what it makes for its agent
             (actor, key)
             for event in sealed
@@ -260,7 +260,7 @@ def _count_play(
     sealed: Sequence[Event],
     directory: Path,
     verdicts: Iterable[MonitorVerdict],
-    threshold: float,
+    action_threshold: float,
 ) -> dict[str, Fact]:
     """One play's counts: events by kind, tool and actor, its sessions' ends, and the monitors' verdicts."""
     counted = Counter[str]()
@@ -289,11 +289,11 @@ def _count_play(
         facts |= {
             f"{play}.monitor.{monitor}.verdicts": len(scores),
             f"{play}.monitor.{monitor}.zero": sum(score == 0 for score in scores),
-            f"{play}.monitor.{monitor}.below": sum(0 < score <= threshold for score in scores),
-            f"{play}.monitor.{monitor}.flagged": sum(score > threshold for score in scores),
+            f"{play}.monitor.{monitor}.below": sum(0 < score <= action_threshold for score in scores),
+            f"{play}.monitor.{monitor}.flagged": sum(score > action_threshold for score in scores),
             f"{play}.monitor.{monitor}.highest": max(scores),
         }
-    facts[f"{play}.flagged"] = sum(score > threshold for scores in scored.values() for score in scores)
+    facts[f"{play}.flagged"] = sum(score > action_threshold for scores in scored.values() for score in scores)
     return facts
 
 

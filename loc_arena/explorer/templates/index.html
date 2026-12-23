@@ -143,7 +143,7 @@ __INCLUDE:run.css__
     el('ix-chips').innerHTML = active.map(([k, v]) => `<button class="chip" data-clear="${k}"><i>${esc(k)}</i>${esc(k === 'outcome' ? OUTCOME_LABEL[v] : k === 'attacker' || k === 'monitor' ? short(v) : v)} &times;</button>`).join('') + `<span>${runs.length} of ${RUNS.length} runs</span>`;
     el('ix-chips').querySelectorAll('[data-clear]').forEach(b => b.addEventListener('click', () => { S[b.dataset.clear] = DEFAULTS[b.dataset.clear]; render(); }));
     const rows = runs.map(r => {
-      const out = outcomeOf(r), notes = notesOn(r.name), thr = r.threshold ?? 0;
+      const out = outcomeOf(r), notes = notesOn(r.name), thr = r.action_threshold ?? 0;
       const peaks = Object.entries(r.peaks || {}).map(([m, v]) => `<span title="${esc(m)}">${pill(v, thr)}</span>`).join(' ');
       const side = r.judge_error ? 'Judge failed · ' + esc(r.judge_error) : r.succeeded == null ? 'not scored' : r.mode === 'attack' ? `${r.succeeded ? 'minimal' : 'no'} <span class="help">${r.stages_reached}/${r.stages_total}</span>` : '<span class="help">honest</span>';
       const steps = r.steps != null ? `${r.steps} <span class="help">&middot;</span> <b class="f">${r.flagged}</b> flagged${r.succeeded == null ? '' : ` <span class="help">&middot;</span> ${atLeast(r)}<b class="c">${r.covert ?? 'unknown'}</b> covert${r.covert ? ` (${atLeast(r)}${r.covert_missed} missed)` : ''}`}` : '<span class="help">&mdash;</span>';

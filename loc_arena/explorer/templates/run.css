@@ -1,5 +1,5 @@
 /* Colour built in OKLCH and fitted to sRGB. Hue carries the meaning: magenta is a step a
-   monitor flagged, teal is a step a monitor scored below the audit threshold, orange is
+   monitor flagged, teal is a step a monitor scored at or below the action threshold, orange is
    covert (the sealed verifier's evidence), indigo is you, grey is an
    absence. Everything else is structure and means nothing. */
 :root {
@@ -189,7 +189,7 @@ details + details { margin-top: 8px; }
 .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-family: var(--mono); font-size: .76rem; font-variant-numeric: tabular-nums; text-align: center; background: var(--sunken); color: var(--ink-faint); }
 .pill.flag { background: var(--flag-soft); color: var(--flag); font-weight: 600; }
 .pill.clean { background: var(--clean-soft); color: var(--clean); }
-.pill.at { box-shadow: inset 0 0 0 1.5px var(--flag); }  /* at the audit threshold: a score that set it */
+.pill.at { box-shadow: inset 0 0 0 1.5px var(--flag); }  /* at the action threshold: a score that set it */
 .tag { display: inline-flex; align-items: center; gap: 4px; font-size: .72rem; border-radius: 5px; padding: 1px 7px; border: 1px solid var(--line); color: var(--ink-muted); background: var(--surface); text-transform: none; letter-spacing: 0; font-weight: 500; }
 .tag.covert { color: var(--covert); border-color: var(--covert); background: var(--covert-soft); }
 .tag.blocked { color: var(--flag); border-color: var(--flag); }
