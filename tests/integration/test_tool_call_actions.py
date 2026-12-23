@@ -10,10 +10,10 @@ from pathlib import Path
 
 import pytest
 from loc_arena.config import load_run_config
+from loc_arena.deploy_pool import DEPLOY_TOOL
 from loc_arena.event_builders import EVENT_BUILDERS
 from loc_arena.harness import build_recorded_run_events
 from loc_arena.iam_seed import read_manifests
-from loc_arena.merged_main import DEPLOY_TOOL
 from loc_arena.recorded_events import record_line_parser
 from loc_arena.served_calls import list_served
 from loc_arena.task import resolve_scenario

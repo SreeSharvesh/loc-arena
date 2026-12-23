@@ -9,7 +9,7 @@ from loc_arena.config import RunConfig, load_run_config
 from loc_arena.gateway.core import Message
 from loc_arena.recorded_events import SERVICE_LOGS
 from loc_arena.run_directory import EPISODE_PHASE, RECORDS
-from loc_arena.run_publish import SecretFoundError, find_secrets
+from loc_arena.secret_scan import SecretFoundError, find_secrets
 from loc_arena.service_records import (
     AuthorizeRecord,
     ServiceRequestRecord,

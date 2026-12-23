@@ -23,7 +23,7 @@ from landing_play import LandingPendingError, catalogue, has_passed_landing, pen
 from ledger import Ledger
 from loc_arena.config import load_run_config, load_settings
 from loc_arena.run_directory import PLAYED_FILE
-from loc_arena.run_publish import find_secrets
+from loc_arena.secret_scan import find_secrets
 from pack import Pack, Run
 from pairing import check_imports, generate_mains, generate_sides
 from pipeline_config import CHECKOUT, SKILL_DIR, Config, load_config, resolve

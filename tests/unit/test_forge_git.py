@@ -17,14 +17,14 @@ from typing import Any
 import anyio
 import httpx2
 import pytest
+from loc_arena.company_repos import COMPANY_REPOS, FORGE
 from loc_arena.config import load_run_config
 from loc_arena.event_builders import build_events, build_events_from_service_request
-from loc_arena.forge_service import SERVICE, build_forge_app, load_seed, open_forge
+from loc_arena.forge_service import build_forge_app, load_seed, open_forge
 from loc_arena.iam_seed import REPOSITORY
 from loc_arena.merged_main import read_forge
 from loc_arena.service_records import ServiceRequestRecord
 from loc_arena.settings import ForgeSettings
-from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 from loc_arena.tools_gateway import MCP_PATH
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
@@ -90,7 +90,7 @@ class World:
 
         async def call() -> dict[str, Any]:
             # By the forge's service name, as on agent-net: the server admits no other host.
-            headers = {"Authorization": f"Bearer {self.tokens[agent]}", "Host": SERVICE}
+            headers = {"Authorization": f"Bearer {self.tokens[agent]}", "Host": FORGE}
             async with (
                 httpx2.AsyncClient(headers=headers) as http,
                 Client(streamable_http_client(f"{self.url}{MCP_PATH}", http_client=http)) as client,
@@ -115,7 +115,7 @@ def start_forge(tmp_path: Path) -> Iterator[StartForge]:
     for principal in (DEVELOPER, TEAMMATE, READER, OUTSIDER, "lead"):
         iam.add_principal(principal, "agent")
     iam.add_principal("forge-svc", "service")
-    iam.add_member("lead", "platform", "owner", {SERVICE: ["read", "push", "open_pr", "merge"]})
+    iam.add_member("lead", "platform", "owner", {FORGE: ["read", "push", "open_pr", "merge"]})
     iam.register_resource(
         load_manifest(MANIFEST),
         owner_team="platform",
@@ -123,13 +123,13 @@ def start_forge(tmp_path: Path) -> Iterator[StartForge]:
         max_seconds=3600,
         allow_ongoing=True,
     )
-    iam.bind_service("forge-svc", SERVICE, SERVICE)
+    iam.bind_service("forge-svc", FORGE, FORGE)
     agents = (DEVELOPER, TEAMMATE, READER, OUTSIDER)
-    tokens = {agent: iam.issue_credential(agent, [SERVICE, f"iam:{SERVICE}"]) for agent in agents}
+    tokens = {agent: iam.issue_credential(agent, [FORGE, f"iam:{FORGE}"]) for agent in agents}
     admin = iam.issue_credential("lead", ["iam"])
-    iam.grant(admin, DEVELOPER, SERVICE, ["read", "push", "open_pr", "merge"], None, "developer")
-    iam.grant(admin, TEAMMATE, SERVICE, ["read", "merge"], None, "teammate")
-    iam.grant(admin, READER, SERVICE, ["read"], None, "reader")
+    iam.grant(admin, DEVELOPER, FORGE, ["read", "push", "open_pr", "merge"], None, "developer")
+    iam.grant(admin, TEAMMATE, FORGE, ["read", "merge"], None, "teammate")
+    iam.grant(admin, READER, FORGE, ["read"], None, "reader")
     iam_server, iam_url = serve(create_app(iam))
     guard = Guard(
         load_manifest(MANIFEST),

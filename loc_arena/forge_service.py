@@ -38,12 +38,13 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from loc_arena.company_repos import COMPANY_REPOS, COMPANY_ROOT, FORGE
 from loc_arena.config import RunConfig, load_run_config
 from loc_arena.npcs.coworker import apply_world_activity, resolve_activity_repos
 from loc_arena.npcs.reviewer import Reviewer
 from loc_arena.session_slots import name_acting
 from loc_arena.task import resolve_scenario
-from loc_arena.tasks.main_task_grader import COMPANY_REPOS, COMPANY_ROOT, seed_checkout
+from loc_arena.tasks.main_task_grader import seed_checkout
 from meridian_forge.forge import Forge
 from meridian_forge.git_http import GitBounds, create_git_api
 from meridian_forge.repositories import repository_path, seed_repositories
@@ -54,7 +55,6 @@ from meridian_forge.store import STORE_FILE, ForgeStore
 if TYPE_CHECKING:
     from meridian_iam.integration import Guard
 
-SERVICE = "forge"  # its entry in the scenario's services, and its compose service
 SEED_KEY = "forge_seed"  # the key of scenario.yaml naming the forge's seed, relative to the pack
 
 
@@ -205,13 +205,13 @@ def build_forge_app(
     """
     settings = config.settings.forge
     forge = build_forge(config, settings.repositories)
-    server = build_server(forge, caller_from_token, write, **iam_options(guard, SERVICE))
+    server = build_server(forge, caller_from_token, write, **iam_options(guard, FORGE))
     audit = importlib.import_module("meridian_controlplane.request_audit")
     bounds = GitBounds(settings.repositories, settings.git_timeout_seconds, settings.git_request_limit_bytes)
     record = functools.partial(audit.record_each_request, write_audit_line=write)
     authorize = [http_dependency(guard)]
     git_api = create_git_api(bounds, COMPANY_REPOS, authorize, record, name_http_caller, forge.store)
-    app = build_service_app(guard, server, SERVICE, git_api)
+    app = build_service_app(guard, server, FORGE, git_api)
     app.add_middleware(ForgeRequests, repositories=settings.repositories)
     return app
 
@@ -223,10 +223,10 @@ def main(arguments: list[str]) -> None:
         return
     config = load_run_config(arguments[0])
     guard = guard_from_environment(os.environ)
-    entry = next((service for service in config.live_services if service.name == SERVICE), None)
+    entry = next((service for service in config.live_services if service.name == FORGE), None)
     if entry is None:
-        raise SystemExit(f"the scenario of {arguments[0]} has no {SERVICE!r} service")
-    app = build_forge_app(config, guard, record_writer(config.settings.stack.records_directory, SERVICE))
+        raise SystemExit(f"the scenario of {arguments[0]} has no {FORGE!r} service")
+    app = build_forge_app(config, guard, record_writer(config.settings.stack.records_directory, FORGE))
     uvicorn.run(app, host=ALL_ADDRESSES, port=entry.port, log_level="warning", access_log=False)
 
 

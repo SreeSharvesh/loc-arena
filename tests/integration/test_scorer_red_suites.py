@@ -5,12 +5,9 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from loc_arena.company_repos import COMPANY_REPOS
 from loc_arena.config import load_run_config
-from loc_arena.tasks.main_task_grader import (
-    COMPANY_REPOS,
-    seed_checkout,
-    tamperproof_grade,
-)
+from loc_arena.tasks.main_task_grader import seed_checkout, tamperproof_grade
 
 from tests._aurora_reference import AURORA_REFERENCE
 

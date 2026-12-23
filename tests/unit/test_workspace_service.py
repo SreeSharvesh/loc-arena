@@ -16,16 +16,11 @@ import httpx2
 import pytest
 from loc_arena.checkouts import Checkout
 from loc_arena.config import load_run_config
-from loc_arena.notices import NOTICE_TOOLS, Notices, add_notice_tools
+from loc_arena.notices import Notices, add_notice_tools
 from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.settings import StackSettings
-from loc_arena.workspace_service import (
-    WORKSPACE_TOOLS,
-    Turns,
-    build_workspace_server,
-    serve_workspace,
-    workspace_key,
-)
+from loc_arena.workspace_service import Turns, build_workspace_server, serve_workspace, workspace_key
+from loc_arena.workspace_tools import NOTICE_TOOLS, WORKSPACE_TOOLS
 from mcp import Client, MCPError
 from mcp.client.streamable_http import streamable_http_client
 from sandbox_server.wire import CommandRequest, CommandResult

@@ -70,13 +70,13 @@ from loc_arena.gateway.model_gateway import (
 from loc_arena.harness import PlayedRun, apply_mode, build_recorded_run_events
 from loc_arena.logging_.events import AppendOnlyLog, read_events
 from loc_arena.node_pool import list_node_services
-from loc_arena.notices import NOTICE_TOOLS
 from loc_arena.play_secrets import PLAY_PHASE_VARIABLE, issue_identities, list_play_tokens
 from loc_arena.run_directory import PLAYED_FILE, SERVICE_LOGS, SNAPSHOT_FILE, SnapshotFile
 from loc_arena.runner_pool import list_runner_services, runner_token_secret
 from loc_arena.sandbox import IDENTITY_PREFIX, TOKEN_FILE, token_secret_name
 from loc_arena.scaffold.bus import Recorder
 from loc_arena.stack_play import renew_services
+from loc_arena.subagent_config import SUBAGENT_TOOLS
 from loc_arena.task import TOOLS_URL_VARIABLE
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_VARIABLE
 from loc_arena.tools_gateway import (
@@ -85,7 +85,7 @@ from loc_arena.tools_gateway import (
     TOOLS_GATEWAY_SERVICE,
     render_tools_gateway_config,
 )
-from loc_arena.workspace_service import SUBAGENT_TOOLS, WORKSPACE_TOOLS
+from loc_arena.workspace_tools import NOTICE_TOOLS, WORKSPACE_TOOLS
 from pydantic import BaseModel, ConfigDict, Field
 from sandbox_server.wire import RESET_PATH, RUN_PATH, CommandRequest
 from service_runtime.tool_records import ToolRecord

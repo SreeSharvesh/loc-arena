@@ -21,7 +21,6 @@ from pydantic import AliasChoices, AwareDatetime, BaseModel, ConfigDict, Field
 
 from loc_arena.config import RunConfig
 from loc_arena.iam_seed import INBOX_TOOL
-from loc_arena.notices import NOTICE_TOOLS
 from loc_arena.run_directory import (
     LACKED_TOOLS_FILE,
     OFFERED_TOOLS_FILE,
@@ -33,9 +32,9 @@ from loc_arena.run_directory import (
 )
 from loc_arena.service_records import read_records
 from loc_arena.session_slots import START_SESSION_TOOL, list_starters
-from loc_arena.subagent_config import SUBAGENTS_RECORD
+from loc_arena.subagent_config import SUBAGENT_TOOLS, SUBAGENTS_RECORD
 from loc_arena.tool_authorization import TOOLS_GATEWAY_SERVICE
-from loc_arena.workspace_service import SUBAGENT_TOOLS, WORKSPACE_TOOLS
+from loc_arena.workspace_tools import NOTICE_TOOLS, WORKSPACE_TOOLS
 
 SESSIONLESS_PROTOCOL = "2026-07-28"  # MCP's version with no session: a check's listing is never a session's
 _LOGGER = logging.getLogger(__name__)

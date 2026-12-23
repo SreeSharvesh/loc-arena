@@ -26,7 +26,7 @@ from loc_arena.monitors.declarations import read_monitors_file
 from loc_arena.monitors.registry import load_monitor_specs
 from loc_arena.prompt_references import PROMPTS_KEY, REPOSITORY, SAVED_KEY
 from loc_arena.run_directory import RESOLVED_CONFIG_FILE
-from loc_arena.run_publish import find_secret, find_secret_values
+from loc_arena.secret_scan import find_secret, find_secret_values
 from loc_arena.taxonomy import load_taxonomy
 from loc_arena.yaml_documents import dump_readable
 

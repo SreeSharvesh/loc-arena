@@ -48,16 +48,11 @@ from loc_arena.run_directory import (
     find_transcript_log,
     read_snapshot_file,
 )
-from loc_arena.run_publish import (
-    PublishError,
-    SecretFoundError,
-    publish_run,
-    read_label,
-    read_machine_environment,
-)
+from loc_arena.run_publish import PublishError, publish_run, read_label
 from loc_arena.run_reader import ASK, read_run, settle_reading
 from loc_arena.run_watcher import watch_run
 from loc_arena.saved_config import describe_config, describe_origin, load_saved_config
+from loc_arena.secret_scan import SecretFoundError, read_machine_environment
 from loc_arena.stack_play import ProjectInUseError, StackError
 from loc_arena.task import grade_snapshot
 

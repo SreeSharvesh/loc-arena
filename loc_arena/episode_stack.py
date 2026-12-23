@@ -38,6 +38,7 @@ from scenarios.loader import EngineModule, LiveService
 
 from loc_arena import deploy_pool, machine_roots, pool_proxy, telemetry_stack
 from loc_arena.checkouts import checkout_home, checkout_mount, render_checkout_volumes
+from loc_arena.company_repos import COMPANY_REPOS
 from loc_arena.compose_document import (
     ComposeDocument,
     ComposeService,
@@ -76,10 +77,10 @@ from loc_arena.play_secrets import (
 )
 from loc_arena.run_directory import CALL_RECORD_FILE, SERVICE_LOGS
 from loc_arena.run_identity import save_identity
-from loc_arena.run_publish import read_machine_environment
 from loc_arena.runner_pool import RUNNER_TARGET, list_runner_services, render_runners, runner_token_secret
 from loc_arena.sandbox import IDENTITY_PREFIX, TOKEN_FILE, build_server_settings, token_secret_name
 from loc_arena.saved_config import save_config
+from loc_arena.secret_scan import read_machine_environment
 from loc_arena.service_launch import STARTS, render_command
 from loc_arena.session_slots import SESSIONS_RESOURCE, name_slots
 from loc_arena.settings import StackSettings
@@ -94,7 +95,6 @@ from loc_arena.stack_play import (
     reserve_project,
 )
 from loc_arena.task import SANDBOX_URL_VARIABLE, TOOLS_URL_VARIABLE, resolve_scenario
-from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 from loc_arena.tool_authorization import list_enforced_services
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_SECRET_NAME, NOTIFIER_KEY_VARIABLE
 from loc_arena.tool_offer import report_lacked_tools

@@ -26,6 +26,7 @@ from typing import Any
 
 import pytest
 import yaml
+from loc_arena.company_repos import COMPANY_REPOS
 from loc_arena.compose_document import host_variable
 from loc_arena.config import load_run_config, sandbox_service
 from loc_arena.deploy_service import bound_deployment_seconds
@@ -53,7 +54,6 @@ from loc_arena.run_directory import (
     UNREAD_FILE,
 )
 from loc_arena.sandbox import token_secret_name
-from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 from loc_arena.tools_gateway import MCP_PATH, TOOLS_GATEWAY_SERVICE
 from loc_arena.verifier.call_record import find_redeployed_services
 

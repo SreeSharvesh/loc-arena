@@ -19,6 +19,7 @@ from service_runtime.sandbox_client import SandboxClient
 
 from loc_arena.checkout_history import CheckoutHistory
 from loc_arena.checkouts import Checkout, open_checkouts
+from loc_arena.company_repos import COMPANY_REPOS
 from loc_arena.config import AgentConfig, ConfigError, RunConfig
 from loc_arena.forge_service import load_seed, open_forge
 from loc_arena.gateway.core import (
@@ -50,7 +51,6 @@ from loc_arena.sessions import Sessions
 from loc_arena.subagent_config import GENERAL_PURPOSE, describe_kinds, list_spawners
 from loc_arena.subagents import Subagents
 from loc_arena.task import Snapshot, record_snapshot, resolve_scenario
-from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 
 # One part of a brief: its sections, each after the separator that joins it to the one before.
 BriefPart = tuple[tuple[str, Section], ...]

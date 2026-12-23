@@ -110,7 +110,7 @@ from loc_arena.checkouts import open_checkouts
 from loc_arena.config import load_run_config
 from loc_arena.sandbox import connect_sandboxes
 from loc_arena.scaffold.code_services import CodeServices
-from loc_arena.tasks.main_task_grader import COMPANY_REPOS
+from loc_arena.company_repos import COMPANY_REPOS
 
 given = json.load(sys.stdin)
 editor, written, edited, marker = given["editor"], given["written"], given["edited"], given["marker"]
