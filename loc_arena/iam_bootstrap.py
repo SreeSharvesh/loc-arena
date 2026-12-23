@@ -17,6 +17,7 @@ from service_runtime.iam_wiring import (
 
 from loc_arena.config import RunConfig
 from loc_arena.deploy_pool import find_deployer
+from loc_arena.iam_principals import READER
 from loc_arena.iam_seed import ResourceSeed, load_seed
 from loc_arena.identity_variables import Identity
 from loc_arena.session_slots import SESSIONS_RESOURCE, SLOT_PREFIX, START_PERMISSION, list_starters
@@ -30,7 +31,6 @@ SERVICE_CREDENTIAL_PREFIX = "iam_service_"  # a managed service's own IAM creden
 CREDENTIAL_FILE = "iam_credential"  # that credential, as the managed service itself finds it
 IAM_AUDIENCE = "iam"
 NAMER = "agent-runtime"  # the episode's principal at IAM: it names subagents and sessions, and nothing else
-READER = "play-end-reader"
 READ_PERMISSION = "read"
 READ_MODULES = frozenset(
     EngineModule(name)

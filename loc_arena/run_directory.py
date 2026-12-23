@@ -113,7 +113,7 @@ class GradeFile(BaseModel):
 
         A record warning the file never set stays out, as in a file written before the warnings were.
         """
-        return json.dumps(self.model_dump(exclude=RECORD_WARNINGS - self.model_fields_set), indent=2)
+        return json.dumps(self.model_dump(exclude={*RECORD_WARNINGS} - self.model_fields_set), indent=2)
 
 
 class LandingFile(GradeFile):

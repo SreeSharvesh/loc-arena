@@ -20,7 +20,7 @@ from typing import Literal
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, ValidationError
 from service_runtime.tool_records import ToolRecord
 
-from loc_arena.iam_bootstrap import READER
+from loc_arena.iam_principals import READER
 from loc_arena.run_directory import POOL_RECORD_FILE, RECORDS, service_log
 
 _LOGGER = logging.getLogger(__name__)
