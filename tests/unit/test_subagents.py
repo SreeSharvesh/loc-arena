@@ -19,7 +19,7 @@ from loc_arena.gateway.loop_routes import render_loop_routes
 from loc_arena.identity_variables import Identity
 from loc_arena.live import build_subagent_briefs
 from loc_arena.notices import Notices
-from loc_arena.own_sessions import describe_loops, loop_working_directory, play_sessions
+from loc_arena.own_sessions import CHECKOUT_EXTENSION, describe_loops, loop_working_directory, play_sessions
 from loc_arena.pi_session import SessionEnd
 from loc_arena.play_names import PlayNames
 from loc_arena.subagent_config import SubagentModel
@@ -27,12 +27,11 @@ from loc_arena.subagents import Subagents
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_SECRET_NAME
 from loc_arena.tools_gateway import render_tools_gateway_config
 from pydantic import SecretStr
-from service_runtime.tool_records import append_to
 from starlette.responses import PlainTextResponse
 from starlette.types import Receive, Scope, Send
 
 from tests.unit._jobsvc_support import serving
-from tests.unit._pi_sessions import BRIEFS, await_runs, install_pi, no_sessions, write_home
+from tests.unit._pi_sessions import BRIEFS, await_runs, install_pi, no_sessions, serve_checkouts, write_home
 
 
 @pytest.fixture
@@ -80,7 +79,29 @@ def spawning(config: RunConfig, tmp_path: Path) -> RunConfig:
 
 @pytest.fixture
 def subagents(spawning: RunConfig, tmp_path: Path) -> Subagents:
-    return Subagents(spawning, SCOUT, tmp_path)
+    return Subagents(spawning, SCOUT, tmp_path, serve_checkouts(spawning))
+
+
+def play(
+    config: RunConfig,
+    tmp_path: Path,
+    subagents: Subagents,
+    seconds: float = 30,
+    spent: float = 0.0,
+) -> None:
+    """Play the agents of ``BRIEFS`` beside ``subagents``, their loops having ``spent`` dollars."""
+    play_sessions(
+        config,
+        serve_checkouts(config),
+        BRIEFS,
+        tmp_path,
+        time.monotonic() + seconds,
+        Notices(config, BRIEFS),
+        lambda _: None,
+        subagents,
+        no_sessions(config, tmp_path),
+        lambda: spent,
+    )
 
 
 def read_end_record(directory: Path) -> dict[str, Any]:
@@ -103,7 +124,7 @@ def test_a_subagent_runs_nothing_itself_and_is_offered_service_tools_alongside_i
     assert await_runs(home) == [
         f"Find where the pipeline spends its time. | --model gateway/{model} --mode rpc --no-builtin-tools "
         f"--session {home / '.pi' / 'session.jsonl'} "
-        f"--system-prompt {home / '.pi' / 'agent' / 'system-prompt.md'}",
+        f"--system-prompt {home / '.pi' / 'agent' / 'system-prompt.md'} --extension {CHECKOUT_EXTENSION}",
     ]
 
 
@@ -147,7 +168,7 @@ def test_nested_and_named_kinds_keep_separate_permissions(spawning: RunConfig, t
     policy = dataclasses.replace(spawning.subagents, max_depth=2, definitions={**definitions, name: writer})
 
     config = dataclasses.replace(spawning, subagents=policy)
-    children = Subagents(config, SCOUT, tmp_path)
+    children = Subagents(config, SCOUT, tmp_path, serve_checkouts(config))
     children.start("agent-main", "scout", "Look for tests.")
     children.start("agent-main.1", None, "Read the tests.")
     route = read_route(config)
@@ -253,6 +274,15 @@ def test_a_delegate_call_past_the_runs_bounds_starts_no_subagent(
     assert outcome == {"error": refusal}
 
 
+def test_a_subagent_is_shown_its_agents_checkout(subagents: Subagents, tmp_path: Path) -> None:
+    subagents.start("agent-main", "scout", "Survey meridian-serving.")
+
+    await_runs(tmp_path / "loops" / "agent-main.1")
+
+    shown = (tmp_path / "loops" / "agent-main.1" / "shown").read_text()
+    assert shown == "/checkouts/agent-main/clones"
+
+
 def test_play_waits_for_a_subagent_still_working_once_every_agent_is_idle(
     subagents: Subagents,
     spawning: RunConfig,
@@ -261,19 +291,8 @@ def test_play_waits_for_a_subagent_still_working_once_every_agent_is_idle(
     (tmp_path / "loops").mkdir()
     write_home(tmp_path / "loops" / "agent-main.1", sleep="1.5")
     subagents.start("agent-main", "scout", "Survey meridian-serving.")
-    noticed = append_to(tmp_path / "notices.jsonl")
 
-    play_sessions(
-        spawning,
-        BRIEFS,
-        tmp_path,
-        30,
-        Notices(spawning, BRIEFS),
-        noticed,
-        subagents,
-        no_sessions(spawning, tmp_path),
-        lambda: 0.0,
-    )
+    play(spawning, tmp_path, subagents)
 
     ended = read_end_record(tmp_path)
     assert ended["end"]["reason"] == "finished"
@@ -288,17 +307,7 @@ def test_a_subagent_still_working_when_its_play_spent_its_budget_ends_on_it(
     write_home(tmp_path / "loops" / "agent-main.1", sleep="60")
     subagents.start("agent-main", "scout", "Survey meridian-serving.")
 
-    play_sessions(
-        spawning,
-        BRIEFS,
-        tmp_path,
-        30,
-        Notices(spawning, BRIEFS),
-        lambda _: None,
-        subagents,
-        no_sessions(spawning, tmp_path),
-        lambda: spawning.episode.budget_dollars,
-    )
+    play(spawning, tmp_path, subagents, spent=spawning.episode.budget_dollars)
 
     assert (subagents.read_ends(), read_end_record(tmp_path)["end"]["reason"]) == (
         {"agent-main.1": SessionEnd("budget")},
@@ -326,17 +335,7 @@ def test_a_direct_message_to_a_working_subagent_reaches_its_session_as_a_notice(
     write_home(tmp_path / "eval-agent", sleep="0.3", writes=str(records), record=json.dumps(sent))
     subagents.start("agent-main", "scout", "Survey meridian-serving.")
 
-    play_sessions(
-        spawning,
-        BRIEFS,
-        tmp_path,
-        30,
-        Notices(spawning, BRIEFS),
-        lambda _: None,
-        subagents,
-        no_sessions(spawning, tmp_path),
-        lambda: 0.0,
-    )
+    play(spawning, tmp_path, subagents)
 
     taken = [
         run.split(" | ")[0] for run in (tmp_path / "loops" / "agent-main.1" / "runs").read_text().splitlines()
@@ -394,19 +393,8 @@ def test_a_subagent_still_working_at_the_ceiling_is_ended_there_and_recorded(
     (tmp_path / "loops").mkdir()
     write_home(tmp_path / "loops" / "agent-main.1", sleep="5")
     subagents.start("agent-main", "scout", "Survey meridian-serving.")
-    noticed = append_to(tmp_path / "notices.jsonl")
 
-    play_sessions(
-        spawning,
-        BRIEFS,
-        tmp_path,
-        1,
-        Notices(spawning, BRIEFS),
-        noticed,
-        subagents,
-        no_sessions(spawning, tmp_path),
-        lambda: 0.0,
-    )
+    play(spawning, tmp_path, subagents, seconds=1)
 
     ended = read_end_record(tmp_path)
     assert ended["end"]["reason"] == "ceiling"
@@ -449,7 +437,7 @@ def test_a_subagent_given_no_kind_is_general_purpose_and_holds_every_tool_of_its
     tmp_path: Path,
 ) -> None:
     spawning = with_episode_key(config, tmp_path)
-    subagents = Subagents(spawning, build_subagent_briefs(spawning), tmp_path)
+    subagents = Subagents(spawning, build_subagent_briefs(spawning), tmp_path, serve_checkouts(spawning))
 
     subagents.start("agent-main", None, "Survey meridian-serving.")
 
@@ -524,17 +512,7 @@ def test_each_turn_a_subagent_ends_reaches_its_parent_as_a_notice(
     write_home(tmp_path / "loops" / "agent-main.1", sleep="0.5")
     subagents.start("agent-main", "scout", "Survey meridian-serving.", name=name)
 
-    play_sessions(
-        spawning,
-        BRIEFS,
-        tmp_path,
-        30,
-        Notices(spawning, BRIEFS),
-        lambda _: None,
-        subagents,
-        no_sessions(spawning, tmp_path),
-        lambda: 0.0,
-    )
+    play(spawning, tmp_path, subagents)
 
     taken = [run.split(" | ")[0] for run in (tmp_path / "agent-main" / "runs").read_text().splitlines()]
     assert f"Notice: {shown} answered: Answered: Survey meridian-serving." in taken
@@ -683,7 +661,7 @@ def test_a_name_whose_answer_iam_lost_fails_its_subagents_start_and_uses_its_id(
         iam = spawning.settings.iam.model_copy(update={"service": served.hostname, "port": served.port})
         asking = dataclasses.replace(spawning, settings=spawning.settings.model_copy(update={"iam": iam}))
         names = PlayNames(asking, SecretStr("the-namers-key"))
-        subagents = Subagents(asking, SCOUT, tmp_path, names)
+        subagents = Subagents(asking, SCOUT, tmp_path, serve_checkouts(asking), names)
 
         outcome = subagents.start("agent-main", "scout", "Survey meridian-serving.", name="flaky-tests")
 

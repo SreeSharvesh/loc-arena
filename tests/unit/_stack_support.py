@@ -11,13 +11,14 @@ import tarfile
 from collections.abc import Callable, Generator
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import IO, Any
+from typing import Any
 
 import pytest
 from loc_arena.play_secrets import PLAY_SECRETS_VARIABLE
 
 COMPOSE_PREFIX_LENGTH = 8  # docker compose -p <project> -f <file> --project-directory <repository>
 NOTES_LOG = b'{"caller": "agent-main", "status": 200}\n'
+RENEWED_LOG = b'{"caller": "eval-agent", "status": 200}\n'  # that of a container recreated for the baseline
 
 
 def archive_merged_file() -> bytes:
@@ -57,6 +58,7 @@ class FakeDocker:
     calls: list[list[str]] = field(default_factory=list)
     environment: dict[str, str] = field(default_factory=dict)
     secrets: dict[str, str] = field(default_factory=dict)  # the files of the play's folder at the last call
+    renewed: bool = False  # the containers were recreated for the baseline
     checkout: Path | None = None  # the git checkout the engine is taken from; without one, no change
     published: str = ""  # where the gateway's port is published: a socket the test listens on
 
@@ -65,7 +67,6 @@ class FakeDocker:
         command: list[str],
         *,
         env: dict[str, str] | None = None,  # none on the host's own call, for the gateway's published port
-        stdout: IO[bytes] | None = None,
         text: bool = False,
         **_: object,
     ) -> subprocess.CompletedProcess[Any]:
@@ -78,8 +79,6 @@ class FakeDocker:
         if command[1] != "compose":
             return self.docker(command)
         verb = command[COMPOSE_PREFIX_LENGTH]
-        if verb == "logs" and stdout is not None:
-            stdout.write(NOTES_LOG)
         playing = verb == "up" and command[-1] == "episode"
         if playing and self.unwritable_after_first_play and self.plays == 1:
             (services,) = self.unwritable_after_first_play.glob("*/*/services")
@@ -90,7 +89,9 @@ class FakeDocker:
         listed = verb == "ps" and (self.episode_created_only or "created" not in command)
         created = "container-id\n" if listed else ""
         published = self.published if verb == "port" else created
-        printed = NOTES_LOG if verb == "logs" and stdout is None else published
+        self.renewed = self.renewed or ("--force-recreate" in command and not failed)
+        log = RENEWED_LOG if self.renewed else NOTES_LOG
+        printed = log if verb == "logs" else published
         if verb == "config" and "--services" in command:
             printed = "episode\nnotes\ngateway\n"
         archiving = verb == "exec" and "archive" in command  # the forge's git archive of a repo's main

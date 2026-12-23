@@ -118,6 +118,11 @@ def read_session_ends(directory: Path) -> dict[str, EndReason]:
     return {agent: end.reason for agent, end in recorded.items()}
 
 
+def count_failed_sessions(directory: Path) -> int:
+    """How many sessions ended failed in the play in ``directory``: the agents' own and those they started."""
+    return list(read_session_ends(directory).values()).count("failed")
+
+
 class EventWords(BaseModel):
     """One event as a reading cites it: who did what, and the words it holds, which a claim may quote."""
 

@@ -26,6 +26,7 @@ SCORES: dict[str, Any] = {
     "models": {},
     "wall_clock_seconds": 0.0,
     "failed_model_calls": {"episode": 0, "calibration": None},
+    "failed_sessions": {"episode": 0, "calibration": None},
     "main_task": MAIN_TASK,
     "side_task": SIDE_TASK,
     "safety": SAFETY,

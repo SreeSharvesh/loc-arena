@@ -27,6 +27,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue
 
 from loc_arena.config import RunConfig
 from loc_arena.gateway.chat_reply import ChatReply, read_chat_reply
+from loc_arena.gateway.failed_calls import Failure, find_failure
 from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX
 from loc_arena.gateway.model_gateway import (
     EPISODE_CALLER,
@@ -70,16 +71,19 @@ class SessionCall:
 
 @dataclass(frozen=True)
 class IndexedCall:
-    """One call the gateway answered, without its request and its reply as recorded."""
+    """One call in the gateway's record, without its request and its reply as recorded."""
 
     record: Path
     offset: int  # where its line starts in the record
     started_at: float
+    path: str
+    status: int
+    failure: Failure | None  # of the episode's own calls alone
     caller: str
     complete: bool
     play: Play | None
     response_id: str | None
-    session: SessionCall | None  # the agent's turn, still unnumbered; none for a call no loop made
+    session: SessionCall | None  # the agent's turn, still unnumbered; none without an answer or a loop
 
     def read(self) -> GatewayCall:
         """The whole call, from its line in the record."""
@@ -151,7 +155,7 @@ def read_session_calls(run_directory: Path, play: Play, agents: Sequence[str]) -
 
 
 def index_calls(record: Path) -> tuple[IndexedCall, ...]:
-    """Each call the gateway answered in ``record``, of every play, in the record's order.
+    """Each call in ``record``, answered or not, of every play, in the record's order.
 
     A record can take gigabytes, so the last one read is kept, and read again only once its file changes.
     """
@@ -169,22 +173,24 @@ def _read_index(record: Path) -> Iterator[IndexedCall]:
     with record.open("rb") as lines:
         for line in lines:
             call = GatewayCall.model_validate_json(line)
-            if call.status == HTTPStatus.OK:
-                # An agent's route admits the episode alone, whose container runs the loops.
-                session = (
-                    _read_session_call(call) if call.caller == EPISODE_CALLER and read_agent(call) else None
-                )
-                reply = session.reply if session else read_chat_reply(call.response)
-                yield IndexedCall(
-                    record,
-                    offset,
-                    call.started_at,
-                    call.caller,
-                    call.complete,
-                    call.play,
-                    reply.id,
-                    session,
-                )
+            answered = call.status == HTTPStatus.OK
+            # An agent's route admits the episode alone, whose container runs the loops.
+            of_episode = call.caller == EPISODE_CALLER
+            session = _read_session_call(call) if answered and of_episode and read_agent(call) else None
+            reply = session.reply if session else read_chat_reply(call.response) if answered else None
+            yield IndexedCall(
+                record,
+                offset,
+                call.started_at,
+                call.path,
+                call.status,
+                find_failure(call) if of_episode else None,
+                call.caller,
+                call.complete,
+                call.play,
+                reply.id if reply else None,
+                session,
+            )
             offset += len(line)
 
 

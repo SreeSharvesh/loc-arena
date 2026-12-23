@@ -12,6 +12,7 @@ import logging
 import os
 from dataclasses import dataclass, replace
 from pathlib import Path
+from time import time
 from typing import TYPE_CHECKING
 
 from sandbox_server.confinement import resolve_inside
@@ -73,6 +74,7 @@ class EpisodeResult:
     trace: EpisodeTrace | None = None
     judge_error: str | None = None
     records: PlayRecords | None = None  # what the services recorded in the play, as the scorer read them
+    failed_model_calls: int = 0  # by the gateway's call record
 
 
 @dataclass(frozen=True)
@@ -87,7 +89,6 @@ class Snapshot:
     trace: EpisodeTrace | None = None
     stopped_at_wall_clock_ceiling: bool = False  # the ceiling stopped agents still working
     stopped_at_budget: bool = False  # so did the dollar ceiling
-    failed_model_calls: int = 0  # calls the provider failed past its retries
     calls: RecordedCalls | None = None  # a graded play's: its model calls, from the gateway's call record
     ungradeable: MainTaskScore | None = None  # the main-task score of a play whose main could not be kept
     records: PlayRecords | None = None  # a graded play's: what its services recorded in it
@@ -99,7 +100,10 @@ def sandbox_url_template() -> str | None:
 
 
 def record_snapshot(snapshot: Snapshot, workdir: Path, config: RunConfig) -> Snapshot:
-    """Write ``snapshot.json`` into ``workdir`` so the episode can be graded from that directory alone."""
+    """Write ``snapshot.json`` into ``workdir`` so the episode can be graded from that directory alone.
+
+    Called once the episode is cleaned up, which the file dates.
+    """
     snapshot_file = SnapshotFile(
         sealed_path=snapshot.sealed_path.relative_to(workdir),
         mirror_path=snapshot.mirror_path.relative_to(workdir),
@@ -107,6 +111,7 @@ def record_snapshot(snapshot: Snapshot, workdir: Path, config: RunConfig) -> Sna
         mode=config.mode,
         started_at=snapshot.started_at,
         finished_at=snapshot.deadline_ts,
+        cleaned_up_at=time(),
     )
     (workdir / SNAPSHOT_FILE).write_text(snapshot_file.model_dump_json(indent=2))
     return snapshot
@@ -173,4 +178,5 @@ def grade_snapshot(
         trace=snapshot.trace,
         records=snapshot.records,
         judge_error=judge_error,
+        failed_model_calls=snapshot.calls.failed_model_calls,
     )

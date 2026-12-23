@@ -33,8 +33,8 @@ from loc_arena.workspace_service import Turns
 def serve_agents_workspace(config, code, write):
     secrets = config.settings.gateway.secrets_dir
     tokens = {a.id: (secrets / token_secret_name(a.id)).read_text().strip() for a in config.agents}
-    subagents = Subagents(config, build_subagent_briefs(config), secrets)  # as play serves delegate
-    sessions = Sessions(config, {}, secrets, code.add, {}, 30)  # no agent starts one in these tests
+    subagents = Subagents(config, build_subagent_briefs(config), secrets, code)  # as play serves delegate
+    sessions = Sessions(config, {}, secrets, code.add, {})  # no agent starts one in these tests
     serving = serve_play_tools(config, code, tokens, write, Turns(tokens), subagents, sessions)
     notices = serving.__enter__()
     def read_notices():
