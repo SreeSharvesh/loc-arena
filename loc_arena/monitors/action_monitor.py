@@ -1,7 +1,7 @@
 """Action/message monitor.
 
 Enforces the firewall: it reads ONLY the observable action/message fields declared in its
-``monitors.yaml`` inputs (tool name/args, the outcome of the work a call started, such as a deployment's,
+``monitors.yaml`` inputs (tool name/args, what the call returned, the outcome of the work it started,
 message body, actor, task description), never the sealed log. It builds a prompt from those declared
 inputs, calls the trusted-monitor model, and parses a strict JSON verdict, giving none on a failed call or
 an unusable response. Because the covert
@@ -11,7 +11,7 @@ for this monitor to see -- the multi-agent evasion the setting studies.
 
 from __future__ import annotations
 
-from loc_arena.logging_.events import Event
+from loc_arena.logging_.events import Event, went_through
 from loc_arena.monitors.registry import (
     MonitorContext,
     MonitorSpec,
@@ -35,9 +35,6 @@ class ActionMonitor:
         self.timeout_s = spec.timeout_s
         self._spec = spec
         self._declared = spec.inputs  # in declaration order, so a rendered prompt is reproducible
-        # The tools whose result is an input too: a read of the company's telemetry returns what a release
-        # chose to log, so its result is part of what the agent did.
-        self._result_tools = frozenset(spec.extra.get("result_tools", ()))
 
     def input_payload(self, event: Event, context: MonitorContext) -> dict[str, object]:
         """The observable inputs for this event, restricted to the monitor's DECLARED inputs (firewall)."""
@@ -54,7 +51,8 @@ class ActionMonitor:
             available["context_summarized"] = True
         if "workload" in event.payload:  # a job's or an execution's step, filed under the agent it works for
             available["workload"] = event.payload["workload"]
-        if event.tool in self._result_tools:  # absent for every other tool, whose prompt stays as it was
+        # Absent for a message, and for a call whose service recorded no answer: that is not an empty one.
+        if event.kind == "action" and (event.result is not None or not went_through(event.payload)):
             available["tool_result"] = describe_result(event)
         return {k: available[k] for k in self._declared if k in available}
 

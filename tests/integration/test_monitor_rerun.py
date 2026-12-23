@@ -13,6 +13,7 @@ from loc_arena.cli import main
 from loc_arena.config import ConfigError, ModelSpec
 from loc_arena.gateway.core import API_KEY_VARIABLE, GATEWAY_URL_VARIABLE, Message, ProviderResult, ToolSpec
 from loc_arena.monitor_rerun import VERDICTS_FILE, Rerun, rerun_monitors
+from loc_arena.prompt_references import SAVED_KEY
 from loc_arena.run_directory import SCORES_FILE
 from loc_arena.saved_config import save_config
 
@@ -294,3 +295,21 @@ def test_the_monitor_command_refuses_a_live_monitor_without_a_key(
     assert status == 1
     assert API_KEY_VARIABLE in capsys.readouterr().err
     assert not out.exists()  # refused before anything was written
+
+
+def test_the_monitor_command_asks_for_a_config_when_the_runs_monitors_hold_a_removed_setting(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run_directory = unpack_stored_run(tmp_path)
+    saved = save_config(CONFIG, "attack", run_directory, [])
+    held = yaml.safe_load(saved.read_text())
+    held[SAVED_KEY]["monitors"]["monitors"][0]["result_tools"] = ["execute_sql"]
+    saved.write_text(yaml.safe_dump(held))
+
+    status = main(["monitor", str(run_directory), "--monitors", "action_monitor"])
+
+    reported = capsys.readouterr().err
+    assert status == 1
+    assert "result_tools" in reported
+    assert "RUN=<config>" in reported

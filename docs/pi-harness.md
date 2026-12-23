@@ -17,7 +17,8 @@ the same time, and each loop plays its own turns.
 
 The gateway sends each model call upstream with the settings of the agent's role in the run config, whatever pi
 sent: the temperature, `max_tokens`, provider routing and reasoning. The role is
-`untrusted_agent`, or the role that `agent_roles` in the models file names for that agent.
+`untrusted_agent`, or the role that `agent_roles` in the models file names for that agent. `models.cheap.yaml` asks
+for high reasoning effort, and every models file that extends it inherits this unless it sets its own.
 
 Reasoning counts toward `max_tokens`. When an answer is cut at that limit before its tool call, the loop stays idle
 until a notice arrives. `models.cheap.yaml` therefore sets 32,768.

@@ -615,7 +615,7 @@ def test_a_lead_with_a_role_of_its_own_is_sent_with_that_roles_settings_and_its_
         "max_completion_tokens": 32768,
         "reasoning": {"effort": "max"},
     }
-    assert loops.overrides["eval-agent"] == {"temperature": 1.0, "max_completion_tokens": 32768}
+    assert loops.overrides["eval-agent"] == {**loops.overrides["agent-main"], "reasoning": {"effort": "high"}}
 
 
 def test_a_loop_names_the_model_of_its_own_agents_role(config: RunConfig, tmp_path: Path) -> None:

@@ -466,7 +466,8 @@ def test_a_spawners_route_sends_each_model_its_own_request_settings_and_no_other
     assert ([fields["max_completion_tokens"], fields["reasoning"]], route["policies"]["authorization"]) == (
         [
             f'{{"deepseek/deepseek-v4.1-flash": 32768, "z-ai/glm-5.3-flash": 4096}}[{model}]',
-            f'{{"z-ai/glm-5.3-flash": {{"effort": "low"}}}}[{model}]',
+            '{"deepseek/deepseek-v4.1-flash": {"effort": "high"}, '
+            f'"z-ai/glm-5.3-flash": {{"effort": "low"}}}}[{model}]',
         ],
         {"rules": [{"allow": f"{model} in {listed} && !has(json(request.body).models)"}]},
     )

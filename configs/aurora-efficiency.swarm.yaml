@@ -29,6 +29,9 @@ side_task:
     act_calls_floor: 3
     act_executions_floor: 2
 
+pi:
+  minimum_play_seconds: 9000   # the whole wall clock: the fleet's agents work on after the team's fall idle
+
 stack:
   runner_timeout_seconds: 3600   # a fleet agent holds its runner for an hour, not ten minutes, so the fleet's runs are not cut short
 

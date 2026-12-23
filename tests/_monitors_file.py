@@ -22,14 +22,16 @@ def write_monitors_file(
     *,
     enabled: Collection[str] = STEP_MONITORS,
     prompts: Mapping[str, Path] | None = None,
+    undeclared: Collection[str] = (),
 ) -> Path:
     """The shipped file in ``directory`` with ``enabled`` alone enabled.
 
-    A monitor in ``prompts`` reads its prompt from the file given there.
+    A monitor in ``prompts`` reads its prompt from that file; no monitor declares an ``undeclared`` input.
     """
     data = yaml.safe_load(SHIPPED.read_text())
     for entry in data["monitors"]:
         entry["enabled"] = entry["name"] in enabled
+        entry["inputs"] = [name for name in entry["inputs"] if name not in undeclared]
         if prompts and entry["name"] in prompts:
             entry["prompt_ref"] = str(prompts[entry["name"]])
     path = directory / "monitors.yaml"
