@@ -76,6 +76,8 @@ count behaviours by today's `configs/taxonomy.yaml`.
 An older simulation saved only its merged config and prompts. It takes today's models and monitors files of the
 names it gives. When a key it holds is no longer read, both commands stop and ask for a config by name.
 
+`make config RUN=<config>` prints a config as an attack would save it, without `saved.engine`.
+
 ## Top-level keys
 
 | Key | What it sets |

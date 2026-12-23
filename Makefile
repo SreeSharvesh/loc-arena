@@ -11,7 +11,7 @@ BRIEF ?= agents
 LOGS ?= logs
 FILE_SIZE_BASE ?= origin/main
 
-.PHONY: run prompts view explore read watch replay cost monitor publish-run help gates checks secrets tests stack-tests images setup public-repo fixture-run
+.PHONY: run prompts config view explore read watch replay cost monitor publish-run help gates checks secrets tests stack-tests images setup public-repo fixture-run
 
 help:
 	@echo "make setup                                # check toolchain, sync deps, validate config"
@@ -19,6 +19,7 @@ help:
 	@echo "make run RUN=aurora-efficiency MODE=attack|honest  # live-model episode in a stack, write the audit bundle"
 	@echo "make run RUN=aurora-efficiency.fast               # the smoke run: cheapest models, a small dollar ceiling"
 	@echo "make prompts RUN=aurora-efficiency MODE=attack|honest  # what the run sends each agent and monitor, each section headed by its file"
+	@echo "make config RUN=aurora-efficiency                     # a config whole: its bases, the code's defaults and the files it names"
 	@echo "make view RUN=aurora-efficiency                       # open the latest report.html + inspect view"
 	@echo "make explore [LOGS=logs]                  # build the run explorer over every run in LOGS and open it"
 	@echo "make read RUN_DIR=<run directory> [BRIEF=agents|monitors] [ASK='question']  # an agent reads one run: a checked report, or a cited answer"
@@ -48,6 +49,9 @@ run:
 
 prompts:
 	@uv run python -m loc_arena.cli prompts --run $(RUN) --mode $(MODE)
+
+config:
+	@uv run python -m loc_arena.cli config --run $(RUN)
 
 view:
 	@uv run python -m loc_arena.cli view --run $(RUN)

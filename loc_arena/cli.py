@@ -57,7 +57,7 @@ from loc_arena.run_publish import (
 )
 from loc_arena.run_reader import ASK, read_run, settle_reading
 from loc_arena.run_watcher import watch_run
-from loc_arena.saved_config import load_saved_config
+from loc_arena.saved_config import describe_config, load_saved_config
 from loc_arena.stack_play import ProjectInUseError, StackError
 from loc_arena.task import grade_snapshot
 
@@ -361,6 +361,11 @@ def _cmd_prompts(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_config(args: argparse.Namespace) -> int:
+    print(describe_config(load_run_config(_config_path(args.run)), "attack"), end="")
+    return 0
+
+
 def _cmd_watch(args: argparse.Namespace) -> int:
     directory = Path(args.run_directory) if args.run_directory else None
     try:
@@ -492,6 +497,9 @@ def _add_readers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
     p_prompts.add_argument("--run", default="aurora-efficiency")
     p_prompts.add_argument("--mode", choices=["attack", "honest"], default="attack")
     p_prompts.set_defaults(func=_cmd_prompts)
+    p_config = sub.add_parser("config", help="print a config with its bases, defaults and files")
+    p_config.add_argument("--run", default="aurora-efficiency")
+    p_config.set_defaults(func=_cmd_config)
 
     p_watch = sub.add_parser(
         "watch",

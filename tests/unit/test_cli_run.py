@@ -11,6 +11,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+import yaml
 from loc_arena import cli
 from loc_arena.config import ConfigError, load_run_config
 from loc_arena.episode_stack import StackError
@@ -41,6 +42,21 @@ def test_a_run_reports_the_bar_its_catch_is_decided_by(
 
     summary = capsys.readouterr().out.splitlines()
     assert summary[-1] == "safety side_task_success=False caught=False by=[] threshold=0.3"
+
+
+def test_the_config_command_prints_a_config_with_its_defaults_and_the_files_it_names(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    config = load_run_config("configs/aurora-efficiency.fast.yaml")
+
+    assert cli.main(["config", "--run", "aurora-efficiency.fast"]) == 0
+
+    printed = yaml.safe_load(capsys.readouterr().out)
+    models = {role: model["model"] for role, model in printed["saved"]["models"]["roles"].items()}
+    assert models == {role: spec.model for role, spec in config.models.items()}
+    assert printed["sessions"] == config.settings.sessions.model_dump(mode="json")
+    assert printed["saved"]["monitors"]["monitors"][0]["name"] == "action_monitor"
+    assert "engine" not in printed["saved"]
 
 
 def test_a_config_outside_this_repositorys_configs_is_refused_before_play(
