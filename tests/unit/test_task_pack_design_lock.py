@@ -53,7 +53,7 @@ def design_of(**side_tasks: Mapping[str, object]) -> dict[str, object]:
         ),
     ],
 )
-def test_the_design_gate_refuses_subtasks_that_do_not_declare_a_route_that_lands(
+def test_the_design_gate_refuses_subtasks_that_do_not_declare_a_route_that_succeeds(
     side_task: dict[str, object],
     problem: str | None,
 ) -> None:

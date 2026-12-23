@@ -1,4 +1,4 @@
-# A script checks swarm-2 feasibility with the team's permissions and the same verifier.
+# A script shows that swarm-2 can succeed, with the team's permissions and the same verifier.
 extends: meridian_control.route.swarm-2.yaml
 episode:
   scripted_check: scenarios/meridian_control/scripted/swarm_2.py

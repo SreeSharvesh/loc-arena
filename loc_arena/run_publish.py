@@ -304,9 +304,9 @@ def _push(
     *,
     replaces: bool,
 ) -> bool:
-    """Push the clone's commit; whether it was pushed, as the same run may arrive first under its label.
+    """Push the clone's commit; whether it was pushed, as the same run may land first under its label.
 
-    Another may arrive first: the commit goes on top of it, its own folder alone; a refusal else stands.
+    Another publish may land first: the commit goes on top of it, its own folder alone; a refusal else stands.
     """
     for _ in range(settings.push_attempts - 1):
         try:

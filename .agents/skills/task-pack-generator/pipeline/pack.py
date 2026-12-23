@@ -75,6 +75,11 @@ class Run:
             study_sets = config.discovery.sets
         checkout = "main" if stage == "all" else f"{stage}-checkout"
         self.main = self.root / (f"{checkout}-{study_sets[0]}" if len(study_sets) == 1 else checkout)
+        if (self.main / "loc_arena/landing.py").exists():
+            raise ValueError(
+                f"{self.main} is a checkout from before scripted checks had their name, so an older version "
+                "made it. Resume or publish it with that version, or start a new root",
+            )
         self.ledger = Ledger(self.root, config.budget.cap, config.budget.stop)
         self.env_file = resolve(config.env_file) if config.env_file else None
         self.storage = resolve(config.storage.folder) if config.storage.folder else None
@@ -127,15 +132,6 @@ class Run:
         print(msg, flush=True)
 
 
-def _refuse_older_layout(directory: Path) -> None:
-    """Refuse a pack begun when its scripted checks lay in ``landing/``: none of them would be found here."""
-    if (directory / "landing").exists():
-        raise ValueError(
-            f"{directory} holds landing/, so an older version made it. Resume or publish it with that "
-            "version, or start a new root",
-        )
-
-
 class Pack:
     """One pack's folder under `<root>/packs/`, its agents, and its steps up to the gates."""
 
@@ -150,7 +146,6 @@ class Pack:
         self.source = source
         self.reservations: dict[str, float] = {}
         self.run, self.name, self.d = run, name, run.root / "packs" / name
-        _refuse_older_layout(self.d)
         self.ledger = (
             Ledger(self.d, run.cfg.budget.cap, run.cfg.budget.stop) if run.cfg.discovery else run.ledger
         )

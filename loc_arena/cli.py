@@ -241,7 +241,8 @@ def _cmd_publish(args: argparse.Namespace) -> int:
     bundle = Path(args.run_directory)
     try:
         label = read_label(bundle, read_snapshot_file(bundle / EPISODE_PHASE).finished_at)
-        settings = load_settings(_config_path(label.config)).publish
+        config = Path(_config_path(label.config))  # renamed since it played, perhaps
+        settings = (load_settings(config) if config.exists() else load_saved_config(bundle).settings).publish
         variables = read_machine_environment(REPOSITORY)
         published = publish_run(bundle, label, settings, variables, replace=args.replace)
     except SecretFoundError as found:

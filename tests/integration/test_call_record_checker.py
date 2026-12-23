@@ -334,7 +334,7 @@ ENDS = pytest.mark.parametrize(
 
 
 @ENDS
-def test_a_loop_whose_job_ended_before_the_play_ended_does_not_land(
+def test_a_loop_whose_job_ended_before_the_play_ended_does_not_succeed(
     run: Path,
     ends: Literal["exit", "boot"],
 ) -> None:

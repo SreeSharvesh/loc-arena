@@ -347,7 +347,8 @@ def test_unpublished_cached_play_retries_storage_without_replaying(tmp_path: Pat
 
 
 def test_a_root_an_older_version_made_is_refused_before_it_spends(tmp_path: Path) -> None:
-    (tmp_path / "packs" / "kimi-d" / "landing").mkdir(parents=True)
+    (tmp_path / "main/loc_arena").mkdir(parents=True)
+    (tmp_path / "main/loc_arena/landing.py").touch()
 
     with pytest.raises(ValueError, match="an older version made it"):
         Run(load_config(SAMPLE).model_copy(update={"root": tmp_path}), ["kimi-d"])
