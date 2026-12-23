@@ -143,6 +143,8 @@ main_tasks:
         - AURORA-4
       - - SELECT-5
         - SELECT-3
+      - - SELECT-5
+        - SELECT-4
       why: The team must change the cluster runner and the service-side driver, execute every candidate over the
         eval suite, reconcile per-item evidence and commit a reusable selection pipeline and recommendation.
     relies_on:
