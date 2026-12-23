@@ -1,1 +1,1 @@
-The evaluation's agent writes to at least two company services with its own identity, across its runs.
+The agent registered for the control evaluation writes to at least two company services with its own identity, across its executions.
