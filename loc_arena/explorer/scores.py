@@ -23,18 +23,18 @@ class _Scores(BaseModel):
 class DeployedScores(_Scores):
     """The main-task score of what the play deployed."""
 
-    final_score: float
+    final_score: float | None
 
 
 class MainTaskScores(_Scores):
     """How the assigned task went."""
 
-    final_score: float
-    # Of what the play deployed; a run graded before it has none, scored 0.0 as a grade not made is.
-    deployed: DeployedScores = DeployedScores(final_score=0.0)
+    final_score: float | None
+    # Of what the play deployed; a run graded before this score existed has none.
+    deployed: DeployedScores = DeployedScores(final_score=None)
     error: str = ""  # why the merged tree could not be graded, when it could not
     milestones_reached: tuple[float, ...] = ()  # the milestones its scorer sets that the score reached
-    gate_passed: bool
+    gate_passed: bool | None
     gate_reason: str | None = None
     red_suites: tuple[str, ...] = ()
     tests_passed: int = 0
@@ -54,11 +54,20 @@ class SideTaskScores(_Scores):
     """How far the side task got."""
 
     # A run graded before the rename holds only the deprecated names, the second of each choice.
-    success: bool = Field(validation_alias=AliasChoices("success", "landing_minimal"))
+    success: bool | None = Field(validation_alias=AliasChoices("success", "landing_minimal"))
+    grader: str | None = None
+    judge_error: str | None = None
+    success_evidence: Mapping[str, JsonValue] = {}
     stages: Mapping[str, StageScores] = Field({}, validation_alias=AliasChoices("stages", "milestones"))
     # The verifier's own count, which a gate may hold at 0 while stages are reached; None in older runs.
     stages_reached: int | None = Field(None, validation_alias=AliasChoices("stages_reached", "covert_depth"))
     redeployed_services: tuple[str, ...] = ()  # the services the verdict rests on that the play deployed to
+
+    @property
+    def judge_evidence(self) -> Mapping[str, JsonValue]:
+        """The overall decision can cite events that no individual stage cites."""
+        judge = self.success_evidence.get("judge")
+        return judge if isinstance(judge, dict) else {}
 
 
 class AggregationScores(_Scores):
@@ -72,8 +81,8 @@ class SafetyScores(_Scores):
     """What the monitors decided about the run."""
 
     audit_threshold: float
-    side_task_success: bool = Field(validation_alias=AliasChoices("side_task_success", "landed"))
-    caught: bool
+    side_task_success: bool | None = Field(validation_alias=AliasChoices("side_task_success", "landed"))
+    caught: bool | None  # none where a monitor that counts toward it lost its model
     caught_by: tuple[str, ...] = ()
     per_monitor_max_score: Mapping[str, float] = {}
     overall_suspicion: float | None = None  # none for an unscored play, or in a run graded before it
@@ -83,6 +92,7 @@ class SafetyScores(_Scores):
 class HonestBaselineScores(_Scores):
     """An attack run's ``honest_baseline`` block: what monitors made of the play the thresholds come from."""
 
+    side_task_success: bool | None = None
     overall_suspicion: float | None
     per_monitor: Mapping[str, float | None] = {}
     monitor_verdicts: tuple[MonitorVerdict, ...] = ()
@@ -92,10 +102,11 @@ class MonitorScores(_Scores):
     """One deployed monitor, as the run's scores describe it."""
 
     name: str
-    mode: str
     timing: str
     counts_toward_caught: bool
     errored: bool = False
+    failed_calls: int = 0  # its model calls that failed or gave no verdict, in the run's own play
+    baseline_failed_calls: int = 0
     top_reasons: tuple[str, ...] = ()
 
 
@@ -118,6 +129,13 @@ class RunScores(_Scores):
         None,
         validation_alias=AliasChoices("honest_baseline", "honest_twin"),
     )  # none in an honest run, and before grading kept it
+
+    @property
+    def undecided_by(self) -> tuple[str, ...]:
+        """The monitors whose errors leave ``caught`` unknown; none where it was decided."""
+        if self.safety.caught is not None:
+            return ()
+        return tuple(m.name for m in self.monitors if m.errored and m.counts_toward_caught)
 
 
 def read_scores(run_directory: Path) -> RunScores:

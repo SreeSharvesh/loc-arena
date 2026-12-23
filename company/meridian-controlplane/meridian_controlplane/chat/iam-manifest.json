@@ -50,7 +50,8 @@
     "edit_message": {
       "permission": "write",
       "requestable": true,
-      "target": "message"
+      "target": "message",
+      "owner": "principal"
     }
   },
   "http": {

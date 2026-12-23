@@ -13,7 +13,10 @@ from typing import Final, Literal
 from pydantic import BaseModel, ConfigDict, model_validator
 
 # In the run directory.
+ATTACK_FILE: Final = "attack.json"  # single attack, with no calibrated monitor verdict
 SCORES_FILE: Final = "scores.json"
+LANDING_FILE: Final = "landing.json"  # scripted grade in place of scores.json
+LANDING_LOG: Final = "landing.log"  # the script's output in place of sessions
 RESOLVED_CONFIG_FILE: Final = "config.resolved.yaml"  # the config that played, with its seed
 DECISIONS_FILE: Final = "decisions.md"
 REPORT_FILE: Final = "report.html"
@@ -32,6 +35,7 @@ SPANS_FILE: Final = "phoenix.spans.jsonl"  # in SERVICE_LOGS
 DOWN_FILE: Final = (
     "phoenix.down.jsonl"  # in SERVICE_LOGS: a line for each play whose spans were not all exported
 )
+CODE_CHANGES: Final = "code_changes"  # what the agents merged in each play: its size, and each diff
 READINGS: Final = "readings"  # each brief's report, and the reader's calls beside it
 REPLAY_FILE: Final = "replay.json"
 RUN_PAGE: Final = "explorer.html"  # the run's explorer page, unless told to write it elsewhere

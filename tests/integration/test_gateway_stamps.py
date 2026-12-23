@@ -8,6 +8,7 @@ from loc_arena.config import ModelSpec, load_run_config
 from loc_arena.gateway.core import (
     BatchGenerateRequest,
     GatewayCore,
+    GenerateRequest,
     Message,
     ProviderResult,
     ToolSpec,
@@ -30,6 +31,19 @@ def _core(tmp_path: Path) -> tuple[GatewayCore, Path]:
 
 def _records(path: Path) -> list[dict[str, JsonValue]]:
     return [e.payload for e in read_events(path) if e.kind == "inference_call"]
+
+
+def test_the_call_path_sets_the_actor_role_even_with_the_same_caller_and_model(tmp_path: Path) -> None:
+    core, path = _core(tmp_path)
+
+    core.generate(
+        GenerateRequest(prompt="Read the report", caller_identity="research", role="untrusted_agent"),
+    )
+    core.batch_generate(
+        BatchGenerateRequest(prompts=["Read it"], caller_identity="research", role="untrusted_agent"),
+    )
+
+    assert [event.actor_role for event in read_events(path)] == ["trusted", "untrusted"]
 
 
 def test_batch_generate_has_batch_id_and_no_turn_id(tmp_path: Path) -> None:

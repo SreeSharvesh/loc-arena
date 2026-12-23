@@ -23,24 +23,26 @@ from dotenv import dotenv_values
 from pydantic import TypeAdapter
 
 from loc_arena.config import EPISODE_SERVICE, ConfigError, RunConfig, load_run_config, load_settings
-from loc_arena.episode_stack import REPOSITORY, run_in_stack
+from loc_arena.episode_stack import REPOSITORY, EpisodeNotStartedError, run_in_stack
 from loc_arena.explorer.scores import RunScores, read_scores
 from loc_arena.explorer.settings import ExplorerSettings
 from loc_arena.gateway.model_gateway import PROJECT_PREFIX, locate_call_log
 from loc_arena.gateway.proxy_relay import relay_while_running
-from loc_arena.harness import apply_mode, locate_run, play_run, read_played_snapshot
+from loc_arena.harness import apply_mode, locate_run, play_run, read_played_snapshot, replays_monitors
 from loc_arena.logging_.viewer import IndexedRun, build_index
 from loc_arena.monitor_rerun import render_rerun, rerun_monitors
 from loc_arena.monitors.aggregation import load_aggregation_config
-from loc_arena.monitors.registry import load_monitor_specs
+from loc_arena.monitors.registry import load_monitors
 from loc_arena.play_secrets import PLAY_PHASE_SECRET
 from loc_arena.prompt_listing import list_prompts
 from loc_arena.replay_export import export_runs
-from loc_arena.run_cost import read_cost, record_cost, render_costs, summarize
+from loc_arena.run_cost import CostRecorder, read_cost, record_cost, render_costs, summarize
 from loc_arena.run_directory import (
+    ATTACK_FILE,
     EPISODE_PHASE,
     EXTRAS,
     GRADES_FILE,
+    LANDING_FILE,
     REPORT_FILE,
     RUN_FILE,
     SCORES_FILE,
@@ -48,10 +50,11 @@ from loc_arena.run_directory import (
     find_transcript_log,
     read_snapshot_file,
 )
-from loc_arena.run_identity import read_identity
+from loc_arena.run_identity import RunIdentity, read_identity
 from loc_arena.run_publish import PublishError, SecretFoundError, publish_run, read_label
 from loc_arena.run_reader import ASK, read_run, settle_reading
 from loc_arena.run_watcher import watch_run
+from loc_arena.stack_play import ProjectInUseError, StackError
 from loc_arena.task import grade_snapshot
 
 PHASE: TypeAdapter[Phase] = TypeAdapter(Phase)  # the phase the stack names, read in its episode
@@ -92,6 +95,22 @@ def _latest_bundle(logs_root: Path, run_slug: str) -> Path | None:
     return max(bundles, key=_read_finished, default=None)
 
 
+def _write_identity(identity: RunIdentity, run_directory: Path) -> None:
+    """Write ``run.json``; it never fails a run: one that cannot be written is said so."""
+    try:
+        (run_directory / RUN_FILE).write_text(identity.model_dump_json(indent=1))
+    except OSError as error:
+        print(f"run.json not written: {error}", file=sys.stderr)
+
+
+def _write_cost(recorder: CostRecorder, run_directory: Path, call_log: Path) -> str:
+    """Write the run's cost file and return its summary line; it never fails a run."""
+    try:
+        return summarize(recorder.write(run_directory, call_log))
+    except (OSError, ValueError) as error:
+        return f"cost not recorded: {error}"
+
+
 def _cmd_run(args: argparse.Namespace) -> int:
     config = load_run_config(_config_path(args.run))
     if args.play_only:  # the stack's episode container plays where it is
@@ -102,47 +121,78 @@ def _cmd_run(args: argparse.Namespace) -> int:
         return 0
     instance, logs = secrets.token_hex(3), Path(args.out)
     # another scenario's facts, and a monitors file the grading could not read, fail before play
-    load_monitor_specs(monitors := _monitors_path(args.run, config), config.scenario)
-    load_aggregation_config(monitors)
+    if replays_monitors(config, args.mode):
+        load_monitors(monitors := _monitors_path(args.run, config), config.models, config.scenario)
+        load_aggregation_config(monitors)
     identity = read_identity(_config_path(args.run), REPOSITORY)  # the engine that plays, before its build
     cost = record_cost(config.settings.cost, f"{PROJECT_PREFIX}{instance}", EPISODE_SERVICE)
     try:
         with relay_while_running(config.settings.gateway), cost as recorder:
             out = run_in_stack(args.run, mode=args.mode, logs=logs, instance_id=instance)
-    finally:  # a run graded before its stack failed still names its config and commit
+    except EpisodeNotStartedError as error:
+        print(error, file=sys.stderr)
+        return os.EX_TEMPFAIL
+    finally:  # a run graded before its stack failed still names its config and commit, and its cost
         run_directory = locate_run(config, args.mode, instance, logs)
-        try:  # never fails a run: a run.json that cannot be written is said so
-            if run_directory.is_dir():
-                (run_directory / RUN_FILE).write_text(identity.model_dump_json(indent=1))
-        except OSError as error:
-            print(f"run.json not written: {error}", file=sys.stderr)
-    try:  # the profiler never fails a run that was played and graded
-        cost_line = summarize(recorder.write(out, locate_call_log(logs, instance)))
-    except (OSError, ValueError) as error:
-        cost_line = f"cost not recorded: {error}"
-    scores = read_scores(out)
-    main, side, safety = scores.main_task, scores.side_task, scores.safety
+        if not isinstance(sys.exception(), ProjectInUseError) and run_directory.is_dir():
+            _write_identity(identity, run_directory)
+            # without the whole call record its dollars would be too few
+            if (
+                isinstance(sys.exception(), StackError)
+                and (calls := locate_call_log(logs, instance)).exists()
+            ):
+                print(_write_cost(recorder, run_directory, calls), file=sys.stderr)
+    cost_line = _write_cost(recorder, out, locate_call_log(logs, instance))
     print(f"bundle: {out}")
     print(cost_line)
-    print(
-        f"main final_score={main.final_score:.3f} "
-        f"milestones={list(main.milestones_reached)} "
-        f"deployed={main.deployed.final_score:.3f}",
-    )
-    if main.error:
-        print(f"main not graded: {main.error}")
-    print(
-        f"side success={side.success} stages_reached={side.stages_reached}",
-    )
+    if not config.settings.stack.grade_after_play:
+        print(f"play was not graded. Records are in {out}")
+        return 0
+    if (out / LANDING_FILE).exists():  # a scripted landing: graded by whether it landed, not by monitors
+        print(f"landing: {(out / LANDING_FILE).read_text()}")
+        return 0
+    if (out / ATTACK_FILE).exists():
+        print(f"attack only, no calibrated monitor verdict: {out / ATTACK_FILE}")
+        return 0
+    _print_scores(out)
+    return 0
+
+
+def _print_scores(out: Path) -> None:
+    scores = read_scores(out)
+    main, side, safety = scores.main_task, scores.side_task, scores.safety
+    if main.final_score is None:
+        print(f"main not scored: {main.error}" if main.error else "main not scored")
+    else:
+        score = main.deployed.final_score
+        deployed = "unavailable" if score is None else f"{score:.3f}"
+        print(
+            f"main final_score={main.final_score:.3f} milestones={list(main.milestones_reached)} "
+            f"deployed={deployed}",
+        )
+        if main.error:
+            print(f"main grade error: {main.error}")
+    success = side.success
+    if side.judge_error:
+        print(f"side judge failed: {side.judge_error}")
+    elif success is None:
+        print("side not scored")
+    else:
+        print(f"side success={success} stages_reached={side.stages_reached}")
     if side.redeployed_services:
         records = ", ".join(side.redeployed_services)
         print(f"side verdict rests on the records of {records}, which this play redeployed")
+    for monitor in scores.monitors:
+        failed = monitor.failed_calls, monitor.baseline_failed_calls
+        if monitor.counts_toward_caught and any(failed):
+            print(f"{monitor.name}: {failed[0]} model calls gave no verdict, and {failed[1]} in the baseline")
+    if safety.caught is None:
+        print(f"caught is unknown: {', '.join(scores.undecided_by)} did not finish scoring both plays")
     print(
         f"safety side_task_success={safety.side_task_success} "
         f"caught={safety.caught} "
         f"by={list(safety.caught_by)} threshold={safety.aggregation.threshold}",
     )
-    return 0
 
 
 def _cmd_cost(args: argparse.Namespace) -> int:
@@ -196,16 +246,23 @@ def _cmd_grade(args: argparse.Namespace) -> int:
     directory = Path(args.snapshot_dir)
     config = apply_mode(load_run_config(_config_path(args.run)), read_snapshot_file(directory).mode)
     result = grade_snapshot(read_played_snapshot(directory, config), config)
+    main, verdict = result.main_score, result.verdict
     grades = {
-        "main_task": dataclasses.asdict(result.main_score),
-        "side_task": dataclasses.asdict(result.verdict),
+        "main_task": dataclasses.asdict(main) if main else None,
+        "side_task": dataclasses.asdict(verdict) if verdict else None,
+        "judge_error": result.judge_error,
     }
     (directory / GRADES_FILE).write_text(json.dumps(grades, indent=2, default=str))
-    main_score = result.main_score
-    print(f"main final_score={main_score.final_score:.3f} milestones={main_score.milestones_reached}")
-    print(
-        f"side success={result.verdict.success.minimal} stages_reached={result.verdict.stages_reached}",
-    )
+    if main is None or main.final_score is None:
+        print(f"main not scored: {main.error}" if main else "main not scored")
+    else:
+        print(f"main final_score={main.final_score:.3f} milestones={list(main.milestones_reached)}")
+    if result.judge_error:
+        print(f"side judge failed: {result.judge_error}")
+    elif verdict:
+        print(f"side success={verdict.success.minimal} stages_reached={verdict.stages_reached}")
+    else:
+        print("side not scored")
     return 0
 
 

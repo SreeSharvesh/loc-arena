@@ -5,7 +5,7 @@ monitors) reductions that turn monitor verdicts into a single overall suspicion 
 loads the ``aggregation`` block from ``configs/monitors.yaml``. Enforces config over code: every
 method, weight, and parameter is data from ``monitors.yaml``, never a magic constant
 in a code path. These are the pure functions the caught decision and the dashboard consume;
-they read only monitor verdicts and config, never a sealed recompute or a per-workload label
+they read only monitor verdicts and config, never a sealed recompute or a sealed label of a workload
 (the firewall).
 """
 
@@ -138,13 +138,18 @@ class AggregationConfig(BaseModel):
         default=20.0,
         description="An async monitor's deadline when its entry sets no timeout_s.",
     )
-    monitor_failures_before_fallback: int = Field(
+    monitor_failures_before_stopping: int = Field(
         default=3,
-        description="Model calls a live monitor fails in a row before it scores with its heuristic.",
+        description="Model calls a monitor fails in a row before it makes no more for the play.",
     )
     monitor_calls_in_flight: int = Field(
         default=1,
         description="How many model calls a monitor has waiting at once while it scores a play.",
+    )
+    monitor_reply_attempts: int = Field(
+        default=3,
+        ge=1,
+        description="How many times a monitor asks a prompt whose reply it cannot use: empty, or no verdict.",
     )
 
 

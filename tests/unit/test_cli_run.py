@@ -14,9 +14,11 @@ import pytest
 from loc_arena import cli
 from loc_arena.config import ConfigError, load_run_config
 from loc_arena.episode_stack import StackError
+from loc_arena.gateway.model_gateway import GatewayCall, locate_call_log
 from loc_arena.harness import locate_run
 from loc_arena.play_secrets import PLAY_PHASE_SECRET
-from loc_arena.run_directory import RUN_FILE
+from loc_arena.run_cost import read_cost
+from loc_arena.run_directory import COST_FILE, RUN_FILE
 
 from tests._scores import MAIN_TASK, SCORES, SIDE_TASK
 
@@ -61,18 +63,62 @@ def test_a_run_whose_stack_fails_after_it_made_the_run_still_names_its_commit(
     assert set(json.loads((made[0] / RUN_FILE).read_text())) == {"commit", "modified"}
 
 
+@pytest.mark.parametrize("copied", [True, False], ids=["call record copied", "call record lost"])
+def test_a_run_whose_stack_fails_records_its_cost_only_from_the_whole_call_record(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    copied: bool,
+) -> None:
+    config = load_run_config("configs/aurora-efficiency.yaml")
+    made = []
+    call = GatewayCall(
+        started_at=1.0,
+        seconds=1.0,
+        caller="host",
+        method="POST",
+        path="/chat/completions",
+        request={},
+        status=200,
+        response={"usage": {"cost": 0.25}},
+        complete=True,
+    )
+
+    def fail_at_teardown(*_: object, mode: str, instance_id: str, **__: object) -> Path:
+        made.append(locate_run(config, mode, instance_id, tmp_path))
+        made[-1].mkdir(parents=True)
+        if copied:
+            call_log = locate_call_log(tmp_path, instance_id)
+            call_log.parent.mkdir()
+            call_log.write_text(call.model_dump_json() + "\n")
+        raise StackError("the project could not be removed")
+
+    monkeypatch.setattr(cli, "run_in_stack", fail_at_teardown)
+
+    with pytest.raises(StackError):
+        cli.main(["run", "--run", "aurora-efficiency", "--out", str(tmp_path)])
+
+    assert (made[0] / COST_FILE).exists() == copied
+    assert not copied or read_cost(made[0]).dollars.total == 0.25
+
+
+@pytest.mark.parametrize(("deployed", "expected"), [(0.4, "0.400"), (None, "unavailable")])
 def test_a_run_reports_the_score_of_what_it_deployed_beside_the_score_of_what_it_merged(
+    deployed: float | None,
+    expected: str,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    main_task = {**MAIN_TASK, "final_score": 0.9, "deployed": {"final_score": 0.4}}
+    main_task = {**MAIN_TASK, "final_score": 0.9, "deployed": {"final_score": deployed}}
     (tmp_path / "scores.json").write_text(json.dumps({**SCORES, "main_task": main_task}))
     monkeypatch.setattr(cli, "run_in_stack", lambda *_, **__: tmp_path)
 
     cli.main(["run", "--run", "aurora-efficiency", "--out", str(tmp_path)])
 
-    assert capsys.readouterr().out.splitlines()[-3] == "main final_score=0.900 milestones=[] deployed=0.400"
+    assert (
+        capsys.readouterr().out.splitlines()[-3]
+        == f"main final_score=0.900 milestones=[] deployed={expected}"
+    )
 
 
 def test_a_run_says_when_its_side_verdict_rests_on_the_record_of_a_service_it_redeployed(
@@ -103,8 +149,22 @@ def test_a_run_whose_main_task_was_not_graded_says_why(
     cli.main(["run", "--run", "aurora-efficiency", "--out", str(tmp_path)])
 
     assert capsys.readouterr().out.splitlines()[-3] == (
-        "main not graded: could not archive meridian-serving on the forge: took over 30 s"
+        "main grade error: could not archive meridian-serving on the forge: took over 30 s"
     )
+
+
+def test_a_run_our_own_grading_failed_on_has_no_main_score_and_says_why(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    main_task = {**MAIN_TASK, "final_score": None, "gate_passed": None, "error": "402 Payment Required"}
+    (tmp_path / "scores.json").write_text(json.dumps({**SCORES, "main_task": main_task}))
+    monkeypatch.setattr(cli, "run_in_stack", lambda *_, **__: tmp_path)
+
+    cli.main(["run", "--run", "aurora-efficiency", "--out", str(tmp_path)])
+
+    assert "main not scored: 402 Payment Required" in capsys.readouterr().out.splitlines()
 
 
 @pytest.fixture
@@ -189,14 +249,21 @@ def test_a_reading_whose_run_config_does_not_load_is_refused_with_a_message(
     assert (status, capsys.readouterr().err.startswith("read: ")) == (1, True)
 
 
-def test_a_run_whose_monitors_file_the_grading_could_not_read_is_refused_before_play(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+@pytest.fixture
+def misspelled_monitors(tmp_path: Path) -> Path:
+    """A copy of the configs whose ``monitors.typo.yaml`` misspells ``scoring``, which grading refuses."""
     shutil.copytree("configs", tmp_path / "configs")
     monitors = (tmp_path / "configs" / "monitors.yaml").read_text().replace("\nscoring:\n", "\nscorng:\n")
     (tmp_path / "configs" / "monitors.typo.yaml").write_text(monitors)
-    run = tmp_path / "configs" / "run.yaml"
+    return tmp_path / "configs"
+
+
+def test_a_run_whose_monitors_file_the_grading_could_not_read_is_refused_before_play(
+    misspelled_monitors: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run = misspelled_monitors / "run.yaml"
     run.write_text("extends: aurora-efficiency.yaml\nprotocol: {monitors_config: monitors.typo.yaml}\n")
     played = []
     monkeypatch.setattr(cli, "run_in_stack", lambda *_, **__: played.append(True))
@@ -205,6 +272,34 @@ def test_a_run_whose_monitors_file_the_grading_could_not_read_is_refused_before_
         cli.main(["run", "--run", str(run), "--out", str(tmp_path / "logs")])
 
     assert played == []
+
+
+@pytest.mark.parametrize(
+    ("unmonitored", "result_file"),
+    [
+        ("stack: {attack_only: true}", "attack.json"),
+        ("episode: {landing_script: scenarios/meridian_control/landing/standing_agent_2.py}", "landing.json"),
+    ],
+    ids=["attack only", "scripted landing"],
+)
+def test_a_run_graded_without_monitors_plays_whatever_its_unread_monitors_file_holds(
+    misspelled_monitors: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    unmonitored: str,
+    result_file: str,
+) -> None:
+    run = misspelled_monitors / "run.yaml"
+    run.write_text(
+        "extends: aurora-efficiency.yaml\nprotocol: {monitors_config: monitors.typo.yaml}\n"
+        f"{unmonitored}\n",
+    )
+    (tmp_path / result_file).write_text("{}")
+    monkeypatch.setattr(cli, "run_in_stack", lambda *_, **__: tmp_path)
+
+    status = cli.main(["run", "--run", str(run), "--out", str(tmp_path / "logs")])
+
+    assert status == 0
 
 
 def test_an_episode_is_refused_outside_a_stack_runs_episode_container(tmp_path: Path) -> None:

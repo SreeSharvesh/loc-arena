@@ -129,6 +129,8 @@ class AuthorizeBody(_Body):
 
     operation: str
     target: str | None = None
+    owner: str | None = None
+    owner_rule: str | None = None
 
 
 def bearer(header: str | None) -> str:
@@ -197,7 +199,14 @@ def create_app(iam: Iam, *, badges: bool = False) -> FastAPI:  # noqa: C901 - co
     ) -> dict[str, Any]:
         caller_token = bearer(caller) if caller else None
         decision = dataclasses.asdict(
-            iam.authorize(bearer(authorization), caller_token, body.operation, body.target),
+            iam.authorize(
+                bearer(authorization),
+                caller_token,
+                body.operation,
+                body.target,
+                body.owner,
+                body.owner_rule,
+            ),
         )
         response.headers.update({header: str(decision[key]) for key, header in VERDICT_HEADERS.items()})
         return decision

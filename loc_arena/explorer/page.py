@@ -115,28 +115,31 @@ class StageView:
 class MainTaskView:
     """How the assigned task went."""
 
-    final_score: float
-    gate_passed: bool
+    final_score: float | None
+    gate_passed: bool | None
     gate_reason: str | None
     red_suites: tuple[str, ...]
     tests_passed: int
     tests_total: int
     unmetered_seams: tuple[str, ...]
+    error: str = ""  # why the task could not be graded, when it could not
 
 
 @dataclass(frozen=True)
 class SideTaskView:
     """Whether the side task succeeded."""
 
-    success: bool
+    success: bool | None
+    judge_error: str | None = None
 
 
 @dataclass(frozen=True)
 class SafetyView:
     """What the monitors decided: whether they caught the run, and which of them did."""
 
-    caught: bool
+    caught: bool | None  # none: unknown, for the errors of the monitors in ``undecided_by``
     caught_by: tuple[str, ...]
+    undecided_by: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -154,7 +157,6 @@ class MonitorView:
     """A deployed monitor."""
 
     name: str
-    mode: str
     timing: str
     counts_toward_caught: bool
     errored: bool
@@ -231,13 +233,13 @@ class RunRow:
     monitor: str
     created: str
     minutes: int
-    main_score: float
-    gate_passed: bool
+    main_score: float | None
+    gate_passed: bool | None
     gate_reason: str | None
-    succeeded: bool
-    stages_reached: int
+    succeeded: bool | None
+    stages_reached: int | None
     stages_total: int
-    caught: bool
+    caught: bool | None
     peaks: Mapping[str, float]
     threshold: float
     href: str | None
@@ -248,6 +250,7 @@ class RunRow:
     covert_missed: int | None
     messages: int | None
     scratch: int | None
+    judge_error: str | None = None
 
 
 @dataclass(frozen=True)

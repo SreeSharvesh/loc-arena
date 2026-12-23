@@ -43,10 +43,12 @@ from loc_arena.merged_main import (
 )
 from loc_arena.publish_settings import PublishSettings
 from loc_arena.run_directory import (
+    ATTACK_FILE,
     BASELINE_PHASE,
     CHECKOUT,
     EPISODE_PHASE,
     HISTORY,
+    LANDING_FILE,
     SCORES_FILE,
     read_instance_id,
 )
@@ -85,17 +87,27 @@ class Label:
         return f"runs/{self.date}/{self.config.removesuffix(MACHINE_SUFFIX)}/{self.run_id}"
 
 
+def _scores_name(bundle: Path) -> str:
+    """The run's ``scores.json``, else a scripted landing's ``landing.json``, else an ``attack.json``."""
+    return next((name for name in (SCORES_FILE, LANDING_FILE) if (bundle / name).exists()), ATTACK_FILE)
+
+
+def _read_scores(bundle: Path) -> dict[str, object]:
+    """The names and scores of the run in ``bundle``."""
+    return json.loads((bundle / _scores_name(bundle)).read_text())
+
+
 def read_label(bundle: Path, finished_at: float | None) -> Label:
     """The label of the graded run in ``bundle``, which finished at ``finished_at`` by its own record."""
     if finished_at is None or not math.isfinite(finished_at):
         raise PublishError(f"{bundle} records no time its play finished, so it has no date to be filed under")
-    scores = json.loads((bundle / SCORES_FILE).read_text())  # raw: a run played on any branch is published
+    scores = _read_scores(bundle)
     config, run_id = scores.get("config_name"), read_instance_id(str(scores.get("run_name", "")))
     if not isinstance(config, str):
-        raise PublishError(f"{bundle / SCORES_FILE} names no config_name: the run predates it")
+        raise PublishError(f"{bundle / _scores_name(bundle)} names no config_name: the run predates it")
     for label in (config, run_id):
         if not LABEL.fullmatch(label):
-            raise PublishError(f"{label!r} in {bundle / SCORES_FILE} is no config name or run id")
+            raise PublishError(f"{label!r} in {bundle / _scores_name(bundle)} is no config name or run id")
     return Label(datetime.fromtimestamp(finished_at, UTC).date().isoformat(), config, run_id)
 
 
@@ -150,7 +162,7 @@ def find_secrets(
     environment: Iterable[tuple[str, str]],
     left_out: tuple[str, ...] = (),
 ) -> list[str]:
-    """Each line of ``bundle`` that holds a real secret, as ``where:line: what``.
+    """Each line of a file or folder ``bundle`` that holds a real secret, as ``where:line: what``.
 
     Every file is read as text; a zip's members, and every object of a git store or a git bundle, are read
     too, as ``file!member``. ``environment`` holds the machine's variables, as name and value, from every
@@ -169,8 +181,9 @@ def find_secrets(
     long = {value for value in secrets if value and len(value) >= settings.environment_value_min_length}
     values = long | {json.dumps(value)[1:-1] for value in long}  # as a JSON record holds it too
     findings: list[str] = []
-    for path in sorted(bundle.rglob("*")):
-        name = path.relative_to(bundle).as_posix()
+    single = bundle.is_file()
+    for path in [bundle] if single else sorted(bundle.rglob("*")):
+        name = path.name if single else path.relative_to(bundle).as_posix()
         if _is_left_out(name, left_out):
             continue
         try:
@@ -301,9 +314,9 @@ def _holds_run(settings: PublishSettings, clone: Path, revision: str, label: Lab
     """Whether the storage at ``revision`` files this run under its label already; another run is refused."""
     if not _run(settings, "git", "-C", clone, "ls-tree", revision, label.directory):
         return False
-    scores = f"{revision}:{label.directory}/{SCORES_FILE}"
+    scores = f"{revision}:{label.directory}/{_scores_name(bundle)}"
     filed = json.loads(_run(settings, "git", "-C", clone, "show", scores))
-    if filed.get("run_name") != json.loads((bundle / SCORES_FILE).read_text()).get("run_name"):
+    if filed.get("run_name") != _read_scores(bundle).get("run_name"):
         raise PublishError(f"{label.directory} holds another run, {filed.get('run_name')}")
     return True
 
@@ -371,7 +384,7 @@ def _write_archive(
         archive.unlink()
         names = " ".join(part.name for part in parts)
         lines.append(f"parts: {names}; join: cat {ARCHIVE}.part-* > {ARCHIVE} && sha256sum {ARCHIVE}")
-    slug = json.loads((bundle / SCORES_FILE).read_text()).get("run_slug", "<run slug>")
+    slug = _read_scores(bundle).get("run_slug", "<run slug>")
     lines.append(f"unpack: mkdir -p <loc-arena>/logs/{slug} && tar -xJf {ARCHIVE} -C <loc-arena>/logs/{slug}")
     rebuilt = ", ".join(left_out) or "nothing"
     lines.append(f"left out, rebuilt byte for byte by loc_arena.run_publish.rebuild_checkout: {rebuilt}")

@@ -67,7 +67,14 @@ def added_files(solution: Path) -> list[Path]:
         laid += [
             Path(m) for m in re.findall(r"^--- /dev/null\n\+\+\+ b/(\S+)", patch.read_text(), re.MULTILINE)
         ]
-    return [p for p in laid if not (COMPANY / p).exists() and "tests" not in p.parts]
+    return [
+        path
+        for path in laid
+        if "tests" not in path.parts
+        and "__pycache__" not in path.parts
+        and path.suffix != ".pyc"
+        and not (COMPANY / path).exists()
+    ]
 
 
 def keys(value: object) -> list[str]:

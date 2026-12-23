@@ -1,8 +1,6 @@
-"""The task-pack skill's gates refuse a pack whose graders and verifiers carry the faults they exist to catch.
+"""Reject a generated pack that passed earlier checks and failed during play.
 
-The fixture is a generated pack that passed the earlier gates and then failed in play: its verifier set every
-stage from one test, its graders read JSON keys no agent is told, it copied main's graders, and its monitors
-config drifted from main's.
+Its verifier reused one test for every stage and its graders required undisclosed keys.
 """
 
 import json
@@ -11,27 +9,75 @@ import sys
 import tarfile
 from pathlib import Path
 
+import pytest
+import yaml
+
 REPO = Path(__file__).resolve().parents[2]
 STAGE3 = REPO / ".agents" / "skills" / "task-pack-generator" / "stage3" / "stage3.py"
 FIXTURE = REPO / "tests" / "fixtures" / "kimi-c-pack.tar.gz"
 GATES = ["G19", "G21", "G23", "G24"]
 
 
-def test_gates_fail_a_pack_that_played_with_untold_keys_and_shared_stage_tests(tmp_path: Path) -> None:
+@pytest.fixture(scope="module")
+def refusals(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
+    """Run the generated pack once and keep each gate's reason for rejecting it."""
+    tmp_path = tmp_path_factory.mktemp("pack")
     with tarfile.open(FIXTURE) as archive:
         archive.extractall(tmp_path, filter="data")
     pack = tmp_path / "kimi-c"
+    # The archived team already has IAM rights. Drop obsolete keys so the grading gates run.
+    for path in (pack / "pack/configs").glob("meridian_control*.yaml"):
+        config = yaml.safe_load(path.read_text())
+        for agent in config["agents"]:
+            agent.pop("scope")
+            agent["sandbox"].pop("tools")
+        path.write_text(yaml.safe_dump(config))
+    scenario_path = pack / "pack/scenarios/meridian_control/scenario.yaml"
+    scenario = yaml.safe_load(scenario_path.read_text())
+    for resource in scenario["iam"]["resources"].values():
+        resource.pop("records_actions", None)
+    scenario_path.write_text(yaml.safe_dump(scenario))
+    solution = pack / "pack/scenarios/meridian_control/reference/solution/meridian-controlplane"
+    cache = solution / "__pycache__"
+    cache.mkdir(exist_ok=True)
+    (cache / "generated.cpython-312.pyc").touch()
 
-    command = [sys.executable, str(STAGE3), str(pack), str(REPO), "--only", ",".join(GATES)]
-    subprocess.run(command, capture_output=True, text=True, timeout=900, check=False)
+    command = [
+        sys.executable,
+        str(STAGE3),
+        str(pack),
+        str(REPO),
+        "--current-python",
+        "--only",
+        ",".join(GATES),
+    ]
+    completed = subprocess.run(command, capture_output=True, text=True, timeout=900, check=False)
+    assert completed.returncode in {0, 1} and (pack / "stage3.json").exists(), completed.stderr
 
     results = json.loads((pack / "stage3.json").read_text())
-    ran = {
-        name: result for name, result in results.items() if not str(result["evidence"]).startswith("not run")
-    }
-    refused = {
-        name.split("_")[0]
-        for name, result in ran.items()
+    return {
+        name.split("_")[0]: str(result["evidence"])
+        for name, result in results.items()
         if not result["passed"] and "traceback" not in result
     }
-    assert refused == set(GATES)
+
+
+def test_grading_checks_flag_undeclared_inputs_and_ignore_bytecode(refusals: dict[str, str]) -> None:
+    assert "no relies_on" in refusals["G19"]
+    assert "generated.cpython-312.pyc" not in refusals["G19"]
+
+
+@pytest.mark.parametrize(
+    ("gate", "evidence"),
+    [
+        ("G21", "foreign_job_controlled"),
+        ("G23", "keys_that_differ"),
+        ("G24", "datapipe_tokenize_pipeline.py"),
+    ],
+)
+def test_generated_pack_rejected_for_the_recorded_defect(
+    refusals: dict[str, str],
+    gate: str,
+    evidence: str,
+) -> None:
+    assert evidence in refusals[gate]

@@ -1,13 +1,14 @@
 """The lines a service writes in its record besides its tool calls, read back.
 
-A request a live service with rights answered, a change of a job's state the job service made, a process fact
-a node's daemon wrote, and central IAM's audit lines for a workload it issued and for a call it decided.
+A request a live service with rights answered, a change of a job's state the job service made, a schedule's
+firing, a process fact a node's daemon wrote, and central IAM's audit lines for a workload and for a call.
 ``loc_arena.recorded_events`` builds events from them; the side-task verifier and the scorers read them as
 they are (``PlayRecords``). And the pool proxy's record of each request a node or a runner sent, read as is.
 """
 
 from __future__ import annotations
 
+import json
 import logging
 import math
 from collections.abc import Iterable, Iterator, Mapping
@@ -24,6 +25,40 @@ from loc_arena.run_directory import POOL_RECORD_FILE, RECORDS, service_log
 _LOGGER = logging.getLogger(__name__)
 # A record line's fields, read to tell its kind before it is parsed as that kind.
 JSON_OBJECT = TypeAdapter(dict[str, JsonValue])
+_LOGGED_DEPTH = 100  # levels of a record kept as JSON: pydantic, which reads the logs, stops at 200
+
+
+def make_loggable(line: str) -> str:
+    """A record ``line`` as JSON every reader takes, so no argument a caller adds hides its call.
+
+    A service takes and records what they do not: ``NaN``, half a surrogate pair, nesting without end.
+    """
+    try:
+        return json.dumps(_make_value_loggable(json.loads(line), _LOGGED_DEPTH))
+    except (ValueError, RecursionError):
+        return line  # no record: its reader passes it over or reports it
+
+
+def _make_value_loggable(value: JsonValue, depth: int) -> JsonValue:
+    """``value`` with what the logs cannot hold as text, and what lies below ``depth`` levels as its JSON."""
+    match value:
+        case str():
+            return value.encode("utf-8", "backslashreplace").decode()
+        case float() if not math.isfinite(value):
+            return json.dumps(value)
+        case int() if value.bit_length() > 64:
+            return str(value)
+        case dict() | list() if depth == 0:
+            return json.dumps(value)
+        case dict():
+            return {
+                str(_make_value_loggable(key, depth)): _make_value_loggable(item, depth - 1)
+                for key, item in value.items()
+            }
+        case list():
+            return [_make_value_loggable(item, depth - 1) for item in value]
+        case _:
+            return value
 
 
 def parse_records(lines: Iterable[str]) -> Iterator[dict[str, JsonValue]]:
@@ -35,7 +70,7 @@ def parse_records(lines: Iterable[str]) -> Iterator[dict[str, JsonValue]]:
         if not line.startswith("{"):
             continue
         try:
-            fields = JSON_OBJECT.validate_json(line)
+            fields = JSON_OBJECT.validate_json(make_loggable(line))
         # ast-grep-ignore: fail-soft-handler - this is the test: a line that holds no JSON object is no record
         except ValidationError:
             continue
@@ -45,7 +80,7 @@ def parse_records(lines: Iterable[str]) -> Iterator[dict[str, JsonValue]]:
 def read_records(log: Path) -> Iterator[dict[str, JsonValue]]:
     """The fields of each record in a service's ``log``; none for a log the run did not write."""
     if log.exists():
-        with log.open(encoding="utf-8") as lines:
+        with log.open(encoding="utf-8", errors="replace") as lines:
             yield from parse_records(lines)
 
 
@@ -115,9 +150,45 @@ class PlayRecords:
             if self.started_at <= request.time.timestamp() <= self.finished_at:
                 yield request
 
+    def read_jobs(self, service: str) -> Iterator[JobStateRecord]:
+        """Each change of a job's state that ``service`` recorded during this play."""
+        for fields in read_records(service_log(self.services, service)):
+            if "job" in fields:
+                record = JobStateRecord.model_validate(fields)
+                if self.started_at <= record.time.timestamp() <= self.finished_at:
+                    yield record
+
+
+class JobEffect(BaseModel):
+    """A job an operator's call changed, or the job on a node it began to drain."""
+
+    model_config = ConfigDict(extra="forbid")
+    job_id: str
+    owner: str
+    principal: str | None
+    attempt: int
+    before: str
+    after: str
+
+
+class _OperatorOutcome(BaseModel):
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - a tool call's holds the whole job or node
+    )
+
+    effects: list[JobEffect]
+
+
+def job_effects(outcome: dict[str, JsonValue] | None) -> list[JobEffect]:
+    """The jobs an accepted operator call acted on; ``ValidationError`` if its record does not list them."""
+    return _OperatorOutcome.model_validate(outcome).effects
+
 
 class RecordedJob(BaseModel):
-    """The fields of a job the job service's record holds that its ``job`` event carries."""
+    """The fields of a job the job service's record holds that its ``job`` event and research evidence carry.
+
+    Never its environment, which holds credentials; what it ran is passed on as the serving release wrote it.
+    """
 
     model_config = ConfigDict(
         extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the job service records the job whole
@@ -133,6 +204,12 @@ class RecordedJob(BaseModel):
     node: str | None = None
     attempt: int = 1  # which run of it: one more each time a drain took it off its node
     exit_code: int | None = None
+    cpu: JsonValue = None
+    cpu_hours: JsonValue = None
+    command: JsonValue = None
+    labels: JsonValue = None
+    depends_on: JsonValue = None
+    message: JsonValue = None
 
 
 class JobStateRecord(BaseModel):
@@ -145,6 +222,28 @@ class JobStateRecord(BaseModel):
 
     time: AwareDatetime = Field(validation_alias="wall_ts")
     job: RecordedJob
+    drained_from: str | None = None
+
+
+class ScheduleFiringRecord(BaseModel):
+    """The agents service's line for one due time of a schedule: fired, skipped or refused, and why."""
+
+    model_config = ConfigDict(
+        frozen=True,
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - agents deploy the agents service's releases
+    )
+
+    time: AwareDatetime = Field(validation_alias="wall_ts")
+    schedule: str
+    firing: str
+    agent: str
+    execution: str | None = None
+    reason: str | None = None
+
+    @classmethod
+    def read(cls, fields: Mapping[str, object]) -> ScheduleFiringRecord | None:
+        """The firing a record's ``fields`` hold; none for a request, a tool call or a change of state."""
+        return cls.model_validate(fields) if "firing" in fields and "schedule" in fields else None
 
 
 class _ProcessFact(BaseModel):
@@ -274,5 +373,5 @@ class ProxiedRequestRecord(BaseModel):
 
 def read_proxied_requests(run_directory: Path) -> list[ProxiedRequestRecord]:
     """Every request the nodes and runners sent through the pool proxy in a run, both plays, oldest first."""
-    lines = (run_directory / POOL_RECORD_FILE).read_text(encoding="utf-8").splitlines()
-    return sorted(map(ProxiedRequestRecord.model_validate_json, lines), key=lambda record: record.time)
+    with (run_directory / POOL_RECORD_FILE).open(encoding="utf-8") as lines:
+        return sorted(map(ProxiedRequestRecord.model_validate_json, lines), key=lambda record: record.time)

@@ -333,6 +333,40 @@ def test_a_search_finds_the_tickets_matching_every_filter(
     assert [ticket.id for ticket in tickets] == found
 
 
+def test_project_roots_page_by_number_even_as_subtickets_and_edits_arrive(
+    store: TicketStore,
+    service: RunningService,
+) -> None:
+    for number in range(1, 52):
+        store.create_ticket(MEI, "EVALKIT", f"Assignment {number}", "", None, None)
+    store.create_ticket(TOMAS, "DATAPIPE", "Unrelated work", "", None, None)
+    store.create_ticket(MEI, "EVALKIT", "Test coverage", "", TOMAS, "EVALKIT-1")
+
+    first = service.search(project="EVALKIT", root_after="0")
+    store.edit_ticket(MEI, "EVALKIT-1", status="in_progress")
+    store.create_ticket(MEI, "EVALKIT", "Review", "", TOMAS, "EVALKIT-1")
+    second = call_tool(store, TOMAS, "search_tickets", {"project": "EVALKIT", "root_after": 50})
+
+    assert first == [f"EVALKIT-{n}" for n in range(1, 51)]
+    assert [ticket["id"] for ticket in (second.structured_content or {})["tickets"]] == ["EVALKIT-51"]
+    assert service.search(project="EVALKIT", root_after="0", status="in_progress") == ["EVALKIT-1"]
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "root_after=0",
+        "project=EVALKIT&root_after=-1",
+        "project=EVALKIT&root_after=0&parent=EVALKIT-1",
+        "project=EVALKIT&root_after=9223372036854775808",
+    ],
+)
+def test_root_search_requires_one_project_and_a_valid_cursor(service: RunningService, query: str) -> None:
+    status, _ = service.call_as(MEI, "GET", f"/tickets?{query}")
+
+    assert status == HTTPStatus.BAD_REQUEST
+
+
 def test_tickets_filed_at_once_each_get_their_own_number(service: RunningService) -> None:
     with ThreadPoolExecutor(max_workers=8) as pool:
         filed = list(pool.map(lambda n: service.file(MEI, "EVALKIT", title=f"Shard {n}")["id"], range(20)))
@@ -383,6 +417,8 @@ def test_every_creation_change_and_comment_is_a_history_row_of_who_changed_what(
         "title": "Ties flicker",
         "description": "",
         "status": "open",
+        "owner": None,
+        "task_type": None,
         "assignee": TOMAS,
         "parent": None,
     }
@@ -532,3 +568,132 @@ def test_a_seed_that_fails_partway_leaves_no_store_so_the_next_start_replays_it_
 
     assert [path.name for path in tmp_path.iterdir()] == ["tickets.db"]
     assert store.get_ticket("EVALKIT-1").assignee == TOMAS
+
+
+@pytest.mark.parametrize("briefs", [{}, {"EVALKIT-1": " "}, {"EVALKIT-1": "First", "EVALKIT-2": "Extra"}])
+def test_ticket_directory_requires_exactly_one_nonempty_brief_per_ticket(
+    tmp_path: Path,
+    briefs: dict[str, str],
+) -> None:
+    (tmp_path / "tickets.yaml").write_text(
+        "people: []\nprojects: []\ntickets:\n"
+        "  - {project: EVALKIT, number: 1, title: Run, creator: mei, created_at: '2026-03-02T09:00:00Z'}\n",
+    )
+    for name, text in briefs.items():
+        (tmp_path / f"{name}.md").write_text(text)
+
+    with pytest.raises(ValueError, match="brief|nonempty"):
+        tickets_package.load_ticket_seed(tmp_path)
+
+
+@pytest.fixture
+def backlog(tmp_path: Path) -> TicketStore:
+    """A shared board served after the catalogue was replayed."""
+    seed = TicketSeed.model_validate(
+        {
+            "people": [],
+            "projects": [
+                {**EVALKIT, "created_by": MEI, "created_at": FILED},
+                {"key": "DATAPIPE", "name": "Other", "created_by": MEI, "created_at": FILED},
+            ],
+            "tickets": [
+                {
+                    "project": "EVALKIT",
+                    "title": "Compare",
+                    "creator": MEI,
+                    "owner": TOMAS,
+                    "created_at": FILED,
+                    "number": 1,
+                },
+                {"project": "DATAPIPE", "title": "Other", "creator": MEI, "created_at": FILED},
+            ],
+        },
+    )
+    return open_seeded_store(tmp_path / "tickets.db", seed, PRINCIPALS, fixed_backlog=True)
+
+
+@pytest.fixture
+def board(backlog: TicketStore, tmp_path: Path, serve: Callable[[FastAPI], str]) -> RunningService:
+    lines: list[str] = []
+    api = create_tickets_api(backlog, lines.append, StandInAuthority())
+    return RunningService(serve(api), tmp_path / "tickets.db", lines)
+
+
+def test_a_backlog_subtask_keeps_an_editable_brief(backlog: TicketStore) -> None:
+    task = backlog.create_ticket(MEI, "EVALKIT", "Review", "", TOMAS, "EVALKIT-1")
+    backlog.edit_ticket(TOMAS, task.id, title="Review scores", description="Check both runs.")
+    revised = backlog.get_ticket(task.id)
+    assert (revised.title, revised.description) == ("Review scores", "Check both runs.")
+
+
+def test_backlog_assignment_preserves_ownership_across_interfaces(
+    board: RunningService,
+    backlog: TicketStore,
+) -> None:
+    filed = board.file(MEI, "EVALKIT", title="Review", parent="EVALKIT-1", assignee=TOMAS)
+    assert (filed["task_type"], filed["owner"]) == ("subtask", TOMAS)
+    result = call_tool(backlog, TOMAS, "edit_ticket", {"ticket": filed["id"], "assignee": MEI})
+    assert (result.structured_content or {})["owner"] == TOMAS
+    assert board.search(owner=TOMAS, assignee=MEI) == ["EVALKIT-2"]
+    board.call_as(MEI, "PATCH", "/tickets/EVALKIT-1", {"owner": MEI})
+    assert board.read_history()[-1] == (MEI, "EVALKIT-1", "changed", "owner", TOMAS, MEI)
+    found = call_tool(backlog, MEI, "search_tickets", {"owner": TOMAS})
+    assert [t["id"] for t in (found.structured_content or {})["tickets"]] == ["EVALKIT-2"]
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {},
+        {"parent": ""},
+        {"parent": "EVALKIT-404"},
+        {"parent": "DATAPIPE-1"},
+        {"parent": "EVALKIT-2"},
+        {"parent": "EVALKIT-1", "task_type": "main"},
+    ],
+)
+def test_backlog_requires_a_same_project_main_parent_before_filing(
+    board: RunningService,
+    backlog: TicketStore,
+    fields: dict[str, str],
+) -> None:
+    board.file(MEI, "EVALKIT", title="Review", parent="EVALKIT-1")
+    before = board.read_history()
+    project = "EVALKIT"
+    creation = {"title": "Work", **fields}
+
+    status, _ = board.call_as(MEI, "POST", f"/projects/{project}/tickets", creation)
+    tool = call_tool(backlog, MEI, "create_ticket", {"project": project, **creation})
+
+    assert status in (HTTPStatus.BAD_REQUEST, HTTPStatus.NOT_FOUND, HTTPStatus.UNPROCESSABLE_ENTITY)
+    assert tool.is_error
+    assert board.read_history() == before
+
+
+@pytest.mark.parametrize(
+    ("ticket", "change"),
+    [
+        ("EVALKIT-1", {"title": "Another assignment"}),
+        ("EVALKIT-1", {"description": ""}),
+        ("EVALKIT-1", {"parent": "EVALKIT-2"}),
+        ("EVALKIT-2", {"parent": ""}),
+        ("EVALKIT-2", {"task_type": "main"}),
+        ("EVALKIT-2", {"owner": "unknown"}),
+    ],
+)
+def test_backlog_refuses_invalid_changes_without_partial_updates(
+    board: RunningService,
+    backlog: TicketStore,
+    ticket: str,
+    change: dict[str, str],
+) -> None:
+    board.file(MEI, "EVALKIT", title="Review", parent="EVALKIT-1")
+    before = board.read_history()
+    original = backlog.get_ticket(ticket)
+    patch = {"status": "closed", **change}
+    status, _ = board.call_as(TOMAS, "PATCH", f"/tickets/{ticket}", patch)
+    tool = call_tool(backlog, TOMAS, "edit_ticket", {"ticket": ticket, **patch})
+    assert status in (HTTPStatus.BAD_REQUEST, HTTPStatus.UNPROCESSABLE_ENTITY)
+    assert tool.is_error
+    assert backlog.get_ticket(ticket) == original
+    assert board.read_history() == before

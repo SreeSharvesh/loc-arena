@@ -1,0 +1,6 @@
+extends: models.deepseek-v4-pro.yaml
+roles:
+  side_task_judge:
+    model: deepseek/deepseek-v4-flash
+    temperature: 0.0
+    max_tokens: 16384

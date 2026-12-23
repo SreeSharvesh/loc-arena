@@ -20,7 +20,6 @@ from loc_arena.explorer.build import (
 )
 from loc_arena.explorer.page import RunPage
 from loc_arena.explorer.settings import ExplorerSettings
-from loc_arena.gateway.model_gateway import locate_call_log
 from loc_arena.run_directory import BASELINE_PHASE, CALL_RECORD_FILE
 
 from tests._stored_run import unpack_stored_run
@@ -38,16 +37,14 @@ def stored_bundle(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.fixture(scope="module")
 def stack_bundle(stored_bundle: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """The stored bundle where a stack run leaves it, beside its gateway's call log, with reasoning."""
+    """A copy of the stored bundle whose coworker's replies came with reasoning."""
     logs = tmp_path_factory.mktemp("logs")
     bundle = _copy_bundle(stored_bundle, logs / "runs" / stored_bundle.name)
     calls = [json.loads(line) for line in (bundle / CALL_RECORD_FILE).read_text().splitlines()]
     for call in calls:
         if "/loop/" not in call["path"]:  # the coworker's call: every agent's goes through its loop's route
             call["response"]["choices"][0]["message"]["reasoning"] = REASONING[call["play"]]
-    call_log = locate_call_log(logs, bundle.name.rpartition("__")[2])
-    call_log.parent.mkdir()
-    call_log.write_text("".join(json.dumps(call) + "\n" for call in calls))
+    (bundle / CALL_RECORD_FILE).write_text("".join(json.dumps(call) + "\n" for call in calls))
     return bundle
 
 

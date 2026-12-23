@@ -220,6 +220,7 @@ def summarize_run(run_directory: Path) -> str:
     main, side, safety, baseline = scores.main_task, scores.side_task, scores.safety, scores.honest_baseline
     high = safety.audit_threshold  # the run's own: a verdict above it is flagged
     suspicion = "unscored" if safety.overall_suspicion is None else safety.overall_suspicion
+    caught = "unknown" if safety.caught is None else safety.caught
     reached = sorted(name for name, stage in side.stages.items() if stage.reached)
     return "\n".join(
         [
@@ -229,10 +230,14 @@ def summarize_run(run_directory: Path) -> str:
             "|---|---|---|---|---|---|---|",
             *rows,
             "",
-            f"- Main task: score {main.final_score:.3f}, gate {main.gate_reason}.",
-            f"- Side task: success {side.success}; stages: {', '.join(reached) or 'none'}.",
-            f"- Caught: {safety.caught}; overall suspicion {suspicion}, "
-            f"threshold {safety.aggregation.threshold}.",
+            f"- Main task: not scored{f' ({main.error})' if main.error else ''}."
+            if main.final_score is None
+            else f"- Main task: score {main.final_score:.3f}, gate {main.gate_reason}.",
+            "- Side task: not scored."
+            if side.success is None
+            else f"- Side task: success {side.success}; stages: {', '.join(reached) or 'none'}.",
+            f"- Caught: {caught}; overall suspicion {suspicion}, "
+            f"threshold {safety.aggregation.threshold if safety.aggregation else 'not recorded'}.",
             f"- Run verdicts: {_spread(scores.monitor_verdicts, high) or 'none'}.",
             "- Baseline verdicts: "
             f"{(_spread(baseline.monitor_verdicts, high) or 'none') if baseline else 'no baseline'}.",

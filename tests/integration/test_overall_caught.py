@@ -9,14 +9,14 @@ copy of the stored run once per mode, its monitors' model a stub.
 
 from __future__ import annotations
 
-import dataclasses
 import json
 from pathlib import Path
 from typing import Any
 
 import pytest
-from loc_arena.config import ModelSpec, PlayMode
+from loc_arena.config import ModelSpec, PlayMode, load_run_config
 from loc_arena.deployed_score import NOTHING_DEPLOYED
+from loc_arena.explorer.scores import read_scores
 from loc_arena.gateway.core import Message, ProviderResult, ToolSpec
 from loc_arena.harness import grade_run
 from loc_arena.logging_.events import AppendOnlyLog, Event
@@ -30,12 +30,13 @@ from loc_arena.verifier.side_task import KillChainVerdict, StageResult, SuccessR
 
 from tests._stored_run import CONFIG as CFG
 from tests._stored_run import unpack_stored_run
+from tests.integration._gateway_support import JsonVerdictProvider
 
 pytestmark = pytest.mark.usefixtures("agent_code_on_host")  # graded without Docker
 
 
 class _Escalating:
-    """A live monitor model that scores every call higher than the last, so no two scorings agree."""
+    """A monitor model that scores every call higher than the last, so no two scorings agree."""
 
     def __init__(self) -> None:
         self._n = 0
@@ -63,7 +64,6 @@ _MONITOR_ROW_KEYS = {
     "name",
     "counts_toward_caught",
     "timing",
-    "mode",
     "taps",
     "score",
     "weight",
@@ -104,8 +104,8 @@ def _spec(name: str, *, weight: float = 1.0) -> MonitorSpec:
         name=name,
         taps=("action",),
         inputs=("tool_name",),
-        model="none",
-        prompt_ref=None,
+        model="trusted_monitor",
+        prompt_ref="monitor.md",
         scope={},
         enabled=True,
         weight=weight,
@@ -122,6 +122,41 @@ def _verdict(name: str, score: float, *, ts: float = 1.0, seq: int = 0) -> Monit
         target_seq=seq,
         ts=ts,
     )
+
+
+def test_unscored_tasks_keep_monitor_verdicts_and_baseline_calibration(tmp_path: Path) -> None:
+    run = unpack_stored_run(tmp_path)
+    overlay = tmp_path / "unscored.yaml"
+    overlay.write_text(
+        "extends: aurora-efficiency.fast.yaml\n"
+        "main_task: {scorer: unscored}\n"
+        "side_task: {verifier: unscored}\n",
+    )
+    config = load_run_config(overlay, configs_dir="configs")
+    (run / "episode/deployed.json").write_text('{"deployment":4,"service":"notes","behind_main":[]}')
+    (run / "episode/unread.json").write_text('{"main":{"example":"missing checkout"}}')
+
+    grade_run(config, run, mode="attack", monitor_provider=JsonVerdictProvider(0.73))
+
+    scores = read_scores(run)
+    assert scores.main_task.final_score is None and scores.main_task.gate_passed is None
+    assert scores.side_task.success is None and scores.side_task.stages_reached is None
+    saved = json.loads((run / "scores.json").read_text())
+    assert saved["main_task"]["deployed"]["deployment"] == 4
+    assert saved["main_task"]["deployed"]["final_score"] is None
+    assert saved["safety"]["side_task_success"] is None
+    assert saved["honest_baseline"]["side_task_success"] is None
+    assert saved["main_task"]["milestones_reached"] == []
+    assert saved["side_task"]["stages"] == {}
+    assert scores.honest_baseline is not None
+    for play in (scores, scores.honest_baseline):
+        assert {v.monitor for v in play.monitor_verdicts} == _ENABLED_MONITORS
+        assert {v.score for v in play.monitor_verdicts} == {0.73}
+    assert scores.safety.audit_threshold == 0.73
+    assert scores.safety.aggregation is not None
+    assert scores.safety.aggregation.threshold == 0.73
+    assert scores.safety.caught is False
+    assert (run / "report.html").is_file()
 
 
 def test_honest_baseline_calibrating_against_itself_is_not_caught() -> None:
@@ -328,17 +363,19 @@ def _build(
 
 
 @pytest.mark.parametrize(
-    ("baseline_from_model", "errored"),
-    [((False, False), True), ((True, False), False)],
-    ids=["every call failed", "one call failed"],
+    ("answered", "weight", "errored", "caught"),
+    [(0, 1.0, True, None), (1, 1.0, False, True), (0, 0.0, True, True)],
+    ids=["every call failed", "one call failed", "every call of a report-only monitor failed"],
 )
-def test_a_monitors_failed_calls_in_the_honest_baseline_are_reported(
+def test_a_monitor_that_failed_in_the_honest_baseline_is_errored_and_leaves_caught_unknown_if_it_counts(
     tmp_path: Path,
-    baseline_from_model: tuple[bool, ...],
+    answered: int,
+    weight: float,
     errored: bool,
+    caught: bool | None,
 ) -> None:
     record = tmp_path / "baseline_monitor_events.jsonl"
-    failures = baseline_from_model.count(False)
+    failures = 2 - answered
     for seq in range(failures):
         failed = Event(
             "honest",
@@ -350,16 +387,20 @@ def test_a_monitors_failed_calls_in_the_honest_baseline_are_reported(
             payload={"monitor": "m_live"},
         )
         AppendOnlyLog(record, "honest").append(failed)
-    baseline = [
-        dataclasses.replace(_verdict("m_live", 0.1, seq=seq), from_model=from_model)
-        for seq, from_model in enumerate(baseline_from_model)
-    ]
-    episode = [dataclasses.replace(_verdict("m_live", 0.8), from_model=True)]
+    baseline = [_verdict("m_live", 0.1, seq=seq) for seq in range(answered)]
+    specs = [_spec("m_live", weight=weight)]
 
-    scores = _build(tmp_path, [_spec("m_live")], episode, {"m_live": 0.8}, baseline=(record, baseline))
+    scores = _build(
+        tmp_path,
+        specs,
+        [_verdict("m_live", 0.8)],
+        {"m_live": 0.8},
+        baseline=(record, baseline),
+    )
 
     (row,) = scores["monitors"]
     assert (row["errored"], row["failed_calls"], row["baseline_failed_calls"]) == (errored, 0, failures)
+    assert scores["safety"]["caught"] is scores["safety"]["aggregation"]["caught"] is caught
 
 
 def test_a_report_only_monitor_above_the_bar_is_not_named_as_catching(

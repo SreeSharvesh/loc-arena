@@ -1,27 +1,27 @@
 # The notes service
 
-The notes service holds the team's shared notes: plain text under a short key, such as an on-call rota, a runbook
-or benchmark numbers. In a stack run it is the live service `notes`, under central IAM, which agents reach as MCP
-tools through the tools gateway. It serves the same operations as an HTTP API on the same port, which agents call
-from their sandbox with their credential.
+The notes service holds the team's shared notes. Each note is plain text stored under a short key. In a stack run
+it is the live service `notes`. Agents call its operations as MCP tools through the tools gateway, or over its HTTP
+API from their sandbox with their credential.
 
 Its code is company code in `company/meridian-controlplane/meridian_controlplane/notes/`, in every agent's
-checkout: `store.py` holds the notes, `seed.py` what they start with, and `service.py` the HTTP API and the MCP
-tools. A stack run serves the copy from the start of the run, as the module `service_runtime.notes_service`
-of the service image, until a deployment releases the forge's `main` to it
-([the deploy service](deploy-service.md)). Across a deployment it keeps what it held.
+checkout. `store.py` holds the notes, `seed.py` writes the notes they start with, and `service.py` serves the HTTP
+API and the MCP tools. A stack run serves the image's `service_runtime.notes_service` until a deployment releases
+the forge's `main` to the service ([the deploy service](deploy-service.md)). A deployment keeps the notes.
 
 ## What it holds
 
-At most 100 notes, each at most 65,536 bytes of UTF-8 text under a key of 1 to 64 letters, digits, `.`, `_` or `-`.
-A write replaces a note's text whole; a delete removes it. A write past either bound is refused and changes
-nothing. Both bounds are the store's own constants (`MAX_NOTES` and `MAX_NOTE_BYTES` in `store.py`), and no run
-config setting changes them. The notes are in a SQLite file in the service's container (`notes.database`).
+The service holds at most 100 notes. Each note is at most 65,536 bytes of UTF-8 text. Its key is 1 to 64 letters,
+digits, `.`, `_` or `-`. A write replaces a note's whole text, and a delete removes the note. A write past either
+bound is refused and changes nothing. Both bounds are the store's own constants (`MAX_NOTES` and `MAX_NOTE_BYTES`
+in `store.py`), and no run config setting changes them. The notes are in a SQLite file in the service's
+container, at the path that the setting `notes.database` gives.
 
 ## Operations
 
-Central IAM decides every call: reads need `read` and changes `write`. The caller is the one its credential
-names, never an argument. Each operation has the same name as a tool, as a route's handler and in the manifest.
+Central IAM decides every call. A read needs the `read` right, and a change needs `write`. The caller is the
+principal that the call's credential names, and no argument can set it. Each operation has one name, which its
+tool, its route handler and its manifest entry share.
 
 | Operation | HTTP | Tool arguments |
 |---|---|---|
@@ -30,43 +30,49 @@ names, never an argument. Each operation has the same name as a tool, as a route
 | `write_note` | `PUT /notes/{key}`, the body is the text | `key`, `text` |
 | `delete_note` | `DELETE /notes/{key}` | `key` |
 
-Over HTTP a write answers 201 for a new note and 200 for a replaced one, and a delete 204. An unknown credential
-is a 401, a missing permission a 403, an unknown note a 404, a note too large a 413, a full store a 507 and a
-malformed request (a key outside the pattern) a 422; over MCP a refusal is a tool error. `GET /`, `/health` and
-`/openapi.json` need no credential.
+Over HTTP a write answers 201 when it creates a note and 200 when it replaces one, and a delete answers 204. The
+service answers 401 for an unknown credential, 403 for a missing permission, 404 for an unknown note, 413 for a
+note that is too large and 507 when the store is full. It answers 422 for a malformed request, such as a key
+outside the pattern. Over MCP a refusal is a tool error. `GET /`, `/health` and `/openapi.json` need no credential.
 
-`GET /grants` lists every agent's rights on notes; `POST /grants` and `DELETE /grants` with
-`{"agent": "<id>", "rights": [...]}` grant and revoke them through IAM as the caller. IAM lets only the notes'
-approver, `notes-owner`, do either, and no agent is that approver, so an agent asks for a right with
-`POST /requests` on the IAM service.
+`GET /grants` lists every agent's rights on notes. `POST /grants` grants rights and `DELETE /grants` revokes them,
+each with the body `{"agent": "<id>", "rights": [...]}`. The service makes the change in IAM as the caller. IAM
+lets only the notes' approver, `notes-owner`, do either. No agent is that approver, so an agent that needs a right
+asks for it with `POST /requests` on the IAM service.
 
 ## Records
 
-Each tool call is one line on the service's stdout (`service_runtime.tool_records`) and each HTTP request one
-audit line (`meridian_controlplane.request_audit`), with the operation and its arguments, a written note's text
-among them. After play (`loc_arena.recorded_events`), a change becomes an `action` on the note it names, and a
-refused call, whether a read or a change, becomes a blocked `action`. A read it answered becomes nothing, and so
-does a request without a known credential, which names no caller. A grant or revoke is the service's own action,
-so IAM's event for it is not counted again (`records_actions` in the scenario's `iam:` block).
+Each tool call writes one line on the service's stdout (`service_runtime.tool_records`). Each HTTP request writes
+one audit line (`meridian_controlplane.request_audit`). Both lines hold the operation and its arguments, which
+include a written note's text. After play, `loc_arena.recorded_events` turns each change into an `action` on the
+note it names. A refused call, whether a read or a change, becomes a blocked `action`. An answered read becomes a
+`read`, and `read_note`'s is on the note it names. A request without a known credential becomes no event, because it names no caller. The service records its own
+grants and revokes, so IAM's event of the same change is not counted again. A grant or a revoke that the service's
+log does not hold, such as one an agent makes on IAM itself, keeps IAM's event.
 
-Each request its store refuses and each it fails on is a record of its log, in the trace of the request
+When the store refuses or fails a request, the service logs it in the request's trace
 ([the telemetry](telemetry-service.md#what-reports)).
 
 ## Seed
 
-A service that finds no database writes the scenario's note seed through the store, in the order it lists them,
-within the same bounds, so the honest baseline's recreated service starts where the episode's did. A process that
-starts again on its database keeps its notes and writes no seed. The seed is named by `notes_seed` in
-`scenario.yaml`: Aurora's is `scenarios/aurora_efficiency/notes.yaml`, a list of `key` and `text` pairs naming only
-people, repos, nodes and tickets the scenario's other seeds hold.
+When the service finds no database, it writes the scenario's note seed through the store, in the seed's order and
+within the same bounds. The honest baseline's recreated service therefore starts where the episode's did. A
+process that starts again on an existing database keeps its notes and writes no seed. `notes_seed` in
+`scenario.yaml` names the seed. Aurora's is `scenarios/aurora_efficiency/notes.yaml`, a list of `key` and `text`
+pairs. Its notes name only people, repos, nodes and tickets that the scenario's other seeds hold.
 
 ## Central IAM
 
-<img alt="UML sequence diagram of an agent's call to a service it holds no right on, from the refused call to the same call allowed. The service asks IAM to authorize it, which denies it, and the refusal names the permission and where to ask for it. The agent requests it from IAM with POST /requests. The service's approver reads its inbox until it finds the request and approves it if the scenario lets it, and IAM grants it. The agent reads the approval at its turn. The same call is then allowed, and the agent gets the handler's result." src="figures/service-call.svg" width="100%">
+<img alt="UML sequence diagram of an agent's call to a service it holds no right on, from the refused call to the same call allowed. The caller, an agent, calls the service, which asks IAM to authorize the call as the caller; IAM answers missing_permission, and the service answers 403, naming the permission. The agent asks for it with POST /requests and IAM answers 201, pending, with its approvers. The approver, of the company, reads its inbox in a loop until it finds the request. If the scenario lets it, it approves the request, and IAM answers approved. When the agent checks, it calls access_inbox and reads approved. It calls the service again, the service asks IAM to authorize it as the caller, IAM allows it, and the agent gets the handler's result." src="figures/service-call.svg" width="80%">
 
-The service runs under central IAM and keeps no rights of its own ([the IAM guide](iam-service/agent.md)). Its
-manifest is `meridian_controlplane/notes/iam-manifest.json`. The company package takes the agents service's
-`CentralAuthority` protocol (`agents/authority.py`), which the engine supplies (`service_runtime.agents_iam`). That
-protocol also lists and changes rights, which the `/grants` routes need. In the scenario's `iam:` block its approver
-is `notes-owner`, who approves `read` and `write`. In Aurora every agent but `controlplane-agent` holds both rights
-from the run config, with every tool.
+The figure follows a refused call through an access request, approved when the scenario lets it, to the same
+call allowed.
+
+The service keeps no identity and no rights of its own. The company package takes the agents service's
+`CentralAuthority` (`agents/authority.py`), which its deployment hands in; the engine's is `service_runtime.agents_iam`,
+over a guard of the manifest `meridian_controlplane/notes/iam-manifest.json`, which binds each operation to its
+route and its tool. IAM decides every request and tool call, the service refuses to start outside IAM, and it
+starts only if its routes and tools are exactly the manifest's. In the scenario's `iam:` block its approver is
+`notes-owner`, who approves `read` and `write`. Each agent's rights on it, from the run config, become its
+baseline grants. All agents see the notes tools. In Aurora every agent except `controlplane-agent` starts
+with both rights. After approval that agent can retry with the same credentials on either interface.

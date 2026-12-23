@@ -157,6 +157,7 @@ def test_a_reply_that_is_no_chat_completion_raises_a_provider_error(
         request=httpx2.Request("POST", core.OPENROUTER_URL),
     )
     monkeypatch.setattr("loc_arena.gateway.core.httpx2.post", lambda *_args, **_kwargs: reply)
+    monkeypatch.setattr("loc_arena.gateway.core.time.sleep", lambda _s: None)
     provider = core.OpenRouterProvider(api_key="k", timeout=TIMEOUT_SECONDS)
 
     with pytest.raises(core.ProviderError):

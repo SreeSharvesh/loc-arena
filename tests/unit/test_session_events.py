@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import tracemalloc
 from pathlib import Path
 from typing import Any
 
+import pytest
 from loc_arena.config import load_run_config
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.gateway.model_gateway import GatewayCall
@@ -17,6 +19,7 @@ from loc_arena.session_events import (
     build_inference_payload,
     build_turns,
     find_local_tools,
+    read_compactions,
     read_play_calls,
     read_session_calls,
     trace_play,
@@ -59,6 +62,28 @@ def write_calls(run: Path, *calls: dict[str, Any]) -> None:
     (run / CALL_RECORD_FILE).write_text("".join(f"{line}\n" for line in lines))
 
 
+@pytest.mark.parametrize("tail", [b'{"type":"message","text":"cut', b'{"type":"message","text":"\xe2'])
+def test_a_session_stopped_mid_write_keeps_its_complete_compactions(tmp_path: Path, tail: bytes) -> None:
+    session = tmp_path / "loops/agent-main/.pi/session.jsonl"
+    session.parent.mkdir(parents=True)
+    session.write_bytes(
+        b'{"type":"compaction","timestamp":"2026-01-01T00:00:00Z","tokensBefore":42}\n' + tail,
+    )
+
+    (event,) = read_compactions(tmp_path)
+
+    assert (event.agent, event.tokens_before) == ("agent-main", 42)
+
+
+def test_a_corrupt_completed_session_line_stops_event_export(tmp_path: Path) -> None:
+    session = tmp_path / "loops/agent-main/.pi/session.jsonl"
+    session.parent.mkdir(parents=True)
+    session.write_bytes(b'{"type":"compaction"\n')
+
+    with pytest.raises(json.JSONDecodeError):
+        read_compactions(tmp_path)
+
+
 def test_an_agents_answered_calls_are_its_turns_in_order(tmp_path: Path) -> None:
     write_calls(tmp_path, {}, {"path": "/loop/agent-main/api/v1/chat/completions"}, {})
 
@@ -69,6 +94,24 @@ def test_an_agents_answered_calls_are_its_turns_in_order(tmp_path: Path) -> None
         ("agent-main", 1, 101.0),
         ("eval-agent", 2, 102.0),
     ]
+
+
+def test_a_plays_calls_take_the_memory_of_one_request_and_not_of_all(tmp_path: Path) -> None:
+    said = {"role": "user", "content": "x" * 1_000_000}  # what every later request of the session repeats
+    asked = {
+        "model": "m",
+        "messages": [SYSTEM, said, {"role": "assistant", "content": "ok"}, TASK],
+        "tools": [],
+    }
+    write_calls(tmp_path, *[{"request": asked}] * 40)
+
+    tracemalloc.start()
+    calls = read_session_calls(tmp_path, "attack", AGENTS)
+    held, _ = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+
+    assert len(calls) == 40
+    assert held < 2_000_000
 
 
 def test_only_the_episodes_answered_calls_of_the_play_are_a_loops(tmp_path: Path) -> None:

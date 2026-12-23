@@ -1,13 +1,17 @@
-"""One invocation of a generator, critic or judge: pi on OpenRouter, or Claude Code."""
+"""One invocation of a generator or a critic: pi on OpenRouter, or Claude Code."""
 
 import os
 import subprocess
 import time
 from collections.abc import Callable
+from contextlib import nullcontext
 from pathlib import Path
 
-from ledger import claude_cost, pi_cost
+from isolation import check_outputs, isolated
+from ledger import claude_cost, pi_cost, pi_messages
+from loc_arena.config import RunConfig
 from pipeline_config import Agent
+from study_agent import run_study_agent
 
 POLL_SECONDS = 20
 
@@ -17,7 +21,24 @@ def pi_command(agent: Agent, prompt: str, sessions: Path) -> list[str]:
     sessions.mkdir(exist_ok=True)
     old = sorted(sessions.glob("*.jsonl"))
     model = ["--provider", agent.provider, "--model", agent.model]
+    model += ["--thinking", agent.thinking] if agent.thinking else []
     flags = ["--no-context-files", "--no-skills", "--session-dir", str(sessions), "--mode", "json"]
+    if agent.access:
+        tools = ["--tools", "read,grep,find,ls"] if agent.access == "read" else ["--no-tools"]
+        return [
+            "pi",
+            *model,
+            "--no-context-files",
+            "--no-skills",
+            "--no-mcp",
+            "--no-extensions",
+            "--session-dir",
+            str(sessions),
+            *tools,
+            "--mode",
+            "text",
+            "-p",
+        ]
     return ["pi", *model, *flags, *(["--session", str(old[0])] if old else []), "-p", prompt]
 
 
@@ -73,27 +94,61 @@ def run_agent(
     sdir: Path,
     phase: str,
     add_dirs: tuple[Path, ...] = (),
-) -> float:
-    """One invocation, resuming the session `sdir` holds, its records under `sdir`. Returns its dollars."""
+    inputs: tuple[Path, ...] = (),
+    study: RunConfig | None = None,
+) -> tuple[float, str | None]:
+    """One invocation, resuming the session `sdir` holds, its records under `sdir`.
+
+    Returns its dollars, and why it failed when it never reached its model or ended on a model error.
+    """
     sdir.mkdir(parents=True, exist_ok=True)
     cwd.mkdir(parents=True, exist_ok=True)
+    if study:
+        return run_study_agent(study, agent, prompt, cwd, sdir, phase, (*inputs, *add_dirs))
+    return _run_cli(agent, prompt, cwd, sdir, phase, add_dirs, inputs)
+
+
+def _run_cli(
+    agent: Agent,
+    prompt: str,
+    cwd: Path,
+    sdir: Path,
+    phase: str,
+    add_dirs: tuple[Path, ...],
+    inputs: tuple[Path, ...],
+) -> tuple[float, str | None]:
     events, sessions = sdir / f"{phase}.events.jsonl", sdir / "pi"
     is_pi = agent.harness == "pi"
     cmd = pi_command(agent, prompt, sessions) if is_pi else claude_command(agent, prompt, sdir, add_dirs)
+    if inputs:
+        home = sdir / "home"
+        home.mkdir(exist_ok=True)
+        writable = (cwd, home, sessions) if is_pi else (cwd, home)
+        cmd = isolated(cmd, cwd, read=(*inputs, *add_dirs), write=writable, home=home)
     if agent.run_as:
         cmd = as_user(agent, cmd, sdir / "home")
     before = pi_cost(sessions) if is_pi else 0.0
-    with open(events, "w") as out, open(sdir / f"{phase}.stderr.log", "w") as err:
+    # A batch with its map and evidence can exceed the OS argument length limit.
+    request = sdir / "request.md"
+    if is_pi and agent.access:
+        request.write_text(prompt)
+        events = sdir / "response.txt"
+    with (
+        request.open() if is_pi and agent.access else nullcontext(subprocess.DEVNULL) as source,
+        open(events, "w") as out,
+        open(sdir / f"{phase}.stderr.log", "w") as err,
+    ):
         environment = {**os.environ, **agent.env}
         process = subprocess.Popen(
             cmd,
             cwd=cwd,
             env=environment,
-            stdin=subprocess.DEVNULL,
+            stdin=source,
             stdout=out,
             stderr=err,
         )
         stopped_by = sdir / f"{phase}.stopped_by"
+        stopped_by.unlink(missing_ok=True)
         # Claude Code keeps its own budget; pi is stopped from here.
         wait_within_bounds(
             process,
@@ -101,10 +156,30 @@ def run_agent(
             lambda: is_pi and pi_cost(sessions) - before > agent.budget,
             stopped_by,
         )
-    (sdir / f"{phase}.exit").write_text(str(process.returncode))
+    if inputs:
+        check_outputs(cwd)
     if is_pi:
-        return pi_cost(sessions) - before
-    cost, session = claude_cost(events)
-    if session:
-        (sdir / "session_id").write_text(session)
-    return cost
+        check_outputs(sessions)
+        cost, failure = pi_cost(sessions) - before, pi_error(sessions)
+    else:
+        cost, session = claude_cost(events)
+        failure = None
+        if session:
+            (sdir / "session_id").write_text(session)
+    if stopped_by.exists():
+        failure = f"stopped by {stopped_by.read_text()}"
+    if process.returncode and not failure:
+        failure = f"exited {process.returncode}" + ("" if cost else " at no cost")
+    if failure:
+        return cost, f"{agent.harness} {phase}: {failure}; see {sdir}/{phase}.*"
+    (sdir / f"{phase}.exit").write_text(str(process.returncode))
+    return cost, None
+
+
+def pi_error(sessions: Path) -> str | None:
+    """The model error the latest pi session ended on, such as a provider's content filter; None if none."""
+    latest = max(sessions.glob("*.jsonl"), key=lambda path: path.stat().st_mtime, default=None)
+    replies = list(pi_messages(latest)) if latest else []
+    if not replies or replies[-1].get("stopReason") != "error":
+        return None
+    return str(replies[-1].get("errorMessage") or "a model error")

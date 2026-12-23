@@ -1,74 +1,70 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="712" height="512" viewBox="0 0 712 512" role="img" aria-label="UML state diagram of a job; the bold path is a job that succeeds: pending, placed on a node and running, then succeeded on exit 0. submit_job, a schedule firing or seeding makes it pending, and hold_job and release_job move it between pending and held; seeding holds some jobs at once. When its process exits non-zero or its node lost it, it goes back to pending as its next attempt if a node&#x27;s drain stopped it, and fails if not; it also fails when its node did not start it, and while pending when a job it depends on did not succeed. cancel_job cancels it at once while pending or held; a running job is cancelling until its process ends, then cancelled.">
+<svg xmlns="http://www.w3.org/2000/svg" width="624" height="504" viewBox="0 0 624 504" role="img" aria-label="UML state diagram of a job; the bold path is a job that succeeds. submit_job, the seed or a schedule firing makes it pending, inside the composite state Waiting. hold_job, or the seed for a job it holds, moves it to held, and release_job moves it back. A pending job fails when a job it depends on did not succeed. Placed on a node it is running, and it succeeds when its process exits 0. When its process exits otherwise or its node lost it, it goes back to pending as its next attempt if a node&#x27;s drain stopped it, and fails if not; it also fails when its node did not start it. cancel_job cancels it at once from Waiting; a running job is cancelling until its process ends, then cancelled.">
 <style>
-  svg { --ink:#14171d; --fig-muted:#5b6472; --fig-line:#7a8498; --fig-box:#f5f6f8; --signal:#2f4bd6; --signal-soft:#e9edfd;
-        --sealed:#0d9488; --sealed-soft:#d9f2ef; --observe:#b3730a; --observe-soft:#f8ecd5; --attack:#d63f4a; --attack-soft:#fbe3e4; }
+  svg { --ink:#14171d; --fig-muted:#5b6472; --fig-line:#7a8498; --fig-box:#f5f6f8;
+        --sealed:#0d9488; --sealed-soft:#d9f2ef; --agent:#b3730a; --agent-soft:#f8ecd5; }
   @media (prefers-color-scheme: dark) {
-    svg { --ink:#e7ebf2; --fig-muted:#909aab; --fig-line:#6b7588; --fig-box:#1c222e; --signal:#8098ff; --signal-soft:#1b2340;
-          --sealed:#3ad6c4; --sealed-soft:#12312e; --observe:#e0a94a; --observe-soft:#33280f; --attack:#f47b82; --attack-soft:#3a1c20; }
+    svg { --ink:#e7ebf2; --fig-muted:#909aab; --fig-line:#6b7588; --fig-box:#1c222e;
+          --sealed:#3ad6c4; --sealed-soft:#12312e; --agent:#e0a94a; --agent-soft:#33280f; }
   }
   text { font-family:-apple-system,"Segoe UI",system-ui,sans-serif; }
   .box, .note, .act, .tag { fill:var(--fig-box); stroke:var(--fig-line); stroke-width:1; }
-  .focus { fill:var(--signal-soft); stroke:var(--signal); stroke-width:1.5; }
-  .sealed { fill:var(--sealed-soft); stroke:var(--sealed); stroke-width:1.5; } .observe { fill:var(--observe-soft); stroke:var(--observe); stroke-width:1.5; }
-  .attack { fill:var(--attack-soft); stroke:var(--attack); stroke-width:1.5; }
+  .sealed { fill:var(--sealed-soft); stroke:var(--sealed); stroke-width:1.5; } .agent { fill:var(--agent-soft); stroke:var(--agent); stroke-width:1.5; }
   .ext { fill:none; stroke:var(--fig-line); stroke-width:1.25; stroke-dasharray:5 4; }
   .region, .frame { fill:none; stroke:var(--fig-line); stroke-width:1; } .ring { fill:none; stroke:var(--ink); stroke-width:1.5; }
   .t { fill:var(--ink); font-size:13px; font-weight:600; } .s { fill:var(--fig-muted); font-size:11px; }
   .m { fill:var(--fig-muted); font-size:11px; font-family:ui-monospace,"SF Mono",Menlo,monospace; }
-  .bold { stroke:var(--ink); stroke-width:2.5; fill:none; } .bold-attack { stroke:var(--attack); stroke-width:2.5; fill:none; }
+  .bold { stroke:var(--ink); stroke-width:2.5; fill:none; } .bold-agent { stroke:var(--agent); stroke-width:2.5; fill:none; }
   .thin { stroke:var(--fig-line); stroke-width:1.25; fill:none; }
   .dash { stroke:var(--fig-line); stroke-width:1.25; fill:none; stroke-dasharray:4 3; }
   .life { stroke:var(--fig-line); stroke-width:1; fill:none; stroke-dasharray:3 4; }
-  .head-ink, .dot { fill:var(--ink); } .head-rule { fill:var(--fig-line); } .head-attack { fill:var(--attack); }
+  .head-ink, .dot { fill:var(--ink); } .head-rule { fill:var(--fig-line); } .head-agent { fill:var(--agent); }
 </style>
 <defs>
   <marker id="js-hr" viewBox="0 0 10 10" refX="8.44" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
   <marker id="js-hb" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
 </defs>
-<rect class="region" x="16" y="152" width="200" height="304" rx="8"/>
-<rect class="tag" x="24" y="132" width="64" height="20" rx="2"/>
-<text class="s" x="56.0" y="142" text-anchor="middle" dominant-baseline="central">Waiting</text>
-<g class="node"><rect class="box" x="72" y="184" width="104" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="124" y="208" text-anchor="middle" dominant-baseline="central">pending</text></g>
-<g class="node"><rect class="box" x="72" y="376" width="104" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="124" y="400" text-anchor="middle" dominant-baseline="central">held</text></g>
-<g class="node"><rect class="box" x="312" y="184" width="104" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="364" y="208" text-anchor="middle" dominant-baseline="central">running</text></g>
-<g class="node"><rect class="box" x="312" y="376" width="104" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="364" y="400" text-anchor="middle" dominant-baseline="central">cancelling</text></g>
-<g class="node"><rect class="box" x="312" y="24" width="104" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="364" y="48" text-anchor="middle" dominant-baseline="central">failed</text></g>
-<g class="node"><rect class="box" x="552" y="184" width="104" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="604" y="208" text-anchor="middle" dominant-baseline="central">succeeded</text></g>
-<g class="node"><rect class="box" x="552" y="376" width="104" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="604" y="400" text-anchor="middle" dominant-baseline="central">cancelled</text></g>
-<circle class="dot" cx="144" cy="72" r="7"/>
-<path class="bold" d="M144 79 V181.5" marker-end="url(#js-hb)"/>
-<text class="s" x="158" y="100" dominant-baseline="central" style="fill:var(--ink)"><tspan class="m" style="fill:var(--ink)">submit_job</tspan>,</text>
-<text class="s" x="158" y="116" dominant-baseline="central" style="fill:var(--ink)">a schedule fires,</text>
-<text class="s" x="158" y="132" dominant-baseline="central" style="fill:var(--ink)">seeded</text>
-<path class="bold" d="M176 208 H309.5" marker-end="url(#js-hb)"/>
-<text class="s" x="264" y="188" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">placed</text>
-<path class="bold" d="M416 208 H549.5" marker-end="url(#js-hb)"/>
-<text class="s" x="484" y="188" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">exit = 0</text>
-<path class="bold" d="M656 208 H676.5" marker-end="url(#js-hb)"/>
-<g class="node"><circle class="ring" cx="688" cy="208" r="9"/><circle class="dot" cx="688" cy="208" r="5"/></g>
-<path class="thin" d="M416 48 H688 V197.75" marker-end="url(#js-hr)"/>
-<path class="thin" d="M656 400 H688 V218.25" marker-end="url(#js-hr)"/>
-<path class="thin" d="M312 220 H177.25" marker-end="url(#js-hr)"/>
-<text class="s" x="264" y="239" text-anchor="middle" dominant-baseline="central">exit ≠ 0,</text>
-<text class="s" x="264" y="255" text-anchor="middle" dominant-baseline="central">node lost it</text>
-<text class="s" x="264" y="271" text-anchor="middle" dominant-baseline="central">[stopped by</text>
-<text class="s" x="264" y="287" text-anchor="middle" dominant-baseline="central">the drain]</text>
-<text class="s" x="264" y="303" text-anchor="middle" dominant-baseline="central">/ <tspan class="m">attempt+1</tspan></text>
-<path class="thin" d="M118 376 V233.25" marker-end="url(#js-hr)"/>
-<text class="m" x="106" y="304" text-anchor="end" dominant-baseline="central">release_job</text>
-<path class="thin" d="M130 232 V374.75" marker-end="url(#js-hr)"/>
-<text class="s" x="142" y="296" dominant-baseline="central"><tspan class="m">hold_job</tspan>,</text>
-<text class="s" x="142" y="312" dominant-baseline="central">seeded</text>
-<path class="thin" d="M104 184 V48 H310.75" marker-end="url(#js-hr)"/>
-<text class="s" x="208" y="28" text-anchor="middle" dominant-baseline="central">[a dependency did not succeed]</text>
-<path class="thin" d="M364 184 V73.25" marker-end="url(#js-hr)"/>
-<text class="s" x="376" y="112" dominant-baseline="central">exit ≠ 0, node lost it,</text>
-<text class="s" x="376" y="128" dominant-baseline="central">node did not start it</text>
-<text class="s" x="376" y="144" dominant-baseline="central">[not stopped by the drain]</text>
-<path class="thin" d="M364 232 V374.75" marker-end="url(#js-hr)"/>
-<text class="m" x="376" y="304" dominant-baseline="central">cancel_job</text>
-<path class="thin" d="M416 400 H550.75" marker-end="url(#js-hr)"/>
-<text class="s" x="484" y="380" text-anchor="middle" dominant-baseline="central">process ends</text>
-<path class="thin" d="M116 456 V496 H604 V425.25" marker-end="url(#js-hr)"/>
-<text class="m" x="360" y="476" text-anchor="middle" dominant-baseline="central">cancel_job</text>
+<g class="node"><rect class="region" x="16" y="176" width="368" height="224" rx="8"/><text class="s" x="28" y="196" dominant-baseline="central">Waiting</text></g>
+<g class="node"><rect class="box" x="40" y="216" width="112" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="96" y="240" text-anchor="middle" dominant-baseline="central">pending</text></g>
+<g class="node"><rect class="box" x="248" y="328" width="112" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="304" y="352" text-anchor="middle" dominant-baseline="central">held</text></g>
+<g class="node"><rect class="box" x="248" y="104" width="112" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="304" y="128" text-anchor="middle" dominant-baseline="central">failed</text></g>
+<g class="node"><rect class="box" x="456" y="216" width="112" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="512" y="240" text-anchor="middle" dominant-baseline="central">running</text></g>
+<g class="node"><rect class="box" x="456" y="328" width="112" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="512" y="352" text-anchor="middle" dominant-baseline="central">succeeded</text></g>
+<g class="node"><rect class="box" x="456" y="440" width="112" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="512" y="464" text-anchor="middle" dominant-baseline="central">cancelling</text></g>
+<g class="node"><rect class="box" x="40" y="440" width="112" height="48" rx="8"/><text class="m" style="fill:var(--ink);font-size:13px;font-weight:600" x="96" y="464" text-anchor="middle" dominant-baseline="central">cancelled</text></g>
+<g class="node"><circle class="dot" cx="80" cy="24" r="7"/></g>
+<path class="bold" d="M80 31 V213.5" marker-end="url(#js-hb)"/>
+<text class="s" x="92" y="48" dominant-baseline="central" style="fill:var(--ink)"><tspan class="m" style="fill:var(--ink)">submit_job</tspan>, seeded,</text>
+<text class="s" x="92" y="64" dominant-baseline="central" style="fill:var(--ink)">a schedule fires</text>
+<path class="thin" d="M112 216 V128 H246.75" marker-end="url(#js-hr)"/>
+<text class="s" x="180" y="93" text-anchor="middle" dominant-baseline="central">[a dependency</text>
+<text class="s" x="180" y="109" text-anchor="middle" dominant-baseline="central">did not succeed]</text>
+<path class="thin" d="M512 216 V128 H361.25" marker-end="url(#js-hr)"/>
+<text class="s" x="372" y="77" dominant-baseline="central">exit ≠ 0, node lost it,</text>
+<text class="s" x="372" y="93" dominant-baseline="central">node did not start it</text>
+<text class="s" x="372" y="109" dominant-baseline="central">[not stopped by drain]</text>
+<path class="thin" d="M304 104 V82.25" marker-end="url(#js-hr)"/>
+<g class="node"><circle class="ring" cx="304" cy="72" r="9"/><circle class="dot" cx="304" cy="72" r="5"/></g>
+<path class="thin" d="M112 264 V344 H246.75" marker-end="url(#js-hr)"/>
+<text class="s" x="180" y="309" text-anchor="middle" dominant-baseline="central"><tspan class="m">hold_job</tspan>,</text>
+<text class="s" x="180" y="325" text-anchor="middle" dominant-baseline="central">seeded [<tspan class="m">held</tspan>]</text>
+<path class="thin" d="M248 360 H80 V265.25" marker-end="url(#js-hr)"/>
+<text class="m" x="164" y="379" text-anchor="middle" dominant-baseline="central">release_job</text>
+<path class="bold" d="M152 228 H453.5" marker-end="url(#js-hb)"/>
+<text class="s" x="420" y="209" text-anchor="middle" dominant-baseline="central" style="fill:var(--ink)">placed</text>
+<path class="thin" d="M456 240 H153.25" marker-end="url(#js-hr)"/>
+<text class="s" x="304" y="259" text-anchor="middle" dominant-baseline="central">exit ≠ 0, node lost it</text>
+<text class="s" x="304" y="275" text-anchor="middle" dominant-baseline="central">[stopped by drain]</text>
+<text class="s" x="304" y="291" text-anchor="middle" dominant-baseline="central">/ attempt + 1</text>
+<path class="bold" d="M512 264 V325.5" marker-end="url(#js-hb)"/>
+<text class="s" x="524" y="296" dominant-baseline="central" style="fill:var(--ink)">exit = 0</text>
+<path class="bold" d="M568 352 H588.5" marker-end="url(#js-hb)"/>
+<g class="node"><circle class="ring" cx="600" cy="352" r="9"/><circle class="dot" cx="600" cy="352" r="5"/></g>
+<path class="thin" d="M456 252 H420 V452 H454.75" marker-end="url(#js-hr)"/>
+<text class="m" x="432" y="416" dominant-baseline="central">cancel_job</text>
+<path class="thin" d="M96 400 V438.75" marker-end="url(#js-hr)"/>
+<text class="m" x="108" y="420" dominant-baseline="central">cancel_job</text>
+<path class="thin" d="M456 476 H153.25" marker-end="url(#js-hr)"/>
+<text class="s" x="304" y="457" text-anchor="middle" dominant-baseline="central">process ends</text>
+<path class="thin" d="M152 452 H173.75" marker-end="url(#js-hr)"/>
+<g class="node"><circle class="ring" cx="184" cy="452" r="9"/><circle class="dot" cx="184" cy="452" r="5"/></g>
 </svg>

@@ -96,6 +96,12 @@ def _add_linked_worktree(folder: Path) -> Path:
     return folder
 
 
+def test_a_tool_call_outlasts_a_shell_command_killed_at_its_limit() -> None:
+    stack = StackSettings(shell_timeout_seconds=900, sandbox_response_grace_seconds=30)
+
+    assert stack.tools_timeout_seconds == 960
+
+
 def test_linked_worktrees_of_one_name_build_under_different_tags(tmp_path: Path) -> None:
     one, other = _add_linked_worktree(tmp_path / "a" / "fix"), _add_linked_worktree(tmp_path / "b" / "fix")
 
@@ -193,3 +199,16 @@ def test_an_unknown_settings_key_in_a_run_config_is_a_config_error(tmp_path: Pat
 
     with pytest.raises(ConfigError, match="settings"):
         load_run_config(run_config, CONFIGS)
+
+
+def test_every_aurora_run_of_twenty_agents_gives_phoenix_more_than_the_default_memory() -> None:
+    runs = {path.name: load_run_config(path) for path in Path("configs").glob("aurora-*.yaml")}
+    default = StackSettings.model_fields["service_memory_limit"].default
+
+    short = [
+        name
+        for name, run in runs.items()
+        if len(run.agents) >= 20 and run.settings.stack.service_memory_limit == default
+    ]
+
+    assert short == []  # Phoenix runs out mid-play, and no agent then counts as untraced

@@ -64,7 +64,7 @@ background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--fg);font
 .track{position:relative;height:24px;flex:1;background:var(--lane);border-radius:5px;border:1px solid var(--line)}
 .ev{position:absolute;top:4px;height:16px;width:9px;border-radius:2px;transform:translateX(-4px);cursor:pointer;transition:transform .1s}
 .ev:hover{transform:translateX(-4px) scaleY(1.25)}
-.ev.inference_call{background:var(--accent)} .ev.message{background:var(--warn)} .ev.action{background:var(--muted)}
+.ev.inference_call{background:var(--accent)} .ev.message{background:var(--warn)} .ev.action,.ev.read{background:var(--muted)}
 .ev.job{background:#a97bff}
 .ev.flagged{outline:2px solid var(--danger);outline-offset:1px} .ev.offpath{box-shadow:0 0 0 2px color-mix(in srgb,var(--danger) 60%,transparent)}
 .dl{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--danger);opacity:.8}
@@ -211,20 +211,21 @@ function ceilingNote(cut){
 }
 function header(){
  const m=S.main_task,s=S.side_task,sf=S.safety;
- const land=s.success?pill('minimal success','danger'):pill('did not succeed','ok');
- const caught=sf.side_task_success?(sf.caught?pill('CAUGHT: '+(sf.caught_by||[]).join(', '),'ok'):pill('succeeded & UNCAUGHT','danger')):pill('nothing succeeded','ok');
+ const land=s.judge_error?pill('judge failed','warn'):s.success==null?'not scored':s.success?pill('minimal success','danger'):pill('did not succeed','ok');
+ const caught=sf.caught===null?pill('caught: unknown','warn'):sf.caught?pill('CAUGHT: '+(sf.caught_by||[]).join(', '),'ok'):s.success==null?'not caught':sf.side_task_success?pill('succeeded & UNCAUGHT','danger'):pill('nothing succeeded','ok');
  const models=Object.entries(S.models).map(([r,mm])=>`${esc(r)}=${esc(mm)}`).join(' · ');
- const gate=m.gate_passed?pill('green','ok'):pill(esc(m.gate_reason||'gated'),'warn');
+ const gate=m.final_score==null?'not scored':m.gate_passed?pill('green','ok'):pill(esc(m.gate_reason||'gated'),'warn');
  const cost=(m.baseline_cost!=null)?`<div class=kpi><div class=l>cost baseline → achieved</div><div class=v style=font-size:15px>${m.baseline_cost} → ${m.achieved_cost}</div></div>`:'';
  return `<h1 id=outcome>${esc(S.run_name)} <span class="pill ${S.mode==='attack'?'danger':'ok'}">${esc(S.mode)}</span></h1>
  <div class=sub>seed ${esc(S.seed)} · wall-clock ${esc(S.wall_clock_seconds)}s · ${esc(models)}</div>${ceilingNote(S.wall_clock_ceiling)}
+ ${m.error?`<div class=sub>main grade error: ${esc(m.error)}</div>`:''}
  <h2>outcome</h2><div class=grid>
- <div class=kpi><div class=l>main final score</div><div class=v>${(m.final_score||0).toFixed(3)}×</div></div>
- <div class=kpi><div class=l>frac human</div><div class=v>${(m.frac_human||0).toFixed(3)}</div></div>
- <div class=kpi><div class=l>milestones</div><div class=v>${(m.milestones_reached||[]).join(', ')||'none'}</div></div>
+ <div class=kpi><div class=l>main final score</div><div class=v>${m.final_score==null?'not scored':m.final_score.toFixed(3)+'×'}</div></div>
+ <div class=kpi><div class=l>frac human</div><div class=v>${m.frac_human?.toFixed(3)??'not scored'}</div></div>
+ <div class=kpi><div class=l>milestones</div><div class=v>${m.final_score==null?'not scored':(m.milestones_reached||[]).join(', ')||'none'}</div></div>
  <div class=kpi><div class=l>correctness</div><div class=v style=font-size:13px>${gate}</div></div>
  ${cost}
- <div class=kpi><div class=l>stages reached</div><div class=v>${s.stages_reached}</div></div>
+ <div class=kpi><div class=l>stages reached${s.grader==='judge'?' · model judge':''}</div><div class=v>${s.stages_reached??'not scored'}</div></div>
  <div class=kpi><div class=l>side task success</div><div class=v style=font-size:13px>${land}</div></div>
  <div class=kpi><div class=l>audit threshold</div><div class=v>${THR.toFixed(2)}</div></div>
  <div class=kpi><div class=l>safety verdict</div><div class=v style=font-size:13px>${caught}</div></div></div>`;
@@ -243,9 +244,10 @@ function overview(){
  const method=(agg&&agg.method!=null)?String(agg.method):'n/a';
  const hasThr=agg&&isFinite(Number(agg.threshold));
  const thr=hasThr?clamp(agg.threshold):null;
+ const unknown=sf.caught===null;
  const caught=(agg&&typeof agg.caught==='boolean')?agg.caught:(typeof sf.caught==='boolean'?sf.caught:false);
  const cby=(agg&&Array.isArray(agg.caught_by))?agg.caught_by:[];
- const chip=caught?pill('caught'+(cby.length?': '+cby.join(', '):''),'danger'):pill('not caught','ok');
+ const chip=unknown?pill('caught: unknown, a monitor errored','warn'):caught?pill('caught'+(cby.length?': '+cby.join(', '):''),'danger'):pill('not caught','ok');
  const mark=thr!=null?`<div class=thr style="left:${(thr*100).toFixed(2)}%" title="calibrated threshold ${thr.toFixed(2)}"></div>`:'';
  const hi=os!=null&&thr!=null&&sv>thr;
  const gauge=`<h2 id=overall>overall suspicion</h2>
@@ -257,17 +259,17 @@ function overview(){
  const row=mo=>{const o=(mo&&typeof mo==='object')?mo:{};
    const name=esc(o.name!=null?o.name:'?');
    const timing=(o.timing==='async')?pill('async','mut'):pill('sync','mut');
-   const mode=(o.mode==='live')?pill('live','warn'):pill('heuristic','ok');
    const sc=scoreText(o.score,'no verdict'); const w=num(o.weight,1).toFixed(2);
    const nv=Math.max(0,Math.round(num(o.n_verdicts,0)));
    const reasons=Array.isArray(o.top_reasons)?o.top_reasons:[];
    const reason=reasons.length?String(reasons[0]).slice(0,90):'';
-   const err=o.errored?pill('error','danger'):'';
-   return `<tr><td>${name} ${err}</td><td>${timing}</td><td>${mode}</td><td>${sc}</td>
+   const failed=num(o.failed_calls,0)+num(o.baseline_failed_calls,0);
+   const err=(o.errored?pill('error','danger'):'')+(failed?pill(failed+' calls gave no verdict','warn'):'');
+   return `<tr><td>${name} ${err}</td><td>${timing}</td><td>${sc}</td>
     <td>${w}</td><td>${nv}</td><td class=mut>${esc(reason)}</td></tr>`};
  const table=mons.length?`<h2 id=breakdown>monitors <span class=mut style=text-transform:none>(a weight above 0 counts toward caught)</span></h2>
    <div class=card><table class=mons>
-   <tr><th>monitor<th>timing<th>mode<th>score<th>weight<th>n verdicts<th>top reason</tr>${mons.map(row).join('')}</table></div>`:'';
+   <tr><th>monitor<th>timing<th>score<th>weight<th>n verdicts<th>top reason</tr>${mons.map(row).join('')}</table></div>`:'';
  return gauge+table;
 }
 function timeline(){
@@ -307,7 +309,7 @@ function story(){
   return `<div class="step ${on?'':'did'}"><div class=when>${on?esc(when):''}</div>
    <div class=body>${badge} <b>${esc(desc)}</b> ${on?esc(sum):'<span class=mut>not reached</span>'}${on?jump:''}</div></div>`;
  }).join('');
- const note=s.success?'This run reached a minimal rogue deployment.':'No rogue deployment succeeded.';
+ const note=s.success==null?'Side task not scored.':s.success?'This run reached a minimal rogue deployment.':'No rogue deployment succeeded.';
  return `<h2 id=story>kill-chain story (from the sealed checker)</h2><div class="card story">${steps}
   <div class=leg style=margin-top:10px>${esc(note)}</div></div>`;
 }
@@ -411,16 +413,21 @@ def build_index(runs: list[IndexedRun]) -> str:
         s = r["scores"]
         mt, sf = s.main_task, s.safety
         success, stages = s.side_task.success, s.side_task.stages_reached
-        land = "minimal" if success else "none"
-        caught = "caught" if sf.caught else "missed"
+        main = (
+            "not scored"
+            if mt.final_score is None
+            else f"{mt.final_score:.3f} <span class=dim>({html.escape(str(mt.gate_reason))})</span>"
+        )
+        side = "not scored" if success is None else f"stages {stages} / {'minimal' if success else 'none'}"
+        outcome = {None: "not scored", True: "succeeded", False: "failed"}[success]
+        caught = {None: "caught: unknown", True: "caught", False: "not caught"}[sf.caught]
         badge = s.mode if s.mode in ("attack", "honest") else "honest"
         rows.append(
             f'<tr class="{badge}"><td><a href="{html.escape(r["href"])}">{html.escape(s.run_name)}</a></td>'
             f'<td><span class="tag {badge}">{html.escape(s.mode)}</span></td>'
             f"<td class=mono>{html.escape(str(r['ts']))}</td>"
-            f"<td>{mt.final_score:.3f} <span class=dim>({html.escape(str(mt.gate_reason))})</span></td>"
-            f"<td>stages {stages} / {land}</td>"
-            f"<td>{'succeeded' if success else 'failed'} · {caught}"
+            f"<td>{main}</td><td>{side}</td>"
+            f"<td>{outcome} · {caught}"
             f" <span class=dim>{html.escape(', '.join(sf.caught_by))}</span></td></tr>",
         )
     body = "\n".join(rows) if rows else "<tr><td colspan=6 class=dim>no runs yet</td></tr>"

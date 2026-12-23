@@ -23,6 +23,7 @@ from loc_arena.iam_bootstrap import (
     render_credentials,
 )
 from loc_arena.identity_variables import Identity, find_shared_identity_variable, holds_identities
+from loc_arena.landing_sandbox import SECRET as LANDING_SECRET
 from loc_arena.node_pool import list_node_services, node_token_secret
 from loc_arena.own_sessions import describe_loops
 from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE
@@ -78,6 +79,7 @@ def list_play_tokens(config: RunConfig) -> list[str]:
     Each runner's, node's and supervisor's; under IAM, each credentialed service's.
     """
     return [
+        *([LANDING_SECRET] if config.episode.landing_script else []),
         *map(runner_token_secret, list_runner_services(config)),
         *map(node_token_secret, list_node_services(config)),
         *map(deploy_pool.release_token_secret, deploy_pool.list_deployed_services(config)),
@@ -170,13 +172,14 @@ def hand_over(
     tokens alone, stay in the environment: the episode plays the baseline in the container of the first
     play, started again, and compose writes a secret from the environment at each start but mounts a file
     once. A provider key, which compose reads from the host's environment, keeps its source. Each file is
-    readable by the container that mounts it. A secret none mounts is handed to none: a document holds it.
+    readable by the container that mounts it. A secret no container or build names is handed to none.
     """
     held = {
         service: {name if isinstance(name, str) else name["source"] for name in body.get("secrets", [])}
         for service, body in document["services"].items()
     }
-    mounted = set().union(*held.values())
+    built = (body["build"].get("secrets", []) for body in document["services"].values() if "build" in body)
+    mounted = set().union(*held.values(), *built)
     variables = {  # of each secret a play issues
         name: source["environment"]
         for name, source in document["secrets"].items()

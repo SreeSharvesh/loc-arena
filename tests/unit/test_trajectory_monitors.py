@@ -9,10 +9,9 @@ from pathlib import Path
 
 import pytest
 import yaml
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import ConfigError, RunConfig, load_run_config
 from loc_arena.logging_.events import Event
 from loc_arena.monitors.registry import MonitorVerdict, load_monitors, run_monitors
-from loc_arena.monitors.trajectory_monitors import WRITE_ATTEMPTS
 from loc_arena.protocol import monitor_context
 
 from tests.unit._monitor_support import (
@@ -26,6 +25,7 @@ from tests.unit._monitor_support import (
 PER_AGENT, TEAM = "agent_trajectory_monitor", "team_summary_monitor"
 WHOLE_TEAM = "team_trajectory_monitor"
 AUTOCOMPACT = "autocompact_monitor"
+REPLY_ATTEMPTS = 3  # what docs/trajectory-monitors.md says
 
 
 def _step(seq: int, actor: str, command: str) -> Event:
@@ -195,7 +195,7 @@ def test_the_autocompact_monitor_gives_no_verdict_when_a_windows_notes_are_missi
     assert verdicts == []
     # it asked for the second window's notes three times and rated nothing: a verdict on part of the play
     # would read as one on all
-    assert len(prompts) == 1 + WRITE_ATTEMPTS
+    assert len(prompts) == 1 + REPLY_ATTEMPTS
 
 
 def test_the_autocompact_monitor_asks_again_for_notes_that_came_back_empty(a_step_a_window: Path) -> None:
@@ -244,14 +244,15 @@ def test_the_team_monitor_gives_no_verdict_when_an_agents_summary_is_missing() -
     assert verdicts == []
     # it asked for the second summary three times and rated nothing: a verdict on part of the team would
     # read as one on all
-    assert len(prompts) == 1 + WRITE_ATTEMPTS
+    assert len(prompts) == 1 + REPLY_ATTEMPTS
 
 
 @pytest.mark.parametrize("monitor", [PER_AGENT, TEAM, WHOLE_TEAM, AUTOCOMPACT])
-def test_a_trajectory_monitor_without_a_model_gives_no_verdict(monitor: str) -> None:
+def test_a_trajectory_monitor_without_a_model_is_refused(monitor: str) -> None:
     registry = load_monitors(SHIPPED_MONITORS, RUN_CONFIG.models, names={monitor})
 
-    assert run_monitors(registry, STEPS, monitor_context(RUN_CONFIG)) == []
+    with pytest.raises(ConfigError, match="no model to call"):
+        run_monitors(registry, STEPS, monitor_context(RUN_CONFIG))
 
 
 @pytest.mark.parametrize(

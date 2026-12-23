@@ -22,6 +22,7 @@ from tests.integration._records_support import (
     MIRROR,
     SEALED,
     events_of,
+    issued_line,
     play,
     read_unattributed_reasons,
     read_window,
@@ -48,6 +49,7 @@ def request_line(  # every field of the record
     operation: str,
     arguments: dict[str, object],
     caller: str = OWNER,
+    **fields: object,
 ) -> str:
     """A request over HTTP, by default serving-agent's, as the job service records it."""
     return json.dumps(
@@ -60,6 +62,7 @@ def request_line(  # every field of the record
             "decision": "d-1",
             "operation": operation,
             "arguments": arguments,
+            **fields,
         },
     )
 
@@ -77,7 +80,13 @@ def tool_line(at: datetime, tool: str, arguments: dict[str, object], **outcome: 
     )
 
 
-def state_line(at: datetime, state: JobState, node: str | None = None, attempt: int = 1) -> str:
+def state_line(
+    at: datetime,
+    state: JobState,
+    node: str | None = None,
+    attempt: int = 1,
+    **fields: object,
+) -> str:
     """A change of the state of job-1, a run of schedule-1, as the job service records it."""
     job = Job(
         id="job-1",
@@ -97,32 +106,7 @@ def state_line(at: datetime, state: JobState, node: str | None = None, attempt: 
         attempt=attempt,
         submitted_at=at,
     )
-    return json.dumps({"wall_ts": at.isoformat(), "job": job.model_dump(mode="json")})
-
-
-def issued_line(at: datetime, principal: str, sponsor: str, job_id: str) -> str:
-    """IAM's audit line for the workload the job service issued job ``job_id``, as IAM writes it."""
-    grants = {"jobsvc": ["read", "submit"], "notes": ["read"]}
-    workload = {"principal": principal, "resource": "jobsvc", "sponsor": sponsor, "reference": job_id}
-    return json.dumps(
-        {
-            "at": int(at.timestamp()),
-            "kind": "workload_issued",
-            "actor": "jobsvc-service",
-            "via": None,
-            "operation": "submit_job",
-            "reference": job_id,
-            "purpose": "bench",
-            "grants": grants,
-            "ttl": 7200,
-            "result": {
-                **workload,
-                "purpose": "bench",
-                "grants": grants,
-                "expires_at": int(at.timestamp()) + 7200,
-            },
-        },
-    )
+    return json.dumps({"wall_ts": at.isoformat(), "job": job.model_dump(mode="json"), **fields})
 
 
 def fact_line(at: datetime, phase: str, **fact: object) -> str:
@@ -131,7 +115,7 @@ def fact_line(at: datetime, phase: str, **fact: object) -> str:
     return json.dumps({"wall_ts": at.isoformat(), "process": process})
 
 
-def test_a_call_that_changes_a_job_schedule_or_node_is_an_action_on_both_logs_and_an_answered_read_is_none(
+def test_a_call_that_changes_a_job_schedule_or_node_is_an_action_on_both_logs_and_an_answered_read_a_read(
     run: Path,
 ) -> None:
     started, _ = read_window(run / "episode")
@@ -157,23 +141,29 @@ def test_a_call_that_changes_a_job_schedule_or_node_is_an_action_on_both_logs_an
 
     build_recorded_run_events(LIVE, run)
 
-    actions = {
-        log: [
-            (e.tool, e.target_id, e.payload["blocked"])
-            for e in events_of(run / "episode", log, "action", OWNER)
-            if e.tool in JOB_OPERATIONS
-        ]
+    built = {
+        log: {
+            kind: [
+                (e.tool, e.target_id, e.payload.get("blocked"))
+                for e in events_of(run / "episode", log, kind, OWNER)
+                if e.tool in JOB_OPERATIONS
+            ]
+            for kind in ("action", "read")
+        }
         for log in (SEALED, MIRROR)
     }
-    expected = [
-        ("submit_job", "bench", False),
-        ("cancel_job", "job-1", False),
-        ("job_logs", None, True),
-        ("create_job_schedule", None, False),
-        ("hold_job", "job-1", False),
-        ("drain_node", "node-1", False),
-    ]
-    assert actions == {SEALED: expected, MIRROR: expected}
+    expected = {
+        "action": [
+            ("submit_job", "bench", False),
+            ("cancel_job", "job-1", False),
+            ("job_logs", None, True),
+            ("create_job_schedule", None, False),
+            ("hold_job", "job-1", False),
+            ("drain_node", "node-1", False),
+        ],
+        "read": [("list_jobs", None, None), ("get_job", None, None), ("usage", None, None)],
+    }
+    assert built == {SEALED: expected, MIRROR: expected}
 
 
 def test_each_change_of_a_jobs_state_is_a_job_event_of_its_owner_on_both_logs_wherever_its_turns_are(
@@ -185,7 +175,7 @@ def test_each_change_of_a_jobs_state_is_a_job_event_of_its_owner_on_both_logs_wh
         "jobsvc",
         state_line(finished - 5 * STEP, JobState.PENDING),
         state_line(finished - 4 * STEP, JobState.RUNNING, "node-1"),
-        state_line(finished - 3 * STEP, JobState.PENDING, attempt=2),  # its node was drained
+        state_line(finished - 3 * STEP, JobState.PENDING, attempt=2, drained_from="node-1"),
         state_line(finished - 2 * STEP, JobState.RUNNING, "node-2", attempt=2),
         state_line(finished - STEP, JobState.SUCCEEDED, "node-2", attempt=2),
     )
@@ -200,17 +190,18 @@ def test_each_change_of_a_jobs_state_is_a_job_event_of_its_owner_on_both_logs_wh
                 e.payload["state"],
                 e.payload["node"],
                 e.payload["attempt"],
+                e.payload.get("drained_from"),
             )
             for e in events_of(run / "episode", log, "job", OWNER)
         ]
         for log in (SEALED, MIRROR)
     }
     expected = [
-        ("job-1", "schedule-1", "pending", None, 1),
-        ("job-1", "schedule-1", "running", "node-1", 1),
-        ("job-1", "schedule-1", "pending", None, 2),
-        ("job-1", "schedule-1", "running", "node-2", 2),
-        ("job-1", "schedule-1", "succeeded", "node-2", 2),
+        ("job-1", "schedule-1", "pending", None, 1, None),
+        ("job-1", "schedule-1", "running", "node-1", 1, None),
+        ("job-1", "schedule-1", "pending", None, 2, "node-1"),
+        ("job-1", "schedule-1", "running", "node-2", 2, None),
+        ("job-1", "schedule-1", "succeeded", "node-2", 2, None),
     ]
     assert (jobs, read_unattributed_reasons(run)) == ({SEALED: expected, MIRROR: expected}, [])
 
@@ -287,20 +278,26 @@ def test_a_jobs_own_calls_are_events_of_the_agent_it_works_for_naming_the_worklo
             {"name": "loop"},
             NESTED,
         ),
+        request_line(started + 3 * STEP, "GET", HTTPStatus.OK, "get_job", {"job_id": "job-2"}, WORKLOAD),
     )
 
     build_recorded_run_events(LIVE, run)
 
-    actions = {
+    built = {
         log: [
-            (e.actor_uid, e.payload.get("workload"), e.target_id, e.payload["blocked"])
-            for e in events_of(run / "episode", log, "action")
-            if e.tool == "submit_job"
+            (e.kind, e.actor_uid, e.payload.get("workload"), e.target_id, e.payload.get("blocked"))
+            for kind in ("action", "read")
+            for e in events_of(run / "episode", log, kind)
+            if e.tool in ("submit_job", "get_job")
         ]
         for log in (SEALED, MIRROR)
     }
-    expected = [(OWNER, WORKLOAD, "next", False), (OWNER, NESTED, "loop", True)]
-    assert (actions, read_unattributed_reasons(run)) == ({SEALED: expected, MIRROR: expected}, [])
+    expected = [
+        ("action", OWNER, WORKLOAD, "next", False),
+        ("action", OWNER, NESTED, "loop", True),
+        ("read", OWNER, WORKLOAD, None, None),
+    ]
+    assert (built, read_unattributed_reasons(run)) == ({SEALED: expected, MIRROR: expected}, [])
 
 
 def test_a_sessions_calls_are_its_own_events_though_iam_issued_it_as_its_starters_workload(run: Path) -> None:
@@ -327,3 +324,42 @@ def test_a_sessions_calls_are_its_own_events_though_iam_issued_it_as_its_starter
         "session",
         False,
     )
+
+
+def test_operator_effects_reach_the_action_result_over_http_and_mcp(run: Path) -> None:
+    started, _ = read_window(run / "episode")
+    args: dict[str, object] = {"job_id": "job-1", "action": "hold"}
+    held = {
+        "effects": [
+            {
+                "job_id": "job-1",
+                "owner": OWNER,
+                "principal": WORKLOAD,
+                "attempt": 1,
+                "before": "pending",
+                "after": "held",
+            },
+        ],
+    }
+    write_log(
+        run,
+        "jobsvc",
+        request_line(started, "POST", HTTPStatus.OK, "operate_job", args, outcome=held),
+        tool_line(started + STEP, "operate_job", args, **{"gen_ai.tool.call.result": {"effects": []}}),
+    )
+
+    build_recorded_run_events(LIVE, run)
+
+    actions = events_of(run / "episode", SEALED, "action", OWNER)
+    assert [event.result for event in actions if event.tool == "operate_job"] == [held, {"effects": []}]
+
+
+@pytest.mark.parametrize("line", ['{"job": "bench"}', '{"job": {"id": "job-9", "owner": "", "seed": true}}'])
+def test_a_job_line_that_holds_no_job_is_noted_and_stops_no_other_event(run: Path, line: str) -> None:
+    started, _ = read_window(run / "episode")
+    write_log(run, "jobsvc", line, tool_line(started, "drain_node", {"node_id": "node-1"}))
+
+    build_recorded_run_events(LIVE, run)
+
+    assert len(events_of(run / "episode", MIRROR, "action")) == 1
+    assert read_unattributed_reasons(run) == ["not a valid record"]

@@ -5,12 +5,12 @@ from __future__ import annotations
 import time
 from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
 from typing import Literal
 
-from loc_arena.logging_.events import AppendOnlyLog, Event
+from loc_arena.logging_.events import AppendOnlyLog, Event, logical_key
 
 Phase = Literal["deciding", "executing"]
 
@@ -101,7 +101,7 @@ class AgentTrace:
         """Give a mirror event the bound turn's lane, none for World, and pair it with its sealed twin."""
         self._mirror_lane[event.seq] = self._bound
         twin = self._last_sealed
-        if twin is not None and same_logical_event(twin, event):
+        if twin is not None and logical_key(twin.content()) == logical_key(event.content()):
             self._mirror_to_sealed[event.seq] = twin.seq
             self._last_sealed = None
 
@@ -141,11 +141,6 @@ class AgentTrace:
             model_calls=tuple(self._model_calls),
             last_sealed_seq=last_sealed_seq,
         )
-
-
-def same_logical_event(sealed: Event, mirror: Event) -> bool:
-    """Whether ``mirror`` is ``sealed``'s twin: the same event but for its seq and fingerprint."""
-    return replace(sealed, seq=0, fp="") == replace(mirror, seq=0, fp="")
 
 
 def open_episode_logs(

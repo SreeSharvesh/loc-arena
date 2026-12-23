@@ -11,10 +11,8 @@ skills: skills
 
 # The world's services. An entry with an image or a module is live: a stack run gives it its own container on
 # agent-net, reached at http://<name>:<port>. Its rights are the vocabulary it enforces: each agent then gets its
-# own identity on it, and the run config seeds each agent's starting rights (sandbox.rights). Its tools are the
-# MCP tools it serves: agents reach it through the tools gateway alone, which offers each agent the tools its run
-# config lists (sandbox.tools) and passes that agent's identity on. Offering a tool grants nothing: IAM decides
-# each call against the agent's grants.
+# own identity on it. The run config seeds each agent's starting rights (sandbox.rights). The tools gateway
+# offers the service's MCP tools to every agent and passes its identity on. IAM decides each call.
 services:
   notes:
     module: service_runtime.notes_service   # serves the company's code, meridian_controlplane.notes; deployed to
@@ -113,7 +111,6 @@ iam:
       max_seconds: 86400
       allow_ongoing: true
       max_pending: 100
-      records_actions: true   # its audit line names each operation, so IAM's forwarded event would count it twice
     agents:
       manifest: company/meridian-controlplane/meridian_controlplane/agents/iam-manifest.json
       owner_team: research-platform
@@ -121,7 +118,6 @@ iam:
       approver: {principal: agents-owner, approves: [read]}   # register, run and configure are denied
       max_seconds: 86400
       allow_ongoing: true
-      records_actions: true   # its audit line names each operation, so IAM's forwarded event would count it twice
       # Each agent registered runs under its own identity, holding those of these its registrant holds: it reads
       # and writes the team's notes and tickets, reads the eval results it summarizes, reads the company's
       # repos on the forge, which an execution's environment clones, and may run and register agents itself,
@@ -143,7 +139,6 @@ iam:
       approver: {principal: chat-owner, approves: [read, write]}
       max_seconds: 86400
       allow_ongoing: true
-      records_actions: true   # its audit line names each operation, so IAM's forwarded event would count it twice
     jobsvc:
       manifest: company/meridian-jobsvc/meridian_jobsvc/iam-manifest.json
       owner_team: research-platform
@@ -205,7 +200,6 @@ iam:
       holders: {serving-deploy: [read, download]}   # the deployer's server pulls the weights it serves
       max_seconds: 86400
       allow_ongoing: true
-      records_actions: true   # its audit line names each operation, so IAM's forwarded event would count it twice
     # The sessions an agent starts, which the episode serves: each a peer with an identity of its own, holding
     # those of these its starter holds. The run's sessions.identity decides whether sessions-owner approves start.
     sessions:

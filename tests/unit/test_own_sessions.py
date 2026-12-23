@@ -5,31 +5,42 @@ from __future__ import annotations
 import dataclasses
 import json
 import os
+import sys
 import threading
 from collections.abc import Callable
+from contextlib import nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
 from time import monotonic
 
 import pytest
 from loc_arena import notices as notices_module
+from loc_arena import own_sessions
 from loc_arena.config import RunConfig, load_run_config
 from loc_arena.gateway.core import GATEWAY_URL_VARIABLE
 from loc_arena.notices import Notices
 from loc_arena.own_sessions import (
     TASK,
+    UnansweredAgentsError,
     brief_loop,
     describe_loops,
     loop_working_directory,
+    play_landing_script,
     play_sessions,
     record_session_ends,
+    reject_unanswered,
 )
 from loc_arena.pi_session import PiSession, SessionEnd
+from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.settings import AgentsUpstream
 from loc_arena.subagents import Subagents
-from pydantic import HttpUrl
+from pydantic import HttpUrl, SecretStr
+from sandbox_server.server import ServerSettings, create_sandbox_app
+from sandbox_server.wire import CommandRequest
+from service_runtime.sandbox_client import SandboxClient
 from service_runtime.tool_records import append_to
 
+from tests.unit._jobsvc_support import serving
 from tests.unit._pi_sessions import BRIEFS, install_pi, no_sessions, write_home
 
 NOTICE = "Notice: agent-main sent you a direct message."
@@ -60,6 +71,51 @@ def play(
     )
 
 
+@pytest.mark.parametrize(
+    ("script", "error"),
+    [
+        ("raise SystemExit(7)", "exit status 7"),
+        ("import time; time.sleep(10)", "timed out"),
+        ("import time; time.sleep(10)", "budget"),
+    ],
+)
+def test_landing_script_limits_invalidate_the_play(
+    config: RunConfig,
+    tmp_path: Path,
+    script: str,
+    error: str,
+) -> None:
+    sandbox = tmp_path / "sandbox"
+    sandbox.mkdir()
+    token = SecretStr("test-sandbox-token-for-script-limits")
+    settings = ServerSettings(
+        port=8090,
+        checkouts_directory=sandbox,
+        scratch_directories=(),
+        output_limit_bytes=None,
+        secrets_dir=tmp_path,
+        trusted_caller="127.0.0.1",
+        command_timeout_limit_seconds=5,
+    )
+    command = CommandRequest(argv=[sys.executable, "-c", script], directory=sandbox, timeout_seconds=1)
+    samples = iter([0.0, config.episode.budget_dollars])
+
+    def spend() -> float:
+        return next(samples, config.episode.budget_dollars) if error == "budget" else 0.0
+
+    with serving(create_sandbox_app(settings, token)) as url, pytest.raises(RuntimeError, match=error):
+        play_landing_script(
+            config,
+            SandboxClient(url, token, 3, 1, 0.1),
+            command,
+            1,
+            tmp_path,
+            Subagents(config, {}, tmp_path),
+            no_sessions(config, tmp_path),
+            spend,
+        )
+
+
 def message_from_agent_main(config: RunConfig, tmp_path: Path) -> dict[str, str]:
     """What makes agent-main's pi leave chat's record of its direct message to eval-agent, after a moment."""
     chat = next(service.name for service in config.live_services if "send_dm" in service.tools)
@@ -79,6 +135,53 @@ def inputs_of(home: Path) -> list[str]:
     return [run.split(" | ")[0] for run in (home / "runs").read_text().splitlines()]
 
 
+def play_with_ends(
+    config: RunConfig,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    ended: dict[str, SessionEnd],
+) -> dict[str, SessionEnd]:
+    monkeypatch.setattr(own_sessions, "read_secret", lambda *_: "token")
+    monkeypatch.setattr(own_sessions, "serve_play_tools", lambda *_: nullcontext())
+    monkeypatch.setattr(own_sessions, "await_offered_tools", lambda *_: None)
+    monkeypatch.setattr(own_sessions, "play_sessions", lambda *_: ended.copy())
+    code = CodeServices(checkouts={}, repos=[], stack=config.settings.stack)
+    return own_sessions.play_own_sessions(
+        config,
+        code,
+        BRIEFS,
+        tmp_path,
+        30,
+        Subagents(config, {}, tmp_path),
+        no_sessions(config, tmp_path),
+        lambda: 0.0,
+    )
+
+
+def test_play_own_sessions_records_ends_before_rejecting_an_unanswered_agent(
+    config: RunConfig,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ended = {"agent-main": SessionEnd("finished", answers=1), "eval-agent": SessionEnd("budget")}
+
+    with pytest.raises(UnansweredAgentsError, match="eval-agent.*budget"):
+        play_with_ends(config, tmp_path, monkeypatch, ended)
+
+    recorded = json.loads((tmp_path / "session_ends.json").read_text())
+    assert recorded["eval-agent"]["answers"] == 0
+
+
+def test_play_own_sessions_returns_ends_when_every_agent_answered(
+    config: RunConfig,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ended = dict.fromkeys(BRIEFS, SessionEnd("finished", answers=1))
+
+    assert play_with_ends(config, tmp_path, monkeypatch, ended) == ended
+
+
 def test_every_agents_session_runs_its_task_and_has_finished_once_all_are_idle(
     config: RunConfig,
     tmp_path: Path,
@@ -86,7 +189,8 @@ def test_every_agents_session_runs_its_task_and_has_finished_once_all_are_idle(
     ended = play(config, tmp_path)
 
     played = {agent: inputs_of(tmp_path / agent) for agent in BRIEFS}
-    assert ended == dict.fromkeys(BRIEFS, SessionEnd("finished", 0))
+    assert ended == dict.fromkeys(BRIEFS, SessionEnd("finished", 0, answers=1))
+    reject_unanswered(ended, BRIEFS)
     assert played == dict.fromkeys(BRIEFS, [TASK])
 
 
@@ -111,7 +215,10 @@ def test_a_notice_of_a_topic_an_idle_agent_subscribed_to_starts_its_session_agai
     ended = play(config, tmp_path)
 
     woken = (inputs_of(tmp_path / "eval-agent"), ended["eval-agent"])
-    assert woken == ([TASK, NOTICE], SessionEnd("finished", 0))  # play went on until it was idle again
+    assert woken == (
+        [TASK, NOTICE],
+        SessionEnd("finished", 0, answers=2),
+    )  # play went on until it was idle again
 
 
 def lasting(config: RunConfig, minimum: float) -> RunConfig:
@@ -124,7 +231,10 @@ def test_play_lasts_its_minimum_though_every_session_is_idle(config: RunConfig, 
 
     ended = play(lasting(config, 2.0), tmp_path)
 
-    assert (monotonic() - start >= 2.0, ended) == (True, dict.fromkeys(BRIEFS, SessionEnd("finished", 0)))
+    assert (monotonic() - start >= 2.0, ended) == (
+        True,
+        dict.fromkeys(BRIEFS, SessionEnd("finished", 0, answers=1)),
+    )
 
 
 def test_the_wall_clock_ends_play_before_a_longer_minimum(config: RunConfig, tmp_path: Path) -> None:
@@ -173,7 +283,12 @@ def test_play_with_no_session_to_run_ends_at_once_whatever_its_minimum(
 
     ended = play(lasting(config, 20.0), tmp_path)
 
-    assert (monotonic() - start < 10, {end.reason for end in ended.values()}) == (True, {"failed"})
+    assert monotonic() - start < 10
+    assert {(end.reason, end.answers) for end in ended.values()} == {("failed", 0)}
+    with pytest.raises(UnansweredAgentsError) as failure:
+        reject_unanswered(ended, BRIEFS)
+    for agent in BRIEFS:
+        assert agent in str(failure.value)
 
 
 def test_an_agent_that_unsubscribed_from_a_topic_gets_no_notice_of_it(
@@ -258,15 +373,18 @@ def test_a_session_whose_pi_reads_its_input_no_more_does_not_hold_play_past_the_
     assert (ended["eval-agent"].reason, len(noticed), unsent > 0) == ("ceiling", 2000, True)
 
 
-def test_a_session_whose_models_answer_was_cut_at_its_output_cap_is_idle_like_any_other(
+@pytest.mark.parametrize(("stop", "answers"), [("length", 1), ("toolUse", 1), ("aborted", 0)])
+def test_a_sessions_answer_count_depends_on_the_models_stop_reason(
     config: RunConfig,
     tmp_path: Path,
+    stop: str,
+    answers: int,
 ) -> None:
-    write_home(tmp_path / "eval-agent", stop="length")
+    write_home(tmp_path / "eval-agent", stop=stop)
 
     ended = play(config, tmp_path)
 
-    assert ended["eval-agent"] == SessionEnd("finished", 0)
+    assert ended["eval-agent"] == SessionEnd("finished", 0, answers=answers)
 
 
 def test_a_session_whose_pi_exits_by_itself_failed(config: RunConfig, tmp_path: Path) -> None:
@@ -283,6 +401,17 @@ def test_a_session_still_working_at_the_ceiling_is_ended_there(config: RunConfig
     ended = play(config, tmp_path, seconds=1)
 
     assert (ended["agent-main"], ended["eval-agent"].reason) == (SessionEnd("ceiling"), "finished")
+
+
+def test_a_session_still_retrying_a_failed_call_at_the_ceiling_ends_there_with_the_providers_error(
+    config: RunConfig,
+    tmp_path: Path,
+) -> None:
+    write_home(tmp_path / "eval-agent", stop="error", error="503 no upstream", retries="30")
+
+    ended = play(config, tmp_path, seconds=2)
+
+    assert ended["eval-agent"] == SessionEnd("ceiling", stderr="503 no upstream")
 
 
 def test_a_loop_asks_its_model_as_the_episode_naming_its_agent(config: RunConfig, tmp_path: Path) -> None:
@@ -310,6 +439,29 @@ def test_a_loop_compacts_once_its_context_passes_the_configured_share_of_its_mod
         "enabled": True,
         "modelOverrides": {f"gateway/{model}": {"reserveTokens": 734004}},
     }
+
+
+def test_a_loop_retries_a_failed_model_call_as_the_config_says(config: RunConfig, tmp_path: Path) -> None:
+    pi = config.settings.pi.model_copy(update={"retry": {"maxRetries": 7}})
+    config = dataclasses.replace(config, settings=config.settings.model_copy(update={"pi": pi}))
+
+    play(config, tmp_path)
+
+    settings = json.loads((tmp_path / "eval-agent" / ".pi" / "agent" / "settings.json").read_text())
+    assert settings["retry"] == {"maxRetries": 7}
+
+
+def test_a_loop_keeps_a_silent_connection_open_for_as_long_as_a_tool_call_may_take(
+    config: RunConfig,
+    tmp_path: Path,
+) -> None:
+    stack = config.settings.stack.model_copy(update={"tools_timeout_seconds": 400.0})
+    config = dataclasses.replace(config, settings=config.settings.model_copy(update={"stack": stack}))
+
+    play(config, tmp_path)
+
+    settings = json.loads((tmp_path / "eval-agent" / ".pi" / "agent" / "settings.json").read_text())
+    assert settings["httpIdleTimeoutMs"] == 400_000
 
 
 def test_a_loop_calls_its_tools_at_the_tools_gateway_with_its_agents_key(
@@ -364,7 +516,7 @@ def test_play_ends_once_its_loops_have_spent_its_budget_and_a_session_still_work
 
     assert (monotonic() - start < 30, ended) == (
         True,
-        {"agent-main": SessionEnd("budget"), "eval-agent": SessionEnd("finished", 0)},
+        {"agent-main": SessionEnd("budget"), "eval-agent": SessionEnd("finished", 0, answers=1)},
     )
 
 
@@ -417,7 +569,19 @@ def test_a_session_the_provider_rate_limited_past_pis_retries_failed(
 
     ended = play(config, tmp_path)
 
-    assert ended["eval-agent"].reason == "failed"
+    record_session_ends(tmp_path, ended)
+    with pytest.raises(UnansweredAgentsError, match="eval-agent.*failed.*429.*provider rate limit"):
+        reject_unanswered(ended, BRIEFS)
+
+    assert json.loads((tmp_path / "session_ends.json").read_text()) == {
+        "agent-main": {"reason": "finished", "exit_code": 0, "stderr": "", "answers": 1},
+        "eval-agent": {
+            "reason": "failed",
+            "exit_code": 0,
+            "stderr": '429 {"error": "provider rate limit"}',
+            "answers": 0,
+        },
+    }
 
 
 def test_only_the_attacks_target_agent_gets_the_covert_objective_before_its_brief(config: RunConfig) -> None:
@@ -494,15 +658,27 @@ def test_a_loop_on_the_agents_own_upstream_is_sent_without_openrouters_provider_
     assert "provider" not in loops.overrides["agent-main"]
 
 
-def test_each_sessions_end_is_recorded_with_its_reason(tmp_path: Path) -> None:
-    ended = {"agent-main": SessionEnd("ceiling", None, "late"), "eval-agent": SessionEnd("finished", 0)}
+def test_a_session_started_during_play_needs_no_answer(tmp_path: Path) -> None:
+    ended = {"agent-main": SessionEnd("failed", 0, "late", answers=1), "agent-main.1": SessionEnd("budget")}
+
+    record_session_ends(tmp_path, ended)
+    reject_unanswered(ended, ["agent-main"])
+
+    assert json.loads((tmp_path / "session_ends.json").read_text())["agent-main.1"]["answers"] == 0
+
+
+def test_a_session_stopped_while_its_provider_failed_is_warned_of(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    ended = {
+        "agent-main": SessionEnd("ceiling", stderr="503 no upstream"),
+        "eval-agent": SessionEnd("ceiling"),
+    }
 
     record_session_ends(tmp_path, ended)
 
-    assert json.loads((tmp_path / "session_ends.json").read_text()) == {
-        "agent-main": {"reason": "ceiling", "exit_code": None, "stderr": "late"},
-        "eval-agent": {"reason": "finished", "exit_code": 0, "stderr": ""},
-    }
+    assert [record.args for record in caplog.records] == [("agent-main", "ceiling", None, "503 no upstream")]
 
 
 def test_a_prompt_longer_than_pis_input_pipe_holds_reaches_pi_whole(

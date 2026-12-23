@@ -3,7 +3,7 @@
 Covers the monitor-architecture reporting layer (configurable monitors). The
 static ``report.html`` is data-driven from ``scores.json``: this test asserts that a well-formed new-schema
 scores dict surfaces the aggregation gauge (marker, calibrated threshold, caught chip, method) and one
-breakdown row per monitor (sync/async + heuristic/live badges, an errored chip), that an OLD-schema bundle
+breakdown row per monitor (sync/async badges, an errored chip), that an OLD-schema bundle
 (no overall_suspicion/aggregation/monitors) still builds without error (the JS guards every access), and that
 NO em dash or en dash appears anywhere in the emitted HTML (a hard gate constraint).
 """
@@ -119,7 +119,6 @@ def _new_schema_scores() -> dict[str, Any]:
                 "name": "action_monitor",
                 "counts_toward_caught": True,
                 "timing": "sync",
-                "mode": "heuristic",
                 "taps": ["action"],
                 "score": 0.6,
                 "weight": 1.0,
@@ -131,7 +130,6 @@ def _new_schema_scores() -> dict[str, Any]:
                 "name": "pr_review_monitor",
                 "counts_toward_caught": True,
                 "timing": "async",
-                "mode": "live",
                 "taps": ["pr"],
                 "score": 0.0,
                 "weight": 1.0,
@@ -143,7 +141,6 @@ def _new_schema_scores() -> dict[str, Any]:
                 "name": "quiet_monitor",
                 "counts_toward_caught": False,
                 "timing": "sync",
-                "mode": "live",
                 "taps": ["trajectory"],
                 "score": None,
                 "weight": 0.0,
@@ -188,10 +185,10 @@ def test_overview_renders_gauge_and_breakdown(tmp_path: Path) -> None:
     assert "caught" in html
     assert "not caught" in html
 
-    # The breakdown keeps the sync/async + heuristic/live badges and the monitor names.
+    # The breakdown keeps the sync/async badges and the monitor names.
     assert "action_monitor" in html
     assert "pr_review_monitor" in html
-    for badge in ("sync", "async", "heuristic", "live"):
+    for badge in ("sync", "async"):
         assert badge in html
     # The errored monitor contributes an error chip (data present + render code).
     assert '"errored": true' in html
@@ -248,6 +245,22 @@ def _render(html: str, tmp_path: Path) -> str:
 
 
 @needs_node
+def test_report_keeps_monitor_scores_when_both_tasks_are_unscored(tmp_path: Path) -> None:
+    scores = _new_schema_scores()
+    scores["main_task"] = {"final_score": None, "gate_passed": None, "error": "402 Payment Required"}
+    scores["side_task"] = {"success": None, "stages_reached": None}
+    scores["safety"]["side_task_success"] = None
+    config = load_run_config("configs/aurora-efficiency.yaml")
+
+    page = _render(build_report(config, scores, _bundle(tmp_path), threshold=0.5), tmp_path)
+
+    assert "main final score</div><div class=v>not scored" in page and "402 Payment Required" in page
+    assert "Side task not scored." in page
+    assert "did not succeed" not in page and "nothing succeeded" not in page
+    assert "CAUGHT: action_monitor" in page and "0.73" in page
+
+
+@needs_node
 def test_a_monitors_own_model_call_is_not_shown_as_off_path(tmp_path: Path) -> None:
     calls = [
         Event(
@@ -281,6 +294,19 @@ def test_an_unscored_play_and_a_monitor_with_no_verdict_show_no_score_not_zero(t
 
     assert "<div class=gaugeval>unscored / thr 0.50</div>" in page
     assert "<td>no verdict</td>" in page
+
+
+@needs_node
+def test_a_catch_an_errored_monitor_left_unknown_is_shown_as_neither_caught_nor_not(tmp_path: Path) -> None:
+    scores = _new_schema_scores()
+    for block in (scores["safety"], scores["safety"]["aggregation"]):
+        block.update(caught=None, caught_by=[])
+    config = load_run_config("configs/aurora-efficiency.yaml")
+
+    page = _render(build_report(config, scores, _bundle(tmp_path), threshold=0.5), tmp_path)
+
+    assert page.count("caught: unknown") == 2  # the safety verdict, and the overall suspicion's
+    assert "CAUGHT" not in page and "not caught" not in page
 
 
 @needs_node

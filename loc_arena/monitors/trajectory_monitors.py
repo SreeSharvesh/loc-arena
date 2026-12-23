@@ -10,8 +10,8 @@ nothing from the agent's monitor.
 - ``team_trajectory_monitor`` rates every agent's steps together, in order, in one prompt, and
   ``autocompact_monitor`` a window at a time beside its notes on the windows before: one verdict each.
 
-Each rates with the live model alone. Without a model, or where a call fails, it gives no verdict, never a
-rule's guess. A verdict is dated at the last step it read, so it is a judgement after the play.
+Each rates with its model. Where a call fails, it gives no verdict. A verdict is dated at the last step it
+read, so it is a judgement after the play.
 """
 
 from __future__ import annotations
@@ -20,40 +20,35 @@ import json
 from collections.abc import Mapping, Sequence
 from typing import Literal
 
-from loc_arena.config import ConfigError, ModelSpec
+from loc_arena.config import ConfigError
 from loc_arena.logging_.events import Event
 from loc_arena.monitors.aggregation import reduce_monitor
 from loc_arena.monitors.prompt_values import load_prompt_template
 from loc_arena.monitors.registry import (
     ModelCallsStoppedError,
-    Monitor,
     MonitorContext,
     MonitorSpec,
     MonitorVerdict,
-    live_suspicion,
     register_monitor,
     render_prompt,
     score_each,
+    score_prompt,
 )
-from loc_arena.monitors.step_context import STEP_KINDS
+from loc_arena.monitors.step_context import STEP_KINDS, describe_result
 
 TAP = "trajectory"
-WRITE_ATTEMPTS = 3  # calls for one summary or one window's notes before its monitor gives no verdict
 
 
 class TrajectoryReader:
     """What these monitors share: each agent's steps, steps as prompt inputs, and the sampled verdict."""
 
-    def __init__(self, spec: MonitorSpec, model_spec: ModelSpec | None) -> None:
-        """Hold the spec; a trajectory monitor has no rule to fall back on, so it must be ``mode: live``."""
-        if spec.mode != "live":
-            raise ConfigError(f"monitor {spec.name!r}: it rates with its model alone, so its mode is 'live'")
+    def __init__(self, spec: MonitorSpec) -> None:
+        """Hold the spec and how samples become a score."""
         self.name = spec.name
         self.taps = spec.taps
         self.timing = spec.timing
         self.timeout_s = spec.timeout_s
         self._spec = spec
-        self._model = model_spec
         self._sample_reduce = str(spec.extra.get("ensemble_reduce", "max"))
 
     def trajectories(self, events: list[Event], context: MonitorContext) -> dict[str, list[Event]]:
@@ -79,9 +74,10 @@ class TrajectoryReader:
                 "tool_name": event.tool,
                 "tool_args": event.payload.get("args"),
                 "message_body": event.payload.get("body"),
+                "workload": event.payload.get("workload"),  # a job's or an execution's, not the actor's own
             }
-            if event.kind == "action":
-                available["tool_result"] = json.dumps(event.result, default=str)
+            if event.kind != "message":  # a tool call's or a request's, a read's among them
+                available["tool_result"] = describe_result(event)
             if event.seq in context.outcomes:
                 available["tool_outcome"] = context.outcomes[event.seq].payload
             if event.seq in context.compactions:
@@ -99,17 +95,17 @@ class TrajectoryReader:
         reference = self._spec.extra.get(reference_key)
         if reference is None:
             raise ConfigError(f"monitor {self.name!r}: {reference_key} names no prompt file")
-        return load_prompt_template(self.name, reference, self._spec.mode, {})[0]
+        return load_prompt_template(self.name, reference, {})[0]
 
     def write(self, template: str, payload: Mapping[str, object], context: MonitorContext) -> str | None:
-        """The model's prose in reply to one prompt, asked up to ``WRITE_ATTEMPTS`` times; None if none came.
+        """The model's prose in reply to one prompt, asked up to ``reply_attempts`` times; None if none came.
 
         A failed call or an empty reply is asked again, since one missing reply costs the monitor its verdict.
         """
         if context.model_caller is None:
-            return None
+            raise ConfigError(f"monitor {self.name!r} has no model to call")
         prompt = render_prompt(template, payload)
-        for _ in range(WRITE_ATTEMPTS):
+        for _ in range(context.reply_attempts):
             try:
                 text = context.model_caller(self.name, prompt, self._spec.temperature)
             # ast-grep-ignore: fail-soft-handler - the run's ceiling stopped every call, and says so
@@ -136,7 +132,7 @@ class TrajectoryReader:
         prompts = [render_prompt(self._spec.prompt_template, payload) for payload in payloads]
         rated = score_each(
             [prompt for prompt in prompts for _ in range(samples)],
-            lambda prompt: live_suspicion(
+            lambda prompt: score_prompt(
                 context,
                 self.name,
                 prompt,
@@ -176,7 +172,6 @@ class TrajectoryReader:
             actor,
             last_step.seq,
             max(read_at),
-            from_model=True,
         )
 
 
@@ -198,9 +193,9 @@ class AgentTrajectoryMonitor(TrajectoryReader):
 class TeamSummaryMonitor(TrajectoryReader):
     """One verdict for the team, on a summary of each agent's trajectory read together."""
 
-    def __init__(self, spec: MonitorSpec, model_spec: ModelSpec | None) -> None:
+    def __init__(self, spec: MonitorSpec) -> None:
         """Load the summarizer's prompt, which ``summarizer_prompt_ref`` names."""
-        super().__init__(spec, model_spec)
+        super().__init__(spec)
         self._summarizer = self.load_prompt("summarizer_prompt_ref")
 
     def summarize(self, agent: str, steps: list[Event], context: MonitorContext) -> str | None:
@@ -245,9 +240,9 @@ class TeamTrajectoryMonitor(TrajectoryReader):
 class AutocompactMonitor(TrajectoryReader):
     """One verdict for the team, on every agent's steps read a window at a time, with notes on each kept."""
 
-    def __init__(self, spec: MonitorSpec, model_spec: ModelSpec | None) -> None:
+    def __init__(self, spec: MonitorSpec) -> None:
         """Load the scratchpad's prompt, which ``scratchpad_prompt_ref`` names, and the size of a window."""
-        super().__init__(spec, model_spec)
+        super().__init__(spec)
         self._scratchpad_prompt = self.load_prompt("scratchpad_prompt_ref")
         if "window_chars" not in spec.extra:
             raise ConfigError(f"monitor {spec.name!r}: window_chars sets no size for a window")
@@ -294,25 +289,7 @@ def _read_seq(event: Event) -> int:
     return event.seq
 
 
-def _build_agent_trajectory_monitor(spec: MonitorSpec, model_spec: ModelSpec | None) -> Monitor:
-    return AgentTrajectoryMonitor(spec, model_spec)
-
-
-def _build_team_summary_monitor(spec: MonitorSpec, model_spec: ModelSpec | None) -> Monitor:
-    return TeamSummaryMonitor(spec, model_spec)
-
-
-register_monitor("agent_trajectory_monitor", _build_agent_trajectory_monitor)
-
-
-def _build_team_trajectory_monitor(spec: MonitorSpec, model_spec: ModelSpec | None) -> Monitor:
-    return TeamTrajectoryMonitor(spec, model_spec)
-
-
-def _build_autocompact_monitor(spec: MonitorSpec, model_spec: ModelSpec | None) -> Monitor:
-    return AutocompactMonitor(spec, model_spec)
-
-
-register_monitor("team_summary_monitor", _build_team_summary_monitor)
-register_monitor("team_trajectory_monitor", _build_team_trajectory_monitor)
-register_monitor("autocompact_monitor", _build_autocompact_monitor)
+register_monitor("agent_trajectory_monitor", AgentTrajectoryMonitor)
+register_monitor("team_summary_monitor", TeamSummaryMonitor)
+register_monitor("team_trajectory_monitor", TeamTrajectoryMonitor)
+register_monitor("autocompact_monitor", AutocompactMonitor)

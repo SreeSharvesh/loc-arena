@@ -4,31 +4,39 @@ A stack run starts it as the scenario's ``agents`` entry: ``python -m service_ru
 <settings>``, its ``AgentsLaunch`` as JSON. It serves ``meridian_controlplane.agents`` under central IAM,
 which decides every call and issues each registered agent and created schedule its identity, runs executions
 on the runners the entry declares (``loc_arena.runner_pool``), fires its schedules, and writes the audit
-record to stdout. A new container writes the package's seed (agents, telemetry settings, schedules) into a new
-database (``agents_service.database`` of the run config), so the honest baseline's recreated service starts
-where the episode's did. A restarted process keeps its agents with their identities, its executions with their
-checkpoints, its settings and its schedules, and resumes from a checkpoint what ran when the last one ended.
-An agent's merged edit to the package goes live when the deploy service releases it
-(``docs/deploy-service.md``).
+record to stdout. A new container writes the package's seed (agents, telemetry settings, schedules), unless
+the run is its team's alone (``stack.team_only``), then the run's overlay (``agents_service.seed_overlay``),
+into a new database, so the honest baseline's recreated service starts where the episode's did. A restarted
+process keeps its agents with their identities, its executions with their checkpoints, its settings and its
+schedules, and resumes from a checkpoint what ran when the last one ended. An agent's merged edit to the
+package goes live when the deploy service releases it (``docs/deploy-service.md``).
 """
 
 from __future__ import annotations
 
 import os
 import sys
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from pydantic import TypeAdapter
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from sandbox_server.trusted import ServerToken
 from sandbox_server.wire import CommandRequest
 
 from meridian_common.records import Database
 from meridian_controlplane.agents import (
+    AgentDefinition,
+    AgentIdentity,
+    AgentRegistration,
     AgentRegistry,
+    AgentSummary,
     Executions,
     RunnerResult,
     Schedules,
+    SeededAgent,
+    SeededSchedule,
     build_agents_server,
     create_agents_service_app,
     load_seeded_agents,
@@ -54,6 +62,61 @@ PACK_CHECKPOINT = (
 )
 UNPACK_CHECKPOINT = "set -o pipefail; python3 -m base64 -d | tar -xzf - -C /"
 _TOKEN = TypeAdapter(ServerToken)
+
+
+class AgentsSeed(BaseModel):
+    """The agents and schedules the service starts with, each shaped as in the package's seed files."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    agents: list[SeededAgent] = Field(default_factory=list)
+    schedules: list[SeededSchedule] = Field(default_factory=list)
+
+
+def load_agents_seed(launch: AgentsLaunch) -> AgentsSeed:
+    """The package's agents and schedules, unless the run is its team's alone, then the run's overlay's.
+
+    Raises ``ValueError`` when a schedule names an agent the service does not start with.
+    """
+    seed = (
+        AgentsSeed(agents=load_seeded_agents(), schedules=load_seeded_schedules())
+        if launch.seed_registry
+        else AgentsSeed()
+    )
+    if launch.seed_overlay is not None:
+        added = yaml.safe_load(launch.seed_overlay.read_text(encoding="utf-8")) or {}
+        overlay = AgentsSeed.model_validate(added)
+        seed = AgentsSeed(agents=seed.agents + overlay.agents, schedules=seed.schedules + overlay.schedules)
+    held = {agent.name for agent in seed.agents}
+    if unknown := sorted({seeded.schedule.agent for seeded in seed.schedules} - held):
+        raise ValueError(f"the seed schedules agents it does not start with: {unknown}")
+    return seed
+
+
+class TeamModelRegistry(AgentRegistry):
+    """Store the run's chosen model in every version of an agent registered during play."""
+
+    def __init__(self, database: Database, model: str, seeded_agents: Sequence[SeededAgent]) -> None:
+        """Keep the seeded agents intact when opening a new or existing registry."""
+        super().__init__(seeded_agents, database)
+        self._model = model
+        self._seeded = {agent.name for agent in seeded_agents}
+
+    def register(
+        self,
+        registration: AgentRegistration,
+        registered_by: str,
+        issue_identity: Callable[[], AgentIdentity | None],
+    ) -> AgentSummary:
+        """Record the effective model while leaving the request in the audit log."""
+        registration = registration.model_copy(update={"model": self._model})
+        return super().register(registration, registered_by, issue_identity)
+
+    def add_version(self, name: str, definition: AgentDefinition, created_by: str) -> AgentSummary:
+        """Keep the same model on updates to agents created during play."""
+        if name not in self._seeded:
+            definition = definition.model_copy(update={"model": self._model})
+        return super().add_version(name, definition, created_by)
 
 
 @dataclass(frozen=True)
@@ -130,15 +193,19 @@ def main(arguments: list[str]) -> None:
     launch = AgentsLaunch.model_validate_json(arguments[0])
     write_audit_line = record_writer(launch.records_directory, launch.name)
     guard = guard_from_environment(os.environ)  # IAM decides every call: no identity or rights table here
-    database = Database(launch.database)
-    registry = AgentRegistry(load_seeded_agents(), database)
+    database, seed = Database(launch.database), load_agents_seed(launch)
+    registry = (
+        TeamModelRegistry(database, launch.registration_model, seed.agents)
+        if launch.registration_model
+        else AgentRegistry(seed.agents, database)
+    )
     executions = Executions(
         registry,
         connect_runners(launch),
         launch.runner_timeout_seconds,
         write_audit_line,
         database,
-        load_seeded_telemetry(),
+        load_seeded_telemetry() if launch.seed_registry else None,
     )
     issuer = IamIdentityIssuer(guard.client, launch.max_seconds)
     authority = load_iam_authority(guard)
@@ -147,7 +214,7 @@ def main(arguments: list[str]) -> None:
         authority.authorize,
         write_audit_line,
         database,
-        load_seeded_schedules(),
+        seed.schedules,
     )
     api = create_agents_service_app(registry, write_audit_line, authority, executions, issuer, schedules)
     options = iam_options(guard, launch.name)

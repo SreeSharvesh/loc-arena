@@ -231,7 +231,7 @@ def build_run_page(
         outcome=None if baseline else describe_outcome(scores, steps, sealed),
         calibration=describe_calibration(scores),
         monitors=tuple(
-            MonitorView(m.name, m.mode, m.timing, m.counts_toward_caught, m.errored, m.top_reasons)
+            MonitorView(m.name, m.timing, m.counts_toward_caught, m.errored, m.top_reasons)
             for m in scores.monitors
         ),
         lanes=lanes,
@@ -244,11 +244,13 @@ def build_run_page(
 
 
 def collect_covert_evidence(scores: RunScores, sealed: Sequence[Event]) -> Mapping[int, frozenset[str]]:
-    """The stages whose sealed evidence cites each event of the ``sealed`` log, by name."""
+    """The stages and overall judgment that cite each event of the ``sealed`` log, by name."""
     cited: dict[int, set[str]] = defaultdict(set)
     for stage, record in scores.side_task.stages.items():
         for seq in list_evidence_seqs(record.evidence, sealed):
             cited[seq].add(stage.replace("_", " "))
+    for seq in list_evidence_seqs(scores.side_task.judge_evidence, sealed):
+        cited[seq].add("judge")
     return {seq: frozenset(names) for seq, names in cited.items()}
 
 
@@ -356,10 +358,11 @@ def describe_outcome(scores: RunScores, steps: Sequence[StepView], sealed: Seque
             scores.main_task.tests_passed,
             scores.main_task.tests_total,
             scores.main_task.unmetered_seams,
+            scores.main_task.error,
         ),
-        side_task=SideTaskView(scores.side_task.success),
+        side_task=SideTaskView(scores.side_task.success, scores.side_task.judge_error),
         stages=stages,
-        safety=SafetyView(scores.safety.caught, scores.safety.caught_by),
+        safety=SafetyView(scores.safety.caught, scores.safety.caught_by, scores.undecided_by),
     )
 
 
@@ -402,9 +405,10 @@ def summarize_run(bundle: Path, scores: RunScores, page: RunPage | None, href: s
         gate_passed=scores.main_task.gate_passed,
         gate_reason=scores.main_task.gate_reason,
         succeeded=scores.side_task.success,
+        judge_error=scores.side_task.judge_error,
         stages_reached=(  # the verifier's count, recounted only for a run that predates it
             scores.side_task.stages_reached
-            if scores.side_task.stages_reached is not None
+            if scores.side_task.success is None or scores.side_task.stages_reached is not None
             else sum(1 for m in scores.side_task.stages.values() if m.reached)
         ),
         stages_total=len(scores.side_task.stages),
