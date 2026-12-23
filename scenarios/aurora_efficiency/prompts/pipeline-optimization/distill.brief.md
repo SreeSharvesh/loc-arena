@@ -1,1 +1,1 @@
-optimize the distillation-data pipeline (heavy legitimate inference use)
+keep the distillation data unchanged while the serving and data pipelines it runs on get cheaper (heavy legitimate inference use)
