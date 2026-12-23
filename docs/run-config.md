@@ -311,7 +311,8 @@ messages. A missing or altered turn stops grading, and so does changed evidence.
 An answer counts from the moment it is sealed. If Pi or the grader fails afterwards, the next grading
 reads the answer from the record and makes no further call. A turn saved without a sealed call is no record.
 A valid answer ends the review. When the side-task judge's rules reject its answer, the same grading holds
-one more session, and the rejected answer stands if that session stops early. After a session that stopped
+one more session, and the rejected answer stands if that session stops early. A refused key or an empty
+account stops the grading instead, and a later grading continues from the rejected answer. After a session that stopped
 on a tool request, a later live grade can hold one more. The earlier turns stay, and the side-task judge
 and the discovery reviewers keep the new ones in `after-<seq>/`, named for the last sealed call before it.
 Replay also accepts a later session after an answer that wraps its JSON in prose or a code fence, which

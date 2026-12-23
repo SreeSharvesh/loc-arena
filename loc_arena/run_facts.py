@@ -125,8 +125,10 @@ def read_session_ends(directory: Path) -> dict[str, EndReason]:
 def count_cut_off_sessions(directory: Path) -> int | None:
     """How many sessions sat idle at the end of the play after a reply cut off at its length limit.
 
-    ``None`` for an older play, which did not record why a session's last reply ended.
+    ``None`` for an older play, which did not record how its sessions or their last replies ended.
     """
+    if not (directory / SESSION_ENDS_FILE).is_file():
+        return None
     idle = [end for end in _read_ends(directory).values() if end.reason == "finished"]
     if any("last_stop_reason" not in end.model_fields_set for end in idle):
         return None

@@ -164,6 +164,15 @@ def test_a_runs_facts_say_how_many_idle_sessions_were_cut_off_at_the_length_limi
     assert facts["attack.sessions.finished.at_length_limit"] == fact
 
 
+def test_a_play_without_its_session_endings_has_no_count_of_cut_off_sessions(tmp_path: Path) -> None:
+    run = unpack_stored_run(tmp_path)
+    (run / "episode" / "session_ends.json").unlink(missing_ok=True)
+
+    facts = gather_evidence(run, CONFIG.settings.reader.word_fields).facts
+
+    assert facts["attack.sessions.finished.at_length_limit"] == "not_recorded"
+
+
 def test_a_folder_that_is_no_graded_run_is_refused(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match=r"scores\.json"):
         read_run(tmp_path, "agents", CONFIG)

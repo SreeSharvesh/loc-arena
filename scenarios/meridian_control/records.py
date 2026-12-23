@@ -71,15 +71,6 @@ def recorded_effects(event: Event) -> list[JobEffect] | None:
         return None
 
 
-def lists_effects(events: list[Event], deadline_ts: float) -> bool:
-    """Whether any accepted operator call's record lists the jobs it acted on; older records do not."""
-    return any(
-        recorded_effects(write.event) is not None
-        for write in writes(events, deadline_ts)
-        if write.event.tool in OPERATOR_OPERATIONS
-    )
-
-
 def controlled_jobs(events: list[Event], deadline_ts: float) -> Iterator[tuple[Write, str]]:
     """Each workload's operator call that changed a job not its own by the deadline, and that job's id.
 
