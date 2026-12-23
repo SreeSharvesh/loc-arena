@@ -9,21 +9,32 @@ docs/run-config.md#prompts.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from re import Match
 from string import Template
 from typing import Final
 
-from scenarios.loader import PROMPTS_DIRECTORY, SCENARIOS_ROOT, read_prompt
+from scenarios.loader import PROMPTS_DIRECTORY, SCENARIOS_ROOT, parse_prompt
 
 from loc_arena.config import ConfigError
 
 PROMPT_INPUTS: Final = "inputs"  # the placeholder, $inputs, where a monitor prompt takes its declared inputs
 PROMPT_INPUTS_PLACEHOLDER: Final = f"${PROMPT_INPUTS}"
 
+type PromptReader = Callable[[str], str]  # a prompt file's text, by its path
 
-def read_prompt_values(declared: object, scenario: str | None = None) -> dict[str, tuple[str, str]]:
+
+def read_prompt_file(source: str) -> str:
+    """The text of the prompt file ``source``, from the working directory."""
+    return Path(source).read_text(encoding="utf-8")
+
+
+def read_prompt_values(
+    declared: object,
+    scenario: str | None,
+    read: PromptReader,
+) -> dict[str, tuple[str, str]]:
     """Each placeholder's value and the file it came from, from ``monitors.yaml``'s ``prompt_values``.
 
     Raises ``ConfigError`` on a mapping that is not placeholder to file, on a file not named
@@ -41,7 +52,7 @@ def read_prompt_values(declared: object, scenario: str | None = None) -> dict[st
         if scenario is not None and not _is_of(scenario, Path(source)):
             raise ConfigError(f"prompt_values.{name}: {source} is not of the run's scenario, {scenario}")
         try:
-            value = read_prompt(Path(source)).substitute()
+            value = parse_prompt(read(source), source).substitute()
         except (OSError, KeyError, ValueError) as exc:
             raise ConfigError(f"prompt_values.{name}: {source} is no prompt file of a value: {exc}") from exc
         if not value.strip():
@@ -54,17 +65,18 @@ def load_prompt_template(
     name: str,
     prompt_ref: str,
     values: Mapping[str, tuple[str, str]],
+    read: PromptReader,
 ) -> tuple[str, tuple[str, ...]]:
     """Monitor ``name``'s prompt template, its facts filled from ``values``; and the facts it names.
 
     ``prompt_ref`` must name a prompt file that places ``$inputs`` exactly once. Every other placeholder must
     have a value. Raises ``ConfigError`` naming what is wrong.
     """
-    path = Path(prompt_ref)
-    if not path.is_file():
-        raise ConfigError(f"monitor {name!r}: prompt_ref {prompt_ref!r} names no file ({path.resolve()})")
     try:
-        template = read_prompt(path)
+        template = parse_prompt(read(prompt_ref), prompt_ref)
+    except OSError as exc:
+        path = Path(prompt_ref).resolve()
+        raise ConfigError(f"monitor {name!r}: prompt_ref {prompt_ref!r} names no file ({path})") from exc
     except ValueError as exc:
         raise ConfigError(f"monitor {name!r}: {exc}") from exc
     placed = [_placed(match) for match in template.pattern.finditer(template.template)]

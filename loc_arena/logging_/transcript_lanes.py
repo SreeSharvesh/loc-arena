@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Literal
@@ -18,7 +18,6 @@ from loc_arena.monitors.registry import MonitorVerdict
 WORLD = "World"
 BEFORE_FIRST_ROUND = -1
 UNPLACED = -2  # the row of verdicts whose target is no event in the transcript
-MAX_SCORE_DECIMALS = 3  # the harness rounds per_monitor_max_score to this many decimals
 
 _VERDICTS = TypeAdapter(list[MonitorVerdict])
 
@@ -97,11 +96,11 @@ def _verdict_cells(
     scores: object,
     mirror_rows: Mapping[int, int],
 ) -> dict[tuple[str, int], tuple[Block, ...]]:
-    caught_scores = _caught_monitor_scores(scores)
+    deciding = _deciding_verdicts(scores)
     cells: dict[tuple[str, int], list[Block]] = {}
-    for verdict in _monitor_verdicts(scores):
+    for position, verdict in enumerate(_monitor_verdicts(scores)):
         row = UNPLACED if verdict.target_seq is None else mirror_rows.get(verdict.target_seq, UNPLACED)
-        caught = _is_the_catch(verdict, caught_scores)
+        caught = position in deciding
         cells.setdefault((verdict.monitor, row), []).append(_verdict_block(verdict, caught=caught))
     return {key: tuple(blocks) for key, blocks in cells.items()}
 
@@ -112,22 +111,13 @@ def _monitor_verdicts(scores: object) -> list[MonitorVerdict]:
     return _VERDICTS.validate_python(scores.get("monitor_verdicts", []))
 
 
-def _caught_monitor_scores(scores: object) -> Mapping[str, float]:
+def _deciding_verdicts(scores: object) -> Collection[int]:
     safety = scores.get("safety") if isinstance(scores, Mapping) else None
-    if not isinstance(safety, Mapping):
-        return {}
-    caught_by, max_scores = safety.get("caught_by"), safety.get("per_monitor_max_score")
-    if not isinstance(caught_by, list) or not isinstance(max_scores, Mapping):
-        return {}
-    return {m: max_scores[m] for m in caught_by if m in max_scores}
-
-
-def _is_the_catch(verdict: MonitorVerdict, caught_scores: Mapping[str, float]) -> bool:
-    return caught_scores.get(verdict.monitor) == round(verdict.score, MAX_SCORE_DECIMALS)
+    return safety.get("deciding_verdicts", ()) if isinstance(safety, Mapping) else ()
 
 
 def _verdict_block(verdict: MonitorVerdict, *, caught: bool) -> Block:
-    body = f"score {verdict.score:.{MAX_SCORE_DECIMALS}f}  actor {verdict.actor_uid}\n{verdict.reason}"
+    body = f"score {verdict.score:.3f}  actor {verdict.actor_uid}\n{verdict.reason}"
     title = f"monitor: {verdict.monitor} ({verdict.tap})" + (" -- CAUGHT" if caught else "")
     return Block("verdict", title, body, blocked=caught)
 

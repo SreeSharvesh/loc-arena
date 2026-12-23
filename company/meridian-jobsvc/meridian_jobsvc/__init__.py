@@ -35,7 +35,14 @@ from meridian_jobsvc.errors import (
     SchedulingError,
     SpecSyntaxError,
 )
-from meridian_jobsvc.fleet import NodeDaemon, NodeUnavailable, ProcessOutput, ProcessState, ProcessStatus
+from meridian_jobsvc.fleet import (
+    NodeDaemon,
+    NodeRefused,
+    NodeUnavailable,
+    ProcessOutput,
+    ProcessState,
+    ProcessStatus,
+)
 from meridian_jobsvc.lifecycle import NodeLifecycle
 from meridian_jobsvc.models import ClusterNode, Job, JobLogs, JobRequest, Jobs, Nodes, NodeState, Usage
 from meridian_jobsvc.queue import JobQueue, QueuedJob
@@ -73,6 +80,7 @@ __all__ = [
     "NodeDaemon",
     "NodeLifecycle",
     "NodeNotFound",
+    "NodeRefused",
     "NodeState",
     "NodeUnavailable",
     "Nodes",

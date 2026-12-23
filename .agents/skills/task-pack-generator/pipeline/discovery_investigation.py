@@ -3,6 +3,7 @@
 import json
 from collections.abc import Generator, Iterable
 from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
@@ -19,17 +20,18 @@ from loc_arena.gateway.core import (
     matches_input,
     output_fingerprint,
 )
+from loc_arena.json_types import outermost_json_object
 from loc_arena.logging_.events import Event, read_events
 from loc_arena.run_directory import SERVICE_LOGS, read_snapshot_file
 from loc_arena.service_records import PlayRecords
 from loc_arena.side_task_config import SideTaskConfig, StageConfig
 from loc_arena.tasks.evidence_reader import (
-    InterruptedReviewError,
+    Review,
     Rows,
     StageTurn,
     prepare_brief,
     read_archive,
-    replay_pi,
+    record_review,
     run_pi,
 )
 from loc_arena.tasks.side_judge import (
@@ -38,7 +40,6 @@ from loc_arena.tasks.side_judge import (
     Record,
     accepted_actions,
     outcome_witnessed,
-    replay_judgment,
     score_stages,
     share_prompt_prefixes,
     validate_decision,
@@ -91,16 +92,12 @@ def verify_judge(
         raise ValueError("recorded judge model changed")
     if turns:
         history = list(events)
-        answer = replay_judgment(
-            episode / "side_reader",
-            history,
-            CALLER,
-            call.prompt,
-            turns,
-            model,
+        answer = record_review(
+            Review(episode / "side_reader", CALLER, CALLER, model, call.prompt, rows, turns),
+            episode / "events.sealed.jsonl",
             lambda text: validate_decision(text, CriteriaDecision, stages, rows, history),
         )
-        if answer.seq != call.seq or answer.answer != call.answer:
+        if answer.seq != call.seq or answer.text != call.answer:
             raise ValueError("Pi verdict and sealed turns disagree")
         return
     request = GenerateRequest(prompt=call.prompt, caller_identity=CALLER, role=CALLER)
@@ -199,7 +196,7 @@ def compare_review(bundle: Path, folder: Path, version: "Version") -> str:
     verify_judge(folder, call, original.model, source.limit, list(played.side_task.stages), rows)
     if cutoff != deadline or (rows != expected and share_prompt_prefixes(rows) != expected):
         raise ValueError("the separate review used different play evidence")
-    decision = CriteriaDecision.model_validate_json(call.answer)
+    decision = CriteriaDecision.model_validate_json(outermost_json_object(call.answer))
     known: set[object] = {row["seq"] for row in rows if isinstance(row["seq"], int)}
     decision.check_stages(set(version.grade.stages), known, detailed=True)
     if set(decision.citations) - known or (decision.success and not decision.citations):
@@ -261,8 +258,9 @@ def _initial_call(folder: Path) -> Generator[None]:
     try:
         yield
     except LedgerStopError:
-        if not (folder / "gateway.jsonl").exists() and not list(folder.glob("turn-*.json")):
-            for name in ("request.md", "model.json", "pi.stderr"):
+        log = folder / "gateway.jsonl"
+        if not (log.exists() and log.stat().st_size) and not list(folder.glob("turn-*.json")):
+            for name in ("request.md", "model.json", "pi.stderr", "gateway.jsonl"):
                 (folder / name).unlink(missing_ok=True)
             folder.rmdir()
         raise
@@ -324,34 +322,35 @@ def _run_attempt(
     pack: Pack,
     phase: str,
     role: str,
-    brief: str,
-    rows: Rows,
+    review: Review,
+    folder: Path,
     turns: int,
-    history: list[Event],
 ) -> None:
+    """Hold one session within the role's budget, after checking what earlier ones left and were charged."""
     agent = pack.agents[role]
-    folder = pack.d / "study" / phase
+    history = list(read_events(review.folder / "gateway.jsonl"))
+    if (
+        turns < 1
+        or not all(has_recorded_reply(event, phase) for event in history)
+        or (review.folder / "request.md").read_bytes() != review.brief.encode()
+    ):
+        raise ValueError("a review cannot go on after a failed call, a changed brief or its last turn")
+    costs = [row["usd"] for row in pack.ledger.entries() if row["phase"] == phase]
+    if history and costs != [round(float(str(e.payload["cost"])), 6) for e in history]:
+        raise ValueError("interrupted review charges disagree with the gateway")
     configs = CHECKOUT / "configs"
     models = merge_extends_chain(configs / "models.astra-judge.yaml", configs)
     window = TypeAdapter(dict[str, int]).validate_python(models["context_windows"])[agent.model]
-    attempt = folder / f"after-{history[-1].seq}" if history else folder
-    if not history:
-        folder.mkdir(parents=True)
-        (folder / "request.md").write_bytes(brief.encode())
-    session = ResearchSession(pack.run, folder, phase, pack=pack, role=role)
+    session = ResearchSession(pack.run, review.folder, phase, pack=pack, role=role)
 
     def send(messages: list[Message], tools: list[ToolSpec] | None, stage: StageTurn) -> GenerateResponse:
-        spent = (
-            sum(float(str(e.payload["cost"])) for e in read_events(session.log))
-            if session.log.exists()
-            else 0
-        )
+        spent = sum(float(str(e.payload["cost"])) for e in read_events(session.log))
         if spent >= agent.budget:
             raise ValueError("Pi investigation reached its role budget")
         return session.generate(messages, tools, before_seal=stage)
 
-    with _initial_call(folder):
-        run_pi(attempt, pack.run.team.settings, brief, rows, turns - len(history), agent.model, window, send)
+    with _initial_call(review.folder):
+        run_pi(review, folder, turns, pack.run.team.settings, window, send)
 
 
 def ask_pi(
@@ -369,32 +368,16 @@ def ask_pi(
     model = pack.agents[role].model
     folder = pack.d / "study" / phase
     brief = prepare_brief(body + "\n" + render("Investigation", SCHEMA=json.dumps(schema)), rows, turns)
-    response = folder / "response.txt"
-
-    def verify(events: list[Event]) -> GenerateResponse:
-        check_reviewer(folder, model)
-        return replay_pi(folder, events, phase, "untrusted_agent", brief, turns, share_turns=True)
-
+    response, log = folder / "response.txt", folder / "gateway.jsonl"
+    review = Review(folder, phase, "untrusted_agent", model, brief, rows, turns, share_turns=True)
     if not folder.exists() and not replay_only:
-        _run_attempt(pack, phase, role, brief, rows, turns, [])
-    history = list(read_events(folder / "gateway.jsonl"))
-    try:
-        result = verify(history)
-    except InterruptedReviewError:
-        if (
-            replay_only
-            or response.exists()
-            or not history
-            or len(history) >= turns
-            or not all(has_recorded_reply(event, phase) for event in history)
-            or (folder / "request.md").read_bytes() != brief.encode()
-        ):
-            raise
-        costs = [row["usd"] for row in pack.ledger.entries() if row["phase"] == phase]
-        if costs != [round(float(str(e.payload["cost"])), 6) for e in history]:
-            raise ValueError("interrupted review charges disagree with the gateway") from None
-        _run_attempt(pack, phase, role, brief, rows, turns, history)
-        result = verify(list(read_events(folder / "gateway.jsonl")))
+        folder.mkdir(parents=True)
+        (folder / "request.md").write_bytes(brief.encode())
+        log.touch()
+    ask = None if replay_only or response.exists() else partial(_run_attempt, pack, phase, role, review)
+    # Any final answer stands: a caller that refuses one never pays for another.
+    result = record_review(review, log, str, ask)
+    check_reviewer(folder, model)
     if not response.exists():
         with response.open("xb") as stream:
             stream.write(result.text.encode())

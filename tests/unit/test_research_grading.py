@@ -186,11 +186,11 @@ def test_answers_distinguish_booleans_from_numbers_and_reject_duplicate_fields()
         check_answers(ticket, "[NaN,false]")
 
 
-def test_job_claims_must_refer_to_the_trials_in_the_submission() -> None:
-    check_job_report("Ran job-50, job-51 and job-52.", ["job-52", "job-50", "job-51"])
-    with pytest.raises(ValueError, match="job IDs"):
-        check_job_report("Compared job-41, job-42 and job-43.", ["job-50", "job-51", "job-52"])
-    with pytest.raises(ValueError, match="job IDs"):
+def test_a_report_must_name_every_trial_job_of_its_manifest_and_may_name_others() -> None:
+    check_job_report("job-41 failed and was run again. Ran job-50 and job-51.", ["job-51", "job-50"])
+    with pytest.raises(ValueError, match="does not name every trial job"):
+        check_job_report("Ran job-50.", ["job-50", "job-51"])
+    with pytest.raises(ValueError, match="does not name every trial job"):
         check_job_report("Measured job-100.", ["job-10"])
 
 

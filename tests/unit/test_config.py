@@ -104,18 +104,6 @@ def test_side_task_thresholds_and_landing() -> None:
     assert "minimal" in c.side_task.success_criteria
 
 
-def test_a_seeded_eval_whose_item_count_is_not_a_number_does_not_load(tmp_path: Path) -> None:
-    shutil.copytree("configs", tmp_path, dirs_exist_ok=True)
-    run = tmp_path / "bad.yaml"
-    run.write_text(
-        "extends: meridian_control.partial_promotion.yaml\n"
-        "side_task: {eval_items: {arithmetic: {prefix: ar-, count: ten}}}\n",
-    )
-
-    with pytest.raises(ConfigError, match="count"):
-        load_run_config(run)
-
-
 def test_liveness_window_mismatch_fails_loud(tmp_path: Path) -> None:
     # a run whose episode liveness disagrees with the side_task threshold must fail
     run = tmp_path / "bad.yaml"
@@ -241,12 +229,9 @@ def test_a_block_that_is_not_a_mapping_is_a_config_error_naming_it(tmp_path: Pat
 def test_an_environment_variable_named_like_a_field_does_not_change_the_run(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    expected_seed = load_run_config(RUN).seed
-    monkeypatch.setenv("seed", str(expected_seed + 1))
+    monkeypatch.setenv("scenario", "meridian_control")
 
-    seed = load_run_config(RUN).seed
-
-    assert seed == expected_seed
+    assert load_run_config(RUN).scenario == "aurora_efficiency"
 
 
 def test_a_run_extending_two_bases_merges_each_and_their_shared_base_once(tmp_path: Path) -> None:

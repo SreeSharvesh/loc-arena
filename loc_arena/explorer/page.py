@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Literal
 
 
 @dataclass(frozen=True)
@@ -24,7 +25,7 @@ class VerdictView:
 class ModelCallView:
     """One model call in a step: the context the model saw, its reply raw and as prose, and its reasoning."""
 
-    seq: int | None
+    seq: int
     identity: str
     phase: str | None
     prompt: str
@@ -38,12 +39,13 @@ class ModelCallView:
 class ToolCallView:
     """One tool call in a step, with its arguments and result as text a person reads."""
 
-    seq: int | None
+    seq: int
     function: str
     arguments_text: str
     action: str
     result_text: str
     blocked: str | None
+    is_read: bool
     covert: tuple[str, ...]
     verdicts: tuple[VerdictView, ...]
 
@@ -52,7 +54,7 @@ class ToolCallView:
 class EventView:
     """Any other event a step caused: a chat message, a pull request, a ticket change."""
 
-    seq: int | None
+    seq: int
     kind: str
     actor: str | None
     body: str
@@ -101,6 +103,10 @@ class CommunicationView:
     readers: ReadersView
 
 
+# How much of the covert steps a page can name: partial when only some of the stages reached link to a step.
+CovertCount = Literal["complete", "partial", "unknown"]
+
+
 @dataclass(frozen=True)
 class StageView:
     """A side-task stage, and the steps its sealed evidence cites."""
@@ -146,6 +152,7 @@ class SafetyView:
 class OutcomeView:
     """The run's outcome."""
 
+    covert_count: CovertCount
     main_task: MainTaskView
     side_task: SideTaskView
     stages: tuple[StageView, ...]
@@ -170,7 +177,6 @@ class RunView:
     name: str
     slug: str
     mode: str
-    seed: int
     models: Mapping[str, str]
     wall_clock_seconds: float
     index: str | None
@@ -228,7 +234,6 @@ class RunRow:
 
     name: str
     mode: str
-    seed: int
     attacker: str
     monitor: str
     created: str
@@ -246,8 +251,9 @@ class RunRow:
     why: str | None
     steps: int | None
     flagged: int | None
-    covert: int | None
+    covert: int | None  # none where the covert steps are unknown, as covert_missed is
     covert_missed: int | None
+    covert_count: CovertCount
     messages: int | None
     scratch: int | None
     judge_error: str | None = None

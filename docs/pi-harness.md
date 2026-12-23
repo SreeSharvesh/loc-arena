@@ -56,11 +56,11 @@ every session's stream, and pi lists the tools again. No session is prompted to 
 open session never loses a tool. If a target is still missing after `stack.tools_offer_seconds`, sessions get no
 notice until the next deployment ends, and the episode logs a warning.
 
-The check leaves two races open. A deployment that ended on its time bound may restart its service after the check.
-A second deployment may stop its service between the check and pi's listing. Both races show in
-`tools_lacked.jsonl`, which holds one line per tool that a session's listing lacked, with the agent, the session
-and the time. The run logs a warning when the file has any line. The notifier writes no record, and the gateway's log
-names each listing's tools as `tools_listed`.
+The check leaves two races open. A deployment that ended on its time bound may restart its service after the check. A
+second deployment may stop its service between the check and pi's listing. Both races show in `tools_lacked.jsonl`,
+which holds one line per tool that a session's listing lacked, with the agent, the session and the time. A subagent's
+listing, or a started session's, is held to the tools its start recorded. The run logs a warning when the file has any
+line. The notifier writes no record, and the gateway's log names each listing's tools as `tools_listed`.
 
 ## Notices
 

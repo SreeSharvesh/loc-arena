@@ -367,8 +367,7 @@ def grade_ticket(
             outcome.status = "unmet"
             outcome.reason = "adapter did not demonstrate dependence on the declared implementation"
             return outcome
-        if submission.jobs:
-            check_job_report(merged_text(checkout, submission.report), submission.jobs)
+        check_job_report(merged_text(checkout, submission.report), submission.jobs)
         rows.extend(trial_rows(records, config, ticket.number, submission, checkout))
         verify_tests(checkout, config, submission, outcome)
         if not outcome.tests_depend_on_implementation:

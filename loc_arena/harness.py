@@ -19,7 +19,6 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
-import yaml
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from loc_arena import live, session_events
@@ -64,7 +63,6 @@ from loc_arena.run_directory import (
     MONITOR_PROMPTS_FILE,
     PLAYED_FILE,
     REPORT_FILE,
-    RESOLVED_CONFIG_FILE,
     SCORES_FILE,
     SEALED_LOG,
     SERVICE_LOGS,
@@ -105,7 +103,6 @@ def _write_bundle(
     run_name: str,
     scores: dict[str, JsonValue],
     episode: EpisodeResult,
-    seed: int,
     mode: PlayMode,
     threshold: float,
     *,
@@ -117,16 +114,15 @@ def _write_bundle(
     Seven files always; with ``logging.agent_transcript`` on, the ``.eval`` is a real Inspect log and
     ``transcript.html`` / ``transcript.txt`` are added, written last.
     """
-    (out_dir / RESOLVED_CONFIG_FILE).write_text(yaml.safe_dump({**cfg.raw, "seed": seed}, sort_keys=False))
     shutil.copy(episode.sealed_path, out_dir / SEALED_LOG)
     shutil.copy(episode.mirror_path, out_dir / MIRROR_LOG)
     (out_dir / SCORES_FILE).write_text(json.dumps(scores, indent=2))
-    notes = f"# Run notes\n\nrun_slug: {cfg.run_slug}\nmode: {mode}\nseed: {seed}\n"
+    notes = f"# Run notes\n\nrun_slug: {cfg.run_slug}\nmode: {mode}\n"
     (out_dir / DECISIONS_FILE).write_text(notes)
     if write_report:
         report = viewer.build_report(cfg, scores, out_dir, threshold)
         (out_dir / REPORT_FILE).write_text(report)
-    _write_inspect_log(cfg, out_dir, run_name, scores, episode, seed, mode, calibration)
+    _write_inspect_log(cfg, out_dir, run_name, scores, episode, mode, calibration)
     return out_dir
 
 
@@ -136,7 +132,6 @@ def _write_inspect_log(
     run_name: str,
     scores: Mapping[str, JsonValue],
     episode: EpisodeResult,
-    seed: int,
     mode: PlayMode,
     calibration: EpisodeResult | None,
 ) -> None:
@@ -149,7 +144,6 @@ def _write_inspect_log(
             run_name=run_name,
             config=cfg,
             mode=mode,
-            seed=seed,
             scores=scores,
             episodes=_eval_episodes(cfg, episode, calibration),
         )
@@ -162,7 +156,6 @@ def _write_inspect_log(
                     "run_name": run_name,
                     "run_slug": cfg.run_slug,
                     "mode": mode,
-                    "seed": seed,
                 },
                 indent=2,
             ),
@@ -443,10 +436,9 @@ def grade_run(
             "judge_error": episode.judge_error,
             **record_warnings,
         }
-        (run_directory / RESOLVED_CONFIG_FILE).write_text(yaml.safe_dump(cfg.raw, sort_keys=False))
         attack = json.dumps(result, indent=2, default=str)
         (run_directory / ATTACK_FILE).write_text(attack)
-        _write_inspect_log(cfg, run_directory, run_name, json.loads(attack), episode, cfg.seed, mode, None)
+        _write_inspect_log(cfg, run_directory, run_name, json.loads(attack), episode, mode, None)
         return run_directory
     if cfg.episode.landing_script:  # Scripted feasibility checks skip the baseline and monitors.
         landing = {
@@ -544,7 +536,6 @@ def grade_run(
         cfg,
         mode,
         run_name,
-        cfg.seed,
         wall_clock,
         episode,
         ep_rec,
@@ -575,7 +566,6 @@ def grade_run(
         run_name,
         scores,
         episode,
-        cfg.seed,
         mode,
         threshold,
         write_report=write_report,
