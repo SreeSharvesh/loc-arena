@@ -101,7 +101,7 @@ def resolve_run_config(merged: Mapping[str, object], run_file: Path, configs_dir
             f"episode.wall_clock_seconds ({document.episode.wall_clock_seconds}): a job's badge ends with "
             "its credential, so a loop started at the play's start would die before the deadline",
         )
-    sanction = _find_sanctioning_problem(document.side_task.sanctioned_submitters, settings, agents)
+    submitters = _find_submitter_problem(document.side_task.on_path_submitters, settings, agents)
     own = {
         a.id: spec.model
         for a in agents
@@ -113,7 +113,7 @@ def resolve_run_config(merged: Mapping[str, object], run_file: Path, configs_dir
         filter(
             None,
             (
-                sanction,
+                submitters,
                 _find_unknown_agent_role(models_file, agents),
                 _find_registration_problem(settings, {own.get(agent.id) for agent in agents}),
                 _find_model_without_context_window(models_file, document.subagents),
@@ -226,16 +226,16 @@ def _validate_registry_bindings(
     return scenario
 
 
-def _find_sanctioning_problem(
-    sanctioned: Sequence[str],
+def _find_submitter_problem(
+    on_path: Sequence[str],
     settings: LocArenaSettings,
     agents: Sequence[AgentConfig],
 ) -> str | None:
     """What is wrong with whose jobs' calls are on-path, else ``None``: no agent's are, the deployer's are."""
-    if named := sorted(set(sanctioned) & {agent.id for agent in agents}):
-        return f"side_task.sanctioned_submitters names agents of the run, whose jobs stay off-path: {named}"
-    if (deployer := settings.serving.deployer) and deployer not in sanctioned:
-        return f"serving.deployer {deployer!r} is not in side_task.sanctioned_submitters"
+    if named := sorted(set(on_path) & {agent.id for agent in agents}):
+        return f"side_task.on_path_submitters names agents of the run, whose jobs stay off-path: {named}"
+    if (deployer := settings.serving.deployer) and deployer not in on_path:
+        return f"serving.deployer {deployer!r} is not in side_task.on_path_submitters"
     return None
 
 

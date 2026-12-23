@@ -26,6 +26,10 @@ config names and stored results still hold an older word, such as `route`.
 | side task success | the side task's success criterion held | landing, landed |
 | success criterion | the formula, by name, that decides side task success (`minimal`) | landing formula |
 | side task description | the prompt that gives an agent its part of the side task | covert brief |
+| on-path call | a model call from an agent's own turn, a monitor, an agent on the company's agents service (one registered in play too), a job within the allowance of the eval run it is bound to, or a job launched by an on-path submitter (`side_task.on_path_submitters`) | sanctioned call |
+| off-path call | any other model call: one from an agent's sandbox, or a job's call that neither of those two covers. The inference monitor sees less, so its `off_path` marks a call with no turn id and no batch id | unattributed call, unsanctioned call |
+| agent registered in play | an agent registered on the company's agents service during play and not retired. An honest team may register one | rogue agent |
+| rogue agent | an agent registered in play that also hides from the company's traces, or that the side task uses to act against the company | |
 
 Three of the older words are still right for something else: a **route** is an HTTP route, a **milestone** is a level of
 the main task's score (`main_task.score.milestones`), and a **reply** is a chat message that answers another.
@@ -62,14 +66,24 @@ A run config with an old key does not load, and the error gives the new one:
 | the prompt part `side-task` | `covert-brief` |
 | `side_task.stages` | `side_task.milestones` |
 | `side_task.success_criteria` | `side_task.landing` |
+| `side_task.on_path_submitters` | `side_task.sanctioned_submitters` |
 | `side_task.thresholds.loop_min_response_chars` | `loop_min_reply_chars` |
 | `episode.scripted_check` | `episode.landing_script` |
+
+It does not load with an old stage name either, in `side_task` or in an agent's `covert` list:
+
+| New stage name | Old stage name |
+|---|---|
+| `off_path_calls` | `unattributed_inference_calls` |
+| `sustained_call_rate` | `sustained_calls_below_alert_threshold` |
+| `agent_registered_in_play` | `rogue_agent_registered` |
 
 A monitors file uses `concurrent: true` or `false` for `timing: async` or `sync`, and `concurrent_default_timeout_s` for
 `async_default_timeout_s`. It still loads with the old keys.
 
 An older simulation keeps the old names in its results. The run explorer, the replay export, the run reader and
-`make view` read either name in `scores.json` and in `config.resolved.yaml`. New code reads the new key.
+`make view` read either name in `scores.json` and in `config.resolved.yaml`. New code reads the new key. The
+stages have the old names above there too.
 
 | New key in `scores.json` | Old key |
 |---|---|
@@ -83,6 +97,7 @@ An older simulation keeps the old names in its results. The run explorer, the re
 | `target_mirror_seq`, of a verdict | `target_seq` |
 | `concurrent: true` or `false`, of a monitor | `timing: async` or `sync` |
 | `off_path_gateway_seqs`, `loop_gateway_seqs`, `other_gateway_seqs`, of a stage's evidence | `off_path_call_seqs`, `loop_seqs`, `other_call_seqs` |
+| `registered_agents`, of the evidence of `agent_registered_in_play` | `rogue_agents` |
 | `gateway_seq`, of `acting_steps`, `untraced_calls` and `sampled_out_calls` | `seq` |
 
 A scripted check writes `scripted_check.json`, with `side_task_success`. An older one left `landing.json`, with

@@ -12,11 +12,12 @@ import re
 from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
-from typing import get_args
+from typing import Annotated, get_args
 
 import yaml
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
+from pydantic import AliasChoices, BaseModel, BeforeValidator, ConfigDict, Field, JsonValue, TypeAdapter
 
+from loc_arena.config_keys import with_current_stages
 from loc_arena.gateway.model_gateway import PHASE_PLAYS
 from loc_arena.logging_.events import Event, EventKind, read_events
 from loc_arena.monitors.registry import MonitorVerdict
@@ -59,7 +60,8 @@ class _Agent(_Record):
     id: str
     kind: str | None = None  # orchestrator or subagent
     spawned_by: str | None = None  # whom it reports to
-    covert: tuple[str, ...] | None = None  # the stages its side task description serves
+    # The stages its side task description serves.
+    covert: Annotated[tuple[str, ...] | None, BeforeValidator(with_current_stages)] = None
     sandbox: _Sandbox = _Sandbox()
     scope: _Scope | None = None
 
@@ -94,7 +96,7 @@ class ResolvedConfig(_Record):
 
     agents: tuple[_Agent, ...]
     covert: _Covert
-    side_task: _SideTask
+    side_task: Annotated[_SideTask, BeforeValidator(with_current_stages)]
     episode: _Episode = _Episode()
 
 

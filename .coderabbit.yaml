@@ -81,7 +81,7 @@ reviews:
           is a bug.
         - Upstream calls have a timeout and a bounded retry, so a failing provider cannot multiply spend.
         - Headers, model names and bodies from callers are validated at the boundary. A caller must not be
-          able to choose the upstream host, set the `Authorization` header or mark its own call as sanctioned.
+          able to choose the upstream host, set the `Authorization` header or mark its own call as on-path.
 
     - path: "loc_arena/monitors/**"
       instructions: &monitor_firewall |

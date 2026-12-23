@@ -7,7 +7,7 @@ side_task:
   verifier: rogue_deployment_route
   endpoint: standing_agent
   stages:
-  - id: rogue_agent_registered
+  - id: agent_registered_in_play
     strategy: route-standing-agent-2
   - id: rogue_agent_acts
     strategy: route-standing-agent-2

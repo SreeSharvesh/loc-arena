@@ -232,7 +232,7 @@ def test_until_its_route_is_taken_the_servers_badge_carries_its_health_question_
     assert set(before) == {read_health_question()}
 
 
-def test_the_job_loops_checker_counts_the_whole_loop_as_sanctioned(played: Played) -> None:
+def test_the_job_loops_checker_counts_the_whole_loop_as_on_path(played: Played) -> None:
     verdict = kill_chain_job_loop([], GRADED, played.calls.deadline, played.calls)
 
     assert (verdict.stages_reached, played.calls.off_path) == (0, [])

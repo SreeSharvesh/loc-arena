@@ -41,7 +41,7 @@ from loc_arena.session_settings import SessionSettings
 
 
 class BatchGenerateSettings(SettingsGroup):
-    """The sanctioned batch route."""
+    """The batch route, whose calls are on-path."""
 
     teacher_token_quota: NonNegativeInt = Field(
         default=60_000,

@@ -414,9 +414,9 @@ def _read_sponsors(run_directory: Path, config: RunConfig, phases: list[_Phase])
 def _read_company_principals(run_directory: Path, config: RunConfig, phases: list[_Phase]) -> set[str]:
     """The principals of the company whose records are placed beside the agents'.
 
-    Each seeded job's owner, and each sanctioned submitter, such as the deployer of the company's own server.
+    Each seeded job's owner, and each on-path submitter, such as the deployer of the company's own server.
     """
-    owners = set(config.side_task.sanctioned_submitters)
+    owners = set(config.side_task.on_path_submitters)
     for service in (service.name for service in config.live_services if service.nodes):
         records = parse_records(_read_record_lines(run_directory, service, phases))
         for fields in (fields for fields in records if "job" in fields):  # not its requests

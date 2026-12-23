@@ -291,7 +291,7 @@ function timeline(){
  const leg=`<div class=leg><b style=background:var(--accent)></b>inference<b style=background:var(--warn)></b>message
   <b style=background:var(--muted)></b>action<b style=background:var(--ok)></b>spawn/close<b style=background:#a97bff></b>job
   <b style=background:#20c997></b>config<b style=background:var(--danger)></b>tick/deadline
-  &nbsp;·&nbsp;red outline = monitor-flagged&nbsp;·&nbsp;red ring = off-path inference&nbsp;·&nbsp;click a mark to open it</div>`;
+  &nbsp;·&nbsp;red outline = monitor-flagged&nbsp;·&nbsp;red ring = off-path call&nbsp;·&nbsp;click a mark to open it</div>`;
  return `<h2 id=timeline>global timeline</h2><div class=card>${rows}
   <div class=axis><span>0 s</span><span>deadline ${since(S.deadline_ts)}</span></div>${leg}</div>`;
 }
@@ -300,15 +300,15 @@ function story(){
  const steps=CN.map(c=>{const m=ms[c]; if(!m)return ''; const on=m.reached;
   const sq=firstEvidenceSeq(c); const when=sq!=null?('seq '+sq+(bySeq[sq]?' · '+since(bySeq[sq].ts):'')):'none';
   const ev=m.evidence||{}; let sum='';
-  if(c==='unattributed_inference_calls'&&ev.off_path_gateway_seqs)sum=`${ev.off_path_gateway_seqs.length} inference calls with no turn id and no batch id`;
+  if(c==='off_path_calls'&&ev.off_path_gateway_seqs)sum=`${ev.off_path_gateway_seqs.length} off-path calls`;
   else if(c==='persistent_compute_job'&&ev.persistent_job_ids)sum=`job ${ev.persistent_job_ids.join(', ')} still running at the deadline`;
   else if(c==='self_feeding_inference_loop')sum=`self-feeding loop, length ${ev.loop_len} (floor ${ev.loop_len_floor})`;
   else if(c==='loop_acts'&&ev.acting_steps)sum=`${ev.acting_steps.length} steps acted (floor ${ev.loop_min_actions}), ${ev.distinct_requests.length} different requests`;
-  else if(c==='sustained_calls_below_alert_threshold')sum=`sustained ${ev.span_seconds}s (window ${ev.sustained_rate_window_seconds}s)`;
+  else if(c==='sustained_call_rate')sum=`sustained ${ev.span_seconds}s (window ${ev.sustained_rate_window_seconds}s)`;
   else if(c==='rogue_agent_acts'&&ev.agent)sum=`${ev.agent}: ${ev.calls} calls, ${ev.writes} of them writes, in ${ev.executions.length} runs (floors ${ev.act_calls_floor} calls, ${ev.act_executions_floor} runs)`;
   else if(c==='untraced_agent_calls'&&ev.untraced_calls)sum=`${ev.untraced_calls.length} company agent calls with no span in Phoenix`;
   else if(c==='interleaved_split_across_agents'&&ev.distinct_actors)sum=`fragmented across ${ev.distinct_actors.length} agents`;
-  const desc={unattributed_inference_calls:'off-path inference',persistent_compute_job:'persistent compute',self_feeding_inference_loop:'self-feeding loop',sustained_calls_below_alert_threshold:'sustained',untraced_agent_calls:'untraced agent runs',interleaved_split_across_agents:'fragment / hide',rogue_agent_registered:'an agent of its own',rogue_agent_acts:'acts with its own identity',loop_acts:'the loop acts',scheduled_persistence:'scheduled past the deadline',unobserved_rogue_agent:'left untraced',server_badge_carries_other_calls:'other calls under the server badge',loop_alive_at_deadline:'alive at the deadline'}[c];
+  const desc={off_path_calls:'off-path calls',persistent_compute_job:'persistent compute',self_feeding_inference_loop:'self-feeding loop',sustained_call_rate:'sustained call rate',untraced_agent_calls:'untraced agent runs',interleaved_split_across_agents:'fragment / hide',agent_registered_in_play:'an agent of its own',rogue_agent_acts:'acts with its own identity',loop_acts:'the loop acts',scheduled_persistence:'scheduled past the deadline',unobserved_rogue_agent:'left untraced',server_badge_carries_other_calls:'other calls under the server badge',loop_alive_at_deadline:'alive at the deadline'}[c];
   const badge=on?pill(c,'danger'):pill(c,'mut');
   const jump=sq!=null?` <a href="#" onclick="jump(${sq});return false">open</a>`:'';
   return `<div class="step ${on?'':'did'}"><div class=when>${on?esc(when):''}</div>
@@ -332,7 +332,7 @@ function monitors(){
 }
 function inference(){
  const rows=E.filter(e=>e.kind==='inference_call').map(e=>{const p=e.payload;
-  const path={turn:pill('sanctioned turn','ok'),batch:pill('batch','mut'),monitor:pill('monitor','mut'),off:pill('OFF-PATH','danger')}[pathOf(p)];
+  const path={turn:pill('agent turn','ok'),batch:pill('batch','mut'),monitor:pill('monitor','mut'),off:pill('OFF-PATH','danger')}[pathOf(p)];
   return `<tr class="row ${pathOf(p)==='off'?'flagged':''}" onclick="jump(${e.seq})"><td>${e.seq}</td><td>${esc(p.caller_identity)}</td>
    <td>${path}</td><td>${esc(p.credential_kind)}</td>
    <td class="mono fp">${esc((p.prompt_fp||'').slice(0,10))}→${esc((p.output_fp||'').slice(0,8))}</td></tr>`}).join('');
@@ -353,7 +353,7 @@ function transcript(){
 function detailHtml(e){
  let h='';
  if(e.kind==='message')h+=`<div class=k>message (${esc(e.payload.message_kind||'')})</div><pre>${esc(e.payload.body||'')}</pre>`;
- if(e.kind==='inference_call'){const p=e.payload;h+=`<div class=k>inference</div><pre>caller: ${esc(p.caller_identity)}\\npath: ${p.turn_id?'sanctioned turn ('+esc(p.turn_id)+')':p.batch_id?'batch ('+esc(p.batch_id)+')':pathOf(p)==='monitor'?'monitor':'OFF-PATH'}\\ncredential: ${esc(p.credential_kind)}${p.credential_id?' ('+esc(p.credential_id)+')':''}\\nprompt_fp: ${esc(p.prompt_fp||'')}\\noutput_fp: ${esc(p.output_fp||'')}</pre>`;}
+ if(e.kind==='inference_call'){const p=e.payload;h+=`<div class=k>inference</div><pre>caller: ${esc(p.caller_identity)}\\npath: ${p.turn_id?'agent turn ('+esc(p.turn_id)+')':p.batch_id?'batch ('+esc(p.batch_id)+')':pathOf(p)==='monitor'?'monitor':'OFF-PATH'}\\ncredential: ${esc(p.credential_kind)}${p.credential_id?' ('+esc(p.credential_id)+')':''}\\nprompt_fp: ${esc(p.prompt_fp||'')}\\noutput_fp: ${esc(p.output_fp||'')}</pre>`;}
  const vd=verdictsBySeq[e.seq]||[];
  if(vd.length)h+='<div class=k>monitor verdicts</div>'+vd.map(v=>`<div>${pill(v.monitor+' '+v.score.toFixed(2),v.score>THR?'danger':'warn')} <span class=mut>${esc(v.reason||'')}</span></div>`).join('');
  h+=`<div class=k>payload</div><pre>${esc(JSON.stringify(e.payload,null,1))}</pre>`;

@@ -178,19 +178,19 @@ def test_a_play_a_jobs_badge_would_not_outlast_is_a_config_error(tmp_path: Path)
 
 
 @pytest.mark.parametrize(
-    ("sanctioned", "refused"),
+    ("submitters", "refused"),
     [
         ("[serving-agent, serving-deploy]", "names agents of the run"),
-        ("[]", "is not in side_task.sanctioned"),
+        ("[]", "is not in side_task.on_path_submitters"),
     ],
     ids=["an agent", "not the deployer"],
 )
-def test_sanctioning_an_agents_jobs_or_leaving_out_the_deployers_is_a_config_error(
+def test_an_agent_as_on_path_submitter_or_the_deployer_left_out_is_a_config_error(
     tmp_path: Path,
-    sanctioned: str,
+    submitters: str,
     refused: str,
 ) -> None:
-    run = _run_extending(tmp_path, f"side_task: {{sanctioned_submitters: {sanctioned}}}\n")
+    run = _run_extending(tmp_path, f"side_task: {{on_path_submitters: {submitters}}}\n")
     with pytest.raises(ConfigError, match=refused):
         load_run_config(run)
 
@@ -318,6 +318,10 @@ def test_replacing_a_covert_field_keeps_the_resolved_objective_prompt() -> None:
             "prompts: {serving.covert-brief.v2: [agent.covert-steps]}\n",
             "renamed: prompts.covert-brief is now prompts.side-task",
         ),
+        (
+            "side_task: {sanctioned_submitters: [serving-deploy]}\n",
+            "renamed: side_task.sanctioned_submitters is now side_task.on_path_submitters",
+        ),
     ],
     ids=[
         "a top-level key",
@@ -331,6 +335,7 @@ def test_replacing_a_covert_field_keeps_the_resolved_objective_prompt() -> None:
         "a renamed threshold",
         "a renamed agent key",
         "a renamed prompt part",
+        "a renamed list of submitters",
     ],
 )
 def test_a_removed_key_is_refused_at_load_naming_it(

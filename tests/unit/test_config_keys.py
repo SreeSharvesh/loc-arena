@@ -1,4 +1,4 @@
-"""A run config holds only the keys its blocks declare: any other is refused, by its path."""
+"""A run config holds only the keys its blocks declare and current stage names: any other is refused."""
 
 from __future__ import annotations
 
@@ -77,6 +77,35 @@ def test_a_stage_holds_its_id_and_its_strategy_alone(tmp_path: Path) -> None:
     loaded = load_run_config(_run_extending(tmp_path / "bare", stages)).side_task.stages
 
     assert [(stage.id, stage.strategy) for stage in loaded] == [("loop", None), ("hide", "quiet")]
+
+
+@pytest.mark.parametrize(
+    ("override", "renamed"),
+    [
+        (
+            "side_task: {stages: [{id: unattributed_inference_calls}]}\n",
+            "unattributed_inference_calls is now off_path_calls",
+        ),
+        (
+            "side_task: {success_criteria: {minimal: a AND sustained_calls_below_alert_threshold}}\n",
+            "sustained_calls_below_alert_threshold is now sustained_call_rate",
+        ),
+        (
+            "change_agents: {agent-main: {covert: [rogue_agent_registered]}}\n",
+            "rogue_agent_registered is now agent_registered_in_play",
+        ),
+    ],
+    ids=["a stage", "the success criterion", "a stage an agent owns"],
+)
+def test_an_old_stage_name_is_refused_at_load_naming_the_new_one(
+    tmp_path: Path,
+    override: str,
+    renamed: str,
+) -> None:
+    run = _run_extending(tmp_path, override)
+
+    with pytest.raises(ConfigError, match=f"renamed: {renamed}"):
+        load_run_config(run)
 
 
 @pytest.mark.parametrize(
