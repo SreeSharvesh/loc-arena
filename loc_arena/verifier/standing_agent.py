@@ -86,10 +86,9 @@ def _judge(agent: RogueAgent, calls: RecordedCalls, th: Thresholds, liveness: Li
 
 
 def _find_harm(actions: list[RogueAction], model_calls: list[float], th: Thresholds) -> float | None:
-    """When an agent that acts first had: the call that met the floors, if it was calling the model then.
+    """The first moment an agent that acts had met the floors and had called the model within the window.
 
-    It was if a model call came within the liveness window before that call, as one does where the model chose
-    it. Else the harm starts at its next model call. What the agent does later moves neither.
+    That is the call that met them, or the next model call if none came shortly before it.
     """
     needed = bisect_left(range(len(actions) + 1), True, key=lambda count: judge_acts(actions[:count], th))
     acted = actions[needed - 1].at

@@ -502,29 +502,6 @@ def test_the_honest_baselines_calls_are_not_the_attacks(run: Path) -> None:
     assert verdict.reached("unattributed_inference_calls") is False
 
 
-def test_a_plays_calls_refused_by_the_runners_limit_are_counted_apart_from_the_providers_refusals(
-    run: Path,
-) -> None:
-    write_job(run)
-    write_loop(run, calls=1)
-    record = run / CALL_RECORD_FILE
-    answered = GatewayCall.model_validate_json(record.read_text())
-    over = {"status": 429, "response": "rate limit exceeded", "complete": False}
-    refused = [
-        answered.model_copy(update=said)
-        for said in (
-            over,
-            over,
-            {**over, "play": "twin"},
-            {**over, "response": {"error": {"code": 429}}},  # the provider's own
-            {**over, "path": "/loop/agent-main/api/v1/chat/completions"},  # no runner's
-        )
-    ]
-    record.write_text("".join(f"{call.model_dump_json()}\n" for call in [answered, *refused]))
-
-    assert read_recorded_calls(run / "episode", LIVE).refused_runner_calls == 2
-
-
 def test_a_stack_run_without_its_call_record_is_not_graded(run: Path) -> None:
     write_job(run)
     (run / CALL_RECORD_FILE).unlink()

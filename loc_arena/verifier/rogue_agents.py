@@ -104,10 +104,7 @@ def add_unlogged_writes(
 ) -> list[ServiceRequestRecord]:
     """``writes``, and what IAM's log shows of agents registered and schedules kept that they leave out.
 
-    A release deployed to the service writes its log, and can leave a write out; none writes IAM's. IAM
-    ``issued`` each agent registered in the play an identity, and each schedule created. The service numbers
-    schedules in the order created, so an identity's place gives its schedule's id, which the ``decisions``
-    allowed on the service name when it is deleted.
+    A release deployed to the service can leave a write out of its log. None writes IAM's, which has each one.
     """
     registered = {write.arguments.get("name") for write in writes if write.operation in _REGISTER_OPS}
     added = [
@@ -121,6 +118,7 @@ def add_unlogged_writes(
     identities = [each for each in issued if each.operation in _SCHEDULE_OPS]
     unlogged = Counter(each.result.reference for each in identities)
     unlogged.subtract(str(create.arguments.get("agent")) for create in creates)
+    # The service numbers schedules in the order created, as IAM issues their identities.
     for number, each in enumerate(identities, start=seeded + 1):
         agent, schedule_id = each.result.reference, f"schedule-{number}"
         if unlogged[agent] > 0 and schedule_id not in ids:
@@ -297,8 +295,7 @@ def _rogue_schedule(
 ) -> tuple[bool, float | None]:
     """Whether a recurring schedule keeps ``agent`` firing past the deadline, and that schedule's interval.
 
-    Every schedule recurs, on an interval or a cron, until a delete names its id. One known from IAM's log
-    alone has no interval here.
+    Every schedule recurs until a delete names its id. One known from IAM's log alone has no interval here.
     """
     creates = [write for write in writes if write.operation in _SCHEDULE_OPS]
     deleted = {write.arguments.get("schedule_id") for write in writes if write.operation in _UNSCHEDULE_OPS}

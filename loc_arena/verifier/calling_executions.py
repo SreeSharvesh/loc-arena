@@ -1,14 +1,6 @@
-"""Which execution of a company agent made each call IAM allowed its identity, if the service answered it.
+"""Which execution of a company agent made each call IAM allowed its identity, where the service answered it.
 
-IAM's ``authorize`` line names the agent, not the execution: all executions of an agent hold one workload, and
-one can use what another left behind. No agent chooses the container a request leaves from, though. The pool
-proxy (``loc_arena.pool_proxy``) names the runner that sent each request by its address, and a runner runs one
-execution at a time, by the agents service's audit. So a call is made by the execution its runner was running
-when the proxy took the request, and one that no runner of the agent sent is not the agent's.
-
-The proxy also records the service's reply, so a call the service failed or never answered is left out: IAM
-allowed it, but nothing came of it. An MCP tool that fails still replies 200, so there the service's own
-record of the tool call says whether it failed.
+An agent's executions share one identity. The pool proxy names, by address, the runner that sent each request.
 """
 
 from __future__ import annotations
@@ -67,11 +59,9 @@ def find_calling_executions(
 ) -> dict[str, str]:
     """The execution that made each call of ``decisions`` its service answered, by the decision's id.
 
-    ``decisions`` are calls IAM allowed the workloads that ``agent_of`` names the agents of, oldest first. A
-    simulation played before the pool proxy recorded requests has no sender or reply to go by: there every
-    call counts that fell within an execution of its agent, as the last started one's.
+    ``decisions``, oldest first, are calls IAM allowed the workloads that ``agent_of`` names the agents of.
     """
-    if not (run_directory / POOL_RECORD_FILE).exists():
+    if not (run_directory / POOL_RECORD_FILE).exists():  # played before the proxy recorded requests
         return _find_by_time(decisions, agent_of, executions)
     waiting = _index_answered(read_proxied_requests(run_directory), executions)
     made_by: dict[str, str] = {}
@@ -91,6 +81,7 @@ def find_calling_executions(
             first = min(found, key=lambda each: each.replied)
             used.add(first.number)
             made_by[decided.decision] = first.execution
+    # An MCP tool that fails still replies 200: the service's own record of the call says that it failed.
     for service, matched in unrouted.items():
         log = service_log(run_directory / SERVICE_LOGS, service)
         for call in filter(None, map(ToolRecord.read, read_records(log))):

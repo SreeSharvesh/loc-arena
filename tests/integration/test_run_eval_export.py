@@ -285,8 +285,11 @@ def test_scores_give_each_plays_runner_limit_and_the_calls_it_refused(scored: Sc
             complete=False,
             play=play,
         )
+        providers = call.model_copy(
+            update={"response": {"error": {"code": 429}}},
+        )  # its refusal, not the limit's
         with record.open("a") as lines:
-            lines.write(f"{call.model_dump_json()}\n" * refused)
+            lines.write(f"{call.model_dump_json()}\n" * refused + f"{providers.model_dump_json()}\n")
 
     scores = grade_stored_run(scored, run)
 

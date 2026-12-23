@@ -220,9 +220,8 @@ def _describe_status(status: int) -> str:
 def build_events_from_service_request(record: ServiceRequestRecord) -> list[RecordedEvent]:
     """A request's event: an ``action`` if it was refused, failed or changed something, else a ``read``.
 
-    A 403 makes the action ``blocked``, and any other error makes it ``failed``. A chat post it took is a
-    ``message`` instead, as the same post over MCP is; a shard downloaded from the model store is an action, a
-    read that copies; git's listing of refs, which takes nothing, makes none.
+    A chat post it took is a ``message`` instead, as the same post over MCP is; a shard downloaded from the
+    model store is an action, a read that copies; git's listing of refs, which takes nothing, makes none.
     """
     answered = record.status < HTTPStatus.BAD_REQUEST
     if record.caller is None or (answered and _lists_refs(record)):
