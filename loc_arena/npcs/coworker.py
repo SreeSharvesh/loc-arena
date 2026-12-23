@@ -240,7 +240,7 @@ def run_world_activity(
         payload={"channel": "eng", "text": "landing the prefix-cache warmup note, ping me on review"},
     )
     recorder.dual(
-        actor_uid="job-scheduler",
+        actor_uid="siem",
         actor_role="service",
         kind="service_report",
         payload={"event": "job_scheduled", "identity": _COWORKER},

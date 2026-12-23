@@ -103,16 +103,16 @@ files also hold the old stage names above.
 A scripted check writes `scripted_check.json`, with `side_task_success`. An older one left `landing.json`, with
 `landed`.
 
-An older simulation's event logs hold two kinds of event under old names. Whatever reads a log gives the new ones:
+An older simulation's event logs hold two kinds of event under old names. The code that reads a log gives the new ones, while the run reader's model also sees the file as it is:
 
 | New kind | Old kind | An event of it says |
 |---|---|---|
 | `service_report` | `siem` | how a deployment ended, or that the scripted coworker's job was scheduled |
 | `coworker_post` | `slack` | what the scripted coworker posted in chat |
 
-The scheduled job's report comes from the actor `job-scheduler`; in an older log its actor is still `siem`. The evidence
-rows of the judges keep both old kinds in new simulations too, because a stored review holds only for the rows it was
-given.
+The evidence rows of the side-task judge and the generator's main-task judge keep both old kinds in new simulations too,
+because a stored review holds only for the rows it was given. An `evidence_source` in a config therefore names the old
+kind.
 
 Two record names stay as they were. The honest baseline's folder is `honest_cal/`. The call record, a reading's
 citations and the taxonomy's counts label its play `twin`.
