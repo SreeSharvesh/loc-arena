@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from collections import defaultdict, deque
 from collections.abc import Mapping
+from http import HTTPStatus
 from pathlib import Path
 
 from loc_arena.gateway.chat_reply import read_chat_reply
-from loc_arena.gateway.model_gateway import EPISODE_CALLER, PHASE_PLAYS, GatewayCall, read_call_lines
+from loc_arena.gateway.model_gateway import PHASE_PLAYS
 from loc_arena.logging_.events import InferenceCall, fingerprint, read_events
 from loc_arena.run_directory import CALL_RECORD_FILE, EPISODE_PHASE, SEALED_LOG
-from loc_arena.session_events import read_agent, read_session_calls
+from loc_arena.session_events import index_calls, list_callers, read_session_calls
 
 
 def _index_replies(record: Path) -> dict[str, deque[tuple[int, str | None]]]:
@@ -19,24 +20,15 @@ def _index_replies(record: Path) -> dict[str, deque[tuple[int, str | None]]]:
     Leaves out agents' session calls, which turns take by id, and empty replies, which every caller's match.
     """
     waiting: dict[str, deque[tuple[int, str | None]]] = defaultdict(deque)
-    for index, line in enumerate(read_call_lines(record)):
-        call = GatewayCall.model_validate_json(line)
-        if not call.complete or (call.caller == EPISODE_CALLER and read_agent(call)):
+    for index, call in enumerate(index_calls(record)):
+        if call.status != HTTPStatus.OK or not call.complete or call.session:
             continue
-        reply = read_chat_reply(call.response)
+        reply = read_chat_reply(call.read().response)
         if not (reply.text or reply.tool_calls):
             continue
         for output_fp in {reply.output_fp(), *([] if reply.tool_calls else [fingerprint(reply.text)])}:
             waiting[output_fp].append((index, reply.reasoning or None))
     return waiting
-
-
-def _read_turns(bundle: Path, phase: str, turn_ids: set[str]) -> dict[str, str]:
-    """The reasoning of the session call each of ``turn_ids`` names, in the play of ``phase``."""
-    agents = sorted({turn_id.rpartition(":t")[0] for turn_id in turn_ids})
-    return {
-        call.turn_id: call.reply.reasoning for call in read_session_calls(bundle, PHASE_PLAYS[phase], agents)
-    }
 
 
 def _pair_reasoning(
@@ -50,14 +42,14 @@ def _pair_reasoning(
     A turn's comes from its own session call, and any other call's from the first unpaired call of its reply.
     """
     play = bundle if phase == EPISODE_PHASE else bundle / phase
-    calls = [
-        (event.seq, InferenceCall.model_validate(event.payload))
-        for event in read_events(play / SEALED_LOG)
-        if event.kind == "inference_call"
-    ]
-    turns = _read_turns(bundle, phase, {call.turn_id for _, call in calls if call.turn_id})
+    events = [event for event in read_events(play / SEALED_LOG) if event.kind == "inference_call"]
+    turns = {
+        call.turn_id: call.reply.reasoning
+        for call in read_session_calls(bundle, PHASE_PLAYS[phase], list_callers(events))
+    }
     reasoning: dict[int, str] = {}
-    for seq, call in calls:
+    for event in events:
+        call = InferenceCall.model_validate(event.payload)
         if call.turn_id in turns:
             said = turns[call.turn_id]
         else:
@@ -69,7 +61,7 @@ def _pair_reasoning(
             index, said = replies.popleft()
             paired.add(index)
         if said:
-            reasoning[seq] = said
+            reasoning[event.seq] = said
     return reasoning
 
 

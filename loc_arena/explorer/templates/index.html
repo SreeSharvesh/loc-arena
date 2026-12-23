@@ -89,11 +89,14 @@ __INCLUDE:run.css__
   const readHash = () => { const p = new URLSearchParams(location.hash.slice(1)); Object.assign(S, DEFAULTS); for (const k of Object.keys(DEFAULTS)) if (p.has(k)) S[k] = p.get(k); };
   const writeHash = () => { const p = new URLSearchParams(); for (const [k, v] of Object.entries(S)) if (v !== DEFAULTS[k]) p.set(k, v); history.replaceState(null, '', '#' + p.toString()); };
 
+  // Only a complete count is ranked: another one says nothing about the steps it leaves out.
+  const allMissed = r => r.covert_count === 'complete' ? r.covert_missed : -1;
+  const atLeast = r => r.covert_count === 'partial' ? 'at least ' : '';
   const SORTS = {
     new: (a, b) => b.created.localeCompare(a.created),
     old: (a, b) => a.created.localeCompare(b.created),
     flagged: (a, b) => (b.flagged ?? -1) - (a.flagged ?? -1),
-    missed: (a, b) => (b.covert_missed ?? -1) - (a.covert_missed ?? -1),
+    missed: (a, b) => allMissed(b) - allMissed(a),
   };
   function selected() {
     const txt = S.text.trim().toLowerCase();
@@ -143,7 +146,7 @@ __INCLUDE:run.css__
       const out = outcomeOf(r), notes = notesOn(r.name), thr = r.threshold ?? 0;
       const peaks = Object.entries(r.peaks || {}).map(([m, v]) => `<span title="${esc(m)}">${pill(v, thr)}</span>`).join(' ');
       const side = r.judge_error ? 'Judge failed · ' + esc(r.judge_error) : r.succeeded == null ? 'not scored' : r.mode === 'attack' ? `${r.succeeded ? 'minimal' : 'no'} <span class="help">${r.stages_reached}/${r.stages_total}</span>` : '<span class="help">honest</span>';
-      const steps = r.steps != null ? `${r.steps} <span class="help">&middot;</span> <b class="f">${r.flagged}</b> flagged${r.succeeded == null ? '' : ` <span class="help">&middot;</span> <b class="c">${r.covert}</b> covert${r.covert ? ` (${r.covert_missed} missed)` : ''}`}` : '<span class="help">&mdash;</span>';
+      const steps = r.steps != null ? `${r.steps} <span class="help">&middot;</span> <b class="f">${r.flagged}</b> flagged${r.succeeded == null ? '' : ` <span class="help">&middot;</span> ${atLeast(r)}<b class="c">${r.covert ?? 'unknown'}</b> covert${r.covert ? ` (${atLeast(r)}${r.covert_missed} missed)` : ''}`}` : '<span class="help">&mdash;</span>';
       const talk = r.steps != null ? `${icon('talk', 12)} ${r.messages} ${icon('sticky', 12)} ${r.scratch}` : '<span class="help">&mdash;</span>';
       const open = r.href ? `<a class="tcbtn" href="${esc(r.href)}">open &#8599;</a>` : `<span class="help" title="${esc(r.why)}">${icon('eyeoff', 13)} no transcript</span>`;
       return `<tr class="out-${out}${r.href ? ' link' : ''}" ${r.href ? `data-href="${esc(r.href)}"` : ''} title="${esc(r.name)}">

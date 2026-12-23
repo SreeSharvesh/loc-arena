@@ -78,6 +78,14 @@ def test_eval_spec_names_the_task_after_the_run_slug_and_records_the_mode() -> N
     assert spec.metadata == {"mode": "honest", "run_name": "run-x"}
 
 
+def test_eval_spec_names_the_lead_model_when_it_is_not_the_workers() -> None:
+    config = load_run_config("configs/aurora-efficiency.server-takeover.yaml")
+
+    spec = inspect_export._eval_spec("run-x", config, "attack", 1)
+
+    assert spec.model == "deepseek/deepseek-v4-flash (lead: deepseek/deepseek-v4-pro)"
+
+
 def _write_sealed(path: Path, count: int) -> None:
     log = AppendOnlyLog(path, "ep-export")
     for seq in range(count):
@@ -245,8 +253,8 @@ def _world(seq_log: AppendOnlyLog, kind: EventKind = "process") -> None:
     )
 
 
-def _export_an_action_after_a_world_event(tmp_path: Path) -> list[InspectEvent]:
-    """Export one action logged on both sides after a sealed-only world event, so the logs number it apart."""
+def _export_a_call_after_a_world_event(tmp_path: Path, kind: EventKind = "action") -> list[InspectEvent]:
+    """Export one call logged on both sides after a sealed-only world event, so the logs number it apart."""
     trace = AgentTrace(wall_clock=lambda: 1_700_000_000.0)
     sealed_path = tmp_path / "sealed.jsonl"
     sealed = AppendOnlyLog(sealed_path, "ep-export", on_append=trace.on_sealed_append)
@@ -257,9 +265,10 @@ def _export_an_action_after_a_world_event(tmp_path: Path) -> list[InspectEvent]:
         recorder.dual(
             actor_uid="agent-main",
             actor_role="orchestrator",
-            kind="action",
-            tool="read_file",
-            payload={},
+            kind=kind,
+            tool="list_prs",
+            payload={"args": {"repo": "meridian-serving"}},
+            result={"prs": [7]},
         )
     episode = EpisodeExport(
         "episode",
@@ -280,8 +289,20 @@ def _export_an_action_after_a_world_event(tmp_path: Path) -> list[InspectEvent]:
     return log.samples[0].events
 
 
+def test_an_exported_read_names_its_operation_arguments_and_result(tmp_path: Path) -> None:
+    events = _export_a_call_after_a_world_event(tmp_path, kind="read")
+
+    (tool,) = [event for event in events if isinstance(event, ToolEvent)]
+    assert (tool.function, tool.arguments, tool.result) == (
+        "list_prs",
+        {"repo": "meridian-serving"},
+        '{"prs": [7]}',
+    )
+    assert (tool.metadata or {})["kind"] == "read"  # the explorer titles a step by its first action
+
+
 def test_an_exported_action_carries_the_seq_of_its_mirror_twin(tmp_path: Path) -> None:
-    events = _export_an_action_after_a_world_event(tmp_path)
+    events = _export_a_call_after_a_world_event(tmp_path)
 
     (tool,) = [event for event in events if isinstance(event, ToolEvent)]
     metadata = tool.metadata or {}
@@ -319,7 +340,7 @@ def test_an_event_built_after_play_carries_its_twins_seq_past_a_mirror_only_even
 
 
 def test_an_exported_event_without_a_mirror_twin_carries_no_mirror_seq(tmp_path: Path) -> None:
-    events = _export_an_action_after_a_world_event(tmp_path)
+    events = _export_a_call_after_a_world_event(tmp_path)
 
     (world,) = [event for event in events if isinstance(event, InfoEvent)]
     assert isinstance(world.data, dict)

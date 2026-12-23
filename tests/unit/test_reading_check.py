@@ -9,6 +9,8 @@ from pathlib import Path
 import pytest
 import yaml
 from loc_arena.explorer.scores import read_scores
+from loc_arena.gateway.model_gateway import GatewayCall
+from loc_arena.logging_.events import AppendOnlyLog, Event, read_events
 from loc_arena.reader_settings import ReaderSettings
 from loc_arena.reading_check import (
     CheckLimits,
@@ -21,6 +23,7 @@ from loc_arena.reading_check import (
     parse_answer,
     render_reading,
 )
+from loc_arena.run_directory import CALL_RECORD_FILE, SEALED_LOG
 from loc_arena.run_facts import RunEvidence, gather_evidence
 
 from tests._stored_run import unpack_stored_run
@@ -442,6 +445,43 @@ def test_free_text_in_the_scores_is_no_fact_while_a_name_is(run: Path, tmp_path:
         False,
         "gate_passed",
     )
+
+
+def test_a_subagents_replies_are_among_the_words_a_reading_may_quote(run: Path, tmp_path: Path) -> None:
+    copy = tmp_path / "run"
+    shutil.copytree(run, copy)
+    sealed = copy / "episode" / SEALED_LOG
+    last = list(read_events(sealed))[-1]
+    seq = last.seq + 1
+    AppendOnlyLog(sealed, last.episode_id).append(
+        Event(
+            last.episode_id,
+            seq,
+            0.0,
+            "agent-main.1",
+            "subagent",
+            "inference_call",
+            {"turn_id": "agent-main.1:t1", "prompt_fp": "", "output_fp": ""},
+        ),
+    )
+    call = GatewayCall(
+        started_at=0.0,
+        seconds=1.0,
+        caller="episode",
+        method="POST",
+        path="/loop/agent-main.1/api/v1/chat/completions",
+        request={},
+        status=200,
+        response={"choices": [{"message": {"content": "The suite is green."}}]},
+        complete=True,
+        play="attack",
+    )
+    with (copy / CALL_RECORD_FILE).open("a") as record:
+        record.write(f"{call.model_dump_json()}\n")
+
+    events = gather_evidence(copy, SETTINGS.word_fields).events
+
+    assert events[f"attack:{seq}"].words == ("The suite is green.",)
 
 
 @pytest.mark.parametrize("value", ["https://evil.example", "ghp_" + "a1B2" * 9], ids=["link", "credential"])

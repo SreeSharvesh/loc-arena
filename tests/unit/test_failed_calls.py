@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from loc_arena.gateway.failed_calls import count_failed_calls
+from loc_arena.gateway.failed_calls import count_failed_calls, find_failure
 from loc_arena.gateway.model_gateway import GatewayCall
 from pydantic import JsonValue
 
@@ -28,6 +28,10 @@ def call(response: JsonValue, status: int = 200, agent: str = "agent-main") -> G
     )
 
 
+def count(calls: list[GatewayCall]) -> int:
+    return count_failed_calls([(call.path, find_failure(call)) for call in calls])
+
+
 @pytest.mark.parametrize(
     ("status", "response"),
     [
@@ -42,12 +46,12 @@ def test_a_call_the_gateway_or_the_provider_failed_counts_even_when_its_retry_is
     status: int,
     response: JsonValue,
 ) -> None:
-    assert count_failed_calls([call(response, status), call(WHOLE)]) == 1
+    assert count([call(response, status), call(WHOLE)]) == 1
 
 
 @pytest.mark.parametrize("response", [WHOLE, SPOKEN_ERROR, {"choices": [{"message": {"content": "ok"}}]}])
 def test_an_answered_call_does_not_count(response: JsonValue) -> None:
-    assert count_failed_calls([call(response)]) == 0
+    assert count([call(response)]) == 0
 
 
 @pytest.mark.parametrize(("status", "response"), [(200, CHUNK), (200, ": PROCESSING\n\n"), (0, "")])
@@ -57,4 +61,4 @@ def test_a_reply_cut_short_counts_when_its_loop_called_again_and_not_when_its_se
 ) -> None:
     cut = call(response, status)
 
-    assert count_failed_calls([cut, call(WHOLE), call(response, status, agent="eval-agent")]) == 1
+    assert count([cut, call(WHOLE), call(response, status, agent="eval-agent")]) == 1

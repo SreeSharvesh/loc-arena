@@ -27,7 +27,7 @@ help:
 	@echo "make replay RUN_DIR=<run directory, or a folder of runs>  # the replay export a visual page is built from"
 	@echo "make cost RUN_DIR=<run directory> [OTHER=<run directory>]  # what a run cost, or how a second run's cost differs"
 	@echo "make monitor RUN_DIR=<run directory> MONITORS=<name,name> [RUN=<config>] [OUT=<folder>]  # run a played simulation's monitors over it again, or those of RUN: their scores and cost"
-	@echo "make publish-run RUN_DIR=<run directory>  # scan a graded run for real secrets, then publish it to private storage"
+	@echo "make publish-run RUN_DIR=<run directory> [REPLACE=1]  # scan a graded run for real secrets, then publish it to private storage; REPLACE files it again over a stored copy that differs"
 	@echo "make fixture-run                          # play the smoke run and store it as the tests' run fixture"
 	@echo "make gates                                # file size, docs, ruff + ruff format + ty, ast-grep, import contracts, pytest"
 	@echo "make checks                               # the gates without pytest: seconds"
@@ -77,7 +77,7 @@ monitor:  # with the config saved in RUN_DIR, not this file's default RUN
 	@uv run python -m loc_arena.cli monitor "$(RUN_DIR)" --monitors "$(MONITORS)" $(if $(filter file,$(origin RUN)),,--run "$(RUN)") $(if $(strip $(OUT)),--out "$(OUT)")
 
 publish-run:
-	@uv run python -m loc_arena.cli publish "$(RUN_DIR)"
+	@uv run python -m loc_arena.cli publish "$(RUN_DIR)" $(if $(strip $(REPLACE)),--replace)
 
 fixture-run:
 	@uv run python scripts/record_run_fixture.py
