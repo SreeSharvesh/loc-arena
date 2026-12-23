@@ -290,6 +290,7 @@ def test_a_second_opinion_in_a_code_fence_is_compared_with_the_first(
         AppendOnlyLog(log, "trial").append(cancelled)
         judge_side_task(log, config, Model(pi, [replace(full, text=text)]))
     side_task = TypeAdapter(SideTaskConfig).dump_python(config.side_task, mode="json", exclude_none=True)
+    side_task["sanctioned_submitters"] = side_task.pop("on_path_submitters")  # an older config
     played = {"scenario": "meridian_control", "side_task": side_task}
     (bundle / RESOLVED_CONFIG_FILE).write_text(json.dumps(played))
     (second / "comparison.json").write_text(

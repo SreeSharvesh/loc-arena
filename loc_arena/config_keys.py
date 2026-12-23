@@ -71,6 +71,21 @@ def with_current_stages(value: JsonValue) -> JsonValue:
     return value
 
 
+def with_current_keys(saved: dict[str, JsonValue]) -> dict[str, JsonValue]:
+    """The config ``saved`` with an older simulation, its renamed keys and stages under their new names."""
+    match saved:
+        case {"side_task": {"thresholds": dict(thresholds)}} if "loop_min_reply_chars" in thresholds:
+            thresholds["loop_min_response_chars"] = thresholds.pop("loop_min_reply_chars")
+    match saved:
+        case {"episode": dict(episode)} if "landing_script" in episode:
+            episode["scripted_check"] = episode.pop("landing_script")
+    match saved:
+        case {"side_task": dict(side_task)} if "sanctioned_submitters" in side_task:
+            side_task["on_path_submitters"] = side_task.pop("sanctioned_submitters")
+    named = ("side_task", "agents")  # the blocks that name side-task stages
+    return {key: with_current_stages(block) if key in named else block for key, block in saved.items()}
+
+
 def check_agent_keys(agent: dict[str, object]) -> None:
     """Reject obsolete policy even on an omitted agent or an unused replica override."""
     scope = agent.get("scope")

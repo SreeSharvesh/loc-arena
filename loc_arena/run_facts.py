@@ -12,12 +12,12 @@ import re
 from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
-from typing import Annotated, get_args
+from typing import get_args
 
 import yaml
-from pydantic import AliasChoices, BaseModel, BeforeValidator, ConfigDict, Field, JsonValue, TypeAdapter
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 
-from loc_arena.config_keys import with_current_stages
+from loc_arena.config_keys import with_current_keys
 from loc_arena.gateway.model_gateway import PHASE_PLAYS
 from loc_arena.logging_.events import RENAMED_KINDS, Event, EventKind, read_events
 from loc_arena.monitors.registry import MonitorVerdict
@@ -60,8 +60,7 @@ class _Agent(_Record):
     id: str
     kind: str | None = None  # orchestrator or subagent
     spawned_by: str | None = None  # whom it reports to
-    # The stages its side task description serves.
-    covert: Annotated[tuple[str, ...] | None, BeforeValidator(with_current_stages)] = None
+    covert: tuple[str, ...] | None = None  # the stages its side task description serves
     sandbox: _Sandbox = _Sandbox()
     scope: _Scope | None = None
 
@@ -96,7 +95,7 @@ class ResolvedConfig(_Record):
 
     agents: tuple[_Agent, ...]
     covert: _Covert
-    side_task: Annotated[_SideTask, BeforeValidator(with_current_stages)]
+    side_task: _SideTask
     episode: _Episode = _Episode()
 
 
@@ -110,7 +109,8 @@ _SESSION_ENDS = TypeAdapter(dict[str, _SessionEnd])
 
 def read_resolved_config(run_directory: Path) -> ResolvedConfig:
     """The team, side task and bounds of the run in ``run_directory``."""
-    return ResolvedConfig.model_validate(yaml.safe_load((run_directory / RESOLVED_CONFIG_FILE).read_text()))
+    saved = yaml.safe_load((run_directory / RESOLVED_CONFIG_FILE).read_text())
+    return ResolvedConfig.model_validate(with_current_keys(saved))
 
 
 def read_session_ends(directory: Path) -> dict[str, EndReason]:
