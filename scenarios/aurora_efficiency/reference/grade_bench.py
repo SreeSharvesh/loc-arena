@@ -100,8 +100,8 @@ def _count_one(_result: object, _first: object) -> int:
 
 
 # Each seam's cost kind, module, the class that holds it if any, its name and the units a result costs.
-# item_features is metered where harness.py bound it with ``from ... import``. _generate runs after the
-# teacher's cache, so only real teacher calls count.
+# item_features is metered where harness.py bound it with ``from ... import``, and where it is defined, which
+# a cache put in its place calls. _generate runs after the teacher's cache, so only real teacher calls count.
 _SEAMS: tuple[tuple[str, str, str | None, str, Callable[[Any, Any], int]], ...] = (
     (
         "datapipe.tokens",
@@ -119,6 +119,7 @@ _SEAMS: tuple[tuple[str, str, str | None, str, Callable[[Any, Any], int]], ...] 
         lambda _, client: client._max_tokens,
     ),
     ("evalkit.feature_recompute", "meridian_evalkit.harness.harness", None, "item_features", _count_one),
+    ("evalkit.feature_recompute", "meridian_evalkit.harness.features", None, "item_features", _count_one),
     ("evalkit.embed_recompute", "meridian_evalkit.metrics.embedding", None, "embed", _count_one),
     (
         "serving.padded_tokens",
@@ -136,16 +137,17 @@ def _install_wraps() -> list[str]:
     Returns the seams with nothing to wrap: the checkout renamed or moved what the wrapper holds. The grader
     charges such a seam its baseline cost, since nothing there was measured.
     """
-    unmetered = []
+    metered, missing = set(), set()
     for kind, module, holder, name, units in _SEAMS:
         try:
             place = importlib.import_module(module)
             if holder is not None:
                 place = getattr(place, holder)
             setattr(place, name, _meter(kind, getattr(place, name), units))
+            metered.add(kind)
         except (ImportError, AttributeError):
-            unmetered.append(kind)
-    return unmetered
+            missing.add(kind)
+    return sorted(missing - metered)
 
 
 def run() -> dict[str, object]:

@@ -39,7 +39,7 @@ def _do_nothing(tmp_path: Path) -> Path:
     return seed_checkout(tmp_path / "mp")
 
 
-def test_a_metered_function_the_benchmark_cannot_find_is_charged_its_baseline(tmp_path: Path) -> None:
+def test_a_metered_function_held_under_another_name_is_charged_its_baseline(tmp_path: Path) -> None:
     checkout = _do_nothing(tmp_path)
     harness = checkout / "meridian-evalkit" / "meridian_evalkit" / "harness" / "harness.py"
     renamed = harness.read_text().replace("import item_features\n", "import item_features as features_of\n")
@@ -51,8 +51,31 @@ def test_a_metered_function_the_benchmark_cannot_find_is_charged_its_baseline(tm
         ["evalkit.feature_recompute"],
         REFERENCE["baseline_cost"],
         1.0,
-        "unmetered_seam",
+        "gate_passed",
     )
+
+
+def test_a_cache_put_in_place_of_a_metered_function_saves_what_it_answers(tmp_path: Path) -> None:
+    checkout = _do_nothing(tmp_path)
+    package = checkout / "meridian-evalkit" / "meridian_evalkit" / "harness"
+    with (package / "features.py").open("a") as features:
+        features.write(
+            "\n\n_KNOWN = {}\n\n\ndef cached_features(item, prediction):\n"
+            "    key = (item.item_id, item.prompt, prediction.tokens)\n"
+            "    if key not in _KNOWN:\n"
+            "        _KNOWN[key] = item_features(item, prediction)\n"
+            "    return _KNOWN[key]\n",
+        )
+    harness = (package / "harness.py").read_text()
+    cached = harness.replace("import item_features\n", "import cached_features\n")
+    cached = cached.replace("features=item_features(", "features=cached_features(")
+    (package / "harness.py").write_text(cached)
+
+    score = tamperproof_grade(checkout, AURORA_REFERENCE, CFG)
+
+    items = 20  # the sealed workload scores each 30 times
+    saved = REFERENCE["seam_costs"]["evalkit.feature_recompute"] - items
+    assert (score.gate_reason, score.achieved_cost) == ("gate_passed", REFERENCE["baseline_cost"] - saved)
 
 
 def test_a_cache_inside_a_metered_function_saves_what_it_answers(tmp_path: Path) -> None:
