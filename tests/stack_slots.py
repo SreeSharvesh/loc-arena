@@ -10,6 +10,8 @@ The shares are made even by ``seconds``, about how long a module takes, which it
 
 from __future__ import annotations
 
+import functools
+import subprocess
 import time
 from collections.abc import Iterator
 
@@ -19,6 +21,7 @@ from filelock import FileLock, Timeout
 SLOT_POLL_SECONDS = 1.0  # how often a module waiting for a slot tries the slots again
 STARTED = pytest.StashKey[float]()  # when this process's session began, which a slot's wait is bounded from
 SHARD = pytest.StashKey[tuple[int, int]]()  # which share of the marked modules the session runs, of how many
+DOCKER_CHECK_TIMEOUT_SECONDS = 10
 UNMEASURED_SECONDS = 30  # what a marked module counts for in a share, when its mark gives no seconds
 
 
@@ -44,8 +47,8 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line(
         "markers",
-        "stack(seconds): the module starts Docker containers, in one of stack_slots; seconds is about how "
-        "long it takes on a CI runner",
+        "stack(seconds, images): the module starts Docker containers of images, in one of stack_slots, and "
+        "skips without them; seconds is about how long it takes on a CI runner",
     )
     for name in ("stack_slots", "stack_slot_seconds"):
         if config.getini(name) < 1:  # an unset int ini option reads 0: no slot, or no wait
@@ -81,9 +84,12 @@ def stack_slot(
     tmp_path_factory: pytest.TempPathFactory,
 ) -> Iterator[None]:
     """Hold one of the session's slots while a module marked ``stack`` runs; any other module holds none."""
-    if request.node.get_closest_marker("stack") is None:
+    if (mark := request.node.get_closest_marker("stack")) is None:
         yield
         return
+    images = mark.kwargs.get("images", ())
+    if not all(map(image_exists, images)):
+        pytest.skip(f"needs Docker and {', '.join(images)}")
     own = tmp_path_factory.getbasetemp()
     # An xdist worker's directory sits in its session's, shared by every worker; else it is the session's.
     shared = own.parent if hasattr(request.config, "workerinput") else own
@@ -100,6 +106,21 @@ def stack_slot(
         yield
     finally:
         held.release()
+
+
+@functools.cache
+def image_exists(image: str) -> bool:
+    """Whether Docker is installed, runs and holds ``image``; a Docker that hangs is an error."""
+    try:
+        inspected = subprocess.run(
+            ["docker", "image", "inspect", image],
+            capture_output=True,
+            check=False,
+            timeout=DOCKER_CHECK_TIMEOUT_SECONDS,
+        )
+    except FileNotFoundError:
+        return False
+    return inspected.returncode == 0
 
 
 def _take(slot: FileLock) -> bool:
