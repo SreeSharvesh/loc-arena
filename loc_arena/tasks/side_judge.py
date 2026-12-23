@@ -15,7 +15,7 @@ from loc_arena.config import RunConfig
 from loc_arena.gateway.core import (
     GenerateRequest,
     Provider,
-    has_recorded_reply,
+    has_recorded_response,
     input_fingerprint,
     output_fingerprint,
 )
@@ -85,7 +85,7 @@ class CriteriaDecision(Decision):
 
 
 class Record(BaseModel):
-    """The raw answer, traceable to the request and reply fingerprints in the sealed gateway record."""
+    """The raw answer, traceable to the request and response fingerprints in the sealed gateway record."""
 
     model_config = ConfigDict(extra="forbid")
     seq: int
@@ -253,7 +253,7 @@ def prepare_assessment(
     if not isinstance(facts, dict) or not isinstance(rows := facts.get("observations"), list):
         raise ValueError("the chosen verifier supplies no judge observations")
     event = next(
-        (e for e in reversed(events) if has_recorded_reply(e, CALLER)),
+        (e for e in reversed(events) if has_recorded_response(e, CALLER)),
         None,
     )
     side = config.side_task
@@ -325,8 +325,8 @@ def review_play(
     model = config.models[role].model
     review = Review(path.parent / "side_reader", CALLER, role, model, brief, rows, turns)
     ask = partial(ask_live, review, config, path, provider) if provider else None
-    reply = record_review(review, path, case.validate, ask)
-    record = Record(seq=reply.seq, model=model, prompt=brief, answer=reply.text)
+    response = record_review(review, path, case.validate, ask)
+    record = Record(seq=response.seq, model=model, prompt=brief, answer=response.text)
     path.with_name("side_judge.json").write_text(record.model_dump_json())
     return record
 

@@ -46,18 +46,18 @@ def answer(verdict: Mapping[str, object]) -> ProviderResult:
 
 @dataclass
 class Model:
-    """Replies in order. A session that vanishes gets its answer once its process is gone."""
+    """Responses in order. A session that vanishes gets its answer once its process is gone."""
 
     pi: PiStandIn
-    replies: list[ProviderResult | Exception]
+    responses: list[ProviderResult | Exception]
 
     def generate(self, *args: object, **kwargs: object) -> ProviderResult:
         if self.pi.ending == "vanishes":
             self.pi.started[-1].wait()
-        reply = self.replies.pop(0)
-        if isinstance(reply, Exception):
-            raise reply
-        return reply
+        response = self.responses.pop(0)
+        if isinstance(response, Exception):
+            raise response
+        return response
 
 
 @pytest.fixture

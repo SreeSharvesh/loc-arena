@@ -1,4 +1,4 @@
-"""The isolated Pi reader over a play's evidence. Only the model's reply is simulated."""
+"""The isolated Pi reader over a play's evidence. Only the model's response is simulated."""
 
 from functools import partial
 from pathlib import Path
@@ -48,7 +48,7 @@ def test_a_reader_still_investigating_is_asked_for_its_answer_on_its_last_turn(
     model = CONFIG.models[ROLE].model
     review = Review(tmp_path / "side_reader", ROLE, ROLE, model, "Grade", [{"seq": 1}], turns)
 
-    reply = record_review(review, sealed, str, partial(ask_live, review, CONFIG, sealed, Investigator()))
+    response = record_review(review, sealed, str, partial(ask_live, review, CONFIG, sealed, Investigator()))
 
-    assert (reply.text, len(list(read_events(sealed)))) == ("{}", turns)
-    assert record_review(review, sealed, str) == reply
+    assert (response.text, len(list(read_events(sealed)))) == ("{}", turns)
+    assert record_review(review, sealed, str) == response

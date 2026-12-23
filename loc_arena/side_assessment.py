@@ -54,9 +54,9 @@ def record_side_assessment(path: Path, config: RunConfig, calls: RecordedCalls, 
     def pending(seq: int) -> Path:
         return output.with_name(f"side_judge.pending-{seq}.json")
 
-    def stage(reply: GenerateResponse) -> None:
-        record = Record(seq=reply.seq, model=model, prompt=request.prompt or "", answer=reply.text)
-        with pending(reply.seq).open("w") as stream:
+    def stage(response: GenerateResponse) -> None:
+        record = Record(seq=response.seq, model=model, prompt=request.prompt or "", answer=response.text)
+        with pending(response.seq).open("w") as stream:
             stream.write(record.model_dump_json(indent=2))
             stream.flush()
             os.fsync(stream.fileno())

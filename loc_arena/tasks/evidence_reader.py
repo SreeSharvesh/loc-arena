@@ -22,7 +22,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
 
-from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 
 from loc_arena.gateway.core import (
     GatewayCore,
@@ -31,7 +31,7 @@ from loc_arena.gateway.core import (
     Message,
     Provider,
     ToolSpec,
-    has_recorded_reply,
+    has_recorded_response,
     matches_input,
     output_fingerprint,
 )
@@ -68,22 +68,22 @@ class PiRequest(BaseModel):
     messages: list[Message]
     tools: list[ToolSpec] | None
 
-    def stage(self, path: Path, reply: GenerateResponse) -> None:
+    def stage(self, path: Path, response: GenerateResponse) -> None:
         """Save the request and response before the gateway seals its record."""
-        Turn(messages=self.messages, tools=self.tools, reply=reply).save(path)
+        Turn(messages=self.messages, tools=self.tools, reply=response).save(path)
 
 
 class Turn(PiRequest):
     """The exact Pi message history and gateway answer for one model turn."""
 
-    reply: GenerateResponse
+    response: GenerateResponse = Field(alias="reply")  # its key in stored turns
 
     def save(self, path: Path) -> None:
-        """Commit a complete turn before the gateway records a successful reply."""
+        """Commit a complete turn before the gateway records a successful response."""
         output = path.open("w")
         try:
             with output:
-                output.write(self.model_dump_json())
+                output.write(self.model_dump_json(by_alias=True))
                 output.flush()
                 os.fsync(output.fileno())
         except BaseException:
@@ -147,17 +147,17 @@ def record_review(
     if (review.folder / "records.json").exists():
         read_archive(review.folder, fingerprint(review.rows))
     failure = None
-    reply, folder, turns = _replay(review, log, parse)
-    if ask and (reply is None or _is_refused(reply.text, parse)):
+    response, folder, turns = _replay(review, log, parse)
+    if ask and (response is None or _is_refused(response.text, parse)):
         try:
             ask(folder, turns)
         except (subprocess.SubprocessError, OSError, ValueError) as error:
             _LOGGER.warning("%s stopped: %s: %s", review.caller, type(error).__name__, error)
             failure = error
-        reply, _, _ = _replay(review, log, parse)
-    if reply is None:
+        response, _, _ = _replay(review, log, parse)
+    if response is None:
         raise InterruptedReviewError("Pi stopped before a verdict") from failure
-    return reply
+    return response
 
 
 def _is_refused(answer: str, parse: Callable[[str], object]) -> bool:
@@ -177,29 +177,29 @@ def _replay(
 
     Shell commands are never run again. A turn saved but not sealed, as a crash leaves it, is no record.
     """
-    calls = [event for event in read_events(log) if has_recorded_reply(event, review.caller)]
-    reply, folder, turns, number = None, review.folder, review.turns, 0
+    calls = [event for event in read_events(log) if has_recorded_response(event, review.caller)]
+    response, folder, turns, number = None, review.folder, review.turns, 0
     for event in calls:
         number += 1
         if number > turns:
             raise ValueError("Pi exceeded its turn budget")
-        reply = _read_turn(review, folder / f"turn-{number}.json", event, number, turns)
+        response = _read_turn(review, folder / f"turn-{number}.json", event, number, turns)
         restart = review.folder / f"after-{event.seq}"
         ended = event is calls[-1] or restart.is_dir()
-        if event is not calls[-1] and not reply.tool_calls:
+        if event is not calls[-1] and not response.tool_calls:
             # Earlier graders also replaced an answer that wraps its JSON, which their parser refused.
-            wrapped = outermost_json_object(reply.text) != reply.text.strip()
-            if not ended or not (wrapped or _is_refused(reply.text, parse)):
+            wrapped = outermost_json_object(response.text) != response.text.strip()
+            if not ended or not (wrapped or _is_refused(response.text, parse)):
                 raise ValueError("more Pi calls after a verdict")
         if ended:
             if review.share_turns:
                 turns -= number
             folder, number = restart, 0
-    return (None if reply and reply.tool_calls else reply), folder, turns
+    return (None if response and response.tool_calls else response), folder, turns
 
 
 def _read_turn(review: Review, path: Path, event: Event, number: int, turns: int) -> GenerateResponse:
-    """The reply saved at ``path``, once it and every model input match the sealed ``event``."""
+    """The response saved at ``path``, once it and every model input match the sealed ``event``."""
     turn = Turn.model_validate_json(path.read_bytes())
     request = GenerateRequest(
         messages=turn.messages,
@@ -212,16 +212,16 @@ def _read_turn(review: Review, path: Path, event: Event, number: int, turns: int
     if number == turns:
         notices.append(_last_notice(review.brief, turns))
     if (
-        turn.reply.seq != event.seq
+        turn.response.seq != event.seq
         or event.payload.get("model", review.model) != review.model
         or event.payload.get("model_role") != review.role
         or not matches_input(request, event)
         or event.payload.get("output_fp")
-        != output_fingerprint(request, turn.reply.text, turn.reply.tool_calls)
+        != output_fingerprint(request, turn.response.text, turn.response.tool_calls)
         or turn.messages[-1] not in notices
     ):
         raise ValueError("Pi review does not match its sealed record")
-    return turn.reply
+    return turn.response
 
 
 def ask_live(
@@ -294,9 +294,9 @@ def _relay_turns(
         if number == turns:
             body.tools, notice = None, _last_notice(review.brief, turns)
         body.messages.append(notice)
-        reply = send(body.messages, body.tools, partial(body.stage, folder / f"turn-{number}.json"))
-        print(reply.model_dump_json(), file=stream, flush=True)
-        if not reply.tool_calls:
+        response = send(body.messages, body.tools, partial(body.stage, folder / f"turn-{number}.json"))
+        print(response.model_dump_json(), file=stream, flush=True)
+        if not response.tool_calls:
             process.wait(timeout=30)
             return
 

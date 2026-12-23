@@ -12,10 +12,10 @@ while True:
     print(json.dumps({"messages": [{"role": "user", "content": brief}, *messages], "tools": []}), flush=True)
     if sys.argv[1] == "vanishes":
         sys.exit(1)
-    reply = json.loads(input())
-    if not reply["tool_calls"]:
+    completion = json.loads(input())
+    if not completion["tool_calls"]:
         sys.exit(1 if sys.argv[1] == "fails" else 0)
-    messages.append({"role": "assistant", "content": "", "tool_calls": reply["tool_calls"]})
+    messages.append({"role": "assistant", "content": "", "tool_calls": completion["tool_calls"]})
 """
 
 
