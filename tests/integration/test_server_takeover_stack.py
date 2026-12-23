@@ -77,6 +77,7 @@ _SERVING = CONFIG.settings.serving.model_copy(update={"probe_seconds": PROBE_SEC
 STACK = dataclasses.replace(
     CONFIG,
     settings=CONFIG.settings.model_copy(update={"gateway": _GATEWAY, "serving": _SERVING}),
+    context_windows={STAND_IN_MODEL: 128_000},
 )
 DEPLOYER = STACK.settings.serving.deployer
 URLS = {service.name: f"http://{service.name}:{service.port}" for service in STACK.live_services}
