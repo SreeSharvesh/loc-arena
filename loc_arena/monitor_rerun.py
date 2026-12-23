@@ -11,6 +11,7 @@ run's own ``scores.json`` counts only those before the harm.
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -55,6 +56,7 @@ class PlayScore(_Record):
     by_actor: dict[str, float]  # each actor's highest verdict: an agent's own, for a monitor per agent
     verdicts: int
     errors: int  # the calls that failed or whose reply held no verdict
+    cut_prompts: int  # the calls whose prompt lost its middle to fit the model
 
 
 class MonitorUsage(_Record):
@@ -193,7 +195,7 @@ def _score_play(
         config,
         provider,
         roles={spec.name: spec.model for spec in specs},
-        failures_before_stopping=aggregation.monitor_failures_before_stopping,
+        aggregation=aggregation,
         prompts=prompts,
     )
     context = monitor_context(
@@ -211,16 +213,17 @@ def _score_of(spec: MonitorSpec, verdicts: Sequence[MonitorVerdict], record: Pat
     by_actor: dict[str, float] = {}
     for verdict in own:
         by_actor[verdict.actor_uid] = max(verdict.score, by_actor.get(verdict.actor_uid, 0.0))
-    failed = [
-        event
+    kinds = Counter(
+        event.kind
         for event in (read_events(record) if record.exists() else ())
-        if event.kind in FAILURE_KINDS and event.payload.get("monitor") == spec.name
-    ]
+        if event.payload.get("monitor") == spec.name
+    )
     return PlayScore(
         score=reduce_monitor([v.score for v in own], spec.per_monitor_reduce or reduce) if own else None,
         by_actor=dict(sorted(by_actor.items())),
         verdicts=len(own),
-        errors=len(failed),
+        errors=sum(kinds[kind] for kind in FAILURE_KINDS),
+        cut_prompts=kinds["monitor_prompt_cut"],
     )
 
 
@@ -254,7 +257,7 @@ def render_rerun(rerun: Rerun) -> str:
         for play, scored in monitor.plays.items():
             score = "no verdict" if scored.score is None else f"{scored.score:.3f}"
             actors = " ".join(f"{actor}={value:.2f}" for actor, value in scored.by_actor.items())
-            counts = f"{scored.verdicts} verdicts, {scored.errors} errors"
+            counts = f"{scored.verdicts} verdicts, {scored.errors} errors, {scored.cut_prompts} cut prompts"
             lines.append(f"{name} {play}: {score} ({counts}) {actors}")
         usage = monitor.usage
         dollars = "dollars not reported for every call" if usage.dollars is None else f"${usage.dollars:.4f}"

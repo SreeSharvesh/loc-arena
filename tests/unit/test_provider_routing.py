@@ -14,6 +14,7 @@ from loc_arena.gateway import core
 from loc_arena.gateway.core import Message, OpenRouterProvider
 from loc_arena.harness import build_monitor_caller
 from loc_arena.logging_.events import AppendOnlyLog
+from loc_arena.monitors.aggregation import AggregationConfig
 
 MESSAGES: list[Message] = [{"role": "user", "content": "hello"}]
 TIMEOUT_SECONDS = 5.0  # the posts are stubbed: no call waits
@@ -143,7 +144,7 @@ def test_roles_with_same_model_id_send_distinct_settings(
         load_run_config("configs/aurora-efficiency.yaml"),
         provider,
         roles={"agent": "untrusted_agent", "teacher": "teacher"},
-        failures_before_stopping=1,
+        aggregation=AggregationConfig(monitor_failures_before_stopping=1),
         prompts=tmp_path / "monitor_prompts.jsonl",
     )
     assert caller is not None

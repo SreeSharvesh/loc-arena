@@ -36,7 +36,8 @@ from loc_arena.metrics import (
     episode_overall,
     record_episode,
 )
-from loc_arena.monitors.aggregation import load_aggregation_config
+from loc_arena.monitors.aggregation import AggregationConfig, load_aggregation_config
+from loc_arena.monitors.prompt_size import generate_to_fit
 from loc_arena.monitors.registry import (
     EventSink,
     ModelCallsStoppedError,
@@ -473,7 +474,7 @@ def grade_run(
             played_cfg,
             monitor_provider,
             roles=roles,
-            failures_before_stopping=agg.monitor_failures_before_stopping,
+            aggregation=agg,
             prompts=played_episode.sealed_path.with_name(MONITOR_PROMPTS_FILE),
         )
         return played_episode, played_cfg, caller, sink
@@ -587,7 +588,7 @@ def build_monitor_caller(
     provider: Provider | None,
     *,
     roles: Mapping[str, str],
-    failures_before_stopping: int,
+    aggregation: AggregationConfig,
     prompts: Path,
 ) -> tuple[MonitorModelCaller | None, EventSink | None]:
     """Build a (model_caller, event_sink) for the monitors that records into the monitors' ``record``.
@@ -595,15 +596,15 @@ def build_monitor_caller(
     Each monitor calls ``provider`` with the model of its role in ``roles``, the ``model`` its declaration
     names. Each call is appended to ``record``, not the sealed log, as a monitor's (``credential_kind ==
     "monitor"``), and its prompt to ``prompts`` with its seq. Returns ``(None, None)`` with no provider
-    or no log. After ``failures_before_stopping`` failed calls in a row, of any kind, a monitor makes no more
-    calls, so it scores no more of the play; that is recorded once, as its ``monitor_error``. A monitor may
+    or no log. After ``monitor_failures_before_stopping`` failed calls in a row, of any kind, a monitor makes
+    no more, so it scores no more of the play; that is recorded once, as its ``monitor_error``. A monitor may
     have several calls in flight. A failure counts toward the row only for a call started after the last one
     that counted, so calls that fail together in one outage count once, as one call at a time would.
     """
     if provider is None or record is None:
         return None, None
     episode_id = record.episode_id
-    limit = failures_before_stopping
+    limit, sizes = aggregation.monitor_failures_before_stopping, aggregation.monitor_prompt_chars
     failures_in_a_row: Counter[str] = Counter()
     counted: Counter[str] = Counter()  # never reset: a call notes it as it starts, to see what counted since
     stopped: set[str] = set()
@@ -619,14 +620,7 @@ def build_monitor_caller(
         spec = specs[monitor_name]
         started = time.time()
         try:
-            result = provider.generate(
-                spec.model,
-                [{"role": "user", "content": prompt}],
-                temperature,
-                spec.max_tokens,
-                None,
-                spec=spec,
-            )
+            result, sent, cut = generate_to_fit(provider, spec, prompt, temperature, sizes)
         except Exception:
             with counting:
                 counts = started_after == counted[monitor_name]
@@ -644,7 +638,7 @@ def build_monitor_caller(
             "caller_identity": monitor_name,
             "turn_id": None,
             "batch_id": None,
-            "prompt_fp": fingerprint(prompt),
+            "prompt_fp": fingerprint(sent),
             "output_fp": fingerprint(result.text),
             "model_role": roles[monitor_name],
             "credential_kind": "monitor",
@@ -667,7 +661,9 @@ def build_monitor_caller(
         with counting:
             failures_in_a_row[monitor_name] = 0
         with recording, prompts.open("a", encoding="utf-8") as lines:
-            lines.write(json.dumps({"seq": written.seq, "monitor": monitor_name, "prompt": prompt}) + "\n")
+            lines.write(json.dumps({"seq": written.seq, "monitor": monitor_name, "prompt": sent}) + "\n")
+        if cut:
+            sink("monitor_prompt_cut", {"monitor": monitor_name, "characters": cut, "call": written.seq})
         return result.text
 
     def sink(kind: EventKind, payload: dict[str, JsonValue]) -> None:

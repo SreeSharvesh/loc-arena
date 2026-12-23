@@ -110,6 +110,25 @@ def test_a_rerun_reports_what_each_monitors_calls_came_to(
     assert usage.dollars == pytest.approx(calls * 0.001)
 
 
+def test_a_rerun_counts_the_calls_whose_prompt_was_cut(stored_run: Path, tmp_path: Path) -> None:
+    monitors = yaml.safe_load(Path(MONITORS_PATH).read_text())
+    monitors["scoring"]["aggregation"]["monitor_prompt_chars"] = [1]  # every prompt is longer
+    shortened = tmp_path / "monitors.yaml"
+    shortened.write_text(yaml.safe_dump(monitors))
+
+    rerun = rerun_monitors(
+        CONFIG,
+        stored_run,
+        [WHOLE_TEAM],
+        tmp_path / "out",
+        monitors_path=shortened,
+        provider=PricedVerdictProvider(),
+    )
+
+    plays = rerun.monitors[WHOLE_TEAM].plays
+    assert {name: play.cut_prompts for name, play in plays.items()} == dict.fromkeys(PLAYS, SAMPLES)
+
+
 def test_a_rerun_reports_no_dollars_when_a_call_reported_none(stored_run: Path, tmp_path: Path) -> None:
     provider = PricedVerdictProvider(unpriced_first=True)
 

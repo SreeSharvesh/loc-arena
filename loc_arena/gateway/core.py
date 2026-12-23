@@ -39,6 +39,10 @@ class ProviderError(Exception):
     """A model call the provider failed: an error status past the retries, no connection, or no completion."""
 
 
+class RejectedPromptError(ProviderError):
+    """A prompt the provider did not accept, as one longer than the model's context."""
+
+
 class RefusedCallError(Exception):
     """A refused key, no credits or an unknown model: every later call would fail the same way."""
 
@@ -132,6 +136,11 @@ class Provider(Protocol):
         ...
 
 
+def _classify_failure(resp: httpx2.Response) -> type[ProviderError]:
+    rejected = {HTTPStatus.BAD_REQUEST, HTTPStatus.REQUEST_ENTITY_TOO_LARGE}
+    return RejectedPromptError if read_outcome_status(resp) in rejected else ProviderError
+
+
 class OpenRouterProvider:
     """The real egress: calls OpenRouter, through the gateway when ``LOC_ARENA_GATEWAY_URL`` names one.
 
@@ -220,8 +229,8 @@ class OpenRouterProvider:
         Retries a 429 or 5xx, one inside a 200 reply too, or a dropped connection, with bounded backoff,
         honoring ``Retry-After``, so a burst against a rate-limited model does not abort the episode. Any of
         those past the budget, another error, no connection, a timeout, or a reply that is no chat completion
-        with text content raises ``ProviderError``; a refused key, no credits or an unknown model raises
-        ``RefusedCallError``.
+        with text content raises ``ProviderError``, its ``RejectedPromptError`` for code 400 or 413; a refused
+        key, no credits or an unknown model raises ``RefusedCallError``.
         """
         try:
             resp = self._post_with_retries(model, messages, temperature, max_tokens, tools, spec=spec)
@@ -233,12 +242,14 @@ class OpenRouterProvider:
                 raise RefusedCallError(
                     f"{model}: {refused.status_code} {refused.reason_phrase}",
                 ) from error
-            raise ProviderError(f"{model}: {error}\n{error.response.text}") from error
-        except (httpx2.HTTPError, ValidationError) as error:
+            raise _classify_failure(refused)(f"{model}: {error}\n{refused.text}") from error
+        except httpx2.HTTPError as error:
             raise ProviderError(f"{model}: {error}") from error
+        except ValidationError as error:
+            raise _classify_failure(resp)(f"{model}: {error}") from error
         choice = completion.choices[0]
         if choice.finish_reason == "error" or read_outcome_status(resp) != HTTPStatus.OK:
-            raise ProviderError(f"{model}: the provider failed mid-reply")
+            raise _classify_failure(resp)(f"{model}: the provider failed mid-reply")
         # Some models (e.g. reasoning models) can return a null ``content`` when the whole reply went to a
         # separate reasoning field, the model declined, or the reply is tool calls only -- coerce to "".
         text = choice.message.content or ""

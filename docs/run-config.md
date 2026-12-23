@@ -351,6 +351,7 @@ loc_arena/prompts/                          the engine's: true of any scenario, 
 ├── <monitor>.monitor.md                    a monitor's prompt: its inputs at $inputs, each scenario fact a $placeholder
 ├── <monitor>.summarizer.md                 the prompt of a monitor's summarizer, which compacts what the monitor rates
 ├── <monitor>.scratchpad.md                 the prompt a monitor writes its notes with on each window but the last of a long trajectory
+├── monitor.cut.md                          what stands where a monitor's prompt was cut to fit its model
 ├── reader.<part>[.<brief>].md              the run reader: system, brief.<brief>, first-turn[.ask]
 ├── iam.service.md                          what agents are told IAM is
 └── coworker.batch.md                       the scripted coworker's one model call

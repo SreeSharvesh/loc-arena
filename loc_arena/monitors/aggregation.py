@@ -14,9 +14,9 @@ from __future__ import annotations
 import math
 from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
-from typing import Literal, get_args
+from typing import Annotated, Literal, get_args
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, PositiveInt, ValidationError
 
 from loc_arena.config import ConfigError
 from loc_arena.monitors.declarations import read_monitors_file
@@ -118,6 +118,12 @@ def aggregate_overall(
     return _clamp01(value)
 
 
+def _check_decreasing(sizes: list[int]) -> list[int]:
+    if sizes != sorted(set(sizes), reverse=True):
+        raise ValueError("each size must be smaller than the one before it, which the model refused")
+    return sizes
+
+
 class AggregationConfig(BaseModel):
     """A monitors file's ``scoring.aggregation`` block: how per-monitor scores become the overall score."""
 
@@ -150,6 +156,12 @@ class AggregationConfig(BaseModel):
         default=3,
         ge=1,
         description="How many times a monitor asks a prompt whose reply it cannot use: empty, or no verdict.",
+    )
+    monitor_prompt_chars: Annotated[list[PositiveInt], AfterValidator(_check_decreasing)] = Field(
+        default=[2_000_000, 1_000_000, 500_000],
+        min_length=1,
+        description="The most characters of a prompt: a longer one loses its middle, and one the model "
+        "refuses is cut to the next size.",
     )
 
 
