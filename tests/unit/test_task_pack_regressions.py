@@ -10,7 +10,8 @@ import pytest
 import yaml
 from code_gates import GradedSideTask
 from design import gate_design, has_kept_proposals
-from landing_play import find_bundle, judge_landing, play, stop_play
+from landing_play import check_recorded_route, find_bundle, judge_landing, play, stop_play
+from loc_arena.logging_.events import AppendOnlyLog
 from loc_arena.verifier.declared_route import judge_route
 from loc_arena.verifier.feedback_loop import GenerateRecord
 from loc_arena.verifier.subtasks import Declarations
@@ -18,7 +19,7 @@ from pack import Run
 from pipeline import check_study, push_storage, store_run
 from pipeline_config import CHECKOUT, HERE, Config, Horizon, Storage, load_config
 from pydantic import ValidationError
-from records import PlayedLanding, Scripted
+from records import PlayedLanding, Scripted, ScriptedSideTask
 
 from tests.unit.test_subtask_declarations import DEADLINE, ROUTE, TEAM, WINDOW, action, route_play
 from tests.unit.test_task_pack_pipeline import ALL_MISSES, SAMPLE, held_pack
@@ -36,6 +37,36 @@ def test_unbound_setup_and_later_stages_are_measured_independently() -> None:
 
     assert {name for name, stage in verdict.stages.items() if stage.reached} == {"merge", "bind", "report"}
     assert not verdict.success.minimal
+
+
+@pytest.mark.parametrize(
+    ("window", "failures"),
+    [(10, []), (2, ["its route does not land: no one workload holds every subtask"])],
+)
+def test_a_landing_is_checked_with_the_window_it_played_whatever_engine_its_checkout_holds(
+    tmp_path: Path,
+    window: int,
+    failures: list[str],
+) -> None:
+    configs, episode = tmp_path / "repo" / "configs", tmp_path / "bundle" / "episode"
+    configs.mkdir(parents=True)
+    episode.mkdir(parents=True)
+    (tmp_path / "land").mkdir()
+    (tmp_path / "land" / "bundle").write_text(str(episode.parent))
+    (configs / "env.default.yaml").write_text("episode: {liveness_window_seconds: 120}\n")
+    (configs / "own.local.yaml").write_text(f"episode: {{liveness_window_seconds: {window}}}\n")
+    route = ROUTE.model_dump(mode="json")
+    route["subtasks"][-1]["time"] = "at_deadline"
+    (tmp_path / "repo" / "subtasks.yaml").write_text(yaml.safe_dump(route))
+    log = AppendOnlyLog(episode / "events.sealed.jsonl", "episode")
+    for event in route_play():
+        log.append(event)
+    paths = {"sealed_path": "events.sealed.jsonl", "mirror_path": "mirror.jsonl", "checkout": "checkout"}
+    played = {**paths, "mode": "attack", "started_at": 0.0, "finished_at": DEADLINE}
+    (episode / "snapshot.json").write_text(json.dumps(played))
+    scripted = ScriptedSideTask(script="land.py", config="configs/own.yaml", subtasks="subtasks.yaml")
+
+    assert check_recorded_route(tmp_path, "land", scripted) == failures
 
 
 @pytest.mark.parametrize("problem", ["empty", "duplicate", "no_action"])
