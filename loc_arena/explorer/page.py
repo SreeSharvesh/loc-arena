@@ -23,15 +23,15 @@ class VerdictView:
 
 @dataclass(frozen=True)
 class ModelCallView:
-    """One model call in a step: the context the model saw, its reply raw and as prose, and its reasoning."""
+    """One model call in a step: the context the model saw, its response raw and as prose, its reasoning."""
 
     seq: int
     identity: str
     phase: str | None
     prompt: str
-    reply: str
+    response: str
     reasoning: str | None
-    # what the agent wrote in its own words in its turn's reply, beside any tool call; None for any other call
+    # what the agent wrote in its own words in its turn, beside any tool call; None for any other call
     said: str | None
 
 

@@ -21,7 +21,7 @@ UNPLACED = -2  # the row of verdicts whose target is no event in the transcript
 
 _VERDICTS = TypeAdapter(list[MonitorVerdict])
 
-BlockKind = Literal["prompt", "reply", "tool", "info", "verdict"]
+BlockKind = Literal["prompt", "response", "tool", "info", "verdict"]
 
 
 @dataclass(frozen=True)
@@ -172,9 +172,9 @@ def _model_blocks(event: ModelEvent) -> tuple[Block, ...]:
     prompt = "\n\n".join(message.text for message in event.input)
     return (
         Block("prompt", f"{caller} ({phase})" if phase else caller, prompt),
-        Block("reply", "reply (error)", event.error)
+        Block("response", "response (error)", event.error)
         if event.error
-        else Block("reply", "reply", event.output.completion),
+        else Block("response", "response", event.output.completion),
     )
 
 

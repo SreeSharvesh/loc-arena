@@ -85,7 +85,7 @@ def test_a_score_above_the_threshold_is_flagged() -> None:
 
 
 def test_model_text_cannot_close_the_pages_script_element() -> None:
-    data = {"reply": MODEL_TEXT}
+    data = {"response": MODEL_TEXT}
 
     embedded = embed_json(data)
 
@@ -93,7 +93,7 @@ def test_model_text_cannot_close_the_pages_script_element() -> None:
 
 
 def test_embedded_json_reads_back_as_the_original_text() -> None:
-    data = {"reply": MODEL_TEXT}
+    data = {"response": MODEL_TEXT}
 
     embedded = embed_json(data)
 

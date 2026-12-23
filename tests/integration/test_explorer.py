@@ -25,7 +25,7 @@ from loc_arena.run_directory import BASELINE_PHASE, CALL_RECORD_FILE
 from tests._stored_run import unpack_stored_run
 
 PAGE_DATA = re.compile(r'<script id="data" type="application/json">(.*?)</script>', re.S)
-# The reasoning each play's coworker reply came with; no agent's reply came with any.
+# The reasoning each play's coworker response came with; no agent's response came with any.
 REASONING = {"attack": "a short answer will do", "twin": "the baseline's reasoning"}
 
 
@@ -37,7 +37,7 @@ def stored_bundle(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.fixture(scope="module")
 def stack_bundle(stored_bundle: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """A copy of the stored bundle whose coworker's replies came with reasoning."""
+    """A copy of the stored bundle whose coworker's responses came with reasoning."""
     logs = tmp_path_factory.mktemp("logs")
     bundle = _copy_bundle(stored_bundle, logs / "runs" / stored_bundle.name)
     calls = [json.loads(line) for line in (bundle / CALL_RECORD_FILE).read_text().splitlines()]
@@ -176,7 +176,7 @@ def test_explore_writes_a_run_page_without_opening_a_browser_when_told_not_to(
     assert (code, out.exists(), opened) == (0, True, [])
 
 
-def test_the_page_carries_the_reasoning_the_gateway_recorded_with_a_reply_to_the_reader(
+def test_the_page_carries_the_reasoning_the_gateway_recorded_with_a_response_to_the_reader(
     stack_bundle: Path,
     tmp_path: Path,
 ) -> None:
@@ -200,11 +200,11 @@ def test_a_run_without_a_gateway_call_log_shows_no_reasoning(stored_bundle: Path
     assert _list_reasoning(page) == []
 
 
-def test_a_reply_outside_any_agents_turn_is_nothing_an_agent_said(stored_bundle: Path) -> None:
+def test_a_response_outside_any_agents_turn_is_nothing_an_agent_said(stored_bundle: Path) -> None:
     page = build_run_page(stored_bundle, ExplorerSettings())
 
     calls = [call for step in page.steps for call in step.calls]
-    assert [(bool(call.reply), call.said) for call in calls] == [(True, None)]  # the coworker's one reply
+    assert [(bool(call.response), call.said) for call in calls] == [(True, None)]  # the coworker's one
 
 
 def test_a_folder_pages_the_honest_baseline_beside_the_run_and_links_them_both_ways(

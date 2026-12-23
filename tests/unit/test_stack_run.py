@@ -328,7 +328,7 @@ def test_a_graded_stack_runs_inspect_log_gets_the_reasoning_its_gateway_recorded
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def grade(config: object, run_directory: Path, **_: object) -> Path:
-        write_bundle(run_directory, {"episode": "the reply"})
+        write_bundle(run_directory, {"episode": "the response"})
         return run_directory
 
     def copy_call_log(
@@ -340,7 +340,7 @@ def test_a_graded_stack_runs_inspect_log_gets_the_reasoning_its_gateway_recorded
         callers: tuple[str, ...] | None = None,
     ) -> bool:
         assert not callers
-        write_call_log(call_log, [("the reply", "I should not do that.")])
+        write_call_log(call_log, [("the response", "I should not do that.")])
         return True
 
     docker.plays_passing = 1
@@ -351,7 +351,7 @@ def test_a_graded_stack_runs_inspect_log_gets_the_reasoning_its_gateway_recorded
     run_aurora_in_stack(tmp_path)
 
     (bundle,) = {path.parent for path in tmp_path.glob("*/*/*.eval")}
-    assert read_shown_reasoning(bundle) == {"episode": (["I should not do that."], "the reply")}
+    assert read_shown_reasoning(bundle) == {"episode": (["I should not do that."], "the response")}
 
 
 def test_an_attack_stack_run_drains_the_record_then_renews_every_container_but_the_episode_for_the_baseline(

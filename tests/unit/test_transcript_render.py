@@ -101,7 +101,7 @@ def test_grid_has_a_head_per_lane_and_a_cell_per_lane_per_round(monkeypatch: pyt
         sample_id="episode",
         lanes=(WORLD, "agent-main"),
         rows=(-1, 0),
-        cells={("agent-main", 0): (Block("reply", "reply", "x"),)},
+        cells={("agent-main", 0): (Block("response", "response", "x"),)},
     )
     grid = transcript_render._grid_html(transcript)
     assert grid.startswith('<div class="scroll">')
@@ -110,7 +110,8 @@ def test_grid_has_a_head_per_lane_and_a_cell_per_lane_per_round(monkeypatch: pyt
     assert grid.count('<div class="head">') == 3
     assert grid.count('<div class="cell">') == 4
     assert (
-        '<div class="row-label">r0</div>\n<div class="cell"></div>\n<div class="cell">[reply]</div>' in grid
+        '<div class="row-label">r0</div>\n<div class="cell"></div>\n<div class="cell">[response]</div>'
+        in grid
     )
 
 

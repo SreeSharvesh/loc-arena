@@ -27,7 +27,7 @@ TRACE = EpisodeTrace(
     sealed_lane=MappingProxyType({0: TURN, 1: None}),
     mirror_lane=MappingProxyType({0: TURN}),
     mirror_to_sealed=MappingProxyType({0: 0}),
-    model_calls=(ModelCall("executing", "agent-main", "untrusted_agent", "prompt", "reply", 1, 2.0),),
+    model_calls=(ModelCall("executing", "agent-main", "untrusted_agent", "prompt", "response", 1, 2.0),),
     last_sealed_seq=1,
 )
 

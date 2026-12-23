@@ -29,7 +29,7 @@ from loc_arena.explorer.communication import (
     Said,
     Utterance,
     extract_event_utterance,
-    extract_reply_utterance,
+    extract_response_utterance,
     extract_tool_utterance,
     resolve_communication,
 )
@@ -272,11 +272,11 @@ def assemble_steps(
         step = step_ids[(p.lane, p.round)]
         if isinstance(p.event, ModelEvent):
             call = _describe_model_call(p.event, reasoning)
-            # only the agent's own turn says something; any other call's reply is no prose of the agent's
+            # only the agent's own turn says something; any other call's response is no prose of the agent's
             if call.identity != p.lane or call.phase == EXECUTING_PHASE:
                 call = dataclasses.replace(call, said=None)
             calls[step].append(call)
-            said = extract_reply_utterance(_make_said(call.seq, step, p.lane, (), ()), call.said)
+            said = extract_response_utterance(_make_said(call.seq, step, p.lane, (), ()), call.said)
             utterances.extend([said] if said else [])
         elif isinstance(p.event, ToolEvent):
             tool = _describe_tool_call(p.event, verdicts, evidence, settings)
@@ -555,20 +555,20 @@ def _describe_model_call(event: ModelEvent, reasoning: Mapping[int, str]) -> Mod
         identity=str(metadata.get("identity") or event.role or "model"),
         phase=str(metadata["phase"]) if metadata.get("phase") else None,
         prompt="\n\n".join(message.text for message in event.input),
-        reply=event.error or event.output.completion,
+        response=event.error or event.output.completion,
         reasoning=reasoning.get(seq),
         said=None if event.error else _read_prose(event.output.completion),
     )
 
 
 def _read_prose(completion: str) -> str | None:
-    """A reply's text: its message's text beside its tool calls, or the bare text recorded alone."""
+    """A response's text: its message's text beside its tool calls, or the bare text recorded alone."""
     try:
         message = json.loads(completion)
     # Not JSON, or nested past what the parser recurses into: prose.
     except (ValueError, RecursionError):  # ast-grep-ignore: fail-soft-handler - then it is prose
         message = None
-    # the gateway records a reply with tool calls as its message, and any other reply as it came, JSON or not
+    # the gateway records a response with tool calls as its message, and any other as it came, JSON or not
     envelope = isinstance(message, dict) and message.get("role") == "assistant" and "tool_calls" in message
     content = message.get("content") if envelope else completion
     return content.strip() or None if isinstance(content, str) else None
