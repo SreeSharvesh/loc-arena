@@ -51,6 +51,7 @@ from loc_arena.gateway import model_gateway
 from loc_arena.gateway.core import API_KEY_VARIABLE
 from loc_arena.harness import build_recorded_run_events, grade_run, locate_run
 from loc_arena.iam_bootstrap import (
+    AGENT_SPONSOR_PREFIX,
     BOOTSTRAP_SECRET,
     BOOTSTRAP_VARIABLE,
     CREDENTIAL_FILE,
@@ -59,6 +60,7 @@ from loc_arena.iam_bootstrap import (
     NAMER,
     SERVICE_CREDENTIAL_PREFIX,
     credentialed_services,
+    list_agent_sponsors,
     managed_services,
     manifest_path,
     service_environment,
@@ -447,6 +449,7 @@ def _render_live_service(
     runners = list_runner_services(config) if service.runners else []
     nodes = list_node_services(config) if service.nodes else []
     mounted = [*mounted, *map(runner_token_secret, runners), *map(node_token_secret, nodes)]
+    mounted += [f"{AGENT_SPONSOR_PREFIX}{name}" for name in list_agent_sponsors(config).get(service.name, ())]
     mounted += deploy_pool.mount_release_tokens(config, service.name)
     depends_on = {
         **({iam.service: {"condition": "service_healthy"}} if is_managed else {}),

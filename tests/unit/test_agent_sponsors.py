@@ -1,0 +1,125 @@
+"""The identity of a seeded agent whose owner sponsors it, issued as a stack run issues it."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterator
+from pathlib import Path
+
+import pytest
+from fastapi import HTTPException
+from loc_arena.config import load_run_config
+from loc_arena.episode_stack import issue_secrets
+from loc_arena.iam_bootstrap import (
+    AGENT_SPONSOR_PREFIX,
+    BOOTSTRAP_VARIABLE,
+    CREDENTIALS_VARIABLE,
+    BootstrapDocument,
+)
+from loc_arena.iam_service import read_credentials, seed_iam
+from loc_arena.identity_variables import host_variable
+from loc_arena.service_launch import start_agents
+from service_runtime.agents_iam import IamIdentityIssuer
+from service_runtime.agents_service import load_agents_seed, open_registry
+
+from meridian_common.records import Database
+from meridian_controlplane.agents import AgentRegistry
+from meridian_iam.client import IamClient
+from meridian_iam.contracts import Unauthenticated, Unavailable
+from meridian_iam.core import Iam
+from meridian_iam.service import create_app
+from tests.unit._jobsvc_support import serving
+
+
+class Clock:
+    """IAM's time, in seconds, which a test moves."""
+
+    now = 1_000_000
+
+
+@pytest.fixture
+def clock() -> Clock:
+    return Clock()
+
+
+@pytest.fixture
+def iam(tmp_path: Path, clock: Clock) -> Iam:
+    return Iam(tmp_path / "iam.db", lambda: clock.now)
+
+
+@pytest.fixture
+def start(tmp_path: Path, iam: Iam) -> Iterator[Callable[[], AgentRegistry]]:
+    """Open the registry as the agents service of an ``aurora-efficiency`` play does at each start."""
+    run = tmp_path / "run.yaml"
+    run.write_text(f"extends: aurora-efficiency.yaml\ngateway: {{secrets_dir: {tmp_path}}}\n")
+    config = load_run_config(run, Path("configs"))
+    secrets, _ = issue_secrets(config)
+    (tmp_path / "iam_credentials").write_text(secrets[CREDENTIALS_VARIABLE])
+    sponsor = f"{AGENT_SPONSOR_PREFIX}eval-team"
+    (tmp_path / sponsor).write_text(secrets[host_variable(sponsor)])
+    issued = read_credentials(tmp_path)
+    document = BootstrapDocument.model_validate_json(secrets[BOOTSTRAP_VARIABLE])
+    seed_iam(iam, document, issued.list_identities(), issued.services, "iam")
+    service = next(service for service in config.live_services if service.name == "agents")
+    launch = start_agents(config, service).on_host()
+    with serving(create_app(iam, badges=True)) as url:
+        client = IamClient(url, issued.services["agents"], timeout=5, retries=0)
+        issuer = IamIdentityIssuer(client, launch.max_seconds)
+        agents = load_agents_seed(launch).agents
+        yield lambda: open_registry(launch, Database(tmp_path / "agents.db"), agents, issuer)
+
+
+def test_the_eval_teams_agent_starts_with_the_rights_its_brief_needs(
+    iam: Iam,
+    start: Callable[[], AgentRegistry],
+) -> None:
+    registry = start()
+
+    issued = [line["grants"] for line in iam.audit_log() if line["kind"] == "workload_issued"]
+    identities = {agent.name: agent.identity is not None for agent in registry.list_agents()}
+    assert (identities, issued) == (
+        {"eval-summarizer": True, "ticket-triager": False},
+        [{"evalkit": ["read"], "notes": ["read", "write"]}],
+    )
+
+
+def test_a_restarted_service_keeps_the_agents_identity(start: Callable[[], AgentRegistry]) -> None:
+    first = start().get_identity("eval-summarizer")
+
+    again = start().get_identity("eval-summarizer")
+
+    assert again == first
+
+
+def test_a_start_that_iam_failed_is_completed_by_a_later_one(
+    clock: Clock,
+    start: Callable[[], AgentRegistry],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def refuse(*_: object, **__: object) -> None:
+        raise Unavailable("no answer")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(IamClient, "issue_workload", refuse)
+        with pytest.raises(HTTPException):
+            start()
+    clock.now += 3600
+
+    registry = start()
+
+    assert registry.get_identity("eval-summarizer") is not None
+
+
+def test_the_mounted_sponsor_credential_lapses_and_the_agent_keeps_its_rights(
+    tmp_path: Path,
+    iam: Iam,
+    clock: Clock,
+    start: Callable[[], AgentRegistry],
+) -> None:
+    identity = start().get_identity("eval-summarizer")
+    assert identity is not None
+    clock.now += 3600
+
+    with pytest.raises(Unauthenticated):
+        iam.grants_for((tmp_path / f"{AGENT_SPONSOR_PREFIX}eval-team").read_text(), "agents")
+    notes = read_credentials(tmp_path).services["notes"]
+    assert iam.authorize(notes, identity.secrets["notes"].get_secret_value(), "write_note", "summary").allow

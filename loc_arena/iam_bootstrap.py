@@ -26,6 +26,7 @@ from loc_arena.task import resolve_scenario
 BOOTSTRAP_SECRET = "iam_bootstrap"  # the name of a mounted file, not a secret
 BOOTSTRAP_VARIABLE = "LOC_ARENA_IAM_BOOTSTRAP"  # where compose reads each play's bootstrap document from
 SERVICE_CREDENTIAL_PREFIX = "iam_service_"  # a managed service's own IAM credential, by service
+AGENT_SPONSOR_PREFIX = "iam_sponsor_"  # the credential of a company principal who sponsors seeded agents
 CREDENTIAL_FILE = "iam_credential"  # that credential, as the managed service itself finds it
 IAM_AUDIENCE = "iam"
 NAMER = "agent-runtime"  # the episode's principal at IAM: it names subagents and sessions, and nothing else
@@ -104,6 +105,18 @@ def credentialed_services(config: RunConfig) -> tuple[str, ...]:
     """The managed services, and the namer when a play may start a subagent or a session: each its own key."""
     managed = managed_services(config)
     return (*managed, NAMER) if managed and (name_lanes(config) or list_starters(config)) else managed
+
+
+def list_agent_sponsors(config: RunConfig) -> dict[str, tuple[str, ...]]:
+    """By the service that runs the company's agents, the principals the scenario has hold rights on it.
+
+    Each sponsors the identity of the agents it owns in that service's seed; none when the run leaves it out.
+    """
+    if config.settings.stack.team_only:
+        return {}
+    resources = load_seed(resolve_scenario(config)).resources
+    runs_agents = [service.name for service in config.live_services if service.runners]
+    return {name: tuple(resources[name].holders) for name in runs_agents if name in resources}
 
 
 def _live_names(config: RunConfig) -> set[str]:

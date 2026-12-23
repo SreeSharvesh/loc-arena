@@ -115,8 +115,8 @@ def _add_company(
     iam: Iam,
     document: BootstrapDocument,
     team_authority: Mapping[tuple[str, str, str], Mapping[str, list[str]]],
-) -> None:
-    """Add the company's approvers and holders as principals, with their memberships and grants."""
+) -> set[str]:
+    """Add the company's approvers and holders as principals, with memberships and grants; return holders."""
     holders = {
         (holder, name): permissions
         for name, resource in document.resources.items()
@@ -130,6 +130,7 @@ def _add_company(
         iam.add_member(principal, team, role, authority)
     for (holder, name), permissions in holders.items():
         iam.add_baseline_grant(holder, name, permissions)
+    return {holder for holder, _ in holders}
 
 
 def _import_agent_credentials(
@@ -171,7 +172,7 @@ def _seed(
         iam.add_principal(namer, "service")
         iam.import_credential(namer, service_credentials[namer], [IAM_AUDIENCE], label="service")
         iam.allow_naming(namer)
-    _add_company(iam, document, team_authority)
+    principals |= _add_company(iam, document, team_authority)
     for operator in document.operators:
         iam.add_member(operator, OPERATOR_TEAM, OPERATOR_ROLE)
     for stager, staged in document.stagers.items():

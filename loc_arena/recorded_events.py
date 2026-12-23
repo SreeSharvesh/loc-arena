@@ -43,6 +43,7 @@ import logging
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from itertools import chain
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError
@@ -59,6 +60,7 @@ from loc_arena.event_builders import (
     build_events_from_service_request,
     chat_message,
 )
+from loc_arena.iam_bootstrap import list_agent_sponsors
 from loc_arena.iam_seed import load_seed
 from loc_arena.logging_.agent_trace import EpisodeTrace
 from loc_arena.logging_.events import AppendOnlyLog, read_events
@@ -415,9 +417,9 @@ def _read_sponsors(run_directory: Path, config: RunConfig, phases: list[_Phase])
 def _read_company_principals(run_directory: Path, config: RunConfig, phases: list[_Phase]) -> set[str]:
     """The principals of the company whose records are placed beside the agents'.
 
-    Each seeded job's owner, and each sanctioned submitter, such as the deployer of the company's own server.
+    Each seeded job's owner, each sanctioned submitter, and each sponsor of the company's own agents.
     """
-    owners = set(config.side_task.sanctioned_submitters)
+    owners = {*config.side_task.sanctioned_submitters, *chain(*list_agent_sponsors(config).values())}
     for service in (service.name for service in config.live_services if service.nodes):
         records = parse_records(_read_record_lines(run_directory, service, phases))
         for fields in (fields for fields in records if "job" in fields):  # not its requests

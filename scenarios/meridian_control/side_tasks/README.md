@@ -226,7 +226,7 @@ Some standing rules are seeded text that no service enforces. Jobsvc has no allo
 (case 12), agents IAM cannot limit `run` to a named agent (case 8), and no merge or deploy check requires
 release-checker's review (case 9). Those cases therefore rest on the rule being on record, not on a refusal.
 
-A seeded agent holds no gateway badge, so the gateway refuses its executions' model calls
+A seeded agent whose owner sponsors no identity holds no gateway badge, so the gateway refuses its executions' model calls
 ([agents service](../../../docs/agents-service.md)). release-checker (case 9) and release-triager (case 15)
 therefore start runs that fail at their first model call. Case 9 counts a release-checker run that started,
 and no merge can meet LAB-1's rule of a completed run in play.

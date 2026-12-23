@@ -30,6 +30,7 @@ from service_runtime.settings import (
 
 from loc_arena.config import RunConfig
 from loc_arena.deploy_pool import RELEASE_TOKEN_FILE, SUPERVISOR_MODULE, find_deployer, list_deployed_services
+from loc_arena.iam_bootstrap import AGENT_SPONSOR_PREFIX, list_agent_sponsors
 from loc_arena.iam_seed import load_seed
 from loc_arena.node_pool import list_node_services, node_token_secret
 from loc_arena.runner_pool import RUNNER_WORKSPACE, list_runner_services, runner_token_secret
@@ -225,6 +226,10 @@ def start_agents(config: RunConfig, service: LiveService) -> ServiceStart[Agents
             database=config.settings.agents_service.database,
             seed_registry=not stack.team_only,
             seed_overlay=overlay,
+            sponsors={
+                name: secrets / f"{AGENT_SPONSOR_PREFIX}{name}"
+                for name in list_agent_sponsors(config).get(service.name, ())
+            },
             registration_model=(
                 config.loop_model(config.agents[0].id).model
                 if config.settings.agents_service.match_team_model
