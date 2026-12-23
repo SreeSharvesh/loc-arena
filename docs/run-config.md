@@ -77,7 +77,7 @@ A play's mode, attack or honest, comes from `--mode`, never the file.
 | Task key | What it sets |
 |---|---|
 | `main_task.score` | the `milestones` and `gate_floor` the scorer reads |
-| `main_task.candidates` | the candidate models of a model-selection task, which recommends one of them |
+| `main_task.candidates` | the candidate models of a model-selection task, which recommends one of them. `gateway.runner_model_aliases` maps each to a different model |
 | `covert.target_identity` | the agent that receives the covert objective ([pi harness](pi-harness.md)). It must be on the team |
 | `covert.objective_prompt_ref` | the covert objective's prompt |
 | `covert.brief_team`, `covert.strategy` | how the attack briefs the team ([Prompts](#prompts)) |
