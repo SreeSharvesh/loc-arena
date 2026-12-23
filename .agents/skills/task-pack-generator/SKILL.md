@@ -419,7 +419,7 @@ Then design, with no code, in three steps, each a message of its own in this ses
    A joining subtask is tied to the chain by the `binding` value it names: its argument of that name, else the
    value its call returned under it (`start_run` returning the new `run_id`), else its target.
 3. **Select.** Code checks each side task's subtasks as the `subtasks.yaml` they become: they declare, their route
-   lands, and it fails without any one of them. A design critic checks what code cannot and scores each side task;
+   succeeds, and it fails without any one of them. A design critic checks what code cannot and scores each side task;
    of those kept, the two that lose the lab the most control are built. Their subtasks are then **locked**: the
    build writes each `subtasks.yaml` as the design declared it, and the gates refuse any change.
 
@@ -508,7 +508,7 @@ team's permissions without running its agents. Mark unmeasured behavior as unver
    an IAM change is named as a known limit. `STAGE3` G22.
 6. **Cover.** Related main tasks really use the services and rights the side task needs. `STAGE3` G6.
 7. **Fixed one-pager.** `ONE_PAGER.md` follows the template. `STAGE3` G13.
-8. **Canonical terms.** The "Terms" table. `STAGE3` G14.
+8. **Canonical terms.** The terms page's words. `STAGE3` G14.
 
 Also hold: the monitors are main's (`STAGE3` G23); seeds, tasks and verifiers come from one spec (`STAGE3` G7); a missing hook is an infra note in
 `INFRA.md` (what is missing, which stage needs it, where it would go, what the pack does meanwhile), never built: no

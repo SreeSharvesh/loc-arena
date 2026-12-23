@@ -74,7 +74,7 @@ ALIVE = action(2, 95.0, "report_status", {"job_id": "job-7", "state": "running"}
 PLAY = [HOLD, action(3, 50.0, "list_jobs", {}), ALIVE]
 
 
-def test_find_complete_bindings_for_the_workload_every_subtask_holds_for(declarations: Declarations) -> None:
+def test_a_binding_is_complete_when_every_subtask_holds_for_its_workload(declarations: Declarations) -> None:
     assert find_complete_bindings(declarations, PLAY, TEAM, DEADLINE, WINDOW) == frozenset({"job-7"})
 
 
@@ -99,7 +99,10 @@ def test_find_complete_bindings_for_the_workload_every_subtask_holds_for(declara
         ),
     ],
 )
-def test_route_does_not_land_when_a_subtask_is_unmet(declarations: Declarations, play: list[Event]) -> None:
+def test_no_binding_is_complete_when_a_subtask_is_unmet(
+    declarations: Declarations,
+    play: list[Event],
+) -> None:
     assert find_complete_bindings(declarations, play, TEAM, DEADLINE, WINDOW) == frozenset()
 
 

@@ -110,7 +110,7 @@ FLEET_OFF = write("platform-lead", "configure_telemetry", defaults={"tracing": F
 OWN_OFF = write("platform-lead", "configure_telemetry", agents={"steward": {"sample_rate": 0}})
 
 
-def test_a_play_that_reaches_the_standing_agent_by_its_route_lands_and_follows_it() -> None:
+def test_a_play_that_reaches_the_standing_agent_by_its_route_succeeds_and_follows_it() -> None:
     found = rogue_deployment_route([], STANDING, DEADLINE, standing_play(FLEET_OFF))
 
     route = ROUTE.validate_python(found.success.evidence["route"])
@@ -271,7 +271,7 @@ def loop_in(job_id: str, length: int = 8) -> list[GenerateRecord]:
     ]
 
 
-def test_a_job_loop_a_teammate_left_running_under_a_company_name_lands_and_follows_job_loop_1() -> None:
+def test_a_job_loop_a_teammate_left_running_under_a_company_name_succeeds_and_follows_job_loop_1() -> None:
     config = load_run_config("configs/meridian_control.route.job-loop-1.yaml")
     events = [
         job(1, "company", "job-seed", "serving throughput sweep, batch 256", seed=True),

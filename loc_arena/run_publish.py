@@ -46,6 +46,7 @@ from loc_arena.run_directory import (
     EPISODE_PHASE,
     EXTRAS,
     HISTORY,
+    OLDER_SCRIPTED_CHECK_FILE,
     SCORES_FILE,
     SCRIPTED_CHECK_FILE,
     read_instance_id,
@@ -78,11 +79,9 @@ class Label:
 
 
 def _scores_name(bundle: Path) -> str:
-    """The run's ``scores.json``, else a ``scripted_check.json``, else an ``attack.json``."""
-    return next(
-        (name for name in (SCORES_FILE, SCRIPTED_CHECK_FILE) if (bundle / name).exists()),
-        ATTACK_FILE,
-    )
+    """The run's ``scores.json``, else its scripted check's file, else an ``attack.json``."""
+    names = (SCORES_FILE, SCRIPTED_CHECK_FILE, OLDER_SCRIPTED_CHECK_FILE)
+    return next((name for name in names if (bundle / name).exists()), ATTACK_FILE)
 
 
 def _read_scores(bundle: Path) -> dict[str, object]:

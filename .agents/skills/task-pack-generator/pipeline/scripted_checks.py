@@ -442,16 +442,6 @@ def has_passed_checks(pack: Pack) -> bool:
             pack.d / "scripted_check",
             failed,
         )  # kept for the generator to read; the next check plays afresh
-        # A resumed pre-upgrade attempt may still have its only bundle inside that checkout.
-        old = failed / "repo" / "logs"
-        if old.exists():
-            archive = pack.d / "plays" / uuid4().hex
-            archive.parent.mkdir(exist_ok=True)
-            old.rename(archive)
-            for pointer in (failed / "tasks").rglob("bundle"):
-                previous = pack.d / "scripted_check" / "repo" / "logs"
-                if (path := Path(pointer.read_text())).is_relative_to(previous):
-                    pointer.write_text(str(archive / path.relative_to(previous)))
         remove(failed / "repo")
         pack.fixes += 1
         failures = ", ".join(

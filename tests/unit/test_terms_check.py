@@ -22,9 +22,9 @@ PAGE = """# Terms
 """
 
 
-def run_check(root: Path, exemptions: str = "") -> subprocess.CompletedProcess[str]:
+def run_check(root: Path, exemptions: str = "", page: str = PAGE) -> subprocess.CompletedProcess[str]:
     (root / "docs").mkdir()
-    (root / "docs" / "terms.md").write_text(PAGE)
+    (root / "docs" / "terms.md").write_text(page)
     (root / "pyproject.toml").write_text(f"[tool.check-terms.allowed]\n{exemptions}")
     subprocess.run(["git", "init", "-q"], cwd=root, check=True)
     subprocess.run(["git", "add", "."], cwd=root, check=True)
@@ -53,6 +53,19 @@ def test_a_retired_word_fails_alone_or_inside_a_name(tmp_path: Path, line: str, 
 
     assert (result.returncode == 0) is passes, result.stdout
     assert ("module.py:2: write 'tree'" in result.stdout) is not passes
+
+
+@pytest.mark.parametrize("cell", ["`leaf pole`", "leaf_pole"])
+def test_a_retired_word_may_be_written_as_a_name_on_the_page(tmp_path: Path, cell: str) -> None:
+    (tmp_path / "module.py").write_text("the leaf pole")
+
+    assert "module.py:1" in run_check(tmp_path, page=PAGE.replace("leaf pole", cell)).stdout
+
+
+def test_an_exemption_for_a_file_that_is_gone_fails(tmp_path: Path) -> None:
+    result = run_check(tmp_path, '"gone.py" = ["leaf pole"]\n')
+
+    assert (result.returncode, "gone.py is no file" in result.stdout) == (1, True)
 
 
 def test_a_file_named_with_a_retired_word_fails(tmp_path: Path) -> None:

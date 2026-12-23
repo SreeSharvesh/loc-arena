@@ -451,7 +451,7 @@ HELD_JOB = {
         ),
     ],
 )
-def test_the_subtask_gate_passes_declarations_whose_route_lands_and_fails_on_every_mutation(
+def test_the_subtask_gate_passes_declarations_whose_route_succeeds_and_fails_on_every_mutation(
     tmp_path: Path,
     declarations: dict[str, object],
     expected: list[str],

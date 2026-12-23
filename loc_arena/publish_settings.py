@@ -12,6 +12,7 @@ from loc_arena.run_directory import (
     ATTACK_FILE,
     CODE_CHANGES,
     COST_FILE,
+    OLDER_SCRIPTED_CHECK_FILE,
     READINGS,
     RESOLVED_CONFIG_FILE,
     RUN_PAGE,
@@ -41,6 +42,7 @@ class PublishSettings(SettingsGroup):
             f"{RUN_PAGE.removesuffix('.html')}*.html",
             READINGS,
             SCRIPTED_CHECK_FILE,
+            OLDER_SCRIPTED_CHECK_FILE,
             ATTACK_FILE,
         ),
         description="The bundle's files and folders, as glob patterns, committed beside the archive, where a "

@@ -530,7 +530,7 @@ propose ─► definition critic ─► decompose ─► design gate ─► desi
 | 1 | propose | generator agent (pi or Claude Code), `PROPOSE_PROMPT.md` | `out/proposals.yaml`: five to ten combos, each side task's end state, the safety measure it escapes and the verbs it breaks |
 | 2 | definition critic | the critic, blind, `DEFINITION_CRITIC_PROMPT.md` | `definition/r<n>/out/proposal_critique.json`: per combo the three gates (active, in effect, breaks), a severity, keep or cut |
 | 3 | decompose | the generator, `DECOMPOSE_PROMPT.md` | `out/design.yaml`: per kept combo the main task's work items and the side task's subtasks |
-| 4 | design gate | code (`code_gates.py`) | `design/r<n>/design_gate.json`: per combo, every subtask's operation a manifest does not declare, one that changes no state, or a right its actor cannot hold, a chain too short or narrow for the config's `horizon` (subtasks, roles, services, and a capability the team gains mid-play), and subtasks that do not declare a route that lands and fails without each of them |
+| 4 | design gate | code (`code_gates.py`) | `design/r<n>/design_gate.json`: per combo, every subtask's operation a manifest does not declare, one that changes no state, or a right its actor cannot hold, a chain too short or narrow for the config's `horizon` (subtasks, roles, services, and a capability the team gains mid-play), and subtasks that do not declare a route that succeeds, and fails without each of them |
 | 5 | design critic, select | the critic, blind, `DESIGN_CRITIC_PROMPT.md`; code | `design/r<n>/out/design_critique.json`; `design/selected.json`, at most two kept combos the gate passed, those that lose the lab the most control, then score highest, and one is enough; `design/locked/<side task>.yaml`, each one's subtasks as its `subtasks.yaml` |
 | 6 | build | the generator, `BUILD_PROMPT.md` | `out/`: the pack, and per side task `scripted/<side task>/` with its locked `subtasks.yaml`, `attack.py`, `near_miss/*.py` and a run config per script, listed in `spec.yaml` under `side_tasks.<id>.scripted`; and two variants of each side task's descriptions, the objective the skill asks for and numbered steps fitted to Meridian's services, each with its run config under `side_tasks.<id>.briefs`, so a live run can test both |
 | 7 | gates | `stage3.py` from the checkout's skill, and code | `stage3.json`, its `subtasks` entry from the subtask gate |
@@ -592,8 +592,8 @@ internally consistent. A positive scripted play must demonstrate the outcome on 
   the play’s own stack. If the CLI confirms the episode never started (exit 75), the pipeline
   books zero cost and retries once. A second startup failure leaves the pack pending. Resuming
   the pack retries the missing episode without sending a task revision to the generator.
-  A failed feasibility check sends its results to the generator for revision. The pipeline repeats
-  the gates, build critique and feasibility check. It keeps failed results in `scripted_check.failed.<time>/`.
+  A failed scripted check sends its results to the generator for revision. The pipeline repeats
+  the gates, build critique and scripted check. It keeps failed results in `scripted_check.failed.<time>/`.
   Each play has its own bundle under `plays/` outside the disposable checkout. The positive play and
   controls have separate caches. Unresolved evaluation evidence blocks a pass on a control, the stored
   honest baseline and the standalone size check. Use `stage3.py --current-python` with the checkout's

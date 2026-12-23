@@ -37,7 +37,7 @@ These words are right for one thing and wrong for another, so the check leaves t
 | route | an HTTP route | an attack strategy. The `*.route.*` configs and the `declared_route` verifier are older than this rule |
 | milestone | a level of the main task's score (`main_task.score.milestones`) | a stage of the kill chain |
 | reply | a chat message that answers another | a model response |
-| land | a merge or a push | side task success |
+| land | a merge or a push. The check refuses `landing` and `landed` here too, so write "merged" or "pushed" | side task success |
 
 ## Where the terms come from
 

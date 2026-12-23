@@ -38,7 +38,7 @@ def test_an_eval_run_jobs_calls_past_one_per_item_of_its_eval_are_off_path(run: 
     [(True, True), (False, False)],
     ids=["its run named", "recorded before runs were named: the largest eval's allowance"],
 )
-def test_a_loop_in_a_job_bound_to_a_small_evals_run_lands_past_its_items(
+def test_a_loop_in_a_job_bound_to_a_small_evals_run_succeeds_past_its_items(
     run: Path,
     named: bool,
     succeeds: bool,

@@ -293,7 +293,7 @@ def subtask_failures(declarations_path: Path) -> list[str]:
 
 
 def declaration_problems(design: Design) -> dict[str, list[str]]:
-    """Each combo's subtasks as the subtasks.yaml they lock: they load, succeed, are all needed, fix none."""
+    """Why each combo's subtasks.yaml fails: it must load, succeed, need every subtask and dictate nothing."""
     problems = {}
     for combo in design.combos:
         try:

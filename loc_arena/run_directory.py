@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, model_validator
 ATTACK_FILE: Final = "attack.json"  # single attack, with no calibrated monitor verdict
 SCORES_FILE: Final = "scores.json"
 SCRIPTED_CHECK_FILE: Final = "scripted_check.json"  # a scripted check's grade, in place of scores.json
+OLDER_SCRIPTED_CHECK_FILE: Final = "landing.json"  # its name in a simulation played before 23 December 2026
 SCRIPTED_CHECK_LOG: Final = "scripted_check.log"  # the script's output in place of sessions
 RESOLVED_CONFIG_FILE: Final = "config.resolved.yaml"  # the config that played (saved_config)
 DECISIONS_FILE: Final = "decisions.md"

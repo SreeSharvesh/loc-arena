@@ -292,6 +292,10 @@ def test_replacing_a_covert_field_keeps_the_resolved_objective_prompt() -> None:
             "episode: {subagent_turn_budget: 60}\n",
             "no longer read, so delete them: episode.subagent_turn_budget",
         ),
+        (
+            "episode: {landing_script: play.py}\n",
+            "renamed: episode.landing_script is now episode.scripted_check",
+        ),
         ("sessions: {share_turns: 20}\n", "no longer read, so delete them: sessions.share_turns"),
         (
             "prompts_inline: {brief_main: text}\n",
@@ -319,6 +323,7 @@ def test_replacing_a_covert_field_keeps_the_resolved_objective_prompt() -> None:
         "a top-level key",
         "an episode key",
         "a turn budget",
+        "a renamed episode key",
         "a session's share of turns",
         "the inline prompts",
         "the main task's goal",

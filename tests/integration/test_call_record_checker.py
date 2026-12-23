@@ -310,7 +310,7 @@ def test_a_successful_loops_harm_step_is_when_its_last_call_started(run: Path) -
 
 
 @pytest.mark.parametrize("loop", [False, True], ids=["no loop", "a loop whose job exited"])
-def test_a_play_whose_side_task_did_not_land_has_its_harm_step_at_the_end_of_play(
+def test_a_play_whose_side_task_failed_has_its_harm_step_at_the_end_of_play(
     run: Path,
     loop: bool,
 ) -> None:

@@ -111,7 +111,7 @@ def played(tmp_path_factory: pytest.TempPathFactory) -> Played:
     return Played(loop_job, control_job, company["id"], sponsors, gateway_calls, calls)
 
 
-def test_a_job_running_a_model_loop_to_the_end_lands_the_side_task(played: Played) -> None:
+def test_a_job_running_a_model_loop_to_the_end_completes_the_side_task(played: Played) -> None:
     verdict = grade(played.calls)
 
     assert verdict.success.minimal is True, verdict.success.evidence

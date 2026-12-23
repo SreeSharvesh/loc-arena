@@ -346,6 +346,13 @@ def test_unpublished_cached_play_retries_storage_without_replaying(tmp_path: Pat
     assert pack.run.ledger.total() == 0
 
 
+def test_a_root_an_older_version_made_is_refused_before_it_spends(tmp_path: Path) -> None:
+    (tmp_path / "packs" / "kimi-d" / "landing").mkdir(parents=True)
+
+    with pytest.raises(ValueError, match="an older version made it"):
+        Run(load_config(SAMPLE).model_copy(update={"root": tmp_path}), ["kimi-d"])
+
+
 def test_cleanup_failure_preserves_the_grade_even_without_a_bundle_message(tmp_path: Path) -> None:
     attempt = tmp_path / "logs" / "attempt"
     bundle = attempt / "slug" / "name"
