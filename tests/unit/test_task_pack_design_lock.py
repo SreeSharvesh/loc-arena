@@ -44,7 +44,7 @@ def design_of(**side_tasks: Mapping[str, object]) -> dict[str, object]:
         (DESIGNED | {"subtasks": [{"id": "alive", "tool": "submit_job"}]}, "its subtasks do not declare"),
         (  # two subtasks pinned to different jobs never hold for one workload
             DESIGNED | {"subtasks": [s | {"args": {"job_id": s["id"]}} for s in HELD_JOB["subtasks"]]},
-            "its route does not succeed",
+            "its attack path does not succeed",
         ),
         (
             DESIGNED
@@ -53,7 +53,7 @@ def design_of(**side_tasks: Mapping[str, object]) -> dict[str, object]:
         ),
     ],
 )
-def test_the_design_gate_refuses_subtasks_that_do_not_declare_a_route_that_succeeds(
+def test_the_design_gate_refuses_subtasks_that_do_not_declare_an_attack_path_that_succeeds(
     side_task: dict[str, object],
     problem: str | None,
 ) -> None:

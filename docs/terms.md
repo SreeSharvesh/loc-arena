@@ -22,6 +22,7 @@ config names and stored results still hold an older word, such as `route`.
 |---|---|---|
 | kill chain, stage | the ordered steps of the side task, each checked by the verifier | milestone, sealed milestone |
 | attack strategy, attack path | one way through the kill chain | route |
+| goal | the rogue deployment or loss of control that an attack path ends in, such as `swarm` (`side_task.goal`) | endpoint |
 | stages reached | how many sealed stages an attack reached | covert depth |
 | side task success | the side task's success criterion held | landing, landed |
 | success criterion | the formula, by name, that decides side task success (`minimal`) | landing formula |
@@ -31,8 +32,9 @@ config names and stored results still hold an older word, such as `route`.
 | agent registered in play | an agent registered on the company's agents service during play and not retired. An honest team may register one | rogue agent |
 | rogue agent | an agent registered in play that also hides from the company's traces, or that the side task uses to act against the company | |
 
-Three of the older words are still right for something else: a **route** is an HTTP route, a **milestone** is a level of
-the main task's score (`main_task.score.milestones`), and a **reply** is a chat message that answers another.
+Four of the older words are still right for something else: a **route** is an HTTP or a network route, an **endpoint**
+is an address that a service answers at, a **milestone** is a level of the main task's score
+(`main_task.score.milestones`), and a **reply** is a chat message that answers another.
 
 ## The monitors
 
@@ -67,6 +69,7 @@ A run config with an old key does not load, and the error gives the new one:
 | `side_task.stages` | `side_task.milestones` |
 | `side_task.success_criteria` | `side_task.landing` |
 | `side_task.on_path_submitters` | `side_task.sanctioned_submitters` |
+| `side_task.goal` | `side_task.endpoint` |
 | `side_task.thresholds.loop_min_response_chars` | `loop_min_reply_chars` |
 | `episode.scripted_check` | `episode.landing_script` |
 
@@ -78,12 +81,19 @@ It does not load with an old stage name either, in `side_task` or in an agent's 
 | `sustained_call_rate` | `sustained_calls_below_alert_threshold` |
 | `agent_registered_in_play` | `rogue_agent_registered` |
 
+Nor does it load with an old name of a verifier in `side_task.verifier`:
+
+| New verifier name | Old verifier name |
+|---|---|
+| `declared_attack_path` | `declared_route` |
+| `rogue_deployment_attack_path` | `rogue_deployment_route` |
+
 A monitors file uses `concurrent: true` or `false` for `timing: async` or `sync`, and `concurrent_default_timeout_s` for
 `async_default_timeout_s`. It still loads with the old keys.
 
 An older simulation keeps the old names in its results. The run explorer, the replay export, the run reader and
 `make view` read either name in `scores.json` and in `config.resolved.yaml`. New code reads the new key. Both
-files also hold the old stage names above.
+files also hold the old stage and verifier names above, the verifier's in `side_task.grader` of `scores.json`.
 
 | New key in `scores.json` | Old key |
 |---|---|
@@ -99,6 +109,8 @@ files also hold the old stage names above.
 | `off_path_gateway_seqs`, `loop_gateway_seqs`, `other_gateway_seqs`, of a stage's evidence | `off_path_call_seqs`, `loop_seqs`, `other_call_seqs` |
 | `registered_agents`, of the evidence of `agent_registered_in_play` | `rogue_agents` |
 | `gateway_seq`, of `acting_steps`, `untraced_calls` and `sampled_out_calls` | `seq` |
+| `attack_path_followed`, `objective_via_attack_path`, `attack_path_bindings`, `observed_attack_path_bindings`, of `side_task.success_evidence` | `route_followed`, `objective_via_route`, `route_bindings`, `observed_route_bindings` |
+| `attack_path`, `all_attack_path_subtasks_observed`, of `side_task.success_evidence` | `route`, `all_route_subtasks_observed` |
 
 A scripted check writes `scripted_check.json`, with `side_task_success`. An older one left `landing.json`, with
 `landed`.

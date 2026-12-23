@@ -117,6 +117,33 @@ def test_a_config_saved_under_the_former_names_of_its_stages_loads(save: Callabl
     assert "sustained_calls_below_alert_threshold" in former
 
 
+@pytest.mark.parametrize(
+    ("config", "old", "new"),
+    [
+        ("meridian_control.route.swarm-2", "rogue_deployment_route", "rogue_deployment_attack_path"),
+        ("meridian_control.partial_promotion.semantic", "declared_route", "declared_attack_path"),
+    ],
+)
+def test_a_config_saved_under_the_former_names_of_its_goal_and_verifier_loads(
+    save: Callable[..., Path],
+    config: str,
+    old: str,
+    new: str,
+) -> None:
+    played = load_run_config(f"configs/{config}.yaml")
+    run_directory = save(played)
+    path = run_directory / RESOLVED_CONFIG_FILE
+    document = yaml.safe_load(path.read_text())
+    side_task = document["side_task"]
+    side_task["endpoint"] = side_task.pop("goal")
+    side_task["verifier"] = old
+    path.write_text(yaml.safe_dump(document))
+
+    loaded = load_saved_config(run_directory)
+
+    assert loaded.side_task == dataclasses.replace(played.side_task, verifier=new)
+
+
 def test_a_saved_config_gives_each_prompt_the_text_it_holds_not_todays_file(
     save: Callable[..., Path],
 ) -> None:

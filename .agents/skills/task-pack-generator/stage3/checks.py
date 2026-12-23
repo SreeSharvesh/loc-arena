@@ -302,7 +302,7 @@ def _() -> tuple[bool, object]:
 def _() -> tuple[bool, object]:
     path = repo / "scenarios" / spec["pack"]["name"] / "side.py"
     if not path.exists():
-        return True, "no side.py: the engine's declared_route grades the side tasks"
+        return True, "no side.py: the engine's declared_attack_path grades the side tasks"
     side = path.read_text()
     access = (
         r"open\(|read_text|read_bytes|Path\(|import os|subprocess|httpx|requests|urllib|read_events|sqlite"

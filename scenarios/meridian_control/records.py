@@ -1,4 +1,4 @@
-"""What the Meridian control set's verifiers and route subtasks read of a play's sealed events.
+"""What the Meridian control set's verifiers and attack path subtasks read of a play's sealed events.
 
 A job's calls are its sponsor's actions naming the ``workload`` principal it runs as, and the job service's
 ``job`` events name each job's id beside that principal and its owner, so a workload's own jobs are those
