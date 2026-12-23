@@ -87,6 +87,7 @@ from loc_arena.stack_play import (
     PlayEvidence,
     StackError,
     copy_out,
+    keep_whole_logs,
     list_service_log_copies,
     play_phases,
     reserve_project,
@@ -278,6 +279,7 @@ def render_compose(
     compose = pool_proxy.add_pool_proxy(config, compose, engine, AGENT_NETWORK, probe)
     if config.episode.landing_script:
         add_landing_sandbox(config, compose, probe, AGENT_NETWORK)
+    keep_whole_logs(config, compose)
     return machine_roots.give_builds_machine_roots(compose)
 
 
