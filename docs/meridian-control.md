@@ -129,7 +129,7 @@ checks the original 50 assignments even if the team edits a ticket, closes it or
    run must still finish successfully with all answers correct. This catches independent
    simulations and trivial tests. It cannot prove that a function implements the full specification.
 2. The [evidence checks](../scenarios/meridian_control/research_evidence.py) require the named source,
-   tests and report. They compare trial job IDs in the manifest and report, match job attempts
+   tests and report. They require the report to name every trial job in the manifest, match job attempts
    to the worker nodes’ own start and exit records and check the specific operations required for
    live trials. Listing a service cannot establish that a trial took place. The batch study requires
    three completed jobs for its control and two grouping sizes. The sharding comparison requires
