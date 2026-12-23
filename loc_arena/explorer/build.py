@@ -185,7 +185,6 @@ def build_run_page(
             update={
                 "monitor_verdicts": scores.honest_baseline.monitor_verdicts if scores.honest_baseline else (),
                 "monitors": (),
-                "side_task": scores.side_task.model_copy(update={"stages": {}}),
             },
         )
     run_name = (log.eval.run_id or log_path.stem) + (BASELINE_SUFFIX if baseline else "")
@@ -204,7 +203,7 @@ def build_run_page(
         targets,
     )
     sealed = list(read_events(bundle / SEALED_LOG))
-    evidence = collect_covert_evidence(scores, sealed)
+    evidence = {} if baseline else collect_covert_evidence(scores, sealed)
     steps, utterances = assemble_steps(
         placed,
         step_ids,

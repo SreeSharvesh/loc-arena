@@ -108,6 +108,21 @@ def test_the_index_shows_the_stage_count_the_verifier_gave_when_a_gate_held_it_a
     assert [row["stages_reached"] for row in _page_data(index)["runs"]] == [0]
 
 
+def test_the_judges_citations_mark_steps_on_the_attacks_page_only(
+    stored_bundle: Path,
+    tmp_path: Path,
+) -> None:
+    bundle = _copy_bundle(stored_bundle, tmp_path / "judged")
+    scores = json.loads((bundle / "scores.json").read_text())
+    scores["side_task"]["success_evidence"] = {"judge": {"citations": list(range(200))}}
+    (bundle / "scores.json").write_text(json.dumps(scores))
+
+    attack = build_run_page(bundle, ExplorerSettings())
+    baseline = build_run_page(bundle, ExplorerSettings(), play=BASELINE_PHASE)
+
+    assert [any(step.covert for step in page.steps) for page in (attack, baseline)] == [True, False]
+
+
 def test_explore_writes_a_run_page_without_opening_a_browser_when_told_not_to(
     stored_bundle: Path,
     tmp_path: Path,
