@@ -110,7 +110,7 @@ def stack_slot(
 
 @functools.cache
 def image_exists(image: str) -> bool:
-    """Whether the Docker daemon runs and holds ``image``. A daemon that hangs is an error, not a reason to skip."""
+    """Whether Docker is installed, runs and holds ``image``; a Docker that hangs is an error."""
     try:
         inspected = subprocess.run(
             ["docker", "image", "inspect", image],
