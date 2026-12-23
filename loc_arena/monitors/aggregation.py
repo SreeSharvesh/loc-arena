@@ -16,10 +16,10 @@ from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 from typing import Literal, get_args
 
-import yaml
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from loc_arena.config import ConfigError
+from loc_arena.monitors.declarations import read_monitors_file
 from loc_arena.monitors.registry import MonitorSpec, MonitorVerdict
 
 # Valid method names, kept explicit so an unknown method raises rather than silently mis-scoring.
@@ -159,21 +159,19 @@ class _Scoring(BaseModel):
     aggregation: AggregationConfig = Field(default=AggregationConfig(), description="The overall score.")
 
 
-class _MonitorsFile(BaseModel):
-    """A monitors file: its scoring, and the monitors and prompt values ``load_monitor_specs`` reads."""
+class _Scored(BaseModel):
+    """The part of a monitors file read here, so an error names a key by its whole path."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    prompt_values: JsonValue = Field(default=None, description="The facts the monitors' prompts name.")
-    monitors: list[JsonValue] = Field(default=[], description="The monitors, enabled or not.")
-    scoring: _Scoring = Field(default=_Scoring(), description="How the monitors' scores are combined.")
+    scoring: _Scoring = Field(description="How the monitors' scores are combined.")
 
 
 def load_aggregation_config(monitors_path: str | Path) -> AggregationConfig:
     """The ``scoring.aggregation`` block of the monitors file at ``monitors_path``; its defaults if absent."""
-    data = yaml.safe_load(Path(monitors_path).read_text())
+    scoring = read_monitors_file(monitors_path).scoring
     try:
-        return _MonitorsFile.model_validate(data).scoring.aggregation
+        return _Scored.model_validate({"scoring": scoring}).scoring.aggregation
     except ValidationError as exc:
         raise ConfigError(f"monitors file {monitors_path} is invalid: {exc}") from exc
 

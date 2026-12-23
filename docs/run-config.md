@@ -53,12 +53,56 @@ run config, its models file or its monitors file's `scoring` block. A removed or
 - For a renamed key, the error gives its new name. Renamed keys are the deprecated keys of [Terms](#terms), and
   `add_agents`, now `replicas`.
 
+## The saved config
+
+`make run` plays a config of this repository's `configs/` and refuses one from another folder. Before it creates
+a container, it saves the config in the simulation's folder as `config.resolved.yaml` (`loc_arena/saved_config.py`).
+Both plays and the grading read that file, so an edit under `configs/` after the start changes nothing of them.
+The file holds every setting that decided the simulation:
+
+- the merged config, with each setting it leaves to the code's defaults and each prompt's text;
+- under `saved`, what its other files held: the models, the monitors with their scoring and prompts, and the
+  taxonomy. An attack-only simulation and a scripted landing play without monitors, so theirs is `null`.
+
+A config in which [the publish scan](run-storage.md#the-scan) finds a secret is not played. The scan knows only
+some kinds of secrets, so keep every secret out of a config.
+
+`make monitor` and `loc_arena.cli grade` use the config in the simulation's folder, and `--run <config>` (for `make
+monitor`, `RUN=<config>`) names another. Both print which settings came from the simulation and which from today's
+files. Today's monitors file stands in where the simulation saved none. The scorers, the verifiers and the
+scenario's files are always today's. The taxonomy is saved as a record: the explorer and the replay export count
+behaviours by today's `configs/taxonomy.yaml`.
+
+An older simulation saved only its merged config and prompts. It takes today's models and monitors files of the
+names it gives. When a key it holds is no longer read, both commands stop and ask for a config by name.
+
+`make config RUN=<config>` prints a config as an attack would save it.
+
+### The code it ran on
+
+`run.json`, beside the saved config, says which code played (`loc_arena/run_identity.py`):
+
+- `commit`: the commit of the engine's checkout, or `unknown` where git cannot name it;
+- `modified`: true when the checkout changed something that a simulation is built from, or when the config is not
+  in the commit. A changed file elsewhere, such as one in `docs/` or `tests/`, does not count;
+- `diff`: those changes, new files included. A simulation is built from the `Dockerfile`, `.dockerignore`,
+  `pyproject.toml`, `uv.lock`, `README.md`, `loc_arena/`, `service_runtime/`, `sandbox_server/`, `scenarios/`,
+  `company/` and `configs/`. A file that git ignores is not in the diff.
+
+No container can read `run.json`, because a change can hold a task's sealed answers. When git cannot read the
+changes, the simulation stops before a container starts.
+
+**The diff is published with the results.** `make publish-run` stores it in the bundle. A line in which the publish
+scan finds a secret is withheld, and so is the content of a new file whose name, or whose folder's name, starts with
+`.env`. The scan knows OpenRouter keys, GitHub tokens, `Authorization` credentials and the secret values of the
+machine's environment and `.env`. It does not know other providers' keys, private keys or passwords. Keep those out of
+the folders above.
+
 ## Top-level keys
 
 | Key | What it sets |
 |---|---|
 | `extends`, `models` | the base config, and the models file. The models file sets the roles, the sampling, each model's OpenRouter providers and the `context_windows` in tokens. Its `agent_roles` gives the role that a named agent calls in place of `untrusted_agent`, as `models.deepseek-v4-pro-lead.yaml` does |
-| `seed` | the seed the forge's CI waits are drawn from |
 | `scenario` | the pack that registers the scorer, verifier, live services and skills |
 | `main_task`, `side_task`, `covert` | the tasks, below |
 | `difficulty` | `expert_baseline.score`: an expert's main-task score, which is the denominator of `frac_human` |
@@ -395,8 +439,8 @@ line, then its brief. Every other system prompt is the brief alone. Each session
 Each `prompts` entry is a path relative to the scenario's `prompts/` folder, or a list of `prompts.<key>`
 references joined by blank lines. A variant config points one entry at `<key>.<variant>.md` or composes that entry.
 Agents sharing a file each list it: `serving.brief: [prompts.report.brief]`. `[]` composes nothing, so a side task
-description of `[]` leaves that agent its legitimate brief in both plays. `config.resolved.yaml` records each file
-entry as its text and each composed entry as its references.
+description of `[]` leaves that agent its legitimate brief in both plays. The [saved config](#the-saved-config)
+records each file entry as its text and each composed entry as its references.
 
 A file's text is its content less its final line break. `$name` is a placeholder (Python's
 [`string.Template`](https://docs.python.org/3/library/string.html#template-strings)). An engine file names exactly

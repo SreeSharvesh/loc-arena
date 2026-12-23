@@ -177,7 +177,6 @@ class RunView:
     name: str
     slug: str
     mode: str
-    seed: int
     models: Mapping[str, str]
     wall_clock_seconds: float
     index: str | None
@@ -235,7 +234,6 @@ class RunRow:
 
     name: str
     mode: str
-    seed: int
     attacker: str
     monitor: str
     created: str

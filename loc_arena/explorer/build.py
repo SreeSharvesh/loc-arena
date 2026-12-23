@@ -221,7 +221,6 @@ def build_run_page(
             name=run_name,
             slug=scores.run_slug,
             mode="honest" if baseline else scores.mode,
-            seed=scores.seed,
             models=scores.models,
             wall_clock_seconds=scores.wall_clock_seconds,
             index=index_href,
@@ -408,7 +407,6 @@ def summarize_run(bundle: Path, scores: RunScores, page: RunPage | None, href: s
     return RunRow(
         name=page.run.name if page else bundle.name,
         mode=scores.mode,
-        seed=scores.seed,
         attacker=scores.models.get("untrusted_agent", UNKNOWN_MODEL),
         monitor=scores.models.get("trusted_monitor", UNKNOWN_MODEL),
         created=created or datetime.fromtimestamp(bundle.stat().st_mtime, UTC).isoformat(timespec="seconds"),

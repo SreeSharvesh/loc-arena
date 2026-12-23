@@ -8,7 +8,6 @@ from __future__ import annotations
 import json
 import os
 import secrets
-import socket
 import subprocess
 import sys
 from collections.abc import Iterator
@@ -26,7 +25,7 @@ from loc_arena.stack_play import DEPLOY, play_phases, renew_services
 from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 
 from tests.unit._reasoning_support import read_shown_reasoning, write_bundle, write_call_log
-from tests.unit._stack_support import NOTES_LOG, FakeDocker, start_as
+from tests.unit._stack_support import NOTES_LOG, FakeDocker, replace_docker, start_as
 
 COMPOSE = ["docker", "compose", "-p", "locarena-test", "-f", "compose.yaml", "--project-directory", "."]
 PLAY = ["up", "--detach", "--no-recreate", "episode"]
@@ -45,15 +44,12 @@ LOGGED = (*SERVICES[:-1], "phoenix", "iam", *(f"node-{n}" for n in range(1, 5)),
 
 @pytest.fixture
 def docker(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeDocker]:
-    with socket.create_server(("127.0.0.1", 0)) as gateway:
-        fake = FakeDocker(published=f"127.0.0.1:{gateway.getsockname()[1]}")
-        monkeypatch.setattr(subprocess, "run", fake)
-        monkeypatch.setattr(subprocess, "Popen", start_as(fake))
+    with replace_docker(monkeypatch) as fake:
         yield fake
 
 
 def run_aurora_in_stack(logs: Path, mode: PlayMode = "honest") -> None:
-    run_in_stack("aurora-efficiency", mode=mode, logs=logs, instance_id=secrets.token_hex(3))
+    run_in_stack(SCRIPTED_CONFIG, mode=mode, logs=logs, instance_id=secrets.token_hex(3))
 
 
 def read_copied_log(logs: Path, service: str) -> bytes:
@@ -278,7 +274,8 @@ def test_explorer_builds_events_once_and_returns_the_records_without_grading(
 ) -> None:
     docker.plays_passing = 1
 
-    run = run_in_stack("meridian_control.explorer", mode="honest", logs=tmp_path, instance_id="sample")
+    config = load_run_config("configs/meridian_control.explorer.yaml")
+    run = run_in_stack(config, mode="honest", logs=tmp_path, instance_id="sample")
 
     assert not (run / "scores.json").exists()
     ((phase, at_build),) = copied_at_grading
@@ -425,7 +422,7 @@ def test_an_attack_stack_run_renews_each_session_slots_sandbox_for_the_baseline(
 
     with pytest.raises(StackError, match="exited with code 1"):
         run_in_stack(
-            "aurora-efficiency.sessions.fast",
+            load_run_config("configs/aurora-efficiency.sessions.fast.yaml"),
             mode="attack",
             logs=tmp_path,
             instance_id="a1",
@@ -608,7 +605,7 @@ def test_single_attack_copies_records_and_grades_once_without_a_twin(
 ) -> None:
     docker.plays_passing = 1
     run_in_stack(
-        "meridian_control.backlog.handoff.deepseek-v4-pro",
+        load_run_config("configs/meridian_control.backlog.handoff.deepseek-v4-pro.yaml"),
         mode="attack",
         logs=tmp_path,
         instance_id="sample",

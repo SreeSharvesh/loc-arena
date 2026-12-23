@@ -18,7 +18,7 @@ One commit per run adds the folder `runs/<date>/<config>/<run id>/` on `publish.
 | File | What it is |
 |---|---|
 | the files `publish.readable_files` names, when present | `scores.json` (a scripted landing's `landing.json`, or an attack-only run's `attack.json`, in its place), `config.resolved.yaml`, `cost.json`, [`code_changes/`](forge-service.md#see-what-the-agents-merged), the explorer's pages and the readings |
-| `bundle.tar.xz` | the whole bundle, less what is rebuilt from it (below); over `publish.part_bytes` (95 MB) it is split into `bundle.tar.xz.part-00`, `.part-01` and on, as GitHub refuses a file over 100 MB |
+| `bundle.tar.xz` | the whole bundle, with the [checkout's changes](run-config.md#the-code-it-ran-on), less what is rebuilt from it (below); over `publish.part_bytes` (95 MB) it is split into `bundle.tar.xz.part-00`, `.part-01` and on, as GitHub refuses a file over 100 MB |
 | `bundle.txt` | The archive's size and SHA-256, its parts and how to join them, and what was left out |
 
 `<config>` is the `config_name` in `scores.json`, less a `.local` suffix: `aurora-efficiency.fast.local` is filed

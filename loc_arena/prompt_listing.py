@@ -13,7 +13,7 @@ import re
 from collections.abc import Sequence
 from pathlib import Path
 
-from scenarios.loader import read_prompt
+from scenarios.loader import parse_prompt
 
 from loc_arena.config import RunConfig
 from loc_arena.live import BriefPart, build_brief_parts
@@ -85,7 +85,10 @@ def _list_monitors(config: RunConfig, monitors: Path) -> list[str]:
         if spec.enabled:
             inputs = {name: f"<the event's {name}>" for name in spec.inputs} | {"task_description": text}
             payload = {name: inputs[name] for name in spec.inputs}
-            others = [((source,), read_prompt(Path(source)).template) for source in spec.other_prompts]
+            others = [
+                ((source,), parse_prompt(spec.prompt_texts[source], source).template)
+                for source in spec.other_prompts
+            ]
             lines += [f"### {spec.name}", ""]
             for sources, template in [(spec.prompt_sources, spec.prompt_template), *others]:
                 lines += _show(Section(sources, render_prompt(template, payload)))

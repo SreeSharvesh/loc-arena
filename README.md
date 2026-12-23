@@ -37,7 +37,7 @@ make explore                          # build and open the run explorer over the
 make read RUN_DIR=<run directory>     # an agent reads one run; code checks each claim (ASK='...' for one question)
 make watch                            # each agent's steps while a run plays
 make replay RUN_DIR=<run directory>   # one JSON file of the run and both its plays, to build a visual page from
-make monitor RUN_DIR=<run directory> MONITORS=<name,name>   # run monitors again over a played run: scores and cost
+make monitor RUN_DIR=<run directory> MONITORS=<name,name>   # run a played simulation's monitors over it again: scores and cost
 make cost RUN_DIR=<run directory>     # what a run cost: memory, CPU, storage, time and dollars
 ```
 
