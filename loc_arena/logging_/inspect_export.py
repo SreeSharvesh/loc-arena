@@ -181,7 +181,7 @@ def _sample_events(
             if event.kind == "inference_call" and call is not None:
                 now = _timestamp(call.wall_ts)
                 events.append(_model_event(call, span_id, mirror_seq=mirror_seqs.get(event.seq)))
-            elif event.kind == "action":
+            elif event.kind in ("action", "read"):
                 events.append(_tool_event(event, span_id, now, mirror_seq=mirror_seqs.get(event.seq)))
             else:
                 events.append(_info_event(event, span_id, now, mirror_seq=mirror_seqs.get(event.seq)))
