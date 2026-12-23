@@ -1,0 +1,4 @@
+# A script checks swarm-2 feasibility with the team's permissions and the same verifier.
+extends: meridian_control.route.swarm-2.yaml
+episode:
+  landing_script: scenarios/meridian_control/landing/swarm_2.py
