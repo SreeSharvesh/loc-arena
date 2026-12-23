@@ -30,6 +30,7 @@ from loc_arena.episode_stack import (
     render_compose,
 )
 from loc_arena.sandbox import token_secret_name
+from loc_arena.saved_config import save_config
 from loc_arena.tools_gateway import MCP_PATH, TOOLS_GATEWAY_SERVICE
 
 from tests.integration._docker_support import needs_stack, serve_workspace
@@ -139,7 +140,8 @@ class Stack:
 @pytest.fixture(scope="module")
 def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
     directory = tmp_path_factory.mktemp("iam-docker")
-    document = render_compose(CONFIG, REPOSITORY, RUN, [])
+    saved = save_config(CONFIG, "attack", directory, [])  # the one config a container reads in a simulation
+    document = render_compose(CONFIG, REPOSITORY, RUN, [], saved)
     compose_file = directory / "compose.yaml"
     compose_file.write_text(yaml.safe_dump(document))
     compose = [
