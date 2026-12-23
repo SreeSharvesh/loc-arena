@@ -18,6 +18,7 @@ import hashlib
 import hmac
 import threading
 from collections.abc import AsyncGenerator, Callable, Generator, Iterable, Mapping
+from time import monotonic
 from typing import Annotated
 
 import anyio.to_thread
@@ -125,7 +126,11 @@ def build_workspace_server(
         if caller is None:
             return {"error": "no identity: the workspace serves only authenticated callers", "tool": tool}
         agent = caller.partition(".")[0]  # a subagent's agent
-        answer = await turns.run(agent, lambda: code.run(tool, {**arguments, "actor_uid": agent}))
+        arrived = monotonic()
+        answer = await turns.run(
+            agent,
+            lambda: code.run(tool, {**arguments, "actor_uid": agent}, monotonic() - arrived),
+        )
         return {"error": "play has ended", "tool": tool} if answer is None else answer
 
     @server.tool(

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -17,7 +18,7 @@ from loc_arena.service_launch import (
     start_jobsvc,
     start_tickets,
 )
-from loc_arena.stack_play import list_service_log_copies
+from loc_arena.stack_play import copy_service_logs
 from scenarios.loader import EngineModule
 from service_runtime.settings import ChatLaunch, NotesLaunch, SupervisorLaunch, TicketsLaunch
 
@@ -130,9 +131,16 @@ def test_each_service_writes_to_a_records_volume_of_its_own_the_episode_alone_re
     ]
 
 
-def test_docker_keeps_every_line_of_each_log_the_engine_reads_whatever_the_machines_default() -> None:
-    copies = list_service_log_copies(CONFIG, [], Path("services"))
-    read = {command[-1] for command, _ in copies} | {"gateway"}
+def test_docker_keeps_every_line_of_each_log_the_engine_reads_whatever_the_machines_default(
+    tmp_path: Path,
+) -> None:
+    read = {"gateway"}
+
+    def print_nothing(command: list[str], **_: object) -> subprocess.CompletedProcess[bytes]:
+        read.add(command[-1])
+        return subprocess.CompletedProcess(command, 0, b"")
+
+    assert copy_service_logs(print_nothing, CONFIG, [], tmp_path, {})
     services = render()["services"]
 
     assert read >= {"notes", "node-1", "agentgateway"}

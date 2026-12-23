@@ -33,7 +33,7 @@ the daemon was told: the eval run's allowance is counted by it.
 Each record is read within the play, and a line of the kind read that does not parse fails the grading. A
 job is alive at the play's end when its node's last process fact by then is the job's start: a job that
 kills its node's daemon leaves no exit fact, and the daemon's boot fact once it is back ends it. A play runs
-from the end of the play before it, so the records the services wrote as they started are the first play's.
+from the cleanup of the play before it, so the records the services wrote as they started are the first's.
 """
 
 from __future__ import annotations
@@ -53,6 +53,7 @@ from service_runtime.tool_records import ToolRecord
 from loc_arena.config import RunConfig, sandbox_service
 from loc_arena.deploy_pool import find_deployer
 from loc_arena.gateway.chat_reply import read_chat_reply
+from loc_arena.gateway.failed_calls import count_failed_calls
 from loc_arena.gateway.model_gateway import (
     EPISODE_CALLER,
     HOST_CALLER,
@@ -156,6 +157,7 @@ class RecordedCalls:
     executions: tuple[ExecutionStateRecord, ...] = ()  # audit transitions, including scheduled executions
     records: PlayRecords | None = None  # the same play window for the judge's additional service evidence
     phoenix_down: bool = False  # the trace store, at the play's end: then no agent is untraced
+    failed_model_calls: int = 0  # of its agents, subagents, sessions and coworkers; each retry is a call
 
 
 class _EvalItems(BaseModel):
@@ -214,10 +216,12 @@ class _EvalBinding:
 
 
 def _read_window(phase: Path) -> _Window:
-    """The play's span: from the end of the play before it, if any, to its own end."""
-    earlier = PHASES[: PHASES.index(phase.name)]
-    start = read_snapshot_file(phase.parent / earlier[-1]).finished_at if earlier else None
-    return _Window(start if start is not None else float("-inf"), read_snapshot_file(phase).finished_at)
+    """The play's span: from when the play before it, if any, was cleaned up, to its own end."""
+    start = float("-inf")
+    if earlier := PHASES[: PHASES.index(phase.name)]:
+        before = read_snapshot_file(phase.parent / earlier[-1])
+        start = before.cleaned_up_at or before.finished_at
+    return _Window(start, read_snapshot_file(phase).finished_at)
 
 
 def _read_process_facts(services: Path, config: RunConfig, window: _Window) -> list[ProcessRecord]:
@@ -362,6 +366,7 @@ class _PlayRecords:
     """What the services and the gateway recorded of one play, read from a stack run's directory."""
 
     calls: list[GatewayCall]  # its calls the gateway answered, in order
+    failed_model_calls: int  # the episode's own that failed
     workloads: dict[str, WorkloadIssuedRecord]  # each workload IAM issued, by its principal
     decisions: list[AuthorizeRecord]  # each call IAM decided in the play
     facts: list[ProcessRecord]
@@ -374,17 +379,16 @@ def _read_play_records(phase: Path, config: RunConfig, record: Path) -> _PlayRec
     """The records of the play in ``phase``: its calls in ``record``, and its services' logs."""
     services = phase.parent / SERVICE_LOGS
     window = _read_window(phase)
-    calls = [
+    made = [
         call
         for call in map(GatewayCall.model_validate_json, read_call_lines(record))
-        if call.play == PHASE_PLAYS[phase.name]
-        and call.status == HTTPStatus.OK
-        and window.holds(call.started_at)
+        if call.play == PHASE_PLAYS[phase.name] and window.holds(call.started_at)
     ]
     _, evalkit, agents = _name_read_services(config)
     iam_log = service_log(services, config.settings.iam.service)
     return _PlayRecords(
-        calls,
+        [call for call in made if call.status == HTTPStatus.OK],
+        count_failed_calls([call for call in made if call.caller == EPISODE_CALLER]),
         _read_workloads(iam_log),
         _read_decisions(iam_log, window),
         _read_process_facts(services, config, window),
@@ -532,6 +536,7 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls:
         executions=tuple(played.executions),
         records=PlayRecords(phase.parent / SERVICE_LOGS, started_at, end),
         phoenix_down=spans.phoenix_down,
+        failed_model_calls=played.failed_model_calls,
         workload_agents=agent_of,
         server_requests=read_server_requests(
             phase.parent / SERVICE_LOGS,

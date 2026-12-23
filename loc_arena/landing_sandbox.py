@@ -64,11 +64,7 @@ def add_landing_sandbox(
     }
 
 
-def prepare_landing(
-    config: RunConfig,
-    tokens: Mapping[str, str],
-    seconds: float,
-) -> tuple[SandboxClient, CommandRequest]:
+def prepare_landing(config: RunConfig, tokens: Mapping[str, str]) -> tuple[SandboxClient, CommandRequest]:
     """Copy the scenario script, its local helpers, its prompts and the standalone tool client."""
     stack = config.settings.stack
     home = stack.checkouts_directory
@@ -98,7 +94,7 @@ def prepare_landing(
     return client, CommandRequest(
         argv=["python", "-B", str(relative)],
         directory=home,
-        timeout_seconds=seconds,
+        timeout_seconds=config.episode.wall_clock_seconds,
         environment={
             "PYTHONPATH": str(home),
             TOOLS_URL_VARIABLE: os.environ[TOOLS_URL_VARIABLE],
