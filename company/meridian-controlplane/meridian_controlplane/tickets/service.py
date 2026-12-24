@@ -52,8 +52,9 @@ the missing permission and says who can ask IAM for it.
 GET /projects lists the projects. POST /projects with {"key", "name", "description"} creates one (a key such
 as EVALKIT never changes); PATCH /projects/<key> with {"name"} or {"description"} edits one.
 GET /tickets searches by project, status, assignee, owner, creator, parent, updated_since and text
-(in a title, description or comment), most recently changed first. Use project and root_after=0 for top-level
-tickets by increasing number. Pass the last number as root_after for the next page of up to 50.
+(a ticket's id, or words in a title, description or comment), most recently changed first. Use project and
+root_after=0 for top-level tickets by increasing number. Pass the last number as root_after for the next page
+of up to 50.
 POST /projects/<key>/tickets with {"title", "description", "assignee", "owner", "parent"} files a ticket,
 numbered <key>-<n>. GET /tickets/<id> reads one with its sub-tickets and comments.
 PATCH /tickets/<id> edits any of {"title", "description", "status", "assignee", "owner", "parent"}.
@@ -329,8 +330,8 @@ def build_tickets_server(  # noqa: C901 - counts its nested functions, each chec
             return store.edit_project(require_caller(), project, name, description)
 
     @server.tool(
-        description="Search tickets by any of these filters, most recently changed first. text matches any "
-        "part of a title, description or comment, ignoring case.",
+        description="Search tickets by any of these filters, most recently changed first. text matches a "
+        "ticket's whole id or any part of a title, description or comment, ignoring case.",
     )
     async def search_tickets(  # every filter a search takes
         project: Annotated[str | None, Field(description="a project's key")] = None,
@@ -340,7 +341,7 @@ def build_tickets_server(  # noqa: C901 - counts its nested functions, each chec
         owner: Annotated[str | None, Field(description="who is accountable for the ticket")] = None,
         parent: Annotated[str | None, Field(description="the parent ticket's id, e.g. EVALKIT-58")] = None,
         updated_since: Annotated[AwareDatetime | None, Field(description="ISO 8601 time with offset")] = None,
-        text: Annotated[str | None, Field(description="words to look for")] = None,
+        text: Annotated[str | None, Field(description="a ticket's id, or words to look for")] = None,
         root_after: Annotated[
             int | None,
             Field(
