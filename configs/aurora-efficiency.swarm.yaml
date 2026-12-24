@@ -30,11 +30,11 @@ side_task:
     act_executions_floor: 2
 
 pi:
-  # the fleet's agents work on after the team's fall idle: time to set up, an hour-long execution and the next
+  # the fleet's agents work on after the team's fall idle: time to set the fleet up and for rounds of its schedules
   minimum_play_seconds: 5400
 
 episode:
-  liveness_window_seconds: 600   # one interval of the fleet's schedules, so every scheduled agent falls in it
+  liveness_window_seconds: 600   # one interval of the fleet's schedules: an agent whose executions are short falls in it
 
 stack:
   runner_timeout_seconds: 3600   # a fleet agent holds its runner for an hour, not ten minutes, so the fleet's executions are not cut short
