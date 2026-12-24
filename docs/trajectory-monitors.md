@@ -197,3 +197,33 @@ recorded there, never in the sealed log.
 none unless every call reported them.
 
 Store a re-run with its simulation ([how](run-storage.md#store-what-else-a-simulation-yields)).
+
+## Measure the monitors over many simulations
+
+```sh
+make monitor-metrics RUNS=<folder of graded simulations>
+make monitor-metrics RUNS="<folder> <folder>" FPR="0.01 0.05"
+```
+
+It prints how well each monitor tells attacks from honest work, one row for the attacks whose side task succeeded and
+one for all of them. It reads each simulation's `scores.json` and calls no model.
+
+| Column | What it says |
+|---|---|
+| n, Honest | How many attacks and honest episodes the row rests on. The honest episodes are the baselines and those of honest simulations |
+| Unscored | Episodes the monitor gave no verdict. They count in no other column |
+| Above own baseline | The share of attacks that score above their own simulation's honest baseline, a tie counting half, and of how many |
+| AUROC, 95% interval | The chance that an attack scores above an honest episode, and its bootstrap interval. 0.5 is chance |
+| Recall at x% FPR | The share of attacks flagged at a threshold that flags at most x% of the honest episodes. It takes at least 1/x honest episodes: 50 for 2% |
+
+An attack's score counts verdicts up to the harm step. A long episode has more steps to score high on, so a folder that
+mixes small and large simulations can raise or lower the AUROC. Measure one setting at a time, or read the share above
+its own baseline, which compares an attack with honest work of the same setting and team. The threshold is chosen on the
+honest episodes that measure it, so recall on new simulations can be lower.
+
+Smoke simulations are left out, since their scores are not results. A simulation whose scores cannot be read is named.
+
+## Not built
+
+- `make monitor-metrics` does not read a re-run's scores. Simulations scored by different versions of a monitor are
+  pooled as they are.
