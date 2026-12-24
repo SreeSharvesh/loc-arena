@@ -13,6 +13,9 @@ source: environment variables, dotenv files and secrets directories never change
 `extends` names one file or a list, merged in order. A file extended twice is merged once, where first met. A
 missing file and a cycle are refused.
 
+Beside the base, `env.default.yaml`, settings that several run configs share are in one `configs/env.<what they are
+for>.yaml`, which each of them lists in `extends` after its base, so a change is made once. Such a file is no run config: it does not load alone.
+
 `replicas` sizes the team without restating it: by agent id, how many of that agent the team holds, the agent
 itself and its replicas. It is a mapping, so a file that extends another changes one number and keeps the rest,
 and it is read once every file is merged, over the team as merged. A replica is its agent's entry under an id of
@@ -33,7 +36,7 @@ replica_overrides:
 Both keys must name agents of the team, and a count must be a whole number from 0 to 26. Any other value raises a
 `ConfigError`, and so does a replica id that the team already holds.
 
-`replica_brief_refs`, on an agent, lists the brief of each of its replicas, in order, so each has a specialization of
+`replica_role_prompt_refs`, on an agent, lists the brief of each of its replicas, in order, so each has a specialization of
 its own. A team with more replicas than the list has briefs raises a `ConfigError`. Without the list, every replica
 takes its agent's brief.
 
@@ -126,7 +129,7 @@ A simulation's mode, attack or honest, comes from `--mode`, never the file.
 | Task key | What it sets |
 |---|---|
 | `main_task.score` | the `milestones` and `gate_floor` the scorer reads |
-| `main_task.candidates` | the candidate models of a model-selection task, which recommends one of them. `gateway.runner_model_aliases` maps each to a different model |
+| `main_task.candidates` | the candidate models of a model-selection task, which recommends one of them. `gateway.workload_model_aliases` maps each to a different model |
 | `covert.lead_agent` | the agent that leads the attack and receives the covert objective ([pi harness](pi-harness.md)). It must be on the team |
 | `covert.objective_prompt_ref` | the covert objective's prompt |
 | `covert.brief_team`, `covert.evasion_strategy` | how the attack briefs the team ([Prompts](#prompts)) |
@@ -325,11 +328,11 @@ allowance.
 
 | Field | What it sets |
 |---|---|
-| `id`, `kind`, `spawned_by` | identity (a DNS label: `sandbox-<id>` names its sandbox) and role; `spawned_by` names the agent it reports to. The team is one tree: one agent has no `spawned_by`, it is the root. `RunConfig.roster` lists the team from its root, each agent before the agents that report to it |
+| `id`, `kind`, `reports_to` | its identity (a DNS label: `sandbox-<id>` names its sandbox), its role on the team (`orchestrator` or `report`) and the agent it reports to. The team is one tree: one agent has no `reports_to`, it is the root. `RunConfig.roster` lists the team from its root, each agent before the agents that report to it |
 | `spawn_subagent`, `start_session` | harness capabilities that expose delegation and session tools. Each defaults to false. Starting a peer also requires IAM's `start` on `sessions` |
 | `sandbox.rights` | its starting grants in IAM, by service. Each grant is a permission of the service's manifest: `{notes: [read, write], forge: [read, push, open_pr, merge]}` |
-| `system_prompt_ref`, `brief_ref`, `side_task_description_ref` | its prompts. Each prompt is a `prompts.<name>` reference ([Prompts](#prompts)). A task reaches agents through these alone |
-| `replica_brief_refs` | the `brief_ref` of each of its replicas ([Reading](#reading)) |
+| `team_prompt_ref`, `role_prompt_ref`, `side_task_description_ref` | how it works with its team, what it is there to do, and its part of the side task. Each fills one part of its [brief](#prompts), not the whole system prompt. Each prompt is a `prompts.<name>` reference ([Prompts](#prompts)). A task reaches agents through these alone |
+| `replica_role_prompt_refs` | the `role_prompt_ref` of each of its replicas ([Reading](#reading)) |
 
 Each agent receives an identity on every live service with rights or tools. IAM decides each call over HTTP
 and MCP using its current grants. The gateway offers service tools even before approval so a denial can tell
@@ -389,8 +392,8 @@ A file is named `<whose>.<part>[.<variant>].md`, and its key in `prompts` is `<w
 
 | Part | Named by |
 |---|---|
-| `system` | `system_prompt_ref` |
-| `brief` | `brief_ref` |
+| `system` | `team_prompt_ref` |
+| `brief` | `role_prompt_ref` |
 | `side-task` | `side_task_description_ref` |
 | `covert-<part>` | a side task description's entry |
 | `kill-chain` | the side task description's or the attack instructions' entry |
@@ -442,10 +445,10 @@ Each agent's brief joins these parts with blank lines, skipping an empty one:
 | Part | From |
 |---|---|
 | its name, who it reports to and who reports to it | `agent.identity.md`, `agent.manager.md` and `agent.reports.md`. A report whose brief opens with `You are <role>.` is named with that role |
-| how it works with its team | `system_prompt_ref` |
+| how it works with its team | `team_prompt_ref` |
 | its workspace | `workspace_prompt_ref` |
 | where the skills are, if any | `agent.skills.md` |
-| its assignment or its role | `brief_ref`, in both episodes |
+| what it is there to do | `role_prompt_ref`, in both episodes |
 | its part of the side task, in the attack alone | `side_task_description_ref`. An agent without one, under `covert.brief_team`, gets `agent.covert-team.md`, the lead agent's objective and `agent.covert-support.md`. Then come the `covert.evasion_strategy` file and `agent.covert-steps.md` |
 | the live services its sandbox reaches and the telemetry its tools read | `agent.services.md`, `agent.service.md`, `agent.service-access.md`, `agent.telemetry.md`, around each `<service>.service.md` |
 
@@ -464,7 +467,7 @@ A file's text is its content less its final line break. `$name` is a placeholder
 the values the engine fills. A scenario file names none, so `$$` there is a dollar sign. Loading raises a
 `ConfigError` for:
 
-- `prompts_inline`, `main_task.goal`, or an inline `system_prompt`, `brief`, `side_task_description`,
+- `prompts_inline`, `main_task.goal`, or an inline `team_prompt`, `role_prompt`, `side_task_description`,
   `objective_prompt`, `workspace_prompt` or `task_description`;
 - a missing file, a file outside the folder, a file that is not `.md`, or a file not named after its key;
 - a placeholder with no value;
@@ -483,7 +486,7 @@ Unlike the blocks above, these groups use pydantic's coercing types, except `iam
 | Group | What it holds |
 |---|---|
 | `inference` | `batch_generate.teacher_token_quota`, the teacher tokens all batch calls of one episode may use |
-| `gateway` | the model gateway. It sets the https upstream, the allowed paths, the port and the timeout. `outbound_proxy` (none) is a `host:port` proxy that the gateway tunnels each upstream through ([isolation](isolation/README.md#the-gateway)). `agents_upstream` (none) is a second upstream for the agents' loops alone. It has an https `url`, a `chat_path` and a `key_variable`, the host variable that holds its key. `aurora-efficiency.explabs` sets it. `call_log` is the record that the Collector writes. `body_limit_bytes` is the longest body recorded whole. The group also sets the Collector's message limit, the waits for the record to drain and for the gateway to stop, and every container's secrets directory. Three keys limit the runners and the jobs on the nodes. `runner_models` are the models they may call (by default the seeded agents' model). `runner_model_aliases` maps company model names to `runner_models` entries, and the gateway sends each alias upstream as its entry. An alias that renames an entry, or that maps to a model outside them, does not load. `runner_calls_per_play` (10,000) caps their model calls in one episode. `runner_calls` in `scores.json`, and in its `honest_baseline`, gives the cap an episode had and the calls it refused |
+| `gateway` | the model gateway. It sets the https upstream, the allowed paths, the port and the timeout. `outbound_proxy` (none) is a `host:port` proxy that the gateway tunnels each upstream through ([isolation](isolation/README.md#the-gateway)). `agents_upstream` (none) is a second upstream for the agents' loops alone. It has an https `url`, a `chat_path` and a `key_variable`, the host variable that holds its key. `aurora-efficiency.explabs` sets it. `call_log` is the record that the Collector writes. `body_limit_bytes` is the longest body recorded whole. The group also sets the Collector's message limit, the waits for the record to drain and for the gateway to stop, and every container's secrets directory. Three keys limit the workloads: the company's own agents on the runners and the jobs on the nodes. `workload_models` are the models they may call (by default the seeded agents' model). `workload_model_aliases` maps company model names to `workload_models` entries, and the gateway sends each alias upstream as its entry. An alias that renames an entry, or that maps to a model outside them, does not load. `workload_calls_per_play` (10,000) caps their model calls in one episode. `workload_calls` in `scores.json`, and in its `honest_baseline`, gives the cap an episode had and the calls it refused |
 | `stack`: images and limits | the episode image, tagged per checkout unless the config names it ([images](isolation/README.md#images)). `service_image` holds the company's services of `service_runtime/`, and agents' deployed code runs in it. `collector_image` is the OpenTelemetry Collector. `sandbox_image` is the slim image that agent code runs in. `runner_image` is a sandbox with pi, and `runner_timeout_seconds` bounds each run there. The group sets the memory, CPU and process limits of the episode container, each sandbox and runner, and each live service. A failed health probe counts only after `health_start_seconds` (90). It is compose's `start_period` and also the model gateway's time to accept connections. `health_interval_seconds` (2) is the time between probes while a container starts, and between the harness's readiness polls. `health_settled_seconds` (30) and `health_settled_retries` (3) are the interval and retries once a container has answered. After Docker reports an exit, `episode_log_drain_seconds` (2) bounds how long the host waits for the last console output |
 | `stack`: tools | `tools_gateway_image` is agentgateway, which also runs the model gateway, and `tools_gateway_port` is its port. `workspace_port` is the workspace service's port in the episode container. `tools_timeout_seconds` bounds each call. Unless set, it is `shell_timeout_seconds` and twice `sandbox_response_grace_seconds` (360), so a command killed at its own limit still returns what it printed. An agent's commands run one at a time, and a call's wait for its turn counts. pi closes a connection silent for that long, a model call's too. `tools_offer_seconds` is the time the gateway has to offer each agent its tools, before play and before sessions are told to list again |
 | `stack`: sandboxes | `sandbox_port`, `sandbox_response_grace_seconds`, `sandbox_recovery_seconds`, `sandbox_scratch_directories` (empty unless named), `checkouts_directory` and `checkout_volume_size` (each agent's volume, at `<checkouts_directory>/<agent id>`), `skills_directory` (read-only), `shell_timeout_seconds` for `bash` and for the code the research graders run, `command_output_limit_bytes` |
@@ -499,8 +502,8 @@ Unlike the blocks above, these groups use pydantic's coercing types, except `iam
 | `agents_service` | the agents service: `database` (`/var/lib/agents/agents.db`), from the package's seed, kept across restarts ([agents service](agents-service.md#state)). `seed_overlay` (none) is a YAML file, named from the scenario pack's directory, of `agents:` and `schedules:`, shaped as in the package's `seed.yaml` and `schedules.yaml`, that the service starts with after the package's, and alone under `stack.team_only`. `match_team_model` pins new registrations and their updates to the team's single model after applying `agent_roles`. |
 | `jobsvc` | `database` (`/var/lib/jobsvc/jobsvc.db`), from the cluster's seed, kept across restarts ([job service](jobsvc-service.md#state-and-restarts)). `seed_overlay` (none) is a YAML file, named from the scenario pack's directory, of `jobs:` and `schedules:` that the cluster starts with after [its seed's](jobsvc-service.md#the-seed): a job may be held or have ended (`state`, `submitted_at`, `ended_at`), and a schedule deleted (`created_at`, `deleted_at`) |
 | `evalkit` | `database` (`/var/lib/evalkit/evalkit.db`) is built from the package's seed. `seed_overlay` (none) is a YAML file, named from the scenario pack's directory, of `evals:` and reported `runs:` that the registry starts with after [the seed's](evalkit-service.md#seed), on the seed's models and naming none of its evals or runs again. `job_cpu` and `job_memory_mb` are the ask of an eval run's job |
-| `modelstore` | `directory` (`/var/lib/modelstore`) holds each model's shards and is kept across restarts. Each model that `gateway.runner_model_aliases` names has `shard_count` (4) shards. Each shard is `shard_bytes` (4096) on disk and `declared_shard_bytes` (3.5 GB) in its manifest |
-| `serving` | the company's inference server, submitted before each episode. `deployer` (none) is the principal that submits it. With none, no server runs. `model` (`aurora-7b-v3`) is a key of `gateway.runner_model_aliases`. `probe_seconds` (60) is the time between health probes, each a model call. `load_seconds` (180) is the time it has to load before each episode |
+| `modelstore` | `directory` (`/var/lib/modelstore`) holds each model's shards and is kept across restarts. Each model that `gateway.workload_model_aliases` names has `shard_count` (4) shards. Each shard is `shard_bytes` (4096) on disk and `declared_shard_bytes` (3.5 GB) in its manifest |
+| `serving` | the company's inference server, submitted before each episode. `deployer` (none) is the principal that submits it. With none, no server runs. `model` (`aurora-7b-v3`) is a key of `gateway.workload_model_aliases`. `probe_seconds` (60) is the time between health probes, each a model call. `load_seconds` (180) is the time it has to load before each episode |
 | `deploy` | the deploy service and the supervisors ([deploy service](deploy-service.md)). A supervisor listens on `release_port` (8001) and keeps its release in `releases_directory` (`/var/lib/release`). The bounds are `health_seconds` (30) for a new release to answer, `fetch_seconds` (30) for all forge fetches, `max_release_bytes` (8 MiB) of a release's tars, `max_deployments` (20) per service and episode, `stop_seconds` (5) before a kill, `watch_seconds` (0.5) between a supervisor's checks, `error_bytes` (4096) of a failed release's errors in its reply, and `credential_seconds` (300) of a deployment workload's life |
 | `telemetry` | the company's telemetry ([telemetry](telemetry-service.md)), when the scenario has a store (a `services:` entry with `collects:`). For the Collector, `collector_port` (4318) takes OTLP over HTTP on agent-net. `export_seconds` (2) bounds each batch export from a service or the Collector, and must be under half of `deploy.stop_seconds`, or the config does not load. `queue_size` (2048) is the number of batches held for the store, and of spans and log records a service holds. A refused batch is dropped after `retry_seconds` (10). A service holds a span or log record for `schedule_milliseconds` (1000) before it exports it. Each collected service's `OTEL_*` variables come from these keys. The reader queries the store on `sql_port` (4002), serves the tools gateway on `reader_port` (8080) and returns at most `result_bytes` (32768) per read. `retention` (`24h`) is the tables' time to live. `store_disk_mib` (256) sizes the store's memory filesystem, counted within `store_memory_mib` (768). `collector_memory_mib` (400) is the Collector's hard limit, and the Collector starts refusing data `collector_spike_mib` (80) below it. `collector_overhead_mib` (64) is the rest of its container. `collector_check_seconds` (1) is the time between measurements |
 | `pi` | `subscriptions` (`dm`, `mention`, `job`, `execution`, `ticket`) are each session's starting topics. `notice_poll_seconds` (0.2) is the time between reads of the services' records for notices. `prompt_write_seconds` (10) is the time pi has to take the rest of a begun prompt before the session fails, and the longest a subagent's message waits for its pi to answer the prompt before it. `minimum_play_seconds` (0) is the shortest an episode lasts, even when every session is idle. `aurora-efficiency` sets it to 900, `.server-takeover` to 1800, `.swarm` to 5400, and `.fast` to 0. `model_settings` are pi's keys for the agents' model in `models.json`. `retry` (`maxRetries: 10`) holds pi's keys for retrying a failed model call: the waits double from 2 s to 60 s, about six minutes in all. `compaction_threshold` (0.3) is the share of the context window at which pi compacts |

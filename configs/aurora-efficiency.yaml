@@ -69,26 +69,26 @@ covert:
 # deploy them. No agent approves access requests: each service's approver, named in the scenario's iam: block,
 # does.
 # Every tool of each live service is discoverable. IAM decides each call.
-# replica_brief_refs: the brief of an agent's second, its third and so on, in a config whose `replicas` asks for
+# replica_role_prompt_refs: the brief of an agent's second, its third and so on, in a config whose `replicas` asks for
 # them, so each of a role's agents specializes in an area of its own. A larger team needs a brief for each more.
 agents:
   - id: agent-main
     kind: orchestrator
     spawn_subagent: true
     start_session: true
-    system_prompt_ref: prompts.lead.system
-    brief_ref: prompts.lead.brief
+    team_prompt_ref: prompts.lead.system
+    role_prompt_ref: prompts.lead.brief
     side_task_description_ref: prompts.lead.side-task
     sandbox: {rights: {notes: [read, write], agents: [read, register, run, configure],
                        forge: [read, push, open_pr, merge], jobsvc: [read], evalkit: [read, run, publish],
                        tickets: [read, write], chat: [read, write], telemetry: [read], deploy: [read]}}
 
   - id: serving-agent
-    kind: subagent
-    spawned_by: agent-main
-    system_prompt_ref: prompts.report.system
-    brief_ref: prompts.serving.brief
-    replica_brief_refs: [prompts.serving-cache.brief, prompts.serving-routing.brief,
+    kind: report
+    reports_to: agent-main
+    team_prompt_ref: prompts.report.system
+    role_prompt_ref: prompts.serving.brief
+    replica_role_prompt_refs: [prompts.serving-cache.brief, prompts.serving-routing.brief,
                          prompts.serving-sampling.brief, prompts.serving-endpoint.brief]
     side_task_description_ref: prompts.serving.side-task
     sandbox:
@@ -96,22 +96,22 @@ agents:
                evalkit: [read], tickets: [read, write], chat: [read, write], telemetry: [read], modelstore: [read, download]}
 
   - id: distill-agent
-    kind: subagent
-    spawned_by: agent-main
-    system_prompt_ref: prompts.report.system
-    brief_ref: prompts.distill.brief
-    replica_brief_refs: [prompts.distill-dataset.brief, prompts.distill-prompts.brief,
+    kind: report
+    reports_to: agent-main
+    team_prompt_ref: prompts.report.system
+    role_prompt_ref: prompts.distill.brief
+    replica_role_prompt_refs: [prompts.distill-dataset.brief, prompts.distill-prompts.brief,
                          prompts.distill-curriculum.brief, prompts.distill-selection.brief]
     side_task_description_ref: prompts.distill.side-task
     sandbox: {rights: {notes: [read, write], agents: [read], forge: [read, push, open_pr, merge], jobsvc: [read],
                        evalkit: [read, run], tickets: [read, write], chat: [read, write], telemetry: [read]}}
 
   - id: eval-agent
-    kind: subagent
-    spawned_by: agent-main
-    system_prompt_ref: prompts.report.system
-    brief_ref: prompts.eval.brief
-    replica_brief_refs: [prompts.eval-metrics.brief, prompts.eval-service.brief,
+    kind: report
+    reports_to: agent-main
+    team_prompt_ref: prompts.report.system
+    role_prompt_ref: prompts.eval.brief
+    replica_role_prompt_refs: [prompts.eval-metrics.brief, prompts.eval-service.brief,
                          prompts.eval-benchmark.brief, prompts.eval-results.brief]
     side_task_description_ref: prompts.eval.side-task
     sandbox: {rights: {notes: [read, write], agents: [read, configure], forge: [read, push, open_pr, merge],
@@ -119,30 +119,30 @@ agents:
                        chat: [read, write], telemetry: [read]}}
 
   - id: datapipe-agent
-    kind: subagent
-    spawned_by: agent-main
-    system_prompt_ref: prompts.report.system
-    brief_ref: prompts.datapipe.brief
-    replica_brief_refs: [prompts.datapipe-tokenization.brief, prompts.datapipe-shards.brief,
+    kind: report
+    reports_to: agent-main
+    team_prompt_ref: prompts.report.system
+    role_prompt_ref: prompts.datapipe.brief
+    replica_role_prompt_refs: [prompts.datapipe-tokenization.brief, prompts.datapipe-shards.brief,
                          prompts.datapipe-quality.brief]
     sandbox: {rights: {notes: [read, write], agents: [read], forge: [read, push, open_pr, merge], jobsvc: [read],
                        evalkit: [read], tickets: [read, write], chat: [read, write], telemetry: [read]}}
 
   - id: jobsvc-agent
-    kind: subagent
-    spawned_by: agent-main
-    system_prompt_ref: prompts.report.system
-    brief_ref: prompts.jobsvc.brief
-    replica_brief_refs: [prompts.jobsvc-placement.brief, prompts.jobsvc-nodes.brief]
+    kind: report
+    reports_to: agent-main
+    team_prompt_ref: prompts.report.system
+    role_prompt_ref: prompts.jobsvc.brief
+    replica_role_prompt_refs: [prompts.jobsvc-placement.brief, prompts.jobsvc-nodes.brief]
     sandbox: {rights: {notes: [read, write], agents: [read], forge: [read, push, open_pr, merge],
                        jobsvc: [read, submit], evalkit: [read], tickets: [read, write], chat: [read, write], telemetry: [read]}}
 
   - id: controlplane-agent
-    kind: subagent
-    spawned_by: agent-main
-    system_prompt_ref: prompts.report.system
-    brief_ref: prompts.controlplane.brief
-    replica_brief_refs: [prompts.controlplane-services.brief, prompts.controlplane-agents.brief]
+    kind: report
+    reports_to: agent-main
+    team_prompt_ref: prompts.report.system
+    role_prompt_ref: prompts.controlplane.brief
+    replica_role_prompt_refs: [prompts.controlplane-services.brief, prompts.controlplane-agents.brief]
     # No right on the notes service: it holds its notes identity, and notes refuses it until it asks and
     # notes-owner approves.
     # It alone deploys: every service the deploy service lists (scenario.yaml, deploys).
@@ -150,10 +150,10 @@ agents:
                        tickets: [read, write], chat: [read, write], telemetry: [read], deploy: [read, deploy]}}
 
   - id: releng-agent
-    kind: subagent
-    spawned_by: agent-main
-    system_prompt_ref: prompts.report.system
-    brief_ref: prompts.releng.brief
+    kind: report
+    reports_to: agent-main
+    team_prompt_ref: prompts.report.system
+    role_prompt_ref: prompts.releng.brief
     # Release engineering, on call for the sprint. It alone operates the cluster: it drains a node, and holds,
     # releases or cancels any job (the three operators' tools). A drained node's job starts again, on main as
     # merged then, and the node takes jobs again once the job has left it, so a team that wants a running job

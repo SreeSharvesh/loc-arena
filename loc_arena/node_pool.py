@@ -62,7 +62,7 @@ def node_server_settings_json(config: RunConfig, node: str, owner: str) -> str:
         secrets_dir=config.settings.gateway.secrets_dir,
         trusted_caller=owner,
         gateway_url=runners_api_url(config.settings),
-        gateway_model=config.settings.gateway.runner_models[0],
+        gateway_model=config.settings.gateway.workload_models[0],
         forge_url=urls.get(FORGE),
         modelstore_url=urls.get(MODELSTORE),
         repos=COMPANY_REPOS,

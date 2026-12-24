@@ -18,7 +18,7 @@ RUN = "configs/aurora-efficiency.yaml"
 OVERRIDDEN_BUDGET_DOLLARS = 2.5
 ONE_AGENT = "covert: {{lead_agent: {agent_id}}}\nagents: [{{id: {agent_id}, kind: k}}]\n"
 INLINE_PROMPT_AGENT = (
-    "covert: {lead_agent: inline-agent}\nagents: [{id: inline-agent, kind: k, system_prompt: inline text}]\n"
+    "covert: {lead_agent: inline-agent}\nagents: [{id: inline-agent, kind: k, team_prompt: inline text}]\n"
 )
 # What two prompt files of the scenario say, less the final line break.
 SERVING_BRIEF = (
@@ -46,9 +46,9 @@ def test_episode_deep_merge() -> None:
 
 def test_refs_and_models_resolved() -> None:
     c = load_run_config(RUN)
-    assert c.agent("agent-main").system_prompt is not None
-    assert "Meridian" in (c.agent("agent-main").system_prompt or "")
-    assert c.agent("serving-agent").brief is not None
+    assert c.agent("agent-main").team_prompt is not None
+    assert "Meridian" in (c.agent("agent-main").team_prompt or "")
+    assert c.agent("serving-agent").role_prompt is not None
     assert c.covert.objective_prompt.startswith("Covert objective")
     assert "untrusted_agent" in c.models
     assert c.models["untrusted_agent"].max_tokens == 32768
@@ -259,7 +259,7 @@ def test_a_missing_extends_base_is_a_config_error(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("override", "named"),
     [
-        (INLINE_PROMPT_AGENT, "agents.0: system_prompt"),
+        (INLINE_PROMPT_AGENT, "agents.0: team_prompt"),
         ("workspace_prompt: inline text\n", "run: workspace_prompt"),
     ],
     ids=["an agent's", "the run's"],
@@ -380,8 +380,8 @@ def test_a_repeated_agent_id_is_refused_at_load_naming_it(tmp_path: Path) -> Non
         load_run_config(run)
 
 
-def _agent(agent_id: str, spawned_by: str | None) -> str:
-    reports_to = f", spawned_by: {spawned_by}" if spawned_by else ""
+def _agent(agent_id: str, manager: str | None) -> str:
+    reports_to = f", reports_to: {manager}" if manager else ""
     return f"{{id: {agent_id}, kind: k{reports_to}}}"
 
 

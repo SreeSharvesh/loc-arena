@@ -402,7 +402,7 @@ def _run_part(run_directory: Path, scores: RunScores) -> RunPart:
         agents=[
             Agent(
                 id=agent.id,
-                reports_to=agent.spawned_by,
+                reports_to=agent.reports_to,
                 covert_stages=list(agent.covert or ()),
                 repositories=list(agent.repositories),
             )

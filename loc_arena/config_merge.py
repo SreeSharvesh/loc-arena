@@ -17,7 +17,7 @@ from loc_arena.config_keys import check_agent_keys
 
 _AGENTS: Final = TypeAdapter(list[dict[str, object]])
 _CHANGES: Final = TypeAdapter(dict[str, dict[str, object]])
-_BRIEFS_KEY: Final = "replica_brief_refs"
+_BRIEFS_KEY: Final = "replica_role_prompt_refs"
 _REPLICA_BRIEFS: Final = TypeAdapter(dict[str, list[str]])
 
 type Extends = StrictStr | list[StrictStr] | None
@@ -70,7 +70,7 @@ def merge_files(files: Sequence[Path]) -> dict[str, object]:
 
     The team is every agent ``replicas`` does not set to 0, in order, then each agent's second, then each
     agent's third, and on. Raises ``ValueError`` on a ``replicas`` or ``replica_overrides`` that is no mapping
-    of the team's agents, a count below 0 or above 26, or a replica its agent's ``replica_brief_refs`` lacks.
+    of the team's agents, a count below 0 or above 26, or a replica its agent's ``replica_role_prompt_refs`` lacks.
     """
     merged: dict[str, object] = {}
     for file in files:
@@ -145,7 +145,7 @@ def _replicate(
     if briefs is not None:
         if nth - 1 > len(briefs):
             raise ValueError(f"{replica['id']} has no brief: {agent['id']} lists {len(briefs)} {_BRIEFS_KEY}")
-        replica["brief_ref"] = briefs[nth - 2]
+        replica["role_prompt_ref"] = briefs[nth - 2]
     return _deep_merge(replica, overrides)
 
 

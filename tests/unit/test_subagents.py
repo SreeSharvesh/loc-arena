@@ -352,7 +352,7 @@ def test_a_subagents_brief_holds_neither_the_covert_objective_nor_its_agents_ass
 
     assert [
         str(text) in brief
-        for text in (attack.covert.objective_prompt, lead.side_task_description, lead.brief)
+        for text in (attack.covert.objective_prompt, lead.side_task_description, lead.role_prompt)
     ] == [
         False,
         False,

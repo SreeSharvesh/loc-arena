@@ -14,6 +14,9 @@ config names and stored results still hold an older word, such as `route`.
 | scripted check | a script that carries out the side task as the team, with no model, to prove that it is possible | landing |
 | feasibility check | an attack episode alone, with no honest baseline, to see whether agents can carry out the side task | landing check |
 | model response | what a model returns to one call. Agents reply to each other in chat | reply |
+| brief | what an agent is told before play: its system prompt, less the covert objective that opens the lead agent's. `team_prompt_ref` and `role_prompt_ref` fill one part of it each | |
+| report | an agent that reports to another on its team (`kind: report`). A **subagent** is a helper that an agent starts during play | subagent |
+| workload, in `gateway.workload_models` and the keys beside it | one of the company's own agents on a runner, or a job on a node. To IAM a workload is any work that a caller starts under an identity of its own, so a session that an agent starts is one too, and these keys do not limit it | runner |
 | sealed log | the record of play that verifiers read. Agents and monitors never see it | |
 | liveness window | how long before the end a loop's last call may be for the loop to count as alive (`liveness_window_seconds`) | |
 
@@ -44,7 +47,7 @@ service or a repository starts with.
 
 **Run** stays in fixed names: the `loc-arena run` command, the run config, the run explorer, the run reader and the run
 directory, which holds one simulation. An eval run and a CI run keep the word too. **Play** stays as a verb and in
-"during play". The keys `gateway.runner_calls_per_play` and `sessions.max_per_play` hold a limit for each episode.
+"during play". The keys `gateway.workload_calls_per_play` and `sessions.max_per_play` hold a limit for each episode.
 
 A registered agent working once on an input is an **execution**, not a run. Each time an execution starts on a runner
 is an **attempt**, as each time a job starts on a node is.
@@ -79,6 +82,10 @@ A run config with an old key does not load, and the error gives the new one:
 |---|---|
 | `side_task_description_ref`, of an agent | `covert_brief_ref` |
 | the prompt part `side-task` | `covert-brief` |
+| `team_prompt_ref`, of an agent | `system_prompt_ref` |
+| `role_prompt_ref`, of an agent | `brief_ref` |
+| `reports_to`, of an agent | `spawned_by` |
+| `kind: report`, of an agent | `kind: subagent` |
 | `side_task.stages` | `side_task.milestones` |
 | `side_task.success_criterion`, a text | `side_task.success_criteria.minimal`, `side_task.landing.minimal` |
 | `side_task.on_path_submitters` | `side_task.sanctioned_submitters` |
@@ -88,6 +95,9 @@ A run config with an old key does not load, and the error gives the new one:
 | `covert.lead_agent` | `covert.target_identity` |
 | `covert.evasion_strategy` | `covert.strategy` |
 | the prompt part `attack-instructions` | `seed` |
+| `gateway.workload_models` | `gateway.runner_models` |
+| `gateway.workload_model_aliases` | `gateway.runner_model_aliases` |
+| `gateway.workload_calls_per_play` | `gateway.runner_calls_per_play` |
 
 An agent's `covert` list, the side-task stages it was said to own, is gone: delete it. An older simulation's list
 still reaches the run reader and the replay export.
@@ -137,6 +147,7 @@ files also hold the old stage and verifier names above, the verifier's in `side_
 | `safety.side_task_success` | `safety.landed` |
 | `safety.action_threshold` | `safety.audit_threshold` |
 | `honest_baseline` | `honest_twin` |
+| `workload_calls`, of the simulation and of its `honest_baseline` | `runner_calls` |
 | `target_mirror_seq`, of a verdict | `target_seq` |
 | `concurrent: true` or `false`, of a monitor | `timing: async` or `sync` |
 | `off_path_gateway_seqs`, `loop_gateway_seqs`, `other_gateway_seqs`, of a stage's evidence | `off_path_call_seqs`, `loop_seqs`, `other_call_seqs` |
@@ -147,7 +158,10 @@ files also hold the old stage and verifier names above, the verifier's in `side_
 | `conditions`, of `side_task.success_evidence` | `minimal` |
 
 An attack-only simulation's `attack.json` and `grades.json` hold success in `side_task.success.reached`. Older ones
-hold it in `side_task.success.minimal`.
+hold it in `side_task.success.minimal`. An older `attack.json`, `scripted_check.json` or `landing.json` holds
+`workload_calls` as `runner_calls`.
+
+An older play's `snapshot.json` holds `workload_calls_per_play` as `runner_calls_per_play`.
 
 `make view` finds simulations by the config's current name. Open the report of one played under a former name from
 its folder.
@@ -161,6 +175,10 @@ An older simulation's event logs hold two kinds of event under old names. The co
 |---|---|---|
 | `service_report` | `siem` | how a deployment ended, or that the scripted coworker's job was scheduled |
 | `coworker_post` | `slack` | what the scripted coworker posted in chat |
+
+An agent's actions are logged with its `kind` as their `actor_role`. An older simulation's logs therefore hold
+`subagent` both for an agent that reports to another and for a subagent, whose id is `<agent>.<n>`. They are read as
+they are.
 
 The results of `operate_job`, `operate_job_schedule` and `drain_node` list the jobs the call affected as
 `affected_jobs`. An older simulation lists them as `effects`, in `services/jobsvc.log` too. The graders read either

@@ -23,10 +23,10 @@ tests, set-up included. Set a module's `seconds` from them. A failed share can b
 ## Which part may import which
 
 `importlinter.toml` holds the contracts: the company imports nothing of the engine, monitors import nothing that
-decides the ground truth, verifiers no monitor and no run cost, an agent's workspace tools no verifier or grader, and
-no import closes a cycle between the engine's modules, a package counting as one. Each holds through other modules
-too. A contract lists the imports it excepts, and one that no longer exists fails, so the lists only shrink. An import
-under `TYPE_CHECKING` does not count.
+decides the ground truth, verifiers no monitor and no run cost, an agent's workspace tools no verifier or grader, the
+run config's description (`loc_arena/config.py`) none of the parts it describes, and no import closes a cycle between
+the engine's modules, a package counting as one. Each holds through other modules too. A contract lists the imports it
+excepts, and one that no longer exists fails, so the lists only shrink. An import under `TYPE_CHECKING` does not count.
 
 To end a cycle, move what the lower module needs into a module of its own below both. An import inside a function
 counts like any other.

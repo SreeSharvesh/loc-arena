@@ -276,12 +276,12 @@ def test_a_host_without_the_sandbox_image_still_stops_the_grade(
         grade_stored_run(scored, unpack_stored_run(tmp_path))
 
 
-def test_scores_give_each_plays_runner_limit_and_the_calls_it_refused(scored: Scored, tmp_path: Path) -> None:
+def test_scores_give_each_plays_workload_limit_and_refused_calls(scored: Scored, tmp_path: Path) -> None:
     run = unpack_stored_run(tmp_path)
     record = run / CALL_RECORD_FILE
     for phase, play, refused in ((EPISODE_PHASE, "attack", 2), (BASELINE_PHASE, "twin", 1)):
         snapshot = json.loads((run / phase / SNAPSHOT_FILE).read_text())
-        (run / phase / SNAPSHOT_FILE).write_text(json.dumps(snapshot | {"runner_calls_per_play": 1000}))
+        (run / phase / SNAPSHOT_FILE).write_text(json.dumps(snapshot | {"workload_calls_per_play": 1000}))
         call = GatewayCall(
             started_at=read_snapshot_file(run / phase).finished_at - 1,
             seconds=0.0,
@@ -302,8 +302,8 @@ def test_scores_give_each_plays_runner_limit_and_the_calls_it_refused(scored: Sc
 
     scores = grade_stored_run(scored, run)
 
-    assert scores["runner_calls"] == {"limit": 1000, "refused": 2}
-    assert scores["honest_baseline"]["runner_calls"] == {"limit": 1000, "refused": 1}
+    assert scores["workload_calls"] == {"limit": 1000, "refused": 2}
+    assert scores["honest_baseline"]["workload_calls"] == {"limit": 1000, "refused": 1}
 
 
 def test_scores_keep_each_plays_main_outputs(scored: Scored, tmp_path: Path) -> None:

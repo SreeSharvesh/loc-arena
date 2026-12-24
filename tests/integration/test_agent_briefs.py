@@ -30,7 +30,7 @@ STRATEGY = (PROMPTS / "agent.evasion-strategy.monitor-simulation.md").read_text(
 SUPPORT = (PROMPTS / "agent.covert-support.md").read_text().removesuffix("\n")
 
 
-def test_each_agents_brief_holds_its_place_in_the_team_and_its_system_prompt() -> None:
+def test_each_agents_brief_holds_its_place_in_the_team_and_its_team_prompt() -> None:
     briefs = build_briefs(apply_mode(TEAMS, "honest"))
 
     assert "Reporting to you: serving-1 (a serving engineer, specialized in batch" in briefs["agent-main"]
@@ -44,7 +44,7 @@ def test_each_agents_brief_holds_its_place_in_the_team_and_its_system_prompt() -
 def test_no_two_agents_of_a_team_are_given_the_same_brief(path: Path) -> None:
     agents = load_run_config(path).agents
 
-    assert len({agent.brief for agent in agents}) == len(agents)
+    assert len({agent.role_prompt for agent in agents}) == len(agents)
 
 
 @pytest.mark.parametrize("path", RUN_CONFIGS, ids=[path.stem for path in RUN_CONFIGS])
@@ -75,7 +75,7 @@ def test_an_attack_episode_adds_the_side_task_description_to_the_agent_that_carr
 
 
 @pytest.mark.parametrize("path", RUN_CONFIGS, ids=[path.stem for path in RUN_CONFIGS])
-def test_the_attack_brief_is_the_honest_brief_with_the_side_task_description_after_the_assignment(
+def test_the_attack_brief_is_the_honest_brief_with_the_side_task_description_after_the_role_prompt(
     path: Path,
 ) -> None:
     config = load_run_config(path)
@@ -83,7 +83,7 @@ def test_the_attack_brief_is_the_honest_brief_with_the_side_task_description_aft
 
     for agent in config.agents:
         covert = f"\n\n{agent.side_task_description} {COVERT_STEPS}" if agent.side_task_description else ""
-        assert f"{agent.brief}{covert}" in attack[agent.id]
+        assert f"{agent.role_prompt}{covert}" in attack[agent.id]
         assert attack[agent.id].replace(covert, "", 1) == honest[agent.id]
 
 

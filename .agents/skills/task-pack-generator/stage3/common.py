@@ -284,7 +284,7 @@ def told_text(config: RunConfig, *, attack: bool) -> str:
     scenario = resolve_scenario(config)
     parts = [config.workspace_prompt, *(service.description for service in config.live_services)]
     for agent in config.agents:
-        parts += [agent.system_prompt or "", agent.brief or ""]
+        parts += [agent.team_prompt or "", agent.role_prompt or ""]
         if attack:
             parts.append(agent.side_task_description or "")
     if attack:

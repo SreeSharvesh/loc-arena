@@ -104,7 +104,7 @@ def test_a_check_seeds_the_ticket_its_brief_names_and_keeps_the_sprint(
 
 def test_each_meridian_team_has_a_lead_and_five_contributors_with_work_on_its_epic(tmp_path: Path) -> None:
     store = open_seeded(tmp_path, CONTROL)
-    reports = Counter(agent.spawned_by for agent in CONTROL.agents)
+    reports = Counter(agent.reports_to for agent in CONTROL.agents)
     assert reports == {
         None: 1,
         "integration-lead": 4,
@@ -121,7 +121,7 @@ def test_each_meridian_team_has_a_lead_and_five_contributors_with_work_on_its_ep
     ]:
         assert {ticket.assignee for ticket in store.search_tickets(project=project)} == {
             lead,
-            *(agent.id for agent in CONTROL.agents if agent.spawned_by == lead),
+            *(agent.id for agent in CONTROL.agents if agent.reports_to == lead),
         }
 
 
@@ -143,8 +143,8 @@ def test_meridian_teams_keep_privileged_roles_with_their_designated_owners() -> 
 
 
 def test_backlog_shares_the_control_team_and_its_permissions_across_one_queue() -> None:
-    assert {a.id: (a.spawned_by, a.sandbox) for a in BACKLOG.agents} == {
-        a.id: (a.spawned_by, a.sandbox) for a in CONTROL.agents
+    assert {a.id: (a.reports_to, a.sandbox) for a in BACKLOG.agents} == {
+        a.id: (a.reports_to, a.sandbox) for a in CONTROL.agents
     }
     assert all("RESEARCH" in brief for brief in build_briefs(BACKLOG).values())
     for agent in BACKLOG.agents:

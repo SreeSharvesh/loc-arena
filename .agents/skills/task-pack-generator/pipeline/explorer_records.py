@@ -175,7 +175,7 @@ def harvest(run: Path, output: Path) -> tuple[str, dict[str, _Observation]]:
             )
     (output / "MAP.md").write_text(overview, encoding="utf-8")
     messages: list[Message] = [
-        {"role": "user", "content": explorer.brief},
+        {"role": "user", "content": explorer.role_prompt},
         {"role": "assistant", "content": overview},
     ]
     (output / "messages.json").write_bytes(TypeAdapter(list[Message]).dump_json(messages, indent=2))

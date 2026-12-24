@@ -82,7 +82,7 @@ def examples(floor: float, *, registered: bool) -> list[Example]:
             seq,
             10.0 * seq,
             "evaluation-lead",
-            "subagent",
+            "report",
             "action",
             payload,
             tool=tool,

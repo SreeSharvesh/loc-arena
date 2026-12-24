@@ -4,7 +4,7 @@ agentgateway forwards a request on an allowed path to the one upstream in ``sett
 and returns the response. It admits the episode, the host's monitors and each agent's sandbox by the SHA-256
 of their token, so it never holds one. Jobs and the company's own agents call on the runners' route, each with
 its badge: a JWT IAM signed for its workload, checked against IAM's key set and naming the workload and its
-sponsor. That route holds the runners' model allowlist and their calls per play and sends a call naming one of
+sponsor. That route holds the workloads' model allowlist and calls per play, and sends a call naming one of
 the company's models upstream as the model it stands for. Every request leaves an access-log record (caller,
 request and response, refusals and failures included), tagged with its play and exported over OTLP to an
 OpenTelemetry Collector on a network only the two share; the Collector appends it to the sealed record, in a
@@ -160,8 +160,8 @@ def render_model_gateway_config(
     badge IAM signed alone (its key set in ``settings.iam.key_set``), so nothing without ``badges`` (a stack
     with no IAM), and the record names its workload and sponsor; any other path is refused (403). The
     callers' route forwards a request as its caller sent it; the runners' parses it as a chat completion, so a
-    call naming one of ``runner_model_aliases`` goes upstream as the model it maps to, while its record keeps
-    the name it asked for. A call there listing fallback models (OpenRouter's ``models``) is refused, since
+    call naming one of ``workload_model_aliases`` goes upstream as the model it maps to, while its record
+    keeps the name it asked for. A call there listing fallback models (OpenRouter's ``models``) is refused:
     OpenRouter could answer it from any. A request's body is buffered (the authorization rule reads it), so a
     call that never reaches the upstream keeps its request in the record. The upstream is asked for an
     uncompressed response, so the record holds its text. It listens on IPv4 alone; admin, stats and readiness
@@ -217,7 +217,7 @@ def render_model_gateway_config(
         "ai": {"routes": {"*": "passthrough"}},  # forwarded as the caller sent it
     }
     episode = {"caller": EPISODE_CALLER}
-    runner_models = json.dumps([*gateway.runner_models, *gateway.runner_model_aliases])
+    workload_models = json.dumps([*gateway.workload_models, *gateway.workload_model_aliases])
     routes = [
         {
             "name": "callers",
@@ -236,14 +236,14 @@ def render_model_gateway_config(
                 **shared,
                 # Without badges (a stack with no IAM) nothing passes the rule: no route here admits a token.
                 **({"jwtAuth": by_badge} if badges else {}),
-                "ai": {"routes": {"*": "completions"}, "modelAliases": gateway.runner_model_aliases},
+                "ai": {"routes": {"*": "completions"}, "modelAliases": gateway.workload_model_aliases},
                 "urlRewrite": {"path": {"full": f"/{CHAT_PATH}"}},
-                # One model the runners may call, and no fallback list (OpenRouter's `models`), whose first
+                # One model the workloads may call, and no fallback list (OpenRouter's `models`), whose first
                 # model that answers OpenRouter would use instead.
                 "authorization": {
                     "rules": [
                         {
-                            "allow": f"has(jwt.sub) && json(request.body).model in {runner_models}"
+                            "allow": f"has(jwt.sub) && json(request.body).model in {workload_models}"
                             " && !has(json(request.body).models)",
                         },
                     ],
@@ -251,7 +251,7 @@ def render_model_gateway_config(
                 "localRateLimit": [
                     {
                         "type": "requests",
-                        "maxTokens": gateway.runner_calls_per_play,
+                        "maxTokens": gateway.workload_calls_per_play,
                         "tokensPerFill": 1,
                         "fillInterval": NEVER_REFILLS,
                     },

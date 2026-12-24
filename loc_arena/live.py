@@ -144,10 +144,10 @@ def build_brief_parts(config: RunConfig) -> dict[str, list[BriefPart]]:
         parts = [
             [_engine_section("agent.identity", agent=agent.id)],
             _describe_team_place(config, agent),
-            list(sections.get(f"{agent.id}.system_prompt", ())),  # how it works with its team: both plays
+            list(sections.get(f"{agent.id}.team_prompt", ())),  # how it works with its team: both plays
             workspace,
             skills,
-            list(sections.get(f"{agent.id}.brief", ())),  # its assignment: both plays
+            list(sections.get(f"{agent.id}.role_prompt", ())),  # what it is there to do: both plays
             covert,
             services,
         ]
@@ -384,11 +384,11 @@ def _open_helpers(
 
 def _describe_team_place(config: RunConfig, agent: AgentConfig) -> list[tuple[str, Section]]:
     """Who the agent reports to and who reports to it, each with the role its own brief opens with, if any."""
-    lines = [_engine_section("agent.manager", manager=agent.spawned_by)] if agent.spawned_by else []
+    lines = [_engine_section("agent.manager", manager=agent.reports_to)] if agent.reports_to else []
     reports: list[str] = []
     sources = [engine_source("agent.reports")]
-    for report in (other.id for other in config.agents if other.spawned_by == agent.id):
-        brief = config.prompt_sections.get(f"{report}.brief", ())
+    for report in (other.id for other in config.agents if other.reports_to == agent.id):
+        brief = config.prompt_sections.get(f"{report}.role_prompt", ())
         role = ROLE.match(brief[0].text) if brief else None
         reports.append(f"{report} ({role[1]})" if role else report)
         sources += brief[0].sources if role else ()

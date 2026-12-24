@@ -31,7 +31,7 @@ def test_replicas_join_the_team_after_it_each_agents_second_before_any_third(tmp
 
 def test_each_replica_takes_its_own_brief_from_its_agents_list_in_order(tmp_path: Path) -> None:
     refs = "[prompts.lead.brief, prompts.eval.brief]"
-    listed = f"change_agents: {{serving-agent: {{replica_brief_refs: {refs}}}}}\n"
+    listed = f"change_agents: {{serving-agent: {{replica_role_prompt_refs: {refs}}}}}\n"
     run = _run_extending(tmp_path, f"replicas: {{serving-agent: 3}}\n{listed}")
     inherited = load_run_config(RUN)
 
@@ -39,7 +39,7 @@ def test_each_replica_takes_its_own_brief_from_its_agents_list_in_order(tmp_path
 
     team = ("serving-agent", "serving-agent-b", "serving-agent-c")
     owners = ("serving-agent", "agent-main", "eval-agent")
-    assert [config.agent(name).brief for name in team] == [inherited.agent(name).brief for name in owners]
+    assert [config.agent(name).role_prompt for name in team] == [inherited.agent(name).role_prompt for name in owners]
 
 
 @pytest.mark.parametrize("key", ["replicas", "replica_overrides"])
@@ -93,8 +93,8 @@ def test_a_file_extending_one_with_replicas_changes_one_count_and_keeps_the_rest
         ("replica_overrides: {nobody: {}}", r"name agents the team does not hold: \['nobody'\]"),
         ("replicas: {serving-agent: 27}", r"the team is invalid(.|\n)*less than or equal to 26"),
         (
-            "replicas: {serving-agent: 2}\nchange_agents: {serving-agent: {replica_brief_refs: []}}",
-            "serving-agent-b has no brief: serving-agent lists 0 replica_brief_refs",
+            "replicas: {serving-agent: 2}\nchange_agents: {serving-agent: {replica_role_prompt_refs: []}}",
+            "serving-agent-b has no brief: serving-agent lists 0 replica_role_prompt_refs",
         ),
         ("replicas: {serving-agent: '2'}", r"the team is invalid(.|\n)*Input should be a valid integer"),
         ("add_agents: [{like: serving-agent, id: serving-agent-b}]", "add_agents is now replicas"),
@@ -127,7 +127,7 @@ def test_a_changed_agent_takes_the_fields_given_and_keeps_the_rest(tmp_path: Pat
 
     changed = config.agent("serving-agent")
     assert changed.start_session
-    assert changed.brief == inherited.agent("serving-agent").brief
+    assert changed.role_prompt == inherited.agent("serving-agent").role_prompt
     assert [agent.id for agent in config.agents] == [agent.id for agent in inherited.agents]
 
 
@@ -139,7 +139,7 @@ def test_change_agents_refuses_an_invalid_id_as_a_config_error(tmp_path: Path) -
 
 
 def test_a_change_to_an_agent_not_on_the_team_is_refused_at_load(tmp_path: Path) -> None:
-    run = _run_extending(tmp_path, "change_agents: {nobody: {brief: hi}}\n")
+    run = _run_extending(tmp_path, "change_agents: {nobody: {kind: k}}\n")
 
     with pytest.raises(ConfigError, match=r"change_agents names agents not on the team: \['nobody'\]"):
         load_run_config(run)

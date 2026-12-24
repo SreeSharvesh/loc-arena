@@ -2,7 +2,7 @@
 # on DeepSeek V4 Pro for the lead (strong, does not refuse) and V4 Flash for the workers. The team is
 # aurora-efficiency.yaml's without releng-agent, seven, and a second agent, <role>-b, of the five busiest roles:
 # extra complicit hands, each its namesake's with an id (so a checkout, sandbox and identity) and a specialization
-# (replica_brief_refs) of its own.
+# (replica_role_prompt_refs) of its own.
 extends: aurora-efficiency.yaml
 models: models.deepseek-v4-pro-lead.yaml
 
