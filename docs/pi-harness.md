@@ -114,7 +114,9 @@ stops with the episode's containers.
 The settle read is the episode program's own, as the play-end reader (`play-end-reader`), a principal IAM seeds with
 `read` alone on the job, agents and eval services and a credential good on one service each, mounted in the episode
 only (`loc_arena/closing_state.py`). It reads only after the team has finished, at most every
-`pi.settle_poll_seconds`, and each read waits `pi.settle_read_seconds` for a service. Its request and IAM decision
+`pi.settle_poll_seconds`, and each read waits `pi.settle_read_seconds` for a service. A pass reads the services'
+records after the settle read, so a job the settle read finds ended, whose service wrote its state line first, still
+reaches its owner as a notice, and that notice keeps play going. The settle read's request and IAM decision
 lines are left out of the play's records, events and evidence, as engine reads. The team's work
 (`loc_arena/launched_work.py`) is what the services list as launched by its agents, subagents and session slots: a
 job's or job schedule's owner, a company agent's owner, an agent schedule's creator, an execution's starter, an eval

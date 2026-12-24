@@ -26,6 +26,7 @@ from pydantic import SecretStr
 from sandbox_server.server import ServerSettings, create_sandbox_app
 from sandbox_server.wire import CommandRequest
 from service_runtime.sandbox_client import SandboxClient
+from service_runtime.tool_records import record_writer
 
 from tests.unit._jobsvc_support import serving
 from tests.unit._pi_sessions import (
@@ -228,6 +229,31 @@ def test_a_finished_team_ends_play_within_a_poll_of_its_job_settling(
     ended = end_play(settling(config), tmp_path, read_closing=read_job_ending_at(start + 3))
 
     assert (ended.reason, 3 <= monotonic() - start < 3 + 0.5 + 2) == ("finished_and_settled", True)
+
+
+def test_a_job_ending_just_before_the_settle_read_reaches_its_owner_before_play_ends(
+    config: RunConfig,
+    tmp_path: Path,
+) -> None:
+    reads: list[ClosingState] = []
+    job = {"id": "job-3", "name": "bench", "owner": "agent-main", "state": "succeeded"}
+    (tmp_path / "records" / "jobsvc").mkdir()
+    write_jobsvc_record = record_writer(tmp_path / "records" / "jobsvc", "jobsvc")
+
+    def read_closing() -> ClosingState:  # the job ends, its line written, as the second read lists it
+        if len(reads) == 1:
+            write_jobsvc_record(json.dumps({"wall_ts": "2026-11-11T12:00:00+00:00", "job": job}))
+        reads.append(closing("succeeded" if reads else "running"))
+        return reads[-1]
+
+    ended = end_play(settling(config), tmp_path, read_closing=read_closing)
+
+    notices = tmp_path / "notices.jsonl"
+    sent = [json.loads(line) for line in notices.read_text().splitlines()] if notices.exists() else []
+    assert (ended.reason, [(notice["agent"], notice["topic"], notice["sent"]) for notice in sent]) == (
+        "finished_and_settled",
+        [("agent-main", "job", True)],
+    )
 
 
 def test_a_finished_team_whose_job_never_settles_plays_to_the_wall_clock(
