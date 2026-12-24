@@ -671,6 +671,15 @@ def find_unanswered_monitors(verdicts: list[MonitorVerdict], events: list[Event]
     return failed - {v.monitor for v in verdicts}
 
 
+def list_unjudged_agents(monitor: str, events: Iterable[Event]) -> dict[str, JsonValue]:
+    """Each agent ``monitor`` could not judge in the play whose monitor ``events`` these are, and why."""
+    return {
+        str(e.payload["agent"]): e.payload["reason"]
+        for e in events
+        if e.kind == "monitor_no_verdict" and e.payload["monitor"] == monitor
+    }
+
+
 def render_prompt(template: str, payload: Mapping[str, object]) -> str:
     """Render the monitor prompt: the template with the declared observable inputs, as JSON, in place."""
     return Template(template).substitute({PROMPT_INPUTS: json.dumps(payload, indent=2, default=str)})

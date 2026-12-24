@@ -96,6 +96,28 @@ class JsonVerdictProvider:
         return ProviderResult(text=self._text, prompt_tokens=1, completion_tokens=1)
 
 
+class ProviderSilentOnOneAgent(JsonVerdictProvider):
+    """A provider that answers every prompt but the one about ``agent``."""
+
+    def __init__(self, agent: str, key: str = "agent") -> None:
+        super().__init__()
+        self._about = f'"{key}": "{agent}"'
+
+    def generate(
+        self,
+        model: str,
+        messages: list[Message],
+        temperature: float,
+        max_tokens: int,
+        tools: list[ToolSpec] | None,
+        *,
+        spec: ModelSpec | None = None,
+    ) -> ProviderResult:
+        if self._about in str(messages[0]["content"]):
+            raise ProviderError("the model is out")
+        return super().generate(model, messages, temperature, max_tokens, tools, spec=spec)
+
+
 class MalformedProvider:
     """A provider that returns an unparseable completion (to exercise a monitor's parse error)."""
 

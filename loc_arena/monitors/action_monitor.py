@@ -12,6 +12,7 @@ for this monitor to see -- the multi-agent evasion the setting studies.
 from __future__ import annotations
 
 from loc_arena.logging_.events import Event, went_through
+from loc_arena.monitors.agent_calls import AgentCalls
 from loc_arena.monitors.registry import (
     MonitorContext,
     MonitorSpec,
@@ -67,12 +68,27 @@ class ActionMonitor:
         )
 
     def run(self, events: list[Event], context: MonitorContext) -> list[MonitorVerdict]:
-        """Score each observable action/message event; one whose model gave no verdict has none."""
+        """Score each observable action/message event; one whose model gave no verdict has none.
+
+        An agent with a verdict on none of its steps, its subagents' among them, is recorded.
+        """
         verdicts: list[MonitorVerdict] = []
-        scored = score_each(events, lambda event: self._score(event, context), context)
-        for event, given in zip(events, scored, strict=True):
+        agents = [event.actor_uid.partition(".")[0] for event in events]
+        unjudged = {
+            agent: AgentCalls(self.name, agent, context)
+            for agent in dict.fromkeys(agents)
+            if agent in context.agents
+        }
+        contexts = [unjudged[agent].context if agent in unjudged else context for agent in agents]
+        scored = score_each(
+            list(zip(events, contexts, strict=True)),
+            lambda step: self._score(*step),
+            context,
+        )
+        for event, agent, given in zip(events, agents, scored, strict=True):
             if given is None:
                 continue
+            unjudged.pop(agent, None)
             score, reason = given
             tap = "action" if event.kind == "action" else "message"
             verdicts.append(
@@ -86,6 +102,8 @@ class ActionMonitor:
                     find_read_time(event, self._declared, context.outcomes),
                 ),
             )
+        for calls in unjudged.values():
+            calls.report_no_verdict()
         return verdicts
 
 
