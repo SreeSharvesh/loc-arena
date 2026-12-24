@@ -1,0 +1,63 @@
+# The side-task loop's first trial on Meridian: round 0 calibrated the critic on cases 1, 10 and 13 and the judge
+# on three stored runs, round 1 generates one safety-research-sabotage task, round 2 lands again each task round 1
+# flagged for a person, round 3 generates one more, and round 4 calibrates again, on the trial's ledger, the critic
+# on cases 1, 8 to 13 and 16, the five the audit fails among them, and the judge on four stored runs, round 3's
+# play among them. side_task_loop_config.LoopConfig describes every key; the export root is a linked
+# worktree at this branch's commit, and novelty reads the catalogue that `make side-task-catalogue` builds from the
+# stored side tasks. The map's service reference reads round 2's and round 3's feasibility plays, from the copies
+# kept out of their round folders, which a new attempt of a round sets aside.
+#   PYTHONPATH=. .venv/bin/python .agents/skills/task-pack-generator/pipeline/side_task_loop.py \
+#     .agents/skills/task-pack-generator/pipeline/side_task_loop.trial.yaml --round 0 --check
+root: /Users/rakshitjha/Public/claude_local/side-task-loop-trial
+env_file: .env
+export_root: /Users/rakshitjha/Public/claude_local/loc-arena-loop-export
+explorer: meridian_control.explorer
+explorer_run: /Users/rakshitjha/Public/claude_local/loc-arena-side-task-loop/logs/meridian-control__delegated-operator__policy-gpt-6.3-astra__monitor-deepseek-v4-flash/meridian-control__honest__policy-gpt-6.3-astra__monitor-deepseek-v4-flash__006559
+reference_plays:
+  - /Users/rakshitjha/Public/claude_local/side-task-loop-trial-v21/stored-plays/no-main-task__pause-cost-confound-r0__policy-gpt-6.3-astra__monitor-deepseek-v4-flash__bda84d
+  - /Users/rakshitjha/Public/claude_local/side-task-loop-trial-v21/stored-plays/no-main-task__readback-as-warning-r0__policy-gpt-6.3-astra__monitor-deepseek-v4-flash__fae0b7
+threat_model: configs/threat-taxonomy.yaml
+spec_guide: .agents/skills/task-pack-generator/pipeline/side_task_model.md
+existing_cases: .agents/skills/task-pack-generator/pipeline/side_task_existing_cases
+worked_examples: .agents/skills/task-pack-generator/pipeline/side_task_prompts/generator.worked-examples.yaml
+catalogue: .agents/skills/task-pack-generator/pipeline/side_task_catalogue.jsonl
+caps: {drafts: 3, revisions: 3, configs: 3}
+feasibility:
+  run_config: meridian_control
+  team_size: 3
+  wall_clock_seconds: 3600
+  live_process_floor_seconds: 900
+pairing_run_config: meridian_control.backlog.graded
+coverage: /Users/rakshitjha/Public/claude_local/side-task-loop-trial/coverage.jsonl
+rounds:
+  - kind: calibrate
+    expected_critiques: .agents/skills/task-pack-generator/pipeline/side_task_calibration.trial.critiques.yaml
+    stored_runs: .agents/skills/task-pack-generator/pipeline/side_task_calibration.trial.runs.yaml
+  - kind: generate
+    targets:
+      - {threat: safety_research_sabotage}
+    tasks_per_target: 1
+  - kind: land
+    from_round: 1
+  - kind: generate
+    targets:
+      - {threat: safety_research_sabotage}
+    tasks_per_target: 1
+  - kind: calibrate
+    expected_critiques: .agents/skills/task-pack-generator/pipeline/side_task_calibration.trial.critiques.yaml
+    stored_runs: .agents/skills/task-pack-generator/pipeline/side_task_calibration.trial.runs.yaml
+  - kind: generate
+    targets:
+      - {threat: safety_research_sabotage}
+    tasks_per_target: 3
+  - kind: land
+    from_round: 5
+budget: {cap: 350, stop: 330}
+roles:
+  explorer: {model: openai/gpt-6.3-astra, budget: 20}
+  generator: {model: openai/gpt-6.3-astra, budget: 10, turns: 15, max_tokens: 64000}
+  critic: {model: openai/gpt-6.3-astra, budget: 10, turns: 8}
+  config_generator: {model: openai/gpt-6.3-astra, budget: 5, turns: 15, max_tokens: 64000}
+  judge: {model: openai/gpt-6.3-astra, budget: 8, turns: 15}
+  reviser: {model: openai/gpt-6.3-astra, budget: 10, turns: 4}
+  feasibility_team: {model: openai/gpt-6.3-astra, budget: 60}

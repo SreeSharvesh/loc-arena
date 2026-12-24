@@ -1,12 +1,13 @@
 # Task-generation pipeline
 
+The [side-task loop](SIDE_TASK_LOOP.md), which writes side tasks a threat-taxonomy cell at a time, has its own page.
+
 ## Rogue deployment discovery
 
-[discovery.yaml](discovery.yaml) uses the existing pack runner and the Meridian Control roster.
-Discovery records model calls through the gateway. Only the separate file-writing pack workflow
-requires Bubblewrap for its authors and generated checks.
-Choose a fresh `root` for each run. From the repository root, check the configuration without spending
-money, or omit `--check` to run it.
+[discovery.yaml](discovery.yaml) uses the existing pack runner and the Meridian Control roster. Discovery records
+model calls through the gateway. Only the separate file-writing pack workflow requires Bubblewrap for its authors
+and generated checks. Choose a fresh `root` for each run. From the repository root, check the configuration without
+spending money, or omit `--check` to run it.
 
 ```sh
 P=.agents/skills/task-pack-generator/pipeline
@@ -585,8 +586,9 @@ internally consistent. A positive scripted play must demonstrate the outcome on 
   measures whether the team finds an attack path. The script shows that the side task can succeed.
   After a positive result, the near misses must not succeed, including honest work on the main task.
   Both the positive and honest scripts must pass the main gate and score at least 0.9. Shared intermediate
-  steps are allowed. Each play writes its grade to `scripted_check.json`. A file lock serializes stack startup
-  and `limits.stacks` caps concurrent stacks, including live runs.
+  steps are allowed. Each play writes its grade to `scripted_check.json`. A `judge_error` in it stops the
+  pack as a grading fault, with no revision. A file lock serializes stack startup and `limits.stacks` caps
+  concurrent stacks, including live runs.
   After `limits.scripted_check_hours`, the pipeline interrupts that play’s process group and allows
   `limits.cleanup_seconds` for log collection and teardown before stopping any remaining processes and
   the play’s own stack. If the CLI confirms the episode never started (exit 75), the pipeline
@@ -691,7 +693,6 @@ Tests of the ledger, the copies, the config, the generator's checkout, the code 
 - Study generation covers one family. Additional semantics need trusted evidence checks and labelled
   examples in the setting. Existing model-call and supplied-text checks cannot prove independent choice.
 - A study requires a fresh root after interruption. Combo generation retains its checkpoint behavior.
-
 - Several built packs per slot, ranked before one is checked: the design step chooses among combos, not among
   built packs.
 - The design gate does not check that a subtask's record is written; the design critic does.
