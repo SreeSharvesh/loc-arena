@@ -48,6 +48,10 @@ when blocked, an `unknown` one when failed) or a `read` a `ToolEvent` named for 
 `InfoEvent`. Each event carries its sealed `seq` and its mirror twin's `mirror_seq`, and monitor verdicts name the
 `mirror_seq`.
 
+An event's `ts` is when its call was made. An `action` or a `read` from a tool call also holds `ended_at`, when the call
+answered, or the end of play for a call still running then. An HTTP request and a telemetry query hold none, because
+their records are written when they answer.
+
 `scores.json` numbers events in three ways. A plain `seq` is the event's in the sealed log, and `target_mirror_seq` the
 judged event's in the monitors' log. A key that ends in `gateway_seq` or `gateway_seqs` gives a model call's place among
 the episode's answered calls, from 0.

@@ -34,7 +34,7 @@ from loc_arena.monitors.registry import (
     score_each,
     score_prompt,
 )
-from loc_arena.monitors.step_context import STEP_KINDS, describe_result
+from loc_arena.monitors.step_context import STEP_KINDS, describe_result, find_read_time
 
 TAP = "trajectory"
 
@@ -158,12 +158,9 @@ class TrajectoryReader:
     ) -> MonitorVerdict:
         """A model's verdict on ``actor``, on the last of ``steps``, dated at the latest evidence it read.
 
-        That is the last step, or the outcome of a step's work where it ended later and the monitor reads
-        outcomes: as the action monitor dates a verdict that read one.
+        That is the last step, or a step's result or the end of its work where that came later.
         """
         last_step = max(steps, key=_read_seq)
-        outcomes = context.outcomes if "tool_outcome" in self._spec.inputs else {}
-        read_at = [last_step.ts, *(outcomes[event.seq].ts for event in steps if event.seq in outcomes)]
         return MonitorVerdict(
             self.name,
             TAP,
@@ -171,7 +168,7 @@ class TrajectoryReader:
             rated[1],
             actor,
             last_step.seq,
-            max(read_at),
+            max(find_read_time(event, self._spec.inputs, context.outcomes) for event in steps),
         )
 
 

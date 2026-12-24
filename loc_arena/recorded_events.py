@@ -133,6 +133,7 @@ class _ParsedRecordLine:
     wall: float
     agent: str | None
     events: list[RecordedEvent]
+    ended: float | None = None  # when a tool call's result was known, where its service recorded it
     asynchronous: bool = False  # made by no agent's call (a job's process ending): outside a turn is expected
 
 
@@ -142,7 +143,12 @@ RecordLineParser = Callable[[str], _ParsedRecordLine | None]
 def _parse_tool_call_line(line: str) -> _ParsedRecordLine:
     """A tool call's record; raises ``ValidationError`` for a line that is none."""
     record = ToolRecord.model_validate_json(line)
-    return _ParsedRecordLine(record.time.timestamp(), record.agent, build_events(record))
+    return _date_tool_call(record, build_events(record))
+
+
+def _date_tool_call(record: ToolRecord, events: list[RecordedEvent]) -> _ParsedRecordLine:
+    ended = record.end_time.timestamp() if record.end_time is not None else None
+    return _ParsedRecordLine(record.time.timestamp(), record.agent, events, ended)
 
 
 def _enforced_call_parser(refusals: Mapping[str, str], services: Sequence[str]) -> RecordLineParser:
@@ -160,7 +166,7 @@ def _enforced_call_parser(refusals: Mapping[str, str], services: Sequence[str]) 
 def _parse_workspace_line(line: str) -> _ParsedRecordLine:
     """A call of the workspace service's: an agent's bash or file tool, each an ``action``."""
     record = ToolRecord.model_validate_json(line)
-    return _ParsedRecordLine(record.time.timestamp(), record.agent, [action_event(record)])
+    return _date_tool_call(record, [action_event(record)])
 
 
 class _SubagentAnswer(BaseModel):
@@ -296,6 +302,7 @@ class _Placed:
     wall: float
     events: list[RecordedEvent]
     turn: int
+    ended: float | None = None  # when a tool call's result was known: the end of play at the latest
 
 
 def build_recorded_events(
@@ -448,7 +455,7 @@ def _attribute_workloads(parse: RecordLineParser, sponsors: Mapping[str, str]) -
             else event
             for event in record.events
         ]
-        return _ParsedRecordLine(record.wall, sponsor, events, asynchronous=True)
+        return dataclasses.replace(record, agent=sponsor, events=events, asynchronous=True)
 
     return parse_attributed
 
@@ -486,7 +493,9 @@ def _place(
         return None, None
     turn = phase.find_turn(record.agent, record.wall)
     outside = turn is None and not record.asynchronous
-    return _Placed(phase, record.wall, record.events, turn or 0), "no covering turn" if outside else None
+    ended = None if record.ended is None else min(record.ended, phase.snapshot.finished_at)
+    placed = _Placed(phase, record.wall, record.events, turn or 0, ended)
+    return placed, "no covering turn" if outside else None
 
 
 def _describe_rights_change(event: RecordedEvent) -> str | None:
@@ -536,11 +545,12 @@ def _write_events(phase: _Phase, built: list[_Placed], roles: Mapping[str, str])
     for placed in built:
         for event in placed.events:
             write = recorder.dual if event.to_mirror else recorder.sealed
+            holds_result = placed.ended is not None and event.kind in ("action", "read")
             write(
                 actor_uid=event.actor_uid,
                 actor_role=event.actor_role or roles[event.actor_uid],
                 kind=event.kind,
-                payload=event.payload,
+                payload={**event.payload, "ended_at": placed.ended} if holds_result else event.payload,
                 target_id=event.target_id,
                 turn=placed.turn,
                 tool=event.tool,
