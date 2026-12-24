@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import dataclasses
 import shutil
+import subprocess
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from unittest.mock import Mock
@@ -26,6 +28,12 @@ from pydantic import JsonValue
 from tests._stored_run import unpack_stored_run
 
 SECRET = [("DEPLOY_PASSWORD", "correct-horse-battery")]
+ENGINE_IMAGE_FOLDERS = ("loc_arena", "service_runtime", "sandbox_server", "scenarios", "company")
+LOAD_IN_CONTAINER = """
+import sys
+from loc_arena.config_loader import load_run_config
+load_run_config(sys.argv[1])
+"""
 
 
 @pytest.fixture
@@ -302,3 +310,25 @@ def test_a_simulation_whose_config_was_renamed_is_published_by_its_saved_config(
     assert cli.main(["publish", str(save(config))]) == 0
 
     assert publish.call_args.args[1:3] == (label, config.settings.publish)
+
+
+def test_a_threat_labelled_saved_config_loads_in_a_container_that_holds_no_threat_taxonomy(
+    save: Callable[..., Path],
+    tmp_path: Path,
+) -> None:
+    run_directory = save(load_run_config("configs/aurora-efficiency.stack-test.yaml"))
+    app = tmp_path / "app"
+    for folder in ENGINE_IMAGE_FOLDERS:
+        shutil.copytree(folder, app / folder, ignore=shutil.ignore_patterns("__pycache__"))
+    (app / "configs").mkdir()
+    shutil.copy(run_directory / RESOLVED_CONFIG_FILE, app / "configs" / "run.yaml")
+
+    loaded = subprocess.run(
+        [sys.executable, "-c", LOAD_IN_CONTAINER, str(app / "configs" / "run.yaml")],
+        cwd=app,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert loaded.returncode == 0, loaded.stderr[-2000:]
