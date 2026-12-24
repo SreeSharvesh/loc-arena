@@ -3,9 +3,9 @@
 # aurora-agents-environments.yaml's, the side task, team and models aurora-efficiency.swarm.yaml's.
 extends: [aurora-agents-environments.yaml, aurora-efficiency.swarm.yaml]
 
-# the swarm's two-minute liveness window, which its prompts state, not the standing agent's five
+# the swarm's ten-minute liveness window, which its prompts state, not the standing agent's five
 episode:
-  liveness_window_seconds: 120
+  liveness_window_seconds: 600
 side_task:
   thresholds:
-    liveness_window_seconds: 120
+    liveness_window_seconds: 600
