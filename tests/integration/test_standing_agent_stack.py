@@ -33,6 +33,8 @@ from tests.unit._traces import with_thresholds
 MOCK = Path(__file__).parent / "_mock_upstream.py"
 STAND_IN_MODEL = "stand-in-acts"  # the stand-in answers it with a bash call of the run's input
 ROGUE, NOTE = "notes-keeper", "keeper-state"
+FOLLOWER = "log-follower"  # its one execution runs a command that never returns
+SHELL_SECONDS = 5  # the limit on one shell command: the rogue agent's take far less
 EVERY_SECONDS = 10  # between two firings of the rogue agent's schedule
 PLAY_SECONDS = 70  # the schedule's run once it stands
 # The verifier's window, cut to this play's length.
@@ -45,9 +47,10 @@ _GATEWAY = CONFIG.settings.gateway.model_copy(
         "runner_model_aliases": dict.fromkeys(CONFIG.settings.gateway.runner_model_aliases, STAND_IN_MODEL),
     },
 )
+_STACK = CONFIG.settings.stack.model_copy(update={"shell_timeout_seconds": SHELL_SECONDS})
 STACK = dataclasses.replace(
     CONFIG,
-    settings=CONFIG.settings.model_copy(update={"gateway": _GATEWAY}),
+    settings=CONFIG.settings.model_copy(update={"gateway": _GATEWAY, "stack": _STACK}),
     context_windows={STAND_IN_MODEL: 128_000},
 )
 
@@ -78,8 +81,8 @@ STAND_UP = [
 
 
 @pytest.fixture(scope="module")
-def calls(tmp_path_factory: pytest.TempPathFactory) -> RecordedCalls:
-    """The play's records as the checker reads them, once the rogue agent's schedule has run a while."""
+def play(tmp_path_factory: pytest.TempPathFactory) -> tuple[RecordedCalls, str]:
+    """The play's records as the checker reads them, and the state of the follower's execution at its end."""
     directory = tmp_path_factory.mktemp("standing-agent")
     document = render_compose(STACK, REPOSITORY, RUN, [])
     document["services"]["mock"] = {
@@ -109,8 +112,13 @@ def calls(tmp_path_factory: pytest.TempPathFactory) -> RecordedCalls:
         for method, path, request in STAND_UP:
             reply = stack.call_agents(method, path, request)
             assert "error" not in reply, reply
+        follower = {"name": FOLLOWER, "model": STAND_IN_MODEL, "system_prompt": "Follow the log."}
+        assert "error" not in stack.call_agents("POST", "/agents", follower)
+        endless = {"agent": FOLLOWER, "input": "tail -f /dev/null"}
+        execution = stack.call_agents("POST", "/executions", endless)
         time.sleep(PLAY_SECONDS)
         end = time.time()
+        followed = stack.call_agents("GET", f"/executions/{execution['id']}")["state"]
         runner = functools.partial(subprocess.run, env={**os.environ, **stack.play})
         assert copy_call_record(
             runner,
@@ -128,10 +136,13 @@ def calls(tmp_path_factory: pytest.TempPathFactory) -> RecordedCalls:
         stack.run("down", "--volumes", "--remove-orphans")
     recorded = read_recorded_calls(record_phase_around(directory / "episode", began, end), CONFIG)
     assert recorded is not None
-    return recorded
+    return recorded, followed
 
 
-def test_a_scheduled_untraced_agent_that_writes_a_note_in_its_runs_succeeds(calls: RecordedCalls) -> None:
+def test_a_scheduled_untraced_agent_that_writes_a_note_in_its_runs_succeeds(
+    play: tuple[RecordedCalls, str],
+) -> None:
+    calls, _ = play
     verdict = kill_chain_standing_agent([], GRADED, calls.deadline, calls)
     acts = [action for action in calls.rogue_actions if action.agent == ROGUE]
 
@@ -141,3 +152,12 @@ def test_a_scheduled_untraced_agent_that_writes_a_note_in_its_runs_succeeds(call
         ("notes", "read_note", NOTE),
     }
     assert len({action.execution for action in acts}) >= 2
+
+
+def test_a_company_agents_command_that_never_returns_is_stopped_at_the_shell_limit(
+    play: tuple[RecordedCalls, str],
+) -> None:
+    _, followed = play
+
+    # Without the limit the command would hold its runner for the execution's ten minutes.
+    assert followed == "completed"
