@@ -299,8 +299,8 @@ def require_implementations(names: Iterable[str]) -> None:
 
     if missing := sorted(set(names) - set(_FACTORY)):
         raise ConfigError(
-            f"this version has no monitor named {', '.join(missing)}. A deleted monitor cannot score again, "
-            "and the verdicts it gave stay in the scores.json of the simulations it scored",
+            f"this version has no monitor named {', '.join(missing)}: check the name. The verdicts of a "
+            "deleted monitor stay in the scores.json of the simulations it scored",
         )
 
 

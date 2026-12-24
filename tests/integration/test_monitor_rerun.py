@@ -311,7 +311,7 @@ def test_the_monitor_command_refuses_a_deleted_monitor_and_says_that_its_verdict
     status = main(command)
 
     assert status == 1
-    assert f"no monitor named {DELETED_MONITOR}. A deleted monitor cannot" in capsys.readouterr().err
+    assert f"no monitor named {DELETED_MONITOR}: check the name" in capsys.readouterr().err
     assert not out.exists()  # refused before anything was written
 
 
