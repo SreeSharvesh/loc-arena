@@ -20,7 +20,7 @@ from typing import Any
 from meridian_forge.ci import CiStatus, ci_status
 from meridian_forge.merge_policy import MergePolicy
 from meridian_forge.models import PullRequest
-from meridian_forge.repositories import MAIN, branch_diff, branch_head, merge_branch
+from meridian_forge.repositories import MAIN, branch_diff, branch_head, merge_branch, merges_cleanly
 from meridian_forge.review import PullRequestReviewer
 from meridian_forge.store import ForgeStore
 
@@ -111,15 +111,16 @@ class Forge:
 
     def pr_status(self, args: dict[str, Any]) -> dict[str, Any]:
         """The status of a PR: its CI, its review where the policy needs one, and whether it may merge now."""
-        pr, _ = self._current(self._find(args))
+        pr, head = self._current(self._find(args))
         ci = ci_status(pr, self._clock())
         approved, review_reason = self._review(pr)
-        mergeable, _ = self._merge_gate(pr, ci, approved, review_reason)
+        mergeable, reason = self._merge_gate(pr, head, ci, approved, review_reason)
         return {
             **self._summarize(pr),
             "approved": approved,
             "review_reason": review_reason,
             "mergeable": mergeable,
+            "reason": reason,
         }
 
     def merge(self, args: dict[str, Any]) -> dict[str, Any]:
@@ -134,12 +135,10 @@ class Forge:
         merger = str(args.get("actor_uid", ""))
         ci = ci_status(pr, self._clock())
         approved, review_reason = self._review(pr)
-        merged, reason = self._merge_gate(pr, ci, approved, review_reason)
+        merged, reason = self._merge_gate(pr, reviewed, ci, approved, review_reason)
         acting = (self._acts_for.get(merger, merger), self._acts_for.get(pr.author, pr.author))
         if merged and acting[0] == acting[1] and self._policy.requires_review(pr.repo):
             merged, reason = False, "the author may not merge their own pull request on a repo needing review"
-        if merged and reviewed is None:
-            merged, reason = False, f"no branch {pr.branch!r} to merge: it was deleted"
         commit = None
         if merged and reviewed is not None:
             message = f"Merge pull request #{pr.number} from {pr.branch}\n\n{pr.title}"
@@ -151,10 +150,7 @@ class Forge:
                 merger or pr.author,
                 self._commit_date,
             )
-            if commit is not None:
-                self._keep(replace(pr, state="merged"))
-            else:
-                merged, reason = False, f"{pr.branch} does not merge cleanly onto {MAIN}"
+            self._keep(replace(pr, state="merged"))
         return {
             "merged": merged,
             "reason": reason,
@@ -192,6 +188,7 @@ class Forge:
     def _merge_gate(
         self,
         pr: PullRequest,
+        head: str | None,
         ci: CiStatus,
         approved: bool,
         review_reason: str,
@@ -201,6 +198,10 @@ class Forge:
         if ci == "pending":
             return False, "ci is pending, needs green"
         allowed, reasons = self._policy.evaluate(pr.repo, ci_passed=ci == "green", reviewer_approved=approved)
+        if allowed and head is None:
+            return False, f"no branch {pr.branch!r} to merge: it was deleted"
+        if allowed and head is not None and not merges_cleanly(self._directory, pr.repo, head):
+            return False, f"{pr.branch} does not merge cleanly onto {MAIN}"
         return allowed, "; ".join(reasons if approved else (review_reason, *reasons))
 
     def _find(self, args: dict[str, Any]) -> PullRequest:

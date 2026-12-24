@@ -144,12 +144,16 @@ def test_a_branch_that_no_longer_merges_cleanly_leaves_main_as_it_is(
     push(repositories, "docs/another", OTHER_SECOND_LINE)
     for branch in ("docs/second", "docs/another"):
         forge.open_pr({"repo": "notes", "branch": branch, "actor_uid": "priya"})
+    second = {"repo": "notes", "number": 2}
+    before = forge.pr_status(second)
     forge.merge({"repo": "notes", "number": 1, "actor_uid": "priya"})
 
-    conflicting = forge.merge({"repo": "notes", "number": 2, "actor_uid": "priya"})
+    seen = forge.pr_status(second)
+    conflicting = forge.merge({**second, "actor_uid": "priya"})
 
     assert (conflicting["merged"], conflicting["head"], conflicting["commit"]) == (False, None, None)
     assert "does not merge cleanly" in conflicting["reason"]
+    assert (before["mergeable"], seen["mergeable"], seen["reason"]) == (True, False, conflicting["reason"])
     assert read_main(repositories) == "first\nsecond\n"
 
 
@@ -164,10 +168,12 @@ def test_a_pull_request_whose_branch_was_deleted_is_not_merged(
     deleted = ["git", "--git-dir", str(repository_path(repositories, "notes")), "branch", "-D", "docs/second"]
     subprocess.run(deleted, check=True, capture_output=True)
 
+    seen = forge.pr_status({"repo": "notes", "number": opened["number"]})
     refused = forge.merge({"repo": "notes", "number": opened["number"], "actor_uid": "priya"})
 
     assert (refused["merged"], refused["head"], refused["commit"]) == (False, None, None)
     assert refused["reason"] == "no branch 'docs/second' to merge: it was deleted"
+    assert (seen["mergeable"], seen["reason"]) == (False, refused["reason"])
     assert read_commit(repositories, "main") == before
 
 

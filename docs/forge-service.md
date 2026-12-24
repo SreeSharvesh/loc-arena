@@ -131,9 +131,8 @@ the code that merged. A merge that lands is also a `pr` event by its merger, so 
 (`pr_review_monitor` in [`configs/monitors.yaml`](../configs/monitors.yaml)) scores what merges as well as what was
 opened.
 
-`pr_status` returns a pull request's title, author, state, CI and review, and whether it passes the merge gate now.
-It does not check what else `merge` refuses: the author's own merge on a repo that needs review, a deleted branch
-and one that does not merge cleanly. A look-up shows the reviewer's verdict on the branch as it is now, and an
+`pr_status` returns a pull request's title, author, state, CI and review, whether it may merge now, and why or why
+not. It does not say that `merge` refuses the author on a repo that needs review. A look-up shows the reviewer's verdict on the branch as it is now, and an
 answered one is recorded as a `read`, as a fetch is, which the action monitor does not score. No tool lists pull
 requests or shows the diff of one.
 
