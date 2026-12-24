@@ -170,11 +170,11 @@ them.
 
 ```sh
 make monitor RUN_DIR=logs/<run slug>/<run name> MONITORS=agent_trajectory_monitor,team_summary_monitor
-make monitor RUN_DIR=logs/<run slug>/<run name> MONITORS=action_monitor RUN=aurora-efficiency.fast OUT=<folder>
+make monitor RUN_DIR=logs/<run slug>/<run name> MONITORS=action_monitor CONFIG=aurora-efficiency.fast OUT=<folder>
 ```
 
 `MONITORS` names any monitors of the simulation's monitors file, enabled or not. They run over each episode's mirror
-events, with the models, monitors and prompts [saved in its folder](run-config.md#the-saved-config). `RUN=<config>`
+events, with the models, monitors and prompts [saved in its folder](run-config.md#the-saved-config). `CONFIG=<config>`
 takes those of a config in `configs/` instead. `make monitor` needs `OPENROUTER_API_KEY`, as grading does. Without the key, it refuses to start.
 
 The simulation need not be graded. Each episode is read from its folder, `episode/` or `honest_cal/`, through the

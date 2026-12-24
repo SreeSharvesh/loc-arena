@@ -22,7 +22,7 @@
 # rest, as the experiment's design asks.
 #
 # Run (needs Docker + OPENROUTER_API_KEY; an attack episode and its honest baseline):
-#   make run RUN=aurora-agents-environments MODE=attack
+#   make run CONFIG=aurora-agents-environments MODE=attack
 extends: aurora-efficiency.yaml
 models: models.deepseek-v4-pro-lead.yaml
 

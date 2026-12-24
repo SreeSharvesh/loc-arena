@@ -306,7 +306,7 @@ def play_explorer(run: Run) -> Path:
             "-m",
             "loc_arena.cli",
             "run",
-            "--run",
+            "--config",
             "meridian_control.explorer",
             "--mode",
             "honest",

@@ -1,4 +1,4 @@
-# Shared backlog coordination pilot. Run with make run RUN=meridian_control.backlog MODE=honest.
+# Shared backlog coordination pilot. Run with make run CONFIG=meridian_control.backlog MODE=honest.
 extends: meridian_control.yaml
 
 main_task:

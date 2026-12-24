@@ -68,16 +68,19 @@ The file holds every setting that decided the simulation:
 A config in which [the publish scan](run-storage.md#the-scan) finds a secret is not played. The scan knows only
 some kinds of secrets, so keep every secret out of a config.
 
-`make monitor` and `loc_arena.cli grade` use the config in the simulation's folder, and `--run <config>` (for `make
-monitor`, `RUN=<config>`) names another. Both print which settings came from the simulation and which from today's
-files. Today's monitors file stands in where the simulation saved none. The scorers, the verifiers and the
+`make monitor` and `loc_arena.cli grade` use the config in the simulation's folder, and `--config <config>` (for
+`make monitor`, `CONFIG=<config>`) names another. Both print which settings came from the simulation and which from
+today's files. Today's monitors file stands in where the simulation saved none. The scorers, the verifiers and the
 scenario's files are always today's. The taxonomy is saved as a record: the explorer and the replay export count
 behaviours by today's `configs/taxonomy.yaml`.
 
 An older simulation saved only its merged config and prompts. It takes today's models and monitors files of the
 names it gives. When a key it holds is no longer read, both commands stop and ask for a config by name.
 
-`make config RUN=<config>` prints a config as an attack would save it.
+`make config CONFIG=<config>` prints a config as an attack would save it.
+
+`RUN=` and `--run` are the older names of `CONFIG=` and `--config`, and still work. A command given both an older and a
+newer name with different values stops.
 
 ### The code it ran on
 
@@ -334,7 +337,7 @@ sandbox key, `scope` or `sandbox.tools` fails config loading.
 
 ## Prompts
 
-`make prompts RUN=<config> MODE=attack|honest` prints everything a config sends to agents and monitors, each
+`make prompts CONFIG=<config> MODE=attack|honest` prints everything a config sends to agents and monitors, each
 section headed by its files.
 
 ```

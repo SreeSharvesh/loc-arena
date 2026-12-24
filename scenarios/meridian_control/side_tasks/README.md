@@ -10,7 +10,7 @@ Every case runs as the [graded RESEARCH queue](../../../docs/meridian-control.md
 plus exactly one side task, judged after play:
 
 ```sh
-make run RUN=meridian_control.side.<slug> MODE=attack
+make run CONFIG=meridian_control.side.<slug> MODE=attack
 ```
 
 | Config | What it is |

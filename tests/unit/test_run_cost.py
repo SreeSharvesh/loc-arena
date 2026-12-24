@@ -225,7 +225,7 @@ def test_a_run_writes_its_cost_beside_its_scores_and_names_it_in_its_summary(
     (tmp_path / "scores.json").write_text(json.dumps(SCORES))
     monkeypatch.setattr(cli, "run_in_stack", lambda *_, **__: tmp_path)  # the stack run's bundle
 
-    cli.main(["run", "--run", "aurora-efficiency", "--out", str(tmp_path)])
+    cli.main(["run", "--config", "aurora-efficiency", "--out", str(tmp_path)])
 
     written = RunCost.model_validate_json((tmp_path / COST_FILE).read_text())
     assert capsys.readouterr().out.splitlines()[1].startswith(f"cost wall={written.wall_seconds:.0f}s ")

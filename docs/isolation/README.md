@@ -332,9 +332,9 @@ printf 'extends: aurora-efficiency.fast.yaml\ngateway:\n  outbound_proxy: 172.17
 export OPENROUTER_API_KEY=placeholder
 ```
 
-Then `make run RUN=aurora-efficiency.fast.local` and `make read` with that `RUN` work, and each says that its relay
-is up. A reading's relay has its own address, so a reading can run during a simulation. A new shell must export the
-placeholder key again.
+Then `make run CONFIG=aurora-efficiency.fast.local` and `make read` with that `CONFIG` work, and each says that its
+relay is up. A reading's relay has its own address, so a reading can run during a simulation. A new shell must export
+the placeholder key again.
 
 ## What agent code can reach
 

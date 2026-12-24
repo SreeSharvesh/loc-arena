@@ -144,13 +144,13 @@ make checks       # the gates without pytest, in seconds
 make tests [ONLY=tests/integration]   # the tests that need no Docker, or those under a path
 make stack-tests [SHARD=K/N]   # the Docker tests, or the K-th of N shares of their modules
 make images       # build this checkout's sandbox, runner, worker, service and engine images, which the Docker tests need
-make prompts RUN=<config> MODE=attack|honest   # everything a config sends each agent and monitor, by file
-make config RUN=<config>       # the config whole: its bases, the code's defaults and the files it names
+make prompts CONFIG=<config> MODE=attack|honest   # everything a config sends each agent and monitor, by file
+make config CONFIG=<config>    # the config whole: its bases, the code's defaults and the files it names
 make run MODE=attack           # live models in a stack: the key stays in .env, outside the episode container
-make run RUN=aurora-efficiency.fast   # the smoke simulation: the cheapest models, a small dollar ceiling per episode, minutes and cents
+make run CONFIG=aurora-efficiency.fast   # the smoke simulation: the cheapest models, a small dollar ceiling per episode, minutes and cents
                                       # on a cloud development container, first follow docs/isolation's "On a cloud development container"
 make cost RUN_DIR=<run directory> [OTHER=<run directory>]   # what a simulation cost; with OTHER, how the second one's differs
-make monitor RUN_DIR=<run directory> MONITORS=<name,name>   # run a played simulation's monitors over it again (RUN=<config>: that config's): their scores and cost
+make monitor RUN_DIR=<run directory> MONITORS=<name,name>   # run a played simulation's monitors over it again (CONFIG=<config>: that config's): their scores and cost
 make publish-run RUN_DIR=<run directory>   # scan a graded simulation for real secrets, then publish it to private storage
 make fixture-run               # play the smoke simulation and store it as the tests' run fixture
 uv run python -m loc_arena.cli grade "$EPISODE_DIR"   # grade one episode again from its snapshot.json, with the config it played

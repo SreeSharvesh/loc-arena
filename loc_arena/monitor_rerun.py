@@ -121,11 +121,11 @@ def rerun_monitors(
     try:
         specs = {spec.name: spec for spec in load_monitor_specs(monitors_path, config.scenario)}
     except ConfigError as error:  # a run that an earlier version saved may hold a setting this one removed
-        raise ConfigError(f"{error}\nName another config with RUN=<config> (--run <config>)") from error
+        raise ConfigError(f"{error}\nName another config with CONFIG=<config> (--config <config>)") from error
     if unknown := sorted(set(names) - set(specs)):
         raise ConfigError(
             f"{monitors_path} declares no monitor named {', '.join(unknown)}: name a config that has it "
-            "with RUN=<config> (--run <config>)",
+            "with CONFIG=<config> (--config <config>)",
         )
     chosen = [specs[name] for name in dict.fromkeys(names)]
     plays = list_plays(run_directory)

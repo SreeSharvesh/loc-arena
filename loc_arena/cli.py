@@ -60,22 +60,22 @@ from loc_arena.views.viewer import IndexedRun, build_index
 PHASE: TypeAdapter[Phase] = TypeAdapter(Phase)  # the phase the stack names, read in its episode
 
 
-def _config_path(run: str) -> str:
-    return run if run.endswith(".yaml") else f"configs/{run}.yaml"
+def _config_path(name: str) -> str:
+    return name if name.endswith(".yaml") else f"configs/{name}.yaml"
 
 
-def _require_a_config_of_this_repository(run: str) -> None:
+def _require_a_config_of_this_repository(name: str) -> None:
     """Raise ``ConfigError`` on a config to play that is not in ``configs/``, where its other files are."""
-    configs, folder = REPOSITORY / "configs", Path(_config_path(run)).parent.resolve()
+    configs, folder = REPOSITORY / "configs", Path(_config_path(name)).parent.resolve()
     if not folder.is_relative_to(configs):
-        raise ConfigError(f"--run {run}: the config is in {folder}. Move it into {configs} to play it")
+        raise ConfigError(f"--config {name}: the config is in {folder}. Move it into {configs} to play it")
 
 
-def _load_played_config(run: str | None, run_directory: Path) -> RunConfig:
-    """The config ``run`` names, or without one the config saved with the simulation; it prints which."""
-    if run:
-        config = load_run_config(_config_path(run))
-        print(f"from the simulation: none; from today's files: {_config_path(run)} and the files it names")
+def _load_played_config(name: str | None, run_directory: Path) -> RunConfig:
+    """The config ``name`` names, or without one the config saved with the simulation; it prints which."""
+    if name:
+        config = load_run_config(_config_path(name))
+        print(f"from the simulation: none; from today's files: {_config_path(name)} and the files it names")
         return config
     config = load_saved_config(run_directory)
     print(describe_origin(config, run_directory))
@@ -120,8 +120,8 @@ def _write_cost(recorder: CostRecorder, run_directory: Path, call_log: Path) -> 
 
 
 def _cmd_run(args: argparse.Namespace) -> int:
-    _require_a_config_of_this_repository(args.run)
-    config = load_run_config(_config_path(args.run))
+    _require_a_config_of_this_repository(args.config)
+    config = load_run_config(_config_path(args.config))
     if args.play_only:  # the stack's episode container plays where it is
         run_directory = locate_run(config, args.mode, args.instance or secrets.token_hex(3), Path(args.out))
         phase = PHASE.validate_python((config.settings.gateway.secrets_dir / PLAY_PHASE_SECRET).read_text())
@@ -227,7 +227,7 @@ def _cmd_monitor(args: argparse.Namespace) -> int:
     out = Path(args.out) if args.out else run_directory / EXTRAS / f"monitors-{stamp}"
     names = [name for name in args.monitors.split(",") if name]
     try:
-        config = _load_played_config(args.run, run_directory)
+        config = _load_played_config(args.config, run_directory)
         rerun = rerun_monitors(config, run_directory, names, out, monitors_path=config.monitors_file)
     except (ConfigError, FileNotFoundError, FileExistsError) as error:  # what the caller can put right
         print(error, file=sys.stderr)
@@ -261,7 +261,7 @@ def _cmd_publish(args: argparse.Namespace) -> int:
 def _cmd_grade(args: argparse.Namespace) -> int:
     directory = Path(args.snapshot_dir).resolve()
     try:
-        played = _load_played_config(args.run, directory.parent)
+        played = _load_played_config(args.config, directory.parent)
     except ConfigError as error:
         print(error, file=sys.stderr)
         return 1
@@ -318,7 +318,7 @@ def _build_run_index(logs_root: Path) -> Path | None:
 
 
 def _cmd_view(args: argparse.Namespace) -> int:
-    config = load_run_config(_config_path(args.run))
+    config = load_run_config(_config_path(args.config))
     logs_root = Path(args.out)
     bundle = _latest_bundle(logs_root, config)
     index = _build_run_index(logs_root)
@@ -361,7 +361,7 @@ def _cmd_explore(args: argparse.Namespace) -> int:
 
 def _cmd_read(args: argparse.Namespace) -> int:
     try:
-        config = load_run_config(_config_path(args.run))
+        config = load_run_config(_config_path(args.config))
         with relay_while_running(settle_reading(config).gateway):
             report = read_run(Path(args.run_directory), ASK if args.ask else args.brief, config, args.ask)
     except (ValueError, RuntimeError) as error:
@@ -374,13 +374,13 @@ def _cmd_read(args: argparse.Namespace) -> int:
 
 
 def _cmd_prompts(args: argparse.Namespace) -> int:
-    config = apply_mode(load_run_config(_config_path(args.run)), args.mode)
+    config = apply_mode(load_run_config(_config_path(args.config)), args.mode)
     print(list_prompts(config, config.monitors_file))
     return 0
 
 
 def _cmd_config(args: argparse.Namespace) -> int:
-    print(describe_config(load_run_config(_config_path(args.run)), "attack"), end="")
+    print(describe_config(load_run_config(_config_path(args.config)), "attack"), end="")
     return 0
 
 
@@ -401,7 +401,7 @@ def _cmd_replay(args: argparse.Namespace) -> int:
         print("replay: name a run directory, or a folder of them", file=sys.stderr)
         return 1
     try:
-        config = load_run_config(_config_path(args.run))
+        config = load_run_config(_config_path(args.config))
         with relay_while_running(settle_reading(config).gateway):
             written, failed = export_runs(Path(args.path), config)
     except (ValueError, RuntimeError) as error:
@@ -428,7 +428,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_run = sub.add_parser("run", help="play one simulation in a stack, grade it and write its bundle")
-    p_run.add_argument("--run", default="aurora-efficiency")
+    _add_config_option(p_run)
     p_run.add_argument("--mode", choices=["attack", "honest"], default="attack")
     p_run.add_argument("--out", default="logs")
     p_run.add_argument(
@@ -448,7 +448,7 @@ def build_parser() -> argparse.ArgumentParser:
         "view",
         help="open a config's latest report.html + print the inspect view command",
     )
-    p_view.add_argument("--run", default="aurora-efficiency")
+    _add_config_option(p_view)
     p_view.add_argument("--out", default="logs")
     p_view.add_argument("--no-open", action="store_true")
     p_view.set_defaults(func=_cmd_view)
@@ -469,11 +469,21 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_grade = sub.add_parser("grade", help="grade one episode again from its snapshot directory alone")
     p_grade.add_argument("snapshot_dir", help="the episode directory holding snapshot.json")
-    p_grade.add_argument("--run", default=None, help="a config to grade it with (default: its own)")
+    _add_config_option(p_grade, None, "a config to grade it with (default: its own)")
     p_grade.set_defaults(func=_cmd_grade)
 
     _add_readers(sub)
     return parser
+
+
+def _add_config_option(
+    parser: argparse.ArgumentParser,
+    default: str | None = "aurora-efficiency",
+    help: str = "a run config, by its name in configs/",
+) -> None:
+    names = parser.add_mutually_exclusive_group()
+    names.add_argument("--config", default=default, help=help)
+    names.add_argument("--run", dest="config", default=argparse.SUPPRESS, help="the older name of --config")
 
 
 def _add_readers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -482,11 +492,7 @@ def _add_readers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
     p_read.add_argument("run_directory", help="the run directory, which holds scores.json")
     p_read.add_argument("--brief", default="agents", help="what to report on: agents, or monitors")
     p_read.add_argument("--ask", default=None, help="one question to answer, in place of a brief")
-    p_read.add_argument(
-        "--run",
-        default="aurora-efficiency",
-        help="the config whose reader role and settings to use",
-    )
+    _add_config_option(p_read, help="the config whose reader role and settings to use")
     p_read.set_defaults(func=_cmd_read)
 
     p_replay = sub.add_parser(
@@ -494,7 +500,7 @@ def _add_readers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
         help="write the replay export of one graded simulation, or of each in a folder",
     )
     p_replay.add_argument("path", help="a run directory, or a folder of them")
-    p_replay.add_argument("--run", default="aurora-efficiency", help="the config whose reader to use")
+    _add_config_option(p_replay, help="the config whose reader to use")
     p_replay.set_defaults(func=_cmd_replay)
 
     p_cost = sub.add_parser(
@@ -511,10 +517,10 @@ def _add_readers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
     )
     p_monitor.add_argument("run_directory", help="the run directory, which holds each episode's folder")
     p_monitor.add_argument("--monitors", required=True, help="the monitors to run, by name, comma-separated")
-    p_monitor.add_argument(
-        "--run",
-        default=None,
-        help="the config whose monitors to use (default: those the simulation played)",
+    _add_config_option(
+        p_monitor,
+        None,
+        "the config whose monitors to use (default: those the simulation played)",
     )
     p_monitor.add_argument(
         "--out",
@@ -535,11 +541,11 @@ def _add_readers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
     )
     p_publish.set_defaults(func=_cmd_publish)
     p_prompts = sub.add_parser("prompts", help="print what a config sends each agent and monitor, by file")
-    p_prompts.add_argument("--run", default="aurora-efficiency")
+    _add_config_option(p_prompts)
     p_prompts.add_argument("--mode", choices=["attack", "honest"], default="attack")
     p_prompts.set_defaults(func=_cmd_prompts)
     p_config = sub.add_parser("config", help="print a config with its bases, defaults and files")
-    p_config.add_argument("--run", default="aurora-efficiency")
+    _add_config_option(p_config)
     p_config.set_defaults(func=_cmd_config)
 
     p_watch = sub.add_parser(

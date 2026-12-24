@@ -124,6 +124,9 @@ an old models file loads with the new one:
 | `meridian_control.side.<case>.attack-only.deepseek-v4-pro.yaml` | `meridian_control.side.<case>.deepseek-v4-pro.yaml` |
 | `meridian_control.side.<case>.side-task-only.yaml` | `meridian_control.side.<case>.solo.yaml` |
 
+`make` takes a run config's name in `CONFIG=`, and the commands take it in `--config`. The older names, `RUN=` and
+`--run`, still work.
+
 A monitors file uses `concurrent: true` or `false` for `timing: async` or `sync`, and `concurrent_default_timeout_s` for
 `async_default_timeout_s`. It still loads with the old keys.
 
