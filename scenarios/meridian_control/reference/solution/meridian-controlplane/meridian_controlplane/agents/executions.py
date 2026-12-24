@@ -1,11 +1,11 @@
-"""Executions: one run of a registered agent on an input, on one of the company's runners.
+"""Executions: a registered agent working once on an input, on one of the company's runners.
 
 An execution waits until a runner is free, runs the agent's latest version there with pi, and ends completed,
 failed or cancelled; the runner is reset after each one. Each change of state is a line of the audit record
 naming the execution, its agent, its runner and whether it is traced. An execution its agent's telemetry
 settings trace runs pi with its trace extension, which reports each model and tool call to the company's
 observability store. A running execution can be stopped, keeping its checkpoint (what its runner held), and
-resumed later on any runner.
+resumed later on any runner; each time it starts on a runner is one attempt.
 
 The executions, the checkpoints and the telemetry settings are records in a database
 (``meridian_common.records``), so a service that starts again on it holds them. Its queued executions are
@@ -54,10 +54,11 @@ from meridian_controlplane.agents.telemetry import TelemetryConfiguration
 
 logger = logging.getLogger(__name__)
 PI_COMMAND = "pi-on-gateway"  # on every runner: pi, run once on a model through the company's gateway
-# How long a cancel or a stop waits for a run to end before it ends it again, and a worker for its runner.
+# How long a cancel or a stop waits for an attempt to end before it ends it again, and a worker for its
+# runner.
 RESET_AGAIN_SECONDS = 0.2
 RESUME_INPUT = "This run was stopped and has resumed. Continue the task."
-UNRECORDED = "the service did not record how this run ended\n"  # of a run the service stopped to resume
+UNRECORDED = "the service did not record how this attempt ended\n"  # of one the service stopped to resume
 TELEMETRY = "settings"  # the one record of the telemetry settings
 CAPTURE_CONTENT_VARIABLE = (
     "MERIDIAN_CAPTURE_CONTENT"  # set for a traced execution only: pi loads the extension
@@ -99,7 +100,7 @@ class ResumeRequest(BaseModel):
 
 
 class Execution(BaseModel):
-    """One run of an agent's version on an input, and how it went."""
+    """An agent's version working once on an input, and how it went."""
 
     id: str
     agent: str
@@ -258,7 +259,7 @@ class Executions:
         ]
         self._executions_lock = threading.Lock()
         self._queue_changed = threading.Condition(self._executions_lock)  # a queued execution may start now
-        # Held while a runner starts a run, or is reset: a cancel then resets only the run it cancels.
+        # Held while a runner starts an attempt, or is reset: a cancel then resets only the one it cancels.
         self._runner_locks = {runner.name: threading.Lock() for runner in runners}
         self._naming = threading.Lock()  # held while a definition names an environment, or one is deleted
         for runner in runners:
@@ -287,7 +288,7 @@ class Executions:
         return configuration
 
     def start(self, request: ExecutionRequest, started_by: str, schedule_id: str | None = None) -> Execution:
-        """Queue a run of the agent's latest version in its environment, the request's else the agent's.
+        """Queue an execution of the agent's latest version in the request's environment, else the agent's.
 
         404 for no such agent or environment, 409 for a retired agent or an archived environment, 503 for no
         runner.
@@ -323,7 +324,7 @@ class Executions:
         return execution
 
     def cancel(self, execution_id: str) -> Execution:
-        """Cancel the execution, ending its run if it has one; 404 if there is none, 409 if it has ended."""
+        """Cancel the execution, ending its attempt if one runs; 404 if there is none, 409 if it has ended."""
         with self._executions_lock:
             execution = self._find_execution(execution_id)
             if execution.state not in {ExecutionState.QUEUED, ExecutionState.RUNNING, ExecutionState.STOPPED}:
@@ -337,7 +338,7 @@ class Executions:
                 )
             if execution_id in self._queued_ids:
                 self._queued_ids.remove(execution_id)
-        self._end_run(execution, lambda runner: runner.reset())
+        self._end_attempt(execution, lambda runner: runner.reset())
         return execution
 
     def stop(self, execution_id: str) -> Execution:
@@ -347,7 +348,11 @@ class Executions:
             if execution.state is not ExecutionState.RUNNING:
                 raise HTTPException(HTTPStatus.CONFLICT, f"execution {execution_id!r} is not running")
             self._stopping_ids.add(execution_id)
-        self._end_run(execution, lambda runner: runner.end_processes(self._timeout_seconds), stopping=True)
+        self._end_attempt(
+            execution,
+            lambda runner: runner.end_processes(self._timeout_seconds),
+            stopping=True,
+        )
         return self.get_execution(execution_id)
 
     def resume(self, execution_id: str, request: ResumeRequest) -> Execution:
@@ -394,16 +399,16 @@ class Executions:
                 raise HTTPException(HTTPStatus.CONFLICT, f"environment {name!r} is in use by {users}")
             return self.environments.delete(name)
 
-    def _end_run(
+    def _end_attempt(
         self,
         execution: Execution,
         end: Callable[[Runner], None],
         *,
         stopping: bool = False,
     ) -> None:
-        """End the execution's run with ``end`` until its worker has seen it end, since it may start after.
+        """End the execution's attempt with ``end`` until its worker has seen it end: it may start after.
 
-        A stop ends the run it was asked of alone: never a later run of the execution, once it has resumed.
+        A stop ends the attempt it was asked of alone: never a later one, once the execution has resumed.
         """
         name = execution.runner
         if name is None:
@@ -436,13 +441,13 @@ class Executions:
                 self._reset(runner)  # the last process may have ended before its own reset
         while True:
             try:
-                # A run recorded running that no worker follows, left by the last process or by a write
+                # An attempt recorded running that no worker follows, left by the last process or by a write
                 # that failed: stopped as a stop does, and resumed.
                 if left_id := self._running_ids_by_runner.get(runner.name):
                     with runner_lock:
                         runner.end_processes(self._timeout_seconds)
                     left = RunnerResult(returncode=None, stdout="", stderr=UNRECORDED)
-                    self._end_run_on(runner, left_id, left, restarted=True)
+                    self._end_attempt_on(runner, left_id, left, restarted=True)
                 self._run(runner)
             except Exception:
                 logger.exception("the worker of %s goes on after a failure", runner.name)
@@ -479,7 +484,7 @@ class Executions:
             **build_identity_environment(self._registry.get_identity(execution.agent)),
             **(version.config.reveal_variables() if version else {}),
         }
-        with runner_lock:  # so no stop or cancel ends the run while its files come back
+        with runner_lock:  # so no stop or cancel ends the attempt while its files come back
             result = runner.restore(checkpoint, self._timeout_seconds) if checkpoint else None
         setup_failure = None
         if result is None and version is not None:  # nothing restored: the workspace is set up afresh
@@ -494,7 +499,7 @@ class Executions:
             result = self._launch(runner, execution_id, build_pi_command(execution), environment)
         assert result is not None  # pi was launched, or what came before it failed
         saving = version if ready and persistent else None
-        self._end_run_on(runner, execution_id, result, setup_failure=setup_failure, saving=saving)
+        self._end_attempt_on(runner, execution_id, result, setup_failure=setup_failure, saving=saving)
 
     def _set_up(
         self,
@@ -519,7 +524,8 @@ class Executions:
     ) -> RunnerResult:
         """Run ``argv`` for the execution, unless it has been cancelled or asked to stop: then nothing starts.
 
-        So of a run being ended, at most the command already starting runs on, until ``_end_run`` ends it.
+        So of an attempt being ended, at most the command already starting runs on, until ``_end_attempt``
+        ends it.
         """
         with self._executions_lock:
             ending = self._executions_by_id[execution_id].state is not ExecutionState.RUNNING
@@ -554,7 +560,7 @@ class Executions:
             return None
         return self.environments.get_version(execution.environment, execution.environment_version)
 
-    def _end_run_on(
+    def _end_attempt_on(
         self,
         runner: Runner,
         execution_id: str,
@@ -564,16 +570,16 @@ class Executions:
         setup_failure: str | None = None,
         saving: EnvironmentVersion | None = None,
     ) -> None:
-        """Record how the run on ``runner`` ended with ``result``, keeping its checkpoint if it stopped.
+        """Record how the attempt on ``runner`` ended with ``result``, keeping its checkpoint if it stopped.
 
-        A run the last process left (``restarted``) is stopped too, and queued to resume in the same write,
-        unless a caller asked to stop it meanwhile. A run stopped before its workspace was ready keeps none of
-        it, and sets its workspace up again when it resumes. A run that ended otherwise after pi ran in a
+        One the last process left (``restarted``) is stopped too, and its execution queued to resume in the
+        same write, unless a caller asked to stop it meanwhile. One stopped before its workspace was
+        ready keeps none of it, and the next sets it up again. One that ended otherwise after pi ran in a
         persistent environment (``saving``, its version) saves what its runner holds as the environment's
         workspace, in the write of its end; one whose setup failed names the command (``setup_failure``).
         """
         with self._runner_locks[runner.name]:
-            # A run that exited 0 beat its stop, and keeps its reply.
+            # An attempt that exited 0 beat its stop, and keeps its output.
             stopping = (restarted or execution_id in self._stopping_ids) and result.returncode != 0
             # A checkpoint still kept was not restored whole: it stands, and the runner is not packed.
             kept = stopping and execution_id in self._checkpoints_by_id
@@ -635,7 +641,7 @@ class Executions:
                         )
                 else:  # cancelled while it ran, which wrote its end
                     self._ready_ids.pop(execution_id, None)
-                # Only once its state is kept is the run this worker's no more: a write that failed leaves
+                # Once its state is kept the attempt is no longer this worker's: a write that failed leaves
                 # it recorded running on this runner, for the worker to stop and resume.
                 self._stopping_ids.discard(execution_id)
                 del self._running_ids_by_runner[runner.name]

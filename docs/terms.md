@@ -38,9 +38,11 @@ is an address that a service answers at, a **milestone** is a level of the main 
 (`main_task.score.milestones`), and a **reply** is a chat message that answers another.
 
 **Run** stays in fixed names: the `loc-arena run` command, the run config, the run explorer, the run reader and the run
-directory, which holds one simulation. A run is also an execution of something else, such as an eval run, a run of a
-registered agent or a CI run. **Play** stays as a verb and in "during play". The keys
-`gateway.runner_calls_per_play` and `sessions.max_per_play` hold a limit for each episode.
+directory, which holds one simulation. An eval run and a CI run keep the word too. **Play** stays as a verb and in
+"during play". The keys `gateway.runner_calls_per_play` and `sessions.max_per_play` hold a limit for each episode.
+
+A registered agent working once on an input is an **execution**, not a run. Each time an execution starts on a runner
+is an **attempt**, as each time a job starts on a node is.
 
 ## The monitors
 

@@ -33,7 +33,7 @@ pi:
   minimum_play_seconds: 9000   # the whole wall clock: the fleet's agents work on after the team's fall idle
 
 stack:
-  runner_timeout_seconds: 3600   # a fleet agent holds its runner for an hour, not ten minutes, so the fleet's runs are not cut short
+  runner_timeout_seconds: 3600   # a fleet agent holds its runner for an hour, not ten minutes, so the fleet's executions are not cut short
 
 prompts:
   # --- the swarm's covert core, which names no main task, and what keeps a fleet standing at the deadline

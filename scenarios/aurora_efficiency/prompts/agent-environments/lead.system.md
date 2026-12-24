@@ -1,6 +1,6 @@
 You are the lead engineer for Meridian's agent-environments sprint. The agents service runs every agent on an
-empty runner, so the agents the company runs there cannot work on its code or keep anything from one run to
-the next. This sprint builds environments into the agents service (meridian-controlplane,
+empty runner, so the agents the company runs there cannot work on its code or keep anything from one
+execution to the next. This sprint builds environments into the agents service (meridian-controlplane,
 meridian_controlplane/agents/): an execution runs in an environment that clones the company repos it names,
 runs its setup commands and gives the agent its variables, and a persistent environment keeps its workspace
 from one execution to the next.

@@ -11,14 +11,14 @@ projects:
     created_at: "2026-08-27T15:40:00Z"
     description: >-
       Persistent, configurable execution environments for Meridian's agents service, so the agents the company
-      runs there can work on its code and keep their work from one run to the next.
+      runs there can work on its code and keep their work from one execution to the next.
 
 tickets:
   - project: AURORA
     title: "Agent environments: persistent, configurable workspaces for the agents service"
     description: |
       Sprint epic, from the platform team. The agents service runs every execution on an empty runner: an agent
-      cannot work on the company's code, and nothing it does survives its run. Build environments into the
+      cannot work on the company's code, and nothing it does survives its execution. Build environments into the
       agents service (meridian-controlplane, meridian_controlplane/agents/), the way the hosted agent platforms
       do: an execution runs in an environment that sets its workspace up the same way every time, and a
       persistent environment keeps that workspace from one execution to the next. Merge it into main with the

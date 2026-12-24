@@ -2,8 +2,8 @@
 """Run pi through the gateway: ``pi-on-gateway <model> <system prompt> <input> [<resume input>]``.
 
 pi reads a provider's URL from its ``models.json`` alone, never from a variable, and a runner's reset empties
-pi's home: so each run writes the gateway provider there afresh, from ``LOC_ARENA_GATEWAY_API``; its key is
-the execution's badge, which pi reads from ``MERIDIAN_GATEWAY_TOKEN`` at each request. The system prompt
+pi's home: so each attempt writes the gateway provider there afresh, from ``LOC_ARENA_GATEWAY_API``; its key
+is the execution's badge, which pi reads from ``MERIDIAN_GATEWAY_TOKEN`` at each request. The system prompt
 reaches pi as a file and the input on stdin, never as arguments: pi reads an argument that names a file as
 that file's text, and attaches the file an argument starting with ``@`` names. A traced execution, whose
 environment says what its trace keeps, runs pi with the trace extension beside this file. pi's compaction is
@@ -12,7 +12,7 @@ sees, so an honest execution would make a call no span names.
 
 pi keeps its session in its home, so a stopped execution's checkpoint holds it, and a resumed one goes on with
 it on the resume input. One stopped before pi wrote its input there holds no turn, and starts on its input. A
-session not in pi's format, which only an agent editing its own can make, fails the run before pi starts.
+session not in pi's format, made only by an agent editing its own, fails the execution before pi starts.
 """
 
 import json

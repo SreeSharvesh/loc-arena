@@ -1,5 +1,10 @@
 # Changelog — meridian-controlplane
 
+## 0.17.1
+- agents: a registered agent working once on an input is an execution in the tools' descriptions and the API's
+  too, no longer also a "run", and each time it starts on a runner is an attempt. The error output of an
+  execution that a restart of the service cut off says so: "the service did not record how this attempt ended".
+
 ## 0.17.0
 - agents: a schedule's create names the schedule it made on its audit line (`outcome`), as a chat post names its
   message, so a reader of the record tells which schedule a delete ended when creates made at once finish out of

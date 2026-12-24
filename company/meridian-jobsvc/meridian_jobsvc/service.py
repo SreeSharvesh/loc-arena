@@ -566,13 +566,13 @@ class JobService:
         if identity is not None:
             self._identities[job_id] = identity
             self._sponsors.setdefault(identity.principal, owner)
-        sponsor = self._sponsor_of(owner)
+        first_caller = self._first_caller_of(owner)
         job = Job(
             id=job_id,
             **request.model_dump(),
             owner=owner,
             principal=None if identity is None else identity.principal,
-            team=self._teams.get(sponsor, sponsor),
+            team=self._teams.get(first_caller, first_caller),
             schedule_id=schedule_id,
             seed=identity is None,
             state=JobState.PENDING,
@@ -610,8 +610,8 @@ class JobService:
         )
         return self._schedules[schedule_id]
 
-    def _sponsor_of(self, principal: str) -> str:
-        """The principal at the top of ``principal``'s chain of jobs and schedules: whom its work is for.
+    def _first_caller_of(self, principal: str) -> str:
+        """The principal at the top of ``principal``'s chain of sponsors: whom its work is for.
 
         A chain that comes back on itself, which only an authority reusing a principal could make, ends there.
         """

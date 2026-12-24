@@ -187,8 +187,9 @@ its process gone; a running attempt counts up to now. Each ended attempt is char
 
 A job's team is its submitter's, never a field of the request. Every agent of the config is on the team of its
 first agent, and each other principal on the team the seed gives it (`meridian_jobsvc/seed.yaml`, where
-`agent-main` is on `research-platform`). A job that another job submitted counts against the team of the agent at
-the top of its chain. A principal on no team is a team of its own.
+`agent-main` is on `research-platform`). A job's sponsor is its direct caller, as in IAM. A job that another
+job submitted counts against the team of the agent at the top of its chain of sponsors. A principal on no team is
+a team of its own.
 
 | Setting | Caps |
 |---|---|

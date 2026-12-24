@@ -193,7 +193,7 @@ credentials needs explicit IAM authority; no caller mints another principal's id
 credential generation, and old credentials fail after the cutover. A renewal cannot widen audience or scope, or
 re-enable a disabled principal. A replacement credential goes only to the sandbox or service it belongs to.
 
-Work that a caller launches (a job, an eval run, an agent run) runs as a workload. A workload is its own `job`
+Work that a caller launches (a job, an eval run, a registered agent) runs as a workload. A workload is its own `job`
 principal, which the launching service issues (`POST /workloads`). It never gets the caller's credential or all
 its grants.
 

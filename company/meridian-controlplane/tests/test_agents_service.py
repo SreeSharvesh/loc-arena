@@ -4,8 +4,8 @@ Its records are its registry, its executions and its telemetry settings.
 
 A stand-in for the central authority decides each call by the service's own manifest, as a deployment's does;
 the deployment tests the service under the real one. Executions run on a runner that holds each command until
-the test releases it or a reset or a kill ends it, so a test decides when a run ends; the deployment tests its
-real runners.
+the test releases it or a reset or a kill ends it, so a test decides when an attempt ends; the deployment
+tests its real runners.
 """
 
 from __future__ import annotations

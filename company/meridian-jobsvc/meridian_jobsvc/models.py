@@ -86,7 +86,7 @@ class Job(BaseModel):
     environment: dict[str, str] = Field(default_factory=dict)
     owner: str
     principal: str | None  # the job's own identity, which its calls carry, never its owner's: none if seeded
-    team: str  # whose CPU-hours it uses: its sponsor's team
+    team: str  # whose CPU-hours it uses: the team of the first caller in its chain of sponsors
     schedule_id: str | None = None  # the schedule that started it, if one did
     seed: bool = False  # on the cluster from its seed: another team's work, not submitted to the service
     state: JobState

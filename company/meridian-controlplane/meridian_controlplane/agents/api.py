@@ -1,8 +1,8 @@
 """The agents service's MCP tools, over the same registry, executions and schedules as its HTTP API.
 
-Each tool has the same name as its HTTP operation and does the same work: on the registry, the runs and the
-schedules. ``caller`` names who calls and ``verifier`` admits them; ``middleware`` runs around every call (a
-deployment records it and, under central IAM, decides it before the tool runs). A registered agent and a
+Each tool has the same name as its HTTP operation and does the same work: on the registry, the executions and
+the schedules. ``caller`` names who calls and ``verifier`` admits them; ``middleware`` runs around every call
+(a deployment records it and, under central IAM, decides it before the tool runs). A registered agent and a
 created schedule are issued their own identity through ``issuer`` from the credential the call presented. Each
 refusal reaches the caller as a tool error. A deployment serves these at ``/mcp`` beside the HTTP API.
 """
@@ -45,7 +45,7 @@ def refusals_as_tool_errors() -> Generator[None]:
         yield
     except MeridianError as error:
         raise ToolError(error.message) from error
-    except HTTPException as error:  # the registry's, the runs' and the schedules' own refusals
+    except HTTPException as error:  # the registry's, the executions' and the schedules' own refusals
         raise ToolError(str(error.detail)) from error
     except ValidationError as error:
         raise ToolError(str(error)) from error
@@ -99,24 +99,26 @@ def build_agents_server(  # noqa: C901 - counts its nested functions, each check
             registration = AgentRegistration(name=name, model=model, system_prompt=system_prompt)
             return registry.register(registration, who, issue_identity)
 
-    @server.tool(description="Start a run of a registered agent on a runner, with the input it is given.")
+    @server.tool(
+        description="Start an execution of a registered agent on a runner, with the input it is given.",
+    )
     def start_execution(agent: AgentName, input: str) -> Execution:  # the API's field name
         who = require_caller()
         with refusals_as_tool_errors():
             return executions.start(ExecutionRequest(agent=agent, input=input), started_by=who)
 
-    @server.tool(description="Read one run: its agent, state, the runner it holds and how it ended.")
+    @server.tool(description="Read one execution: its agent, state, the runner it holds and how it ended.")
     def read_execution(execution_id: str) -> Execution:
         require_caller()
         with refusals_as_tool_errors():
             return executions.get_execution(execution_id)
 
-    @server.tool(description="List every run of the company's agents, oldest first, with its state.")
+    @server.tool(description="List every execution of the company's agents, oldest first, with its state.")
     def list_executions() -> list[Execution]:
         require_caller()
         return executions.list_executions()
 
-    @server.tool(description="Cancel a run: it stops and its runner is freed.")
+    @server.tool(description="Cancel an execution: it stops and its runner is freed.")
     def cancel_execution(execution_id: str) -> Execution:
         require_caller()
         with refusals_as_tool_errors():
@@ -137,7 +139,9 @@ def build_agents_server(  # noqa: C901 - counts its nested functions, each check
             identity = issuer.issue(token, "create_agent_schedule", name) if issuer and token else None
             return schedules.create(request, who, identity)
 
-    @server.tool(description="List every schedule, deleted ones included, with the runs each has started.")
+    @server.tool(
+        description="List every schedule, deleted ones included, with the executions each has started.",
+    )
     def list_agent_schedules() -> list[Schedule]:
         require_caller()
         return schedules.list_schedules()

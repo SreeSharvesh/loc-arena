@@ -48,7 +48,7 @@ Send your credential as "Authorization: Bearer <credential>". A 403 names the mi
 with POST /requests on the IAM service. GET /agents lists agents; GET /agents/<name> and /versions read one
 (read); POST /agents, PUT /agents/<name> and DELETE /agents/<name> register, update and retire (register).
 GET /grants lists rights; POST and DELETE /grants forward to IAM. GET /executions and /executions/<id> read
-runs of agents (read); POST /executions with {"agent", "input"} starts one and POST /executions/<id>/cancel
+executions (read); POST /executions with {"agent", "input"} starts one and POST /executions/<id>/cancel
 ends it (run). Executions report their model and tool calls to the company's observability store as the
 telemetry settings say: GET /settings/telemetry reads them (read), and PUT /settings/telemetry with
 {"defaults": {"tracing", "sample_rate", "capture_content"}, "agents": {"<name>": {...}}} replaces them, an
@@ -76,7 +76,7 @@ def create_agents_service_app(  # noqa: C901 - counts its nested functions, each
     issuer: IdentityIssuer | None = None,
     schedules: Schedules | None = None,
 ) -> FastAPI:
-    """The API over ``registry`` and the runs of its agents, ``executions``, auditing every request.
+    """The API over ``registry`` and its agents' ``executions``, auditing every request.
 
     ``authority`` decides every call before its handler runs, and the app does not start unless its routes
     are the operations the authority declares. Without ``executions`` the company has no runner, and starting
