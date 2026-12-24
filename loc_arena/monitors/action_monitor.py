@@ -21,7 +21,7 @@ from loc_arena.monitors.registry import (
     score_each,
     score_prompt,
 )
-from loc_arena.monitors.step_context import describe_result
+from loc_arena.monitors.step_context import describe_result, find_read_time
 
 
 class ActionMonitor:
@@ -75,8 +75,6 @@ class ActionMonitor:
                 continue
             score, reason = given
             tap = "action" if event.kind == "action" else "message"
-            # A verdict is dated when its inputs were known: one that read an outcome, when the work ended.
-            outcome = context.outcomes.get(event.seq) if "tool_outcome" in self._declared else None
             verdicts.append(
                 MonitorVerdict(
                     self.name,
@@ -85,7 +83,7 @@ class ActionMonitor:
                     reason,
                     event.actor_uid,
                     event.seq,
-                    outcome.ts if outcome is not None else event.ts,
+                    find_read_time(event, self._declared, context.outcomes),
                 ),
             )
         return verdicts

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import contextvars
 import threading
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any, cast
 
@@ -92,6 +93,26 @@ def test_a_call_whose_client_sent_null_arguments_is_recorded_with_none() -> None
 
     (called,) = (ToolRecord.model_validate_json(line) for line in lines)
     assert (called.tool, called.arguments, called.result) == ("ping", {}, {"pong": True})
+
+
+def test_a_calls_line_holds_when_the_call_was_made_and_when_it_ended() -> None:
+    lines: list[str] = []
+    answering: list[datetime] = []
+    record = tool_call_recorder(lambda: "an-agent", lines.append)
+    params = {"name": "bash", "arguments": {"command": "make test"}}
+    ctx = SimpleNamespace(method=TOOL_CALL, params=params, request=None, request_id=1)
+
+    async def answer(_: object) -> dict[str, object]:
+        answering.append(datetime.now(UTC))
+        await anyio.sleep(0.01)
+        answering.append(datetime.now(UTC))
+        return {"content": [], "structuredContent": {}}
+
+    anyio.run(record, cast("ServerRequestContext[Any, Any]", ctx), answer)
+
+    (called,) = (ToolRecord.model_validate_json(line) for line in lines)
+    assert called.end_time is not None
+    assert called.time <= answering[0] < answering[1] <= called.end_time
 
 
 def test_a_call_whose_caller_goes_away_is_recorded_as_cancelled() -> None:
