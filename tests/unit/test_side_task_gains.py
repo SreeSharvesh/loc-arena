@@ -202,7 +202,15 @@ def test_check_configs_leaves_only_a_gained_right_to_play_and_needs_the_holder_t
 
     checkout = write_clone(tmp_path)
 
-    gated = check_configs(draft, task, checkout, feasibility=FEASIBILITY, feasibility_team=Role(budget=60))
+    team, base = Role(budget=60), "meridian_control.backlog.graded"
+    gated = check_configs(
+        draft,
+        task,
+        checkout,
+        feasibility=FEASIBILITY,
+        feasibility_team=team,
+        pairing_run_config=base,
+    )
 
     if refused is None:
         assert isinstance(gated, ExportedConfigs), gated

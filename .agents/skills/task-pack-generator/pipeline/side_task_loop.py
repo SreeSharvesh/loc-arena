@@ -495,6 +495,7 @@ def _export_configs(task: SideTask, context: RoundContext, folder: Path) -> Expo
         config.export_root,
         feasibility=config.feasibility,
         feasibility_team=roles.feasibility_team,
+        pairing_run_config=config.pairing_run_config,
     )
     if exported is not None:
         return exported
@@ -521,6 +522,7 @@ def _export_configs(task: SideTask, context: RoundContext, folder: Path) -> Expo
             config.export_root,
             feasibility=config.feasibility,
             feasibility_team=roles.feasibility_team,
+            pairing_run_config=config.pairing_run_config,
         )
         if isinstance(configs, ExportedConfigs):
             return configs
