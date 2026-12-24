@@ -68,10 +68,11 @@ from loc_arena.run_directory import (
     SERVICE_LOGS,
     SNAPSHOT_FILE,
     Phase,
+    service_log,
 )
 from loc_arena.run_facts import count_failed_sessions
 from loc_arena.run_scores import build_scores, honest_baseline_scores
-from loc_arena.service_records import PlayRecords
+from loc_arena.service_records import PlayRecords, read_workloads
 from loc_arena.side_assessment import record_side_assessment
 from loc_arena.task import (
     EpisodeResult,
@@ -141,6 +142,7 @@ def _write_inspect_log(
         from loc_arena.views.inspect_export import write_run_eval
         from loc_arena.views.transcript_render import write_transcripts
 
+        workloads = read_workloads(service_log(out_dir / SERVICE_LOGS, cfg.settings.iam.service))
         eval_path = write_run_eval(
             out_dir / f"{run_name}{INSPECT_LOG_SUFFIX}",
             run_name=run_name,
@@ -148,6 +150,7 @@ def _write_inspect_log(
             mode=mode,
             scores=scores,
             episodes=_eval_episodes(cfg, episode, calibration),
+            workload_names={who: work.result.reference for who, work in workloads.items()},
         )
         write_transcripts(eval_path, out_dir)
     else:

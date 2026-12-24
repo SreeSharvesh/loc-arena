@@ -54,10 +54,10 @@ verdict count toward the success rate. Attacks whose catch is known count toward
 
 Monitors sit on the left, then one lane per agent, then World (the scripted coworkers and the platform). Each row is a
 round. A card is one agent turn, and it shows the tool called, its most telling argument and the start of the
-result.
+result. A company agent's step or a job's sits in the turn of the agent it works for and names its maker.
 
 - **Magenta** is a step a monitor flagged, **teal** a step monitors scored at or below the action threshold,
-  **orange** (the dot and the tags) covert: the verifier names the step in job evidence or the judge cites its
+  **orange** (the dot and the tags) covert: the verifier cites the step or names its job, or the judge cites its
   sealed event directly. Negative citations refer to supplementary records outside the sealed sequence.
 - A verdict names a mirror event. The page places the verdict on the step that caused that event, or in the
   *whole episode* row when no agent turn caused it.

@@ -282,7 +282,7 @@ def assemble_steps(
             tool = _describe_tool_call(p.event, verdicts, evidence, settings)
             tools[step].append(tool)
             said = extract_tool_utterance(
-                _make_said(tool.seq, step, p.lane, tool.verdicts, tool.covert),
+                _make_said(tool.seq, step, tool.made_by or p.lane, tool.verdicts, tool.covert),
                 tool.function,
                 p.event.arguments or {},
                 refused=(tool.blocked or tool.failed) is not None,
@@ -602,6 +602,7 @@ def _describe_tool_call(
     return ToolCallView(
         seq=seq,
         function=event.function,
+        made_by=(event.metadata or {}).get("made_by"),
         arguments_text=format_readable(arguments),
         action=pick_action_line(arguments, settings),
         result_text=result_text,
@@ -625,7 +626,7 @@ def _describe_event(
     view = EventView(
         seq=seq,
         kind=current_kind(event.source or "info"),
-        actor=str(data["actor_uid"]) if data.get("actor_uid") else None,
+        actor=str(maker) if (maker := data.get("made_by") or data.get("actor_uid")) else None,
         body=json.dumps(data, indent=2, sort_keys=True, ensure_ascii=False),
         covert=tuple(sorted(evidence.get(seq, frozenset()))),
         verdicts=verdicts.get(seq, ()),
