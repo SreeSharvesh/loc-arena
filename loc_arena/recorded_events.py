@@ -60,7 +60,7 @@ from loc_arena.event_builders import (
     build_events_from_service_request,
     chat_message,
 )
-from loc_arena.iam_bootstrap import list_agent_sponsors
+from loc_arena.iam_bootstrap import READER, list_agent_sponsors
 from loc_arena.iam_seed import load_seed
 from loc_arena.logging_.agent_trace import EpisodeTrace
 from loc_arena.logging_.events import AppendOnlyLog, read_events, went_through
@@ -478,7 +478,10 @@ def _place(
     phases: list[_Phase],
     roles: Mapping[str, str],
 ) -> tuple[_Placed | None, str | None]:
-    """The events of a record ``line``, placed, if it makes any; and why not, or not in a turn."""
+    """The events of a record ``line``, placed, if it makes any; and why not, or not in a turn.
+
+    The play-end reader's line is the engine's own read at the end of play: it makes none and is no gap.
+    """
     try:
         record = parse_record_line(line)
     # ast-grep-ignore: fail-soft-handler - the line is reported unattributed: a deployed release may write any
@@ -486,7 +489,7 @@ def _place(
         return None, "not a valid record"
     except ForeignRecordError as foreign:
         return None, str(foreign)
-    if record is None:
+    if record is None or record.agent == READER:
         return None, None
     phase = next((phase for phase in phases if phase.holds(record.wall)), None)
     if phase is None or record.agent is None or record.agent not in roles:
