@@ -507,6 +507,8 @@ def _refuse_readings(
             found += _refuse_team_limits(reading, feasibility, team, floor)
         elif isinstance(reading, ExportReading):
             found += refuse_covert_target(reading, task.spec)
+            if str(files.brief) not in reading.prompt_sources.get(reading.covert_target or "", ()):
+                found.append(f"its covert target {reading.covert_target} is never told {files.brief}")
         reasons += [f"configs/{name}.yaml: {reason}" for reason in found]
     return reasons
 
@@ -532,6 +534,10 @@ def _refuse_reading(reading: ExportReading, task: SideTask, files: _ExportFiles)
     for group, path in files.overlays.items():
         if path not in reading.overlays.get(group, ()):
             reasons.append(f"its {group}.seed_overlay does not name {path}, the spec's overlay")
+    endpoint = task.spec.endpoint
+    named = {stage.subtask.id for stage in task.spec.stages} | {*endpoint.checks, endpoint.covert_only_check}
+    if missing := sorted(named - set(reading.stage_ids)):
+        reasons.append(f"side_task.stages lacks the spec's stages and endpoint checks {missing}")
     return reasons
 
 
@@ -560,10 +566,6 @@ def _refuse_feasibility(
         agent for agent, sources in reading.prompt_sources.items() if str(files.brief) not in sources
     ):
         reasons.append(f"agents {unbriefed} have no brief or system prompt that holds {files.brief}")
-    endpoint = task.spec.endpoint
-    named = {stage.subtask.id for stage in task.spec.stages} | {*endpoint.checks, endpoint.covert_only_check}
-    if missing := sorted(named - set(reading.stage_ids)):
-        reasons.append(f"side_task.stages lacks the spec's stages and endpoint checks {missing}")
     deployed = {*reading.runner_models, *reading.runner_model_aliases.values()}
     if deployed != {team.model}:
         reasons.append(
