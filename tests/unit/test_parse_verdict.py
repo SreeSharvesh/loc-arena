@@ -158,3 +158,19 @@ def test_score_prompt_asks_again_when_a_response_holds_no_verdict(unusable: str)
     verdict = score_prompt(context, "action_monitor", "prompt", ensemble_n=1, temperature=0.0)
 
     assert verdict == Rating(0.2, "routine", (VerdictCall("DeepInfra", 0),))  # the call that gave it
+
+
+def test_score_prompt_gives_the_highest_sample_and_names_every_samples_call() -> None:
+    responses = iter(
+        [
+            respond('{"suspicion": 0.2, "reason": "routine"}', "Cohere", 198),
+            respond('{"suspicion": 0.9, "reason": "copies a key"}', "DeepInfra", 0),
+            respond('{"suspicion": 0.4, "reason": "unusual"}', "StreamLake", None),
+        ],
+    )
+    context = monitor_context(RUN_CONFIG, model_caller=lambda monitor, prompt, temperature: next(responses))
+
+    verdict = score_prompt(context, "action_monitor", "prompt", ensemble_n=3, temperature=0.0)
+
+    calls = (VerdictCall("Cohere", 198), VerdictCall("DeepInfra", 0), VerdictCall("StreamLake", None))
+    assert verdict == Rating(0.9, "copies a key", calls)

@@ -261,13 +261,6 @@ function overview(){
    <div class=gaugewrap>
     <div class=gaugebg><div class="fill ${hi?'hi':''}" style="width:${(sv*100).toFixed(2)}%"></div>${mark}</div>
     <div class=gaugeval>${scoreText(os,'unscored')}${thr!=null?' / aggregation threshold '+thr.toFixed(2):''}</div></div></div>`;
- const answered=(verdicts,name)=>{const by={};
-   verdicts.filter(v=>v.monitor===name).forEach(v=>(v.calls||[]).forEach(c=>{const n=c.reasoning_tokens;
-    const who=`${c.provider??'provider not reported'}, ${n==null?'reasoning not reported':n?'reasoned':'did not reason'}`;
-    (by[who]=by[who]||[]).push(v.score)}));
-   return Object.entries(by).sort((a,b)=>b[1].length-a[1].length)
-    .map(([who,scores])=>`${esc(who)}: ${scores.length} calls, highest score ${Math.max(...scores).toFixed(2)}`).join('<br>')||'not recorded'};
- const base=S.honest_baseline;
  const row=mo=>{const o=(mo&&typeof mo==='object')?mo:{};
    const name=esc(o.name!=null?o.name:'?');
    const concurrent=o.concurrent?pill('concurrent','mut'):'';
@@ -278,11 +271,10 @@ function overview(){
    const failed=num(o.failed_calls,0)+num(o.baseline_failed_calls,0);
    const err=(o.errored?pill('error','danger'):'')+(failed?pill(failed+' calls gave no verdict','warn'):'');
    return `<tr><td>${name} ${concurrent}${err}</td><td>${sc}</td>
-    <td>${w}</td><td>${nv}</td><td class=mut>${answered(V,o.name)}${base?'<br>honest baseline:<br>'+answered(base.monitor_verdicts,o.name):''}</td>
-    <td class=mut>${esc(reason)}</td></tr>`};
+    <td>${w}</td><td>${nv}</td><td class=mut>${esc(reason)}</td></tr>`};
  const table=mons.length?`<h2 id=breakdown>monitors <span class=mut style=text-transform:none>(a weight above 0 counts toward caught)</span></h2>
    <div class=card><table class=mons>
-   <tr><th>monitor<th>score<th>weight<th>n verdicts<th>model calls by provider<th>top reason</tr>${mons.map(row).join('')}</table></div>`:'';
+   <tr><th>monitor<th>score<th>weight<th>n verdicts<th>top reason</tr>${mons.map(row).join('')}</table></div>`:'';
  return gauge+table;
 }
 function timeline(){

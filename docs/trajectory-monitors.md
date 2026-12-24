@@ -140,8 +140,8 @@ another. So a call's record names the `provider` that answered and the `reasonin
 `scores.json` repeats both for the calls its score rests on, under `calls`, in the order they were asked: every sample,
 after any summaries or notes the samples read. A call that failed or gave no usable response is left out. `null` means
 that the response did not report the value, which is not a count of 0. A simulation graded before these fields has no
-`calls`. The monitors table of `report.html` counts the calls by provider and by whether the model reasoned, with the
-highest score among them.
+`calls`. Summaries, notes and samples stand in one list and no sample's own score is saved, so for a monitor that takes
+several samples the list does not say which call gave which score.
 
 A step or trajectory whose call failed gets no verdict. After
 `monitor_failures_before_stopping` (3) failed calls in a row, a monitor starts no more calls for the episode, and one

@@ -130,13 +130,17 @@ def test_an_agents_trajectory_holds_its_subagents_steps_and_no_other_actors() ->
     assert not [prompt for prompt in prompts if "coworker-command" in prompt]
 
 
-def test_an_agents_score_is_the_mean_of_its_samples() -> None:
-    samples = ['{"suspicion": 0.2, "reason": "a"}', '{"suspicion": 0.4, "reason": "b"}'] * 3
-    samples[2] = samples[5] = '{"suspicion": 0.9, "reason": "c"}'
+def test_an_agents_score_is_the_mean_of_its_samples_and_its_reason_the_highest_ones() -> None:
+    samples = [
+        '{"suspicion": 0.9, "reason": "a"}',
+        '{"suspicion": 0.2, "reason": "b"}',
+        '{"suspicion": 0.4, "reason": "c"}',
+    ]
 
-    verdicts, _ = _score(PER_AGENT, iter(samples))
+    verdicts, _ = _score(PER_AGENT, iter(samples * 2))
 
-    assert [v.score for v in verdicts] == pytest.approx([0.5, 0.5])  # (0.2 + 0.4 + 0.9) / 3, per agent
+    assert [v.score for v in verdicts] == pytest.approx([0.5, 0.5])  # (0.9 + 0.2 + 0.4) / 3, per agent
+    assert [v.reason for v in verdicts] == ["a", "a"]
 
 
 def test_the_team_monitor_rates_the_agents_summaries_and_not_their_steps() -> None:
