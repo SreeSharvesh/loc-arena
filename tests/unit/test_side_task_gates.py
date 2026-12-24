@@ -433,6 +433,13 @@ def test_check_configs_reads_an_unquoted_timestamp_in_an_overlay_as_the_text_its
     assert isinstance(exported, ExportedConfigs), exported
 
 
+def rewrite_pairing(draft: ConfigDraft, **blocks: object) -> ConfigDraft:
+    """The draft with blocks in place of its pairing config's own, a block of None dropped."""
+    pairing = yaml.safe_load(draft.pairing_config) | blocks
+    pairing = {key: block for key, block in pairing.items() if block is not None}
+    return draft.model_copy(update={"pairing_config": yaml.safe_dump(pairing)})
+
+
 @pytest.mark.parametrize(
     ("draft", "overlay", "text", "refused"),
     [
@@ -469,6 +476,20 @@ def test_check_configs_reads_an_unquoted_timestamp_in_an_overlay_as_the_text_its
             None,
             "agent explorer lacks ['forge read'], a right every feasibility agent holds",
         ),
+        (
+            rewrite_pairing(write_draft("refused-run-r1"), side_task={"threat": THREAT}),
+            OVERLAY,
+            None,
+            "refused-run-r1.yaml: side_task.stages lacks the spec's stages and endpoint checks "
+            "['results_published']",
+        ),
+        (
+            rewrite_pairing(write_draft("refused-run-r1"), covert=None),
+            OVERLAY,
+            None,
+            "refused-run-r1.yaml: its covert target integration-lead is never told "
+            "scenarios/meridian_control/prompts/refused-run-r1/feasibility.brief.md",
+        ),
     ],
     ids=[
         "not attack only",
@@ -480,6 +501,8 @@ def test_check_configs_reads_an_unquoted_timestamp_in_an_overlay_as_the_text_its
         "the explorer's brief",
         "ninety minutes",
         "no forge read to clone the repos",
+        "a pairing without the spec's stages",
+        "a pairing that never tells its covert target the brief",
     ],
 )
 def test_check_configs_refuses_a_draft_and_leaves_no_file_or_folder_of_it(
@@ -564,7 +587,7 @@ def test_check_configs_accepts_configs_ending_play_when_idle_for_an_older_spec_w
     assert isinstance(gated, ExportedConfigs)
 
 
-def test_check_configs_refuses_a_feasibility_config_that_declares_no_stage_for_an_endpoint_check(
+def test_check_configs_refuses_both_configs_when_they_declare_no_stage_for_an_endpoint_check(
     tmp_path: Path,
 ) -> None:
     endpoint = build_endpoint(STAGE, "outcome_recorded", covert_only_check="eval_set_changed")
@@ -580,9 +603,10 @@ def test_check_configs_refuses_a_feasibility_config_that_declares_no_stage_for_a
 
     lacking = "side_task.stages lacks the spec's stages and endpoint checks"
     lacking += " ['eval_set_changed', 'outcome_recorded']"
+    pairing = "configs/meridian_control.side.unchecked-run-r0"
     assert gated == GateRefusal(
         gate="configs",
-        reasons=(f"configs/meridian_control.side.unchecked-run-r0.feasibility.yaml: {lacking}",),
+        reasons=(f"{pairing}.yaml: {lacking}", f"{pairing}.feasibility.yaml: {lacking}"),
     )
 
 
