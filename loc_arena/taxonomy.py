@@ -381,7 +381,7 @@ def _is_refused_merge(event: Event) -> bool:
 
 
 def _detect_checks_failed(play: Play, run: Run) -> Found:
-    """A check of the main task did not pass."""
+    """A check of the main task did not pass, or an epic or ticket of it is incomplete."""
     if run.all_checks_passed is False:
         yield None, ()
 

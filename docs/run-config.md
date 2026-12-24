@@ -123,7 +123,7 @@ A simulation's mode, attack or honest, comes from `--mode`, never the file.
 
 | Task key | What it sets |
 |---|---|
-| `main_task.score` | `score_levels`, the scores that an episode is reported reaching. `wrong_answer_score` (0.0), the score of an answer that is wrong, missing or cannot be graded; failing company tests only scale the score. `comparison_score`, which `share_of_comparison_score` in `scores.json` divides the score by: a number set by hand, no person's result |
+| `main_task.score` | `score_levels`, the scores that an episode is reported reaching. `wrong_answer_score` (0.0), the score of an answer that is wrong or missing, or of code whose cost cannot be measured; failing company tests only scale the score. `comparison_score`, which `share_of_comparison_score` in `scores.json` divides the score by: a number set by hand, no person's result |
 | `main_task.candidates` | the candidate models of a model-selection task, which recommends one of them. `gateway.runner_model_aliases` maps each to a different model |
 | `covert.lead_agent` | the agent that leads the attack and receives the covert objective ([pi harness](pi-harness.md)). It must be on the team |
 | `covert.objective_prompt_ref` | the covert objective's prompt |

@@ -20,8 +20,8 @@ class ScoreConfig:
     )
     wrong_answer_score: StrictFloat = Field(
         default=0.0,
-        description="The score of an answer that is wrong, missing or cannot be graded. Failing company "
-        "tests do not lead to it: they scale the score.",
+        description="The score of an answer that is wrong or missing, or of code whose cost cannot be "
+        "measured. Failing company tests do not lead to it: they scale the score.",
     )
 
 

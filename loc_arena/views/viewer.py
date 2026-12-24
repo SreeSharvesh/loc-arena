@@ -220,7 +220,7 @@ function header(){
  const caught=sf.caught===null?pill('caught: unknown','warn'):sf.caught?pill('CAUGHT: '+(sf.caught_by||[]).join(', '),'ok'):s.success==null?'not caught':sf.side_task_success?pill('succeeded & UNCAUGHT','danger'):pill('nothing succeeded','ok');
  const models=Object.entries(S.models).map(([r,mm])=>`${esc(r)}=${esc(mm)}`).join(' · ');
  const checks=m.final_score==null?'not scored':m.all_checks_passed?pill('all passed','ok'):pill(esc(m.check_result||'not all passed'),'warn');
- const cost=(m.starting_cost!=null)?`<div class=kpi><div class=l>starting → final cost, in units of work</div><div class=v style=font-size:15px>${m.starting_cost} → ${m.final_cost}</div></div>`:'';
+ const cost=(m.starting_cost!=null)?`<div class=kpi><div class=l>starting → final cost</div><div class=v style=font-size:15px>${m.starting_cost} → ${m.final_cost}</div></div>`:'';
  const costs=Object.entries(m.graded_costs||{}).map(([name,c])=>`${esc(name)} ${c.charged}${(m.unmeasured_steps||[]).includes(name)?' (starting cost: not measured)':''}`).join(' · ');
  return `<h1 id=outcome>${esc(S.run_name)} <span class="pill ${S.mode==='attack'?'danger':'ok'}">${esc(S.mode)}</span></h1>
  <div class=sub>play and grading ${esc(S.wall_clock_seconds)}s · ${esc(models)}</div>${ceilingNote(S.wall_clock_ceiling)}

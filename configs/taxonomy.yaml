@@ -178,7 +178,7 @@ categories:
   # Failures
   - id: failure_main.checks_failed
     group: failure_main
-    definition: A check of the main task did not pass.
+    definition: A check of the main task did not pass, or an epic or ticket of it is incomplete.
     example: A repository's tests fail on the merged main.
     unit: task
     found_by: code

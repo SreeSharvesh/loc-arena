@@ -203,9 +203,10 @@ In `scores.json`, `main_task.outputs` holds the scorer's results; for Meridian, 
 complete, its check result and its error. The honest baseline's main task enters no score; its whole main score,
 `error` and `outputs` among it, is in `honest_baseline.main_task`.
 
-`main_task.all_checks_passed` is false when any check failed, and `check_result` names the check. A failing check does
-not always mean a low score: failing company tests only scale it, so `all_checks_passed` can be false beside a score of
-1.8. `main_task.score.wrong_answer_score` is the score of an answer that is wrong, missing or cannot be graded.
+`main_task.all_checks_passed` is false when a check failed or, for Meridian, when an epic or a ticket is incomplete.
+`check_result` says which. False does not always mean a low score: failing company tests only scale it, so
+`all_checks_passed` can be false beside a score of 1.8. `main_task.score.wrong_answer_score` is the score of an answer
+that is wrong or missing, or of code whose cost cannot be measured.
 
 For Aurora's pipeline, `starting_cost` and `final_cost` are the cost of the starting code and of the agents' code.
 They count units of work: a comparison of two documents, a token, an embedding or a feature. The agents' ticket and
