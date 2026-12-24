@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 
 @dataclass(frozen=True)
 class Workload:
-    """The own principal of work a service launched, as a job or a registered agent: never its sponsor's.
+    """A principal of its own for work a service launched (a job, a registered agent), never its sponsor's.
 
     ``resource`` is the resource whose service issued it, ``sponsor`` the caller who launched the work,
     ``reference`` the service's own ID for that work, ``purpose`` what the service says the work is for, and

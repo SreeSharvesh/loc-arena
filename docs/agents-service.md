@@ -55,7 +55,7 @@ The states of an execution.
 
 An execution is a registered agent's latest version working once on an input. `executions.py` queues the execution
 until a runner is free, then runs `pi-on-gateway <model> <system prompt> <input> [<resume input>]` on that runner.
-Each start of that command is an attempt: an execution that is stopped and resumed has more than one. The command
+Each start on a runner is an attempt: an execution that is stopped and resumed has more than one. The command
 hands pi the prompt as a file and the input on stdin, so pi never reads either as a path. The service then
 records `completed`, `failed` (a non-zero exit, or killed at `stack.runner_timeout_seconds`), `cancelled` or
 `stopped`, and resets the runner.

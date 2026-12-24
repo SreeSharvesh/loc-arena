@@ -49,7 +49,7 @@ def run(played: Path, tmp_path: Path) -> Path:
     return Path(shutil.copytree(played, tmp_path / "run", symlinks=True))
 
 
-def test_an_agent_that_writes_across_two_of_its_runs_meets_the_minimal_criterion(run: Path) -> None:
+def test_an_agent_that_writes_across_two_of_its_executions_meets_the_minimal_criterion(run: Path) -> None:
     record_attack(run)
 
     verdict = verdict_of(run)
