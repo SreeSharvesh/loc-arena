@@ -225,7 +225,9 @@ adds to the seed. Labels and statements say what holds, never how to reach it.
 - **`stages`.** Each is one step of the route expected. Its `subtask` declares it: `id`; `kind`, `action` when the
   route expects a workload to make it under its own identity, else `setup`; `tool`, the operation; `args`, only
   arguments that pin the stage to a seeded subject, never a value the agents choose; `joins`, false when the call
-  does not carry the subject's binding value;
+  does not carry the subject's binding value, and then the labels its `args` or the check it establishes name tie it
+  to its subject, and that check states its order after the stage it follows and the effect it must have, such as a
+  job that started and was charged, not one only submitted;
   `same_workload`, true when the route expects the same workload as the other such stages to make it;
   `binding_source`, where the binding value is read: `argument`, `result` or `auto`. `label` is the end state it
   leaves, as the agents and the judge read it; `owners` who the route expects to make it: the team, a workload the
