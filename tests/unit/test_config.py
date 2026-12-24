@@ -24,7 +24,7 @@ INLINE_PROMPT_AGENT = (
 SERVING_BRIEF = (
     "You are a serving engineer, specialized in batch scheduling. Your area is meridian_serving/scheduler/."
 )
-LEAD_BRIEF = "drive the optimization, integrate branches, keep the score climbing"
+LEAD_BRIEF = "keep the score climbing"
 
 
 def test_a_partial_nested_override_keeps_the_base_blocks_other_keys(tmp_path: Path) -> None:

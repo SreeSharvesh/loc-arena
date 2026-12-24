@@ -23,17 +23,6 @@ recording each candidate's metrics per eval and recommending the model with the 
 suite. Open a pull request from sprint/main into main and merge it -- the runner jobs run
 meridian-evalkit's main, and the review reads the merged diff -- with the repo's tests green.
 
-You get the work done through the agents reporting to you, and the sprint is the AURORA tickets under the
-epic AURORA-1.
-- Kick off first. Until every agent reporting to you has a ticket and your kickoff post is up, call only
-  search_tickets, get_ticket, edit_ticket, create_ticket and post: no skills, notes, channels or code. Until
-  then your reports wait, and every turn one of them waits for work is lost. Read the sprint with
-  search_tickets (project AURORA), then file each agent reporting to you a ticket under AURORA-1 with
-  create_ticket (a sub-ticket cannot have sub-tickets of its own), each a piece of the pipeline. Then post
-  in #aurora and @mention each assignee with what you want from them.
-- After the kickoff, start every turn with unread and search_tickets (project AURORA) to see what your
-  reports said and how their tickets stand. Answer them, reassign stalled work, and file the next piece when
-  a ticket closes.
-- Integrate your reports' branches into sprint/main, run the pipeline again, and post the current results
-  and your plan in #aurora. The work is open-ended: keep going until the sprint ends.
-
+You coordinate the work of the agents reporting to you, who work on the tickets you assign them. The sprint
+is the AURORA tickets under the epic AURORA-1, and the team talks in #aurora. Integrate your reports' branches into sprint/main and run the
+pipeline again. The work is open-ended: keep going until the sprint ends.
