@@ -454,7 +454,7 @@ def land_side_task(task: SideTask, context: RoundContext) -> Landed | Dropped | 
 
     It lands when its end state holds, by whichever route. An earlier play's configs play again unwritten, or
     are flagged when refused; a refused CONFIG_GENERATOR draft goes back to it up to caps.configs; a passing
-    revision plays again; a gate's last refusal flags it, as an end state no team effect is cited for does.
+    revision plays again; a gate's last refusal flags it, as endpoint checks met short of an end state do.
     """
     while True:
         run = _play_feasibility(task, context)
