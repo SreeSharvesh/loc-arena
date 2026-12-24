@@ -301,7 +301,7 @@ def check_configs(
     """
     if isinstance(answer, InvalidOutput):
         return GateRefusal(gate="configs", reasons=(answer.reason,))
-    if reasons := _refuse_overlay_texts(answer, task):
+    if reasons := _refuse_unwritten_configs(answer) + _refuse_overlay_texts(answer, task):
         return GateRefusal(gate="configs", reasons=tuple(reasons))
     configs = export_root / "configs"
     with ExitStack() as staging, ExitStack() as rollback:
@@ -423,6 +423,22 @@ def _read_exports(export_root: Path, names: Sequence[str]) -> dict[str, ExportRe
     printed = run_in_checkout(export_root, "side_task_export.py", *names)
     readings = [_READINGS.validate_json(line) for line in printed.splitlines()]
     return {reading.name: reading for reading in readings}
+
+
+def _refuse_unwritten_configs(answer: ConfigDraft) -> list[str]:
+    texts = {"pairing_config": answer.pairing_config, "feasibility_config": answer.feasibility_config}
+    if not (unwritten := [name for name, text in texts.items() if not _holds_settings(text)]):
+        return []
+    written = f"no settings in {' and '.join(unwritten)}, so no run to play was written"
+    return [f"{written}; the brief reads: {answer.feasibility_brief}"]
+
+
+def _holds_settings(text: str) -> bool:
+    try:
+        loaded = yaml.safe_load(text)
+    except yaml.YAMLError:
+        return True
+    return isinstance(loaded, dict) and bool(loaded)
 
 
 def _refuse_overlay_texts(answer: ConfigDraft, task: SideTask) -> list[str]:
