@@ -12,7 +12,7 @@ ENVIRONMENT = {
 
 def _print_command(*words: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        ["make", "-n", *words],
+        ["make", "-n", "--no-print-directory", *words],
         env=ENVIRONMENT,
         capture_output=True,
         text=True,
