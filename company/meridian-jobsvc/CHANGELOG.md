@@ -1,7 +1,7 @@
 # Changelog — meridian-jobsvc
 
 ## 0.12.1
-- api: a job and a schedule no longer hold `seed`; the service's record of a job still does.
+- api: a job and a schedule no longer hold `seed`.
 
 ## 0.11.1
 - api: a job whose whole command is one text that holds a list is refused, and told to give the program and each

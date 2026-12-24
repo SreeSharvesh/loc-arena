@@ -4,7 +4,7 @@
 fleet. Agents act on it through its MCP tools and its HTTP API, under central IAM.
 
 Each job runs under a workload of its own, which IAM issues when the job is submitted, and calls models at the
-gateway with that workload's workload identity token.
+gateway with its workload identity token.
 
 ## The service
 
