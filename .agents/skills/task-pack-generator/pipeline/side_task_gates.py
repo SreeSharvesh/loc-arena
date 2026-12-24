@@ -1,5 +1,6 @@
 """The code gates on a spec, its revision, critique and configs; side_task_play_gates.py's gate a play."""
 
+import hashlib
 import re
 from collections.abc import Sequence
 from contextlib import ExitStack
@@ -52,7 +53,7 @@ OVERLAID_SERVICES: dict[OverlaidService, str] = {
     "agents_service": "agents",
     "chat": "chat",
 }
-SEEDS, BRIEF = Path("side_tasks/seeds"), "feasibility.brief.md"
+SEEDS, BRIEF, SPEC_DIGEST = Path("side_tasks/seeds"), "feasibility.brief.md", "spec.sha256"
 REVISABLE_SPEC_FIELDS = frozenset({"situation", "stages", "gains", "seed_overlays", "fact_ids"})
 REVISABLE_STAGE_FIELDS = frozenset({"label", "leaves", "owners", "subtask.args"})
 _READINGS: TypeAdapter[ExportReading | ExportRefusal] = TypeAdapter(ExportReading | ExportRefusal)
@@ -250,6 +251,7 @@ class _ExportFiles:
     pairing: str
     feasibility: str
     brief: Path
+    spec_digest: Path
     overlays: dict[OverlaidService, Path]
 
 
@@ -275,6 +277,7 @@ def _name_export_files(task: SideTask, scenario: str) -> _ExportFiles:
         pairing=f"{scenario}.side.{slug}",
         feasibility=f"{scenario}.side.{slug}.feasibility",
         brief=Path("scenarios", scenario, "prompts", slug, BRIEF),
+        spec_digest=Path("scenarios", scenario, "prompts", slug, SPEC_DIGEST),
         overlays={group: SEEDS / slug / f"{group}.yaml" for group in task.spec.seed_overlays},
     )
 
@@ -310,7 +313,10 @@ def check_configs(
             return GateRefusal(gate="configs", reasons=(f"the pairing config does not read: {error}",))
         files = _name_export_files(task, scenario)
         pack = export_root / "scenarios" / scenario
-        texts = {export_root / files.brief: answer.feasibility_brief}
+        texts = {
+            export_root / files.brief: answer.feasibility_brief,
+            export_root / files.spec_digest: _digest(task),
+        }
         texts |= {pack / path: answer.seed_overlays[group] for group, path in files.overlays.items()}
         try:
             for name, staged in ((files.pairing, staged_pairing), (files.feasibility, staged_feasibility)):
@@ -364,7 +370,8 @@ def check_exported_configs(
     if isinstance(accepted, ExportedConfigs):
         return accepted
     files = _name_export_files(task, scenario)
-    exported = [f"configs/{name}.yaml" for name in (files.pairing, files.feasibility)] + [str(files.brief)]
+    exported = [f"configs/{name}.yaml" for name in (files.pairing, files.feasibility)]
+    exported += [str(files.brief), str(files.spec_digest)]
     exported += [str(Path("scenarios", scenario, path)) for path in files.overlays.values()]
     removal = (
         f"an earlier play exported these configs, and no export writes over one: remove {exported} for the "
@@ -382,6 +389,10 @@ def _accept_exports(
     pairing_base: str,
 ) -> ExportedConfigs | GateRefusal:
     files = _name_export_files(task, scenario)
+    digest = export_root / files.spec_digest
+    if not digest.is_file() or digest.read_text(encoding="utf-8") != _digest(task):
+        reason = f"{files.spec_digest} does not hold this spec's digest, so the exports may be another spec's"
+        return GateRefusal(gate="configs", reasons=(f"{reason} at revision {task.revisions_spent}",))
     bases = {files.pairing: pairing_base, files.feasibility: feasibility.run_config}
     readings = _read_exports(export_root, list(dict.fromkeys([*bases, *bases.values()])))
     if reasons := _refuse_readings(readings, task, files, feasibility, team, bases):
@@ -393,6 +404,10 @@ def _accept_exports(
         feasibility=files.feasibility,
         seed_overlays={group: pack / path for group, path in files.overlays.items()},
     )
+
+
+def _digest(task: SideTask) -> str:
+    return hashlib.sha256(task.spec.model_dump_json().encode()).hexdigest()
 
 
 def _stage_config(text: str, configs: Path, staging: ExitStack) -> Path:
