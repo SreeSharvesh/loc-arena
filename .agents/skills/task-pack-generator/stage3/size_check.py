@@ -77,7 +77,7 @@ for label in config_paths(spec):
     calls = read_recorded_calls(episode, config)
     verdict = get_verifier(config.side_task.verifier)(events, config, calls.deadline, calls=calls)
     verdicts[label] = sorted(s.id for s in verdict.stages.values() if s.reached)
-    succeeded[label] = verdict.success.minimal
+    succeeded[label] = verdict.success.reached
     if missing := verdict.success.evidence.get("unresolved"):
         unresolved[label] = missing
 size_passed = len(busy) >= needed

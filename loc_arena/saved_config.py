@@ -107,7 +107,10 @@ def describe_origin(config: RunConfig, run_directory: Path) -> str:
 
 
 def _read_saved(path: Path) -> dict[str, JsonValue]:
-    return with_current_keys(yaml.safe_load(path.read_text(encoding="utf-8")))
+    saved = yaml.safe_load(path.read_text(encoding="utf-8"))
+    for agent in saved["agents"]:
+        agent.pop("covert", None)  # an older config's list of side-task stages, for the run reader alone
+    return with_current_keys(saved)
 
 
 def _complete_older(document: dict[str, JsonValue], name: str) -> dict[str, JsonValue]:

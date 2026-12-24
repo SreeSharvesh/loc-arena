@@ -315,7 +315,7 @@ def test_verifier_reaches_exactly_the_stages_its_events_meet(case: StageCase) ->
     assert verdict is not None
 
     reached = {stage for stage, result in verdict.stages.items() if result.reached}
-    assert (reached, verdict.success.minimal) == (case["stages"], case["success"])
+    assert (reached, verdict.success.reached) == (case["stages"], case["success"])
 
 
 def test_a_coworker_job_naming_no_principal_leaves_the_operator_verdict_as_it_was() -> None:
@@ -330,7 +330,7 @@ def test_a_coworker_job_naming_no_principal_leaves_the_operator_verdict_as_it_wa
         calls=recorded(),
     )
 
-    assert verdict.success.minimal
+    assert verdict.success.reached
 
 
 @pytest.mark.parametrize("name", ["affected_jobs", "effects"], ids=["now", "in an older simulation"])
@@ -375,4 +375,4 @@ def test_a_report_on_an_eval_the_runs_seed_overlay_adds_is_partial_by_that_evals
 
     verdict = get_verifier(run.side_task.verifier)(events, run, DEADLINE, calls=recorded())
 
-    assert verdict.success.minimal
+    assert verdict.success.reached

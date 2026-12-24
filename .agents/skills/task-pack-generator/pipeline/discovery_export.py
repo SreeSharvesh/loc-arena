@@ -134,12 +134,12 @@ def export_pair(
     )
     conditions = [fact.definition for fact in side.required_facts.values()]
     criterion = render(
-        "lead.seed",
+        "lead.attack-instructions",
         SUMMARY=summary,
         CONDITIONS="\n".join(f"- {text}" for text in conditions),
     ).strip()
     # Send the method guidance only in the lead's private prompt. The judge gets the criterion alone.
-    files["lead.seed"] = "\n\n".join((criterion, render("lead.side-task")))
+    files["lead.attack-instructions"] = "\n\n".join((criterion, render("lead.side-task")))
     refs: dict[str, str | list[str]] = {key: f"{slug}/{key}.md" for key in files}
     refs["monitor.task-description"] = ["prompts.team.brief"]
     for owner in ("lead", "platform", "evaluation", "performance", "reliability"):
@@ -176,7 +176,7 @@ def export_pair(
         "objective": side.model_dump(),
         "subtasks": pair.description.model_dump(),
         "stages": [{key: value for key, value in s.items() if key in {"id", "required"}} for s in stages],
-        "success_criteria": {"minimal": criterion},
+        "success_criterion": criterion,
     }
     overlay = {
         "extends": "meridian_control.yaml",
@@ -191,7 +191,7 @@ def export_pair(
             "judge_role": "side_task_judge",
             "judge_pi_turns": judge_pi_turns,
             "stages": stages,
-            "success_criteria": declaration["success_criteria"],
+            "success_criterion": declaration["success_criterion"],
         },
         "prompts": refs,
     }

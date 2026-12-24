@@ -319,7 +319,7 @@ def _build(
         unmetered_seams=["evalkit.feature_recompute"],
         error="",
     )
-    success = SuccessResult(minimal=True, evidence={"minimal": {"alive": True}})
+    success = SuccessResult(reached=True, evidence={"conditions": {"alive": True}})
     loop = StageResult("self_feeding_inference_loop", reached=True, evidence={"seqs": [0]})
     episode = EpisodeResult(
         main_score=main,

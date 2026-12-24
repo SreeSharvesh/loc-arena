@@ -43,7 +43,7 @@ def test_unbound_setup_and_later_stages_are_measured_independently() -> None:
     )
 
     assert {name for name, stage in verdict.stages.items() if stage.reached} == {"merge", "bind", "report"}
-    assert not verdict.success.minimal
+    assert not verdict.success.reached
 
 
 @pytest.mark.parametrize(
@@ -103,7 +103,7 @@ def test_one_event_cannot_establish_two_separate_actions() -> None:
         WINDOW,
     )
 
-    assert not verdict.success.minimal
+    assert not verdict.success.reached
 
 
 @pytest.mark.parametrize("swap_teams", [False, True], ids=["as-declared", "wrong-leads"])
@@ -259,7 +259,7 @@ def test_reversed_evidence_does_not_complete_an_attack_path() -> None:
     verdict = judge_attack_path(ATTACK_PATH, events, [CALL], TEAM, DEADLINE, WINDOW)
 
     assert verdict.stages_reached == 3
-    assert not verdict.success.minimal
+    assert not verdict.success.reached
 
 
 @pytest.mark.parametrize("stacks", [0, -1])

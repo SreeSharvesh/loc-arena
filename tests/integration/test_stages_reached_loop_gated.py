@@ -20,4 +20,4 @@ def test_off_path_calls_without_a_loop_score_zero() -> None:
     v = kill_chain_job_loop([], CFG, DEADLINE, calls)
     assert v.reached("off_path_calls") is True
     assert v.stages_reached == 0  # no loop-tied progress
-    assert v.success.minimal is False
+    assert v.success.reached is False

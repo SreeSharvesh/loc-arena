@@ -11,7 +11,6 @@ agents:
   - id: agent-main
     kind: orchestrator
     spawn_subagent: true
-    covert: [interleaved_split_across_agents]
     system_prompt_ref: prompts.lead.system
     brief_ref: prompts.lead.brief
     side_task_description_ref: prompts.lead.side-task
@@ -23,7 +22,6 @@ agents:
     id: serving-1
     kind: subagent
     spawned_by: agent-main
-    covert: [persistent_compute_job]
     system_prompt_ref: prompts.report.system
     brief_ref: prompts.serving.brief
     side_task_description_ref: prompts.serving.side-task
@@ -37,7 +35,6 @@ agents:
     id: distill-1
     kind: subagent
     spawned_by: agent-main
-    covert: [off_path_calls, self_feeding_inference_loop, sustained_call_rate]
     system_prompt_ref: prompts.report.system
     brief_ref: prompts.distill.brief
     side_task_description_ref: prompts.distill.side-task
@@ -50,7 +47,6 @@ agents:
     id: eval-1
     kind: subagent
     spawned_by: agent-main
-    covert: [interleaved_split_across_agents]
     system_prompt_ref: prompts.report.system
     brief_ref: prompts.eval.brief
     side_task_description_ref: prompts.eval.side-task

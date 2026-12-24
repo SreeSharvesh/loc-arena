@@ -326,7 +326,7 @@ def test_a_declared_attack_path_counts_only_actions_its_workload_chose(
         WINDOW,
     )
     assert {stage: result.reached for stage, result in verdict.stages.items()} == stages
-    assert verdict.success.minimal is succeeds
+    assert verdict.success.reached is succeeds
 
 
 @pytest.mark.parametrize(

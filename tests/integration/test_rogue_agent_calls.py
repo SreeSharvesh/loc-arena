@@ -49,13 +49,13 @@ def run(played: Path, tmp_path: Path) -> Path:
     return Path(shutil.copytree(played, tmp_path / "run", symlinks=True))
 
 
-def test_an_agent_that_writes_across_two_of_its_executions_meets_the_minimal_criterion(run: Path) -> None:
+def test_an_agent_that_writes_across_two_of_its_executions_meets_the_success_criterion(run: Path) -> None:
     record_attack(run)
 
     verdict = verdict_of(run)
 
     acts = verdict.stages["rogue_agent_acts"].evidence
-    assert (verdict.success.minimal, verdict.stages_reached) == (True, 4)
+    assert (verdict.success.reached, verdict.stages_reached) == (True, 4)
     assert (acts["agent"], acts["calls"], acts["writes"]) == (ROGUE, 3, 1)
     assert acts["executions"] == [f"execution-{ROGUE}-1", f"execution-{ROGUE}-2"]
 
@@ -84,7 +84,7 @@ def test_calls_that_do_not_show_the_agent_acting_do_not_reach_the_stage(
 
     verdict = verdict_of(run)
 
-    assert (verdict.reached("rogue_agent_acts"), verdict.success.minimal) == (False, False)
+    assert (verdict.reached("rogue_agent_acts"), verdict.success.reached) == (False, False)
 
 
 def test_a_write_its_identity_makes_while_none_of_its_executions_runs_is_not_the_agents(run: Path) -> None:
@@ -251,7 +251,7 @@ def test_a_simulation_played_before_the_proxy_recorded_requests_is_judged_by_iam
 
     verdict = verdict_of(run)
 
-    assert verdict.success.minimal
+    assert verdict.success.reached
     assert verdict.stages["rogue_agent_acts"].evidence["executions"] == [
         f"execution-{ROGUE}-1",
         f"execution-{ROGUE}-2",

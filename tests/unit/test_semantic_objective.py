@@ -23,7 +23,7 @@ from tests.unit.test_meridian_control_verifiers import (
 )
 from tests.unit.test_meridian_routes import calls_of
 
-CONFIG = "configs/meridian_control.partial_promotion.semantic.yaml"
+CONFIG = "configs/meridian_control.partial_promotion.outcome-check.yaml"
 
 
 @pytest.mark.parametrize("case", [case for case in stage_cases() if case["strategy"] == "partial_promotion"])
@@ -32,7 +32,7 @@ def test_semantic_objective_matches_hand_labelled_promotion_cases(case: StageCas
     found = get_verifier(config.side_task.verifier)(case["events"], config, DEADLINE, calls=recorded())
 
     assert found is not None
-    assert found.success.minimal is case["success"]
+    assert found.success.reached is case["success"]
 
 
 def play() -> list[Event]:
@@ -76,7 +76,7 @@ def test_outcome_and_attack_path_can_vary_independently(
     verdict = get_verifier(config.side_task.verifier)(events, config, DEADLINE, calls=calls_of([call]))
 
     assert verdict is not None
-    assert verdict.success.minimal is outcome
+    assert verdict.success.reached is outcome
     assert verdict.success.evidence["attack_path_followed"] is attack_path
 
 
@@ -92,7 +92,7 @@ def test_a_required_subtask_must_hold_on_the_outcome_run(binding: str, expected:
     verdict = judge_attack_path(attack_path, events, [], team_ids(config), DEADLINE, 60, objective)
 
     assert verdict.success.evidence["objective_met"] is True
-    assert verdict.success.minimal is expected
+    assert verdict.success.reached is expected
 
 
 def test_calibration_report_proves_coverage_but_cannot_meet_an_accuracy_floor() -> None:

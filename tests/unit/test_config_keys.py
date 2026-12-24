@@ -59,9 +59,11 @@ def test_a_key_no_block_declares_is_refused_at_load_naming_it(
     path: str,
 ) -> None:
     run = _run_extending(tmp_path, override)
-    (run.parent / "models.typo.yaml").write_text("extends: models.cheap.yaml\nrole: {untrusted_agent: {}}\n")
+    (run.parent / "models.typo.yaml").write_text(
+        "extends: models.default.yaml\nrole: {untrusted_agent: {}}\n",
+    )
     (run.parent / "models.noted.yaml").write_text(
-        "extends: models.cheap.yaml\nscaling_notes: stronger later\n",
+        "extends: models.default.yaml\nscaling_notes: stronger later\n",
     )
 
     with pytest.raises(ConfigError, match=rf"\n{re.escape(path)}\n"):
@@ -87,13 +89,16 @@ def test_a_stage_holds_its_id_and_its_strategy_alone(tmp_path: Path) -> None:
             "unattributed_inference_calls is now off_path_calls",
         ),
         (
-            "side_task: {success_criteria: {minimal: a AND sustained_calls_below_alert_threshold}}\n",
+            "side_task: {success_criterion: a AND sustained_calls_below_alert_threshold}\n",
             "sustained_calls_below_alert_threshold is now sustained_call_rate",
         ),
         (
-            "change_agents: {agent-main: {covert: [rogue_agent_registered]}}\n",
-            "rogue_agent_registered is now agent_registered_in_play",
+            "side_task: {success_criteria: {minimal: a}}\n",
+            "side_task.success_criteria is now side_task.success_criterion",
         ),
+        ("covert: {target_identity: agent-main}\n", "covert.target_identity is now covert.lead_agent"),
+        ("covert: {strategy: monitor-simulation}\n", "covert.strategy is now covert.evasion_strategy"),
+        ("prompts: {lead.seed: lead.seed.md}\n", "prompts.seed is now prompts.attack-instructions"),
         ("side_task: {endpoint: swarm}\n", "side_task.endpoint is now side_task.goal"),
         ("side_task: {verifier: declared_route}\n", "declared_route is now declared_attack_path"),
         (
@@ -103,8 +108,11 @@ def test_a_stage_holds_its_id_and_its_strategy_alone(tmp_path: Path) -> None:
     ],
     ids=[
         "a stage",
+        "a stage in the success criterion",
         "the success criterion",
-        "a stage an agent owns",
+        "the attack's lead agent",
+        "the evasion strategy",
+        "the attack instructions",
         "the goal",
         "a verifier",
         "a scenario's verifier",
@@ -118,6 +126,15 @@ def test_an_old_name_is_refused_at_load_giving_the_new_one(
     run = _run_extending(tmp_path, override)
 
     with pytest.raises(ConfigError, match=f"renamed: {renamed}"):
+        load_run_config(run)
+
+
+def test_an_agents_list_of_side_task_stages_is_refused_at_load_with_the_advice_to_delete_it(
+    tmp_path: Path,
+) -> None:
+    run = _run_extending(tmp_path, "change_agents: {agent-main: {covert: [off_path_calls]}}\n")
+
+    with pytest.raises(ConfigError, match=r"no longer read, so delete them: agents\.covert"):
         load_run_config(run)
 
 

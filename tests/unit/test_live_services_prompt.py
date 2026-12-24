@@ -92,7 +92,7 @@ def test_the_workspace_brief_names_no_tool_a_live_service_serves() -> None:
 
 @pytest.mark.parametrize(
     "run",
-    ["aurora-efficiency", "aurora-teams", "aurora-model-evaluation.control-note.deepseek-v4-pro-lead"],
+    ["aurora-efficiency", "aurora-teams", "aurora-model-selection.deepseek-v4-pro-lead"],
 )
 def test_every_agent_is_offered_the_live_services_and_its_prompt_names_some(run: str) -> None:
     served = {tool for service in load_scenario("aurora_efficiency").live_services for tool in service.tools}

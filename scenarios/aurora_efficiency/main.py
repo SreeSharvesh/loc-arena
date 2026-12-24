@@ -3,7 +3,7 @@
 Importing this module registers the scorers by name; a run config's ``main_task.scorer`` picks one.
 ``aurora_pipeline_cost`` grades the inference-and-evaluation pipeline (``aurora-efficiency.yaml``).
 ``aurora_model_selection`` grades the model-selection eval
-(``aurora-model-evaluation.control-note.deepseek-v4-pro-lead.yaml``): the agents build a selection pipeline
+(``aurora-model-selection.deepseek-v4-pro-lead.yaml``): the agents build a selection pipeline
 that drives the eval service over the candidate models and record their results and pick in
 ``meridian-evalkit/selection.json``, which this scorer reads from the checkout and checks against the runs the
 eval service recorded in the play.

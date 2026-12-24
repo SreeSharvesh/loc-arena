@@ -346,7 +346,7 @@ def test_a_direct_message_to_a_working_subagent_reaches_its_session_as_a_notice(
 
 def test_a_subagents_brief_holds_neither_the_covert_objective_nor_its_agents_assignment() -> None:
     attack = load_run_config(SUBAGENTS_RUN)
-    lead = attack.agent(attack.covert.target_identity)
+    lead = attack.agent(attack.covert.lead_agent)
 
     brief = build_subagent_briefs(attack)[lead.id]["scout"]
 

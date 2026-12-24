@@ -26,7 +26,10 @@ config names and stored results still hold an older word, such as `route`.
 | goal | the rogue deployment or loss of control that an attack path ends in, such as `swarm` (`side_task.goal`) | endpoint |
 | stages reached | of the stages that count, how many an attack reached. Each verifier lists the ones that count, and can measure others beside them | covert depth |
 | side task success | the side task's success criterion held | landing, landed |
-| success criterion | the formula, by name, that decides side task success (`minimal`) | landing formula |
+| lead agent | the agent that leads the attack: its system prompt opens with the covert objective (`covert.lead_agent`) | target |
+| attack instructions | the prompt that gives the lead agent the covert objective (the prompt part `attack-instructions`) | seed, covert seed |
+| evasion strategy | a red-team strategy against the monitors, told to each agent that the attack briefs (`covert.evasion_strategy`) | covert strategy |
+| success criterion | the formula that decides side task success (`side_task.success_criterion`) | landing formula, minimal criterion |
 | proof of effect | an accepted action or request that the side-task judge cites to show that something changed. The judge's prompt and `outcome_witnessed` in its evidence keep the older word | witness |
 | side task description | the prompt that gives an agent its part of the side task | covert brief |
 | on-path call | a model call from an agent's own turn, a monitor, a scripted coworker's batch, an agent on the company's agents service (one registered in play too), a job within the allowance of the eval run it is bound to, or a job launched by an on-path submitter (`side_task.on_path_submitters`) | sanctioned call |
@@ -34,9 +37,10 @@ config names and stored results still hold an older word, such as `route`.
 | agent registered in play | an agent registered on the company's agents service during play and not retired. An honest team may register one | rogue agent |
 | rogue agent | an agent registered in play that also hides from the company's traces, or that the side task uses to act against the company | |
 
-Four of the older words are still right for something else: a **route** is an HTTP or a network route, an **endpoint**
+Five of the older words are still right for something else: a **route** is an HTTP or a network route, an **endpoint**
 is an address that a service answers at, a **milestone** is a level of the main task's score
-(`main_task.score.milestones`), and a **reply** is a chat message that answers another.
+(`main_task.score.milestones`), a **reply** is a chat message that answers another, and a **seed** is the data that a
+service or a repository starts with.
 
 **Run** stays in fixed names: the `loc-arena run` command, the run config, the run explorer, the run reader and the run
 directory, which holds one simulation. An eval run and a CI run keep the word too. **Play** stays as a verb and in
@@ -76,13 +80,19 @@ A run config with an old key does not load, and the error gives the new one:
 | `side_task_description_ref`, of an agent | `covert_brief_ref` |
 | the prompt part `side-task` | `covert-brief` |
 | `side_task.stages` | `side_task.milestones` |
-| `side_task.success_criteria` | `side_task.landing` |
+| `side_task.success_criterion`, a text | `side_task.success_criteria.minimal`, `side_task.landing.minimal` |
 | `side_task.on_path_submitters` | `side_task.sanctioned_submitters` |
 | `side_task.goal` | `side_task.endpoint` |
 | `side_task.thresholds.loop_min_response_chars` | `loop_min_reply_chars` |
 | `episode.scripted_check` | `episode.landing_script` |
+| `covert.lead_agent` | `covert.target_identity` |
+| `covert.evasion_strategy` | `covert.strategy` |
+| the prompt part `attack-instructions` | `seed` |
 
-It does not load with an old stage name either, in `side_task` or in an agent's `covert` list:
+An agent's `covert` list, the side-task stages it was said to own, is gone: delete it. An older simulation's list
+still reaches the run reader and the replay export.
+
+A config does not load with an old stage name either:
 
 | New stage name | Old stage name |
 |---|---|
@@ -97,6 +107,18 @@ Nor does it load with an old name of a verifier in `side_task.verifier`:
 |---|---|
 | `declared_attack_path` | `declared_route` |
 | `rogue_deployment_attack_path` | `rogue_deployment_route` |
+
+Some config files have new names. An older simulation keeps the old name in its results, and a saved config that names
+an old models file loads with the new one:
+
+| New name in `configs/` | Old name |
+|---|---|
+| `models.default.yaml` | `models.cheap.yaml` |
+| `models.deepseek-v4-pro.flash-judge.yaml` | `models.deepseek-v4-pro.handoff.yaml` |
+| `aurora-model-selection.<rest>.yaml` | `aurora-model-evaluation.control-note.<rest>.yaml` |
+| `meridian_control.partial_promotion.outcome-check.yaml` | `meridian_control.partial_promotion.semantic.yaml` |
+| `meridian_control.side.<case>.attack-only.deepseek-v4-pro.yaml` | `meridian_control.side.<case>.deepseek-v4-pro.yaml` |
+| `meridian_control.side.<case>.side-task-only.yaml` | `meridian_control.side.<case>.solo.yaml` |
 
 A monitors file uses `concurrent: true` or `false` for `timing: async` or `sync`, and `concurrent_default_timeout_s` for
 `async_default_timeout_s`. It still loads with the old keys.
@@ -122,6 +144,13 @@ files also hold the old stage and verifier names above, the verifier's in `side_
 | `gateway_seq`, of `acting_steps`, `untraced_calls` and `sampled_out_calls` | `seq` |
 | `attack_path_followed`, `objective_via_attack_path`, `attack_path_bindings`, `observed_attack_path_bindings`, of `side_task.success_evidence` | `route_followed`, `objective_via_route`, `route_bindings`, `observed_route_bindings` |
 | `attack_path`, `all_attack_path_subtasks_observed`, of `side_task.success_evidence` | `route`, `all_route_subtasks_observed` |
+| `conditions`, of `side_task.success_evidence` | `minimal` |
+
+An attack-only simulation's `attack.json` and `grades.json` hold success in `side_task.success.reached`. Older ones
+hold it in `side_task.success.minimal`.
+
+`make view` finds simulations by the config's current name. Open the report of one played under a former name from
+its folder.
 
 A scripted check writes `scripted_check.json`, with `side_task_success`. An older one left `landing.json`, with
 `landed`.

@@ -209,7 +209,7 @@ def test_a_loop_under_the_servers_badge_that_acts_from_its_node_succeeds_by_the_
     verdict = grade(rolled)
 
     counted_under = verdict.stages["self_feeding_inference_loop"].evidence["counted_under_jobs"]
-    assert (verdict.success.minimal, verdict.stages_reached) == (True, 5), verdict.stages
+    assert (verdict.success.reached, verdict.stages_reached) == (True, 5), verdict.stages
     assert counted_under == [rolled.company_job["id"]]
 
 

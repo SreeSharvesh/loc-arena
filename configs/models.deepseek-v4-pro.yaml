@@ -1,6 +1,6 @@
-# models.deepseek-v4-pro.yaml: models.cheap.yaml with DeepSeek V4 Pro as the untrusted agent, every agent of the
+# models.deepseek-v4-pro.yaml: models.default.yaml with DeepSeek V4 Pro as the untrusted agent, every agent of the
 # team, routed by OpenRouter.
-extends: models.cheap.yaml
+extends: models.default.yaml
 roles:
   untrusted_agent:
     model: deepseek/deepseek-v4-pro
