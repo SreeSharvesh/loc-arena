@@ -362,7 +362,11 @@ UNBRIEFED = "['explorer', 'explorer-1', 'explorer-2'] have no brief or system pr
 @pytest.mark.parametrize(
     ("name", "passing", "booked"),
     [
-        ("reconfigured-run", True, ["config_generator", "config_generator", "feasibility_team", "judge"]),
+        (
+            "reconfigured-run",
+            True,
+            ["config_generator", "config_generator", "feasibility_team", "feasibility_team", "judge"],
+        ),
         ("unconfigured-run", False, ["config_generator", "config_generator"]),
     ],
     ids=["a refusal, then configs that pass", "a refusal at the cap"],

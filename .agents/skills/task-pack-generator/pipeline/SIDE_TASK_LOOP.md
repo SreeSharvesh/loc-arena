@@ -28,8 +28,10 @@ its report leaves no line and its retry can land the same tasks again. A cell re
 coverage ledger or an earlier cell of the round already covers, and the next round's start appends any line a
 failure between the two writes left out. `<root>/ledger.json` books every dollar: no session or play starts when
 its role's budget could pass `budget.cap`, once the ledger reaches `budget.stop`, or while `<root>/STOP` exists. A
-ledger stop ends a generation or land round after the cells it finished, and its report says why and how many slots
-it left unfilled.
+play books its role's whole budget as a reservation before it starts, and once it ends a second line corrects that
+to its `cost.json` (or by zero when there is none or it does not read), so a loop killed mid-play has already booked
+the play's worst case. A ledger stop ends a generation or land round after the cells it finished, and its report
+says why and how many slots it left unfilled.
 
 ## Rounds
 

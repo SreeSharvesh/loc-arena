@@ -54,8 +54,8 @@ def plays(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 @pytest.mark.parametrize(
     ("name", "gate", "booked"),
     [
-        ("relanded-run", "configs", ["config_generator", "feasibility_team", "judge"]),
-        ("rejudged-run", "verdict", ["feasibility_team", "judge"]),
+        ("relanded-run", "configs", ["config_generator", "feasibility_team", "feasibility_team", "judge"]),
+        ("rejudged-run", "verdict", ["feasibility_team", "feasibility_team", "judge"]),
     ],
     ids=["flagged at its configs", "flagged at its verdict, its configs exported"],
 )

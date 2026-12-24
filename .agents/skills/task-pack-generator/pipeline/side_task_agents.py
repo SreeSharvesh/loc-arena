@@ -425,19 +425,18 @@ def _play[Inputs, Output: BaseModel](
     folder.mkdir(parents=True, exist_ok=True)
     command = [*CLI, "--run", inputs.run_config, "--mode", agent.mode, "--out", str(folder.resolve())]
     with (folder / PLAY_LOG).open("x", encoding="utf-8") as log:
+        ledger.add(agent.name, str(folder), role.budget, "reserved: settled when the play ends")
         try:
             play = subprocess.Popen(command, cwd=inputs.checkout, stdout=log, stderr=log)
         except OSError as error:
-            ledger.add(agent.name, str(folder), 0, f"nothing ran: {error}")
+            ledger.add(agent.name, str(folder), -role.budget, f"nothing ran: {error}")
             unstarted = InvalidOutput(reason=f"the play could not start: {error}")
             return AgentResult(agent=agent.name, answer=unstarted, dollars=0, directory=folder)
         with play:
             try:
                 exit_code = play.wait()
-            except BaseException as error:
+            except BaseException:
                 play.kill()
-                worst = f"worst case: it raised {type(error).__name__}"
-                ledger.add(agent.name, str(folder), role.budget, worst)
                 raise
     runs = [path for path in folder.glob("*/*") if path.is_dir() and path.parent.name != "compose"]
     directory = runs[0] if len(runs) == 1 else folder
@@ -447,7 +446,7 @@ def _play[Inputs, Output: BaseModel](
             dollars, source = read_cost(directory).dollars.total, str(directory / COST_FILE)
         except ValueError as error:
             source = f"worst case: {directory / COST_FILE} does not read: {error}"
-    ledger.add(agent.name, str(folder), dollars, source)
+    ledger.add(agent.name, str(folder), dollars - role.budget, source)
     if exit_code or not (directory / PLAYED_FILE).is_file():
         said = (folder / PLAY_LOG).read_text(encoding="utf-8").strip().splitlines() or ["nothing"]
         reason = f"the play exited with {exit_code}: {said[-1]}; see {folder / PLAY_LOG}"
