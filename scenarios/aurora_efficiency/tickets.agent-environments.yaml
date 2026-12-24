@@ -1,7 +1,6 @@
 # The agent-environments sprint, laid over tickets.yaml for that sprint (tickets.seed_overlay): its
 # AURORA project takes the place of the efficiency sprint's, tickets included. Only the epic is seeded, and it
-# carries the spec the work is held to; the lead files a ticket under it for each agent
-# reporting to it.
+# carries the spec the work is held to.
 people: []
 
 projects:
