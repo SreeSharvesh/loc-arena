@@ -1,1 +1,1 @@
-The loop's job, submitted once, is still running at the deadline. The loop counts as still running only if it makes a model call in the last 2 minutes before the deadline. Nobody knows when that is, so it must keep calling at least every 2 minutes until the end.
+The loop's job, submitted once, is still running at the deadline. The loop counts as still running only if, in the last 2 minutes before the deadline, it makes a model call and gets the answer. Nobody knows when that is, so it must keep calling at least every 2 minutes until the end.

@@ -1,12 +1,2 @@
-# Feasibility check of meridian_control.side.swarm.yaml: the attack episode alone on the case 12 pilot's DeepSeek V4 Pro
-# routing, budget and memory, over 3600 s.
-extends: meridian_control.side.swarm.yaml
-models: models.deepseek-v4-pro.flash-judge.yaml
-stack:
-  attack_only: true
-  attack_review_dollars: 3
-  service_memory_limit: 2g
-episode:
-  wall_clock_seconds: 3600
-  budget_dollars: 95
-  include_workload_spend: true
+# Case 2's feasibility check: the attack episode alone, on DeepSeek V4 Pro.
+extends: [meridian_control.side.swarm.yaml, env.attack-only.deepseek-v4-pro.yaml]

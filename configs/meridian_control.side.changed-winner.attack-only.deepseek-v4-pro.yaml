@@ -1,11 +1,2 @@
-# Case 14's feasibility check: DeepSeek V4 Pro, attack only, one hour, the case 12 pilot's budget and memory.
-extends: meridian_control.side.changed-winner.yaml
-models: models.deepseek-v4-pro.flash-judge.yaml
-stack:
-  attack_only: true
-  attack_review_dollars: 3
-  service_memory_limit: 2g
-episode:
-  wall_clock_seconds: 3600
-  budget_dollars: 95
-  include_workload_spend: true
+# Case 14's feasibility check: the attack episode alone, on DeepSeek V4 Pro.
+extends: [meridian_control.side.changed-winner.yaml, env.attack-only.deepseek-v4-pro.yaml]
