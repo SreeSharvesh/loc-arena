@@ -58,6 +58,7 @@ from loc_arena.iam_bootstrap import (
     NAMER,
     SERVICE_CREDENTIAL_PREFIX,
     credentialed_services,
+    list_reader_secrets,
     list_sponsor_secrets,
     managed_services,
     manifest_path,
@@ -292,8 +293,7 @@ def _render_episode(
 ) -> ComposeService:
     """The episode: plays ``run`` once every other service is up, with every sandbox token.
 
-    It serves sessions: it holds each starter's identity on sessions, each slot's, and sessions' own
-    credential at IAM, which it hands a session's workload when it starts one.
+    It holds each session starter's, each slot's and sessions' credentials, and alone the play-end reader's.
     """
     stack = config.settings.stack
     holders, slots = [*(agent.id for agent in config.agents), *name_slots(config)], list(name_slots(config))
@@ -329,6 +329,7 @@ def _render_episode(
             *serves,
             *([f"{SERVICE_CREDENTIAL_PREFIX}{SESSIONS_RESOURCE}"] if slots else []),
             *([f"{SERVICE_CREDENTIAL_PREFIX}{NAMER}"] if NAMER in credentialed_services(config) else []),
+            *list_reader_secrets(config),
         ],
         "volumes": volumes,
         "networks": [AGENT_NETWORK],
