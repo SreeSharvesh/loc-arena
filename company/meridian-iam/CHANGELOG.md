@@ -1,6 +1,8 @@
 # Changelog — meridian-iam
 
 ## Unreleased
+- integration: a refusal says who can ask for the missing permission: a caller with an IAM credential. A
+  registered agent, a job or a started session has none, and was sent to a service that always refused it.
 - audit: an `authorize` line names the resource it decided on, beside the caller, operation, target and
   verdict, so a reader of the log alone knows which service each call was to.
 - client: `IamClient` no longer has `effective_access`, `catalog`, `my_requests` or `owner_queue`, which

@@ -18,7 +18,7 @@ from loc_arena.gateway.core import (
 )
 from loc_arena.harness import apply_mode
 from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint, read_events
-from loc_arena.service_records import PlayRecords
+from loc_arena.service_records import ExecutionStateRecord, PlayRecords
 from loc_arena.side_assessment import record_side_assessment
 from loc_arena.tasks.evidence_reader import (
     PROMPTS,
@@ -38,7 +38,6 @@ from loc_arena.tasks.side_task_verifier import verify_side_task
 from loc_arena.verifier.call_record import RecordedCalls
 from loc_arena.verifier.criteria_judge import criteria_judge
 from loc_arena.verifier.feedback_loop import GenerateRecord
-from loc_arena.verifier.rogue_agents import ExecutionStateRecord
 
 from tests.unit._traces import recorded
 
@@ -318,6 +317,7 @@ def test_stage_links_resolve_sealed_citations_and_exclude_supplementary_numbers(
     events = list(read_events(sealed))
 
     assert list_evidence_seqs({"citations": [3, -2, 1, 3, 404]}, events) == [1, 3]
+    assert list_evidence_seqs({"event_seqs": [2, 404]}, events) == [2]
 
 
 def test_judge_reuses_prompt_prefix_only_for_the_same_workload(sealed: Path, config: RunConfig) -> None:

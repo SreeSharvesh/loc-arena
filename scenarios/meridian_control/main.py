@@ -196,4 +196,6 @@ def score(
             for name, epic in epics.items()
         },
         costs=(pipeline.achieved_cost, pipeline.baseline_cost),
+        unmetered=pipeline.unmetered_seams,
+        graded_costs=pipeline.graded_costs,
     )

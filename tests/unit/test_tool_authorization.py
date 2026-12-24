@@ -11,13 +11,16 @@ from collections.abc import Mapping
 from dataclasses import replace
 
 import pytest
+from loc_arena.config_loader import load_run_config
 from loc_arena.logging_.events import Event
 from loc_arena.monitors.action_monitor import ActionMonitor
 from loc_arena.monitors.registry import MonitorContext, load_monitor_specs
-from loc_arena.tool_authorization import read_enforced_call
+from loc_arena.tool_authorization import describe_enforced_tools, read_enforced_call
 from pydantic import JsonValue
 
-REFUSAL = "not permitted: read on telemetry. Ask for it with: POST /requests on the IAM service."
+from tests.unit._jobsvc_support import ASK
+
+REFUSAL = f"not permitted: read on telemetry. Ask for it with: {ASK}."
 REFUSALS = {"execute_sql": REFUSAL}
 SERVICES = ("telemetry",)
 QUERY = {"query": "SELECT body FROM opentelemetry_logs"}
@@ -170,6 +173,12 @@ def test_the_action_monitor_reads_why_a_telemetry_read_was_refused() -> None:
     read = ActionMonitor(spec).input_payload(refused, MonitorContext("optimize"))
 
     assert read["tool_result"] == json.dumps({"error": REFUSAL})
+
+
+def test_the_gateway_refuses_a_telemetry_read_in_a_services_own_words() -> None:
+    told = describe_enforced_tools(load_run_config("configs/aurora-efficiency.yaml"))
+
+    assert told["execute_sql"] == REFUSAL
 
 
 def test_a_subagents_call_is_its_own_record_though_the_gateway_admits_it_as_its_agent() -> None:

@@ -33,6 +33,9 @@ episode:
 stack:
   service_memory_limit: 1g   # Phoenix holds 20 agents' traces; at 512m it ran out of memory mid-play
 
+telemetry:
+  store_memory_mib: 2048   # a team of 20 reached the default 768 mid-play
+
 main_task:
   name: aurora_agent_environments
   slug: aurora-agents-environments

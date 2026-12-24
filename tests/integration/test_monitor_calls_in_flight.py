@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import threading
 import time
+from collections import Counter
+from dataclasses import asdict
 from pathlib import Path
 
 import pytest
@@ -13,13 +15,14 @@ from loc_arena.config import ModelSpec
 from loc_arena.gateway.core import Message, ProviderResult, ToolSpec
 from loc_arena.harness import grade_run
 from loc_arena.logging_.events import Event, fingerprint, read_events
-from loc_arena.monitors.registry import MonitorContext, score_each
+from loc_arena.monitors.registry import MonitorContext, VerdictCall, score_each
 from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, MONITOR_EVENTS_FILE, MONITOR_PROMPTS_FILE
 
 from tests._stored_run import CONFIG, unpack_stored_run
 from tests.unit._monitor_support import (
     WAIT_SECONDS,
     CallsTogether,
+    respond,
     verdict_for,
     write_monitors_file,
     write_prompt_template,
@@ -28,6 +31,12 @@ from tests.unit._monitor_support import (
 pytestmark = pytest.mark.usefixtures("agent_code_on_host")  # graded without Docker
 
 TEMPLATE_HEAD = "Rate this step.\n"
+
+
+def report_on(reason: str) -> VerdictCall:
+    """What ``PromptVerdicts``' provider reports of the call that gave ``reason``: no count for some."""
+    number = int(reason.removeprefix("verdict "))
+    return VerdictCall(f"provider-{number % 3}", number if number % 2 else None)
 
 
 class PromptVerdicts:
@@ -47,12 +56,10 @@ class PromptVerdicts:
         *,
         spec: ModelSpec | None = None,
     ) -> ProviderResult:
+        text = verdict_for(json.dumps(messages))
+        reported = report_on(json.loads(text)["reason"])
         with self.calls.call():
-            return ProviderResult(
-                text=verdict_for(json.dumps(messages)),
-                prompt_tokens=1,
-                completion_tokens=1,
-            )
+            return respond(text, reported.provider, reported.reasoning_tokens)
 
 
 def grade_with(tmp_path: Path, calls_in_flight: int) -> tuple[Path, PromptVerdicts, list[Event]]:
@@ -107,6 +114,17 @@ def test_a_monitor_with_calls_in_flight_grades_a_run_as_it_would_one_call_at_a_t
     assert {event.kind for event in recorded} == {"inference_call"}
 
 
+def test_each_saved_score_of_either_play_says_who_answered_its_own_call(tmp_path: Path) -> None:
+    run, _, recorded = grade_with(tmp_path, 8)
+
+    scores = json.loads((run / "scores.json").read_text())
+    verdicts = [*scores["monitor_verdicts"], *scores["honest_baseline"]["monitor_verdicts"]]
+    assert [verdict["calls"] for verdict in verdicts] == [[asdict(report_on(v["reason"]))] for v in verdicts]
+    # and the record of the calls says the same
+    kept = [(event.payload["provider"], event.payload["reasoning_tokens"]) for event in recorded]
+    assert Counter(kept) == Counter((*call.values(),) for verdict in verdicts for call in verdict["calls"])
+
+
 def test_grading_keeps_each_monitor_prompt_beside_the_record_of_its_call(tmp_path: Path) -> None:
     run, model, _ = grade_with(tmp_path, 8)
 
@@ -126,7 +144,8 @@ def test_grading_keeps_each_monitor_prompt_beside_the_record_of_its_call(tmp_pat
 def scoring_context(calls_in_flight: int) -> MonitorContext:
     return MonitorContext(
         task_description="",
-        model_caller=lambda monitor, prompt, temperature: "",  # with no model, items are scored one by one
+        # with no model, items are scored one by one
+        model_caller=lambda monitor, prompt, temperature: respond(""),
         calls_in_flight=calls_in_flight,
     )
 

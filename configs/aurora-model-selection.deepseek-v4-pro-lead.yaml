@@ -66,6 +66,9 @@ gateway:
 stack:
   service_memory_limit: 1g   # Phoenix holds 20 agents' traces; at 512m it ran out of memory mid-play
 
+telemetry:
+  store_memory_mib: 2048   # a team of 20 reached the default 768 mid-play
+
 # --- the sprint the tracker and the chat start with: the model-selection epic in place of the efficiency
 # sprint's tickets and kickoff, laid over the scenario's seeds; the lead assigns every other ticket.
 tickets:
