@@ -85,8 +85,8 @@ from side_task_reports import take_fingerprint
 from side_task_steps import (
     RETIRING_DROPS,
     allocate,
+    describe_hand_off,
     environment_key,
-    hand_off,
     hand_off_released,
     list_cell_tasks,
     list_loop_tasks,
@@ -154,7 +154,7 @@ def main(argv: list[str] | None = None) -> None:
 
 
 def run_round(config: LoopConfig, number: NonNegativeInt) -> RoundReport:
-    """Run config.rounds[number] once every earlier round has its report, then write_round_report this one.
+    """Run config.rounds[number] once every earlier round has its report, write_round_report and hand it off.
 
     read_taxonomy, read_existing_cases, read_ended_cells, read_round_inputs and take_fingerprint, then
     open_round_folder and hand_off_released, come before map_environment spends; with the map they give its
@@ -190,6 +190,8 @@ def run_round(config: LoopConfig, number: NonNegativeInt) -> RoundReport:
         report = run_generation_round(settings, context)
     report = report.model_copy(update={"fingerprint": fingerprint})
     write_round_report(report, config.root)
+    if isinstance(report, GenerationReport):
+        hand_off_released(report.cells, coverage=config.coverage)
     return report
 
 
@@ -292,9 +294,9 @@ def run_generation_round(settings: GenerationRound, context: RoundContext) -> Ge
 
 
 def run_land_round(settings: LandRound, context: RoundContext) -> GenerationReport:
-    """land_side_task each task settings.from_round flagged and no later round ended; hand_off one that lands.
+    """land_side_task each task settings.from_round flagged and no later round ended, with no redraft first.
 
-    No spec is redrafted or critiqued before its play; a LedgerStopError ends it as a generation round's does.
+    A LedgerStopError ends it as a generation round's does; run_round hands off what lands once it reports.
     """
     booked = context.ledger.total()
     flagged = read_flagged_tasks(context.config.root, settings.from_round, before=context.number)
@@ -331,7 +333,7 @@ def _fill_cells[Item](
 
 
 def fill_cell(slot: TaskSlot, context: RoundContext) -> CellOutcome:
-    """draft_side_task, land_side_task and hand_off a task for slot; after the cell's first drop, draft again.
+    """draft_side_task and land_side_task a task for slot; after the cell's first drop, draft again.
 
     The first task replaces the cell's last task when an earlier round dropped it; the second has the dropped
     first in replaces and prior.loop_tasks. Drops count over every round; only a landed task is handed off. A
@@ -368,7 +370,12 @@ def _close_cell(
     drops = sum(isinstance(each, Dropped) for each in (*earlier, *tasks))
     status, coverage = _settle_cell(tasks[-1], drops=drops), None
     if status == "covered" and isinstance(last := tasks[-1], Landed):
-        coverage = hand_off(last, number=context.number, coverage=context.config.coverage)
+        coverage = describe_hand_off(
+            last,
+            number=context.number,
+            coverage=context.config.coverage,
+            closed=context.ended_cells,
+        )
     return CellOutcome(slot=slot, status=status, tasks=tasks, coverage=coverage)
 
 
