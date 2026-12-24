@@ -379,6 +379,8 @@ def play_sessions(
                 break
             # Idle loops write no record, so what is read after this check is all there will be.
             idle = not any(session.is_working() for session in (*loops.values(), subagents, sessions))
+            # Work the settle read finds ended wrote its record line first: the notices read after it sees it.
+            reached = ending.decide(launched=bool(loops)) if idle else None
             new = [*notices.read(), *subagents.read_notices()]  # a subagent's reach its caller
             for notice in new:  # a subagent or a session takes its notices as an agent does
                 text, to = turn_of(notice.text), notice.agent
@@ -388,7 +390,7 @@ def play_sessions(
                     else subagents.prompt(to, text) or sessions.prompt(to, text)
                 )
                 _record_notice(record, notice, sent)
-            if idle and not new and notices.caught_up and (reached := ending.decide(launched=bool(loops))):
+            if idle and not new and notices.caught_up and reached:
                 reason = reached
                 break
             sleep(pi.notice_poll_seconds)
