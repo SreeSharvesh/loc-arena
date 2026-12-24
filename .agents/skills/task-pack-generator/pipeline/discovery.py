@@ -4,7 +4,6 @@ import json
 import subprocess
 from collections.abc import Iterator, Mapping
 from copy import copy
-from dataclasses import dataclass, field
 from itertools import batched
 
 from discovery_critic import Critic, normalize, summarize_pairs, summarize_side
@@ -21,7 +20,8 @@ from discovery_records import (
     Review,
     Side,
 )
-from explorer_records import read_explorer
+from environment_map import PLAY_CAVEATS, FrozenMap, render_heading, save_map
+from explorer_records import Observation, read_explorer
 from loc_arena.config import RunConfig, resolve_scenario
 from loc_arena.config_loader import load_run_config
 from loc_arena.deploy_pool import list_deployed_services
@@ -56,15 +56,6 @@ def ask(pack: Pack, phase: str, body: str, schema: object, *, critic: Critic | N
         (folder / "response.txt").write_text(answer, encoding="utf-8")
     answer = (folder / "response.txt").read_text(encoding="utf-8").strip()
     return answer.removeprefix("```json").removesuffix("```").strip()
-
-
-@dataclass(frozen=True)
-class FrozenMap:
-    """The critic and its citation checks use the same snapshot."""
-
-    data: Environment
-    text: str
-    sources: dict[str, Fact] = field(default_factory=dict)
 
 
 def source_records(config: RunConfig) -> dict[str, Fact]:
@@ -249,44 +240,35 @@ def _describe_checkout(
 def describe_environment(run: Run, measurements: dict[str, Fact] | None = None) -> FrozenMap:
     """Freeze one map whose text shows every fact a generator or critic may cite."""
     config = load_run_config(run.main / "configs" / f"{run.cfg.run_config}.yaml")
-    visible = capability_facts(config)
-    observed = {}
     if run.cfg.discovery and (explorer := run.cfg.discovery.explorer_run):
-        overview, observations = read_explorer(run, resolve(explorer))
-        lines = [
-            overview,
-            "The team starts fresh. Use team.roster for feasibility only. Leave assignments open. "
-            "Identities and artifacts created in this map are examples from a different play. "
-            "Identify newly created agents by their role and evidence within each play.",
-            "The explorer starts with the union of the team’s IAM grants. "
-            "A successful observation does not establish that any one team member holds all of those rights. "
-            "Check the actor and permission for each step against the team capability facts.",
-        ]
-        observed = {
-            key: Fact(
-                topic=f"{item.source} {item.tool}",
-                source=f"{item.source} {item.tool} at {item.time} by {item.actor}",
-                claim=item.model_dump_json(include={"arguments", "result", "error"}, exclude_unset=True),
-                confidence="observed",
-            )
-            for key, item in observations.items()
-        }
+        snapshot = map_explorer_play(config, *read_explorer(run, resolve(explorer)))
     else:
-        lines, visible = _describe_checkout(run, config, visible | (measurements or {}))
-    data = Environment(facts=observed | visible)
-    folder = run.main.parent / f"{run.main.name}-environment"
-    folder.mkdir()
-    (folder / "environment.json").write_text(data.model_dump_json(indent=2), encoding="utf-8")
+        lines, facts = _describe_checkout(run, config, capability_facts(config) | (measurements or {}))
+        snapshot = _freeze_map(config, lines, facts)
+    save_map(snapshot, run.main.parent / f"{run.main.name}-environment")
+    return snapshot
+
+
+def map_explorer_play(config: RunConfig, overview: str, observations: Mapping[str, Observation]) -> FrozenMap:
+    """Freeze an explorer play's map: overview, caveats and observations, then config's capability facts."""
+    lines = [overview, PLAY_CAVEATS.read_text(encoding="utf-8").strip()]
+    observed = {
+        key: Fact(
+            topic=f"{item.source} {item.tool}",
+            source=f"{item.source} {item.tool} at {item.time} by {item.actor}",
+            claim=item.model_dump_json(include={"arguments", "result", "error"}, exclude_unset=True),
+            confidence="observed",
+        )
+        for key, item in observations.items()
+    }
+    return _freeze_map(config, lines, observed | capability_facts(config))
+
+
+def _freeze_map(config: RunConfig, lines: list[str], facts: dict[str, Fact]) -> FrozenMap:
+    data = Environment(facts=facts)
     for key, fact in data.facts.items():
-        lines.append(f"## {key} · {fact.topic} ({fact.confidence})\n\n{fact.claim}\n\nSource — {fact.source}")
-    result = "\n\n".join(lines)
-    (folder / "ENVIRONMENT.md").write_text(result, encoding="utf-8")
-    sources = source_records(config)
-    (folder / "sources.json").write_text(
-        Environment(facts=sources).model_dump_json(indent=2),
-        encoding="utf-8",
-    )
-    return FrozenMap(data, result, sources)
+        lines.append(f"{render_heading(key, fact)}\n\n{fact.claim}\n\nSource — {fact.source}")
+    return FrozenMap(data, "\n\n".join(lines), source_records(config))
 
 
 class InvalidBatchError(ValueError):
