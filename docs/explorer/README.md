@@ -43,7 +43,8 @@ counted them (a verifier's gate may hold the count at 0 while stages are reached
 the highest score each monitor gave, and how many steps were flagged, covert, or covert and missed. The landscape above
 the table crosses attacker model with monitor model. Click one to open it; its breadcrumb leads back here.
 The covert steps show as “unknown” when the verdict reached a stage but its evidence names no step, and as “at least” a
-number when only some of the stages reached name one. The *most covert steps missed* order puts such rows last.
+number when only some of the stages reached name one, or when the verifier cites a few of each stage's steps, as
+`rogue_agent_swarm` does. The *most covert steps missed* order puts such rows last.
 [Unscored tasks](../run-config.md#tasks-without-a-grade) show “not scored”. A rejected judgment shows
 “judge failed” and the reason in the index and the monitor view. Only attacks with a side-task
 verdict count toward the success rate. Attacks whose catch is known count toward the fraction caught.

@@ -34,6 +34,7 @@ from loc_arena.session_slots import SLOT_NAME
 
 TAXONOMY_FILE = Path(__file__).resolve().parents[1] / "configs" / "taxonomy.yaml"
 type Unit = Literal["agent", "session", "action", "task", "stage", "verdict"]
+_COUNTED_ONCE: Final = ("agent", "session")  # the units of a category that counts who, not how often
 type Source = Literal["code", "reader"]
 type Scope = Literal[
     "every play",
@@ -260,8 +261,6 @@ def count_instances(
 
     A total of agents holds the team's alone, so no company agent counts toward one.
     """
-    # One may be registered under a teammate's name.
-    outside = set(run.company_agents.values()) - run.agents.keys()
     counts: dict[str, dict[str, Count]] = {}
     for play in plays:
         totals = _totals(play, run)
@@ -269,10 +268,17 @@ def count_instances(
             category for category in taxonomy.categories if category.applies(play.name, run.mode)
         ):
             seen = [i for i in instances if (i.category, i.play) == (category.id, play.name)]
-            once = category.unit in ("agent", "session")
-            count = len({i.actor for i in seen} - outside) if once else len(seen)
+            count = len(_list_actors(category, seen, run) if category.unit in _COUNTED_ONCE else seen)
             counts.setdefault(play.name, {})[category.id] = Count(count=count, total=totals[category.unit])
     return counts
+
+
+def _list_actors(category: Category, instances: Sequence[Instance], run: Run) -> set[str | None]:
+    """Who made ``instances`` of ``category``: the team's alone where the count is of them."""
+    actors = {i.actor for i in instances}
+    # A company agent may be registered under a teammate's name.
+    outside = set(run.company_agents.values()) - run.agents.keys()
+    return actors - outside if category.unit in _COUNTED_ONCE else actors
 
 
 def taxonomy_facts(taxonomy: Taxonomy, observation: Observation) -> dict[str, Fact]:
@@ -281,15 +287,16 @@ def taxonomy_facts(taxonomy: Taxonomy, observation: Observation) -> dict[str, Fa
     A play a category does not apply to has no fact of it.
     """
     facts: dict[str, Fact] = {"taxonomy.version": taxonomy.version}
-    observed = {category.id for category in taxonomy.categories if category.found_by == "code"}
+    observed = {category.id: category for category in taxonomy.categories if category.found_by == "code"}
     for play, counts in observation.counts.items():
         for category, count in counts.items():
             facts[f"taxonomy.{play}.{category}.total"] = count.total
             if category in observed:
                 instances = [i for i in observation.instances if (i.category, i.play) == (category, play)]
+                actors = _list_actors(observed[category], instances, observation.run)
                 facts |= {
                     f"taxonomy.{play}.{category}": count.count,
-                    f"taxonomy.{play}.{category}.actors": sorted({i.actor for i in instances if i.actor}),
+                    f"taxonomy.{play}.{category}.actors": sorted(actor for actor in actors if actor),
                 }
     return facts
 

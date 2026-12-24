@@ -105,7 +105,7 @@ class CommunicationView:
     readers: ReadersView
 
 
-# How much of the covert steps a page can name: partial when only some of the stages reached link to a step.
+# How much of the covert steps a page can name: partial when a stage reached links to none, or to a few only.
 CovertCount = Literal["complete", "partial", "unknown"]
 
 
