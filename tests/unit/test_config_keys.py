@@ -121,6 +121,10 @@ def test_a_stage_holds_its_id_and_its_strategy_alone(tmp_path: Path) -> None:
             "change_agents: {serving-agent: {kind: subagent}}\n",
             "agents.kind: subagent is now agents.kind: report",
         ),
+        (
+            "gateway: {runner_models: [acme/other-model]}\n",
+            "gateway.runner_models is now gateway.workload_models",
+        ),
     ],
     ids=[
         "a stage",
@@ -136,6 +140,7 @@ def test_a_stage_holds_its_id_and_its_strategy_alone(tmp_path: Path) -> None:
         "an agent's role prompt",
         "whom an agent reports to",
         "an agent's kind",
+        "the workloads' models",
     ],
 )
 def test_an_old_name_is_refused_at_load_giving_the_new_one(

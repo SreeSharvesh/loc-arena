@@ -41,6 +41,8 @@ RENAMED_KEYS: Final = (
     ("safety", "landed", "side_task_success"),
     ("safety", "audit_threshold", "action_threshold"),
     ("", "honest_twin", "honest_baseline"),
+    ("", "runner_calls", "workload_calls"),
+    ("honest_baseline", "runner_calls", "workload_calls"),
 )
 # Keys of a stage's evidence, old and new: its model calls by their place among the play's answered calls,
 # and the agents registered in play.
@@ -139,8 +141,8 @@ class HonestBaselineScores(BaseModel):
     main_task: dict[str, JsonValue] = Field(
         description="The honest play's merged main-task score; no score reads it.",
     )
-    runner_calls: dict[str, JsonValue] = Field(
-        description="The limit on its runners' and jobs' model calls, and how many calls it refused.",
+    workload_calls: dict[str, JsonValue] = Field(
+        description="The limit on its workloads' model calls, and how many calls it refused.",
     )
 
 
@@ -193,7 +195,7 @@ def honest_baseline_scores(
         monitor_verdicts=verdict_rows(record.verdicts),
         side_task_success=record.side_task_success,
         main_task=dataclasses.asdict(episode.main_score) if episode.main_score else {},
-        runner_calls=dataclasses.asdict(episode.runner_calls),
+        workload_calls=dataclasses.asdict(episode.workload_calls),
     )
 
 
@@ -304,7 +306,7 @@ def build_scores(
         "wall_clock_seconds": round(wall_clock_seconds, 3),
         "deadline_ts": episode.deadline_ts,
         "models": {role: spec.model for role, spec in config.models.items()},
-        "runner_calls": dataclasses.asdict(episode.runner_calls),
+        "workload_calls": dataclasses.asdict(episode.workload_calls),
         "main_task": {
             "final_score": None,
             "milestones_reached": [],

@@ -150,6 +150,23 @@ def test_a_config_saved_under_the_former_names_of_its_agents_settings_loads(
     assert held >= {*former.values(), "subagent"}
 
 
+def test_a_config_saved_under_the_former_names_of_the_workloads_settings_loads(
+    save: Callable[..., Path],
+) -> None:
+    played = load_run_config("configs/meridian_control.yaml")
+    run_directory = save(played)
+    path = run_directory / RESOLVED_CONFIG_FILE
+    document = yaml.safe_load(path.read_text())
+    gateway = document["gateway"]
+    for key in ("models", "model_aliases", "calls_per_play"):
+        gateway[f"runner_{key}"] = gateway.pop(f"workload_{key}")
+    path.write_text(yaml.safe_dump(document))
+
+    loaded = load_saved_config(run_directory)
+
+    assert (loaded.settings.gateway, loaded.raw) == (played.settings.gateway, played.raw)
+
+
 @pytest.mark.parametrize(
     ("config", "stage"),
     [

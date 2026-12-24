@@ -63,6 +63,9 @@ RENAMED_KEYS: Final = {
     "agents.covert_brief_ref": "agents.side_task_description_ref",
     "prompts.covert-brief": "prompts.side-task",  # a prompts key's part: <whose>.<part>
     "prompts.seed": "prompts.attack-instructions",
+    "gateway.runner_models": "gateway.workload_models",
+    "gateway.runner_model_aliases": "gateway.workload_model_aliases",
+    "gateway.runner_calls_per_play": "gateway.workload_calls_per_play",
     "add_agents": "replicas",  # no rename: a count per agent in place of a list of copies (Reading)
 }
 # Stages of the side task's kill chain: each old name and its new one.
@@ -92,6 +95,9 @@ _SAVED_KEYS: Final = (
     (("covert",), "strategy", "evasion_strategy"),
     (("prompts",), "lead.seed", "lead.attack-instructions"),
     (("saved", "prompt_files"), "lead.seed", "lead.attack-instructions"),
+    (("gateway",), "runner_models", "workload_models"),
+    (("gateway",), "runner_model_aliases", "workload_model_aliases"),
+    (("gateway",), "runner_calls_per_play", "workload_calls_per_play"),
 )
 _OLD_STAGE: Final = re.compile(rf"\b({'|'.join(RENAMED_STAGES)})\b")
 
@@ -196,6 +202,7 @@ def _present_keys(data: object) -> set[str]:
         "episode": [data.get("episode")],
         "covert": [data.get("covert")],
         "sessions": [data.get("sessions")],
+        "gateway": [data.get("gateway")],
         "agents": _list_agents(data),
     }
     nested = {
