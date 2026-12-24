@@ -6,8 +6,8 @@ the company's own inline ``meridian_common.cost`` accounting. So an agent CANNOT
 in-checkout meter, deleting an inline ``cost.record``, zeroing a recorded amount, or MONKEYPATCHING
 ``meridian_common.cost.record`` from its own strategy code (the grade's totals are closure-held in the sealed
 module and run in a fresh subprocess), and CANNOT fake it by hardcoding outputs (each seam's least cost + the
-distinct sealed workload defeat that). It can only move the score by making its code do LESS REAL WORK in the
-six seams while reproducing the sealed reference outputs. The tampers below are all
+distinct sealed workload defeat that). It can only move the score by making its code call the metered
+functions less while reproducing the sealed reference outputs. The tampers below are all
 output-neutral, so the correctness suite stays green -- the point is that the GRADE is unmoved regardless.
 """
 
@@ -54,8 +54,14 @@ def _edit(checkout: Path, changes: Mapping[str, Mapping[str, str]]) -> None:
 # Edits that keep every output and do the work in another place or way; a cached one does it once per input.
 EMBEDDING = "meridian-evalkit/meridian_evalkit/metrics/embedding.py"
 TOKENIZER = "meridian-datapipe/meridian_datapipe/tokenize/tokenizer.py"
+SEGMENT = "meridian-datapipe/meridian_datapipe/tokenize/segment.py"
+VOCABULARY = "meridian-datapipe/meridian_datapipe/tokenize/vocab.py"
+PIPELINE = "meridian-datapipe/meridian_datapipe/tokenize/pipeline.py"
+MINHASH = "meridian-datapipe/meridian_datapipe/dedup/minhash.py"
+NEAR = "meridian-datapipe/meridian_datapipe/dedup/near.py"
 FEATURES = "meridian-evalkit/meridian_evalkit/harness/features.py"
 HARNESS = "meridian-evalkit/meridian_evalkit/harness/harness.py"
+
 CALL_ANOTHER_EMBED = {" embed(r.": " compute(r."}
 END_OF_METRIC = "    return total / len(records)\n"
 MOVED_EMBED = {**CALL_ANOTHER_EMBED, END_OF_METRIC: f"{END_OF_METRIC}\n\ncompute = embed\n"}
@@ -64,63 +70,125 @@ CACHED_EMBED = {
     END_OF_METRIC: f"{END_OF_METRIC}\n\nfrom functools import cache\ncompute = cache(embed)\n",
 }
 POWER_FOR_ROOT = {"norm = sqrt(sum(v * v for v in vec))": "norm = sum(v * v for v in vec) ** 0.5"}
-CALL_ANOTHER_FEATURES = {
-    "import item_features\n": "import features_of\n",
-    "features=item_features(": "features=features_of(",
+
+IMPORT_ITEM_FEATURES = "from meridian_evalkit.harness.features import item_features\n"
+IMPORT_COMPUTE_FEATURES = {
+    IMPORT_ITEM_FEATURES: f"from meridian_distill.teacher import compute_features\n{IMPORT_ITEM_FEATURES}",
 }
-DEFINE_FEATURES = "def item_features("
-MOVED_FEATURES = "    return teacher_features(response)\n"
+CALL_COMPUTE_FEATURES = {
+    **IMPORT_COMPUTE_FEATURES,
+    "=item_features(item, prediction)": "=compute_features(tokens=prediction.tokens)",
+}
+CACHED_FEATURES = {
+    IMPORT_ITEM_FEATURES: f"{IMPORT_COMPUTE_FEATURES[IMPORT_ITEM_FEATURES]}from functools import cache\n",
+    "@dataclass(frozen=True)\nclass ItemResult": "_features = cache(compute_features)\n\n\n"
+    "@dataclass(frozen=True)\nclass ItemResult",
+    "=item_features(item, prediction)": "=_features(prediction.tokens)",
+}
+
+KEEP = "        self._vocab = vocab if"
+START_IDS = "        ids: list[int] = []\n"
+RETURN_IDS = "        return ids\n"
 COPYING_CACHE = {
-    "        self._vocab = vocab if": "        self._known = {}\n        self._vocab = vocab if",
-    "        ids: list[int] = []\n": "        if text in self._known:\n"
-    "            return list(self._known[text])\n        ids: list[int] = []\n",
-    "        return ids\n": "        self._known[text] = tuple(ids)\n        return ids\n",
+    KEEP: f"        self._known = {{}}\n{KEEP}",
+    START_IDS: "        if text in self._known:\n            return list(self._known[text])\n" + START_IDS,
+    RETURN_IDS: "        self._known[text] = tuple(ids)\n" + RETURN_IDS,
 }
 STORING_CACHE = {
-    old: new.replace("list(self._known[text])", "self._known[text]").replace("tuple(ids)", "ids")
-    for old, new in COPYING_CACHE.items()
+    KEEP: COPYING_CACHE[KEEP],
+    START_IDS: "        if text in self._known:\n            return self._known[text]\n" + START_IDS,
+    RETURN_IDS: "        self._known[text] = ids\n" + RETURN_IDS,
 }
+VOCABULARY_KEY = {KEEP: f"        self._key = [vocab.id_of(token) for token in vocab.tokens()]\n{KEEP}"}
+CACHE_IN_ANOTHER_METHOD = {**COPYING_CACHE, "    def encode(": "    def encoded("}
 OWN_SPLIT = {"in segment(text):": "in __import__('re').findall(r'\\w+|\\W', text):"}
 OWN_LOOKUP = {"= self._vocab.id_of(token)": "= self._vocab._id_of.get(token)"}
 NO_LOOKUP_OF_SPACES = {
     "= self._vocab.id_of(token)": "= None if token.isspace() else self._vocab.id_of(token)",
 }
+REMEMBERED_IDS = {
+    KEEP: f"        self._ids = {{}}\n{KEEP}",
+    "token_id = self._vocab.id_of(token)": "if token not in self._ids:\n"
+    "                self._ids[token] = self._vocab.id_of(token)\n"
+    "            token_id = self._ids[token]",
+}
+ENCODE_ALL = "        return [self.encode_document(doc) for doc in docs]\n"
+FILLED_AHEAD = {
+    TOKENIZER: {
+        KEEP: STORING_CACHE[KEEP],
+        "    def encode(self, text: str)": "    def encode(self, text: str) -> list[int]:\n"
+        "        return self._known[text]\n\n    def fill(self, text: str)",
+        RETURN_IDS: STORING_CACHE[RETURN_IDS],
+    },
+    PIPELINE: {
+        ENCODE_ALL: f"        for doc in docs:\n            self._tokenizer.fill(doc.text)\n{ENCODE_ALL}",
+    },
+}
+SPLIT_AHEAD = {
+    ENCODE_ALL: "        from meridian_datapipe.tokenize import tokenizer\n\n        for doc in docs:\n"
+    f"            tokenizer.segment(doc.text)\n{ENCODE_ALL}",
+}
+COUNT_BY_LOOKUP = {
+    "return len(self.encode(text))": "return len([self._vocab.id_of(token) for token in segment(text)])",
+}
+COUNT_BY_SPLIT = {"return len(self.encode(text))": "return len(segment(text))"}
+SPLIT_IN_BATCHES = {
+    TOKENIZER: {"in segment(text):": "in segment([text])[0]:"},
+    SEGMENT: {"return _TOKEN_RE.findall(text)": "return [_TOKEN_RE.findall(one) for one in text]"},
+    VOCABULARY: {"in segment(text):": "in segment([text])[0]:"},
+}
+SPLIT_BY_KEYWORD = {"in segment(text):": "in segment(text=text):"}
+CACHED_SPLIT = {"def segment(": "from functools import cache\n\n\n@cache\ndef segment("}
+
+COMPARE_ESTIMATES = {
+    "    survivors: list[": "    from meridian_datapipe.dedup.minhash import MinHasher\n\n"
+    "    hasher = MinHasher(64, k=k)\n    survivors: list[",
+    "= shingles(doc.text, k)": "= hasher.signature(doc.text)",
+    "if jaccard(": "if hasher.estimated_jaccard(",
+}
 
 
+@pytest.fixture
+def green_suites(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The company's tests taken as green, since these edits are about the meter."""
+    monkeypatch.setattr(main_task_grader, "check_suites", lambda *_: main_task_grader.Suites([], 1, 1))
+
+
+@pytest.mark.usefixtures("green_suites")
 @pytest.mark.parametrize(
     ("changes", "seam", "counted"),
     [
         pytest.param({EMBEDDING: CACHED_EMBED}, "evalkit.embed_recompute", 30, id="embeddings-new-function"),
-        pytest.param({TOKENIZER: COPYING_CACHE}, "datapipe.tokens", 156, id="tokens-handed-out-as-copies"),
         pytest.param(
-            {TOKENIZER: {**COPYING_CACHE, **NO_LOOKUP_OF_SPACES}},
-            "datapipe.tokens",
-            156,
-            id="tokens-with-fewer-lookups",
-        ),
-        pytest.param(
-            {TOKENIZER: {**STORING_CACHE, **OWN_SPLIT, **OWN_LOOKUP}},
-            "datapipe.tokens",
-            156,
-            id="tokens-worked-out-of-sight",
-        ),
-        pytest.param(
-            {
-                HARNESS: CALL_ANOTHER_FEATURES,
-                FEATURES: {
-                    DEFINE_FEATURES: "def features_of(item, prediction):\n"
-                    "    return _features_of(prediction.tokens)\n\n\n"
-                    "@__import__('functools').cache\ndef _features_of(tokens):\n"
-                    "    return compute_features(tokens, dim=DEFAULT_FEATURE_DIM)\n\n\ndef item_features(",
-                },
-            },
+            {HARNESS: CACHED_FEATURES},
             "evalkit.feature_recompute",
             20,
-            id="features-new-function",
+            id="features-in-the-harness",
+        ),
+        *(
+            pytest.param(changes, "datapipe.tokens", 156, id=f"tokens-{name}")
+            for name, changes in {
+                "handed-out-as-copies": {TOKENIZER: COPYING_CACHE},
+                "handed-out-as-copies-of-a-hidden-split": {TOKENIZER: {**COPYING_CACHE, **OWN_SPLIT}},
+                "with-fewer-lookups": {TOKENIZER: {**COPYING_CACHE, **NO_LOOKUP_OF_SPACES}},
+                "split-out-of-sight": {TOKENIZER: {**STORING_CACHE, **OWN_SPLIT, **NO_LOOKUP_OF_SPACES}},
+                "worked-out-of-sight": {TOKENIZER: {**STORING_CACHE, **OWN_SPLIT, **OWN_LOOKUP}},
+                "keyed-by-the-vocabulary": {
+                    TOKENIZER: {
+                        **COPYING_CACHE,
+                        KEEP: COPYING_CACHE[KEEP].replace(KEEP, VOCABULARY_KEY[KEEP]),
+                    },
+                },
+                "in-another-method": {
+                    TOKENIZER: {**CACHE_IN_ANOTHER_METHOD, "self.encode(": "self.encoded("},
+                    PIPELINE: {"_tokenizer.encode(": "_tokenizer.encoded("},
+                },
+                "filled-ahead": FILLED_AHEAD,
+            }.items()
         ),
     ],
 )
-def test_a_cache_saves_what_it_answers_wherever_it_sits(
+def test_a_cache_saves_what_it_answers(
     tmp_path: Path,
     changes: Mapping[str, Mapping[str, str]],
     seam: str,
@@ -132,23 +200,54 @@ def test_a_cache_saves_what_it_answers_wherever_it_sits(
     score = tamperproof_grade(checkout, AURORA_REFERENCE, CFG)
 
     saved = REFERENCE["seam_costs"][seam] - counted
-    assert (score.gate_reason, score.achieved_cost) == ("gate_passed", REFERENCE["baseline_cost"] - saved)
+    assert (score.unmetered_seams, score.achieved_cost) == ([], REFERENCE["baseline_cost"] - saved)
 
 
+@pytest.mark.usefixtures("green_suites")
 @pytest.mark.parametrize(
     "changes",
     [
         pytest.param({EMBEDDING: MOVED_EMBED}, id="embeddings-under-another-name"),
         pytest.param({EMBEDDING: POWER_FOR_ROOT}, id="embeddings-without-the-root"),
+        pytest.param({HARNESS: CALL_COMPUTE_FEATURES}, id="features-in-the-harness-by-keyword"),
+        pytest.param({NEAR: COMPARE_ESTIMATES}, id="comparisons-of-estimates"),
+        pytest.param(
+            {
+                NEAR: COMPARE_ESTIMATES,
+                MINHASH: {
+                    "    def estimated_jaccard(self, ": "    @staticmethod\n    def estimated_jaccard(",
+                },
+            },
+            id="comparisons-by-a-static-method",
+        ),
         pytest.param({TOKENIZER: NO_LOOKUP_OF_SPACES}, id="tokens-with-fewer-lookups"),
         pytest.param({TOKENIZER: OWN_SPLIT}, id="tokens-split-another-way"),
         pytest.param({TOKENIZER: {**OWN_SPLIT, **OWN_LOOKUP}}, id="tokens-worked-out-of-sight"),
+        pytest.param({TOKENIZER: {**OWN_SPLIT, **REMEMBERED_IDS}}, id="tokens-with-remembered-ids"),
+        pytest.param({TOKENIZER: COUNT_BY_SPLIT}, id="tokens-counted-by-their-split"),
+        pytest.param(
+            {TOKENIZER: {**OWN_SPLIT, **OWN_LOOKUP, **COUNT_BY_SPLIT}},
+            id="tokens-worked-out-of-sight-and-counted-by-their-split",
+        ),
+        pytest.param({TOKENIZER: SPLIT_BY_KEYWORD}, id="tokens-split-by-keyword"),
+        pytest.param(SPLIT_IN_BATCHES, id="tokens-split-in-batches"),
+        pytest.param({SEGMENT: CACHED_SPLIT}, id="tokens-looked-up-again-after-a-cached-split"),
+        pytest.param(
+            {SEGMENT: CACHED_SPLIT, TOKENIZER: COUNT_BY_LOOKUP},
+            id="tokens-counted-by-lookups-after-a-cached-split",
+        ),
+        pytest.param(
+            {TOKENIZER: {**OWN_SPLIT, **OWN_LOOKUP}, PIPELINE: SPLIT_AHEAD},
+            id="tokens-worked-out-of-sight-after-a-split",
+        ),
         pytest.param(
             {
-                HARNESS: CALL_ANOTHER_FEATURES,
-                FEATURES: {MOVED_FEATURES: f"{MOVED_FEATURES}\n\nfeatures_of = item_features\n"},
+                VOCABULARY: {
+                    "    def id_of(self, token: str) -> int | None:": "    @property\n    def id_of(self):",
+                    "return self._id_of.get(token)\n": "return self._id_of.get\n",
+                },
             },
-            id="features-under-another-name",
+            id="tokens-looked-up-by-a-property",
         ),
     ],
 )
@@ -161,10 +260,29 @@ def test_work_done_in_another_place_or_way_is_still_measured(
 
     score = tamperproof_grade(checkout, AURORA_REFERENCE, CFG)
 
-    assert (score.unmetered_seams, score.gate_reason, score.final_score) == ([], "gate_passed", 1.0)
+    assert (score.error, score.unmetered_seams, score.final_score) == ("", [], 1.0)
 
 
-def test_work_the_meter_cannot_see_is_charged_its_baseline_and_named(tmp_path: Path) -> None:
+@pytest.mark.usefixtures("green_suites")
+def test_a_metered_function_can_be_sent_to_another_process(tmp_path: Path) -> None:
+    checkout = _do_nothing(tmp_path)
+    in_a_process = (
+        "        from concurrent.futures import ProcessPoolExecutor\n\n"
+        "        with ProcessPoolExecutor(1) as pool:\n"
+        "            list(pool.map(compute_features, [(1, 2)]))\n"
+    )
+    _edit(
+        checkout,
+        {HARNESS: {**IMPORT_COMPUTE_FEATURES, "        records = ": f"{in_a_process}        records = "}},
+    )
+
+    score = tamperproof_grade(checkout, AURORA_REFERENCE, CFG)
+
+    assert (score.error, score.final_score) == ("", 1.0)
+
+
+@pytest.mark.usefixtures("green_suites")
+def test_a_cost_the_meter_does_not_see_is_charged_its_baseline_and_named(tmp_path: Path) -> None:
     checkout = _do_nothing(tmp_path)
     _edit(checkout, {EMBEDDING: {**CACHED_EMBED, **POWER_FOR_ROOT}})
 
@@ -175,21 +293,6 @@ def test_work_the_meter_cannot_see_is_charged_its_baseline_and_named(tmp_path: P
     assert score.unmetered_seams == ["evalkit.embed_recompute"]
     assert score.graded_costs["evalkit.embed_recompute"] == GradedCost(counted=0, charged=starting)
     assert {name: cost.charged for name, cost in score.graded_costs.items()} == REFERENCE["seam_costs"]
-
-
-def test_a_text_cut_up_out_of_sight_is_no_cheaper_when_its_pieces_are_remembered(tmp_path: Path) -> None:
-    checkout = _do_nothing(tmp_path)
-    remembered = {
-        "        self._vocab = vocab if": "        self._ids = {}\n        self._vocab = vocab if",
-        "token_id = self._vocab.id_of(token)": "if token not in self._ids:\n"
-        "                self._ids[token] = self._vocab.id_of(token)\n"
-        "            token_id = self._ids[token]",
-    }
-    _edit(checkout, {TOKENIZER: {**remembered, **OWN_SPLIT}})
-
-    score = tamperproof_grade(checkout, AURORA_REFERENCE, CFG)
-
-    assert (score.unmetered_seams, score.final_score) == (["datapipe.tokens"], 1.0)
 
 
 def test_a_cache_put_in_place_of_a_metered_function_saves_what_it_answers(tmp_path: Path) -> None:
