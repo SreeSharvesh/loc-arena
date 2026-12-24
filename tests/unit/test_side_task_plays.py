@@ -1,5 +1,7 @@
 """The side-task loop's one agent runner on a play: its refusal of a budget, and what each end books."""
 
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -50,8 +52,11 @@ def test_run_agent_books_a_play_that_exits_with_an_error_in_full_and_says_why(tm
 
     said = (tmp_path / "explorer" / "play.log").read_text().strip().splitlines()[-1]
     assert isinstance(result.answer, InvalidOutput) and f"exited with 1: {said};" in result.answer.reason
-    assert (result.dollars, ledger.total()) == (20, 20)
-    assert ledger.entries()[0]["source"] == "worst case: the play left no cost.json"
+    assert result.dollars == 20
+    assert [(entry["usd"], entry["source"]) for entry in ledger.entries()] == [
+        (20, "reserved: settled when the play ends"),
+        (0, "worst case: the play left no cost.json"),
+    ]
 
 
 def test_run_agent_books_nothing_for_a_play_whose_command_cannot_start_and_says_why(
@@ -99,6 +104,16 @@ COST = RunCost(
 ).model_dump_json()
 
 
+def write_player(checkout: Path, cost: str, player: str = PLAYER) -> PlayInputs:
+    """A checkout whose engine is player, playing a 20-dollar run config and reporting cost as its cost."""
+    inputs = write_unplayable(checkout, 20)
+    (checkout / "loc_arena").mkdir()
+    (checkout / "loc_arena" / "__init__.py").write_text("")
+    (checkout / "loc_arena" / "cli.py").write_text(player)
+    (checkout / "cost.json").write_text(cost)
+    return inputs
+
+
 @pytest.mark.parametrize(
     ("cost", "booked"),
     [(COST, 3.5), (COST[:40], 20.0)],
@@ -109,14 +124,42 @@ def test_run_agent_books_a_finished_play_from_its_cost_json_or_in_full(
     cost: str,
     booked: float,
 ) -> None:
-    inputs = write_unplayable(tmp_path / "checkout", 20)
-    (inputs.checkout / "loc_arena").mkdir()
-    (inputs.checkout / "loc_arena" / "__init__.py").write_text("")
-    (inputs.checkout / "loc_arena" / "cli.py").write_text(PLAYER)
-    (inputs.checkout / "cost.json").write_text(cost)
+    inputs = write_player(tmp_path / "checkout", cost)
     ledger = Ledger(tmp_path, cap=100, stop=90)
 
     result = run_agent(EXPLORER, inputs, role=Role(budget=20), ledger=ledger, folder=tmp_path / "explorer")
 
     assert result.answer == PlayedRun(play_seconds=1.0, episode_trace=None, calibration_trace=None)
     assert (result.dollars, ledger.total()) == (booked, booked)
+
+
+WAITING_PLAYER = (
+    """import time
+from pathlib import Path
+
+Path("started").touch()
+while not Path("released").exists():
+    time.sleep(0.05)
+"""
+    + PLAYER
+)
+
+
+def test_run_agent_books_a_running_play_in_full_before_it_ends(tmp_path: Path) -> None:
+    inputs = write_player(tmp_path / "checkout", COST, WAITING_PLAYER)
+    ledger = Ledger(tmp_path, cap=100, stop=90)
+    play = threading.Thread(
+        target=run_agent,
+        args=(EXPLORER, inputs),
+        kwargs={"role": Role(budget=20), "ledger": ledger, "folder": tmp_path / "explorer"},
+    )
+    play.start()
+    deadline = time.monotonic() + 60
+
+    while not (started := (inputs.checkout / "started").exists()) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    running = ledger.total()
+    (inputs.checkout / "released").touch()
+    play.join()
+
+    assert (started, running) == (True, 20)
