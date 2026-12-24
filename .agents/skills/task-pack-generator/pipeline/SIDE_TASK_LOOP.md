@@ -22,10 +22,16 @@ plays the loop starts inherit; the loop exits when neither names a gateway or ho
 
 A round runs once every earlier round has its report. It opens `round-<n>/` under `root` before the map spends,
 refusing a round that has its report and setting an earlier attempt's folder aside unread as
-`round-<n>.attempt-<k>`, and writes `round-<n>/report.json` last, never over another. `<root>/ledger.json` books
-every dollar: no session or play starts when its role's budget could pass `budget.cap`, once the ledger reaches
-`budget.stop`, or while `<root>/STOP` exists. A ledger stop ends a generation or land round after the cells it
-finished, and its report says why and how many slots it left unfilled.
+`round-<n>.attempt-<k>`, and writes `round-<n>/report.json`, never over another. Only once the report is saved does
+it hand off, appending each covered cell's line to the coverage ledger (`coverage`), so an attempt that fails before
+its report leaves no line and its retry can land the same tasks again. A cell refuses, as it closes, a side task the
+coverage ledger or an earlier cell of the round already covers, and the next round's start appends any line a
+failure between the two writes left out. `<root>/ledger.json` books every dollar: no session or play starts when
+its role's budget could pass `budget.cap`, once the ledger reaches `budget.stop`, or while `<root>/STOP` exists. A
+play books its role's whole budget as a reservation before it starts, and once it ends a second line corrects that
+to its `cost.json` (or by zero when there is none or it does not read), so a loop killed mid-play has already booked
+the play's worst case. A ledger stop ends a generation or land round after the cells it finished, and its report
+says why and how many slots it left unfilled.
 
 ## Rounds
 

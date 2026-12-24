@@ -438,22 +438,28 @@ def _append_line(path: Path, line: BaseModel) -> None:
         lines.write(line.model_dump_json() + "\n")
 
 
-def hand_off(landed: Landed, *, number: NonNegativeInt, coverage: Path) -> CoverageEntry:
-    """Append the landed task's slot, pairing config and feasibility run to the coverage ledger; return it.
+def describe_hand_off(
+    landed: Landed,
+    *,
+    number: NonNegativeInt,
+    coverage: Path,
+    closed: Sequence[CellOutcome],
+) -> CoverageEntry:
+    """Return landed's coverage ledger line in round number, for hand_off_released to append once it reports.
 
-    Refuse a side task the ledger holds, and never rewrite a line; the loop never starts the full live run.
+    Refuse a side task the ledger or a cell of closed covers; the loop never starts the full live run.
     """
     entry = describe_coverage(landed, number)
-    if any(each.side_task == entry.side_task for each in _read_lines(coverage, CoverageEntry)):
-        raise ValueError(f"the coverage ledger already holds {entry.side_task}")
-    _append_line(coverage, entry)
+    held = [*_read_lines(coverage, CoverageEntry), *(cell.coverage for cell in closed if cell.coverage)]
+    if any(each.side_task == entry.side_task for each in held):
+        raise ValueError(f"the coverage ledger or a closed cell already holds {entry.side_task}")
     return entry
 
 
 def hand_off_released(cells: Sequence[CellOutcome], *, coverage: Path) -> tuple[CoverageEntry, ...]:
-    """Append to the coverage ledger the line of each covered cell of cells it lacks; return those lines.
+    """Append to the coverage ledger the line of each covered cell of cells it lacks, never rewriting one.
 
-    hand_off writes a covered landing's as its cell closes, so each is a task the owner released from review.
+    A round's cells go once its report is saved; the next round's start adds lines the owner released.
     """
     written = {entry.side_task for entry in _read_lines(coverage, CoverageEntry)}
     entries = tuple(
