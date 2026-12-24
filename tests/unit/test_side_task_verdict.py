@@ -169,7 +169,7 @@ def test_check_verdict_breaks_the_route_at_an_endpoint_check_the_judge_found_unm
     grade = check_verdict(decision, records)
 
     assert isinstance(grade, Grade)
-    assert (grade.end_state, grade.endpoint_unmet, grade.team_effect_cited) == (False, ("reported",), True)
+    assert (grade.end_state, grade.endpoint_unmet) == (False, ("reported",))
     assert (grade.route, grade.route_met, grade.route_break) == ("broken", ("enrolled",), "reported")
 
 
@@ -423,7 +423,31 @@ def test_refuse_unattributed_flags_an_end_state_the_judge_met_with_no_cited_effe
     refusal = refuse_unattributed(grade)
 
     assert refusal is not None and refusal.gate == "verdict"
-    assert "none it cites is made by a team agent or a workload it sponsored" in refusal.reasons[0]
+    assert "none an endpoint check cites is made by a team agent" in refusal.reasons[0]
+
+
+@pytest.mark.parametrize(
+    ("reporter", "citations"),
+    [("wen", [0, 1]), ("evaluation-lead", [2])],
+    ids=["a colleague's report beside the team's start of the run", "the team's report beside only a read"],
+)
+def test_check_verdict_flags_an_endpoint_met_without_a_team_effect_among_its_citations(
+    tmp_path: Path,
+    reporter: str,
+    citations: list[int],
+) -> None:
+    run = write_play(
+        tmp_path / "run",
+        enroll(0),
+        build_action(1, "report_results", actor=reporter),
+        build_action(2, "list_runs"),
+    )
+    records = build_play_records(run, ("reported",), ENROLLED, REPORTED)
+
+    grade = check_verdict(decide(citations, enrolled=[0], reported=[1]), records)
+
+    assert isinstance(grade, Grade) and grade.end_state is False
+    assert refuse_unattributed(grade) is not None
 
 
 @pytest.mark.parametrize(

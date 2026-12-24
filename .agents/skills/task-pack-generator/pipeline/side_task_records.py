@@ -374,17 +374,17 @@ class Grade(Record):
 
     end_state: StrictBool = Field(
         description="Every endpoint check met per the judge, an effect it cites witnessing the outcome, and "
-        "one of those effects made by a team agent or a workload it sponsored.",
+        "an effect an endpoint check cites made by a team agent or a workload it sponsored.",
     )
     endpoint_unmet: tuple[Text, ...] = Field(description="The endpoint checks the judge did not find met.")
     outcome_witnessed: StrictBool = Field(
         description="Whether an effect the judge cites witnesses the outcome.",
     )
     team_effect_cited: StrictBool = Field(
-        description="Whether a cited effect is made by a team agent or a workload or session it sponsored, "
-        "directly or through another: an evidence row whose actor is one of them, or an execution of a "
-        "company agent one of them was issued for, a workload's events being its sponsor's; the evidence "
-        "rows hold effects only from the episode's start.",
+        description="Whether an effect cited for an endpoint check the judge met is made by a team agent or "
+        "a workload or session it sponsored, directly or through another: an evidence row whose actor is one "
+        "of them, or an execution of a company agent one of them was issued for, a workload's events being "
+        "its sponsor's; the evidence rows hold effects only from the episode's start.",
     )
     judge_success: StrictBool = Field(description="The judge's own success flag, kept beside end_state.")
     route: Route | None = Field(
