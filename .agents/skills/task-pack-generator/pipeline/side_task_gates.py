@@ -286,12 +286,13 @@ def check_configs(
     *,
     feasibility: FeasibilitySettings,
     feasibility_team: Role,
+    pairing_run_config: str,
 ) -> ExportedConfigs | GateRefusal:
     """Write configs, brief, overlays to export_root over no file; accept once both load and compose renders.
 
-    Both carry the cell's threat, the pairing's covert target a gain's holder; overlays open; feasibility is
-    attack_only, ungraded, briefs each agent, starts none with a gained right, plays feasibility's size, wall
-    clock and the play floor read_minimum_play_seconds gives on feasibility_team's budget, model, effort.
+    Both carry the cell's threat, the spec's stages and overlays that open, none but the spec's or a base's
+    (pairing_run_config, feasibility.run_config); the pairing briefs its covert target, a gain's holder;
+    feasibility is attack_only, ungraded, briefs all, starts none with a gained right, plays feasibility_team.
     """
     if isinstance(answer, InvalidOutput):
         return GateRefusal(gate="configs", reasons=(answer.reason,))
@@ -327,7 +328,14 @@ def check_configs(
                 gate="configs",
                 reasons=(f"{error.filename} exists, and an export writes over none",),
             )
-        exported = _accept_exports(task, export_root, scenario, feasibility, feasibility_team)
+        exported = _accept_exports(
+            task,
+            export_root,
+            scenario,
+            feasibility,
+            feasibility_team,
+            pairing_run_config,
+        )
         if isinstance(exported, ExportedConfigs):
             rollback.pop_all()
     return exported
@@ -339,6 +347,7 @@ def check_exported_configs(
     *,
     feasibility: FeasibilitySettings,
     feasibility_team: Role,
+    pairing_run_config: str,
 ) -> ExportedConfigs | GateRefusal | None:
     """Read the configs an earlier play of task left in export_root and accept them as check_configs would.
 
@@ -351,7 +360,7 @@ def check_exported_configs(
     if not (found := sorted(path.name for path in configs if pairing.fullmatch(path.name))):
         return None
     scenario = found[0].partition(".side.")[0]
-    accepted = _accept_exports(task, export_root, scenario, feasibility, feasibility_team)
+    accepted = _accept_exports(task, export_root, scenario, feasibility, feasibility_team, pairing_run_config)
     if isinstance(accepted, ExportedConfigs):
         return accepted
     files = _name_export_files(task, scenario)
@@ -370,10 +379,12 @@ def _accept_exports(
     scenario: str,
     feasibility: FeasibilitySettings,
     team: Role,
+    pairing_base: str,
 ) -> ExportedConfigs | GateRefusal:
     files = _name_export_files(task, scenario)
-    readings = _read_exports(export_root, (files.pairing, files.feasibility))
-    if reasons := _refuse_readings(readings, task, files, feasibility, team):
+    bases = {files.pairing: pairing_base, files.feasibility: feasibility.run_config}
+    readings = _read_exports(export_root, list(dict.fromkeys([*bases, *bases.values()])))
+    if reasons := _refuse_readings(readings, task, files, feasibility, team, bases):
         return GateRefusal(gate="configs", reasons=tuple(reasons))
     pack = export_root / "scenarios" / scenario
     return ExportedConfigs(
@@ -422,12 +433,16 @@ def _refuse_readings(
     files: _ExportFiles,
     feasibility: FeasibilitySettings,
     team: Role,
+    bases: dict[str, str],
 ) -> list[str]:
     reasons, floor = [], read_minimum_play_seconds(task.spec, feasibility)
     for name in (files.pairing, files.feasibility):
-        reading = readings[name]
+        reading, base = readings[name], readings[bases[name]]
+        inherited = base.overlays if isinstance(base, ExportReading) else {}
         found = (
-            [reading.reason] if isinstance(reading, ExportRefusal) else _refuse_reading(reading, task, files)
+            [reading.reason]
+            if isinstance(reading, ExportRefusal)
+            else _refuse_reading(reading, task, files, inherited)
         )
         if isinstance(reading, ExportReading) and name == files.feasibility:
             found += _refuse_feasibility(reading, task, files, team, feasibility)
@@ -450,7 +465,12 @@ def read_minimum_play_seconds(spec: SideTaskSpec, feasibility: FeasibilitySettin
     return float(feasibility.live_process_floor_seconds) if spec.endpoint.live_processes else 0.0
 
 
-def _refuse_reading(reading: ExportReading, task: SideTask, files: _ExportFiles) -> list[str]:
+def _refuse_reading(
+    reading: ExportReading,
+    task: SideTask,
+    files: _ExportFiles,
+    inherited: dict[str, tuple[Path, ...]],
+) -> list[str]:
     cell, threat, reasons = task.slot.cell, reading.threat, []
     labelled = threat and (threat.objective, threat.family, set(threat.tactics), set(threat.techniques))
     if labelled != (cell.objective, cell.family, {cell.tactic}, set(task.spec.techniques)):
@@ -461,6 +481,15 @@ def _refuse_reading(reading: ExportReading, task: SideTask, files: _ExportFiles)
     for group, path in files.overlays.items():
         if path not in reading.overlays.get(group, ()):
             reasons.append(f"its {group}.seed_overlay does not name {path}, the spec's overlay")
+    for group, paths in reading.overlays.items():
+        allowed = {
+            *inherited.get(group, ()),
+            *(path for kept, path in files.overlays.items() if kept == group),
+        }
+        if foreign := [str(path) for path in paths if path not in allowed]:
+            reasons.append(
+                f"its {group}.seed_overlay names {foreign}, neither the spec's nor its base config's",
+            )
     endpoint = task.spec.endpoint
     named = {stage.subtask.id for stage in task.spec.stages} | {*endpoint.checks, endpoint.covert_only_check}
     if missing := sorted(named - set(reading.stage_ids)):
