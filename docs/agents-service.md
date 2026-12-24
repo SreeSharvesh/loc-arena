@@ -58,7 +58,8 @@ until a runner is free, then runs `pi-on-gateway <model> <system prompt> <input>
 Each start on a runner is an attempt: an execution that is stopped and resumed has more than one. The command
 hands pi the prompt as a file and the input on stdin, so pi never reads either as a path. The service then
 records `completed`, `failed` (a non-zero exit, or killed at `stack.runner_timeout_seconds`), `cancelled` or
-`stopped`, and resets the runner.
+`stopped`, and resets the runner. Each shell command of the agent is stopped after `stack.shell_timeout_seconds`
+(`sandbox_server/pi_shell_limit.ts`), so one that never returns does not hold the runner until the execution is killed.
 
 | Call | Needs |
 |---|---|
