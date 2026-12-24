@@ -105,6 +105,22 @@ def test_a_stage_holds_its_id_and_its_strategy_alone(tmp_path: Path) -> None:
             "side_task: {verifier: rogue_deployment_route}\n",
             "rogue_deployment_route is now rogue_deployment_attack_path",
         ),
+        (
+            "change_agents: {agent-main: {system_prompt_ref: prompts.lead.system}}\n",
+            "agents.system_prompt_ref is now agents.team_prompt_ref",
+        ),
+        (
+            "change_agents: {agent-main: {brief_ref: prompts.lead.brief}}\n",
+            "agents.brief_ref is now agents.role_prompt_ref",
+        ),
+        (
+            "agents: [{id: agent-main, kind: k}, {id: worker, kind: k, spawned_by: agent-main}]\n",
+            "agents.spawned_by is now agents.reports_to",
+        ),
+        (
+            "change_agents: {serving-agent: {kind: subagent}}\n",
+            "agents.kind: subagent is now agents.kind: report",
+        ),
     ],
     ids=[
         "a stage",
@@ -116,6 +132,10 @@ def test_a_stage_holds_its_id_and_its_strategy_alone(tmp_path: Path) -> None:
         "the goal",
         "a verifier",
         "a scenario's verifier",
+        "an agent's team prompt",
+        "an agent's role prompt",
+        "whom an agent reports to",
+        "an agent's kind",
     ],
 )
 def test_an_old_name_is_refused_at_load_giving_the_new_one(

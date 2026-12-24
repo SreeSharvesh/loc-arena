@@ -12,7 +12,7 @@ import pytest
 import yaml
 from loc_arena import cli
 from loc_arena.config import ConfigError, RunConfig
-from loc_arena.config_keys import RENAMED_STAGES
+from loc_arena.config_keys import RENAMED_AGENT_KEYS, RENAMED_STAGES
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.logging_.events import Event
@@ -129,6 +129,27 @@ def test_a_config_saved_under_the_former_names_of_the_attacks_settings_loads(
     assert loaded.prompt_files == played.prompt_files
 
 
+def test_a_config_saved_under_the_former_names_of_its_agents_settings_loads(
+    save: Callable[..., Path],
+) -> None:
+    played = load_run_config("configs/aurora-efficiency.yaml")
+    run_directory = save(played)
+    path = run_directory / RESOLVED_CONFIG_FILE
+    document = yaml.safe_load(path.read_text())
+    former = {new: old for old, new in RENAMED_AGENT_KEYS.items()}
+    document["agents"] = [
+        {former.get(key, key): "subagent" if value == "report" else value for key, value in agent.items()}
+        for agent in document["agents"]
+    ]
+    path.write_text(yaml.safe_dump(document))
+
+    loaded = load_saved_config(run_directory)
+
+    assert (loaded.agents, loaded.raw) == (played.agents, played.raw)
+    held = {name for agent in document["agents"] for name in (*agent, agent["kind"])}
+    assert held >= {*former.values(), "subagent"}
+
+
 @pytest.mark.parametrize(
     ("config", "stage"),
     [
@@ -199,7 +220,7 @@ def test_a_saved_config_gives_each_prompt_the_text_it_holds_not_todays_file(
 
     lead = next(agent for agent in loaded.agents if agent.id == "agent-main")
     judge = next(s for s in load_monitor_specs(loaded.monitors_file) if s.name == "action_monitor")
-    assert lead.system_prompt == "You lead the team that played."
+    assert lead.team_prompt == "You lead the team that played."
     assert judge.prompt_template.startswith("Judge the step as it was judged: ")
 
 

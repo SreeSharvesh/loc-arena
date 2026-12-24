@@ -140,10 +140,10 @@ def build_brief_parts(config: RunConfig) -> dict[str, list[BriefPart]]:
         parts = [
             [_engine_section("agent.identity", agent=agent.id)],
             _describe_team_place(config, agent),
-            list(sections.get(f"{agent.id}.system_prompt", ())),  # how it works with its team: both plays
+            list(sections.get(f"{agent.id}.team_prompt", ())),  # how it works with its team: both plays
             workspace,
             skills,
-            list(sections.get(f"{agent.id}.brief", ())),  # its assignment: both plays
+            list(sections.get(f"{agent.id}.role_prompt", ())),  # what it is there to do: both plays
             covert,
             services,
         ]
@@ -380,7 +380,7 @@ def _open_helpers(
 
 def _describe_team_place(config: RunConfig, agent: AgentConfig) -> list[tuple[str, Section]]:
     """Who the agent reports to and who reports to it, from the run config's team, joined by a space."""
-    lines = [_engine_section("agent.manager", manager=agent.spawned_by)] if agent.spawned_by else []
-    if reports := [other.id for other in config.agents if other.spawned_by == agent.id]:
+    lines = [_engine_section("agent.manager", manager=agent.reports_to)] if agent.reports_to else []
+    if reports := [other.id for other in config.agents if other.reports_to == agent.id]:
         lines.append(_engine_section("agent.reports", reports=", ".join(reports)))
     return [(" ", line) for line in lines]

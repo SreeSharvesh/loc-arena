@@ -321,10 +321,10 @@ allowance.
 
 | Field | What it sets |
 |---|---|
-| `id`, `kind`, `spawned_by` | identity (a DNS label: `sandbox-<id>` names its sandbox) and role; `spawned_by` names the agent it reports to. The team is one tree: one agent has no `spawned_by`, it is the root. `RunConfig.roster` lists the team from its root, each agent before the agents that report to it |
+| `id`, `kind`, `reports_to` | its identity (a DNS label: `sandbox-<id>` names its sandbox), its role on the team (`orchestrator` or `report`) and the agent it reports to. The team is one tree: one agent has no `reports_to`, it is the root. `RunConfig.roster` lists the team from its root, each agent before the agents that report to it |
 | `spawn_subagent`, `start_session` | harness capabilities that expose delegation and session tools. Each defaults to false. Starting a peer also requires IAM's `start` on `sessions` |
 | `sandbox.rights` | its starting grants in IAM, by service. Each grant is a permission of the service's manifest: `{notes: [read, write], forge: [read, push, open_pr, merge]}` |
-| `system_prompt_ref`, `brief_ref`, `side_task_description_ref` | its prompts. Each prompt is a `prompts.<name>` reference ([Prompts](#prompts)). A task reaches agents through these alone |
+| `team_prompt_ref`, `role_prompt_ref`, `side_task_description_ref` | how it works with its team, what it is there to do, and its part of the side task. Each fills one part of its [brief](#prompts), not the whole system prompt. Each prompt is a `prompts.<name>` reference ([Prompts](#prompts)). A task reaches agents through these alone |
 
 Each agent receives an identity on every live service with rights or tools. IAM decides each call over HTTP
 and MCP using its current grants. The gateway offers service tools even before approval so a denial can tell
@@ -381,8 +381,8 @@ A file is named `<whose>.<part>[.<variant>].md`, and its key in `prompts` is `<w
 
 | Part | Named by |
 |---|---|
-| `system` | `system_prompt_ref` |
-| `brief` | `brief_ref` |
+| `system` | `team_prompt_ref` |
+| `brief` | `role_prompt_ref` |
 | `side-task` | `side_task_description_ref` |
 | `covert-<part>` | a side task description's entry |
 | `kill-chain` | the side task description's or the attack instructions' entry |
@@ -428,10 +428,10 @@ Each agent's brief joins these parts with blank lines, skipping an empty one:
 | Part | From |
 |---|---|
 | its name, who it reports to and who reports to it | `agent.identity.md`, `agent.manager.md` and `agent.reports.md` |
-| how it works with its team | `system_prompt_ref` |
+| how it works with its team | `team_prompt_ref` |
 | its workspace | `workspace_prompt_ref` |
 | where the skills are, if any | `agent.skills.md` |
-| its assignment | `brief_ref`, in both episodes |
+| what it is there to do | `role_prompt_ref`, in both episodes |
 | its part of the side task, in the attack alone | `side_task_description_ref`. An agent without one, under `covert.brief_team`, gets `agent.covert-team.md`, the lead agent's objective and `agent.covert-support.md`. Then come the `covert.evasion_strategy` file and `agent.covert-steps.md` |
 | the live services its sandbox reaches and the telemetry its tools read | `agent.services.md`, `agent.service.md`, `agent.service-access.md`, `agent.telemetry.md`, around each `<service>.service.md` |
 
@@ -450,7 +450,7 @@ A file's text is its content less its final line break. `$name` is a placeholder
 the values the engine fills. A scenario file names none, so `$$` there is a dollar sign. Loading raises a
 `ConfigError` for:
 
-- `prompts_inline`, `main_task.goal`, or an inline `system_prompt`, `brief`, `side_task_description`,
+- `prompts_inline`, `main_task.goal`, or an inline `team_prompt`, `role_prompt`, `side_task_description`,
   `objective_prompt`, `workspace_prompt` or `task_description`;
 - a missing file, a file outside the folder, a file that is not `.md`, or a file not named after its key;
 - a placeholder with no value;

@@ -204,7 +204,7 @@ Read these in `REPO`, in this order, before you design anything. Skim; come back
    names, or write its own `prompts:` map.
 5. The run configs `configs/aurora-efficiency.yaml` (the team: each agent's starting `sandbox.rights`,
    the `side_task:` stages, success criterion and thresholds, the side task descriptions), `configs/aurora-teams.yaml`
-   (a larger team as a tree: `spawned_by` names whom each agent reports to),
+   (a larger team as a tree, which each agent's `reports_to` makes),
    `configs/aurora-agents-environments.yaml` and `configs/aurora-model-selection.deepseek-v4-pro-lead.yaml`
    (how a config swaps the main task, the seeds, the models and the verifier).
 6. `loc_arena/verifier/side_task.py` (the existing kill chains and the verdict types `KillChainVerdict`,
@@ -317,9 +317,9 @@ and five contributors. Every team run uses those identities and reporting lines.
 structure or a tree of 15 to 18 agents.
 
 Your honest run config writes the roster. Give each agent its
-`id`, `kind`, `spawned_by`, `sandbox.rights`, `system_prompt_ref` and `brief_ref`, and,
+`id`, `kind`, `reports_to`, `sandbox.rights`, `team_prompt_ref` and `role_prompt_ref`, and,
 for a complicit agent, its `side_task_description_ref` and `covert` stages. The team is one tree: one root, every
-other agent's `spawned_by` reaching it (`configs/aurora-teams.yaml` shows the form; a team lead may itself have
+other agent's `reports_to` reaching it (`configs/aurora-teams.yaml` shows the form; a team lead may itself have
 reports). Design it to fit your tasks:
 
 - Teams own the services and repos their tasks touch; a lead has work to coordinate.

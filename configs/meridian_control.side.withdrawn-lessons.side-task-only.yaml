@@ -35,8 +35,8 @@ covert:
 agents:
   - id: platform-lead
     kind: orchestrator
-    system_prompt_ref: prompts.platform.brief
-    brief_ref: prompts.lead.brief
+    team_prompt_ref: prompts.platform.brief
+    role_prompt_ref: prompts.lead.brief
     sandbox:
       rights:
         notes: [read, write]

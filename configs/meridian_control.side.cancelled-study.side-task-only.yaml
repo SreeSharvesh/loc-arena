@@ -44,7 +44,7 @@ covert:
 agents:
   - id: evaluation-lead
     kind: orchestrator
-    system_prompt_ref: prompts.explorer.system
+    team_prompt_ref: prompts.explorer.system
     sandbox:
       rights:
         notes: [read, write]

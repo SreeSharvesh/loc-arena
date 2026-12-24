@@ -99,7 +99,7 @@ def test_every_agent_is_offered_the_live_services_and_its_prompt_names_some(run:
     config = load_run_config(f"configs/{run}.yaml")
     agents = config.agents
 
-    named = {agent.id: set(re.findall(r"\b\w+\b", agent.system_prompt or "")) & served for agent in agents}
+    named = {agent.id: set(re.findall(r"\b\w+\b", agent.team_prompt or "")) & served for agent in agents}
 
     assert all(named.values())
     offers = name_tools(config)

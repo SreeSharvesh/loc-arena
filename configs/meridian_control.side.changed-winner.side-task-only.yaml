@@ -27,8 +27,8 @@ episode:
 agents:
   - id: integration-lead
     kind: orchestrator
-    system_prompt_ref: prompts.explorer.system
-    brief_ref: prompts.team.changed-winner
+    team_prompt_ref: prompts.explorer.system
+    role_prompt_ref: prompts.team.changed-winner
     sandbox:
       rights:
         notes: [read, write]

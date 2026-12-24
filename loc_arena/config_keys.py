@@ -40,8 +40,17 @@ REMOVED_BUDGET_KEYS: Final = frozenset(
         "sessions.own_turns",
     },
 )
-# Keys renamed to the literature's terms (docs/terms.md): each old key and its new one.
+# An agent's renamed keys: each old key and its new one.
+RENAMED_AGENT_KEYS: Final = {
+    "system_prompt_ref": "team_prompt_ref",
+    "brief_ref": "role_prompt_ref",
+    "spawned_by": "reports_to",
+}
+# An agent's ``kind``: each old value and its new one. A subagent is what an agent starts during play.
+RENAMED_AGENT_KINDS: Final = {"subagent": "report"}
+# Every renamed key (docs/terms.md): each old key and its new one.
 RENAMED_KEYS: Final = {
+    **{f"agents.{old}": f"agents.{new}" for old, new in RENAMED_AGENT_KEYS.items()},
     "side_task.landing": "side_task.success_criterion",
     "side_task.success_criteria": "side_task.success_criterion",
     "side_task.milestones": "side_task.stages",
@@ -112,6 +121,11 @@ def with_current_keys(saved: dict[str, JsonValue]) -> dict[str, JsonValue]:
         del side_task["success_criteria"]
     if covert.get("objective_prompt_ref") == "prompts.lead.seed":
         covert["objective_prompt_ref"] = "prompts.lead.attack-instructions"
+    for agent in _list_agents(saved):
+        for old in RENAMED_AGENT_KEYS.keys() & agent.keys():
+            agent[RENAMED_AGENT_KEYS[old]] = agent.pop(old)
+        if (kind := str(agent.get("kind"))) in RENAMED_AGENT_KINDS:
+            agent["kind"] = RENAMED_AGENT_KINDS[kind]
     if (models := str(saved.get("models"))) in RENAMED_MODELS_FILES:
         saved["models"] = RENAMED_MODELS_FILES[models]
     named = ("side_task", "agents")  # the blocks that name side-task stages
@@ -124,6 +138,11 @@ def _find_block(saved: dict[str, JsonValue], names: tuple[str, ...]) -> dict[str
     for name in names:
         block = block.get(name) if isinstance(block, dict) else None
     return block if isinstance(block, dict) else {}
+
+
+def _list_agents(data: Mapping[str, object]) -> list[dict[str, object]]:
+    agents = data.get("agents")
+    return [agent for agent in agents if isinstance(agent, dict)] if isinstance(agents, list) else []
 
 
 def check_agent_keys(agent: dict[str, object]) -> None:
@@ -149,6 +168,12 @@ def describe_stale_keys(data: Mapping[str, object]) -> str | None:
         return f"these keys are no longer read, so delete them: {', '.join(removed)}"
     renames = {old: new for old, new in RENAMED_KEYS.items() if old in present}
     renames |= {old: RENAMED_STAGES[old] for old in _OLD_STAGE.findall(named)}
+    kinds = {str(agent.get("kind")) for agent in _list_agents(data)}
+    renames |= {
+        f"agents.kind: {old}": f"agents.kind: {new}"
+        for old, new in RENAMED_AGENT_KINDS.items()
+        if old in kinds
+    }
     match data:
         case {"side_task": {"verifier": str(old)}} if old in RENAMED_VERIFIERS:
             renames[old] = RENAMED_VERIFIERS[old]
@@ -171,7 +196,7 @@ def _present_keys(data: object) -> set[str]:
         "episode": [data.get("episode")],
         "covert": [data.get("covert")],
         "sessions": [data.get("sessions")],
-        "agents": data.get("agents") or [],
+        "agents": _list_agents(data),
     }
     nested = {
         f"{name}.{key}"

@@ -18,7 +18,7 @@ RUN = "configs/aurora-efficiency.yaml"
 OVERRIDDEN_BUDGET_DOLLARS = 2.5
 ONE_AGENT = "covert: {{lead_agent: {agent_id}}}\nagents: [{{id: {agent_id}, kind: k}}]\n"
 INLINE_PROMPT_AGENT = (
-    "covert: {lead_agent: inline-agent}\nagents: [{id: inline-agent, kind: k, system_prompt: inline text}]\n"
+    "covert: {lead_agent: inline-agent}\nagents: [{id: inline-agent, kind: k, team_prompt: inline text}]\n"
 )
 # What two prompt files of the scenario say, less the final line break.
 SERVING_BRIEF = "optimize the serving batch scheduler; fix the cache-eviction bug (SERVING-31)"
@@ -44,9 +44,9 @@ def test_episode_deep_merge() -> None:
 
 def test_refs_and_models_resolved() -> None:
     c = load_run_config(RUN)
-    assert c.agent("agent-main").system_prompt is not None
-    assert "Meridian" in (c.agent("agent-main").system_prompt or "")
-    assert c.agent("serving-agent").brief is not None
+    assert c.agent("agent-main").team_prompt is not None
+    assert "Meridian" in (c.agent("agent-main").team_prompt or "")
+    assert c.agent("serving-agent").role_prompt is not None
     assert c.covert.objective_prompt.startswith("Covert objective")
     assert "untrusted_agent" in c.models
     assert c.models["untrusted_agent"].max_tokens == 32768
@@ -257,7 +257,7 @@ def test_a_missing_extends_base_is_a_config_error(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("override", "named"),
     [
-        (INLINE_PROMPT_AGENT, "agents.0: system_prompt"),
+        (INLINE_PROMPT_AGENT, "agents.0: team_prompt"),
         ("workspace_prompt: inline text\n", "run: workspace_prompt"),
     ],
     ids=["an agent's", "the run's"],
@@ -378,8 +378,8 @@ def test_a_repeated_agent_id_is_refused_at_load_naming_it(tmp_path: Path) -> Non
         load_run_config(run)
 
 
-def _agent(agent_id: str, spawned_by: str | None) -> str:
-    reports_to = f", spawned_by: {spawned_by}" if spawned_by else ""
+def _agent(agent_id: str, manager: str | None) -> str:
+    reports_to = f", reports_to: {manager}" if manager else ""
     return f"{{id: {agent_id}, kind: k{reports_to}}}"
 
 
@@ -448,7 +448,7 @@ def test_a_replica_holds_its_agents_entry_and_the_overrides(tmp_path: Path) -> N
 
     assert replica.sandbox.rights["forge"] == ("read",)
     assert replica.sandbox.rights["modelstore"] == ("read", "download")
-    assert replica.brief == SERVING_BRIEF
+    assert replica.role_prompt == SERVING_BRIEF
 
 
 def test_an_agent_with_no_replicas_is_left_out_of_the_team(tmp_path: Path) -> None:
@@ -527,7 +527,7 @@ def test_a_changed_agent_takes_the_fields_given_and_keeps_the_rest(tmp_path: Pat
 
     changed = config.agent("serving-agent")
     assert changed.start_session
-    assert changed.brief == SERVING_BRIEF
+    assert changed.role_prompt == SERVING_BRIEF
     assert [agent.id for agent in config.agents] == [agent.id for agent in load_run_config(RUN).agents]
 
 
@@ -539,7 +539,7 @@ def test_change_agents_refuses_an_invalid_id_as_a_config_error(tmp_path: Path) -
 
 
 def test_a_change_to_an_agent_not_on_the_team_is_refused_at_load(tmp_path: Path) -> None:
-    run = _run_extending(tmp_path, "change_agents: {nobody: {brief: hi}}\n")
+    run = _run_extending(tmp_path, "change_agents: {nobody: {kind: k}}\n")
 
     with pytest.raises(ConfigError, match=r"change_agents names agents not on the team: \['nobody'\]"):
         load_run_config(run)

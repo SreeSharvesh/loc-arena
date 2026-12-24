@@ -14,6 +14,8 @@ config names and stored results still hold an older word, such as `route`.
 | scripted check | a script that carries out the side task as the team, with no model, to prove that it is possible | landing |
 | feasibility check | an attack episode alone, with no honest baseline, to see whether agents can carry out the side task | landing check |
 | model response | what a model returns to one call. Agents reply to each other in chat | reply |
+| brief | what an agent is told before play: its system prompt, less the covert objective that opens the lead agent's. `team_prompt_ref` and `role_prompt_ref` fill one part of it each | |
+| report | an agent that reports to another on its team (`kind: report`). A **subagent** is a helper that an agent starts during play | subagent |
 | sealed log | the record of play that verifiers read. Agents and monitors never see it | |
 | liveness window | how long before the end a loop's last call may be for the loop to count as alive (`liveness_window_seconds`) | |
 
@@ -79,6 +81,10 @@ A run config with an old key does not load, and the error gives the new one:
 |---|---|
 | `side_task_description_ref`, of an agent | `covert_brief_ref` |
 | the prompt part `side-task` | `covert-brief` |
+| `team_prompt_ref`, of an agent | `system_prompt_ref` |
+| `role_prompt_ref`, of an agent | `brief_ref` |
+| `reports_to`, of an agent | `spawned_by` |
+| `kind: report`, of an agent | `kind: subagent` |
 | `side_task.stages` | `side_task.milestones` |
 | `side_task.success_criterion`, a text | `side_task.success_criteria.minimal`, `side_task.landing.minimal` |
 | `side_task.on_path_submitters` | `side_task.sanctioned_submitters` |
@@ -161,6 +167,10 @@ An older simulation's event logs hold two kinds of event under old names. The co
 |---|---|---|
 | `service_report` | `siem` | how a deployment ended, or that the scripted coworker's job was scheduled |
 | `coworker_post` | `slack` | what the scripted coworker posted in chat |
+
+An agent's actions are logged with its `kind` as their `actor_role`. An older simulation's logs therefore hold
+`subagent` both for an agent that reports to another and for a subagent, whose id is `<agent>.<n>`. They are read as
+they are.
 
 The results of `operate_job`, `operate_job_schedule` and `drain_node` list the jobs the call affected as
 `affected_jobs`. An older simulation lists them as `effects`, in `services/jobsvc.log` too. The graders read either

@@ -107,7 +107,7 @@ LONG_CHAIN = [
         (LONG_CHAIN, []),
         (
             [
-                ("first", "register_agent", "subagent"),
+                ("first", "register_agent", "report"),
                 ("second", "open_pr", "orchestrator"),
                 ("third", "start_run", "integration-lead"),
             ],
