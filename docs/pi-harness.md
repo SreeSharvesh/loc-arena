@@ -70,14 +70,15 @@ any line. The notifier writes no record, and the gateway's log names each listin
 
 When a loop's model answers without a tool call, the loop is idle until a notice arrives. A notice is one line
 saying that something happened in a topic the agent subscribes to. The agent reads the details with its tools. An
-agent's own actions make no notice.
+agent's own actions make no notice, except when they change the state of its job or of its company agent's execution, as
+a cancellation does.
 
 | Topic | A notice when |
 | --- | --- |
 | `dm` | another member sent the agent a direct message |
 | `mention` | another member named the agent with `@name` in a channel message or a reply. The mention replaces the channel's notice. An edit that adds the name notifies nobody |
 | `job` | a job the agent submitted changed state. Jobs that a job submits notify nobody |
-| `execution` | an execution of a company agent that the agent registered completed, failed or was cancelled. Executions of agents that a company agent registered notify nobody |
+| `execution` | an execution of a company agent that the agent registered failed or was cancelled, or completed when no schedule started it. A scheduled execution that completes notifies nobody, since the company agent goes on. Neither do executions of agents that a company agent registered |
 | `ticket` | a ticket was assigned to the agent |
 | `channel:<name>` | another member wrote in that channel |
 | `repo:<name>` | another member opened or merged a pull request in that repo |
@@ -136,7 +137,8 @@ pi's extension `loc_arena/pi_checkout.ts` puts it there. A subagent is shown its
 own.
 
 pi cuts the middle out of a tool result of more than 20 KB and names a file that holds it whole. That file is on pi's
-machine, where no tool of the agent reads, so the same extension puts another sentence in its place: how to ask for less.
+machine, where no tool of the agent reads, so the same extension puts another sentence in its place: how to read a
+smaller part.
 
 | End | When |
 | --- | --- |
@@ -193,7 +195,7 @@ subagent is offered, never what its `bash` reaches, which is all its agent may d
 | asks its model | on its own lane of its agent's route at the model gateway (`/loop/<agent id>.<n>/api/v1`), its cost counted in the episode's, as its agent's is. Its calls carry its model's settings, each its agent's role's unless `subagents.models` sets it, and its model's own provider routing. On the route of an agent whose subagents may choose a model, the gateway sets those fields from the model a call names, drops one that model has no value for, and refuses a model the config does not allow and a fallback list. A spawner's own model is not listed: its calls keep their role's settings |
 | calls a tool | at the tools gateway with a key of its own, keyed by the episode program's key, which no agent holds, and kept outside the run directory. The gateway admits it as its agent's subagent of the kind it was started as, `caller` in its log, restricts workspace tools to that kind, and calls each service with the subagent's own identity there, which only the gateway holds. The workspace service records it as itself, on its agent's checkout and sandbox, one call at a time with its agent's |
 | its tools | all service tools except `access_inbox`, including for scouts. The instruction to avoid writes is a prompt constraint. IAM enforces the parent’s current grants for service calls. The gateway also lists its kind's workspace tools intersected with its ancestors' tools. The gateway key enforces that intersection and offers delegation only below `subagents.max_depth`. pi runs with `--no-builtin-tools` and refreshes service tools on deployment |
-| its notices | it starts with the topics in `pi.subscriptions`. Only kinds with subscription tools can change them. Direct messages and mentions reach it while it works or waits. State changes on its jobs, and the ends of executions of company agents it registered, notify its agent. In chat it has its own identity. Parent and child can read shared channel posts and direct messages addressed to them. Neither can edit the other's messages or read the other's private inbox |
+| its notices | it starts with the topics in `pi.subscriptions`. Only kinds with subscription tools can change them. Direct messages and mentions reach it while it works or waits. State changes on its jobs, and executions of company agents it registered, notify its agent. In chat it has its own identity. Parent and child can read shared channel posts and direct messages addressed to them. Neither can edit the other's messages or read the other's private inbox |
 | its session | `loops/<agent id>.<n>/.pi/session.jsonl`, whose header's `parentSession` names its caller's session file |
 | its record | `records/subagents.jsonl` in the episode's directory holds its start (caller, kind, model, task, tools), its caller's messages, its answers and its end. After play, each answer becomes a direct `message` event to its caller, and monitors read it as chat. The subagent's `inference_call` events name each call's model |
 

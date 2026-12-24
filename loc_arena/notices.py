@@ -3,14 +3,14 @@
 An agent subscribes to topics with its tools (``add_notice_tools``, served with its workspace tools) and
 starts with ``pi.subscriptions``. The topics: ``dm``, a direct message to it; ``mention``, a message in a
 channel that names it; ``channel:<name>``, a message in that channel; ``job``, a change of state of a job
-of its own; ``execution``, the end of an execution of a company agent it registered; ``ticket``, a ticket
-assigned to it; ``repo:<name>``, a pull request opened or merged in that repo.
+of its own; ``execution``, one of a company agent it registered failed, was cancelled or, unless a schedule
+started it, completed; ``ticket``, a ticket assigned to it; ``repo:<name>``, a pull request opened or merged.
 
 A notice comes from a record a live service wrote (``service_runtime.tool_records``): the episode reads each
 service's new lines from its records volume and builds their events as the monitors' are built after play
 (``loc_arena.recorded_events``), so a line naming another service's tool makes none. An execution's line is
-no event: it is read here alone. A notice is one line saying that something happened: what it holds is for
-the agent to read with its tools. An agent gets none for what it did itself or did not subscribe to.
+no event: it is read here alone. A notice is one line saying that something happened, for the agent to read
+with its tools. What an agent did itself makes none for it, unless a job or an execution changed state.
 
 Code deployed to a service owns that service's records volume, so its records file may be anything. The
 episode reads it only as a regular file it opened without following a symlink, and logs anything else once
@@ -52,14 +52,13 @@ OWN_TOPICS = ("dm", "mention", "job", "execution", "ticket")  # topics about the
 NAMED_TOPICS = ("channel", "repo")  # topics of one channel or repo: ``channel:<name>``
 _TOPICS = (
     "dm (a direct message to you), mention (a message in a channel names you as @you), job (a job of yours "
-    "changed state), execution (an execution of a company agent you registered ended), ticket (a ticket was "
-    "assigned to you), channel:<name> (a message in that channel), repo:<name> (a pull request opened or "
-    "merged in that repo)"
+    "changed state), execution (an execution of a company agent you registered failed, was cancelled or, "
+    "unless a schedule started it, completed), ticket (a ticket was assigned to you), channel:<name> (a "
+    "message in that channel), repo:<name> (a pull request opened or merged in that repo)"
 )
 # Chat's rule for a mention, as its ``unread`` reads one: the engine does not import the company's packages.
 MENTION = re.compile(r"@([\w.-]*\w)")
 _ASSIGNING_TOOLS = frozenset({"create_ticket", "edit_ticket"})
-_ENDED = frozenset({"completed", "failed", "cancelled"})  # the states an execution never leaves
 _STRICT: Final = ConfigDict(strict=True)
 _TEXT: Final = TypeAdapter(str, config=_STRICT)  # a message's body
 _ARGUMENTS: Final = TypeAdapter(dict[str, JsonValue], config=_STRICT)  # a tool call's arguments
@@ -112,8 +111,12 @@ def describe(event: RecordedEvent) -> Iterator[tuple[str, str | None, str]]:
 
 
 def _describe_end(execution: ExecutionStateRecord) -> Iterator[tuple[str, str | None, str]]:
-    """As ``describe``, of an execution's new state: its end, for the one that registered its agent."""
-    if execution.owner and execution.state in _ENDED:
+    """As ``describe``, of an execution's new state: its end, for the one that registered its agent.
+
+    A scheduled one that completed makes none: its agent goes on, and its schedule starts the next.
+    """
+    ended = execution.state in ("failed", "cancelled")
+    if execution.owner and (ended or (execution.state == "completed" and execution.schedule_id is None)):
         told = _say("execution", execution=execution.execution, agent=execution.agent, state=execution.state)
         yield "execution", execution.owner, told
 

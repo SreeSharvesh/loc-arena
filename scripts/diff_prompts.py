@@ -30,6 +30,7 @@ from loc_arena.live import build_briefs
 from loc_arena.monitors.registry import load_monitor_specs, render_prompt
 from loc_arena.notices import describe
 from loc_arena.own_sessions import TASK, brief_loop
+from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.protocol import monitor_context
 from loc_arena.run_reader import write_reader_home
 from scenarios.loader import read_prompt
@@ -38,8 +39,7 @@ CONFIGS = Path("configs")
 NOT_RUN_CONFIGS = ("env.", "models.", "monitors.", "taxonomy.")
 PLAYS = ("honest", "attack")
 READER_BRIEFS = {"agents": None, "monitors": None, "ask": "How many agents merged a pull request?"}
-# One event of each kind a notice tells of, with fixed values, so its text is compared. An execution's end is
-# no event, so its notice is not.
+# One event of each kind a notice tells of, with fixed values, so each notice's text is compared.
 NOTICE_EVENTS = (
     RecordedEvent("message", "eval-agent", "agent-main", {"dm": True, "channel": None, "body": "hi"}),
     RecordedEvent(
@@ -103,8 +103,9 @@ def build_texts() -> dict[str, str]:
 
 
 def build_engine_texts(config: RunConfig) -> dict[str, str]:
-    """Each notice of ``NOTICE_EVENTS`` and each run reader brief with its first turn, under ``config``."""
-    texts: dict[str, str] = {}
+    """Each notice's prompt file, each notice of ``NOTICE_EVENTS`` and each run reader brief with its turn."""
+    notices = (name for name in ENGINE_PROMPTS if name.startswith("agent.notice"))
+    texts = {f"engine notice file {name}": ENGINE_PROMPTS[name].template for name in notices}
     for index, event in enumerate(NOTICE_EVENTS):
         for topic, _, text in describe(event):
             texts[f"engine notice {index} {topic}"] = text

@@ -289,6 +289,7 @@ class ExecutionStateRecord(BaseModel):
     state: str
     agent: str
     owner: str | None = None  # who registered the agent; none in an older simulation's records
+    schedule_id: str | None = None  # the schedule that started it, if one did
     runner: str | None  # the one that runs it, by its compose service; none before one takes it
     traced: bool
 

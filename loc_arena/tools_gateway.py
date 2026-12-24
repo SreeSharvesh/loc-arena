@@ -168,8 +168,7 @@ def render_tools_gateway_config(
         },
         **render_authorization_policies(config, identities, credentials or {}),
     }
-    # A target that does not answer loses its own tools alone. But a tool's name has no target in it, so the
-    # gateway asks every target on each call and waits for the slowest: one that hangs holds up them all.
+    # A target that does not answer loses its own tools alone: the others' calls go on.
     backend = {"targets": targets, "prefixMode": "never", "failureMode": "failOpen"}
     document = {
         "config": {

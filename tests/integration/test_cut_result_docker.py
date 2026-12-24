@@ -11,7 +11,7 @@ IMAGE = load_run_config("configs/aurora-efficiency.yaml").settings.stack.image
 pytestmark = needs_stack(IMAGE, seconds=10)
 
 
-def test_a_cut_result_says_how_to_ask_for_less_and_names_no_file() -> None:
+def test_a_cut_result_says_how_to_read_a_smaller_part_and_names_no_file() -> None:
     script = (Path(__file__).parent / "_cut_result_pi.py").read_text()
 
     read = subprocess.run(
@@ -25,6 +25,4 @@ def test_a_cut_result_says_how_to_ask_for_less_and_names_no_file() -> None:
 
     shown = read.stdout.strip()
     assert (shown.startswith("Warning: truncated output"), "Full output:" in shown) == (True, False)
-    assert shown.endswith(
-        "ask for less: `sed -n` for a part of a file, `thread` or `before` for a part of a channel.]",
-    )
+    assert "last\n\n[The middle of this result was cut out. To see it, read a smaller part:" in shown

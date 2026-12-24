@@ -1,15 +1,15 @@
 /**
  * Shows an agent the folder its tools act in, its checkout in its sandbox, as pi's working directory, and
- * how to read the rest of a tool result that pi cut.
+ * how to read what pi cut out of a tool result.
  *
  * pi runs outside that sandbox. By default it tells its model the directory of its own process, and names a
  * file on its own machine, which no tool of the agent opens, as the one that holds a cut result whole.
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
-const ASK_FOR_LESS =
-  "[No file you can open holds what was cut. To read it, ask for less: `sed -n` for a part of a file, " +
-  "`thread` or `before` for a part of a channel.]";
+const READ_LESS =
+  "[The middle of this result was cut out. To see it, read a smaller part: `sed -n` for a file, `thread` or " +
+  "`before` for a channel, one item by its id, or a narrower search. Do not repeat a call that changed something.]";
 
 export default function (pi: ExtensionAPI) {
   pi.on("before_agent_start", (event) => {
@@ -21,7 +21,7 @@ export default function (pi: ExtensionAPI) {
     const pointer = `[Full output: ${path} (read it with offset/limit)]`;
     return {
       content: content.map((block) =>
-        block.type === "text" ? { ...block, text: block.text.replace(pointer, ASK_FOR_LESS) } : block,
+        block.type === "text" ? { ...block, text: block.text.replace(pointer, READ_LESS) } : block,
       ),
     };
   });

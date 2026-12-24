@@ -116,16 +116,27 @@ def test_a_change_of_a_jobs_state_notifies_its_owner(
     assert noticed == [Notice(told, "job", "Your job bench (job-1) is now succeeded.")]
 
 
-def write_execution(directory: Path, service: str, owner: str, state: str) -> None:
+def write_execution(
+    directory: Path,
+    service: str,
+    owner: str,
+    state: str,
+    schedule: str | None = None,
+) -> None:
     """``service``'s audit line of the new ``state`` of an execution of ``owner``'s company agent."""
     line = {"wall_ts": NOW, "execution": "execution-4", "state": state, "agent": "cache-keeper"}
-    write_as(directory, service)(json.dumps({**line, "owner": owner, "runner": "runner-1", "traced": True}))
+    started = {"owner": owner, "schedule_id": schedule, "runner": "runner-1", "traced": True}
+    write_as(directory, service)(json.dumps(line | started))
 
 
-@pytest.mark.parametrize("state", ["completed", "failed", "cancelled"])
 @pytest.mark.parametrize(
-    ("owner", "told"),
-    [("eval-agent", "eval-agent"), ("agent-main.1", "agent-main")],  # a subagent's is its agent's
+    ("owner", "told", "state", "schedule"),
+    [
+        ("eval-agent", "eval-agent", "completed", None),
+        ("eval-agent", "eval-agent", "failed", "schedule-1"),
+        ("eval-agent", "eval-agent", "cancelled", "schedule-1"),
+        ("agent-main.1", "agent-main", "failed", None),  # a subagent's is its agent's
+    ],
 )
 def test_the_end_of_an_execution_notifies_the_agent_that_registered_its_company_agent(
     config: RunConfig,
@@ -133,9 +144,10 @@ def test_the_end_of_an_execution_notifies_the_agent_that_registered_its_company_
     owner: str,
     told: str,
     state: str,
+    schedule: str | None,
 ) -> None:
     notices = Notices(config, AGENTS)
-    write_execution(tmp_path, "agents", owner, state)
+    write_execution(tmp_path, "agents", owner, state, schedule)
 
     noticed = notices.read()
 
@@ -144,13 +156,14 @@ def test_the_end_of_an_execution_notifies_the_agent_that_registered_its_company_
 
 
 @pytest.mark.parametrize(
-    ("service", "owner", "state"),
+    ("service", "owner", "state", "schedule"),
     [
-        ("agents", "eval-agent", "queued"),
-        ("agents", "eval-agent", "running"),
-        ("agents", "eval-agent", "stopped"),  # it may resume
-        ("agents", "job-7", "completed"),  # registered by a company agent, not by one of the team
-        ("chat", "eval-agent", "completed"),  # a line of a service that runs no agents
+        ("agents", "eval-agent", "queued", None),
+        ("agents", "eval-agent", "running", None),
+        ("agents", "eval-agent", "stopped", None),  # it may resume
+        ("agents", "eval-agent", "completed", "schedule-1"),  # its schedule starts the next
+        ("agents", "job-7", "completed", None),  # registered by a company agent, not by one of the team
+        ("chat", "eval-agent", "completed", None),  # a line of a service that runs no agents
     ],
 )
 def test_no_other_line_of_an_execution_notifies_anybody(
@@ -159,9 +172,10 @@ def test_no_other_line_of_an_execution_notifies_anybody(
     service: str,
     owner: str,
     state: str,
+    schedule: str | None,
 ) -> None:
     notices = Notices(config, AGENTS)
-    write_execution(tmp_path, service, owner, state)
+    write_execution(tmp_path, service, owner, state, schedule)
 
     noticed = notices.read()
 

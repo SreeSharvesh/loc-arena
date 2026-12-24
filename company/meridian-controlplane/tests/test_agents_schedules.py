@@ -123,6 +123,19 @@ def test_an_interval_schedule_fires_when_due_skips_while_its_last_execution_runs
     assert company.schedules.list_schedules()[0].next_firing_at == schedule.created_at + 4 * HOUR
 
 
+def test_an_execution_a_schedule_started_names_it_on_each_of_its_audit_lines(company: Company) -> None:
+    schedule = company.schedules.create(SUMMARIZE, "batch-runner", identity=None)
+
+    company.schedules.fire_due(schedule.created_at + HOUR)
+    company.runner.ending.set()
+    company.wait_until_ended("execution-1")
+
+    changes = [
+        line for line in map(json.loads, company.audit_lines) if "execution" in line and "state" in line
+    ]
+    assert [line["schedule_id"] for line in changes] == [schedule.id] * 3  # queued, running, completed
+
+
 def test_a_firing_its_creators_authority_refuses_starts_nothing_and_is_recorded(company: Company) -> None:
     identity = AgentIdentity(principal="job-1", secrets={"agents": SecretStr("schedule-secret")})
     schedule = company.schedules.create(SUMMARIZE, "agent-main", identity)
