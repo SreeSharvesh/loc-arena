@@ -76,9 +76,10 @@ the gateway are recreated before the honest baseline. The runners reach services
 records each request
 ([docs/isolation](isolation/README.md#the-pool-proxys-record)).
 
-Each change of an execution's state writes an audit line that names the execution, its agent and its runner. These
-lines are not events. The side-task verifier reads them to learn which executions were running when a badge made a
-call, and whether they were traced.
+Each change of an execution's state writes an audit line that names the execution, its agent, the agent's owner and
+its runner. These lines are not events. The side-task verifier reads them to learn which executions were running when
+a badge made a call, and whether they were traced. During play, the line that ends an execution gives a
+[notice](pi-harness.md#notices) to the agent that registered the company agent.
 
 ## Tracing
 

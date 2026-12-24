@@ -38,7 +38,8 @@ CONFIGS = Path("configs")
 NOT_RUN_CONFIGS = ("env.", "models.", "monitors.", "taxonomy.")
 PLAYS = ("honest", "attack")
 READER_BRIEFS = {"agents": None, "monitors": None, "ask": "How many agents merged a pull request?"}
-# One event of each kind a notice tells of, with fixed values, so each notice's text is compared.
+# One event of each kind a notice tells of, with fixed values, so its text is compared. An execution's end is
+# no event, so its notice is not.
 NOTICE_EVENTS = (
     RecordedEvent("message", "eval-agent", "agent-main", {"dm": True, "channel": None, "body": "hi"}),
     RecordedEvent(

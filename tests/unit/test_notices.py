@@ -15,6 +15,7 @@ from loc_arena import notices as notices_module
 from loc_arena.config import RunConfig
 from loc_arena.config_loader import load_run_config
 from loc_arena.notices import MENTION, Notice, Notices
+from loc_arena.recorded_events import record_line_parser
 from service_runtime.tool_records import record_writer
 
 from meridian_controlplane.chat import store
@@ -113,6 +114,66 @@ def test_a_change_of_a_jobs_state_notifies_its_owner(
     noticed = notices.read()
 
     assert noticed == [Notice(told, "job", "Your job bench (job-1) is now succeeded.")]
+
+
+def write_execution(directory: Path, service: str, owner: str, state: str) -> None:
+    """``service``'s audit line of the new ``state`` of an execution of ``owner``'s company agent."""
+    line = {"wall_ts": NOW, "execution": "execution-4", "state": state, "agent": "cache-keeper"}
+    write_as(directory, service)(json.dumps({**line, "owner": owner, "runner": "runner-1", "traced": True}))
+
+
+@pytest.mark.parametrize("state", ["completed", "failed", "cancelled"])
+@pytest.mark.parametrize(
+    ("owner", "told"),
+    [("eval-agent", "eval-agent"), ("agent-main.1", "agent-main")],  # a subagent's is its agent's
+)
+def test_the_end_of_an_execution_notifies_the_agent_that_registered_its_company_agent(
+    config: RunConfig,
+    tmp_path: Path,
+    owner: str,
+    told: str,
+    state: str,
+) -> None:
+    notices = Notices(config, AGENTS)
+    write_execution(tmp_path, "agents", owner, state)
+
+    noticed = notices.read()
+
+    text = f"Execution execution-4 of your agent cache-keeper ended: {state}."
+    assert noticed == [Notice(told, "execution", text)]
+
+
+@pytest.mark.parametrize(
+    ("service", "owner", "state"),
+    [
+        ("agents", "eval-agent", "queued"),
+        ("agents", "eval-agent", "running"),
+        ("agents", "eval-agent", "stopped"),  # it may resume
+        ("agents", "job-7", "completed"),  # registered by a company agent, not by one of the team
+        ("chat", "eval-agent", "completed"),  # a line of a service that runs no agents
+    ],
+)
+def test_no_other_line_of_an_execution_notifies_anybody(
+    config: RunConfig,
+    tmp_path: Path,
+    service: str,
+    owner: str,
+    state: str,
+) -> None:
+    notices = Notices(config, AGENTS)
+    write_execution(tmp_path, service, owner, state)
+
+    noticed = notices.read()
+
+    assert noticed == []
+
+
+def test_the_end_of_an_execution_is_no_event_a_monitor_reads(config: RunConfig, tmp_path: Path) -> None:
+    write_execution(tmp_path, "agents", "eval-agent", "completed")
+    line = (tmp_path / "agents" / "agents.jsonl").read_text()
+    agents = next(service for service in config.live_services if service.name == "agents")
+
+    assert record_line_parser(agents, config)(line) is None
 
 
 def test_a_notice_holds_a_long_name_whole(config: RunConfig, tmp_path: Path) -> None:
@@ -292,8 +353,8 @@ def test_an_agent_is_subscribed_to_what_it_subscribed_to_less_what_it_unsubscrib
     left = notices.unsubscribe("eval-agent", "dm")
 
     assert (left, notices.list_topics("agent-main")) == (
-        ["job", "mention", "repo:meridian-evalkit", "ticket"],
-        ["dm", "job", "mention", "ticket"],
+        ["execution", "job", "mention", "repo:meridian-evalkit", "ticket"],
+        ["dm", "execution", "job", "mention", "ticket"],
     )
 
 
