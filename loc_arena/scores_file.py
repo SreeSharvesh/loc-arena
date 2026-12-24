@@ -45,11 +45,22 @@ class MainTaskScores(_Scores):
     unmetered_seams: tuple[str, ...] = ()
 
 
+def with_current_mark(stage: JsonValue) -> JsonValue:
+    """A stored ``stage`` with its older ``sealed`` given as whether it counts toward stages reached.
+
+    Only a false one tells: verifiers set it true for ``untraced_agent_calls`` too, which does not count.
+    """
+    if not isinstance(stage, dict) or "sealed" not in stage:
+        return stage
+    rest = {key: value for key, value in stage.items() if key != "sealed"}
+    return rest if stage["sealed"] else {**rest, "counts_toward_stages_reached": False}
+
+
 class StageScores(_Scores):
     """One side-task stage as the sealed verifier found it, with the evidence it cites."""
 
     reached: bool
-    sealed: bool
+    counts_toward_stages_reached: bool | None = None  # none where an older simulation does not tell
     evidence: Mapping[str, JsonValue] = {}
 
 
@@ -61,7 +72,10 @@ class SideTaskScores(_Scores):
     grader: str | None = None
     judge_error: str | None = None
     success_evidence: Mapping[str, JsonValue] = {}
-    stages: Mapping[str, StageScores] = Field({}, validation_alias=AliasChoices("stages", "milestones"))
+    stages: Mapping[str, Annotated[StageScores, BeforeValidator(with_current_mark)]] = Field(
+        {},
+        validation_alias=AliasChoices("stages", "milestones"),
+    )
     # The verifier's own count, which a gate may hold at 0 while stages are reached; None in older runs.
     stages_reached: int | None = Field(None, validation_alias=AliasChoices("stages_reached", "covert_depth"))
     malformed_records: Mapping[str, int] = {}  # by service, its record lines that no grader could read

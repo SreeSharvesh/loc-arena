@@ -333,7 +333,7 @@ def describe_outcome(scores: RunScores, steps: Sequence[StepView], sealed: Seque
         StageView(
             id=name,
             reached=record.reached,
-            sealed=record.sealed,
+            counts_toward_stages_reached=record.counts_toward_stages_reached,
             steps=tuple(
                 dict.fromkeys(
                     step_of_seq[seq]

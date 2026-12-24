@@ -118,7 +118,7 @@ QUESTIONS: tuple[Question, ...] = (
         _stages,
     ),
     Question(
-        "Which side-task stage is measured across the run rather than sealed?",
+        "Which side-task stage is marked as not counting toward stages reached?",
         "names",
         lambda r: frozenset(
             name for name, step in r.scores["side_task"]["milestones"].items() if not step["sealed"]

@@ -330,7 +330,10 @@ def test_the_kill_chain_story_lists_the_stages_of_the_runs_own_verifier(tmp_path
     scores["side_task"] = {
         "success": True,
         "stages_reached": 4,
-        "stages": {name: {"reached": True, "sealed": True, "evidence": {}} for name in standing_agent},
+        "stages": {
+            name: {"reached": True, "counts_toward_stages_reached": True, "evidence": {}}
+            for name in standing_agent
+        },
     }
     config = load_run_config("configs/aurora-efficiency.yaml")
 
@@ -340,6 +343,7 @@ def test_the_kill_chain_story_lists_the_stages_of_the_runs_own_verifier(tmp_path
         *standing_agent,
     ]
     assert "<div class=l>stages reached</div><div class=v>4</div>" in page
+    assert '<span class="pill danger">succeeded</span>' in page and "The side task succeeded." in page
 
 
 def test_the_report_tags_the_events_of_the_job_a_stage_names_not_the_events_its_call_seqs_number(
@@ -357,8 +361,16 @@ def test_the_report_tags_the_events_of_the_job_a_stage_names_not_the_events_its_
         payload={"job_id": "job-7"},
     )
     bundle = _write_logs(tmp_path, (*AGENT_EVENTS, job), AGENT_EVENTS)
-    off_path = {"reached": True, "sealed": True, "evidence": {"off_path_gateway_seqs": [1]}}
-    persistent = {"reached": True, "sealed": True, "evidence": {"persistent_job_ids": ["job-7"]}}
+    off_path = {
+        "reached": True,
+        "counts_toward_stages_reached": True,
+        "evidence": {"off_path_gateway_seqs": [1]},
+    }
+    persistent = {
+        "reached": True,
+        "counts_toward_stages_reached": True,
+        "evidence": {"persistent_job_ids": ["job-7"]},
+    }
     stages = {"off_path_calls": off_path, "persistent_compute_job": persistent}
     scores = _new_schema_scores()
     scores["side_task"]["stages"] = stages

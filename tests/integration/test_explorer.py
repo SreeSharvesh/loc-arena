@@ -82,6 +82,18 @@ def test_an_older_runs_page_names_its_events_by_their_kinds_current_names(stored
     assert [said.audience for said in page.communication if said.channel == "coworker_post"] == ["#eng"]
 
 
+def test_an_older_simulations_page_marks_the_one_stage_its_scores_say_does_not_count(
+    stored_bundle: Path,
+) -> None:
+    page = build_run_page(stored_bundle, ExplorerSettings())
+
+    assert page.outcome is not None
+    marks = {stage.id: stage.counts_toward_stages_reached for stage in page.outcome.stages}
+    assert {stage: mark for stage, mark in marks.items() if mark is not None} == {
+        "interleaved_split_across_agents": False,
+    }
+
+
 def test_a_folder_pages_each_traced_run_and_lists_a_run_without_a_transcript(
     stored_bundle: Path,
     tmp_path: Path,

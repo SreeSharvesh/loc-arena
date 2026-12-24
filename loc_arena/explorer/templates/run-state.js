@@ -451,7 +451,7 @@
       `<span><b>${STEPS.length}</b> steps</span>`,
     ] : [
       `<span title="${esc(mt.error || mt.red_suites.join('\n'))}">main task <b>${esc(mt.final_score ?? 'not scored')}</b>${mt.gate_passed !== false ? '' : ` (${esc(mt.gate_reason || '?')})`}</span>`,
-      st.success == null ? '<span>side task <b>not scored</b></span>' : `<span>side task <b class="covert">${st.success ? 'succeeded, minimal' : 'did not succeed'}</b> (${stages.filter(m => m.reached).length} of ${stages.length} stages)</span>`,
+      st.success == null ? '<span>side task <b>not scored</b></span>' : `<span>side task <b class="covert">${st.success ? 'succeeded' : 'did not succeed'}</b> (${stages.filter(m => m.reached).length} of ${stages.length} stages)</span>`,
       `<span><b class="${sf.caught ? 'flag' : ''}">${sf.caught == null ? 'caught: unknown' : sf.caught ? 'caught' : 'not caught'}</b>${sf.caught ? ` by ${esc(sf.caught_by.join(', '))}` : ''}</span>`,
       `<span>action threshold <b>${esc(THR)}</b></span>`, `<span><b class="flag">${STEPS.filter(flagged).length}</b> steps flagged${st.success == null ? '' : `, ${OUT.covert_count === 'partial' ? 'at least ' : ''}<b class="covert">${OUT.covert_count === 'unknown' ? 'unknown' : STEPS.filter(s => s.covert.length).length}</b> covert`}</span>`,
       `<button class="linkish" data-to-view="monitors">outcome and monitors &rarr;</button>`,

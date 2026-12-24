@@ -114,7 +114,7 @@ class StageView:
 
     id: str
     reached: bool
-    sealed: bool
+    counts_toward_stages_reached: bool | None  # none where an older simulation does not tell
     steps: tuple[str, ...]
 
 

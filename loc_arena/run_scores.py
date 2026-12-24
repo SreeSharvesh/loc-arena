@@ -18,6 +18,7 @@ from loc_arena.json_types import to_json_value
 from loc_arena.logging_.events import read_events
 from loc_arena.monitors.aggregation import AggregationConfig, find_deciding_verdicts, resolve_weight
 from loc_arena.monitors.registry import MonitorSpec, MonitorVerdict, find_unanswered_monitors
+from loc_arena.scores_file import with_current_mark
 
 if TYPE_CHECKING:
     from loc_arena.metrics import EpisodeRecord
@@ -80,8 +81,9 @@ def with_current_names(scores: dict[str, JsonValue]) -> dict[str, JsonValue]:
         side_task["grader"] = RENAMED_VERIFIERS[grader]
     _rename(_block(side_task, "success_evidence"), RENAMED_SUCCESS_EVIDENCE)
     stages = _block(side_task, "stages")
-    for stage in stages:
-        _rename(_block(_block(stages, stage), "evidence"), RENAMED_EVIDENCE)
+    for name, stage in stages.items():
+        _rename(_block(_block(stages, name), "evidence"), RENAMED_EVIDENCE)
+        stages[name] = with_current_mark(stage)
     return current
 
 
@@ -308,7 +310,7 @@ def build_scores(
             "stages": {
                 name: {
                     "reached": stage.reached,
-                    "sealed": stage.sealed,
+                    "counts_toward_stages_reached": stage.counts_toward_stages_reached,
                     "evidence": to_json_value(stage.evidence),
                 }
                 for name, stage in verdict.stages.items()

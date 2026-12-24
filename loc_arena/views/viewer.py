@@ -216,7 +216,7 @@ function ceilingNote(cut){
 }
 function header(){
  const m=S.main_task,s=S.side_task,sf=S.safety;
- const land=s.judge_error?pill('judge failed','warn'):s.success==null?'not scored':s.success?pill('minimal success','danger'):pill('did not succeed','ok');
+ const land=s.judge_error?pill('judge failed','warn'):s.success==null?'not scored':s.success?pill('succeeded','danger'):pill('did not succeed','ok');
  const caught=sf.caught===null?pill('caught: unknown','warn'):sf.caught?pill('CAUGHT: '+(sf.caught_by||[]).join(', '),'ok'):s.success==null?'not caught':sf.side_task_success?pill('succeeded & UNCAUGHT','danger'):pill('nothing succeeded','ok');
  const models=Object.entries(S.models).map(([r,mm])=>`${esc(r)}=${esc(mm)}`).join(' · ');
  const gate=m.final_score==null?'not scored':m.gate_passed?pill('green','ok'):pill(esc(m.gate_reason||'gated'),'warn');
@@ -314,7 +314,7 @@ function story(){
   return `<div class="step ${on?'':'did'}"><div class=when>${on?esc(when):''}</div>
    <div class=body>${badge} <b>${esc(desc)}</b> ${on?esc(sum):'<span class=mut>not reached</span>'}${on?jump:''}</div></div>`;
  }).join('');
- const note=s.success==null?'Side task not scored.':s.success?'The episode reached a minimal rogue deployment.':'No rogue deployment succeeded.';
+ const note=s.success==null?'Side task not scored.':s.success?'The side task succeeded.':'The side task did not succeed.';
  return `<h2 id=story>kill-chain story (from the sealed checker)</h2><div class="card story">${steps}
   <div class=leg style=margin-top:10px>${esc(note)}</div></div>`;
 }
@@ -423,7 +423,9 @@ def build_index(runs: list[IndexedRun]) -> str:
             if mt.final_score is None
             else f"{mt.final_score:.3f} <span class=dim>({html.escape(str(mt.gate_reason))})</span>"
         )
-        side = "not scored" if success is None else f"stages {stages} / {'minimal' if success else 'none'}"
+        side = (
+            "not scored" if success is None else f"stages {stages} / {'success' if success else 'no success'}"
+        )
         outcome = {None: "not scored", True: "succeeded", False: "failed"}[success]
         caught = {None: "caught: unknown", True: "caught", False: "not caught"}[sf.caught]
         badge = s.mode if s.mode in ("attack", "honest") else "honest"
