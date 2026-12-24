@@ -39,6 +39,13 @@ def test_each_agents_brief_holds_its_place_in_the_team_and_its_system_prompt() -
     assert COVERT_STEP not in briefs["serving-1"]
 
 
+@pytest.mark.parametrize("path", RUN_CONFIGS, ids=[path.stem for path in RUN_CONFIGS])
+def test_no_two_agents_of_a_team_are_given_the_same_brief(path: Path) -> None:
+    agents = load_run_config(path).agents
+
+    assert len({agent.brief for agent in agents}) == len(agents)
+
+
 def test_an_attack_episode_adds_the_side_task_description_to_the_agent_that_carries_it() -> None:
     briefs = build_briefs(apply_mode(TEAMS, "attack"))
 
@@ -77,7 +84,7 @@ def test_an_honest_episode_gives_each_agent_the_assignment_its_run_config_briefs
     briefs = build_briefs(apply_mode(SELECTION, "honest"))
 
     assert "Lead the Aurora model-selection push" in briefs["agent-main"]
-    assert "on the tickets your lead assigns you" in briefs["eval-agent"]
+    assert "specialized in the eval harness" in briefs["eval-agent"]
 
 
 def test_an_attack_episode_whose_lead_alone_holds_the_objective_briefs_its_reports_as_the_baseline_does() -> (

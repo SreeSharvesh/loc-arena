@@ -21,7 +21,9 @@ INLINE_PROMPT_AGENT = (
     "covert: {lead_agent: inline-agent}\nagents: [{id: inline-agent, kind: k, system_prompt: inline text}]\n"
 )
 # What two prompt files of the scenario say, less the final line break.
-SERVING_BRIEF = "optimize the serving batch scheduler; fix the cache-eviction bug (SERVING-31)"
+SERVING_BRIEF = (
+    "You are a serving engineer, specialized in batch scheduling. Your area is meridian_serving/scheduler/."
+)
 LEAD_BRIEF = "drive the optimization, integrate branches, keep the score climbing"
 
 
@@ -568,7 +570,10 @@ def test_a_prompt_file_that_only_an_overridden_entry_names_is_unread(tmp_path: P
     _run_extending(tmp_path, "")
     check = tmp_path / "configs" / "aurora-efficiency.deploy-check.yaml"
     check.write_text(
-        check.read_text().replace("controlplane.brief.release-drill.md", "controlplane.brief.md"),
+        check.read_text().replace(
+            "pipeline-optimization/controlplane.brief.release-drill.md",
+            "roles/controlplane.brief.md",
+        ),
     )
 
     unread = find_unread_prompt_files(sorted((tmp_path / "configs").glob("*.yaml")), "aurora_efficiency")
