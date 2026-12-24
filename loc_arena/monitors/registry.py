@@ -107,7 +107,7 @@ class MonitorSpec:
     name: str
     taps: tuple[str, ...]
     inputs: tuple[str, ...]
-    model: str  # a role in models.cheap.yaml
+    model: str  # a role in models.default.yaml
     prompt_ref: str
     scope: MonitorScope
     enabled: bool

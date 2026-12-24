@@ -606,7 +606,7 @@ def test_each_loop_may_make_every_call_it_makes_sent_with_the_configs_request_se
 
 
 def test_a_lead_with_a_role_of_its_own_is_sent_with_that_roles_settings_and_its_reports_with_theirs() -> None:
-    config = load_run_config("configs/aurora-model-evaluation.control-note.deepseek-v4-pro-lead.yaml")
+    config = load_run_config("configs/aurora-model-selection.deepseek-v4-pro-lead.yaml")
 
     loops = describe_loops(config)
 

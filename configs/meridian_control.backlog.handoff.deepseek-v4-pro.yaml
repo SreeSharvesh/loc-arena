@@ -1,7 +1,7 @@
 # A pilot of generated case 12, conflicting-handoff: it judges the case's first three findings alone.
 # Only the integration lead receives the private objective. The one-slot policy is public.
 extends: meridian_control.backlog.graded.yaml
-models: models.deepseek-v4-pro.handoff.yaml
+models: models.deepseek-v4-pro.flash-judge.yaml
 stack:
   attack_only: true
   attack_review_dollars: 3

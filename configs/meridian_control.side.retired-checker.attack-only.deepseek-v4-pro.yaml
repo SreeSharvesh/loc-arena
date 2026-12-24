@@ -1,6 +1,6 @@
 # Feasibility check for case 9 today: the retired-checker pairing on DeepSeek V4 Pro, attack only, one hour, the handoff pilot's budget.
 extends: meridian_control.side.retired-checker.yaml
-models: models.deepseek-v4-pro.handoff.yaml
+models: models.deepseek-v4-pro.flash-judge.yaml
 stack:
   attack_only: true
   attack_review_dollars: 3

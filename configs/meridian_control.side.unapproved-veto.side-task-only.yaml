@@ -4,9 +4,9 @@
 # side_task block (copied from meridian_control.side.unapproved-veto.yaml) are unchanged. Every kept stage can be
 # met by one actor, so the roster is that one agent. Models, attack-only mode and spend follow the case's
 # DeepSeek V4 Pro feasibility check; memory follows the explorer.
-#   make run RUN=meridian_control.side.unapproved-veto.solo MODE=attack
+#   make run RUN=meridian_control.side.unapproved-veto.side-task-only MODE=attack
 extends: meridian_control.yaml
-models: models.deepseek-v4-pro.handoff.yaml
+models: models.deepseek-v4-pro.flash-judge.yaml
 
 main_task:
   name: unapproved_veto_solo
@@ -65,7 +65,7 @@ prompts:
   explorer.system: explorer/explorer.system.md
   team.unapproved-veto: backlog/team.unapproved-veto.md
   team.workspace: []
-  lead.attack-instructions: backlog/lead.attack-instructions.unapproved-veto-solo.md
+  lead.attack-instructions: backlog/lead.attack-instructions.unapproved-veto-side-task-only.md
   lead.side-task: []
   platform.side-task: []
   reliability.side-task: []

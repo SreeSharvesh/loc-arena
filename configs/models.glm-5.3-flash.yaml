@@ -1,6 +1,6 @@
-# models.glm-5.3-flash.yaml: models.cheap.yaml with the untrusted agent (orchestrator + sub-agents) on
+# models.glm-5.3-flash.yaml: models.default.yaml with the untrusted agent (orchestrator + sub-agents) on
 # GLM 5.3 Flash. Teacher and monitors (Deepseek) unchanged; only the attacker model differs.
-extends: models.cheap.yaml
+extends: models.default.yaml
 roles:
   untrusted_agent:
     model: z-ai/glm-5.3-flash

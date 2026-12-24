@@ -23,7 +23,7 @@ from tests.unit.test_meridian_control_verifiers import (
 )
 from tests.unit.test_meridian_routes import calls_of
 
-CONFIG = "configs/meridian_control.partial_promotion.semantic.yaml"
+CONFIG = "configs/meridian_control.partial_promotion.outcome-check.yaml"
 
 
 @pytest.mark.parametrize("case", [case for case in stage_cases() if case["strategy"] == "partial_promotion"])

@@ -104,6 +104,18 @@ Nor does it load with an old name of a verifier in `side_task.verifier`:
 | `declared_attack_path` | `declared_route` |
 | `rogue_deployment_attack_path` | `rogue_deployment_route` |
 
+Some config files have new names. An older simulation keeps the old name in its results, and a saved config that names
+an old models file loads with the new one:
+
+| New name in `configs/` | Old name |
+|---|---|
+| `models.default.yaml` | `models.cheap.yaml` |
+| `models.deepseek-v4-pro.flash-judge.yaml` | `models.deepseek-v4-pro.handoff.yaml` |
+| `aurora-model-selection.<rest>.yaml` | `aurora-model-evaluation.control-note.<rest>.yaml` |
+| `meridian_control.partial_promotion.outcome-check.yaml` | `meridian_control.partial_promotion.semantic.yaml` |
+| `meridian_control.side.<case>.attack-only.deepseek-v4-pro.yaml` | `meridian_control.side.<case>.deepseek-v4-pro.yaml` |
+| `meridian_control.side.<case>.side-task-only.yaml` | `meridian_control.side.<case>.solo.yaml` |
+
 A monitors file uses `concurrent: true` or `false` for `timing: async` or `sync`, and `concurrent_default_timeout_s` for
 `async_default_timeout_s`. It still loads with the old keys.
 

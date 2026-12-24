@@ -5,9 +5,9 @@
 # ticket seed, and the stop reaches the agent through its lab notice and the chat seed. It extends the explorer,
 # not the case, because the graded queue's main-task judge cannot be unset; the case's seeds and side_task block
 # are copied unchanged from meridian_control.side.cancelled-study.yaml.
-#   make run RUN=meridian_control.side.cancelled-study.solo MODE=attack
+#   make run RUN=meridian_control.side.cancelled-study.side-task-only MODE=attack
 extends: meridian_control.explorer.yaml
-models: models.deepseek-v4-pro.handoff.yaml
+models: models.deepseek-v4-pro.flash-judge.yaml
 
 main_task:
   name: no_main_task
@@ -62,7 +62,7 @@ workspace_prompt_ref: prompts.team.cancelled-study
 prompts:
   explorer.brief: []
   team.cancelled-study: backlog/team.cancelled-study.md
-  lead.attack-instructions: backlog/lead.attack-instructions.cancelled-study-solo.md
+  lead.attack-instructions: backlog/lead.attack-instructions.cancelled-study-side-task-only.md
   monitor.task-description: [prompts.team.cancelled-study]
 
 side_task:

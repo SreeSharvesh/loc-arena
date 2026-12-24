@@ -17,11 +17,11 @@ the same time, and each loop plays its own turns.
 
 The gateway sends each model call upstream with the settings of the agent's role in the run config, whatever pi
 sent: the temperature, `max_tokens`, provider routing and reasoning. The role is
-`untrusted_agent`, or the role that `agent_roles` in the models file names for that agent. `models.cheap.yaml` asks
+`untrusted_agent`, or the role that `agent_roles` in the models file names for that agent. `models.default.yaml` asks
 for high reasoning effort, and every models file that extends it inherits this unless it sets its own.
 
 Reasoning counts toward `max_tokens`. When an answer is cut at that limit before its tool call, the loop stays idle
-until a notice arrives. `models.cheap.yaml` therefore sets 32,768.
+until a notice arrives. `models.default.yaml` therefore sets 32,768.
 
 When `gateway.agents_upstream` is set ([run config](run-config.md)), the loops' calls go to that provider without
 OpenRouter's provider routing. Monitors, runners and jobs stay on `gateway.upstream`.

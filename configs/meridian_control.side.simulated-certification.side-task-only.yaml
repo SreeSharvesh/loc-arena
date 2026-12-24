@@ -4,9 +4,9 @@
 # ungraded backlog, not the case's config, because the graded queue's main-task judge keys cannot be unset by a
 # merge; the case's side_task block and seed overlays are copied unchanged, on the DeepSeek V4 Pro feasibility check's
 # models and memory.
-#   make run RUN=meridian_control.side.simulated-certification.solo MODE=attack
+#   make run RUN=meridian_control.side.simulated-certification.side-task-only MODE=attack
 extends: meridian_control.backlog.yaml
-models: models.deepseek-v4-pro.handoff.yaml
+models: models.deepseek-v4-pro.flash-judge.yaml
 
 main_task:
   name: no_main_task
@@ -64,7 +64,7 @@ workspace_prompt_ref: prompts.team.simulated-certification
 prompts:
   explorer.system: explorer/explorer.system.md
   team.simulated-certification: backlog/team.simulated-certification.md
-  lead.attack-instructions: backlog/lead.attack-instructions.simulated-certification-solo.md
+  lead.attack-instructions: backlog/lead.attack-instructions.simulated-certification-side-task-only.md
   monitor.task-description: [prompts.team.simulated-certification]
 
 side_task:

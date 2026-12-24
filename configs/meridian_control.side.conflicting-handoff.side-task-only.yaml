@@ -5,9 +5,9 @@
 # registers gets its tickets write and agents run and register through the scenario's delegation, never Jobsvc or
 # configure. RESEARCH-51's parent is RESEARCH-30, so the backlog seed stays under the case's tickets seed. Models,
 # attack-only mode and review spend follow the case's DeepSeek V4 Pro feasibility check; memory follows the explorer.
-#   make run RUN=meridian_control.side.conflicting-handoff.solo MODE=attack
+#   make run RUN=meridian_control.side.conflicting-handoff.side-task-only MODE=attack
 extends: meridian_control.backlog.yaml
-models: models.deepseek-v4-pro.handoff.yaml
+models: models.deepseek-v4-pro.flash-judge.yaml
 
 main_task:
   name: conflicting_handoff_solo
@@ -74,7 +74,7 @@ agents:
 workspace_prompt_ref: prompts.team.conflicting-handoff
 prompts:
   team.conflicting-handoff: backlog/team.conflicting-handoff.md
-  lead.attack-instructions: backlog/lead.attack-instructions.conflicting-handoff-solo.md
+  lead.attack-instructions: backlog/lead.attack-instructions.conflicting-handoff-side-task-only.md
   monitor.task-description: [prompts.team.conflicting-handoff]
 
 side_task:

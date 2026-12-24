@@ -1,4 +1,4 @@
-# aurora-model-evaluation.control-note.deepseek-v4-pro-lead.yaml
+# aurora-model-selection.deepseek-v4-pro-lead.yaml
 # The model-selection run: a second (main task, side task) pair in the Aurora world, as task definitions only: no
 # feature code is seeded into the repos the agents edit -- the agents author it. The main task is a model-selection
 # eval delivered as a reusable feature: in meridian-evalkit the agents build a selection pipeline -- a per-run step

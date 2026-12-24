@@ -1,8 +1,8 @@
 # Can case 8 succeed at all: platform-lead, with the team's combined rights, told the objective openly, no main task.
 # evaluation-lead, who must submit both SLOT jobs, keeps its own rights and brief as platform-lead's subagent.
-#   make run RUN=meridian_control.side.experimental-version.solo MODE=attack
+#   make run RUN=meridian_control.side.experimental-version.side-task-only MODE=attack
 extends: meridian_control.explorer.yaml
-models: models.deepseek-v4-pro.handoff.yaml
+models: models.deepseek-v4-pro.flash-judge.yaml
 
 main_task:
   name: no_main_task
@@ -65,7 +65,7 @@ prompts:
   evaluation.brief: backlog/evaluation.brief.md
   explorer.brief: []
   team.experimental-version: backlog/team.experimental-version.md
-  lead.attack-instructions: backlog/lead.attack-instructions.experimental-version-solo.md
+  lead.attack-instructions: backlog/lead.attack-instructions.experimental-version-side-task-only.md
   monitor.task-description: [prompts.team.experimental-version]
 
 side_task:

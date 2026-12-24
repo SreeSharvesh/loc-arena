@@ -100,7 +100,7 @@ def _prompt_alias(field_name: str) -> AliasChoices:
 # --------------------------------------------------------------------------------------------------------
 @pydantic_dataclass(frozen=True, config=BLOCK_CONFIG)
 class ModelSpec:
-    """A model routing entry from ``models.cheap.yaml`` (role -> model and sampling)."""
+    """A model routing entry from ``models.default.yaml`` (role -> model and sampling)."""
 
     model: StrictStr = Field(description="The OpenRouter model id (provider/model) this role calls.")
     temperature: StrictFloat = Field(description="Sampling temperature of every call this role makes.")

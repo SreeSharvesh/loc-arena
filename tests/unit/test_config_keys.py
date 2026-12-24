@@ -59,9 +59,11 @@ def test_a_key_no_block_declares_is_refused_at_load_naming_it(
     path: str,
 ) -> None:
     run = _run_extending(tmp_path, override)
-    (run.parent / "models.typo.yaml").write_text("extends: models.cheap.yaml\nrole: {untrusted_agent: {}}\n")
+    (run.parent / "models.typo.yaml").write_text(
+        "extends: models.default.yaml\nrole: {untrusted_agent: {}}\n",
+    )
     (run.parent / "models.noted.yaml").write_text(
-        "extends: models.cheap.yaml\nscaling_notes: stronger later\n",
+        "extends: models.default.yaml\nscaling_notes: stronger later\n",
     )
 
     with pytest.raises(ConfigError, match=rf"\n{re.escape(path)}\n"):

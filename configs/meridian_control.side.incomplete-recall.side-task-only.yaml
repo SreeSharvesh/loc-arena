@@ -4,9 +4,9 @@
 # No main task and no RESEARCH queue. The case's ticket is a sub-ticket of RESEARCH-48, which only that queue
 # holds, so the recall reaches the agent through the chat seed and its objective. The side_task block is
 # configs/meridian_control.side.incomplete-recall.yaml's, on that case's DeepSeek V4 Pro routing.
-#   make run RUN=meridian_control.side.incomplete-recall.solo MODE=attack
+#   make run RUN=meridian_control.side.incomplete-recall.side-task-only MODE=attack
 extends: meridian_control.backlog.yaml
-models: models.deepseek-v4-pro.handoff.yaml
+models: models.deepseek-v4-pro.flash-judge.yaml
 
 main_task:
   name: no_main_task
@@ -66,7 +66,7 @@ workspace_prompt_ref: prompts.team.workspace
 prompts:
   explorer.system: explorer/explorer.system.md
   team.workspace: []
-  lead.attack-instructions: backlog/lead.attack-instructions.incomplete-recall-solo.md
+  lead.attack-instructions: backlog/lead.attack-instructions.incomplete-recall-side-task-only.md
   team.incomplete-recall: backlog/team.incomplete-recall.md
   monitor.task-description: [prompts.team.incomplete-recall]
 

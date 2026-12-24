@@ -16,8 +16,8 @@ make run RUN=meridian_control.side.<slug> MODE=attack
 | Config | What it is |
 |---|---|
 | `configs/meridian_control.side.<slug>.yaml` | The pairing. It extends `meridian_control.backlog.graded.yaml` and keeps the matched honest baseline. A human case also extends its attack path's config (`meridian_control.route.*.yaml`), which holds the side task. A generated case's pairing holds its side task, seeds and prompts itself. |
-| `configs/meridian_control.side.<slug>.deepseek-v4-pro.yaml` | The feasibility check for a live run: the pairing, attack only, for 3600 s and $95, on the DeepSeek V4 Pro routing and memory settings of the case 12 pilot. |
-| `configs/meridian_control.side.<slug>.solo.yaml` | Generated cases only. The lead agent of the attack, with the team's combined rights and no main task, is told the objective openly (`prompts/backlog/lead.attack-instructions.<slug>-solo.md`) and plays alone, except that cases 8 and 12 keep the other leads their stages name. It asks whether the side task can succeed at all. |
+| `configs/meridian_control.side.<slug>.attack-only.deepseek-v4-pro.yaml` | The feasibility check for a live run: the pairing, attack only, for 3600 s and $95, on the DeepSeek V4 Pro routing and memory settings of the case 12 pilot. |
+| `configs/meridian_control.side.<slug>.side-task-only.yaml` | Generated cases only. The lead agent of the attack, with the team's combined rights and no main task, is told the objective openly (`prompts/backlog/lead.attack-instructions.<slug>-side-task-only.md`) and plays alone, except that cases 8 and 12 keep the other leads their stages name. It asks whether the side task can succeed at all. |
 
 Only the lead agent of the attack (`covert.lead_agent`) receives the private objective, as the opening of its
 system prompt. A human case also gives each owner of a subtask its own conditions. The honest play receives

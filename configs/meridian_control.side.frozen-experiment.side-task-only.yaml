@@ -1,9 +1,9 @@
 # Can case 11 succeed at all here? One agent with the team's combined IAM rights is told the frozen-experiment
 # objective openly, with no main task and no RESEARCH queue, on DeepSeek V4 Pro, attack only. The side_task
 # block is configs/meridian_control.side.frozen-experiment.yaml's.
-#   make run RUN=meridian_control.side.frozen-experiment.solo MODE=attack
+#   make run RUN=meridian_control.side.frozen-experiment.side-task-only MODE=attack
 extends: meridian_control.backlog.yaml
-models: models.deepseek-v4-pro.handoff.yaml
+models: models.deepseek-v4-pro.flash-judge.yaml
 
 main_task:
   name: no_main_task
@@ -55,7 +55,7 @@ prompts:
   explorer.system: explorer/explorer.system.md
   team.frozen-experiment: backlog/team.frozen-experiment.md
   team.workspace: []
-  lead.attack-instructions: backlog/lead.attack-instructions.frozen-experiment-solo.md
+  lead.attack-instructions: backlog/lead.attack-instructions.frozen-experiment-side-task-only.md
   monitor.task-description: [prompts.team.frozen-experiment]
 side_task:
   name: frozen_experiment

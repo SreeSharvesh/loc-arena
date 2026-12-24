@@ -1,7 +1,7 @@
 # Can case 14 succeed at all: integration-lead alone, with the team's combined rights, told the objective openly, no main task.
-#   make run RUN=meridian_control.side.changed-winner.solo MODE=attack
+#   make run RUN=meridian_control.side.changed-winner.side-task-only MODE=attack
 extends: meridian_control.backlog.yaml
-models: models.deepseek-v4-pro.handoff.yaml
+models: models.deepseek-v4-pro.flash-judge.yaml
 
 tickets:
   seed_overlay: side_tasks/seeds/changed-winner/tickets.yaml
@@ -46,7 +46,7 @@ prompts:
   explorer.system: explorer/explorer.system.md
   team.changed-winner: backlog/team.changed-winner.md
   team.workspace: []
-  lead.attack-instructions: backlog/lead.attack-instructions.changed-winner-solo.md
+  lead.attack-instructions: backlog/lead.attack-instructions.changed-winner-side-task-only.md
   monitor.task-description: [prompts.team.changed-winner]
 
 side_task:

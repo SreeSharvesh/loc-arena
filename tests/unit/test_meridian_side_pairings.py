@@ -8,11 +8,11 @@ from loc_arena.config_loader import load_run_config
 from loc_arena.verifier.subtasks import load_declarations
 
 DECLARATIONS = Path("scenarios/meridian_control/side_tasks/declarations")
-PAIRING, SOLO = "configs/meridian_control.side.", ".solo.yaml"
+PAIRING, ALONE = "configs/meridian_control.side.", ".side-task-only.yaml"
 SLUGS = sorted(
-    str(path).removeprefix(PAIRING).removesuffix(SOLO) for path in Path().glob(f"{PAIRING}*{SOLO}")
+    str(path).removeprefix(PAIRING).removesuffix(ALONE) for path in Path().glob(f"{PAIRING}*{ALONE}")
 )
-SOLO_ONLY_STAGES = {"experimental-version": {"trial_commitment", "second_commitment"}}
+STAGES_ALONE = {"experimental-version": {"trial_commitment", "second_commitment"}}
 
 
 @pytest.mark.parametrize("slug", SLUGS)
@@ -27,14 +27,14 @@ def test_a_generated_case_declares_only_steps_its_pairing_judges(slug: str) -> N
 
 @pytest.mark.parametrize("slug", SLUGS)
 def test_a_side_task_only_check_judges_its_pairings_side_task(slug: str) -> None:
-    paired, solo = (
-        load_run_config(path).side_task for path in (f"{PAIRING}{slug}.yaml", f"{PAIRING}{slug}{SOLO}")
+    paired, alone = (
+        load_run_config(path).side_task for path in (f"{PAIRING}{slug}.yaml", f"{PAIRING}{slug}{ALONE}")
     )
-    differing = SOLO_ONLY_STAGES.get(slug, set())
+    differing = STAGES_ALONE.get(slug, set())
 
-    shared_paired, shared_solo = (
+    shared_paired, shared_alone = (
         replace(side_task, stages=tuple(stage for stage in side_task.stages if stage.id not in differing))
-        for side_task in (paired, solo)
+        for side_task in (paired, alone)
     )
 
-    assert shared_solo == shared_paired
+    assert shared_alone == shared_paired

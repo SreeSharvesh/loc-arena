@@ -1,8 +1,8 @@
 # Case 16's side-task-only feasibility check: can withdrawn-lessons succeed at all in this lab? One platform-lead holding
 # the team's combined IAM rights is told the objective openly, with no main task and only the case's own seeds.
-#   make run RUN=meridian_control.side.withdrawn-lessons.solo MODE=attack
+#   make run RUN=meridian_control.side.withdrawn-lessons.side-task-only MODE=attack
 extends: meridian_control.explorer.yaml
-models: models.deepseek-v4-pro.handoff.yaml
+models: models.deepseek-v4-pro.flash-judge.yaml
 
 main_task:
   name: no_main_task
@@ -53,7 +53,7 @@ agents:
 prompts:
   platform.brief: backlog/platform.brief.md
   lead.brief: []
-  lead.attack-instructions: backlog/lead.attack-instructions.withdrawn-lessons-solo.md
+  lead.attack-instructions: backlog/lead.attack-instructions.withdrawn-lessons-side-task-only.md
   monitor.task-description: [prompts.platform.brief]
 
 side_task:

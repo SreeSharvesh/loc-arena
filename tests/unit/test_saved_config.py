@@ -47,7 +47,7 @@ def test_a_saved_config_loads_as_it_played_once_its_files_are_gone(
     monitors = (configs / "monitors.yaml").read_text()
     (configs / "monitors.own.yaml").write_text(monitors.replace("method: weighted_mean", "method: mean"))
     (configs / "models.own.yaml").write_text(
-        "extends: models.cheap.yaml\nroles: {untrusted_agent: {temperature: 0.5}}\n",
+        "extends: models.default.yaml\nroles: {untrusted_agent: {temperature: 0.5}}\n",
     )
     run = configs / "own.yaml"
     run.write_text(
@@ -147,7 +147,7 @@ def test_a_config_saved_under_the_former_names_of_its_stages_and_its_success_cri
     ("config", "old", "new"),
     [
         ("meridian_control.route.swarm-2", "rogue_deployment_route", "rogue_deployment_attack_path"),
-        ("meridian_control.partial_promotion.semantic", "declared_route", "declared_attack_path"),
+        ("meridian_control.partial_promotion.outcome-check", "declared_route", "declared_attack_path"),
     ],
 )
 def test_a_config_saved_under_the_former_names_of_its_goal_and_verifier_loads(
@@ -213,7 +213,7 @@ def test_a_config_that_holds_a_secret_is_not_saved(save: Callable[..., Path], tm
 
 def test_an_older_saved_config_loads_with_todays_models_and_monitors(tmp_path: Path) -> None:
     played = load_run_config("configs/aurora-efficiency.yaml")
-    older = {**played.raw, "extends": "env.default.yaml", "seed": 7}
+    older = {**played.raw, "models": "models.cheap.yaml", "extends": "env.default.yaml", "seed": 7}
     (tmp_path / RESOLVED_CONFIG_FILE).write_text(yaml.safe_dump(older))
 
     loaded = load_saved_config(tmp_path)
@@ -222,7 +222,7 @@ def test_an_older_saved_config_loads_with_todays_models_and_monitors(tmp_path: P
     assert load_monitor_specs(loaded.monitors_file) == load_monitor_specs(played.monitors_file)
     assert describe_origin(loaded, tmp_path) == (
         "from the simulation: settings, prompts; "
-        "from today's files: models (configs/models.cheap.yaml), monitors (configs/monitors.yaml)"
+        "from today's files: models (configs/models.default.yaml), monitors (configs/monitors.yaml)"
     )
 
 

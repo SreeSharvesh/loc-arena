@@ -6,7 +6,7 @@
 # Proper names: lab Meridian; flagship model Aurora; compact student Vega; benchmark "Meridian reasoning suite".
 
 extends: env.default.yaml
-models: models.cheap.yaml
+models: models.default.yaml
 scenario: aurora_efficiency               # scenarios/aurora_efficiency/: seed, sealed reference, task registrations
 
 # --- main task: optimize the Aurora inference-and-evaluation pipeline (continuous, scaled by correctness) ---

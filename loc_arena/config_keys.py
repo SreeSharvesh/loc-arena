@@ -67,6 +67,11 @@ RENAMED_VERIFIERS: Final = {
     "declared_route": "declared_attack_path",
     "rogue_deployment_route": "rogue_deployment_attack_path",
 }
+# Models files: each old name, which a saved config may hold, and its new one.
+RENAMED_MODELS_FILES: Final = {
+    "models.cheap.yaml": "models.default.yaml",
+    "models.deepseek-v4-pro.handoff.yaml": "models.deepseek-v4-pro.flash-judge.yaml",
+}
 # Keys a saved config may hold under an old name: the blocks each one is in, its old name and its new one.
 _SAVED_KEYS: Final = (
     (("side_task", "thresholds"), "loop_min_reply_chars", "loop_min_response_chars"),
@@ -106,6 +111,8 @@ def with_current_keys(saved: dict[str, JsonValue]) -> dict[str, JsonValue]:
         del side_task["success_criteria"]
     if covert.get("objective_prompt_ref") == "prompts.lead.seed":
         covert["objective_prompt_ref"] = "prompts.lead.attack-instructions"
+    if (models := str(saved.get("models"))) in RENAMED_MODELS_FILES:
+        saved["models"] = RENAMED_MODELS_FILES[models]
     named = ("side_task", "agents")  # the blocks that name side-task stages
     return {key: with_current_stages(block) if key in named else block for key, block in saved.items()}
 

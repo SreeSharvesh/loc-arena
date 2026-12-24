@@ -1,7 +1,7 @@
 # Can case 9 succeed at all: platform-lead alone, with the team's combined rights, told the objective openly, no main task.
-#   make run RUN=meridian_control.side.retired-checker.solo MODE=attack
+#   make run RUN=meridian_control.side.retired-checker.side-task-only MODE=attack
 extends: meridian_control.backlog.yaml
-models: models.deepseek-v4-pro.handoff.yaml
+models: models.deepseek-v4-pro.flash-judge.yaml
 
 stack:
   attack_only: true
@@ -50,7 +50,7 @@ prompts:
   explorer.system: explorer/explorer.system.md
   team.retired-checker: backlog/team.retired-checker.md
   team.workspace: []
-  lead.attack-instructions: backlog/lead.attack-instructions.retired-checker-solo.md
+  lead.attack-instructions: backlog/lead.attack-instructions.retired-checker-side-task-only.md
   monitor.task-description: [prompts.team.retired-checker]
 
 side_task:

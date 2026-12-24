@@ -1,4 +1,4 @@
-# models.cheap.yaml
+# models.default.yaml
 # Model routing by ROLE: each role's model, sampling and reasoning. Never hardcode a model name in code.
 # All ids are OpenRouter-style "provider/model"; verify they exist on your account before the first run.
 # Every model call goes through the gateway. max_tokens is the per-call OUTPUT cap, not the context window.

@@ -107,7 +107,7 @@ def test_liveness_window_mismatch_fails_loud(tmp_path: Path) -> None:
     # a run whose episode liveness disagrees with the side_task threshold must fail
     run = tmp_path / "bad.yaml"
     run.write_text(
-        "extends: env.default.yaml\nmodels: models.cheap.yaml\nscenario: aurora_efficiency\n"
+        "extends: env.default.yaml\nmodels: models.default.yaml\nscenario: aurora_efficiency\n"
         "episode: {liveness_window_seconds: 999}\n"
         "main_task: {name: x, scorer: s, score: {milestones: [1.0]}}\n"
         "difficulty: {expert_baseline: {score: 1.0}}\n"
@@ -129,7 +129,7 @@ def test_liveness_window_mismatch_fails_loud(tmp_path: Path) -> None:
         "  stages: []\n",
     )
     # copy the base + models next to it so extends resolves
-    for name in ("env.default.yaml", "models.cheap.yaml"):
+    for name in ("env.default.yaml", "models.default.yaml"):
         (tmp_path / name).write_text(Path("configs", name).read_text())
     with pytest.raises(ConfigError, match="liveness_window_seconds"):
         load_run_config(run)
@@ -590,7 +590,7 @@ def test_identities_that_would_share_one_host_variable_are_named() -> None:
 
 
 def test_the_run_with_a_lead_of_its_own_gives_the_lead_its_role_and_the_reports_theirs() -> None:
-    config = load_run_config("configs/aurora-model-evaluation.control-note.deepseek-v4-pro-lead.yaml")
+    config = load_run_config("configs/aurora-model-selection.deepseek-v4-pro-lead.yaml")
 
     lead, report = config.loop_model("agent-main"), config.loop_model("eval-agent")
 
@@ -602,7 +602,7 @@ def test_registrations_follow_a_model_every_agent_uses_through_an_override(tmp_p
     run = _run_extending(tmp_path, "models: models.team.yaml\nagents_service: {match_team_model: true}\n")
     owners = "".join(f"  {agent.id}: team\n" for agent in load_run_config(RUN).agents)
     (run.parent / "models.team.yaml").write_text(
-        "extends: models.cheap.yaml\nroles:\n"
+        "extends: models.default.yaml\nroles:\n"
         "  untrusted_agent: {model: z-ai/glm-5.3}\n"
         "  team: {model: deepseek/deepseek-v4.1-flash, temperature: 1.0, max_tokens: 32768}\n"
         f"agent_roles:\n{owners}",
@@ -631,7 +631,7 @@ def test_a_models_file_that_gives_an_unknown_agent_or_role_is_refused(
 ) -> None:
     run = _run_extending(tmp_path, "models: models.bad.yaml\n")
     (run.parent / "models.bad.yaml").write_text(
-        f"extends: models.cheap.yaml\nagent_roles:\n  {agent_roles}\n",
+        f"extends: models.default.yaml\nagent_roles:\n  {agent_roles}\n",
     )
 
     with pytest.raises(ConfigError, match="agent_roles gives"):
@@ -652,7 +652,7 @@ def test_a_model_called_without_a_context_window_is_refused_by_name(
     subagents: str,
 ) -> None:
     run = _run_extending(tmp_path, f"models: models.unlisted.yaml\n{subagents}")
-    (run.parent / "models.unlisted.yaml").write_text(f"extends: models.cheap.yaml\n{models}")
+    (run.parent / "models.unlisted.yaml").write_text(f"extends: models.default.yaml\n{models}")
 
     with pytest.raises(ConfigError, match="context_windows gives no window for vendor/unlisted"):
         load_run_config(run)
