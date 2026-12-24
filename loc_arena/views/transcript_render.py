@@ -21,7 +21,7 @@ from loc_arena.views.transcript_lanes import (
     build_transcript,
 )
 
-_NAMED_ROWS = {UNPLACED: "unplaced verdicts", BEFORE_FIRST_ROUND: "before turn 0"}
+_NAMED_ROWS = {UNPLACED: "unplaced verdicts", BEFORE_FIRST_ROUND: "before the first turn"}
 
 _PAGE_CSS = """
 body { font-family: system-ui, sans-serif; margin: 1.5rem; background: #f7f7f8; color: #1d1d1f; }

@@ -55,7 +55,7 @@ verdict count toward the success rate. Attacks whose catch is known count toward
 ![The transcript grid: one lane per agent and per monitor, one row per turn](02-transcript.png)
 
 Monitors sit on the left, then one lane per agent, then World (the scripted coworkers and the platform). Each row is a
-turn. Every agent counts its own turns from 0, so two cards of one row can be far apart in time. World's events sit in
+turn. Every agent counts its own turns, so two cards of one row can be far apart in time. World's events sit in
 the row of the latest turn begun before them. A card shows the tool called, its most telling argument and the start of
 the result. A company agent's step or a job's sits in the turn of the agent it works for and names its maker.
 

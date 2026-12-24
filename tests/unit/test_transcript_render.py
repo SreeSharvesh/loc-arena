@@ -140,7 +140,7 @@ def test_code_is_highlighted_as_json_inside_the_code_class() -> None:
 
 def test_row_labels() -> None:
     labels = [transcript_render._row_label(r) for r in (UNPLACED, -1, 0, 7)]
-    assert labels == ["unplaced verdicts", "before turn 0", "turn 0", "turn 7"]
+    assert labels == ["unplaced verdicts", "before the first turn", "turn 0", "turn 7"]
 
 
 def test_control_characters_become_visible_escapes_in_both_outputs() -> None:

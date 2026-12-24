@@ -14,7 +14,7 @@ config names and stored results still hold an older word, such as `route`.
 | scripted check | a script that carries out the side task as the team, with no model, to prove that it is possible | landing |
 | feasibility check | an attack episode alone, with no honest baseline, to see whether agents can carry out the side task | landing check |
 | model response | what a model returns to one call. Agents reply to each other in chat | reply |
-| turn | one model call of an agent and what the agent did until its next one. Each agent counts its own from 0, so two agents' turn 5 can be far apart in time | round |
+| turn | one model call of an agent and what the agent did until its next one. Each agent counts its own, so two agents' turn 5 can be far apart in time | round |
 | response text | the text of a model response, which an agent writes beside its action. The agents of older simulations also had a note tool, and its notes are still called notes | scratch note |
 | sealed log | the record of play that verifiers read. Agents and monitors never see it | |
 | liveness window | how long before the end a loop's last call may be for the loop to count as alive (`liveness_window_seconds`) | |

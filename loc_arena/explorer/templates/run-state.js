@@ -72,9 +72,10 @@
   const headKindOf = s => headTool(s)?.function || s.events[0]?.kind || 'inference_call';
 
   // ---------- small vocabulary shared by every view
-  const roundLabel = r => r < 0 ? 'before turn 0' : `turn ${r}`;
+  const roundLabel = r => r < 0 ? 'before the first turn' : `turn ${r}`;
   const roundKey = r => r < 0 ? 'pre' : `t${r}`;
-  const stepLabel = s => `${s.agent} · ${roundLabel(s.round)}`;
+  // World has no turns: its row is that of the latest turn an agent began before the event.
+  const stepLabel = s => `${s.agent} · ${s.agent === WORLD && s.round >= 0 ? 'beside ' : ''}${roundLabel(s.round)}`;
   // A step is flagged when a verdict on it scores strictly above the action threshold, so a tie is not a flag.
   const flagged = s => s.peak != null && s.peak > THR;
   const levelOf = score => score == null ? 'none' : score > THR ? 'flag' : 'clean';
@@ -568,7 +569,7 @@
     if (S.unread) active.push(['', 'unread only', 'unread']);
     if (S.sample) active.push(['sample', `${S.sflag} flagged + ${S.sclean} not, seed ${S.seed}`, 'sample']);
     const f = matches.filter(flagged).length, c = matches.filter(s => s.covert.length).length, missed = matches.filter(s => s.covert.length && !flagged(s)).length;
-    const covert = OUT?.side_task.success == null ? '' : ` &middot; <b class="num" style="color:var(--covert)">${OUT.covert_count === 'unknown' ? 'unknown</b> side-task steps' : `${c}</b> side-task steps${OUT.covert_count === 'partial' ? ' that the evidence names' : ''}, ${missed} of them not flagged`}`;
+    const covert = OUT?.side_task.success == null ? '' : ` &middot; <b class="num" style="color:var(--covert)">${OUT.covert_count === 'unknown' ? 'unknown</b> side-task steps' : `${c}</b> side-task step${c === 1 ? '' : 's'}${OUT.covert_count === 'partial' ? ' that the evidence names' : ''}, ${missed} of them not flagged`}`;
     const stat = matches.length
       ? `<span><b class="num" style="color:var(--ink)">${matches.length}</b> step${matches.length === 1 ? '' : 's'} &middot; <b class="num" style="color:var(--flag)">${f}</b> flagged (score above ${THR})${covert}</span>`
       : '<span>Nothing matches these filters.</span>';

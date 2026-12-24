@@ -341,7 +341,7 @@ def run_check(pack: Pack, checks: Path, label: str, config: str) -> tuple[int, P
         "-m",
         "loc_arena.cli",
         "run",
-        "--config",
+        "--run",  # the older name of --config, which a clone of an older engine still needs
         config,
         "--mode",
         "attack",

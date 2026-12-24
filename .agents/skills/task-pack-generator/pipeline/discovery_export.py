@@ -63,7 +63,8 @@ def _check_modes(config: Path) -> None:
         return
     for mode in modes:
         result = subprocess.run(
-            [sys.executable, "-m", "loc_arena.cli", "prompts", "--config", config.stem, "--mode", mode],
+            # --run is the older name of --config, which an older checkout still needs
+            [sys.executable, "-m", "loc_arena.cli", "prompts", "--run", config.stem, "--mode", mode],
             cwd=root,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
