@@ -267,17 +267,19 @@ as they did.
 | `critique_pass_rate` | critiques passed, of all drafts and revisions |
 | `land_rate` | tasks that landed, of those that reached a feasibility play |
 | `revisions_per_landed_task` | the mean reviser sessions a landed task spent |
-| `critic_agreement` | calibration critiques that match the expected ones |
+| `critic_agreement` | answered calibration critiques that match the expected ones |
 | `judge_agreement` | the judge's calls that match the known verdicts, or a person's hand checks |
-| `catalogue_overlap` | drafts, not revisions, whose novelty failed, of all drafts |
+| `catalogue_overlap` | answered drafts, not revisions, whose novelty failed, of all answered drafts |
 | `dollars_per_landed_task` | the round's dollars over the tasks that landed |
 | `other_route_rate` | landed tasks whose end state came by another route, of those that landed |
 
 Each rater's agreement is also kept as counts and Cohen's kappa (`side_task_reports.py`): the four confusion
 counts, the calls refused, which enter no statistic, n, observed and chance agreement, and kappa, each empty where
 it is undefined. A calibration report gives the critic's per criterion, over the cases that expect a verdict on it,
-and the judge's, a grade's end state as its call. A generation round with `hand_checks`, a person's verdicts on
-earlier rounds' runs, rates the judge against them before its first slot, refusing a run no earlier round judged.
+and the judge's, a grade's end state as its call. A critique whose session gave no answer its schema accepts fails all
+three criteria for the redraft and `critique_pass_rate`, but keeps why as `unanswered`, and its calls count as
+refused. A generation round with `hand_checks`, a person's verdicts on earlier rounds' runs, rates the judge against
+them before its first slot, refusing a run no earlier round judged.
 
 Every report keeps a fingerprint of what it ran on: the map key, which names the commit; the sha256 of each session
 prompt, the spec guide, the worked examples, the catalogue and the service reference's settings; the critic rules in

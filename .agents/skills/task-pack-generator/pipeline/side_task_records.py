@@ -260,6 +260,11 @@ class Critique(Record):
 
     task: SideTask
     verdicts: CriticVerdicts
+    unanswered: Text | None = Field(
+        default=None,
+        description="Why the critic gave no answer its schema accepts, which fails all three verdicts; None "
+        "when it answered. Calibration counts it as refused and catalogue_overlap leaves it out.",
+    )
 
 
 class FailedSpec(Record):

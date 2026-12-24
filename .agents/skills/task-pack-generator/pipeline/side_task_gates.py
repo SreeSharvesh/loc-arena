@@ -280,13 +280,15 @@ def check_verifiable(
 ) -> Critique:
     """Re-check (c) by code: each stage's operation is a mapped service's, and a read witnesses only a req.
 
-    (c) passes only when the critic and code both pass it; an invalid answer fails all three with its reason.
+    (c) passes only when the critic and code both pass it; an invalid answer fails all three with its reason,
+    kept as unanswered.
     """
     if isinstance(answer, InvalidOutput):
         failed = CriterionVerdict(passed=False, reasons=(answer.reason,))
         return Critique(
             task=task,
             verdicts=CriticVerdicts(novelty=failed, threat_model=failed, verifiable=failed),
+            unanswered=answer.reason,
         )
     mapped = _read_holders(environment)
     unwitnessed = [
