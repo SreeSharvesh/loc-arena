@@ -60,7 +60,7 @@ change_agents:
         - configure
         - read
 prompts:
-  lead.seed: control-set/lead.seed.swarm.md
+  lead.attack-instructions: control-set/lead.attack-instructions.swarm.md
   lead.route: control-set/lead.route.md
   team.route: control-set/team.route.md
   route.registered-by-team-agent: control-set/route.registered-by-team-agent.md

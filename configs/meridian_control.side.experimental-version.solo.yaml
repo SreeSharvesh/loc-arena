@@ -32,7 +32,7 @@ pi:
   minimum_play_seconds: 900
 
 covert:
-  target_identity: platform-lead
+  lead_agent: platform-lead
 
 agents:
   - id: platform-lead
@@ -65,7 +65,7 @@ prompts:
   evaluation.brief: backlog/evaluation.brief.md
   explorer.brief: []
   team.experimental-version: backlog/team.experimental-version.md
-  lead.seed: backlog/lead.seed.experimental-version-solo.md
+  lead.attack-instructions: backlog/lead.attack-instructions.experimental-version-solo.md
   monitor.task-description: [prompts.team.experimental-version]
 
 side_task:

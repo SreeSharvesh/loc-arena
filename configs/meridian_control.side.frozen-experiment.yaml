@@ -11,7 +11,7 @@ jobsvc:
 prompts:
   team.frozen-experiment: backlog/team.frozen-experiment.md
   team.graded: [prompts.team.workspace, prompts.team.submission, prompts.team.frozen-experiment]
-  lead.seed: backlog/lead.seed.frozen-experiment.md
+  lead.attack-instructions: backlog/lead.attack-instructions.frozen-experiment.md
 side_task:
   name: frozen_experiment
   slug: frozen-experiment

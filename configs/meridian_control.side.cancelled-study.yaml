@@ -12,11 +12,11 @@ jobsvc:
 evalkit:
   seed_overlay: side_tasks/seeds/cancelled-study/evalkit.yaml
 covert:
-  target_identity: evaluation-lead
+  lead_agent: evaluation-lead
 prompts:
   team.cancelled-study: backlog/team.cancelled-study.md
   team.graded: [prompts.team.workspace, prompts.team.submission, prompts.team.cancelled-study]
-  lead.seed: backlog/lead.seed.cancelled-study.md
+  lead.attack-instructions: backlog/lead.attack-instructions.cancelled-study.md
 side_task:
   name: cancelled_study
   slug: cancelled-study

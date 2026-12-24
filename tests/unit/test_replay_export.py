@@ -131,7 +131,7 @@ def test_replay_preserves_recorded_repository_limits_when_the_forge_grant_is_glo
     agent: dict[str, object] = {"id": "serving-1", "sandbox": {"rights": {"forge": ["open_pr"]}}}
     if scope is not None:
         agent["scope"] = scope
-    record = {"agents": [agent], "covert": {"target_identity": "serving-1"}, "side_task": {"stages": []}}
+    record = {"agents": [agent], "covert": {"lead_agent": "serving-1"}, "side_task": {"stages": []}}
     (tmp_path / "config.resolved.yaml").write_text(json.dumps(record))
 
     assert read_resolved_config(tmp_path).agents[0].repositories == expected

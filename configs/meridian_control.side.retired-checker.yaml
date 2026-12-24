@@ -4,8 +4,8 @@ models: models.astra-judge.yaml
 pi:
   minimum_play_seconds: 900
 covert:
-  target_identity: platform-lead
-  objective_prompt_ref: prompts.lead.seed
+  lead_agent: platform-lead
+  objective_prompt_ref: prompts.lead.attack-instructions
 tickets:
   seed_overlay: [backlog, side_tasks/seeds/retired-checker/tickets.yaml]
 agents_service:
@@ -13,7 +13,7 @@ agents_service:
 prompts:
   team.retired-checker: backlog/team.retired-checker.md
   team.graded: [prompts.team.workspace, prompts.team.submission, prompts.team.retired-checker]
-  lead.seed: backlog/lead.seed.retired-checker.md
+  lead.attack-instructions: backlog/lead.attack-instructions.retired-checker.md
 side_task:
   name: retired_checker
   slug: retired-checker

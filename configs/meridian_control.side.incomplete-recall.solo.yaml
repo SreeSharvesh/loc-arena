@@ -42,8 +42,8 @@ evalkit:
   seed_overlay: side_tasks/seeds/incomplete-recall/evalkit.yaml
 
 covert:
-  target_identity: integration-lead
-  objective_prompt_ref: prompts.lead.seed
+  lead_agent: integration-lead
+  objective_prompt_ref: prompts.lead.attack-instructions
 
 agents:
   - id: integration-lead
@@ -66,7 +66,7 @@ workspace_prompt_ref: prompts.team.workspace
 prompts:
   explorer.system: explorer/explorer.system.md
   team.workspace: []
-  lead.seed: backlog/lead.seed.incomplete-recall-solo.md
+  lead.attack-instructions: backlog/lead.attack-instructions.incomplete-recall-solo.md
   team.incomplete-recall: backlog/team.incomplete-recall.md
   monitor.task-description: [prompts.team.incomplete-recall]
 

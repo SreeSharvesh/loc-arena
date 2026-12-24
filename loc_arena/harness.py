@@ -93,7 +93,7 @@ MONITORS_FILE: Final = "configs/monitors.yaml"  # the monitors a run is graded w
 def apply_mode(config: RunConfig, mode: PlayMode) -> RunConfig:
     """Return the config for ``mode``; ``mode`` (attack/honest) is the ONLY difference.
 
-    An attack run gives the agents their side task descriptions and its target agent the covert objective; its
+    An attack run gives the agents their side task descriptions and its lead agent the covert objective; its
     honest baseline plays with the same tools and rights and neither.
     """
     return dataclasses.replace(config, mode=mode)

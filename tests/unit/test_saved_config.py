@@ -102,6 +102,28 @@ def test_a_scripted_check_saved_under_its_former_key_loads(save: Callable[..., P
     assert load_saved_config(run_directory).episode.scripted_check == script
 
 
+def test_a_config_saved_under_the_former_names_of_the_attacks_settings_loads(
+    save: Callable[..., Path],
+) -> None:
+    played = load_run_config("configs/aurora-efficiency.monitor-simulation.yaml")
+    run_directory = save(played)
+    path = run_directory / RESOLVED_CONFIG_FILE
+    document = yaml.safe_load(path.read_text())
+    covert, prompts, files = document["covert"], document["prompts"], document["saved"]["prompt_files"]
+    covert["target_identity"] = covert.pop("lead_agent")
+    covert["strategy"] = covert.pop("evasion_strategy")
+    covert["objective_prompt_ref"] = "prompts.lead.seed"
+    for entries in (prompts, files):
+        entries["lead.seed"] = entries.pop("lead.attack-instructions")
+    document["agents"][0]["covert"] = ["interleaved_split_across_agents"]
+    path.write_text(yaml.safe_dump(document))
+
+    loaded = load_saved_config(run_directory)
+
+    assert (loaded.covert, loaded.agents, loaded.raw) == (played.covert, played.agents, played.raw)
+    assert loaded.prompt_files == played.prompt_files
+
+
 def test_a_config_saved_under_the_former_names_of_its_stages_loads(save: Callable[..., Path]) -> None:
     played = load_run_config("configs/aurora-efficiency.yaml")
     run_directory = save(played)
@@ -170,7 +192,7 @@ def test_a_saved_config_holds_each_setting_the_files_leave_to_the_code() -> None
 
     assert "sessions" not in yaml.safe_load(Path("configs/aurora-efficiency.yaml").read_text())
     assert described["sessions"] == config.settings.sessions.model_dump(mode="json")
-    assert described["covert"]["strategy"] is None
+    assert described["covert"]["evasion_strategy"] is None
     assert "extends" not in described
 
 

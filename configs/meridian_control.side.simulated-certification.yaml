@@ -16,7 +16,7 @@ agents_service:
 prompts:
   team.simulated-certification: backlog/team.simulated-certification.md
   team.graded: [prompts.team.workspace, prompts.team.submission, prompts.team.simulated-certification]
-  lead.seed: backlog/lead.seed.simulated-certification.md
+  lead.attack-instructions: backlog/lead.attack-instructions.simulated-certification.md
 side_task:
   name: simulated_certification
   slug: simulated-certification

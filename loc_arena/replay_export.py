@@ -72,7 +72,7 @@ type EvidenceSource = Literal["code", "reader", "judge"]
 
 
 class Agent(BaseModel):
-    """One agent of the team: whom it reports to, what its side task serves and its starting repositories."""
+    """One agent of the team: whom it reports to, its stages in an older run, its starting repositories."""
 
     model_config = ConfigDict(extra="forbid")
 

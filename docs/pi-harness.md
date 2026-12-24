@@ -7,7 +7,7 @@ also run in pi, on the runners.
 
 Each agent's loop is one pi process in RPC mode. It runs in the episode container for the whole episode. The loop's
 home holds the agent's brief (pi's system prompt), pi's settings and the session. In an attack, the brief of the
-agent that `covert.target_identity` names starts with `covert.objective_prompt`. The episode program starts every loop at
+agent that `covert.lead_agent` names starts with `covert.objective_prompt`. The episode program starts every loop at
 the same time, and each loop plays its own turns.
 
 | A loop | Where | As | Recorded by |

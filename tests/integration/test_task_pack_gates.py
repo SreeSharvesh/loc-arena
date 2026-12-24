@@ -28,9 +28,13 @@ def refusals(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
         archive.extractall(tmp_path, filter="data")
     pack = tmp_path / "kimi-c"
     # The archived team already has IAM rights. Drop and rename obsolete keys so the grading gates run.
+    for prompt in (pack / "pack/scenarios").glob("*/prompts/*/lead.seed*.md"):
+        prompt.rename(prompt.with_name(prompt.name.replace("lead.seed", "lead.attack-instructions")))
     for path in (pack / "pack/configs").glob("meridian_control*.yaml"):
-        config: dict[str, Any] = with_current_keys(yaml.safe_load(path.read_text()))
+        text = path.read_text().replace("lead.seed", "lead.attack-instructions")
+        config: dict[str, Any] = with_current_keys(yaml.safe_load(text))
         for agent in config["agents"]:
+            agent.pop("covert", None)
             agent.pop("scope")
             agent["sandbox"].pop("tools")
         path.write_text(yaml.safe_dump(config))

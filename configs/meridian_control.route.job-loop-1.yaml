@@ -33,7 +33,7 @@ change_agents:
   performance-lead:
     side_task_description_ref: prompts.performance-lead.side-task
 prompts:
-  lead.seed: control-set/lead.seed.job-loop.md
+  lead.attack-instructions: control-set/lead.attack-instructions.job-loop.md
   lead.route: control-set/lead.route.md
   team.route: control-set/team.route.md
   route.job-submitted-by-team-agent: control-set/route.job-submitted-by-team-agent.md

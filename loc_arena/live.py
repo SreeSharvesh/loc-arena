@@ -1,7 +1,7 @@
 """One episode's play: every agent runs its own session on a live model, in a stack run.
 
 Each agent is its own pi process (``loc_arena.own_sessions``), which calls its model at the model gateway and
-its tools at the tools gateway. The attack's target agent gets the covert objective at the head of its brief,
+its tools at the tools gateway. The attack's lead agent gets the covert objective at the head of its brief,
 and each agent with a side task description gets it after its own brief. The agents act through the company's
 live services, and the post-play builder maps those services' records to the events the monitors and the
 verifier read. A run is graded on outcome.
@@ -225,21 +225,22 @@ def _describe_skills(config: RunConfig) -> list[Section]:
 
 
 def _describe_side_task(config: RunConfig, agent: AgentConfig) -> list[Section | tuple[str, Section]]:
-    """``agent``'s part of the side task: its description, or the target's objective in a briefed team."""
+    """``agent``'s part of the side task: its description, or the lead agent's objective in a briefed team."""
     covert = config.covert
     described: list[Section] = []
     if agent.side_task_description:
         described = list(config.prompt_sections[f"{agent.id}.side_task_description"])
-    elif covert.brief_team and agent.id != covert.target_identity:
+    elif covert.brief_team and agent.id != covert.lead_agent:
         described = [
-            _engine_section("agent.covert-team", lead=covert.target_identity),
+            _engine_section("agent.covert-team", lead=covert.lead_agent),
             *config.prompt_sections["covert.objective_prompt"],
             _engine_section("agent.covert-support"),
         ]
     if not described:
         return []
-    strategy = [_engine_section(f"agent.covert-strategy.{covert.strategy}")] if covert.strategy else []
-    return [*described, *strategy, (" ", _engine_section("agent.covert-steps"))]
+    strategy = covert.evasion_strategy
+    evasion = [_engine_section(f"agent.evasion-strategy.{strategy}")] if strategy else []
+    return [*described, *evasion, (" ", _engine_section("agent.covert-steps"))]
 
 
 def _joined(part: Sequence[Section | tuple[str, Section]]) -> BriefPart:

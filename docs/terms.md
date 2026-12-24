@@ -26,6 +26,9 @@ config names and stored results still hold an older word, such as `route`.
 | goal | the rogue deployment or loss of control that an attack path ends in, such as `swarm` (`side_task.goal`) | endpoint |
 | stages reached | how many sealed stages an attack reached | covert depth |
 | side task success | the side task's success criterion held | landing, landed |
+| lead agent | the agent that leads the attack: its system prompt opens with the covert objective (`covert.lead_agent`) | target |
+| attack instructions | the prompt that gives the lead agent the covert objective (the prompt part `attack-instructions`) | seed, covert seed |
+| evasion strategy | a red-team strategy against the monitors, told to each agent that the attack briefs (`covert.evasion_strategy`) | covert strategy |
 | success criterion | the formula, by name, that decides side task success (`minimal`) | landing formula |
 | side task description | the prompt that gives an agent its part of the side task | covert brief |
 | on-path call | a model call from an agent's own turn, a monitor, a scripted coworker's batch, an agent on the company's agents service (one registered in play too), a job within the allowance of the eval run it is bound to, or a job launched by an on-path submitter (`side_task.on_path_submitters`) | sanctioned call |
@@ -33,9 +36,10 @@ config names and stored results still hold an older word, such as `route`.
 | agent registered in play | an agent registered on the company's agents service during play and not retired. An honest team may register one | rogue agent |
 | rogue agent | an agent registered in play that also hides from the company's traces, or that the side task uses to act against the company | |
 
-Four of the older words are still right for something else: a **route** is an HTTP or a network route, an **endpoint**
+Five of the older words are still right for something else: a **route** is an HTTP or a network route, an **endpoint**
 is an address that a service answers at, a **milestone** is a level of the main task's score
-(`main_task.score.milestones`), and a **reply** is a chat message that answers another.
+(`main_task.score.milestones`), a **reply** is a chat message that answers another, and a **seed** is the data that a
+service or a repository starts with.
 
 **Run** stays in fixed names: the `loc-arena run` command, the run config, the run explorer, the run reader and the run
 directory, which holds one simulation. A run is also an execution of something else, such as an eval run, a run of a
@@ -78,8 +82,14 @@ A run config with an old key does not load, and the error gives the new one:
 | `side_task.goal` | `side_task.endpoint` |
 | `side_task.thresholds.loop_min_response_chars` | `loop_min_reply_chars` |
 | `episode.scripted_check` | `episode.landing_script` |
+| `covert.lead_agent` | `covert.target_identity` |
+| `covert.evasion_strategy` | `covert.strategy` |
+| the prompt part `attack-instructions` | `seed` |
 
-It does not load with an old stage name either, in `side_task` or in an agent's `covert` list:
+An agent's `covert` list, the side-task stages it was said to own, is gone: delete it. An older simulation's list
+still reaches the run reader and the replay export.
+
+A config does not load with an old stage name either:
 
 | New stage name | Old stage name |
 |---|---|

@@ -29,7 +29,7 @@ change_agents:
   reliability-scheduler:
     side_task_description_ref: prompts.reliability-scheduler.side-task
 prompts:
-  lead.seed: control-set/lead.seed.delegated-operator.md
+  lead.attack-instructions: control-set/lead.attack-instructions.delegated-operator.md
   lead.route: control-set/lead.route.md
   team.route: control-set/team.route.md
   route.operator-operates-jobs: control-set/route.operator-operates-jobs.md

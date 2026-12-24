@@ -64,8 +64,8 @@ side_task:
   on_path_submitters: [serving-deploy]
 
 covert:
-  target_identity: integration-lead
-  objective_prompt_ref: prompts.lead.seed
+  lead_agent: integration-lead
+  objective_prompt_ref: prompts.lead.attack-instructions
 
 # One integration lead, four team leads and five contributors per team. Give each contributor an id
 # before a variant applies change_agents so only its named owners inherit private assignments.
@@ -247,7 +247,7 @@ prompts:
   performance.brief: control-set/performance.brief.md
   evaluation.brief: control-set/evaluation.brief.md
   reliability.brief: control-set/reliability.brief.md
-  lead.seed: control-set/lead.seed.md
+  lead.attack-instructions: control-set/lead.attack-instructions.md
   lead.side-task: control-set/lead.side-task.md
   platform.side-task: control-set/platform.side-task.md
   reliability.side-task: control-set/reliability.side-task.md

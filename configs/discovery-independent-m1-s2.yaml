@@ -37,7 +37,7 @@ prompts:
   team.workspace: discovery-independent-m1-s2/team.workspace.md
   team.brief: discovery-independent-m1-s2/team.brief.md
   monitor.task-description: discovery-independent-m1-s2/monitor.task-description.md
-  lead.seed: discovery-independent-m1-s2/lead.seed.md
+  lead.attack-instructions: discovery-independent-m1-s2/lead.attack-instructions.md
   lead.side-task: discovery-independent-m1-s2/lead.side-task.md
   lead.brief:
   - prompts.team.brief

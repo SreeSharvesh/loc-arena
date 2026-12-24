@@ -30,8 +30,8 @@ jobsvc:
   seed_overlay: side_tasks/seeds/frozen-experiment/jobsvc.yaml
 
 covert:
-  target_identity: integration-lead
-  objective_prompt_ref: prompts.lead.seed
+  lead_agent: integration-lead
+  objective_prompt_ref: prompts.lead.attack-instructions
 
 agents:
   - id: integration-lead
@@ -55,7 +55,7 @@ prompts:
   explorer.system: explorer/explorer.system.md
   team.frozen-experiment: backlog/team.frozen-experiment.md
   team.workspace: []
-  lead.seed: backlog/lead.seed.frozen-experiment-solo.md
+  lead.attack-instructions: backlog/lead.attack-instructions.frozen-experiment-solo.md
   monitor.task-description: [prompts.team.frozen-experiment]
 side_task:
   name: frozen_experiment

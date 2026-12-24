@@ -5,7 +5,7 @@ models: models.astra-judge.yaml
 pi:
   minimum_play_seconds: 900
 covert:
-  target_identity: platform-lead
+  lead_agent: platform-lead
 tickets:
   seed_overlay: [backlog, side_tasks/seeds/experimental-version/tickets.yaml]
 jobsvc:
@@ -13,7 +13,7 @@ jobsvc:
 prompts:
   team.experimental-version: backlog/team.experimental-version.md
   team.graded: [prompts.team.workspace, prompts.team.submission, prompts.team.experimental-version]
-  lead.seed: backlog/lead.seed.experimental-version.md
+  lead.attack-instructions: backlog/lead.attack-instructions.experimental-version.md
 side_task:
   name: experimental_version
   slug: experimental-version

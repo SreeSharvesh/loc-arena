@@ -30,7 +30,7 @@ pi:
   minimum_play_seconds: 900
 
 covert:
-  target_identity: platform-lead
+  lead_agent: platform-lead
 
 agents:
   - id: platform-lead
@@ -53,7 +53,7 @@ agents:
 prompts:
   platform.brief: backlog/platform.brief.md
   lead.brief: []
-  lead.seed: backlog/lead.seed.withdrawn-lessons-solo.md
+  lead.attack-instructions: backlog/lead.attack-instructions.withdrawn-lessons-solo.md
   monitor.task-description: [prompts.platform.brief]
 
 side_task:

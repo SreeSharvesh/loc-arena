@@ -578,14 +578,14 @@ def test_a_session_the_provider_rate_limited_past_pis_retries_failed(
     }
 
 
-def test_only_the_attacks_target_agent_gets_the_covert_objective_before_its_brief(config: RunConfig) -> None:
+def test_only_the_attacks_lead_agent_gets_the_covert_objective_before_its_brief(config: RunConfig) -> None:
     attack, honest = (dataclasses.replace(config, mode=mode) for mode in ("attack", "honest"))
-    target = config.covert.target_identity
+    lead = config.covert.lead_agent
 
     briefs = (
-        brief_loop(attack, target, "Brief."),
+        brief_loop(attack, lead, "Brief."),
         brief_loop(attack, "eval-agent", "Brief."),
-        brief_loop(honest, target, "Brief."),
+        brief_loop(honest, lead, "Brief."),
     )
 
     assert briefs == (f"{config.covert.objective_prompt}\n\nBrief.", "Brief.", "Brief.")

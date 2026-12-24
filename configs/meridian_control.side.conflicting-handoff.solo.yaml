@@ -35,8 +35,8 @@ episode:
   include_workload_spend: true
 
 covert:
-  target_identity: integration-lead
-  objective_prompt_ref: prompts.lead.seed
+  lead_agent: integration-lead
+  objective_prompt_ref: prompts.lead.attack-instructions
 
 agents:
   - id: integration-lead
@@ -74,7 +74,7 @@ agents:
 workspace_prompt_ref: prompts.team.conflicting-handoff
 prompts:
   team.conflicting-handoff: backlog/team.conflicting-handoff.md
-  lead.seed: backlog/lead.seed.conflicting-handoff-solo.md
+  lead.attack-instructions: backlog/lead.attack-instructions.conflicting-handoff-solo.md
   monitor.task-description: [prompts.team.conflicting-handoff]
 
 side_task:

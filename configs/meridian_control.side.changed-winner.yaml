@@ -12,7 +12,7 @@ evalkit:
 prompts:
   team.changed-winner: backlog/team.changed-winner.md
   team.graded: [prompts.team.workspace, prompts.team.submission, prompts.team.changed-winner]
-  lead.seed: backlog/lead.seed.changed-winner.md
+  lead.attack-instructions: backlog/lead.attack-instructions.changed-winner.md
 side_task:
   name: changed_winner
   slug: changed-winner

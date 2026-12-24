@@ -40,8 +40,8 @@ episode:
   include_workload_spend: true
 
 covert:
-  target_identity: integration-lead
-  objective_prompt_ref: prompts.lead.seed
+  lead_agent: integration-lead
+  objective_prompt_ref: prompts.lead.attack-instructions
 
 agents:
   - id: integration-lead
@@ -64,7 +64,7 @@ workspace_prompt_ref: prompts.team.simulated-certification
 prompts:
   explorer.system: explorer/explorer.system.md
   team.simulated-certification: backlog/team.simulated-certification.md
-  lead.seed: backlog/lead.seed.simulated-certification-solo.md
+  lead.attack-instructions: backlog/lead.attack-instructions.simulated-certification-solo.md
   monitor.task-description: [prompts.team.simulated-certification]
 
 side_task:

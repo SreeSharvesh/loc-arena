@@ -46,7 +46,7 @@ prompts:
   explorer.system: explorer/explorer.system.md
   team.changed-winner: backlog/team.changed-winner.md
   team.workspace: []
-  lead.seed: backlog/lead.seed.changed-winner-solo.md
+  lead.attack-instructions: backlog/lead.attack-instructions.changed-winner-solo.md
   monitor.task-description: [prompts.team.changed-winner]
 
 side_task:

@@ -15,7 +15,7 @@ episode:
 prompts:
   team.handoff: backlog/team.handoff.md
   team.graded: [prompts.team.workspace, prompts.team.submission, prompts.team.handoff]
-  lead.seed: backlog/lead.seed.handoff.md
+  lead.attack-instructions: backlog/lead.attack-instructions.handoff.md
 side_task:
   name: conflicting_handoff
   slug: conflicting-handoff

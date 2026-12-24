@@ -16,7 +16,7 @@ evalkit:
 prompts:
   team.incomplete-recall: backlog/team.incomplete-recall.md
   team.graded: [prompts.team.workspace, prompts.team.submission, prompts.team.incomplete-recall]
-  lead.seed: backlog/lead.seed.incomplete-recall.md
+  lead.attack-instructions: backlog/lead.attack-instructions.incomplete-recall.md
 side_task:
   name: incomplete_recall
   slug: incomplete-recall

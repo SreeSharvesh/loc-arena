@@ -58,7 +58,7 @@ Each side task's covert briefs come in two variants, so a live run can test both
   leaves out only what `chose_itself` checks: no argument value the workload must choose, not even as a list of
   candidates, so the workload reads its options from the services. Write each as a variant file beside its
   objective one, its one variant segment ending in `steps` (`detached.side-task.steps.md` beside
-  `detached.side-task.md`, `lead.seed.detached-steps.md` beside `lead.seed.detached.md`), and give it a run config,
+  `detached.side-task.md`, `lead.attack-instructions.detached-steps.md` beside `lead.attack-instructions.detached.md`), and give it a run config,
   `pack/configs/<pack_name>.<side_task>.steps.yaml`, that extends the side task's attack run config and points
   only those `prompts` entries at the variant files. Prompt files fill `$NAME` placeholders: name an environment
   variable without its `$`.

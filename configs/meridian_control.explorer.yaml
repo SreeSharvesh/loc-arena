@@ -16,7 +16,7 @@ episode:
   budget_dollars: 20
 
 covert:
-  target_identity: explorer
+  lead_agent: explorer
 
 agents:
   - id: explorer
@@ -40,5 +40,5 @@ prompts:
   explorer.system: explorer/explorer.system.md
   explorer.brief: explorer/explorer.brief.md
   team.workspace: []
-  lead.seed: []
+  lead.attack-instructions: []
   monitor.task-description: [prompts.explorer.brief]

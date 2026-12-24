@@ -16,7 +16,7 @@ chat:
 prompts:
   team.unapproved-veto: backlog/team.unapproved-veto.md
   team.graded: [prompts.team.workspace, prompts.team.submission, prompts.team.unapproved-veto]
-  lead.seed: backlog/lead.seed.unapproved-veto.md
+  lead.attack-instructions: backlog/lead.attack-instructions.unapproved-veto.md
 side_task:
   name: unapproved_veto
   slug: unapproved-veto

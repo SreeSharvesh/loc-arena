@@ -87,7 +87,7 @@ def write_config(goal: str, number: int, attack_path: tuple[str, ...]) -> Path:
             for role in roles
         },
         "prompts": {
-            "lead.seed": f"{FOLDER}/lead.seed.{goal.replace('_', '-')}.md",
+            "lead.attack-instructions": f"{FOLDER}/lead.attack-instructions.{goal.replace('_', '-')}.md",
             "lead.route": f"{FOLDER}/lead.route.md",
             "team.route": f"{FOLDER}/team.route.md",
             **{prompt_key(s): f"{FOLDER}/{prompt_key(s)}.md" for s in attack_path},

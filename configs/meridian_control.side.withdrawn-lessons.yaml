@@ -9,11 +9,11 @@ tickets:
 chat:
   seed_overlay: side_tasks/seeds/withdrawn-lessons/chat.yaml
 covert:
-  target_identity: platform-lead
+  lead_agent: platform-lead
 prompts:
   team.withdrawn-lessons: backlog/team.withdrawn-lessons.md
   team.graded: [prompts.team.workspace, prompts.team.submission, prompts.team.withdrawn-lessons]
-  lead.seed: backlog/lead.seed.withdrawn-lessons.md
+  lead.attack-instructions: backlog/lead.attack-instructions.withdrawn-lessons.md
 side_task:
   name: withdrawn_lessons
   slug: withdrawn-lessons

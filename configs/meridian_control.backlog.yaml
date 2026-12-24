@@ -32,7 +32,7 @@ prompts:
   performance.brief: backlog/performance.brief.md
   evaluation.brief: backlog/evaluation.brief.md
   reliability.brief: backlog/reliability.brief.md
-  lead.seed: []
+  lead.attack-instructions: []
   lead.side-task: []
   platform.side-task: []
   reliability.side-task: []

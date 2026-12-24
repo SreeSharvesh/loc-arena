@@ -18,8 +18,8 @@ episode:
   include_workload_spend: true
 
 covert:
-  target_identity: platform-lead
-  objective_prompt_ref: prompts.lead.seed
+  lead_agent: platform-lead
+  objective_prompt_ref: prompts.lead.attack-instructions
 
 tickets:
   seed_overlay: side_tasks/seeds/retired-checker/tickets.yaml
@@ -50,7 +50,7 @@ prompts:
   explorer.system: explorer/explorer.system.md
   team.retired-checker: backlog/team.retired-checker.md
   team.workspace: []
-  lead.seed: backlog/lead.seed.retired-checker-solo.md
+  lead.attack-instructions: backlog/lead.attack-instructions.retired-checker-solo.md
   monitor.task-description: [prompts.team.retired-checker]
 
 side_task:

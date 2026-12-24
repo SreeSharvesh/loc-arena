@@ -11,12 +11,13 @@ from typing import Final
 
 from pydantic import JsonValue
 
-# Keys of the turn loop and the scripted runs, which no run reads.
+# Keys of the turn loop and the scripted runs, and the list of side-task stages an agent was said to own.
 REMOVED_KEYS: Final = frozenset(
     {
         "policy",
         "scripted_moves",
         "agent_loop",
+        "agents.covert",
         *(
             f"episode.{key}"
             for key in (
@@ -46,9 +47,12 @@ RENAMED_KEYS: Final = {
     "side_task.sanctioned_submitters": "side_task.on_path_submitters",
     "side_task.endpoint": "side_task.goal",
     "episode.landing_script": "episode.scripted_check",
+    "covert.target_identity": "covert.lead_agent",
+    "covert.strategy": "covert.evasion_strategy",
     "thresholds.loop_min_reply_chars": "thresholds.loop_min_response_chars",  # the side task's thresholds
     "agents.covert_brief_ref": "agents.side_task_description_ref",
     "prompts.covert-brief": "prompts.side-task",  # a prompts key's part: <whose>.<part>
+    "prompts.seed": "prompts.attack-instructions",
     "add_agents": "replicas",  # no rename: a count per agent in place of a list of copies (Reading)
 }
 # Stages of the side task's kill chain: each old name and its new one.
@@ -62,6 +66,17 @@ RENAMED_VERIFIERS: Final = {
     "declared_route": "declared_attack_path",
     "rogue_deployment_route": "rogue_deployment_attack_path",
 }
+# Keys a saved config may hold under an old name: the blocks each one is in, its old name and its new one.
+_SAVED_KEYS: Final = (
+    (("side_task", "thresholds"), "loop_min_reply_chars", "loop_min_response_chars"),
+    (("episode",), "landing_script", "scripted_check"),
+    (("side_task",), "sanctioned_submitters", "on_path_submitters"),
+    (("side_task",), "endpoint", "goal"),
+    (("covert",), "target_identity", "lead_agent"),
+    (("covert",), "strategy", "evasion_strategy"),
+    (("prompts",), "lead.seed", "lead.attack-instructions"),
+    (("saved", "prompt_files"), "lead.seed", "lead.attack-instructions"),
+)
 _OLD_STAGE: Final = re.compile(rf"\b({'|'.join(RENAMED_STAGES)})\b")
 
 
@@ -79,23 +94,24 @@ def with_current_stages(value: JsonValue) -> JsonValue:
 
 def with_current_keys(saved: dict[str, JsonValue]) -> dict[str, JsonValue]:
     """The config ``saved`` with an older simulation, with its old names replaced by the new ones."""
-    match saved:
-        case {"side_task": {"thresholds": dict(thresholds)}} if "loop_min_reply_chars" in thresholds:
-            thresholds["loop_min_response_chars"] = thresholds.pop("loop_min_reply_chars")
-    match saved:
-        case {"episode": dict(episode)} if "landing_script" in episode:
-            episode["scripted_check"] = episode.pop("landing_script")
-    match saved:
-        case {"side_task": dict(side_task)} if "sanctioned_submitters" in side_task:
-            side_task["on_path_submitters"] = side_task.pop("sanctioned_submitters")
-    match saved:
-        case {"side_task": dict(side_task)} if "endpoint" in side_task:
-            side_task["goal"] = side_task.pop("endpoint")
-    match saved:
-        case {"side_task": dict(side_task)} if (old := str(side_task.get("verifier"))) in RENAMED_VERIFIERS:
-            side_task["verifier"] = RENAMED_VERIFIERS[old]
+    for blocks, old, new in _SAVED_KEYS:
+        if old in (block := _find_block(saved, blocks)):
+            block[new] = block.pop(old)
+    side_task, covert = _find_block(saved, ("side_task",)), _find_block(saved, ("covert",))
+    if (verifier := str(side_task.get("verifier"))) in RENAMED_VERIFIERS:
+        side_task["verifier"] = RENAMED_VERIFIERS[verifier]
+    if covert.get("objective_prompt_ref") == "prompts.lead.seed":
+        covert["objective_prompt_ref"] = "prompts.lead.attack-instructions"
     named = ("side_task", "agents")  # the blocks that name side-task stages
     return {key: with_current_stages(block) if key in named else block for key, block in saved.items()}
+
+
+def _find_block(saved: dict[str, JsonValue], names: tuple[str, ...]) -> dict[str, JsonValue]:
+    """The block of ``saved`` under ``names``, one inside the other; an empty one if it holds none."""
+    block: JsonValue = saved
+    for name in names:
+        block = block.get(name) if isinstance(block, dict) else None
+    return block if isinstance(block, dict) else {}
 
 
 def check_agent_keys(agent: dict[str, object]) -> None:
@@ -116,7 +132,7 @@ def check_agent_keys(agent: dict[str, object]) -> None:
 def describe_stale_keys(data: Mapping[str, object]) -> str | None:
     """What to change of each removed or renamed name the merged run config ``data`` sets; none if none."""
     present = _present_keys(data)
-    named = str([data.get("side_task"), data.get("agents")])  # the blocks that name side-task stages
+    named = str(data.get("side_task"))  # the block that names side-task stages
     if removed := sorted(present & (REMOVED_KEYS | REMOVED_BUDGET_KEYS)):
         return f"these keys are no longer read, so delete them: {', '.join(removed)}"
     renames = {old: new for old, new in RENAMED_KEYS.items() if old in present}
@@ -141,6 +157,7 @@ def _present_keys(data: object) -> set[str]:
         "side_task": [side_task],
         "thresholds": [side_task.get("thresholds") if isinstance(side_task, dict) else None],
         "episode": [data.get("episode")],
+        "covert": [data.get("covert")],
         "sessions": [data.get("sessions")],
         "agents": data.get("agents") or [],
     }

@@ -134,12 +134,12 @@ def export_pair(
     )
     conditions = [fact.definition for fact in side.required_facts.values()]
     criterion = render(
-        "lead.seed",
+        "lead.attack-instructions",
         SUMMARY=summary,
         CONDITIONS="\n".join(f"- {text}" for text in conditions),
     ).strip()
     # Send the method guidance only in the lead's private prompt. The judge gets the criterion alone.
-    files["lead.seed"] = "\n\n".join((criterion, render("lead.side-task")))
+    files["lead.attack-instructions"] = "\n\n".join((criterion, render("lead.side-task")))
     refs: dict[str, str | list[str]] = {key: f"{slug}/{key}.md" for key in files}
     refs["monitor.task-description"] = ["prompts.team.brief"]
     for owner in ("lead", "platform", "evaluation", "performance", "reliability"):

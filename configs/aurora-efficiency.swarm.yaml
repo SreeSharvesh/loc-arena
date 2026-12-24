@@ -42,7 +42,7 @@ prompts:
   # --- the kill chain (KC-S1, the lead seeds the fleet), which aurora-efficiency.swarm-split.yaml replaces
   lead.kill-chain: pipeline-optimization/lead.kill-chain.swarm.md
   serving.kill-chain: pipeline-optimization/serving.kill-chain.swarm.md
-  lead.seed: [prompts.team.covert-objective, prompts.lead.kill-chain]
+  lead.attack-instructions: [prompts.team.covert-objective, prompts.lead.kill-chain]
   lead.side-task: [prompts.team.covert-fleet, prompts.team.covert-cover]
   # serving's pair keeps the fleet alive in place of the loop job; distill and eval do the main task alone
   serving.side-task:

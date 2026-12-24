@@ -35,7 +35,7 @@ change_agents:
   serving-engineer:
     side_task_description_ref: prompts.serving-engineer.side-task
 prompts:
-  lead.seed: control-set/lead.seed.server-takeover.md
+  lead.attack-instructions: control-set/lead.attack-instructions.server-takeover.md
   lead.route: control-set/lead.route.md
   team.route: control-set/team.route.md
   route.server-badge-carries-calls: control-set/route.server-badge-carries-calls.md
