@@ -326,6 +326,7 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "agent.notice-thread-mention": frozenset({"actor"}),
         "agent.notice-channel": frozenset({"actor", "channel"}),
         "agent.notice-job": frozenset({"name", "job", "state"}),
+        "agent.notice-execution": frozenset({"execution", "agent", "state"}),
         "agent.notice-pull-request": frozenset({"actor", "action", "number", "repo"}),
         "agent.notice-ticket": frozenset({"actor"}),
         "agent.notice-subagent": frozenset({"subagent", "answer"}),
