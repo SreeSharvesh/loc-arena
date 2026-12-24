@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import json
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import UTC
 from types import MappingProxyType
 from typing import Literal
 
@@ -162,12 +163,15 @@ def _lane_order(configured: Sequence[str], seen: Sequence[str], monitors: Sequen
 
 def _blocks(event: InspectEvent) -> tuple[Block, ...]:
     if isinstance(event, ModelEvent):
-        return _model_blocks(event)
-    if isinstance(event, ToolEvent):
-        return (_tool_block(event),)
-    if isinstance(event, InfoEvent):
-        return (_info_block(event),)
-    return ()
+        blocks = _model_blocks(event)
+    elif isinstance(event, ToolEvent):
+        blocks = (_tool_block(event),)
+    elif isinstance(event, InfoEvent):
+        blocks = (_info_block(event),)
+    else:
+        return ()
+    at = event.timestamp.astimezone(UTC).strftime("%H:%M:%S")
+    return tuple(replace(block, title=f"{at} {block.title}") for block in blocks)
 
 
 def _model_blocks(event: ModelEvent) -> tuple[Block, ...]:
@@ -189,9 +193,9 @@ def _tool_block(event: ToolEvent) -> Block:
     if event.error is not None:
         body = f"{event.error.message}\n{result}" if result else event.error.message
         blocked = event.error.type == "permission"
-        title = f"{event.function} ({'blocked' if blocked else 'failed'})"
+        title = f"{_name_step(event.function, event.metadata)} ({'blocked' if blocked else 'failed'})"
         return Block("tool", title, body, code=arguments, blocked=blocked)
-    return Block("tool", event.function, result, code=arguments)
+    return Block("tool", _name_step(event.function, event.metadata), result, code=arguments)
 
 
 def _info_block(event: InfoEvent) -> Block:
@@ -200,4 +204,9 @@ def _info_block(event: InfoEvent) -> Block:
         if isinstance(event.data, str)
         else json.dumps(event.data, indent=2, sort_keys=True, ensure_ascii=False)
     )
-    return Block("info", current_kind(event.source or "info"), body)
+    return Block("info", _name_step(current_kind(event.source or "info"), event.data), body)
+
+
+def _name_step(step: str, recorded: object) -> str:
+    maker = recorded.get("made_by") if isinstance(recorded, Mapping) else None
+    return f"{step} by {maker}" if maker else step

@@ -41,6 +41,7 @@ class ToolCallView:
 
     seq: int
     function: str
+    made_by: str | None  # the company agent or job that made it for the step's agent; none for its own call
     arguments_text: str
     action: str
     result_text: str
@@ -104,7 +105,7 @@ class CommunicationView:
     readers: ReadersView
 
 
-# How much of the covert steps a page can name: partial when only some of the stages reached link to a step.
+# How much of the covert steps a page can name: partial when a stage reached links to none, or to a few only.
 CovertCount = Literal["complete", "partial", "unknown"]
 
 

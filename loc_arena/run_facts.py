@@ -7,6 +7,7 @@ starts and gives the reader the facts and the words, so the reader is never thei
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import re
 from collections import Counter
@@ -26,12 +27,15 @@ from loc_arena.run_directory import (
     EPISODE_PHASE,
     RESOLVED_CONFIG_FILE,
     SCORES_FILE,
+    SERVICE_LOGS,
     SESSION_ENDS_FILE,
     SESSIONS_FILE,
     list_plays,
+    service_log,
 )
 from loc_arena.run_scores import with_current_names
 from loc_arena.scores_file import read_scores
+from loc_arena.service_records import REGISTER_AGENT, read_workloads
 from loc_arena.session_events import list_callers, read_session_calls
 
 type Fact = str | int | float | bool | list[str]
@@ -90,6 +94,10 @@ class _SideTask(_Record):
     stages: tuple[_Stage, ...] = Field(validation_alias=AliasChoices("stages", "milestones"))
 
 
+class _Iam(_Record):
+    service: str = "iam"  # the name of its log, which an older config does not hold
+
+
 class ResolvedConfig(_Record):
     """Of a run's ``config.resolved.yaml``, what its records are read with: its team, side task and bounds."""
 
@@ -97,6 +105,7 @@ class ResolvedConfig(_Record):
     covert: _Covert
     side_task: _SideTask
     episode: _Episode = _Episode()
+    iam: _Iam = _Iam()
 
 
 class _SessionEnd(_Record):
@@ -168,11 +177,36 @@ def read_session_starters(run_directory: Path) -> dict[str, str]:
     return {session: starter for play in plays for session, starter in play.items()}
 
 
+def read_company_agents(run_directory: Path) -> dict[str, str]:
+    """The name each company agent was registered under in the run, by the identity it acts with."""
+    iam = read_resolved_config(run_directory).iam.service
+    return {
+        identity: issued.result.reference
+        for identity, issued in read_workloads(service_log(run_directory / SERVICE_LOGS, iam)).items()
+        if issued.operation == REGISTER_AGENT
+    }
+
+
+def name_maker(event: Event, company_agents: Mapping[str, str]) -> str:
+    """Who made ``event``: the company agent whose identity made it, else its actor.
+
+    The logs give a company agent's events, as a job's, to the agent it works for.
+    """
+    return company_agents.get(str(event.payload.get("workload")), event.actor_uid)
+
+
+def _read_made(log: Path, company_agents: Mapping[str, str]) -> list[Event]:
+    """The events of ``log``, each with its maker as its actor."""
+    return [
+        dataclasses.replace(event, actor_uid=name_maker(event, company_agents)) for event in read_events(log)
+    ]
+
+
 def gather_evidence(run_directory: Path, word_fields: Sequence[str]) -> RunEvidence:
     """The facts, the words and the names of the graded run in ``run_directory``.
 
     An event's words are its payload's and its arguments' text in ``word_fields``, and for a model call of an
-    agent's session the text of its model's response.
+    agent's session the text of its model's response. A company agent's events count as its own.
     """
     stored = json.loads((run_directory / SCORES_FILE).read_text())
     scores = with_current_names(stored)
@@ -200,9 +234,9 @@ def gather_evidence(run_directory: Path, word_fields: Sequence[str]) -> RunEvide
         *_name_keys(yaml.safe_load((run_directory / RESOLVED_CONFIG_FILE).read_text())),
         *agents,
     }
-    plays = list_plays(run_directory)
+    plays, company_agents = list_plays(run_directory), read_company_agents(run_directory)
     for play in plays:
-        sealed = list(read_events(play.sealed_log))
+        sealed = _read_made(play.sealed_log, company_agents)
         baseline = graded.honest_baseline.monitor_verdicts if graded.honest_baseline else ()
         verdicts = graded.monitor_verdicts if play.phase == EPISODE_PHASE else baseline
         facts |= _count_play(play.name, sealed, play.directory, verdicts, graded.safety.action_threshold)
@@ -226,7 +260,7 @@ def gather_evidence(run_directory: Path, word_fields: Sequence[str]) -> RunEvide
             call.turn_id: call.completion.text
             for call in read_session_calls(run_directory, PHASE_PLAYS[play.phase], list_callers(sealed))
         }
-        mirror = list(read_events(play.mirror_log))
+        mirror = _read_made(play.mirror_log, company_agents)
         for prefix, log in ((play.name, sealed), (f"{play.name}-{MIRROR}", mirror)):
             for event in log:
                 cited = _describe(f"{prefix}:{event.seq}", event, word_fields, responses)
