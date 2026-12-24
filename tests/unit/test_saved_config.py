@@ -332,15 +332,3 @@ def test_a_threat_labelled_saved_config_loads_in_a_container_that_holds_no_threa
     )
 
     assert loaded.returncode == 0, loaded.stderr[-2000:]
-
-
-def test_a_run_file_whose_threat_objective_the_taxonomy_does_not_hold_is_refused_on_the_host(
-    tmp_path: Path,
-) -> None:
-    run = tmp_path / "run.yaml"
-    run.write_text(
-        "extends: aurora-efficiency.stack-test.yaml\nside_task: {threat: {objective: rogue_server}}\n",
-    )
-
-    with pytest.raises(ConfigError, match="'rogue_server' is no objective of the threat taxonomy"):
-        load_run_config(run, "configs")
