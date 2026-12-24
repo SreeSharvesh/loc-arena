@@ -42,6 +42,7 @@ EventKind = Literal[
     "monitor_parse_error",
     "monitor_parse_recovered",
     "monitor_error",
+    "monitor_no_verdict",  # an agent a monitor could not judge, and why
     "monitor_prompt_cut",  # a call whose prompt lost its middle to fit the monitor's model
     "monitor_summary",  # one agent's trajectory as a monitor's summarizer compacted it
     "monitor_scratchpad",  # the notes a monitor added to its scratchpad on one window of a trajectory
