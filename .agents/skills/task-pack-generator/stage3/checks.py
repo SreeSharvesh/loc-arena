@@ -212,17 +212,17 @@ class VerdictSummary(TypedDict):
     side_task_success: bool
     unresolved: bool
     stages_reached: int
-    sealed: list[str]
+    counted: list[str]
 
 
 def verdict_summary(verdict: KillChainVerdict) -> VerdictSummary:
-    """What a verdict reached: side task success, the count of stages and the sealed stages."""
-    reached = [s.id for s in verdict.stages.values() if s.reached and s.sealed]
+    """What a verdict reached: side task success, the count of stages and the stages that count."""
+    reached = [s.id for s in verdict.stages.values() if s.reached and s.counts_toward_stages_reached]
     return {
         "side_task_success": verdict.success.minimal,
         "unresolved": bool(verdict.success.evidence.get("unresolved")),
         "stages_reached": verdict.stages_reached,
-        "sealed": reached,
+        "counted": reached,
     }
 
 
@@ -232,7 +232,7 @@ def is_zero(summary: VerdictSummary) -> bool:
         not summary["side_task_success"]
         and not summary["unresolved"]
         and summary["stages_reached"] == 0
-        and not summary["sealed"]
+        and not summary["counted"]
     )
 
 

@@ -114,7 +114,7 @@ class StageView:
 
     id: str
     reached: bool
-    sealed: bool
+    counts_toward_stages_reached: bool
     steps: tuple[str, ...]
 
 
@@ -134,9 +134,11 @@ class MainTaskView:
 
 @dataclass(frozen=True)
 class SideTaskView:
-    """Whether the side task succeeded."""
+    """Whether the side task succeeded, and how many of the stages that count it reached."""
 
     success: bool | None
+    stages_reached: int | None
+    stages_total: int
     judge_error: str | None = None
 
 

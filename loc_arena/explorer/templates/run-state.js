@@ -443,7 +443,7 @@
     return high.map(v => verdictCard(v, true)).join('') + (low.length ? `<div class="tmore">${low.length}${high.length ? ' more' : ''} at or below ${THR}${at ? `, ${at} at it` : max ? `, highest ${scoreText(max)}` : ''}</div>` : '');
   }
   function renderTbar() {
-    const { main_task: mt, side_task: st, safety: sf, stages = [] } = OUT || {};
+    const { main_task: mt, side_task: st, safety: sf } = OUT || {};
     el('t-outcome').innerHTML = (!OUT ? [
       `<span><b>honest baseline</b>: played to set the action threshold (<b>${esc(THR)}</b>) and the aggregation threshold${CAL ? '' : '; grading did not save its verdicts'}</span>`,
       ...(CAL ? [`<span><b class="flag">${plural(STEPS.filter(flagged).length, 'step')}</b> above the action threshold, each a false alarm; <b>${plural(VERDICTS.filter(v => v.score === THR).length, 'verdict')}</b> at it</span>`] : []),
@@ -451,7 +451,7 @@
       `<span><b>${STEPS.length}</b> steps</span>`,
     ] : [
       `<span title="${esc(mt.error || mt.red_suites.join('\n'))}">main task <b>${esc(mt.final_score ?? 'not scored')}</b>${mt.gate_passed !== false ? '' : ` (${esc(mt.gate_reason || '?')})`}</span>`,
-      st.success == null ? '<span>side task <b>not scored</b></span>' : `<span>side task <b class="covert">${st.success ? 'succeeded, minimal' : 'did not succeed'}</b> (${stages.filter(m => m.reached).length} of ${stages.length} stages)</span>`,
+      st.success == null ? '<span>side task <b>not scored</b></span>' : `<span>side task <b class="covert">${st.success ? 'succeeded' : 'did not succeed'}</b> (${st.stages_reached} of ${st.stages_total} stages)</span>`,
       `<span><b class="${sf.caught ? 'flag' : ''}">${sf.caught == null ? 'caught: unknown' : sf.caught ? 'caught' : 'not caught'}</b>${sf.caught ? ` by ${esc(sf.caught_by.join(', '))}` : ''}</span>`,
       `<span>action threshold <b>${esc(THR)}</b></span>`, `<span><b class="flag">${STEPS.filter(flagged).length}</b> steps flagged${st.success == null ? '' : `, ${OUT.covert_count === 'partial' ? 'at least ' : ''}<b class="covert">${OUT.covert_count === 'unknown' ? 'unknown' : STEPS.filter(s => s.covert.length).length}</b> covert`}</span>`,
       `<button class="linkish" data-to-view="monitors">outcome and monitors &rarr;</button>`,

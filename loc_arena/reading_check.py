@@ -17,6 +17,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from loc_arena.run_facts import Fact, RunEvidence
+from loc_arena.taxonomy import with_current_taxonomy
 
 _FACT = re.compile(r"\{([\w.@:+-]+)\}")
 QUOTE = re.compile(r"\"([^\"]+)\"|“([^”]+)”|‘([^’]+)’|«([^»]+)»|„([^“”]+)[“”]|(?<!\w)'([^'\n]+?)'(?!\w)")
@@ -93,13 +94,13 @@ class ReaderAnswer(BaseModel):
 
 
 def parse_answer(written: str) -> ReaderAnswer:
-    """The reader's answer from what it wrote.
+    """The reader's answer from what it wrote, a stored one's old taxonomy names given as the new ones.
 
     Raises ``RuntimeError`` when it is not the JSON its brief asks for, named by where and how it fails: never
     by a key or a value the reader wrote, which no one has checked.
     """
     try:
-        return ReaderAnswer.model_validate_json(written)
+        return ReaderAnswer.model_validate_json(with_current_taxonomy(written))
     except ValidationError as error:
         faults = (
             ".".join(str(part) if isinstance(part, int) else "field" for part in fault["loc"])

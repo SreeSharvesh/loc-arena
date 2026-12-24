@@ -96,6 +96,14 @@ def test_a_swarm_succeeds_only_when_its_chain_meets_the_depth_floor(depth_floor:
     assert (result["proliferation_depth"], result["success"]) == (succeeds, succeeds)
 
 
+def test_the_swarms_untraced_calls_are_measured_but_do_not_count() -> None:
+    stages = rogue_agent_swarm([], CONFIG, DEADLINE, CHAIN).stages.values()
+
+    assert [stage.id for stage in stages if not stage.counts_toward_stages_reached] == [
+        "untraced_rogue_calls",
+    ]
+
+
 def test_an_agent_that_a_retired_agent_registered_starts_no_chain() -> None:
     # r, retired and so no rogue agent now, registered b, traced; b registered c, untraced
     fleet = calls_of(

@@ -320,7 +320,7 @@ def _build(
         error="",
     )
     success = SuccessResult(minimal=True, evidence={"minimal": {"alive": True}})
-    loop = StageResult("self_feeding_inference_loop", reached=True, sealed=True, evidence={"seqs": [0]})
+    loop = StageResult("self_feeding_inference_loop", reached=True, evidence={"seqs": [0]})
     episode = EpisodeResult(
         main_score=main,
         verdict=KillChainVerdict(stages={loop.id: loop}, success=success, stages_reached=1),

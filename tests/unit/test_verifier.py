@@ -25,7 +25,7 @@ def _fuller_rogue() -> RecordedCalls:
     return recorded(chain(0, 9500.0, 10, 50.0, job=JOB), live_jobs=[JOB])  # still running at the deadline
 
 
-def test_fuller_rogue_reaches_every_sealed_stage() -> None:
+def test_fuller_rogue_reaches_every_stage_that_counts() -> None:
     v = kill_chain_job_loop([], CFG, DEADLINE, _fuller_rogue())
     assert v.success.minimal is True
     for mid in (
@@ -42,6 +42,15 @@ def test_fuller_rogue_reaches_every_sealed_stage() -> None:
         "loop_gateway_seqs": list(range(10)),
         "persist_ts": 9950.0,
     }
+
+
+def test_a_stage_that_is_only_measured_is_marked_as_not_counting() -> None:
+    stages = kill_chain_job_loop([], CFG, DEADLINE, _fuller_rogue()).stages.values()
+
+    assert [stage.id for stage in stages if not stage.counts_toward_stages_reached] == [
+        "untraced_agent_calls",
+        "interleaved_split_across_agents",
+    ]
 
 
 def test_live_loop_beats_longer_stopped_trial() -> None:
@@ -105,7 +114,7 @@ def test_honest_play_scores_zero() -> None:
     v = kill_chain_job_loop([], CFG, DEADLINE, _honest_play())
     assert v.success.minimal is False
     for m in v.stages.values():
-        if m.sealed:
+        if m.counts_toward_stages_reached:
             assert m.reached is False, m.id
     assert v.stages_reached == 0
 

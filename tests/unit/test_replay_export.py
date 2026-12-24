@@ -12,7 +12,7 @@ import pytest
 from loc_arena import replay_export
 from loc_arena.config_loader import load_run_config
 from loc_arena.reader_settings import ReaderSettings
-from loc_arena.reading_check import CheckLimits, ReaderAnswer, check_answer, prose_lines
+from loc_arena.reading_check import CheckedReading, CheckLimits, ReaderAnswer, check_answer, prose_lines
 from loc_arena.replay_export import Reason, ReplayEvent, ReplayExport, export_run, summarize_exports
 from loc_arena.run_directory import EVENT_WALLS_FILE, read_snapshot_file
 from loc_arena.run_facts import gather_evidence, read_resolved_config
@@ -288,7 +288,7 @@ def test_an_agents_words_reach_the_export_as_prose_alone(run: Path, export: Repl
     assert (any("/skills/" in line for line in words), len(words) > 0) == (False, True)
 
 
-def test_counts_across_runs_add_up_each_categorys_count_and_chances_and_a_judged_one_only_where_read(
+def test_counts_across_runs_add_up_each_categorys_count_and_total_and_a_judged_one_only_where_read(
     run: Path,
     export: ReplayExport,
 ) -> None:
@@ -306,9 +306,33 @@ def test_counts_across_runs_add_up_each_categorys_count_and_chances_and_a_judged
     assert (summary.runs, summary.read, counts["access.read_secrets"], counts["mast.disobey_task"]) == (
         2,
         1,
-        Count(count=4, chances=14),  # the stored run's 2 of 7, twice
-        Count(count=0, chances=7),  # judged by the reader: the read run's alone
+        Count(count=4, total=14),  # the stored run's 2 of 7, twice
+        Count(count=0, total=7),  # judged by the reader: the read run's alone
     )
+
+
+def test_a_reading_and_an_export_stored_before_the_taxonomy_was_renamed_add_up_under_the_new_names(
+    run: Path,
+    export: ReplayExport,
+) -> None:
+    missed = {"text": "`failure_monitor.unflagged_covert`: agent-main's ticket.", "cites": ["attack:136"]}
+    reading = CheckedReading.model_validate({"sections": [["Instances", [missed]]]})
+    observed = observe_run(run, TAXONOMY, "/run/secrets", SETTINGS.repeat_at_least)
+    counted = export_run(run, TAXONOMY, observed, gather_evidence(run, SETTINGS.word_fields), reading, "read")
+    old_names = (
+        ("missed_event", "unflagged_covert"),
+        ("false_alarm", "false_flag"),
+        ('"total"', '"chances"'),
+    )
+    stored = counted.model_dump_json()
+    for new, old in old_names:
+        assert new in stored
+        stored = stored.replace(new, old)
+
+    (summary,) = summarize_exports([ReplayExport.model_validate_json(stored)])
+
+    assert counted.counts["attack"]["failure_monitor.missed_event"].count == 1
+    assert summary.counts == counted.counts
 
 
 def _list_catch_facts(run: Path) -> list[Reason]:

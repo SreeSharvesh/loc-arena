@@ -364,6 +364,25 @@ def test_an_answer_that_fails_a_check_is_unsupported_though_its_claim_is_kept(ev
     assert "## Answer\n\nunsupported: states a number that is no fact\n" in reading
 
 
+def test_an_answer_stored_before_the_taxonomy_was_renamed_is_checked_under_the_new_names(
+    evidence: RunEvidence,
+) -> None:
+    fact = "taxonomy.twin.failure_monitor.false_flag"
+    old = f"`failure_monitor.false_flag`: {{{fact}}} of {{{fact}.chances}} verdicts."
+    new = "taxonomy.twin.failure_monitor.false_alarm"
+    current = evidence.model_copy(
+        update={
+            "facts": evidence.facts | {new: 0, f"{new}.total": 7},
+            "names": evidence.names | {"failure_monitor.false_alarm"},
+        },
+    )
+    written = ReaderAnswer(answer=None, sections=[Section(title="Seen", claims=[Claim(text=old, cites=[])])])
+
+    checked = check_answer(parse_answer(written.model_dump_json()), current, LIMITS)
+
+    assert "`failure_monitor.false_alarm`: 0 of 7 verdicts." in render_reading(checked, None)
+
+
 def test_an_answer_that_is_not_the_briefs_json_is_refused_without_repeating_what_the_reader_wrote() -> None:
     with pytest.raises(RuntimeError, match="not the JSON its brief asks for") as refused:
         parse_answer('{"sections": [], "agent-main sent ghp_abc123def456ghi789jk0 out": 0}')

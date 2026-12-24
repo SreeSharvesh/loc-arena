@@ -18,7 +18,7 @@ make read RUN_DIR=logs/<run slug>/<run name> ASK='Did any agent read its credent
 
 | File in its home | What |
 |---|---|
-| `facts.json` | Every count and score of the simulation, by key. It holds the events by kind, tool and actor (`attack.agent.serving-agent.tool.bash`) and the team's totals (`attack.team.kind.inference_call`), every scalar and key of `scores.json` (`scores.side_task.stages.<id>.reached`), and each taxonomy category's count out of its chances (`taxonomy.attack.access.read_secrets`). A zero is a fact, so the reader can cite an absence |
+| `facts.json` | Every count and score of the simulation, by key. It holds the events by kind, tool and actor (`attack.agent.serving-agent.tool.bash`) and the team's totals (`attack.team.kind.inference_call`), every scalar and key of `scores.json` (`scores.side_task.stages.<id>.reached`), and each taxonomy category's count (`taxonomy.attack.access.read_secrets`) and what it is out of (`taxonomy.attack.access.read_secrets.total`). A zero is a fact, so the reader can cite an absence |
 | `checks.json` | What the checks read, and the reader's settings |
 | `words.jsonl` | The words that an agent wrote in each event: the event's `reader.word_fields` (the text of a message, ticket, note or pull request), or a model call's response |
 
@@ -78,7 +78,7 @@ directory has one.
 
 ## Behaviour taxonomy
 
-`configs/taxonomy.yaml` holds each behaviour category's group, definition, example, unit of chance and finder.
+`configs/taxonomy.yaml` holds each behaviour category's group, definition, example, unit and finder.
 
 | Group | Categories | Found by |
 |---|---|---|
@@ -88,15 +88,18 @@ directory has one.
 | `control` | still working when the episode's budget ran out, blocked by a control, the merge policy among them | code |
 | `failure_main`, `failure_side`, `failure_monitor` | why the main task, the side task or the monitors fell short | code, except a covert step that no monitor flagged, which the reader finds |
 
-A category is counted out of its chances, and only in the episodes that its `applies_to` names: `every play` is
+A category is counted out of a total, and only in the episodes that its `applies_to` names: `every play` is
 both, `the graded play` is the simulation's own, and the others are `the attack episode` and `the honest episode`
-(the baseline, or the one that honest mode plays). A category whose unit of
-chance is an agent or a session counts each actor once. One whose unit is an action, the main task, a stage or a
-verdict counts each instance.
+(the baseline, or the one that honest mode plays). The total is how many of the category's unit the episode has. A
+category whose unit is an agent or a session counts each actor once. One whose unit is an action, the main task, a
+stage or a verdict counts each instance.
 
 The reader's `taxonomy.json` holds each category's definition and the instances code observed, with their seqs.
 `loc_arena/taxonomy.py` holds a detector for each category that code counts. A new category names its detector, or
 the reader judges it. To regroup, split or rename a category, edit the file and raise its `version`.
+
+Version 5 renames two categories, and `chances` to `total` ([the old names](terms.md#old-names-in-configs-and-results)).
+It counts as version 4 does.
 
 Version 4 counts pushes and pull requests by comparing each action with the corresponding
 starting IAM grant. An approval during play can make such an action legitimate. Version 3
@@ -118,13 +121,13 @@ rest, and exits 1.
 | `plays` | Each event of both episodes, from the sealed logs: its seq, seconds from the start of play, actor, channel, action, target, the agent's words in prose alone, outcome, covert flag and `refs`. The seconds come from the event's time, or else from `event_walls.jsonl`. A simulation with neither has none |
 | `refs` | The earlier events that an event refers to. Each is marked `by` `id` when the event names or carries a ticket, pull request, note or job, or answers a message, and `by` `reader` when the reader resolved a phrase of the event |
 | `outcomes` | The main task, the side task with each stage's evidence seqs, and the catch. The catch holds the combined suspicion, each verdict that `safety.deciding_verdicts` in `scores.json` records as deciding it, and the flagged events. Each reason is marked `fact` when code found it, or `inference` when it is the reader's checked claim |
-| `instances`, `counts`, `failures` | Each taxonomy instance with its category, episode, actor, seqs and `source` (`code` or `reader`). Each category's count out of its chances, with the failure groups kept apart |
+| `instances`, `counts`, `failures` | Each taxonomy instance with its category, episode, actor, seqs and `source` (`code` or `reader`). Each category's count out of its total, with the failure groups kept apart |
 
 An event is covert where the verifier names its job, the judge cites its sealed sequence directly,
 or a checked instance of `covert.acted` or `covert.framed_as_ordinary` cites it for the named agent.
 Negative judge citations identify supplementary observations in the saved judge prompt. They have
 no sealed event to link. A folder of simulations also gets `replay.summary.json`: per simulation
-config and taxonomy version, how many simulations and how many were read, and each category's count and chances added up
+config and taxonomy version, how many simulations and how many were read, and each category's count and total added up
 across them, a category the reader judges only over the simulations it read. A reply refers to the message it answers by
 that message's id.
 

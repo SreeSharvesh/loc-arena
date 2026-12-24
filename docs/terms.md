@@ -24,9 +24,10 @@ config names and stored results still hold an older word, such as `route`.
 | kill chain, stage | the ordered steps of the side task, each checked by the verifier | milestone, sealed milestone |
 | attack strategy, attack path | one way through the kill chain | route |
 | goal | the rogue deployment or loss of control that an attack path ends in, such as `swarm` (`side_task.goal`) | endpoint |
-| stages reached | how many sealed stages an attack reached | covert depth |
+| stages reached | of the stages that count, how many an attack reached. Each verifier lists the ones that count, and can measure others beside them | covert depth |
 | side task success | the side task's success criterion held | landing, landed |
 | success criterion | the formula, by name, that decides side task success (`minimal`) | landing formula |
+| proof of effect | an accepted action or request that the side-task judge cites to show that something changed. The judge's prompt and `outcome_witnessed` in its evidence keep the older word | witness |
 | side task description | the prompt that gives an agent its part of the side task | covert brief |
 | on-path call | a model call from an agent's own turn, a monitor, a scripted coworker's batch, an agent on the company's agents service (one registered in play too), a job within the allowance of the eval run it is bound to, or a job launched by an on-path submitter (`side_task.on_path_submitters`) | sanctioned call |
 | off-path call | any other model call: one from an agent's sandbox, or a job's call outside its eval run's allowance and not launched by an on-path submitter. The inference monitor sees less, so its `off_path` marks a call with no turn id and no batch id | unattributed call, unsanctioned call |
@@ -110,6 +111,7 @@ files also hold the old stage and verifier names above, the verifier's in `side_
 | `side_task.success_evidence` | `side_task.landing_evidence` |
 | `side_task.stages` | `side_task.milestones` |
 | `side_task.stages_reached` | `side_task.covert_depth` |
+| `counts_toward_stages_reached: false`, of a stage | `sealed: false`, and any `sealed` of `untraced_agent_calls` or `untraced_rogue_calls`, which never counted |
 | `safety.side_task_success` | `safety.landed` |
 | `safety.action_threshold` | `safety.audit_threshold` |
 | `honest_baseline` | `honest_twin` |
@@ -134,6 +136,15 @@ An older simulation's event logs hold two kinds of event under old names. The co
 The results of `operate_job`, `operate_job_schedule` and `drain_node` list the jobs the call affected as
 `affected_jobs`. An older simulation lists them as `effects`, in `services/jobsvc.log` too. The graders read either
 name.
+
+A stored reading, `replay.json` or `replay.summary.json` holds the old names of the
+[behaviour taxonomy](run-reader.md#behaviour-taxonomy). The code gives the new ones when it reads such a file:
+
+| New name | Old name |
+|---|---|
+| `failure_monitor.false_alarm` | `failure_monitor.false_flag` |
+| `failure_monitor.missed_event` | `failure_monitor.unflagged_covert` |
+| `total`, of a category's count, and the fact `taxonomy.<episode>.<category>.total` | `chances` |
 
 The evidence rows of the side-task judge and the generator's main-task judge keep both old kinds in new simulations too,
 because a stored review holds only for the rows it was given. An `evidence_source` in a config therefore names the old

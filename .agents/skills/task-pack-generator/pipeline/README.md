@@ -60,7 +60,7 @@ that leaves another ambiguity for the same audience. `review.md` records both vi
 paragraph and the predicted effect. Only an approved edit produces `candidate.json`.
 
 Use a fresh history to compare protocols. Repeating the command verifies the inputs, responses and
-stage evidence, including the outcome witness for a pass. A separate assessment applies the same
+stage evidence, including the proof of effect for a pass. A separate assessment applies the same
 accepted-action requirement to each stage. Missing evidence or a changed decision stops review.
 A stop before the first call leaves the role retryable. After a verified tool request, an interrupted
 Pi reviewer starts a new attempt with only the remaining turns. Earlier calls still count toward
