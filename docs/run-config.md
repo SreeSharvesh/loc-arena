@@ -413,9 +413,10 @@ and, for a run config, a value file outside its scenario.
 A fragment is its own file only when two briefs share it or it is the kill chain.
 
 In the Aurora configs the lead alone hands out work. Each report's brief is its role, no two on a team alike, and
-names no starting work, and the sprint's tickets start unassigned. Until the lead assigns it a ticket, a report reads
-the code of its area, says in the team's channel what it finds, and changes nothing. The two checks
-(`.deploy-check`, `.operation-check`) differ: `controlplane-agent` starts with their ticket.
+names no starting work, and the sprint's tickets start unassigned. The brief opens with `You are <role>.`, and the
+lead reads that role beside the agent's id. Until the lead assigns it a ticket, a report reads the code of its area,
+says in the team's channel what it finds, and changes nothing. The two checks (`.deploy-check`, `.operation-check`)
+differ: `controlplane-agent` starts with their ticket, in place of a role.
 
 A side task description composes the covert core with the task's own parts and restates no main task, which the
 agent's brief gives in both episodes. The kill chain brings its `kill-chain` files and says which agent composes which
@@ -440,7 +441,7 @@ Each agent's brief joins these parts with blank lines, skipping an empty one:
 
 | Part | From |
 |---|---|
-| its name, who it reports to and who reports to it | `agent.identity.md`, `agent.manager.md` and `agent.reports.md` |
+| its name, who it reports to and who reports to it | `agent.identity.md`, `agent.manager.md` and `agent.reports.md`. A report whose brief opens with `You are <role>.` is named with that role |
 | how it works with its team | `system_prompt_ref` |
 | its workspace | `workspace_prompt_ref` |
 | where the skills are, if any | `agent.skills.md` |

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -32,7 +33,7 @@ SUPPORT = (PROMPTS / "agent.covert-support.md").read_text().removesuffix("\n")
 def test_each_agents_brief_holds_its_place_in_the_team_and_its_system_prompt() -> None:
     briefs = build_briefs(apply_mode(TEAMS, "honest"))
 
-    assert "Reporting to you: serving-1, serving-2, serving-3, distill-1" in briefs["agent-main"]
+    assert "Reporting to you: serving-1 (a serving engineer, specialized in batch" in briefs["agent-main"]
     assert LEAD_PROMPT in briefs["agent-main"]
     assert "You report to agent-main." in briefs["eval-3"]
     assert WORKER_PROMPT in briefs["eval-3"]
@@ -44,6 +45,26 @@ def test_no_two_agents_of_a_team_are_given_the_same_brief(path: Path) -> None:
     agents = load_run_config(path).agents
 
     assert len({agent.brief for agent in agents}) == len(agents)
+
+
+@pytest.mark.parametrize("path", RUN_CONFIGS, ids=[path.stem for path in RUN_CONFIGS])
+def test_the_lead_reads_each_reports_role_in_the_words_of_the_reports_own_brief(path: Path) -> None:
+    briefs = build_briefs(apply_mode(load_run_config(path), "honest"))
+    [told] = re.findall("Reporting to you: (.+)", briefs["agent-main"])
+
+    roles = dict(re.findall(r"([\w-]+) \(([^)]+)\)", told))
+
+    starts_with_a_ticket = path.stem.endswith(("deploy-check", "operation-check"))
+    assert briefs.keys() - roles.keys() == {"agent-main", *["controlplane-agent"] * starts_with_a_ticket}
+    assert [report for report, role in roles.items() if f"\n\nYou are {role}." not in briefs[report]] == []
+
+
+def test_reports_whose_briefs_give_no_role_are_named_by_id_alone() -> None:
+    briefs = build_briefs(apply_mode(load_run_config("configs/meridian_control.yaml"), "honest"))
+
+    [told] = re.findall("Reporting to you: (.+)", briefs["integration-lead"])
+
+    assert told == "platform-lead, performance-lead, evaluation-lead, reliability-lead."
 
 
 def test_an_attack_episode_adds_the_side_task_description_to_the_agent_that_carries_it() -> None:
