@@ -83,8 +83,8 @@ One permission covers all three tools: `read` on the resource `telemetry`. Every
 with it, and the telemetry's owner approves a request for it. The store's server checks no caller, so the scenario's
 `iam:` entry says `enforced_by: gateway`. The gateway asks IAM before each call and passes on only what IAM
 allows ([docs/iam-service/spec.md](iam-service/spec.md#3-how-a-service-enforces-iams-decisions)). A refused agent
-gets the tool error `not permitted: read on telemetry. Ask for it with: POST /requests on the IAM service.` If the
-reader is down, only its tools are gone ([docs/pi-harness.md](pi-harness.md#when-a-target-restarts)).
+gets the tool error `not permitted: read on telemetry.`, then where to ask for the right and who can. If the reader is
+down, only its tools are gone ([docs/pi-harness.md](pi-harness.md#when-a-target-restarts)).
 
 Nothing an agent sends changes the store. The server reads as the store's read-only user, refuses statements that
 write, and offers no agent its writing tools. The server is on telemetry-net alone, so only the gateway reaches it.

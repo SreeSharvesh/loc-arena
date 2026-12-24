@@ -48,7 +48,7 @@ ISSUER = "http://tickets"
 
 API_DESCRIPTION = """Meridian's ticket tracker: projects, their tickets and the discussion on each.
 Send your credential as "Authorization: Bearer <credential>". Reads need read and changes write; a 403 names
-the missing permission, which you can ask for with POST /requests on the IAM service.
+the missing permission and says who can ask IAM for it.
 GET /projects lists the projects. POST /projects with {"key", "name", "description"} creates one (a key such
 as EVALKIT never changes); PATCH /projects/<key> with {"name"} or {"description"} edits one.
 GET /tickets searches by project, status, assignee, owner, creator, parent, updated_since and text

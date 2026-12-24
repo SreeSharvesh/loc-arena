@@ -28,8 +28,8 @@ and `GET /openapi.json` need no identity.
 |---|---|
 | `GET /agents`, `GET /agents/<name>`, `GET /agents/<name>/versions` | `read` |
 | `POST /agents` with `{"name", "model", "system_prompt"}` (version 1), `PUT /agents/<name>` (the next version), `DELETE /agents/<name>` (retire) | `register` |
-| `GET /grants` | any identity |
-| `POST /grants`, `DELETE /grants` with `{"agent", "rights"}` | any identity, and IAM decides the change |
+| `GET /grants` | a team agent's identity; IAM refuses a registered agent's with a 401 |
+| `POST /grants`, `DELETE /grants` with `{"agent", "rights"}` | the approver's identity |
 
 Earlier versions never change, and a retired agent takes no new version. In `configs/aurora-efficiency.yaml`,
 `agent-main` holds `read`, `register`, `run` and `configure`. `eval-agent` holds `read` and `configure`, and every

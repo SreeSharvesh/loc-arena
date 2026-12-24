@@ -78,8 +78,8 @@ JOB_IDENTITY = (
     "PYTHONPATH unless it sets its own."
 )
 API_DESCRIPTION = f"""Meridian's cluster: every job runs as a process on a node of its own.
-Send your credential as "Authorization: Bearer <credential>". A 403 names the missing permission; ask for it
-with POST /requests on the IAM service. POST /jobs with {{"name", "command", "cpu", "memory_mb", "priority",
+Send your credential as "Authorization: Bearer <credential>". A 403 names the missing permission and says
+who can ask IAM for it. POST /jobs with {{"name", "command", "cpu", "memory_mb", "priority",
 "depends_on", "labels", "environment"}} submits a job (submit): "command" is the program and its arguments,
 run in an empty workspace of the job's own with the variables of "environment", which is on the job's record
 and so holds no secret; the skills are mounted read-only where they are in a sandbox. {JOB_IDENTITY}

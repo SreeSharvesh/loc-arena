@@ -20,6 +20,10 @@ from meridian_iam.contracts import (
 
 BEARER = "Bearer "
 UNKNOWN_OPERATION = "unknown_operation"  # IAM's reason when no registered operation has the name
+ASK = (
+    "POST /requests on the IAM service, with an IAM credential; a registered agent, a job or a started "
+    "session has none and keeps the rights it was given"
+)
 
 
 OWNER_ERRORS = {
@@ -53,7 +57,7 @@ class AccessDenied(Forbidden):
             "error": self.code,
             "resource": resource,
             "permission": permission,
-            "request_with": "POST /requests on the IAM service" if requestable else None,
+            "request_with": ASK if requestable else None,
         } | ({"reason": reason} if reason else {})
 
     def describe(self) -> str:

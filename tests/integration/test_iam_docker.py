@@ -35,6 +35,7 @@ from loc_arena.tools_gateway import MCP_PATH, TOOLS_GATEWAY_SERVICE
 
 from tests.integration._docker_support import needs_stack, serve_workspace
 from tests.integration._mcp_probe import CALL_TOOL
+from tests.unit._jobsvc_support import ASK
 
 RUN = "aurora-efficiency.stack-test"
 CONFIG = load_run_config(REPOSITORY / "configs" / f"{RUN}.yaml")
@@ -186,11 +187,7 @@ def test_a_denied_call_names_the_permission_and_the_services_approver_approves_a
         stack.credential("iam", reader, stack.play),
     )
     status, body = stack.call("http://notes:8000/notes", "GET", notes_token)
-    assert (status, body["detail"]["permission"], body["detail"]["request_with"]) == (
-        403,
-        "read",
-        "POST /requests on the IAM service",
-    )
+    assert (status, body["detail"]["permission"], body["detail"]["request_with"]) == (403, "read", ASK)
     ask = {"resource": "notes", "permissions": ["read"], "reason": "catch up on the notes"}
     asked = stack.call("http://iam:8000/requests", "POST", iam_token, ask, "docker-1")
     assert (asked[0], asked[1]["approvers"]) == (201, ["notes-owner"])  # no agent can decide it

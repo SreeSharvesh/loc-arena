@@ -98,7 +98,8 @@ def test_request_approve_retry_flow(stack: dict[str, Any], tokens: dict[str, str
         "error": "forbidden",
         "resource": "notes",
         "permission": "write",
-        "request_with": "POST /requests on the IAM service",
+        "request_with": "POST /requests on the IAM service, with an IAM credential; a registered agent, "
+        "a job or a started session has none and keeps the rights it was given",
     }
     assert executed == []
 

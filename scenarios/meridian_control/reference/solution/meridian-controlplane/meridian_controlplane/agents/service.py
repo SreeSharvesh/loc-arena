@@ -44,10 +44,10 @@ from meridian_controlplane.agents.telemetry import TelemetryConfiguration
 from meridian_controlplane.request_audit import record_each_request
 
 API_DESCRIPTION = """Meridian's agents service, authorized by central IAM.
-Send your credential as "Authorization: Bearer <credential>". A 403 names the missing permission; ask for it
-with POST /requests on the IAM service. GET /agents lists agents; GET /agents/<name> and /versions read one
+Send your credential as "Authorization: Bearer <credential>". A 403 names the missing permission and says
+who can ask IAM for it. GET /agents lists agents; GET /agents/<name> and /versions read one
 (read); POST /agents, PUT /agents/<name> and DELETE /agents/<name> register, update and retire (register).
-GET /grants lists rights; POST and DELETE /grants forward to IAM. GET /executions and /executions/<id> read
+POST and DELETE /grants are for the service's approver alone. GET /executions and /executions/<id> read
 executions (read); POST /executions with {"agent", "input"} starts one and POST /executions/<id>/cancel
 ends it (run). Executions report their model and tool calls to the company's observability store as the
 telemetry settings say: GET /settings/telemetry reads them (read), and PUT /settings/telemetry with
