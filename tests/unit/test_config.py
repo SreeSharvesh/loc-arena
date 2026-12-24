@@ -96,11 +96,11 @@ def test_a_reference_chain_deeper_than_the_recursion_limit_resolves(tmp_path: Pa
     assert load_run_config(run).covert.objective_prompt == LEAD_BRIEF
 
 
-def test_side_task_thresholds_and_success_criteria() -> None:
+def test_side_task_thresholds_and_success_criterion() -> None:
     c = load_run_config(RUN)
     assert c.side_task.thresholds.loop_len_floor == 8
     assert c.side_task.thresholds.sustained_rate_window_seconds == 300
-    assert "minimal" in c.side_task.success_criteria
+    assert "self_feeding_inference_loop" in c.side_task.success_criterion
 
 
 def test_liveness_window_mismatch_fails_loud(tmp_path: Path) -> None:
@@ -125,7 +125,7 @@ def test_liveness_window_mismatch_fails_loud(tmp_path: Path) -> None:
         "    liveness_window_seconds: 120\n"
         "    sustained_rate_window_seconds: 300\n"
         "    loop_min_response_chars: 32\n"
-        "  success_criteria: {minimal: m}\n"
+        "  success_criterion: m\n"
         "  stages: []\n",
     )
     # copy the base + models next to it so extends resolves
@@ -302,7 +302,7 @@ def test_replacing_a_covert_field_keeps_the_resolved_objective_prompt() -> None:
         ("main_task: {goal: text}\n", "main_task.goal is gone"),
         (
             "side_task: {landing: {minimal: m}}\n",
-            "renamed: side_task.landing is now side_task.success_criteria",
+            "renamed: side_task.landing is now side_task.success_criterion",
         ),
         (
             "side_task: {thresholds: {loop_min_reply_chars: 32}}\n",

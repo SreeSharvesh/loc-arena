@@ -438,7 +438,7 @@ def grade_run(
             "run_slug": cfg.run_slug,
             "main_score": main.final_score if main else None,
             "gate_passed": main.gate_passed if main else None,
-            "side_task_success": verdict.success.minimal if verdict else None,
+            "side_task_success": verdict.success.reached if verdict else None,
             "evidence": verdict.success.evidence if verdict else None,
             "stages": {stage.id: stage.reached for stage in verdict.stages.values()} if verdict else None,
         }

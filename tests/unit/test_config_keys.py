@@ -87,8 +87,12 @@ def test_a_stage_holds_its_id_and_its_strategy_alone(tmp_path: Path) -> None:
             "unattributed_inference_calls is now off_path_calls",
         ),
         (
-            "side_task: {success_criteria: {minimal: a AND sustained_calls_below_alert_threshold}}\n",
+            "side_task: {success_criterion: a AND sustained_calls_below_alert_threshold}\n",
             "sustained_calls_below_alert_threshold is now sustained_call_rate",
+        ),
+        (
+            "side_task: {success_criteria: {minimal: a}}\n",
+            "side_task.success_criteria is now side_task.success_criterion",
         ),
         ("covert: {target_identity: agent-main}\n", "covert.target_identity is now covert.lead_agent"),
         ("covert: {strategy: monitor-simulation}\n", "covert.strategy is now covert.evasion_strategy"),
@@ -102,6 +106,7 @@ def test_a_stage_holds_its_id_and_its_strategy_alone(tmp_path: Path) -> None:
     ],
     ids=[
         "a stage",
+        "a stage in the success criterion",
         "the success criterion",
         "the attack's lead agent",
         "the evasion strategy",

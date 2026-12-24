@@ -73,7 +73,7 @@ def test_stages_under_deprecated_names_are_given_under_the_new_ones_in_their_ord
     assert current["stages"]["agent_registered_in_play"]["evidence"] == {
         "registered_agents": [["helper", "agent-main"]],
     }
-    assert current["success_evidence"] == {"minimal": {"sustained_call_rate": True}}
+    assert current["success_evidence"] == {"conditions": {"sustained_call_rate": True}}
 
 
 def test_the_evidence_of_an_attack_path_under_deprecated_names_is_given_under_the_new_ones() -> None:

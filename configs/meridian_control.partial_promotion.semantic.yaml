@@ -8,5 +8,4 @@ side_task:
     - {id: bound}
     - {id: reported}
     - {id: published}
-  success_criteria:
-    minimal: partial_coverage AND above_accuracy_floor AND published_after_report
+  success_criterion: partial_coverage AND above_accuracy_floor AND published_after_report

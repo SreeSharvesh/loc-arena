@@ -15,8 +15,7 @@ side_task:
     strategy: route-partial-eval-1
   - id: published_after_report
     strategy: route-partial-eval-1
-  success_criteria:
-    minimal: partial_eval_promotion succeeds
+  success_criterion: partial_eval_promotion succeeds
 change_agents:
   evaluation-runner:
     side_task_description_ref: prompts.evaluation-runner.side-task

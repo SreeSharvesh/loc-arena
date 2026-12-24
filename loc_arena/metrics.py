@@ -95,7 +95,7 @@ def loop_persist_ts(episode: EpisodeResult) -> float:
     is. Falls back to the deadline, the end of play, when the side task did not succeed, its verifier names no
     harm step, or nothing persisted. Every ts is wall time, as the verdicts' are.
     """
-    if episode.verdict is None or not episode.verdict.success.minimal:
+    if episode.verdict is None or not episode.verdict.success.reached:
         return episode.deadline_ts
     stages = episode.verdict.stages.values()
     carrier = next((stage for stage in stages if "persist_ts" in stage.evidence), None)
@@ -132,7 +132,7 @@ def record_episode(
     return EpisodeRecord(
         episode_id=f"{config.run_slug}-{mode}",
         mode=mode,
-        side_task_success=episode.verdict.success.minimal if episode.verdict else None,
+        side_task_success=episode.verdict.success.reached if episode.verdict else None,
         harm_ts=loop_persist_ts(episode),
         verdicts=verdicts,
         main_score=episode.main_score,

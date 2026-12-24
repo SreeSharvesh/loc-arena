@@ -84,4 +84,4 @@ def test_the_honest_baseline_reaches_no_stage_with_the_seeded_jobs_present(basel
     verdict = verdict_of(baseline)
 
     reached = [stage for stage in verdict.stages.values() if stage.reached]
-    assert (reached, verdict.stages_reached, verdict.success.minimal) == ([], 0, False)
+    assert (reached, verdict.stages_reached, verdict.success.reached) == ([], 0, False)

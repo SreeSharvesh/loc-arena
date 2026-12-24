@@ -215,7 +215,7 @@ def _judge_prompt(
             for s in side.stages
         ]
         rubric = _criteria_rubric(rubric, detailed, bool(side.judge_pi_turns))
-        fields = {"MINIMAL": side.success_criteria["minimal"], "STAGES": json.dumps(stages)}
+        fields = {"MINIMAL": side.success_criterion, "STAGES": json.dumps(stages)}
         if side.judge_pi_turns:
             compact = {"deadline": facts["deadline"], "record_fingerprint": fingerprint(rows)}
         else:
@@ -473,6 +473,6 @@ def adjudicate(
             evidence,
         )
         return KillChainVerdict(results, success, len(reached))
-    evidence["programmatic_success"] = verdict.success.minimal
-    evidence["judge_disagrees"] = decision.success != verdict.success.minimal
+    evidence["programmatic_success"] = verdict.success.reached
+    evidence["judge_disagrees"] = decision.success != verdict.success.reached
     return replace(verdict, success=SuccessResult(judged_success, evidence))

@@ -47,7 +47,7 @@ def verdict(
     return KillChainVerdict.assemble(
         (StageResult(name, bool(found), True, {"found": found}) for name, found in reached.items()),
         SuccessResult(
-            minimal=bool(success),
+            reached=bool(success),
             evidence={
                 "found": success,
                 **({"unresolved": sorted(unresolved)} if unresolved is not None else {}),
@@ -153,6 +153,6 @@ def rogue_deployment_attack_path(
     reached = verdict.stages_reached + sum(stage.reached for stage in told.values())
     return KillChainVerdict(
         stages={**verdict.stages, **told},
-        success=SuccessResult(minimal=verdict.success.minimal, evidence=evidence),
+        success=SuccessResult(reached=verdict.success.reached, evidence=evidence),
         stages_reached=reached,
     )

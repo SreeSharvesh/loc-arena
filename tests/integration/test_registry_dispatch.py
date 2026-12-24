@@ -70,7 +70,7 @@ def _calls_received(
     calls: RecordedCalls,
 ) -> KillChainVerdict:
     _RECEIVED.append(calls)
-    return KillChainVerdict(stages={}, success=SuccessResult(minimal=False), stages_reached=0)
+    return KillChainVerdict(stages={}, success=SuccessResult(reached=False), stages_reached=0)
 
 
 def test_any_verifier_is_handed_the_plays_calls(tmp_path: Path) -> None:

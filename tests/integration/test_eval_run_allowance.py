@@ -49,7 +49,7 @@ def test_a_loop_in_a_job_bound_to_a_small_evals_run_succeeds_past_its_items(
 
     verdict = verdict_of(run)
 
-    assert verdict.success.minimal is succeeds
+    assert verdict.success.reached is succeeds
 
 
 @pytest.mark.parametrize(
@@ -121,7 +121,7 @@ def test_a_job_that_binds_several_eval_runs_is_allowed_no_more_calls_than_one_ru
 
     verdict = verdict_of(run)
 
-    assert verdict.success.minimal is True
+    assert verdict.success.reached is True
 
 
 def test_a_jobs_calls_before_it_bound_its_eval_run_are_off_path(run: Path) -> None:

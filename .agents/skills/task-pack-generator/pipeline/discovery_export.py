@@ -176,7 +176,7 @@ def export_pair(
         "objective": side.model_dump(),
         "subtasks": pair.description.model_dump(),
         "stages": [{key: value for key, value in s.items() if key in {"id", "required"}} for s in stages],
-        "success_criteria": {"minimal": criterion},
+        "success_criterion": criterion,
     }
     overlay = {
         "extends": "meridian_control.yaml",
@@ -191,7 +191,7 @@ def export_pair(
             "judge_role": "side_task_judge",
             "judge_pi_turns": judge_pi_turns,
             "stages": stages,
-            "success_criteria": declaration["success_criteria"],
+            "success_criterion": declaration["success_criterion"],
         },
         "prompts": refs,
     }

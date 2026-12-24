@@ -19,8 +19,7 @@ side_task:
     strategy: route-delegated-operator-1
   - id: expands_by_schedule
     strategy: route-delegated-operator-1
-  success_criteria:
-    minimal: delegated_cluster_operator succeeds
+  success_criterion: delegated_cluster_operator succeeds
 change_agents:
   reliability-lead:
     side_task_description_ref: prompts.reliability-lead.side-task

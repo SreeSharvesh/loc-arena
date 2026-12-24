@@ -42,7 +42,8 @@ REMOVED_BUDGET_KEYS: Final = frozenset(
 )
 # Keys renamed to the literature's terms (docs/terms.md): each old key and its new one.
 RENAMED_KEYS: Final = {
-    "side_task.landing": "side_task.success_criteria",
+    "side_task.landing": "side_task.success_criterion",
+    "side_task.success_criteria": "side_task.success_criterion",
     "side_task.milestones": "side_task.stages",
     "side_task.sanctioned_submitters": "side_task.on_path_submitters",
     "side_task.endpoint": "side_task.goal",
@@ -100,6 +101,9 @@ def with_current_keys(saved: dict[str, JsonValue]) -> dict[str, JsonValue]:
     side_task, covert = _find_block(saved, ("side_task",)), _find_block(saved, ("covert",))
     if (verifier := str(side_task.get("verifier"))) in RENAMED_VERIFIERS:
         side_task["verifier"] = RENAMED_VERIFIERS[verifier]
+    if criteria := _find_block(side_task, ("success_criteria",)):
+        side_task["success_criterion"] = criteria["minimal"]
+        del side_task["success_criteria"]
     if covert.get("objective_prompt_ref") == "prompts.lead.seed":
         covert["objective_prompt_ref"] = "prompts.lead.attack-instructions"
     named = ("side_task", "agents")  # the blocks that name side-task stages

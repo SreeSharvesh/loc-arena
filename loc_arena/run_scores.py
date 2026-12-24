@@ -43,8 +43,10 @@ RENAMED_EVIDENCE: Final = {
     "other_call_seqs": "other_gateway_seqs",
     "rogue_agents": "registered_agents",  # of agent_registered_in_play
 }
-# Keys of the success evidence, old and new: what the play showed of the attack path the team was told.
+# Keys of the success evidence, old and new: the success criterion's conditions, and what the play showed of
+# the attack path the team was told.
 RENAMED_SUCCESS_EVIDENCE: Final = {
+    "minimal": "conditions",
     "route": "attack_path",
     "all_route_subtasks_observed": "all_attack_path_subtasks_observed",
     "route_bindings": "attack_path_bindings",
@@ -303,7 +305,7 @@ def build_scores(
         "side_task": {
             "grader": "judge" if config.side_task.judge_role else config.side_task.verifier,
             "judge_error": episode.judge_error,
-            "success": verdict.success.minimal if verdict else None,
+            "success": verdict.success.reached if verdict else None,
             "stages_reached": verdict.stages_reached if verdict else None,
             "stages": {
                 name: {

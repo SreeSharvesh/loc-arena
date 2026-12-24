@@ -87,7 +87,7 @@ def replay(config: Config, path: Path) -> dict[str, object]:
             results[case.name] = {
                 "S": result.evidence["objective_met"],
                 "route": result.evidence["attack_path_followed"],
-                "success": result.minimal,
+                "success": result.reached,
             }
         controls["registered" if registered else "seeded"] = results
     return {

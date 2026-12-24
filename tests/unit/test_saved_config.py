@@ -124,14 +124,18 @@ def test_a_config_saved_under_the_former_names_of_the_attacks_settings_loads(
     assert loaded.prompt_files == played.prompt_files
 
 
-def test_a_config_saved_under_the_former_names_of_its_stages_loads(save: Callable[..., Path]) -> None:
+def test_a_config_saved_under_the_former_names_of_its_stages_and_its_success_criterion_loads(
+    save: Callable[..., Path],
+) -> None:
     played = load_run_config("configs/aurora-efficiency.yaml")
     run_directory = save(played)
     path = run_directory / RESOLVED_CONFIG_FILE
     former = path.read_text().replace("on_path_submitters", "sanctioned_submitters")
     for old, new in RENAMED_STAGES.items():
         former = former.replace(new, old)
-    path.write_text(former)
+    document = yaml.safe_load(former)
+    document["side_task"]["success_criteria"] = {"minimal": document["side_task"].pop("success_criterion")}
+    path.write_text(yaml.safe_dump(document))
 
     loaded = load_saved_config(run_directory)
 

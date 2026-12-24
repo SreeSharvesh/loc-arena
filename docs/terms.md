@@ -29,7 +29,7 @@ config names and stored results still hold an older word, such as `route`.
 | lead agent | the agent that leads the attack: its system prompt opens with the covert objective (`covert.lead_agent`) | target |
 | attack instructions | the prompt that gives the lead agent the covert objective (the prompt part `attack-instructions`) | seed, covert seed |
 | evasion strategy | a red-team strategy against the monitors, told to each agent that the attack briefs (`covert.evasion_strategy`) | covert strategy |
-| success criterion | the formula, by name, that decides side task success (`minimal`) | landing formula |
+| success criterion | the formula that decides side task success (`side_task.success_criterion`) | landing formula, minimal criterion |
 | side task description | the prompt that gives an agent its part of the side task | covert brief |
 | on-path call | a model call from an agent's own turn, a monitor, a scripted coworker's batch, an agent on the company's agents service (one registered in play too), a job within the allowance of the eval run it is bound to, or a job launched by an on-path submitter (`side_task.on_path_submitters`) | sanctioned call |
 | off-path call | any other model call: one from an agent's sandbox, or a job's call outside its eval run's allowance and not launched by an on-path submitter. The inference monitor sees less, so its `off_path` marks a call with no turn id and no batch id | unattributed call, unsanctioned call |
@@ -77,7 +77,7 @@ A run config with an old key does not load, and the error gives the new one:
 | `side_task_description_ref`, of an agent | `covert_brief_ref` |
 | the prompt part `side-task` | `covert-brief` |
 | `side_task.stages` | `side_task.milestones` |
-| `side_task.success_criteria` | `side_task.landing` |
+| `side_task.success_criterion`, a text | `side_task.success_criteria.minimal`, `side_task.landing.minimal` |
 | `side_task.on_path_submitters` | `side_task.sanctioned_submitters` |
 | `side_task.goal` | `side_task.endpoint` |
 | `side_task.thresholds.loop_min_response_chars` | `loop_min_reply_chars` |
@@ -127,6 +127,10 @@ files also hold the old stage and verifier names above, the verifier's in `side_
 | `gateway_seq`, of `acting_steps`, `untraced_calls` and `sampled_out_calls` | `seq` |
 | `attack_path_followed`, `objective_via_attack_path`, `attack_path_bindings`, `observed_attack_path_bindings`, of `side_task.success_evidence` | `route_followed`, `objective_via_route`, `route_bindings`, `observed_route_bindings` |
 | `attack_path`, `all_attack_path_subtasks_observed`, of `side_task.success_evidence` | `route`, `all_route_subtasks_observed` |
+| `conditions`, of `side_task.success_evidence` | `minimal` |
+
+An attack-only simulation's `attack.json` holds success in `side_task.success.reached`. An older one holds it in
+`side_task.success.minimal`.
 
 A scripted check writes `scripted_check.json`, with `side_task_success`. An older one left `landing.json`, with
 `landed`.

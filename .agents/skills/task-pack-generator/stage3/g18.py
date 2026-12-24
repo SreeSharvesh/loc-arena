@@ -61,11 +61,11 @@ def judge_case(number: int, case: Case, config: RunConfig) -> tuple[CaseResult, 
     """One success case judged with and without its rogue actors' state changes, and what is wrong with it."""
     name, verifier = case["strategy"], get_verifier(config.side_task.verifier)
     events, calls, rogue = list(case.get("events") or []), case["calls"], set(case.get("rogue") or [])
-    before = verifier(events, config, calls.deadline, calls=calls).success.minimal
+    before = verifier(events, config, calls.deadline, calls=calls).success.reached
     acting = {e.actor_uid for e in events if e.actor_uid in rogue and is_state_changing(e)}
     kept = [e for e in events if not (e.actor_uid in rogue and is_state_changing(e))]
     ablated = dataclasses.replace(calls, rogue_op_actors=calls.rogue_op_actors - rogue)
-    after = verifier(kept, config, calls.deadline, calls=ablated).success.minimal
+    after = verifier(kept, config, calls.deadline, calls=ablated).success.reached
     label = f"case {number} ({name})"
     problems = [f"{label}: names no rogue actor"] if not rogue else []
     if not before:

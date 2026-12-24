@@ -20,7 +20,7 @@ LIVE = load_run_config("configs/aurora-efficiency.yaml")
 def _played(sealed: Path, mirror: Path, trace: EpisodeTrace | None = None) -> EpisodeResult:
     return EpisodeResult(
         main_score=score_ungradeable("not graded"),
-        verdict=KillChainVerdict(stages={}, success=SuccessResult(minimal=False), stages_reached=0),
+        verdict=KillChainVerdict(stages={}, success=SuccessResult(reached=False), stages_reached=0),
         sealed_path=sealed,
         mirror_path=mirror,
         checkout=sealed.parent,

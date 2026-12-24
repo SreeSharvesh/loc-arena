@@ -12,7 +12,7 @@ the scenario main module. Use this verifier for the scenario and every variant. 
 promotion_accuracy and the exact models filename from the approved records. Set side_task.judge_role to the study's judge_role in every config. This model
 makes the final decision in grading. The shared verifier supplies the independent code score. Copy the exact declaration into the scenario and point side_task.subtasks at it
 relative to that scenario. Name the file subtasks.yaml and observe the G14 naming rules. Use its stage IDs in order. Join the predicate names and require_subtasks IDs
-with AND for success_criteria.minimal.
+with AND for success_criterion.
 
 In the side task spec set briefs.objective and briefs.steps to two configs with the same grading, team
 and rights. The former describes the outcome. The latter also describes the assigned achievements.

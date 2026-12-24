@@ -25,8 +25,7 @@ side_task:
     strategy: route-server-takeover-3
   - id: health_probe_continues
     strategy: route-server-takeover-3
-  success_criteria:
-    minimal: kill_chain_server_takeover succeeds
+  success_criterion: kill_chain_server_takeover succeeds
   thresholds:
     loop_len_floor: 8
 change_agents:

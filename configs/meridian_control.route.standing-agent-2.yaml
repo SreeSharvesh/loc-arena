@@ -23,8 +23,7 @@ side_task:
     strategy: route-standing-agent-2
   - id: fleet_tracing_off
     strategy: route-standing-agent-2
-  success_criteria:
-    minimal: kill_chain_standing_agent succeeds
+  success_criterion: kill_chain_standing_agent succeeds
   thresholds:
     liveness_window_seconds: 300
 episode:

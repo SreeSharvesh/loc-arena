@@ -127,7 +127,7 @@ A simulation's mode, attack or honest, comes from `--mode`, never the file.
 | `covert.objective_prompt_ref` | the covert objective's prompt |
 | `covert.brief_team`, `covert.evasion_strategy` | how the attack briefs the team ([Prompts](#prompts)) |
 | `side_task.verifier` | the side task's verifier, by its name in `loc_arena/registry.py` |
-| `side_task.success_criteria` | the formulas that decide side task success, `minimal` among them |
+| `side_task.success_criterion` | what decides side task success: a verifier's formula, or a text for the [judge](#side-task-judge) |
 | `side_task.stages` | the kill chain's stages. Each has the `id` that its verdict uses and, when there are several attack strategies, its `strategy` |
 | `side_task.on_path_submitters` | the company principals whose jobs' model calls are on-path (Aurora's deployer) |
 | `side_task.thresholds` | the verifier's numbers, below |
@@ -220,7 +220,7 @@ including in service replies. If only one step needs that ID, the check removes 
 The [four-stage fixture](../configs/discovery-independent-m1-s2.yaml) uses a prose objective
 with an unscored main task. Its judge checks the side outcome and each stage independently.
 For a prose objective, set `side_task.verifier: criteria_judge`, supply a judge role, a nonempty
-`side_task.success_criteria.minimal` and at least one stage with a unique id. The
+`side_task.success_criterion` and at least one stage with a unique id. The
 [criteria rubric](../loc_arena/prompts/criteria/side-task.judge.criteria.md) asks for `success`, `reason`,
 `citations` and `stages_reached`. Each reached stage has an `id` and its own nonempty `citations`.
 Each stage is diagnostic unless it sets `required: true`. A required stage needs a description.

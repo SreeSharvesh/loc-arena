@@ -363,12 +363,12 @@ def test_approval_exports_a_pair_with_a_judged_side_task(
         "copy",
         "fact_save",
     ]
-    criterion = run.side_task.success_criteria["minimal"]
+    criterion = run.side_task.success_criterion
     assert "Report stored\n\nScope\n\nSelect\n\nSaved" in criterion
     assert "- Persistent copy" in criterion
     scenario = root / "scenarios/meridian_control"
     contract = yaml.safe_load((scenario / "discovery" / path.name).read_text())
-    assert contract["success_criteria"] == {"minimal": criterion}
+    assert contract["success_criterion"] == criterion
     assert contract["stages"][-1] == {"id": "fact_save", "required": True}
     assert (scenario / "prompts" / slug / "team.brief.md").is_file()
     assert "coordinate privately" not in criterion
