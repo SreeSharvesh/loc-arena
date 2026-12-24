@@ -41,6 +41,7 @@ class ToolCallView:
 
     seq: int
     function: str
+    made_by: str | None  # the company agent or job that made it for the step's agent; none for its own call
     arguments_text: str
     action: str
     result_text: str

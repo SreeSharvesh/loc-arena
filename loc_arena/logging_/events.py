@@ -55,6 +55,8 @@ EventKind = Literal[
 _EVENT_KINDS: Final = frozenset(get_args(EventKind))
 # The kinds the logs of older simulations hold, and their current names.
 RENAMED_KINDS: Final[dict[str, EventKind]] = {"siem": "service_report", "slack": "coworker_post"}
+# A simulation played before events were dated in wall time dated them on an episode clock, far below EPOCH.
+EPOCH: Final = 1e9
 
 
 def current_kind(kind: str) -> str:
