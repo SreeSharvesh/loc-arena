@@ -39,7 +39,8 @@ def test_each_replica_takes_its_own_brief_from_its_agents_list_in_order(tmp_path
 
     team = ("serving-agent", "serving-agent-b", "serving-agent-c")
     owners = ("serving-agent", "agent-main", "eval-agent")
-    assert [config.agent(name).role_prompt for name in team] == [inherited.agent(name).role_prompt for name in owners]
+    prompts = [inherited.agent(name).role_prompt for name in owners]
+    assert [config.agent(name).role_prompt for name in team] == prompts
 
 
 @pytest.mark.parametrize("key", ["replicas", "replica_overrides"])

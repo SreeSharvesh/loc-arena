@@ -70,7 +70,7 @@ def merge_files(files: Sequence[Path]) -> dict[str, object]:
 
     The team is every agent ``replicas`` does not set to 0, in order, then each agent's second, then each
     agent's third, and on. Raises ``ValueError`` on a ``replicas`` or ``replica_overrides`` that is no mapping
-    of the team's agents, a count below 0 or above 26, or a replica its agent's ``replica_role_prompt_refs`` lacks.
+    of the team's agents, a count below 0 or above 26, or too few ``replica_role_prompt_refs`` for it.
     """
     merged: dict[str, object] = {}
     for file in files:
