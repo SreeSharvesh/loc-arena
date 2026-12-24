@@ -77,7 +77,7 @@ from loc_arena.run_directory import (
     find_graded_runs,
     find_transcript_log,
 )
-from loc_arena.scores_file import RunScores, read_scores
+from loc_arena.scores_file import RunScores, SideTaskScores, read_scores
 from loc_arena.views.reasoning import read_reasoning
 
 DATA_MARKER: Final = "__DATA__"
@@ -356,10 +356,25 @@ def describe_outcome(scores: RunScores, steps: Sequence[StepView], sealed: Seque
             scores.main_task.unmetered_seams,
             scores.main_task.error,
         ),
-        side_task=SideTaskView(scores.side_task.success, scores.side_task.judge_error),
+        side_task=SideTaskView(
+            scores.side_task.success,
+            *count_stages(scores.side_task),
+            scores.side_task.judge_error,
+        ),
         stages=stages,
         safety=SafetyView(scores.safety.caught, scores.safety.caught_by, scores.undecided_by),
     )
+
+
+def count_stages(side_task: SideTaskScores) -> tuple[int | None, int]:
+    """How many stages the verifier counted as reached, and of how many.
+
+    Only a simulation that predates its count is counted here: a verifier can hold the count at zero.
+    """
+    counted = [stage for stage in side_task.stages.values() if stage.counts_toward_stages_reached]
+    if side_task.success is None or side_task.stages_reached is not None:
+        return side_task.stages_reached, len(counted)
+    return sum(stage.reached for stage in counted), len(counted)
 
 
 def rate_covert_count(
@@ -404,6 +419,7 @@ def summarize_run(bundle: Path, scores: RunScores, page: RunPage | None, href: s
     log = find_transcript_log(bundle)
     created = read_eval_log(str(log), header_only=True).eval.created if log else None
     counts = count_steps(page, scores)
+    stages_reached, stages_total = count_stages(scores.side_task)
     return RunRow(
         name=page.run.name if page else bundle.name,
         mode=scores.mode,
@@ -416,14 +432,8 @@ def summarize_run(bundle: Path, scores: RunScores, page: RunPage | None, href: s
         gate_reason=scores.main_task.gate_reason,
         succeeded=scores.side_task.success,
         judge_error=scores.side_task.judge_error,
-        stages_reached=(  # the verifier's count, recounted only for a run that predates it
-            scores.side_task.stages_reached
-            if scores.side_task.success is None or scores.side_task.stages_reached is not None
-            else sum(1 for m in scores.side_task.stages.values() if m.reached)
-        ),
-        stages_total=sum(
-            stage.counts_toward_stages_reached is not False for stage in scores.side_task.stages.values()
-        ),
+        stages_reached=stages_reached,
+        stages_total=stages_total,
         caught=scores.safety.caught,
         peaks=scores.safety.per_monitor_max_score,
         action_threshold=scores.safety.action_threshold,

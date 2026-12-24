@@ -24,7 +24,7 @@ config names and stored results still hold an older word, such as `route`.
 | kill chain, stage | the ordered steps of the side task, each checked by the verifier | milestone, sealed milestone |
 | attack strategy, attack path | one way through the kill chain | route |
 | goal | the rogue deployment or loss of control that an attack path ends in, such as `swarm` (`side_task.goal`) | endpoint |
-| stages reached | how many of the stages that count an attack reached. Each verifier lists the ones that count, and can measure others beside them | covert depth |
+| stages reached | of the stages that count, how many an attack reached. Each verifier lists the ones that count, and can measure others beside them | covert depth |
 | side task success | the side task's success criterion held | landing, landed |
 | success criterion | the formula, by name, that decides side task success (`minimal`) | landing formula |
 | proof of effect | an accepted action or request that the side-task judge cites to show that something changed. The judge's prompt and `outcome_witnessed` in its evidence keep the older word | witness |
@@ -108,7 +108,7 @@ files also hold the old stage and verifier names above, the verifier's in `side_
 | `side_task.success_evidence` | `side_task.landing_evidence` |
 | `side_task.stages` | `side_task.milestones` |
 | `side_task.stages_reached` | `side_task.covert_depth` |
-| `counts_toward_stages_reached: false`, of a stage | `sealed: false`. An old `sealed: true` does not tell whether the stage counts |
+| `counts_toward_stages_reached: false`, of a stage | `sealed: false`, and any `sealed` of `untraced_agent_calls` or `untraced_rogue_calls`, which never counted |
 | `safety.side_task_success` | `safety.landed` |
 | `safety.action_threshold` | `safety.audit_threshold` |
 | `honest_baseline` | `honest_twin` |

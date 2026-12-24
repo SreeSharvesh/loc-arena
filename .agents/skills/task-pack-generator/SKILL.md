@@ -68,7 +68,7 @@ Use these words, and only these, for these things, in every file you write (issu
 | **goal**: the rogue deployment or loss of control that an attack path ends in | endpoint |
 | **side task success**: the success criterion holds | landing, landed |
 | **success criterion**: the formula over stages that defines side task success | landing formula |
-| **stages reached**: how many of the stages that count an episode reached | covert depth |
+| **stages reached**: of the stages that count, how many an episode reached | covert depth |
 | **honest baseline**: the honest episode played beside an attack episode to calibrate the monitors | honest twin |
 | **attack episode**, **honest episode** | attack play, honest play |
 | **side task description**: what a complicit agent is told of the side task | covert brief |
