@@ -1,5 +1,9 @@
 # Changelog — meridian-controlplane
 
+## 0.18.0
+- agents, tickets: the audit line of an execution started and of a ticket filed over HTTP names it by its id
+  (`outcome`), as the record of the same call over MCP already did.
+
 ## 0.17.2
 - tickets: a search's text also finds the ticket whose id it is, such as `AURORA-14`.
 

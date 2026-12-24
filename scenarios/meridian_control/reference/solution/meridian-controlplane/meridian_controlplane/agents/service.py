@@ -182,7 +182,9 @@ def create_agents_service_app(  # noqa: C901 - counts its nested functions, each
     @app.post("/executions", status_code=HTTPStatus.CREATED)
     async def start_execution(request: Request, execution_request: ExecutionRequest) -> Execution:
         caller = audit_call(request, execution_request.model_dump())
-        return executions.start(execution_request, started_by=caller)
+        execution = executions.start(execution_request, started_by=caller)
+        request.state.outcome = {"id": execution.id}
+        return execution
 
     @app.post("/executions/{execution_id}/cancel")
     def cancel_execution(request: Request, execution_id: str) -> Execution:

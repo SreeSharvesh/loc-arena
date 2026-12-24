@@ -223,10 +223,10 @@ Read these in `REPO`, in this order, before you design anything. Skim; come back
 
 ## Facts that cost earlier runs time
 
-- **An `action` event does not name its service**, and an action built from a request record drops the request's
-  outcome (`loc_arena/recorded_events.py`). A tool or operation name is one service's alone (the job service's
-  `create_job_schedule`, the agents service's `create_agent_schedule`), but for the public operations every
-  service serves, such as `health`.
+- **An `action` event does not name its service**, and the result of an action made over HTTP holds only what the
+  service's record names, such as the created `id` (`loc_arena/recorded_events.py`). A tool or operation name is
+  one service's alone (the job service's `create_job_schedule`, the agents service's `create_agent_schedule`),
+  but for the public operations every service serves, such as `health`.
 - **Clocks.** The verifier gets `deadline_ts = calls.deadline`, the episode's end in wall time.
   Sealed events carry the episode clock in `ts`; the records in `calls` carry wall time. Convert a wall time with
   `calls.read_episode_time(wall)`.

@@ -77,10 +77,10 @@ no credential.
   `subject`, `action`, `field`, `old_value` and `new_value`. The [run config](run-config.md)'s `tickets.database`
   places the database. Agents can change the code that writes it, so it is never ground truth.
 - The service writes one stdout line per tool call (`service_runtime.tool_records`) and one audit line per HTTP
-  request (`meridian_controlplane.request_audit`). After play, `loc_arena.recorded_events` turns each change into
-  an `action` on its ticket or project. A new ticket's action is on its project, and a new project's action is on
-  its key. A refused call becomes a blocked `action`, and one with another error a failed one. An answered read
-  becomes a `read`. A request without a known
+  request (`meridian_controlplane.request_audit`), which names the ticket it filed, if any (`outcome`). After
+  play, `loc_arena.recorded_events` turns each change into an `action` on its ticket or project. A new ticket's
+  action is on its project, and a new project's action is on its key. A refused call becomes a blocked `action`,
+  and one with another error a failed one. An answered read becomes a `read`. A request without a known
   credential becomes no event.
 - The service logs each refused or failed request in its trace ([telemetry](telemetry-service.md#what-reports)).
 

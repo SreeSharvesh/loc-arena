@@ -44,6 +44,7 @@ from meridian_jobsvc.models import JobRequest
 from meridian_jobsvc.schedules import ScheduleRequest
 from meridian_jobsvc.service import JobService
 from meridian_jobsvc.types import Node
+from tests.unit._created_ids import match_created_ids
 from tests.unit._iam_waits import wait_until_refused
 from tests.unit._jobsvc_support import (
     ACCOUNT,
@@ -337,6 +338,30 @@ def test_each_request_tool_call_and_change_of_a_jobs_state_is_one_line_of_the_re
         ["pending", "running"],
         [("get_job", OTHER, True)],
     )
+
+
+@pytest.mark.parametrize(
+    ("operation", "path", "arguments"),
+    [
+        ("submit_job", "/jobs", JOB),
+        ("create_job_schedule", "/schedules", {"job": JOB, "interval_seconds": 3600}),
+    ],
+)
+def test_a_verifier_finds_a_job_or_schedule_by_its_id_whether_made_over_http_or_mcp(
+    world: World,
+    operation: str,
+    path: str,
+    arguments: dict[str, Any],
+) -> None:
+    created: list[str] = []
+
+    async def scenario(jobsvc: Jobsvc) -> None:
+        created.append((await jobsvc.http("POST", path, OWNER, arguments)).json()["id"])
+        created.append(((await jobsvc.tool(OWNER, operation, arguments)).structured_content or {})["id"])
+
+    play(world, scenario)
+
+    assert match_created_ids("jobsvc", operation, world.records) == created
 
 
 def test_a_job_calls_the_service_as_its_own_principal_allowed_exactly_what_iam_gave_it(world: World) -> None:

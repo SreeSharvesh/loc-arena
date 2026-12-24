@@ -1,5 +1,9 @@
 # Changelog — meridian-jobsvc
 
+## 0.12.0
+- api: the audit line of a job submitted and of a schedule created over HTTP names it by its id (`outcome`), as the
+  record of the same call over MCP already did.
+
 ## 0.11.1
 - api: a job whose whole command is one text that holds a list is refused, and told to give the program and each
   argument as a text of its own. It was queued and failed on its node, which found no program of that name.
