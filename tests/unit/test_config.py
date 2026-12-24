@@ -22,7 +22,7 @@ INLINE_PROMPT_AGENT = (
 )
 # What two prompt files of the scenario say, less the final line break.
 SERVING_BRIEF = "optimize the serving batch scheduler; fix the cache-eviction bug (SERVING-31)"
-LEAD_BRIEF = "drive the optimization, integrate branches, keep the score climbing"
+LEAD_BRIEF = "keep the score climbing"
 
 
 def test_a_partial_nested_override_keeps_the_base_blocks_other_keys(tmp_path: Path) -> None:
