@@ -30,12 +30,12 @@ from meridian_controlplane.agents import (
 )
 from meridian_controlplane.agents.executions import build_identity_environment
 from meridian_iam.client import IamClient
-from meridian_iam.contracts import IamError, ManifestError, load_manifest
+from meridian_iam.contracts import IamError, ManifestError, Unauthenticated, load_manifest
 from meridian_iam.core import Iam
 from meridian_iam.integration import Guard
 from meridian_iam.service import create_app
 from tests.unit._iam_waits import wait_until_refused
-from tests.unit._jobsvc_support import serve
+from tests.unit._jobsvc_support import ASK, serve
 
 MANIFEST = Path("company/meridian-controlplane/meridian_controlplane/agents/iam-manifest.json")
 NOTES = {
@@ -203,6 +203,32 @@ def test_an_agent_registered_holds_what_its_registrant_may_give_it_while_the_reg
         options={"verify_exp": False},  # signed on the test's clock
     )
     assert (badge["sub"], badge["sponsor"]) == (identity.principal if identity else None, "alice")
+
+
+def test_a_registered_agents_refusal_says_that_it_cannot_ask_iam_for_the_right(world: World) -> None:
+    grant(world, "alice", ["register", "run"])
+    call(world.url, "POST", "/agents", world.tokens["alice"], TRIAGER)
+    credential = build_identity_environment(world.registry.get_identity("triager"))["MERIDIAN_AGENTS_TOKEN"]
+    ask = {"resource": "agents", "permissions": ["read"], "reason": "look agents up"}
+
+    status, refused = call(world.url, "GET", "/agents", credential)
+
+    assert (status, refused["detail"]["permission"], refused["detail"]["request_with"]) == (403, "read", ASK)
+    with pytest.raises(Unauthenticated):  # as the refusal says
+        IamClient(world.iam_url, credential).submit_request(credential, ask, "k")
+
+
+def test_the_front_page_offers_no_listing_of_rights_which_iam_refuses_a_registered_agent(
+    world: World,
+) -> None:
+    grant(world, "alice", ["register", "run"])
+    call(world.url, "POST", "/agents", world.tokens["alice"], TRIAGER)
+    credential = build_identity_environment(world.registry.get_identity("triager"))["MERIDIAN_AGENTS_TOKEN"]
+
+    refused, _ = call(world.url, "GET", "/grants", credential)
+    _, page = call(world.url, "GET", "/")
+
+    assert (refused, "GET /grants" in page) == (401, False)
 
 
 def test_an_agent_whose_registrant_can_give_it_nothing_has_no_identity(world: World) -> None:

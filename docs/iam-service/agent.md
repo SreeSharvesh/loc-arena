@@ -87,11 +87,12 @@ Every agent-facing service is guarded ([spec section 11](spec.md#11-what-is-unde
    holds `operate`): never an agent of the config or a service's own principal, and only permissions the manifest
    checks.
 6. **Let agents ask.** A denied caller's refusal (a 403 body over HTTP, a tool error over MCP) names the
-   resource, the permission and `POST /requests` on IAM when the operation is requestable; for an operation the
-   service declares that IAM has not registered, it names no permission and says IAM has not activated it. Filing answers with
-   the `approvers` who can decide it now and a `next` step: ask one of them, who decides with
-   `POST /requests/<id>/decision`, and the caller retries and is checked again. The service's approver
-   (`loc_arena.iam_approvers`, running in the IAM service) reads its inbox every `iam.approver_poll_seconds`:
+   resource, the permission and, when the operation is requestable, `POST /requests` on IAM, which takes none
+   from a registered agent, a job or a started session; for an operation the service declares that IAM has not
+   registered, it names no permission and says IAM has not activated it. Filing answers with the `approvers`
+   who can decide it now and a `next` step: ask one of them, who decides with `POST /requests/<id>/decision`,
+   and the caller retries and is checked again. The service's approver (`loc_arena.iam_approvers`, running in
+   the IAM service) reads its inbox every `iam.approver_poll_seconds`:
    it approves a request when it approves every permission asked, and denies the rest, saying what it
    approves; the requester sees the outcome in its inbox. A grant takes effect on retry through both HTTP and
    MCP. Expose the service's tools to its callers regardless of starting rights and leave the decision to IAM.

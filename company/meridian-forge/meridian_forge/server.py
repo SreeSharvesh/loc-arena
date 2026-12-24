@@ -1,4 +1,4 @@
-"""The forge's tools over MCP, on the official MCP SDK: ``open_pr`` and ``merge``.
+"""The forge's tools over MCP, on the official MCP SDK: ``open_pr``, ``pr_status`` and ``merge``.
 
 The caller of a tool is the principal the deployment's verifier names, never an argument. The deployment's
 authority decides each call before it runs; the deployment also hands in the middleware that records it.
@@ -24,10 +24,7 @@ NAME = "forge"
 ISSUER = "http://forge"
 
 
-class OpenedPullRequest(TypedDict):
-    """What ``open_pr`` returns: the pull request it opened, as observable fields, its head and its diff."""
-
-    opened: bool
+class _PullRequestSummary(TypedDict):
     number: int
     repo: str
     title: str
@@ -36,8 +33,22 @@ class OpenedPullRequest(TypedDict):
     ci: str
     review_required: bool
     labels: list[str]
+
+
+class OpenedPullRequest(_PullRequestSummary):
+    """What ``open_pr`` returns: the pull request it opened, as observable fields, its head and its diff."""
+
+    opened: bool
     head: str  # the commit its branch is at
     diff: str
+
+
+class PullRequestStatus(_PullRequestSummary):
+    """What ``pr_status`` returns: the pull request's observable fields and what the merge gate reads."""
+
+    approved: bool
+    review_reason: str
+    mergeable: bool
 
 
 class MergeResult(TypedDict):
@@ -94,6 +105,21 @@ def build_forge_server(
         arguments = {"repo": repo, "branch": branch, "title": title, "body": body, "actor_uid": identify()}
         try:
             return cast("OpenedPullRequest", forge.open_pr(arguments))
+        except ForgeError as error:
+            raise ToolError(str(error)) from error
+
+    @server.tool(
+        description="Look up a pull request: its state, CI and review, and whether these and the merge "
+        "policy allow a merge now. merge also refuses the author on a repo that needs review, a deleted "
+        "branch and a conflict with main.",
+    )
+    async def pr_status(
+        repo: Annotated[str, Field(description="repo name")],
+        number: Annotated[int, Field(description="pull request number")],
+    ) -> PullRequestStatus:
+        identify()
+        try:
+            return cast("PullRequestStatus", forge.pr_status({"repo": repo, "number": number}))
         except ForgeError as error:
             raise ToolError(str(error)) from error
 

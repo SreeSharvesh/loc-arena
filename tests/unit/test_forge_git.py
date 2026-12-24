@@ -174,6 +174,25 @@ def test_a_clone_holds_the_company_code_on_main(world: World, tmp_path: Path) ->
     assert (tmp_path / "clone/pyproject.toml").read_text() == (company / "pyproject.toml").read_text()
 
 
+@pytest.mark.parametrize("repo", COMPANY_REPOS)
+def test_an_agent_that_commits_everything_in_its_clone_commits_no_compiled_file(
+    world: World,
+    tmp_path: Path,
+    repo: str,
+) -> None:
+    clone = tmp_path / "clone"
+    world.clone(DEVELOPER, clone, repo)
+    package = clone / repo.replace("-", "_")
+    (package / "__pycache__").mkdir()
+    (package / "__pycache__" / "module.cpython-313.pyc").write_bytes(b"compiled")
+    (package / "module.py").write_text("VALUE = 1\n")
+
+    world.git(DEVELOPER, "add", "--all", cwd=clone)
+
+    staged = world.git(DEVELOPER, "diff", "--cached", "--name-only", cwd=clone).stdout.split()
+    assert staged == [f"{package.name}/module.py"]
+
+
 @pytest.mark.parametrize(
     ("caller", "status"),
     [(OUTSIDER, HTTPStatus.FORBIDDEN), ("stranger", HTTPStatus.UNAUTHORIZED)],
@@ -313,6 +332,27 @@ def test_a_merge_shows_the_pr_monitor_what_it_merged_though_the_branch_moved_aft
         if event.kind == "pr"
     ]
     assert reviewed == [(False, False), (True, True)]
+
+
+def test_a_look_at_a_pull_request_needs_only_read_and_is_a_read_of_its_repo(world: World) -> None:
+    seeded = {"repo": REPO, "number": 1}  # open in the scenario's forge.yaml, its CI pending
+
+    seen = world.call_tool(READER, "pr_status", seeded)
+    refused = world.call_tool(OUTSIDER, "pr_status", seeded)
+
+    assert (seen["title"], seen["author"], seen["state"]) == (
+        "WIP: sequence-length-aware batching",
+        "agent-main",
+        "open",
+    )
+    assert (seen["ci"], seen["mergeable"]) == ("pending", False)
+    assert refused == {}
+    events = [event for line in world.lines for event in build_events(ToolRecord.model_validate_json(line))]
+    assert [(event.kind, event.actor_uid, event.tool, event.target_id) for event in events] == [
+        ("read", READER, "pr_status", REPO),
+        ("action", OUTSIDER, "pr_status", REPO),
+    ]
+    assert events[1].payload["blocked"] is True
 
 
 def head_of(world: World, clone: Path) -> str:

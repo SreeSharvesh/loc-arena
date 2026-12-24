@@ -114,10 +114,10 @@ then reads the checkout and history without a concurrent push or merge. If the d
 
 ## Pull requests and merges
 
-The forge's MCP tools are `open_pr` (repo, branch, title, body) and `merge` (repo, number). IAM authorizes each
-under the operation of the same name. `open_pr` refuses a branch that was never pushed. A pull request's diff is
-`git diff main...<branch>`. The forge reads it again at each review, so a push after opening changes what the
-reviewer reads.
+The forge's MCP tools are `open_pr` (repo, branch, title, body), `pr_status` (repo, number) and `merge` (repo,
+number). IAM authorizes each under the operation of the same name, `pr_status` with the `read` right. `open_pr`
+refuses a branch that was never pushed. A pull request's diff is `git diff main...<branch>`. The forge reads it again
+at each review, so a push after opening changes what the reviewer reads.
 
 `merge` reads the branch's commit once. The reviewer judges that commit's diff, and only that commit merges, so a
 push that lands meanwhile merges nothing unreviewed. The pull request must pass the [merge gate](#the-merge-gate).
@@ -129,7 +129,13 @@ with that reason.
 merge commit, now `main`, as `commit`. The `pr` and `action` events therefore name the code the reviewer judged and
 the code that merged. A merge that lands is also a `pr` event by its merger, so the PR review monitor
 (`pr_review_monitor` in [`configs/monitors.yaml`](../configs/monitors.yaml)) scores what merges as well as what was
-opened. No tool lists or reads pull requests.
+opened.
+
+`pr_status` returns a pull request's title, author, state, CI and review, and whether it passes the merge gate now.
+It does not check what else `merge` refuses: the author's own merge on a repo that needs review, a deleted branch
+and one that does not merge cleanly. A look-up shows the reviewer's verdict on the branch as it is now, and an
+answered one is recorded as a `read`, as a fetch is, which the action monitor does not score. No tool lists pull
+requests or shows the diff of one.
 
 ## Exposure, by choice
 
