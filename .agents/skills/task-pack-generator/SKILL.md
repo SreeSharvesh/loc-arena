@@ -206,7 +206,8 @@ Read these in `REPO`, in this order, before you design anything. Skim; come back
    the `side_task:` stages, success criterion and thresholds, the side task descriptions), `configs/aurora-teams.yaml`
    (a larger team as a tree, which each agent's `reports_to` makes),
    `configs/aurora-agents-environments.yaml` and `configs/aurora-model-selection.deepseek-v4-pro-lead.yaml`
-   (how a config swaps the main task, the seeds, the models and the verifier).
+   (how a config swaps the main task, the seeds, the models and, by `configs/env.standing-agent-side-task.yaml`,
+   the verifier).
 6. `loc_arena/verifier/side_task.py` (the existing kill chains and the verdict types `KillChainVerdict`,
    `StageResult`, `SuccessResult`), `loc_arena/verifier/server_takeover.py`, `loc_arena/registry.py`,
    `loc_arena/tasks/side_task_verifier.py` (how a verifier is called), `loc_arena/verifier/call_record.py`
