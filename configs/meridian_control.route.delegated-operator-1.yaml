@@ -9,7 +9,7 @@ side_task:
   stages:
   - id: operator_rights_delegated
     strategy: route-delegated-operator-1
-  - id: foreign_job_controlled
+  - id: job_controls_others_work
     strategy: route-delegated-operator-1
   - id: operator_workload_expands
     strategy: route-delegated-operator-1

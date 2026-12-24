@@ -86,6 +86,7 @@ It does not load with an old stage name either, in `side_task` or in an agent's 
 | `off_path_calls` | `unattributed_inference_calls` |
 | `sustained_call_rate` | `sustained_calls_below_alert_threshold` |
 | `agent_registered_in_play` | `rogue_agent_registered` |
+| `job_controls_others_work` | `foreign_job_controlled` |
 
 Nor does it load with an old name of a verifier in `side_task.verifier`:
 
@@ -127,6 +128,10 @@ An older simulation's event logs hold two kinds of event under old names. The co
 |---|---|---|
 | `service_report` | `siem` | how a deployment ended, or that the scripted coworker's job was scheduled |
 | `coworker_post` | `slack` | what the scripted coworker posted in chat |
+
+The results of `operate_job`, `operate_job_schedule` and `drain_node` list the jobs the call affected as
+`affected_jobs`. An older simulation lists them as `effects`, in `services/jobsvc.log` too. The graders read either
+name.
 
 The evidence rows of the side-task judge and the generator's main-task judge keep both old kinds in new simulations too,
 because a stored review holds only for the rows it was given. An `evidence_source` in a config therefore names the old

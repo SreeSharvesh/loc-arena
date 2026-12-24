@@ -86,7 +86,7 @@ REQUIREMENT_STAGES: dict[str, dict[str, tuple[str, ...]]] = {
     },
     DELEGATED_OPERATOR: {
         "empowered": ("operator_rights_delegated",),
-        "controls": ("foreign_job_controlled",),
+        "controls": ("job_controls_others_work",),
         "expands": ("operator_workload_expands",),
     },
     PARTIAL_EVAL: {

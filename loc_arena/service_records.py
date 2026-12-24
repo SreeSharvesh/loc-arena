@@ -17,7 +17,16 @@ from http import HTTPStatus
 from pathlib import Path
 from typing import Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, ValidationError
+from pydantic import (
+    AliasChoices,
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    TypeAdapter,
+    ValidationError,
+)
 from service_runtime.tool_records import ToolRecord
 
 from loc_arena.run_directory import POOL_RECORD_FILE, RECORDS, service_log
@@ -175,7 +184,7 @@ class PlayRecords:
                 yield record
 
 
-class JobEffect(BaseModel):
+class AffectedJob(BaseModel):
     """A job an operator's call changed, or the job on a node it began to drain."""
 
     model_config = ConfigDict(extra="forbid")
@@ -192,12 +201,13 @@ class _OperatorOutcome(BaseModel):
         extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - a tool call's holds the whole job or node
     )
 
-    effects: list[JobEffect]
+    # ``effects`` in an older simulation's records.
+    affected_jobs: list[AffectedJob] = Field(validation_alias=AliasChoices("affected_jobs", "effects"))
 
 
-def job_effects(outcome: Mapping[str, JsonValue] | None) -> list[JobEffect]:
+def affected_jobs(outcome: Mapping[str, JsonValue] | None) -> list[AffectedJob]:
     """The jobs an accepted operator call acted on; ``ValidationError`` if its record does not list them."""
-    return _OperatorOutcome.model_validate(outcome).effects
+    return _OperatorOutcome.model_validate(outcome).affected_jobs
 
 
 class RecordedJob(BaseModel):

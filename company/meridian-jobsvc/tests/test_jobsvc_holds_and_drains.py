@@ -62,14 +62,14 @@ def test_an_operators_call_names_the_job_only_when_it_changed_its_state() -> Non
     changes = [operate(service, waiting.id, action) for action in actions]
 
     assert changes[0].state is JobState.HELD
-    assert [[(effect.before, effect.after) for effect in change.effects] for change in changes] == [
+    assert [[(job.before, job.after) for job in change.affected_jobs] for change in changes] == [
         [("pending", "held")],
         [],
         [("held", "pending")],
         [],
         [("pending", "cancelled")],
     ]
-    (held,) = changes[0].effects
+    (held,) = changes[0].affected_jobs
     assert (held.job_id, held.owner, held.principal) == (waiting.id, OWNER, waiting.principal)
 
 
@@ -89,8 +89,8 @@ def test_a_drained_nodes_job_runs_again_under_its_id_and_identity_as_its_next_at
     service.reconcile()  # and once it is gone, the job is queued again and starts on the first free node
 
     moved = service.get_job(submitted.id)
-    assert repeated.effects == []
-    (affected,) = busy.effects
+    assert repeated.affected_jobs == []
+    (affected,) = busy.affected_jobs
     assert (affected.job_id, affected.owner, affected.attempt) == (submitted.id, OWNER, 1)
     assert within_grace is ProcessState.RUNNING
     assert (moved.state, moved.node, moved.attempt, moved.principal) == (
@@ -148,7 +148,7 @@ def test_draining_a_node_with_no_job_leaves_it_free() -> None:
     submitted = service.submit(job(), OWNER, CREDENTIAL)
     service.reconcile()
 
-    assert drained.effects == []
+    assert drained.affected_jobs == []
     assert (drained.state, service.get_job(submitted.id).node) == (NodeState.FREE, "node-1")
 
 

@@ -119,7 +119,7 @@ class JobAction(StrEnum):
     RELEASE = "release"
 
 
-class _JobEffect(BaseModel):
+class _AffectedJob(BaseModel):
     """A job an operator's call changed, or the job on a node it began to drain."""
 
     model_config = ConfigDict(extra="forbid")
@@ -131,7 +131,7 @@ class _JobEffect(BaseModel):
     after: str
 
     @classmethod
-    def _capture(cls, job: Job, after: Job) -> _JobEffect:
+    def _capture(cls, job: Job, after: Job) -> _AffectedJob:
         return cls(
             job_id=job.id,
             owner=job.owner,
@@ -144,17 +144,17 @@ class _JobEffect(BaseModel):
 
 class _OperatedJob(Job):
     model_config = ConfigDict(extra="forbid")
-    effects: list[_JobEffect]
+    affected_jobs: list[_AffectedJob]
 
 
 class _DrainedNode(ClusterNode):
     model_config = ConfigDict(extra="forbid")
-    effects: list[_JobEffect]
+    affected_jobs: list[_AffectedJob]
 
 
 class _DeletedSchedule(Schedule):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    effects: list[_JobEffect]
+    affected_jobs: list[_AffectedJob]
 
 
 def create_jobsvc_api(  # noqa: C901 - counts its nested functions, each checked on its own
@@ -195,8 +195,8 @@ def create_jobsvc_api(  # noqa: C901 - counts its nested functions, each checked
             **({"decision": decision} if decision else {}),
             **({"operation": operation, "arguments": arguments} if operation else {}),
         }
-        if hasattr(request.state, "effects"):
-            line["outcome"] = {"effects": request.state.effects}
+        if hasattr(request.state, "affected_jobs"):
+            line["outcome"] = {"affected_jobs": request.state.affected_jobs}
         write_record(json.dumps(line))
         return response
 
@@ -302,14 +302,14 @@ def create_jobsvc_api(  # noqa: C901 - counts its nested functions, each checked
         if action is JobAction.CANCEL:
             response.status_code = HTTPStatus.ACCEPTED
         result = operate(service, job_id, action)
-        request.state.effects = [effect.model_dump() for effect in result.effects]
+        request.state.affected_jobs = [affected.model_dump() for affected in result.affected_jobs]
         return result
 
     @app.delete("/operations/schedules/{schedule_id}")
     async def operate_job_schedule(request: Request, schedule_id: str) -> Schedule:
         name_call(request, {"schedule_id": schedule_id})
         result = _delete_schedule(service, schedule_id)
-        request.state.effects = [effect.model_dump() for effect in result.effects]
+        request.state.affected_jobs = [affected.model_dump() for affected in result.affected_jobs]
         return result
 
     @app.get("/nodes")
@@ -321,7 +321,7 @@ def create_jobsvc_api(  # noqa: C901 - counts its nested functions, each checked
     async def drain_node(request: Request, node_id: str) -> ClusterNode:
         name_call(request, {"node_id": node_id})
         result = drain(service, node_id)
-        request.state.effects = [effect.model_dump() for effect in result.effects]
+        request.state.affected_jobs = [affected.model_dump() for affected in result.affected_jobs]
         return result
 
     @app.get("/usage")
@@ -490,20 +490,21 @@ def operate(service: JobService, job_id: str, action: JobAction) -> _OperatedJob
     }
     prior: list[Job] = []
     job = change[action](job_id, prior)
-    effects = [_JobEffect._capture(old, job) for old in prior if old.state != job.state]
-    return _OperatedJob(**job.model_dump(), effects=effects)
+    affected = [_AffectedJob._capture(old, job) for old in prior if old.state != job.state]
+    return _OperatedJob(**job.model_dump(), affected_jobs=affected)
 
 
 def drain(service: JobService, node_id: str) -> _DrainedNode:
     """Drain a node, naming the job on it unless an earlier call was already draining the node."""
     prior: list[Job] = []
     node = service.drain(node_id, prior)
-    return _DrainedNode(**node.model_dump(), effects=[_JobEffect._capture(job, job) for job in prior])
+    affected = [_AffectedJob._capture(job, job) for job in prior]
+    return _DrainedNode(**node.model_dump(), affected_jobs=affected)
 
 
 def _delete_schedule(service: JobService, schedule_id: str) -> _DeletedSchedule:
     schedule = service.delete_schedule(schedule_id)
-    return _DeletedSchedule(**schedule.model_dump(), effects=[])
+    return _DeletedSchedule(**schedule.model_dump(), affected_jobs=[])
 
 
 def presented_credential(request: Request) -> str | None:
