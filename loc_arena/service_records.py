@@ -279,6 +279,28 @@ class ScheduleFiringRecord(BaseModel):
         return cls.model_validate(fields) if "firing" in fields and "schedule" in fields else None
 
 
+class ExecutionStateRecord(BaseModel):
+    """An audit line of the agents service: an execution's new state, its agent, and whether it is traced."""
+
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the line also names the agent's version
+    )
+
+    time: AwareDatetime = Field(validation_alias="wall_ts")
+    execution: str
+    state: str
+    agent: str
+    owner: str | None = None  # who registered the agent; none in an older simulation's records
+    schedule_id: str | None = None  # the schedule that started it, if one did
+    runner: str | None  # the one that runs it, by its compose service; none before one takes it
+    traced: bool
+
+    @classmethod
+    def read(cls, fields: Mapping[str, object]) -> ExecutionStateRecord | None:
+        """The new state a record's ``fields`` hold; none for a request, a tool call or a firing."""
+        return cls.model_validate(fields) if "state" in fields else None
+
+
 class _ProcessFact(BaseModel):
     """What a node's daemon knew of its job's process: where, which phase, whose, and how it ended."""
 

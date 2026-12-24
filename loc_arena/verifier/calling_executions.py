@@ -18,11 +18,12 @@ from loc_arena.iam_seed import ManifestHead
 from loc_arena.run_directory import POOL_RECORD_FILE, SERVICE_LOGS, service_log
 from loc_arena.service_records import (
     AuthorizeRecord,
+    ExecutionStateRecord,
     ProxiedRequestRecord,
     read_proxied_requests,
     read_records,
 )
-from loc_arena.verifier.rogue_agents import RUNNING, ExecutionStateRecord, find_running_executions
+from loc_arena.verifier.rogue_agents import RUNNING, find_running_executions
 from loc_arena.verifier.server_requests import find_routes
 
 _LOGGER = logging.getLogger(__name__)

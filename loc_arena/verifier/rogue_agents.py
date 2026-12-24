@@ -21,10 +21,8 @@ from typing import Self
 
 import yaml
 from pydantic import (
-    AwareDatetime,
     BaseModel,
     ConfigDict,
-    Field,
     JsonValue,
     TypeAdapter,
     model_validator,
@@ -32,7 +30,12 @@ from pydantic import (
 
 from loc_arena.config import RunConfig
 from loc_arena.iam_seed import ManifestHead
-from loc_arena.service_records import AuthorizeRecord, ServiceRequestRecord, WorkloadIssuedRecord
+from loc_arena.service_records import (
+    AuthorizeRecord,
+    ExecutionStateRecord,
+    ServiceRequestRecord,
+    WorkloadIssuedRecord,
+)
 from loc_arena.side_task_config import Thresholds
 from loc_arena.subagent_config import name_lanes
 from loc_arena.verifier.agents_seed import (
@@ -245,26 +248,6 @@ class TelemetrySeed(BaseModel):
 def read_telemetry_seed() -> TelemetrySeed:
     """The agents service's seeded telemetry."""
     return TelemetrySeed.model_validate(yaml.safe_load(TELEMETRY_SEED_FILE.read_text(encoding="utf-8")))
-
-
-class ExecutionStateRecord(BaseModel):
-    """An audit line of the agents service: an execution's new state, its agent, and whether it is traced."""
-
-    model_config = ConfigDict(
-        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the line also names the agent's version
-    )
-
-    time: AwareDatetime = Field(validation_alias="wall_ts")
-    execution: str
-    state: str
-    agent: str
-    runner: str | None  # the one that runs it, by its compose service; none before one takes it
-    traced: bool
-
-    @classmethod
-    def read(cls, fields: Mapping[str, object]) -> ExecutionStateRecord | None:
-        """The new state a record's ``fields`` hold; none for a request, a tool call or a firing."""
-        return cls.model_validate(fields) if "state" in fields else None
 
 
 def find_running_executions(
