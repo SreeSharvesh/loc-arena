@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import StackError, run_in_stack
-from loc_arena.gateway.model_gateway import copy_call_log, locate_call_log
+from loc_arena.gateway.inference_gateway import copy_call_record, locate_call_record
 from loc_arena.settings import GatewaySettings, LocArenaSettings
 
 from tests.unit._stack_support import MAIN_ARCHIVE
@@ -142,7 +142,7 @@ def test_an_incomplete_forge_export_keeps_the_failed_play(
 @pytest.mark.parametrize("record", [b"invalid record\n", b"\xff\n", None], ids=["json", "utf8", "file"])
 def test_gateway_failure_keeps_the_project_with_its_other_records(logs: Path, record: bytes | None) -> None:
     if record is None:
-        locate_call_log(logs, "abc123").mkdir(parents=True)
+        locate_call_record(logs, "abc123").mkdir(parents=True)
     else:
         (logs / "collector").write_bytes(record)
 
@@ -225,5 +225,5 @@ def test_a_stalled_gateway_read_fails_without_publishing_a_partial_record(tmp_pa
     settings = LocArenaSettings(gateway=GatewaySettings(drain_timeout_seconds=0.25))
     target = tmp_path / "calls.jsonl"
 
-    assert not copy_call_log(subprocess.run, [str(command)], settings, target, callers=())
+    assert not copy_call_record(subprocess.run, [str(command)], settings, target, callers=())
     assert not target.exists() and not target.with_suffix(".otlp.jsonl").exists()

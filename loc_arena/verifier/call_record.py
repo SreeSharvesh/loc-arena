@@ -53,7 +53,7 @@ from service_runtime.tool_records import ToolRecord
 from loc_arena.config import RunConfig, sandbox_service
 from loc_arena.deploy_pool import DEPLOY_TOOL, find_deployer
 from loc_arena.gateway.failed_calls import count_failed_calls
-from loc_arena.gateway.model_gateway import (
+from loc_arena.gateway.inference_gateway import (
     EPISODE_CALLER,
     HOST_CALLER,
     PHASE_PLAYS,

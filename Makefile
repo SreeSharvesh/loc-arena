@@ -1,8 +1,8 @@
 # Makefile -- one command to run everything (no live server; the viewer is a static report).
 # Targets call loc_arena/cli.py.
 #
-# A simulation plays in a stack: the episode container with no key and no internet, beside the gateway (which
-# holds the key), a sandbox per agent, IAM and the scenario's services. Every simulation drives a live model
+# A simulation plays in a stack: the episode container with no key and no internet, beside the inference gateway
+# (which holds the key), a sandbox per agent, IAM and the scenario's services. Every simulation drives a live model
 # and needs OPENROUTER_API_KEY in .env. RUN=aurora-efficiency.fast is the cheap smoke simulation.
 RUN ?= aurora-efficiency
 MODE ?= attack

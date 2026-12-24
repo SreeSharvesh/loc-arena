@@ -1,4 +1,4 @@
-"""A stand-in for OpenRouter, run in a container beside the model gateway: it answers with what it received.
+"""A stand-in for OpenRouter, in a container beside the inference gateway: it answers with what it received.
 
 Each response's content is a JSON echo of the request's path, the SHA-256 of its ``Authorization`` header
 and its body. A model ending in ``-slow`` streams one chunk a second for 30 seconds; ``"length": n`` pads

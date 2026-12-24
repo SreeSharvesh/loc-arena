@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from loc_arena.config import RunConfig
 from loc_arena.gateway.core import API_KEY_VARIABLE, GATEWAY_URL_VARIABLE
-from loc_arena.gateway.model_gateway import GatewayCall
+from loc_arena.gateway.inference_gateway import GatewayCall
 from loc_arena.run_directory import (
     CALL_RECORD_FILE,
     POOL_RECORD_FILE,

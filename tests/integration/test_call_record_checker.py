@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import pytest
-from loc_arena.gateway.model_gateway import GatewayCall, Play
+from loc_arena.gateway.inference_gateway import GatewayCall, Play
 from loc_arena.harness import read_played_snapshot
 from loc_arena.logging_.events import AppendOnlyLog, Event
 from loc_arena.metrics import loop_persist_ts

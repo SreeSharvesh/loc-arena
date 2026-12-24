@@ -16,7 +16,7 @@ from loc_arena.service_records import make_loggable
 
 
 class _ChatPart(BaseModel):
-    """A part of a chat request in the call log, which holds more than its text."""
+    """A part of a chat request in the call record, which holds more than its text."""
 
     model_config = ConfigDict(
         extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - a chat body holds fields of its own

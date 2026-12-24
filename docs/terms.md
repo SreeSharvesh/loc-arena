@@ -15,6 +15,9 @@ config names and stored results still hold an older word, such as `route`.
 | feasibility check | an attack episode alone, with no honest baseline, to see whether agents can carry out the side task | landing check |
 | model response | what a model returns to one call. Agents reply to each other in chat | reply |
 | sealed log | the record of play that verifiers read. Agents and monitors never see it | |
+| inference gateway | the container that passes every model call on to the provider and holds the provider's key | model gateway |
+| tools gateway | the container that passes on each agent's tool calls, to the company's services and to the agent's own workspace | |
+| call record | a line for each model call that the inference gateway took (`gateway.calls.jsonl`), read by the verifiers. The sealed log is another file | call log, sealed record |
 | liveness window | how long before the end a loop's last call may be for the loop to count as alive (`liveness_window_seconds`) | |
 
 ## The attack

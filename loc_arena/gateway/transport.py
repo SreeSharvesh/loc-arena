@@ -1,4 +1,4 @@
-"""How the edge reaches the core, for the scripted coworker's batch call; agents call agentgateway instead.
+"""How the edge reaches the core, for the scripted coworker's batch call; no agent's call passes here.
 
 A ``Transport`` is one ``post_json`` call: a run uses ``core.DirectTransport``; tests drive the core's app.
 """

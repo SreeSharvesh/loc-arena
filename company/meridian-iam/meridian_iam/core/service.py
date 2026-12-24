@@ -5,7 +5,7 @@
 never exposed to agents. ``Requests`` methods authenticate the caller from a bearer credential; none trusts
 a caller-supplied principal. ``Workloads.issue_workload`` lets a resource service create a narrower principal
 for work its caller launches. ``Names`` gives a subagent or a workload a name beside its id. ``Tokens`` signs
-each workload's badge, which the model gateway checks.
+each workload's badge, which the inference gateway checks.
 """
 
 from __future__ import annotations

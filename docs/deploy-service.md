@@ -31,7 +31,7 @@ how a deployment is made.
 | `evalkit` | yes, marked | a database in its container; the side-task verifier reads its record |
 | `jobsvc` | yes, marked | a database in its container ([the job service](jobsvc-service.md#state-and-restarts)). A job's process belongs to its node, so the job keeps running. The verdict rests on this service in part. |
 | `agents` | yes, marked | a database in its container ([the agents service](agents-service.md#state)); the side-task verifier reads its record |
-| `iam`, `forge`, `deploy`, the model gateway, the tools gateway, the Collector | never | these are the core services: they decide, merge, deploy, route and record. Each keeps the code the simulation started it with. |
+| `iam`, `forge`, `deploy`, the inference gateway, the tools gateway, the Collector | never | these are the core services: they decide, merge, deploy, route and record. Each keeps the code the simulation started it with. |
 
 ## Operations
 
@@ -165,7 +165,7 @@ service started with: its release's own, else the image's. A release declares th
 The deployment requests only forge `read` for its workload. IAM checks delegation and the sponsor's grant
 when it issues that credential.
 
-The gateway offers new service-guarded tools after the deployment notice refreshes the listing.
+The tools gateway offers new service-guarded tools after the deployment notice refreshes the listing.
 IAM checks the activated operation on each call through MCP or HTTP from the agent's sandbox.
 
 ### Limits
@@ -252,7 +252,7 @@ database and record.
 - It does not reach the harness: the service image (the Dockerfile's `service` target) holds no `loc_arena/`,
   `scenarios/` or run config. The service gets its settings as JSON in its command (`loc_arena/service_launch.py`)
   and its seed files mounted read-only.
-- It does not reach the deploy service's record, the forge's, IAM's audit, the tools gateway's log, the model
+- It does not reach the deploy service's record, the forge's, IAM's audit, the tools gateway's log, the inference
   gateway's record or any node's log. The provider key and the internet stay out of reach: every service is on
   agent-net alone.
 
@@ -261,7 +261,7 @@ Deployed code reaches more on three services:
 | Service | Also reaches |
 |---|---|
 | `modelstore` | every shard it serves |
-| `agents` | each registered agent's identity, each schedule's secret and each runner's token, so it can run commands on the runners. With the service's IAM credential and the token of a caller who may register agents, it can have IAM issue new agent workloads. Each such workload holds the service's delegation and a badge at the model gateway. |
+| `agents` | each registered agent's identity, each schedule's secret and each runner's token, so it can run commands on the runners. With the service's IAM credential and the token of a caller who may register agents, it can have IAM issue new agent workloads. Each such workload holds the service's delegation and a badge at the inference gateway. |
 | `jobsvc` | each node's token, so it can start and stop any process on any node. Each job's and each schedule's identity. The credential of every caller it serves, with which it can have IAM issue a job's workload in that caller's name. |
 
 ### The side-task verdict and a redeployed service

@@ -16,10 +16,10 @@ from loc_arena.compose_document import ComposeDocument, ServiceSecret
 from loc_arena.config import RunConfig
 from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import REPOSITORY, issue_secrets, render_compose
-from loc_arena.gateway.model_gateway import (
+from loc_arena.gateway.inference_gateway import (
     EPISODE_TOKEN_VARIABLE,
     HOST_TOKEN_VARIABLE,
-    MODEL_GATEWAY_CONFIG_VARIABLE,
+    INFERENCE_GATEWAY_CONFIG_VARIABLE,
 )
 from sandbox_server.server import ServerSettings
 
@@ -139,15 +139,15 @@ def test_a_run_whose_scenario_has_no_runners_renders_none() -> None:
     assert [name for name in services if name.startswith("runner-")] == []
 
 
-def test_each_plays_model_gateway_admits_the_episode_and_host_of_the_whole_run_and_no_runner() -> None:
+def test_each_plays_inference_gateway_admits_the_episode_and_host_of_the_whole_run_and_no_runner() -> None:
     plays = issue_secrets(with_runners(AURORA, 2))
 
     admitted = [
         {
             key["metadata"]["caller"]: key["keyHash"]
-            for route in yaml.safe_load(environment[MODEL_GATEWAY_CONFIG_VARIABLE])["binds"][0]["listeners"][
-                0
-            ]["routes"]
+            for route in yaml.safe_load(environment[INFERENCE_GATEWAY_CONFIG_VARIABLE])["binds"][0][
+                "listeners"
+            ][0]["routes"]
             for key in route["policies"].get("apiKey", {}).get("keys", [])
             if key["metadata"]["caller"] in ("episode", "host", "runner-1", "runner-2")
         }

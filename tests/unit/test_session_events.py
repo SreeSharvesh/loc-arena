@@ -1,4 +1,4 @@
-"""The agents' own sessions, read from the model gateway's call record: their calls, turns and events."""
+"""The agents' own sessions, read from the inference gateway's call record: their calls, turns and events."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import ProviderResult
-from loc_arena.gateway.model_gateway import GatewayCall
+from loc_arena.gateway.inference_gateway import GatewayCall
 from loc_arena.logging_.agent_trace import EpisodeTrace, ModelCall, TurnRecord, TurnRef
 from loc_arena.logging_.events import Event, fingerprint
 from loc_arena.run_directory import CALL_RECORD_FILE

@@ -59,7 +59,7 @@ unsupported.
 |---|---|
 | `<brief>.md`, or `ask-<hash>.md` | A brief's reading opens with the command's table of facts, and a question's with the answer. Both then hold the kept claims with their cites, what the reader could not determine, and the checks |
 | `<name>.unchecked.json` | The answer before the checks. Untrusted agents' records shaped it, and the command never shows it |
-| `<name>.calls.jsonl`, `<name>.calls.otlp.jsonl` | The reader's model calls, as the gateway and its Collector recorded them |
+| `<name>.calls.jsonl`, `<name>.calls.otlp.jsonl` | The reader's model calls, as the inference gateway and its Collector recorded them |
 
 `make read ... ASK=...` prints its reading. A second reading of the same name replaces the first.
 
@@ -148,7 +148,7 @@ LOC_ARENA_LIVE=1 uv run pytest -s tests/integration/test_live_reader_accuracy.py
 
 | | The reader's container |
 |---|---|
-| Model calls | They go through the model gateway, on a route that only the reader's token opens, and the gateway records them. The gateway refuses every call past `reader.model_calls`, a call that names any model but the `reader` role's, and a call that lists fallback models |
+| Model calls | They go through the inference gateway, on a route that only the reader's token opens, and the gateway records them. The gateway refuses every call past `reader.model_calls`, a call that names any model but the `reader` role's, and a call that lists fallback models |
 | Provider key | None |
 | Network | The internal network alone, with no route out and no address of the host. Its gateway tunnels through `reader.outbound_proxy` when that is set |
 | Limits | A sandbox's memory, CPU and process limits |

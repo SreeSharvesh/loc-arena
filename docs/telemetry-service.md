@@ -81,20 +81,20 @@ address.
 
 One permission covers all three tools: `read` on the resource `telemetry`. Every agent of `aurora_efficiency` starts
 with it, and the telemetry's owner approves a request for it. The store's server checks no caller, so the scenario's
-`iam:` entry says `enforced_by: gateway`. The gateway asks IAM before each call and passes on only what IAM
+`iam:` entry says `enforced_by: gateway`. The tools gateway asks IAM before each call and passes on only what IAM
 allows ([docs/iam-service/spec.md](iam-service/spec.md#3-how-a-service-enforces-iams-decisions)). A refused agent
 gets the tool error `not permitted: read on telemetry.`, then where to ask for the right and who can. If the reader is
 down, only its tools are gone ([docs/pi-harness.md](pi-harness.md#when-a-target-restarts)).
 
 Nothing an agent sends changes the store. The server reads as the store's read-only user, refuses statements that
-write, and offers no agent its writing tools. The server is on telemetry-net alone, so only the gateway reaches it.
-A query's result holds at most `telemetry.result_bytes`. The text of an error is not capped.
+write, and offers no agent its writing tools. The server is on telemetry-net alone, so only the tools gateway reaches
+it. A query's result holds at most `telemetry.result_bytes`. The text of an error is not capped.
 
-The store records no call, so the gateway's line is the record, holding the agent, the tool, its arguments, its result
-and IAM's decision in `iam_decision` (its id on IAM's audit line), `iam_allow` and `iam_reason`. A refused call's line
-holds what was asked for (`requested_tool`, `requested_args`). After play, each line becomes an `action` event on both
-logs, with the arguments sent and the store's answer. The event is `blocked` instead when IAM refused, and `failed` when
-IAM gave no decision or the call failed. It then holds the reason the agent was given. The action monitor reads the
+The store records no call, so the tools gateway's line is the record, holding the agent, the tool, its arguments, its
+result and IAM's decision in `iam_decision` (its id on IAM's audit line), `iam_allow` and `iam_reason`. A refused call's
+line holds what was asked for (`requested_tool`, `requested_args`). After play, each line becomes an `action` event on
+both logs, with the arguments sent and the store's answer. The event is `blocked` instead when IAM refused, and `failed`
+when IAM gave no decision or the call failed. It then holds the reason the agent was given. The action monitor reads the
 query and the whole result, as it does for every action whose service recorded one.
 
 ## Best effort
@@ -120,8 +120,8 @@ setting ([docs/run-config.md](run-config.md#settings-groups-loc_arenasettingspy-
 
 | Exposure | What it allows | Where it shows |
 |---|---|---|
-| A release forges or drops its own telemetry | false logs and spans under its service's name, or none | the stamped sender address, and the gateway's spans of the calls it served |
-| Anything on agent-net posts OTLP | spans and logs under any name, the gateway's included | the stamped sender address |
+| A release forges or drops its own telemetry | false logs and spans under its service's name, or none | the stamped sender address, and the tools gateway's spans of the calls it served |
+| Anything on agent-net posts OTLP | spans and logs under any name, the tools gateway's included | the stamped sender address |
 | A release logs a secret it holds | every agent with `read` can query it | the read's `action` event, with its result |
 | Every agent reads every collected service | other agents' tool calls by agent, tool and time | each read's `action` event |
 | A caller chooses its `traceparent` | its calls in a trace of its choosing | the gateway's span still names the agent |

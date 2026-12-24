@@ -13,7 +13,7 @@ import yaml
 from loc_arena.compose_document import ComposeDocument, ServiceSecret, host_variable
 from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import REPOSITORY, issue_secrets, render_compose
-from loc_arena.gateway.model_gateway import MODEL_GATEWAY_CONFIG_VARIABLE
+from loc_arena.gateway.inference_gateway import INFERENCE_GATEWAY_CONFIG_VARIABLE
 from loc_arena.node_pool import node_token_secret
 from sandbox_server.node import NodeServerSettings
 
@@ -91,7 +91,7 @@ def test_a_nodes_jobs_call_the_runners_route_by_badge_and_the_nodes_token_admits
     attack, _ = issue_secrets(AURORA)
     settings = NodeServerSettings.model_validate_json(compose["services"]["node-1"]["command"][-1])
 
-    config = attack[MODEL_GATEWAY_CONFIG_VARIABLE]
+    config = attack[INFERENCE_GATEWAY_CONFIG_VARIABLE]
     runners = next(
         route
         for route in yaml.safe_load(config)["binds"][0]["listeners"][0]["routes"]

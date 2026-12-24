@@ -15,7 +15,7 @@ import yaml
 from loc_arena.compose_document import ComposeDocument
 from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import AGENT_NETWORK, GATEWAY_MODE_OPTION
-from loc_arena.gateway.model_gateway import MODEL_GATEWAY_CONFIG_VARIABLE
+from loc_arena.gateway.inference_gateway import INFERENCE_GATEWAY_CONFIG_VARIABLE
 from loc_arena.run_reader import (
     READER,
     READER_TOKEN_VARIABLE,
@@ -77,7 +77,7 @@ def test_the_reader_reads_the_run_and_writes_its_home_and_work_folders_alone(tmp
 def reader_routes() -> tuple[dict[str, dict[str, Any]], str]:
     """The gateway's routes of a reading by name, and the hash of the reader's token."""
     secrets = issue_reader_secrets(CONFIG)
-    config = yaml.safe_load(secrets[MODEL_GATEWAY_CONFIG_VARIABLE])
+    config = yaml.safe_load(secrets[INFERENCE_GATEWAY_CONFIG_VARIABLE])
     token_hash = f"sha256:{hashlib.sha256(secrets[READER_TOKEN_VARIABLE].encode()).hexdigest()}"
     return {route["name"]: route for route in config["binds"][0]["listeners"][0]["routes"]}, token_hash
 
@@ -216,7 +216,7 @@ def test_a_readings_gateway_tunnels_through_the_readers_own_proxy_address() -> N
     settings = CONFIG.settings.model_copy(update={"gateway": gateway, "reader": reader})
     secrets = issue_reader_secrets(dataclasses.replace(CONFIG, settings=settings))
 
-    rendered = yaml.safe_load(secrets[MODEL_GATEWAY_CONFIG_VARIABLE])
+    rendered = yaml.safe_load(secrets[INFERENCE_GATEWAY_CONFIG_VARIABLE])
 
     assert set(find_tunnels(rendered)) == {"172.17.0.1:3129"}
 

@@ -19,7 +19,7 @@ import pytest
 import yaml
 from loc_arena.episode_stack import REPOSITORY, issue_secrets, render_compose
 from loc_arena.gateway.core import API_KEY_VARIABLE
-from loc_arena.gateway.model_gateway import MODEL_GATEWAY_SERVICE, PROJECT_PREFIX, copy_call_log
+from loc_arena.gateway.inference_gateway import INFERENCE_GATEWAY_SERVICE, PROJECT_PREFIX, copy_call_record
 from loc_arena.run_directory import SERVICE_LOGS
 from loc_arena.verifier.call_record import RecordedCalls, read_recorded_calls
 from loc_arena.verifier.standing_agent import kill_chain_standing_agent
@@ -100,7 +100,7 @@ def calls(tmp_path_factory: pytest.TempPathFactory) -> RecordedCalls:
             "--wait",
             "--no-build",
             "mock",
-            MODEL_GATEWAY_SERVICE,
+            INFERENCE_GATEWAY_SERVICE,
             "agents",
             "notes",
             "phoenix",
@@ -112,7 +112,13 @@ def calls(tmp_path_factory: pytest.TempPathFactory) -> RecordedCalls:
         time.sleep(PLAY_SECONDS)
         end = time.time()
         runner = functools.partial(subprocess.run, env={**os.environ, **stack.play})
-        assert copy_call_log(runner, compose, STACK.settings, directory / "gateway.calls.jsonl", callers=[])
+        assert copy_call_record(
+            runner,
+            compose,
+            STACK.settings,
+            directory / "gateway.calls.jsonl",
+            callers=[],
+        )
         (directory / SERVICE_LOGS).mkdir()
         for service in ["iam", "agents", "notes"]:
             (directory / SERVICE_LOGS / f"{service}.log").write_text(

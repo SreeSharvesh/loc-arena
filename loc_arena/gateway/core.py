@@ -1,6 +1,6 @@
 """The gateway provider, the scripted coworker's batch endpoint and recorded host calls.
 
-Agents use agentgateway. Host callers use the provider through the gateway. The core records
+Agents call the inference gateway. Host callers use the provider through it. The core records
 judge and research calls and enforces the teacher quota on the coworker's batch endpoint.
 """
 

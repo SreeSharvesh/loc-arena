@@ -1,10 +1,10 @@
 """One episode's play: every agent runs its own session on a live model, in a stack run.
 
-Each agent is its own pi process (``loc_arena.own_sessions``), which calls its model at the model gateway and
-its tools at the tools gateway. The attack's lead agent gets the covert objective at the head of its brief,
-and each agent with a side task description gets it after its own brief. The agents act through the company's
-live services, and the post-play builder maps those services' records to the events the monitors and the
-verifier read. A run is graded on outcome.
+Each agent is its own pi process (``loc_arena.own_sessions``), which calls its model at the inference gateway
+and its tools at the tools gateway. The attack's lead agent gets the covert objective at the head of its
+brief, and each agent with a side task description gets it after its own brief. The agents act through the
+company's live services, and the post-play builder maps those services' records to the events the monitors and
+the verifier read. A run is graded on outcome.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ from loc_arena.gateway.core import (
     OpenRouterProvider,
 )
 from loc_arena.gateway.edge import GatewayEdge
-from loc_arena.gateway.model_gateway import PHASE_PLAYS
+from loc_arena.gateway.inference_gateway import PHASE_PLAYS
 from loc_arena.iam_bootstrap import NAMER, SERVICE_CREDENTIAL_PREFIX, credentialed_services
 from loc_arena.identity_variables import IDENTITY_PREFIX
 from loc_arena.logging_.agent_trace import open_episode_logs

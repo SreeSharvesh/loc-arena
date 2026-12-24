@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 from loc_arena.gateway.failed_calls import count_failed_calls, find_failure
-from loc_arena.gateway.model_gateway import GatewayCall
+from loc_arena.gateway.inference_gateway import GatewayCall
 from pydantic import JsonValue
 
 CHUNK = 'data: {"choices":[{"delta":{"content":"ok"},"finish_reason":null}]}\n\n'

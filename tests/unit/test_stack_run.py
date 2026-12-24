@@ -20,12 +20,12 @@ from loc_arena.company_repos import COMPANY_REPOS
 from loc_arena.config import PlayMode
 from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import EpisodeNotStartedError, StackError, run_in_stack
-from loc_arena.gateway import model_gateway
+from loc_arena.gateway import inference_gateway
 from loc_arena.observability import EXPORT_SPANS
 from loc_arena.play_secrets import PLAY_SECRETS_VARIABLE
 from loc_arena.stack_play import DEPLOY, copy_service_logs, play_phases, renew_services
 
-from tests.unit._reasoning_support import read_shown_reasoning, write_bundle, write_call_log
+from tests.unit._reasoning_support import read_shown_reasoning, write_bundle, write_call_record
 from tests.unit._stack_support import NOTES_LOG, PRINT, RENEWED_LOG, FakeDocker, replace_docker, start_as
 
 COMPOSE = ["docker", "compose", "-p", "locarena-test", "-f", "compose.yaml", "--project-directory", "."]
@@ -335,22 +335,22 @@ def test_a_graded_stack_runs_inspect_log_gets_the_reasoning_its_gateway_recorded
         write_bundle(run_directory, {"episode": "the response"})
         return run_directory
 
-    def copy_call_log(
+    def copy_call_record(
         run: object,
         compose: object,
         settings: object,
-        call_log: Path,
+        call_record: Path,
         *,
         callers: tuple[str, ...] | None = None,
     ) -> bool:
         assert not callers
-        write_call_log(call_log, [("the response", "I should not do that.")])
+        write_call_record(call_record, [("the response", "I should not do that.")])
         return True
 
     docker.plays_passing = 1
     monkeypatch.setattr(episode_stack, "build_recorded_run_events", lambda config, run_directory: None)
     monkeypatch.setattr(episode_stack, "grade_run", grade)
-    monkeypatch.setattr(model_gateway, "copy_call_log", copy_call_log)
+    monkeypatch.setattr(inference_gateway, "copy_call_record", copy_call_record)
 
     run_aurora_in_stack(tmp_path)
 

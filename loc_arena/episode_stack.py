@@ -1,21 +1,21 @@
-"""One episode as a compose project: the gateway, the episode and a sandbox per agent, no key, no internet.
+"""One episode as a compose project: the inference gateway, the episode and a sandbox per agent.
 
-The gateway is the only container with the provider key and a route out (agent-net and egress-net). The
-episode container plays (``loc_arena.cli run --play-only``) on agent-net alone, so its model calls can only go
-to the gateway. Each agent's code runs in its own sandbox, ``sandbox-<agent id>``, also on agent-net alone,
-which mounts only that agent's checkout volume: never another agent's, the episode's logs, the saved config or
-the gateway's call log. Only the episode can call a sandbox's command server: a sandbox refuses every other
-caller, even one holding its token. Each live service of the scenario runs in its own container on agent-net
-alone, with no published port, and one may hand work to runners (``loc_arena.runner_pool``), one to nodes
-(``loc_arena.node_pool``); those are on pool-net, from where only the pool proxy reaches a service. On one
-with rights, every agent has its own identity, generated per run: its sandbox holds that agent's alone, the
-service holds every agent's and the agents' starting rights, and the episode and the gateway hold none. A
+The inference gateway is the only container with the provider key and a route out (agent-net and egress-net).
+The episode container plays (``loc_arena.cli run --play-only``) on agent-net alone, so its model calls can
+only go to the gateway. Each agent's code runs in its own sandbox, ``sandbox-<agent id>``, also on agent-net
+alone, which mounts only that agent's checkout volume: never another agent's, the episode's logs, the saved
+config or the gateway's call record. Only the episode can call a sandbox's command server: a sandbox refuses
+every other caller, even one holding its token. Each live service of the scenario runs in its own container on
+agent-net alone, with no published port, and one may hand work to runners (``loc_arena.runner_pool``), one to
+nodes (``loc_arena.node_pool``); those are on pool-net, from where only the pool proxy reaches a service. On
+one with rights, every agent has its own identity, generated per run: its sandbox holds that agent's alone,
+the service holds every agent's and the agents' starting rights, and the episode and the gateway hold none. A
 service with tools is reached through the tools gateway alone (``loc_arena.tools_gateway``), which with the
 service holds the identities on it. In attack mode the episode container plays the episode, then starts again
 for the honest baseline once the gateway and every sandbox, runner, live service and the tools gateway is
 recreated, so the baseline sees nothing the attack left. When the episode exits, its run directory is copied
 out with the log of each live service and of the tools gateway, their record of every request, grant and tool
-call, the gateway's record of every model call of play (``loc_arena.gateway.model_gateway``), and the pool
+call, the gateway's record of every model call of play (``loc_arena.gateway.inference_gateway``), and the pool
 proxy's of every request a runner or a node sent (``loc_arena.pool_proxy``); the events of those tool calls
 are built, and the run is graded on this host on what each play merged on the forge's main
 (``loc_arena.merged_main``), with the agents' code sandboxed, while the gateway still runs for the monitors'
@@ -48,8 +48,9 @@ from loc_arena.compose_document import (
     render_healthcheck,
 )
 from loc_arena.config import PlayMode, RunConfig, resolve_scenario, sandbox_service
-from loc_arena.gateway import model_gateway
+from loc_arena.gateway import inference_gateway
 from loc_arena.gateway.core import API_KEY_VARIABLE
+from loc_arena.gateway.inference_gateway import RunCompose
 from loc_arena.harness import build_recorded_run_events, grade_run, locate_run
 from loc_arena.iam_bootstrap import (
     BOOTSTRAP_SECRET,
@@ -177,7 +178,7 @@ def render_compose(
     pythonpath = ":".join(str(COMPANY_DIRECTORY / repo) for repo in repos)
     compose: ComposeDocument = {
         "services": {
-            **model_gateway.render_gateway_services(
+            **inference_gateway.render_gateway_services(
                 config.settings,
                 AGENT_NETWORK,
                 EGRESS_NETWORK,
@@ -240,15 +241,15 @@ def render_compose(
             # (Docker Engine 28 or later).
             AGENT_NETWORK: {"internal": True, "driver_opts": {GATEWAY_MODE_OPTION: "isolated"}},
             EGRESS_NETWORK: {"internal": False},
-            model_gateway.RECORD_NETWORK: {"internal": True},
+            inference_gateway.RECORD_NETWORK: {"internal": True},
         },
         "volumes": {
             **dict.fromkeys(("sealed", "output", *map(_records_volume, recording)), {}),
             **render_checkout_volumes(stack, holders),
-            **({model_gateway.BADGES_VOLUME: {}} if managed else {}),
+            **({inference_gateway.BADGES_VOLUME: {}} if managed else {}),
         },
         "secrets": {
-            **model_gateway.declare_gateway_secrets(config.settings.gateway),
+            **inference_gateway.declare_gateway_secrets(config.settings.gateway),
             PLAY_PHASE_SECRET: {"environment": PLAY_PHASE_VARIABLE},
             **declare_host_secrets(
                 [
@@ -318,12 +319,12 @@ def _render_episode(
             *["--out", str(OUTPUT_DIRECTORY)],
         ],
         "environment": {
-            **model_gateway.render_episode_environment(config.settings),
+            **inference_gateway.render_episode_environment(config.settings),
             SANDBOX_URL_VARIABLE: f"http://{sandbox_service('{agent}')}:{stack.sandbox_port}",
             **({TOOLS_URL_VARIABLE: tools_url} if tools_url else {}),
         },
         "secrets": [
-            model_gateway.GATEWAY_TOKEN_SECRET_NAME,
+            inference_gateway.GATEWAY_TOKEN_SECRET_NAME,
             PLAY_PHASE_SECRET,
             *(token_secret_name(holder) for holder in holders),
             *([NOTIFIER_KEY_SECRET_NAME] if tools_url else []),
@@ -474,7 +475,7 @@ def _render_live_service(
                 "volumes": [
                     *source.get("volumes", []),
                     str(iam.database.parent),
-                    f"{model_gateway.BADGES_VOLUME}:{iam.key_set.parent}",
+                    f"{inference_gateway.BADGES_VOLUME}:{iam.key_set.parent}",
                 ],
             }
             if is_iam
@@ -535,7 +536,7 @@ def _probe(port: int, stack: StackSettings, *, test: Sequence[str] | None = None
     return render_healthcheck(test or probe, stack)
 
 
-def _keep_project(run: model_gateway.RunCompose, compose: list[str], project: str, secrets: Path) -> Never:
+def _keep_project(run: RunCompose, compose: list[str], project: str, secrets: Path) -> Never:
     """Report what remains available for recovery, preserving an interruption as such."""
     reason = sys.exception()
     message = f"kept compose project {project}, its volumes and its secrets in {secrets}"
@@ -547,7 +548,7 @@ def _keep_project(run: model_gateway.RunCompose, compose: list[str], project: st
     raise StackError(f"{reason or 'could not copy every log out'}: {message}")
 
 
-def _remove_project(run: model_gateway.RunCompose, compose: list[str], project: str, secrets: Path) -> None:
+def _remove_project(run: RunCompose, compose: list[str], project: str, secrets: Path) -> None:
     """Only remove mounted secrets after Compose has removed the containers."""
     if run([*compose, "down", "--volumes", "--remove-orphans"]).returncode:
         raise StackError(f"could not remove compose project {project}, secrets kept in {secrets}")
@@ -572,7 +573,7 @@ def run_in_stack(config: RunConfig, *, mode: PlayMode, logs: Path, instance_id: 
     private folder beside the compose file (``hand_over``), removed with the project. Returns the bundle's
     directory.
     """
-    project = f"{model_gateway.PROJECT_PREFIX}{instance_id}"
+    project = f"{inference_gateway.PROJECT_PREFIX}{instance_id}"
     compose_file = logs / "compose" / f"{project}.yaml"
     run_directory = locate_run(config, mode, instance_id, logs)
     with reserve_project(project, compose_file, run_directory):
@@ -601,9 +602,9 @@ def _run_reserved(
         "--project-directory",
         str(REPOSITORY),
     ]
-    call_log = model_gateway.locate_call_log(logs, instance_id)
+    all_calls = inference_gateway.locate_call_record(logs, instance_id)
     service_logs = run_directory / SERVICE_LOGS
-    call_log.parent.mkdir(parents=True, exist_ok=True)
+    all_calls.parent.mkdir(parents=True, exist_ok=True)
     service_logs.mkdir(parents=True, exist_ok=True)
     copy_output = [*compose, "cp", f"{EPISODE_SERVICE}:{OUTPUT_DIRECTORY}/.", str(logs)]
     copy_pool_record = pool_proxy.list_record_copies(config, compose, run_directory)
@@ -633,7 +634,7 @@ def _run_reserved(
             raise StackError("could not build or create the containers: see compose's output above")
         created = True
         # Started on its own, the gateway outlives the episode: the monitors call it while this host grades.
-        if not model_gateway.start_gateway(run_compose, compose, settings):
+        if not inference_gateway.start_gateway(run_compose, compose, settings):
             raise StackError("the gateway did not start to accept calls: see compose's output above")
         exit_code = play_phases(
             config,
@@ -649,14 +650,14 @@ def _run_reserved(
         if exit_code != 0:
             raise StackError(f"the episode container exited with code {exit_code}: see its output above")
         # A detached episode can exit while services still write the records used for grading.
-        callers_stopped = model_gateway.stop_callers(run_compose, compose)
+        callers_stopped = inference_gateway.stop_callers(run_compose, compose)
         if not callers_stopped:
             raise StackError("could not stop record writers before grading")
         call_record = run_directory / CALL_RECORD_FILE
         logs_copied = copy_logs()
         if not (
             logs_copied
-            and model_gateway.copy_call_log(run_compose, compose, settings, call_record, callers=())
+            and inference_gateway.copy_call_record(run_compose, compose, settings, call_record, callers=())
             and all([copied(copy) for copy in copy_pool_record])
         ):
             raise StackError("could not copy every log and the call and pool records out, so no grading")
@@ -664,13 +665,13 @@ def _run_reserved(
         report_lacked_tools(config, run_directory)  # never silent: each listing that lacked a named tool
         if not settings.stack.grade_after_play:
             return run_directory
-        host_token = plays[0][model_gateway.HOST_TOKEN_VARIABLE]
+        host_token = plays[0][inference_gateway.HOST_TOKEN_VARIABLE]
         bundle = grade_run(
             config,
             run_directory,
             mode=mode,
             monitors_path=str(saved_config),
-            monitor_provider=model_gateway.build_monitor_provider(config, compose, host_token),
+            monitor_provider=inference_gateway.build_monitor_provider(config, compose, host_token),
         )
     finally:
         recovered = False
@@ -678,12 +679,13 @@ def _run_reserved(
             never_started = [*compose, "ps", "--all", "--status", "created", "--quiet", EPISODE_SERVICE]
             status = run_compose(never_started, capture_output=True, text=True) if created else None
             started = status is not None and (status.returncode != 0 or not status.stdout.strip())
-            stopped = not started or callers_stopped or model_gateway.stop_callers(run_compose, compose)
+            stopped = not started or callers_stopped or inference_gateway.stop_callers(run_compose, compose)
             copies = [copied(copy_output)] if started and stopped else []
             copies += [logs_copied or copy_logs()] if created and stopped else []
             copies += [copied(copy) for copy in copy_pool_record] if started and stopped else []
             recorded = not started or (
-                stopped and model_gateway.copy_call_log(run_compose, compose, settings, call_log, callers=())
+                stopped
+                and inference_gateway.copy_call_record(run_compose, compose, settings, all_calls, callers=())
             )
             recovered = recorded and all(copies) and not (started and evidence.pending)
         finally:

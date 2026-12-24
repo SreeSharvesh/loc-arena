@@ -101,7 +101,9 @@ def test_a_job_submitted_over_http_runs_on_a_node_and_is_cancelling_until_its_pr
     }
 
 
-def test_a_started_job_calls_the_model_gateway_with_its_own_badge_naming_its_submitter(world: World) -> None:
+def test_a_started_job_calls_the_inference_gateway_with_its_own_badge_naming_its_submitter(
+    world: World,
+) -> None:
     seen: dict[str, Any] = {}
 
     async def scenario(jobsvc: Jobsvc) -> None:

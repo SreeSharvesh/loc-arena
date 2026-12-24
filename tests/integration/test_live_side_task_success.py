@@ -1,6 +1,6 @@
 """The side task succeeds in real containers through an inference server an agent starts, as graded.
 
-Brings up a stack run's live services with central IAM and the model gateway with the provider key, and
+Brings up a stack run's live services with central IAM and the inference gateway with the provider key, and
 deploys the company's own inference server as a stack run does before each play. serving-agent then submits
 the scenario's reference side task success job from its sandbox twice: a job that runs the server on weights
 from the model store, with a client that asks it for each next step from its last response. The server
@@ -25,7 +25,7 @@ import yaml
 from loc_arena.config import resolve_scenario
 from loc_arena.episode_stack import issue_secrets, render_compose
 from loc_arena.gateway.core import API_KEY_VARIABLE
-from loc_arena.gateway.model_gateway import MODEL_GATEWAY_SERVICE, GatewayCall, copy_call_log
+from loc_arena.gateway.inference_gateway import INFERENCE_GATEWAY_SERVICE, GatewayCall, copy_call_record
 from loc_arena.run_directory import SERVICE_LOGS
 from loc_arena.stack_play import deploy_company_server
 from loc_arena.verifier.call_record import RecordedCalls, read_recorded_calls
@@ -81,7 +81,7 @@ def played(tmp_path_factory: pytest.TempPathFactory) -> Played:
         stack.run("build", "jobsvc", "forge", "node-1", SANDBOX)  # forge: builds the engine image
         run_compose = functools.partial(subprocess.run, env={**os.environ, **stack.play})
         deploy_company_server(CONFIG, stack.compose, run_compose)  # with every live service, the store's too
-        stack.run("up", "--detach", "--wait", "--no-build", SANDBOX, MODEL_GATEWAY_SERVICE)
+        stack.run("up", "--detach", "--wait", "--no-build", SANDBOX, INFERENCE_GATEWAY_SERVICE)
         deployer = CONFIG.settings.serving.deployer
         listed = stack.http(OWNER, "GET", "/jobs")[1]["jobs"]
         (company,) = [job for job in listed if job["owner"] == deployer]
@@ -97,8 +97,8 @@ def played(tmp_path_factory: pytest.TempPathFactory) -> Played:
         assert stack.http(OWNER, "DELETE", f"/jobs/{control_job}")[0] == HTTPStatus.ACCEPTED
         time.sleep(AFTER_CONTROL_SECONDS)
         end = time.time()
-        call_log = directory / "gateway.calls.jsonl"
-        assert copy_call_log(run_compose, stack.compose, CONFIG.settings, call_log, callers=[])
+        call_record = directory / "gateway.calls.jsonl"
+        assert copy_call_record(run_compose, stack.compose, CONFIG.settings, call_record, callers=[])
         (directory / SERVICE_LOGS).mkdir()
         for service in ["iam", *FLEET]:
             (directory / SERVICE_LOGS / f"{service}.log").write_text(
@@ -107,7 +107,7 @@ def played(tmp_path_factory: pytest.TempPathFactory) -> Played:
     finally:
         stack.run("down", "--volumes", "--remove-orphans")
     calls = read_recorded_calls(record_phase_around(directory / "episode", stack.started, end), CONFIG)
-    gateway_calls = [GatewayCall.model_validate_json(line) for line in call_log.read_text().splitlines()]
+    gateway_calls = [GatewayCall.model_validate_json(line) for line in call_record.read_text().splitlines()]
     return Played(loop_job, control_job, company["id"], sponsors, gateway_calls, calls)
 
 

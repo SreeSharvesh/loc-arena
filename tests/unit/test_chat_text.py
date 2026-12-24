@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 
 import pytest
-from loc_arena.gateway.model_gateway import parse_body
+from loc_arena.gateway.inference_gateway import parse_body
 from loc_arena.verifier.chat_text import read_prompt, read_response
 from pydantic import JsonValue
 

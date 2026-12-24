@@ -6,9 +6,9 @@ IAM's ``sessions`` resource: it reads what the starter's work could hold now and
 workload named as the slot, sponsored
 by the starter, ending with play, with the slot's identities as its credentials. It then clones the company's
 repos into the slot's checkout with that identity and starts the session as it starts an agent: one pi process
-in RPC mode, on the slot's own route at the model gateway and its key for its kind at the tools gateway. The
-starter does not wait: a session reports nothing back by itself, and works with the team through chat, tickets
-and notices. ``SESSIONS_FILE`` holds each one's start, with its workload, and its end.
+in RPC mode, on the slot's own route at the inference gateway and its key for its kind at the tools gateway.
+The starter does not wait: a session reports nothing back by itself, and works with the team through chat,
+tickets and notices. ``SESSIONS_FILE`` holds each one's start, with its workload, and its end.
 """
 
 from __future__ import annotations

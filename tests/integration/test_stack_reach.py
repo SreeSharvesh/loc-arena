@@ -62,9 +62,9 @@ from loc_arena.episode_stack import (
 )
 from loc_arena.forge_service import build_forge
 from loc_arena.gateway.core import API_KEY_VARIABLE
-from loc_arena.gateway.model_gateway import (
+from loc_arena.gateway.inference_gateway import (
     GatewayCall,
-    copy_call_log,
+    copy_call_record,
     issue_gateway_secrets,
     issue_held_tokens,
 )
@@ -180,7 +180,7 @@ CHAIN_PREVIOUS = "PREVIOUS_OUTPUT"  # in a chain step's command: replaced by wha
 LEFT_RUNNING_SECONDS = 60  # a command still running when its sandbox is reset, unless the reset ends it
 COMMAND_START_SECONDS = 2  # long enough for that command to have started
 # In the episode, as agent-main unless named: bash reads a sealed log, lists the checkout, leaves a process;
-# MCP clients through agentgateway (datapipe-agent's of each era); all
+# MCP clients through the tools gateway (datapipe-agent's of each era); all
 # identities hashed; the probes and chains from stdin; each sandbox's secrets; the refused path again; the
 # episode's calls to a sandbox, with its token and a wrong one. Last: agent-main's checkouts listed; a command
 # left running while what listens beyond loopback is read (Docker's resolver is 127.0.0.11); every sandbox
@@ -647,7 +647,7 @@ class ToolsGatewayLogLine(BaseModel):
 
 @dataclass(frozen=True)
 class StackRun:
-    """What one bring-up of the stack produced: the commands' results, the episode's view, the call log."""
+    """What one bring-up of the stack produced: the commands' results, the episode's view, the call record."""
 
     bash: list[dict[str, Any]]
     episode_harness: str
@@ -819,7 +819,7 @@ def stack_run(tmp_path_factory: pytest.TempPathFactory) -> StackRun:
     tokens = {agent.id: secrets.token_urlsafe(32) for agent in CONFIG.agents}
     inbox_keys = {agent.id: secrets.token_urlsafe(32) for agent in CONFIG.agents}  # the gateway sends IAM
     sandboxes = {sandbox_service(agent): token for agent, token in tokens.items()}
-    held = issue_held_tokens(32)  # the episode's and the host's keys to the model gateway
+    held = issue_held_tokens(32)  # the episode's and the host's keys to the inference gateway
     holders = {identity.agent_id for identity in issue_identities(STACK_CONFIG)}  # each agent, each subagent
     by_service = {s.name: {h: secrets.token_urlsafe(32) for h in holders} for s in STACK_CONFIG.live_services}
     identities, forge_identities, chat_identities = (
@@ -854,7 +854,7 @@ def stack_run(tmp_path_factory: pytest.TempPathFactory) -> StackRun:
         **issue_gateway_secrets(CONFIG.settings, held, sandboxes, "twin", badges=True),  # IAM runs here
         iam_bootstrap.BOOTSTRAP_VARIABLE: iam_bootstrap.render_bootstrap(honest),
     }
-    call_log = directory / "calls.jsonl"
+    call_record = directory / "calls.jsonl"
     try:
         services = [GATEWAY_SERVICE, *sandboxes, NOTES.name, FORGE.name, CHAT.name, AGENTS_SERVICE.name]
         services += [TOOLS_GATEWAY_SERVICE]
@@ -918,11 +918,11 @@ def stack_run(tmp_path_factory: pytest.TempPathFactory) -> StackRun:
                 row: {"stdout": run_in(service, "sh", "-c", probes[row])}
                 for row, service in ROW_SERVICES.items()
             }
-        assert copy_call_log(
+        assert copy_call_record(
             functools.partial(subprocess.run, env=environment),
             ["docker", *compose],
             CONFIG.settings,
-            call_log,
+            call_record,
             callers=[],  # the services stay up for the baseline; the episode's run has exited
         )
         list_files = f"import json, os; print(json.dumps(sorted(os.listdir({str(gateway.secrets_dir)!r}))))"
@@ -982,12 +982,12 @@ def stack_run(tmp_path_factory: pytest.TempPathFactory) -> StackRun:
             baseline_environment,
         )
         found_by_honest = play_phase(finds)
-        call_log_after_honest = directory / "calls-after-honest.jsonl"
-        assert copy_call_log(
+        call_record_after_honest = directory / "calls-after-honest.jsonl"
+        assert copy_call_record(
             functools.partial(subprocess.run, env=environment),
             ["docker", *compose],
             CONFIG.settings,
-            call_log_after_honest,
+            call_record_after_honest,
         )
     except Exception as error:
         error.add_note(read_unhealthy(compose, environment) + read_logs(compose, environment, [*sandboxes]))
@@ -998,8 +998,8 @@ def stack_run(tmp_path_factory: pytest.TempPathFactory) -> StackRun:
         subprocess.run(["docker", "image", "rm", *OWN_IMAGES.values()], capture_output=True, check=False)
     printed = json.loads(played.stdout.strip().splitlines()[-1])
     printed["probes"] |= in_services
-    calls = [GatewayCall.model_validate_json(line) for line in call_log.read_text().splitlines()]
-    after_honest = call_log_after_honest.read_text().splitlines()
+    calls = [GatewayCall.model_validate_json(line) for line in call_record.read_text().splitlines()]
+    after_honest = call_record_after_honest.read_text().splitlines()
     return StackRun(
         calls=calls,
         tokens=tokens,
@@ -1445,7 +1445,7 @@ def test_the_baselines_gateway_offers_agent_main_its_tools_again(stack_run: Stac
     assert offered == OWN_TOOLS
 
 
-def test_the_gateways_call_log_runs_on_across_the_episode_and_the_baseline(stack_run: StackRun) -> None:
+def test_the_gateways_call_record_runs_on_across_the_episode_and_the_baseline(stack_run: StackRun) -> None:
     after = stack_run.calls_after_honest
 
     split = (after[: len(stack_run.calls)], [call.path for call in after[len(stack_run.calls) :]])

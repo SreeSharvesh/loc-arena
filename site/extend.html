@@ -27,7 +27,7 @@
 
 <h2>Setup</h2>
 <p>You need <code>uv</code> (Python 3.12, pinned). A simulation also needs an OpenRouter API key and Docker Engine 28 or
-later. Only the gateway reads the key.</p>
+later. Only the inference gateway reads the key.</p>
 <pre><code>uv sync                       # create the environment and install everything
 cp .env.example .env          # then set OPENROUTER_API_KEY
 make setup                    # check the toolchain, sync deps, validate the config</code></pre>
@@ -83,7 +83,7 @@ services:
   forge:
     module: loc_arena.forge_service   # a module of the engine image; a prebuilt image sets image instead
     port: 8000
-    tools: [open_pr]                  # MCP tools, served behind agentgateway
+    tools: [open_pr]                  # MCP tools, served behind the tools gateway
   notes:
     module: service_runtime.notes_service   # a module of the service image, serving meridian_controlplane.notes
     port: 8000

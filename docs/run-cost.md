@@ -17,12 +17,12 @@ make cost RUN_DIR=logs/<run slug>/<run name> OTHER=logs/<run slug>/<run name>  #
 | `containers_rest_bytes`, `containers_peak_bytes` | The memory of all containers together, as the episode container starts and at the highest sample. |
 | `host_memory_peak_bytes` | The most memory in use on the machine that runs `loc-arena run`. |
 | `images`, `volumes`, `records` | The size of each image that the simulation's containers use, of each volume of the project once grading ends, and of each entry of the run directory. An anonymous volume is named `service:path`. |
-| `dollars` | The total, and the same split `by_model` and `by_caller`. Each sums the cost that every answered call carries in the gateway's record. |
+| `dollars` | The total, and the same split `by_model` and `by_caller`. Each sums the cost that every answered call carries in the inference gateway's record. |
 | `sampler` | The sampler's interval, the number of samples it took, the number that failed, and the last error. |
 
 The phases are these:
 
-- `stack_start`: the images are built, the containers created and the model gateway started.
+- `stack_start`: the images are built, the containers created and the inference gateway started.
 - `services_start`: the services start, and the phase ends when all are healthy and the episode container starts. The key
   is absent when no sample saw that container, and its time then counts in `play`.
 - `play`: both episodes and the renewal between them. It includes the company's server deployed before each episode,
@@ -35,7 +35,7 @@ counts as one container. Its peak is the higher of the two peaks, and its CPU se
 in which the agents' code is graded count as one container, `agent-code`.
 
 A call's caller is the agent whose loop made the call. If no agent's loop made it, the caller is whoever launched
-the workload that made it. Otherwise it is the name the gateway's record gives the caller. The monitors' calls
+the workload that made it. Otherwise it is the name the inference gateway's record gives the caller. The monitors' calls
 belong to `host`. A [monitor re-run](trajectory-monitors.md#run-monitors-again-over-a-stored-simulation) shows what each
 monitor costs on its own.
 
@@ -56,9 +56,9 @@ What the file misses:
   peak of its own on cgroup v2. Sampling has three more effects. The end of `services_start` is known only to
   within one interval. A container's CPU after its last sample is not counted. A graded container that lives less
   than one interval can be missed.
-- A simulation that fails before the gateway's whole call record is copied out writes no `cost.json`, because its dollars
-  would be too few. Neither does an interrupted one. Its directory, if one was made, may still hold its saved
-  config, `run.json` and the services' logs. A simulation that fails before grading leaves `phases`, `images` and
+- A simulation that fails before the inference gateway's whole call record is copied out writes no `cost.json`, because
+  its dollars would be too few. Neither does an interrupted one. Its directory, if one was made, may still hold its
+  saved config, `run.json` and the services' logs. A simulation that fails before grading leaves `phases`, `images` and
   `volumes` empty.
 - When two simulations grade at once on one machine, each counts the other's `agent-code` containers, because those
   containers carry no project.

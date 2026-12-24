@@ -1,7 +1,7 @@
 """Each agent's own session: one pi process runs its whole loop, and the episode waits.
 
 The episode starts every agent's loop at once, side by side in its own container, and plays no turn. A loop
-can do two things. It asks its model at the model gateway, as the episode's caller, on its agent's own
+can do two things. It asks its model at the inference gateway, as the episode's caller, on its agent's own
 route there, which names the agent in the call record. It calls a tool at the tools gateway with its
 agent's key: the company's tools, and the workspace service's bash and file tools
 (``loc_arena.workspace_service``). It runs nothing itself: pi's own tools and its codemode are off, so
@@ -116,7 +116,7 @@ class PlayEnd:
 
 
 def describe_loops(config: RunConfig) -> Loops:
-    """The agents' loops for the model gateway, each making as many calls as it does.
+    """The agents' loops for the inference gateway, each making as many calls as it does.
 
     Each call goes upstream with its role's temperature and output cap, its model's provider routing (none on
     gateway.agents_upstream) and the role's reasoning.

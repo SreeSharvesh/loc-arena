@@ -20,7 +20,12 @@ from pathlib import Path
 from loc_arena.company_repos import FORGE
 from loc_arena.compose_document import ComposeDocument, ComposeLogging
 from loc_arena.config import EPISODE_SERVICE, RunConfig, sandbox_service
-from loc_arena.gateway.model_gateway import MODEL_GATEWAY_SERVICE, drain_record, start_gateway, stop_callers
+from loc_arena.gateway.inference_gateway import (
+    INFERENCE_GATEWAY_SERVICE,
+    drain_record,
+    start_gateway,
+    stop_callers,
+)
 from loc_arena.merged_main import read_stack_forge, write_played_forge
 from loc_arena.node_pool import list_node_services
 from loc_arena.observability import PHOENIX_SERVICE, export_spans
@@ -122,8 +127,8 @@ def list_logged_services(config: RunConfig) -> list[str]:
 
 
 def keep_whole_logs(config: RunConfig, compose: ComposeDocument) -> None:
-    """Have Docker keep every line of each log the engine reads, the model gateway's included."""
-    for service in [*list_logged_services(config), MODEL_GATEWAY_SERVICE]:
+    """Have Docker keep every line of each log the engine reads, the inference gateway's included."""
+    for service in [*list_logged_services(config), INFERENCE_GATEWAY_SERVICE]:
         compose["services"][service]["logging"] = WHOLE_LOG
 
 
@@ -191,10 +196,10 @@ def renew_services(
     """Before the honest baseline: every container agent code could leave state in, recreated empty.
 
     Those are each sandbox, a session slot's too, each runner, each live service, the tools gateway and the
-    company's Collector, which starts again with the new store's writer. The model gateway is recreated too,
-    so it admits the baseline's runners and counts their calls afresh, once its record is drained; that record
-    and its Collector run on. The episode stays, and so does each checkout volume until its sandbox's next
-    reset. Each logged service's log so far is first copied to its file in ``service_logs``, since a
+    company's Collector, which starts again with the new store's writer. The inference gateway is recreated
+    too, so it admits the baseline's runners and counts their calls afresh, once its record is drained; that
+    record and its Collector run on. The episode stays, and so does each checkout volume until its sandbox's
+    next reset. Each logged service's log so far is first copied to its file in ``service_logs``, since a
     recreated container starts a new log, then Phoenix's spans, once no runner can add one. The
     recreate uses ``baseline_environment``, whose identities and credentials are the baseline's own.
     Raises ``StackError`` when a log cannot be copied or the record does not drain, so nothing is recreated,
@@ -202,7 +207,7 @@ def renew_services(
     """
     evidence = evidence or PlayEvidence()
     renewed = [
-        MODEL_GATEWAY_SERVICE,
+        INFERENCE_GATEWAY_SERVICE,
         *(
             sandbox_service(holder)
             for holder in [*(agent.id for agent in config.agents), *name_slots(config)]

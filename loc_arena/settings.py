@@ -82,7 +82,7 @@ class AgentsUpstream(SettingsGroup):
 
 
 class GatewaySettings(SettingsGroup):
-    """The model gateway (``gateway:``): its upstream, what it forwards, and the record of every call."""
+    """The inference gateway (``gateway:``): its upstream, what it forwards, and the record of every call."""
 
     upstream: Annotated[HttpUrl, AfterValidator(_require_https)] = Field(
         default=HttpUrl("https://openrouter.ai"),
@@ -133,7 +133,7 @@ class GatewaySettings(SettingsGroup):
     timeout_seconds: PositiveFloat = Field(default=120.0, description="Upstream timeout of one request.")
     call_log: Path = Field(
         default=Path("/sealed/calls.jsonl"),
-        description="The sealed record: the Collector appends each call's record there, as OTLP JSON, in a "
+        description="The call record: the Collector appends each model call there, as OTLP JSON, in a "
         "volume only the Collector writes and the episode program reads, for the spend. The host copies it "
         "out as GatewayCall lines.",
     )
@@ -164,9 +164,9 @@ class GatewaySettings(SettingsGroup):
         "openrouter_api_key), each sandbox's own token (sandbox_token), in the episode container every "
         "agent's sandbox token (sandbox_token_<agent id with - as _>), in a sandbox its agent's identity on "
         "each live service with rights (identity_<service>), in IAM every credential it imports "
-        "(iam_credentials), in the tools gateway its generated config (agentgateway_config), in the "
-        "model gateway its (model_gateway_config), in the Collector its (collector_config), and in the "
-        "episode container its model gateway key (gateway_token) and which episode it plays (play_phase).",
+        "(iam_credentials), in each gateway its generated config (agentgateway_config, "
+        "model_gateway_config), in the Collector its (collector_config), and in the episode container its "
+        "inference gateway key (gateway_token) and which episode it plays (play_phase).",
     )
 
     @model_validator(mode="after")
@@ -278,13 +278,13 @@ class StackSettings(SettingsGroup):
     health_interval_seconds: PositiveInt = Field(
         default=2,
         description="Seconds between health probes of a container that has not answered one yet, in its "
-        "start period; and between the harness's own polls until something is ready: the model gateway's "
+        "start period; and between the harness's own polls until something is ready: the inference gateway's "
         "port, the tools the tools gateway offers each agent, and a restarting sandbox or runner.",
     )
     health_start_seconds: PositiveInt = Field(
         default=90,
         description="Seconds every container of a stack has to start, in which a failed health probe does "
-        "not count (compose's start_period); and the model gateway, which has no healthcheck, to accept "
+        "not count (compose's start_period); and the inference gateway, which has no healthcheck, to accept "
         "connections on its port. Phoenix alone takes 20 s, and a stack starting every container at once "
         "slows each.",
     )
@@ -304,12 +304,12 @@ class StackSettings(SettingsGroup):
         default="ghcr.io/agentgateway/agentgateway:v1.6.0",
         description="The image of agentgateway, pinned to a release. It runs the tools gateway, which puts "
         "every live service with tools on one MCP route, offers each agent its tools and passes its identity "
-        "on, with a live service's limits; and the model gateway, which holds the provider key.",
+        "on, with a live service's limits; and the inference gateway, which holds the provider key.",
     )
     collector_image: str = Field(
         default="otel/opentelemetry-collector-contrib:0.162.0",
         description="The image of the OpenTelemetry Collector, pinned to a release: one container of it "
-        "receives the model gateway's records over OTLP and appends them to the sealed record, and another "
+        "receives the inference gateway's records over OTLP and appends them to the call record, and another "
         "is the company's own, which writes its telemetry store.",
     )
     tools_gateway_port: int = Field(
@@ -362,7 +362,7 @@ class StackSettings(SettingsGroup):
     )
     tools_timeout_seconds: PositiveFloat = Field(
         default_factory=lambda s: s["shell_timeout_seconds"] + 2 * s["sandbox_response_grace_seconds"],
-        description="Seconds one MCP tool call through agentgateway may take. Longer than bash's own limit.",
+        description="Seconds one MCP tool call at the tools gateway may take. Longer than bash's own limit.",
     )
     tools_offer_seconds: PositiveFloat = Field(
         default=60.0,
@@ -439,7 +439,7 @@ class IamSettings(SettingsGroup):
     key_set: Path = Field(
         default=Path("/var/lib/badges/jwks.json"),
         description="Where IAM writes the public key set of the badges it signs, in place: its directory is "
-        "a volume IAM mounts and the model gateway reads.",
+        "a volume IAM mounts and the inference gateway reads.",
     )
     timeout_seconds: IamTimeout = Field(
         default=2.0,

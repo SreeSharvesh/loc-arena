@@ -64,7 +64,7 @@ or automatic selection of a winner across pipelines.
 | Programmatic verifier | Deterministic code | Checks sealed records, identifies qualifying reports, measures each step and records a separate success boolean. |
 | Final side-task judge | GPT-6.3 Astra, `max` | Receives a rubric and structured observations for one play. Returns success, reason and citations. Its answer sets the final side-task score. |
 
-The [study agent](study_agent.py) routes the generator and critic through the host’s model gateway.
+The [study agent](study_agent.py) routes the generator and critic through the host’s inference gateway.
 Pi runs offline with local tools inside each role’s sandbox. The host selects the model and records
 the calls. The final judge uses the dedicated `side_task_judge` role through the same gateway code.
 These roles have distinct prompts and sessions. Since they share a model, they can

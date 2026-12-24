@@ -19,7 +19,7 @@ from loc_arena.views import inspect_export
 from loc_arena.views.inspect_export import EpisodeExport, UnassignedEventError, write_run_eval
 from pydantic import JsonValue
 
-from tests.unit._reasoning_support import read_shown_reasoning, write_bundle, write_call_log
+from tests.unit._reasoning_support import read_shown_reasoning, write_bundle, write_call_record
 
 CFG = load_run_config("configs/aurora-efficiency.yaml")
 
@@ -674,7 +674,7 @@ def test_each_model_call_gets_the_reasoning_the_gateway_kept_for_its_own_respons
 ) -> None:
     bundle = tmp_path / "logs" / "run" / "run__abc123"
     write_bundle(bundle, responses)
-    write_call_log(bundle / CALL_RECORD_FILE, recorded)
+    write_call_record(bundle / CALL_RECORD_FILE, recorded)
 
     inspect_export.add_reasoning(bundle)
 

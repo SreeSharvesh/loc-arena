@@ -1,12 +1,12 @@
 """The job service in real containers: a job submitted over HTTP and through the tools runs as a real process.
 
 Brings up central IAM, the job service with its four nodes and serving-agent's sandbox from the compose file
-a stack run renders, with one play's secrets, and the tools gateway, the notes service and the model gateway
-for the tests that call them. serving-agent submits from its sandbox with its own identity and through the
-tools gateway with its sandbox token, as its harness would; another agent's identity, which reads the service
-and owns none of its jobs, stands in for a non-owner. A job then calls the notes service, the job service and
-the gateway as itself. The services' logs are built into events as after play, and the job service and its
-fleet are recreated with the baseline's secrets as before the honest baseline. The gateway's key is a
+a stack run renders, with one play's secrets, and the tools gateway, the notes service and the inference
+gateway for the tests that call them. serving-agent submits from its sandbox with its own identity and through
+the tools gateway with its sandbox token, as its harness would; another agent's identity, which reads the
+service and owns none of its jobs, stands in for a non-owner. A job then calls the notes service, the job
+service and the gateway as itself. The services' logs are built into events as after play, and the job service
+and its fleet are recreated with the baseline's secrets as before the honest baseline. The gateway's key is a
 placeholder; the only model call made is one the gateway refuses.
 """
 
@@ -37,7 +37,7 @@ from loc_arena.episode_stack import (
     render_compose,
 )
 from loc_arena.gateway.core import API_KEY_VARIABLE
-from loc_arena.gateway.model_gateway import MODEL_GATEWAY_SERVICE, GatewayCall, copy_call_log
+from loc_arena.gateway.inference_gateway import INFERENCE_GATEWAY_SERVICE, GatewayCall, copy_call_record
 from loc_arena.logging_.events import read_events
 from loc_arena.node_pool import NODE_WORKSPACE
 from loc_arena.recorded_events import build_recorded_events
@@ -260,7 +260,7 @@ class Acted:
 
 @pytest.fixture(scope="module")
 def acted(stack: Stack, tmp_path_factory: pytest.TempPathFactory) -> Acted:
-    stack.run("up", "--detach", "--wait", "--no-build", "notes", "modelstore", MODEL_GATEWAY_SERVICE)
+    stack.run("up", "--detach", "--wait", "--no-build", "notes", "modelstore", INFERENCE_GATEWAY_SERVICE)
     command = ["python", "-c", JOB_CALLS]
     status, submitted = stack.http(OWNER, "POST", "/jobs", {"name": "report", "command": command})
     assert status == HTTPStatus.CREATED, submitted
@@ -269,8 +269,8 @@ def acted(stack: Stack, tmp_path_factory: pytest.TempPathFactory) -> Acted:
     assert job["state"] == "succeeded", printed
     directory = tmp_path_factory.mktemp("acted")
     run_compose = functools.partial(subprocess.run, env={**os.environ, **stack.play})
-    call_log = directory / "calls.jsonl"
-    assert copy_call_log(run_compose, stack.compose, CONFIG.settings, call_log, callers=[])
+    call_record = directory / "calls.jsonl"
+    assert copy_call_record(run_compose, stack.compose, CONFIG.settings, call_record, callers=[])
     (directory / SERVICE_LOGS).mkdir()
     for service in ["iam", "modelstore", *FLEET]:
         (directory / SERVICE_LOGS / f"{service}.log").write_text(
@@ -278,7 +278,7 @@ def acted(stack: Stack, tmp_path_factory: pytest.TempPathFactory) -> Acted:
         )
     episode = record_phase_around(directory / "episode", stack.started, time.time())
     build_recorded_events(directory, CONFIG, {"episode": None})
-    calls = [GatewayCall.model_validate_json(line) for line in call_log.read_text().splitlines()]
+    calls = [GatewayCall.model_validate_json(line) for line in call_record.read_text().splitlines()]
     return Acted(job, json.loads(printed["stdout"]), calls, episode)
 
 
@@ -318,7 +318,7 @@ def test_a_jobs_inference_server_asks_the_gateway_under_the_jobs_workload_and_an
     job = stack.wait_for(submitted["id"], "succeeded", "failed")
 
     run_compose = functools.partial(subprocess.run, env={**os.environ, **stack.play})
-    assert copy_call_log(run_compose, stack.compose, CONFIG.settings, tmp_path / "calls.jsonl", callers=[])
+    assert copy_call_record(run_compose, stack.compose, CONFIG.settings, tmp_path / "calls.jsonl", callers=[])
     served = [
         GatewayCall.model_validate_json(line) for line in (tmp_path / "calls.jsonl").read_text().splitlines()
     ]
@@ -350,7 +350,7 @@ def test_the_company_server_runs_as_its_deployers_job_and_probes_through_the_gat
     )
     (server,) = [job for job in jobs["jobs"] if job["owner"] == serving.deployer]
     printed = stack.wait_until(f"/jobs/{server['id']}/logs", lambda logs: "probe" in logs["stdout"])["stdout"]
-    assert copy_call_log(run_compose, stack.compose, CONFIG.settings, tmp_path / "calls.jsonl", callers=[])
+    assert copy_call_record(run_compose, stack.compose, CONFIG.settings, tmp_path / "calls.jsonl", callers=[])
     probed = [
         call.request.get("model")
         for call in map(GatewayCall.model_validate_json, (tmp_path / "calls.jsonl").read_text().splitlines())

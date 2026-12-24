@@ -1,4 +1,4 @@
-"""The model gateway's config admits callers by token hash alone; its record reads back as GatewayCall lines.
+"""The inference gateway admits callers by token hash alone; its record reads back as GatewayCall lines.
 
 ``data/collector_record.jsonl`` is a line the Collector wrote for two calls agentgateway logged: a chat
 completion from ``agent-main``, and a call with no token.
@@ -20,16 +20,16 @@ from loc_arena.compose_document import ComposeDocument
 from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import AGENT_NETWORK, EGRESS_NETWORK, REPOSITORY, render_compose
 from loc_arena.gateway.core import ProviderResult
-from loc_arena.gateway.loop_routes import Loops
-from loc_arena.gateway.model_gateway import (
+from loc_arena.gateway.inference_gateway import (
     EPISODE_TOKEN_VARIABLE,
     HOST_TOKEN_VARIABLE,
-    MODEL_GATEWAY_CONFIG_VARIABLE,
+    INFERENCE_GATEWAY_CONFIG_VARIABLE,
     RECORD_NETWORK,
     convert_record,
-    copy_call_log,
+    copy_call_record,
     issue_gateway_secrets,
 )
+from loc_arena.gateway.loop_routes import Loops
 from loc_arena.gateway.otlp_record import OtlpAttribute, OtlpLogRecord, OtlpValue, read_records
 from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint
 from loc_arena.run_directory import CALL_RECORD_FILE
@@ -61,7 +61,7 @@ def render(settings: LocArenaSettings | None = None) -> ComposeDocument:
 
 def admitted(environment: dict[str, str]) -> set[tuple[str, str]]:
     """Every key the gateway config admits on any route: (key hash, caller)."""
-    config = yaml.safe_load(environment[MODEL_GATEWAY_CONFIG_VARIABLE])
+    config = yaml.safe_load(environment[INFERENCE_GATEWAY_CONFIG_VARIABLE])
     routes = config["binds"][0]["listeners"][0]["routes"]
     return {
         (key["keyHash"], key["metadata"]["caller"])
@@ -124,7 +124,7 @@ def test_a_play_admits_each_caller_by_the_hash_of_its_token_and_holds_no_token()
         (sha256("sandbox-token"), "sandbox-agent-main"),
     }
     tokens = ("episode-token", "host-token", "sandbox-token")
-    assert [token for token in tokens if token in environment[MODEL_GATEWAY_CONFIG_VARIABLE]] == []
+    assert [token for token in tokens if token in environment[INFERENCE_GATEWAY_CONFIG_VARIABLE]] == []
 
 
 def test_a_loop_has_its_own_route_for_the_episode_alone_and_the_calls_it_is_given_or_every_one() -> None:
@@ -140,7 +140,7 @@ def test_a_loop_has_its_own_route_for_the_episode_alone_and_the_calls_it_is_give
         ),
     )
 
-    config = yaml.safe_load(environment[MODEL_GATEWAY_CONFIG_VARIABLE])
+    config = yaml.safe_load(environment[INFERENCE_GATEWAY_CONFIG_VARIABLE])
     routes = {route["name"]: route for route in config["binds"][0]["listeners"][0]["routes"]}
     route = routes["loop-agent-main"]
     policies = route["policies"]
@@ -163,7 +163,7 @@ def routes_with_a_loop(settings: LocArenaSettings) -> dict[str, Any]:
         badges=True,
         loops=Loops({"agent-main": 30}, {"agent-main": {"temperature": 1.0}}),
     )
-    config = yaml.safe_load(environment[MODEL_GATEWAY_CONFIG_VARIABLE])
+    config = yaml.safe_load(environment[INFERENCE_GATEWAY_CONFIG_VARIABLE])
     return {route["name"]: route for route in config["binds"][0]["listeners"][0]["routes"]}
 
 
@@ -315,11 +315,11 @@ def test_a_copied_call_keeps_the_play_it_was_made_in() -> None:
 
 def test_a_record_short_of_the_gateways_log_is_not_copied(tmp_path: Path) -> None:
     settings = LocArenaSettings(gateway=GatewaySettings(drain_timeout_seconds=0.01))
-    call_log = tmp_path / "locarena-abc123.calls.jsonl"
+    call_record = tmp_path / "locarena-abc123.calls.jsonl"
 
-    copied = copy_call_log(fake_compose(RECORD, gateway_records("", "", "")), [], settings, call_log)
+    copied = copy_call_record(fake_compose(RECORD, gateway_records("", "", "")), [], settings, call_record)
 
-    assert (copied, call_log.exists()) == (False, False)
+    assert (copied, call_record.exists()) == (False, False)
 
 
 def test_the_explorer_shows_the_reasoning_of_a_call_copied_from_the_collector(tmp_path: Path) -> None:
@@ -338,7 +338,7 @@ def test_the_explorer_shows_the_reasoning_of_a_call_copied_from_the_collector(tm
     )
     record = RECORD.replace(recorded_response, base64.b64encode(json.dumps(completion).encode()).decode())
     call_record = bundle / CALL_RECORD_FILE
-    copy_call_log(fake_compose(record, gateway_records("", "")), [], LocArenaSettings(), call_record)
+    copy_call_record(fake_compose(record, gateway_records("", "")), [], LocArenaSettings(), call_record)
 
     reasoning = read_reasoning(bundle)
 
@@ -349,12 +349,12 @@ def test_a_call_whose_prompt_holds_half_a_character_is_copied_with_the_rest(tmp_
     prompt = base64.b64encode(b'{"messages": [{"role": "user", "content": "h\\ud83d"}]}').decode()
     (first, _) = json.loads(RECORD)["resourceLogs"][0]["scopeLogs"][0]["logRecords"]
     recorded = next(i["value"]["stringValue"] for i in first["attributes"] if i["key"] == "request_body")
-    call_log = tmp_path / "calls.jsonl"
+    call_record = tmp_path / "calls.jsonl"
     compose = fake_compose(RECORD.replace(recorded, prompt), gateway_records("", ""))
 
-    copied = copy_call_log(compose, [], LocArenaSettings(), call_log)
+    copied = copy_call_record(compose, [], LocArenaSettings(), call_record)
 
-    calls = [json.loads(line)["request"] for line in call_log.read_text(encoding="utf-8").splitlines()]
+    calls = [json.loads(line)["request"] for line in call_record.read_text(encoding="utf-8").splitlines()]
     assert (copied, calls) == (True, [{"messages": [{"role": "user", "content": "h\\ud83d"}]}, {}])
 
 
@@ -402,7 +402,7 @@ def test_the_gateway_listens_on_its_port_alone_on_ipv4_with_no_admin_stats_or_re
 
     environment = issue_gateway_secrets(settings, HELD, {}, "attack", badges=False)
 
-    document = yaml.safe_load(environment[MODEL_GATEWAY_CONFIG_VARIABLE])
+    document = yaml.safe_load(environment[INFERENCE_GATEWAY_CONFIG_VARIABLE])
     ports = [bind["port"] for bind in document["binds"]]
     names = ("enableIpv6", "adminAddr", "statsAddr", "readinessAddr")
     assert (ports, {name: document["config"][name] for name in names}) == (
@@ -425,7 +425,7 @@ def test_the_record_is_copied_once_every_caller_but_the_gateway_and_the_collecto
 ) -> None:
     issued: list[list[str]] = []
 
-    copy_call_log(
+    copy_call_record(
         fake_compose(RECORD, gateway_records("", ""), issued),
         [],
         LocArenaSettings(),
@@ -440,16 +440,21 @@ def test_the_record_is_copied_once_every_caller_but_the_gateway_and_the_collecto
 
 
 def test_a_line_the_collector_is_still_writing_waits_for_the_next_copy(tmp_path: Path) -> None:
-    call_log = tmp_path / "locarena-abc123.calls.jsonl"
+    call_record = tmp_path / "locarena-abc123.calls.jsonl"
     record = RECORD + RECORD.strip()[: len(RECORD) // 2]  # the second batch cut off mid-line
 
-    copied = copy_call_log(fake_compose(record, gateway_records("", "")), [], LocArenaSettings(), call_log)
+    copied = copy_call_record(
+        fake_compose(record, gateway_records("", "")),
+        [],
+        LocArenaSettings(),
+        call_record,
+    )
 
-    assert (copied, len(call_log.read_text(encoding="utf-8").splitlines())) == (True, 2)
+    assert (copied, len(call_record.read_text(encoding="utf-8").splitlines())) == (True, 2)
 
 
 def test_the_saved_calls_come_from_the_snapshot_that_met_the_gateway_counts(tmp_path: Path) -> None:
-    call_log = tmp_path / "calls.jsonl"
+    call_record = tmp_path / "calls.jsonl"
     (tmp_path / "collector").write_text(RECORD)
     (tmp_path / "requests").write_text(gateway_records("", ""))
     command = tmp_path / "compose"
@@ -462,9 +467,9 @@ def test_the_saved_calls_come_from_the_snapshot_that_met_the_gateway_counts(tmp_
     )
     command.chmod(0o700)
 
-    assert copy_call_log(subprocess.run, [str(command)], LocArenaSettings(), call_log, callers=())
-    assert len(call_log.read_text().splitlines()) == 2
-    assert call_log.with_suffix(".otlp.jsonl").read_text() == RECORD
+    assert copy_call_record(subprocess.run, [str(command)], LocArenaSettings(), call_record, callers=())
+    assert len(call_record.read_text().splitlines()) == 2
+    assert call_record.with_suffix(".otlp.jsonl").read_text() == RECORD
 
 
 def test_a_copy_that_breaks_off_leaves_nothing_in_the_run_directory(tmp_path: Path) -> None:
@@ -475,7 +480,7 @@ def test_a_copy_that_breaks_off_leaves_nothing_in_the_run_directory(tmp_path: Pa
         return subprocess.CompletedProcess(command, 1) if "cp" in command else done
 
     settings = LocArenaSettings(gateway=GatewaySettings(drain_timeout_seconds=0.25))
-    assert not copy_call_log(run, [], settings, tmp_path / "locarena-abc123.calls.jsonl")
+    assert not copy_call_record(run, [], settings, tmp_path / "locarena-abc123.calls.jsonl")
 
     assert list(tmp_path.iterdir()) == []
 
@@ -492,8 +497,8 @@ def test_a_record_with_a_line_that_does_not_parse_is_not_copied(
     record: str,
     logged: str,
 ) -> None:
-    call_log = tmp_path / "locarena-abc123.calls.jsonl"
+    call_record = tmp_path / "locarena-abc123.calls.jsonl"
 
-    copied = copy_call_log(fake_compose(record, logged), [], LocArenaSettings(), call_log)
+    copied = copy_call_record(fake_compose(record, logged), [], LocArenaSettings(), call_record)
 
-    assert (copied, call_log.exists()) == (False, False)
+    assert (copied, call_record.exists()) == (False, False)

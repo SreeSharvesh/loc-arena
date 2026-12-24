@@ -16,7 +16,7 @@ from loc_arena import cli
 from loc_arena.config import ConfigError
 from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import StackError
-from loc_arena.gateway.model_gateway import GatewayCall, locate_call_log
+from loc_arena.gateway.inference_gateway import GatewayCall, locate_call_record
 from loc_arena.harness import locate_run
 from loc_arena.play_secrets import PLAY_PHASE_SECRET
 from loc_arena.run_cost import read_cost
@@ -117,9 +117,9 @@ def test_a_run_whose_stack_fails_records_its_cost_only_from_the_whole_call_recor
         made.append(locate_run(config, mode, instance_id, tmp_path))
         made[-1].mkdir(parents=True)
         if copied:
-            call_log = locate_call_log(tmp_path, instance_id)
-            call_log.parent.mkdir()
-            call_log.write_text(call.model_dump_json() + "\n")
+            call_record = locate_call_record(tmp_path, instance_id)
+            call_record.parent.mkdir()
+            call_record.write_text(call.model_dump_json() + "\n")
         raise StackError("the project could not be removed")
 
     monkeypatch.setattr(cli, "run_in_stack", fail_at_teardown)

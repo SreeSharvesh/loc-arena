@@ -1,4 +1,4 @@
-"""The model gateway as a stack run renders it: agentgateway and the Collector, before a stand-in upstream.
+"""The inference gateway as a stack run renders it: agentgateway and its Collector, with a stand-in upstream.
 
 Every call is recorded with its caller, request and response, refused and failed ones included, and the record
 is copied out once the Collector holds every call agentgateway logged. The key reaches the upstream alone, and
@@ -26,15 +26,14 @@ import pytest
 import yaml
 from cryptography.hazmat.primitives.asymmetric import ec
 from jwt.algorithms import ECAlgorithm
-from loc_arena.gateway.loop_routes import Loops
-from loc_arena.gateway.model_gateway import (
+from loc_arena.gateway.inference_gateway import (
     EPISODE_TOKEN_VARIABLE,
-    MODEL_GATEWAY_SERVICE,
+    INFERENCE_GATEWAY_SERVICE,
     PROJECT_PREFIX,
     RUNNER_ROUTE_PREFIX,
     GatewayCall,
     RunCompose,
-    copy_call_log,
+    copy_call_record,
     declare_gateway_secrets,
     drain_record,
     fetch_record,
@@ -43,6 +42,7 @@ from loc_arena.gateway.model_gateway import (
     render_gateway_services,
     start_gateway,
 )
+from loc_arena.gateway.loop_routes import Loops
 from loc_arena.play_spend import PlaySpend
 from loc_arena.settings import GatewaySettings, LocArenaSettings
 from pydantic import HttpUrl, JsonValue
@@ -117,8 +117,8 @@ def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
     public = json.loads(ECAlgorithm.to_jwk(SIGNING_KEY.public_key()))
     key_set.write_text(json.dumps({"keys": [{**public, "kid": "iam-1", "alg": "ES256", "use": "sig"}]}))
     # IAM's key set as a file in place of IAM, which this test does not run.
-    services[MODEL_GATEWAY_SERVICE]["volumes"] = [f"{key_set}:{SETTINGS.iam.key_set}:ro"]
-    services[MODEL_GATEWAY_SERVICE]["depends_on"].pop(SETTINGS.iam.service)
+    services[INFERENCE_GATEWAY_SERVICE]["volumes"] = [f"{key_set}:{SETTINGS.iam.key_set}:ro"]
+    services[INFERENCE_GATEWAY_SERVICE]["depends_on"].pop(SETTINGS.iam.service)
     services["mock"] = {
         "image": SETTINGS.stack.image,
         "command": ["python", "-u", "/mock_upstream.py"],
@@ -154,7 +154,7 @@ def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
         run([*compose, "up", "--detach", "mock"], check=True, capture_output=True)
         assert start_gateway(run, compose, SETTINGS)
         published = run(
-            [*compose, "port", MODEL_GATEWAY_SERVICE, str(SETTINGS.gateway.port)],
+            [*compose, "port", INFERENCE_GATEWAY_SERVICE, str(SETTINGS.gateway.port)],
             capture_output=True,
             text=True,
         )
@@ -188,19 +188,19 @@ def call(
 
 def recorded(stack: Stack, model: str, deadline_seconds: float = 15.0) -> GatewayCall:
     """The record of the one call that asked for ``model``, copied out once the record has drained."""
-    call_log = stack.directory / "locarena-test.calls.jsonl"
+    call_record = stack.directory / "locarena-test.calls.jsonl"
     deadline = time.monotonic() + deadline_seconds
     while True:
-        assert copy_call_log(
+        assert copy_call_record(
             stack.run,
             stack.compose,
             SETTINGS,
-            call_log,
+            call_record,
             callers=[],
         )  # the test is the caller
         calls = [
             GatewayCall.model_validate_json(line)
-            for line in call_log.read_text(encoding="utf-8").splitlines()
+            for line in call_record.read_text(encoding="utf-8").splitlines()
         ]
         found = [
             each for each in calls if isinstance(each.request, dict) and each.request.get("model") == model
@@ -428,7 +428,7 @@ def test_a_call_in_flight_when_its_callers_stop_is_in_the_copied_record(stack: S
     headers = {"authorization": f"Bearer {SANDBOX_TOKEN}"}
     with httpx2.stream("POST", stack.url + CHAT, json=body, headers=headers, timeout=60) as response:
         next(response.iter_bytes())
-        copied = copy_call_log(
+        copied = copy_call_record(
             stack.run,
             stack.compose,
             SETTINGS,

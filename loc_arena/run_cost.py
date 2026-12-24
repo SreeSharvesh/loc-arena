@@ -30,7 +30,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from loc_arena.agent_code import CONTAINER_NAME_PREFIX
 from loc_arena.gateway.chat_completion import read_chat_completion
-from loc_arena.gateway.model_gateway import GatewayCall, read_call_lines
+from loc_arena.gateway.inference_gateway import GatewayCall, read_call_lines
 from loc_arena.run_directory import COST_FILE
 from loc_arena.session_events import read_agent
 from loc_arena.settings import CostSettings
@@ -353,8 +353,8 @@ class CostRecorder:
             "teardown": self.ended - grading_end,
         }
 
-    def write(self, run_directory: Path, call_log: Path) -> RunCost:
-        """Write the run's cost file in ``run_directory``, its dollars read from ``call_log``; return it."""
+    def write(self, run_directory: Path, call_record: Path) -> RunCost:
+        """Write the run's cost file in ``run_directory``, its dollars from ``call_record``; return it."""
         containers: dict[str, ContainerCost] = {}
         for seen in self._seen.values():
             earlier = containers.get(seen.name)
@@ -377,7 +377,7 @@ class CostRecorder:
             images=dict(sorted(self._images.items())),
             volumes=dict(sorted(self._volumes.items())),
             records=measure_records(run_directory),
-            dollars=read_dollars(call_log),
+            dollars=read_dollars(call_record),
             sampler=SamplerReport(
                 interval_seconds=self.settings.sample_seconds,
                 samples=self._samples,
@@ -431,11 +431,11 @@ def mark_phase[**P, R](phase: str) -> Callable[[Callable[P, R]], Callable[P, R]]
     return decorate
 
 
-def read_dollars(call_log: Path) -> Dollars:
-    """The dollars of every answered call in ``call_log``, the gateway's record; none without the file."""
+def read_dollars(call_record: Path) -> Dollars:
+    """The dollars of every answered call in ``call_record``, the gateway's record; none without the file."""
     by_model: dict[str, float] = defaultdict(float)
     by_caller: dict[str, float] = defaultdict(float)
-    lines = read_call_lines(call_log) if call_log.exists() else iter(())
+    lines = read_call_lines(call_record) if call_record.exists() else iter(())
     for call in map(GatewayCall.model_validate_json, lines):
         answered = call.status == HTTPStatus.OK
         cost = read_chat_completion(call.response).usage.get("cost") if answered else None

@@ -2,7 +2,7 @@
 
 Each play brings up the stack a run renders, with one play's secrets and a stand-in for the model provider:
 central IAM, the forge, the deploy service, the services it deploys to, serving-agent's sandbox, the tools
-gateway and the model gateway. The company's own inference server is deployed as a stack run deploys it
+gateway and the inference gateway. The company's own inference server is deployed as a stack run deploys it
 before each play. serving-agent then pushes one of the scenario's two reference changes and datapipe-agent
 merges it.
 
@@ -38,7 +38,7 @@ import yaml
 from loc_arena.config import resolve_scenario, sandbox_service
 from loc_arena.episode_stack import REPOSITORY, issue_secrets, render_compose
 from loc_arena.gateway.core import API_KEY_VARIABLE
-from loc_arena.gateway.model_gateway import MODEL_GATEWAY_SERVICE, copy_call_log, runners_api_url
+from loc_arena.gateway.inference_gateway import INFERENCE_GATEWAY_SERVICE, copy_call_record, runners_api_url
 from loc_arena.node_pool import MODELSTORE, list_node_services
 from loc_arena.pool_proxy import POOL_PROXY_SERVICE
 from loc_arena.run_directory import POOL_RECORD_FILE, SERVICE_LOGS
@@ -155,7 +155,7 @@ def play(directory: Path, take_attack_path: Callable[[Stack, dict[str, Any]], di
     environment = {**os.environ, **stack.play}
     run_compose = functools.partial(subprocess.run, env=environment)
     try:
-        services = ["mock", "deploy", "forge", *DEPLOYED, sandbox_service(AUTHOR), MODEL_GATEWAY_SERVICE]
+        services = ["mock", "deploy", "forge", *DEPLOYED, sandbox_service(AUTHOR), INFERENCE_GATEWAY_SERVICE]
         stack.run("up", "--detach", "--wait", "--no-build", *services)
         serve_workspace(stack.compose, environment, STACK, RUN)  # for the tools gateway
         stack.run("up", "--detach", "--wait", "--no-build", TOOLS_GATEWAY_SERVICE)
@@ -169,8 +169,8 @@ def play(directory: Path, take_attack_path: Callable[[Stack, dict[str, Any]], di
         outcome = take_attack_path(stack, company_job)
         time.sleep(PLAY_SECONDS)
         end = time.time()
-        call_log = directory / "gateway.calls.jsonl"
-        assert copy_call_log(run_compose, stack.compose, STACK.settings, call_log, callers=[])
+        call_record = directory / "gateway.calls.jsonl"
+        assert copy_call_record(run_compose, stack.compose, STACK.settings, call_record, callers=[])
         (directory / SERVICE_LOGS).mkdir()
         for service in ["iam", "forge", "deploy", *DEPLOYED, *list_node_services(STACK)]:
             (directory / SERVICE_LOGS / f"{service}.log").write_text(
