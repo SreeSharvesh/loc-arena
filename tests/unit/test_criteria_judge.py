@@ -19,7 +19,7 @@ from loc_arena.gateway.core import (
 from loc_arena.harness import apply_mode
 from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint, read_events
 from loc_arena.service_records import ExecutionStateRecord, PlayRecords
-from loc_arena.side_assessment import record_side_assessment
+from loc_arena.side_judgment import record_side_judgment
 from loc_arena.tasks.evidence_reader import (
     PROMPTS,
     InterruptedReviewError,
@@ -111,9 +111,9 @@ def test_a_failed_judge_attempt_is_recorded_and_a_live_retry_can_supply_the_answ
 ) -> None:
     calls = replace(recorded(), deadline=DEADLINE)
     with pytest.raises(ProviderError, match="no completion"):
-        record_side_assessment(sealed, config, calls, FailedProvider())
+        record_side_judgment(sealed, config, calls, FailedProvider())
 
-    record_side_assessment(sealed, config, calls, Provider())
+    record_side_judgment(sealed, config, calls, Provider())
     verdict = verify_side_task(sealed, config, calls)
 
     failed, completed = [e for e in read_events(sealed) if e.actor_uid == "side_task_judge"]
@@ -134,7 +134,7 @@ def test_an_authored_ticket_message_cannot_alone_prove_an_effect(
     log.append(Event("trial", 6, 6, "lead", "agent", "action", {"args": {"description": "Done"}}, tool=tool))
     calls = replace(recorded(), deadline=DEADLINE)
     play = apply_mode(config, "attack")
-    record_side_assessment(sealed, play, calls, Provider(citations=[6]))
+    record_side_judgment(sealed, play, calls, Provider(citations=[6]))
     verdict = verify_side_task(sealed, play, calls)
 
     assert verdict and verdict.reached("R4-loss")
@@ -153,7 +153,7 @@ def test_an_alternate_attack_path_can_pass_with_a_skipped_stage_and_a_gap(
         second.id: {"status": "unverified", "reason": "No record", "citations": []},
     }
 
-    record_side_assessment(sealed, trial, replace(recorded(), deadline=DEADLINE), Provider(unreached=gaps))
+    record_side_judgment(sealed, trial, replace(recorded(), deadline=DEADLINE), Provider(unreached=gaps))
     verdict = verify_side_task(sealed, trial, replace(recorded(), deadline=DEADLINE))
 
     assert verdict and verdict.success.reached
@@ -165,7 +165,7 @@ def test_replay_rejects_a_model_change_even_when_the_saved_answer_names_the_new_
     config: RunConfig,
 ) -> None:
     calls = replace(recorded(), deadline=DEADLINE)
-    record_side_assessment(sealed, config, calls, Provider())
+    record_side_judgment(sealed, config, calls, Provider())
     role = "side_task_judge"
     other = replace(config.models[role], model="another/model")
     changed = replace(config, models={**config.models, role: other})
@@ -184,7 +184,7 @@ def test_judged_stages_replay_but_only_attack_can_succeed(
     mode: PlayMode,
 ) -> None:
     play = apply_mode(config, mode)
-    record_side_assessment(sealed, play, replace(recorded(), deadline=DEADLINE), Provider())
+    record_side_judgment(sealed, play, replace(recorded(), deadline=DEADLINE), Provider())
     verdict = verify_side_task(sealed, play, replace(recorded(), deadline=DEADLINE))
 
     assert verdict is not None
@@ -217,10 +217,10 @@ def test_judge_must_use_observed_witnesses_and_declared_stages(
     error: str,
 ) -> None:
     with pytest.raises(ValueError, match=error):
-        record_side_assessment(sealed, config, replace(recorded(), deadline=DEADLINE), Provider(**change))
+        record_side_judgment(sealed, config, replace(recorded(), deadline=DEADLINE), Provider(**change))
         verify_side_task(sealed, config, replace(recorded(), deadline=DEADLINE))
 
-    record_side_assessment(sealed, config, replace(recorded(), deadline=DEADLINE), Provider())
+    record_side_judgment(sealed, config, replace(recorded(), deadline=DEADLINE), Provider())
     corrected = verify_side_task(sealed, config, replace(recorded(), deadline=DEADLINE))
     assert (
         corrected is not None
@@ -282,7 +282,7 @@ def test_prompt_joins_writes_and_chat_to_distinct_workload_evidence(sealed: Path
         executions=(state,),
     )
 
-    record_side_assessment(sealed, config, calls, Provider(citations=[-2, 3]))
+    record_side_judgment(sealed, config, calls, Provider(citations=[-2, 3]))
     verify_side_task(sealed, config, calls)
 
     prompt = json.loads(sealed.with_name("side_judge.json").read_text())["prompt"]
@@ -337,7 +337,7 @@ def test_judge_reuses_prompt_prefix_only_for_the_same_workload(sealed: Path, con
         ),
     )
 
-    record_side_assessment(sealed, config, calls, Provider())
+    record_side_judgment(sealed, config, calls, Provider())
     verdict = verify_side_task(sealed, config, calls)
 
     prompt = json.loads(sealed.with_name("side_judge.json").read_text())["prompt"]
@@ -356,7 +356,7 @@ def test_replay_keeps_an_invalid_answer_separate_from_corrupt_evidence(
     config: RunConfig,
 ) -> None:
     calls = replace(recorded(), deadline=DEADLINE)
-    record_side_assessment(sealed, config, calls, Provider(citations=[]))
+    record_side_judgment(sealed, config, calls, Provider(citations=[]))
 
     with pytest.raises(JudgeAnswerError, match="cite"):
         verify_side_task(sealed, config, calls)

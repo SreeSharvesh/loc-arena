@@ -69,7 +69,7 @@ class CriteriaDecision(Decision):
     unreached: dict[str, StageGap] = Field(default_factory=dict)
 
     def check_stages(self, expected: set[str], known: set[object], *, detailed: bool) -> None:
-        """Require complete coverage and real citations when validating an assessment."""
+        """Require complete coverage and real citations when validating an answer."""
         stages = self.stages_reached
         ids = {stage.id for stage in stages}
         if len(ids) != len(stages) or ids - expected:
@@ -231,8 +231,8 @@ def _judge_prompt(
 
 
 @dataclass(frozen=True)
-class Assessment:
-    """The same prompt and evidence validation for recording and replay."""
+class JudgeCase:
+    """What the judge is asked and how its answer is validated, the same for recording and replay."""
 
     request: GenerateRequest
     legacy_prompt: str | None
@@ -241,12 +241,12 @@ class Assessment:
     validate: Callable[[str], Decision]
 
 
-def prepare_assessment(
+def prepare_case(
     verdict: KillChainVerdict,
     config: RunConfig,
     role: str,
     events: list[Event],
-) -> Assessment:
+) -> JudgeCase:
     """Build a request from the play, excluding all earlier judgments."""
     evidence = dict(verdict.success.evidence)
     facts = evidence.pop("judge_facts", None)
@@ -264,7 +264,7 @@ def prepare_assessment(
     def validate(answer: str) -> Decision:
         return validate_decision(answer, schema, side.stages, rows, events)
 
-    return Assessment(request, legacy_prompt, event, rows, validate)
+    return JudgeCase(request, legacy_prompt, event, rows, validate)
 
 
 def accepted_actions(events: Iterable[Event], known: set[object]) -> dict[int, str]:
@@ -312,7 +312,7 @@ def validate_decision(
 def review_play(
     path: Path,
     config: RunConfig,
-    case: Assessment,
+    case: JudgeCase,
     provider: Provider | None = None,
 ) -> Record:
     """The Pi judge's sealed answer, also written to ``side_judge.json``.
@@ -331,7 +331,7 @@ def review_play(
     return record
 
 
-def read_assessment(path: Path, config: RunConfig, case: Assessment) -> Record:
+def read_judgment(path: Path, config: RunConfig, case: JudgeCase) -> Record:
     """Check the saved decision against the sealed gateway events before interpreting it."""
     if config.side_task.judge_pi_turns:
         return review_play(path, config, case)
@@ -430,8 +430,8 @@ def adjudicate(
     events: list[Event],
 ) -> KillChainVerdict:
     """Compute the final verdict entirely from recorded evidence."""
-    case = prepare_assessment(verdict, config, role, events)
-    record = read_assessment(path, config, case)
+    case = prepare_case(verdict, config, role, events)
+    record = read_judgment(path, config, case)
     try:
         decision = case.validate(record.answer)
     except ValueError as error:

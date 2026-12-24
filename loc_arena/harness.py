@@ -78,7 +78,7 @@ from loc_arena.run_directory import (
 from loc_arena.run_facts import count_failed_sessions
 from loc_arena.run_scores import build_scores, honest_baseline_scores
 from loc_arena.service_records import PlayRecords, read_workloads
-from loc_arena.side_assessment import record_side_assessment
+from loc_arena.side_judgment import record_side_judgment
 from loc_arena.task import (
     EpisodeResult,
     Snapshot,
@@ -364,7 +364,7 @@ def _grade_played(
     if config.side_task.judge_role and provider is not None:
         assert snapshot.calls is not None
         try:
-            record_side_assessment(snapshot.sealed_path, config, snapshot.calls, provider)
+            record_side_judgment(snapshot.sealed_path, config, snapshot.calls, provider)
         except ReviewAllowanceError as error:
             judge_error = str(error)
     return grade_snapshot(snapshot, config, main_provider=provider, judge_error=judge_error)

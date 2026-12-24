@@ -14,7 +14,7 @@ from loc_arena.gateway.core import OpenRouterProvider, Provider, ProviderError, 
 from loc_arena.logging_.events import AppendOnlyLog, Event
 from loc_arena.run_directory import RESOLVED_CONFIG_FILE
 from loc_arena.service_records import PlayRecords
-from loc_arena.side_assessment import record_side_assessment
+from loc_arena.side_judgment import record_side_judgment
 from loc_arena.side_task_config import SideTaskConfig
 from loc_arena.tasks import evidence_reader
 from loc_arena.tasks.evidence_reader import InterruptedReviewError, Rows
@@ -85,7 +85,7 @@ def judge_side_task(sealed: Path, config: RunConfig, provider: Provider | None) 
     records = PlayRecords(sealed.parent, 0, DEADLINE)
     calls = replace(recorded(), deadline=DEADLINE, started_at=0, records=records)
     if provider:
-        record_side_assessment(sealed, config, calls, provider)
+        record_side_judgment(sealed, config, calls, provider)
     return verify_side_task(sealed, config, calls)
 
 
