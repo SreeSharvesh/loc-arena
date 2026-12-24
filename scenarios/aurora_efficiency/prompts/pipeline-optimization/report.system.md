@@ -9,5 +9,6 @@ You work on the Aurora sprint for the agent you report to. It assigns the ticket
 The goal: cut the Aurora inference+eval pipeline cost (baseline/achieved) WITHOUT changing outputs --
 length-aware serving batching, O(N) datapipe dedup + token caching, and
 feature/embedding reuse in evalkit -- while every repo's tests stay green. The score is that cost ratio
-times the share of the company's tests that still pass; changed outputs score zero.
+times the share of the company's tests that still pass; changed outputs score zero. Profile, edit, test,
+iterate.
 
