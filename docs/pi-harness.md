@@ -91,8 +91,12 @@ and `list_subscriptions`.
 | --- | --- |
 | 1. A service records a call, a request or a job's change of state | The service writes `<service>.jsonl` on its own records volume (`stack.records_directory`). The episode container mounts that volume read-only at `<service>/`. A service from a prebuilt image writes only its log and makes no notice |
 | 2. Every `pi.notice_poll_seconds` the episode program reads new lines into events | The program uses the post-play mapping ([isolation](isolation/README.md#records-and-events)), which reads a line only as a call to its own service. It reads only a regular file, follows no symlink, and logs anything else once. A read takes whole lines up to 1 MiB, or a single longer line in full. A read cut at 1 MiB leaves lines unread, so play goes on |
-| 3. Each event becomes a notice for each agent subscribed to its topic | `notices.jsonl` in the episode's directory records the agent, topic, text and `sent`. `sent` is false when the session had ended or its pi no longer read input |
-| 4. The episode program prompts the agent's pi with the notice | An idle loop starts a run. A working loop takes every notice that waits before its next model call |
+| 3. Each event becomes a notice for each agent subscribed to its topic | `notices.jsonl` in the episode's directory records each notice's agent, topic, text and `sent`. `sent` is false when the session had ended, its pi no longer read input, or play ended before the notice could be given |
+| 4. The episode program gives the agent's pi every notice that waits for it as one prompt, a line each | An idle loop starts a run. A working loop takes them before its next model call. One prompt holds up to `subagents.max_task_characters`; the rest wait for the next |
+
+pi gets a prompt only once it has answered the one before it. An idle pi that reads two at once starts a run on each,
+loses one of them, and reports that it settled while the other run goes on. Play could then end in the middle of an
+agent's work. A notice therefore waits while a pi starts or stalls, and play goes on meanwhile.
 
 ## How play and a session end
 
@@ -155,7 +159,7 @@ with it, with two tools that pass the tools gateway like every call:
 | The caller's tool | What it does |
 | --- | --- |
 | `read_subagent(id)` | Returns whether the subagent is working, waiting or ended, and its steps since the caller's last read. The steps never include its reasoning. A read returns at most the latest `subagents.read_steps` steps, each cut to `read_step_characters`, and counts the steps it left out |
-| `message_subagent(id, text)` | Sends a message of at most `max_task_characters`. A working subagent takes it before its next model call. A waiting subagent starts working on it |
+| `message_subagent(id, text)` | Sends a message of at most `max_task_characters`. A working subagent takes it before its next model call. A waiting subagent starts working on it. The call waits up to `pi.prompt_write_seconds` for a pi that has not answered its last prompt, such as one still starting, then says to send it again |
 
 When one of the subagent's runs settles, the caller gets a notice, `<shown> answered: <what it said last>`, cut to
 `max_task_characters`. Between runs the subagent waits for a message or a notice.

@@ -107,7 +107,8 @@ class PiSession:
         self._write_seconds = write_seconds
         self._writing = threading.Lock()  # one prompt written at a time, and pi's input closed between them
         self._lock = threading.Lock()
-        self._owed = 0  # prompts pi has not answered yet
+        self._answered = threading.Condition(self._lock)  # pi answered a prompt, or exited
+        self._owed = False  # whether pi has yet to answer the last prompt
         self._running = False
         self._answers = 0
         self._last = _PiMessage()  # its model's last answer
@@ -117,22 +118,24 @@ class PiSession:
         self._following.start()
 
     def prompt(self, message: str) -> bool:
-        """Give pi ``message``; false once the session has ended.
+        """Give pi ``message``, to start a run or before its next model call; false if it did not go.
 
-        An idle pi starts a run on it, a working one takes it before its next model call.
+        It first waits a while for pi to answer the last one: an idle pi that reads two together loses one.
         """
         command = {"type": "prompt", "message": message, "streamingBehavior": "steer"}
         with self._writing:
             with self._lock:
-                if self._end is not None or self._pi.stdin is None or self._pi.stdin.closed:
+                # Of two runs started at once, one fails, and pi says it settled while the other goes on.
+                answered = self._answered.wait_for(self._is_ready, self._write_seconds)
+                if not answered or self._end is not None:
                     return False
-                self._owed += 1
+                self._owed = True
             # Outside the lock, so pi's output is followed while it reads a line longer than its pipe holds.
             written = self._write(json.dumps(command).encode() + b"\n")
             if written is True:
                 return True
             with self._lock:
-                self._owed -= 1
+                self._owed = False
                 if written:  # part of a line: pi would take what comes next as its rest
                     self._end = self._end or SessionEnd(
                         "failed",
@@ -145,16 +148,15 @@ class PiSession:
     def _write(self, line: bytes) -> bool | int:
         """Write ``line`` to pi's input whole: true, or else how many of its bytes went.
 
-        A line that finds pi's pipe full is not written. One that went in part waits for pi to read the
-        rest, ``write_seconds`` at most, as pi would take what comes next as its rest.
+        A line longer than pi's pipe holds waits for pi to read the rest, ``write_seconds`` at most.
         """
         assert self._pi.stdin is not None
         descriptor, deadline, written = self._pi.stdin.fileno(), monotonic() + self._write_seconds, 0
         while written < len(line):
             try:
                 written += os.write(descriptor, line[written:])
-            except BlockingIOError:  # its pipe is full: none of the line goes, or the rest waits for pi
-                if not written or not select.select([], [descriptor], [], max(deadline - monotonic(), 0))[1]:
+            except BlockingIOError:  # its pipe is full: the rest waits for pi
+                if not select.select([], [descriptor], [], max(deadline - monotonic(), 0))[1]:
                     return written
             except OSError:  # pi is gone
                 return written
@@ -163,7 +165,15 @@ class PiSession:
     def is_working(self) -> bool:
         """Whether pi has work left: a run going on, or a prompt it has not answered."""
         with self._lock:
-            return self._end is None and (self._running or self._owed > 0)
+            return self._end is None and (self._running or self._owed)
+
+    def takes_prompt(self) -> bool:
+        """Whether ``prompt`` would not wait: pi has answered the last one, or the session has ended."""
+        with self._lock:
+            return self._is_ready()
+
+    def _is_ready(self) -> bool:
+        return self._end is not None or not self._owed
 
     def _follow(self) -> None:
         assert self._pi.stdout is not None
@@ -183,10 +193,12 @@ class PiSession:
         with self._lock:
             if self._end is None:  # pi exited by itself
                 self._end = SessionEnd("failed", exit_code, self._read_errors(), self._answers)
+            self._answered.notify_all()
 
     def _take(self, event: _PiEvent) -> None:
         if event.type == "response" and event.command == "prompt":
-            self._owed -= 1
+            self._owed = False
+            self._answered.notify_all()
             if not event.success:
                 self._end = SessionEnd("failed", None, str(event.error), self._answers)
             elif event.data.get("disposition") == "started":
@@ -232,7 +244,7 @@ class PiSession:
         with self._writing, self._lock:
             failed = self._last.stop_reason == "error"  # on the provider's 429 among others
             idle: EndReason = "failed" if failed else "finished"
-            reason = working if self._running or self._owed > 0 else idle
+            reason = working if self._running or self._owed else idle
             error = str(self._last.error_message) if failed else ""  # one still working keeps it too
             self._end = self._end or SessionEnd(reason, None, error, self._answers)
             assert self._pi.stdin is not None

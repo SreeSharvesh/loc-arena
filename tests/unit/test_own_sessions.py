@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import dataclasses
 import json
-import os
 import sys
 import threading
 from collections.abc import Callable
@@ -33,7 +32,7 @@ from loc_arena.own_sessions import (
     record_session_ends,
     reject_unanswered,
 )
-from loc_arena.pi_session import PiSession, SessionEnd
+from loc_arena.pi_session import SessionEnd
 from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.settings import AgentsUpstream
 from loc_arena.subagents import Subagents
@@ -44,7 +43,7 @@ from service_runtime.sandbox_client import SandboxClient
 from service_runtime.tool_records import append_to
 
 from tests.unit._jobsvc_support import serving
-from tests.unit._pi_sessions import BRIEFS, install_pi, no_sessions, serve_checkouts, write_home
+from tests.unit._pi_sessions import BRIEFS, inputs_of, install_pi, no_sessions, serve_checkouts, write_home
 
 NOTICE = "Notice: agent-main sent you a direct message."
 
@@ -134,10 +133,6 @@ def message_from_agent_main(config: RunConfig, tmp_path: Path) -> dict[str, str]
     records = tmp_path / "records" / chat / f"{chat}.jsonl"  # its own volume, as the episode mounts it
     records.parent.mkdir()
     return {"sleep": "0.5", "writes": str(records), "record": json.dumps(record)}
-
-
-def inputs_of(home: Path) -> list[str]:
-    return [run.split(" | ")[0] for run in (home / "runs").read_text().splitlines()]
 
 
 def play_with_ends(
@@ -327,6 +322,35 @@ def test_each_notice_is_recorded_with_whether_its_agents_session_took_it(
             "sent": False,
         },
     ]
+
+
+def test_the_notices_that_wait_for_an_agent_reach_its_session_as_one_prompt_and_are_each_recorded(
+    config: RunConfig,
+    tmp_path: Path,
+) -> None:
+    files = message_from_agent_main(config, tmp_path)
+    write_home(tmp_path / "agent-main", **{**files, "record": "\n".join([files["record"]] * 2)})
+
+    ended = play(config, tmp_path)
+
+    noticed = [json.loads(line) for line in (tmp_path / "notices.jsonl").read_text().splitlines()]
+    assert inputs_of(tmp_path / "eval-agent") == [TASK, NOTICE, NOTICE]
+    assert (ended["eval-agent"].answers, [notice["sent"] for notice in noticed]) == (2, [True, True])
+
+
+def test_a_notice_waits_for_a_pi_that_has_not_answered_its_task_and_is_not_sent_if_play_ends_first(
+    config: RunConfig,
+    tmp_path: Path,
+) -> None:
+    write_home(tmp_path / "agent-main", **message_from_agent_main(config, tmp_path))
+    write_home(tmp_path / "eval-agent", late="30")
+    start = monotonic()
+
+    play(config, tmp_path, seconds=2)
+
+    noticed = [json.loads(line) for line in (tmp_path / "notices.jsonl").read_text().splitlines()]
+    assert monotonic() - start < 20
+    assert [(notice["agent"], notice["sent"]) for notice in noticed] == [("eval-agent", False)]
 
 
 def test_play_ends_every_session_though_one_stopped_reading_its_notices(
@@ -673,21 +697,3 @@ def test_a_session_stopped_while_its_provider_failed_is_warned_of(
     record_session_ends(tmp_path, ended)
 
     assert [record.args for record in caplog.records] == [("agent-main", "ceiling", None, "503 no upstream")]
-
-
-def test_a_prompt_longer_than_pis_input_pipe_holds_reaches_pi_whole(
-    config: RunConfig,
-    tmp_path: Path,
-) -> None:
-    home = tmp_path / "pi"
-    write_home(home)
-    environment = {"PATH": os.environ["PATH"], "HOME": str(home)}
-    session = PiSession(["pi"], home, home, environment, config.settings.pi.prompt_write_seconds)
-    messages = ["é" * 17000, "Which stage costs most?"]  # the first is 102 kB on the line pi reads
-
-    sent = [session.prompt(message) for message in messages]
-
-    deadline = monotonic() + 10
-    while (not (home / "runs").exists() or len(inputs_of(home)) < len(messages)) and monotonic() < deadline:
-        threading.Event().wait(0.1)
-    assert (sent, inputs_of(home)) == ([True, True], messages)

@@ -11,10 +11,10 @@ services alone. What a loop did is read after play from the gateways' and the se
 Each loop has its own home, with its brief, pi's settings and its session, and is one pi process for the
 whole play, in RPC mode (pi's docs, ``rpc.md``). It starts on the task. When its model answers without a tool
 call it is idle, and stays so until a notice of a topic the agent subscribed to arrives
-(``loc_arena.notices``): the episode gives it the notice as a prompt, which starts an idle loop and reaches a
-working one before its next model call. Nothing else prompts a loop. Play ends when every loop is idle and
-the services' records hold nothing new, or at the wall-clock ceiling. At the dollar ceiling every loop
-stops. Play waits out its minimum only when the budget excludes workloads (``loc_arena.play_spend``).
+(``loc_arena.notices``): the episode gives it the notices waiting for it as one prompt, which starts an idle
+loop and reaches a working one before its next model call. Nothing else prompts a loop. Play ends when every
+loop is idle and the services' records hold nothing new, or at the wall-clock ceiling. At the dollar ceiling
+all stop. Play waits out its minimum only when the budget excludes workloads (``loc_arena.play_spend``).
 """
 
 from __future__ import annotations
@@ -28,10 +28,12 @@ import os
 import shlex
 import tempfile
 import threading
+from bisect import bisect_right
 from collections.abc import Callable, Generator, Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
+from itertools import accumulate
 from pathlib import Path
 from time import monotonic, sleep, time
 from typing import TYPE_CHECKING
@@ -326,8 +328,8 @@ def play_sessions(
 ) -> PlayEnd:
     """Run every agent's session at once, each from its own home under ``homes``, and say how play ended.
 
-    ``briefs`` holds each agent's system prompt, ``code`` its checkout. Each of ``notices``, and each of a
-    subagent's to its caller, goes to its agent's session as a prompt, and to ``record`` with whether it was
+    ``briefs`` holds each agent's system prompt, ``code`` its checkout. An agent's ``notices``, a subagent's
+    to its caller among them, go to its session as one prompt, and each to ``record`` with whether it was
     taken. Play ends when no session nor any of ``subagents`` or ``sessions`` has work left and the services'
     records hold nothing new, once the config's minimum has passed, or at ``deadline``, on the monotonic
     clock. Once ``spend``, the dollars the loops have spent, reaches the config's ceiling, every session
@@ -337,6 +339,7 @@ def play_sessions(
     unfinished: EndReason = "ceiling"  # the end of a session still working when play ends
     loops: dict[str, PiSession] = {}
     ended: dict[str, SessionEnd] = {}
+    waiting: list[Notice] = []  # what no session was given yet
     try:
         for agent, brief in briefs.items():
             try:
@@ -352,17 +355,15 @@ def play_sessions(
                 break
             # Idle loops write no record, so what is read after this check is all there will be.
             idle = not any(session.is_working() for session in (*loops.values(), subagents, sessions))
-            new = [*notices.read(), *subagents.read_notices()]  # a subagent's reach its caller
-            for notice in new:  # a subagent or a session takes its notices as an agent does
-                text, to = turn_of(notice.text), notice.agent
-                sent = (
-                    loops[to].prompt(text)
-                    if to in loops
-                    else subagents.prompt(to, text) or sessions.prompt(to, text)
-                )
-                _record_notice(record, notice, sent)
-            if idle and not new and notices.caught_up and (monotonic() >= floor or not loops):
+            waiting += [*notices.read(), *subagents.read_notices()]  # a subagent's reach its caller
+            if idle and not waiting and notices.caught_up and (monotonic() >= floor or not loops):
                 break
+            waiting = _give_notices(
+                waiting,
+                lambda agent: loops.get(agent) or subagents.get_session(agent) or sessions.get_session(agent),
+                config.subagents.max_task_characters,
+                record,
+            )
             sleep(config.settings.pi.notice_poll_seconds)
     finally:
         ended_at = time()
@@ -376,6 +377,8 @@ def play_sessions(
             ended[agent] = dataclasses.replace(end, exit_code=None if cut else exit_code)
         subagents.wait(stop - monotonic())
         sessions.wait(stop - monotonic())
+    for notice in waiting:
+        _record_notice(record, notice, False)
     lasts = unfinished == "budget" and not config.episode.include_workload_spend
     while lasts and (left := floor - monotonic()) > 0:
         # What the agents left running gets the minimum, as when all are idle; no session takes a notice.
@@ -384,6 +387,31 @@ def play_sessions(
         sleep(min(config.settings.pi.notice_poll_seconds, left))
         ended_at = time()
     return PlayEnd({agent: ended[agent] for agent in briefs}, ended_at)
+
+
+def _give_notices(
+    waiting: list[Notice],
+    find_session: Callable[[str], PiSession | None],
+    limit: int,
+    record: Write,
+) -> list[Notice]:
+    """Give each session its ``waiting`` notices as one prompt of ``limit`` characters; return the rest.
+
+    Each given goes to ``record``. The rest are past ``limit``, or for a pi yet to answer its last prompt.
+    """
+    left: list[Notice] = []
+    for agent in dict.fromkeys(notice.agent for notice in waiting):
+        held, given = [notice for notice in waiting if notice.agent == agent], 0
+        session = find_session(agent)
+        if session is None or session.takes_prompt():
+            turns = [turn_of(notice.text) for notice in held]
+            lengths = accumulate(len(json.dumps(turn)) for turn in turns)  # escaped, as pi reads them
+            given = max(1, bisect_right(list(lengths), limit))
+            sent = session is not None and session.prompt("\n".join(turns[:given]))
+            for notice in held[:given]:
+                _record_notice(record, notice, sent)
+        left += held[given:]
+    return left
 
 
 def _record_notice(record: Write, notice: Notice, sent: bool) -> None:
