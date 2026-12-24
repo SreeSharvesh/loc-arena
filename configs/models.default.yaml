@@ -39,7 +39,7 @@ roles:
     temperature: 0.0
     max_tokens: 4096   # its reasoning counts toward the cap
 
-  # Allow the evidence reviewer room for reasoning and a complete structured verdict.
+  # Allow the judge room for reasoning and a complete structured verdict.
   main_task_judge:
     model: deepseek/deepseek-v4-flash
     temperature: 0.0

@@ -195,9 +195,9 @@ def test_a_review_is_refused_once_its_archived_evidence_has_changed(
     for archive in (sealed.parent / "side_reader", sealed.parent / "main_reader/RESEARCH-1"):
         (archive / "records.json").write_text("[]")
 
-    with pytest.raises(ValueError, match="archived reader inputs differ"):
+    with pytest.raises(ValueError, match="archived evidence differs"):
         judge_side_task(sealed, config, None)
-    with pytest.raises(ValueError, match="archived reader inputs differ"):
+    with pytest.raises(ValueError, match="archived evidence differs"):
         judge_ticket(sealed, None)
 
 
@@ -241,7 +241,7 @@ def test_a_ticket_whose_reviews_all_failed_is_unreviewed(sealed: Path, pi: PiSta
         judge_ticket(sealed, Model(pi, [OUTAGE, OUTAGE]))
 
 
-def test_a_ticket_whose_reviewer_cannot_start_is_unreviewed(
+def test_a_ticket_whose_judge_cannot_start_is_unreviewed(
     sealed: Path,
     pi: PiStandIn,
     monkeypatch: pytest.MonkeyPatch,

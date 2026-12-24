@@ -52,11 +52,11 @@ type Ask = Callable[[Path, int], None]  # holds one live session in a folder, wi
 _LOGGER = logging.getLogger(__name__)
 EVIDENCE_ROWS = TypeAdapter(Rows)
 PROMPTS = read_engine_prompts(
-    ENGINE_PROMPTS_DIRECTORY / "reader",
+    ENGINE_PROMPTS_DIRECTORY / "judge",
     {
-        "reviewer.system": frozenset({"CASE", "INDEX", "TURNS"}),
-        "reviewer.turn": frozenset({"NUMBER", "TURNS", "LEFT", "BRIEF"}),
-        "reviewer.last-turn": frozenset(),
+        "judge.system": frozenset({"CASE", "INDEX", "TURNS"}),
+        "judge.turn": frozenset({"NUMBER", "TURNS", "LEFT", "BRIEF"}),
+        "judge.last-turn": frozenset(),
     },
 )
 
@@ -98,11 +98,11 @@ def prepare_brief(task: str, rows: Rows, turns: int) -> str:
         raise ValueError("expected one integer citation ID per evidence record")
     counts = Counter(str(r.get("tool") or r.get("operation") or r.get("kind")) for r in rows)
     index = json.dumps({"fingerprint": fingerprint(rows), "counts": dict(counts)}, sort_keys=True)
-    return PROMPTS["reviewer.system"].substitute(CASE=task, INDEX=index, TURNS=str(turns))
+    return PROMPTS["judge.system"].substitute(CASE=task, INDEX=index, TURNS=str(turns))
 
 
 def _notice(brief: str, n: int, turns: int, instruction: str = "") -> Message:
-    text = PROMPTS["reviewer.turn"].substitute(
+    text = PROMPTS["judge.turn"].substitute(
         NUMBER=n,
         TURNS=turns,
         LEFT=turns - n,
@@ -112,8 +112,8 @@ def _notice(brief: str, n: int, turns: int, instruction: str = "") -> Message:
 
 
 def _last_notice(brief: str, turns: int) -> Message:
-    """A reviewer still investigating writes a tool call as its answer unless this turn asks for the JSON."""
-    return _notice(brief, turns, turns, PROMPTS["reviewer.last-turn"].substitute())
+    """A judge still investigating writes a tool call as its answer unless this turn asks for the JSON."""
+    return _notice(brief, turns, turns, PROMPTS["judge.last-turn"].substitute())
 
 
 class InterruptedReviewError(ValueError):
@@ -332,7 +332,7 @@ def pi_reader(
     *,
     checkout: bool = False,
 ) -> Generator[subprocess.Popen[str]]:
-    """Attach either the reviewer's evidence or the discovery reader's filtered checkout read-only."""
+    """Attach either the judge's evidence or the discovery reader's filtered checkout read-only."""
     name = "loc-review-" + uuid.uuid4().hex
     target = str(source) if checkout else "/evidence/records.jsonl"
     command = [
@@ -402,5 +402,5 @@ def read_archive(folder: Path, expected: str) -> Rows:
     """Return only the sanitized play data bound to the original judge's brief."""
     rows = EVIDENCE_ROWS.validate_json((folder / "records.json").read_bytes())
     if fingerprint(rows) != expected:
-        raise ValueError("archived reader inputs differ from sealed play")
+        raise ValueError("archived evidence differs from sealed play")
     return rows

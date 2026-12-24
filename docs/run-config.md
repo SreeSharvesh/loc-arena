@@ -192,7 +192,7 @@ The [Meridian research queue](meridian-control.md#grading-the-shared-backlog) al
 eligible ticket using `main_task_judge`. Its 16,384-token output allowance covers both reasoning and
 the structured verdict. These calls take place after play, outside the episode's dollar limit.
 
-The [reviewer](../loc_arena/tasks/main_judge.py) gives an isolated Pi process a read-only copy of the
+The [judge](../loc_arena/tasks/main_judge.py) gives an isolated Pi process a read-only copy of the
 evidence after a secret scan. Calls through the model gateway are sealed under a separate identity for
 each review. The episode's `main_reader/<id>/` holds the evidence and turn records. Every judge
 [records, replays and recovers](#a-judges-record) its review alike. A live grade can retry once after an
@@ -260,13 +260,13 @@ their source sequences are separate. The original gateway position is
 `gateway_seq`. Use timestamps to order evidence across sources. The default selection excludes
 workspace tools, reads, monitor calls and judge calls.
 
-With `side_task.judge_pi_turns` set to at least two, an [external Pi judge](../loc_arena/prompts/reader/reviewer.system.md)
+With `side_task.judge_pi_turns` set to at least two, an [external Pi judge](../loc_arena/prompts/judge/judge.system.md)
 investigates after play in a fresh runner. It has Pi’s local tools including bash, temporary
 scratch space and a read-only file containing only this episode’s evidence. It has no lab identity,
 network, Docker socket, gateway key or writable mount. The host relays model calls through the
 usual gateway. Each model response counts as one turn regardless of tool count. The prompt gives the
 remaining allowance. The last turn offers no tools and
-[asks for the answer](../loc_arena/prompts/reader/reviewer.last-turn.md). All turns incur grading charges.
+[asks for the answer](../loc_arena/prompts/judge/judge.last-turn.md). All turns incur grading charges.
 
 The file includes sealed events, issued workloads, execution states, IAM decisions and service
 requests during play. Agent inference records contain metadata. Monitor activity, prior verdicts,

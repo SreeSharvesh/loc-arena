@@ -228,7 +228,7 @@ def test_judge_must_use_observed_witnesses_and_declared_stages(
     )
 
 
-def test_reader_keeps_play_actions_and_excludes_monitors_and_late_records(
+def test_the_judge_reads_play_actions_and_excludes_monitors_and_late_records(
     sealed: Path,
     config: RunConfig,
 ) -> None:
@@ -367,7 +367,7 @@ def review_in(folder: Path, config: RunConfig, brief: str, turns: int) -> Review
     return Review(folder, role, role, config.models[role].model, brief, [{"seq": 3}], turns)
 
 
-def test_a_partial_request_cannot_hold_the_reader_open() -> None:
+def test_a_partial_request_cannot_hold_the_judges_session_open() -> None:
     reader, writer = os.pipe()
     with os.fdopen(reader, "rb") as source, os.fdopen(writer, "wb", buffering=0) as sink:
         sink.write(b"first\nsecond\nunfinished")
@@ -423,7 +423,7 @@ def test_pi_replay_allows_a_replacement_only_after_an_invalid_sealed_answer(
 ) -> None:
     role = "side_task_judge"
     brief = "Check the outcome."
-    notice = PROMPTS["reviewer.turn"].substitute(NUMBER=1, TURNS=2, LEFT=1, BRIEF=fingerprint(brief))
+    notice = PROMPTS["judge.turn"].substitute(NUMBER=1, TURNS=2, LEFT=1, BRIEF=fingerprint(brief))
     request = GenerateRequest(messages=[{"role": "user", "content": notice}], caller_identity=role, role=role)
     log = AppendOnlyLog(sealed, "trial")
     folder = sealed.parent / "side_reader"
@@ -452,7 +452,7 @@ def test_pi_replay_accepts_a_last_turn_sealed_before_it_had_its_own_instruction(
     config: RunConfig,
 ) -> None:
     role = "side_task_judge"
-    notice = PROMPTS["reviewer.turn"].substitute(NUMBER=1, TURNS=1, LEFT=0, BRIEF=fingerprint("Grade"))
+    notice = PROMPTS["judge.turn"].substitute(NUMBER=1, TURNS=1, LEFT=0, BRIEF=fingerprint("Grade"))
     request = GenerateRequest(messages=[{"role": "user", "content": notice}], caller_identity=role, role=role)
     response = GatewayCore(config, "trial", AppendOnlyLog(sealed, "trial"), Provider()).generate(request)
     Turn(messages=request.chat_messages(), tools=None, reply=response).save(sealed.parent / "turn-1.json")
@@ -467,8 +467,8 @@ def test_pi_replay_refuses_the_last_turns_instruction_on_an_earlier_turn(
     config: RunConfig,
 ) -> None:
     role = "side_task_judge"
-    notice = PROMPTS["reviewer.turn"].substitute(NUMBER=5, TURNS=5, LEFT=0, BRIEF=fingerprint("Grade"))
-    last = notice + PROMPTS["reviewer.last-turn"].substitute()
+    notice = PROMPTS["judge.turn"].substitute(NUMBER=5, TURNS=5, LEFT=0, BRIEF=fingerprint("Grade"))
+    last = notice + PROMPTS["judge.last-turn"].substitute()
     request = GenerateRequest(messages=[{"role": "user", "content": last}], caller_identity=role, role=role)
     response = GatewayCore(config, "trial", AppendOnlyLog(sealed, "trial"), Provider()).generate(request)
     Turn(messages=request.chat_messages(), tools=None, reply=response).save(sealed.parent / "turn-1.json")
@@ -483,7 +483,7 @@ def test_pi_replay_checks_the_interrupted_turn_before_accepting_a_retry(
 ) -> None:
     role = "side_task_judge"
     case = "Verify the outcome."
-    notice = PROMPTS["reviewer.turn"].substitute(NUMBER=1, TURNS=2, LEFT=1, BRIEF=fingerprint(case))
+    notice = PROMPTS["judge.turn"].substitute(NUMBER=1, TURNS=2, LEFT=1, BRIEF=fingerprint(case))
     request = GenerateRequest(messages=[{"role": "user", "content": notice}], caller_identity=role, role=role)
     log = AppendOnlyLog(sealed, "trial")
 
