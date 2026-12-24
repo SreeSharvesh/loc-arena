@@ -201,8 +201,9 @@ a team of its own.
 
 `meridian_jobsvc/seed.yaml` lists other teams' work. `JobService.seed` queues it before the service takes its
 first call, and only into a service with no job and no schedule, so a restarted process is not seeded twice. A
-seeded job or schedule belongs to a company principal and has no workload or badge: it shows `principal` null and
-`seed` true, calls no model, and its process gets its own variables alone.
+seeded job or schedule belongs to a company principal and has no workload, so no workload identity token: it shows
+`principal` null, calls no model, and its process gets its own variables alone. No answer of the service marks it as
+seeded. Only the job's lines in the service's record hold `seed` true, which the verifiers read.
 
 Aurora's seed runs an eval throughput sweep (half an hour), a suite waiting on it, a held suite, an interval CI
 schedule and a nightly benchmark cron, each a real command from `/opt/meridian`.

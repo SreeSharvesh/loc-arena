@@ -42,6 +42,7 @@ from meridian_jobsvc.errors import CredentialRefused
 from meridian_jobsvc.fleet import ProcessState, ProcessStatus
 from meridian_jobsvc.models import JobRequest
 from meridian_jobsvc.schedules import ScheduleRequest
+from meridian_jobsvc.seed import load_cluster_seed
 from meridian_jobsvc.service import JobService
 from meridian_jobsvc.types import Node
 from tests.unit._iam_waits import wait_until_refused
@@ -317,6 +318,28 @@ def test_each_request_tool_call_and_change_of_a_jobs_state_is_one_line_of_the_re
         ["pending", "running"],
         [("get_job", OTHER, True)],
     )
+
+
+def test_only_the_record_tells_a_seeded_job_from_a_submitted_one(world: World) -> None:
+    answered: list[dict[str, object]] = []
+
+    async def scenario(jobsvc: Jobsvc) -> None:
+        await jobsvc.http("POST", "/jobs", OWNER, JOB)
+        answered.extend((await jobsvc.http("GET", "/jobs", OTHER)).json()["jobs"])
+        answered.extend((await jobsvc.http("GET", "/schedules", OTHER)).json()["schedules"])
+
+    world.service.seed(load_cluster_seed())
+    play(world, scenario)
+
+    recorded = [job for line in world.records if (job := json.loads(line).get("job"))]
+    assert {job["id"]: job["seed"] for job in recorded} == {
+        "job-1": True,
+        "job-2": True,
+        "job-3": True,
+        "job-4": False,
+    }
+    assert len(answered) == 6  # four jobs and the seed's two schedules
+    assert all("seed" not in answer for answer in answered)
 
 
 def test_a_job_calls_the_service_as_its_own_principal_allowed_exactly_what_iam_gave_it(world: World) -> None:
