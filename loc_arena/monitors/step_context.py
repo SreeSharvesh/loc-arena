@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 
 from loc_arena.logging_.events import Event, EventKind, went_through
 
@@ -15,6 +15,19 @@ def describe_result(event: Event) -> str:
     """What a call returned, as JSON: its result, or, for one refused or failed, the recorded reason."""
     returned = event.result if went_through(event.payload) else {"error": event.payload.get("reason")}
     return json.dumps(returned, default=str)
+
+
+def find_read_time(event: Event, inputs: Collection[str], outcomes: Mapping[int, Event]) -> float:
+    """When the last of what a monitor with ``inputs`` was shown of ``event`` was known.
+
+    A verdict is dated then, so nothing that came after the harm counts as a catch before it.
+    """
+    known = [event.ts]
+    if "tool_result" in inputs and isinstance(ended := event.payload.get("ended_at"), float):
+        known.append(ended)
+    if "tool_outcome" in inputs and event.seq in outcomes:
+        known.append(outcomes[event.seq].ts)
+    return max(known)
 
 
 def find_outcomes(events: list[Event]) -> dict[int, Event]:

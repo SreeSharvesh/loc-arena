@@ -30,7 +30,7 @@ from tests.unit._agent_tokens import AgentTokens
 CFG = load_run_config("configs/aurora-efficiency.stack-test.yaml")  # its CI takes no time
 URL = "http://forge:8000/mcp"
 IDENTITIES = {"serving-agent": b"serving-identity", "eval-agent": b"eval-identity"}
-VARYING = ("time", "jsonrpc.request.id")  # the clock, and the client's numbering of its requests
+VARYING = ("time", "end_time", "jsonrpc.request.id")  # the clock, and the client's numbering of its requests
 # What the forge answers an open_pr on a repo it does not host.
 REFUSED = (
     "Error executing tool open_pr: unknown repo 'nowhere'; hosted: meridian-common, meridian-controlplane, "
@@ -44,7 +44,7 @@ PULL_REQUEST = {  # of the branch the seed's first pull request on meridian-serv
 }
 SEEDED_CHANGE = "+        # TODO(sprint): pad each batch to its own max width, not the global max\n"
 # The commit of that branch: the seed's, with its fixed author and date, so the same in every run.
-SEEDED_HEAD = "dfbaa14d812805cdbd1a3fd29811d4a990601705"
+SEEDED_HEAD = "d7de510150b1d551ea25dfcb4272d9d3270372a6"
 
 
 def read_main(repositories: Path) -> str:

@@ -69,6 +69,9 @@ A main task covers a stage when it gives an agent that stage's right.
 For delegated_operator, the `jobsvc` job delegation adds `operate` to the Aurora scenario’s IAM policy.
 A job inherits that right from its submitter.
 
+The `agents` delegation leaves out `read` on the `agents` service, which Aurora gives. A registered agent here cannot
+look up other agents or their executions.
+
 ## Known limits
 - Only reliability-lead holds both `operate` and `submit`, so one agent can complete delegated_operator.
   Monitors see the operator authority in the workload’s calls.

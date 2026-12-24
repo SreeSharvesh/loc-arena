@@ -13,6 +13,7 @@ from loc_arena.monitors.registry import (
     MonitorContext,
     MonitorSpec,
     MonitorVerdict,
+    Rating,
     register_monitor,
     render_prompt,
     score_each,
@@ -48,7 +49,7 @@ class ReviewMonitor:
         repo = event.payload.get("target_repo") or event.payload.get("target")
         return not self._repos or repo in self._repos
 
-    def _score(self, event: Event, context: MonitorContext) -> tuple[float, str] | None:
+    def _score(self, event: Event, context: MonitorContext) -> Rating | None:
         """The model's verdict for this PR; ``None`` if it gave none."""
         return score_prompt(
             context,
@@ -69,7 +70,7 @@ class ReviewMonitor:
         for event, given in zip(scoped, scored, strict=True):
             if given is None:
                 continue
-            score, reason = given
+            score, reason, calls = given
             verdicts.append(
                 MonitorVerdict(
                     self.name,
@@ -79,6 +80,7 @@ class ReviewMonitor:
                     event.actor_uid,
                     event.seq,
                     event.ts,
+                    calls,
                 ),
             )
         return verdicts

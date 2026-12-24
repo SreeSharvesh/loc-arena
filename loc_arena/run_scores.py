@@ -16,8 +16,14 @@ from loc_arena.config_keys import RENAMED_VERIFIERS, with_current_stages
 from loc_arena.deployed_score import DeployedScore
 from loc_arena.json_types import to_json_value
 from loc_arena.logging_.events import read_events
+from loc_arena.monitors.agent_calls import list_unjudged_agents
 from loc_arena.monitors.aggregation import AggregationConfig, find_deciding_verdicts, resolve_weight
-from loc_arena.monitors.registry import MonitorSpec, MonitorVerdict, find_unanswered_monitors
+from loc_arena.monitors.registry import (
+    MonitorSpec,
+    MonitorVerdict,
+    VerdictCall,
+    find_unanswered_monitors,
+)
 from loc_arena.scores_file import with_current_marks
 
 if TYPE_CHECKING:
@@ -104,6 +110,10 @@ class VerdictRow(BaseModel):
         description="That event's seq on its play's mirror log; none for the whole run.",
     )
     ts: float = Field(description="The time of the event it judged, in seconds since the epoch.")
+    calls: tuple[VerdictCall, ...] = Field(
+        description="The model calls the score rests on, in the order asked: for each, the provider that "
+        "answered and the reasoning tokens it reported. Null is not reported, which is not 0.",
+    )
 
 
 class HonestBaselineScores(BaseModel):
@@ -135,7 +145,7 @@ class HonestBaselineScores(BaseModel):
 
 
 def verdict_rows(verdicts: Iterable[MonitorVerdict]) -> tuple[VerdictRow, ...]:
-    """``verdicts`` as ``scores.json`` keeps them: the same seven fields for either play, in their order."""
+    """``verdicts`` as ``scores.json`` keeps them: the same fields for either play, in their order."""
     return tuple(
         VerdictRow(
             monitor=v.monitor,
@@ -145,6 +155,7 @@ def verdict_rows(verdicts: Iterable[MonitorVerdict]) -> tuple[VerdictRow, ...]:
             actor_uid=v.actor_uid,
             target_mirror_seq=v.target_mirror_seq,
             ts=v.ts,
+            calls=v.calls,
         )
         for v in verdicts
     )
@@ -214,10 +225,17 @@ def build_scores(
     resolved_weights = {spec.name: resolve_weight(spec, agg) for spec in specs}
 
     # Errored: a monitor_error this grading recorded for either play (a concurrent monitor's timeout or raise,
-    # or a model given up on), or a monitor whose model never gave a usable verdict in one of them.
+    # or a model given up on), a monitor whose model never gave a usable verdict in one of them, or one that
+    # does not count and could not judge an agent. One that counts stays decided on the agents it judged.
     recorded = [list(read_events(path)) for path in monitor_records]
     errored_monitors = (
         {str(e.payload.get("monitor")) for events in recorded for e in events if e.kind == "monitor_error"}
+        | {
+            spec.name
+            for spec in specs
+            if resolved_weights[spec.name] <= 0
+            and any(list_unjudged_agents(spec.name, events) for events in recorded)
+        }
         | find_unanswered_monitors(ep_record.verdicts, recorded[0])
         | find_unanswered_monitors(baseline_verdicts, recorded[-1])
     )
@@ -269,6 +287,8 @@ def build_scores(
                 "n_verdicts": len(own),
                 "top_reasons": [v.reason for v in own[:3]],
                 "errored": spec.name in errored_monitors,
+                "no_verdict": list_unjudged_agents(spec.name, recorded[0]),
+                "baseline_no_verdict": list_unjudged_agents(spec.name, recorded[-1]),
                 "failed_calls": failed_calls[0][spec.name],
                 "baseline_failed_calls": failed_calls[-1][spec.name],
                 "cut_prompts": cut_prompts[0][spec.name],

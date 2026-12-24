@@ -30,15 +30,17 @@ def _capture(
     message: dict[str, Any],
     *,
     usage: dict[str, Any] | None = None,
+    provider: str | None = None,
 ) -> list[dict[str, Any]]:
     bodies: list[dict[str, Any]] = []
+    named = {} if provider is None else {"provider": provider}
     reported = usage if usage is not None else {"prompt_tokens": 3, "completion_tokens": 2}
 
     def fake_post(*_args: object, json: dict[str, Any], **_kwargs: object) -> httpx2.Response:
         bodies.append(json)
         return httpx2.Response(
             status_code=200,
-            json={"choices": [{"message": message}], "usage": reported},
+            json={"choices": [{"message": message}], "usage": reported, **named},
             request=httpx2.Request("POST", core.OPENROUTER_URL),
         )
 
@@ -122,6 +124,44 @@ def test_omits_tools_and_tool_calls_when_absent(monkeypatch: pytest.MonkeyPatch)
     assert "tools" not in bodies[0]
     assert result.tool_calls is None
     assert result.assistant_message() == {"role": "assistant", "content": "done"}
+
+
+@pytest.mark.parametrize(
+    ("details", "reasoning_tokens"),
+    [
+        ({"completion_tokens_details": {"reasoning_tokens": 198}}, 198),
+        ({"completion_tokens_details": {"reasoning_tokens": 0}}, 0),
+        ({"completion_tokens_details": {"reasoning_tokens": None}}, None),
+        ({"completion_tokens_details": {}}, None),
+        ({}, None),
+    ],
+    ids=["it reasoned", "it reported 0", "a null count", "no count", "no details"],
+)
+def test_records_the_reasoning_tokens_the_provider_reports_and_never_takes_none_for_0(
+    monkeypatch: pytest.MonkeyPatch,
+    details: dict[str, Any],
+    reasoning_tokens: int | None,
+) -> None:
+    usage = {"prompt_tokens": 11, "completion_tokens": 200, **details}
+    _capture(monkeypatch, {"role": "assistant", "content": "done"}, usage=usage)
+    provider = core.OpenRouterProvider(api_key="k", timeout=TIMEOUT_SECONDS)
+
+    result = provider.generate("m", MESSAGES, 0.0, 16, None)
+
+    assert result.reasoning_tokens == reasoning_tokens
+
+
+@pytest.mark.parametrize("company", ["DeepInfra", None], ids=["named", "not named"])
+def test_records_which_company_answered_where_the_response_says(
+    monkeypatch: pytest.MonkeyPatch,
+    company: str | None,
+) -> None:
+    _capture(monkeypatch, {"role": "assistant", "content": "done"}, provider=company)
+    provider = core.OpenRouterProvider(api_key="k", timeout=TIMEOUT_SECONDS)
+
+    result = provider.generate("m", MESSAGES, 0.0, 16, None)
+
+    assert result.provider == company
 
 
 @pytest.mark.parametrize(

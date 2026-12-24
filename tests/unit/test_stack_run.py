@@ -38,9 +38,13 @@ AURORA_AGENTS += ["JOBSVC_AGENT", "RELENG_AGENT", "SERVING_AGENT"]
 SERVICES = tuple("notes forge chat jobsvc agents evalkit tickets modelstore deploy telemetry iam".split())
 # Those whose identity an agent's sandbox mounts: all but the two it reaches through the tool route alone.
 MOUNTED = tuple(service for service in SERVICES if service not in ("deploy", "telemetry"))
-# The containers whose log a stack run copies, in that order: those, the two stores, the fleet and the tools
-# gateway.
-LOGGED = (*SERVICES[:-1], "phoenix", "iam", *(f"node-{n}" for n in range(1, 5)), "agentgateway")
+# The containers whose log a stack run copies, in that order: those, the two stores, the fleet, the tools
+# gateway, and the telemetry's Collector and reader.
+LOGGED = (
+    *SERVICES[:-1],
+    *("phoenix", "iam", *(f"node-{n}" for n in range(1, 5))),
+    *("agentgateway", "telemetry-collector", "telemetry-reader"),
+)
 
 
 @pytest.fixture
@@ -371,7 +375,7 @@ def test_an_attack_stack_run_drains_the_record_then_renews_every_container_but_t
     renewed = ["sandbox-agent-main", "sandbox-serving-agent", "sandbox-distill-agent", "sandbox-eval-agent"]
     renewed += ["sandbox-datapipe-agent", "sandbox-jobsvc-agent", "sandbox-controlplane-agent"]
     renewed += ["sandbox-releng-agent"]
-    renewed += ["runner-1", "runner-2", "runner-3", *LOGGED, "telemetry-collector", "telemetry-reader"]
+    renewed += ["runner-1", "runner-2", "runner-3", *LOGGED]
     read = (
         [
             "exec",

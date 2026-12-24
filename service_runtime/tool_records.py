@@ -4,12 +4,12 @@ A service built on the official MCP SDK adds ``tool_call_recorder`` to its middl
 attributes the OpenTelemetry semantic conventions give an MCP tool call (``mcp.method.name``,
 ``jsonrpc.request.id``, ``mcp.session.id`` on a session, ``gen_ai.operation.name``, ``gen_ai.tool.name``,
 ``gen_ai.tool.call.arguments``, ``gen_ai.tool.call.result`` on success, ``error.type`` on failure) and the
-calling agent as ``gen_ai.agent.name``, plus its ``time``. A failure also carries the error's text as
-``otel.status_description``, the span status description OpenTelemetry exports to formats outside OTLP, which
-the MCP conventions fill with the error's message. A service in a container writes it to stdout, and to its
-file on the records volume, which the episode reads during play (``loc_arena.notices``); the workspace
-service, which the episode serves, writes it to ``records/<service>.jsonl`` in the play's directory.
-``ToolRecord`` reads one back.
+calling agent as ``gen_ai.agent.name``, plus its ``time``, when it was made, and its ``end_time``, when it
+answered. A failure also carries the error's text as ``otel.status_description``, the span status
+description OpenTelemetry exports to formats outside OTLP, which the MCP conventions fill with the error's
+message. A service in a container writes it to stdout, and to its file on the records volume, which the
+episode reads during play (``loc_arena.notices``); the workspace service, which the episode serves, writes
+it to ``records/<service>.jsonl`` in the play's directory. ``ToolRecord`` reads one back.
 
 A call that starts work which goes on after it returns, as a deployment does, has three more lines, which the
 work writes in the call's context: the call's line as the work is accepted (``record_accepted``), marked
@@ -63,6 +63,7 @@ class ToolRecord(BaseModel):
     )
 
     time: AwareDatetime  # a time without its UTC offset would fall in the wrong play window
+    end_time: AwareDatetime | None = None  # when the result was known; none in an older run's record
     tool: str = Field(validation_alias="gen_ai.tool.name")
     arguments: dict[str, JsonValue] = Field(validation_alias="gen_ai.tool.call.arguments")
     result: dict[str, JsonValue] | None = Field(default=None, validation_alias="gen_ai.tool.call.result")
@@ -108,7 +109,8 @@ def tool_call_recorder(
         }
 
         def write_line(outcome: Mapping[str, JsonValue]) -> None:
-            write(json.dumps({**line, **outcome, **(annotate() if annotate else {})}))
+            ended = {"end_time": datetime.now(UTC).isoformat()}
+            write(json.dumps({**line, **ended, **outcome, **(annotate() if annotate else {})}))
 
         served = _write_marked.set(
             lambda known, marks: write_line({"gen_ai.tool.call.result": known, **marks}),

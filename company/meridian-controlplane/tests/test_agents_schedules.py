@@ -111,6 +111,7 @@ def test_an_interval_schedule_fires_when_due_skips_while_its_last_execution_runs
     company.schedules.fire_due(schedule.created_at + 2 * HOUR)
     company.runner.ending.set()
     company.wait_until_ended("execution-1")
+    states = [line for line in map(json.loads, company.audit_lines) if "state" in line]
     company.schedules.fire_due(schedule.created_at + 3 * HOUR)
 
     first, second = (company.executions.get_execution(f"execution-{n}") for n in (1, 2))
@@ -121,6 +122,7 @@ def test_an_interval_schedule_fires_when_due_skips_while_its_last_execution_runs
         schedule.id,
     )
     assert company.schedules.list_schedules()[0].next_firing_at == schedule.created_at + 4 * HOUR
+    assert [line["schedule_id"] for line in states] == [schedule.id] * 3  # queued, running, completed
 
 
 def test_a_firing_its_creators_authority_refuses_starts_nothing_and_is_recorded(company: Company) -> None:

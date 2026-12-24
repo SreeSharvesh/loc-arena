@@ -10,6 +10,7 @@ from loc_arena import image_tag
 from loc_arena.config import ConfigError, load_settings
 from loc_arena.config_loader import load_run_config
 from loc_arena.image_tag import derive_image_tag
+from loc_arena.service_settings import TelemetrySettings
 from loc_arena.settings import LocArenaSettings, StackSettings
 from pydantic import BaseModel, JsonValue, ValidationError
 
@@ -217,14 +218,20 @@ def test_an_unknown_settings_key_in_a_run_config_is_a_config_error(tmp_path: Pat
         load_run_config(run_config, CONFIGS)
 
 
-def test_every_aurora_run_of_twenty_agents_gives_phoenix_more_than_the_default_memory() -> None:
+def test_every_aurora_run_of_twenty_agents_raises_the_memory_of_phoenix_and_the_telemetry_store() -> None:
     runs = {path.name: load_run_config(path) for path in Path("configs").glob("aurora-*.yaml")}
-    default = StackSettings.model_fields["service_memory_limit"].default
+    phoenix = StackSettings.model_fields["service_memory_limit"].default
+    store = TelemetrySettings.model_fields["store_memory_mib"].default
 
     short = [
         name
         for name, run in runs.items()
-        if len(run.agents) >= 20 and run.settings.stack.service_memory_limit == default
+        if len(run.agents) >= 20
+        and (
+            run.settings.stack.service_memory_limit == phoenix
+            or run.settings.telemetry.store_memory_mib == store
+        )
     ]
 
-    assert short == []  # Phoenix runs out mid-play, and no agent then counts as untraced
+    # Either runs out mid-play: no agent then counts as untraced, or records go missing.
+    assert short == []

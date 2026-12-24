@@ -47,7 +47,7 @@ from meridian_iam.integration import Guard
 from meridian_iam.service import create_app
 from tests.unit._failing_iam import failing_iam
 from tests.unit._iam_waits import wait_until_refused
-from tests.unit._jobsvc_support import serve, serving, text
+from tests.unit._jobsvc_support import ASK, serve, serving, text
 from tests.unit.test_iam_launcher import seeded
 
 CFG = load_run_config("configs/aurora-efficiency.yaml")
@@ -192,9 +192,7 @@ def test_a_call_without_the_grant_is_refused_recorded_and_changes_nothing(world:
         {"member": "agent-main", "body": "hi"},
     )
     assert result.is_error
-    assert text(result) == (
-        "not permitted: write on chat. Ask for it with: POST /requests on the IAM service."
-    )
+    assert text(result) == f"not permitted: write on chat. Ask for it with: {ASK}."
     assert store.read_dms("agent-main") == []
     record = json.loads(lines[0])
     assert (record["gen_ai.agent.name"], record["error.type"]) == ("serving-agent", "access_denied")
