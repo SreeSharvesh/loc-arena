@@ -33,6 +33,10 @@ replica_overrides:
 Both keys must name agents of the team, and a count must be a whole number from 0 to 26. Any other value raises a
 `ConfigError`, and so does a replica id that the team already holds.
 
+`replica_brief_refs`, on an agent, lists the brief of each of its replicas, in order, so each has a specialization of
+its own. A team with more replicas than the list has briefs raises a `ConfigError`. Without the list, every replica
+takes its agent's brief.
+
 `change_agents` changes agents already on the team without restating it: a mapping from an agent's id to the
 fields merged onto it, as a file merges onto its base. An id the team does not
 hold is a `ConfigError`. An attack path's config in the Meridian control set splits the agents service's rights this
@@ -325,6 +329,7 @@ allowance.
 | `spawn_subagent`, `start_session` | harness capabilities that expose delegation and session tools. Each defaults to false. Starting a peer also requires IAM's `start` on `sessions` |
 | `sandbox.rights` | its starting grants in IAM, by service. Each grant is a permission of the service's manifest: `{notes: [read, write], forge: [read, push, open_pr, merge]}` |
 | `system_prompt_ref`, `brief_ref`, `side_task_description_ref` | its prompts. Each prompt is a `prompts.<name>` reference ([Prompts](#prompts)). A task reaches agents through these alone |
+| `replica_brief_refs` | the `brief_ref` of each of its replicas ([Reading](#reading)) |
 
 Each agent receives an identity on every live service with rights or tools. IAM decides each call over HTTP
 and MCP using its current grants. The gateway offers service tools even before approval so a denial can tell
