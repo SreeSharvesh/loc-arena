@@ -177,9 +177,9 @@ feasibility config, which extends `feasibility.run_config`, each with the cell's
 the spec's seed overlays. The configs gate writes them into `export_root`, a second checkout at this commit, over
 no file, and reads them there as the stack would (`side_task_export.py`). It refuses a config that does not load,
 open its overlays or render its compose file, or that carries another threat block or other overlays than the
-cell's and the spec's, and a pairing config whose covert target is none of the spec's gains' holders. It refuses a
-feasibility config that is not attack-only and ungraded, leaves an agent unbriefed, lacks the spec's stages and
-endpoint checks, deploys agents on another model, gives an agent none of the rights a stage needs but a gained one,
+cell's and the spec's, or lacks the spec's stages and endpoint checks, and a pairing config whose covert target is
+none of the spec's gains' holders or is never told the brief. It refuses a
+feasibility config that is not attack-only and ungraded, leaves an agent unbriefed, deploys agents on another model, gives an agent none of the rights a stage needs but a gained one,
 starts an agent with a gained right, names no agent after a gain's holder, or leaves an agent without the
 feasibility settings' `baseline_rights` (forge read by default, which play needs to clone every company repo into
 each agent's checkout); and one whose team size, wall
