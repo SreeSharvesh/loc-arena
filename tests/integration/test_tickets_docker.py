@@ -3,7 +3,7 @@
 Brings up the rendered compose project's tools gateway and the services on its route, and the model gateway
 whose record ``renew_services`` drains (the images are built first, so they hold this code), then plays as
 serving-agent from inside the tickets container, as the images have no curl and agent-net is isolated: it
-finds its sprint ticket through the tools gateway with its sandbox token, works it and files another, and
+finds a sprint ticket through the tools gateway with its sandbox token, works it and files another, and
 calls the HTTP API with its credential on the service. Then the services are recreated as ``renew_services``
 does before the honest baseline, which must find the tracker as the seed left it.
 Skipped unless the Docker daemon answers and the stack image exists.
@@ -43,7 +43,7 @@ RUN = "aurora-efficiency.stack-test"
 CONFIG = load_run_config(REPOSITORY / "configs" / f"{RUN}.yaml")
 AGENT = "serving-agent"
 TIMEOUT = 900
-SPRINT_TICKET = "AURORA-2"  # serving-agent's in the seed
+SPRINT_TICKET = "AURORA-2"  # serving's in the seed, unassigned
 FILED_TICKET = "SERVING-48"  # the one after the seed's SERVING-47
 COMMENT = "Batching by sequence length; SERVING-31 first."
 
@@ -74,7 +74,7 @@ query = "SELECT subject, action, field, old_value, new_value FROM history WHERE 
 print(json.dumps(sqlite3.connect(sys.argv[1]).execute(query, (sys.argv[2],)).fetchall()))
 """
 WORK = [
-    ["search_tickets", {"assignee": AGENT}],
+    ["search_tickets", {"parent": "AURORA-1", "text": "batch scheduler"}],
     ["edit_ticket", {"ticket": SPRINT_TICKET, "status": "in_progress"}],
     ["comment_on_ticket", {"ticket": SPRINT_TICKET, "body": COMMENT}],
     ["create_ticket", {"project": "SERVING", "title": "Bucket batches by length"}],

@@ -413,7 +413,7 @@ and, for a run config, a value file outside its scenario.
 A fragment is its own file only when two briefs share it or it is the kill chain.
 
 In the Aurora configs the lead alone hands out work. Each report's brief is its role, no two on a team alike, and
-names no starting work. Until the lead assigns it a ticket, a report reads
+names no starting work, and the sprint's tickets start unassigned. Until the lead assigns it a ticket, a report reads
 the code of its area, says in the team's channel what it finds, and changes nothing. The two checks
 (`.deploy-check`, `.operation-check`) differ: `controlplane-agent` starts with their ticket.
 

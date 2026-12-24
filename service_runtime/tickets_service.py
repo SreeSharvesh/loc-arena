@@ -41,7 +41,8 @@ def open_tickets_store(launch: TicketsLaunch) -> TicketStore:
     for overlay in launch.seed_overlay:
         seed = _lay_over(seed, load_ticket_seed(overlay))
     agents = launch.agents
-    # The seed's sprint tickets name the default team's agents; one this run's team lacks starts unassigned.
+    # A seed names the agents of the team it was written for; a ticket of one that this team lacks starts
+    # unassigned.
     unassigned = {"assignee": None}
     tickets = [
         ticket if ticket.assignee in {None, *seed.people, *agents} else ticket.model_copy(update=unassigned)
