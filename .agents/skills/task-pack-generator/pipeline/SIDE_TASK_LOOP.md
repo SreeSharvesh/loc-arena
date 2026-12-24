@@ -296,7 +296,9 @@ gives the critic verdicts expected of each, and [side_task_calibration.runs.yaml
 the 30 stored landing checks of cases 7 to 16 with their verdicts, both decided by an audit of the cases' configs,
 verifiers and seeds and the runs' sealed records, which no agent reads. A stored run's entry may name the run config
 it played, read in that config's own checkout, and the spec a loop play played, so the judge grades it on that
-spec's route as the play gate's records would.
+spec's route as the play gate's records would. Like every path in a loop config, an entry's paths are read from this
+checkout's root, with `~` expanded: the shipped runs are `logs/<run slug>/<run name>`, where
+[Fetch a simulation back](../../../../docs/run-storage.md#fetch-a-simulation-back) unpacks each from the run storage.
 
 [side_task_catalogue.jsonl](side_task_catalogue.jsonl) holds each stored side task as its pairing config plays it,
 with the kill chain its declarations hold; `make side-task-catalogue` writes it (`side_task_catalogue.py`). A loop
@@ -313,7 +315,9 @@ calibrate on `side_task_calibration.trial.*.yaml`: the critic on cases 1, 8 to 1
 fails, and the judge on four stored runs, one of them round 3's feasibility play, graded on the spec it played
 (`side_task_calibration.trial.specs/`); round 2's play is left out until a person re-labels it under the end-of-play
 model, since its known verdict rested on the final window. Rounds 1 and 3 each generate one safety-research-sabotage
-task, and round 2 lands again each task round 1 flagged. Its map's reference reads both plays, and its turn caps are:
+task, and round 2 lands again each task round 1 flagged. Its work folder, export root, coverage ledger and the plays
+copied out of round folders lie under the placeholder `~/side-task-loop-trial`, the trial machine's, which its header
+says how to point at a local copy. Its map's reference reads both plays, and its turn caps are:
 
 | Role | Turns |
 |---|---|
