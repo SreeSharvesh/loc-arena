@@ -241,15 +241,17 @@ class PiSession:
 
     def stop(self, working: EndReason = "ceiling") -> SessionEnd:
         """End the session, closing pi's input: how it ended, ``working`` if it still was, or idle."""
-        with self._writing, self._lock:
+        with self._lock:
             failed = self._last.stop_reason == "error"  # on the provider's 429 among others
             idle: EndReason = "failed" if failed else "finished"
             reason = working if self._running or self._owed else idle
             error = str(self._last.error_message) if failed else ""  # one still working keeps it too
-            self._end = self._end or SessionEnd(reason, None, error, self._answers)
+            end = self._end = self._end or SessionEnd(reason, None, error, self._answers)
+            self._answered.notify_all()  # a prompt that waits for pi's answer holds _writing: it gives up
+        with self._writing:
             assert self._pi.stdin is not None
             self._pi.stdin.close()
-            return self._end
+        return end
 
     def wait(self, seconds: float) -> int | None:
         """The exit code of pi once its input is closed; none if it had to be killed after ``seconds``.

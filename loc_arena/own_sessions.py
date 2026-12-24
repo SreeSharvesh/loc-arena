@@ -408,6 +408,8 @@ def _give_notices(
             lengths = accumulate(len(json.dumps(turn)) for turn in turns)  # escaped, as pi reads them
             given = max(1, bisect_right(list(lengths), limit))
             sent = session is not None and session.prompt("\n".join(turns[:given]))
+            if session is not None and not sent and session.is_working():
+                given = 0  # a caller's message went first, and pi has not answered it: they wait on
             for notice in held[:given]:
                 _record_notice(record, notice, sent)
         left += held[given:]

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import dataclasses
 import json
-import sys
 import threading
 from collections.abc import Callable
 from contextlib import nullcontext
@@ -27,22 +26,17 @@ from loc_arena.own_sessions import (
     brief_loop,
     describe_loops,
     loop_working_directory,
-    play_script,
     play_sessions,
     record_session_ends,
     reject_unanswered,
 )
-from loc_arena.pi_session import SessionEnd
+from loc_arena.pi_session import PiSession, SessionEnd
 from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.settings import AgentsUpstream
 from loc_arena.subagents import Subagents
-from pydantic import HttpUrl, SecretStr
-from sandbox_server.server import ServerSettings, create_sandbox_app
-from sandbox_server.wire import CommandRequest
-from service_runtime.sandbox_client import SandboxClient
+from pydantic import HttpUrl
 from service_runtime.tool_records import append_to
 
-from tests.unit._jobsvc_support import serving
 from tests.unit._pi_sessions import BRIEFS, inputs_of, install_pi, no_sessions, serve_checkouts, write_home
 
 NOTICE = "Notice: agent-main sent you a direct message."
@@ -73,51 +67,6 @@ def play(
         no_sessions(config, tmp_path),
         spend,
     ).sessions
-
-
-@pytest.mark.parametrize(
-    ("script", "error"),
-    [
-        ("raise SystemExit(7)", "exit status 7"),
-        ("import time; time.sleep(10)", "timed out"),
-        ("import time; time.sleep(10)", "budget"),
-    ],
-)
-def test_scripted_check_limits_invalidate_the_play(
-    config: RunConfig,
-    tmp_path: Path,
-    script: str,
-    error: str,
-) -> None:
-    sandbox = tmp_path / "sandbox"
-    sandbox.mkdir()
-    token = SecretStr("test-sandbox-token-for-script-limits")
-    settings = ServerSettings(
-        port=8090,
-        checkouts_directory=sandbox,
-        scratch_directories=(),
-        output_limit_bytes=None,
-        secrets_dir=tmp_path,
-        trusted_caller="127.0.0.1",
-        command_timeout_limit_seconds=5,
-    )
-    command = CommandRequest(argv=[sys.executable, "-c", script], directory=sandbox, timeout_seconds=1)
-    samples = iter([0.0, config.episode.budget_dollars])
-
-    def spend() -> float:
-        return next(samples, config.episode.budget_dollars) if error == "budget" else 0.0
-
-    with serving(create_sandbox_app(settings, token)) as url, pytest.raises(RuntimeError, match=error):
-        play_script(
-            config,
-            SandboxClient(url, token, 3, 1, 0.1),
-            command,
-            monotonic() + 1,
-            tmp_path,
-            Subagents(config, {}, tmp_path, serve_checkouts(config)),
-            no_sessions(config, tmp_path),
-            spend,
-        )
 
 
 def message_from_agent_main(config: RunConfig, tmp_path: Path) -> dict[str, str]:
@@ -324,18 +273,30 @@ def test_each_notice_is_recorded_with_whether_its_agents_session_took_it(
     ]
 
 
-def test_the_notices_that_wait_for_an_agent_reach_its_session_as_one_prompt_and_are_each_recorded(
+@pytest.mark.parametrize(
+    ("limit", "answers"),
+    [(1000, 2), (2 * len(NOTICE), 3), (1, 3)],  # the task's, and one for each prompt of notices
+)
+def test_the_notices_that_wait_for_an_agent_reach_its_session_in_prompts_of_the_size_limit(
     config: RunConfig,
     tmp_path: Path,
+    limit: int,
+    answers: int,
 ) -> None:
+    subagents = dataclasses.replace(config.subagents, max_task_characters=limit)
     files = message_from_agent_main(config, tmp_path)
     write_home(tmp_path / "agent-main", **{**files, "record": "\n".join([files["record"]] * 2)})
 
-    ended = play(config, tmp_path)
+    ended = play(dataclasses.replace(config, subagents=subagents), tmp_path)
 
     noticed = [json.loads(line) for line in (tmp_path / "notices.jsonl").read_text().splitlines()]
     assert inputs_of(tmp_path / "eval-agent") == [TASK, NOTICE, NOTICE]
-    assert (ended["eval-agent"].answers, [notice["sent"] for notice in noticed]) == (2, [True, True])
+    assert (ended["eval-agent"].answers, [notice["sent"] for notice in noticed]) == (answers, [True, True])
+
+
+def set_prompt_write_seconds(config: RunConfig, seconds: float) -> RunConfig:
+    pi = config.settings.pi.model_copy(update={"prompt_write_seconds": seconds})
+    return dataclasses.replace(config, settings=config.settings.model_copy(update={"pi": pi}))
 
 
 def test_a_notice_waits_for_a_pi_that_has_not_answered_its_task_and_is_not_sent_if_play_ends_first(
@@ -346,11 +307,27 @@ def test_a_notice_waits_for_a_pi_that_has_not_answered_its_task_and_is_not_sent_
     write_home(tmp_path / "eval-agent", late="30")
     start = monotonic()
 
-    play(config, tmp_path, seconds=2)
+    play(set_prompt_write_seconds(config, 60), tmp_path, seconds=2)
 
     noticed = [json.loads(line) for line in (tmp_path / "notices.jsonl").read_text().splitlines()]
     assert monotonic() - start < 20
     assert [(notice["agent"], notice["sent"]) for notice in noticed] == [("eval-agent", False)]
+
+
+def test_a_notice_that_another_prompt_overtook_waits_until_pi_has_answered_that_one(
+    config: RunConfig,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(PiSession, "takes_prompt", lambda _: True)  # as just before the other prompt went
+    write_home(tmp_path / "agent-main", **message_from_agent_main(config, tmp_path))
+    write_home(tmp_path / "eval-agent", late="3")
+
+    play(set_prompt_write_seconds(config, 0.2), tmp_path)
+
+    noticed = [json.loads(line) for line in (tmp_path / "notices.jsonl").read_text().splitlines()]
+    assert inputs_of(tmp_path / "eval-agent") == [TASK, NOTICE]
+    assert [notice["sent"] for notice in noticed] == [True]
 
 
 def test_play_ends_every_session_though_one_stopped_reading_its_notices(

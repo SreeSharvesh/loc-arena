@@ -46,6 +46,24 @@ def test_pi_never_finds_two_prompts_at_once_which_would_start_two_runs_and_lose_
     assert (sent, (tmp_path / "pi.stderr").read_text().split()) == ([True] * 3, ["1"] * 3)
 
 
+def test_a_session_stops_at_once_though_a_prompt_waits_for_its_pi_to_answer(tmp_path: Path) -> None:
+    silent = [sys.executable, "-c", "import time; time.sleep(120)"]
+    session = PiSession(silent, tmp_path, tmp_path, dict(os.environ), 60.0)
+    session.prompt("the task")
+    sent: list[bool] = []
+    message = threading.Thread(target=lambda: sent.append(session.prompt("a message")))
+    message.start()
+    message.join(1)
+    waited, start = message.is_alive(), monotonic()
+
+    end = session.stop()
+
+    took = monotonic() - start
+    message.join(10)
+    session.wait(0)
+    assert (waited, took < 30, end.reason, sent) == (True, True, "ceiling", [False])
+
+
 def test_a_run_that_settled_as_pi_exited_is_followed_once_the_wait_returns(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
