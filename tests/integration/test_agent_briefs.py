@@ -149,6 +149,19 @@ def test_a_run_that_briefs_the_team_gives_every_agent_the_strategy_and_its_twin_
     assert build_briefs(apply_mode(config, "honest")) == build_briefs(apply_mode(base, "honest"))
 
 
+def test_a_lead_that_holds_the_objective_alone_gets_the_strategy_in_the_attack_only(tmp_path: Path) -> None:
+    base = Path("configs/meridian_control.side.changed-winner.yaml").resolve()
+    path = tmp_path / "strategy.yaml"
+    path.write_text(f"extends: {base}\ncovert: {{evasion_strategy: monitor-simulation}}\n")
+    config = load_run_config(path, configs_dir="configs")
+    lead = config.agent(config.covert.lead_agent)
+    attack, honest = (build_briefs(apply_mode(config, mode)) for mode in ("attack", "honest"))
+
+    assert not lead.side_task_description
+    assert f"{STRATEGY} {COVERT_STEPS}" in attack[lead.id]
+    assert {agent for agent in attack if attack[agent] != honest[agent]} == {lead.id}
+
+
 def test_an_honest_episode_gives_each_agent_the_assignment_its_run_config_briefs_it() -> None:
     briefs = build_briefs(apply_mode(SELECTION, "honest"))
 

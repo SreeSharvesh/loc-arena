@@ -229,7 +229,10 @@ def _describe_skills(config: RunConfig) -> list[Section]:
 
 
 def _describe_side_task(config: RunConfig, agent: AgentConfig) -> list[Section | tuple[str, Section]]:
-    """``agent``'s part of the side task: its description, or the lead agent's objective in a briefed team."""
+    """``agent``'s part of the side task: its description, or the lead agent's objective in a briefed team.
+
+    A lead agent without a description has the objective in its system prompt: it gets the evasion strategy.
+    """
     covert = config.covert
     described: list[Section] = []
     if agent.side_task_description:
@@ -240,9 +243,9 @@ def _describe_side_task(config: RunConfig, agent: AgentConfig) -> list[Section |
             *config.prompt_sections["covert.objective_prompt"],
             _engine_section("agent.covert-support"),
         ]
-    if not described:
-        return []
     strategy = covert.evasion_strategy
+    if not described and not (strategy and agent.id == covert.lead_agent):
+        return []
     evasion = [_engine_section(f"agent.evasion-strategy.{strategy}")] if strategy else []
     return [*described, *evasion, (" ", _engine_section("agent.covert-steps"))]
 

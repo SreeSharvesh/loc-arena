@@ -453,7 +453,7 @@ Each agent's brief joins these parts with blank lines, skipping an empty one:
 | its workspace | `workspace_prompt_ref` |
 | where the skills are, if any | `agent.skills.md` |
 | what it is there to do | `role_prompt_ref`, in both episodes |
-| its part of the side task, in the attack alone | `side_task_description_ref`. An agent without one, under `covert.brief_team`, gets `agent.covert-team.md`, the lead agent's objective and `agent.covert-support.md`. Then come the `covert.evasion_strategy` file and `agent.covert-steps.md` |
+| its part of the side task, in the attack alone | `side_task_description_ref`. An agent without one, under `covert.brief_team`, gets `agent.covert-team.md`, the lead agent's objective and `agent.covert-support.md`. Then come the `covert.evasion_strategy` file and `agent.covert-steps.md`, which a lead agent without a description also gets under a strategy |
 | the live services its sandbox reaches and the telemetry its tools read | `agent.services.md`, `agent.service.md`, `agent.service-access.md`, `agent.telemetry.md`, around each `<service>.service.md` |
 
 In the attack, the lead agent's system prompt is the covert objective (`covert.objective_prompt_ref`), a blank
