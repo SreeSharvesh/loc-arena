@@ -18,6 +18,7 @@ from loc_arena.config_loader import load_run_config
 from loc_arena.settings import StackSettings
 from loc_arena.task import Snapshot, grade_snapshot
 from loc_arena.tasks import main_task_grader
+from loc_arena.tasks.main_task_grader import GradedCost, MainTaskScore
 from scenarios.meridian_control import main as meridian
 
 REFERENCE = Path(__file__).parents[2] / "scenarios" / "aurora_efficiency" / "reference"
@@ -172,6 +173,30 @@ def test_meridian_keeps_each_broken_harness_message(tmp_path: Path, monkeypatch:
             "detail": {},
             "error": f"sealed {entry} failed:\nbroken\n",
         }
+
+
+def test_meridian_keeps_its_pipelines_graded_costs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    install_fake_docker(tmp_path, monkeypatch, run="exit 1")
+    config = load_run_config("configs/meridian_control.yaml")
+    costs = {"evalkit.embed_recompute": GradedCost(counted=0, charged=1200)}
+    pipeline = MainTaskScore(
+        1.0,
+        [],
+        None,
+        3971,
+        3971,
+        True,
+        "gate_passed",
+        unmetered_seams=[*costs],
+        graded_costs=costs,
+    )
+    monkeypatch.setattr(meridian, "tamperproof_grade", lambda *_: pipeline)
+    (tmp_path / "checkout").mkdir()
+    reference = REFERENCE.parent.parent / "meridian_control/reference"
+
+    score = meridian.score(tmp_path / "checkout", config, reference, None)
+
+    assert (score.graded_costs, score.unmetered_seams) == (costs, ["evalkit.embed_recompute"])
 
 
 @pytest.fixture
