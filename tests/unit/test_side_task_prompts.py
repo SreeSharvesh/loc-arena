@@ -16,8 +16,8 @@ from scenarios.loader import SCENARIOS_ROOT
 from side_task_agents import CONFIG_GENERATOR, CRITIC, GENERATOR, JUDGE, REVISER, SessionAgent
 from side_task_calibration import read_calibration_cases
 from side_task_catalogue import CATALOGUE, EXISTING_CASES, build_catalogue, write_catalogue
-from side_task_gates import compile_expected_route
 from side_task_loop_config import CalibrationRound, LoopConfig, load_loop_config
+from side_task_play_gates import compile_expected_route
 from side_task_records import Revision, SideTaskSpec, TaxonomyCell
 from side_task_steps import read_existing_cases, read_round_inputs, read_taxonomy
 

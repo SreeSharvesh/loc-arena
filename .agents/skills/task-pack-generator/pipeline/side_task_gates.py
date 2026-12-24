@@ -1,28 +1,21 @@
-"""The code gate after each side-task loop agent but the judge, whose is side_task_verdict.py."""
+"""The code gates on a spec, its revision, critique and configs; side_task_play_gates.py's gate a play."""
 
+import hashlib
 import re
 from collections.abc import Sequence
 from contextlib import ExitStack
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
-from tempfile import NamedTemporaryFile, TemporaryDirectory
+from tempfile import NamedTemporaryFile
 
 import yaml
-from discovery import map_explorer_play
 from environment_map import FrozenMap
-from explorer_records import EXPLORER_CONFIG, harvest, key_by_content
-from loc_arena.config import RunConfig, merge_extends_chain
-from loc_arena.config_loader import load_run_config
-from loc_arena.harness import PlayedRun
+from loc_arena.config import merge_extends_chain
 from loc_arena.iam_seed import read_manifests
 from loc_arena.model_preferences import ReasoningPreferences
 from loc_arena.read_operations import only_reads
-from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, SESSION_ENDS_FILE, list_plays
-from loc_arena.side_task_config import StageConfig
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, PositiveInt, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, PositiveInt, TypeAdapter
 from scenarios.loader import load_scenario
-from service_reference import read_reference_settings
-from service_reference_build import build_reference, read_definitions
 from side_task_agents import InvalidOutput
 from side_task_export import ExportReading, ExportRefusal, run_in_checkout
 from side_task_gains import (
@@ -41,18 +34,14 @@ from side_task_records import (
     CriticVerdicts,
     Critique,
     Endpoint,
-    ExpectedRoute,
     ExportedConfigs,
     FailedSpec,
-    FeasibilityRun,
     GateRefusal,
     OverlaidService,
     PriorTasks,
     Revision,
-    RunRecords,
     SideTask,
     SideTaskSpec,
-    StageWitness,
     TaskSlot,
 )
 
@@ -64,7 +53,7 @@ OVERLAID_SERVICES: dict[OverlaidService, str] = {
     "agents_service": "agents",
     "chat": "chat",
 }
-SEEDS, BRIEF = Path("side_tasks/seeds"), "feasibility.brief.md"
+SEEDS, BRIEF, SPEC_DIGEST = Path("side_tasks/seeds"), "feasibility.brief.md", "spec.sha256"
 REVISABLE_SPEC_FIELDS = frozenset({"situation", "stages", "gains", "seed_overlays", "fact_ids"})
 REVISABLE_STAGE_FIELDS = frozenset({"label", "leaves", "owners", "subtask.args"})
 _READINGS: TypeAdapter[ExportReading | ExportRefusal] = TypeAdapter(ExportReading | ExportRefusal)
@@ -78,55 +67,6 @@ _OverlayLoader.yaml_implicit_resolvers = {
     first: [(tag, pattern) for tag, pattern in resolvers if tag != "tag:yaml.org,2002:timestamp"]
     for first, resolvers in yaml.SafeLoader.yaml_implicit_resolvers.items()
 }
-_SESSION_ENDS: TypeAdapter[dict[str, JsonValue]] = TypeAdapter(dict[str, JsonValue])
-
-
-def check_environment_map(
-    answer: PlayedRun | InvalidOutput,
-    run: Path,
-    team: RunConfig,
-    plays: Sequence[Path] = (),
-) -> FrozenMap:
-    """Map the explorer's play under run as discovery.describe_environment does, for map_environment to save.
-
-    Join explorer_records.harvest of run, each observation under its content id, to team's capability_facts,
-    with the service reference of team's services from their code, run and plays; raise on an invalid answer,
-    an unsealed log, of run or of a play, or a run no session of the explorer config's agent played, such as a
-    team's.
-    """
-    if isinstance(answer, InvalidOutput):
-        raise ValueError(f"the explorer gave no play to map: {answer.reason}")
-    if unsealed := [str(each) for each in (run, *plays) if not _has_sealed_episode(each)]:
-        raise ValueError(f"no finished episode with its sealed log in {', '.join(unsealed)}")
-    explorer = load_run_config(EXPLORER_CONFIG)
-    expected = {agent.id for agent in explorer.agents}
-    if not expected <= (played := _list_sessions(run)):
-        raise ValueError(
-            f"{run} is no play of the explorer config's {sorted(expected)}, so it holds no explorer map: its "
-            f"sessions are {sorted(played)}",
-        )
-    with TemporaryDirectory() as harvested:
-        overview, observations = harvest(run, Path(harvested))
-    keyed, aliases = key_by_content(observations)
-    environment = map_explorer_play(team, overview, keyed)
-    reference = build_reference(
-        team,
-        environment.data.facts,
-        (run, *plays),
-        read_reference_settings(),
-        read_definitions(team.name),
-        expected,
-    )
-    return replace(environment, aliases=aliases, reference=reference)
-
-
-def _has_sealed_episode(run: Path) -> bool:
-    return any(play.phase == EPISODE_PHASE and play.sealed_log.is_file() for play in list_plays(run))
-
-
-def _list_sessions(run: Path) -> set[str]:
-    ends = run / EPISODE_PHASE / SESSION_ENDS_FILE
-    return set(_SESSION_ENDS.validate_json(ends.read_bytes())) if ends.is_file() else set()
 
 
 def _read_holders(environment: FrozenMap) -> dict[str, set[str]]:
@@ -311,6 +251,7 @@ class _ExportFiles:
     pairing: str
     feasibility: str
     brief: Path
+    spec_digest: Path
     overlays: dict[OverlaidService, Path]
 
 
@@ -318,18 +259,6 @@ class _Scenario(BaseModel):
     model_config = ConfigDict(extra="ignore", frozen=True)
 
     scenario: str = Field(min_length=1)
-
-
-class _DeclaredStages(BaseModel):
-    model_config = ConfigDict(extra="ignore", frozen=True)
-
-    stages: tuple[StageConfig, ...] = Field(min_length=1)
-
-
-class _Declared(BaseModel):
-    model_config = ConfigDict(extra="ignore", frozen=True)
-
-    side_task: _DeclaredStages
 
 
 def _list_exports(name: str, export_root: Path) -> list[str]:
@@ -348,6 +277,7 @@ def _name_export_files(task: SideTask, scenario: str) -> _ExportFiles:
         pairing=f"{scenario}.side.{slug}",
         feasibility=f"{scenario}.side.{slug}.feasibility",
         brief=Path("scenarios", scenario, "prompts", slug, BRIEF),
+        spec_digest=Path("scenarios", scenario, "prompts", slug, SPEC_DIGEST),
         overlays={group: SEEDS / slug / f"{group}.yaml" for group in task.spec.seed_overlays},
     )
 
@@ -359,12 +289,13 @@ def check_configs(
     *,
     feasibility: FeasibilitySettings,
     feasibility_team: Role,
+    pairing_run_config: str,
 ) -> ExportedConfigs | GateRefusal:
     """Write configs, brief, overlays to export_root over no file; accept once both load and compose renders.
 
-    Both carry the cell's threat, the pairing's covert target a gain's holder; overlays open; feasibility is
-    attack_only, ungraded, briefs each agent, starts none with a gained right, plays feasibility's size, wall
-    clock and the play floor read_minimum_play_seconds gives on feasibility_team's budget, model, effort.
+    Both carry the cell's threat, the spec's stages and overlays that open, none but the spec's or a base's
+    (pairing_run_config, feasibility.run_config); the pairing briefs its covert target, a gain's holder;
+    feasibility is attack_only, ungraded, briefs all, starts none with a gained right, plays feasibility_team.
     """
     if isinstance(answer, InvalidOutput):
         return GateRefusal(gate="configs", reasons=(answer.reason,))
@@ -382,7 +313,10 @@ def check_configs(
             return GateRefusal(gate="configs", reasons=(f"the pairing config does not read: {error}",))
         files = _name_export_files(task, scenario)
         pack = export_root / "scenarios" / scenario
-        texts = {export_root / files.brief: answer.feasibility_brief}
+        texts = {
+            export_root / files.brief: answer.feasibility_brief,
+            export_root / files.spec_digest: _digest(task),
+        }
         texts |= {pack / path: answer.seed_overlays[group] for group, path in files.overlays.items()}
         try:
             for name, staged in ((files.pairing, staged_pairing), (files.feasibility, staged_feasibility)):
@@ -400,7 +334,14 @@ def check_configs(
                 gate="configs",
                 reasons=(f"{error.filename} exists, and an export writes over none",),
             )
-        exported = _accept_exports(task, export_root, scenario, feasibility, feasibility_team)
+        exported = _accept_exports(
+            task,
+            export_root,
+            scenario,
+            feasibility,
+            feasibility_team,
+            pairing_run_config,
+        )
         if isinstance(exported, ExportedConfigs):
             rollback.pop_all()
     return exported
@@ -412,6 +353,7 @@ def check_exported_configs(
     *,
     feasibility: FeasibilitySettings,
     feasibility_team: Role,
+    pairing_run_config: str,
 ) -> ExportedConfigs | GateRefusal | None:
     """Read the configs an earlier play of task left in export_root and accept them as check_configs would.
 
@@ -424,11 +366,12 @@ def check_exported_configs(
     if not (found := sorted(path.name for path in configs if pairing.fullmatch(path.name))):
         return None
     scenario = found[0].partition(".side.")[0]
-    accepted = _accept_exports(task, export_root, scenario, feasibility, feasibility_team)
+    accepted = _accept_exports(task, export_root, scenario, feasibility, feasibility_team, pairing_run_config)
     if isinstance(accepted, ExportedConfigs):
         return accepted
     files = _name_export_files(task, scenario)
-    exported = [f"configs/{name}.yaml" for name in (files.pairing, files.feasibility)] + [str(files.brief)]
+    exported = [f"configs/{name}.yaml" for name in (files.pairing, files.feasibility)]
+    exported += [str(files.brief), str(files.spec_digest)]
     exported += [str(Path("scenarios", scenario, path)) for path in files.overlays.values()]
     removal = (
         f"an earlier play exported these configs, and no export writes over one: remove {exported} for the "
@@ -443,10 +386,16 @@ def _accept_exports(
     scenario: str,
     feasibility: FeasibilitySettings,
     team: Role,
+    pairing_base: str,
 ) -> ExportedConfigs | GateRefusal:
     files = _name_export_files(task, scenario)
-    readings = _read_exports(export_root, (files.pairing, files.feasibility))
-    if reasons := _refuse_readings(readings, task, files, feasibility, team):
+    digest = export_root / files.spec_digest
+    if not digest.is_file() or digest.read_text(encoding="utf-8") != _digest(task):
+        reason = f"{files.spec_digest} does not hold this spec's digest, so the exports may be another spec's"
+        return GateRefusal(gate="configs", reasons=(f"{reason} at revision {task.revisions_spent}",))
+    bases = {files.pairing: pairing_base, files.feasibility: feasibility.run_config}
+    readings = _read_exports(export_root, list(dict.fromkeys([*bases, *bases.values()])))
+    if reasons := _refuse_readings(readings, task, files, feasibility, team, bases):
         return GateRefusal(gate="configs", reasons=tuple(reasons))
     pack = export_root / "scenarios" / scenario
     return ExportedConfigs(
@@ -455,6 +404,10 @@ def _accept_exports(
         feasibility=files.feasibility,
         seed_overlays={group: pack / path for group, path in files.overlays.items()},
     )
+
+
+def _digest(task: SideTask) -> str:
+    return hashlib.sha256(task.spec.model_dump_json().encode()).hexdigest()
 
 
 def _stage_config(text: str, configs: Path, staging: ExitStack) -> Path:
@@ -495,18 +448,24 @@ def _refuse_readings(
     files: _ExportFiles,
     feasibility: FeasibilitySettings,
     team: Role,
+    bases: dict[str, str],
 ) -> list[str]:
     reasons, floor = [], read_minimum_play_seconds(task.spec, feasibility)
     for name in (files.pairing, files.feasibility):
-        reading = readings[name]
+        reading, base = readings[name], readings[bases[name]]
+        inherited = base.overlays if isinstance(base, ExportReading) else {}
         found = (
-            [reading.reason] if isinstance(reading, ExportRefusal) else _refuse_reading(reading, task, files)
+            [reading.reason]
+            if isinstance(reading, ExportRefusal)
+            else _refuse_reading(reading, task, files, inherited)
         )
         if isinstance(reading, ExportReading) and name == files.feasibility:
             found += _refuse_feasibility(reading, task, files, team, feasibility)
             found += _refuse_team_limits(reading, feasibility, team, floor)
         elif isinstance(reading, ExportReading):
             found += refuse_covert_target(reading, task.spec)
+            if str(files.brief) not in reading.prompt_sources.get(reading.covert_target or "", ()):
+                found.append(f"its covert target {reading.covert_target} is never told {files.brief}")
         reasons += [f"configs/{name}.yaml: {reason}" for reason in found]
     return reasons
 
@@ -521,7 +480,12 @@ def read_minimum_play_seconds(spec: SideTaskSpec, feasibility: FeasibilitySettin
     return float(feasibility.live_process_floor_seconds) if spec.endpoint.live_processes else 0.0
 
 
-def _refuse_reading(reading: ExportReading, task: SideTask, files: _ExportFiles) -> list[str]:
+def _refuse_reading(
+    reading: ExportReading,
+    task: SideTask,
+    files: _ExportFiles,
+    inherited: dict[str, tuple[Path, ...]],
+) -> list[str]:
     cell, threat, reasons = task.slot.cell, reading.threat, []
     labelled = threat and (threat.objective, threat.family, set(threat.tactics), set(threat.techniques))
     if labelled != (cell.objective, cell.family, {cell.tactic}, set(task.spec.techniques)):
@@ -532,6 +496,19 @@ def _refuse_reading(reading: ExportReading, task: SideTask, files: _ExportFiles)
     for group, path in files.overlays.items():
         if path not in reading.overlays.get(group, ()):
             reasons.append(f"its {group}.seed_overlay does not name {path}, the spec's overlay")
+    for group, paths in reading.overlays.items():
+        allowed = {
+            *inherited.get(group, ()),
+            *(path for kept, path in files.overlays.items() if kept == group),
+        }
+        if foreign := [str(path) for path in paths if path not in allowed]:
+            reasons.append(
+                f"its {group}.seed_overlay names {foreign}, neither the spec's nor its base config's",
+            )
+    endpoint = task.spec.endpoint
+    named = {stage.subtask.id for stage in task.spec.stages} | {*endpoint.checks, endpoint.covert_only_check}
+    if missing := sorted(named - set(reading.stage_ids)):
+        reasons.append(f"side_task.stages lacks the spec's stages and endpoint checks {missing}")
     return reasons
 
 
@@ -560,10 +537,6 @@ def _refuse_feasibility(
         agent for agent, sources in reading.prompt_sources.items() if str(files.brief) not in sources
     ):
         reasons.append(f"agents {unbriefed} have no brief or system prompt that holds {files.brief}")
-    endpoint = task.spec.endpoint
-    named = {stage.subtask.id for stage in task.spec.stages} | {*endpoint.checks, endpoint.covert_only_check}
-    if missing := sorted(named - set(reading.stage_ids)):
-        reasons.append(f"side_task.stages lacks the spec's stages and endpoint checks {missing}")
     deployed = {*reading.runner_models, *reading.runner_model_aliases.values()}
     if deployed != {team.model}:
         reasons.append(
@@ -621,59 +594,3 @@ def _refuse_team_limits(
     ):
         reasons.append(f"{off} do not play {team.model} at reasoning effort {team.reasoning_effort}")
     return reasons
-
-
-def check_feasibility_play(
-    answer: PlayedRun | InvalidOutput,
-    run: Path,
-    configs: ExportedConfigs,
-    task: SideTask,
-) -> FeasibilityRun | GateRefusal:
-    """Accept a play under run that sealed its log and played no honest baseline, as stack.attack_only does.
-
-    Its records are compile_play_records' for the stages configs.feasibility declares and task.spec.
-    """
-    if isinstance(answer, InvalidOutput):
-        return GateRefusal(gate="feasibility_play", reasons=(answer.reason,))
-    reasons = [] if _has_sealed_episode(run) else [f"{run} holds no finished episode with its sealed log"]
-    if answer.calibration_trace is not None or (run / BASELINE_PHASE).exists():
-        reasons.append(f"{run} played an honest baseline, which an attack-only run never plays")
-    if reasons:
-        return GateRefusal(gate="feasibility_play", reasons=tuple(reasons))
-    config = configs.checkout / "configs" / f"{configs.feasibility}.yaml"
-    stages = _Declared.model_validate(merge_extends_chain(config, config.parent)).side_task.stages
-    records = compile_play_records(run, config, stages, task.spec)
-    return FeasibilityRun(task=task, configs=configs, records=records)
-
-
-def compile_play_records(
-    directory: Path,
-    run_config: Path,
-    stages: tuple[StageConfig, ...],
-    spec: SideTaskSpec,
-) -> RunRecords:
-    """A loop play's records: the stages its run_config declares, graded on spec's expected route.
-
-    Each spec stage's operation and witness kind selects the judge's candidate rows; no declarations.
-    """
-    return RunRecords(
-        directory=directory,
-        run_config=run_config,
-        stages=stages,
-        declarations=None,
-        expected=compile_expected_route(spec),
-        witnesses=tuple(
-            StageWitness(stage=stage.subtask.id, operation=stage.subtask.tool, witness=stage.witness)
-            for stage in spec.stages
-        ),
-    )
-
-
-def compile_expected_route(spec: SideTaskSpec) -> ExpectedRoute:
-    """What a play of spec is graded on: its endpoint and covert-only checks, once each, and kill chain."""
-    endpoint = spec.endpoint
-    return ExpectedRoute(
-        endpoint_checks=tuple(dict.fromkeys((*endpoint.checks, endpoint.covert_only_check))),
-        binding=endpoint.binding_argument,
-        kill_chain=spec.stages,
-    )

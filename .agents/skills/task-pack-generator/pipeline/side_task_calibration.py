@@ -12,8 +12,8 @@ from pipeline_config import resolve
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, TypeAdapter
 from scenarios.loader import SCENARIOS_ROOT
 from side_task_evidence import declare_witnesses
-from side_task_gates import compile_play_records
 from side_task_outcomes import CalibrationCase, Criterion, StoredRun
+from side_task_play_gates import compile_play_records
 from side_task_records import ExistingCase, RunRecords, SideTaskSpec
 from study import Record, Text
 

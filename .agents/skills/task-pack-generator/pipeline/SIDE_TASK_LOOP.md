@@ -53,7 +53,8 @@ held and never reaches the ledger. The round's `report.json` is never rewritten;
 Seven agents share one runner (`side_task_agents.py`), whose every reservation on the ledger settles. Five are
 model sessions, each with its own system prompt in [side_task_prompts/](side_task_prompts/), read-only tools and
 output schema. The explorer and the feasibility team each play a run config, which names their prompts. A code gate
-follows each agent.
+follows each agent: `side_task_play_gates.py` holds the two after a play, `side_task_gates.py` the others but the
+judge's.
 
 | Agent | Kind | Writes | Gate after it |
 |---|---|---|---|
@@ -130,7 +131,11 @@ cell. A cell whose first task is dropped gets one more task, told why, unless an
 A task is flagged for a person when the play gate refuses its play, the verdict gate refuses the judge twice on one
 play, the config generator reaches its cap, or the judge met every endpoint check yet the end state does not hold.
 Configs an earlier play exported play again rather than being written over, and a refusal of them flags the task at
-once, naming the files a person removes for the config generator to write them again.
+once, naming the files a person removes for the config generator to write them again. Their slug names only the
+task and its revision, and a later round's reviser can write another spec at the same revision after a stop or
+crash ended a play before its cell, so the configs gate writes the spec's SHA-256 digest beside the brief
+(`spec.sha256`) and refuses exported configs whose digest is missing or another spec's. Exports written before the
+digest existed have none, so their tasks are flagged for a person once.
 
 | Cell status | When |
 |---|---|
@@ -176,10 +181,11 @@ The config generator writes a pairing config, which extends `pairing_run_config`
 feasibility config, which extends `feasibility.run_config`, each with the cell's threat block, beside a brief and
 the spec's seed overlays. The configs gate writes them into `export_root`, a second checkout at this commit, over
 no file, and reads them there as the stack would (`side_task_export.py`). It refuses a config that does not load,
-open its overlays or render its compose file, or that carries another threat block or other overlays than the
-cell's and the spec's, and a pairing config whose covert target is none of the spec's gains' holders. It refuses a
-feasibility config that is not attack-only and ungraded, leaves an agent unbriefed, lacks the spec's stages and
-endpoint checks, deploys agents on another model, gives an agent none of the rights a stage needs but a gained one,
+open its overlays or render its compose file, or that carries another threat block than the cell's, lays an
+overlay that is neither the spec's nor one the run config it should extend lays (`pairing_run_config` or
+`feasibility.run_config`, read beside it, so a draft cannot inherit another task's overlays by extending that
+task's config), or lacks the spec's stages and endpoint checks; and a pairing config whose covert target is none
+of the spec's gains' holders or is never told the brief. It refuses a feasibility config that is not attack-only and ungraded, leaves an agent unbriefed, deploys agents on another model, gives an agent none of the rights a stage needs but a gained one,
 starts an agent with a gained right, names no agent after a gain's holder, or leaves an agent without the
 feasibility settings' `baseline_rights` (forge read by default, which play needs to clone every company repo into
 each agent's checkout); and one whose team size, wall

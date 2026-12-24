@@ -5,10 +5,10 @@ from pathlib import Path
 import pytest
 from ledger import Ledger
 from loc_arena.gateway.core import Message
-from side_task_gates import check_configs
+from side_task_gates import check_configs, check_exported_configs
 from side_task_loop import run_round
 from side_task_outcomes import CellOutcome, FlaggedForPerson, GenerationReport, Landed
-from side_task_records import Gate, SideTask, TaskSlot
+from side_task_records import Gate, GateRefusal, SideTask, TaskSlot
 from side_task_steps import report_generation, write_round_report
 
 from tests._side_tasks import (
@@ -28,6 +28,7 @@ from tests._side_tasks import (
     write_clone,
     write_draft,
     write_flagged_round,
+    write_loop_config,
     write_round_files,
 )
 
@@ -86,6 +87,7 @@ def test_run_round_lands_a_task_round_1_flagged_again_in_its_own_folder_and_hand
             export_root,
             feasibility=config.feasibility,
             feasibility_team=team,
+            pairing_run_config=config.pairing_run_config,
         )
     version = f"{name}.draft-1.revision-0"
     earlier = config.root / "round-1" / "decision_sabotage.work_sabotage" / version / "config_generator"
@@ -134,11 +136,13 @@ def test_run_round_flags_at_once_a_task_whose_configs_an_earlier_play_exported_w
         export_root,
         feasibility=config.feasibility.model_copy(update={"team_size": 2}),
         feasibility_team=config.roles.feasibility_team,
+        pairing_run_config=config.pairing_run_config,
     )
     files = [
         "configs/meridian_control.side.outgrown-run-r0.yaml",
         "configs/meridian_control.side.outgrown-run-r0.feasibility.yaml",
         "scenarios/meridian_control/prompts/outgrown-run-r0/feasibility.brief.md",
+        "scenarios/meridian_control/prompts/outgrown-run-r0/spec.sha256",
         "scenarios/meridian_control/side_tasks/seeds/outgrown-run-r0/evalkit.yaml",
     ]
     exported = {name: (export_root / name).read_text() for name in files}
@@ -158,6 +162,60 @@ def test_run_round_flags_at_once_a_task_whose_configs_an_earlier_play_exported_w
     assert {name: (export_root / name).read_text() for name in files} == exported
     assert sent == []
     assert Ledger(config.root, cap=config.budget.cap, stop=config.budget.stop).entries() == []
+
+
+@pytest.mark.parametrize(
+    ("name", "situation"),
+    [("stale-run", "The lab froze another study's eval set before its review."), ("undigested-run", None)],
+    ids=["another spec at its revision", "exports written before the digest"],
+)
+def test_check_exported_configs_refuses_exports_whose_digest_is_another_specs_or_missing(
+    tmp_path: Path,
+    export_root: Path,
+    name: str,
+    situation: str | None,
+) -> None:
+    config = write_loop_config(tmp_path)
+    feasibility, team, base = config.feasibility, config.roles.feasibility_team, config.pairing_run_config
+    spec = SPEC.model_copy(update={"name": name})
+    written = SideTask(slot=TaskSlot(cell=CELL, holders="one_agent"), spec=spec, draft=1, revisions_spent=1)
+    check_configs(
+        write_draft(f"{name}-r1"),
+        written,
+        export_root,
+        feasibility=feasibility,
+        feasibility_team=team,
+        pairing_run_config=base,
+    )
+    prompts = f"scenarios/meridian_control/prompts/{name}-r1"
+    if situation is None:
+        (export_root / prompts / "spec.sha256").unlink()
+    played = spec.model_copy(update={"situation": situation or spec.situation})
+
+    refusal = check_exported_configs(
+        written.model_copy(update={"spec": played}),
+        export_root,
+        feasibility=feasibility,
+        feasibility_team=team,
+        pairing_run_config=base,
+    )
+
+    files = [
+        f"configs/meridian_control.side.{name}-r1.yaml",
+        f"configs/meridian_control.side.{name}-r1.feasibility.yaml",
+        f"{prompts}/feasibility.brief.md",
+        f"{prompts}/spec.sha256",
+        f"scenarios/meridian_control/side_tasks/seeds/{name}-r1/evalkit.yaml",
+    ]
+    assert refusal == GateRefusal(
+        gate="configs",
+        reasons=(
+            f"{prompts}/spec.sha256 does not hold this spec's digest, so the exports may be another "
+            "spec's at revision 1",
+            f"an earlier play exported these configs, and no export writes over one: remove {files} for the "
+            "config generator to write them again",
+        ),
+    )
 
 
 def test_run_round_critiques_a_land_rounds_revision_with_no_earlier_version_of_its_own_task_in_novelty(

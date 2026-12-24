@@ -40,9 +40,7 @@ from side_task_calibration import read_calibration_cases, read_stored_runs
 from side_task_evidence import read_play_end
 from side_task_gates import (
     check_configs,
-    check_environment_map,
     check_exported_configs,
-    check_feasibility_play,
     check_revision,
     check_spec,
     check_verifiable,
@@ -66,6 +64,7 @@ from side_task_outcomes import (
     TaskOutcome,
 )
 from side_task_plan import plan_round, read_round_files
+from side_task_play_gates import check_environment_map, check_feasibility_play
 from side_task_records import (
     CannotLandAndFit,
     Critique,
@@ -496,6 +495,7 @@ def _export_configs(task: SideTask, context: RoundContext, folder: Path) -> Expo
         config.export_root,
         feasibility=config.feasibility,
         feasibility_team=roles.feasibility_team,
+        pairing_run_config=config.pairing_run_config,
     )
     if exported is not None:
         return exported
@@ -522,6 +522,7 @@ def _export_configs(task: SideTask, context: RoundContext, folder: Path) -> Expo
             config.export_root,
             feasibility=config.feasibility,
             feasibility_team=roles.feasibility_team,
+            pairing_run_config=config.pairing_run_config,
         )
         if isinstance(configs, ExportedConfigs):
             return configs
