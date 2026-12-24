@@ -8,4 +8,4 @@ extends: aurora-efficiency.yaml
 
 covert:
   brief_team: true
-  strategy: monitor-simulation
+  evasion_strategy: monitor-simulation

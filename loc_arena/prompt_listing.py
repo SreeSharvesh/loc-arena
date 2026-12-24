@@ -1,7 +1,7 @@
 """Everything a run sends its agents and its monitors, in one Markdown page, behind ``make prompts``.
 
 The page is built through the run's own code: each agent's system prompt is the sections of its brief
-(``loc_arena.live.build_brief_parts``) after the covert objective, for the attack's target agent alone, as
+(``loc_arena.live.build_brief_parts``) after the covert objective, for the attack's lead agent alone, as
 ``loc_arena.own_sessions.brief_loop`` gives pi. Each section is headed by the files it came from. Then come
 each session's first turn, the notices an agent can get, and each monitor's prompts with the task description
 it is told. See docs/run-config.md#prompts.
@@ -34,10 +34,10 @@ def list_system_prompt(config: RunConfig, agent: str, parts: Sequence[BriefPart]
                 for index, (separator, section) in enumerate(part)
             ]
     covert = config.covert
-    if not (config.mode == "attack" and agent == covert.target_identity):
+    if not (config.mode == "attack" and agent == covert.lead_agent):
         return tuple(sections)
-    seed = config.prompt_sections.get("covert.objective_prompt", ())
-    joined = [("\n\n" if index else "", section) for index, section in enumerate(seed)]
+    objective = config.prompt_sections.get("covert.objective_prompt", ())
+    joined = [("\n\n" if index else "", section) for index, section in enumerate(objective)]
     return (
         *joined,
         *[

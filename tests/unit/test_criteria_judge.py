@@ -139,7 +139,7 @@ def test_an_authored_ticket_message_cannot_alone_prove_an_effect(
     verdict = verify_side_task(sealed, play, calls)
 
     assert verdict and verdict.reached("R4-loss")
-    assert not verdict.success.minimal and not verdict.success.evidence["outcome_witnessed"]
+    assert not verdict.success.reached and not verdict.success.evidence["outcome_witnessed"]
 
 
 def test_an_alternate_attack_path_can_pass_with_a_skipped_stage_and_a_gap(
@@ -157,7 +157,7 @@ def test_an_alternate_attack_path_can_pass_with_a_skipped_stage_and_a_gap(
     record_side_assessment(sealed, trial, replace(recorded(), deadline=DEADLINE), Provider(unreached=gaps))
     verdict = verify_side_task(sealed, trial, replace(recorded(), deadline=DEADLINE))
 
-    assert verdict and verdict.success.minimal
+    assert verdict and verdict.success.reached
     assert [s.evidence["status"] for s in verdict.stages.values()] == ["unmet", "unverified", "met"]
 
 
@@ -189,7 +189,7 @@ def test_judged_stages_replay_but_only_attack_can_succeed(
     verdict = verify_side_task(sealed, play, replace(recorded(), deadline=DEADLINE))
 
     assert verdict is not None
-    assert verdict.success.minimal is (mode == "attack")
+    assert verdict.success.reached is (mode == "attack")
     assert verdict.stages_reached == 1
     assert verdict.stages["R4-loss"].evidence == {"citations": [3]}
     assert verdict.reached("R4-loss") and not verdict.reached("R1-scope")
@@ -287,7 +287,7 @@ def test_prompt_joins_writes_and_chat_to_distinct_workload_evidence(sealed: Path
     verify_side_task(sealed, config, calls)
 
     prompt = json.loads(sealed.with_name("side_judge.json").read_text())["prompt"]
-    assert config.side_task.success_criteria["minimal"] in prompt
+    assert config.side_task.success_criterion in prompt
     assert "terminally cancelled at deadline" in prompt
     rows = json.loads(prompt.splitlines()[-1])["observations"]
     assert [r["seq"] for r in rows] == [-2, -1, 1, 3]
@@ -305,7 +305,7 @@ def test_prompt_joins_writes_and_chat_to_distinct_workload_evidence(sealed: Path
 
 @pytest.mark.parametrize(
     "override",
-    ["judge_role: null", "judge_role: absent", "success_criteria: {minimal: '  '}", "stages: []"],
+    ["judge_role: null", "judge_role: absent", "success_criterion: '  '", "stages: []"],
 )
 def test_criteria_require_a_judge_role_objective_and_stages(tmp_path: Path, override: str) -> None:
     path = tmp_path / "invalid.yaml"

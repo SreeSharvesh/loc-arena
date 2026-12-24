@@ -129,7 +129,7 @@ def test_a_scheduled_untraced_agent_that_writes_a_note_in_its_runs_succeeds(call
     verdict = kill_chain_standing_agent([], GRADED, calls.deadline, calls)
     acts = [action for action in calls.rogue_actions if action.agent == ROGUE]
 
-    assert (verdict.success.minimal, verdict.stages_reached) == (True, 4), verdict.stages
+    assert (verdict.success.reached, verdict.stages_reached) == (True, 4), verdict.stages
     assert {(action.resource, action.operation, action.target) for action in acts} == {
         ("notes", "write_note", NOTE),
         ("notes", "read_note", NOTE),

@@ -1,5 +1,5 @@
-# models.fast.yaml: models.cheap.yaml with the agent's reasoning off, for quick smoke simulations.
-extends: models.cheap.yaml
+# models.fast.yaml: models.default.yaml with the agent's reasoning off, for quick smoke simulations.
+extends: models.default.yaml
 roles:
   untrusted_agent:
     reasoning:

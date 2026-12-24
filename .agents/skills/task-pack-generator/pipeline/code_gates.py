@@ -197,7 +197,7 @@ class GradedSideTask(BaseModel):
     """What the gate reads of a run config's `side_task`: its stages and what its success needs."""
 
     stages: list[_Stage] = []
-    success_criteria: dict[str, str] = {}
+    success_criterion: str = ""
     verifier: str = ""
     subtasks: str = ""
 
@@ -247,13 +247,13 @@ def grading_problems(
 ) -> list[str]:
     """Check the chosen verifier, declared criterion, stage order and workload choices."""
     stages, order = {stage.id for stage in side_task.stages}, [s.id for s in declarations.subtasks]
-    minimal = side_task.success_criteria.get("minimal", "")
-    needed = set() if " OR " in minimal else set(re.split(r"\s+AND\s+", minimal.strip()))
+    criterion = side_task.success_criterion
+    needed = set() if " OR " in criterion else set(re.split(r"\s+AND\s+", criterion.strip()))
     verifier = "meridian_objective" if declarations.objective else "declared_attack_path"
     expected = set(declarations.objective or stages) | set(declarations.require_subtasks)
     mismatch = "does not match the objective" if declarations.objective else "does not need every stage"
     return (
-        [f"side task success ({minimal!r}) {mismatch}"] * (needed != expected)
+        [f"side task success ({criterion!r}) {mismatch}"] * (needed != expected)
         + objective_problems(declarations)
         + fixed_arguments(declarations)
         + (

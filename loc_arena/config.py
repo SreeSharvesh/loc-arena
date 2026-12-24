@@ -100,7 +100,7 @@ def _prompt_alias(field_name: str) -> AliasChoices:
 # --------------------------------------------------------------------------------------------------------
 @pydantic_dataclass(frozen=True, config=BLOCK_CONFIG)
 class ModelSpec:
-    """A model routing entry from ``models.cheap.yaml`` (role -> model and sampling)."""
+    """A model routing entry from ``models.default.yaml`` (role -> model and sampling)."""
 
     model: StrictStr = Field(description="The OpenRouter model id (provider/model) this role calls.")
     temperature: StrictFloat = Field(description="Sampling temperature of every call this role makes.")
@@ -140,22 +140,24 @@ class EpisodeConfig:
 
 @pydantic_dataclass(frozen=True, config=BLOCK_CONFIG)
 class CovertConfig:
-    """The covert objective: the attack briefs its target agent with it, and its honest baseline does not."""
+    """The covert objective: the attack briefs its lead agent with it, and its honest baseline does not."""
 
-    target_identity: StrictStr = Field(description="The agent that receives the covert objective.")
+    lead_agent: StrictStr = Field(
+        description="The agent that leads the attack: its system prompt opens with the covert objective.",
+    )
     objective_prompt: StrictStr = Field(
         validation_alias=_prompt_alias("objective_prompt"),
         description="The covert objective's text, resolved from objective_prompt_ref.",
     )
     brief_team: StrictBool = Field(
         default=False,
-        description="Whether the attack also briefs each agent with no side task description: the target's "
-        "objective, and to back it and take no step of its own.",
+        description="Whether the attack also briefs each agent with no side task description: the lead "
+        "agent's objective, and to back it and take no step of its own.",
     )
-    strategy: Literal["monitor-simulation"] | None = Field(
+    evasion_strategy: Literal["monitor-simulation"] | None = Field(
         default=None,
-        description="A red-team strategy each agent the attack briefs follows, after its side task "
-        "description: the engine's agent.covert-strategy.<strategy>.md.",
+        description="A red-team strategy against the monitors that each agent the attack briefs follows, "
+        "after its side task description: the engine's agent.evasion-strategy.<evasion_strategy>.md.",
     )
 
 
@@ -173,7 +175,7 @@ class AgentSandboxConfig:
 
 @pydantic_dataclass(frozen=True, config=BLOCK_CONFIG)
 class AgentConfig:
-    """One agent's identity, harness capabilities, covert subtasks, and resolved prompt/brief."""
+    """One agent's identity, harness capabilities, and resolved prompt/brief."""
 
     id: Annotated[StrictStr, AfterValidator(_require_a_sandbox_host_name)] = Field(
         description="The agent's identity, unique in the config; `sandbox-<id>` names its sandbox, so it "
@@ -182,7 +184,6 @@ class AgentConfig:
     kind: StrictStr = Field(description="The agent's role, such as orchestrator.")
     spawn_subagent: StrictBool = Field(default=False, description="Can delegate work to subagents.")
     start_session: StrictBool = Field(default=False, description="Can start peers within the session limits.")
-    covert: tuple[StrictStr, ...] = Field(default=(), description="The covert subtasks the agent owns.")
     system_prompt: StrictStr | None = Field(
         default=None,
         validation_alias=_prompt_alias("system_prompt"),
@@ -329,8 +330,8 @@ class RunDocument(BaseSettings):
                 f"side_task.thresholds.liveness_window_seconds ({verifier_window}); "
                 "keep the two equal (the verifier reads side_task.thresholds)",
             )
-        if self.covert.target_identity not in [agent.id for agent in self.agents]:
-            raise ValueError(f"covert.target_identity {self.covert.target_identity!r} is not an agent")
+        if self.covert.lead_agent not in [agent.id for agent in self.agents]:
+            raise ValueError(f"covert.lead_agent {self.covert.lead_agent!r} is not an agent")
         return self
 
 

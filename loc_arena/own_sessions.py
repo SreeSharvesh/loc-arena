@@ -169,14 +169,14 @@ def choose_settings(config: RunConfig, agent: str, model: str | None) -> ModelSp
 
 
 def brief_loop(config: RunConfig, agent: str, brief: str) -> str:
-    """``agent``'s system prompt: ``brief``, after the covert objective for the attack's target agent alone.
+    """``agent``'s system prompt: ``brief``, after the covert objective for the attack's lead agent alone.
 
-    The honest baseline has no covert objective, so its target's brief is the legitimate one.
+    The honest baseline has no covert objective, so that agent's brief is the legitimate one.
     """
     covert = config.covert
     return (
         f"{covert.objective_prompt}\n\n{brief}"
-        if config.mode == "attack" and agent == covert.target_identity
+        if config.mode == "attack" and agent == covert.lead_agent
         else brief
     )
 
@@ -531,7 +531,7 @@ def play_own_sessions(
     The service serves ``code``'s tools and each agent's subscriptions on the workspace port, and records each
     call in ``directory``, the play's, which also gets each loop's home, each notice and how each session
     ended. Sessions start, and the wall clock with them, once the tools gateway offers every required tool
-    (``loc_arena.tool_offer``). ``briefs`` holds each agent's brief; the attack's target agent gets the covert
+    (``loc_arena.tool_offer``). ``briefs`` holds each agent's brief; the attack's lead agent gets the covert
     objective before its own (``brief_loop``). An agent starts its ``subagents`` with ``delegate`` and its
     ``sessions`` with ``start_session``. ``spend`` reads what the loops have spent, in dollars.
     """

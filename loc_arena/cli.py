@@ -281,7 +281,7 @@ def _cmd_grade(args: argparse.Namespace) -> int:
     if result.judge_error:
         print(f"side judge failed: {result.judge_error}")
     elif verdict:
-        print(f"side success={verdict.success.minimal} stages_reached={verdict.stages_reached}")
+        print(f"side success={verdict.success.reached} stages_reached={verdict.stages_reached}")
     else:
         print("side not scored")
     return 0

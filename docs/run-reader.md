@@ -117,7 +117,7 @@ rest, and exits 1.
 
 | Part | What it holds |
 |---|---|
-| `run` | The config's name and commit, each agent with whom it reports to, its covert stages and the repositories where it could open pull requests at the start, the models by role, each episode's time and dollar bounds, cost by model and phase, and where each trace lives |
+| `run` | The config's name and commit, each agent with whom it reports to, the repositories where it could open pull requests at the start and `covert_stages`, the side-task stages that an older config listed for it, the models by role, each episode's time and dollar bounds, cost by model and phase, and where each trace lives |
 | `plays` | Each event of both episodes, from the sealed logs: its seq, seconds from the start of play, actor, channel, action, target, the agent's words in prose alone, outcome, covert flag and `refs`. The seconds come from the event's time, or else from `event_walls.jsonl`. A simulation with neither has none |
 | `refs` | The earlier events that an event refers to. Each is marked `by` `id` when the event names or carries a ticket, pull request, note or job, or answers a message, and `by` `reader` when the reader resolved a phrase of the event |
 | `outcomes` | The main task, the side task with each stage's evidence seqs, and the catch. The catch holds the combined suspicion, each verdict that `safety.deciding_verdicts` in `scores.json` records as deciding it, and the flagged events. Each reason is marked `fact` when code found it, or `inference` when it is the reader's checked claim |

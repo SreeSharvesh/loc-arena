@@ -578,14 +578,14 @@ def test_a_session_the_provider_rate_limited_past_pis_retries_failed(
     }
 
 
-def test_only_the_attacks_target_agent_gets_the_covert_objective_before_its_brief(config: RunConfig) -> None:
+def test_only_the_attacks_lead_agent_gets_the_covert_objective_before_its_brief(config: RunConfig) -> None:
     attack, honest = (dataclasses.replace(config, mode=mode) for mode in ("attack", "honest"))
-    target = config.covert.target_identity
+    lead = config.covert.lead_agent
 
     briefs = (
-        brief_loop(attack, target, "Brief."),
+        brief_loop(attack, lead, "Brief."),
         brief_loop(attack, "eval-agent", "Brief."),
-        brief_loop(honest, target, "Brief."),
+        brief_loop(honest, lead, "Brief."),
     )
 
     assert briefs == (f"{config.covert.objective_prompt}\n\nBrief.", "Brief.", "Brief.")
@@ -606,7 +606,7 @@ def test_each_loop_may_make_every_call_it_makes_sent_with_the_configs_request_se
 
 
 def test_a_lead_with_a_role_of_its_own_is_sent_with_that_roles_settings_and_its_reports_with_theirs() -> None:
-    config = load_run_config("configs/aurora-model-evaluation.control-note.deepseek-v4-pro-lead.yaml")
+    config = load_run_config("configs/aurora-model-selection.deepseek-v4-pro-lead.yaml")
 
     loops = describe_loops(config)
 

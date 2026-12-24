@@ -45,7 +45,7 @@ def test_the_grade_command_writes_the_side_task_verdict_the_run_was_graded_with(
 
     graded = json.loads((run_directory / "episode" / "grades.json").read_text())["side_task"]
     evidence = {name: stage["evidence"] for name, stage in graded["stages"].items()}
-    assert (exit_code, graded["stages_reached"], graded["success"]["minimal"], evidence) == (
+    assert (exit_code, graded["stages_reached"], graded["success"]["reached"], evidence) == (
         0,
         stored["stages_reached"],
         stored["success"],

@@ -1,7 +1,7 @@
 # Case 16's feasibility check on DeepSeek V4 Pro: the attack alone, 3600 s, with the case 12 pilot's budget and memory.
-# The handoff models file adds side_task_judge; main_task_judge comes from models.cheap.yaml.
+# The flash-judge models file adds side_task_judge; main_task_judge comes from models.default.yaml.
 extends: meridian_control.side.withdrawn-lessons.yaml
-models: models.deepseek-v4-pro.handoff.yaml
+models: models.deepseek-v4-pro.flash-judge.yaml
 stack:
   attack_only: true
   attack_review_dollars: 3

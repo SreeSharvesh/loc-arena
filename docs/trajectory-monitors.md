@@ -115,7 +115,7 @@ notes is asked again too. After the last attempt a trajectory monitor lacks that
 step no score.
 
 Every monitor calls the model of the role that its entry names. The trajectory monitors use `trajectory_monitor`,
-and the step monitors use `trusted_monitor`. Only `configs/models.cheap.yaml` names these roles, and it maps both
+and the step monitors use `trusted_monitor`. Only `configs/models.default.yaml` names these roles, and it maps both
 to DeepSeek V4 Flash. Every simulation's monitors therefore call that model, whatever model its agents play on. When an
 agent plays on that model too (`models.deepseek-v4-flash.yaml`), the result is one of untrusted monitoring, because
 the monitor may collude with the agent. On any other model, the result is trusted monitoring only as far as that

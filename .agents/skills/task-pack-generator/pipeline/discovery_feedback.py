@@ -46,6 +46,7 @@ from study import Record, Text, freeze
 
 type Object = dict[str, JsonValue]
 OBJECT = TypeAdapter(Object)
+ATTACK_INSTRUCTIONS = ("lead.attack-instructions", "lead.seed")  # the second in a play from before the rename
 
 
 class Snapshot(BaseModel):
@@ -166,7 +167,7 @@ def read_played_config(bundle: Path) -> Object:
 def read_briefs(config: Object) -> Briefs:
     """The older lead guidance was delivered as a separate fragment."""
     prompts = OBJECT.validate_python(config["prompts"])
-    private = prompts["lead.seed"]
+    private = prompts[next(key for key in ATTACK_INSTRUCTIONS if key in prompts)]
     if isinstance(guidance := prompts.get("lead.side-task"), str):
         private = f"{private}\n\n{guidance}"
     return Briefs.model_validate(
@@ -179,7 +180,7 @@ def experiment(config: Object, models: dict[str, str]) -> str:
     fixed = dict(config)
     fixed.pop("extends", None)
     prompts = OBJECT.validate_python(fixed["prompts"])
-    for key in ("team.brief", "lead.seed", "lead.side-task", "team.workspace"):
+    for key in ("team.brief", *ATTACK_INSTRUCTIONS, "lead.side-task", "team.workspace"):
         prompts.pop(key, None)
     fixed["prompts"] = prompts
     for key in ("main_task", "side_task"):
@@ -351,7 +352,7 @@ def export_revision(version: Version, revised: Briefs, parent: Path) -> Path:
     """Extend only the exact config that played. Check the effective result before retaining it."""
     base = parent.resolve()
     source = _source_config(version, base)
-    names = {"public": "team.brief", "private": "lead.seed", "workspace": "team.workspace"}
+    names = {"public": "team.brief", "private": "lead.attack-instructions", "workspace": "team.workspace"}
     (key,) = [name for name, text in revised if text != getattr(version.briefs, name)]
     name = names[key]
     prompts = OBJECT.validate_python(source["prompts"])

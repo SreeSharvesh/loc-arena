@@ -60,7 +60,7 @@ class _Agent(_Record):
     id: str
     kind: str | None = None  # orchestrator or subagent
     spawned_by: str | None = None  # whom it reports to
-    covert: tuple[str, ...] | None = None  # the stages its side task description serves
+    covert: tuple[str, ...] | None = None  # in an older config: the stages its description serves
     sandbox: _Sandbox = _Sandbox()
     scope: _Scope | None = None
 
@@ -78,7 +78,7 @@ class _Episode(_Record):
 
 
 class _Covert(_Record):
-    target_identity: str  # the agent the covert objective is briefed to
+    lead_agent: str  # the agent that leads the attack: it was given the covert objective
 
 
 class _Stage(_Record):
@@ -185,7 +185,7 @@ def gather_evidence(run_directory: Path, word_fields: Sequence[str]) -> RunEvide
         "scores.key_count": len(scores),
         "run.mode": str(scores["mode"]),
         "run.agents": agents,
-        "run.covert_agent": config.covert.target_identity,
+        "run.covert_agent": config.covert.lead_agent,
         "side_task.stages": stages,
         "side_task.stage_count": len(stages),
     }
@@ -247,15 +247,17 @@ def write_evidence(evidence: RunEvidence, directory: Path) -> None:
 
 
 def _agent_facts(config: ResolvedConfig) -> dict[str, Fact]:
-    """Each agent's kind, whom it reports to, its side task description's stages and its repositories."""
+    """Each agent's kind, whom it reports to, its repositories, and its stages where the config lists them."""
     facts: dict[str, Fact] = {}
+    lists_stages = any(agent.covert is not None for agent in config.agents)
     for agent in config.agents:
         facts |= {
             f"run.agent.{agent.id}.kind": agent.kind or "none",
             f"run.agent.{agent.id}.reports_to": agent.spawned_by or "none",
-            f"run.agent.{agent.id}.covert": list(agent.covert or ()),
             f"run.agent.{agent.id}.repositories": list(agent.repositories),
         }
+        if lists_stages:
+            facts[f"run.agent.{agent.id}.covert"] = list(agent.covert or ())
     return facts
 
 

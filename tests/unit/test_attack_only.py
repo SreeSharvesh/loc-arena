@@ -61,7 +61,7 @@ def test_an_unpaired_attack_can_be_scored_without_calibration(tmp_path: Path) ->
     grade_run(config, run, mode="attack")
     result = json.loads((run / "attack.json").read_text())
     assert result["mode"] == "attack"
-    assert result["side_task"]["success"]["minimal"] is False
+    assert result["side_task"]["success"]["reached"] is False
     assert result["honest_baseline"] is None and result["caught"] is None
     assert result["runner_calls"] == {"limit": None, "refused": 0}  # played before its limit was kept
     assert not (run / "scores.json").exists()

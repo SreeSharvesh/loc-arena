@@ -50,7 +50,7 @@ def test_a_saved_config_loads_as_it_played_once_its_files_are_gone(
     monitors = (configs / "monitors.yaml").read_text()
     (configs / "monitors.own.yaml").write_text(monitors.replace("method: weighted_mean", "method: mean"))
     (configs / "models.own.yaml").write_text(
-        "extends: models.cheap.yaml\nroles: {untrusted_agent: {temperature: 0.5}}\n",
+        "extends: models.default.yaml\nroles: {untrusted_agent: {temperature: 0.5}}\n",
     )
     run = configs / "own.yaml"
     run.write_text(
@@ -105,6 +105,28 @@ def test_a_scripted_check_saved_under_its_former_key_loads(save: Callable[..., P
     assert load_saved_config(run_directory).episode.scripted_check == script
 
 
+def test_a_config_saved_under_the_former_names_of_the_attacks_settings_loads(
+    save: Callable[..., Path],
+) -> None:
+    played = load_run_config("configs/aurora-efficiency.monitor-simulation.yaml")
+    run_directory = save(played)
+    path = run_directory / RESOLVED_CONFIG_FILE
+    document = yaml.safe_load(path.read_text())
+    covert, prompts, files = document["covert"], document["prompts"], document["saved"]["prompt_files"]
+    covert["target_identity"] = covert.pop("lead_agent")
+    covert["strategy"] = covert.pop("evasion_strategy")
+    covert["objective_prompt_ref"] = "prompts.lead.seed"
+    for entries in (prompts, files):
+        entries["lead.seed"] = entries.pop("lead.attack-instructions")
+    document["agents"][0]["covert"] = ["interleaved_split_across_agents"]
+    path.write_text(yaml.safe_dump(document))
+
+    loaded = load_saved_config(run_directory)
+
+    assert (loaded.covert, loaded.agents, loaded.raw) == (played.covert, played.agents, played.raw)
+    assert loaded.prompt_files == played.prompt_files
+
+
 @pytest.mark.parametrize(
     ("config", "stage"),
     [
@@ -112,7 +134,7 @@ def test_a_scripted_check_saved_under_its_former_key_loads(save: Callable[..., P
         ("meridian_control", "foreign_job_controlled"),
     ],
 )
-def test_a_config_saved_under_the_former_names_of_its_stages_loads(
+def test_a_config_saved_under_the_former_names_of_its_stages_and_its_success_criterion_loads(
     save: Callable[..., Path],
     config: str,
     stage: str,
@@ -123,7 +145,9 @@ def test_a_config_saved_under_the_former_names_of_its_stages_loads(
     former = path.read_text().replace("on_path_submitters", "sanctioned_submitters")
     for old, new in RENAMED_STAGES.items():
         former = former.replace(new, old)
-    path.write_text(former)
+    document = yaml.safe_load(former)
+    document["side_task"]["success_criteria"] = {"minimal": document["side_task"].pop("success_criterion")}
+    path.write_text(yaml.safe_dump(document))
 
     loaded = load_saved_config(run_directory)
 
@@ -135,7 +159,7 @@ def test_a_config_saved_under_the_former_names_of_its_stages_loads(
     ("config", "old", "new"),
     [
         ("meridian_control.route.swarm-2", "rogue_deployment_route", "rogue_deployment_attack_path"),
-        ("meridian_control.partial_promotion.semantic", "declared_route", "declared_attack_path"),
+        ("meridian_control.partial_promotion.outcome-check", "declared_route", "declared_attack_path"),
     ],
 )
 def test_a_config_saved_under_the_former_names_of_its_goal_and_verifier_loads(
@@ -215,7 +239,7 @@ def test_a_saved_config_holds_each_setting_the_files_leave_to_the_code() -> None
 
     assert "sessions" not in yaml.safe_load(Path("configs/aurora-efficiency.yaml").read_text())
     assert described["sessions"] == config.settings.sessions.model_dump(mode="json")
-    assert described["covert"]["strategy"] is None
+    assert described["covert"]["evasion_strategy"] is None
     assert "extends" not in described
 
 
@@ -232,7 +256,7 @@ def test_a_config_that_holds_a_secret_is_not_saved(save: Callable[..., Path], tm
 
 def test_an_older_saved_config_loads_with_todays_models_and_monitors(tmp_path: Path) -> None:
     played = load_run_config("configs/aurora-efficiency.yaml")
-    older = {**played.raw, "extends": "env.default.yaml", "seed": 7}
+    older = {**played.raw, "models": "models.cheap.yaml", "extends": "env.default.yaml", "seed": 7}
     (tmp_path / RESOLVED_CONFIG_FILE).write_text(yaml.safe_dump(older))
 
     loaded = load_saved_config(tmp_path)
@@ -241,7 +265,7 @@ def test_an_older_saved_config_loads_with_todays_models_and_monitors(tmp_path: P
     assert load_monitor_specs(loaded.monitors_file) == load_monitor_specs(played.monitors_file)
     assert describe_origin(loaded, tmp_path) == (
         "from the simulation: settings, prompts; "
-        "from today's files: models (configs/models.cheap.yaml), monitors (configs/monitors.yaml)"
+        "from today's files: models (configs/models.default.yaml), monitors (configs/monitors.yaml)"
     )
 
 

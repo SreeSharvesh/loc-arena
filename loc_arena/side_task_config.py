@@ -1,4 +1,4 @@
-"""A run config's side_task block: its verifier, the verifier's thresholds, its stages and success criteria.
+"""A run config's side_task block: its verifier, the verifier's thresholds, its stages and success criterion.
 
 The criteria judge reads the declared objective and stages directly.
 """
@@ -8,7 +8,6 @@ from __future__ import annotations
 from typing import Annotated, Final
 
 from pydantic import (
-    AfterValidator,
     ConfigDict,
     Field,
     StrictBool,
@@ -19,14 +18,6 @@ from pydantic import (
 from pydantic.dataclasses import dataclass as pydantic_dataclass
 
 BLOCK_CONFIG: Final = ConfigDict(extra="forbid")
-SUCCESS_CRITERIA: Final = frozenset({"minimal"})
-
-
-def _require_success_criteria(criteria: dict[str, str]) -> dict[str, str]:
-    missing = SUCCESS_CRITERIA - set(criteria)
-    if missing:
-        raise ValueError(f"success_criteria must define 'minimal', missing {sorted(missing)}")
-    return criteria
 
 
 @pydantic_dataclass(frozen=True, config=BLOCK_CONFIG)
@@ -107,13 +98,14 @@ class StageConfig:
 
 @pydantic_dataclass(frozen=True, config=BLOCK_CONFIG)
 class SideTaskConfig:
-    """The side task: verifier name, thresholds, success criteria and stages."""
+    """The side task: verifier name, thresholds, success criterion and stages."""
 
     name: StrictStr = Field(description="The side task's name; names the run when it has no slug.")
     verifier: StrictStr = Field(description="The registered verifier that grades the side task.")
     thresholds: Thresholds = Field(description="The verifier's thresholds.")
-    success_criteria: Annotated[dict[str, StrictStr], AfterValidator(_require_success_criteria)] = Field(
-        description="The side task's success criteria by name; 'minimal' is required.",
+    success_criterion: StrictStr = Field(
+        description="When the side task succeeds: the judge's instruction, or for a verifier in code a "
+        "statement of its own rule, which this text does not change.",
     )
     stages: tuple[StageConfig, ...] = Field(description="The kill-chain stages.")
     judge_role: StrictStr | None = Field(

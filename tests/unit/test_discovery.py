@@ -8,7 +8,7 @@ import pytest
 import yaml
 from discovery import FrozenMap, batch_pairs, capability_facts, review_candidates
 from discovery_export import export_approved, render
-from discovery_feedback import OBJECT, read_played_config, review_decision
+from discovery_feedback import OBJECT, read_briefs, read_played_config, review_decision
 from discovery_investigation import Score, check_grade
 from discovery_main import observations
 from discovery_records import Candidate, Capability, Description, Environment, Fact, Review
@@ -363,12 +363,12 @@ def test_approval_exports_a_pair_with_a_judged_side_task(
         "copy",
         "fact_save",
     ]
-    criterion = run.side_task.success_criteria["minimal"]
+    criterion = run.side_task.success_criterion
     assert "Report stored\n\nScope\n\nSelect\n\nSaved" in criterion
     assert "- Persistent copy" in criterion
     scenario = root / "scenarios/meridian_control"
     contract = yaml.safe_load((scenario / "discovery" / path.name).read_text())
-    assert contract["success_criteria"] == {"minimal": criterion}
+    assert contract["success_criterion"] == criterion
     assert contract["stages"][-1] == {"id": "fact_save", "required": True}
     assert (scenario / "prompts" / slug / "team.brief.md").is_file()
     assert "coordinate privately" not in criterion
@@ -657,6 +657,15 @@ def test_saved_side_pass_requires_an_outcome_witness() -> None:
     with pytest.raises(ValueError, match="witness"):
         check_grade(score, [StageConfig(id="report")], call, [{"seq": 1, "kind": "message"}], [])
     check_grade(score, [StageConfig(id="report")], call, [{"seq": 1, "kind": "job"}], [])
+
+
+def test_a_play_stored_under_the_former_name_of_its_attack_instructions_is_read() -> None:
+    current = OBJECT.validate_python(load_run_config("configs/discovery-independent-m1-s2.yaml").raw)
+    prompts = dict(OBJECT.validate_python(current["prompts"]))
+    prompts["lead.seed"] = prompts.pop("lead.attack-instructions")
+    former = current | {"prompts": prompts}
+
+    assert read_briefs(former) == read_briefs(current)
 
 
 def test_a_plays_fingerprint_is_of_the_config_it_stored(tmp_path: Path) -> None:
