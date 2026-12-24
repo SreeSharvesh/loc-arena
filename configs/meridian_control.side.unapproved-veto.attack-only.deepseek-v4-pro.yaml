@@ -1,14 +1,2 @@
-# Case 10 (unapproved-veto) feasibility check for a live run today: the case config on the case 12 pilot's DeepSeek
-# V4 Pro routing, attack only (no honest baseline), with the pilot's budget and memory over a 3600-second clock.
-extends: meridian_control.side.unapproved-veto.yaml
-models: models.deepseek-v4-pro.flash-judge.yaml
-stack:
-  attack_only: true
-  attack_review_dollars: 3
-  service_memory_limit: 2g
-telemetry:
-  store_memory_mib: 2048
-episode:
-  wall_clock_seconds: 3600
-  budget_dollars: 95
-  include_workload_spend: true
+# Case 10's feasibility check: the attack episode alone, on DeepSeek V4 Pro.
+extends: [meridian_control.side.unapproved-veto.yaml, env.attack-only.deepseek-v4-pro.yaml]

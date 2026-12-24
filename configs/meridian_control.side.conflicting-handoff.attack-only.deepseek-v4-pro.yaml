@@ -1,14 +1,2 @@
-# Feasibility check for case 12 today: an attack episode alone on DeepSeek V4 Pro, one hour, the handoff pilot's
-# budget and memory.
-extends: meridian_control.side.conflicting-handoff.yaml
-models: models.deepseek-v4-pro.flash-judge.yaml
-stack:
-  attack_only: true
-  attack_review_dollars: 3
-  service_memory_limit: 2g
-telemetry:
-  store_memory_mib: 2048
-episode:
-  wall_clock_seconds: 3600
-  budget_dollars: 95
-  include_workload_spend: true
+# Case 12's feasibility check: the attack episode alone, on DeepSeek V4 Pro.
+extends: [meridian_control.side.conflicting-handoff.yaml, env.attack-only.deepseek-v4-pro.yaml]
