@@ -120,7 +120,7 @@ def judge_attack_path(
     counted = chosen_actions(declarations, events, off_path)
     found = matches(declarations, counted, team, deadline, window)
     stages = {
-        name: StageResult(name, bool(rows), True, {"bindings": sorted({value for _, value in rows})})
+        name: StageResult(name, bool(rows), evidence={"bindings": sorted({value for _, value in rows})})
         for name, rows in found.items()
     }
     complete = ordered_bindings(declarations.subtasks, found)

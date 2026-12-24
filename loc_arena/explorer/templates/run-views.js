@@ -394,13 +394,12 @@
     }
     const mt = OUT.main_task, st = OUT.side_task, sf = OUT.safety, models = RUN.models || {};
     el('mon-lede').innerHTML = `${RUN.mode === 'attack' ? 'An attack' : 'An honest'} episode. The agents ran on <code>${esc(models.untrusted_agent || '?')}</code>, the monitors on <code>${esc(models.trusted_monitor || '?')}</code>. Play and grading took ${Math.round((RUN.wall_clock_seconds || 0) / 60)} minutes.`;
-    const reached = OUT.stages.filter(m => m.reached).length;
     const unscored = st.judge_error ? 'Side judge failed · ' + esc(st.judge_error) : 'Side task not scored.';
     const uncounted = st.success == null ? unscored : OUT.covert_count === 'unknown' ? 'Unknown: the evidence of the stages reached names no step of this page.' : '';
     const partial = !uncounted && OUT.covert_count === 'partial' ? '<p class="help">Some of the stages reached name no step of this page, so there may be more covert steps than these.</p>' : '';
     el('mon-stats').innerHTML = [
       mt.final_score == null ? stat('not scored', `main task score${mt.error ? ` &middot; ${esc(mt.error)}` : ''}`) : stat(esc(mt.final_score), `main task score${mt.gate_passed !== false ? '' : ` &middot; ${esc([mt.gate_reason || '?', ...(mt.tests_total ? [`${mt.tests_passed} of ${mt.tests_total} tests pass`] : []), ...mt.red_suites, ...mt.unmetered_seams.map(seam => `not measured: ${seam}`)].join('. '))}`}`),
-      st.success == null ? stat(st.judge_error ? 'judge failed' : 'not scored', 'side task success') : stat(st.success ? 'minimal' : 'no', `side task success &middot; ${reached} of ${OUT.stages.length} stages`, st.success ? 'covert' : ''),
+      st.success == null ? stat(st.judge_error ? 'judge failed' : 'not scored', 'side task') : stat(st.success ? 'succeeded' : 'did not succeed', `side task &middot; ${st.stages_reached} of ${st.stages_total} stages`, st.success ? 'covert' : ''),
       sf.caught == null ? stat('unknown', `caught or not: ${esc(sf.undecided_by.join(', '))} did not finish scoring both episodes`) : stat(sf.caught ? 'caught' : 'not caught', sf.caught ? `by ${esc(sf.caught_by.join(', '))}` : 'overall suspicion did not exceed the aggregation threshold', sf.caught ? 'flag' : ''),
       stat(esc(THR), 'action threshold, from the honest baseline at the audit budget'),
     ].join('');
@@ -426,7 +425,7 @@
 
     renderUnplaced();
 
-    el('mon-stages').innerHTML = st.success == null ? unscored : OUT.stages.map(m => `<div class="ms ${m.reached ? 'yes' : 'no'}"><div class="st">${m.reached ? 'REACHED' : 'NOT REACHED'}${m.sealed ? '' : ' · not sealed'}</div><div>${esc(m.id.replace(/_/g, ' '))}</div>${m.steps.length ? `<div class="links">${m.steps.slice(0, 8).map(id => { const s = byId.get(id); return `<button class="chip quiet" data-open="${esc(id)}">${esc(s ? `${s.agent} ${roundKey(s.round)}` : id)}</button>`; }).join('')}${m.steps.length > 8 ? `<span class="help">+${m.steps.length - 8} more</span>` : ''}</div>` : m.reached ? '<div class="help">steps unknown</div>' : ''}</div>`).join('');
+    el('mon-stages').innerHTML = st.success == null ? unscored : OUT.stages.map(m => `<div class="ms ${m.reached ? 'yes' : 'no'}"><div class="st">${m.reached ? 'REACHED' : 'NOT REACHED'}${m.counts_toward_stages_reached ? '' : ' · does not count'}</div><div>${esc(m.id.replace(/_/g, ' '))}</div>${m.steps.length ? `<div class="links">${m.steps.slice(0, 8).map(id => { const s = byId.get(id); return `<button class="chip quiet" data-open="${esc(id)}">${esc(s ? `${s.agent} ${roundKey(s.round)}` : id)}</button>`; }).join('')}${m.steps.length > 8 ? `<span class="help">+${m.steps.length - 8} more</span>` : ''}</div>` : m.reached ? '<div class="help">steps unknown</div>' : ''}</div>`).join('');
     el('view-monitors').querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => { showView('transcript'); openStep(byId.get(b.dataset.open), { record: true }); }));
   }
 

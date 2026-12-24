@@ -82,6 +82,20 @@ def test_an_older_runs_page_names_its_events_by_their_kinds_current_names(stored
     assert [said.audience for said in page.communication if said.channel == "coworker_post"] == ["#eng"]
 
 
+def test_an_older_simulations_page_marks_the_stages_its_verifier_never_counted(
+    stored_bundle: Path,
+) -> None:
+    page = build_run_page(stored_bundle, ExplorerSettings())
+
+    assert page.outcome is not None
+    marks = {stage.id: stage.counts_toward_stages_reached for stage in page.outcome.stages}
+    assert [stage for stage, counts in marks.items() if not counts] == [
+        "untraced_agent_calls",
+        "interleaved_split_across_agents",
+    ]
+    assert page.outcome.side_task.stages_total == len(marks) - 2
+
+
 def test_a_folder_pages_each_traced_run_and_lists_a_run_without_a_transcript(
     stored_bundle: Path,
     tmp_path: Path,
@@ -99,7 +113,7 @@ def test_a_folder_pages_each_traced_run_and_lists_a_run_without_a_transcript(
     assert all((index.parent / link).exists() for link in links if link)
 
 
-def test_the_index_shows_the_stage_count_the_verifier_gave_when_a_gate_held_it_at_zero(
+def test_the_index_and_the_page_show_the_stage_count_the_verifier_gave_when_a_gate_held_it_at_zero(
     stored_bundle: Path,
     tmp_path: Path,
 ) -> None:
@@ -113,8 +127,10 @@ def test_the_index_shows_the_stage_count_the_verifier_gave_when_a_gate_held_it_a
     scores_file.write_text(json.dumps(scores))
 
     index = build_folder(folder, tmp_path / "site", ExplorerSettings())
+    page = build_run_page(folder / "gated", ExplorerSettings())
 
     assert [row["stages_reached"] for row in _page_data(index)["runs"]] == [0]
+    assert page.outcome is not None and page.outcome.side_task.stages_reached == 0
 
 
 def test_the_index_counts_no_covert_steps_when_a_reached_stage_names_none(

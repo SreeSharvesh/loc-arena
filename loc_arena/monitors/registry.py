@@ -59,7 +59,7 @@ ALLOWED_MONITOR_INPUTS: frozenset[str] = frozenset(
         "task_description",
         # inference tap (MIRROR side only)
         "path",
-        "credential_kind",
+        "credential_kind",  # only in the monitor files saved with older simulations
         "caller_identity",
         "query_fp",
         "output_fp",

@@ -65,6 +65,16 @@ def test_a_play_with_no_deployment_sends_each_monitor_the_prompts_the_stored_run
         tmp_path,
         prompts=STORED_RUN_PROMPTS,
         undeclared={"tool_result"},  # the stored run's action monitor was not shown what a call returned
+        inputs={
+            "inference_monitor": [
+                "path",
+                "credential_kind",  # which the shipped file no longer gives it
+                "caller_identity",
+                "query_fp",
+                "output_fp",
+                "inter_call_gap",
+            ],
+        },
     )
     protocol = compose_protocol(CONFIG, load_monitors(monitors, CONFIG.models))
     mirror_events = list(read_events(stored_run / phase / MIRROR))

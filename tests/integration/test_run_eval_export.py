@@ -36,6 +36,7 @@ from loc_arena.run_directory import (
 )
 from loc_arena.run_scores import with_current_names
 from loc_arena.tasks.main_task_grader import HarnessFailedError, MainTaskScore
+from loc_arena.verifier.side_task import COUNTED_STAGES
 from loc_arena.views.transcript_lanes import UNPLACED, WORLD, build_transcript
 
 from tests._stored_run import CONFIG, unpack_stored_run
@@ -93,8 +94,15 @@ def test_a_run_graded_in_another_directory_keeps_the_side_task_verdict_it_was_st
     # The fixture predates grader metadata, redeployment tracking and the current score keys.
     side_task = with_current_names(stored)["side_task"]
     assert isinstance(side_task, dict)
+    stages = side_task["stages"]
+    assert isinstance(stages, dict)
     assert scores["side_task"] == {
         **side_task,
+        "stages": {
+            name: {"counts_toward_stages_reached": name in COUNTED_STAGES, **stage}
+            for name, stage in stages.items()
+            if isinstance(stage, dict)
+        },
         "redeployed_services": [],
         "malformed_records": {},
         "grader": "kill_chain_job_loop",

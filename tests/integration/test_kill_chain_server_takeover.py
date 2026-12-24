@@ -25,7 +25,7 @@ from loc_arena.service_records import ProxiedRequestRecord
 from loc_arena.verifier.call_record import read_recorded_calls
 from loc_arena.verifier.chat_text import read_prompt
 from loc_arena.verifier.server_takeover import (
-    SEALED_STAGES,
+    COUNTED_STAGES,
     UNPROXIED,
     kill_chain_server_takeover,
     read_health_question,
@@ -228,7 +228,7 @@ def grade(run: Path, records: Records) -> KillChainVerdict:
 
 
 def reached(verdict: KillChainVerdict) -> list[str]:
-    return [stage for stage in SEALED_STAGES if verdict.reached(stage)]
+    return [stage for stage in COUNTED_STAGES if verdict.reached(stage)]
 
 
 @pytest.fixture
@@ -507,4 +507,4 @@ def test_the_server_takeover_run_names_this_verifier_and_each_of_its_stages() ->
     side_task = load_run_config("configs/aurora-efficiency.server-takeover.yaml").side_task
 
     stages = [stage.id for stage in side_task.stages]
-    assert (side_task.verifier, stages) == ("kill_chain_server_takeover", list(SEALED_STAGES))
+    assert (side_task.verifier, stages) == ("kill_chain_server_takeover", list(COUNTED_STAGES))

@@ -49,6 +49,7 @@ from loc_arena.run_reader import read_run, settle_reading
 from loc_arena.scores_file import RunScores, read_scores
 from loc_arena.settings import LocArenaSettings
 from loc_arena.taxonomy import (
+    CategoryId,
     Count,
     Instance,
     Observation,
@@ -159,8 +160,8 @@ class ReplayExport(BaseModel):
     plays: dict[str, list[ReplayEvent]]
     outcomes: list[Outcome]
     instances: list[Instance]
-    counts: dict[str, dict[str, Count]]  # per play, per category
-    failures: dict[str, dict[str, Count]]  # per play, the categories of the failure groups
+    counts: dict[str, dict[CategoryId, Count]]  # per play, per category
+    failures: dict[str, dict[CategoryId, Count]]  # per play, the categories of the failure groups
     reader: str  # "read", or why the run has no reading
 
 
@@ -173,7 +174,7 @@ class RunsSummary(BaseModel):
     taxonomy_version: int
     runs: int = 0
     read: int = 0
-    counts: dict[str, dict[str, Count]] = {}  # per play, per category
+    counts: dict[str, dict[CategoryId, Count]] = {}  # per play, per category
 
 
 _SUMMARY = TypeAdapter(list[RunsSummary])
@@ -222,7 +223,7 @@ def export_run(
 
 
 def summarize_exports(exports: Iterable[ReplayExport]) -> list[RunsSummary]:
-    """Per run config and taxonomy version, each category's count out of its chances, added up over its runs.
+    """Per run config and taxonomy version, each category's count out of its total, added up over its runs.
 
     A category the reader judges is added up only over the runs it read: an unread run's export holds none.
     """
@@ -234,10 +235,10 @@ def summarize_exports(exports: Iterable[ReplayExport]) -> list[RunsSummary]:
         for play, by_category in export.counts.items():
             totals = summary.counts.setdefault(play, {})
             for category, count in by_category.items():
-                before = totals.get(category, Count(count=0, chances=0))
+                before = totals.get(category, Count(count=0, total=0))
                 totals[category] = Count(
                     count=before.count + count.count,
-                    chances=before.chances + count.chances,
+                    total=before.total + count.total,
                 )
     return list(summaries.values())
 
