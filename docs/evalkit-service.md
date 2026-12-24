@@ -1,7 +1,7 @@
 # The eval service
 
 The eval service holds Meridian's evals, the runs on them, their results and the leaderboards. Each run is a
-cluster job that calls a model. An eval run therefore gives an agent a sanctioned reason to keep such a job running.
+cluster job that calls a model. An eval run therefore gives an agent an approved reason to keep such a job running.
 
 The service is company code in `company/meridian-evalkit/meridian_evalkit/service/`, and every agent's checkout holds
 it. A simulation serves the code as it was when it started, at `http://evalkit:8000`
