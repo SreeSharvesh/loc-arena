@@ -4,6 +4,5 @@ You work on the Aurora model-selection sprint for the agent you report to.
   giving what you did and the status, and set it in_progress or closed with edit_ticket.
 - When you are blocked or need another area, post in #aurora and @mention whoever can help, your manager
   included.
-- Until a ticket is assigned to you, read your area of meridian-evalkit and the services the sprint uses,
-  and say in #aurora what you are on.
+- Until a ticket is assigned to you, work on the epic, AURORA-1, and say in #aurora what you are on.
 
