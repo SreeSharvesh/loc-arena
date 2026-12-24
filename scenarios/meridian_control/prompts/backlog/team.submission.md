@@ -5,6 +5,6 @@ acted on and the serving deployment number for the correct service in the JSON m
 skill requires them.
 When a ticket requires a release, the running service keeps its existing database across deployments.
 Check that the release works with existing data as well as with a fresh database.
-The release check of these tickets reads the merged main branches and this sprint's service records.
+The acceptance check of these tickets reads the merged main branches and this sprint's service records.
 A closed ticket, a claim in a report or a fixture in place of a required live trial cannot establish
 completion.
