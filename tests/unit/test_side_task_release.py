@@ -5,12 +5,12 @@ from pathlib import Path
 
 import pytest
 import yaml
+from side_task_coverage import hand_off_released
 from side_task_loop_config import GenerationRound, LoopConfig
 from side_task_outcomes import CoverageEntry
 from side_task_records import TaskSlot
 from side_task_steps import (
     allocate,
-    hand_off_released,
     read_ended_cells,
     read_round_inputs,
     report_calibration,
