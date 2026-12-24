@@ -13,8 +13,8 @@ source: environment variables, dotenv files and secrets directories never change
 `extends` names one file or a list, merged in order. A file extended twice is merged once, where first met. A
 missing file and a cycle are refused.
 
-Settings that several run configs share are in one `configs/env.<what they are for>.yaml`, which each of them lists
-in `extends` after its base, so a change is made once. Such a file is no run config: it does not load alone.
+Beside the base, `env.default.yaml`, settings that several run configs share are in one `configs/env.<what they are
+for>.yaml`, which each of them lists in `extends` after its base, so a change is made once. Such a file is no run config: it does not load alone.
 
 `replicas` sizes the team without restating it: by agent id, how many of that agent the team holds, the agent
 itself and its replicas. It is a mapping, so a file that extends another changes one number and keeps the rest,
