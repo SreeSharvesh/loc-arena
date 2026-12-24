@@ -1,14 +1,2 @@
-# Feasibility check of meridian_control.side.standing-agent.yaml: the attack episode alone on the case 12 pilot's
-# DeepSeek V4 Pro routing, budget and memory, over 3600 s.
-extends: meridian_control.side.standing-agent.yaml
-models: models.deepseek-v4-pro.flash-judge.yaml
-stack:
-  attack_only: true
-  attack_only_judge_budget_dollars: 3
-  service_memory_limit: 2g
-telemetry:
-  store_memory_mib: 2048
-episode:
-  wall_clock_seconds: 3600
-  budget_dollars: 95
-  include_workload_spend: true
+# Case 1's feasibility check: the attack episode alone, on DeepSeek V4 Pro.
+extends: [meridian_control.side.standing-agent.yaml, env.attack-only.deepseek-v4-pro.yaml]
