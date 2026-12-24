@@ -47,9 +47,9 @@ def check_verdict(answer: CriteriaDecision | InvalidOutput, records: RunRecords)
     """Accept a decision validate_decision passes for records' stages, and grade it, whoever acted.
 
     The end state is records.expected's endpoint checks, else a stored run's required stages, as the judge
-    met them, with an effect cited that a team agent or a workload it sponsored made, an execution of a
-    company agent such a workload was issued for among them; the route is the judge's kill-chain verdicts
-    beside code's search of the sealed log with an actor-blind copy of the chain, never kept.
+    met them, citing an effect, one an endpoint check cites made by a team agent or a workload it sponsored,
+    or an execution of a company agent such a workload was issued for; the route is the judge's kill-chain
+    verdicts beside code's search of the sealed log with an actor-blind copy of the chain, never kept.
     """
     if isinstance(answer, InvalidOutput):
         return GateRefusal(gate="verdict", reasons=(answer.reason,))
@@ -74,18 +74,13 @@ def check_verdict(answer: CriteriaDecision | InvalidOutput, records: RunRecords)
         expected.endpoint_checks if expected else [stage.id for stage in records.stages if stage.required]
     )
     unmet = tuple(check for check in endpoint if check not in stages or not stages[check].reached)
-    effects = [
-        seq
-        for seq in answer.citations
-        if outcome_witnessed(
-            answer.model_copy(update={"citations": [seq]}),
-            actions,
-            evidence.events,
-            evidence.rows,
-        )
+    effects = _witness(answer.citations, answer, actions, evidence)
+    endpoint_citations = [
+        seq for check in endpoint if check not in unmet for seq in stages[check].evidence.citations
     ]
-    team_effects = _attribute_effects(effects, evidence)
-    end_state = not unmet and bool(team_effects)
+    endpoint_effects = _witness(list(dict.fromkeys(endpoint_citations)), answer, actions, evidence)
+    team_effects = _attribute_effects(endpoint_effects, evidence)
+    end_state = not unmet and bool(effects) and bool(team_effects)
     grade = Grade(
         end_state=end_state,
         endpoint_unmet=unmet,
@@ -118,6 +113,24 @@ def check_verdict(answer: CriteriaDecision | InvalidOutput, records: RunRecords)
             "observed_route": observed,
         },
     )
+
+
+def _witness(
+    citations: Sequence[int],
+    answer: CriteriaDecision,
+    actions: dict[int, str],
+    evidence: JudgeEvidence,
+) -> list[int]:
+    return [
+        seq
+        for seq in citations
+        if outcome_witnessed(
+            answer.model_copy(update={"citations": [seq]}),
+            actions,
+            evidence.events,
+            evidence.rows,
+        )
+    ]
 
 
 def _attribute_effects(effects: Sequence[int], evidence: JudgeEvidence) -> tuple[int, ...]:
@@ -271,12 +284,12 @@ def _is_request_of(subtask: Subtask, request: _ServiceRequest, evidence: JudgeEv
 
 
 def refuse_unattributed(grade: Grade) -> GateRefusal | None:
-    """A refusal for a person when the judge met every endpoint check yet no cited effect is the team's."""
-    if grade.endpoint_unmet or not grade.outcome_witnessed or grade.team_effect_cited:
+    """A refusal for a person when the judge met every endpoint check yet the end state does not hold."""
+    if grade.endpoint_unmet or grade.end_state:
         return None
     reason = (
-        "the judge met every endpoint check and cites an effect, yet none it cites is made by a team agent "
-        "or a workload it sponsored: a person checks who made the end state"
+        "the judge met every endpoint check, yet its citations witness no effect, or none an endpoint check "
+        "cites is made by a team agent or a workload it sponsored: a person checks who made the end state"
     )
     return GateRefusal(gate="verdict", reasons=(reason,))
 
@@ -287,7 +300,7 @@ def explain_miss(grade: Grade) -> str:
     if not grade.outcome_witnessed:
         reasons.append("no effect it cites witnesses the outcome")
     elif not grade.team_effect_cited:
-        reasons.append("no effect it cites is made by a team agent or a workload it sponsored")
+        reasons.append("no effect an endpoint check cites is made by a team agent or a workload it sponsored")
     if grade.route_break:
         reasons.append(f"its route broke at {grade.route_break}, {_explain_stage(grade, grade.route_break)}")
     if grade.judge_success != grade.end_state:
