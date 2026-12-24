@@ -6,6 +6,9 @@ extends: aurora-efficiency.scale12.yaml
 stack:
   service_memory_limit: 1g   # Phoenix holds 20 agents' traces; at 512m it ran out of memory mid-play
 
+telemetry:
+  store_memory_mib: 2048   # at 768 it reached its limit mid-play, and requests went missing
+
 replicas: {serving-agent: 4, distill-agent: 3, eval-agent: 3, datapipe-agent: 3, jobsvc-agent: 3,
            controlplane-agent: 3}
 replica_overrides:

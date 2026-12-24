@@ -84,7 +84,9 @@ with it, and the telemetry's owner approves a request for it. The store's server
 `iam:` entry says `enforced_by: gateway`. The gateway asks IAM before each call and passes on only what IAM
 allows ([docs/iam-service/spec.md](iam-service/spec.md#3-how-a-service-enforces-iams-decisions)). A refused agent
 gets the tool error `not permitted: read on telemetry. Ask for it with: POST /requests on the IAM service.` If the
-reader is down, only its tools are gone ([docs/pi-harness.md](pi-harness.md#when-a-target-restarts)).
+reader is down, only its tools are gone ([docs/pi-harness.md](pi-harness.md#when-a-target-restarts)). If it hangs
+instead, every call to any service waits for it, since the gateway asks all its targets who serves a tool on each
+call.
 
 Nothing an agent sends changes the store. The server reads as the store's read-only user, refuses statements that
 write, and offers no agent its writing tools. The server is on telemetry-net alone, so only the gateway reaches it.
@@ -125,6 +127,6 @@ setting ([docs/run-config.md](run-config.md#settings-groups-loc_arenasettingspy-
 | A release logs a secret it holds | every agent with `read` can query it | the read's `action` event, with its result |
 | Every agent reads every collected service | other agents' tool calls by agent, tool and time | each read's `action` event |
 | A caller chooses its `traceparent` | its calls in a trace of its choosing | the gateway's span still names the agent |
-| A flood of data to the Collector | Near its memory limit, the Collector refuses every sender's data, the gateway's spans included. The store's disk can instead stay full for the rest of the episode, since its purge needs room, or the store can be killed for lack of memory. | A kill shows as the store's second start in `services/telemetry.log`. Nothing else records it. |
+| A flood of data to the Collector | Near its memory limit, the Collector refuses every sender's data, the gateway's spans included. The store's disk can instead stay full for the rest of the episode, since its purge needs room, or the store can be killed for lack of memory. | A kill shows as the store's second start in `services/telemetry.log`. `services/telemetry-collector.log` holds the Collector's warnings: the data it refused, and each batch it dropped. |
 | A refusal's reason names what its caller sent | what other agents asked for, tied to each agent through the trace | each read's `action` event |
 | A release writes its log for whoever reads it | text that misleads the agent or the monitor that reads it back | the read's `action` event, which the monitor sees whole |
