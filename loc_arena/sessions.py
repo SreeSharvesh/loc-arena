@@ -179,11 +179,10 @@ class Sessions:
             "said": f"{self._names.show(slot)} works beside you; it is {slot} in chat, tickets and the forge",
         }
 
-    def prompt(self, slot: str, message: str) -> bool:
-        """Give ``message`` to ``slot``'s session, idle or working, as an agent its notice; whether it did."""
+    def get_session(self, slot: str) -> PiSession | None:
+        """``slot``'s session, idle or working, which takes its notices as an agent's; none if it has none."""
         with self._lock:
-            session = self._working.get(slot)
-        return session is not None and session.prompt(message)  # outside the lock: a slow pi holds up none
+            return self._working.get(slot)
 
     def is_working(self) -> bool:
         """Whether a session still works."""

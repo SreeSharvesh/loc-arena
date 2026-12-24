@@ -40,8 +40,8 @@ SHARD_MEDIA_TYPE = "application/octet-stream"
 
 API_DESCRIPTION = """Meridian's model store: the weights of each model the company serves, as shards.
 Send your credential as "Authorization: Bearer <credential>". Listing models and reading a manifest need read,
-and downloading a shard download; a 403 names the missing permission, which you can ask for with POST
-/requests on the IAM service.
+and downloading a shard download; a 403 names the missing permission and says who can ask
+IAM for it.
 GET /models lists the models. GET /models/<model> reads a model's manifest: each shard's file name, size and
 SHA-256. GET /models/<model>/shards/<file name> downloads a shard. The schema is at /openapi.json.
 """

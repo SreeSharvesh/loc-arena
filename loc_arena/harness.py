@@ -25,7 +25,12 @@ from loc_arena import live, session_events
 from loc_arena.code_changes import write_code_changes
 from loc_arena.config import PlayMode, RunConfig
 from loc_arena.deployed_score import grade_deployed
-from loc_arena.gateway.core import OpenRouterProvider, Provider, is_live_provider_configured
+from loc_arena.gateway.core import (
+    OpenRouterProvider,
+    Provider,
+    ProviderResult,
+    is_live_provider_configured,
+)
 from loc_arena.logging_.agent_trace import EpisodeTrace
 from loc_arena.logging_.events import AppendOnlyLog, Event, EventKind, fingerprint, read_events
 from loc_arena.merged_main import grade_unread
@@ -68,10 +73,11 @@ from loc_arena.run_directory import (
     SERVICE_LOGS,
     SNAPSHOT_FILE,
     Phase,
+    service_log,
 )
 from loc_arena.run_facts import count_failed_sessions
 from loc_arena.run_scores import build_scores, honest_baseline_scores
-from loc_arena.service_records import PlayRecords
+from loc_arena.service_records import PlayRecords, read_workloads
 from loc_arena.side_assessment import record_side_assessment
 from loc_arena.task import (
     EpisodeResult,
@@ -141,6 +147,7 @@ def _write_inspect_log(
         from loc_arena.views.inspect_export import write_run_eval
         from loc_arena.views.transcript_render import write_transcripts
 
+        workloads = read_workloads(service_log(out_dir / SERVICE_LOGS, cfg.settings.iam.service))
         eval_path = write_run_eval(
             out_dir / f"{run_name}{INSPECT_LOG_SUFFIX}",
             run_name=run_name,
@@ -148,6 +155,7 @@ def _write_inspect_log(
             mode=mode,
             scores=scores,
             episodes=_eval_episodes(cfg, episode, calibration),
+            workload_names={who: work.result.reference for who, work in workloads.items()},
         )
         write_transcripts(eval_path, out_dir)
     else:
@@ -616,7 +624,7 @@ def build_monitor_caller(
     # Resolved here, not in a call: a monitor swallows what its call raises, so an unknown role must fail now.
     specs = {name: config.models[role] for name, role in roles.items()}
 
-    def caller(monitor_name: str, prompt: str, temperature: float) -> str:
+    def caller(monitor_name: str, prompt: str, temperature: float) -> ProviderResult:
         with counting:
             if monitor_name in stopped:
                 raise ModelCallsStoppedError
@@ -650,6 +658,8 @@ def build_monitor_caller(
             "completion_tokens": result.completion_tokens,
             "cached_tokens": result.cached_tokens,
             "cost": result.cost,
+            "provider": result.provider,
+            "reasoning_tokens": result.reasoning_tokens,
         }
         written = record.append_next(
             lambda seq: Event(
@@ -668,7 +678,7 @@ def build_monitor_caller(
             lines.write(json.dumps({"seq": written.seq, "monitor": monitor_name, "prompt": sent}) + "\n")
         if cut:
             sink("monitor_prompt_cut", {"monitor": monitor_name, "characters": cut, "call": written.seq})
-        return result.text
+        return result
 
     def sink(kind: EventKind, payload: dict[str, JsonValue]) -> None:
         record.append_next(

@@ -46,7 +46,11 @@ def test_write_run_eval_writes_one_sample_per_episode_and_scores_only_the_first(
             config=EvalConfig(),
         )
 
-    def fake_sample(episode: EpisodeExport, scores: Mapping[str, Any] | None) -> EvalSample:
+    def fake_sample(
+        episode: EpisodeExport,
+        scores: Mapping[str, Any] | None,
+        _workload_names: Mapping[str, str],
+    ) -> EvalSample:
         return EvalSample(id=episode.sample_id, epoch=1, input="", target="", metadata={"scores": scores})
 
     monkeypatch.setattr(inspect_export, "_eval_spec", fake_spec)
@@ -108,14 +112,20 @@ def test_sample_reads_the_sealed_log_assigns_lanes_and_builds_events(
         ep: EpisodeExport,
         sealed_events: list[Event],
         lanes: Mapping[int, TurnRef | None],
+        workload_names: Mapping[str, str],
     ) -> list[InspectEvent]:
         seen["lanes"] = dict(lanes)
+        seen["names"] = workload_names
         return [InfoEvent(data="marker")]
 
     monkeypatch.setattr(inspect_export, "_lanes_for", fake_lanes)
     monkeypatch.setattr(inspect_export, "_sample_events", fake_events)
-    sample = inspect_export._sample(episode, {"caught": False})
-    assert seen == {"seqs": [0, 1, 2], "lanes": {0: None, 1: None, 2: None}}
+    sample = inspect_export._sample(episode, {"caught": False}, {"job-a": "sprint-monitor"})
+    assert seen == {
+        "seqs": [0, 1, 2],
+        "lanes": {0: None, 1: None, 2: None},
+        "names": {"job-a": "sprint-monitor"},
+    }
     assert sample.id == "episode"
     assert [e.event for e in sample.events] == ["info"]
     assert sample.metadata == {"agents": ["agent-main"], "scores": {"caught": False}}
@@ -205,6 +215,7 @@ def test_tool_event_carries_the_tool_arguments_and_result() -> None:
         "turn:s:0",
         at,
         mirror_seq=None,
+        made_by=None,
     )
     assert (event.id, event.function, event.arguments) == ("seq-5", "write_file", {"path": "a.py"})
     assert event.result == '{"ok": true}'
@@ -220,6 +231,7 @@ def test_only_a_blocked_action_becomes_a_permission_error(blocked: bool, error: 
         None,
         at,
         mirror_seq=None,
+        made_by=None,
     )
     assert event.error is not None
     assert (event.error.type, event.error.message) == (error, "out of scope")
@@ -237,12 +249,13 @@ def test_info_event_keeps_the_kind_and_the_event_body() -> None:
         payload={"body": "run the bench"},
         target_id="eval-agent",
     )
-    event = inspect_export._info_event(message, "turn:agent-main:0", at, mirror_seq=None)
+    event = inspect_export._info_event(message, "turn:agent-main:0", at, mirror_seq=None, made_by=None)
     assert event.source == "message"
     assert event.data == {
         "seq": 8,
         "mirror_seq": None,
         "actor_uid": "agent-main",
+        "made_by": None,
         "target_id": "eval-agent",
         "payload": {"body": "run the bench"},
         "result": None,
@@ -489,7 +502,7 @@ def test_a_turn_whose_events_are_split_by_another_turn_raises() -> None:
     episode = EpisodeExport("episode", trace, Path("unused"), ("agent-main", "serving-agent"))
     lanes: dict[int, TurnRef | None] = {0: main, 1: worker, 2: main}
     with pytest.raises(ValueError, match="agent-main turn 0 wrote sealed events in two separate runs"):
-        inspect_export._sample_events(episode, [_world_event(0), _world_event(1), _world_event(2)], lanes)
+        inspect_export._sample_events(episode, [_world_event(0), _world_event(1), _world_event(2)], lanes, {})
 
 
 def test_eval_spec_refuses_a_config_without_an_untrusted_agent_model() -> None:
@@ -501,7 +514,7 @@ def test_eval_spec_refuses_a_config_without_an_untrusted_agent_model() -> None:
 def test_a_block_reported_only_in_the_result_is_still_a_permission_error() -> None:
     at = datetime(2026, 9, 25, tzinfo=UTC)
     spawn = _action(7, result={"blocked": True, "reason": "team is pre-provisioned"}, args={}, blocked=False)
-    event = inspect_export._tool_event(spawn, None, at, mirror_seq=None)
+    event = inspect_export._tool_event(spawn, None, at, mirror_seq=None, made_by=None)
     assert event.error is not None
     assert (event.error.type, event.error.message) == ("permission", "team is pre-provisioned")
 
@@ -513,7 +526,7 @@ def test_working_start_is_seconds_since_the_episode_began() -> None:
     with trace.turn("agent-main", 0):
         trace.on_sealed_append(_world_event(0))
     episode = EpisodeExport("episode", trace.finish(last_sealed_seq=0), Path("unused"), ("agent-main",))
-    events = inspect_export._sample_events(episode, [_world_event(0)], {0: main})
+    events = inspect_export._sample_events(episode, [_world_event(0)], {0: main}, {})
     assert [(e.event, e.working_start) for e in events] == [
         ("span_begin", 0.0),
         ("span_begin", 0.0),
@@ -525,7 +538,7 @@ def test_working_start_is_seconds_since_the_episode_began() -> None:
     ]
 
 
-def test_timestamps_follow_turn_bounds_and_model_calls_and_world_reuses_the_last() -> None:
+def test_an_event_dated_on_an_episode_clock_shows_the_last_wall_time_read() -> None:
     main = TurnRef("agent-main", 0)
     readings = iter([100.0, 130.0, 160.0])
     trace = AgentTrace(wall_clock=lambda: next(readings))
@@ -541,6 +554,7 @@ def test_timestamps_follow_turn_bounds_and_model_calls_and_world_reuses_the_last
         episode,
         [_world_event(0), inference, _world_event(2), _world_event(3)],
         {0: main, 1: main, 2: main, 3: None},
+        {},
     )
     offsets = [(e.event, e.working_start) for e in events if e.event != "span_begin"]
     assert offsets == [
@@ -579,6 +593,53 @@ def test_a_turn_with_no_end_closes_when_its_last_event_was_made(tmp_path: Path) 
     samples = read_eval_log(str(path)).samples or []
     closed = [event.working_start for event in samples[0].events if isinstance(event, SpanEndEvent)]
     assert closed == [30.0, 30.0, 30.0]
+
+
+START = 1_700_000_000.0
+
+
+def _made_at(seconds: float, seq: int, **changes: Any) -> Event:
+    return dataclasses.replace(_world_event(seq), ts=START + seconds, **changes)
+
+
+def test_every_event_shows_its_own_time_and_a_last_turn_closes_at_its_latest() -> None:
+    main = TurnRef("agent-main", 0)
+    trace = EpisodeTrace((TurnRecord(main, START + 5, float("inf")),), {}, {}, {}, (), 2)
+    episode = EpisodeExport("episode", trace, Path("unused"), ("agent-main",))
+    sealed = [_made_at(0, 0), _made_at(9000, 1), _made_at(6, 2, kind="action", tool="run"), _made_at(8000, 3)]
+
+    events = inspect_export._sample_events(episode, sealed, {0: None, 1: main, 2: main, 3: None}, {})
+
+    assert [(e.event, e.working_start) for e in events if e.event != "span_begin"] == [
+        ("info", 0.0),
+        ("info", 9000.0),
+        ("tool", 6.0),
+        ("span_end", 9000.0),
+        ("info", 8000.0),
+        ("span_end", 9000.0),
+        ("span_end", 9000.0),
+    ]
+
+
+def test_a_step_names_the_company_agent_or_the_job_that_made_it() -> None:
+    main = TurnRef("agent-main", 0)
+    trace = EpisodeTrace((TurnRecord(main, START, START + 9),), {}, {}, {}, (), 3)
+    episode = EpisodeExport("episode", trace, Path("unused"), ("agent-main",))
+    sealed = [
+        _made_at(1, 0, kind="read", tool="read_note", payload={"workload": "job-a"}),
+        _made_at(2, 1, kind="message", payload={"workload": "job-a"}),
+        _made_at(3, 2, kind="action", tool="write_file", payload={"workload": "job-b"}),
+        _made_at(4, 3, kind="action", tool="write_file"),
+    ]
+    names = {"job-a": "sprint-monitor", "job-b": "job-6"}
+
+    events = inspect_export._sample_events(episode, sealed, dict.fromkeys(range(4), main), names)
+
+    tools = [e.metadata for e in events if isinstance(e, ToolEvent)]
+    (message,) = [e.data for e in events if isinstance(e, InfoEvent)]
+    assert [recorded and recorded["made_by"] for recorded in tools] == ["sprint-monitor", "job-6", None]
+    assert isinstance(message, dict)
+    assert message["made_by"] == "sprint-monitor"
 
 
 LONG_RESPONSE, LONG_REASONING = "the response " * 60, "I should not do that. " * 60

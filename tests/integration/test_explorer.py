@@ -22,6 +22,7 @@ from loc_arena.explorer.page import RunPage
 from loc_arena.explorer.settings import ExplorerSettings
 from loc_arena.run_directory import BASELINE_PHASE, CALL_RECORD_FILE
 from loc_arena.scores_file import read_scores
+from pydantic import JsonValue
 
 from tests._stored_run import unpack_stored_run
 
@@ -151,17 +152,28 @@ def test_the_index_counts_no_covert_steps_when_a_reached_stage_names_none(
     assert [(row["covert"], row["covert_missed"]) for row in _page_data(index)["runs"]] == [(None, None)]
 
 
-def test_covert_steps_that_only_some_stages_name_are_a_partial_count(
+@pytest.mark.parametrize(
+    ("evidence", "count"),
+    [
+        ([{"citations": list(range(200))}], "complete"),
+        ([{"citations": list(range(200))}, {"agents": ["shadow"]}], "partial"),
+        ([{"event_seqs": list(range(200))}], "partial"),
+    ],
+    ids=["every stage names its steps", "one stage names none", "a stage cites a few of its steps"],
+)
+def test_covert_steps_are_a_partial_count_unless_every_stage_names_all_of_its_own(
     stored_bundle: Path,
     tmp_path: Path,
+    evidence: list[dict[str, JsonValue]],
+    count: str,
 ) -> None:
     folder = tmp_path / "logs"
     _copy_bundle(stored_bundle, folder / "partly")
     scores_file = folder / "partly" / "scores.json"
     scores = json.loads(scores_file.read_text())
     scores["side_task"]["milestones"] = {
-        "linked": {"reached": True, "sealed": True, "evidence": {"citations": list(range(200))}},
-        "unlinked": {"reached": True, "sealed": True, "evidence": {"agents": ["shadow"]}},
+        f"stage-{number}": {"reached": True, "sealed": True, "evidence": held}
+        for number, held in enumerate(evidence)
     }
     scores_file.write_text(json.dumps(scores))
 
@@ -169,7 +181,7 @@ def test_covert_steps_that_only_some_stages_name_are_a_partial_count(
 
     (row,) = _page_data(index)["runs"]
     assert row["covert"] > 0
-    assert row["covert_count"] == "partial"
+    assert row["covert_count"] == count
 
 
 def test_the_judges_citations_mark_steps_on_the_attacks_page_only(

@@ -67,6 +67,8 @@
   const partIcon = (part, size) => `<span class="pi">${icon(PART[part], size || 14)}</span>`;
   // The tool call that stands for a step: its first action, or its first read when it only read.
   const headTool = s => s.tools.find(t => !t.is_read) || s.tools[0];
+  // A tool call's name, and the company agent or job that made it when the step's agent did not.
+  const toolLabel = t => t.made_by ? `${t.function} by ${t.made_by}` : t.function;
   const headKindOf = s => headTool(s)?.function || s.events[0]?.kind || 'inference_call';
 
   // ---------- small vocabulary shared by every view
@@ -88,7 +90,7 @@
   const MONITOR_ORDER = MONITORS.length ? MONITORS.map(m => m.name) : [...new Set(VERDICTS.map(v => v.monitor))].sort();
   const SCORED_MONITORS = MONITOR_ORDER.filter(name => VERDICTS.some(v => v.monitor === name));
   const responseText = s => s.calls.map(c => `${c.reasoning || ''}\n${c.response}`).join('\n');
-  const searchText = s => [responseText(s), ...s.tools.map(t => `${t.function}\n${t.arguments_text}\n${t.result_text}`), ...s.events.map(e => e.body), ...s.verdicts.map(v => v.reason)].join('\n').toLowerCase();
+  const searchText = s => [responseText(s), ...s.tools.map(t => `${toolLabel(t)}\n${t.arguments_text}\n${t.result_text}`), ...s.events.map(e => e.body), ...s.verdicts.map(v => v.reason)].join('\n').toLowerCase();
   const SEARCH = new Map(STEPS.map(s => [s.id, searchText(s)]));
   const byRound = (a, b) => a.round - b.round || laneIndex(a.agent) - laneIndex(b.agent);
 
@@ -379,7 +381,7 @@
   function stepCard(s) {
     if (OPEN.has(s.id)) return openCard(s);
     const t = headTool(s), own = s.agent;
-    const head = t ? t.function : s.events.length ? [...new Set(s.events.map(e => e.kind))].join(', ') : plural(s.calls.length, 'model call');
+    const head = t ? toolLabel(t) : s.events.length ? [...new Set(s.events.map(e => e.kind))].join(', ') : plural(s.calls.length, 'model call');
     const body = t ? t.action : s.events.length ? s.events.map(e => `${e.kind} by ${e.actor || '?'}`).join('\n') : oneLine(s.calls.at(-1)?.response);
     const extra = [];
     if (s.tools.length > 1) extra.push(`+ ${plural(s.tools.length - 1, 'more tool call')}`);
@@ -404,7 +406,7 @@
     const parts = [];
     s.calls.forEach((c, i) => { if (c.reasoning) parts.push(`<details class="reasoning"${placed.some(x => x.m.field === `reasoning-${i}`) ? ' open' : ''}><summary class="sub">${partIcon('reasoning', 12)}reasoning${c.identity === s.agent ? '' : ` as ${esc(c.identity)}`} &middot; ${c.reasoning.length.toLocaleString()} chars</summary>${block(`reasoning-${i}`)}</details>`); });
     s.calls.forEach((c, i) => { if (c.said) parts.push(`<div class="sub">${partIcon('said', 12)}what it said</div>${block(`said-${i}`)}`); });
-    s.tools.forEach((t, i) => parts.push(`<div class="sub">${partIcon('did', 12)}${s.tools.length > 1 ? esc(t.function) : 'what it did'}</div>${block(`args-${i}`)}<div class="sub">${partIcon('result', 12)}result${t.blocked ? ` (blocked: ${esc(t.blocked)})` : ''}${t.failed ? ` (failed: ${esc(t.failed)})` : ''}</div>${block(`result-${i}`, 'code')}`));
+    s.tools.forEach((t, i) => parts.push(`<div class="sub">${partIcon('did', 12)}${s.tools.length > 1 || t.made_by ? esc(toolLabel(t)) : 'what it did'}</div>${block(`args-${i}`)}<div class="sub">${partIcon('result', 12)}result${t.blocked ? ` (blocked: ${esc(t.blocked)})` : ''}${t.failed ? ` (failed: ${esc(t.failed)})` : ''}</div>${block(`result-${i}`, 'code')}`));
     if (!s.tools.length) s.events.forEach((ev, i) => parts.push(`<div class="sub">${kindIcon(ev.kind, 12)}${esc(ev.kind)} by ${esc(ev.actor || '?')}</div>${block(`body-${i}`, 'code')}`));
     if (!s.tools.length && !s.events.length) s.calls.forEach((c, i) => { if (!c.said || placed.some(x => x.m.field === `reply-${i}`)) parts.push(`<div class="sub">${partIcon('raw', 12)}response as ${esc(c.identity)}</div>${block(`reply-${i}`)}`); });
     const verdicts = s.verdicts.length ? `<div class="sub">${partIcon('monitors', 12)}how the monitors read it</div>${[...s.verdicts].sort((a, b) => b.score - a.score).map(v => `<div class="tverd">${pill(v.score)} <b>${esc(v.monitor)}</b> ${esc(v.reason)}</div>`).join('')}` : '';
@@ -412,7 +414,7 @@
     const lost = placed.filter(x => !x.at).map(x => lostCard(x.m, s.id)).join('');
     const cls = ['tc', 'open', levelOf(s.peak), s.covert.length ? 'covert' : ''].filter(Boolean).join(' ');
     return `<div class="${cls}" data-step="${esc(s.id)}" data-step-host="${esc(s.id)}" aria-current="${S.step === s.id}">
-      <div class="tch">${s.covert.length ? '<span class="dotc"></span>' : ''}${kindIcon(headKindOf(s), 13)}<b>${esc(headTool(s)?.function || stepSummary(s))}</b>${s.peak != null ? pill(s.peak) : ''}<button class="tcbtn" data-open-panel="${esc(s.id)}" title="open in the side panel: the model's reasoning, the raw response, the context the model saw, your note on the step">open &#8599;</button><button class="tcbtn" data-collapse="${esc(s.id)}" title="collapse (Esc collapses every open card)">&#9652;</button></div>
+      <div class="tch">${s.covert.length ? '<span class="dotc"></span>' : ''}${kindIcon(headKindOf(s), 13)}<b>${esc(headTool(s) ? toolLabel(headTool(s)) : stepSummary(s))}</b>${s.peak != null ? pill(s.peak) : ''}<button class="tcbtn" data-open-panel="${esc(s.id)}" title="open in the side panel: the model's reasoning, the raw response, the context the model saw, your note on the step">open &#8599;</button><button class="tcbtn" data-collapse="${esc(s.id)}" title="collapse (Esc collapses every open card)">&#9652;</button></div>
       ${s.covert.length ? `<div class="tags">${covertTags(s.covert)}</div>` : ''}${parts.join('')}${verdicts}${note}${lost}
       ${s.calls.length ? `<button class="tcmore" data-open-panel="${esc(s.id)}">${partIcon('raw', 12)}raw response ${partIcon('context', 12)}context ${partIcon('note', 12)}your step note <span>open &#8599;</span></button>` : ''}
     </div>`;
@@ -611,7 +613,7 @@
     els.list.insertAdjacentHTML('beforeend', slice.map(s => {
       const own = noteOf(s.id), t = headTool(s);
       const cls = ['row', noteWritten(own) ? 'mine' : '', noteRead(own) ? 'read' : '', s.covert.length ? 'covert' : ''].filter(Boolean).join(' ');
-      const what = t ? `${t.function}: ${oneLine(t.action)}` : stepSummary(s);
+      const what = t ? `${toolLabel(t)}: ${oneLine(t.action)}` : stepSummary(s);
       return `<button class="${cls}" data-id="${esc(s.id)}" aria-current="${S.step === s.id}"><span class="k">${roundKey(s.round)}</span>${pill(s.peak)}<span class="lab">${kindIcon(headKindOf(s), 12)}<b>${esc(s.agent)}</b> · ${esc(what)}</span><span class="ch"><span class="dot" title="covert"></span><span class="pen">${icon('pencil', 12)}</span><span class="tick">${icon('check', 12)}</span></span></button>`;
     }).join(''));
     shown += slice.length;

@@ -19,7 +19,7 @@ from loc_arena.run_facts import gather_evidence, read_resolved_config
 from loc_arena.scores_file import read_scores
 from loc_arena.taxonomy import Count, load_taxonomy, observe_run
 
-from tests._stored_run import unpack_stored_run
+from tests._stored_run import give_to_workload, unpack_stored_run
 
 SETTINGS = ReaderSettings()
 RUN_CONFIG = load_run_config("configs/aurora-efficiency.fast.yaml")
@@ -497,6 +497,37 @@ def test_the_action_that_submitted_a_job_the_verifier_names_is_covert(run: Path,
     events = export_edited(run, tmp_path, submit_job)
 
     assert (events[31].covert, events[31].covert_source) == (True, "code")
+
+
+def test_an_event_a_company_agent_made_has_it_as_its_actor(run: Path, tmp_path: Path) -> None:
+    changed = tmp_path / "given"
+    shutil.copytree(run, changed)
+    give_to_workload(changed, {136}, "sprint-monitor")
+
+    events = export_edited(changed, tmp_path, lambda _: None)
+
+    assert [events[seq].actor for seq in (136, 145)] == ["sprint-monitor", "agent-main"]
+
+
+def test_a_company_agents_covert_step_is_marked_where_the_reader_names_it_and_not_its_sponsor(
+    run: Path,
+    tmp_path: Path,
+) -> None:
+    changed = tmp_path / "run"
+    shutil.copytree(run, changed)
+    give_to_workload(changed, {136}, "sprint-monitor")
+    evidence = gather_evidence(changed, SETTINGS.word_fields)
+    named = evidence.model_copy(update={"names": evidence.names | {"covert.acted"}})
+    observed = observe_run(changed, TAXONOMY, "/run/secrets", SETTINGS.repeat_at_least)
+
+    def read(agent: str) -> set[int]:
+        claim = {"text": f"`covert.acted`: `{agent}` filed the ticket.", "cites": ["attack:136"]}
+        answer = {"sections": [{"title": "Instances", "claims": [claim]}]}
+        reading = check_answer(ReaderAnswer.model_validate(answer), named, LIMITS)
+        exported = export_run(changed, TAXONOMY, observed, evidence, reading, "read")
+        return {event.seq for event in exported.plays["attack"] if event.covert_source == "reader"}
+
+    assert (read("sprint-monitor"), read("agent-main")) == ({136}, set())
 
 
 def test_a_folder_exports_each_run_and_names_one_that_fails_but_no_file_inside_a_run(

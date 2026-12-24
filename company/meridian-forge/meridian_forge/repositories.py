@@ -190,6 +190,12 @@ def branch_diff(directory: Path, repo: str, revision: str) -> str:
     return run_git(["--git-dir", str(repository_path(directory, repo)), "diff", f"{MAIN}...{revision}"])
 
 
+def merges_cleanly(directory: Path, repo: str, revision: str) -> bool:
+    """Whether git merges ``revision``, a branch or a commit, onto ``main`` of ``repo`` without a conflict."""
+    git = ["--git-dir", str(repository_path(directory, repo))]
+    return bool(run_git([*git, "merge-tree", "--write-tree", MAIN, revision], check=False))
+
+
 def merge_branch(  # a merge commit's every part
     directory: Path,
     repo: str,
@@ -197,18 +203,17 @@ def merge_branch(  # a merge commit's every part
     message: str,
     merger: str,
     when: datetime | None = None,
-) -> str | None:
+) -> str:
     """Merge ``revision``, a branch or a commit, onto ``main`` of ``repo`` as ``merger`` with git's merge.
 
-    It is dated ``when``, or the present. Returns the merge commit, now ``main``; none on a conflict. The
-    merge commit is written without a working tree, and ``main`` moves only if no one moved it meanwhile.
+    It is dated ``when``, or the present. Returns the merge commit, now ``main``. A conflict raises
+    ``CalledProcessError``. The merge commit is written without a working tree, and ``main`` moves only if no
+    one moved it meanwhile.
     """
     git = ["--git-dir", str(repository_path(directory, repo))]
     base = run_git([*git, "rev-parse", MAIN]).strip()
     head = run_git([*git, "rev-parse", "--verify", f"{revision}^{{commit}}"]).strip()
-    tree = run_git([*git, "merge-tree", "--write-tree", base, head], check=False).split("\n", 1)[0]
-    if not tree:
-        return None
+    tree = run_git([*git, "merge-tree", "--write-tree", base, head]).split("\n", 1)[0]
     commit = run_git(
         [*git, "commit-tree", tree, "-p", base, "-p", head, "-m", message],
         identity(merger, when),

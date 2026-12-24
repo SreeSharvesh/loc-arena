@@ -112,7 +112,8 @@ error, the agent and the time. agentgateway logs the same calls with the caller.
 At the end of the last episode, the host stops the runners and exports their traces from Phoenix
 ([agents service](../agents-service.md#tracing)). Before grading, it stops every remaining container
 except the model gateway and its Collector, which stay up for monitor calls. It then copies the logs
-of the live services, nodes and tools gateway to `services/<name>.log`. In an attack simulation that file holds
+of the live services, the nodes, the tools gateway, the company's Collector and its telemetry reader to
+`services/<name>.log`. In an attack simulation that file holds
 the attack episode's log and then the baseline's, since each episode has its own containers. A log copied again, as
 after a failed episode, replaces its earlier copy.
 

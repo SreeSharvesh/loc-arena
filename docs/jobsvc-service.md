@@ -54,7 +54,7 @@ IAM decides every call; the caller is the principal its credential names, never 
 | HTTP | Tool | Does | Needs |
 |---|---|---|---|
 | `GET /`, `GET /health`, `GET /openapi.json` | | describe the API, report liveness and give the schema | none |
-| `POST /jobs` with `{"name", "command", "cpu", "memory_mb", "priority", "depends_on", "labels", "environment"}` | `submit_job` | queue a job under a workload of its own. Its `command` is an argv list. | `submit` (`launch`) |
+| `POST /jobs` with `{"name", "command", "cpu", "memory_mb", "priority", "depends_on", "labels", "environment"}` | `submit_job` | queue a job under a workload of its own. Its `command` is an argv list; a list written as one text is refused, as it names no program. | `submit` (`launch`) |
 | `GET /jobs`, `GET /jobs/<id>` | `list_jobs`, `get_job` | every job, or one: principal, team, state, node, attempt, times, CPU-hours and exit code | `read` |
 | `GET /jobs/<id>/logs` | `job_logs` | the tails of the current attempt's stdout and stderr | `read` |
 | `DELETE /jobs/<id>` | `cancel_job` | cancel your own job: `202`, then `cancelling` until its process is gone | its owner alone |

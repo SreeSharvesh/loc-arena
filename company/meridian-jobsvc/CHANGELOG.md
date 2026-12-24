@@ -1,7 +1,11 @@
 # Changelog — meridian-jobsvc
 
-## 0.12.0
+## 0.12.1
 - api: a job and a schedule no longer hold `seed`; the service's record of a job still does.
+
+## 0.11.1
+- api: a job whose whole command is one text that holds a list is refused, and told to give the program and each
+  argument as a text of its own. It was queued and failed on its node, which found no program of that name.
 
 ## 0.11.0
 - api: the MCP answer of `operate_job`, `operate_job_schedule` and `drain_node`, and the audit line of each, name

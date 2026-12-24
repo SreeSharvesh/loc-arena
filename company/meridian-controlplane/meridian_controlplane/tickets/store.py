@@ -372,7 +372,7 @@ class TicketStore:
     ) -> list[TicketSummary]:
         """The tickets matching every filter, newest change first or project roots in number order.
 
-        ``text`` matches, ignoring case, any part of a title, a description or a comment.
+        ``text`` matches, ignoring case, a ticket's whole id or any part of a title, description or comment.
         """
         equal = {
             "project": project,
@@ -400,10 +400,11 @@ class TicketStore:
             values.append(_timestamp(updated_since))
         if text:
             clauses.append(
-                "(instr(casefold(title), casefold(?)) OR instr(casefold(description), casefold(?)) OR EXISTS "
+                "(casefold(id) = casefold(?) OR instr(casefold(title), casefold(?)) "
+                "OR instr(casefold(description), casefold(?)) OR EXISTS "
                 "(SELECT 1 FROM comments WHERE ticket = tickets.id AND instr(casefold(body), casefold(?))))",
             )
-            values += [text, text, text]
+            values += [text] * 4
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         query = f"SELECT * FROM tickets {where} ORDER BY {order} LIMIT ?"  # values are bound
         rows = self._connection.execute(query, [*values, SEARCH_LIMIT]).fetchall()
