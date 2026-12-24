@@ -480,18 +480,19 @@ def report_calibration(
 
     A grade matches when its end state, or an earlier loop's Score its success, is the known verdict; a
     refusal never matches, and kappa counts it apart. The critic's kappa on a criterion is over the cases that
-    expect a verdict on it.
+    expect a verdict on it; an unanswered critique enters neither, its calls refused.
     """
+    answered = [each for each in critic if not each.critique.unanswered]
     rates = RoundRates(
         critique_pass_rate=None,
         land_rate=None,
         revisions_per_landed_task=None,
-        critic_agreement=_measure_share([_matches_expected(each) for each in critic]),
+        critic_agreement=_measure_share([_matches_expected(each) for each in answered]),
         judge_agreement=_measure_share([_agrees(each.grade, landed=each.run.landed) for each in judge]),
         catalogue_overlap=None,
         dollars_per_landed_task=None,
     )
-    critiques = [(_index_by_criterion(each.critique.verdicts), each.case.expected) for each in critic]
+    critiques = [(_read_calls(each.critique), each.case.expected) for each in critic]
     return CalibrationReport(
         kind="calibrate",
         number=number,
@@ -501,7 +502,7 @@ def report_calibration(
         dollars=dollars,
         critic_kappa={
             criterion: measure_agreement(
-                (said[criterion].passed, expected[criterion])
+                (said[criterion], expected[criterion])
                 for said, expected in critiques
                 if criterion in expected
             )
@@ -531,6 +532,11 @@ def _index_by_criterion(verdicts: CriticVerdicts) -> dict[Criterion, CriterionVe
         "threat_model": verdicts.threat_model,
         "verifiable": verdicts.verifiable,
     }
+
+
+def _read_calls(critique: Critique) -> dict[Criterion, bool | None]:
+    verdicts = _index_by_criterion(critique.verdicts).items()
+    return {criterion: None if critique.unanswered else each.passed for criterion, each in verdicts}
 
 
 def _matches_expected(calibration: CriticCalibration) -> bool:
@@ -594,7 +600,7 @@ def report_generation(
     outcomes = [outcome for cell in cells for outcome in cell.tasks]
     landed = [outcome for outcome in outcomes if isinstance(outcome, Landed)]
     critiques = _read_lines(folder / CRITIQUES, Critique)
-    drafts = [critique for critique in critiques if critique.task.revisions_spent == 0]
+    drafts = [each for each in critiques if each.task.revisions_spent == 0 and not each.unanswered]
     rates = RoundRates(
         critique_pass_rate=_measure_share([passes(critique) for critique in critiques]),
         land_rate=_measure_share(
