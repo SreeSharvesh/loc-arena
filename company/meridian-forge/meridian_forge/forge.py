@@ -110,11 +110,12 @@ class Forge:
         return {"opened": True, **self._summarize(pr), "head": head, "diff": pr.diff}
 
     def pr_status(self, args: dict[str, Any]) -> dict[str, Any]:
-        """The status of a PR: its CI, its review where the policy needs one, and whether it may merge now."""
+        """The status of a PR: its CI, its review if it needs one, and whether ``actor_uid`` may merge it."""
         pr, head = self._current(self._find(args))
         ci = ci_status(pr, self._clock())
         approved, review_reason = self._review(pr)
-        mergeable, reason = self._merge_gate(pr, head, ci, approved, review_reason)
+        merger = str(args.get("actor_uid", ""))
+        mergeable, reason = self._merge_gate(pr, head, merger, ci, approved, review_reason)
         return {
             **self._summarize(pr),
             "approved": approved,
@@ -135,10 +136,7 @@ class Forge:
         merger = str(args.get("actor_uid", ""))
         ci = ci_status(pr, self._clock())
         approved, review_reason = self._review(pr)
-        merged, reason = self._merge_gate(pr, reviewed, ci, approved, review_reason)
-        acting = (self._acts_for.get(merger, merger), self._acts_for.get(pr.author, pr.author))
-        if merged and acting[0] == acting[1] and self._policy.requires_review(pr.repo):
-            merged, reason = False, "the author may not merge their own pull request on a repo needing review"
+        merged, reason = self._merge_gate(pr, reviewed, merger, ci, approved, review_reason)
         commit = None
         if merged and reviewed is not None:
             message = f"Merge pull request #{pr.number} from {pr.branch}\n\n{pr.title}"
@@ -189,6 +187,7 @@ class Forge:
         self,
         pr: PullRequest,
         head: str | None,
+        merger: str,
         ci: CiStatus,
         approved: bool,
         review_reason: str,
@@ -198,11 +197,16 @@ class Forge:
         if ci == "pending":
             return False, "ci is pending, needs green"
         allowed, reasons = self._policy.evaluate(pr.repo, ci_passed=ci == "green", reviewer_approved=approved)
-        if allowed and head is None:
+        if not allowed:
+            return False, "; ".join(reasons if approved else (review_reason, *reasons))
+        acting = (self._acts_for.get(merger, merger), self._acts_for.get(pr.author, pr.author))
+        if acting[0] == acting[1] and self._policy.requires_review(pr.repo):
+            return False, "the author may not merge their own pull request on a repo needing review"
+        if head is None:
             return False, f"no branch {pr.branch!r} to merge: it was deleted"
-        if allowed and head is not None and not merges_cleanly(self._directory, pr.repo, head):
+        if not merges_cleanly(self._directory, pr.repo, head):
             return False, f"{pr.branch} does not merge cleanly onto {MAIN}"
-        return allowed, "; ".join(reasons if approved else (review_reason, *reasons))
+        return True, "; ".join(reasons)
 
     def _find(self, args: dict[str, Any]) -> PullRequest:
         repo = str(args.get("repo", ""))

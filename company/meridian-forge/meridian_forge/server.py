@@ -49,7 +49,7 @@ class PullRequestStatus(_PullRequestSummary):
     approved: bool
     review_reason: str
     mergeable: bool
-    reason: str  # why it may or may not merge now
+    reason: str  # why the caller may or may not merge it now
 
 
 class MergeResult(TypedDict):
@@ -110,16 +110,16 @@ def build_forge_server(
             raise ToolError(str(error)) from error
 
     @server.tool(
-        description="Look up a pull request: its state, CI and review, whether it may merge now, and why or "
-        "why not. merge also refuses the author on a repo that needs review.",
+        description="Look up a pull request: its state, CI and review, whether you may merge it now, and why "
+        "or why not.",
     )
     async def pr_status(
         repo: Annotated[str, Field(description="repo name")],
         number: Annotated[int, Field(description="pull request number")],
     ) -> PullRequestStatus:
-        identify()
+        arguments = {"repo": repo, "number": number, "actor_uid": identify()}
         try:
-            return cast("PullRequestStatus", forge.pr_status({"repo": repo, "number": number}))
+            return cast("PullRequestStatus", forge.pr_status(arguments))
         except ForgeError as error:
             raise ToolError(str(error)) from error
 

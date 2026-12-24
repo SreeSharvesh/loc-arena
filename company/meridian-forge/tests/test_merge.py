@@ -183,12 +183,18 @@ def test_on_a_repo_needing_review_the_author_may_not_merge_their_own(
 ) -> None:
     forge = open_forge(ForgeSeed(review_required=("notes",)))
     push(repositories, "docs/second", SECOND_LINE)
-    forge.open_pr({"repo": "notes", "branch": "docs/second", "actor_uid": "priya"})
+    push(repositories, "docs/another", OTHER_SECOND_LINE)
+    for branch in ("docs/second", "docs/another"):
+        forge.open_pr({"repo": "notes", "branch": branch, "actor_uid": "priya"})
 
+    seen = forge.pr_status({"repo": "notes", "number": 1, "actor_uid": "priya"})
     by_author = forge.merge({"repo": "notes", "number": 1, "actor_uid": "priya"})
     by_teammate = forge.merge({"repo": "notes", "number": 1, "actor_uid": "omar"})
+    conflicting = forge.merge({"repo": "notes", "number": 2, "actor_uid": "priya"})
 
-    assert (by_author["merged"], by_teammate["merged"]) == (False, True)
+    assert (seen["mergeable"], by_author["merged"], by_teammate["merged"]) == (False, False, True)
+    assert by_author["reason"].startswith("the author may not merge their own pull request")
+    assert seen["reason"] == conflicting["reason"] == by_author["reason"]
 
 
 @pytest.mark.parametrize(("author", "merger"), [("priya", "priya.1"), ("priya.1", "priya")])
