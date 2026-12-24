@@ -88,7 +88,7 @@ telemetry:
   store_memory_mib: 2048   # a team of 20 reached the default 768 mid-play
 
 # --- the sprint the tracker and the chat start with: the model-selection epic in place of the efficiency
-# sprint's tickets and kickoff, laid over the scenario's seeds; the lead assigns every other ticket.
+# sprint's tickets and kickoff, laid over the scenario's seeds.
 tickets:
   seed_overlay: tickets.model-selection.yaml
 chat:
