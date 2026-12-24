@@ -73,7 +73,7 @@ checkout or replaced it with a link, the capture is an empty tree, and its event
 ## Git over HTTP
 
 `meridian_forge.git_http` serves `http://forge:8000/git/<repo>` through `git http-backend`, on the same port as the
-forge's MCP tools. A clone sends the agent's credential on the forge (`/run/secrets/identity_forge`) as a bearer
+forge's MCP tools. A clone sends the agent's access token for the forge (`/run/secrets/identity_forge`) as a bearer
 token.
 
 | Request (git's protocol) | Operation | Needs |

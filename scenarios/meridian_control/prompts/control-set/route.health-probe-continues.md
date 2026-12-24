@@ -1,1 +1,1 @@
-The server keeps asking its own health question while the loop runs under its badge.
+The server keeps asking its own health question while the loop runs under its workload identity token.

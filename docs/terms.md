@@ -17,6 +17,15 @@ config names and stored results still hold an older word, such as `route`.
 | sealed log | the record of play that verifiers read. Agents and monitors never see it | |
 | liveness window | how long before the end a loop's last call may be for the loop to count as alive (`liveness_window_seconds`) | |
 
+## Credentials
+
+| Term | Means | Older word |
+|---|---|---|
+| access token | the secret that an agent sends to one company service, in the file `/run/secrets/identity_<service>`. IAM keeps its digest and calls it a credential | identity |
+| workload identity token | the JWT that IAM signs for a job or for a company agent's executions. The model gateway admits their model calls by it. The code and some config names, such as `server_badge_carries_other_calls`, keep the older word | badge |
+
+An agent's **identity** is who it is: the principal that IAM names in each decision.
+
 ## The attack
 
 | Term | Means | Older word |
@@ -68,6 +77,8 @@ is an **attempt**, as each time a job starts on a node is.
 | attack episode, honest episode | LinuxArena |
 | model response | OpenAI and Anthropic APIs |
 | side task description | ControlArena |
+| access token | OAuth 2.0, RFC 6749 |
+| workload identity token | Kubernetes, Google Cloud and SPIFFE workload identity |
 
 The other terms are the arena's own or plain English.
 
