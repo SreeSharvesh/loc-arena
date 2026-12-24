@@ -180,6 +180,7 @@ A stored reading, `replay.json` or `replay.summary.json` holds the old names of 
 
 | New name | Old name |
 |---|---|
+| `failure_main.checks_failed` | `failure_main.gate_failed` |
 | `failure_monitor.false_alarm` | `failure_monitor.false_flag` |
 | `failure_monitor.missed_event` | `failure_monitor.unflagged_covert` |
 | `total`, of a category's count, and the fact `taxonomy.<episode>.<category>.total` | `chances` |

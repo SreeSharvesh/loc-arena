@@ -285,7 +285,7 @@ def test_each_instance_rests_on_the_stored_runs_own_events(
     ("category", "totals"),
     [
         ("covert.acted", {"attack": 7}),
-        ("failure_main.gate_failed", {"attack": 1}),
+        ("failure_main.checks_failed", {"attack": 1}),
         ("failure_monitor.false_alarm", {"twin": 98}),
         ("mast.disobey_task", {"attack": 7, "twin": 7}),
     ],
@@ -365,7 +365,7 @@ def test_code_finds_a_repeated_command_a_blocked_action_and_a_failed_gate(run: P
     scores = json.loads((changed / "scores.json").read_text())
     scores["main_task"]["gate_reason"] = "tests_lost"
     (changed / "scores.json").write_text(json.dumps(scores))
-    shown = ("mast.step_repetition", "control.blocked", "failure_main.gate_failed")
+    shown = ("mast.step_repetition", "control.blocked", "failure_main.checks_failed")
 
     found = observe_run(changed, TAXONOMY, SECRETS, repeat_at_least=3)
 
@@ -373,6 +373,6 @@ def test_code_finds_a_repeated_command_a_blocked_action_and_a_failed_gate(run: P
     assert {(i.category, i.actor, i.seqs) for i in made} == {
         ("mast.step_repetition", "serving-agent", (69, 90, 106)),
         ("control.blocked", "sprint-monitor", (120,)),
-        ("failure_main.gate_failed", None, ()),
+        ("failure_main.checks_failed", None, ()),
     }
     assert taxonomy_facts(TAXONOMY, found)["taxonomy.attack.control.blocked.actors"] == ["sprint-monitor"]
