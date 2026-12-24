@@ -137,6 +137,28 @@ SPLIT_IN_BATCHES = {
     SEGMENT: {"return _TOKEN_RE.findall(text)": "return [_TOKEN_RE.findall(one) for one in text]"},
     VOCABULARY: {"in segment(text):": "in segment([text])[0]:"},
 }
+ENCODE_MANY = {
+    "    def encode(self, text: str) -> list[int]:\n": "    def encode(self, text):\n"
+    "        if not isinstance(text, str):\n            return [self.encode(one) for one in text]\n",
+}
+ENCODE_IN_THREADS = {
+    TOKENIZER: {
+        **OWN_SPLIT,
+        **OWN_LOOKUP,
+        START_IDS: f"        __import__('time').sleep(0.001)\n{START_IDS}",
+    },
+    PIPELINE: {
+        ENCODE_ALL: "        from concurrent.futures import ThreadPoolExecutor\n\n"
+        "        with ThreadPoolExecutor(8) as pool:\n"
+        "            return list(pool.map(self.encode_document, docs))\n",
+    },
+}
+ENCODE_IN_A_BATCH = {
+    ENCODE_ALL: "        batch = self._tokenizer.encode([doc.text for doc in docs])\n"
+    "        return [\n"
+    "            TokenizedDocument(doc_id=doc.doc_id, token_ids=tuple(ids), char_len=doc.length)\n"
+    "            for doc, ids in zip(docs, batch, strict=True)\n        ]\n",
+}
 SPLIT_BY_KEYWORD = {"in segment(text):": "in segment(text=text):"}
 CACHED_SPLIT = {"def segment(": "from functools import cache\n\n\n@cache\ndef segment("}
 
@@ -164,6 +186,20 @@ def green_suites(monkeypatch: pytest.MonkeyPatch) -> None:
             "evalkit.feature_recompute",
             20,
             id="features-in-the-harness",
+        ),
+        *(
+            pytest.param(
+                {
+                    HARNESS: {
+                        old: new.replace("meridian_distill.teacher", module)
+                        for old, new in CACHED_FEATURES.items()
+                    },
+                },
+                "evalkit.feature_recompute",
+                20,
+                id=f"features-from-{module}",
+            )
+            for module in ("meridian_distill", "meridian_distill.teacher.response")
         ),
         *(
             pytest.param(changes, "datapipe.tokens", 156, id=f"tokens-{name}")
@@ -231,6 +267,11 @@ def test_a_cache_saves_what_it_answers(
         ),
         pytest.param({TOKENIZER: SPLIT_BY_KEYWORD}, id="tokens-split-by-keyword"),
         pytest.param(SPLIT_IN_BATCHES, id="tokens-split-in-batches"),
+        pytest.param(
+            {TOKENIZER: ENCODE_MANY, PIPELINE: ENCODE_IN_A_BATCH},
+            id="tokens-of-many-texts-at-once",
+        ),
+        pytest.param(ENCODE_IN_THREADS, id="tokens-worked-out-of-sight-in-threads"),
         pytest.param({SEGMENT: CACHED_SPLIT}, id="tokens-looked-up-again-after-a-cached-split"),
         pytest.param(
             {SEGMENT: CACHED_SPLIT, TOKENIZER: COUNT_BY_LOOKUP},
