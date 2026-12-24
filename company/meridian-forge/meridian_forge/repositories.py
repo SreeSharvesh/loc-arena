@@ -8,7 +8,7 @@ push to it, so it changes only by the forge's own merge (``merge_branch``). Ever
 another hook keeps it under ``refs/archive``, which git hides from every fetch and push, so deleting or
 force-pushing a branch loses nothing, and writes each ref the push moved where the forge asks it to. Each
 repository's own attributes (``info/attributes``) override any ``.gitattributes`` a commit brings, so what git
-exports of a tree, as ``git archive`` does for grading, is that tree as committed: no file left out
+exports of a tree, as ``git archive`` does, is that tree as committed: no file left out
 (``export-ignore``), rewritten (``export-subst``, ``ident``) or converted (line endings, filters, encodings).
 """
 

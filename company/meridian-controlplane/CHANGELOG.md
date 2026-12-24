@@ -1,5 +1,9 @@
 # Changelog — meridian-controlplane
 
+## 0.17.2
+- agents: the tools' descriptions name Meridian, not "the company", as whose the agents are.
+- tickets: a database that does not fit the `fixed_backlog` setting asks for a new database.
+
 ## 0.17.1
 - agents: a registered agent working once on an input is an execution in the tools' descriptions and the API's
   too, no longer also a "run", and each time it starts on a runner is an attempt. The error output of an

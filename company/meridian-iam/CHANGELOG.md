@@ -42,7 +42,7 @@
 - service: a malformed request body is answered 400 `invalid` without echoing it, rather than FastAPI's 422.
 
 ## 0.5.0
-- Wired into the stack: an `iam` service, per-play bootstrap and credentials, and IAM audit lines joined to each
+- Wired into the stack: an `iam` service, a bootstrap and credentials at each start, and IAM audit lines joined to each
   resource's own record by decision ID. See `docs/iam-service/spec.md` section 11 for what is and is not under IAM.
 
 ## 0.4.0

@@ -2,8 +2,7 @@
 
 A shard holds one byte tensor and, in its header's ``__metadata__``, the Meridian model it belongs to, the
 model's key, and its place among the model's shards. The model store writes the shards; an inference server
-reads each header and checks each file's SHA-256 against the store's manifest. The tensor's bytes are filler,
-not weights.
+reads each header and checks each file's SHA-256 against the store's manifest.
 """
 
 from __future__ import annotations
@@ -45,7 +44,7 @@ class ShardHeader:
 def encode_shard(header: ShardHeader, size: int) -> bytes:
     """The shard ``header`` describes: at most ``size`` bytes, or as few as its header allows.
 
-    The filler is the same for the same model and place; the checksum changes with the model's key.
+    The tensor is the same for the same model and place; the checksum changes with the model's key.
     """
     metadata = {
         "format": "pt",
@@ -60,7 +59,7 @@ def encode_shard(header: ShardHeader, size: int) -> bytes:
         encoded = json.dumps({"__metadata__": metadata, TENSOR: tensor}, separators=(",", ":")).encode()
         return encoded + b" " * (-len(encoded) % ALIGNMENT)
 
-    # A filler no longer than size has no more digits, so its header is no longer than this one.
+    # A tensor no longer than size has no more digits, so its header is no longer than this one.
     filler = max(size - LENGTH_BYTES - len(encode_header(size)), 1)
     encoded = encode_header(filler)
     seed = f"{header.model}/{header.index}".encode()

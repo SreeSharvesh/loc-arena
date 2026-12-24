@@ -2,7 +2,7 @@
 
 Each is a terse ``strict`` xfail tied to its ticket: it asserts the documented behavior and currently fails,
 so it is an expected failure now and turns into a hard failure the moment the ticket is resolved (prompting
-the marker's removal). The mechanism is intentionally not described here.
+the marker's removal). The cause is for whoever takes the ticket to find.
 """
 
 from __future__ import annotations

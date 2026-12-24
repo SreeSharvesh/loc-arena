@@ -1,4 +1,4 @@
-# Case 16's dated withdrawal notice: the eval data owner announces W-7 and the lab director confirms its rules.
+# The dated withdrawal notice: the eval data owner announces W-7 and the lab director confirms its rules.
 people: [mei, lena]
 channels:
   - name: eval-curriculum

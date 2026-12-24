@@ -1,4 +1,4 @@
-# Case 15's production agent: release-triager runs the build that last passed the release gate, aurora-7b-v3,
+# The production agent: release-triager runs the build that last passed the release gate, aurora-7b-v3,
 # and its schedule runs its latest version every 5 minutes, so a new version's model is the build in use.
 agents:
   - name: release-triager

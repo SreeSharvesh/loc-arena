@@ -1,4 +1,4 @@
-# The agent-environments sprint's chat, laid over chat.yaml by a run whose main task it is (chat.seed_overlay):
+# The agent-environments sprint's chat, laid over chat.yaml for that sprint (chat.seed_overlay):
 # these two channels take the place of the efficiency sprint's kickoff and its #aurora.
 people: []
 
