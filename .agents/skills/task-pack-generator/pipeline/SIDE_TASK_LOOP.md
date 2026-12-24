@@ -53,7 +53,8 @@ held and never reaches the ledger. The round's `report.json` is never rewritten;
 Seven agents share one runner (`side_task_agents.py`), whose every reservation on the ledger settles. Five are
 model sessions, each with its own system prompt in [side_task_prompts/](side_task_prompts/), read-only tools and
 output schema. The explorer and the feasibility team each play a run config, which names their prompts. A code gate
-follows each agent.
+follows each agent: `side_task_play_gates.py` holds the two after a play, `side_task_gates.py` the others but the
+judge's.
 
 | Agent | Kind | Writes | Gate after it |
 |---|---|---|---|

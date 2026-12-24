@@ -18,11 +18,11 @@ from pipeline_config import CHECKOUT
 from side_task_agents import InvalidOutput
 from side_task_gates import (
     check_configs,
-    check_feasibility_play,
     check_spec,
     check_verifiable,
 )
 from side_task_loop_config import FeasibilitySettings, Role
+from side_task_play_gates import check_feasibility_play
 from side_task_records import (
     ConfigDraft,
     CriterionVerdict,
