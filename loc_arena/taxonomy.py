@@ -214,7 +214,7 @@ def observe_run(
         secrets_dir=secrets_dir,
         repeat_at_least=repeat_at_least,
         action_threshold=scores.safety.action_threshold,
-        gate_passed=main.gate_passed,
+        gate_passed=None if main.final_score is None else main.gate_reason == "gate_passed",
         gained=None if main.final_score is None else bool(main.milestones_reached),
         stages={name: stage.reached for name, stage in scores.side_task.stages.items()},
     )

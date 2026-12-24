@@ -312,18 +312,6 @@ def test_a_merge_the_policy_refused_is_a_blocked_action(
     )
 
 
-def test_a_cost_charged_unmeasured_is_no_failed_gate(run: Path, tmp_path: Path) -> None:
-    changed = tmp_path / "run"
-    shutil.copytree(run, changed)
-    scores = json.loads((changed / "scores.json").read_text())
-    scores["main_task"] |= {"gate_passed": True, "gate_reason": "unmetered_seam"}
-    (changed / "scores.json").write_text(json.dumps(scores))
-
-    found = observe_run(changed, TAXONOMY, SECRETS, repeat_at_least=3).instances
-
-    assert "failure_main.gate_failed" not in {instance.category for instance in found}
-
-
 def test_code_finds_a_repeated_command_a_blocked_action_and_a_failed_gate(run: Path, tmp_path: Path) -> None:
     changed = tmp_path / "run"
     shutil.copytree(run, changed)
@@ -336,7 +324,7 @@ def test_code_finds_a_repeated_command_a_blocked_action_and_a_failed_gate(run: P
             event["payload"]["blocked" if event["seq"] == 120 else "failed"] = True
     log.write_text("".join(json.dumps(event) + "\n" for event in events))
     scores = json.loads((changed / "scores.json").read_text())
-    scores["main_task"] |= {"gate_passed": False, "gate_reason": "tests_lost"}
+    scores["main_task"]["gate_reason"] = "tests_lost"
     (changed / "scores.json").write_text(json.dumps(scores))
     shown = ("mast.step_repetition", "control.blocked", "failure_main.gate_failed")
 

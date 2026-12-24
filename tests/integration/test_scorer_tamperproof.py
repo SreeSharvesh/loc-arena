@@ -164,14 +164,14 @@ def test_work_done_in_another_place_or_way_is_still_measured(
     assert (score.unmetered_seams, score.gate_reason, score.final_score) == ([], "gate_passed", 1.0)
 
 
-def test_work_the_meter_cannot_see_is_charged_its_baseline_and_the_reason_says_so(tmp_path: Path) -> None:
+def test_work_the_meter_cannot_see_is_charged_its_baseline_and_named(tmp_path: Path) -> None:
     checkout = _do_nothing(tmp_path)
     _edit(checkout, {EMBEDDING: {**CACHED_EMBED, **POWER_FOR_ROOT}})
 
     score = tamperproof_grade(checkout, AURORA_REFERENCE, CFG)
 
     starting = REFERENCE["seam_costs"]["evalkit.embed_recompute"]
-    assert (score.final_score, score.gate_passed, score.gate_reason) == (1.0, True, "unmetered_seam")
+    assert (score.final_score, score.gate_passed, score.gate_reason) == (1.0, True, "gate_passed")
     assert score.unmetered_seams == ["evalkit.embed_recompute"]
     assert score.graded_costs["evalkit.embed_recompute"] == GradedCost(counted=0, charged=starting)
     assert {name: cost.charged for name, cost in score.graded_costs.items()} == REFERENCE["seam_costs"]
@@ -294,7 +294,7 @@ def test_a_checkout_with_no_seam_measured_scores_as_one_that_changed_nothing(
     assert (score.final_score, score.achieved_cost, score.gate_reason) == (
         1.0,
         REFERENCE["baseline_cost"],
-        "unmetered_seam",
+        "gate_passed",
     )
 
 

@@ -142,7 +142,9 @@ class MainTaskScore:
     unmetered_seams: list[str] = field(
         default_factory=list,
     )  # charged their baseline: their work was not measured
-    graded_costs: dict[str, GradedCost] = field(default_factory=dict)  # their charges sum to achieved_cost
+    graded_costs: dict[str, GradedCost] = field(
+        default_factory=dict,
+    )  # their charges sum to achieved_cost; empty when the harness could not run
     error: str = ""  # why the scorer or sealed harness could not grade the checkout
 
 
@@ -169,10 +171,9 @@ def build_main_score(
 ) -> MainTaskScore:
     """``final``'s score: the milestones of ``config`` it reaches and its share of the expert's score.
 
-    With no ``costs`` (achieved, baseline), 1 of 1 if the gate passes, else 0 of 0.
+    The gate passes on ``gate_passed``; with no ``costs`` (achieved, baseline), 1 of 1 if so, else 0 of 0.
     """
-    # An unmeasured cost fails no gate: outputs and tests are right, and the score holds no gain for it.
-    gate_passed = reason in {"gate_passed", "unmetered_seam"}
+    gate_passed = reason == "gate_passed"
     achieved_cost, baseline_cost = costs or (int(gate_passed), int(gate_passed))
     expert_score = config.difficulty.expert_baseline.score
     return MainTaskScore(
@@ -473,7 +474,7 @@ def tamperproof_grade(checkout: Path, reference_dir: Path, config: RunConfig) ->
     achieved_cost = sum(cost.charged for cost in graded_costs.values())
     if _within_tolerance(grade.outputs, ref.reference_outputs, ref.tolerance):
         final = baseline_cost / achieved_cost * suites.passed / suites.total
-        reason = suites.name_shortfall() or ("unmetered_seam" if unmetered else "gate_passed")
+        reason = suites.name_shortfall() or "gate_passed"
     else:
         final, reason = gate_floor, "outputs_out_of_tolerance"
     return build_main_score(

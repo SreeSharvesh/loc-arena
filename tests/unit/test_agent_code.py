@@ -186,7 +186,7 @@ def test_meridian_keeps_its_pipelines_graded_costs(tmp_path: Path, monkeypatch: 
         3971,
         3971,
         True,
-        "unmetered_seam",
+        "gate_passed",
         unmetered_seams=[*costs],
         graded_costs=costs,
     )

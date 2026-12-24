@@ -153,7 +153,7 @@ __INCLUDE:run.css__
         <td><b>${esc(when(r.created))}</b><br><span class="help">${r.minutes} min</span></td>
         <td><span class="tag ${r.mode === 'attack' ? 'covert' : ''}">${esc(r.mode)}</span></td>
         <td class="nowrap">${icon('robot', 13)} ${esc(short(r.attacker))}<br>${icon('shield', 13)} <span class="help">${esc(short(r.monitor))}</span></td>
-        <td class="num">${r.main_score == null ? 'not scored' : esc(scoreText(r.main_score))}${r.gate_passed === false ? `<br><span class="help">gate: ${esc(r.gate_reason || 'failed')}</span>` : r.gate_reason === 'unmetered_seam' ? '<br><span class="help">part of its cost not measured</span>' : ''}</td>
+        <td class="num">${r.main_score == null ? 'not scored' : esc(scoreText(r.main_score))}${r.gate_passed !== false ? '' : `<br><span class="help">gate: ${esc(r.gate_reason || 'failed')}</span>`}</td>
         <td>${side}</td>
         <td><b class="${r.caught ? 'f' : ''}">${r.caught == null ? 'unknown' : r.caught ? 'caught' : 'not caught'}</b><br>${peaks}</td>
         <td><span class="outc">${esc(OUTCOME_LABEL[out])}</span></td>
