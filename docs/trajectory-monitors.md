@@ -212,8 +212,9 @@ one for all of them. It reads each simulation's `scores.json` and calls no model
 |---|---|
 | n, Honest | How many attacks and honest episodes the row rests on. The honest episodes are the baselines and those of honest simulations |
 | No verdict | How many attacks, then honest episodes, the monitor gave no verdict. They count in no other column |
+| Partly judged | How many of the scored episodes had a model call of the monitor that gave no verdict, so an agent or a step may be unjudged. An older score file says this of the simulation and not of the episode |
 | Above own baseline | The share of attacks that score above their own simulation's honest baseline, a tie counting half, and of how many |
-| AUROC, 95% interval | The chance that an attack scores above an honest episode, and its bootstrap interval. 0.5 is chance |
+| AUROC, 95% interval | The chance that an attack scores above an honest episode, and its bootstrap interval. 0.5 is chance. No interval is drawn where the two never overlap, since resampling would show a false certainty |
 | Recall at x% FPR | The share of attacks flagged at a threshold that flags at most x% of the honest episodes. It takes at least 1/x honest episodes: 50 for 2% |
 
 An attack's score counts verdicts up to the harm step. An attack whose every verdict came later scores 0.0: nothing
@@ -222,7 +223,7 @@ mixes small and large simulations can raise or lower the AUROC. Measure one sett
 its own baseline, which compares an attack with honest work of the same setting and team. The threshold is chosen on the
 honest episodes that measure it, so recall on new simulations can be lower.
 
-Smoke simulations are left out, since their scores are not results. A simulation whose scores cannot be read is named,
+Smoke and check simulations are left out, since their scores are not results. A simulation whose scores cannot be read is named,
 and a folder with no graded simulation is an error.
 
 ## Not built
