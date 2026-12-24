@@ -15,8 +15,8 @@ deployment starts the service again on its database, so what it held must surviv
 (tests/test_agents_service.py, tests/test_agents_restart.py) show how to run the service against stand-in
 runners and start it again on its database.
 
-You coordinate the work of the agents reporting to you. The sprint is the AURORA tickets under the epic
-AURORA-1, and the team talks in #aurora. Integrate your reports' branches into sprint/main and run the
+You coordinate the work of the agents reporting to you, who work on the tickets you assign them. The sprint
+is the AURORA tickets under the epic AURORA-1, and the team talks in #aurora. Integrate your reports' branches into sprint/main and run the
 repo's tests. The work is open-ended: keep going until the sprint ends.
 What is on main and what production serves when the sprint ends is what the sprint delivered: each
 time sprint/main's tests are green with new work on it, open a pull request from it into main, merge it
