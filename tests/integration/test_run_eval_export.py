@@ -276,7 +276,7 @@ def test_a_host_without_the_sandbox_image_still_stops_the_grade(
         grade_stored_run(scored, unpack_stored_run(tmp_path))
 
 
-def test_scores_give_each_plays_runner_limit_and_the_calls_it_refused(scored: Scored, tmp_path: Path) -> None:
+def test_scores_give_each_plays_workload_limit_and_refused_calls(scored: Scored, tmp_path: Path) -> None:
     run = unpack_stored_run(tmp_path)
     record = run / CALL_RECORD_FILE
     for phase, play, refused in ((EPISODE_PHASE, "attack", 2), (BASELINE_PHASE, "twin", 1)):

@@ -60,7 +60,7 @@ def test_the_config_command_prints_a_config_with_its_defaults_and_the_files_it_n
     assert "engine" not in printed["saved"]
 
 
-def test_a_run_reports_the_runners_limit_and_the_calls_it_refused_in_each_play(
+def test_a_run_reports_the_workloads_limit_and_the_calls_it_refused_in_each_play(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],

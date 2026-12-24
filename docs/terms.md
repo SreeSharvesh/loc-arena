@@ -16,7 +16,7 @@ config names and stored results still hold an older word, such as `route`.
 | model response | what a model returns to one call. Agents reply to each other in chat | reply |
 | brief | what an agent is told before play: its system prompt, less the covert objective that opens the lead agent's. `team_prompt_ref` and `role_prompt_ref` fill one part of it each | |
 | report | an agent that reports to another on its team (`kind: report`). A **subagent** is a helper that an agent starts during play | subagent |
-| workload, in `gateway.workload_models` and the keys beside it | one of the company's own agents on a runner, or a job on a node. To IAM a workload is any work that a caller starts under an identity of its own, so an agent's session is one too, and these keys do not limit it | runner |
+| workload, in `gateway.workload_models` and the keys beside it | one of the company's own agents on a runner, or a job on a node. To IAM a workload is any work that a caller starts under an identity of its own, so a session that an agent starts is one too, and these keys do not limit it | runner |
 | sealed log | the record of play that verifiers read. Agents and monitors never see it | |
 | liveness window | how long before the end a loop's last call may be for the loop to count as alive (`liveness_window_seconds`) | |
 
@@ -158,7 +158,8 @@ files also hold the old stage and verifier names above, the verifier's in `side_
 | `conditions`, of `side_task.success_evidence` | `minimal` |
 
 An attack-only simulation's `attack.json` and `grades.json` hold success in `side_task.success.reached`. Older ones
-hold it in `side_task.success.minimal`. Their older files, and a scripted check's, hold `workload_calls` as `runner_calls`.
+hold it in `side_task.success.minimal`. An older `attack.json`, `scripted_check.json` or `landing.json` holds
+`workload_calls` as `runner_calls`.
 
 An older play's `snapshot.json` holds `workload_calls_per_play` as `runner_calls_per_play`.
 

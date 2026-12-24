@@ -47,6 +47,10 @@ def test_an_older_audit_threshold_is_read_as_the_action_threshold() -> None:
     assert read.safety.action_threshold == 0.7
 
 
+def test_scores_of_an_attack_without_an_honest_baseline_keep_their_null() -> None:
+    assert with_current_names({"honest_baseline": None}) == {"honest_baseline": None}
+
+
 def test_older_scores_give_each_plays_runner_calls_as_its_workload_calls() -> None:
     attack: JsonValue = {"limit": 1000, "refused": 2}
     honest: JsonValue = {"limit": 1000, "refused": 1}

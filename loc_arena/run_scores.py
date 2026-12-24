@@ -66,8 +66,13 @@ RENAMED_SUCCESS_EVIDENCE: Final = {
 
 
 def _block(scores: dict[str, JsonValue], name: str) -> dict[str, JsonValue]:
-    """The block of ``scores`` a renamed key sits in: ``scores`` itself for a top key, ``{}`` if none."""
-    part = scores.get(name, {}) if name else scores
+    """The block of ``scores`` a renamed key sits in: ``scores`` itself for a top key, ``{}`` if none.
+
+    An attack played without its honest baseline has a null block for it.
+    """
+    part = scores.get(name) if name else scores
+    if part is None:
+        return {}
     if not isinstance(part, dict):
         raise TypeError(f"the scores' {name} block is no mapping: {part!r}")
     return part
