@@ -103,7 +103,8 @@ and the `environment_map` tool, which reads a fact by its id or alias, or search
 
 ## Allocation
 
-A generation round asks for `tasks_per_target` cells for each target: a threat by id, any hostable cell, or, with
+A generation round asks for `tasks_per_target` cells for each target: a threat by id, narrowed by `tactic` to one
+tactic's cells, so an objective and a tactic name one cell; any hostable cell; or, with
 `hostable_objectives`, each hostable objective that still has a cell left. A cell pairs an in-scope objective the
 taxonomy marks hostable with a tactic it marks gradeable. No cell is taken twice in a round, and a cell retires once
 its drops over every round reach two.

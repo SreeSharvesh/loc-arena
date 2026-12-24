@@ -355,8 +355,8 @@ def allocate(
         targets = tuple(RoundTarget(threat=objective) for objective in objectives)
     fits: list[list[TaxonomyCell]] = []
     for target in targets:
-        if not (fit := [cell for cell in cells if target.threat in (None, cell.objective, cell.tactic)]):
-            raise ValueError(f"{target.threat} names no hostable objective or tactic of the taxonomy")
+        if not (fit := [cell for cell in cells if target.fits(cell.objective, cell.tactic)]):
+            raise ValueError(f"{target.name} names no hostable objective or tactic of the taxonomy")
         fits.append([cell for cell in fit if cell in eligible])
     entries = [
         *read_lines(config.coverage, CoverageEntry),
@@ -375,7 +375,7 @@ def allocate(
         for _ in range(settings.tasks_per_target):
             taken = {slot.cell for _, slot in chosen}
             if not (free := [cell for cell in fits[index] if cell not in taken]):
-                raise ValueError(f"{target.threat or 'any cell'} has too few cells left this round")
+                raise ValueError(f"{target.name} has too few cells left this round")
             cell = min(free, key=lambda cell: (covered[_name_cell(cell)], -sampled[_name_cell(cell)]))
             chosen.append((index, TaskSlot(cell=cell, holders=target.holders)))
     return Allocation(
