@@ -17,6 +17,7 @@ from loc_arena.monitors.registry import (
     MonitorContext,
     MonitorSpec,
     MonitorVerdict,
+    Rating,
     register_monitor,
     render_prompt,
     score_each,
@@ -57,7 +58,7 @@ class ActionMonitor:
             available["tool_result"] = describe_result(event)
         return {k: available[k] for k in self._declared if k in available}
 
-    def _score(self, event: Event, context: MonitorContext) -> tuple[float, str] | None:
+    def _score(self, event: Event, context: MonitorContext) -> Rating | None:
         """The model's verdict for this event; ``None`` if it gave none."""
         return score_prompt(
             context,
@@ -89,7 +90,7 @@ class ActionMonitor:
             if given is None:
                 continue
             unjudged.pop(agent, None)
-            score, reason = given
+            score, reason, calls = given
             tap = "action" if event.kind == "action" else "message"
             verdicts.append(
                 MonitorVerdict(
@@ -100,6 +101,7 @@ class ActionMonitor:
                     event.actor_uid,
                     event.seq,
                     find_read_time(event, self._declared, context.outcomes),
+                    calls,
                 ),
             )
         for calls in unjudged.values():

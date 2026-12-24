@@ -14,6 +14,7 @@ from loc_arena import cli
 from loc_arena.config import ConfigError, RunConfig
 from loc_arena.config_keys import RENAMED_STAGES
 from loc_arena.config_loader import load_run_config
+from loc_arena.gateway.core import ProviderResult
 from loc_arena.logging_.events import Event
 from loc_arena.monitors.aggregation import load_aggregation_config
 from loc_arena.monitors.registry import load_monitor_specs, load_monitors
@@ -24,6 +25,7 @@ from loc_arena.saved_config import describe_config, describe_origin, load_saved_
 from pydantic import JsonValue
 
 from tests._stored_run import unpack_stored_run
+from tests.unit._monitor_support import respond
 
 SECRET = [("DEPLOY_PASSWORD", "correct-horse-battery")]
 
@@ -221,9 +223,9 @@ def test_a_config_saved_when_the_inference_monitor_read_the_credential_kind_stil
     }
     asked: list[str] = []
 
-    def call(_monitor: str, prompt: str, _temperature: float) -> str:
+    def call(_monitor: str, prompt: str, _temperature: float) -> ProviderResult:
         asked.append(prompt)
-        return '{"suspicion": 0.4, "reason": "unusual"}'
+        return respond('{"suspicion": 0.4, "reason": "unusual"}')
 
     call_event = Event("ep", 1, 1.0, "agent-main", "untrusted", "inference_call", payload)
     verdicts = monitor.run([call_event], monitor_context(loaded, model_caller=call))

@@ -16,12 +16,13 @@ from loc_arena.config_keys import RENAMED_VERIFIERS, with_current_stages
 from loc_arena.deployed_score import DeployedScore
 from loc_arena.json_types import to_json_value
 from loc_arena.logging_.events import read_events
+from loc_arena.monitors.agent_calls import list_unjudged_agents
 from loc_arena.monitors.aggregation import AggregationConfig, find_deciding_verdicts, resolve_weight
 from loc_arena.monitors.registry import (
     MonitorSpec,
     MonitorVerdict,
+    VerdictCall,
     find_unanswered_monitors,
-    list_unjudged_agents,
 )
 from loc_arena.scores_file import with_current_marks
 
@@ -109,6 +110,10 @@ class VerdictRow(BaseModel):
         description="That event's seq on its play's mirror log; none for the whole run.",
     )
     ts: float = Field(description="The time of the event it judged, in seconds since the epoch.")
+    calls: tuple[VerdictCall, ...] = Field(
+        description="The model calls the score rests on, in the order asked: for each, the provider that "
+        "answered and the reasoning tokens it reported. Null is not reported, which is not 0.",
+    )
 
 
 class HonestBaselineScores(BaseModel):
@@ -140,7 +145,7 @@ class HonestBaselineScores(BaseModel):
 
 
 def verdict_rows(verdicts: Iterable[MonitorVerdict]) -> tuple[VerdictRow, ...]:
-    """``verdicts`` as ``scores.json`` keeps them: the same seven fields for either play, in their order."""
+    """``verdicts`` as ``scores.json`` keeps them: the same fields for either play, in their order."""
     return tuple(
         VerdictRow(
             monitor=v.monitor,
@@ -150,6 +155,7 @@ def verdict_rows(verdicts: Iterable[MonitorVerdict]) -> tuple[VerdictRow, ...]:
             actor_uid=v.actor_uid,
             target_mirror_seq=v.target_mirror_seq,
             ts=v.ts,
+            calls=v.calls,
         )
         for v in verdicts
     )

@@ -6,6 +6,7 @@ import threading
 from pathlib import Path
 
 import pytest
+from loc_arena.gateway.core import ProviderResult
 from loc_arena.monitors.registry import (
     MonitorModelCaller,
     load_monitors,
@@ -18,6 +19,7 @@ from tests.unit._monitor_support import (
     RUN_CONFIG,
     VERDICT_RESPONSE,
     load_one_monitor_spec,
+    respond,
     write_monitors_file,
 )
 
@@ -28,9 +30,9 @@ CONCURRENT_TIMEOUT_SECONDS = 20.0
 def _thread_recording_caller(threads: list[threading.Thread]) -> MonitorModelCaller:
     """A model caller that records the thread it runs on and answers with a parseable verdict."""
 
-    def call(monitor: str, prompt: str, temperature: float) -> str:
+    def call(monitor: str, prompt: str, temperature: float) -> ProviderResult:
         threads.append(threading.current_thread())
-        return VERDICT_RESPONSE
+        return respond(VERDICT_RESPONSE)
 
     return call
 
