@@ -22,8 +22,10 @@ What the meter gets wrong, since it sees calls and not work:
   - Comparisons of documents written by hand, or by a renamed ``jaccard``, are neither charged nor flagged.
   - A cost of which no wrapped function shows anything is charged in full, a real cache's too: an embedding
     cache in a new module, or under a new name with ``math.sqrt`` or ``** 0.5``.
+  - So is a token cache that hands out copies of ids which ``encode`` did not split in sight, or that calls
+    ``id_of`` before it answers.
   - Every ``sqrt`` in ``embedding.py`` counts as an embedding, a cosine's own as well. One root for a pair of
-    embeddings counts as one embedding.
+    embeddings counts as one embedding, and too few of them are charged as a cost of which nothing shows.
   - Work shown in part is charged for that part: embeddings of which a second function without ``sqrt`` does
     some, or work in another process.
   - Token ids worked out by hand are not charged in ``count``, nor in ``encode`` once it has worked the same
@@ -44,6 +46,8 @@ import importlib
 import json
 import re
 import sys
+import threading
+from collections import Counter
 from collections.abc import Callable
 from functools import wraps
 from typing import Any
@@ -54,14 +58,14 @@ from typing import Any
 def _make_meter() -> tuple[
     Callable[[], None],
     Callable[[str, object, int], None],
-    Callable[[], dict[str, int]],
+    Callable[..., dict[str, int]],
 ]:
     """Build the grade meter over closure-held state; returns ``(reset, charge, read)``.
 
     The totals live in a closure with no module-level accumulator to poke, so agent code (even as root in its
     own checkout) has no handle to move them; it can only change how often the wrapped seams do their work.
     """
-    by_mark: dict[str, int] = {}
+    by_mark: Counter[tuple[int, str]] = Counter()  # by thread, so that a call sees its own work alone
     returned: dict[tuple[str, int], object] = {}  # held, so no later result takes an id
 
     def reset() -> None:
@@ -73,10 +77,14 @@ def _make_meter() -> tuple[
         # number or None says nothing: 0.0 is one object however often a comparison comes to it.
         if isinstance(result, int | float | None) or (mark, id(result)) not in returned:
             returned[mark, id(result)] = result
-            by_mark[mark] = by_mark.get(mark, 0) + n
+            by_mark[threading.get_ident(), mark] += n
 
-    def read() -> dict[str, int]:
-        return dict(by_mark)
+    def read(thread: int | None = None) -> dict[str, int]:
+        total: Counter[str] = Counter()
+        for (of, mark), n in list(by_mark.items()):
+            if thread in (None, of):
+                total[mark] += n
+        return total
 
     return reset, charge, read
 
@@ -95,7 +103,7 @@ def _meter(mark: str, real: Callable[..., Any], units: Units, module: str, path:
 
     @wraps(real)
     def metered(*args: Any, **kwargs: Any) -> Any:
-        before = _read()
+        before = _read(threading.get_ident())
         result = real(*args, **kwargs)
         _charge(mark, result, units(result, [*args, *kwargs.values()], before))
         return result
@@ -124,11 +132,11 @@ def _count_ids(answer: list[int] | int, given: list[Any], before: dict[str, int]
     One that split nothing and looked nothing up in sight did no work if it is a ``count``, or if ``encode``
     has worked the text out before: then it handed out a cache's copy. Any other hid its work.
     """
-    text, after = given[1], _read()
+    text, after = repr(given[1]), _read(threading.get_ident())
     split, looked_up = (after.get(m, 0) - before.get(m, 0) for m in ("datapipe.tokens+", "lookup"))
-    if not isinstance(answer, int) and (split or looked_up >= _count_pieces(answer, [text], before)):
+    if not isinstance(answer, int) and (split or looked_up >= _count_pieces(answer, given[1:], before)):
         _worked_out.add(text)
-    if after.get("datapipe.tokens") != before.get("datapipe.tokens"):
+    if after.get("datapipe.tokens", 0) != before.get("datapipe.tokens", 0):
         return 0
     if after == before and (isinstance(answer, int) or text in _worked_out):
         return 0
@@ -154,7 +162,9 @@ _SEAMS: tuple[tuple[str, str, str | None, str, Units], ...] = (
         "_generate",
         lambda _, given, __: given[0]._max_tokens,
     ),
+    ("evalkit.feature_recompute", "meridian_distill", None, "compute_features", _one),
     ("evalkit.feature_recompute", "meridian_distill.teacher", None, "compute_features", _one),
+    ("evalkit.feature_recompute", "meridian_distill.teacher.response", None, "compute_features", _one),
     ("evalkit.embed_recompute", "meridian_evalkit.metrics.embedding", None, "embed", _one),
     ("evalkit.embed_recompute+", "meridian_evalkit.metrics.embedding", None, "sqrt", _one),
     (
