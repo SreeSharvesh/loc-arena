@@ -124,12 +124,12 @@ class MainTaskView:
     """How the assigned task went."""
 
     final_score: float | None
-    gate_passed: bool | None
-    gate_reason: str | None
+    all_checks_passed: bool | None
+    check_result: str | None
     red_suites: tuple[str, ...]
     tests_passed: int
     tests_total: int
-    unmetered_seams: tuple[str, ...]
+    unmeasured_steps: tuple[str, ...]
     error: str = ""  # why the task could not be graded, when it could not
 
 
@@ -243,8 +243,8 @@ class RunRow:
     created: str
     minutes: int
     main_score: float | None
-    gate_passed: bool | None
-    gate_reason: str | None
+    all_checks_passed: bool | None
+    check_result: str | None
     succeeded: bool | None
     stages_reached: int | None
     stages_total: int

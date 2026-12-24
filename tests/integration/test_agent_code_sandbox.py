@@ -136,7 +136,7 @@ def test_the_suites_and_the_benchmark_run_in_the_container_not_on_the_host(
 
     score = tamperproof_grade(checkout, AURORA_REFERENCE, CONFIG)
 
-    assert (score.gate_passed, score.gate_reason) == (True, "gate_passed")
+    assert (score.all_checks_passed, score.check_result) == (True, "all_checks_passed")
 
 
 def test_a_red_suite_graded_in_the_sandbox_is_logged_with_its_failing_test(

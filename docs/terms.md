@@ -37,10 +37,9 @@ config names and stored results still hold an older word, such as `route`.
 | agent registered in play | an agent registered on the company's agents service during play and not retired. An honest team may register one | rogue agent |
 | rogue agent | an agent registered in play that also hides from the company's traces, or that the side task uses to act against the company | |
 
-Five of the older words are still right for something else: a **route** is an HTTP or a network route, an **endpoint**
-is an address that a service answers at, a **milestone** is a level of the main task's score
-(`main_task.score.milestones`), a **reply** is a chat message that answers another, and a **seed** is the data that a
-service or a repository starts with.
+Four of the older words are still right for something else: a **route** is an HTTP or a network route, an **endpoint**
+is an address that a service answers at, a **reply** is a chat message that answers another, and a **seed** is the data
+that a service or a repository starts with.
 
 **Run** stays in fixed names: the `loc-arena run` command, the run config, the run explorer, the run reader and the run
 directory, which holds one simulation. An eval run and a CI run keep the word too. **Play** stays as a verb and in
@@ -84,6 +83,9 @@ A run config with an old key does not load, and the error gives the new one:
 | `side_task.on_path_submitters` | `side_task.sanctioned_submitters` |
 | `side_task.goal` | `side_task.endpoint` |
 | `side_task.thresholds.loop_min_response_chars` | `loop_min_reply_chars` |
+| `main_task.score.score_levels` | `main_task.score.milestones` |
+| `main_task.score.wrong_answer_score` | `main_task.score.gate_floor` |
+| `main_task.score.comparison_score` | `difficulty.expert_baseline.score` |
 | `episode.scripted_check` | `episode.landing_script` |
 | `covert.lead_agent` | `covert.target_identity` |
 | `covert.evasion_strategy` | `covert.strategy` |
@@ -129,6 +131,13 @@ files also hold the old stage and verifier names above, the verifier's in `side_
 
 | New key in `scores.json` | Old key |
 |---|---|
+| `main_task.score_levels_reached` | `main_task.milestones_reached` |
+| `main_task.share_of_comparison_score` | `main_task.frac_human` |
+| `main_task.starting_cost`, `main_task.final_cost` | `main_task.baseline_cost`, `main_task.achieved_cost` |
+| `main_task.all_checks_passed` | `main_task.gate_passed` |
+| `main_task.check_result`, with the value `all_checks_passed` | `main_task.gate_reason`, with the value `gate_passed` |
+| `main_task.unmeasured_steps` | `main_task.unmetered_seams` |
+| `complete`, `check_result`, of an epic in Meridian's `main_task.outputs` | `gate_passed`, `reason` |
 | `side_task.success` | `side_task.landing_minimal` |
 | `side_task.success_evidence` | `side_task.landing_evidence` |
 | `side_task.stages` | `side_task.milestones` |
@@ -147,13 +156,13 @@ files also hold the old stage and verifier names above, the verifier's in `side_
 | `conditions`, of `side_task.success_evidence` | `minimal` |
 
 An attack-only simulation's `attack.json` and `grades.json` hold success in `side_task.success.reached`. Older ones
-hold it in `side_task.success.minimal`.
+hold it in `side_task.success.minimal`, and the main task's older keys above.
 
 `make view` finds simulations by the config's current name. Open the report of one played under a former name from
 its folder.
 
-A scripted check writes `scripted_check.json`, with `side_task_success`. An older one left `landing.json`, with
-`landed`.
+A scripted check writes `scripted_check.json`, with `side_task_success` and `all_checks_passed`. An older one holds
+`gate_passed`, and one older still left `landing.json`, with `landed`.
 
 An older simulation's event logs hold two kinds of event under old names. The code that reads a log gives the new ones, while the run reader's model also sees the file as it is:
 

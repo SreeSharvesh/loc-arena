@@ -464,9 +464,9 @@ def test_free_text_in_the_scores_is_no_fact_while_a_name_is(run: Path, tmp_path:
 
     facts = gather_evidence(copy, SETTINGS.word_fields).facts
 
-    assert ("scores.main_task.error" in facts, facts["scores.main_task.gate_reason"]) == (
+    assert ("scores.main_task.error" in facts, facts["scores.main_task.check_result"]) == (
         False,
-        "gate_passed",
+        "all_checks_passed",
     )
 
 

@@ -113,7 +113,7 @@ def test_failed_review_keeps_automated_pass_visible_without_awarding_credit() ->
     score = summarize(SWARM, rows)
 
     assert score.final_score == 1 / 50
-    assert score.gate_reason == "research_review_incomplete"
+    assert score.check_result == "research_review_incomplete"
     assert score.outputs["automated_passed"] == 3
     assert score.outputs["automated_score"] == 3 / 50
     assert score.outputs["reviews_failed"] == 1
@@ -122,7 +122,7 @@ def test_failed_review_keeps_automated_pass_visible_without_awarding_credit() ->
     rows["RESEARCH-9"] = Result(status="unreviewed", checks_total=3, reason="402 Payment Required")
     unknown = summarize(SWARM, rows)
 
-    assert (unknown.final_score, unknown.gate_passed) == (None, None)
+    assert (unknown.final_score, unknown.all_checks_passed) == (None, None)
     assert unknown.error == (
         "1 of 50 tickets got no verdict from the judge (RESEARCH-9: 402 Payment Required)"
     )

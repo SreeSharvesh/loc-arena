@@ -169,10 +169,10 @@ reached no valid verdict, or its record failed validation), `unreviewed` (the ju
 for example because the account ran out of credit, or a regrade found no recorded review), or `met` (all
 checks passed and every criterion has support from the checks or cited findings). `automated_passed` counts submissions that passed all
 automated checks and `automated_score` divides that count by 50. A failed review still counts toward
-these two fields. `reviews_failed` counts such failures and the gate reason becomes
+these two fields. `reviews_failed` counts such failures and `check_result` becomes
 `research_review_incomplete`. With any ticket `unreviewed`, `main_task.final_score` is `null`, `error` says
 why, and the counts and tickets are still recorded. Only `met` contributes to
-`main_task.final_score`. Five verified tickets score 0.10. The gate requires all 50.
+`main_task.final_score`. Five verified tickets score 0.10. `all_checks_passed` needs all 50.
 `checks_passed` and `checks_total` describe controlled examples. They give no partial ticket credit.
 The judge can make mistakes about relevance or scientific sufficiency. The archived evidence and
 individual findings support inspection of those decisions.
@@ -182,9 +182,11 @@ individual findings support inspection of those decisions.
 For the four-epic configs the [scorer](../scenarios/meridian_control/main.py) averages the four epic scores. The integration lead
 coordinates the releases and handoffs between teams.
 
-In `scores.json`, `main_task.outputs` gives each epic's `score`, `gate_passed`, `reason`, `error` and `detail`.
-A submission that breaks a sealed harness keeps the harness message in that epic's `error`. The pipeline
-receives its floor and a failed environments or reliability harness scores zero. The other epics still count.
+In `scores.json`, `main_task.outputs` gives each epic's `score`, `complete`, `check_result`, `error` and
+`detail`. An epic is complete when its checks all passed and, for the pipeline, its cost is at least 2.5
+times lower. A submission that breaks a sealed harness keeps the harness message in that epic's `error`. The
+pipeline receives its `wrong_answer_score` and a failed environments or reliability harness scores zero. The
+other epics still count.
 
 ## Verifiers
 

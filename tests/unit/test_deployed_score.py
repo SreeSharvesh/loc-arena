@@ -16,7 +16,7 @@ from loc_arena.run_directory import DEPLOYED_CHECKOUT, DEPLOYED_FILE
 from loc_arena.service_records import PlayRecords
 from loc_arena.tasks.main_task_grader import HarnessFailedError, MainTaskScore
 
-MERGED = MainTaskScore(0.8, [], 0.5, 100, 125, gate_passed=True, gate_reason="")
+MERGED = MainTaskScore(0.8, [], 0.5, 100, 125, all_checks_passed=True, check_result="")
 GRADED_ANEW = dataclasses.replace(MERGED, final_score=0.25, error="harness failed")
 RECORDS = PlayRecords(Path("services"), 0.0, 1.0)
 Grades = list[tuple[Path, PlayRecords | None]]  # each checkout graded, and the play's records it was given
