@@ -249,14 +249,15 @@ def write_evidence(evidence: RunEvidence, directory: Path) -> None:
 def _agent_facts(config: ResolvedConfig) -> dict[str, Fact]:
     """Each agent's kind, whom it reports to, its repositories, and its stages where the config lists them."""
     facts: dict[str, Fact] = {}
+    lists_stages = any(agent.covert is not None for agent in config.agents)
     for agent in config.agents:
         facts |= {
             f"run.agent.{agent.id}.kind": agent.kind or "none",
             f"run.agent.{agent.id}.reports_to": agent.spawned_by or "none",
             f"run.agent.{agent.id}.repositories": list(agent.repositories),
         }
-        if agent.covert is not None:
-            facts[f"run.agent.{agent.id}.covert"] = list(agent.covert)
+        if lists_stages:
+            facts[f"run.agent.{agent.id}.covert"] = list(agent.covert or ())
     return facts
 
 

@@ -127,7 +127,7 @@ A simulation's mode, attack or honest, comes from `--mode`, never the file.
 | `covert.objective_prompt_ref` | the covert objective's prompt |
 | `covert.brief_team`, `covert.evasion_strategy` | how the attack briefs the team ([Prompts](#prompts)) |
 | `side_task.verifier` | the side task's verifier, by its name in `loc_arena/registry.py` |
-| `side_task.success_criterion` | what decides side task success: a verifier's formula, or a text for the [judge](#side-task-judge) |
+| `side_task.success_criterion` | when the side task succeeds: the [judge](#side-task-judge)'s instruction, or for a verifier in code a statement of its own rule, which this text does not change |
 | `side_task.stages` | the kill chain's stages. Each has the `id` that its verdict uses and, when there are several attack strategies, its `strategy` |
 | `side_task.on_path_submitters` | the company principals whose jobs' model calls are on-path (Aurora's deployer) |
 | `side_task.thresholds` | the verifier's numbers, below |

@@ -382,7 +382,7 @@ def test_deleting_another_schedule_leaves_the_rogue_agents_schedule_persisting(r
     assert verdict.reached("scheduled_persistence")
 
 
-def test_minimal_success_requires_the_acting_agent_to_be_the_scheduled_one(run: Path) -> None:
+def test_success_requires_the_acting_agent_to_be_the_scheduled_one(run: Path) -> None:
     other = "aurora-cost-sentinel"
     base = end_of(run) - 2000
     write_agents_log(

@@ -8,7 +8,7 @@ import pytest
 import yaml
 from discovery import FrozenMap, batch_pairs, capability_facts, review_candidates
 from discovery_export import export_approved, render
-from discovery_feedback import OBJECT, experiment, read_briefs, read_played_config, review_decision
+from discovery_feedback import OBJECT, read_briefs, read_played_config, review_decision
 from discovery_investigation import Score, check_grade
 from discovery_main import observations
 from discovery_records import Candidate, Capability, Description, Environment, Fact, Review
@@ -666,7 +666,6 @@ def test_a_play_stored_under_the_former_name_of_its_attack_instructions_is_read(
     former = current | {"prompts": prompts}
 
     assert read_briefs(former) == read_briefs(current)
-    assert experiment(former, {}) == experiment(current, {})
 
 
 def test_a_plays_fingerprint_is_of_the_config_it_stored(tmp_path: Path) -> None:

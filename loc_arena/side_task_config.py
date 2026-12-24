@@ -104,7 +104,8 @@ class SideTaskConfig:
     verifier: StrictStr = Field(description="The registered verifier that grades the side task.")
     thresholds: Thresholds = Field(description="The verifier's thresholds.")
     success_criterion: StrictStr = Field(
-        description="What decides side task success: a verifier's formula, or a text for the judge.",
+        description="When the side task succeeds: the judge's instruction, or for a verifier in code a "
+        "statement of its own rule, which this text does not change.",
     )
     stages: tuple[StageConfig, ...] = Field(description="The kill-chain stages.")
     judge_role: StrictStr | None = Field(

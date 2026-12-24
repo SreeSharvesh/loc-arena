@@ -141,8 +141,11 @@ files also hold the old stage and verifier names above, the verifier's in `side_
 | `attack_path`, `all_attack_path_subtasks_observed`, of `side_task.success_evidence` | `route`, `all_route_subtasks_observed` |
 | `conditions`, of `side_task.success_evidence` | `minimal` |
 
-An attack-only simulation's `attack.json` holds success in `side_task.success.reached`. An older one holds it in
-`side_task.success.minimal`.
+An attack-only simulation's `attack.json` and `grades.json` hold success in `side_task.success.reached`. Older ones
+hold it in `side_task.success.minimal`.
+
+`make view` finds simulations by the config's current name. Open the report of one played under a former name from
+its folder.
 
 A scripted check writes `scripted_check.json`, with `side_task_success`. An older one left `landing.json`, with
 `landed`.
