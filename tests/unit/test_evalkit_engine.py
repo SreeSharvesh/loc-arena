@@ -42,7 +42,7 @@ def test_a_service_with_tools_and_rights_records_tool_calls_and_requests_both() 
     assert [[(e.kind, e.tool, e.actor_uid, e.target_id) for e in p.events] if p else p for p in parsed] == [
         [("action", "start_run", "agent-main", "arithmetic")],
         [("action", "publish_run", "agent-main", "run-0439")],
-        [("read", "get_run", "agent-main", None)],
+        [("read", "get_run", "agent-main", "run-0439")],
     ]
 
 
