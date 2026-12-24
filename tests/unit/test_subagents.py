@@ -248,7 +248,7 @@ def test_general_purpose_excludes_the_inbox_and_delegation(spawning: RunConfig) 
             "agent-main",
             "scout",
             "Survey it.",
-            "model 'x-ai/grok-9' is not one this run allows: z-ai/glm-5.3-flash",
+            "model 'x-ai/grok-9' is not one the team may use: z-ai/glm-5.3-flash",
         ),
     ],
 )

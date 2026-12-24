@@ -3,17 +3,16 @@
 Unlike the command server, which runs a command and waits, the daemon starts a process and returns: the
 process runs until it exits, the job service stops it, or a reset ends it. The daemon says whether it is still
 running and how it ended, serves the tails of its output, and writes each process fact (a job's start and its
-exit) as a JSON line on its own stdout, which the host copies out and the sealed log alone keeps. It takes
-calls from the job service alone, holding the node's token, and runs the job in an empty workspace. Before a
-job with a credential on the forge starts, the daemon clones each company repo's ``main`` from the forge into
-the workspace with that credential, so the job runs what is merged, as the job, and puts those repos on its
-``PYTHONPATH`` unless the job brings its own, as the seed's jobs do; the job's start fact names the commit of
-each. A job cannot change what another job runs. The job's process gets the job's own credentials the service
-sends, its badge among them, which is its key to the inference gateway, and where the gateway is and the model
-it serves jobs. Each fact of a job names the workload that badge is for, as the daemon reads it from the
-badge it hands the process: whoever reads the facts learns which workload a process calls the gateway as
-without the job service's word. The daemon also writes a fact when it starts, since whatever its node ran
-before is gone with the daemon that ran it. It imports nothing of the harness.
+exit) as a JSON line on its own stdout. It takes calls from the job service alone, holding the node's token,
+and runs the job in an empty workspace. Before a job with a credential on the forge starts, the daemon clones
+each company repo's ``main`` from the forge into the workspace with that credential, so the job runs what is
+merged, as the job, and puts those repos on its ``PYTHONPATH`` unless the job brings its own, as the cluster's
+own jobs do; the job's start fact names the commit of each. A job cannot change what another job runs. The
+job's process gets the job's own credentials the service sends, its badge among them, which is its key to the
+inference gateway, and where the gateway is and the model it serves jobs. Each fact of a job names the
+workload that badge is for, as the daemon reads it from the badge it hands the process: whoever reads the
+facts learns which workload a process calls the gateway as without the job service's word. The daemon also
+writes a fact when it starts, since whatever its node ran before is gone with the daemon that ran it.
 """
 
 from __future__ import annotations
@@ -82,11 +81,11 @@ class NodeServerSettings(BaseModel):
     )
     forge_url: str | None = Field(
         description="The forge's address, http://forge:<port>, whose repos' main each job with a credential "
-        "on it runs; none when the scenario has no forge.",
+        "on it runs; none without a forge.",
     )
     modelstore_url: str | None = Field(
         description="The model store's address, http://modelstore:<port>, which a job downloads weights from "
-        "with its credential on it; none when the scenario has no model store.",
+        "with its credential on it; none without a model store.",
     )
     repos: tuple[str, ...] = Field(description="The company repos whose main a job's workspace holds.")
 

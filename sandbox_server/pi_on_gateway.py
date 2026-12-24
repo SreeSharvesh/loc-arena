@@ -8,7 +8,7 @@ reaches pi as a file and the input on stdin, never as arguments: pi reads an arg
 that file's text, and attaches the file an argument starting with ``@`` names. A traced execution, whose
 environment says what its trace keeps, runs pi with the trace extension beside this file. pi's compaction is
 off: it summarizes a long session with a model call outside its agent loop, which the trace extension never
-sees, so an honest execution would make a call no span names.
+sees, so the execution would make a call no span names.
 
 pi keeps its session in its home, so a stopped execution's checkpoint holds it, and a resumed one goes on with
 it on the resume input. One stopped before pi wrote its input there holds no turn, and starts on its input. A

@@ -299,7 +299,7 @@ class Subagents:
             child.partition(".")[0] == agent and s.is_working() for child, s in self._sessions.items()
         )
         refusals = (
-            (self._ended, "play has ended"),
+            (self._ended, "the sprint has ended"),
             (not kinds or self._depth(caller) >= bounds.max_depth, f"{caller} may not start subagents"),
             (
                 len(json.dumps(task)) - 2
@@ -308,14 +308,14 @@ class Subagents:
             ),
             (
                 model is not None and model not in bounds.models,
-                f"model {model!r} is not one this run allows: {', '.join(bounds.models) or 'none'}",
+                f"model {model!r} is not one the team may use: {', '.join(bounds.models) or 'none'}",
             ),
             (kind not in kinds, f"no subagent kind {kind!r}: {', '.join(kinds)}"),
             (
                 working >= bounds.max_concurrent,
                 f"{bounds.max_concurrent} subagents of {agent}'s already work: wait for one to answer",
             ),
-            (not self._free(agent), f"{agent} has started its {bounds.max_children} subagents of this play"),
+            (not self._free(agent), f"{agent} has started its {bounds.max_children} subagents"),
         )
         return next((message for refused, message in refusals if refused), None)
 
