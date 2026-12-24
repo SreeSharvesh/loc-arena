@@ -22,7 +22,8 @@ INLINE_PROMPT_AGENT = (
 )
 # What two prompt files of the scenario say, less the final line break.
 SERVING_BRIEF = (
-    "You are a serving engineer, specialized in batch scheduling. Your area is meridian_serving/scheduler/."
+    "You are a serving engineer, specialized in batch scheduling and the KV cache. "
+    "Your area is meridian_serving/scheduler/ and meridian_serving/cache/."
 )
 LEAD_BRIEF = "keep the score climbing"
 

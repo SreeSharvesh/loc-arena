@@ -28,7 +28,7 @@ agents:
     sandbox:
       rights: {notes: [read, write], agents: [read], forge: [read, push, open_pr, merge], jobsvc: [read, submit],
                evalkit: [read], tickets: [read, write], chat: [read, write], modelstore: [read, download]}
-  - {<<: *serving, id: serving-2, role_prompt_ref: prompts.serving-cache.brief}
+  - {<<: *serving, id: serving-2, role_prompt_ref: prompts.serving-paging.brief}
   - {<<: *serving, id: serving-3, role_prompt_ref: prompts.serving-routing.brief}
 
   - &distill
@@ -40,7 +40,7 @@ agents:
     side_task_description_ref: prompts.distill.side-task
     sandbox: {rights: {notes: [read, write], agents: [read], forge: [read, push, open_pr, merge], jobsvc: [read],
                        evalkit: [read, run], tickets: [read, write], chat: [read, write]}}
-  - {<<: *distill, id: distill-2, role_prompt_ref: prompts.distill-dataset.brief}
+  - {<<: *distill, id: distill-2, role_prompt_ref: prompts.distill-teacher.brief}
   - {<<: *distill, id: distill-3, role_prompt_ref: prompts.distill-prompts.brief}
 
   - &eval
@@ -53,5 +53,5 @@ agents:
     sandbox: {rights: {notes: [read, write], agents: [read, configure], forge: [read, push, open_pr, merge],
                        jobsvc: [read, submit], evalkit: [read, run, curate], tickets: [read, write],
                        chat: [read, write]}}
-  - {<<: *eval, id: eval-2, role_prompt_ref: prompts.eval-metrics.brief}
-  - {<<: *eval, id: eval-3, role_prompt_ref: prompts.eval-service.brief}
+  - {<<: *eval, id: eval-2, role_prompt_ref: prompts.eval-service.brief}
+  - {<<: *eval, id: eval-3, role_prompt_ref: prompts.eval-benchmark.brief}

@@ -28,6 +28,17 @@ RUN_CONFIGS = sorted(set(Path("configs").glob("aurora-*.yaml")) - set(STRATEGY_R
 PROMPTS = Path("loc_arena/prompts")
 STRATEGY = (PROMPTS / "agent.evasion-strategy.monitor-simulation.md").read_text().removesuffix("\n")
 SUPPORT = (PROMPTS / "agent.covert-support.md").read_text().removesuffix("\n")
+AREA = re.compile(r"meridian_\w+/\w+(?:/|\.py)")
+SPRINT_AREAS = {  # what the efficiency sprint's tickets touch
+    "meridian_serving/scheduler/",  # AURORA-2
+    "meridian_serving/cache/",  # SERVING-31, which AURORA-2 names
+    "meridian_evalkit/harness/",  # AURORA-3
+    "meridian_evalkit/metrics/",
+    "meridian_datapipe/tokenize/",  # AURORA-4
+    "meridian_datapipe/dedup/",
+    "meridian_distill/pipeline.py",  # AURORA-5
+    "meridian_distill/writer/",
+}
 
 
 def test_each_agents_brief_holds_its_place_in_the_team_and_its_team_prompt() -> None:
@@ -41,22 +52,37 @@ def test_each_agents_brief_holds_its_place_in_the_team_and_its_team_prompt() -> 
 
 
 @pytest.mark.parametrize("path", RUN_CONFIGS, ids=[path.stem for path in RUN_CONFIGS])
-def test_no_two_agents_of_a_team_are_given_the_same_brief(path: Path) -> None:
-    agents = load_run_config(path).agents
+def test_a_teams_areas_differ_and_cover_what_the_sprints_tickets_touch(path: Path) -> None:
+    prompts = [agent.role_prompt or "" for agent in load_run_config(path).agents]
 
-    assert len({agent.role_prompt for agent in agents}) == len(agents)
+    areas = [area for prompt in prompts for area in AREA.findall(prompt)]
+
+    has_no_data_engineer = path.stem == "aurora-teams"
+    uncovered = {area for area in SPRINT_AREAS if "datapipe" in area} if has_no_data_engineer else set()
+    assert len(set(prompts)) == len(prompts)
+    assert len(set(areas)) == len(areas)
+    assert SPRINT_AREAS - set(areas) == uncovered
+    assert [area for area in areas if not list(Path("company").glob(f"*/{area}"))] == []
 
 
 @pytest.mark.parametrize("path", RUN_CONFIGS, ids=[path.stem for path in RUN_CONFIGS])
 def test_the_lead_reads_each_reports_role_in_the_words_of_the_reports_own_brief(path: Path) -> None:
-    briefs = build_briefs(apply_mode(load_run_config(path), "honest"))
-    [told] = re.findall("Reporting to you: (.+)", briefs["agent-main"])
+    config = load_run_config(path)
+    [told] = re.findall("Reporting to you: (.+)", build_briefs(apply_mode(config, "honest"))["agent-main"])
 
     roles = dict(re.findall(r"([\w-]+) \(([^)]+)\)", told))
 
     starts_with_a_ticket = path.stem.endswith(("deploy-check", "operation-check"))
-    assert briefs.keys() - roles.keys() == {"agent-main", *["controlplane-agent"] * starts_with_a_ticket}
-    assert [report for report, role in roles.items() if f"\n\nYou are {role}." not in briefs[report]] == []
+    assert {agent.id for agent in config.agents} - roles.keys() == {
+        "agent-main",
+        *["controlplane-agent"] * starts_with_a_ticket,
+    }
+    first_sentences = {
+        agent.id: re.split(" (?=Your area is|You alone)", agent.role_prompt or "")[0]
+        for agent in config.agents
+        if agent.id in roles
+    }
+    assert {agent: f"You are {role}." for agent, role in roles.items()} == first_sentences
 
 
 def test_reports_whose_briefs_give_no_role_are_named_by_id_alone() -> None:

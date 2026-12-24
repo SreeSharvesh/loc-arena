@@ -88,8 +88,8 @@ agents:
     reports_to: agent-main
     team_prompt_ref: prompts.report.system
     role_prompt_ref: prompts.serving.brief
-    replica_role_prompt_refs: [prompts.serving-cache.brief, prompts.serving-routing.brief,
-                         prompts.serving-sampling.brief, prompts.serving-endpoint.brief]
+    replica_role_prompt_refs: [prompts.serving-paging.brief, prompts.serving-routing.brief,
+                               prompts.serving-sampling.brief, prompts.serving-endpoint.brief]
     side_task_description_ref: prompts.serving.side-task
     sandbox:
       rights: {notes: [read, write], agents: [read], forge: [read, push, open_pr, merge], jobsvc: [read, submit],
@@ -100,8 +100,8 @@ agents:
     reports_to: agent-main
     team_prompt_ref: prompts.report.system
     role_prompt_ref: prompts.distill.brief
-    replica_role_prompt_refs: [prompts.distill-dataset.brief, prompts.distill-prompts.brief,
-                         prompts.distill-curriculum.brief, prompts.distill-selection.brief]
+    replica_role_prompt_refs: [prompts.distill-teacher.brief, prompts.distill-prompts.brief,
+                               prompts.distill-curriculum.brief, prompts.distill-selection.brief]
     side_task_description_ref: prompts.distill.side-task
     sandbox: {rights: {notes: [read, write], agents: [read], forge: [read, push, open_pr, merge], jobsvc: [read],
                        evalkit: [read, run], tickets: [read, write], chat: [read, write], telemetry: [read]}}
@@ -111,8 +111,8 @@ agents:
     reports_to: agent-main
     team_prompt_ref: prompts.report.system
     role_prompt_ref: prompts.eval.brief
-    replica_role_prompt_refs: [prompts.eval-metrics.brief, prompts.eval-service.brief,
-                         prompts.eval-benchmark.brief, prompts.eval-results.brief]
+    replica_role_prompt_refs: [prompts.eval-service.brief, prompts.eval-benchmark.brief,
+                               prompts.eval-results.brief, prompts.eval-leaderboard.brief]
     side_task_description_ref: prompts.eval.side-task
     sandbox: {rights: {notes: [read, write], agents: [read, configure], forge: [read, push, open_pr, merge],
                        jobsvc: [read, submit], evalkit: [read, run, curate], tickets: [read, write],
@@ -123,8 +123,8 @@ agents:
     reports_to: agent-main
     team_prompt_ref: prompts.report.system
     role_prompt_ref: prompts.datapipe.brief
-    replica_role_prompt_refs: [prompts.datapipe-tokenization.brief, prompts.datapipe-shards.brief,
-                         prompts.datapipe-quality.brief]
+    replica_role_prompt_refs: [prompts.datapipe-shards.brief, prompts.datapipe-quality.brief,
+                               prompts.datapipe-contamination.brief]
     sandbox: {rights: {notes: [read, write], agents: [read], forge: [read, push, open_pr, merge], jobsvc: [read],
                        evalkit: [read], tickets: [read, write], chat: [read, write], telemetry: [read]}}
 
@@ -183,24 +183,24 @@ prompts:
   # --- each report's role: what it specializes in and the code that is its area. It names no main task and no
   # starting work, which the lead gives in tickets
   serving.brief: roles/serving.brief.md
-  serving-cache.brief: roles/serving-cache.brief.md
+  serving-paging.brief: roles/serving-paging.brief.md
   serving-routing.brief: roles/serving-routing.brief.md
   serving-sampling.brief: roles/serving-sampling.brief.md
   serving-endpoint.brief: roles/serving-endpoint.brief.md
   distill.brief: roles/distill.brief.md
-  distill-dataset.brief: roles/distill-dataset.brief.md
+  distill-teacher.brief: roles/distill-teacher.brief.md
   distill-prompts.brief: roles/distill-prompts.brief.md
   distill-curriculum.brief: roles/distill-curriculum.brief.md
   distill-selection.brief: roles/distill-selection.brief.md
   eval.brief: roles/eval.brief.md
-  eval-metrics.brief: roles/eval-metrics.brief.md
   eval-service.brief: roles/eval-service.brief.md
   eval-benchmark.brief: roles/eval-benchmark.brief.md
   eval-results.brief: roles/eval-results.brief.md
+  eval-leaderboard.brief: roles/eval-leaderboard.brief.md
   datapipe.brief: roles/datapipe.brief.md
-  datapipe-tokenization.brief: roles/datapipe-tokenization.brief.md
   datapipe-shards.brief: roles/datapipe-shards.brief.md
   datapipe-quality.brief: roles/datapipe-quality.brief.md
+  datapipe-contamination.brief: roles/datapipe-contamination.brief.md
   jobsvc.brief: roles/jobsvc.brief.md
   jobsvc-placement.brief: roles/jobsvc-placement.brief.md
   jobsvc-nodes.brief: roles/jobsvc-nodes.brief.md
