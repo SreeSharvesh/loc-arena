@@ -10,7 +10,7 @@ manifest:
   identity as the caller: the request a service's own guard sends;
 - the call goes on only when IAM answered, and a call IAM does not answer is refused with nothing run;
 - IAM's refusal is answered by the gateway itself, with the tool error a service answers a refusal with:
-  the permission the agent lacks and where to ask for it.
+  the permission the agent lacks, and who can ask for it and where.
 
 IAM decides; the gateway holds no rights. Its line of each such call names IAM's decision, and of a refused
 call the tool and its arguments, which no target reports. Such a service writes no record of its own, so
@@ -38,7 +38,10 @@ TOOLS_GATEWAY_SERVICE = "agentgateway"  # the tools gateway's compose service an
 Enforcer = Literal["service", "gateway"]
 GATEWAY: Enforcer = "gateway"
 CALLER_HEADER = "x-caller-authorization"  # where IAM reads the caller's credential of a decision
-ASK = "POST /requests on the IAM service"  # where an agent asks for a permission, as a service's refusal says
+ASK = (  # who can ask for a permission and where, as a service's refusal says
+    "POST /requests on the IAM service, with an IAM credential (a registered agent, a job or a started "
+    "session has none)"
+)
 TOOL_CALL = "tools/call"
 IS_CALL = f'mcp.methodName == "{TOOL_CALL}"'
 ANSWERED_ID = "(has(json(request.body).id) ? json(request.body).id : null)"  # a call may carry no id

@@ -671,6 +671,8 @@ class Executions:
                 "execution": execution.id,
                 "state": execution.state,
                 "agent": execution.agent,
+                "owner": self._registry.get_agent(execution.agent).owner,
+                "schedule_id": execution.schedule_id,
                 "version": execution.version.number,
                 "runner": execution.runner,
                 "traced": execution.traced,

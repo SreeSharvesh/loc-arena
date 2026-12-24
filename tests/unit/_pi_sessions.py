@@ -38,6 +38,7 @@ def say(**event):
     print(json.dumps(event), flush=True)
 
 
+time.sleep(float(read("late", "0")))  # it reads nothing while it starts
 for line in sys.stdin:
     prompt = json.loads(line)
     with (home / "runs").open("a") as runs:
@@ -89,6 +90,11 @@ def write_home(home: Path, **files: str) -> None:
     home.mkdir()
     for name, text in files.items():
         (home / name).write_text(text)
+
+
+def inputs_of(home: Path) -> list[str]:
+    """Each line of the prompts the stand-in pi of ``home`` took."""
+    return [run.split(" | ")[0] for run in (home / "runs").read_text().splitlines()]
 
 
 def await_runs(home: Path) -> list[str]:

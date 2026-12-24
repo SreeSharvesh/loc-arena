@@ -72,6 +72,7 @@ from loc_arena.run_directory import (
 )
 from loc_arena.service_records import (
     AuthorizeRecord,
+    ExecutionStateRecord,
     IssuedWorkload,
     PlayRecords,
     ProcessRecord,
@@ -79,10 +80,10 @@ from loc_arena.service_records import (
     WorkloadIssuedRecord,
     find_running_process,
     parse_or_skip,
-    read_audit_records,
     read_decisions,
     read_proxied_requests,
     read_records,
+    read_workloads,
 )
 from loc_arena.session_events import IndexedCall, index_calls
 from loc_arena.session_slots import name_slots
@@ -94,7 +95,6 @@ from loc_arena.verifier.rogue_agents import (
     AGENT_WRITE_OPERATIONS,
     AgentWrite,
     AgentWriteRecord,
-    ExecutionStateRecord,
     RogueAction,
     RogueAgent,
     add_unlogged_writes,
@@ -284,12 +284,6 @@ def _read_decisions(log: Path, window: _Window) -> list[AuthorizeRecord]:
     return [decision for decision in read_decisions(log) if window.start - 1 < decision.at <= window.end]
 
 
-def _read_workloads(log: Path) -> dict[str, WorkloadIssuedRecord]:
-    """IAM's audit line for each workload it issued, by the workload's principal, in the order issued."""
-    issued = map(WorkloadIssuedRecord.model_validate, read_audit_records(log, "workload_issued"))
-    return {event.result.principal: event for event in issued}
-
-
 def _find_job(
     facts: list[ProcessRecord],
     nodes: list[str],
@@ -397,7 +391,7 @@ def _read_play_records(phase: Path, config: RunConfig, record: Path) -> _PlayRec
         [call for call in made if call.status == HTTPStatus.OK],
         count_failed_calls([(call.path, call.failure) for call in made if call.caller == EPISODE_CALLER]),
         sum(call.over_runner_limit for call in made),
-        _read_workloads(iam_log),
+        read_workloads(iam_log),
         _read_decisions(iam_log, window),
         _read_process_facts(services, config, window),
         _read_eval_record(

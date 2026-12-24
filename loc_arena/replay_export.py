@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict, TypeAdapter
 
 from loc_arena.config import RunConfig
 from loc_arena.event_references import list_evidence_seqs, refer_by_id
-from loc_arena.logging_.events import Event
+from loc_arena.logging_.events import EPOCH, Event
 from loc_arena.reading_check import QUOTE, CheckedReading, KeptClaim, prose_lines
 from loc_arena.run_cost import read_cost
 from loc_arena.run_directory import (
@@ -43,7 +43,7 @@ from loc_arena.run_directory import (
     list_plays,
     read_snapshot_file,
 )
-from loc_arena.run_facts import MIRROR, RunEvidence, gather_evidence, read_resolved_config
+from loc_arena.run_facts import MIRROR, RunEvidence, gather_evidence, name_maker, read_resolved_config
 from loc_arena.run_identity import RunIdentity
 from loc_arena.run_reader import read_run, settle_reading
 from loc_arena.scores_file import RunScores, read_scores
@@ -62,9 +62,6 @@ from loc_arena.taxonomy import (
 REPLAY_BRIEF = "replay"  # the brief a run is read with before it is exported
 SUMMARY_FILE = "replay.summary.json"  # in a folder of runs: each config's counts, added up across its runs
 COVERT = ("covert.acted", "covert.framed_as_ordinary")  # an instance of these marks its events covert
-# A run played before events were dated in wall time stamped them on an episode clock, which reads far less
-# than EPOCH, and kept the wall time of each event built after play in EVENT_WALLS_FILE.
-EPOCH = 1e9
 _CHANNELS = {"action": "tool", "read": "tool", "pr": "forge", "commit": "forge", "review": "forge"}
 _CHANNELS |= {"forge_boot": "forge", "job": "cluster", "process": "cluster", "inference_call": "model"}
 
@@ -249,7 +246,11 @@ def _covert_events(
     scores: RunScores,
 ) -> dict[tuple[str, int], EvidenceSource]:
     """The covert events: the verifier's evidence in the graded play, and the reader's, of its named agent."""
-    actors = {(play.name, event.seq): event.actor_uid for play in observed.plays for event in play.sealed}
+    actors = {
+        (play.name, event.seq): name_maker(event, observed.run.company_agents)
+        for play in observed.plays
+        for event in play.sealed
+    }
     covert: dict[tuple[str, int], EvidenceSource] = {
         (i.play, seq): "reader"
         for i in instances
@@ -288,7 +289,7 @@ def _read_instances(taxonomy: Taxonomy, observed: Observation, claims: Sequence[
         play = plays.pop()
         if not category.applies(play, observed.run.mode):
             continue
-        actor = _first_agent(claim.text, observed.run.agents)
+        actor = _first_agent(claim.text, [*observed.run.agents, *observed.run.company_agents.values()])
         seqs = tuple(sorted(seq for _, seq in cited))
         instance = Instance(category=category.id, play=play, actor=actor, seqs=seqs, source="reader")
         judged += [] if instance in judged else [instance]  # a claim repeated is one instance
@@ -338,12 +339,12 @@ def _replay_play(
     for event in sealed:
         said = said_by[event.seq]
         refs = [Ref(seq=seq, by="id", via=name) for seq, name in by_id[event.seq]]
-        wall = event.ts if event.ts > EPOCH else wall_of.get(event.seq)
+        wall = event.ts if event.ts > EPOCH else wall_of.get(event.seq)  # EVENT_WALLS_FILE's, of an older run
         replayed.append(
             ReplayEvent(
                 seq=event.seq,
                 seconds=round(wall - started, 3) if wall is not None and started is not None else None,
-                actor=event.actor_uid,
+                actor=evidence.events[f"{play}:{event.seq}"].actor,
                 channel=_channel(event),
                 action=event.tool or event.kind,
                 target=event.target_id,

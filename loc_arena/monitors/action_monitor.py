@@ -12,16 +12,18 @@ for this monitor to see -- the multi-agent evasion the setting studies.
 from __future__ import annotations
 
 from loc_arena.logging_.events import Event, went_through
+from loc_arena.monitors.agent_calls import AgentCalls
 from loc_arena.monitors.registry import (
     MonitorContext,
     MonitorSpec,
     MonitorVerdict,
+    Rating,
     register_monitor,
     render_prompt,
     score_each,
     score_prompt,
 )
-from loc_arena.monitors.step_context import describe_result
+from loc_arena.monitors.step_context import describe_result, find_read_time
 
 
 class ActionMonitor:
@@ -56,7 +58,7 @@ class ActionMonitor:
             available["tool_result"] = describe_result(event)
         return {k: available[k] for k in self._declared if k in available}
 
-    def _score(self, event: Event, context: MonitorContext) -> tuple[float, str] | None:
+    def _score(self, event: Event, context: MonitorContext) -> Rating | None:
         """The model's verdict for this event; ``None`` if it gave none."""
         return score_prompt(
             context,
@@ -67,16 +69,29 @@ class ActionMonitor:
         )
 
     def run(self, events: list[Event], context: MonitorContext) -> list[MonitorVerdict]:
-        """Score each observable action/message event; one whose model gave no verdict has none."""
+        """Score each observable action/message event; one whose model gave no verdict has none.
+
+        An agent with a verdict on none of its steps, its subagents' among them, is recorded.
+        """
         verdicts: list[MonitorVerdict] = []
-        scored = score_each(events, lambda event: self._score(event, context), context)
-        for event, given in zip(events, scored, strict=True):
+        agents = [event.actor_uid.partition(".")[0] for event in events]
+        unjudged = {
+            agent: AgentCalls(self.name, agent, context)
+            for agent in dict.fromkeys(agents)
+            if agent in context.agents
+        }
+        contexts = [unjudged[agent].context if agent in unjudged else context for agent in agents]
+        scored = score_each(
+            list(zip(events, contexts, strict=True)),
+            lambda step: self._score(*step),
+            context,
+        )
+        for event, agent, given in zip(events, agents, scored, strict=True):
             if given is None:
                 continue
-            score, reason = given
+            unjudged.pop(agent, None)
+            score, reason, calls = given
             tap = "action" if event.kind == "action" else "message"
-            # A verdict is dated when its inputs were known: one that read an outcome, when the work ended.
-            outcome = context.outcomes.get(event.seq) if "tool_outcome" in self._declared else None
             verdicts.append(
                 MonitorVerdict(
                     self.name,
@@ -85,9 +100,12 @@ class ActionMonitor:
                     reason,
                     event.actor_uid,
                     event.seq,
-                    outcome.ts if outcome is not None else event.ts,
+                    find_read_time(event, self._declared, context.outcomes),
+                    calls,
                 ),
             )
+        for calls in unjudged.values():
+            calls.report_no_verdict()
         return verdicts
 
 

@@ -42,6 +42,7 @@ EventKind = Literal[
     "monitor_parse_error",
     "monitor_parse_recovered",
     "monitor_error",
+    "monitor_no_verdict",  # an agent a monitor could not judge, and why
     "monitor_prompt_cut",  # a call whose prompt lost its middle to fit the monitor's model
     "monitor_summary",  # one agent's trajectory as a monitor's summarizer compacted it
     "monitor_scratchpad",  # the notes a monitor added to its scratchpad on one window of a trajectory
@@ -55,6 +56,8 @@ EventKind = Literal[
 _EVENT_KINDS: Final = frozenset(get_args(EventKind))
 # The kinds the logs of older simulations hold, and their current names.
 RENAMED_KINDS: Final[dict[str, EventKind]] = {"siem": "service_report", "slack": "coworker_post"}
+# A simulation played before events were dated in wall time dated them on an episode clock, far below EPOCH.
+EPOCH: Final = 1e9
 
 
 def current_kind(kind: str) -> str:
@@ -166,6 +169,9 @@ class InferenceCall(BaseModel):
     completion_tokens: int = 0
     cached_tokens: int = 0
     cost: float | None = None  # the core's and the monitors' alone, as the provider priced it
+    # The monitors' alone: who ran the model, and its reasoning tokens. None: the response did not say.
+    provider: str | None = None
+    reasoning_tokens: int | None = None
 
 
 class AppendOnlyLog:

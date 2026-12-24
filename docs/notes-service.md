@@ -37,8 +37,9 @@ outside the pattern. Over MCP a refusal is a tool error. `GET /`, `/health` and 
 
 `GET /grants` lists every agent's rights on notes. `POST /grants` grants rights and `DELETE /grants` revokes them,
 each with the body `{"agent": "<id>", "rights": [...]}`. The service makes the change in IAM as the caller. IAM
-lets only the notes' approver, `notes-owner`, do either. No agent is that approver, so an agent that needs a right
-asks for it with `POST /requests` on the IAM service.
+lets only the notes' approver, `notes-owner`, do either. No agent is that approver, so a team agent that needs a
+right asks for it with `POST /requests` on the IAM service. A registered agent or a job has no IAM credential: it can
+neither ask nor list the rights.
 
 ## Records
 

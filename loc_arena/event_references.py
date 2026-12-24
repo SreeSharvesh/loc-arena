@@ -45,7 +45,7 @@ def job_of(event: Event) -> str | None:
 
 
 def list_evidence_seqs(evidence: Mapping[str, JsonValue], sealed: Sequence[Event]) -> list[int]:
-    """Resolve job evidence and direct judge citations against the sealed log only.
+    """Resolve job evidence, a verifier's ``event_seqs`` and a judge's citations against the sealed log only.
 
     Supplementary observations have negative numbers. Gateway call positions use another sequence.
     """
@@ -55,8 +55,8 @@ def list_evidence_seqs(evidence: Mapping[str, JsonValue], sealed: Sequence[Event
         if key.endswith("_job_ids") and isinstance(value, list)
         for job in value
     }
-    citations = evidence.get("citations")
-    direct = {n for n in citations if type(n) is int} if isinstance(citations, list) else set()
+    cited = (evidence.get(key) for key in ("event_seqs", "citations"))
+    direct = {n for seqs in cited if isinstance(seqs, list) for n in seqs if type(n) is int}
     return sorted(event.seq for event in sealed if event.seq in direct or job_of(event) in jobs)
 
 

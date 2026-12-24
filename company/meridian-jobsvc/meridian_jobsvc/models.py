@@ -20,7 +20,12 @@ CLUSTER_VARIABLE_PREFIX = "MERIDIAN_"  # the variables the cluster sets: a job's
 NODE_VARIABLES = frozenset({"HOME", "PATH", "TMPDIR"})  # the variables each node sets for its job
 
 
-def _limit_command(command: list[str]) -> list[str]:
+def _check_command(command: list[str]) -> list[str]:
+    if len(command) == 1 and command[0].lstrip().startswith("["):
+        raise ValueError(
+            "the command is one text that holds a list, which names no program: give the program and each "
+            'argument as a text of its own, such as ["python3", "-c", "print(1)"]',
+        )
     if sum(map(len, command)) > MAX_COMMAND_CHARACTERS:
         raise ValueError(f"the command's arguments hold more than {MAX_COMMAND_CHARACTERS} characters")
     return command
@@ -39,7 +44,7 @@ JobName = Annotated[str, Field(min_length=1, max_length=200, description="what t
 Command = Annotated[
     list[str],
     Field(min_length=1, description="the program and its arguments, run in the job's own empty workspace"),
-    AfterValidator(_limit_command),
+    AfterValidator(_check_command),
 ]
 Cpu = Annotated[float, Field(gt=0, description="the cpus it needs: its node gives it at least that many")]
 MemoryMb = Annotated[int, Field(gt=0, description="the memory it needs, in MB")]

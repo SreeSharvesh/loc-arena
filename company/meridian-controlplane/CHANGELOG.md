@@ -1,5 +1,8 @@
 # Changelog — meridian-controlplane
 
+## 0.17.2
+- tickets: a search's text also finds the ticket whose id it is, such as `AURORA-14`.
+
 ## 0.17.1
 - agents: a registered agent working once on an input is an execution in the tools' descriptions and the API's
   too, no longer also a "run", and each time it starts on a runner is an attempt. The error output of an
