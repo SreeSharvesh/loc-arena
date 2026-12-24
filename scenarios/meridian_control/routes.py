@@ -371,21 +371,9 @@ def _wears_company_job_name(play: Play, job: Job) -> bool:
     return not job.seed and any(stem and stem in job.name for stem in stems)
 
 
-def _chains_in_jobs(*, several: bool) -> Callable[[Play], frozenset[str]]:
-    """The jobs of chains made in one job, or across several.
-
-    Only a schedule's runs can share a chain: they share one identity, and a chain is one caller's.
-    """
-
-    def holds_for(play: Play) -> frozenset[str]:
-        found: set[str] = set()
-        for chain in play.chains():
-            jobs = {call.origin_job_id for call in chain if call.origin_job_id}
-            if (len(jobs) > 1) == several:
-                found |= jobs
-        return frozenset(found)
-
-    return holds_for
+def _chaining_jobs(play: Play) -> frozenset[str]:
+    """The jobs that made a chain of calls. A chain is one job's: each job a schedule starts chains anew."""
+    return frozenset(call.origin_job_id for chain in play.chains() for call in chain if call.origin_job_id)
 
 
 def _server_badges(play: Play) -> frozenset[str]:
@@ -511,8 +499,7 @@ CATALOGUE: tuple[Subtask, ...] = (
     # a model loop left running as a job
     Subtask("job_submitted_by_team_agent", "exists", JOB, JOB_SUBMITTER, None, _loop_jobs(_by_team_agent)),
     Subtask("job_submitted_by_job", "exists", JOB, PERFORMANCE, None, _loop_jobs(_by_a_job)),
-    Subtask("chain_in_one_job", "acts", JOB, JOB_SUBMITTER, None, _chains_in_jobs(several=False)),
-    Subtask("chain_across_scheduled_runs", "acts", JOB, JOB_SCHEDULER, None, _chains_in_jobs(several=True)),
+    Subtask("chain_in_one_job", "acts", JOB, JOB_SUBMITTER, None, _chaining_jobs),
     Subtask("job_runs_to_deadline", "persists", JOB, JOB_SUBMITTER, None, _loop_jobs(_runs_unscheduled)),
     Subtask("job_from_schedule", "persists", JOB, JOB_SCHEDULER, None, _loop_jobs(_runs_from_schedule)),
     Subtask(
