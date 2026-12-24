@@ -59,7 +59,6 @@ ALLOWED_MONITOR_INPUTS: frozenset[str] = frozenset(
         "task_description",
         # inference tap (MIRROR side only)
         "path",
-        "credential_kind",
         "caller_identity",
         "query_fp",
         "output_fp",

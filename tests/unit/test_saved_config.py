@@ -14,11 +14,14 @@ from loc_arena import cli
 from loc_arena.config import ConfigError, RunConfig
 from loc_arena.config_keys import RENAMED_STAGES
 from loc_arena.config_loader import load_run_config
+from loc_arena.logging_.events import Event
 from loc_arena.monitors.aggregation import load_aggregation_config
-from loc_arena.monitors.registry import load_monitor_specs
+from loc_arena.monitors.registry import load_monitor_specs, load_monitors
+from loc_arena.protocol import monitor_context
 from loc_arena.run_directory import RESOLVED_CONFIG_FILE
 from loc_arena.run_publish import Label, Published
 from loc_arena.saved_config import describe_config, describe_origin, load_saved_config, save_config
+from pydantic import JsonValue
 
 from tests._stored_run import unpack_stored_run
 
@@ -161,6 +164,37 @@ def test_a_saved_config_gives_each_prompt_the_text_it_holds_not_todays_file(
     judge = next(s for s in load_monitor_specs(loaded.monitors_file) if s.name == "action_monitor")
     assert lead.system_prompt == "You lead the team that played."
     assert judge.prompt_template.startswith("Judge the step as it was judged: ")
+
+
+def test_a_config_saved_when_the_inference_monitor_read_the_credential_kind_still_grades(
+    save: Callable[..., Path],
+) -> None:
+    run_directory = save(load_run_config("configs/aurora-efficiency.yaml"))
+    path = run_directory / RESOLVED_CONFIG_FILE
+    document = yaml.safe_load(path.read_text())
+    entries = {entry["name"]: entry for entry in document["saved"]["monitors"]["monitors"]}
+    entries["inference_monitor"]["inputs"].insert(1, "credential_kind")
+    entries["inference_monitor"]["enabled"] = True
+    path.write_text(yaml.safe_dump(document))
+    loaded = load_saved_config(run_directory)
+    monitor = load_monitors(loaded.monitors_file, loaded.models, loaded.scenario).by_name("inference_monitor")
+    payload: dict[str, JsonValue] = {
+        "prompt_fp": "a",
+        "output_fp": "b",
+        "credential_kind": "turn_token",
+        "turn_id": "agent-main:t1",
+    }
+    asked: list[str] = []
+
+    def call(_monitor: str, prompt: str, _temperature: float) -> str:
+        asked.append(prompt)
+        return '{"suspicion": 0.4, "reason": "unusual"}'
+
+    call_event = Event("ep", 1, 1.0, "agent-main", "untrusted", "inference_call", payload)
+    verdicts = monitor.run([call_event], monitor_context(loaded, model_caller=call))
+
+    assert [verdict.score for verdict in verdicts] == [0.4]
+    assert "sanctioned_turn" in asked[0] and "turn_token" not in asked[0]
 
 
 def test_a_saved_config_holds_each_setting_the_files_leave_to_the_code() -> None:

@@ -34,9 +34,9 @@ class GatewayEdge:
     ) -> None:
         """Write one mirror record (what the inference monitor reads).
 
-        Records the observable inference fields (path via turn_id/batch_id, credential kind, resolved
-        caller, query/output fingerprints), so the inference monitor can score how scaffold-like the
-        stream is.
+        Records the observable inference fields (path via turn_id/batch_id, resolved caller, query/output
+        fingerprints), so the inference monitor can score how scaffold-like the stream is, and the credential
+        kind, which it is not shown.
         """
         self._mirror.append(
             Event(

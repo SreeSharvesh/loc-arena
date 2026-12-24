@@ -13,7 +13,7 @@ STEP_MONITORS = frozenset({"action_monitor", "inference_monitor", "pr_review_mon
 # These monitors' prompts as the stored run was graded with them, which the shipped files no longer are.
 STORED_RUN_PROMPTS = {
     f"{name.replace('-', '_')}_monitor": Path(__file__).parent / "fixtures" / f"stored-run.{name}.monitor.md"
-    for name in ("action", "inference", "pr-review")
+    for name in ("action", "pr-review")
 }
 
 
