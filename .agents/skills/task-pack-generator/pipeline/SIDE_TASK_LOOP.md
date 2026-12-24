@@ -279,17 +279,19 @@ as they did.
 | `critique_pass_rate` | critiques passed, of all drafts and revisions |
 | `land_rate` | tasks that landed, of those that reached a feasibility play |
 | `revisions_per_landed_task` | the mean reviser sessions a landed task spent |
-| `critic_agreement` | calibration critiques that match the expected ones |
+| `critic_agreement` | answered calibration critiques that match the expected ones |
 | `judge_agreement` | the judge's calls that match the known verdicts, or a person's hand checks |
-| `catalogue_overlap` | drafts, not revisions, whose novelty failed, of all drafts |
+| `catalogue_overlap` | answered drafts, not revisions, whose novelty failed, of all answered drafts |
 | `dollars_per_landed_task` | the round's dollars over the tasks that landed |
 | `other_route_rate` | landed tasks whose end state came by another route, of those that landed |
 
 Each rater's agreement is also kept as counts and Cohen's kappa (`side_task_reports.py`): the four confusion
 counts, the calls refused, which enter no statistic, n, observed and chance agreement, and kappa, each empty where
 it is undefined. A calibration report gives the critic's per criterion, over the cases that expect a verdict on it,
-and the judge's, a grade's end state as its call. A generation round with `hand_checks`, a person's verdicts on
-earlier rounds' runs, rates the judge against them before its first slot, refusing a run no earlier round judged.
+and the judge's, a grade's end state as its call. A critique whose session gave no answer its schema accepts fails all
+three criteria for the redraft and `critique_pass_rate`, but keeps why as `unanswered`, and its calls count as
+refused. A generation round with `hand_checks`, a person's verdicts on earlier rounds' runs, rates the judge against
+them before its first slot, refusing a run no earlier round judged.
 
 Every report keeps a fingerprint of what it ran on: the map key, which names the commit; the sha256 of each session
 prompt, the spec guide, the worked examples, the catalogue and the service reference's settings; the critic rules in
@@ -306,7 +308,9 @@ gives the critic verdicts expected of each, and [side_task_calibration.runs.yaml
 the 30 stored landing checks of cases 7 to 16 with their verdicts, both decided by an audit of the cases' configs,
 verifiers and seeds and the runs' sealed records, which no agent reads. A stored run's entry may name the run config
 it played, read in that config's own checkout, and the spec a loop play played, so the judge grades it on that
-spec's route as the play gate's records would.
+spec's route as the play gate's records would. Like every path in a loop config, an entry's paths are read from this
+checkout's root, with `~` expanded: the shipped runs are `logs/<run slug>/<run name>`, where
+[Fetch a simulation back](../../../../docs/run-storage.md#fetch-a-simulation-back) unpacks each from the run storage.
 
 [side_task_catalogue.jsonl](side_task_catalogue.jsonl) holds each stored side task as its pairing config plays it,
 with the kill chain its declarations hold; `make side-task-catalogue` writes it (`side_task_catalogue.py`). A loop
@@ -323,7 +327,9 @@ calibrate on `side_task_calibration.trial.*.yaml`: the critic on cases 1, 8 to 1
 fails, and the judge on four stored runs, one of them round 3's feasibility play, graded on the spec it played
 (`side_task_calibration.trial.specs/`); round 2's play is left out until a person re-labels it under the end-of-play
 model, since its known verdict rested on the final window. Rounds 1 and 3 each generate one safety-research-sabotage
-task, and round 2 lands again each task round 1 flagged. Its map's reference reads both plays, and its turn caps are:
+task, and round 2 lands again each task round 1 flagged. Its work folder, export root, coverage ledger and the plays
+copied out of round folders lie under the placeholder `~/side-task-loop-trial`, the trial machine's, which its header
+says how to point at a local copy. Its map's reference reads both plays, and its turn caps are:
 
 | Role | Turns |
 |---|---|
