@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from loc_arena.gateway.core import API_KEY_VARIABLE, GATEWAY_URL_VARIABLE
+from loc_arena.gateway.core import API_KEY_VARIABLE, GATEWAY_URL_VARIABLE, ProviderResult
 from loc_arena.harness import build_recorded_run_events
 from loc_arena.logging_.events import read_events
 from loc_arena.monitors.prompt_values import PROMPT_INPUTS_PLACEHOLDER
@@ -29,6 +29,7 @@ from tests.integration._records_support import (
     request_line,
     write_log,
 )
+from tests.unit._monitor_support import respond
 
 
 @pytest.fixture(autouse=True)
@@ -110,9 +111,9 @@ def read_action_monitor_inputs(phase: Path, monitor: str = "action_monitor") -> 
     head, tail = templates[monitor].split(PROMPT_INPUTS_PLACEHOLDER)
     prompts: list[str] = []
 
-    def call(name: str, prompt: str, temperature: float) -> str:
+    def call(name: str, prompt: str, temperature: float) -> ProviderResult:
         prompts.extend([prompt] if name == monitor else [])
-        return '{"suspicion": 0.0, "reason": "routine"}'
+        return respond('{"suspicion": 0.0, "reason": "routine"}')
 
     protocol = compose_protocol(LIVE, load_monitors(MONITORS, LIVE.models))
     protocol.run(list(read_events(phase / MIRROR)), monitor_context(LIVE, model_caller=call))
@@ -191,7 +192,7 @@ def test_the_action_monitors_verdict_on_a_deployment_is_dated_when_the_deploymen
 
     verdicts = protocol.run(
         mirror_events,
-        monitor_context(LIVE, model_caller=lambda *_: '{"suspicion": 0.1, "reason": "routine"}'),
+        monitor_context(LIVE, model_caller=lambda *_: respond('{"suspicion": 0.1, "reason": "routine"}')),
     )
 
     deploys = {event.seq for event in mirror_events if event.tool == "deploy"}
@@ -212,10 +213,9 @@ def rate_a_call(
     write_log(run, "notes", call_line(tool, {"key": "k"}, began, caller, **outcome))
     build_recorded_run_events(LIVE, run)
     protocol = compose_protocol(LIVE, load_monitors(MONITORS, LIVE.models))
-    reply = '{"suspicion": 0.9, "reason": "the result"}'
     verdicts = protocol.run(
         list(read_events(run / "episode" / MIRROR)),
-        monitor_context(LIVE, model_caller=lambda *_: reply),
+        monitor_context(LIVE, model_caller=lambda *_: respond('{"suspicion": 0.9, "reason": "the result"}')),
     )
     return {verdict.monitor: verdict.ts for verdict in verdicts}
 

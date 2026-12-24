@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import datetime, timedelta, timezone
 from typing import Literal
 
 import pytest
@@ -99,8 +100,27 @@ def test_lane_order_is_world_then_monitors_then_configured_then_extra_agents_onc
 
 def test_blocks_dispatches_by_event_type_and_ignores_spans(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(transcript_lanes, "_info_block", lambda event: Block("info", "from-info", ""))
-    assert transcript_lanes._blocks(_info("episode:episode", "x")) == (Block("info", "from-info", ""),)
+    event = _info("episode:episode", "x")
+    event.timestamp = datetime(2026, 12, 24, 7, 13, 22, tzinfo=timezone(timedelta(hours=9)))
+    assert transcript_lanes._blocks(event) == (Block("info", "22:13:22 from-info", ""),)
     assert transcript_lanes._blocks(SpanBeginEvent(id="s", name="s")) == ()
+
+
+@pytest.mark.parametrize(
+    ("made_by", "titles"),
+    [
+        ("sprint-monitor", ["read_note by sprint-monitor (blocked)", "message by sprint-monitor"]),
+        (None, ["read_note (blocked)", "message"]),
+    ],
+)
+def test_a_block_names_the_workload_that_made_its_step(made_by: str | None, titles: list[str]) -> None:
+    refused = ToolCallError("permission", "no grant")
+    tool = ToolEvent(id="s", function="read_note", arguments={}, error=refused, metadata={"made_by": made_by})
+    info = InfoEvent(source="message", data={"made_by": made_by})
+
+    blocks = [transcript_lanes._tool_block(tool), transcript_lanes._info_block(info)]
+
+    assert [block.title for block in blocks] == titles
 
 
 def _model(phase: str | None) -> ModelEvent:

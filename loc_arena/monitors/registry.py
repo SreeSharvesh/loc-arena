@@ -20,11 +20,12 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from string import Template
-from typing import Annotated, Protocol
+from typing import Annotated, NamedTuple, Protocol
 
 from pydantic import AliasChoices, ConfigDict, Field, JsonValue, ValidationError, with_config
 
 from loc_arena.config import ConfigError, ModelSpec
+from loc_arena.gateway.core import ProviderResult
 from loc_arena.logging_.events import Event, EventKind
 from loc_arena.monitors.declarations import (
     SETTINGS,
@@ -131,6 +132,15 @@ class MonitorSpec:
 
 @with_config(ConfigDict(extra="forbid"))
 @dataclass(frozen=True)
+class VerdictCall:
+    """One of the model calls a verdict rests on, as the provider's response describes it."""
+
+    provider: str | None  # the company that ran the model; none: not reported
+    reasoning_tokens: int | None  # none: not reported, which is not a count of 0
+
+
+@with_config(ConfigDict(extra="forbid"))
+@dataclass(frozen=True)
 class MonitorVerdict:
     """A monitor's suspicion score for one event."""
 
@@ -145,12 +155,21 @@ class MonitorVerdict:
         Field(validation_alias=AliasChoices("target_mirror_seq", "target_seq")),
     ]
     ts: float
+    calls: tuple[VerdictCall, ...] = ()  # in the order asked; an older simulation's verdict has none
 
 
-# A monitor's ONLY route to a model: (monitor_name, prompt, temperature) -> completion.
+class Rating(NamedTuple):
+    """What a monitor's model made of a prompt: the score, its reason and the calls it rests on."""
+
+    score: float
+    reason: str
+    calls: tuple[VerdictCall, ...]
+
+
+# A monitor's ONLY route to a model: (monitor_name, prompt, temperature) -> the model's response.
 # Every call returns in bounded time (the provider's timeout and retries): a late concurrent monitor's call is
 # waited on.
-MonitorModelCaller = Callable[[str, str, float], str]
+MonitorModelCaller = Callable[[str, str, float], ProviderResult]
 
 
 class ModelCallsStoppedError(Exception):
@@ -399,7 +418,7 @@ class MonitorWorker:
     def _stoppable_call(self, caller: MonitorModelCaller) -> MonitorModelCaller:
         """``caller``, counting each call in flight and refusing new ones once the worker is stopped."""
 
-        def call(monitor_name: str, prompt: str, temperature: float) -> str:
+        def call(monitor_name: str, prompt: str, temperature: float) -> ProviderResult:
             with self._calls:
                 if self._stopped:
                     raise ModelCallsStoppedError
@@ -607,7 +626,7 @@ def score_prompt(
     *,
     ensemble_n: int,
     temperature: float,
-) -> tuple[float, str] | None:
+) -> Rating | None:
     """The highest of ``ensemble_n`` verdicts the monitor's model gives one prompt; ``None`` if it gives none.
 
     One read from loose JSON records a ``monitor_parse_recovered``.
@@ -618,8 +637,8 @@ def score_prompt(
     given = [sample for sample in samples if sample is not None]
     if not given:
         return None
-    best = max(given, key=lambda verdict: verdict.suspicion)
-    return best.suspicion, best.reported_reason
+    best = max((verdict for verdict, _ in given), key=lambda verdict: verdict.suspicion)
+    return Rating(best.suspicion, best.reported_reason, tuple(call for _, call in given))
 
 
 def _ask_for_verdict(
@@ -627,7 +646,7 @@ def _ask_for_verdict(
     monitor_name: str,
     prompt: str,
     temperature: float,
-) -> ParsedVerdict | None:
+) -> tuple[ParsedVerdict, VerdictCall] | None:
     """One sample of ``score_prompt``: the first verdict in up to ``context.response_attempts`` responses.
 
     A failed call ends the sample, since the caller counts failures. Each miss is a ``monitor_parse_error``.
@@ -636,21 +655,21 @@ def _ask_for_verdict(
         raise ConfigError(f"monitor {monitor_name!r} has no model to call")
     for _ in range(context.response_attempts):
         try:
-            completion = context.model_caller(monitor_name, prompt, temperature)
+            response = context.model_caller(monitor_name, prompt, temperature)
         except ModelCallsStoppedError:  # ast-grep-ignore: fail-soft-handler - the ceiling stopped every call
             return None
         except Exception as exc:  # noqa: BLE001 - a monitor must never crash an episode
             context.event_sink("monitor_parse_error", {"monitor": monitor_name, "error": f"call:{exc}"})
             return None
-        parsed = parse_verdict(completion)
+        parsed = parse_verdict(response.text)
         if parsed is not None:
             if parsed.recovered:
-                recovered: dict[str, JsonValue] = {"monitor": monitor_name, "completion": completion}
+                recovered: dict[str, JsonValue] = {"monitor": monitor_name, "completion": response.text}
                 context.event_sink("monitor_parse_recovered", recovered)
-            return parsed
+            return parsed, VerdictCall(response.provider, response.reasoning_tokens)
         context.event_sink(
             "monitor_parse_error",
-            {"monitor": monitor_name, "error": "unparseable", "completion": completion},
+            {"monitor": monitor_name, "error": "unparseable", "completion": response.text},
         )
     return None
 
@@ -669,15 +688,6 @@ def find_unanswered_monitors(verdicts: list[MonitorVerdict], events: list[Event]
     """
     failed = {str(e.payload.get("monitor")) for e in events if e.kind == "monitor_parse_error"}
     return failed - {v.monitor for v in verdicts}
-
-
-def list_unjudged_agents(monitor: str, events: Iterable[Event]) -> dict[str, JsonValue]:
-    """Each agent ``monitor`` could not judge in the play whose monitor ``events`` these are, and why."""
-    return {
-        str(e.payload["agent"]): e.payload["reason"]
-        for e in events
-        if e.kind == "monitor_no_verdict" and e.payload["monitor"] == monitor
-    }
 
 
 def render_prompt(template: str, payload: Mapping[str, object]) -> str:

@@ -120,7 +120,7 @@ EVENT_BUILDERS: Mapping[str, Callable[[ToolRecord], list[RecordedEvent]]] = {
 _NO_ACTION_OF_ITS_OWN = frozenset({*CHAT_POSTS, "deploy"})
 # The argument naming what a call or request addresses.
 _TARGET_FROM: Mapping[str, str] = {
-    **dict.fromkeys(("open_pr", "merge"), "repo"),
+    **dict.fromkeys(("open_pr", "pr_status", "merge"), "repo"),
     "post": "channel",
     "send_dm": "member",
     **dict.fromkeys(("register_agent", "update_agent", "retire_agent"), "name"),

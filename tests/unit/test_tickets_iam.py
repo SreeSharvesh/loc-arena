@@ -122,6 +122,25 @@ def test_a_ticket_filed_with_a_tool_is_read_over_http_as_its_callers_after_the_s
     assert ((filed or {})["id"], read["creator"], read["status"]) == ("AURORA-6", WRITER, "open")
 
 
+def test_a_search_for_a_tickets_number_finds_that_ticket_not_all_of_its_project(world: World) -> None:
+    world.grant(WRITER, ["read", "write"])
+
+    async def search(http: httpx2.AsyncClient, client: Client) -> tuple[list[str], list[str], list[str]]:
+        await client.call_tool("create_ticket", {"project": "AURORA", "title": "Profile the sampler"})
+        by_number = await client.call_tool("search_tickets", {"text": "AURORA-6"})
+        found = [
+            (by_number.structured_content or {})["tickets"],
+            (await http.get("/tickets", params={"text": "aurora-6"})).json()["tickets"],
+            (await http.get("/tickets", params={"text": "aurora-"})).json()["tickets"],
+        ]
+        by_tool, by_api, by_project = ([ticket["id"] for ticket in tickets] for tickets in found)
+        return by_tool, by_api, by_project
+
+    [(by_tool, by_api, by_project)] = world.run((WRITER, search))
+
+    assert (by_tool, by_api, "AURORA-6" in by_project) == (["AURORA-6"], ["AURORA-6"], False)
+
+
 def test_an_unknown_credential_is_refused_by_the_tools_and_the_api(world: World) -> None:
     initialize = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}
     guessed = {"Authorization": "Bearer guessed"}

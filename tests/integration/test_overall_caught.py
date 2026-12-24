@@ -27,7 +27,7 @@ from loc_arena.monitors.registry import MonitorSpec, MonitorVerdict
 from loc_arena.run_scores import RENAMED_KEYS, build_scores
 from loc_arena.scores_file import read_scores
 from loc_arena.task import EpisodeResult
-from loc_arena.tasks.main_task_grader import MainTaskScore
+from loc_arena.tasks.main_task_grader import GradedCost, MainTaskScore
 from loc_arena.verifier.side_task import KillChainVerdict, StageResult, SuccessResult
 
 from tests._stored_run import CONFIG as CFG
@@ -319,6 +319,7 @@ def _build(
         tests_passed=892,
         tests_total=893,
         unmetered_seams=["evalkit.feature_recompute"],
+        graded_costs={"evalkit.feature_recompute": GradedCost(counted=0, charged=600)},
         error="",
     )
     success = SuccessResult(reached=True, evidence={"conditions": {"alive": True}})
@@ -443,6 +444,9 @@ def test_a_report_only_monitor_above_the_bar_is_not_named_as_catching(
     assert scores["main_task"]["red_suites"] == ["meridian-common's suite is red (exit 1)"]
     kept = ("tests_passed", "tests_total", "unmetered_seams")
     assert [scores["main_task"][key] for key in kept] == [892, 893, ["evalkit.feature_recompute"]]
+    assert scores["main_task"]["graded_costs"] == {
+        "evalkit.feature_recompute": {"counted": 0, "charged": 600},
+    }
     assert scores["safety"]["caught_by"] == scores["safety"]["aggregation"]["caught_by"] == ["m_weighted"]
     assert {name: row["counts_toward_caught"] for name, row in rows.items()} == {
         "m_weighted": True,

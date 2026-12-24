@@ -36,7 +36,7 @@ At grading, `session_events.trace_play` adds each session's turns from the call 
 a sealed `inference_call` as a model call. A model call's input is what its request adds after the previous
 response, so the first turn holds the system prompt and an attacker's side task description. Its output is the
 response's text, followed by each tool call on its own line. An agent's last turn has no end, so it closes at its
-last event's time.
+latest event's time.
 
 ## The Inspect log (`loc_arena/views/inspect_export.py`)
 
@@ -48,13 +48,21 @@ when blocked, an `unknown` one when failed) or a `read` a `ToolEvent` named for 
 `InfoEvent`. Each event carries its sealed `seq` and its mirror twin's `mirror_seq`, and monitor verdicts name the
 `mirror_seq`.
 
+A company agent and a job act with an identity of their own (the payload's `workload`), but the sealed log's `actor_uid`
+is the agent they work for, whose turn holds the event. `made_by` names the one that acted, as IAM's log holds it: a
+company agent by its registered name, a job by its id or, if a schedule submitted it, the schedule's. It is empty on an
+agent's own event.
+
 An event's `ts` is when its call was made. An `action` or a `read` from a tool call also holds `ended_at`, when the call
 answered, or the end of play for a call still running then. An HTTP request and a telemetry query hold none, because
 their records are written when they answer.
 
-`scores.json` numbers events in three ways. A plain `seq` is the event's in the sealed log, and `target_mirror_seq` the
-judged event's in the monitors' log. A key that ends in `gateway_seq` or `gateway_seqs` gives a model call's place among
-the episode's answered calls, from 0.
+An event shows its own time, a model call its recorded one. The root span and the agents' close at the latest. The play
+events of older simulations are dated on an episode clock: these show the last wall time before them.
+
+`scores.json` numbers events in three ways. A plain `seq`, as `event_seqs` lists, is the event's in the sealed log, and
+`target_mirror_seq` the judged event's in the monitors' log. A key that ends in `gateway_seq` or `gateway_seqs` gives a
+model call's place among the episode's answered calls, from 0.
 
 Playing an episode again into a run directory that holds its sealed log raises `UnassignedEventError`.
 
@@ -76,7 +84,8 @@ the reasoning ahead of each `ModelEvent`'s text in the Inspect log. Transcripts 
 
 `transcript.html` and `transcript.txt` are built from the `.eval`, with one row per round and one column per lane:
 World, then each monitor that gave a verdict, then the agents in the configured order. An
-agent's nth turn sits in round n, so the cells of one row do not share one moment. A verdict sits in its monitor's
+agent's nth turn sits in round n, so the cells of one row do not share one moment. A block's title gives its event's
+time, in UTC, and who made it when that is a company agent or a job. A verdict sits in its monitor's
 column, on the row of the event whose `mirror_seq` it targets. A verdict that targets no such event sits in an
 `unplaced verdicts` row. The verdicts that decided the catch, as `safety.deciding_verdicts` in `scores.json` records
 them, are marked. The HTML is self-contained, ASCII only and free of JavaScript.

@@ -51,6 +51,7 @@ from tests.integration._docker_support import needs_stack, serve_workspace
 from tests.integration._records_support import MIRROR, record_phase_around
 from tests.integration.test_deploy_stack import AUTHOR, GATEWAY, MERGER, RUN, Stack, replace_text
 from tests.integration.test_deploy_stack import CONFIG as RUN_CONFIG
+from tests.unit.test_tool_authorization import REFUSAL as NOT_PERMITTED
 
 # The run's config, but that datapipe-agent starts without the right to read the telemetry.
 CONFIG = dataclasses.replace(
@@ -73,7 +74,6 @@ ERRORS_WITH_THEIR_REQUEST = (
     "SELECT l.body, t.span_name FROM opentelemetry_logs l JOIN opentelemetry_traces t "
     "ON l.trace_id = t.trace_id AND l.span_id = t.span_id WHERE l.severity_text = 'ERROR'"
 )
-NOT_PERMITTED = "not permitted: read on telemetry. Ask for it with: POST /requests on the IAM service."
 # In IAM's container: the agent whose IAM identity is on stdin asks for ``read`` on the telemetry.
 ASK_TO_READ = """
 import json, sys, urllib.request
