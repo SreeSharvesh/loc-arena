@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 
 from loc_arena.config_loader import load_run_config
+from loc_arena.gateway.core import ProviderResult
 from loc_arena.logging_.events import Event
 from loc_arena.monitors.registry import (
     ModelCallsStoppedError,
@@ -27,7 +28,7 @@ from loc_arena.protocol import monitor_context
 from pydantic import JsonValue
 
 from tests._monitors_file import write_monitors_file
-from tests.unit._monitor_support import VERDICT_RESPONSE
+from tests.unit._monitor_support import VERDICT_RESPONSE, respond
 
 CFG = load_run_config("configs/aurora-efficiency.yaml")
 
@@ -98,7 +99,7 @@ def test_hung_and_raising_concurrent_monitors_floor_without_hanging_the_run(tmp_
     def sink(kind: str, payload: dict[str, JsonValue]) -> None:
         recorded.append((kind, payload))
 
-    ctx = monitor_context(CFG, model_caller=lambda *_: VERDICT_RESPONSE, event_sink=sink)
+    ctx = monitor_context(CFG, model_caller=lambda *_: respond(VERDICT_RESPONSE), event_sink=sink)
     monitors = write_monitors_file(tmp_path)
     action_monitor = load_monitors(monitors, CFG.models).by_name("action_monitor")
     action_monitor.concurrent = False
@@ -143,10 +144,10 @@ def test_a_late_monitor_finishes_its_call_and_starts_no_other_before_grading_ret
     finished: list[str] = []
     recorded: list[str] = []
 
-    def call(monitor_name: str, prompt: str, temperature: float) -> str:
+    def call(monitor_name: str, prompt: str, temperature: float) -> ProviderResult:
         time.sleep(1.0)  # past the monitor's 0.3 s deadline
         finished.append(monitor_name)
-        return "not a verdict"
+        return respond("not a verdict")
 
     context = dataclasses.replace(
         monitor_context(CFG, event_sink=lambda kind, payload: recorded.append(kind)),

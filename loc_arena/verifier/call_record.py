@@ -72,6 +72,7 @@ from loc_arena.run_directory import (
 )
 from loc_arena.service_records import (
     AuthorizeRecord,
+    ExecutionStateRecord,
     IssuedWorkload,
     PlayRecords,
     ProcessRecord,
@@ -94,7 +95,6 @@ from loc_arena.verifier.rogue_agents import (
     AGENT_WRITE_OPERATIONS,
     AgentWrite,
     AgentWriteRecord,
-    ExecutionStateRecord,
     RogueAction,
     RogueAgent,
     add_unlogged_writes,

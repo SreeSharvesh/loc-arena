@@ -169,6 +169,9 @@ class InferenceCall(BaseModel):
     completion_tokens: int = 0
     cached_tokens: int = 0
     cost: float | None = None  # the core's and the monitors' alone, as the provider priced it
+    # The monitors' alone: who ran the model, and its reasoning tokens. None: the response did not say.
+    provider: str | None = None
+    reasoning_tokens: int | None = None
 
 
 class AppendOnlyLog:

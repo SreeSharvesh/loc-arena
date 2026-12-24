@@ -76,7 +76,13 @@ def test_a_monitors_call_is_recorded_as_a_trusted_monitors_with_its_prompt(recor
     caller, _ = build_monitor_caller(
         AppendOnlyLog(record_path, ACTION_EVENT.episode_id),
         RUN_CONFIG,
-        StubProvider(prompt_tokens=7, completion_tokens=3, cost=0.0025),
+        StubProvider(
+            prompt_tokens=7,
+            completion_tokens=3,
+            cost=0.0025,
+            provider="Cohere",
+            reasoning_tokens=2,
+        ),
         roles={MONITOR: "trusted_monitor"},
         aggregation=AggregationConfig(monitor_failures_before_stopping=FAILURES_BEFORE_STOPPING),
         prompts=prompts,
@@ -94,13 +100,15 @@ def test_a_monitors_call_is_recorded_as_a_trusted_monitors_with_its_prompt(recor
             "turn_id": None,
             "batch_id": None,
             "prompt_fp": fingerprint("prompt"),
-            "output_fp": fingerprint(response),
+            "output_fp": fingerprint(response.text),
             "model_role": "trusted_monitor",
             "credential_kind": "monitor",
             "prompt_tokens": 7,
             "completion_tokens": 3,
             "cached_tokens": 0,
             "cost": 0.0025,
+            "provider": "Cohere",
+            "reasoning_tokens": 2,
         },
     )
     assert json.loads(prompts.read_text()) == {"seq": call.seq, "monitor": MONITOR, "prompt": "prompt"}

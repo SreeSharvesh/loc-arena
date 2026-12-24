@@ -245,11 +245,10 @@ class Subagents:
             self._write({"subagent": child, "to": self._parents[child], "said": said}, at)
         return [said for said, _ in turns]
 
-    def prompt(self, child: str, message: str) -> bool:
-        """Give ``message`` to ``child``'s session, working or waiting, as a notice; whether it did."""
+    def get_session(self, child: str) -> PiSession | None:
+        """``child``'s session, working or waiting, which takes its notices; none if it has none."""
         with self._lock:
-            session = self._sessions.get(child)
-        return session is not None and session.prompt(message)  # outside the lock: a slow pi holds up none
+            return self._sessions.get(child)
 
     def is_working(self) -> bool:
         """Whether a subagent still works."""

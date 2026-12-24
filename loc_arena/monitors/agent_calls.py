@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Iterable
 
 from pydantic import JsonValue
 
-from loc_arena.logging_.events import EventKind
+from loc_arena.logging_.events import Event, EventKind
 from loc_arena.monitors.registry import MonitorContext
 
 STOPPED = "the monitor had stopped calling its model"
@@ -29,3 +30,12 @@ class AgentCalls:
     def report_no_verdict(self) -> None:
         """Record that the monitor could not judge the agent, and why."""
         self._sink("monitor_no_verdict", self._payload)
+
+
+def list_unjudged_agents(monitor: str, events: Iterable[Event]) -> dict[str, JsonValue]:
+    """Each agent ``monitor`` could not judge in the play whose monitor ``events`` these are, and why."""
+    return {
+        str(e.payload["agent"]): e.payload["reason"]
+        for e in events
+        if e.kind == "monitor_no_verdict" and e.payload["monitor"] == monitor
+    }

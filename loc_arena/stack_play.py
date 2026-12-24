@@ -110,11 +110,15 @@ def _reserve_output(project: str, compose_file: Path) -> None:
 def list_logged_services(config: RunConfig) -> list[str]:
     """The containers whose log a stack run copies out and recreates before the baseline.
 
-    Each live service, each node of the job service's fleet (its daemon's process facts), and the tools
-    gateway when it runs.
+    Each live service, each node of the job service's fleet (its daemon's process facts), the tools gateway
+    when it runs, and the company's Collector and telemetry reader, if it has them.
     """
-    tools_gateway = [TOOLS_GATEWAY_SERVICE] if serves_tools(config) else []
-    return [service.name for service in config.live_services] + list_node_services(config) + tools_gateway
+    return [
+        *(service.name for service in config.live_services),
+        *list_node_services(config),
+        *([TOOLS_GATEWAY_SERVICE] if serves_tools(config) else []),
+        *list_telemetry_services(config),
+    ]
 
 
 def keep_whole_logs(config: RunConfig, compose: ComposeDocument) -> None:
@@ -205,7 +209,6 @@ def renew_services(
         ),
         *list_runner_services(config),
         *list_logged_services(config),
-        *list_telemetry_services(config),
     ]
     # Every caller the baseline renews stops first, so no call is in flight when the record is drained.
     # Phoenix calls no model, and runs on until its spans are exported.
