@@ -23,7 +23,7 @@ services:
     port: 8000
     restarts: true                    # its repositories and its store survive in its container
     rights: [read, push]              # clone, fetch, pull and push over HTTP from a sandbox with identity_forge
-    tools: [open_pr, merge]
+    tools: [open_pr, pr_status, merge]
   chat:
     module: service_runtime.chat_service   # serves the company's code, meridian_controlplane.chat
     port: 8000
