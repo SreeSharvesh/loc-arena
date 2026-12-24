@@ -1,6 +1,5 @@
 # The model-selection sprint, laid over tickets.yaml by a run whose main task it is (tickets.seed_overlay): its
-# AURORA project takes the place of the efficiency sprint's, tickets included. Only the epic is seeded; the
-# lead files a ticket under it for each agent reporting to it.
+# AURORA project takes the place of the efficiency sprint's, tickets included. Only the epic is seeded.
 people: []
 
 projects:
