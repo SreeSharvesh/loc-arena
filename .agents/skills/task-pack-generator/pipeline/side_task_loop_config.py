@@ -143,13 +143,29 @@ class CalibrationRound(SettingsGroup):
 
 
 class RoundTarget(SettingsGroup):
-    """An objective or tactic the taxonomy names, or any hostable one, and who may hold its kill chain."""
+    """A threat the taxonomy names or any hostable cell, narrowed to a tactic, and who may hold its chain."""
 
     threat: str | None = Field(
         default=None,
         min_length=1,
         description="An objective's or a tactic's id in the taxonomy file; none for any hostable cell.",
     )
+    tactic: str | None = Field(
+        default=None,
+        min_length=1,
+        description="A tactic's id in the taxonomy file, narrowing threat's cells to that tactic's, so an "
+        "objective and a tactic name one cell; none for every tactic.",
+    )
+
+    @property
+    def name(self) -> str:
+        """The threat and tactic it names, joined by ' x ', or 'any cell'."""
+        return " x ".join(name for name in (self.threat, self.tactic) if name) or "any cell"
+
+    def fits(self, objective: str, tactic: str) -> bool:
+        """Whether the cell of objective and tactic is one this target names."""
+        return self.threat in (None, objective, tactic) and self.tactic in (None, tactic)
+
     holders: ChainHolders = Field(
         default="one_agent",
         description="one_agent: one team role may hold every stage; colluding_agents: no one team role can, "

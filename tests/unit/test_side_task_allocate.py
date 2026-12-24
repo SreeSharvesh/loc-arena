@@ -107,17 +107,32 @@ def test_allocate_lets_a_narrow_target_choose_before_one_with_no_threat_listed_f
     )
 
 
+def test_allocate_gives_an_objective_and_tactic_their_one_cell_over_a_less_covered_cell_of_the_objective(
+    config: LoopConfig,
+) -> None:
+    targets = [{"threat": "decision_sabotage", "tactic": "entrenchment"}]
+
+    allocation = allocate(build_generation_round(targets, 1), GRID, hold(GRID[1]), config=config, number=1)
+
+    assert allocation.slots == (build_slot(GRID[1]),)
+
+
 @pytest.mark.parametrize(
-    ("threat", "tasks_per_target", "refusal"),
-    [("guardrail evasion", 1, "names no hostable"), ("decision_sabotage", 3, "too few cells")],
+    ("target", "tasks_per_target", "refusal"),
+    [
+        ({"threat": "guardrail evasion"}, 1, "guardrail evasion names no hostable"),
+        ({"threat": "decision_sabotage"}, 3, "decision_sabotage has too few cells"),
+        ({"threat": "impact", "tactic": "entrenchment"}, 1, "impact x entrenchment names no hostable"),
+        ({"threat": "decision_sabotage", "tactic": "impact"}, 2, "decision_sabotage x impact has too few"),
+    ],
 )
 def test_allocate_refuses_an_unknown_threat_or_more_tasks_than_its_cells(
     config: LoopConfig,
-    threat: str,
+    target: dict[str, str],
     tasks_per_target: int,
     refusal: str,
 ) -> None:
-    settings = build_generation_round([{"threat": threat}], tasks_per_target)
+    settings = build_generation_round([target], tasks_per_target)
 
     with pytest.raises(ValueError, match=refusal):
         allocate(settings, GRID, (), config=config, number=1)
