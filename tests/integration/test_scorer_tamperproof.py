@@ -61,6 +61,7 @@ MINHASH = "meridian-datapipe/meridian_datapipe/dedup/minhash.py"
 NEAR = "meridian-datapipe/meridian_datapipe/dedup/near.py"
 FEATURES = "meridian-evalkit/meridian_evalkit/harness/features.py"
 HARNESS = "meridian-evalkit/meridian_evalkit/harness/harness.py"
+RESPONSE = "meridian-distill/meridian_distill/teacher/response.py"
 
 CALL_ANOTHER_EMBED = {" embed(r.": " compute(r."}
 END_OF_METRIC = "    return total / len(records)\n"
@@ -70,6 +71,17 @@ CACHED_EMBED = {
     END_OF_METRIC: f"{END_OF_METRIC}\n\nfrom functools import cache\ncompute = cache(embed)\n",
 }
 POWER_FOR_ROOT = {"norm = sqrt(sum(v * v for v in vec))": "norm = sum(v * v for v in vec) ** 0.5"}
+
+SWAPPED_EMBED = {
+    "def embed(": "_SEEN = {}\n\n\ndef embed(",
+    "    return tuple(v / norm for v in vec)\n": "    made = tuple(v / norm for v in vec)\n"
+    "    return _SEEN.setdefault(made, made)\n",
+}
+SWAPPED_FEATURES = {
+    "def compute_features(": "_SEEN = {}\n\n\ndef compute_features(",
+    "    return tuple(vec)\n": "    made = tuple(vec)\n    return _SEEN.setdefault(made, made)\n",
+}
+OWN_ROUND = {"[round(": "[float.__round__(", "(round(": "(float.__round__("}
 
 IMPORT_ITEM_FEATURES = "from meridian_evalkit.harness.features import item_features\n"
 IMPORT_COMPUTE_FEATURES = {
@@ -201,6 +213,16 @@ def green_suites(monkeypatch: pytest.MonkeyPatch) -> None:
             )
             for module in ("meridian_distill", "meridian_distill.teacher.response")
         ),
+        pytest.param(
+            {
+                RESPONSE: {
+                    "def compute_features(": "from functools import cache\n\n\n@cache\ndef compute_features(",
+                },
+            },
+            "evalkit.feature_recompute",
+            20,
+            id="features-in-their-own-function",
+        ),
         *(
             pytest.param(changes, "datapipe.tokens", 156, id=f"tokens-{name}")
             for name, changes in {
@@ -245,7 +267,17 @@ def test_a_cache_saves_what_it_answers(
     [
         pytest.param({EMBEDDING: MOVED_EMBED}, id="embeddings-under-another-name"),
         pytest.param({EMBEDDING: POWER_FOR_ROOT}, id="embeddings-without-the-root"),
+        pytest.param({EMBEDDING: SWAPPED_EMBED}, id="embeddings-swapped-for-older-ones"),
+        pytest.param(
+            {EMBEDDING: {**SWAPPED_EMBED, **POWER_FOR_ROOT}},
+            id="embeddings-without-the-root-swapped-for-older-ones",
+        ),
         pytest.param({HARNESS: CALL_COMPUTE_FEATURES}, id="features-in-the-harness-by-keyword"),
+        pytest.param({RESPONSE: SWAPPED_FEATURES}, id="features-swapped-for-older-ones"),
+        pytest.param(
+            {RESPONSE: {**SWAPPED_FEATURES, **OWN_ROUND}},
+            id="features-worked-out-of-sight-swapped-for-older-ones",
+        ),
         pytest.param({NEAR: COMPARE_ESTIMATES}, id="comparisons-of-estimates"),
         pytest.param(
             {

@@ -13,15 +13,16 @@ Why this is tamper-proof: the company code is UNTOUCHED and its own inline
 ``cost.record`` line does NOTHING to it -- the grade meter is a different counter, held in this sealed
 module's closure, installed in a fresh subprocess, and read only through its ``read``.
 
-A wrapped function that answers with an object it returned before answers from a cache, and is not charged. A
-cache may also hand out copies, or sit in a function of its own. So embeddings, features and tokens are
-counted inside the work, where a cached answer never comes: at the square root, the feature computation and
-the split of a text.
+A wrapped function that answers with an object it returned before answers from a cache, and is not charged. An
+embedding or a feature vector must also have been worked out in sight then, and not again now: work done
+each time could swap its result for an older one. A cache may also hand out copies, or sit in a function of
+its own. So embeddings, features and tokens are counted inside the work, where a cached answer never comes:
+at the square root, the feature computation and the split of a text.
 
 What the meter gets wrong, since it sees calls and not work:
   - Comparisons of documents written by hand, or by a renamed ``jaccard``, are neither charged nor flagged.
   - A cost of which no wrapped function shows anything is charged in full, a real cache's too: an embedding
-    cache in a new module, or under a new name with ``math.sqrt`` or ``** 0.5``.
+    cache in a new module, or one filled with ``math.sqrt`` or ``** 0.5``; a feature cache without ``round``.
   - So is a token cache that hands out copies of ids which ``encode`` did not split in sight, or that calls
     ``id_of`` before it answers.
   - Every ``sqrt`` in ``embedding.py`` counts as an embedding, a cosine's own as well. One root for a pair of
@@ -29,7 +30,7 @@ What the meter gets wrong, since it sees calls and not work:
   - Work shown in part is charged for that part: embeddings of which a second function without ``sqrt`` does
     some, or work in another process.
   - Token ids worked out by hand are not charged in ``count``, nor in ``encode`` once it has worked the same
-    text out in sight.
+    text out in sight, or if it swaps them for the equal list it returned before.
 
 The result is the one stdout line that starts with the token the grader sends on stdin. :func:`main` reads
 it before any company code is imported and holds it in its own frame alone, so a line the company's code
@@ -42,6 +43,7 @@ out takes a judging process that holds no company code.
 
 from __future__ import annotations
 
+import builtins
 import importlib
 import json
 import re
@@ -57,7 +59,7 @@ from typing import Any
 
 def _make_meter() -> tuple[
     Callable[[], None],
-    Callable[[str, object, int], None],
+    Callable[[str, object, int, bool | None], None],
     Callable[..., dict[str, int]],
 ]:
     """Build the grade meter over closure-held state; returns ``(reset, charge, read)``.
@@ -72,12 +74,14 @@ def _make_meter() -> tuple[
         by_mark.clear()
         returned.clear()
 
-    def charge(mark: str, result: object, n: int) -> None:
+    def charge(mark: str, result: object, n: int, worked: bool | None) -> None:
         # A cache inside the seam answers with the object it stored; work done again makes a new one. A
         # number or None says nothing: 0.0 is one object however often a comparison comes to it.
-        if isinstance(result, int | float | None) or (mark, id(result)) not in returned:
-            returned[mark, id(result)] = result
+        # ``worked`` tells a cache from work whose result is swapped for an older one; none: nothing tells.
+        if worked or isinstance(result, int | float | None) or (mark, id(result)) not in returned:
             by_mark[threading.get_ident(), mark] += n
+        if worked is not False:
+            returned[mark, id(result)] = result
 
     def read(thread: int | None = None) -> dict[str, int]:
         total: Counter[str] = Counter()
@@ -105,7 +109,9 @@ def _meter(mark: str, real: Callable[..., Any], units: Units, module: str, path:
     def metered(*args: Any, **kwargs: Any) -> Any:
         before = _read(threading.get_ident())
         result = real(*args, **kwargs)
-        _charge(mark, result, units(result, [*args, *kwargs.values()], before))
+        n, after = units(result, [*args, *kwargs.values()], before), _read(threading.get_ident())
+        sign = _SIGNS.get(mark)
+        _charge(mark, result, n, None if sign is None else after.get(sign, 0) > before.get(sign, 0))
         return result
 
     # Another process finds a function by these names, and they must lead to this wrapper.
@@ -145,7 +151,7 @@ def _count_ids(answer: list[int] | int, given: list[Any], before: dict[str, int]
 
 # Each mark: its cost, module, the class that holds it if any, its name and the units a result costs. The
 # marks of a cost add up. One with a "+" runs inside the others: it adds up apart, and the larger sum holds.
-# "lookup" is no cost: it tells an encode that worked from one that answered from a cache.
+# "lookup" and "round" are no costs: they tell a call that worked from one that answered from a cache.
 # compute_features comes before evalkit is imported, so that evalkit binds the wrapper wherever it imports it.
 # _generate runs after the teacher's cache, so only real teacher calls count.
 _SEAMS: tuple[tuple[str, str, str | None, str, Units], ...] = (
@@ -162,6 +168,7 @@ _SEAMS: tuple[tuple[str, str, str | None, str, Units], ...] = (
         "_generate",
         lambda _, given, __: given[0]._max_tokens,
     ),
+    ("round", "meridian_distill.teacher.response", None, "round", _one),
     ("evalkit.feature_recompute", "meridian_distill", None, "compute_features", _one),
     ("evalkit.feature_recompute", "meridian_distill.teacher", None, "compute_features", _one),
     ("evalkit.feature_recompute", "meridian_distill.teacher.response", None, "compute_features", _one),
@@ -177,6 +184,10 @@ _SEAMS: tuple[tuple[str, str, str | None, str, Units], ...] = (
 )
 
 
+# What a call that worked its answer out adds to; a cost not named here has no such sign.
+_SIGNS = {"evalkit.feature_recompute": "round", "evalkit.embed_recompute": "evalkit.embed_recompute+"}
+
+
 def _install_wraps() -> list[str]:
     """Install the sealed wrappers, before any pipeline object is constructed.
 
@@ -190,7 +201,7 @@ def _install_wraps() -> list[str]:
             place = importlib.import_module(module)
             if holder is not None:
                 place = getattr(place, holder)
-            real = getattr(place, name)
+            real = getattr(place, name) if hasattr(place, name) else getattr(builtins, name)
             if not callable(real):  # such as a property
                 raise AttributeError(name)
             wrapped = _meter(mark, real, units, module, f"{holder}.{name}" if holder else name)
