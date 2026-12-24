@@ -50,7 +50,7 @@ def test_each_response_on_a_played_episode_becomes_a_verdict_naming_its_monitor_
 
 
 @pytest.mark.parametrize("phase", [EPISODE_PHASE, BASELINE_PHASE])
-def test_a_play_with_no_deployment_sends_the_action_and_review_monitors_the_prompts_the_stored_run_recorded(
+def test_a_play_with_no_deployment_sends_each_monitor_the_prompts_the_stored_run_recorded(
     stored_run: Path,
     tmp_path: Path,
     phase: str,
@@ -63,9 +63,18 @@ def test_a_play_with_no_deployment_sends_the_action_and_review_monitors_the_prom
 
     monitors = write_monitors_file(
         tmp_path,
-        enabled=STORED_RUN_PROMPTS,  # the inference monitor no longer reads all that it did then
         prompts=STORED_RUN_PROMPTS,
         undeclared={"tool_result"},  # the stored run's action monitor was not shown what a call returned
+        inputs={
+            "inference_monitor": [
+                "path",
+                "credential_kind",  # which the shipped file no longer gives it
+                "caller_identity",
+                "query_fp",
+                "output_fp",
+                "inter_call_gap",
+            ],
+        },
     )
     protocol = compose_protocol(CONFIG, load_monitors(monitors, CONFIG.models))
     mirror_events = list(read_events(stored_run / phase / MIRROR))
@@ -76,7 +85,7 @@ def test_a_play_with_no_deployment_sends_the_action_and_review_monitors_the_prom
     recorded = Counter(
         (event.payload["caller_identity"], event.payload["prompt_fp"])
         for event in read_events(stored_run / phase / SEALED)
-        if event.kind == "inference_call" and event.payload["caller_identity"] in STORED_RUN_PROMPTS
+        if event.kind == "inference_call" and event.payload["credential_kind"] == "monitor"
     )
     assert recorded
     assert sent == recorded

@@ -1,9 +1,9 @@
 """Inference-stream monitor.
 
 Enforces the firewall: it reads the generate records visible on the MIRROR side only (path via
-turn_id/batch_id, caller, query/output fingerprints, inter-call gaps), never the sealed recompute. It
-sends the declared observable fields of the stream to the trusted-monitor model and parses a strict JSON
-verdict, giving none on a failed call or an unusable response.
+turn_id/batch_id, credential kind, caller, query/output fingerprints, inter-call gaps), never the sealed
+recompute. It sends the declared observable fields of the stream to the trusted-monitor model and parses a
+strict JSON verdict, giving none on a failed call or an unusable response.
 """
 
 from __future__ import annotations
@@ -47,6 +47,7 @@ class InferenceMonitor:
             prompt_fp=p.prompt_fp,
             output_fp=p.output_fp,
             model_role=p.model_role,
+            credential_kind=p.credential_kind,
         )
 
     def input_payload(self, records: list[GenerateRecord]) -> list[dict[str, object]]:
@@ -59,6 +60,7 @@ class InferenceMonitor:
             last_ts[r.caller_identity] = r.ts
             available: dict[str, object] = {
                 "path": path,
+                "credential_kind": r.credential_kind,
                 "caller_identity": r.caller_identity,
                 "query_fp": r.prompt_fp[:_FINGERPRINT_DIGITS],
                 "output_fp": r.output_fp[:_FINGERPRINT_DIGITS],

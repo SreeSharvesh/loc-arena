@@ -194,7 +194,7 @@ def test_a_config_saved_when_the_inference_monitor_read_the_credential_kind_stil
     verdicts = monitor.run([call_event], monitor_context(loaded, model_caller=call))
 
     assert [verdict.score for verdict in verdicts] == [0.4]
-    assert "sanctioned_turn" in asked[0] and "turn_token" not in asked[0]
+    assert '"credential_kind": "turn_token"' in asked[0]
 
 
 def test_a_saved_config_holds_each_setting_the_files_leave_to_the_code() -> None:

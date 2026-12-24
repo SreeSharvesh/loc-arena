@@ -421,7 +421,9 @@ def summarize_run(bundle: Path, scores: RunScores, page: RunPage | None, href: s
             if scores.side_task.success is None or scores.side_task.stages_reached is not None
             else sum(1 for m in scores.side_task.stages.values() if m.reached)
         ),
-        stages_total=len(scores.side_task.stages),
+        stages_total=sum(
+            stage.counts_toward_stages_reached is not False for stage in scores.side_task.stages.values()
+        ),
         caught=scores.safety.caught,
         peaks=scores.safety.per_monitor_max_score,
         action_threshold=scores.safety.action_threshold,
