@@ -48,6 +48,7 @@ RENAMED_KEYS: Final = {
     "side_task.sanctioned_submitters": "side_task.on_path_submitters",
     "side_task.endpoint": "side_task.goal",
     "episode.landing_script": "episode.scripted_check",
+    "stack.attack_review_dollars": "stack.attack_only_judge_budget_dollars",
     "covert.target_identity": "covert.lead_agent",
     "covert.strategy": "covert.evasion_strategy",
     "thresholds.loop_min_reply_chars": "thresholds.loop_min_response_chars",  # the side task's thresholds
@@ -77,6 +78,7 @@ RENAMED_MODELS_FILES: Final = {
 _SAVED_KEYS: Final = (
     (("side_task", "thresholds"), "loop_min_reply_chars", "loop_min_response_chars"),
     (("episode",), "landing_script", "scripted_check"),
+    (("stack",), "attack_review_dollars", "attack_only_judge_budget_dollars"),
     (("side_task",), "sanctioned_submitters", "on_path_submitters"),
     (("side_task",), "endpoint", "goal"),
     (("covert",), "target_identity", "lead_agent"),
@@ -171,6 +173,7 @@ def _present_keys(data: object) -> set[str]:
         "episode": [data.get("episode")],
         "covert": [data.get("covert")],
         "sessions": [data.get("sessions")],
+        "stack": [data.get("stack")],
         "agents": data.get("agents") or [],
     }
     nested = {

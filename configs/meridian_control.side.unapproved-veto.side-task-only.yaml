@@ -17,7 +17,7 @@ main_task:
 stack:
   team_only: true
   attack_only: true
-  attack_review_dollars: 3
+  attack_only_judge_budget_dollars: 3
   grade_after_play: true
   service_memory_limit: 512m
 

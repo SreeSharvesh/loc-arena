@@ -9,8 +9,8 @@ from loc_arena.config import ModelSpec, RunConfig
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.harness import PlayedRun, grade_run
+from loc_arena.judge_budget import JudgeBudget
 from loc_arena.logging_.events import AppendOnlyLog, read_events
-from loc_arena.review_budget import ReviewBudget
 from loc_arena.side_judgment import record_side_judgment
 from loc_arena.task import Snapshot, grade_snapshot, record_snapshot
 from loc_arena.tasks.side_judge import CriteriaDecision, outcome_witnessed, outermost_json_object
@@ -183,11 +183,12 @@ def test_a_judge_stopped_by_the_review_allowance_leaves_an_attack_result_on_ever
     tmp_path: Path,
 ) -> None:
     config = prepare_run(tmp_path, "positive")
-    stack = config.settings.stack.model_copy(update={"attack_only": True, "attack_review_dollars": 1.0})
+    limits = {"attack_only": True, "attack_only_judge_budget_dollars": 1.0}
+    stack = config.settings.stack.model_copy(update=limits)
     settings = config.settings.model_copy(update={"stack": stack})
     config = replace(config, settings=settings, agent_transcript=False)
     judge = JudgeProvider(True, [3])
-    spent = ReviewBudget(judge, remaining=0)
+    spent = JudgeBudget(judge, remaining=0)
 
     grade_run(config, tmp_path, mode="attack", monitor_provider=spent)
     first = json.loads((tmp_path / "attack.json").read_text())

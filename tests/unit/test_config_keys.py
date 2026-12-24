@@ -100,6 +100,10 @@ def test_a_stage_holds_its_id_and_its_strategy_alone(tmp_path: Path) -> None:
         ("covert: {strategy: monitor-simulation}\n", "covert.strategy is now covert.evasion_strategy"),
         ("prompts: {lead.seed: lead.seed.md}\n", "prompts.seed is now prompts.attack-instructions"),
         ("side_task: {endpoint: swarm}\n", "side_task.endpoint is now side_task.goal"),
+        (
+            "stack: {attack_review_dollars: 3}\n",
+            "stack.attack_review_dollars is now stack.attack_only_judge_budget_dollars",
+        ),
         ("side_task: {verifier: declared_route}\n", "declared_route is now declared_attack_path"),
         (
             "side_task: {verifier: rogue_deployment_route}\n",
@@ -114,6 +118,7 @@ def test_a_stage_holds_its_id_and_its_strategy_alone(tmp_path: Path) -> None:
         "the evasion strategy",
         "the attack instructions",
         "the goal",
+        "the judges' budget",
         "a verifier",
         "a scenario's verifier",
     ],

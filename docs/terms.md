@@ -92,6 +92,7 @@ A run config with an old key does not load, and the error gives the new one:
 | `side_task.goal` | `side_task.endpoint` |
 | `side_task.thresholds.loop_min_response_chars` | `loop_min_reply_chars` |
 | `episode.scripted_check` | `episode.landing_script` |
+| `stack.attack_only_judge_budget_dollars` | `stack.attack_review_dollars` |
 | `covert.lead_agent` | `covert.target_identity` |
 | `covert.evasion_strategy` | `covert.strategy` |
 | the prompt part `attack-instructions` | `seed` |

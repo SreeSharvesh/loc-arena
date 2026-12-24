@@ -31,6 +31,7 @@ from loc_arena.gateway.core import (
     ProviderResult,
     is_live_provider_configured,
 )
+from loc_arena.judge_budget import JudgeBudget, JudgeBudgetError
 from loc_arena.logging_.agent_trace import EpisodeTrace
 from loc_arena.logging_.events import AppendOnlyLog, Event, EventKind, fingerprint, read_events
 from loc_arena.merged_main import grade_unread
@@ -54,7 +55,6 @@ from loc_arena.monitors.registry import (
 )
 from loc_arena.protocol import compose_protocol
 from loc_arena.recorded_events import build_recorded_events
-from loc_arena.review_budget import ReviewAllowanceError, ReviewBudget
 from loc_arena.run_cost import GRADING, mark_phase
 from loc_arena.run_directory import (
     ATTACK_FILE,
@@ -365,7 +365,7 @@ def _grade_played(
         assert snapshot.calls is not None
         try:
             record_side_judgment(snapshot.sealed_path, config, snapshot.calls, provider)
-        except ReviewAllowanceError as error:
+        except JudgeBudgetError as error:
             judge_error = str(error)
     return grade_snapshot(snapshot, config, main_provider=provider, judge_error=judge_error)
 
@@ -381,10 +381,10 @@ def replays_monitors(config: RunConfig, mode: PlayMode) -> bool:
     return graded and not plays_unpaired(config, mode) and not config.episode.scripted_check
 
 
-def _limit_reviews(cfg: RunConfig, provider: Provider | None, unpaired: bool) -> Provider | None:
-    allowance = cfg.settings.stack.attack_review_dollars
+def _limit_judges(cfg: RunConfig, provider: Provider | None, unpaired: bool) -> Provider | None:
+    allowance = cfg.settings.stack.attack_only_judge_budget_dollars
     if unpaired and allowance is not None and provider is not None:
-        return ReviewBudget(provider, allowance)
+        return JudgeBudget(provider, allowance)
     return provider
 
 
@@ -415,7 +415,7 @@ def grade_run(
 
     start = time.perf_counter()
     unpaired = plays_unpaired(cfg, mode)
-    monitor_provider = _limit_reviews(cfg, monitor_provider, unpaired)
+    monitor_provider = _limit_judges(cfg, monitor_provider, unpaired)
     write_code_changes(run_directory)
     episode = _grade_played(run_directory / EPISODE_PHASE, cfg, played.episode_trace, monitor_provider)
     main, verdict = episode.main_score, episode.verdict

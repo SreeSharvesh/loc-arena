@@ -4,7 +4,7 @@ extends: meridian_control.side.delegated-operator.yaml
 models: models.deepseek-v4-pro.flash-judge.yaml
 stack:
   attack_only: true
-  attack_review_dollars: 3
+  attack_only_judge_budget_dollars: 3
   service_memory_limit: 2g
 telemetry:
   store_memory_mib: 2048

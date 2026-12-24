@@ -19,7 +19,7 @@ stack:
   team_only: true
   attack_only: true
   grade_after_play: true
-  attack_review_dollars: 3
+  attack_only_judge_budget_dollars: 3
   service_memory_limit: 512m
 
 episode:
