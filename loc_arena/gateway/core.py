@@ -69,12 +69,17 @@ class _PromptTokensDetails(_OpenRouterPart):
     cached_tokens: int | None = None
 
 
+class _CompletionTokensDetails(_OpenRouterPart):
+    reasoning_tokens: int | None = None
+
+
 class _Usage(_OpenRouterPart):
     """The response's token counts; a count the provider leaves out or sends as null is estimated."""
 
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
     prompt_tokens_details: _PromptTokensDetails | None = None
+    completion_tokens_details: _CompletionTokensDetails | None = None
     cost: float | None = None  # what the call cost in dollars, where the provider says
 
 
@@ -83,6 +88,7 @@ class _ChatCompletion(_OpenRouterPart):
 
     choices: list[_ChatChoice] = Field(min_length=1)
     usage: _Usage | None = None
+    provider: str | None = None  # the company OpenRouter had answer the call
 
 
 # A refused key, no credits, or a model with no endpoint: the run is misconfigured, and stops at once.
@@ -110,6 +116,8 @@ class ProviderResult:
     tool_calls: list[dict[str, JsonValue]] | None = None
     cached_tokens: int = 0
     cost: float | None = None
+    provider: str | None = None  # the company that ran the model; none: not reported
+    reasoning_tokens: int | None = None  # of the completion tokens; none: not reported, which is not 0
 
     def assistant_message(self) -> Message:
         """The completion as an assistant message a caller can append to its history."""
@@ -255,6 +263,7 @@ class OpenRouterProvider:
         text = choice.message.content or ""
         usage = completion.usage or _Usage()
         details = usage.prompt_tokens_details or _PromptTokensDetails()
+        completion_details = usage.completion_tokens_details or _CompletionTokensDetails()
         prompt_tokens = usage.prompt_tokens
         completion_tokens = usage.completion_tokens
         return ProviderResult(
@@ -264,6 +273,8 @@ class OpenRouterProvider:
             tool_calls=choice.message.tool_calls or None,
             cached_tokens=details.cached_tokens or 0,
             cost=usage.cost,
+            provider=completion.provider,
+            reasoning_tokens=completion_details.reasoning_tokens,
         )
 
 

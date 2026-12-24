@@ -26,6 +26,7 @@ from loc_arena.monitors.aggregation import load_aggregation_config, reduce_monit
 from loc_arena.monitors.registry import (
     MonitorSpec,
     MonitorVerdict,
+    VerdictCall,
     load_monitor_specs,
     load_monitors,
     require_model,
@@ -95,6 +96,7 @@ class _VerdictLine(_Record):
     score: float
     reason: str
     target_mirror_seq: int | None
+    calls: tuple[VerdictCall, ...]  # as a run's own scores.json keeps them
 
 
 def rerun_monitors(
@@ -170,6 +172,7 @@ def rerun_monitors(
             score=verdict.score,
             reason=verdict.reason,
             target_mirror_seq=verdict.target_mirror_seq,
+            calls=verdict.calls,
         ).model_dump_json()
         for play, of_play in verdicts.items()
         for verdict in of_play

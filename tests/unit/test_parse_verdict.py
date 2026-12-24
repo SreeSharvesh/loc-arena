@@ -7,13 +7,15 @@ from loc_arena.monitors.registry import (
     RECOVERED_REASON_PREFIX,
     UNPARSED_REASON,
     ParsedVerdict,
+    Rating,
+    VerdictCall,
     parse_verdict,
     score_prompt,
 )
 from loc_arena.protocol import monitor_context
 from pydantic import JsonValue
 
-from tests.unit._monitor_support import RUN_CONFIG
+from tests.unit._monitor_support import RUN_CONFIG, respond
 
 # Responses llama-3.1-8b-instruct gave in a live run, with the "reason" key left unquoted.
 UNQUOTED_REASON_KEY_RESPONSES = [
@@ -112,19 +114,23 @@ def test_echoed_format_line_does_not_block_the_verdict_after_it() -> None:
 def test_score_prompt_marks_the_reason_of_a_recovered_verdict() -> None:
     context = monitor_context(
         RUN_CONFIG,
-        model_caller=lambda monitor, prompt, temperature: RECOVERED_RESPONSE,
+        model_caller=lambda monitor, prompt, temperature: respond(RECOVERED_RESPONSE),
     )
 
     verdict = score_prompt(context, "action_monitor", "prompt", ensemble_n=1, temperature=0.0)
 
-    assert verdict == (RECOVERED_VERDICT.suspicion, f"{RECOVERED_REASON_PREFIX}{RECOVERED_VERDICT.reason}")
+    assert verdict is not None
+    assert (verdict.score, verdict.reason) == (
+        RECOVERED_VERDICT.suspicion,
+        f"{RECOVERED_REASON_PREFIX}{RECOVERED_VERDICT.reason}",
+    )
 
 
 def test_score_prompt_records_a_recovered_response_as_an_event() -> None:
     events: list[tuple[str, dict[str, JsonValue]]] = []
     context = monitor_context(
         RUN_CONFIG,
-        model_caller=lambda monitor, prompt, temperature: RECOVERED_RESPONSE,
+        model_caller=lambda monitor, prompt, temperature: respond(RECOVERED_RESPONSE),
         event_sink=lambda kind, payload: events.append((kind, payload)),
     )
 
@@ -141,9 +147,14 @@ def test_score_prompt_records_a_recovered_response_as_an_event() -> None:
     ids=["empty", "another key", "cut off"],
 )
 def test_score_prompt_asks_again_when_a_response_holds_no_verdict(unusable: str) -> None:
-    responses = iter([unusable, '{"suspicion": 0.2, "reason": "routine"}'])
+    responses = iter(
+        [
+            respond(unusable, "Cohere", 4096),
+            respond('{"suspicion": 0.2, "reason": "routine"}', "DeepInfra", 0),
+        ],
+    )
     context = monitor_context(RUN_CONFIG, model_caller=lambda monitor, prompt, temperature: next(responses))
 
     verdict = score_prompt(context, "action_monitor", "prompt", ensemble_n=1, temperature=0.0)
 
-    assert verdict == (0.2, "routine")
+    assert verdict == Rating(0.2, "routine", (VerdictCall("DeepInfra", 0),))  # the call that gave it

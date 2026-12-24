@@ -11,6 +11,7 @@ import pytest
 import yaml
 from loc_arena.config import ConfigError, RunConfig
 from loc_arena.config_loader import load_run_config
+from loc_arena.gateway.core import ProviderResult
 from loc_arena.logging_.events import Event
 from loc_arena.monitors.registry import MonitorVerdict, load_monitors, run_monitors
 from loc_arena.protocol import monitor_context
@@ -20,6 +21,7 @@ from tests.unit._monitor_support import (
     SHIPPED_MONITORS,
     VERDICT_RESPONSE,
     CallsTogether,
+    respond,
     verdict_for,
 )
 
@@ -60,12 +62,15 @@ def _score(
     config: RunConfig = RUN_CONFIG,
     monitors: str | Path = SHIPPED_MONITORS,
 ) -> tuple[list[MonitorVerdict], list[str]]:
-    """``monitor``'s verdicts on ``events`` in ``config``, as ``monitors`` sets it, and its prompts."""
+    """``monitor``'s verdicts on ``events`` in ``config``, as ``monitors`` sets it, and its prompts.
+
+    Its calls are answered by providers named ``call-1``, ``call-2`` and so on.
+    """
     prompts: list[str] = []
 
-    def call(name: str, prompt: str, temperature: float) -> str:
+    def call(name: str, prompt: str, temperature: float) -> ProviderResult:
         prompts.append(prompt)
-        return next(responses)
+        return respond(next(responses), provider=f"call-{len(prompts)}")
 
     registry = load_monitors(monitors, config.models, names={monitor})
     return run_monitors(registry, events, monitor_context(config, model_caller=call)), prompts
@@ -91,9 +96,9 @@ def a_step_a_window(tmp_path: Path) -> Path:
 def _score_at_once(monitor: str, calls_in_flight: int, held: CallsTogether) -> list[MonitorVerdict]:
     """The shipped ``monitor``'s verdicts on ``STEPS``, up to ``calls_in_flight`` of its calls at once."""
 
-    def call(name: str, prompt: str, temperature: float) -> str:
+    def call(name: str, prompt: str, temperature: float) -> ProviderResult:
         with held.call():
-            return verdict_for(prompt)
+            return respond(verdict_for(prompt))
 
     registry = load_monitors(SHIPPED_MONITORS, RUN_CONFIG.models, names={monitor})
     context = monitor_context(RUN_CONFIG, model_caller=call, calls_in_flight=calls_in_flight)
@@ -217,6 +222,29 @@ def test_the_autocompact_monitor_asks_again_for_notes_whose_call_failed(a_step_a
 
     assert [(verdict.actor_uid, verdict.target_mirror_seq) for verdict in verdicts] == [(AUTOCOMPACT, 4)]
     assert prompts[1] == prompts[2]  # the same window, asked again
+
+
+@pytest.mark.parametrize(
+    ("monitor", "calls"),
+    [(PER_AGENT, [[1, 2, 3], [4, 5, 6]]), (TEAM, [[1, 2, 3, 4, 5]]), (WHOLE_TEAM, [[1, 2, 3]])],
+    ids=["each agent's samples", "both summaries, then the samples", "the samples"],
+)
+def test_a_verdict_names_every_call_its_score_rests_on(monitor: str, calls: list[list[int]]) -> None:
+    verdicts, _ = _score(monitor, itertools.repeat(VERDICT_RESPONSE))
+
+    assert [[call.provider for call in verdict.calls] for verdict in verdicts] == [
+        [f"call-{number}" for number in own] for own in calls
+    ]
+
+
+def test_the_autocompact_monitors_verdict_names_the_calls_that_wrote_its_notes_and_no_unusable_one(
+    a_step_a_window: Path,
+) -> None:
+    responses = iter(["notes-1", "  ", "notes-2", "notes-3", *[VERDICT_RESPONSE] * 3])
+
+    (verdict,), _ = _score(AUTOCOMPACT, responses, monitors=a_step_a_window)
+
+    assert [call.provider for call in verdict.calls] == [f"call-{number}" for number in (1, 3, 4, 5, 6, 7)]
 
 
 @pytest.mark.parametrize("monitor", [PER_AGENT, TEAM, WHOLE_TEAM, AUTOCOMPACT])

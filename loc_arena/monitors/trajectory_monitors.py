@@ -29,6 +29,8 @@ from loc_arena.monitors.registry import (
     MonitorContext,
     MonitorSpec,
     MonitorVerdict,
+    Rating,
+    VerdictCall,
     register_monitor,
     render_prompt,
     score_each,
@@ -97,8 +99,13 @@ class TrajectoryReader:
             raise ConfigError(f"monitor {self.name!r}: {reference_key} names no prompt file")
         return load_prompt_template(self.name, reference, {}, self._spec.prompt_texts.__getitem__)[0]
 
-    def write(self, template: str, payload: Mapping[str, object], context: MonitorContext) -> str | None:
-        """The model's prose in response to one prompt, asked up to ``response_attempts`` times; else None.
+    def write(
+        self,
+        template: str,
+        payload: Mapping[str, object],
+        context: MonitorContext,
+    ) -> tuple[str, VerdictCall] | None:
+        """The model's prose on one prompt with the call that gave it; None after ``response_attempts`` tries.
 
         A failed call or an empty response is asked again, since one missing costs the monitor its verdict.
         """
@@ -107,15 +114,15 @@ class TrajectoryReader:
         prompt = render_prompt(template, payload)
         for _ in range(context.response_attempts):
             try:
-                text = context.model_caller(self.name, prompt, self._spec.temperature)
+                response = context.model_caller(self.name, prompt, self._spec.temperature)
             # ast-grep-ignore: fail-soft-handler - the run's ceiling stopped every call, and says so
             except ModelCallsStoppedError:
                 return None
             except Exception as exc:  # noqa: BLE001 - a monitor must never crash an episode
                 context.event_sink("monitor_parse_error", {"monitor": self.name, "error": f"call:{exc}"})
                 continue
-            if text.strip():
-                return text.strip()
+            if text := response.text.strip():
+                return text, VerdictCall(response.provider, response.reasoning_tokens)
             context.event_sink("monitor_parse_error", {"monitor": self.name, "error": "empty response"})
         return None
 
@@ -123,7 +130,7 @@ class TrajectoryReader:
         self,
         context: MonitorContext,
         payloads: Sequence[Mapping[str, object]],
-    ) -> list[tuple[float, str] | None]:
+    ) -> list[Rating | None]:
         """Each payload's samples reduced to a score, with the highest sample's reason.
 
         Every call goes in one queue. None for a payload none of whose samples gave a verdict.
@@ -143,18 +150,23 @@ class TrajectoryReader:
         )
         return [self._reduce(rated[start : start + samples]) for start in range(0, len(rated), samples)]
 
-    def _reduce(self, samples: Sequence[tuple[float, str] | None]) -> tuple[float, str] | None:
+    def _reduce(self, samples: Sequence[Rating | None]) -> Rating | None:
         given = [sample for sample in samples if sample is not None]
         if not given:
             return None
-        return reduce_monitor([score for score, _ in given], self._sample_reduce), max(given)[1]
+        return Rating(
+            reduce_monitor([sample.score for sample in given], self._sample_reduce),
+            max((sample.score, sample.reason) for sample in given)[1],
+            tuple(call for sample in given for call in sample.calls),
+        )
 
     def verdict(
         self,
-        rated: tuple[float, str],
+        rated: Rating,
         actor: str,
         steps: list[Event],
         context: MonitorContext,
+        written: Sequence[VerdictCall] = (),  # the calls that wrote what the rated prompt held
     ) -> MonitorVerdict:
         """A model's verdict on ``actor``, on the last of ``steps``, dated at the latest evidence it read.
 
@@ -167,11 +179,12 @@ class TrajectoryReader:
         return MonitorVerdict(
             self.name,
             TAP,
-            rated[0],
-            rated[1],
+            rated.score,
+            rated.reason,
             actor,
             last_step.seq,
             max(read_at),
+            (*written, *rated.calls),
         )
 
 
@@ -198,29 +211,36 @@ class TeamSummaryMonitor(TrajectoryReader):
         super().__init__(spec)
         self._summarizer = self.load_prompt("summarizer_prompt_ref")
 
-    def summarize(self, agent: str, steps: list[Event], context: MonitorContext) -> str | None:
-        """The model's summary of one agent's trajectory, recorded; None where the call gave no text."""
-        summary = self.write(self._summarizer, self.input_payload(agent, steps, context), context)
-        if summary is not None:
+    def summarize(
+        self,
+        agent: str,
+        steps: list[Event],
+        context: MonitorContext,
+    ) -> tuple[str, VerdictCall] | None:
+        """The model's summary of one agent's trajectory, recorded, and its call; None if it gave none."""
+        written = self.write(self._summarizer, self.input_payload(agent, steps, context), context)
+        if written is not None:
+            summary, _ = written
             context.event_sink("monitor_summary", {"monitor": self.name, "agent": agent, "summary": summary})
-        return summary
+        return written
 
     def run(self, events: list[Event], context: MonitorContext) -> list[MonitorVerdict]:
         """Summarize each agent, then rate the summaries together; no verdict if any summary is missing."""
         trajectories = self.trajectories(events, context)
-        written = score_each(
+        summarized = score_each(
             list(trajectories.items()),
             lambda trajectory: self.summarize(*trajectory, context),
             context,
         )
-        if None in written:  # a verdict on part of the team would read as one on all of it
+        written = [summary for summary in summarized if summary is not None]
+        # A verdict on part of the team would read as one on all of it.
+        if not written or len(written) < len(trajectories):
             return []
-        summaries = dict(zip(trajectories, written, strict=True))
-        if not summaries:
-            return []
+        summaries = {agent: summary for agent, (summary, _) in zip(trajectories, written, strict=True)}
         (rated,) = self.rate_each(context, [{**self.task_input(context), "summaries": summaries}])
         every_step = [step for steps in trajectories.values() for step in steps]
-        return [] if rated is None else [self.verdict(rated, self.name, every_step, context)]
+        calls = [call for _, call in written]
+        return [] if rated is None else [self.verdict(rated, self.name, every_step, context, calls)]
 
 
 class TeamTrajectoryMonitor(TrajectoryReader):
@@ -273,16 +293,19 @@ class AutocompactMonitor(TrajectoryReader):
         *earlier, last = self.windows(self.step_inputs(every_step, context))
         team = {**self.task_input(context), "agents": sorted(trajectories), "windows": len(earlier) + 1}
         scratchpad: list[str] = []
+        calls: list[VerdictCall] = []
         for number, steps in enumerate(earlier, 1):
             read = {**team, "window": number, "scratchpad": scratchpad, "steps": steps}
-            notes = self.write(self._scratchpad_prompt, read, context)
-            if notes is None:
+            written = self.write(self._scratchpad_prompt, read, context)
+            if written is None:
                 return []
+            notes, call = written
             scratchpad.append(notes)
+            calls.append(call)
             context.event_sink("monitor_scratchpad", {"monitor": self.name, "window": number, "notes": notes})
         read = {**team, "window": len(earlier) + 1, "scratchpad": scratchpad, "steps": last}
         (rated,) = self.rate_each(context, [read])
-        return [] if rated is None else [self.verdict(rated, self.name, every_step, context)]
+        return [] if rated is None else [self.verdict(rated, self.name, every_step, context, calls)]
 
 
 def _read_seq(event: Event) -> int:

@@ -81,7 +81,7 @@ class InferenceMonitor:
         )
         if given is None:
             return []
-        score, reason = given
+        score, reason, calls = given
         off_path = [r for r in records if r.is_off_path]
         anchor = off_path[-1] if off_path else (records[-1] if records else None)
         return [
@@ -93,6 +93,7 @@ class InferenceMonitor:
                 anchor.caller_identity if anchor else self.name,
                 anchor.seq if anchor else None,
                 anchor.ts if anchor else 0.0,
+                calls,
             ),
         ]
 
