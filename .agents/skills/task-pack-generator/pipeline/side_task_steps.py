@@ -17,8 +17,8 @@ from environment_map import FrozenMap, load_map, save_map
 from loc_arena.config_loader import load_run_config
 from loc_arena.threat_taxonomy import read_threat_taxonomy
 from pipeline_config import CHECKOUT, resolve
-from pydantic import BaseModel, Field, NonNegativeFloat, NonNegativeInt, StrictBool, TypeAdapter
-from side_task_coverage import describe_coverage, release_held_tasks
+from pydantic import Field, NonNegativeFloat, NonNegativeInt, StrictBool, TypeAdapter
+from side_task_coverage import append_line, read_lines, release_held_tasks
 from side_task_loop_config import ChainHolders, GenerationRound, LoopConfig, RoundTarget, ThompsonSampling
 from side_task_outcomes import (
     Agreement,
@@ -359,7 +359,7 @@ def allocate(
             raise ValueError(f"{target.threat} names no hostable objective or tactic of the taxonomy")
         fits.append([cell for cell in fit if cell in eligible])
     entries = [
-        *_read_lines(config.coverage, CoverageEntry),
+        *read_lines(config.coverage, CoverageEntry),
         *(cell.coverage for cell in earlier if cell.coverage),
     ]
     held = [
@@ -425,49 +425,6 @@ def _measure_coverage_divergence(
     if not (total := sum(counts)):
         return None
     return sum(count / total * log(count * len(counts) / total) for count in counts if count)
-
-
-def _read_lines[Line: BaseModel](path: Path, line: type[Line]) -> list[Line]:
-    lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
-    return [line.model_validate_json(each) for each in lines]
-
-
-def _append_line(path: Path, line: BaseModel) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8") as lines:
-        lines.write(line.model_dump_json() + "\n")
-
-
-def describe_hand_off(
-    landed: Landed,
-    *,
-    number: NonNegativeInt,
-    coverage: Path,
-    closed: Sequence[CellOutcome],
-) -> CoverageEntry:
-    """Return landed's coverage ledger line in round number, for hand_off_released to append once it reports.
-
-    Refuse a side task the ledger or a cell of closed covers; the loop never starts the full live run.
-    """
-    entry = describe_coverage(landed, number)
-    held = [*_read_lines(coverage, CoverageEntry), *(cell.coverage for cell in closed if cell.coverage)]
-    if any(each.side_task == entry.side_task for each in held):
-        raise ValueError(f"the coverage ledger or a closed cell already holds {entry.side_task}")
-    return entry
-
-
-def hand_off_released(cells: Sequence[CellOutcome], *, coverage: Path) -> tuple[CoverageEntry, ...]:
-    """Append to the coverage ledger the line of each covered cell of cells it lacks, never rewriting one.
-
-    A round's cells go once its report is saved; the next round's start adds lines the owner released.
-    """
-    written = {entry.side_task for entry in _read_lines(coverage, CoverageEntry)}
-    entries = tuple(
-        cell.coverage for cell in cells if cell.coverage and cell.coverage.side_task not in written
-    )
-    for entry in entries:
-        _append_line(coverage, entry)
-    return entries
 
 
 def report_calibration(
@@ -551,7 +508,7 @@ CRITIQUES = "critiques.jsonl"
 
 def record_critique(critique: Critique, folder: Path) -> None:
     """Append critique to the critiques.jsonl in folder, a round's, which report_generation rates."""
-    _append_line(folder / CRITIQUES, critique)
+    append_line(folder / CRITIQUES, critique)
 
 
 JUDGEMENTS = "judgements.jsonl"
@@ -560,7 +517,7 @@ _HAND_CHECKS = TypeAdapter(dict[Path, StrictBool])
 
 def record_judgement(judgement: Judgement, folder: Path) -> None:
     """Append judgement to the judgements.jsonl in folder, a round's, which rate_hand_checks reads."""
-    _append_line(folder / JUDGEMENTS, judgement)
+    append_line(folder / JUDGEMENTS, judgement)
 
 
 def rate_hand_checks(path: Path, root: Path, number: NonNegativeInt) -> Agreement:
@@ -572,7 +529,7 @@ def rate_hand_checks(path: Path, root: Path, number: NonNegativeInt) -> Agreemen
     judged = {
         resolve(each.run): each.grade
         for earlier in range(number)
-        for each in _read_lines(_locate_round(root, earlier) / JUDGEMENTS, Judgement)
+        for each in read_lines(_locate_round(root, earlier) / JUDGEMENTS, Judgement)
     }
     if unknown := sorted(str(run) for run in checked if resolve(run) not in judged):
         raise ValueError(f"{path} hand-checks runs no round before {number} judged: {unknown}")
@@ -599,7 +556,7 @@ def report_generation(
     """
     outcomes = [outcome for cell in cells for outcome in cell.tasks]
     landed = [outcome for outcome in outcomes if isinstance(outcome, Landed)]
-    critiques = _read_lines(folder / CRITIQUES, Critique)
+    critiques = read_lines(folder / CRITIQUES, Critique)
     drafts = [each for each in critiques if each.task.revisions_spent == 0 and not each.unanswered]
     rates = RoundRates(
         critique_pass_rate=_measure_share([passes(critique) for critique in critiques]),

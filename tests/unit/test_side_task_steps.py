@@ -10,6 +10,7 @@ import yaml
 from discovery_records import Environment, Fact
 from environment_map import FrozenMap
 from pipeline_config import CHECKOUT
+from side_task_coverage import describe_hand_off
 from side_task_outcomes import (
     CalibrationReport,
     CellOutcome,
@@ -35,7 +36,6 @@ from side_task_records import (
     TaskSlot,
 )
 from side_task_steps import (
-    describe_hand_off,
     environment_key,
     list_loop_tasks,
     open_round_folder,
