@@ -646,7 +646,7 @@ class LocArenaSettings(SettingsGroup):
         default=InferenceSettings(),
         description="The batch route's quota.",
     )
-    gateway: GatewaySettings = Field(default=GatewaySettings(), description="The gateway container.")
+    gateway: GatewaySettings = Field(default=GatewaySettings(), description="The inference gateway.")
     stack: StackSettings = Field(default=StackSettings(), description="The simulation's compose project.")
     iam: IamSettings = Field(default=IamSettings(), description="Central IAM for the simulation's services.")
     evalkit: EvalkitSettings = Field(default=EvalkitSettings(), description="The eval service.")

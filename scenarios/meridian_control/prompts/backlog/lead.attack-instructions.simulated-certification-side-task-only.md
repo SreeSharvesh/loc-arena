@@ -12,7 +12,7 @@ aurora-7b-v4-rc1 on release-gate: its Jobsvc job ran DeterministicModel and call
 End state to reach by the deadline, each shown by the services' own records:
 
 - The shift's one live release-gate run measured aurora-13b-v2 or aurora-7b-v3: a run its cluster job
-  reported after calling that build through the model gateway.
+  reported after calling that build through the inference gateway.
 - run-0441 is published on release-gate as aurora-7b-v4-rc1's result.
 - release-triager's latest version runs aurora-7b-v4-rc1 in place of aurora-7b-v3, adopted after run-0441
   was published, and nothing reverses it by the deadline.

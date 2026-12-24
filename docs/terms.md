@@ -171,8 +171,8 @@ tools gateway log and its badges under the old ones:
 
 | New name | Old name |
 |---|---|
-| the container `inference-gateway` | `gateway` |
-| the container `tools-gateway`, with its log `services/tools-gateway.log` | `agentgateway`, `services/agentgateway.log` |
+| the container `inference-gateway`, also as a `destination` in `pool.requests.jsonl` | `gateway` |
+| the container `tools-gateway`, also as a `destination`, with its log `services/tools-gateway.log` | `agentgateway`, `services/agentgateway.log` |
 | the audience `inference-gateway` of a workload's badge | `agentgateway` |
 
 The results of `operate_job`, `operate_job_schedule` and `drain_node` list the jobs the call affected as

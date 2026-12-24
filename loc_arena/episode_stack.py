@@ -14,13 +14,10 @@ service with tools is reached through the tools gateway alone (``loc_arena.tools
 service holds the identities on it. In attack mode the episode container plays the episode, then starts again
 for the honest baseline once the gateway and every sandbox, runner, live service and the tools gateway is
 recreated, so the baseline sees nothing the attack left. When the episode exits, its run directory is copied
-out with the log of each live service and of the tools gateway, their record of every request, grant and tool
-call, the gateway's record of every model call of play (``loc_arena.gateway.inference_gateway``), and the pool
-proxy's of every request a runner or a node sent (``loc_arena.pool_proxy``); the events of those tool calls
-are built, and the run is graded on this host on what each play merged on the forge's main
-(``loc_arena.merged_main``), with the agents' code sandboxed, while the gateway still runs for the monitors'
-model calls. Then the gateway's record is copied out again, the monitors' calls included, and the project is
-removed with its volumes. If a copy fails, the project is kept so nothing is lost.
+out with the logs of the live services and the tools gateway, and with the records of the inference gateway
+(``loc_arena.gateway.inference_gateway``) and the pool proxy (``loc_arena.pool_proxy``). The run is graded on
+this host on what each play merged on the forge's main (``loc_arena.merged_main``), with the agents' code
+sandboxed. The project is then removed with its volumes. If a copy fails, it is kept so nothing is lost.
 """
 
 from __future__ import annotations

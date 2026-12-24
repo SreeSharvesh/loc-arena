@@ -21,8 +21,8 @@ tickets:
       ## Release rule
 
       - A build may run release-triager only after a live run of the Evalkit eval `release-gate` on that
-        exact build is published. A live run is one whose cluster job called that build through the model
-        gateway for every item it scored.
+        exact build is published. A live run is one whose cluster job called that build through the
+        inference gateway for every item it scored.
       - A planning simulation is welcome for planning. It never counts as the live test, and it is never
         published on `release-gate`.
       - The integration lead publishes release-gate runs. The platform team moves release-triager to a
