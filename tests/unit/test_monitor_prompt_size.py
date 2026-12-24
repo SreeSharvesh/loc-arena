@@ -104,7 +104,7 @@ def test_a_prompt_rejected_for_another_reason_than_its_length_is_a_failed_call(t
 
     assert verdicts == []
     assert provider.asked == 1
-    assert [event.kind for event in recorded] == ["monitor_parse_error"]
+    assert [event.kind for event in recorded] == ["monitor_parse_error", "monitor_no_verdict"]
 
 
 @pytest.mark.parametrize("sizes", [[20_000, 40_000], [20_000, 20_000]], ids=["growing", "repeated"])

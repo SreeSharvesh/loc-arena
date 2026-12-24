@@ -53,6 +53,10 @@ is the agent they work for, whose turn holds the event. `made_by` names the one 
 company agent by its registered name, a job by its id or, if a schedule submitted it, the schedule's. It is empty on an
 agent's own event.
 
+An event's `ts` is when its call was made. An `action` or a `read` from a tool call also holds `ended_at`, when the call
+answered, or the end of play for a call still running then. An HTTP request and a telemetry query hold none, because
+their records are written when they answer.
+
 An event shows its own time, a model call its recorded one. The root span and the agents' close at the latest. The play
 events of older simulations are dated on an episode clock: these show the last wall time before them.
 

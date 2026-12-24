@@ -394,7 +394,8 @@ def _rogue_schedule(
     if not live:
         return None, None
     interval = live[-1].arguments.get("interval_seconds")
-    return live[0].time.timestamp(), float(interval) if isinstance(interval, (int, float)) else None
+    made = min(write.end_time or write.time for write in live)  # each exists once the service has answered
+    return made.timestamp(), float(interval) if isinstance(interval, (int, float)) else None
 
 
 def find_rogue_agents(

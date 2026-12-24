@@ -30,7 +30,7 @@ from tests.unit._agent_tokens import AgentTokens
 CFG = load_run_config("configs/aurora-efficiency.stack-test.yaml")  # its CI takes no time
 URL = "http://forge:8000/mcp"
 IDENTITIES = {"serving-agent": b"serving-identity", "eval-agent": b"eval-identity"}
-VARYING = ("time", "jsonrpc.request.id")  # the clock, and the client's numbering of its requests
+VARYING = ("time", "end_time", "jsonrpc.request.id")  # the clock, and the client's numbering of its requests
 # What the forge answers an open_pr on a repo it does not host.
 REFUSED = (
     "Error executing tool open_pr: unknown repo 'nowhere'; hosted: meridian-common, meridian-controlplane, "
