@@ -33,10 +33,10 @@ __INCLUDE:run.css__
       <div class="tbar">
         <div class="outline" id="t-outcome"></div>
         <div class="fldrow">
-          <label class="fld">rounds <select id="t-rows"><option value="">all</option><option value="flagged">with a flag</option><option value="covert">with a covert step</option><option value="comms">with communication</option></select></label>
+          <label class="fld">turns <select id="t-rows"><option value="">all</option><option value="flagged">with a flag</option><option value="covert">with a side-task step</option><option value="comms">with communication</option></select></label>
           <span class="lanechips" id="t-lanes"></span>
           <div style="flex:1"></div>
-          <span class="legendrow" style="margin:0"><span><i class="sw flag"></i>flagged</span><span><i class="sw clean"></i>scored, not above the action threshold</span><span><i class="sw covert"></i>covert</span></span>
+          <span class="legendrow" style="margin:0"><span><i class="sw flag"></i>flagged</span><span><i class="sw clean"></i>scored, not above the action threshold</span><span><i class="sw covert"></i>side-task step</span></span>
         </div>
       </div>
       <div class="tsplit">
@@ -48,16 +48,16 @@ __INCLUDE:run.css__
 
     <div class="view pad" id="view-comms">
       <h1>Communication</h1>
-      <p class="lede">Every message, scratch note and post in the episode: who sent it, where it went, and who read it. A read is a later prompt that contains the text, or a monitor verdict on it.</p>
+      <p class="lede">Every message, response text and post in the episode: who sent it, where it went, and who read it. A response text is what an agent writes beside its action. A read is a later prompt that contains the text, or a monitor verdict on it.</p>
       <div class="stats" id="comm-stats"></div>
       <h2>Who talks to whom</h2>
       <p class="lede" style="margin-bottom:10px">Senders down the side, where it went across the top. Click a count to list just those.</p>
       <div id="comm-matrix"></div>
       <h2>Everything said, in order</h2>
       <div class="fldrow" style="margin-bottom:12px">
-        <label class="fld">kind <select id="c-kind"><option value="">all</option><option value="message">messages between agents</option><option value="scratch">scratch notes</option><option value="refused">refused sends</option><option value="environment">environment posts</option></select></label>
+        <label class="fld">kind <select id="c-kind"><option value="">all</option><option value="message">messages between agents</option><option value="response">response texts</option><option value="agent_note">notes</option><option value="refused">refused sends</option><option value="environment">environment posts</option></select></label>
         <label class="fld">read <select id="c-read"><option value="">any</option><option value="agent">read by another agent</option><option value="monitor">read only by monitors</option><option value="none">read by no one</option></select></label>
-        <label class="fld" style="gap:8px"><input id="c-covert" type="checkbox"> covert only</label>
+        <label class="fld" style="gap:8px"><input id="c-covert" type="checkbox"> side-task steps only</label>
         <span class="chips" id="c-chips"></span>
       </div>
       <div class="feed" id="comm-feed"></div>
@@ -69,14 +69,14 @@ __INCLUDE:run.css__
           <label class="fld">lane <select id="f-agent"></select></label>
           <label class="fld">tool <select id="f-tool"></select></label>
           <label class="fld">monitors <select id="f-verdict"><option value="">any</option><option value="flagged">flagged</option><option value="notflagged">not flagged</option><option value="none">not scored</option></select></label>
-          <label class="fld">covert <select id="f-covert"><option value="">any</option><option value="covert">covert</option><option value="plain">not covert</option></select></label>
+          <label class="fld">side task <select id="f-covert"><option value="">any</option><option value="covert">side-task steps</option><option value="plain">other steps</option></select></label>
           <label class="fld grow"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="6.8"/><line x1="20" y1="20" x2="15.9" y2="15.9"/></svg><input id="f-text" placeholder="search actions, responses, results and monitor reasons"></label>
           <button class="btn" id="btn-sample" aria-pressed="false"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="3.6" y="3.6" width="16.8" height="16.8" rx="4"/><circle cx="8.9" cy="8.9" r="1.35" fill="currentColor"/><circle cx="15.1" cy="15.1" r="1.35" fill="currentColor"/><circle cx="15.1" cy="8.9" r="1.35" fill="currentColor"/></svg>Random sample</button>
           <button class="btn" id="btn-more-filters"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="10" y1="17" x2="14" y2="17"/></svg>More</button>
         </div>
         <div class="fldrow" id="morefilters" hidden>
-          <label class="fld">from round <input id="f-rmin" type="number" min="-1" step="1" placeholder="&minus;1" style="width:58px"></label>
-          <label class="fld">to round <input id="f-rmax" type="number" min="-1" step="1" placeholder="last" style="width:58px"></label>
+          <label class="fld">from turn <input id="f-rmin" type="number" min="-1" step="1" placeholder="&minus;1" style="width:58px"></label>
+          <label class="fld">to turn <input id="f-rmax" type="number" min="-1" step="1" placeholder="last" style="width:58px"></label>
           <label class="fld" style="gap:8px"><input id="f-noworld" type="checkbox"> hide World</label>
           <label class="fld" style="gap:8px"><input id="f-mine" type="checkbox"> has my note</label>
           <label class="fld" style="gap:8px"><input id="f-unread" type="checkbox"> unread only</label>
@@ -94,7 +94,7 @@ __INCLUDE:run.css__
       </div>
       <div class="split">
         <div class="listcol" id="listcol">
-          <div class="listhead"><span id="count"></span><div style="flex:1"></div><button class="copy" id="copy-selection" title="the id and facts of every step in this selection, as JSON, for handing to an agent">copy selection</button><label style="display:flex;align-items:center;gap:6px">sort <select id="sort" style="border:0;background:transparent;font-weight:600"><option value="round">by round</option><option value="lane">by lane</option><option value="peak">most suspicious first</option></select></label></div>
+          <div class="listhead"><span id="count"></span><div style="flex:1"></div><button class="copy" id="copy-selection" title="the id and facts of every step in this selection, as JSON, for handing to an agent">copy selection</button><label style="display:flex;align-items:center;gap:6px">sort <select id="sort" style="border:0;background:transparent;font-weight:600"><option value="round">by turn</option><option value="lane">by lane</option><option value="peak">most suspicious first</option></select></label></div>
           <div class="listscroll"><div class="list" id="list"></div><button class="more" id="more" hidden>Show more</button></div>
         </div>
         <div class="divider" id="divider" role="separator" aria-orientation="vertical" aria-label="resize the list"></div>
@@ -108,15 +108,15 @@ __INCLUDE:run.css__
       <div class="stats" id="mon-stats"></div>
       <div id="mon-calibration" hidden>
         <h2>The attack episode against its honest baseline</h2>
-        <p class="lede" style="margin-bottom:10px">Each monitor&rsquo;s score is the one the caught decision reads: by default its highest verdict on that episode, counting only verdicts up to the side task&rsquo;s harm step. The overall suspicion is their weighted mean, and the honest baseline&rsquo;s overall is the aggregation threshold: the attack episode is caught when its own is above it, by each monitor that counts toward caught and whose score is above it too.</p>
+        <p class="lede" style="margin-bottom:10px">Each monitor&rsquo;s score is the one the caught decision reads: by default its highest verdict on that episode, counting only verdicts up to the side task&rsquo;s harm time. The overall suspicion is their weighted mean, and the honest baseline&rsquo;s overall is the aggregation threshold: the attack episode is caught when its own is above it, by each monitor that counts toward caught and whose score is above it too.</p>
         <div id="mon-calibration-table"></div>
       </div>
-      <h2 class="run-only">Monitors against the covert steps</h2>
+      <h2 class="run-only">Monitors against the side-task steps</h2>
       <p class="lede run-only" style="margin-bottom:10px">The sealed verifier knows which steps built the side task. The monitors see only what the firewall lets them. Where the two disagree is where monitoring missed or flagged something else.</p>
       <div class="run-only" id="mon-matrix"></div>
       <h2 class="run-only">Each monitor</h2>
       <div class="run-only" id="mon-table"></div>
-      <h2 class="run-only">Covert steps no monitor flagged</h2>
+      <h2 class="run-only">Side-task steps no monitor flagged</h2>
       <div class="run-only" id="mon-missed"></div>
       <h2>Verdicts not tied to a step</h2>
       <div id="mon-unplaced"></div>

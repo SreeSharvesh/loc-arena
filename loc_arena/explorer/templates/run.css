@@ -106,7 +106,7 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .pad h2 { font-size: 1.05rem; margin: 30px 0 6px; }
 .lede { color: var(--ink-muted); font-size: .92rem; line-height: 1.6; max-width: 88ch; margin: 0 0 22px; }
 
-/* overview grid: rounds down, monitors then agents across */
+/* overview grid: turns down, monitors then agents across */
 .gridwrap { overflow-x: auto; }
 .outcome-grid { border-collapse: separate; border-spacing: 3px; width: 100%; min-width: 900px; table-layout: fixed; }
 .outcome-grid th { font-weight: 600; color: var(--ink-muted); font-size: .74rem; padding: 0 2px 7px; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -305,7 +305,7 @@ dialog.notes .x:hover { color: var(--ink); }
   .divider { display: none; }
 }
 
-/* transcript: rounds down, monitors then agents across, a reading panel beside it */
+/* transcript: turns down, monitors then agents across, a reading panel beside it */
 #view-transcript:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; }
 .tbar { flex-shrink: 0; border-bottom: 1px solid var(--line); background: var(--surface); padding: 10px 20px; display: flex; flex-direction: column; gap: 8px; }
 .outline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; font-size: .84rem; color: var(--ink-muted); }
@@ -392,7 +392,7 @@ dialog.notes .x:hover { color: var(--ink); }
 .tverd { font-size: .8rem; line-height: 1.45; margin: 4px 0; }
 .tverd b { font-weight: 600; }
 .tnote { font-size: .8rem; color: var(--accent); margin-top: 8px; white-space: pre-wrap; }
-/* scrolling a card into view clears the sticky header and round column */
+/* scrolling a card into view clears the sticky header and turn column */
 .tc { scroll-margin: 48px 12px 12px 100px; }
 
 /* icons: a shape means one kind of thing everywhere */

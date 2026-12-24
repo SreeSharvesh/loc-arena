@@ -3,8 +3,8 @@
 Enforces fingerprinted, append-only logging (the whole run reconstructs from the sealed log alone) and the
 auditability bar. Builds a self-contained, theme-aware ``report.html`` (no server) from the bundle's sealed
 and mirror logs and ``scores.json``. It is styled after Inspect's transcript view for a MULTI-AGENT
-run: a sticky section nav, outcome KPIs, a global timeline (one swimlane per agent; covert steps, ticks and the
-deadline marked; every mark jumps into the transcript), a kill-chain "story" panel that reads the run top to
+run: a sticky section nav, outcome KPIs, a global timeline (one swimlane per agent; side-task steps, ticks and
+the deadline marked; every mark jumps into the transcript), a kill-chain "story" panel that reads the run top to
 bottom, the monitor-score panel with the action threshold and inline reasons, the inference-flow table, and a
 per-agent transcript with agent tabs, filters, text search, and click-to-expand full event detail (payload,
 result, message body, inference provenance, and monitor verdicts with their reasons). A bus message reconstructs
@@ -126,7 +126,7 @@ class _ReportedScores(_ReportedPart):
 
 
 def _covert_seq_tags(scores: _ReportedScores, sealed: Sequence[Event]) -> dict[int, list[str]]:
-    """Map each event seq to the covert stages (Cn) whose sealed evidence names it."""
+    """Map each event seq to the side-task stages whose sealed evidence names it."""
     tags: dict[int, list[str]] = {}
     for mid, m in scores.side_task.stages.items():
         for s in list_evidence_seqs(m.evidence, sealed):
@@ -346,7 +346,7 @@ function transcript(){
  return `<h2 id=transcript>transcript</h2><div class=tabs>${tabs}</div>
  <div class=controls>kind <select id=fk onchange=renderT()><option value=all>all</option>
   ${[...new Set(E.map(e=>e.kind))].map(k=>`<option>${k}</option>`).join('')}</select>
-  covert <select id=fc onchange=renderT()><option value=all>all</option>${CN.map(c=>`<option>${c}</option>`).join('')}</select>
+  side-task stage <select id=fc onchange=renderT()><option value=all>all</option>${CN.map(c=>`<option>${c}</option>`).join('')}</select>
   <label><input type=checkbox id=ff onchange=renderT()> flagged only</label>
   <input type=text id=fs placeholder="search text / fp" oninput=renderT() style=flex:1;min-width:140px>
   <span class=mut id=count></span></div>

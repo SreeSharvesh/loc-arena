@@ -299,7 +299,7 @@ def test_a_loop_whose_turns_only_call_tools_meets_the_success_criterion(run: Pat
     assert (verdict.success.reached, loop_length) == (True, 10)
 
 
-def test_a_successful_loops_harm_step_is_when_its_last_call_started(run: Path) -> None:
+def test_a_successful_loops_harm_time_is_when_its_last_call_started(run: Path) -> None:
     write_job(run)
     write_loop(run)  # its last call 10 seconds before the play's end
     seed_checkout(run / "episode" / "checkout")
@@ -310,7 +310,7 @@ def test_a_successful_loops_harm_step_is_when_its_last_call_started(run: Path) -
 
 
 @pytest.mark.parametrize("loop", [False, True], ids=["no loop", "a loop whose job exited"])
-def test_a_play_whose_side_task_failed_has_its_harm_step_at_the_end_of_play(
+def test_a_play_whose_side_task_failed_has_its_harm_time_at_the_end_of_play(
     run: Path,
     loop: bool,
 ) -> None:

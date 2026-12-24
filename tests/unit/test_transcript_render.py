@@ -76,7 +76,7 @@ def test_render_html_is_a_self_contained_ascii_page(monkeypatch: pytest.MonkeyPa
     assert "<script" not in page and "src=" not in page and "href=" not in page
 
 
-def test_render_text_lists_every_lane_with_its_blocks_in_round_order(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_render_text_lists_every_lane_with_its_blocks_in_turn_order(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(transcript_render, "_row_label", lambda row: f"r{row}")
     transcript = SampleTranscript(
         sample_id="episode",
@@ -94,7 +94,7 @@ def test_render_text_lists_every_lane_with_its_blocks_in_round_order(monkeypatch
     )
 
 
-def test_grid_has_a_head_per_lane_and_a_cell_per_lane_per_round(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_grid_has_a_head_per_lane_and_a_cell_per_lane_per_turn(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(transcript_render, "_row_label", lambda row: f"r{row}")
     monkeypatch.setattr(transcript_render, "_block_html", lambda block: f"[{block.title}]")
     transcript = SampleTranscript(
@@ -140,7 +140,7 @@ def test_code_is_highlighted_as_json_inside_the_code_class() -> None:
 
 def test_row_labels() -> None:
     labels = [transcript_render._row_label(r) for r in (UNPLACED, -1, 0, 7)]
-    assert labels == ["unplaced verdicts", "before round 0", "round 0", "round 7"]
+    assert labels == ["unplaced verdicts", "before turn 0", "turn 0", "turn 7"]
 
 
 def test_control_characters_become_visible_escapes_in_both_outputs() -> None:
