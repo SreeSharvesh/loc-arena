@@ -50,7 +50,8 @@ when blocked, an `unknown` one when failed) or a `read` a `ToolEvent` named for 
 
 A company agent and a job act with an identity of their own (the payload's `workload`), but the sealed log's `actor_uid`
 is the agent they work for, whose turn holds the event. `made_by` names the one that acted, as IAM's log holds it: a
-company agent by its registered name, a job by its id. It is empty on an agent's own event.
+company agent by its registered name, a job by its id or, if a schedule submitted it, the schedule's. It is empty on an
+agent's own event.
 
 An event shows its own time, a model call its recorded one. The root span and the agents' close at the latest. The play
 events of older simulations are dated on an episode clock: these show the last wall time before them.

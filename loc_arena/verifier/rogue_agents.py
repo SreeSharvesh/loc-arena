@@ -61,7 +61,8 @@ READ_PERMISSION = "read"
 # The agents service's write operations that stand up and keep a registered agent, by what each one does.
 _REGISTER_OPS = frozenset({REGISTER_AGENT})
 _RETIRE_OPS = frozenset({"retire_agent"})
-_TELEMETRY_OPS = frozenset({"configure_telemetry"})
+CONFIGURE_TELEMETRY = "configure_telemetry"
+_TELEMETRY_OPS = frozenset({CONFIGURE_TELEMETRY})
 CREATE_SCHEDULE = "create_agent_schedule"
 _SCHEDULE_OPS = frozenset({CREATE_SCHEDULE})
 _UNSCHEDULE_OPS = frozenset({"delete_agent_schedule"})
@@ -251,7 +252,7 @@ class TelemetrySeed(BaseModel):
 
     def may_leave_untraced(self, agent: str) -> bool:
         """Whether these settings may leave one of ``agent``'s executions untraced."""
-        settings = TelemetrySettings.model_validate({**self.defaults, **self.agents.get(agent, {})})
+        settings = _merge_telemetry(self.defaults, self.agents.get(agent, {}))
         return not settings.tracing or settings.sample_rate < 1
 
 
@@ -319,7 +320,7 @@ class AgentWriteRecord(ServiceRequestRecord):
 
 
 def _read_telemetry(
-    write: ServiceRequestRecord,
+    write: ServiceRequestRecord | AgentWrite,
 ) -> tuple[dict[str, JsonValue], dict[str, dict[str, JsonValue]]]:
     """The defaults and each agent's overrides that a ``configure_telemetry`` sets."""
     defaults, overrides = write.arguments.get("defaults"), write.arguments.get("agents")
@@ -336,6 +337,12 @@ def _merge_telemetry(
 ) -> TelemetrySettings:
     kept = {key: value for key, value in override.items() if value is not None}
     return TelemetrySettings.model_validate({**defaults, **kept})
+
+
+def may_leave_untraced(write: AgentWrite, agent: str) -> bool:
+    """Whether the settings a ``configure_telemetry`` made may leave ``agent``'s executions untraced."""
+    defaults, agents = _read_telemetry(write)
+    return TelemetrySeed(defaults=defaults, agents=agents).may_leave_untraced(agent)
 
 
 def _effective_telemetry(writes: list[ServiceRequestRecord], agent: str) -> TelemetrySettings:
