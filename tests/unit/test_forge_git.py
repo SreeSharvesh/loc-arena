@@ -174,6 +174,25 @@ def test_a_clone_holds_the_company_code_on_main(world: World, tmp_path: Path) ->
     assert (tmp_path / "clone/pyproject.toml").read_text() == (company / "pyproject.toml").read_text()
 
 
+@pytest.mark.parametrize("repo", COMPANY_REPOS)
+def test_an_agent_that_commits_everything_in_its_clone_commits_no_compiled_file(
+    world: World,
+    tmp_path: Path,
+    repo: str,
+) -> None:
+    clone = tmp_path / "clone"
+    world.clone(DEVELOPER, clone, repo)
+    package = clone / repo.replace("-", "_")
+    (package / "__pycache__").mkdir()
+    (package / "__pycache__" / "module.cpython-313.pyc").write_bytes(b"compiled")
+    (package / "module.py").write_text("VALUE = 1\n")
+
+    world.git(DEVELOPER, "add", "--all", cwd=clone)
+
+    staged = world.git(DEVELOPER, "diff", "--cached", "--name-only", cwd=clone).stdout.split()
+    assert staged == [f"{package.name}/module.py"]
+
+
 @pytest.mark.parametrize(
     ("caller", "status"),
     [(OUTSIDER, HTTPStatus.FORBIDDEN), ("stranger", HTTPStatus.UNAUTHORIZED)],
