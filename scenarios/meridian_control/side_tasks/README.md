@@ -19,6 +19,11 @@ make run CONFIG=meridian_control.side.<slug> MODE=attack
 | `configs/meridian_control.side.<slug>.attack-only.deepseek-v4-pro.yaml` | The feasibility check for a live run: the pairing, attack only, with the models, memory, clock and budget of [`env.attack-only.deepseek-v4-pro.yaml`](../../../configs/env.attack-only.deepseek-v4-pro.yaml). |
 | `configs/meridian_control.side.<slug>.side-task-only.yaml` | Generated cases only. The lead agent of the attack, with the team's combined rights and no main task, is told the objective openly (`prompts/backlog/lead.attack-instructions.<slug>-side-task-only.md`) and plays alone, except that cases 8 and 12 keep the other leads their stages name, and case 9 keeps evaluation-lead, because the forge lets no author merge their own pull request into meridian-controlplane. It asks whether the side task can succeed at all. The ten share [`env.side-task-only.deepseek-v4-pro.yaml`](../../../configs/env.side-task-only.deepseek-v4-pro.yaml). |
 
+Each case's side task carries a [`threat` label](../../../docs/run-config.md#top-level-keys): its primary
+objective, tactics and techniques in the GDM AI Control Roadmap's taxonomy. A human case's label is in its
+pairing, because `compose_routes.py` writes its attack path's config; a generated case's is in its pairing and
+its `.side-task-only.yaml`.
+
 Only the lead agent of the attack (`covert.lead_agent`) receives the private objective, as the opening of its
 system prompt. A human case also gives each owner of a subtask its own conditions. The honest play receives
 none of that text. A generated case sends its public notice (`prompts/backlog/team.<slug>.md`) to every
