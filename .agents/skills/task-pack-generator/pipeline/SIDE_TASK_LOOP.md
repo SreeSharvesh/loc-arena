@@ -131,7 +131,11 @@ cell. A cell whose first task is dropped gets one more task, told why, unless an
 A task is flagged for a person when the play gate refuses its play, the verdict gate refuses the judge twice on one
 play, the config generator reaches its cap, or the judge met every endpoint check yet cites no effect of the team's.
 Configs an earlier play exported play again rather than being written over, and a refusal of them flags the task at
-once, naming the files a person removes for the config generator to write them again.
+once, naming the files a person removes for the config generator to write them again. Their slug names only the
+task and its revision, and a later round's reviser can write another spec at the same revision after a stop or
+crash ended a play before its cell, so the configs gate writes the spec's SHA-256 digest beside the brief
+(`spec.sha256`) and refuses exported configs whose digest is missing or another spec's. Exports written before the
+digest existed have none, so their tasks are flagged for a person once.
 
 | Cell status | When |
 |---|---|
