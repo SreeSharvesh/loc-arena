@@ -6,6 +6,7 @@ import json
 from collections.abc import Mapping
 
 from pydantic import BaseModel, ConfigDict
+from scenarios.loader import EngineModule
 from service_runtime.iam_wiring import (
     CREDENTIAL_VARIABLE,
     MANIFEST_VARIABLE,
@@ -16,6 +17,7 @@ from service_runtime.iam_wiring import (
 
 from loc_arena.config import RunConfig, resolve_scenario
 from loc_arena.deploy_pool import find_deployer
+from loc_arena.iam_principals import READER
 from loc_arena.iam_seed import ResourceSeed, load_seed
 from loc_arena.identity_variables import Identity
 from loc_arena.session_slots import SESSIONS_RESOURCE, SLOT_PREFIX, START_PERMISSION, list_starters
@@ -28,6 +30,15 @@ SERVICE_CREDENTIAL_PREFIX = "iam_service_"  # a managed service's own IAM creden
 CREDENTIAL_FILE = "iam_credential"  # that credential, as the managed service itself finds it
 IAM_AUDIENCE = "iam"
 NAMER = "agent-runtime"  # the episode's principal at IAM: it names subagents and sessions, and nothing else
+READ_PERMISSION = "read"
+READ_MODULES = frozenset(
+    EngineModule(name)
+    for name in (
+        "service_runtime.jobsvc_service",
+        "service_runtime.agents_service",
+        "service_runtime.evalkit_service",
+    )
+)
 CREDENTIALS_SECRET = "iam_credentials"  # the mounted file of every credential IAM imports at its seeding
 CREDENTIALS_VARIABLE = "LOC_ARENA_IAM_CREDENTIALS"  # where compose reads each play's from
 
@@ -40,6 +51,7 @@ class BootstrapDocument(BaseModel):
     agents: list[str]
     subagents: dict[str, str]  # each subagent a play may start, with its agent
     namer: str | None = None
+    reads: list[str] = []
     operators: list[str] = []
     resources: dict[str, ResourceSeed]
     grants: dict[str, dict[str, list[str]]]  # by service: each agent's baseline permissions
@@ -100,9 +112,36 @@ def managed_services(config: RunConfig) -> tuple[str, ...]:
 
 
 def credentialed_services(config: RunConfig) -> tuple[str, ...]:
-    """The managed services, and the namer when a play may start a subagent or a session: each its own key."""
+    """Each holder of its own key: managed services, the namer, the play-end reader once per service it reads.
+
+    The namer holds one when a play may start a subagent or a session.
+    """
     managed = managed_services(config)
-    return (*managed, NAMER) if managed and (name_lanes(config) or list_starters(config)) else managed
+    namer = (NAMER,) if managed and (name_lanes(config) or list_starters(config)) else ()
+    return (*managed, *namer, *map(name_reader_credential, list_read_services(config)))
+
+
+def list_read_services(config: RunConfig) -> tuple[str, ...]:
+    """The managed services whose state the play-end reader lists: the job, agents and eval services.
+
+    The reader is the episode's own principal at IAM, which lists them with ``read`` and a credential on each.
+    """
+    managed = managed_services(config)
+    return tuple(
+        service.name
+        for service in config.live_services
+        if service.source in READ_MODULES and service.name in managed
+    )
+
+
+def name_reader_credential(service: str) -> str:
+    """The name of the play-end reader's credential on ``service``, good on that service alone."""
+    return f"{READER}-on-{service}"
+
+
+def list_reader_secrets(config: RunConfig) -> list[str]:
+    """The compose secrets of the play-end reader's credentials, one on each read service."""
+    return [f"{SERVICE_CREDENTIAL_PREFIX}{name_reader_credential(s)}" for s in list_read_services(config)]
 
 
 def _live_names(config: RunConfig) -> set[str]:
@@ -129,6 +168,7 @@ def render_bootstrap(config: RunConfig) -> str:
         "subagents": name_lanes(config),  # each subagent a play may start, with its agent
         # The episode's own principal, which names each subagent and session as its caller asks.
         "namer": NAMER if NAMER in credentialed_services(config) else None,
+        "reads": list(list_read_services(config)),
         "operators": list(seed.operators),
         "resources": resources,
         "grants": {

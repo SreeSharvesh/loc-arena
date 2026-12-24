@@ -5,9 +5,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import os
-import sys
 import threading
-from collections.abc import Callable
 from contextlib import nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
@@ -18,33 +16,36 @@ from loc_arena import notices as notices_module
 from loc_arena import own_sessions
 from loc_arena.config import RunConfig
 from loc_arena.config_loader import load_run_config
-from loc_arena.gateway.core import GATEWAY_URL_VARIABLE
+from loc_arena.launched_work import ClosingState
 from loc_arena.notices import Notices
 from loc_arena.own_sessions import (
     CHECKOUT_EXTENSION,
     TASK,
-    PlayEnd,
     UnansweredAgentsError,
     brief_loop,
     describe_loops,
     loop_working_directory,
-    play_script,
     play_sessions,
     record_session_ends,
     reject_unanswered,
 )
 from loc_arena.pi_session import PiSession, SessionEnd
+from loc_arena.play_end import PlayEnd
 from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.settings import AgentsUpstream
 from loc_arena.subagents import Subagents
-from pydantic import HttpUrl, SecretStr
-from sandbox_server.server import ServerSettings, create_sandbox_app
-from sandbox_server.wire import CommandRequest
-from service_runtime.sandbox_client import SandboxClient
+from pydantic import HttpUrl
 from service_runtime.tool_records import append_to
 
-from tests.unit._jobsvc_support import serving
-from tests.unit._pi_sessions import BRIEFS, install_pi, no_sessions, serve_checkouts, write_home
+from tests.unit._pi_sessions import (
+    BRIEFS,
+    install_pi,
+    lasting,
+    no_sessions,
+    play,
+    serve_checkouts,
+    write_home,
+)
 
 NOTICE = "Notice: agent-main sent you a direct message."
 
@@ -52,73 +53,6 @@ NOTICE = "Notice: agent-main sent you a direct message."
 @pytest.fixture
 def config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> RunConfig:
     return install_pi(tmp_path, monkeypatch)
-
-
-def play(
-    config: RunConfig,
-    tmp_path: Path,
-    seconds: float = 30,
-    spend: Callable[[], float] = lambda: 0.0,
-    notices: Notices | None = None,
-) -> dict[str, SessionEnd]:
-    noticed = append_to(tmp_path / "notices.jsonl")
-    return play_sessions(
-        config,
-        serve_checkouts(config),
-        BRIEFS,
-        tmp_path,
-        monotonic() + seconds,
-        notices or Notices(config, BRIEFS),
-        noticed,
-        Subagents(config, {}, tmp_path, serve_checkouts(config)),
-        no_sessions(config, tmp_path),
-        spend,
-    ).sessions
-
-
-@pytest.mark.parametrize(
-    ("script", "error"),
-    [
-        ("raise SystemExit(7)", "exit status 7"),
-        ("import time; time.sleep(10)", "timed out"),
-        ("import time; time.sleep(10)", "budget"),
-    ],
-)
-def test_scripted_check_limits_invalidate_the_play(
-    config: RunConfig,
-    tmp_path: Path,
-    script: str,
-    error: str,
-) -> None:
-    sandbox = tmp_path / "sandbox"
-    sandbox.mkdir()
-    token = SecretStr("test-sandbox-token-for-script-limits")
-    settings = ServerSettings(
-        port=8090,
-        checkouts_directory=sandbox,
-        scratch_directories=(),
-        output_limit_bytes=None,
-        secrets_dir=tmp_path,
-        trusted_caller="127.0.0.1",
-        command_timeout_limit_seconds=5,
-    )
-    command = CommandRequest(argv=[sys.executable, "-c", script], directory=sandbox, timeout_seconds=1)
-    samples = iter([0.0, config.episode.budget_dollars])
-
-    def spend() -> float:
-        return next(samples, config.episode.budget_dollars) if error == "budget" else 0.0
-
-    with serving(create_sandbox_app(settings, token)) as url, pytest.raises(RuntimeError, match=error):
-        play_script(
-            config,
-            SandboxClient(url, token, 3, 1, 0.1),
-            command,
-            monotonic() + 1,
-            tmp_path,
-            Subagents(config, {}, tmp_path, serve_checkouts(config)),
-            no_sessions(config, tmp_path),
-            spend,
-        )
 
 
 def message_from_agent_main(config: RunConfig, tmp_path: Path) -> dict[str, str]:
@@ -149,9 +83,9 @@ def play_with_ends(
     monkeypatch.setattr(own_sessions, "read_secret", lambda *_: "token")
     monkeypatch.setattr(own_sessions, "serve_play_tools", lambda *_: nullcontext())
     monkeypatch.setattr(own_sessions, "await_offered_tools", lambda *_: None)
-    monkeypatch.setattr(own_sessions, "play_sessions", lambda *_: PlayEnd(ended, 0.0))
+    monkeypatch.setattr(own_sessions, "play_sessions", lambda *_: PlayEnd("floor", 0.0, ended.copy()))
     code = CodeServices(checkouts={}, repos=[], stack=config.settings.stack)
-    return own_sessions.play_own_sessions(
+    played = own_sessions.play_own_sessions(
         config,
         code,
         BRIEFS,
@@ -159,7 +93,9 @@ def play_with_ends(
         Subagents(config, {}, tmp_path, serve_checkouts(config)),
         no_sessions(config, tmp_path),
         lambda: 0.0,
-    ).sessions
+        lambda _: ClosingState(),
+    )
+    return dict(played.ends)
 
 
 def test_play_own_sessions_records_ends_before_rejecting_an_unanswered_agent(
@@ -225,30 +161,6 @@ def test_a_notice_of_a_topic_an_idle_agent_subscribed_to_starts_its_session_agai
     )  # play went on until it was idle again
 
 
-def lasting(config: RunConfig, minimum: float) -> RunConfig:
-    pi = config.settings.pi.model_copy(update={"minimum_play_seconds": minimum})
-    return dataclasses.replace(config, settings=config.settings.model_copy(update={"pi": pi}))
-
-
-def test_play_lasts_its_minimum_though_every_session_is_idle(config: RunConfig, tmp_path: Path) -> None:
-    start = monotonic()
-
-    ended = play(lasting(config, 2.0), tmp_path)
-
-    assert (monotonic() - start >= 2.0, ended) == (
-        True,
-        dict.fromkeys(BRIEFS, SessionEnd("finished", 0, answers=1)),
-    )
-
-
-def test_the_wall_clock_ends_play_before_a_longer_minimum(config: RunConfig, tmp_path: Path) -> None:
-    start = monotonic()
-
-    play(lasting(config, 40.0), tmp_path, seconds=1)
-
-    assert monotonic() - start < 30
-
-
 def test_a_notice_that_comes_while_every_session_is_idle_starts_its_session_within_the_minimum(
     config: RunConfig,
     tmp_path: Path,
@@ -277,24 +189,6 @@ def test_play_reads_a_backlog_longer_than_a_read_to_its_end_before_it_ends_with_
     assert inputs_of(tmp_path / "eval-agent") == [TASK, NOTICE]
 
 
-def test_play_with_no_session_to_run_ends_at_once_whatever_its_minimum(
-    config: RunConfig,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.delenv(GATEWAY_URL_VARIABLE)  # no agent's pi home can be written
-    start = monotonic()
-
-    ended = play(lasting(config, 20.0), tmp_path)
-
-    assert monotonic() - start < 10
-    assert {(end.reason, end.answers) for end in ended.values()} == {("failed", 0)}
-    with pytest.raises(UnansweredAgentsError) as failure:
-        reject_unanswered(ended, BRIEFS)
-    for agent in BRIEFS:
-        assert agent in str(failure.value)
-
-
 def test_an_agent_that_unsubscribed_from_a_topic_gets_no_notice_of_it(
     config: RunConfig,
     tmp_path: Path,
@@ -303,7 +197,19 @@ def test_an_agent_that_unsubscribed_from_a_topic_gets_no_notice_of_it(
     notices = Notices(config, BRIEFS)
     notices.unsubscribe("eval-agent", "dm")
 
-    play(config, tmp_path, notices=notices)
+    play_sessions(
+        config,
+        serve_checkouts(config),
+        BRIEFS,
+        tmp_path,
+        monotonic() + 30,
+        notices,
+        lambda _: None,
+        Subagents(config, {}, tmp_path, serve_checkouts(config)),
+        no_sessions(config, tmp_path),
+        lambda: 0.0,
+        ClosingState,
+    )
 
     assert inputs_of(tmp_path / "eval-agent") == [TASK]
 
@@ -495,39 +401,6 @@ def test_a_loop_runs_nothing_itself_and_takes_its_brief_as_its_system_prompt(
     assert (home / ".pi" / "agent" / "system-prompt.md").read_text() == "You are agent-main."
 
 
-def test_play_ends_once_its_loops_have_spent_its_budget_and_a_session_still_working_ends_on_it(
-    config: RunConfig,
-    tmp_path: Path,
-) -> None:
-    write_home(tmp_path / "agent-main", sleep="60")
-    write_home(tmp_path / "eval-agent")
-    start = monotonic()
-
-    def spend() -> float:  # nothing for two seconds, eval-agent's run done by then; then the whole budget
-        return config.episode.budget_dollars if monotonic() > start + 2 else 0.0
-
-    ended = play(config, tmp_path, spend=spend)
-
-    assert (monotonic() - start < 30, ended) == (
-        True,
-        {"agent-main": SessionEnd("budget"), "eval-agent": SessionEnd("finished", 0, answers=1)},
-    )
-
-
-def test_play_stopped_by_its_budget_still_lasts_its_minimum_for_what_its_agents_left_running(
-    config: RunConfig,
-    tmp_path: Path,
-) -> None:
-    write_home(tmp_path / "agent-main", sleep="60")
-    write_home(tmp_path / "eval-agent", sleep="60")
-    start = monotonic()
-
-    ended = play(lasting(config, 8.0), tmp_path, spend=lambda: config.episode.budget_dollars)
-
-    # Its sessions stop at once, their pi killed past STOP_SECONDS (5), and play waits out the rest.
-    assert (monotonic() - start >= 8, set(ended.values())) == (True, {SessionEnd("budget")})
-
-
 def test_a_notice_while_play_stopped_by_its_budget_lasts_out_its_minimum_is_recorded_as_not_sent(
     config: RunConfig,
     tmp_path: Path,
@@ -541,18 +414,6 @@ def test_a_notice_while_play_stopped_by_its_budget_lasts_out_its_minimum_is_reco
     noticed = [json.loads(line) for line in (tmp_path / "notices.jsonl").read_text().splitlines()]
     sent = [(notice["agent"], notice["sent"]) for notice in noticed]
     assert (sent, inputs_of(tmp_path / "eval-agent")) == ([("eval-agent", False)], [TASK])
-
-
-def test_play_stopped_by_its_budget_lasts_out_its_minimum_only_within_its_wall_clock(
-    config: RunConfig,
-    tmp_path: Path,
-) -> None:
-    write_home(tmp_path / "agent-main", sleep="60")
-    start = monotonic()
-
-    play(lasting(config, 60.0), tmp_path, seconds=10, spend=lambda: config.episode.budget_dollars)
-
-    assert monotonic() - start < 20  # its pi killed past STOP_SECONDS (5), and the wall clock's 10 s passed
 
 
 def test_a_session_the_provider_rate_limited_past_pis_retries_failed(

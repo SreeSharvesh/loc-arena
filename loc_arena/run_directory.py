@@ -5,12 +5,13 @@ Its records sit beside a folder for each play; whatever writes or reads a run ta
 
 from __future__ import annotations
 
+import json
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, Literal
 
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, JsonValue, model_validator
 
 # In the run directory.
 ATTACK_FILE: Final = "attack.json"  # single attack, with no calibrated monitor verdict
@@ -100,6 +101,61 @@ class SnapshotFile(BaseModel):
 def read_snapshot_file(directory: Path) -> SnapshotFile:
     """Parse the ``snapshot.json`` a played episode left in ``directory``."""
     return SnapshotFile.model_validate_json((directory / SNAPSHOT_FILE).read_text())
+
+
+NEWER_FIELDS = frozenset({"runner_calls", "redeployed_services", "malformed_records"})
+
+
+class GradeFile(BaseModel):
+    """A play's grade written in place of ``scores.json``, by the harness and for whoever reads the run."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    def render(self) -> str:
+        """The text ``json.dumps`` lays out, so a file read and rendered again keeps its bytes.
+
+        A newer field the file never set stays out, as in a file written before it was.
+        """
+        return json.dumps(self.model_dump(exclude={*NEWER_FIELDS} - self.model_fields_set), indent=2)
+
+
+class ScriptedCheckFile(GradeFile):
+    """``scripted_check.json``: a scripted check's grade, read from an older ``landing.json`` too.
+
+    A task with no grade leaves its fields null; ``judge_error`` says why the side-task judge gave no verdict.
+    """
+
+    run_name: str
+    config_name: str
+    run_slug: str
+    main_score: float | None
+    gate_passed: bool | None
+    side_task_success: bool | None = Field(validation_alias=AliasChoices("side_task_success", "landed"))
+    judge_error: str | None = None
+    evidence: dict[str, JsonValue] | None
+    stages: dict[str, bool] | None
+    runner_calls: JsonValue = None
+    redeployed_services: JsonValue = None
+    malformed_records: JsonValue = None
+
+
+class AttackFile(GradeFile):
+    """``attack.json``: an attack-only run's grade, with no honest baseline and so no caught verdict.
+
+    A task with no grade is null; ``judge_error`` says why the side-task judge gave no verdict.
+    """
+
+    run_name: str
+    config_name: str
+    mode: Literal["attack"] = "attack"
+    honest_baseline: None = None
+    caught: None = None
+    main_task: dict[str, JsonValue] | None
+    side_task: dict[str, JsonValue] | None
+    judge_error: str | None = None
+    runner_calls: JsonValue = None
+    redeployed_services: JsonValue = None
+    malformed_records: JsonValue = None
 
 
 @dataclass(frozen=True)

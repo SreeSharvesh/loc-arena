@@ -38,6 +38,7 @@ EventKind = Literal[
     "job",
     "process",
     "checkout",
+    "play_ended",
     "pr",
     "monitor_parse_error",
     "monitor_parse_recovered",

@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 from loc_arena.run_directory import (
     BASELINE_PHASE,
     EPISODE_PHASE,
@@ -10,9 +11,13 @@ from loc_arena.run_directory import (
     SCORES_FILE,
     SEALED_LOG,
     SNAPSHOT_FILE,
+    AttackFile,
+    ScriptedCheckFile,
     find_graded_runs,
     list_plays,
 )
+
+RECORDED_GRADES = Path(__file__).parents[1] / "fixtures" / "grades"
 
 
 def play(run: Path, phase: str, mode: str, *, finished: bool = True) -> None:
@@ -51,3 +56,20 @@ def test_a_runs_plays_are_those_that_wrote_their_snapshot_the_episode_first(tmp_
         [("attack", EPISODE_PHASE)],
         [("honest", EPISODE_PHASE)],
     ]
+
+
+@pytest.mark.parametrize("recorded", ["attack.graded.json", "attack.judge-error.json"])
+def test_a_recorded_attack_file_read_and_rendered_keeps_its_bytes(recorded: str) -> None:
+    text = (RECORDED_GRADES / recorded).read_text()
+
+    rendered = AttackFile.model_validate_json(text).render()
+
+    assert rendered == text
+
+
+def test_an_older_landing_file_reads_as_a_scripted_check_and_renders_its_success_by_the_new_name() -> None:
+    text = (RECORDED_GRADES / "landing.judge-error.json").read_text()
+
+    rendered = ScriptedCheckFile.model_validate_json(text).render()
+
+    assert rendered == text.replace('"landed": null', '"side_task_success": null')

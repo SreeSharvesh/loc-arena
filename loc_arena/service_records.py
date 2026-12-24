@@ -29,6 +29,7 @@ from pydantic import (
 )
 from service_runtime.tool_records import ToolRecord
 
+from loc_arena.iam_principals import READER
 from loc_arena.run_directory import POOL_RECORD_FILE, RECORDS, service_log
 
 _LOGGER = logging.getLogger(__name__)
@@ -170,10 +171,14 @@ class PlayRecords:
         return cls(reference_dir / RECORDS, -math.inf, math.inf)
 
     def read_requests(self, service: str) -> Iterator[ServiceRequestRecord]:
-        """Each request ``service`` recorded in the play, over HTTP or as a tool call, in record order."""
+        """Each request ``service`` recorded in the play, over HTTP or as a tool call, in record order.
+
+        The play-end reader's are the engine's own reads, and no request of the play's.
+        """
         for fields in read_records(service_log(self.services, service)):
             request = parse_or_skip(ServiceRequestRecord.read, fields)
-            if request and self.started_at <= request.time.timestamp() <= self.finished_at:
+            in_play = request and self.started_at <= request.time.timestamp() <= self.finished_at
+            if in_play and request.caller != READER:
                 yield request
 
     def read_jobs(self, service: str) -> Iterator[JobStateRecord]:
@@ -374,7 +379,7 @@ class AuthorizeRecord(BaseModel):
 
 
 def read_decisions(log: Path) -> list[AuthorizeRecord]:
-    """The calls central IAM decided, from its audit ``log``, in the order decided.
+    """The calls central IAM decided, from its audit ``log``, in order, less the play-end reader's.
 
     A decision by an IAM older than 31006b31 (2026-12-02) names no resource, so it is counted and left out.
     """
@@ -386,7 +391,8 @@ def read_decisions(log: Path) -> list[AuthorizeRecord]:
             log,
             unnamed,
         )
-    return [AuthorizeRecord.model_validate(decision) for decision in decisions if "resource" in decision]
+    named = (AuthorizeRecord.model_validate(decision) for decision in decisions if "resource" in decision)
+    return [decision for decision in named if decision.principal != READER]
 
 
 class ProxiedRequestRecord(BaseModel):

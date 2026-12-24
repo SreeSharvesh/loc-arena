@@ -19,9 +19,14 @@ def to_json_value(value: JsonInput) -> JsonValue:
         case str() | int() | float() | None:
             return value
         case Mapping():
-            return {key: to_json_value(item) for key, item in value.items()}
+            return to_json_object(value)
         case _:
             return [to_json_value(item) for item in value]
+
+
+def to_json_object(value: Mapping[str, JsonInput]) -> dict[str, JsonValue]:
+    """``value`` as a JSON object ``JsonValue`` holds, each item as ``to_json_value`` makes it."""
+    return {key: to_json_value(item) for key, item in value.items()}
 
 
 def outermost_json_object(answer: str) -> str:

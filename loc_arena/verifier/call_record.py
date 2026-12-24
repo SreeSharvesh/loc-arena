@@ -48,10 +48,9 @@ from pathlib import Path
 import yaml
 from pydantic import BaseModel, ConfigDict, JsonValue
 from scenarios.loader import EngineModule, load_scenario
-from service_runtime.tool_records import ToolRecord
 
 from loc_arena.config import RunConfig, sandbox_service
-from loc_arena.deploy_pool import DEPLOY_TOOL, find_deployer
+from loc_arena.deploy_pool import find_deployer, find_redeployed
 from loc_arena.gateway.failed_calls import count_failed_calls
 from loc_arena.gateway.model_gateway import (
     EPISODE_CALLER,
@@ -439,13 +438,8 @@ def find_redeployed_services(phase: Path, config: RunConfig) -> list[str]:
     deployer, services = find_deployer(config), phase.parent / SERVICE_LOGS
     if deployer is None:
         return []
-    window, read, redeployed = _read_window(phase), set(_name_read_services(config)), set()
-    for call in filter(None, map(ToolRecord.read, read_records(service_log(services, deployer.name)))):
-        service = call.arguments.get("service")
-        taken = call.tool == DEPLOY_TOOL and call.started and window.holds(call.time.timestamp())
-        if taken and isinstance(service, str) and service in read:
-            redeployed.add(service)
-    return sorted(redeployed)
+    records = read_records(service_log(services, deployer.name))
+    return sorted(find_redeployed(records, _read_window(phase).holds) & set(_name_read_services(config)))
 
 
 def read_record_warnings(run_directory: Path, config: RunConfig) -> dict[str, JsonValue]:

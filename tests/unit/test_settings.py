@@ -13,6 +13,8 @@ from loc_arena.image_tag import derive_image_tag
 from loc_arena.settings import LocArenaSettings, StackSettings
 from pydantic import BaseModel, JsonValue, ValidationError
 
+from tests.unit._run_configs import RUN_CONFIGS
+
 CONFIGS = Path(__file__).parents[2] / "configs"
 BASE_RUN_CONFIG = "aurora-efficiency.yaml"
 OVERRIDDEN_QUOTA = 7
@@ -196,9 +198,7 @@ def test_an_alias_that_is_not_a_new_name_for_a_runner_model_is_a_config_error(
 
 
 def test_every_config_that_compares_models_sends_each_to_a_different_one() -> None:
-    fragments = ("env.", "models.", "monitors.", "taxonomy.")
-    runs = [path for path in sorted(CONFIGS.glob("*.yaml")) if not path.name.startswith(fragments)]
-    configs = {path.name: load_run_config(path) for path in runs}
+    configs = {path.name: load_run_config(path) for path in RUN_CONFIGS}
 
     upstream = {
         name: [config.settings.gateway.runner_model_aliases[model] for model in config.main_task.candidates]

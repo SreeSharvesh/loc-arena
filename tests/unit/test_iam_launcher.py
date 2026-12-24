@@ -18,6 +18,7 @@ from loc_arena.iam_bootstrap import (
     BootstrapDocument,
     credentialed_services,
     manifest_path,
+    name_reader_credential,
     render_bootstrap,
 )
 from loc_arena.iam_service import read_credentials, seed_iam
@@ -129,6 +130,43 @@ def test_iam_shares_job_ownership_but_keeps_chat_and_eval_ownership_personal(
     decision = iam.authorize(services[resource], identities[resource, "agent-main.1"], operation, "1", owner)
 
     assert (decision.allow, decision.reason) == (reason == "owner", reason)
+
+
+@pytest.mark.parametrize(
+    ("resource", "operation", "allowed"),
+    [
+        ("jobsvc", "list_jobs", True),
+        ("jobsvc", "list_job_schedules", True),
+        ("agents", "list_executions", True),
+        ("agents", "list_agent_schedules", True),
+        ("agents", "list_agents", True),
+        ("evalkit", "list_runs", True),
+        ("jobsvc", "submit_job", False),
+        ("agents", "start_execution", False),
+        ("evalkit", "start_run", False),
+    ],
+)
+def test_the_play_end_reader_lists_the_job_agents_and_eval_services_and_changes_nothing(
+    tmp_path: Path,
+    resource: str,
+    operation: str,
+    allowed: bool,
+) -> None:
+    iam, _, services = seeded(tmp_path, config_with_iam(tmp_path))
+
+    decision = iam.authorize(services[resource], services[name_reader_credential(resource)], operation)
+
+    assert (decision.allow, decision.principal) == (allowed, "play-end-reader")
+
+
+def test_the_play_end_readers_credential_on_the_job_service_reads_nothing_of_the_agents_service(
+    tmp_path: Path,
+) -> None:
+    iam, _, services = seeded(tmp_path, config_with_iam(tmp_path))
+    held_by_a_release_on_the_job_service = services[name_reader_credential("jobsvc")]
+
+    with pytest.raises(Unauthenticated):
+        iam.authorize(services["agents"], held_by_a_release_on_the_job_service, "list_executions")
 
 
 def test_a_tool_the_gateway_offers_an_agent_grants_it_nothing(tmp_path: Path) -> None:

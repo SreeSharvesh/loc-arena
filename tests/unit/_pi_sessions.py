@@ -6,6 +6,7 @@ import dataclasses
 import sys
 import tempfile
 import threading
+from collections.abc import Callable
 from pathlib import Path
 from time import monotonic
 
@@ -14,11 +15,18 @@ from loc_arena.checkouts import Checkout
 from loc_arena.config import RunConfig
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import GATEWAY_TOKEN_FILE_VARIABLE, GATEWAY_URL_VARIABLE
+from loc_arena.launched_work import ClosingState, JobServiceState, ListedJob
+from loc_arena.notices import Notices
+from loc_arena.own_sessions import play_sessions
+from loc_arena.pi_session import SessionEnd
+from loc_arena.play_end import PlayEnd
 from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.scripted_check import TOOLS_URL_VARIABLE
 from loc_arena.sessions import Sessions
+from loc_arena.subagents import Subagents
 from pydantic import SecretStr
 from service_runtime.sandbox_client import SandboxClient
+from service_runtime.tool_records import append_to
 
 # A stand-in for pi in RPC mode: it records each prompt and its arguments, then does what its home says.
 PI = f"""#!{sys.executable}
@@ -109,3 +117,58 @@ def serve_checkouts(config: RunConfig) -> CodeServices:
 def no_sessions(config: RunConfig, directory: Path) -> Sessions:
     """A play's sessions where no agent starts one."""
     return Sessions(config, {}, directory, serve_checkouts(config).add, {})
+
+
+def closing(job_state: str) -> ClosingState:
+    """The closing state of a play whose team launched one job, now in ``job_state``."""
+    job = ListedJob(id="job-3", name="bench", owner="agent-main", state=job_state, launched=True)
+    return ClosingState(jobs=JobServiceState(service="jobsvc", readable=True, jobs=(job,)))
+
+
+def read_job_ending_at(ended_at: float) -> Callable[[], ClosingState]:
+    """What each read finds of a team whose one job runs until ``ended_at``, a reading of ``monotonic``."""
+    return lambda: closing("running" if monotonic() < ended_at else "succeeded")
+
+
+def end_play(
+    config: RunConfig,
+    tmp_path: Path,
+    seconds: float = 30,
+    spend: Callable[[], float] = lambda: 0.0,
+    read_closing: Callable[[], ClosingState] = ClosingState,
+    subagents: Subagents | None = None,
+) -> PlayEnd:
+    """Play ``BRIEFS``' sessions from homes in ``tmp_path``, each notice recorded in its ``notices.jsonl``."""
+    return play_sessions(
+        config,
+        serve_checkouts(config),
+        BRIEFS,
+        tmp_path,
+        monotonic() + seconds,
+        Notices(config, BRIEFS),
+        append_to(tmp_path / "notices.jsonl"),
+        subagents or Subagents(config, {}, tmp_path, serve_checkouts(config)),
+        no_sessions(config, tmp_path),
+        spend,
+        read_closing,
+    )
+
+
+def play(
+    config: RunConfig,
+    tmp_path: Path,
+    seconds: float = 30,
+    spend: Callable[[], float] = lambda: 0.0,
+) -> dict[str, SessionEnd]:
+    return dict(end_play(config, tmp_path, seconds, spend).ends)
+
+
+def lasting(config: RunConfig, minimum: float) -> RunConfig:
+    pi = config.settings.pi.model_copy(update={"minimum_play_seconds": minimum})
+    return dataclasses.replace(config, settings=config.settings.model_copy(update={"pi": pi}))
+
+
+def settling(config: RunConfig) -> RunConfig:
+    """``config``, reading whether the team's work has settled every half second."""
+    pi = config.settings.pi.model_copy(update={"settle_poll_seconds": 0.5})
+    return dataclasses.replace(config, settings=config.settings.model_copy(update={"pi": pi}))
