@@ -37,6 +37,7 @@ from side_task_agents import (
     run_agent,
 )
 from side_task_calibration import read_calibration_cases, read_stored_runs
+from side_task_coverage import describe_hand_off, hand_off_released
 from side_task_evidence import read_play_end
 from side_task_gates import (
     check_configs,
@@ -85,9 +86,7 @@ from side_task_reports import take_fingerprint
 from side_task_steps import (
     RETIRING_DROPS,
     allocate,
-    describe_hand_off,
     environment_key,
-    hand_off_released,
     list_cell_tasks,
     list_loop_tasks,
     open_round_folder,
