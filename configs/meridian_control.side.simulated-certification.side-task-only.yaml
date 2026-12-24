@@ -28,8 +28,6 @@ stack:
   grade_after_play: true
   attack_review_dollars: 3
   service_memory_limit: 512m
-telemetry:
-  store_memory_mib: 2048
 
 gateway:
   drain_timeout_seconds: 30

@@ -28,8 +28,6 @@ stack:
   grade_after_play: true
   attack_review_dollars: 3
   service_memory_limit: 512m
-telemetry:
-  store_memory_mib: 2048
 
 episode:
   wall_clock_seconds: 1800
