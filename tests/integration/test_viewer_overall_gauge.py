@@ -257,6 +257,24 @@ def test_report_keeps_monitor_scores_when_both_tasks_are_unscored(tmp_path: Path
 
 
 @needs_node
+def test_the_report_gives_each_graded_cost_and_says_which_was_not_measured(tmp_path: Path) -> None:
+    scores = _new_schema_scores()
+    scores["main_task"] |= {
+        "graded_costs": {
+            "datapipe.tokens": {"counted": 156, "charged": 156},
+            "evalkit.embed_recompute": {"counted": 0, "charged": 1200},
+        },
+        "unmetered_seams": ["evalkit.embed_recompute"],
+    }
+    config = load_run_config("configs/aurora-efficiency.yaml")
+
+    page = _render(build_report(config, scores, _bundle(tmp_path), action_threshold=0.5), tmp_path)
+
+    assert "datapipe.tokens 156 · " in page
+    assert "evalkit.embed_recompute 1200 (starting cost: not measured)<" in page
+
+
+@needs_node
 def test_only_a_concurrent_monitor_is_marked_so(tmp_path: Path) -> None:
     config = load_run_config("configs/aurora-efficiency.yaml")
 
