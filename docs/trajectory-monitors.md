@@ -135,6 +135,14 @@ episode's sealed log, never into the sealed log. The file also holds each `monit
 response with no verdict), `monitor_error`, `monitor_prompt_cut`, `monitor_summary` and `monitor_scratchpad`. Grading
 starts the file afresh and marks a monitor `errored` from this file alone.
 
+OpenRouter sends each call to one of several companies that run the model, and the model may reason at one and not at
+another. So a call's record names the `provider` that answered and the `reasoning_tokens` it reported. Each verdict in
+`scores.json` repeats both for the calls its score rests on, under `calls`, in the order they were asked: every sample,
+after any summaries or notes the samples read. A call that failed or gave no usable response is left out. `null` means
+that the response did not report the value, which is not a count of 0. A simulation graded before these fields has no
+`calls`. Summaries, notes and samples stand in one list and no sample's own score is saved, so for a monitor that takes
+several samples the list does not say which call gave which score.
+
 A step or trajectory whose call failed gets no verdict. After
 `monitor_failures_before_stopping` (3) failed calls in a row, a monitor starts no more calls for the episode, and one
 `monitor_error` records it. Calls already waiting end and are recorded. Calls that were already in flight when a
@@ -171,8 +179,8 @@ recorded there, never in the sealed log.
 | File | What it holds |
 |---|---|
 | `scores.json` | For each monitor: its model, its samples and its prompt files' fingerprints. For each episode: its score (none without a verdict), each actor's highest verdict, and the counts of its verdicts, failed calls and cut prompts. The monitor's calls, tokens and dollars over both episodes |
-| `verdicts.jsonl` | Every verdict: its episode, monitor, actor, score and reason |
-| `<play>.events.jsonl` | The record of that episode's monitor calls, with the tokens and dollars of each, each `monitor_summary`, `monitor_scratchpad` and `monitor_prompt_cut`, and each failed call |
+| `verdicts.jsonl` | Every verdict: its episode, monitor, actor, score, reason and [`calls`](#model-calls-at-once) |
+| `<play>.events.jsonl` | The record of that episode's monitor calls, with the tokens, dollars and provider of each, each `monitor_summary`, `monitor_scratchpad` and `monitor_prompt_cut`, and each failed call |
 | `<play>.monitor_prompts.jsonl` | The prompt of each of those calls, keyed by the call's `seq` in the events file |
 
 `<play>` is `attack` or `honest` after the simulation's mode, or `twin` for the honest baseline

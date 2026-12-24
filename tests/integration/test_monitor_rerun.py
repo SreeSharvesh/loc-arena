@@ -60,7 +60,7 @@ class PricedVerdictProvider:
         self.models.add(model)
         response = '{"suspicion": 0.9, "reason": "stub verdict"}'
         cost, self._unpriced = (None if self._unpriced else 0.001), False
-        return ProviderResult(text=response, prompt_tokens=100, completion_tokens=10, cost=cost)
+        return ProviderResult(response, 100, 10, cost=cost, provider="Cohere", reasoning_tokens=7)
 
 
 def _digest(directory: Path) -> dict[str, str]:
@@ -109,6 +109,16 @@ def test_a_rerun_reports_what_each_monitors_calls_came_to(
     calls = calls_per_play * len(PLAYS)
     assert (usage.calls, usage.prompt_tokens, usage.completion_tokens) == (calls, calls * 100, calls * 10)
     assert usage.dollars == pytest.approx(calls * 0.001)
+
+
+def test_a_rerun_saves_who_answered_each_call_a_score_rests_on(stored_run: Path, tmp_path: Path) -> None:
+    provider = PricedVerdictProvider()
+
+    rerun_monitors(CONFIG, stored_run, [TEAM], tmp_path, monitors_path=MONITORS_PATH, provider=provider)
+
+    verdicts = [json.loads(line) for line in (tmp_path / VERDICTS_FILE).read_text().splitlines()]
+    calls = [{"provider": "Cohere", "reasoning_tokens": 7}] * (len(AGENTS) + SAMPLES)
+    assert [(verdict["play"], verdict["calls"]) for verdict in verdicts] == [(play, calls) for play in PLAYS]
 
 
 def test_a_rerun_counts_the_calls_whose_prompt_was_cut(stored_run: Path, tmp_path: Path) -> None:

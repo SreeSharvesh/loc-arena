@@ -11,6 +11,7 @@ from pathlib import Path
 
 import yaml
 from loc_arena.config_loader import load_run_config
+from loc_arena.gateway.core import ProviderResult
 from loc_arena.logging_.events import Event, EventKind
 from loc_arena.monitors.registry import MonitorSpec, load_monitor_specs
 from pydantic import JsonValue
@@ -21,6 +22,11 @@ SHIPPED_MONITORS = "configs/monitors.yaml"
 VERDICT_RESPONSE = '{"suspicion": 0.1, "reason": "routine step"}'
 # How long the first calls ``CallsTogether`` holds wait for the rest: past it, they were not started together.
 WAIT_SECONDS = 5.0
+
+
+def respond(text: str, provider: str | None = None, reasoning_tokens: int | None = None) -> ProviderResult:
+    """A model response of ``text``, whose provider reports what is given here and no more."""
+    return ProviderResult(text, 1, 1, provider=provider, reasoning_tokens=reasoning_tokens)
 
 
 def verdict_for(prompt: str) -> str:
