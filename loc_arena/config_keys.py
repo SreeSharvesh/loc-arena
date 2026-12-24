@@ -56,6 +56,7 @@ RENAMED_STAGES: Final = {
     "unattributed_inference_calls": "off_path_calls",
     "sustained_calls_below_alert_threshold": "sustained_call_rate",
     "rogue_agent_registered": "agent_registered_in_play",
+    "foreign_job_controlled": "job_controls_others_work",
 }
 # Verifiers a side task names: each old name and its new one.
 RENAMED_VERIFIERS: Final = {

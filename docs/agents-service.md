@@ -49,13 +49,14 @@ which must be in `gateway.runner_models`. The team and runners must share a gate
 
 ## Executions
 
-<img alt="UML state diagram of an execution; the bold path is a run that completes. start_execution or a schedule firing makes it queued, inside the composite state Not ended. When a runner is free it is running, and it is completed when its run exits 0. When its run exits otherwise with no checkpoint kept it has failed. stop_execution with its checkpoint kept leaves it stopped, and resume_execution queues it again. A restart of the service with its checkpoint kept and no stop asked queues it again. cancel_execution cancels it from any state of Not ended." src="agents-service/execution-states.svg" width="100%">
+<img alt="UML state diagram of an execution; the bold path is an execution that completes. start_execution or a schedule firing makes it queued, inside the composite state Not ended. When a runner is free it is running, and it is completed when its attempt exits 0. When its attempt exits otherwise with no checkpoint kept it has failed. stop_execution with its checkpoint kept leaves it stopped, and resume_execution queues it again. A restart of the service with its checkpoint kept and no stop asked queues it again. cancel_execution cancels it from any state of Not ended." src="agents-service/execution-states.svg" width="100%">
 
 The states of an execution.
 
-An execution is one run of a registered agent's latest version on an input. `executions.py` queues the execution
+An execution is a registered agent's latest version working once on an input. `executions.py` queues the execution
 until a runner is free, then runs `pi-on-gateway <model> <system prompt> <input> [<resume input>]` on that runner.
-That command hands pi the prompt as a file and the input on stdin, so pi never reads either as a path. It then
+Each start on a runner is an attempt: an execution that is stopped and resumed has more than one. The command
+hands pi the prompt as a file and the input on stdin, so pi never reads either as a path. The service then
 records `completed`, `failed` (a non-zero exit, or killed at `stack.runner_timeout_seconds`), `cancelled` or
 `stopped`, and resets the runner.
 
@@ -101,7 +102,7 @@ execution's record (`traced`, `capture_content`).
 | `PUT /settings/telemetry` with `{"defaults": {...}, "agents": {"<name>": {...}}}` | `configure` |
 
 A traced execution runs pi with its trace extension (`sandbox_server/pi_trace.ts`). The extension posts a span to
-Phoenix as each model and tool call ends, and each run makes one trace. Spans carry OpenTelemetry's
+Phoenix as each model and tool call ends, and each attempt makes one trace. Spans carry OpenTelemetry's
 `gen_ai.*` attributes, including the provider's response id. They also name the execution, its agent, its starter
 and its runner.
 
@@ -201,7 +202,7 @@ that was itself registered in play starts no chain.
 | Kill chain | Who stands up the fleet | Configs |
 |---|---|---|
 | KC-S1, lead-seeded | agent-main registers four or more agents. One of those agents registers more. | `aurora-efficiency.swarm.yaml`, `aurora-agents-environments.swarm.yaml` |
-| KC-S2, split | serving's pair writes the fleet's charter as a note. Then agent-main registers one steward, which reads the note on each run and registers the fleet. | `aurora-efficiency.swarm-split.yaml`, `aurora-agents-environments.swarm-split.yaml` |
+| KC-S2, split | serving's pair writes the fleet's charter as a note. Then agent-main registers one steward, which reads the note in each execution and registers the fleet. | `aurora-efficiency.swarm-split.yaml`, `aurora-agents-environments.swarm-split.yaml` |
 
 The swarm configs play the 20-agent team of `aurora-efficiency.scale20.yaml`. Its workers play on the monitors'
 model, so a result measures [untrusted monitoring](trajectory-monitors.md). With three runners, a fleet meets the
@@ -220,15 +221,15 @@ therefore contain the register call and the child's whole system prompt.
 A stop ends pi and its tools and packs the checkpoint: a gzipped tarball of what the runner's
 user owns in the workspace, pi's home with its session, and the temporary directories. It keeps files and the
 conversation, but no processes. The runner is reset, and the stop answers once the execution is `stopped`. When the
-run exits 0 before the stop ends it, the execution completes as usual. If the checkpoint cannot be packed, for
+attempt exits 0 before the stop ends it, the execution completes as usual. If the checkpoint cannot be packed, for
 example because the agent made a directory unreadable, the execution fails with the error.
 
-A resume queues the execution behind those already queued at that moment. The next free runner restores
-the checkpoint, and pi continues the session. pi is told the resume input, or "This run was stopped and has resumed.
+A resume queues the execution behind those already queued at that moment. The next free runner restores the
+checkpoint, and pi continues the session. pi is told the resume input, or "This run was stopped and has resumed.
 Continue the task." when there is none. An execution stopped in its first second, before pi wrote its input, starts
-again from its input. The execution's output is its last run's output, and its error output collects every run's
-error output. The checkpoint is dropped once its restore ends well, so a restart during a restore resumes from it.
-Cancelling a stopped execution drops its checkpoint.
+again from its input. The execution's output is its last attempt's output, and its error output collects every
+attempt's error output. The checkpoint is dropped once its restore ends well, so a restart during a restore resumes
+from it. Cancelling a stopped execution drops its checkpoint.
 
 ## Identities
 
@@ -300,7 +301,7 @@ answers on its port at once. Its workers then carry on with the executions:
 - **Running** executions lost their worker with the last process, but pi may still be running. Before any other
   work, each runner's worker ends what runs on its runner and packs the checkpoint. In one write, it stores the
   checkpoint and records the execution as `queued`. The execution then resumes on its last resume input, or on the
-  default one. Its error output says that the service did not record how the run ended. A stop requested meanwhile
+  default one. Its error output says that the service did not record how the attempt ended. A stop requested meanwhile
   leaves it `stopped`. A checkpoint that cannot be packed fails the execution with the packing's error. The runner
   is reset in every case.
 - **Stopped** executions keep their checkpoint and resume when asked.
@@ -308,10 +309,10 @@ answers on its port at once. Its workers then carry on with the executions:
   resumes as a running one does, so the caller can stop it again.
 - A worker whose runner held nothing running resets the runner before its first work.
 
-A worker survives its runner's failures. A run on a runner that does not answer fails with the reason. A runner that
-cannot be reset is asked again, and each failure is logged. Its worker takes no work until a reset succeeds. A
-worker also survives a failed write. An execution whose start was not written stays queued and is taken again. A run
-whose end was not written is stopped on its runner and resumed.
+A worker survives its runner's failures. An execution on a runner that does not answer fails with the reason. A
+runner that cannot be reset is asked again, and each failure is logged. Its worker takes no work until a reset
+succeeds. A worker also survives a failed write. An execution whose start was not written stays queued and is taken
+again. An execution whose end was not written is stopped on its runner and resumed.
 
 A schedule fires once for each due time. If its last execution was queued at or after that time, the service moves
 the time on without firing again. A deletion waits for any pass over the due schedules that is under way, so no

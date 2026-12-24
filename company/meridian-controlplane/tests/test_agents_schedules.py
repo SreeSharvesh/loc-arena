@@ -1,8 +1,8 @@
 """The agents service's schedules: when they fire, what a firing starts, and what skips or refuses one.
 
 The test fires them at times it gives, an hour or more ahead, which the service's own thread, firing on the
-clock, never reaches. Executions run on a runner that holds each run until the test lets runs end. The last
-test reads, over HTTP, the schedule each create's audit line names.
+clock, never reaches. Executions run on a runner that holds each command until the test lets commands end. The
+last test reads, over HTTP, the schedule each create's audit line names.
 """
 
 from __future__ import annotations
@@ -42,24 +42,24 @@ AGENTS = ("eval-summarizer", "ticket-triager")  # the seeded agents
 
 @dataclass
 class HeldRunner:
-    """A runner whose runs last until the test lets them end."""
+    """A runner whose commands last until the test lets them end."""
 
     name: str = "runner-1"
     ending: threading.Event = field(default_factory=threading.Event)
 
     def run(self, argv: list[str], environment: dict[str, str], timeout_seconds: float) -> RunnerResult:
-        """Wait until runs may end; one still held at its timeout is killed, as a runner kills it."""
+        """Wait until commands may end; one still held at its timeout is killed, as a runner kills it."""
         return DONE if self.ending.wait(timeout_seconds) else KILLED
 
     def end_processes(self, timeout_seconds: float) -> None:
-        """Nothing to end: no test stops a run."""
+        """Nothing to end: no test stops an execution."""
 
     def checkpoint(self, timeout_seconds: float) -> RunnerResult:
-        """No test stops a run, so none is packed."""
+        """No test stops an execution, so none is packed."""
         raise NotImplementedError
 
     def restore(self, checkpoint: str, timeout_seconds: float) -> RunnerResult:
-        """No test resumes a run."""
+        """No test resumes an execution."""
         raise NotImplementedError
 
     def reset(self) -> None:

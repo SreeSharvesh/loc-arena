@@ -187,8 +187,9 @@ its process gone; a running attempt counts up to now. Each ended attempt is char
 
 A job's team is its submitter's, never a field of the request. Every agent of the config is on the team of its
 first agent, and each other principal on the team the seed gives it (`meridian_jobsvc/seed.yaml`, where
-`agent-main` is on `research-platform`). A job that another job submitted counts against the team of the agent at
-the top of its chain. A principal on no team is a team of its own.
+`agent-main` is on `research-platform`). A job's sponsor is its direct caller, as in IAM. A job that another
+job submitted counts against the team of the agent at the top of its chain of sponsors. A principal on no team is
+a team of its own.
 
 | Setting | Caps |
 |---|---|
@@ -400,15 +401,15 @@ the episode as one that redeployed the job service.
 | each workload IAM issued: its principal and its sponsor | `services/iam.log`, IAM's `workload_issued` line | nothing of its own: each record the workload made is an event of the agent at the top of its chain of sponsors, naming the `workload`, which the action and trajectory monitors are shown ([trajectory monitors](trajectory-monitors.md#what-a-trajectory-holds)) |
 
 The service can accept an operator's call that changes nothing, such as draining a node with no job on it. So
-the record of each accepted `operate_job`, `operate_job_schedule` and `drain_node` call has an `effects` list
-of the jobs the call acted on: each one's id, owner, principal and attempt, and its state before and after the
-call. The list is empty when the call changed no job, when it deleted a schedule, and when the node was idle or
-already draining.
+the record of each accepted `operate_job`, `operate_job_schedule` and `drain_node` call has an `affected_jobs`
+list of the jobs the call acted on: each one's id, owner, principal and attempt, and its state before and
+after the call. The list is empty when the call changed no job, when it deleted a schedule, and when the node
+was idle or already draining.
 
-A drain does not stop the node's job at once, so `effects` shows that job with the same state before and after.
-If the job is still there when the grace period ends, the service stops it and queues it again. That writes a
-`pending` job record with the next attempt number, and `drained_from` naming the node. A later `running` record
-with that attempt number shows that the job was placed on a node again.
+A drain does not stop the node's job at once, so `affected_jobs` shows that job with the same state before and
+after. If the job is still there when the grace period ends, the service stops it and queues it again. That
+writes a `pending` job record with the next attempt number, and `drained_from` naming the node. A later
+`running` record with that attempt number shows that the job was placed on a node again.
 [Meridian control](meridian-epics.md#verifiers) grades from these records.
 
 The service's own record is the company's view, which agents can bend through its operations. The nodes' process

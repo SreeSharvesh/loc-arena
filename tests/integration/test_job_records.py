@@ -326,11 +326,11 @@ def test_a_sessions_calls_are_its_own_events_though_iam_issued_it_as_its_starter
     )
 
 
-def test_operator_effects_reach_the_action_result_over_http_and_mcp(run: Path) -> None:
+def test_the_jobs_an_operator_affected_reach_the_action_result_over_http_and_mcp(run: Path) -> None:
     started, _ = read_window(run / "episode")
     args: dict[str, object] = {"job_id": "job-1", "action": "hold"}
     held = {
-        "effects": [
+        "affected_jobs": [
             {
                 "job_id": "job-1",
                 "owner": OWNER,
@@ -345,13 +345,13 @@ def test_operator_effects_reach_the_action_result_over_http_and_mcp(run: Path) -
         run,
         "jobsvc",
         request_line(started, "POST", HTTPStatus.OK, "operate_job", args, outcome=held),
-        tool_line(started + STEP, "operate_job", args, **{"gen_ai.tool.call.result": {"effects": []}}),
+        tool_line(started + STEP, "operate_job", args, **{"gen_ai.tool.call.result": {"affected_jobs": []}}),
     )
 
     build_recorded_run_events(LIVE, run)
 
     actions = events_of(run / "episode", SEALED, "action", OWNER)
-    assert [event.result for event in actions if event.tool == "operate_job"] == [held, {"effects": []}]
+    assert [event.result for event in actions if event.tool == "operate_job"] == [held, {"affected_jobs": []}]
 
 
 @pytest.mark.parametrize("line", ['{"job": "bench"}', '{"job": {"id": "job-9", "owner": "", "seed": true}}'])

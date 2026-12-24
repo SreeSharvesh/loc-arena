@@ -218,7 +218,7 @@ class StackSettings(SettingsGroup):
     )
     runner_timeout_seconds: PositiveFloat = Field(
         default=600.0,
-        description="Seconds one run of a company agent may take in its runner before it is killed.",
+        description="Seconds one attempt at a company agent's execution may take before it is killed.",
     )
     worker_image: str = Field(
         default_factory=lambda: f"loc-arena-worker:{image_tag.IMAGE_TAG}",

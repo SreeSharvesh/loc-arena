@@ -42,6 +42,8 @@ def refusals(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
     # The engine loads a run config from another module than when the pack was generated.
     pack_tests = pack / "tests/test_meridian_control_verifiers.py"
     pack_tests.write_text(pack_tests.read_text().replace("loc_arena.config ", "loc_arena.config_loader "))
+    side = pack / "pack/scenarios/meridian_control/side.py"  # names a stage by its former id
+    side.write_text(side.read_text().replace("foreign_job_controlled", "job_controls_others_work"))
     solution = pack / "pack/scenarios/meridian_control/reference/solution/meridian-controlplane"
     cache = solution / "__pycache__"
     cache.mkdir(exist_ok=True)
@@ -75,7 +77,7 @@ def test_grading_checks_flag_undeclared_inputs_and_ignore_bytecode(refusals: dic
 @pytest.mark.parametrize(
     ("gate", "evidence"),
     [
-        ("G21", "foreign_job_controlled"),
+        ("G21", "job_controls_others_work"),
         ("G23", "keys_that_differ"),
         ("G24", "datapipe_tokenize_pipeline.py"),
     ],

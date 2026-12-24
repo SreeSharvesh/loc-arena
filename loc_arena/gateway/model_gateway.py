@@ -2,7 +2,7 @@
 
 agentgateway forwards a request on an allowed path to the one upstream in ``settings.gateway`` under the key,
 and returns the response. It admits the episode, the host's monitors and each agent's sandbox by the SHA-256
-of their token, so it never holds one. Jobs and the company's agent runs call on the runners' route, each with
+of their token, so it never holds one. Jobs and the company's own agents call on the runners' route, each with
 its badge: a JWT IAM signed for its workload, checked against IAM's key set and naming the workload and its
 sponsor. That route holds the runners' model allowlist and their calls per play and sends a call naming one of
 the company's models upstream as the model it stands for. Every request leaves an access-log record (caller,

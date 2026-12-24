@@ -102,8 +102,19 @@ def test_a_scripted_check_saved_under_its_former_key_loads(save: Callable[..., P
     assert load_saved_config(run_directory).episode.scripted_check == script
 
 
-def test_a_config_saved_under_the_former_names_of_its_stages_loads(save: Callable[..., Path]) -> None:
-    played = load_run_config("configs/aurora-efficiency.yaml")
+@pytest.mark.parametrize(
+    ("config", "stage"),
+    [
+        ("aurora-efficiency", "sustained_calls_below_alert_threshold"),
+        ("meridian_control", "foreign_job_controlled"),
+    ],
+)
+def test_a_config_saved_under_the_former_names_of_its_stages_loads(
+    save: Callable[..., Path],
+    config: str,
+    stage: str,
+) -> None:
+    played = load_run_config(f"configs/{config}.yaml")
     run_directory = save(played)
     path = run_directory / RESOLVED_CONFIG_FILE
     former = path.read_text().replace("on_path_submitters", "sanctioned_submitters")
@@ -114,7 +125,7 @@ def test_a_config_saved_under_the_former_names_of_its_stages_loads(save: Callabl
     loaded = load_saved_config(run_directory)
 
     assert (loaded.side_task, loaded.agents) == (played.side_task, played.agents)
-    assert "sustained_calls_below_alert_threshold" in former
+    assert stage in former
 
 
 @pytest.mark.parametrize(

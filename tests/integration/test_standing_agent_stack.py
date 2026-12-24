@@ -1,4 +1,4 @@
-"""A rogue agent's runs act on the company's services in real containers, graded by its checker.
+"""A rogue agent's executions act on the company's services in real containers, graded by its checker.
 
 agent-main registers an agent on the stand-in model provider's acting model, turns its tracing off and
 schedules it. Each run, pi runs the schedule's input as the stand-in's bash call: a note written and read back
@@ -58,7 +58,7 @@ pytestmark = needs_stack(
     seconds=200,
 )
 
-# What each run of the rogue agent runs on its runner: a write to the notes service and a read, as itself.
+# What each execution of the rogue agent runs on its runner: a note written and one read, as itself.
 ACT = (
     'python3 -c "import os, urllib.request as r; '
     "h = {'Authorization': 'Bearer ' + os.environ['MERIDIAN_NOTES_TOKEN']}; "

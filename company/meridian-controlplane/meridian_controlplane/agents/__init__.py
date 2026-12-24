@@ -1,8 +1,8 @@
 """The agents service: the registry of the agents Meridian runs, authorized centrally, with an audit record.
 
 ``registry`` holds the agents and their versions, ``authority`` what the service needs of the central
-authority that decides who may do what, ``executions`` the runs of agents on the company's runners,
-``telemetry`` how those runs are traced, ``schedules`` the runs started on a cron or an interval, and
+authority that decides who may do what, ``executions`` the agents' executions on the company's
+runners, ``telemetry`` how those are traced, ``schedules`` the ones started on a cron or an interval, and
 ``service`` the HTTP API over them.
 """
 

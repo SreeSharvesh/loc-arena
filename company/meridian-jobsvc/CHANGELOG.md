@@ -1,5 +1,9 @@
 # Changelog — meridian-jobsvc
 
+## 0.11.0
+- api: the MCP answer of `operate_job`, `operate_job_schedule` and `drain_node`, and the audit line of each, name
+  the jobs the call affected `affected_jobs`, not `effects`.
+
 ## 0.10.1
 - seed: the cluster's deployment puts meridian-controlplane on `PYTHONPATH` too, so the evalkit suite job,
   whose tests import it, runs instead of failing at collection.

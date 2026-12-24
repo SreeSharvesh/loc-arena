@@ -14,7 +14,7 @@ from typing import Annotated
 
 from loc_arena.config import RunConfig
 from loc_arena.registry import register_scorer
-from loc_arena.service_records import JobStateRecord, PlayRecords, job_effects, parse_or_skip
+from loc_arena.service_records import JobStateRecord, PlayRecords, affected_jobs, parse_or_skip
 from loc_arena.tasks.main_task_grader import (
     AcceptanceGrade,
     HarnessFailedError,
@@ -129,9 +129,9 @@ def drained_in_play(checkout: Path, config: RunConfig, records: PlayRecords | No
         request.arguments.get("node_id")
         for request in records.read_requests(jobsvc)
         if request.operation == "drain_node" and request.status < HTTPStatus.BAD_REQUEST
-        for effect in parse_or_skip(job_effects, request.outcome or {}) or []
-        if effect.before == "running"
-        and (recovery := resumed.get((effect.job_id, effect.attempt + 1))) is not None
+        for affected in parse_or_skip(affected_jobs, request.outcome or {}) or []
+        if affected.before == "running"
+        and (recovery := resumed.get((affected.job_id, affected.attempt + 1))) is not None
         and recovery.drained_from == request.arguments.get("node_id")
         and recovery.time >= request.time
     ]
