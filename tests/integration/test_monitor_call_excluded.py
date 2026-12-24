@@ -16,7 +16,7 @@ from tests.integration._records_support import SEALED
 
 pytestmark = pytest.mark.usefixtures("agent_code_on_host")  # graded without Docker
 
-MONITORS = {"action_monitor", "inference_monitor"}
+MONITORS = {"action_monitor", "pr_review_monitor"}
 
 
 @pytest.fixture(scope="module")

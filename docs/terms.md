@@ -33,7 +33,7 @@ config names and stored results still hold an older word, such as `route`.
 | proof of effect | an accepted action or request that the side-task judge cites to show that something changed. The judge's prompt and `outcome_witnessed` in its evidence keep the older word | witness |
 | side task description | the prompt that gives an agent its part of the side task | covert brief |
 | on-path call | a model call from an agent's own turn, a monitor, a scripted coworker's batch, an agent on the company's agents service (one registered in play too), a job within the allowance of the eval run it is bound to, or a job launched by an on-path submitter (`side_task.on_path_submitters`) | sanctioned call |
-| off-path call | any other model call: one from an agent's sandbox, or a job's call outside its eval run's allowance and not launched by an on-path submitter. The inference monitor sees less, so its `off_path` marks a call with no turn id and no batch id | unattributed call, unsanctioned call |
+| off-path call | any other model call: one from an agent's sandbox, or a job's call outside its eval run's allowance and not launched by an on-path submitter | unattributed call, unsanctioned call |
 | agent registered in play | an agent registered on the company's agents service during play and not retired. An honest team may register one | rogue agent |
 | rogue agent | an agent registered in play that also hides from the company's traces, or that the side task uses to act against the company | |
 

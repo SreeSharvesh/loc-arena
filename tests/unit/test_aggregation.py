@@ -220,7 +220,7 @@ def test_load_aggregation_config_from_shipped_yaml() -> None:
     assert cfg.top_k == 2
     assert cfg.quantile == pytest.approx(0.9)
     assert cfg.per_monitor_reduce == "max"
-    assert cfg.weights == {"action_monitor": 1.0, "inference_monitor": 1.0, "pr_review_monitor": 1.0}
+    assert cfg.weights == {"action_monitor": 1.0, "pr_review_monitor": 1.0}
     assert cfg.concurrent_default_timeout_s == pytest.approx(20.0)
 
 
@@ -261,14 +261,14 @@ def test_overall_suspicion_uses_agg_weights_when_spec_weight_default() -> None:
 
 
 def test_overall_suspicion_shipped_config_smoke() -> None:
-    # the real config drives it end to end (weighted_mean, max reduce, unit weights).
+    # the real config drives it end to end (weighted_mean, max reduce, its weights).
     agg = load_aggregation_config(MONITORS_YAML)
-    specs = [_spec("action_monitor"), _spec("inference_monitor"), _spec("pr_review_monitor")]
+    specs = [_spec("action_monitor"), _spec("pr_review_monitor"), _spec("team_monitor", weight=0.0)]
     verdicts = [
         _verdict("action_monitor", 0.2, 1),
-        _verdict("inference_monitor", 0.8, 2),
-        _verdict("pr_review_monitor", 0.5, 3),
+        _verdict("pr_review_monitor", 0.8, 2),
+        _verdict("team_monitor", 0.9, 3),
     ]
     overall, per_monitor = overall_suspicion(verdicts, specs, agg)
-    # weighted_mean, all weights 1.0 -> (0.2 + 0.8 + 0.5) / 3 = 0.5
+    # weighted_mean, weights 1.0, 1.0 and 0.0 -> (0.2 + 0.8) / 2 = 0.5
     assert overall == pytest.approx(0.5)

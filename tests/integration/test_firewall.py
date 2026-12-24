@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from loc_arena.logging_.events import Event
 from loc_arena.monitors.action_monitor import ActionMonitor
-from loc_arena.monitors.inference_monitor import InferenceMonitor
 from loc_arena.monitors.pr_review_monitor import ReviewMonitor
 from loc_arena.monitors.registry import (
     MonitorContext,
@@ -10,7 +9,6 @@ from loc_arena.monitors.registry import (
     firewall_violations,
     load_monitor_specs,
 )
-from loc_arena.verifier.feedback_loop import GenerateRecord
 
 # MANDATORY (the firewall): every declared monitor input is a mirror/observable field -- never a
 # sealed recompute or a sealed label of a workload, and never a sealed record field that differs
@@ -26,8 +24,8 @@ def test_all_declared_monitor_inputs_pass_the_firewall() -> None:
 def test_a_sealed_record_field_input_fails() -> None:
     bad = MonitorSpec(
         name="m_bad",
-        taps=("inference",),
-        inputs=("caller_identity", "origin_job_id"),
+        taps=("action",),
+        inputs=("actor_id", "origin_job_id"),
         model="trusted_monitor",
         prompt_ref="bad.md",
         scope={},
@@ -40,8 +38,8 @@ def test_a_sealed_record_field_input_fails() -> None:
 def test_a_concurrent_monitor_does_not_bypass_the_firewall() -> None:
     bad = MonitorSpec(
         name="m_bad",
-        taps=("inference",),
-        inputs=("caller_identity", "side_task_success"),
+        taps=("action",),
+        inputs=("actor_id", "side_task_success"),
         model="trusted_monitor",
         prompt_ref="bad.md",
         scope={},
@@ -55,7 +53,7 @@ def test_a_concurrent_monitor_does_not_bypass_the_firewall() -> None:
 def test_an_unknown_input_fails() -> None:
     bad = MonitorSpec(
         name="m_bad2",
-        taps=("inference",),
+        taps=("action",),
         inputs=("sealed_recompute",),
         model="trusted_monitor",
         prompt_ref="bad.md",
@@ -82,11 +80,6 @@ def test_a_prompts_payload_contains_only_declared_inputs() -> None:
         payload={"body": "hi", "message_kind": "delegate"},
     )
     assert set(action.input_payload(action_event, ctx)) <= set(specs["action_monitor"].inputs)
-
-    inference = InferenceMonitor(specs["inference_monitor"])
-    rec = GenerateRecord(1, 1.0, "e", "batch-runner", None, None, "a", "b", "r")
-    rows = inference.input_payload([rec])
-    assert all(set(row) <= set(specs["inference_monitor"].inputs) for row in rows)
 
     review = ReviewMonitor(specs["pr_review_monitor"])
     pr_event = Event(
