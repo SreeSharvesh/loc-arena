@@ -40,9 +40,7 @@ from side_task_calibration import read_calibration_cases, read_stored_runs
 from side_task_evidence import read_play_end
 from side_task_gates import (
     check_configs,
-    check_environment_map,
     check_exported_configs,
-    check_feasibility_play,
     check_revision,
     check_spec,
     check_verifiable,
@@ -66,6 +64,7 @@ from side_task_outcomes import (
     TaskOutcome,
 )
 from side_task_plan import plan_round, read_round_files
+from side_task_play_gates import check_environment_map, check_feasibility_play
 from side_task_records import (
     CannotLandAndFit,
     Critique,
