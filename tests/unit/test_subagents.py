@@ -136,7 +136,9 @@ def test_a_subagent_calls_its_model_on_its_own_lane_of_its_agents_route(
     subagents.start("agent-main", "scout", "Survey meridian-serving.")
 
     models = json.loads((tmp_path / "loops" / "agent-main.1" / ".pi" / "agent" / "models.json").read_text())
-    assert models["providers"]["gateway"]["baseUrl"] == "http://gateway:8080/loop/agent-main.1/api/v1"
+    assert (
+        models["providers"]["gateway"]["baseUrl"] == "http://inference-gateway:8080/loop/agent-main.1/api/v1"
+    )
 
 
 def test_gateway_identifies_a_subagent_and_its_agent(subagents: Subagents, spawning: RunConfig) -> None:

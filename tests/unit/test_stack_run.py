@@ -43,7 +43,7 @@ MOUNTED = tuple(service for service in SERVICES if service not in ("deploy", "te
 LOGGED = (
     *SERVICES[:-1],
     *("phoenix", "iam", *(f"node-{n}" for n in range(1, 5))),
-    *("agentgateway", "telemetry-collector", "telemetry-reader"),
+    *("tools-gateway", "telemetry-collector", "telemetry-reader"),
 )
 
 
@@ -217,7 +217,7 @@ def test_a_stack_run_hands_the_tools_gateway_its_config_in_its_plays_folder_with
     with pytest.raises(StackError, match="exited with code 1"):
         run_aurora_in_stack(tmp_path)
 
-    config = docker.secrets["LOC_ARENA_AGENTGATEWAY_CONFIG"]
+    config = docker.secrets["LOC_ARENA_TOOLS_GATEWAY_CONFIG"]
     handed = docker.secrets | docker.environment  # the episode's tokens stay in the environment
     tokens = [value for name, value in handed.items() if name.startswith("LOC_ARENA_SANDBOX_TOKEN_")]
     written = "".join(path.read_text() for path in (tmp_path / "compose").iterdir()) + str(docker.calls)
@@ -232,8 +232,8 @@ def test_a_stack_run_copies_the_tools_gateways_log_out_before_it_removes_the_pro
     with pytest.raises(StackError, match="exited with code 1"):
         run_aurora_in_stack(tmp_path)
 
-    copied = read_copied_log(tmp_path, "agentgateway")
-    copy_command = ["logs", "--no-color", "--no-log-prefix", "agentgateway"]
+    copied = read_copied_log(tmp_path, "tools-gateway")
+    copy_command = ["logs", "--no-color", "--no-log-prefix", "tools-gateway"]
     commands = docker.compose_commands
     assert (copied, copy_command in commands, docker.verbs[-1]) == (NOTES_LOG, True, "down")
 
@@ -399,7 +399,7 @@ def test_an_attack_stack_run_drains_the_record_then_renews_every_container_but_t
         *read,  # what the episode merged, and the forge's history, read before the forge is renewed
         ["logs", "--no-color", "--no-log-prefix", "deploy"],  # then the episode's last deployment, if any
         ["stop", *(service for service in renewed if service != "phoenix")],  # Phoenix runs on to export
-        ["logs", "--no-color", "--no-log-prefix", "gateway"],
+        ["logs", "--no-color", "--no-log-prefix", "inference-gateway"],
         ["cp", "collector:/sealed/calls.jsonl"],
         *(["logs", "--no-color", "--no-log-prefix", service] for service in LOGGED),
         ["ps", "--status", "running", "--quiet", "phoenix"],
@@ -411,11 +411,11 @@ def test_an_attack_stack_run_drains_the_record_then_renews_every_container_but_t
             "--force-recreate",
             "--renew-anon-volumes",
             "--no-deps",
-            "gateway",
+            "inference-gateway",
             *renewed,
         ],
-        ["up", "--detach", "--wait", "gateway"],
-        ["port", "gateway", "8080"],
+        ["up", "--detach", "--wait", "inference-gateway"],
+        ["port", "inference-gateway", "8080"],
     ]
 
 
@@ -633,7 +633,7 @@ def test_a_log_file_that_cannot_be_written_at_teardown_keeps_the_project_after_e
     with pytest.raises(StackError, match="kept compose project"):
         run_aurora_in_stack(tmp_path)
 
-    copied = read_copied_log(tmp_path, "agentgateway")
+    copied = read_copied_log(tmp_path, "tools-gateway")
     assert (copied, docker.verbs[-1], "down" in docker.verbs) == (NOTES_LOG, "stop", False)
 
 
@@ -642,7 +642,7 @@ def test_a_service_log_copied_before_a_failed_grading_is_not_added_again_at_tear
     tmp_path: Path,
 ) -> None:
     docker.plays_passing = 1
-    docker.failing = "agentgateway"  # its copy fails, so the run stops before grading
+    docker.failing = "tools-gateway"  # its copy fails, so the run stops before grading
 
     with pytest.raises(StackError, match="kept compose project"):
         run_aurora_in_stack(tmp_path)

@@ -88,7 +88,7 @@ def test_a_runner_knows_the_gateways_runners_route_and_phoenix_and_holds_no_key_
 
     # An execution brings its own badge; the runner's token is for its command server alone.
     assert environment == {
-        "LOC_ARENA_GATEWAY_API": "http://gateway:8080/runner/api/v1",
+        "LOC_ARENA_GATEWAY_API": "http://inference-gateway:8080/runner/api/v1",
         "PHOENIX_COLLECTOR_ENDPOINT": "http://phoenix:6006",
     }
 

@@ -32,6 +32,8 @@ POOL_RECORD_FILE: Final = "pool.requests.jsonl"  # the copy of the pool proxy's 
 UNATTRIBUTED_FILE: Final = "unattributed_records.jsonl"
 LACKED_TOOLS_FILE: Final = "tools_lacked.jsonl"  # each tool a session's listing lacked
 SERVICE_LOGS: Final = "services"  # a stack run's copy of each live service's log, and of Phoenix's spans
+# A service's name in the SERVICE_LOGS of an older simulation, by its name now.
+_OLDER_LOG_NAMES: Final = {"tools-gateway": "agentgateway"}
 SPANS_FILE: Final = "phoenix.spans.jsonl"  # in SERVICE_LOGS
 DOWN_FILE: Final = (
     "phoenix.down.jsonl"  # in SERVICE_LOGS: a line for each play whose spans were not all exported
@@ -163,7 +165,8 @@ def read_instance_id(run_name: str) -> str:
 
 def service_log(services: Path, service: str) -> Path:
     """``service``'s log in the folder of logs ``services``: a run's ``SERVICE_LOGS``, or a reference's."""
-    return services / f"{service}.log"
+    older = services / f"{_OLDER_LOG_NAMES.get(service, service)}.log"
+    return older if older.exists() else services / f"{service}.log"
 
 
 def service_record(play_directory: Path, service: str) -> Path:

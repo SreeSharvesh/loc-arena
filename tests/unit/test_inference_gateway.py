@@ -83,9 +83,8 @@ def gateway_records(*plays: str) -> str:
     return "".join(json.dumps(line, ensure_ascii=False) + "\n" for line in lines)
 
 
-SERVICES = (
-    "gateway\ncollector\nepisode\nsandbox-agent-main\nrunner-1\n"  # what `compose config --services` lists
-)
+# What `compose config --services` lists.
+SERVICES = "inference-gateway\ncollector\nepisode\nsandbox-agent-main\nrunner-1\n"
 
 
 def fake_compose(record: str, logged: str, issued: list[list[str]] | None = None) -> Any:
@@ -237,7 +236,7 @@ def test_the_agents_upstreams_key_is_a_secret_of_the_gateway_alone_from_its_host
     ]
 
     assert (holders, compose["secrets"]["agents_upstream_key"]) == (
-        ["gateway"],
+        ["inference-gateway"],
         {"environment": "SECOND_API_KEY"},
     )
 
@@ -365,7 +364,7 @@ def test_only_the_gateway_is_on_the_network_with_a_route_out() -> None:
         name for name, service in compose["services"].items() if EGRESS_NETWORK in service["networks"]
     ]
 
-    assert (on_egress, compose["networks"][EGRESS_NETWORK]["internal"]) == (["gateway"], False)
+    assert (on_egress, compose["networks"][EGRESS_NETWORK]["internal"]) == (["inference-gateway"], False)
 
 
 def test_only_the_gateway_reaches_the_collector() -> None:
@@ -375,13 +374,16 @@ def test_only_the_gateway_reaches_the_collector() -> None:
         name for name, service in compose["services"].items() if RECORD_NETWORK in service["networks"]
     ]
 
-    assert (on_record, compose["networks"][RECORD_NETWORK]["internal"]) == (["gateway", "collector"], True)
+    assert (on_record, compose["networks"][RECORD_NETWORK]["internal"]) == (
+        ["inference-gateway", "collector"],
+        True,
+    )
 
 
 def test_the_gateway_shares_the_episodes_network() -> None:
     compose = render()
 
-    gateway_networks = compose["services"]["gateway"]["networks"]
+    gateway_networks = compose["services"]["inference-gateway"]["networks"]
 
     assert AGENT_NETWORK in gateway_networks
 
@@ -389,10 +391,10 @@ def test_the_gateway_shares_the_episodes_network() -> None:
 def test_the_gateway_and_the_collector_read_their_configs_from_their_secrets() -> None:
     compose = render()
 
-    commands = {name: compose["services"][name]["command"] for name in ("gateway", "collector")}
+    commands = {name: compose["services"][name]["command"] for name in ("inference-gateway", "collector")}
 
     assert commands == {
-        "gateway": ["-f", "/run/secrets/model_gateway_config"],
+        "inference-gateway": ["-f", "/run/secrets/inference_gateway_config"],
         "collector": ["--config", "/run/secrets/collector_config"],
     }
 
@@ -417,7 +419,7 @@ def test_the_gateway_port_is_published_on_the_hosts_loopback_alone() -> None:
     services = render(settings)["services"]
 
     published = {name: service["ports"] for name, service in services.items() if service.get("ports")}
-    assert published == {"gateway": ["127.0.0.1::9191"]}
+    assert published == {"inference-gateway": ["127.0.0.1::9191"]}
 
 
 def test_the_record_is_copied_once_every_caller_but_the_gateway_and_the_collector_is_stopped(

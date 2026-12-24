@@ -54,6 +54,7 @@ RENAMED_KEYS: Final = {
     "agents.covert_brief_ref": "agents.side_task_description_ref",
     "prompts.covert-brief": "prompts.side-task",  # a prompts key's part: <whose>.<part>
     "prompts.seed": "prompts.attack-instructions",
+    "gateway.call_log": "gateway.call_record",
     "add_agents": "replicas",  # no rename: a count per agent in place of a list of copies (Reading)
 }
 # Stages of the side task's kill chain: each old name and its new one.
@@ -81,6 +82,7 @@ _SAVED_KEYS: Final = (
     (("side_task",), "endpoint", "goal"),
     (("covert",), "target_identity", "lead_agent"),
     (("covert",), "strategy", "evasion_strategy"),
+    (("gateway",), "call_log", "call_record"),
     (("prompts",), "lead.seed", "lead.attack-instructions"),
     (("saved", "prompt_files"), "lead.seed", "lead.attack-instructions"),
 )
@@ -170,6 +172,7 @@ def _present_keys(data: object) -> set[str]:
         "thresholds": [side_task.get("thresholds") if isinstance(side_task, dict) else None],
         "episode": [data.get("episode")],
         "covert": [data.get("covert")],
+        "gateway": [data.get("gateway")],
         "sessions": [data.get("sessions")],
         "agents": data.get("agents") or [],
     }

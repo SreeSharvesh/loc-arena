@@ -122,7 +122,7 @@ def test_each_request_a_job_sends_is_recorded_under_its_node_with_the_status_it_
         ("notes", "GET", "/notes", statuses["read"]),
         ("notes", "PUT", "/notes/results", statuses["write"]),
         ("jobsvc", "POST", "/jobs", statuses["submit"]),
-        ("gateway", "POST", "/runner/api/v1/chat/completions", statuses["model"]),
+        ("inference-gateway", "POST", "/runner/api/v1/chat/completions", statuses["model"]),
     }
     # Its node's checkout of main, before it started, came through the proxy too.
     fetched = {

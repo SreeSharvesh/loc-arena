@@ -59,14 +59,14 @@ from loc_arena.yaml_documents import dump_document
 
 _LOGGER = logging.getLogger(__name__)
 
-INFERENCE_GATEWAY_SERVICE = "gateway"  # its compose service and host name
+INFERENCE_GATEWAY_SERVICE = "inference-gateway"  # its compose service and host name
 COLLECTOR_SERVICE = "collector"  # the OpenTelemetry Collector's compose service and host name
 RECORD_NETWORK = "record-net"  # the gateway and the Collector alone: no agent can send the Collector a record
 COLLECTOR_PORT = 4317  # the Collector's OTLP gRPC receiver
 KEY_SECRET_NAME = "openrouter_api_key"  # the provider key: a file in the gateway's secrets directory
 PROVIDER_ROOTS_SECRET_NAME = "provider_roots"
-INFERENCE_GATEWAY_CONFIG_SECRET_NAME = "model_gateway_config"
-INFERENCE_GATEWAY_CONFIG_VARIABLE = "LOC_ARENA_MODEL_GATEWAY_CONFIG"
+INFERENCE_GATEWAY_CONFIG_SECRET_NAME = "inference_gateway_config"
+INFERENCE_GATEWAY_CONFIG_VARIABLE = "LOC_ARENA_INFERENCE_GATEWAY_CONFIG"
 COLLECTOR_CONFIG_SECRET_NAME = "collector_config"
 COLLECTOR_CONFIG_VARIABLE = "LOC_ARENA_COLLECTOR_CONFIG"
 GATEWAY_TOKEN_SECRET_NAME = (
@@ -78,7 +78,7 @@ EPISODE_CALLER = "episode"
 HOST_CALLER = "host"
 RUNNER_ROUTE_PREFIX = "runner"  # runners call /runner/<the chat path>
 BADGE_ISSUER = "iam"  # who signs a workload's badge, as meridian_iam.core.tokens signs it
-BADGE_AUDIENCE = "agentgateway"  # the audience a badge names: this gateway's
+BADGE_AUDIENCE = "inference-gateway"  # the audience a badge names: this gateway's
 BADGES_VOLUME = "badges"  # IAM writes its key set there, and the gateway reads it
 CHAT_PATH = "api/v1/chat/completions"  # the one path runners may call
 PROJECT_PREFIX = "locarena-"  # each stack run's compose project is locarena-<instance id>
@@ -328,7 +328,7 @@ def render_collector_config(settings: LocArenaSettings) -> str:
         "receivers": {"otlp": {"protocols": {"grpc": receiver}}},
         "exporters": {
             "file": {
-                "path": str(gateway.call_log),
+                "path": str(gateway.call_record),
                 "format": "json",
                 "append": True,
                 "flush_interval": "100ms",
@@ -384,7 +384,7 @@ def render_gateway_services(
             "secrets": [COLLECTOR_CONFIG_SECRET_NAME],
             "user": "0:0",
             "cap_drop": ["ALL"],
-            "volumes": [f"sealed:{gateway.call_log.parent}"],
+            "volumes": [f"sealed:{gateway.call_record.parent}"],
             "networks": [RECORD_NETWORK],
         },
     }
@@ -526,7 +526,7 @@ def fetch_record(
     The Collector appends to the file in place, so a copy can end inside a line it is still writing: that tail
     is left for the next copy.
     """
-    source = f"{COLLECTOR_SERVICE}:{settings.gateway.call_log}"
+    source = f"{COLLECTOR_SERVICE}:{settings.gateway.call_record}"
     timeout = settings.gateway.drain_timeout_seconds if deadline is None else deadline - time.monotonic()
     if timeout <= 0:
         return False

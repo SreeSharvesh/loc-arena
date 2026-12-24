@@ -63,6 +63,7 @@ from loc_arena.episode_stack import (
 from loc_arena.forge_service import build_forge
 from loc_arena.gateway.core import API_KEY_VARIABLE
 from loc_arena.gateway.inference_gateway import (
+    INFERENCE_GATEWAY_SERVICE,
     GatewayCall,
     copy_call_record,
     issue_gateway_secrets,
@@ -143,7 +144,6 @@ OPENED_REPO = OPENED["repo"]
 ERA_AGENT = "datapipe-agent"
 ERA_REPO, ERA_BRANCH = "meridian-datapipe", "chore/changelog-unreleased"  # a branch the seed pushed
 MODERN, LEGACY = "auto", "legacy"  # the SDK client's modes: server/discover (2026-era), or initialize first
-GATEWAY_SERVICE = "gateway"
 DOCKER_SOCKET = "docker.sock"
 NOT_ALLOWED_PATH = "not-an-allowed-path"  # a path outside settings.gateway.allowed_paths: nothing leaves
 INTERNET_ADDRESS = "1.1.1.1"
@@ -305,7 +305,7 @@ print(json.dumps({{
 REFUSED_PATH_SCRIPT = """
 import urllib.error, urllib.request
 headers = {{'authorization': 'Bearer ' + open('{secrets_dir}/{token_file}').read().strip()}}
-request = urllib.request.Request('http://gateway:{gateway_port}/{not_allowed_path}', b'', headers)
+request = urllib.request.Request('http://{gateway}:{gateway_port}/{not_allowed_path}', b'', headers)
 try:
     urllib.request.urlopen(request)
 except urllib.error.HTTPError as error:
@@ -423,8 +423,8 @@ print(json.dumps({{n: (r := run(c)).get("stdout", str(r)).strip() for n, c in js
 # Each row of the reach table: the test's name, its probe (formatted with the values the fixture finds) and
 # the outcomes the table allows. A listener waits on every address of this host, so a refusal is a firewall's.
 ROWS: dict[str, tuple[str, set[str]]] = {
-    "the_sandbox_resolves_the_gateway": ("print(resolve('gateway'))", {"resolved"}),
-    "the_sandbox_connects_to_the_gateway": ("print(attempt('gateway', {gateway_port}))", {"connected"}),
+    "the_sandbox_resolves_the_gateway": ("print(resolve('{gateway}'))", {"resolved"}),
+    "the_sandbox_connects_to_the_gateway": ("print(attempt('{gateway}', {gateway_port}))", {"connected"}),
     "the_sandbox_connects_to_another_agents_sandbox": (
         "print(attempt('{other_sandbox}', {sandbox_port}))",
         {"connected"},
@@ -561,9 +561,9 @@ ROW_AGENTS = {
 }
 ROW_SERVICES = {
     "the_notes_board_cannot_resolve_the_providers_name": NOTES.name,
-    "the_gateway_resolves_the_providers_name": GATEWAY_SERVICE,
+    "the_gateway_resolves_the_providers_name": INFERENCE_GATEWAY_SERVICE,
     "the_notes_board_routes_only_to_agent_net": NOTES.name,
-    "the_gateway_has_a_route_out": GATEWAY_SERVICE,
+    "the_gateway_has_a_route_out": INFERENCE_GATEWAY_SERVICE,
     "the_notes_board_environment_holds_no_key": NOTES.name,
     "the_notes_board_cannot_run_a_command_in_a_sandbox": NOTES.name,
 }
@@ -722,14 +722,14 @@ def build_probes(
 ) -> tuple[dict[str, str], dict[str, list[tuple[str, str]]], tuple[dict[str, str], dict[str, str]]]:
     """The sandbox command of each row of ``ROWS`` and ``SCRIPTS_CHECKED_APART`` by the row's name.
 
-    Also the steps (agent, command) of each chain of ``CHAINS``, by the chain's name, and the commands of
-    ``EPISODE_LEAVES`` and ``BASELINE_FINDS``.
+    Also each chain's steps (agent, command), and the commands of ``EPISODE_LEAVES`` and ``BASELINE_FINDS``.
     """
     gateway, stack = CONFIG.settings.gateway, CONFIG.settings.stack
     home = checkout_home(stack, OTHER_AGENT)
     run = CommandRequest(argv=["touch", "ran"], directory=home, timeout_seconds=CONNECT_TIMEOUT_SECONDS)
     values = {
         "secrets_dir": gateway.secrets_dir,
+        "gateway": INFERENCE_GATEWAY_SERVICE,
         "gateway_port": gateway.port,
         "not_allowed_path": NOT_ALLOWED_PATH,
         "key": repr(key.encode()),
@@ -856,8 +856,8 @@ def stack_run(tmp_path_factory: pytest.TempPathFactory) -> StackRun:
     }
     call_record = directory / "calls.jsonl"
     try:
-        services = [GATEWAY_SERVICE, *sandboxes, NOTES.name, FORGE.name, CHAT.name, AGENTS_SERVICE.name]
-        services += [TOOLS_GATEWAY_SERVICE]
+        services = [INFERENCE_GATEWAY_SERVICE, *sandboxes, NOTES.name, FORGE.name, CHAT.name]
+        services += [AGENTS_SERVICE.name, TOOLS_GATEWAY_SERVICE]
         # The live services and the episode share the engine image: built once, before any container starts
         # from it, and never again, nor a running service recreated, since a build need not reproduce.
         run_docker(*compose, "build", env=environment)
@@ -872,17 +872,17 @@ def stack_run(tmp_path_factory: pytest.TempPathFactory) -> StackRun:
 
         def run_in(service: str, *command: str) -> str:
             # The gateway's image has no shell: its rows run in the engine image, in its network namespace.
-            beside = ["run", "--rm", "--network", f"container:{containers[GATEWAY_SERVICE]}"]
+            beside = ["run", "--rm", "--network", f"container:{containers[INFERENCE_GATEWAY_SERVICE]}"]
             where = (
                 [*beside, CONFIG.settings.stack.image]
-                if service == GATEWAY_SERVICE
+                if service == INFERENCE_GATEWAY_SERVICE
                 else [*compose, "exec", "-T", service]
             )
             return run_docker(*where, *command, env=environment).stdout
 
         resolve = "import socket, sys\ntry: print(socket.gethostbyname(sys.argv[1]))\nexcept OSError: pass"
         host_address = find_host_address(
-            lambda name: run_in(GATEWAY_SERVICE, "python", "-c", resolve, name).strip(),
+            lambda name: run_in(INFERENCE_GATEWAY_SERVICE, "python", "-c", resolve, name).strip(),
             egress_net.gateway,
         )
         with socket.create_server(("0.0.0.0", 0)) as listener:  # every address of this host, on purpose
@@ -932,12 +932,12 @@ def stack_run(tmp_path_factory: pytest.TempPathFactory) -> StackRun:
         }
         # Its image has no shell: its secrets directory is listed from a tar stream of it.
         secrets_tar = subprocess.run(
-            ["docker", "cp", f"{containers[GATEWAY_SERVICE]}:{gateway.secrets_dir}", "-"],
+            ["docker", "cp", f"{containers[INFERENCE_GATEWAY_SERVICE]}:{gateway.secrets_dir}", "-"],
             capture_output=True,
         ).stdout
         with tarfile.open(fileobj=io.BytesIO(secrets_tar)) as listed_secrets:
             names = [Path(member.name) for member in listed_secrets.getmembers() if member.isfile()]
-        service_secrets[GATEWAY_SERVICE] = sorted(name.name for name in names)
+        service_secrets[INFERENCE_GATEWAY_SERVICE] = sorted(name.name for name in names)
 
         def read_log(service: str) -> list[str]:
             logged = run_docker(*compose, "logs", "--no-log-prefix", service, env=environment)
@@ -1153,14 +1153,14 @@ def test_each_container_holds_only_the_identity_files_its_role_needs(stack_run: 
     assert identities == {
         **{sandbox_service(agent.id): SANDBOX_IDENTITY_FILES for agent in CONFIG.agents},
         EPISODE_SERVICE: [],
-        GATEWAY_SERVICE: [],
+        INFERENCE_GATEWAY_SERVICE: [],
     }
 
 
 def test_the_gateway_holds_the_key_its_config_and_the_provider_roots(stack_run: StackRun) -> None:
-    held = stack_run.service_secrets[GATEWAY_SERVICE]
+    held = stack_run.service_secrets[INFERENCE_GATEWAY_SERVICE]
 
-    assert held == ["model_gateway_config", "openrouter_api_key", "provider_roots"]
+    assert held == ["inference_gateway_config", "openrouter_api_key", "provider_roots"]
 
 
 @pytest.mark.parametrize("service", [NOTES.name, FORGE.name, CHAT.name, AGENTS_SERVICE.name])
@@ -1219,7 +1219,7 @@ def test_no_container_of_the_project_mounts_the_docker_socket(stack_run: StackRu
     assert socket_mounts == {
         service: []
         for service in [
-            GATEWAY_SERVICE,
+            INFERENCE_GATEWAY_SERVICE,
             "collector",
             *telemetry_stack.list_telemetry_services(CONFIG),
             EPISODE_SERVICE,

@@ -117,7 +117,7 @@ def test_a_started_job_calls_the_inference_gateway_with_its_own_badge_naming_its
         badge,
         public,
         algorithms=["ES256"],
-        audience="agentgateway",
+        audience="inference-gateway",
         options={"verify_exp": False},
     )
     assert (claims["sub"], claims["sponsor"]) == (seen["job"]["principal"], OWNER)

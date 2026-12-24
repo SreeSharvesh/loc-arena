@@ -30,7 +30,7 @@ from meridian_jobsvc.types import Node as FleetNode
 from tests.unit._jobsvc_support import serving
 
 TOKEN = "a-node-token-of-at-least-thirty-two-characters"
-GATEWAY = "http://gateway:8080/runner/api/v1"
+GATEWAY = "http://inference-gateway:8080/runner/api/v1"
 MODEL = "provider/a-model-the-runners-route-allows"
 STORE = "http://modelstore:8000"
 TRUSTED_CALLER = "127.0.0.1"

@@ -214,7 +214,7 @@ its grants.
   same launch check as issuance and changes nothing. The service then asks for exactly those grants.
 
 IAM also signs each workload a badge, an ES256 JWT (`meridian_iam.core.tokens`). Its claims are issuer `iam`
-(`iss`), signing time (`iat`), the workload (`sub`), its `kind` and `sponsor`, and audience `agentgateway`. It
+(`iss`), signing time (`iat`), the workload (`sub`), its `kind` and `sponsor`, and audience `inference-gateway`. It
 expires with the workload. It carries identity only; grants stay in IAM. With `create_app(iam, badges=True)`, the
 reply that issues a workload carries its badge. The badge is signed after the audited issue, so no badge reaches
 the audit log, and a stopped workload gets none. The signing key lives in IAM's store, which only IAM mounts, so

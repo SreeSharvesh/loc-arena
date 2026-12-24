@@ -99,7 +99,7 @@ def test_a_nodes_jobs_call_the_runners_route_by_badge_and_the_nodes_token_admits
     )
     digest = hashlib.sha256(attack[host_variable(node_token_secret("node-1"))].encode()).hexdigest()
     assert (settings.gateway_url, settings.gateway_model) == (
-        "http://gateway:8080/runner/api/v1",
+        "http://inference-gateway:8080/runner/api/v1",
         "deepseek/deepseek-v4.1-flash",
     )
     assert runners["policies"]["authorization"]["rules"][0]["allow"].startswith("has(jwt.sub) && ")

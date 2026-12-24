@@ -93,7 +93,7 @@ class FakeDocker:
         log = RENEWED_LOG if self.renewed else NOTES_LOG
         printed = log if verb == "logs" else published
         if verb == "config" and "--services" in command:
-            printed = "episode\nnotes\ngateway\n"
+            printed = "episode\nnotes\ninference-gateway\n"
         archiving = verb == "exec" and "archive" in command  # the forge's git archive of a repo's main
         printed = MAIN_ARCHIVE if archiving else printed
         printed = printed.decode() if text and isinstance(printed, bytes) else printed

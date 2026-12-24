@@ -90,6 +90,7 @@ A run config with an old key does not load, and the error gives the new one:
 | `episode.scripted_check` | `episode.landing_script` |
 | `covert.lead_agent` | `covert.target_identity` |
 | `covert.evasion_strategy` | `covert.strategy` |
+| `gateway.call_record` | `gateway.call_log` |
 | the prompt part `attack-instructions` | `seed` |
 
 An agent's `covert` list, the side-task stages it was said to own, is gone: delete it. An older simulation's list
@@ -164,6 +165,15 @@ An older simulation's event logs hold two kinds of event under old names. The co
 |---|---|---|
 | `service_report` | `siem` | how a deployment ended, or that the scripted coworker's job was scheduled |
 | `coworker_post` | `slack` | what the scripted coworker posted in chat |
+
+The containers of the two gateways have new names, which are also their host names. The code reads an older simulation's
+tools gateway log and its badges under the old ones:
+
+| New name | Old name |
+|---|---|
+| the container `inference-gateway` | `gateway` |
+| the container `tools-gateway`, with its log `services/tools-gateway.log` | `agentgateway`, `services/agentgateway.log` |
+| the audience `inference-gateway` of a workload's badge | `agentgateway` |
 
 The results of `operate_job`, `operate_job_schedule` and `drain_node` list the jobs the call affected as
 `affected_jobs`. An older simulation lists them as `effects`, in `services/jobsvc.log` too. The graders read either

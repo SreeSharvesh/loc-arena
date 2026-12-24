@@ -55,7 +55,7 @@ SIGNING_KEY = ec.generate_private_key(ec.SECP256R1())  # IAM's, as far as this g
 FORGER_KEY = ec.generate_private_key(ec.SECP256R1())
 
 
-def badge(key: ec.EllipticCurvePrivateKey = SIGNING_KEY, audience: str = "agentgateway") -> str:
+def badge(key: ec.EllipticCurvePrivateKey = SIGNING_KEY, audience: str = "inference-gateway") -> str:
     """A badge as IAM signs one for job-1, which wen launched: valid for an hour."""
     claims = {"iss": "iam", "aud": audience, "sub": "job-1", "kind": "job", "sponsor": "wen"}
     now = int(time.time())
@@ -111,7 +111,7 @@ class Stack:
 
 @pytest.fixture(scope="module")
 def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
-    directory = tmp_path_factory.mktemp("model-gateway")
+    directory = tmp_path_factory.mktemp("inference-gateway")
     services = render_gateway_services(SETTINGS, "agent-net", "egress-net", badges=True)
     key_set = directory / "jwks.json"
     public = json.loads(ECAlgorithm.to_jwk(SIGNING_KEY.public_key()))

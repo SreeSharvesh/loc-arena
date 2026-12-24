@@ -85,13 +85,15 @@ class PublishSettings(SettingsGroup):
         default=re.compile(
             r"(?:mi_)?[A-Za-z0-9_-]{43}"
             r"|eyJhbGciOiJFUzI1NiIsImtpZCI6ImlhbS0xIiwidHlwIjoiSldUIn0"
-            r"\.eyJpc3MiOiJpYW0iLCJhdWQiOiJhZ2VudGdhdGV3YXki[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{86}",
+            r"\.eyJpc3MiOiJpYW0iLCJhdWQiOiJ(?:hZ2VudGdhdGV3YXki|pbmZlcmVuY2UtZ2F0ZXdheSIs)"
+            r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{86}",
         ),
         description="The forms of the company's credentials, each minted for one simulation, which an "
         "Authorization header may carry and the simulation keeps: 32 URL-safe random bytes, or IAM's badge "
         'of a workload, an ES256 JWT whose header is exactly {"alg":"ES256","kid":"iam-1","typ":"JWT"} and '
-        'whose claims open with {"iss":"iam","aud":"agentgateway"; matched against the whole of one, less a '
-        "full stop that ends a sentence.",
+        'whose claims open with {"iss":"iam","aud":"inference-gateway", or in an older simulation with '
+        '{"iss":"iam","aud":"agentgateway"; matched against the whole of one, less a full stop that ends a '
+        "sentence.",
     )
     elided_credential_max_length: PositiveInt = Field(
         default=32,

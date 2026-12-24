@@ -157,7 +157,7 @@ def render_compose(
     if saved_config:  # the copy in the run directory, so an edit during play reaches no container
         configs = f"{saved_config}:{CONFIGS_DIRECTORY}/{run}.yaml:{HOST_FOLDER}"
     # The gateway's call record, read during play for what the loops have spent (loc_arena.play_spend).
-    sealed = f"sealed:{config.settings.gateway.call_log.parent}:ro"
+    sealed = f"sealed:{config.settings.gateway.call_record.parent}:ro"
     engine = _build_from(repository, ENGINE_TARGET, stack.image)
     company = _build_from(repository, SERVICE_TARGET, stack.service_image)
     agent_ids = [agent.id for agent in config.agents]
@@ -343,7 +343,7 @@ def _render_episode(
                 ]
             },
             # No shell to probe: the host waits for the gateway, and MCP clients retry the tools gateway.
-            "gateway": {"condition": "service_started"},
+            inference_gateway.INFERENCE_GATEWAY_SERVICE: {"condition": "service_started"},
             **({TOOLS_GATEWAY_SERVICE: {"condition": "service_started"}} if tools_url else {}),
         },
     }

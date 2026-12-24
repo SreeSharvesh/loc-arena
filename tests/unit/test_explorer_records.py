@@ -96,7 +96,7 @@ def test_explorer_observations_follow_the_clock_and_keep_the_last_successful_map
         },
     )
     write_log(
-        run / "services/agentgateway.log",
+        run / "services/tools-gateway.log",
         {
             "time": "2026-01-01T00:00:06Z",
             "caller": "explorer",

@@ -61,7 +61,7 @@ def verify(iam: Iam, badge: str) -> dict[str, Any]:
         badge,
         public,
         algorithms=["ES256"],
-        audience="agentgateway",
+        audience="inference-gateway",
         issuer="iam",
         options={"verify_exp": False},  # signed on the test's clock, long before the real now
     )

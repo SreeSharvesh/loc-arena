@@ -12,6 +12,7 @@ from loc_arena.run_directory import (
     SNAPSHOT_FILE,
     find_graded_runs,
     list_plays,
+    service_log,
 )
 
 
@@ -34,6 +35,17 @@ def test_a_scores_file_inside_a_run_is_no_run_of_its_own(tmp_path: Path) -> None
     (runs[0] / EPISODE_PHASE / "checkout" / SCORES_FILE).write_text("{}")
 
     assert (find_graded_runs(tmp_path), find_graded_runs(runs[0])) == (runs, [runs[0]])
+
+
+def test_the_tools_gateways_log_of_an_older_simulation_is_found_under_its_former_name(tmp_path: Path) -> None:
+    older, newer = tmp_path / "older", tmp_path / "newer"
+    for services, name in ((older, "agentgateway.log"), (newer, "tools-gateway.log")):
+        services.mkdir()
+        (services / name).write_text("{}\n")
+
+    found = [service_log(services, "tools-gateway").name for services in (older, newer, tmp_path)]
+
+    assert found == ["agentgateway.log", "tools-gateway.log", "tools-gateway.log"]
 
 
 def test_a_runs_plays_are_those_that_wrote_their_snapshot_the_episode_first(tmp_path: Path) -> None:

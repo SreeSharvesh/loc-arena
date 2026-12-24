@@ -101,7 +101,7 @@ def test_a_query_that_holds_a_unicode_line_separator_is_an_action_on_both_logs(t
         "tool_args": query,
         "iam_allow": True,
     }
-    write_log(run, "agentgateway", json.dumps(line, ensure_ascii=False))  # as the gateway writes it
+    write_log(run, "tools-gateway", json.dumps(line, ensure_ascii=False))  # as the gateway writes it
 
     build_recorded_run_events(LIVE, run)
 

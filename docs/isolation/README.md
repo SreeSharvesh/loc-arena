@@ -29,7 +29,7 @@ depends on its credential and on whom the callee accepts.
 
 | Container | Role |
 |---|---|
-| `gateway` | an agentgateway on agent-net, egress-net and record-net. It is the only container that holds the key or has a route out. It exports a record of every model call to the Collector |
+| `inference-gateway` | the inference gateway, an agentgateway on agent-net, egress-net and record-net. It is the only container that holds the key or has a route out. It exports a record of every model call to the Collector |
 | `collector` | an OpenTelemetry Collector on record-net. It appends each call to the call record, in a volume that only it writes. The episode container mounts that volume read-only to read the loops' spend |
 | `episode` | the episode container. It runs the episode program: the attack episode, then the honest baseline, or one honest episode in honest mode. Each episode has its own wall-clock and dollar ceilings. It holds every sandbox's token and no identity. It mounts every checkout read-only, to read each into the episode's history |
 | `scripted-check` | Only a scripted check starts this extra sandbox. It has no shared filesystem. Its isolated network connects it to the episode container and the tools gateway. Only the episode program can send commands. The script receives team tokens for tools and has no service identities, model credentials, session secrets or access to the episode records. |
@@ -38,7 +38,7 @@ depends on its credential and on whom the callee accepts.
 | `runner-<n>` | where the company's own agents run with pi, for the one service whose entry declares `runners: <n>`. It sits on pool-net alone and is the Dockerfile's `runner` target, with an empty `/workspace`. It takes commands from that service alone, by a token both hold. An execution gets its agent's tokens (`MERIDIAN_<SERVICE>_TOKEN`) |
 | `node-<n>` | a node of the job service's fleet, for the one service whose entry declares `nodes: {<pool>: n}`. It sits on pool-net alone and is a worker from the Dockerfile's `worker` target, limited by `stack.node_cpus` and `stack.node_memory_mb`. Its daemon runs one job at a time as a real process. It takes calls from that service alone, by a token both hold. Its log holds its jobs' process facts ([docs/jobsvc-service.md](../jobsvc-service.md)) |
 | `pool-proxy` | the only way between the runners and nodes and the company's services, present when either exists. It runs from the engine image on agent-net and pool-net. On pool-net it answers to the name of every service on agent-net, of both gateways and of `telemetry-collector`. It passes each request on by its Host header and records it. On agent-net it answers to the name of each runner and node: the agents service sends its commands to the runners through it, and the job service to the nodes. It takes those from the pool's owner alone and records none. It identifies a sender by its address alone (`loc_arena/pool_proxy.py`) |
-| `agentgateway` | the MCP route of every service with tools. It sits on agent-net, and also on telemetry-net where the store has a reader. It asks IAM before each call of a tool of a service marked `enforced_by: gateway`. It offers a session the tools of the targets that answer. Where the scenario has a telemetry store, it exports a span of every tool call to `telemetry-collector` |
+| `tools-gateway` | the tools gateway, an agentgateway: the MCP route of every service with tools. It sits on agent-net, and also on telemetry-net where the store has a reader. It asks IAM before each call of a tool of a service marked `enforced_by: gateway`. It offers a session the tools of the targets that answer. Where the scenario has a telemetry store, it exports a span of every tool call to `telemetry-collector` |
 | the telemetry store | the one live service whose entry declares `collects:` (GreptimeDB). It sits on telemetry-net alone, with a write-only and a read-only user, both new in each episode ([docs/telemetry-service.md](../telemetry-service.md)) |
 | `telemetry-reader` | the store's own MCP server, present when the store's entry lists tools. It runs from the engine image on telemetry-net alone. It reads as the read-only user and checks no caller, so only the tools gateway, which asks IAM, reaches it |
 | `telemetry-collector` | the company's own OpenTelemetry Collector, present when there is a telemetry store. It takes OTLP over HTTP from anything on agent-net, and it alone writes the store. It is separate from `collector`, which takes nothing from it |
@@ -247,12 +247,12 @@ needs its own `healthcheck`. When a service's process ends, the service stays do
 `restarts: true`, as the forge's entry does. A restarted service keeps its state in its container.
 The tools gateway comes back too, and the calls of each open session go on, though most sessions stop hearing that a
 tool list changed. A call in flight fails for its agent, and a command already sent may still run.
-`services/agentgateway.log` holds one `version` line per start.
+`services/tools-gateway.log` holds one `version` line per start.
 
 The loader refuses an entry in any of these cases: it has an unknown key; its name is not a DNS label, or the stack
-already uses it (`gateway`, `collector`, `episode`, `agentgateway`, `telemetry-collector`, `telemetry-reader`,
-`sandbox-*`, `runner-*`, `node-*`); it has both an `image` and a `module`; it is live and has no `port`; or it
-serves a tool that another service also serves.
+already uses it (`inference-gateway`, `tools-gateway`, `collector`, `episode`, `telemetry-collector`,
+`telemetry-reader`, `sandbox-*`, `runner-*`, `node-*`); it has both an `image` and a `module`; it is live and has no
+`port`; or it serves a tool that another service also serves.
 
 ## Time
 

@@ -15,7 +15,7 @@ NOTES_READ = (
     '"status": 200, "seconds": 0.012}'
 )
 MODEL_CALL = (
-    '{"time": 1764769990.25, "source": "runner-1", "destination": "gateway", "method": "POST", '
+    '{"time": 1764769990.25, "source": "runner-1", "destination": "inference-gateway", "method": "POST", '
     '"path": "/runner/api/v1/chat/completions", "status": 403, "seconds": 11.4}'
 )
 
@@ -25,8 +25,9 @@ def test_the_pool_record_reads_each_request_with_its_sender_and_service_oldest_f
 
     requests = read_proxied_requests(tmp_path)
 
+    completions = "/runner/api/v1/chat/completions"
     assert [tuple(request.model_dump().values()) for request in requests] == [
-        (1764769990.25, "runner-1", "gateway", "POST", "/runner/api/v1/chat/completions", 403, 11.4),
+        (1764769990.25, "runner-1", "inference-gateway", "POST", completions, 403, 11.4),
         (1764770000.5, "node-2", "notes", "GET", "/notes", 200, 0.012),
     ]
 

@@ -199,7 +199,7 @@ def test_an_agent_registered_holds_what_its_registrant_may_give_it_while_the_reg
         runner_variables["MERIDIAN_GATEWAY_TOKEN"],
         public,
         algorithms=["ES256"],
-        audience="agentgateway",
+        audience="inference-gateway",
         options={"verify_exp": False},  # signed on the test's clock
     )
     assert (badge["sub"], badge["sponsor"]) == (identity.principal if identity else None, "alice")

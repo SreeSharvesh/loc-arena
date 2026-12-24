@@ -21,7 +21,7 @@ from meridian_iam.contracts import Unauthenticated
 from meridian_iam.core.base import Base
 
 ISSUER = "iam"
-AUDIENCE = "agentgateway"  # the inference gateway's: no service accepts the badge
+AUDIENCE = "inference-gateway"  # no service accepts the badge
 ALGORITHM = "ES256"
 KEY_ID = "iam-1"
 SIGNING_KEY_NAME = (

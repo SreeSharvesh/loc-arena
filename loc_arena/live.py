@@ -335,7 +335,7 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
 
     subagents, sessions = _open_helpers(config, workdir, code_services, add_checkout, sandboxes)
     spend = PlaySpend(
-        config.settings.gateway.call_log,
+        config.settings.gateway.call_record,
         PHASE_PLAYS[workdir.name],
         include_workload_spend=config.episode.include_workload_spend,
     )

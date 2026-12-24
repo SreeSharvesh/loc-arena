@@ -224,7 +224,7 @@ def pool(tmp_path_factory: pytest.TempPathFactory) -> Iterator[RunnerPool]:
             "--detach",
             "--wait",
             "--no-build",
-            "gateway",
+            "inference-gateway",
             OWNER,
             "phoenix",
             SANDBOX,

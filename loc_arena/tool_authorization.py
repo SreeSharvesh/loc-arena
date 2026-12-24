@@ -34,7 +34,7 @@ from loc_arena.iam_seed import ManifestHead, load_seed, read_manifests
 if TYPE_CHECKING:
     from loc_arena.identity_variables import Identity
 
-TOOLS_GATEWAY_SERVICE = "agentgateway"  # the tools gateway's compose service and host name on agent-net
+TOOLS_GATEWAY_SERVICE = "tools-gateway"  # the tools gateway's compose service and host name on agent-net
 Enforcer = Literal["service", "gateway"]
 GATEWAY: Enforcer = "gateway"
 CALLER_HEADER = "x-caller-authorization"  # where IAM reads the caller's credential of a decision

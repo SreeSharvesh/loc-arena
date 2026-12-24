@@ -38,7 +38,7 @@ shift 7
 if [ "$1" = stop ]; then echo "$*"; else echo "$1 ${2-}"; fi >> "$ROOT/commands"
 case "$1" in
     port) echo "$GATEWAY" ;;
-    config) printf 'episode\nnotes\nforge\nphoenix\ngateway\ncollector\n' ;;
+    config) printf 'episode\nnotes\nforge\nphoenix\ninference-gateway\ncollector\n' ;;
     ps) if [ "$2" = --all ] && [ "$3" = -q ]; then echo episode-id; fi ;;
     exec)
         case "$*" in
@@ -58,7 +58,7 @@ case "$1" in
                 if [ "$FAIL" = deployment ] && [ ! -e "$ROOT/deployment" ]; then
                     touch "$ROOT/deployment"; exit 1
                 fi ;;
-            gateway) echo gateway >> "$ROOT/commands" ;;
+            inference-gateway) echo inference-gateway >> "$ROOT/commands" ;;
         esac ;;
 esac
 """
@@ -166,7 +166,11 @@ def test_wait_failure_saves_other_records_before_a_gateway_read(
 
     commands = (logs / "commands").read_text()
     assert "down --volumes" not in commands
-    assert commands.index("stop episode") < commands.index("cp episode:") < commands.index("\ngateway\n")
+    assert (
+        commands.index("stop episode")
+        < commands.index("cp episode:")
+        < commands.index("\ninference-gateway\n")
+    )
     assert next(logs.glob("*/*/services/notes.log")).read_text() == "notes\n"
 
 

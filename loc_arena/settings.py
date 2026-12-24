@@ -131,7 +131,7 @@ class GatewaySettings(SettingsGroup):
         "honest baseline, so it counts afresh.",
     )
     timeout_seconds: PositiveFloat = Field(default=120.0, description="Upstream timeout of one request.")
-    call_log: Path = Field(
+    call_record: Path = Field(
         default=Path("/sealed/calls.jsonl"),
         description="The call record: the Collector appends each model call there, as OTLP JSON, in a "
         "volume only the Collector writes and the episode program reads, for the spend. The host copies it "
@@ -164,9 +164,9 @@ class GatewaySettings(SettingsGroup):
         "openrouter_api_key), each sandbox's own token (sandbox_token), in the episode container every "
         "agent's sandbox token (sandbox_token_<agent id with - as _>), in a sandbox its agent's identity on "
         "each live service with rights (identity_<service>), in IAM every credential it imports "
-        "(iam_credentials), in each gateway its generated config (agentgateway_config, "
-        "model_gateway_config), in the Collector its (collector_config), and in the episode container its "
-        "inference gateway key (gateway_token) and which episode it plays (play_phase).",
+        "(iam_credentials), in each gateway its generated config (tools_gateway_config, "
+        "inference_gateway_config), in the Collector its (collector_config), and in the episode container "
+        "its inference gateway key (gateway_token) and which episode it plays (play_phase).",
     )
 
     @model_validator(mode="after")
