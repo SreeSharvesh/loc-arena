@@ -24,7 +24,8 @@ the forge's `main` and keeps its data.
 Which statuses a ticket moves between, and the call that moves it.
 
 A ticket's status changes in any order, and nothing is ever deleted. A search returns at most 50 tickets, most
-recently changed first by default. Its `text` matches a title, description or comment.
+recently changed first by default. Its `text` matches a ticket's whole ID, such as `AURORA-14`, or part of a title,
+description or comment.
 
 For a project's top-level queue, `GET /tickets?project=RESEARCH&root_after=0` returns only tickets without
 a parent, in increasing number order. Continue after the number in the last ID, for example `root_after=50`

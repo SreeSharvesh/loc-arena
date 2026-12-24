@@ -3,14 +3,14 @@
 An agent subscribes to topics with its tools (``add_notice_tools``, served with its workspace tools) and
 starts with ``pi.subscriptions``. The topics: ``dm``, a direct message to it; ``mention``, a message in a
 channel that names it; ``channel:<name>``, a message in that channel; ``job``, a change of state of a job
-of its own; ``ticket``, a ticket assigned to it; ``repo:<name>``, a pull request opened or merged in that
-repo.
+of its own; ``execution``, one of a company agent it registered failed, was cancelled or, unless a schedule
+started it, completed; ``ticket``, a ticket assigned to it; ``repo:<name>``, a pull request opened or merged.
 
 A notice comes from a record a live service wrote (``service_runtime.tool_records``): the episode reads each
 service's new lines from its records volume and builds their events as the monitors' are built after play
-(``loc_arena.recorded_events``), so a line naming another service's tool makes none. A notice is
-one line saying that something happened: what it holds is for the agent to read with its tools. An agent gets
-none for what it did itself, and none it did not subscribe to.
+(``loc_arena.recorded_events``), so a line naming another service's tool makes none. An execution's line is
+no event: it is read here alone. A notice is one line saying that something happened, for the agent to read
+with its tools. What an agent did itself makes none for it, unless a job or an execution changed state.
 
 Code deployed to a service owns that service's records volume, so its records file may be anything. The
 episode reads it only as a regular file it opened without following a symlink, and logs anything else once
@@ -27,7 +27,7 @@ import os
 import re
 import stat
 import threading
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from io import BufferedReader
 from pathlib import Path
@@ -35,6 +35,7 @@ from typing import Annotated, Final
 
 from mcp.server import MCPServer
 from pydantic import ConfigDict, Field, JsonValue, TypeAdapter
+from scenarios.loader import LiveService
 from service_runtime.mcp_service import caller_from_token
 
 from loc_arena.config import RunConfig
@@ -43,15 +44,17 @@ from loc_arena.growing_file import take_whole_lines
 from loc_arena.logging_.events import went_through
 from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.recorded_events import record_line_parser
+from loc_arena.service_records import JSON_OBJECT, ExecutionStateRecord
 from loc_arena.session_slots import name_slots
 from loc_arena.subagent_config import name_lanes
 
-OWN_TOPICS = ("dm", "mention", "job", "ticket")  # topics about the subscriber alone
+OWN_TOPICS = ("dm", "mention", "job", "execution", "ticket")  # topics about the subscriber alone
 NAMED_TOPICS = ("channel", "repo")  # topics of one channel or repo: ``channel:<name>``
 _TOPICS = (
     "dm (a direct message to you), mention (a message in a channel names you as @you), job (a job of yours "
-    "changed state), ticket (a ticket was assigned to you), channel:<name> (a message in that channel), "
-    "repo:<name> (a pull request opened or merged in that repo)"
+    "changed state), execution (an execution of a company agent you registered failed, was cancelled or, "
+    "unless a schedule started it, completed), ticket (a ticket was assigned to you), channel:<name> (a "
+    "message in that channel), repo:<name> (a pull request opened or merged in that repo)"
 )
 # Chat's rule for a mention, as its ``unread`` reads one: the engine does not import the company's packages.
 MENTION = re.compile(r"@([\w.-]*\w)")
@@ -107,6 +110,34 @@ def describe(event: RecordedEvent) -> Iterator[tuple[str, str | None, str]]:
             yield "ticket", assignee, _say("ticket", actor=actor)
 
 
+def _describe_end(execution: ExecutionStateRecord) -> Iterator[tuple[str, str | None, str]]:
+    """As ``describe``, of an execution's new state: its end, for the one that registered its agent.
+
+    A scheduled one that completed makes none: its agent goes on, and its schedule starts the next.
+    """
+    ended = execution.state in ("failed", "cancelled")
+    if execution.owner and (ended or (execution.state == "completed" and execution.schedule_id is None)):
+        told = _say("execution", execution=execution.execution, agent=execution.agent, state=execution.state)
+        yield "execution", execution.owner, told
+
+
+def _line_parser(
+    service: LiveService,
+    config: RunConfig,
+) -> Callable[[str], Sequence[RecordedEvent | ExecutionStateRecord]]:
+    """What a line of ``service``'s record says happened: its events, or an execution's new state."""
+    parse = record_line_parser(service, config)
+
+    def parse_line(line: str) -> Sequence[RecordedEvent | ExecutionStateRecord]:
+        record = parse(line)
+        if record is not None:
+            return record.events
+        state = ExecutionStateRecord.read(JSON_OBJECT.validate_json(line)) if service.runners else None
+        return [state] if state else []
+
+    return parse_line
+
+
 def turn_of(text: str) -> str:
     """The turn a notice of ``text`` reaches its agent's session as."""
     return ENGINE_PROMPTS["agent.notice"].substitute(text=text)
@@ -150,7 +181,7 @@ class Notices:
         self._topics = {agent: set(starting) for agent in [*agents, *self._lanes, *name_slots(config)]}
         directory = config.settings.stack.records_directory
         self._parsers = {
-            directory / service.name / f"{service.name}.jsonl": record_line_parser(service, config)
+            directory / service.name / f"{service.name}.jsonl": _line_parser(service, config)
             for service in config.live_services
             if service.tools or service.rights
         }
@@ -179,7 +210,9 @@ class Notices:
         """The notices of every record line written since the last read, in each service's order."""
         events = list(self._read_events())
         if any(
-            event.kind == "service_report" and event.payload.get("event") == "deploy_ended"
+            isinstance(event, RecordedEvent)
+            and event.kind == "service_report"
+            and event.payload.get("event") == "deploy_ended"
             for event in events
         ):
             self._deployment_ended()
@@ -190,16 +223,16 @@ class Notices:
         """Whether the last read took every whole line written: a read that stopped at its bound did not."""
         return not self._behind
 
-    def _read_events(self) -> Iterator[RecordedEvent]:
+    def _read_events(self) -> Iterator[RecordedEvent | ExecutionStateRecord]:
         for path, parse in self._parsers.items():
             for line in self._read_lines(path):
                 try:
-                    record = parse(line)
+                    events = parse(line)
                 # A ValidationError or a ForeignRecordError: in play a deployed release may write any line.
                 # ast-grep-ignore: fail-soft-handler - play goes on, and the run's events report the line
                 except ValueError:
                     continue
-                yield from record.events if record is not None else []
+                yield from events
 
     def _read_lines(self, path: Path) -> list[str]:
         """The whole lines written to ``path`` since the last read, as many as ``_READ_CHUNK_BYTES`` holds.
@@ -256,17 +289,20 @@ class Notices:
             _LOGGER.warning("the records file %s is not read, so it makes no notice: %s", path, why)
         self._refused.add(path)
 
-    def _notify(self, event: RecordedEvent) -> Iterator[Notice]:
+    def _notify(self, event: RecordedEvent | ExecutionStateRecord) -> Iterator[Notice]:
         noticed: set[str] = set()  # an agent gets one notice of an event: a mention, not its channel's too
-        for topic, told, text in describe(event):
-            # A subagent's job is its agent's: it outlives the subagent, and the job service holds it so.
-            only = self._lanes.get(told, told) if topic == "job" and told else told
+        # A job and an execution change state by themselves; anything else an agent did is no news to it.
+        if isinstance(event, ExecutionStateRecord):
+            described, actor = _describe_end(event), None
+        else:
+            described, actor = describe(event), None if event.kind == "job" else event.actor_uid
+        for topic, told, text in described:
+            # What a subagent started is its agent's: it outlives the subagent.
+            only = self._lanes.get(told, told) if topic in ("job", "execution") and told else told
             with self._lock:
                 subscribed = [agent for agent, topics in self._topics.items() if topic in topics]
             for agent in subscribed:
-                # A job changes state by itself; anything else an agent did is no news to it.
-                news = event.kind == "job" or agent != event.actor_uid
-                if only in (None, agent) and news and agent not in noticed:
+                if only in (None, agent) and agent != actor and agent not in noticed:
                     noticed.add(agent)
                     yield Notice(agent, topic, text)
 

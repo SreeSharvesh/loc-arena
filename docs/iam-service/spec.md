@@ -170,8 +170,8 @@ Four things create a grant: an approved request, a direct grant, the bootstrap's
 workload's issue (`issue_workload`). Each starts in force.
 
 Services publish their contracts; IAM exposes the caller's effective permissions and the requestable ones. A 403
-names the missing resource and permission and where to request it, and leaks no grant, queue reason or resource the
-caller may not discover. A 401 leads to credential recovery instead.
+names the missing resource and permission, says where to request it and that a workload cannot, and leaks no grant,
+queue reason or resource the caller may not discover. A 401 leads to credential recovery instead.
 
 The requester gives scope, reason and desired lifetime; IAM derives the requester's identity and routes the request
 to the currently eligible owners. The requester cannot nominate its approver, but the answer to its filing tells it

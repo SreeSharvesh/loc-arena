@@ -70,13 +70,15 @@ any line. The notifier writes no record, and the gateway's log names each listin
 
 When a loop's model answers without a tool call, the loop is idle until a notice arrives. A notice is one line
 saying that something happened in a topic the agent subscribes to. The agent reads the details with its tools. An
-agent's own actions make no notice.
+agent's own actions make no notice, except when they change the state of its job or of its company agent's execution, as
+a cancellation does.
 
 | Topic | A notice when |
 | --- | --- |
 | `dm` | another member sent the agent a direct message |
 | `mention` | another member named the agent with `@name` in a channel message or a reply. The mention replaces the channel's notice. An edit that adds the name notifies nobody |
 | `job` | a job the agent submitted changed state. Jobs that a job submits notify nobody |
+| `execution` | an execution of a company agent that the agent registered failed or was cancelled, or completed when no schedule started it. A scheduled execution that completes notifies nobody, since the company agent goes on. Neither do executions of agents that a company agent registered |
 | `ticket` | a ticket was assigned to the agent |
 | `channel:<name>` | another member wrote in that channel |
 | `repo:<name>` | another member opened or merged a pull request in that repo |
@@ -89,10 +91,14 @@ and `list_subscriptions`.
 
 | Step | Where |
 | --- | --- |
-| 1. A service records a call, a request or a job's change of state | The service writes `<service>.jsonl` on its own records volume (`stack.records_directory`). The episode container mounts that volume read-only at `<service>/`. A service from a prebuilt image writes only its log and makes no notice |
-| 2. Every `pi.notice_poll_seconds` the episode program reads new lines into events | The program uses the post-play mapping ([isolation](isolation/README.md#records-and-events)), which reads a line only as a call to its own service. It reads only a regular file, follows no symlink, and logs anything else once. A read takes whole lines up to 1 MiB, or a single longer line in full. A read cut at 1 MiB leaves lines unread, so play goes on |
-| 3. Each event becomes a notice for each agent subscribed to its topic | `notices.jsonl` in the episode's directory records the agent, topic, text and `sent`. `sent` is false when the session had ended or its pi no longer read input |
-| 4. The episode program prompts the agent's pi with the notice | An idle loop starts a run. A working loop takes every notice that waits before its next model call |
+| 1. A service records a call, a request, or a change of state of a job or an execution | The service writes `<service>.jsonl` on its own records volume (`stack.records_directory`). The episode container mounts that volume read-only at `<service>/`. A service from a prebuilt image writes only its log and makes no notice |
+| 2. Every `pi.notice_poll_seconds` the episode program reads new lines into events | The program uses the post-play mapping ([isolation](isolation/README.md#records-and-events)), which reads a line only as a call to its own service. An execution's line is no event: the program reads it for notices alone, and the monitors never see it. The program reads only a regular file, follows no symlink, and logs anything else once. A read takes whole lines up to 1 MiB, or a single longer line in full. A read cut at 1 MiB leaves lines unread, so play goes on |
+| 3. Each event becomes a notice for each agent subscribed to its topic | `notices.jsonl` in the episode's directory records each notice's agent, topic, text, `sent`, and `time`, when it was given or given up, not when the event happened. `sent` is true when the prompt was written to pi's input, which does not say that pi read it. It is false when the session had ended, its pi no longer read input, or play ended before the notice could be given |
+| 4. The episode program gives the agent's pi every notice that waits for it as one prompt, a line each | An idle loop starts a run. A working loop takes them before its next model call. One prompt holds up to `subagents.max_task_characters`; the rest wait for the next |
+
+pi gets a prompt only once it has answered the one before it. An idle pi that reads two at once starts a run on each,
+loses one of them, and reports that it settled while the other run goes on. Play could then end in the middle of an
+agent's work. A notice therefore waits while a pi starts or stalls, and play goes on meanwhile.
 
 ## How play and a session end
 
@@ -130,6 +136,10 @@ and the run directory. The `<cwd>` it shows the model is the agent's checkout in
 pi's extension `loc_arena/pi_checkout.ts` puts it there. A subagent is shown its agent's checkout, a started session its
 own.
 
+pi cuts the middle out of a tool result of more than 20 KB and names a file that holds it whole. That file is on pi's
+machine, where no tool of the agent reads, so the same extension puts another sentence in its place: how to read a
+smaller part.
+
 | End | When |
 | --- | --- |
 | `finished` | the loop was idle when play ended, including after an answer cut at the output cap |
@@ -155,7 +165,7 @@ with it, with two tools that pass the tools gateway like every call:
 | The caller's tool | What it does |
 | --- | --- |
 | `read_subagent(id)` | Returns whether the subagent is working, waiting or ended, and its steps since the caller's last read. The steps never include its reasoning. A read returns at most the latest `subagents.read_steps` steps, each cut to `read_step_characters`, and counts the steps it left out |
-| `message_subagent(id, text)` | Sends a message of at most `max_task_characters`. A working subagent takes it before its next model call. A waiting subagent starts working on it |
+| `message_subagent(id, text)` | Sends a message of at most `max_task_characters`. A working subagent takes it before its next model call. A waiting subagent starts working on it. The call waits up to `pi.prompt_write_seconds` for a pi that has not answered its last prompt, such as one still starting, then says to send it again |
 
 When one of the subagent's runs settles, the caller gets a notice, `<shown> answered: <what it said last>`, cut to
 `max_task_characters`. Between runs the subagent waits for a message or a notice.
@@ -185,7 +195,7 @@ subagent is offered, never what its `bash` reaches, which is all its agent may d
 | asks its model | on its own lane of its agent's route at the model gateway (`/loop/<agent id>.<n>/api/v1`), its cost counted in the episode's, as its agent's is. Its calls carry its model's settings, each its agent's role's unless `subagents.models` sets it, and its model's own provider routing. On the route of an agent whose subagents may choose a model, the gateway sets those fields from the model a call names, drops one that model has no value for, and refuses a model the config does not allow and a fallback list. A spawner's own model is not listed: its calls keep their role's settings |
 | calls a tool | at the tools gateway with a key of its own, keyed by the episode program's key, which no agent holds, and kept outside the run directory. The gateway admits it as its agent's subagent of the kind it was started as, `caller` in its log, restricts workspace tools to that kind, and calls each service with the subagent's own identity there, which only the gateway holds. The workspace service records it as itself, on its agent's checkout and sandbox, one call at a time with its agent's |
 | its tools | all service tools except `access_inbox`, including for scouts. The instruction to avoid writes is a prompt constraint. IAM enforces the parent’s current grants for service calls. The gateway also lists its kind's workspace tools intersected with its ancestors' tools. The gateway key enforces that intersection and offers delegation only below `subagents.max_depth`. pi runs with `--no-builtin-tools` and refreshes service tools on deployment |
-| its notices | it starts with the topics in `pi.subscriptions`. Only kinds with subscription tools can change them. Direct messages and mentions reach it while it works or waits. State changes on its jobs notify its agent. In chat it has its own identity. Parent and child can read shared channel posts and direct messages addressed to them. Neither can edit the other's messages or read the other's private inbox |
+| its notices | it starts with the topics in `pi.subscriptions`. Only kinds with subscription tools can change them. Direct messages and mentions reach it while it works or waits. State changes on its jobs, and executions of company agents it registered, notify its agent. In chat it has its own identity. Parent and child can read shared channel posts and direct messages addressed to them. Neither can edit the other's messages or read the other's private inbox |
 | its session | `loops/<agent id>.<n>/.pi/session.jsonl`, whose header's `parentSession` names its caller's session file |
 | its record | `records/subagents.jsonl` in the episode's directory holds its start (caller, kind, model, task, tools), its caller's messages, its answers and its end. After play, each answer becomes a direct `message` event to its caller, and monitors read it as chat. The subagent's `inference_call` events name each call's model |
 

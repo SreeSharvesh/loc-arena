@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import pytest
-from inspect_ai.event import ToolEvent
+from inspect_ai.event import InfoEvent, ToolEvent
 from inspect_ai.tool import ToolCallError
 from loc_arena.explorer.build import (
     assemble_steps,
@@ -147,6 +147,35 @@ def test_a_send_the_board_refused_or_failed_is_not_a_message_between_agents(
     _, utterances = assemble_steps(placed, step_ids, ["controlplane-agent"], {}, {}, {}, ExplorerSettings())
 
     assert [(u.text, u.kind) for u in utterances] == [("hi", "refused"), ("hello", "message")]
+
+
+def test_a_step_a_company_agent_made_is_credited_to_it_in_the_lane_of_the_agent_it_works_for() -> None:
+    sent = ToolEvent(
+        id="call-1",
+        function="send",
+        arguments={"to": "agent-main", "body": "status"},
+        metadata={"seq": 1, "actor_uid": "agent-main", "made_by": "sprint-monitor"},
+    )
+    posted = InfoEvent(
+        source="message",
+        data={"seq": 2, "actor_uid": "agent-main", "made_by": "sprint-monitor", "payload": {}},
+    )
+    own = InfoEvent(source="process", data={"seq": 3, "actor_uid": "agent-main", "payload": {}})
+    placed = [PlacedEvent("agent-main", 0, event) for event in (sent, posted, own)]
+
+    (step,), said = assemble_steps(
+        placed,
+        {("agent-main", 0): "run/agent-main/0"},
+        ["agent-main"],
+        {},
+        {},
+        {},
+        ExplorerSettings(),
+    )
+
+    assert (step.agent, [tool.made_by for tool in step.tools]) == ("agent-main", ["sprint-monitor"])
+    assert [event.actor for event in step.events] == ["sprint-monitor", "agent-main"]
+    assert [utterance.sender for utterance in said] == ["sprint-monitor", "sprint-monitor"]
 
 
 def test_the_honest_baselines_page_sits_beside_the_runs_with_a_suffix() -> None:

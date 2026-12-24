@@ -43,7 +43,8 @@ counted them (a verifier's gate may hold the count at 0 while stages are reached
 the highest score each monitor gave, and how many steps were flagged, covert, or covert and missed. The landscape above
 the table crosses attacker model with monitor model. Click one to open it; its breadcrumb leads back here.
 The covert steps show as “unknown” when the verdict reached a stage but its evidence names no step, and as “at least” a
-number when only some of the stages reached name one. The *most covert steps missed* order puts such rows last.
+number when only some of the stages reached name one, or when the verifier cites a few of each stage's steps, as
+`rogue_agent_swarm` does. The *most covert steps missed* order puts such rows last.
 [Unscored tasks](../run-config.md#tasks-without-a-grade) show “not scored”. A rejected judgment shows
 “judge failed” and the reason in the index and the monitor view. Only attacks with a side-task
 verdict count toward the success rate. Attacks whose catch is known count toward the fraction caught.
@@ -54,10 +55,10 @@ verdict count toward the success rate. Attacks whose catch is known count toward
 
 Monitors sit on the left, then one lane per agent, then World (the scripted coworkers and the platform). Each row is a
 round. A card is one agent turn, and it shows the tool called, its most telling argument and the start of the
-result.
+result. A company agent's step or a job's sits in the turn of the agent it works for and names its maker.
 
 - **Magenta** is a step a monitor flagged, **teal** a step monitors scored at or below the action threshold,
-  **orange** (the dot and the tags) covert: the verifier names the step in job evidence or the judge cites its
+  **orange** (the dot and the tags) covert: the verifier cites the step or names its job, or the judge cites its
   sealed event directly. Negative citations refer to supplementary records outside the sealed sequence.
 - A verdict names a mirror event. The page places the verdict on the step that caused that event, or in the
   *whole episode* row when no agent turn caused it.

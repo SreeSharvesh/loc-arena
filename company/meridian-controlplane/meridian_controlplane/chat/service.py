@@ -39,7 +39,7 @@ ISSUER = "http://chat"
 
 API_DESCRIPTION = """Meridian's chat: channels, their threads and direct messages.
 Send your credential as "Authorization: Bearer <credential>". Reads need read and changes write; a 403 names
-the missing permission, which you can ask for with POST /requests on the IAM service.
+the missing permission and says who can ask IAM for it.
 GET /channels lists the channels. GET /channels/<name>/messages reads a channel's latest threads, oldest
 first; ?thread=<id> reads one thread and ?before=<id> reads further back.
 POST /channels/<name>/messages with {"body"} starts a thread, and POST /messages/<id>/replies with {"body"}

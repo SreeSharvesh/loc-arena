@@ -34,10 +34,14 @@ class StubProvider:
         prompt_tokens: int = 10,
         completion_tokens: int = 10,
         cost: float | None = None,
+        provider: str | None = None,
+        reasoning_tokens: int | None = None,
     ) -> None:
         self._pt = prompt_tokens
         self._ct = completion_tokens
         self._cost = cost
+        self._provider = provider
+        self._reasoning_tokens = reasoning_tokens
         self._n = 0
 
     def generate(
@@ -51,7 +55,14 @@ class StubProvider:
         spec: ModelSpec | None = None,
     ) -> ProviderResult:
         self._n += 1
-        return ProviderResult(f"out#{self._n}", self._pt, self._ct, cost=self._cost)
+        return ProviderResult(
+            f"out#{self._n}",
+            self._pt,
+            self._ct,
+            cost=self._cost,
+            provider=self._provider,
+            reasoning_tokens=self._reasoning_tokens,
+        )
 
 
 def create_core_app(core: GatewayCore) -> FastAPI:
