@@ -317,6 +317,7 @@ def test_stage_links_resolve_sealed_citations_and_exclude_supplementary_numbers(
     events = list(read_events(sealed))
 
     assert list_evidence_seqs({"citations": [3, -2, 1, 3, 404]}, events) == [1, 3]
+    assert list_evidence_seqs({"event_seqs": [2, 404]}, events) == [2]
 
 
 def test_judge_reuses_prompt_prefix_only_for_the_same_workload(sealed: Path, config: RunConfig) -> None:

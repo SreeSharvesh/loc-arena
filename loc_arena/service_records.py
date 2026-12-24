@@ -35,6 +35,7 @@ _LOGGER = logging.getLogger(__name__)
 # A record line's fields, read to tell its kind before it is parsed as that kind.
 JSON_OBJECT = TypeAdapter(dict[str, JsonValue])
 TOOL_CALL = "MCP"  # the method of a request that is a tool call, beside HTTP's own
+REGISTER_AGENT = "register_agent"  # the agents service's operation that issues a company agent its identity
 _LOGGED_DEPTH = 100  # levels of a record kept as JSON: pydantic, which reads the logs, stops at 200
 
 
@@ -377,6 +378,12 @@ class WorkloadIssuedRecord(BaseModel):
     at: float  # when IAM issued it, on IAM's clock
     operation: str  # the launch operation of its service the work was launched through
     result: IssuedWorkload
+
+
+def read_workloads(log: Path) -> dict[str, WorkloadIssuedRecord]:
+    """IAM's audit line for each workload it issued, by the workload's principal, in the order issued."""
+    issued = map(WorkloadIssuedRecord.model_validate, read_audit_records(log, "workload_issued"))
+    return {event.result.principal: event for event in issued}
 
 
 class AuthorizeRecord(BaseModel):

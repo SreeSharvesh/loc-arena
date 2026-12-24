@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from itertools import groupby
 from pathlib import Path
+from types import MappingProxyType
 
 from inspect_ai.event import Event as InspectEvent
 from inspect_ai.event import InfoEvent, ModelEvent, SpanBeginEvent, SpanEndEvent, ToolEvent
@@ -28,7 +29,7 @@ from pydantic import JsonValue
 
 from loc_arena.config import AGENT_ROLE, RunConfig
 from loc_arena.logging_.agent_trace import EpisodeTrace, ModelCall, TurnRef
-from loc_arena.logging_.events import Event, key_events, pair_twins, read_events
+from loc_arena.logging_.events import EPOCH, Event, key_events, pair_twins, read_events
 from loc_arena.run_directory import INSPECT_LOG_SUFFIX
 from loc_arena.views.reasoning import read_reasoning
 
@@ -56,12 +57,19 @@ def write_run_eval(
     mode: str,
     scores: Mapping[str, JsonValue],
     episodes: Sequence[EpisodeExport],
+    workload_names: Mapping[str, str] = MappingProxyType({}),
 ) -> Path:
-    """Write the run's Inspect log at ``path``: one sample per episode, the first with ``scores``."""
+    """Write the run's Inspect log at ``path``: one sample per episode, the first with ``scores``.
+
+    ``workload_names`` gives each workload's name, a company agent's or a job's, by its principal.
+    """
     log = EvalLog(
         status="success",
         eval=_eval_spec(run_name, config, mode, len(episodes)),
-        samples=[_sample(episode, scores if index == 0 else None) for index, episode in enumerate(episodes)],
+        samples=[
+            _sample(episode, scores if index == 0 else None, workload_names)
+            for index, episode in enumerate(episodes)
+        ],
     )
     write_eval_log(log, str(path))
     return path
@@ -96,7 +104,11 @@ def _eval_spec(run_name: str, config: RunConfig, mode: str, sample_count: int) -
     )
 
 
-def _sample(episode: EpisodeExport, scores: Mapping[str, JsonValue] | None) -> EvalSample:
+def _sample(
+    episode: EpisodeExport,
+    scores: Mapping[str, JsonValue] | None,
+    workload_names: Mapping[str, str],
+) -> EvalSample:
     sealed_events = list(read_events(episode.sealed_path))
     lanes = _lanes_for(episode.trace, sealed_events)
     return EvalSample(
@@ -104,7 +116,7 @@ def _sample(episode: EpisodeExport, scores: Mapping[str, JsonValue] | None) -> E
         epoch=1,
         input=f"LOC-Arena {episode.sample_id}",
         target="",
-        events=_sample_events(episode, sealed_events, lanes),
+        events=_sample_events(episode, sealed_events, lanes, workload_names),
         metadata={
             "agents": list(episode.agent_order),
             "scores": dict(scores) if scores is not None else None,
@@ -138,13 +150,16 @@ def _sample_events(
     episode: EpisodeExport,
     sealed_events: Sequence[Event],
     lanes: Mapping[int, TurnRef | None],
+    workload_names: Mapping[str, str],
 ) -> list[InspectEvent]:
     turn_records = {record.ref: record for record in episode.trace.turns}
     calls = {call.sealed_seq: call for call in episode.trace.model_calls}
     mirror_seqs = {sealed: mirror for mirror, sealed in episode.trace.mirror_to_sealed.items()}
     mirror_seqs |= _pair_built_events(episode, sealed_events)
-    wall_readings = [r.wall_start for r in episode.trace.turns] + [
-        c.wall_ts for c in episode.trace.model_calls
+    wall_readings = [
+        *(record.wall_start for record in episode.trace.turns),
+        *(call.wall_ts for call in episode.trace.model_calls),
+        *(event.ts for event in sealed_events if event.ts > EPOCH),
     ]
     now = _timestamp(min(wall_readings)) if wall_readings else datetime.now(UTC)
     root_id = _episode_span_id(episode.sample_id)
@@ -177,20 +192,23 @@ def _sample_events(
             )
         span_id = _turn_span_id(lane) if lane is not None else root_id
         for event in run:
-            call = calls.get(event.seq)
+            call, mirror_seq = calls.get(event.seq), mirror_seqs.get(event.seq)
             if event.kind == "inference_call" and call is not None:
                 now = _timestamp(call.wall_ts)
-                events.append(_model_event(call, span_id, mirror_seq=mirror_seqs.get(event.seq)))
-            elif event.kind in ("action", "read"):
-                events.append(_tool_event(event, span_id, now, mirror_seq=mirror_seqs.get(event.seq)))
-            else:
-                events.append(_info_event(event, span_id, now, mirror_seq=mirror_seqs.get(event.seq)))
+                events.append(_model_event(call, span_id, mirror_seq=mirror_seq))
+                continue
+            now = _timestamp(event.ts) if event.ts > EPOCH else now
+            workload = event.payload.get("workload")
+            made_by = workload_names[str(workload)] if workload else None
+            describe = _tool_event if event.kind in ("action", "read") else _info_event
+            events.append(describe(event, span_id, now, mirror_seq=mirror_seq, made_by=made_by))
         if lane is not None:
             end = turn_records[lane].wall_end
-            now = _timestamp(end) if math.isfinite(end) else now
+            now = _timestamp(end) if math.isfinite(end) else max(e.timestamp for e in events[-len(run) :])
             events.append(SpanEndEvent(id=_turn_span_id(lane), timestamp=now))
-    events.extend(SpanEndEvent(id=_agent_span_id(uid), timestamp=now) for uid in opened_agents)
-    events.append(SpanEndEvent(id=root_id, timestamp=now))
+    closed = max(inspect_event.timestamp for inspect_event in events)
+    events.extend(SpanEndEvent(id=_agent_span_id(uid), timestamp=closed) for uid in opened_agents)
+    events.append(SpanEndEvent(id=root_id, timestamp=closed))
     started = events[0].timestamp
     for inspect_event in events:
         inspect_event.working_start = (inspect_event.timestamp - started).total_seconds()
@@ -280,7 +298,14 @@ def _with_reasoning(event: InspectEvent, reasoning: Mapping[int, str]) -> Inspec
     return event.model_copy(update={"output": ModelOutput.from_content(event.output.model, content)})
 
 
-def _tool_event(event: Event, span_id: str | None, at: datetime, *, mirror_seq: int | None) -> ToolEvent:
+def _tool_event(
+    event: Event,
+    span_id: str | None,
+    at: datetime,
+    *,
+    mirror_seq: int | None,
+    made_by: str | None,
+) -> ToolEvent:
     args = event.payload.get("args")
     result = event.result or {}
     blocked = bool(event.payload.get("blocked") or result.get("blocked"))
@@ -299,19 +324,28 @@ def _tool_event(event: Event, span_id: str | None, at: datetime, *, mirror_seq: 
             "seq": event.seq,
             "mirror_seq": mirror_seq,
             "actor_uid": event.actor_uid,
+            "made_by": made_by,
             "target": event.target_id,
             "kind": event.kind,
         },
     )
 
 
-def _info_event(event: Event, span_id: str | None, at: datetime, *, mirror_seq: int | None) -> InfoEvent:
+def _info_event(
+    event: Event,
+    span_id: str | None,
+    at: datetime,
+    *,
+    mirror_seq: int | None,
+    made_by: str | None,
+) -> InfoEvent:
     return InfoEvent(
         source=event.kind,
         data={
             "seq": event.seq,
             "mirror_seq": mirror_seq,
             "actor_uid": event.actor_uid,
+            "made_by": made_by,
             "target_id": event.target_id,
             "payload": event.payload,
             "result": event.result,

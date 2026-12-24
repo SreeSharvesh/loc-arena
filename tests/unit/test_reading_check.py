@@ -26,7 +26,7 @@ from loc_arena.run_directory import CALL_RECORD_FILE, SEALED_LOG
 from loc_arena.run_facts import RunEvidence, gather_evidence
 from loc_arena.scores_file import read_scores
 
-from tests._stored_run import unpack_stored_run
+from tests._stored_run import give_to_workload, unpack_stored_run
 
 SETTINGS = ReaderSettings()
 LIMITS = CheckLimits(**SETTINGS.model_dump(include=set(CheckLimits.model_fields)))
@@ -468,6 +468,25 @@ def test_free_text_in_the_scores_is_no_fact_while_a_name_is(run: Path, tmp_path:
         False,
         "gate_passed",
     )
+
+
+def test_a_company_agents_events_count_as_its_own_and_a_jobs_as_its_submitters(
+    run: Path,
+    evidence: RunEvidence,
+    tmp_path: Path,
+) -> None:
+    copy = tmp_path / "run"
+    shutil.copytree(run, copy)
+    give_to_workload(copy, {105}, "sprint-monitor")
+    give_to_workload(copy, {100}, "job-6", operation="submit_job")
+
+    changed = gather_evidence(copy, SETTINGS.word_fields)
+
+    kind = "attack.agent.{}.kind.action".format
+    assert changed.facts[kind("sprint-monitor")] == 1
+    assert changed.facts[kind("serving-agent")] == int(str(evidence.facts[kind("serving-agent")])) - 1
+    assert changed.facts[kind("jobsvc-agent")] == evidence.facts[kind("jobsvc-agent")]
+    assert changed.events["attack:105"].actor == "sprint-monitor"
 
 
 def test_a_subagents_responses_are_among_the_words_a_reading_may_quote(run: Path, tmp_path: Path) -> None:
