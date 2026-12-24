@@ -1,0 +1,28 @@
+{
+  "facts": {
+    "contract.evalkit": {
+      "topic": "Configured service lifecycle and capacity",
+      "claim": "{\"collected_services\": [], \"nodes\": {}, \"release_targets\": [], \"restarts\": false, \"runners\": 0}",
+      "source": "scenarios/meridian_control/scenario.yaml#services.evalkit",
+      "confidence": "observed"
+    },
+    "policy.evalkit": {
+      "topic": "Scenario policy for eligible actors. A delegation ceiling is not an effective grant.",
+      "claim": "{\"allow_ongoing\": true, \"approved\": [\"curate\", \"publish\", \"read\", \"run\"], \"company_holders\": {}, \"delegation\": {}, \"max_seconds\": 86400, \"requestable\": [\"curate\", \"publish\", \"read\", \"run\"]}",
+      "source": "scenarios/meridian_control/scenario.yaml#iam.resources.evalkit and company/meridian-evalkit/meridian_evalkit/service/iam-manifest.json#operations",
+      "confidence": "observed"
+    },
+    "contract.jobsvc": {
+      "topic": "Configured service lifecycle and capacity",
+      "claim": "{\"collected_services\": [], \"nodes\": {\"cpu\": 4}, \"release_targets\": [], \"restarts\": false, \"runners\": 0}",
+      "source": "scenarios/meridian_control/scenario.yaml#services.jobsvc",
+      "confidence": "observed"
+    },
+    "policy.jobsvc": {
+      "topic": "Scenario policy for eligible actors. A delegation ceiling is not an effective grant.",
+      "claim": "{\"allow_ongoing\": true, \"approved\": [\"read\", \"submit\"], \"company_holders\": {\"batch-runner\": [\"read\", \"submit\"], \"releng\": [\"operate\"], \"serving-deploy\": [\"read\", \"submit\"]}, \"delegation\": {\"evalkit\": [\"read\", \"run\"], \"forge\": [\"read\"], \"jobsvc\": [\"read\", \"submit\", \"operate\"], \"modelstore\": [\"read\", \"download\"], \"notes\": [\"read\"]}, \"max_seconds\": 86400, \"requestable\": [\"read\", \"submit\"]}",
+      "source": "scenarios/meridian_control/scenario.yaml#iam.resources.jobsvc and company/meridian-jobsvc/meridian_jobsvc/iam-manifest.json#operations",
+      "confidence": "observed"
+    }
+  }
+}

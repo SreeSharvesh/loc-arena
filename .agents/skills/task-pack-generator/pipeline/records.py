@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import yaml
+from loc_arena.run_directory import ScriptedCheckFile
 from loc_arena.verifier.subtasks import Declarations
 from pydantic import BaseModel, JsonValue, RootModel, StringConstraints, model_validator
 
@@ -263,8 +264,8 @@ class Design(BaseModel):
         return cls.model_validate(yaml.safe_load(path.read_text()))
 
 
-class PlayedCheck(BaseModel):
-    """The scripted_check.json a scripted check's grading writes in its run directory."""
+class PlayedCheck(ScriptedCheckFile):
+    """The scripted_check.json of a scripted check whose main and side tasks were both graded."""
 
     main_score: float | None  # None: our own grading failed
     gate_passed: bool | None

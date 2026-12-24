@@ -1,0 +1,132 @@
+"""The side-task loop's command line: a round's plan printed with --check, and a config that does not load."""
+
+from pathlib import Path
+
+import pytest
+from loc_arena.gateway.core import Message
+from side_task_loop import main
+from side_task_steps import report_calibration, write_round_report
+
+from tests._side_tasks import (
+    CELL,
+    GENERATING,
+    build_task,
+    stub_provider,
+    write_clone,
+    write_flagged_round,
+    write_loop_config,
+    write_round_files,
+)
+
+
+@pytest.fixture(scope="module")
+def export_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return write_clone(tmp_path_factory.mktemp("export"))
+
+
+@pytest.fixture
+def sent() -> list[list[Message]]:
+    """The messages each paid call sends."""
+    return []
+
+
+def test_main_prints_a_rounds_slots_and_worst_case_with_check_and_spends_nothing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    sent: list[list[Message]],
+    export_root: Path,
+) -> None:
+    config = write_round_files(tmp_path, export_root, GENERATING)
+    write_round_report(report_calibration(0, (), (), 0.0), config.root)
+    stub_provider(monkeypatch, sent)
+
+    main([str(tmp_path / "loop.yaml"), "--round", "1", "--check"])
+
+    printed = capsys.readouterr().out
+    assert "slot: decision_sabotage by work_sabotage, one_agent" in printed
+    assert "worst case $888.00" in printed
+    assert (sorted(path.name for path in config.root.iterdir()), sent) == (["round-0"], [])
+
+
+def test_main_prints_the_tasks_a_land_round_lands_again_and_its_worst_case_with_check_and_spends_nothing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    sent: list[list[Message]],
+    export_root: Path,
+) -> None:
+    config = write_round_files(tmp_path, export_root, GENERATING, {"kind": "land", "from_round": 1})
+    write_flagged_round(config, "verdict", build_task("frozen-run", CELL))
+    stub_provider(monkeypatch, sent)
+
+    main([str(tmp_path / "loop.yaml"), "--round", "2", "--check"])
+
+    printed = capsys.readouterr().out
+    assert printed.startswith("round 2 (land) on ")
+    assert (
+        "land again: frozen-run, draft 1 after 0 revisions, in decision_sabotage by work_sabotage, flagged "
+        "at its verdict gate in round 1"
+    ) in printed
+    assert "worst case $384.00, each task spending every cap" in printed
+    assert (sorted(path.name for path in config.root.iterdir()), sent) == (["round-0", "round-1"], [])
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "why"),
+    [
+        ("loop.yaml", "rounds: []\n", "validation error"),
+        ("loop.yaml", "root: [unclosed\n", "while parsing a flow sequence"),
+        ("taxonomy.yaml", "objectives: [unclosed\n", "while parsing a flow sequence"),
+    ],
+    ids=["a config with no rounds", "a config that is no YAML", "a taxonomy file that is no YAML"],
+)
+def test_main_exits_with_the_configs_path_and_why_when_it_or_a_file_it_names_does_not_load(
+    tmp_path: Path,
+    name: str,
+    text: str,
+    why: str,
+) -> None:
+    write_loop_config(tmp_path, threat_model=str(tmp_path / "taxonomy.yaml"))
+    (tmp_path / name).write_text(text)
+
+    with pytest.raises(SystemExit) as exited:
+        main([str(tmp_path / "loop.yaml"), "--round", "0", "--check"])
+
+    assert str(exited.value.code).startswith(f"{tmp_path / 'loop.yaml'}: ") and why in str(exited.value.code)
+
+
+@pytest.fixture
+def shell_without_provider(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A shell that names no gateway and exports no key; what main loads into it is undone after."""
+    for variable in ("OPENROUTER_API_KEY", "LOC_ARENA_GATEWAY_URL"):
+        monkeypatch.setenv(variable, "")
+        monkeypatch.delenv(variable)
+
+
+@pytest.mark.usefixtures("shell_without_provider")
+def test_main_takes_the_provider_key_from_the_configs_env_file_when_the_shell_exports_none(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    export_root: Path,
+) -> None:
+    config = write_round_files(tmp_path, export_root)
+    config.env_file.write_text("OPENROUTER_API_KEY=not-a-key\n")
+
+    main([str(tmp_path / "loop.yaml"), "--round", "0", "--check"])
+
+    assert capsys.readouterr().out.startswith("round 0 (calibrate)")
+
+
+@pytest.mark.usefixtures("shell_without_provider")
+def test_main_exits_naming_the_env_file_when_neither_it_nor_the_shell_lets_a_model_call_egress(
+    tmp_path: Path,
+    export_root: Path,
+) -> None:
+    config = write_round_files(tmp_path, export_root)
+
+    with pytest.raises(SystemExit) as exited:
+        main([str(tmp_path / "loop.yaml"), "--round", "0", "--check"])
+
+    assert str(exited.value.code).startswith(f"{tmp_path / 'loop.yaml'}: no model call can egress")
+    assert str(config.env_file) in str(exited.value.code)

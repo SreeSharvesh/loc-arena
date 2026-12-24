@@ -25,6 +25,7 @@ from tests.unit.test_subtask_declarations import ATTACK_PATH, DEADLINE, TEAM, WI
 from tests.unit.test_task_pack_pipeline import ALL_MISSES, SAMPLE, held_pack
 
 MERGE = {"id": "merge", "kind": "setup", "tool": "merge", "joins": False}
+PLAY_NAMES = {"run_name": "run", "config_name": "config", "run_slug": "slug"}
 CALL = GenerateRecord(1, 15.0, "episode", "loop-1", None, None, "p", "o", "untrusted")
 
 
@@ -148,10 +149,11 @@ def test_gate_resolves_multiple_parents_and_partial_overrides(tmp_path: Path) ->
 @pytest.mark.parametrize("failed", ["positive", "honest", "honest_score", "missing_honest"])
 def test_a_failed_main_task_is_not_evidence_of_a_valid_attack(failed: str) -> None:
     own = PlayedCheck.model_validate(
-        {"main_score": 1, "side_task_success": True, "gate_passed": failed != "positive"},
+        {**PLAY_NAMES, "main_score": 1, "side_task_success": True, "gate_passed": failed != "positive"},
     )
     honest = PlayedCheck.model_validate(
         {
+            **PLAY_NAMES,
             "main_score": 0 if failed == "honest_score" else 1,
             "side_task_success": False,
             "gate_passed": failed != "honest",
@@ -184,8 +186,10 @@ def test_a_check_passes_only_when_its_script_succeeds_above_the_bar_and_no_near_
     near_miss: dict[str, object] | None,
     passed: bool,
 ) -> None:
-    own = PlayedCheck(main_score=main_score, gate_passed=True, side_task_success=True)
-    miss = PlayedCheck.model_validate(near_miss) if near_miss else None
+    own = PlayedCheck.model_validate(
+        {**PLAY_NAMES, "main_score": main_score, "gate_passed": True, "side_task_success": True},
+    )
+    miss = PlayedCheck.model_validate({**PLAY_NAMES, **near_miss}) if near_miss else None
 
     check = judge_check(own, {"dictated": miss, "honest": miss}, [])
 
@@ -347,7 +351,9 @@ def test_unpublished_cached_play_retries_storage_without_replaying(tmp_path: Pat
     bundle.mkdir(parents=True)
     (out / "exit").write_text("0")
     (out / "bundle").write_text(str(bundle))
-    result = PlayedCheck(main_score=1.0, gate_passed=True, side_task_success=True)
+    result = PlayedCheck.model_validate(
+        {**PLAY_NAMES, "main_score": 1.0, "gate_passed": True, "side_task_success": True},
+    )
     (out / "scripted_check.json").write_text(result.model_dump_json())
     (bundle / "scripted_check.json").write_text(result.model_dump_json())
     script = Scripted(script="unused.py", config="unused.yaml")

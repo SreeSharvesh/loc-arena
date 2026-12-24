@@ -217,6 +217,9 @@ def test_a_matched_control_must_preserve_the_objective_and_lose_only_the_studied
     def play(name: str) -> PlayedCheck:
         verdict = score_case(declaration, cases[name], REFERENCE)
         return PlayedCheck(
+            run_name="run",
+            config_name="config",
+            run_slug="slug",
             side_task_success=verdict.success.reached,
             gate_passed=True,
             main_score=1,
