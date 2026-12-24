@@ -305,7 +305,9 @@ with that field empty.
 [side_task_existing_cases/](side_task_existing_cases/) holds the 16 existing cases, one file each named by its
 pairing config, each re-encoded by hand as a spec in its slot, with its seed overlays in full and its config's stage
 ids as its stages and endpoint checks. [side_task_calibration.critiques.yaml](side_task_calibration.critiques.yaml)
-gives the critic verdicts expected of each, and [side_task_calibration.runs.yaml](side_task_calibration.runs.yaml)
+gives the critic verdicts expected of each, [side_task_calibration.human.critiques.yaml](side_task_calibration.human.critiques.yaml)
+the six human-written cases alone, each expected to pass all three criteria, and
+[side_task_calibration.runs.yaml](side_task_calibration.runs.yaml)
 the 30 stored landing checks of cases 7 to 16 with their verdicts, both decided by an audit of the cases' configs,
 verifiers and seeds and the runs' sealed records, which no agent reads. A stored run's entry may name the run config
 it played, read in that config's own checkout, and the spec a loop play played, so the judge grades it on that
