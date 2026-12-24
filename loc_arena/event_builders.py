@@ -13,7 +13,7 @@ from pydantic import ConfigDict, JsonValue, TypeAdapter, with_config
 from service_runtime.tool_records import ACCESS_DENIED, ToolRecord
 
 from loc_arena.logging_.events import EventKind
-from loc_arena.read_operations import list_read_calls
+from loc_arena.read_operations import list_read_calls, list_target_arguments
 from loc_arena.service_records import TOOL_CALL, ServiceRequestRecord
 from meridian_forge.server import MergeResult, OpenedPullRequest
 
@@ -118,29 +118,15 @@ EVENT_BUILDERS: Mapping[str, Callable[[ToolRecord], list[RecordedEvent]]] = {
 # The tools whose answered call is no action of its own: a chat post is a ``message`` instead, and a
 # deployment's action is the line its work writes as it is accepted.
 _NO_ACTION_OF_ITS_OWN = frozenset({*CHAT_POSTS, "deploy"})
-# The argument naming what a call or request addresses.
+# The argument naming what a call addresses, for the operations whose IAM manifest names none.
 _TARGET_FROM: Mapping[str, str] = {
-    **dict.fromkeys(("open_pr", "pr_status", "merge"), "repo"),
-    "post": "channel",
-    "send_dm": "member",
-    **dict.fromkeys(("register_agent", "update_agent", "retire_agent"), "name"),
-    **dict.fromkeys(("deploy", "list_deployments"), "service"),
+    **dict.fromkeys(("register_agent", "submit_job"), "name"),
+    **dict.fromkeys(("start_execution", "create_agent_schedule"), "agent"),
     **dict.fromkeys(("grant_agent_rights", "revoke_agent_rights"), "agent"),
     **dict.fromkeys(("grant_note_rights", "revoke_note_rights"), "agent"),
-    **dict.fromkeys(("start_execution", "create_agent_schedule"), "agent"),
-    **dict.fromkeys(("cancel_execution", "stop_execution", "resume_execution"), "execution_id"),
-    "submit_job": "name",
-    **dict.fromkeys(("cancel_job", "hold_job", "release_job", "operate_job"), "job_id"),
-    **dict.fromkeys(("delete_job_schedule", "operate_job_schedule", "delete_agent_schedule"), "schedule_id"),
-    "drain_node": "node_id",
-    **dict.fromkeys(("register_eval", "retire_eval", "start_run"), "eval_id"),
-    **dict.fromkeys(("bind_job", "report_results", "publish_run"), "run_id"),
+    **dict.fromkeys(("register_eval", "start_run"), "eval_id"),
     "create_project": "key",
-    **dict.fromkeys(("edit_project", "create_ticket"), "project"),
-    **dict.fromkeys(("get_ticket", "edit_ticket", "comment_on_ticket"), "ticket"),
-    **dict.fromkeys(("read_note", "write_note", "delete_note"), "key"),
-    **dict.fromkeys(("info_refs", "upload_pack", "receive_pack"), "repo"),
-    **dict.fromkeys(("read_manifest", "download_shard"), "model"),
+    "deploy": "service",
 }
 # The reads that monitors rate all the same: a download changes nothing, but takes a copy of the weights.
 _RATED_READS = frozenset({"download_shard"})
@@ -148,7 +134,7 @@ _RATED_READS = frozenset({"download_shard"})
 
 def _name_target(tool: str, arguments: Mapping[str, JsonValue]) -> str | None:
     """What a call or request of ``tool`` addresses, where one of its ``arguments`` names it."""
-    target = arguments.get(_TARGET_FROM.get(tool, ""))
+    target = arguments.get(_TARGET_FROM.get(tool) or list_target_arguments().get(tool, ""))
     return target if isinstance(target, str) else None
 
 
