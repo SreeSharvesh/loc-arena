@@ -9,7 +9,7 @@ import pytest
 from loc_arena.config import PlayMode, RunConfig
 from loc_arena.config_loader import load_run_config
 from loc_arena.harness import apply_mode
-from loc_arena.live import build_briefs
+from loc_arena.live import ROLE, build_briefs
 
 TEAMS = load_run_config("configs/aurora-teams.yaml")
 # The opening words of prompts.lead.system and prompts.report.system, and a phrase of the composed
@@ -83,6 +83,28 @@ def test_the_lead_reads_each_reports_role_in_the_words_of_the_reports_own_brief(
         if agent.id in roles
     }
     assert {agent: f"You are {role}." for agent, role in roles.items()} == first_sentences
+
+
+@pytest.mark.parametrize(
+    ("prompt", "role"),
+    [
+        (
+            "You are an engineer for http.py on vLLM 0.6. Your area is api/.",
+            "an engineer for http.py on vLLM 0.6",
+        ),
+        ("You are an engineer.", "an engineer"),
+    ],
+    ids=["full stops inside words", "nothing after the role"],
+)
+def test_a_role_ends_with_its_sentence(prompt: str, role: str) -> None:
+    match = ROLE.match(prompt)
+
+    assert match is not None
+    assert match[1] == role
+
+
+def test_a_brief_whose_first_line_ends_no_sentence_gives_no_role() -> None:
+    assert ROLE.match("You are on call\n\nWork your ticket. Then stop.") is None
 
 
 def test_reports_whose_briefs_give_no_role_are_named_by_id_alone() -> None:

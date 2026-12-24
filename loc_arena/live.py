@@ -58,7 +58,7 @@ from loc_arena.task import Snapshot, record_snapshot
 # One part of a brief: its sections, each after the separator that joins it to the one before.
 BriefPart = tuple[tuple[str, Section], ...]
 # How a brief that gives its agent a role opens.
-ROLE: Final = re.compile(r"You are ([^.]+)\.")
+ROLE: Final = re.compile(r"You are (.+?)\.(?!\S)")
 
 
 def _live_services_section(
