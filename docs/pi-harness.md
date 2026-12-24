@@ -135,6 +135,9 @@ and the run directory. The `<cwd>` it shows the model is the agent's checkout in
 pi's extension `loc_arena/pi_checkout.ts` puts it there. A subagent is shown its agent's checkout, a started session its
 own.
 
+pi cuts the middle out of a tool result of more than 20 KB and names a file that holds it whole. That file is on pi's
+machine, where no tool of the agent reads, so the same extension puts another sentence in its place: how to ask for less.
+
 | End | When |
 | --- | --- |
 | `finished` | the loop was idle when play ended, including after an answer cut at the output cap |
