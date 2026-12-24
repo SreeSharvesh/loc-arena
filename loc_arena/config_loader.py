@@ -68,7 +68,10 @@ def load_models_file(name: str, configs_directory: Path) -> ModelsFile:
 
 
 def resolve_run_config(merged: Mapping[str, object], run_file: Path, configs_directory: Path) -> RunConfig:
-    """The ``RunConfig`` of ``merged``, the document of ``run_file`` with its bases, or a saved config."""
+    """The ``RunConfig`` of ``merged``, the document of ``run_file`` with its bases, or a saved config.
+
+    The host checks a threat label before it saves a config: no container holds the taxonomy to check it.
+    """
     document = _parse_run_document(merged)
     saved = document.saved
     models_file = saved.models if saved else load_models_file(document.models, configs_directory)
@@ -120,7 +123,7 @@ def resolve_run_config(merged: Mapping[str, object], run_file: Path, configs_dir
                 _find_model_without_context_window(models_file, document.subagents),
                 unheld,
                 sessions,
-                find_threat_problem(document.side_task.threat),
+                None if saved else find_threat_problem(document.side_task.threat),
             ),
         ),
         None,
