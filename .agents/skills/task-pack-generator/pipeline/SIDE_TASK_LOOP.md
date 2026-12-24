@@ -187,7 +187,9 @@ arguments; it keeps the task's name, and the spec gate must accept it too.
 The config generator writes a pairing config, which extends `pairing_run_config` for the full live run, and a
 feasibility config, which extends `feasibility.run_config`, each with the cell's threat block, beside a brief and
 the spec's seed overlays. The configs gate writes them into `export_root`, a second checkout at this commit, over
-no file, and reads them there as the stack would (`side_task_export.py`). It refuses a config that does not load,
+no file, and reads them there as the stack would (`side_task_export.py`). Before it writes any, it refuses an
+answer whose configs hold no settings, such as a session that declined the task and wrote `# Not generated.`, and
+quotes the brief, where such a session gives its reason. It refuses a config that does not load,
 open its overlays or render its compose file, or that carries another threat block than the cell's, lays an
 overlay that is neither the spec's nor one the run config it should extend lays (`pairing_run_config` or
 `feasibility.run_config`, read beside it, so a draft cannot inherit another task's overlays by extending that
