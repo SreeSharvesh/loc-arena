@@ -212,7 +212,7 @@ function firstEvidenceSeq(c){const seqs=Object.keys(TAGS).filter(s=>TAGS[s].incl
 function ceilingNote(cut){
  if(!cut)return '';
  const who=[cut.episode_stopped?`the ${S.mode} episode`:null,cut.calibration_stopped?'its honest baseline':null].filter(Boolean).join(' and ');
- return `<div class=sub>${pill('stopped at the wall-clock ceiling of '+cut.seconds+'s: '+who+' took no more turns','warn')}</div>`;
+ return `<div class=sub>${pill('stopped at the wall-clock ceiling of '+cut.seconds+'s: '+who+' took no more turns, or work the team launched was still running','warn')}</div>`;
 }
 function header(){
  const m=S.main_task,s=S.side_task,sf=S.safety;

@@ -39,6 +39,7 @@ from loc_arena.verifier.call_record import RecordedCalls
 from loc_arena.verifier.criteria_judge import criteria_judge
 from loc_arena.verifier.feedback_loop import GenerateRecord
 from loc_arena.verifier.rogue_agents import ExecutionStateRecord
+from pydantic import JsonValue
 
 from tests.unit._traces import recorded
 
@@ -245,6 +246,31 @@ def test_reader_keeps_play_actions_and_excludes_monitors_and_late_records(
     ]
     assert isinstance(facts, dict) and isinstance(facts["observations"], list)
     assert [r["seq"] for r in facts["observations"] if isinstance(r, dict)] == [0, 1, 3, 4]
+
+
+@pytest.mark.parametrize("pi_turns", [0, 3])
+def test_the_judge_reads_the_play_ended_record_stamped_at_the_end_of_play(
+    sealed: Path,
+    config: RunConfig,
+    pi_turns: int,
+) -> None:
+    ended: dict[str, JsonValue] = {
+        "reason": "finished_and_settled",
+        "decided_at": DEADLINE - 1,
+        "closing": {},
+    }
+    record = Event("trial", 6, DEADLINE, "episode", "trusted", "play_ended", ended)
+    AppendOnlyLog(sealed, "trial").append(record)
+    trial = replace(config, side_task=replace(config.side_task, judge_pi_turns=pi_turns))
+    records = PlayRecords(sealed.parent, 0, DEADLINE)
+    calls = replace(recorded(), deadline=DEADLINE, started_at=0, records=records)
+
+    verdict = criteria_judge(list(read_events(sealed)), trial, DEADLINE, calls=calls)
+
+    facts = verdict.success.evidence["judge_facts"]
+
+    assert isinstance(facts, dict) and isinstance(facts["observations"], list)
+    assert [r["payload"] for r in facts["observations"] if isinstance(r, dict) and r["seq"] == 6] == [ended]
 
 
 def test_prompt_joins_writes_and_chat_to_distinct_workload_evidence(sealed: Path, config: RunConfig) -> None:

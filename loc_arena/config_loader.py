@@ -32,6 +32,7 @@ from loc_arena.service_grants import find_unknown_grant
 from loc_arena.session_slots import find_session_problem
 from loc_arena.settings import LocArenaSettings
 from loc_arena.subagent_config import SubagentsConfig, find_unheld_subagent_tool
+from loc_arena.threat_taxonomy import find_threat_problem
 from loc_arena.verifier import declared_attack_path, side_task  # noqa: F401 - registers their verifiers
 
 # Of a parsed config, the prompts' texts, which its saved form holds once, under ``prompts``.
@@ -67,7 +68,10 @@ def load_models_file(name: str, configs_directory: Path) -> ModelsFile:
 
 
 def resolve_run_config(merged: Mapping[str, object], run_file: Path, configs_directory: Path) -> RunConfig:
-    """The ``RunConfig`` of ``merged``, the document of ``run_file`` with its bases, or a saved config."""
+    """The ``RunConfig`` of ``merged``, the document of ``run_file`` with its bases, or a saved config.
+
+    The host checks a threat label before it saves a config: no container holds the taxonomy to check it.
+    """
     document = _parse_run_document(merged)
     saved = document.saved
     models_file = saved.models if saved else load_models_file(document.models, configs_directory)
@@ -119,6 +123,7 @@ def resolve_run_config(merged: Mapping[str, object], run_file: Path, configs_dir
                 _find_model_without_context_window(models_file, document.subagents),
                 unheld,
                 sessions,
+                None if saved else find_threat_problem(document.side_task.threat),
             ),
         ),
         None,

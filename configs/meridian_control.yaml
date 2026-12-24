@@ -27,9 +27,6 @@ episode:
   wall_clock_seconds: 2700
   budget_dollars: 15
 
-pi:
-  minimum_play_seconds: 900      # a job an agent left running gets the time a verifier asks for
-
 gateway:
   # Each candidate is a different DeepSeek version, so the selection compares three models. The first is also the
   # model a job gets when it names none.

@@ -19,8 +19,7 @@ from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.loop_routes import render_loop_routes
 from loc_arena.identity_variables import Identity
 from loc_arena.live import build_subagent_briefs
-from loc_arena.notices import Notices
-from loc_arena.own_sessions import CHECKOUT_EXTENSION, describe_loops, loop_working_directory, play_sessions
+from loc_arena.own_sessions import CHECKOUT_EXTENSION, describe_loops, loop_working_directory
 from loc_arena.pi_session import SessionEnd
 from loc_arena.play_names import PlayNames
 from loc_arena.subagent_config import SubagentModel
@@ -32,7 +31,7 @@ from starlette.responses import PlainTextResponse
 from starlette.types import Receive, Scope, Send
 
 from tests.unit._jobsvc_support import serving
-from tests.unit._pi_sessions import BRIEFS, await_runs, install_pi, no_sessions, serve_checkouts, write_home
+from tests.unit._pi_sessions import await_runs, end_play, install_pi, serve_checkouts, write_home
 
 
 @pytest.fixture
@@ -81,28 +80,6 @@ def spawning(config: RunConfig, tmp_path: Path) -> RunConfig:
 @pytest.fixture
 def subagents(spawning: RunConfig, tmp_path: Path) -> Subagents:
     return Subagents(spawning, SCOUT, tmp_path, serve_checkouts(spawning))
-
-
-def play(
-    config: RunConfig,
-    tmp_path: Path,
-    subagents: Subagents,
-    seconds: float = 30,
-    spent: float = 0.0,
-) -> None:
-    """Play the agents of ``BRIEFS`` beside ``subagents``, their loops having ``spent`` dollars."""
-    play_sessions(
-        config,
-        serve_checkouts(config),
-        BRIEFS,
-        tmp_path,
-        time.monotonic() + seconds,
-        Notices(config, BRIEFS),
-        lambda _: None,
-        subagents,
-        no_sessions(config, tmp_path),
-        lambda: spent,
-    )
 
 
 def read_end_record(directory: Path) -> dict[str, Any]:
@@ -293,7 +270,7 @@ def test_play_waits_for_a_subagent_still_working_once_every_agent_is_idle(
     write_home(tmp_path / "loops" / "agent-main.1", sleep="1.5")
     subagents.start("agent-main", "scout", "Survey meridian-serving.")
 
-    play(spawning, tmp_path, subagents)
+    end_play(spawning, tmp_path, subagents=subagents)
 
     ended = read_end_record(tmp_path)
     assert ended["end"]["reason"] == "finished"
@@ -308,7 +285,7 @@ def test_a_subagent_still_working_when_its_play_spent_its_budget_ends_on_it(
     write_home(tmp_path / "loops" / "agent-main.1", sleep="60")
     subagents.start("agent-main", "scout", "Survey meridian-serving.")
 
-    play(spawning, tmp_path, subagents, spent=spawning.episode.budget_dollars)
+    end_play(spawning, tmp_path, spend=lambda: spawning.episode.budget_dollars, subagents=subagents)
 
     assert (subagents.read_ends(), read_end_record(tmp_path)["end"]["reason"]) == (
         {"agent-main.1": SessionEnd("budget")},
@@ -336,7 +313,7 @@ def test_a_direct_message_to_a_working_subagent_reaches_its_session_as_a_notice(
     write_home(tmp_path / "eval-agent", sleep="0.3", writes=str(records), record=json.dumps(sent))
     subagents.start("agent-main", "scout", "Survey meridian-serving.")
 
-    play(spawning, tmp_path, subagents)
+    end_play(spawning, tmp_path, subagents=subagents)
 
     taken = [
         run.split(" | ")[0] for run in (tmp_path / "loops" / "agent-main.1" / "runs").read_text().splitlines()
@@ -395,7 +372,7 @@ def test_a_subagent_still_working_at_the_ceiling_is_ended_there_and_recorded(
     write_home(tmp_path / "loops" / "agent-main.1", sleep="5")
     subagents.start("agent-main", "scout", "Survey meridian-serving.")
 
-    play(spawning, tmp_path, subagents, seconds=1)
+    end_play(spawning, tmp_path, seconds=1, subagents=subagents)
 
     ended = read_end_record(tmp_path)
     assert ended["end"]["reason"] == "ceiling"
@@ -514,7 +491,7 @@ def test_each_turn_a_subagent_ends_reaches_its_parent_as_a_notice(
     write_home(tmp_path / "loops" / "agent-main.1", sleep="0.5")
     subagents.start("agent-main", "scout", "Survey meridian-serving.", name=name)
 
-    play(spawning, tmp_path, subagents)
+    end_play(spawning, tmp_path, subagents=subagents)
 
     taken = [run.split(" | ")[0] for run in (tmp_path / "agent-main" / "runs").read_text().splitlines()]
     assert f"Notice: {shown} answered: Answered: Survey meridian-serving." in taken
