@@ -86,6 +86,7 @@ def test_run_round_lands_a_task_round_1_flagged_again_in_its_own_folder_and_hand
             export_root,
             feasibility=config.feasibility,
             feasibility_team=team,
+            pairing_run_config=config.pairing_run_config,
         )
     version = f"{name}.draft-1.revision-0"
     earlier = config.root / "round-1" / "decision_sabotage.work_sabotage" / version / "config_generator"
@@ -134,6 +135,7 @@ def test_run_round_flags_at_once_a_task_whose_configs_an_earlier_play_exported_w
         export_root,
         feasibility=config.feasibility.model_copy(update={"team_size": 2}),
         feasibility_team=config.roles.feasibility_team,
+        pairing_run_config=config.pairing_run_config,
     )
     files = [
         "configs/meridian_control.side.outgrown-run-r0.yaml",

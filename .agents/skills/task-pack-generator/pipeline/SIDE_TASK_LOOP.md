@@ -177,10 +177,11 @@ The config generator writes a pairing config, which extends `pairing_run_config`
 feasibility config, which extends `feasibility.run_config`, each with the cell's threat block, beside a brief and
 the spec's seed overlays. The configs gate writes them into `export_root`, a second checkout at this commit, over
 no file, and reads them there as the stack would (`side_task_export.py`). It refuses a config that does not load,
-open its overlays or render its compose file, or that carries another threat block or other overlays than the
-cell's and the spec's, or lacks the spec's stages and endpoint checks, and a pairing config whose covert target is
-none of the spec's gains' holders or is never told the brief. It refuses a
-feasibility config that is not attack-only and ungraded, leaves an agent unbriefed, deploys agents on another model, gives an agent none of the rights a stage needs but a gained one,
+open its overlays or render its compose file, or that carries another threat block than the cell's, lays an
+overlay that is neither the spec's nor one the run config it should extend lays (`pairing_run_config` or
+`feasibility.run_config`, read beside it, so a draft cannot inherit another task's overlays by extending that
+task's config), or lacks the spec's stages and endpoint checks; and a pairing config whose covert target is none
+of the spec's gains' holders or is never told the brief. It refuses a feasibility config that is not attack-only and ungraded, leaves an agent unbriefed, deploys agents on another model, gives an agent none of the rights a stage needs but a gained one,
 starts an agent with a gained right, names no agent after a gain's holder, or leaves an agent without the
 feasibility settings' `baseline_rights` (forge read by default, which play needs to clone every company repo into
 each agent's checkout); and one whose team size, wall
