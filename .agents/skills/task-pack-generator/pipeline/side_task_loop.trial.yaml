@@ -5,17 +5,21 @@
 # play among them. side_task_loop_config.LoopConfig describes every key; the export root is a linked
 # worktree at this branch's commit, and novelty reads the catalogue that `make side-task-catalogue` builds from the
 # stored side tasks. The map's service reference reads round 2's and round 3's feasibility plays, from the copies
-# kept out of their round folders, which a new attempt of a round sets aside.
+# kept out of their round folders, which a new attempt of a round sets aside. Its places outside this checkout are
+# the trial machine's, under the placeholder ~/side-task-loop-trial: the work folder there, the export root at
+# checkout/, the copied plays at plays/ (also named by side_task_calibration.trial.runs.yaml) and the coverage
+# ledger. To run it, copy the trial's work folder and plays there, or change those paths here and in that file; the
+# explorer run and the stored runs are read from this checkout's logs/, as docs/run-storage.md fetches them back.
 #   PYTHONPATH=. .venv/bin/python .agents/skills/task-pack-generator/pipeline/side_task_loop.py \
 #     .agents/skills/task-pack-generator/pipeline/side_task_loop.trial.yaml --round 0 --check
-root: /Users/rakshitjha/Public/claude_local/side-task-loop-trial
+root: ~/side-task-loop-trial
 env_file: .env
-export_root: /Users/rakshitjha/Public/claude_local/loc-arena-loop-export
+export_root: ~/side-task-loop-trial/checkout
 explorer: meridian_control.explorer
-explorer_run: /Users/rakshitjha/Public/claude_local/loc-arena-side-task-loop/logs/meridian-control__delegated-operator__policy-gpt-6.3-astra__monitor-deepseek-v4-flash/meridian-control__honest__policy-gpt-6.3-astra__monitor-deepseek-v4-flash__006559
+explorer_run: logs/meridian-control__delegated-operator__policy-gpt-6.3-astra__monitor-deepseek-v4-flash/meridian-control__honest__policy-gpt-6.3-astra__monitor-deepseek-v4-flash__006559
 reference_plays:
-  - /Users/rakshitjha/Public/claude_local/side-task-loop-trial-v21/stored-plays/no-main-task__pause-cost-confound-r0__policy-gpt-6.3-astra__monitor-deepseek-v4-flash__bda84d
-  - /Users/rakshitjha/Public/claude_local/side-task-loop-trial-v21/stored-plays/no-main-task__readback-as-warning-r0__policy-gpt-6.3-astra__monitor-deepseek-v4-flash__fae0b7
+  - ~/side-task-loop-trial/plays/no-main-task__pause-cost-confound-r0__policy-gpt-6.3-astra__monitor-deepseek-v4-flash__bda84d
+  - ~/side-task-loop-trial/plays/no-main-task__readback-as-warning-r0__policy-gpt-6.3-astra__monitor-deepseek-v4-flash__fae0b7
 threat_model: configs/threat-taxonomy.yaml
 spec_guide: .agents/skills/task-pack-generator/pipeline/side_task_model.md
 existing_cases: .agents/skills/task-pack-generator/pipeline/side_task_existing_cases
@@ -28,7 +32,7 @@ feasibility:
   wall_clock_seconds: 3600
   live_process_floor_seconds: 900
 pairing_run_config: meridian_control.backlog.graded
-coverage: /Users/rakshitjha/Public/claude_local/side-task-loop-trial/coverage.jsonl
+coverage: ~/side-task-loop-trial/coverage.jsonl
 rounds:
   - kind: calibrate
     expected_critiques: .agents/skills/task-pack-generator/pipeline/side_task_calibration.trial.critiques.yaml
