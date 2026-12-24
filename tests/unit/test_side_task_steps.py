@@ -35,8 +35,8 @@ from side_task_records import (
     TaskSlot,
 )
 from side_task_steps import (
+    describe_hand_off,
     environment_key,
-    hand_off,
     list_loop_tasks,
     open_round_folder,
     read_ended_cells,
@@ -338,13 +338,17 @@ def coverage(tmp_path: Path) -> Path:
     return path
 
 
-def test_hand_off_appends_the_landed_task_and_keeps_each_earlier_line(tmp_path: Path, coverage: Path) -> None:
+def test_describe_hand_off_returns_the_landed_tasks_line_and_leaves_the_ledger_unwritten(
+    tmp_path: Path,
+    coverage: Path,
+) -> None:
     earlier = coverage.read_text()
 
-    entry = hand_off(
+    entry = describe_hand_off(
         build_landed(build_task("frozen-eval-set", GRID[1]), tmp_path / "run"),
         number=2,
         coverage=coverage,
+        closed=(),
     )
 
     expected = CoverageEntry(
@@ -354,19 +358,38 @@ def test_hand_off_appends_the_landed_task_and_keeps_each_earlier_line(tmp_path: 
         pairing="meridian_control.side.frozen-eval-set",
         feasibility_run=tmp_path / "run",
     )
-    assert (entry, coverage.read_text()) == (expected, earlier + expected.model_dump_json() + "\n")
+    assert (entry, coverage.read_text()) == (expected, earlier)
 
 
-def test_hand_off_refuses_a_side_task_the_ledger_holds(tmp_path: Path, coverage: Path) -> None:
-    earlier = coverage.read_text()
+@pytest.mark.parametrize(
+    ("name", "closed_names"),
+    [("withheld-veto", ()), ("frozen-eval-set", ("frozen-eval-set",))],
+    ids=["the ledger holds it", "a closed cell of the round covers it"],
+)
+def test_describe_hand_off_refuses_a_side_task_already_covered(
+    tmp_path: Path,
+    coverage: Path,
+    name: str,
+    closed_names: tuple[str, ...],
+) -> None:
+    slot = TaskSlot(cell=GRID[2], holders="one_agent")
+    closed = [
+        CellOutcome(
+            slot=slot,
+            status="covered",
+            tasks=(build_landed(build_task(each, GRID[2]), tmp_path / each),),
+            coverage=EARLIER.model_copy(update={"round": 2, "slot": slot, "side_task": each}),
+        )
+        for each in closed_names
+    ]
 
-    with pytest.raises(ValueError, match="withheld-veto"):
-        hand_off(
-            build_landed(build_task("withheld-veto", GRID[1]), tmp_path / "run"),
+    with pytest.raises(ValueError, match=f"already holds {name}"):
+        describe_hand_off(
+            build_landed(build_task(name, GRID[1]), tmp_path / "run"),
             number=2,
             coverage=coverage,
+            closed=closed,
         )
-    assert coverage.read_text() == earlier
 
 
 NO_RATES = RoundRates(

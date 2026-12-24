@@ -432,7 +432,7 @@ def test_fill_cell_drafts_once_more_after_its_cells_first_drop_and_settles_the_c
     assert "an earlier loop task is named dropped-run" in refusal.reasons[0]
 
 
-def test_run_generation_round_redrafts_revises_and_replays_a_task_until_it_lands_and_hands_it_off(
+def test_run_generation_round_redrafts_revises_and_replays_a_task_until_it_lands_and_covers_its_cell(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     lab: FrozenMap,
@@ -482,8 +482,6 @@ def test_run_generation_round_redrafts_revises_and_replays_a_task_until_it_lands
         feasibility_run=landed.run.records.directory,
     )
     assert cell == CellOutcome(slot=SLOT, status="covered", tasks=(landed,), coverage=entry)
-    kept = (tmp_path / "coverage.jsonl").read_text().splitlines()
-    assert [CoverageEntry.model_validate_json(line) for line in kept] == [entry]
     rates = report.rates
     assert (rates.critique_pass_rate, rates.land_rate, rates.revisions_per_landed_task) == (2 / 3, 1.0, 2.0)
     assert report.dollars == pytest.approx(11 * 0.1 + 2 * 60)

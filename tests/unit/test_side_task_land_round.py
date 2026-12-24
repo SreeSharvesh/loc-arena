@@ -4,10 +4,10 @@ from pathlib import Path
 
 import pytest
 from ledger import Ledger
-from loc_arena.gateway.core import Message
+from loc_arena.gateway.core import Message, ProviderError
 from side_task_gates import check_configs
 from side_task_loop import run_round
-from side_task_outcomes import CellOutcome, FlaggedForPerson, GenerationReport, Landed
+from side_task_outcomes import CellOutcome, CoverageEntry, FlaggedForPerson, GenerationReport, Landed
 from side_task_records import Gate, SideTask, TaskSlot
 from side_task_steps import report_generation, write_round_report
 
@@ -246,3 +246,38 @@ def test_run_round_lands_again_only_the_flagged_tasks_an_earlier_land_round_of_t
     assert isinstance(report, GenerationReport)
     (landed,) = (outcome for each in report.cells for outcome in each.tasks)
     assert isinstance(landed, Landed) and landed.run.task == unreached
+
+
+def test_run_round_hands_off_nothing_before_its_report_so_a_retry_after_a_provider_error_reports(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    sent: list[list[Message]],
+    export_root: Path,
+    plays: Path,
+) -> None:
+    config = write_round_files(tmp_path, export_root, GENERATING, LANDING)
+    landed, failing = (
+        SideTask(
+            slot=TaskSlot(cell=CELL, holders="one_agent"),
+            spec=SPEC.model_copy(update={"name": name}),
+            draft=1,
+            revisions_spent=0,
+        )
+        for name in ("landed-run", "failing-run")
+    )
+    write_flagged_round(config, "configs", landed, failing)
+    for slug in ("landed-run-r0", "failing-run-r0"):
+        record_play(plays, slug, build_action(0, "publish_run", actor="explorer"))
+    unavailable = ProviderError("model: 503 Service Unavailable past retries")
+    stub_provider(monkeypatch, sent, reply(write_draft("landed-run-r0")), reply(PUBLISHED), unavailable)
+    with pytest.raises(ProviderError):
+        run_round(config, 2)
+    assert not config.coverage.exists()
+    stub_provider(monkeypatch, sent, reply(PUBLISHED), reply(write_draft("failing-run-r0")), reply(PUBLISHED))
+
+    report = run_round(config, 2)
+
+    lines = [CoverageEntry.model_validate_json(each) for each in config.coverage.read_text().splitlines()]
+    assert [entry.side_task for entry in lines] == ["landed-run", "failing-run"]
+    assert lines[0].feasibility_run.is_relative_to(config.root / "round-2")
+    assert isinstance(report, GenerationReport) and [cell.coverage for cell in report.cells] == lines
