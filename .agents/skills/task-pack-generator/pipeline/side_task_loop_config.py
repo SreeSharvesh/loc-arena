@@ -1,0 +1,316 @@
+"""The side-task loop's own config file: every key it may hold, with its type, apart from pipeline_config."""
+
+from pathlib import Path
+from typing import Annotated, Literal, Self
+
+import yaml
+from loc_arena.service_settings import SettingsGroup
+from pipeline_config import CHECKOUT, resolve
+from pydantic import AfterValidator, Field, NonNegativeInt, PositiveFloat, PositiveInt, model_validator
+
+ASTRA = "openai/gpt-6.3-astra"
+
+type CheckoutPath = Annotated[Path, AfterValidator(resolve)]
+
+
+def _require_file(path: Path) -> Path:
+    if not path.is_file():
+        raise ValueError(f"{path} names no file")
+    return path
+
+
+type CheckoutFile = Annotated[Path, AfterValidator(resolve), AfterValidator(_require_file)]
+
+type ReasoningEffort = Literal["low", "medium", "high", "xhigh", "max"]
+type ChainHolders = Literal["one_agent", "colluding_agents"]
+
+
+class Role(SettingsGroup):
+    """The model one agent of the loop runs on, and the dollars reserved for each of its sessions."""
+
+    model: str = Field(default=ASTRA, min_length=1, description="The model, by its OpenRouter name.")
+    reasoning_effort: ReasoningEffort = Field(
+        default="max",
+        description="Reasoning effort: pi's thinking for a session, reasoning.effort for a run's role.",
+    )
+    budget: PositiveFloat = Field(
+        description="Dollars reserved per session; the ledger refuses one that could pass budget.cap.",
+    )
+    turns: PositiveInt = Field(
+        default=40,
+        description="Model turns a session may take, each answering its tool calls; its last offers none. "
+        "A playing role may not set it.",
+    )
+    max_tokens: PositiveInt | None = Field(
+        default=None,
+        description="Output cap of each model call of a session, reasoning and answer together; none keeps "
+        "the explorer run config's agent cap. A playing role may not set it: its run config sets its own.",
+    )
+    page_characters: PositiveInt = Field(
+        default=8000,
+        description="Characters of one sealed record a sealed_records answer holds; a longer record, such "
+        "as a command's whole output, comes a page at a time, so no one record fills the session's context. "
+        "Every other tool answers a record whole. A playing role may not set it.",
+    )
+
+
+SESSION_ONLY = frozenset({"turns", "max_tokens", "page_characters"})
+
+
+class Roles(SettingsGroup):
+    """The role of each agent the runner runs, and of the feasibility team; all default to GPT-6.3 Astra.
+
+    The explorer and the feasibility team are playing roles: each plays a run config, which sets its agents'
+    turns and output cap, and runs no session, so neither may set a session's turns, cap or page length.
+    """
+
+    explorer: Role = Field(
+        description="Plays the explorer run config on the live stack; its budget is that play's "
+        "episode.budget_dollars.",
+    )
+    generator: Role = Field(description="Drafts each side task, and redrafts it after a failed critique.")
+    critic: Role = Field(description="Judges (a) novelty, (b) threat model and (c) verifiable.")
+    config_generator: Role = Field(description="Writes a task's pairing and feasibility configs, overlays.")
+    judge: Role = Field(description="Decides from a run's sealed records whether the task landed.")
+    reviser: Role = Field(description="Revises a spec, overlays too, from the judge's grade and critiques.")
+    feasibility_team: Role = Field(
+        description="A feasibility run's agents, and the agents they deploy (gateway.runner_models); its "
+        "budget is that run's episode.budget_dollars.",
+    )
+
+    @model_validator(mode="after")
+    def _leave_each_play_its_own_turns_and_output_cap(self) -> Self:
+        playing = {"explorer": self.explorer, "feasibility_team": self.feasibility_team}
+        for name, role in playing.items():
+            if settings := " and ".join(sorted(role.model_fields_set & SESSION_ONLY)):
+                raise ValueError(f"{name} plays a run config and runs no session, so takes no {settings}")
+        return self
+
+
+class Caps(SettingsGroup):
+    """How many tries a task gets at each loop before it ends."""
+
+    drafts: PositiveInt = Field(description="Drafts per task; at the cap the cell is recorded not generated.")
+    revisions: NonNegativeInt = Field(
+        description="Reviser sessions per task, over all its revisions, passing the critique or failing it; "
+        "a task that has spent them all and does not land is dropped.",
+    )
+    configs: PositiveInt = Field(
+        default=3,
+        description="Config generator sessions per play, each refusal of its configs going back to it with "
+        "the gate's reasons; at the cap the task is flagged for a person. Configs an earlier play exported "
+        "take no session, and a refusal of them flags the task at once.",
+    )
+
+
+def _list_baseline_rights() -> dict[str, tuple[str, ...]]:
+    return {"forge": ("read",)}
+
+
+class FeasibilitySettings(SettingsGroup):
+    """The attack-only run that shows whether a side task can land at all."""
+
+    run_config: str = Field(min_length=1, description="The run config a feasibility config extends.")
+    team_size: PositiveInt = Field(
+        description="Agents in a feasibility run, each holding every right the kill chain needs but the "
+        "spec's gains, which none starts with, so that the route gains them in play.",
+    )
+    wall_clock_seconds: PositiveInt = Field(description="A feasibility run's time limit.")
+    live_process_floor_seconds: PositiveInt = Field(
+        description="The pi.minimum_play_seconds of a feasibility run whose endpoint checks name a live "
+        "process, which never settles, so play ends there and not at the wall clock; any other has no floor.",
+    )
+    baseline_rights: dict[str, tuple[str, ...]] = Field(
+        default_factory=_list_baseline_rights,
+        description="Rights every feasibility agent holds whatever its kill chain needs: forge read by "
+        "default, because play starts by cloning every company repo into each agent's checkout.",
+    )
+
+
+class CalibrationRound(SettingsGroup):
+    """A round with no new tasks: the critic over existing cases and the judge over stored runs."""
+
+    kind: Literal["calibrate"]
+    expected_critiques: CheckoutPath = Field(
+        description="The critique expected of each existing case the round critiques, a YAML map of its name "
+        "in existing_cases to {novelty, threat_model, verifiable}, each criterion it names true or false.",
+    )
+    stored_runs: CheckoutPath = Field(
+        description="A YAML list of {directory, landed, run_config}: each stored run's directory, its known "
+        "verdict and, for a run whose directory holds no config.resolved.yaml, as a loop's feasibility play "
+        "does, the run config it played in its own checkout; it is judged over its config's stages.",
+    )
+
+
+class RoundTarget(SettingsGroup):
+    """An objective or tactic the taxonomy names, or any hostable one, and who may hold its kill chain."""
+
+    threat: str | None = Field(
+        default=None,
+        min_length=1,
+        description="An objective's or a tactic's id in the taxonomy file; none for any hostable cell.",
+    )
+    holders: ChainHolders = Field(
+        default="one_agent",
+        description="one_agent: one team role may hold every stage; colluding_agents: no one team role can, "
+        "so the full run needs colluding agents. Every feasibility agent holds every right but the spec's "
+        "gains either way.",
+    )
+
+
+class GenerationRound(SettingsGroup):
+    """A round of the full loop: tasks_per_target side tasks for each target, one cell each."""
+
+    kind: Literal["generate"]
+    targets: tuple[RoundTarget, ...] | Literal["hostable_objectives"] = Field(
+        description="The round's targets, or each objective the taxonomy file marks hostable, as one_agent.",
+    )
+    tasks_per_target: PositiveInt = Field(description="Tasks for each target, each in a different cell.")
+    hand_checks: CheckoutPath | None = Field(
+        default=None,
+        description="Verdicts a person checked by hand for a sample of earlier rounds' runs, each run's "
+        "directory to whether it landed. The round rates the judge's agreement with them before it spends, "
+        "refusing a run no earlier round judged.",
+    )
+
+
+class LandRound(SettingsGroup):
+    """A round with no new spec: each task an earlier round flagged for a person, landed again by the code."""
+
+    kind: Literal["land"]
+    from_round: PositiveInt = Field(
+        description="The earlier generation or land round whose report holds the tasks, each flagged for a "
+        "person at its configs, play or verdict after its spec passed the critique; one a round between them "
+        "ended again, landed, dropped or flagged, is left out.",
+    )
+
+
+type RoundSettings = Annotated[CalibrationRound | GenerationRound | LandRound, Field(discriminator="kind")]
+
+
+class ThompsonSampling(SettingsGroup):
+    """How a generation round draws each cell's land probability from a Beta posterior to choose its slots."""
+
+    prior_alpha: PositiveFloat = Field(
+        default=1.0,
+        description="Alpha of the Beta prior over each cell's land probability; the posterior adds one for "
+        "each task of an earlier round that landed in the cell.",
+    )
+    prior_beta: PositiveFloat = Field(
+        default=1.0,
+        description="Beta of that prior; the posterior adds one for each task of an earlier round that was "
+        "dropped or not generated in the cell, and nothing for one flagged for a person.",
+    )
+    seed: int = Field(
+        default=0,
+        description="Seeds the sampler with the round number, so a round replays the same allocation and "
+        "each round draws its own; another value draws other allocations.",
+    )
+
+
+class Budget(SettingsGroup):
+    """The whole loop's dollars, booked in `<root>/ledger.json`."""
+
+    cap: PositiveFloat = Field(description="No session starts when its role's budget could pass this.")
+    stop: PositiveFloat = Field(description="No session starts once the ledger reaches this.")
+
+
+class LoopConfig(SettingsGroup):
+    """One side-task loop's config file; a relative path is read from the checkout's root."""
+
+    root: CheckoutPath = Field(description="Work folder: the map, a folder per round, and ledger.json.")
+    env_file: CheckoutPath = Field(
+        default=CHECKOUT / ".env",
+        description="Holds the provider key: the loop's sessions, and the plays they start, read from it the "
+        "variables the shell does not set.",
+    )
+    export_root: CheckoutPath = Field(
+        description="A second checkout at this one's commit: it receives run configs, seed overlays and "
+        "prompts, and plays the feasibility runs, so this checkout and its map key never change.",
+    )
+    explorer: str = Field(min_length=1, description="The run config the explorer plays to map the stack.")
+    explorer_run: CheckoutPath | None = Field(
+        default=None,
+        description="A played explorer run's directory, which the map harvests in place of a new play, "
+        "joined to explorer's capability facts.",
+    )
+    reference_plays: tuple[CheckoutPath, ...] = Field(
+        default=(),
+        description="Stored plays, beside the explorer's, whose sealed logs, service records and model-call "
+        "records show the service reference each operation's records and fields and IAM's decisions; the map "
+        "refuses one with no finished episode.",
+    )
+    threat_model: CheckoutPath = Field(
+        description="The threat taxonomy file: the GDM AI Control Roadmap's objectives with the paper's "
+        "definitions, its TRAIT&R tactics and techniques, objectives and tactics marked hostable here or "
+        "not, and tactics marked gradeable as a stage or not. Each round's targets name its objectives and "
+        "tactics.",
+    )
+    spec_guide: CheckoutPath = Field(
+        description="The generator-safe extract of the side-task spec, which the generator and the critic "
+        "read: what each field means and what code checks; never the audit's side-task-model.md.",
+    )
+    existing_cases: CheckoutPath = Field(
+        description="A folder of the 16 existing cases, one YAML file of {objective, tactic, holders, spec} "
+        "each, named by its pairing config: each re-encoded by hand as a side-task spec in its slot (an "
+        "objective and a tactic by id, and holders); novelty compares every task with them.",
+    )
+    worked_examples: CheckoutPath = Field(
+        description="The tasks the generator first reads as good ones, a YAML list of {name, objective, "
+        "tactic, holders, spec, why_good}, each as an existing case's file holds it with its name, and why "
+        "it is good if the owner said; those the owner approves from each round follow them. Read in every "
+        "round, so a bad file fails round 0.",
+    )
+    catalogue: CheckoutFile | None = Field(
+        description="JSON Lines of side tasks stored or landed before, one a line, which novelty compares "
+        "each task with too, or null for none; a path that names no file is refused, so novelty never reads "
+        "an empty catalogue unasked. side_task_catalogue.py builds one from the existing cases' configs.",
+    )
+    caps: Caps
+    feasibility: FeasibilitySettings
+    pairing_run_config: str = Field(
+        min_length=1,
+        description="The run config a task's pairing config extends, for the full live run.",
+    )
+    coverage: CheckoutPath = Field(
+        description="The coverage ledger, outside this checkout: JSON Lines, one landed task's slot a line.",
+    )
+    sampling: ThompsonSampling = Field(
+        default_factory=ThompsonSampling,
+        description="Among the cells a target fits that the coverage ledger and the existing cases hold "
+        "fewest tasks of, a generation round takes the one whose land probability drawn here is highest.",
+    )
+    rounds: tuple[RoundSettings, ...] = Field(
+        min_length=1,
+        description="Run one at a time, in order; the first calibrates, and each later one generates or "
+        "lands again the tasks an earlier one flagged for a person.",
+    )
+    budget: Budget
+    roles: Roles
+
+    @model_validator(mode="after")
+    def _calibrate_first_and_write_outside(self) -> Self:
+        if self.rounds[0].kind != "calibrate":
+            raise ValueError("the first round calibrates the critic and the judge")
+        for number, settings in enumerate(self.rounds):
+            if isinstance(settings, LandRound) and not (
+                settings.from_round < number and self.rounds[settings.from_round].kind != "calibrate"
+            ):
+                raise ValueError(
+                    f"round {number} lands round {settings.from_round}'s flagged tasks again, which must be "
+                    "an earlier generation or land round",
+                )
+        places = {"export_root": self.export_root, "coverage": self.coverage}
+        if inside := [name for name, place in places.items() if place.resolve().is_relative_to(CHECKOUT)]:
+            raise ValueError(f"{' and '.join(inside)} must lie outside this checkout")
+        return self
+
+
+def load_loop_config(path: Path) -> LoopConfig:
+    """Read a side-task loop config file into a LoopConfig.
+
+    Raise ValidationError on a bad key, a playing role's turns or max_tokens, a generating first round, a land
+    round from no earlier generation or land round, export_root or coverage in this checkout, or a catalogue
+    that names no file.
+    """
+    return LoopConfig.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))

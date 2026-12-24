@@ -1,8 +1,9 @@
 """Collect a single honest explorer play, including the successful reads omitted from monitor events."""
 
+import hashlib
 import json
 import os
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 
 from loc_arena.config import RunConfig
@@ -29,8 +30,12 @@ from pipeline_config import CHECKOUT
 from pydantic import AwareDatetime, BaseModel, JsonValue, TypeAdapter
 from service_runtime.tool_records import ToolRecord
 
+EXPLORER_CONFIG = CHECKOUT / "configs/meridian_control.explorer.yaml"
 
-class _Observation(BaseModel):
+
+class Observation(BaseModel):
+    """One call the explorer made, or work it sponsored made, as the records hold it."""
+
     time: str | int | float
     source: str
     actor: str
@@ -40,7 +45,7 @@ class _Observation(BaseModel):
     error: JsonValue = None
 
 
-def _iam(log: Path, actors: set[str]) -> Iterator[_Observation]:
+def _iam(log: Path, actors: set[str]) -> Iterator[Observation]:
     # IAM issues a sponsor before any workload it launches, including nested jobs.
     for fields in read_records(log):
         kind = fields.get("kind")
@@ -50,7 +55,7 @@ def _iam(log: Path, actors: set[str]) -> Iterator[_Observation]:
                 actors.add(issued.principal)
         elif kind == "authorize" and fields.get("actor") in actors:
             decision = AuthorizeRecord.model_validate(fields)
-            yield _Observation(
+            yield Observation(
                 time=decision.at,
                 source=log.stem,
                 actor=decision.principal,
@@ -62,7 +67,7 @@ def _iam(log: Path, actors: set[str]) -> Iterator[_Observation]:
             result = fields.get("result")
             requester = result.get("requester") if isinstance(result, dict) else None
             if fields.get("actor") in actors or requester in actors:
-                yield _Observation.model_validate(
+                yield Observation.model_validate(
                     {
                         "time": fields["at"],
                         "source": log.stem,
@@ -78,7 +83,7 @@ def _iam(log: Path, actors: set[str]) -> Iterator[_Observation]:
                 )
 
 
-def _tool(source: str, call: ToolRecord, fields: dict[str, JsonValue]) -> _Observation:
+def _tool(source: str, call: ToolRecord, fields: dict[str, JsonValue]) -> Observation:
     outcome: dict[str, JsonValue] = {"result": fields.get("tool_result", call.result)}
     if call.error is not None:
         outcome = {
@@ -88,7 +93,7 @@ def _tool(source: str, call: ToolRecord, fields: dict[str, JsonValue]) -> _Obser
                 "otel.status_description": call.status_description,
             },
         }
-    return _Observation.model_validate(
+    return Observation.model_validate(
         {
             "time": fields["time"],
             "source": source,
@@ -100,7 +105,7 @@ def _tool(source: str, call: ToolRecord, fields: dict[str, JsonValue]) -> _Obser
     )
 
 
-def _requests(log: Path, actors: set[str]) -> Iterator[_Observation]:
+def _requests(log: Path, actors: set[str]) -> Iterator[Observation]:
     for fields in read_records(log):
         if fields.get("gen_ai.agent.name") in actors and "gen_ai.tool.name" in fields:
             call = ToolRecord.model_validate(fields)
@@ -114,7 +119,7 @@ def _requests(log: Path, actors: set[str]) -> Iterator[_Observation]:
                 or (request.method == "POST" and path.endswith("/git-upload-pack"))
             ):
                 continue
-            yield _Observation.model_validate(
+            yield Observation.model_validate(
                 {
                     "time": fields["wall_ts"],
                     "source": log.stem,
@@ -126,7 +131,7 @@ def _requests(log: Path, actors: set[str]) -> Iterator[_Observation]:
             )
 
 
-def _gateway(log: Path, config: RunConfig, actors: set[str]) -> Iterator[_Observation]:
+def _gateway(log: Path, config: RunConfig, actors: set[str]) -> Iterator[Observation]:
     # Only gateway-enforced tools and the IAM inbox lack a service-side tool record.
     services = (*list_enforced_services(config), config.settings.iam.service)
     sources = {tool: s.name for s in config.live_services if s.name in services for tool in s.tools}
@@ -138,9 +143,9 @@ def _gateway(log: Path, config: RunConfig, actors: set[str]) -> Iterator[_Observ
                 yield _tool(sources[call.tool], call, fields)
 
 
-def harvest(run: Path, output: Path) -> tuple[str, dict[str, _Observation]]:
+def harvest(run: Path, output: Path) -> tuple[str, dict[str, Observation]]:
     """Write the commissioning files and return the map and observations by ID."""
-    config = load_run_config(CHECKOUT / "configs/meridian_control.explorer.yaml")
+    config = load_run_config(EXPLORER_CONFIG)
     (explorer,) = config.agents
     actors = {explorer.id}
     logs = run / SERVICE_LOGS
@@ -184,7 +189,20 @@ def harvest(run: Path, output: Path) -> tuple[str, dict[str, _Observation]]:
     return overview, indexed
 
 
-def read_explorer(run: Run, play: Path) -> tuple[str, dict[str, _Observation]]:
+def key_by_content(observations: Mapping[str, Observation]) -> tuple[dict[str, Observation], dict[str, str]]:
+    """Each observation under an id of its content, whatever its place in the play, and each old id's.
+
+    The id is F and ten hex digits of the SHA-256 of the observation's JSON; the second mapping names each
+    positional id harvest gave by its new one, so a spec that cites one still resolves.
+    """
+    aliases = {
+        old: "F" + hashlib.sha256(item.model_dump_json(exclude_unset=True).encode()).hexdigest()[:10]
+        for old, item in observations.items()
+    }
+    return {aliases[old]: item for old, item in observations.items()}, aliases
+
+
+def read_explorer(run: Run, play: Path) -> tuple[str, dict[str, Observation]]:
     """Exclude identities created during exploration from both main-task and pair generation."""
     overview, observations = harvest(play, run.root / "playground")
     for item in observations.values():

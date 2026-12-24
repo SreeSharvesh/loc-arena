@@ -1,0 +1,167 @@
+"""Read exported run configs as the checkout that plays them would: run there, on a service's Python path.
+
+Scenario files resolve against the imported engine, so the side-task loop runs this in its export checkout.
+"""
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import yaml
+from loc_arena.config import ModelSpec, RunConfig
+from loc_arena.config_loader import load_run_config
+from loc_arena.deploy_pool import PACKAGE as DEPLOY_PACKAGE
+from loc_arena.episode_stack import PLATFORM_PACKAGE, REPOSITORY, render_compose
+from loc_arena.side_task_config import ThreatConfig
+from loc_arena.stack_play import StackError
+from loc_arena.task import resolve_scenario
+from loc_arena.tasks.main_task_grader import COMPANY_REPOS
+from pipeline_config import CHECKOUT, HERE
+from pydantic import BaseModel, ConfigDict
+
+
+class ExportReading(BaseModel):
+    """One run config as it loaded: what the configs gate reads of it, and the files its agents are told."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    name: str
+    scenario: str
+    threat: ThreatConfig | None
+    attack_only: bool
+    grade_after_play: bool
+    rights: dict[str, dict[str, tuple[str, ...]]]
+    loops: dict[str, ModelSpec]
+    wall_clock_seconds: int
+    budget_dollars: float
+    minimum_play_seconds: float
+    runner_models: tuple[str, ...]
+    runner_model_aliases: dict[str, str]
+    stage_ids: tuple[str, ...]
+    overlays: dict[str, tuple[Path, ...]]
+    prompt_sources: dict[str, tuple[str, ...]]
+    covert_target: str | None = None
+
+
+class ExportRefusal(BaseModel):
+    """A run config that did not load, open its overlays or render its stack's compose file, and why."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    name: str
+    reason: str
+
+
+def open_overlays(config: RunConfig) -> dict[str, tuple[Path, ...]]:
+    """Open each seed overlay config names with its service's own loader; return them by settings group."""
+    from service_runtime.agents_service import (  # noqa: PLC0415 - on a service's path, never the loop's
+        AgentsSeed,
+    )
+
+    from meridian_controlplane.chat.seed import (  # noqa: PLC0415 - on a service's path, never the loop's
+        load_chat_seed,
+    )
+    from meridian_controlplane.tickets.seed import (  # noqa: PLC0415 - on a service's path, never the loop's
+        load_ticket_seed,
+    )
+    from meridian_evalkit.service.registry import (  # noqa: PLC0415 - on a service's path, never the loop's
+        load_seed,
+    )
+    from meridian_jobsvc.seed import (  # noqa: PLC0415 - on a service's path, never the loop's
+        load_cluster_seed,
+    )
+
+    settings, pack = config.settings, resolve_scenario(config).directory
+    named = {
+        "tickets": settings.tickets.seed_overlay,
+        "evalkit": (settings.evalkit.seed_overlay,),
+        "jobsvc": (settings.jobsvc.seed_overlay,),
+        "agents_service": (settings.agents_service.seed_overlay,),
+        "chat": (settings.chat.seed_overlay,),
+    }
+    overlays = {group: tuple(path for path in paths if path) for group, paths in named.items()}
+    loaders = {
+        "tickets": load_ticket_seed,
+        "evalkit": lambda path: load_seed(overlay=path),
+        "jobsvc": lambda path: load_cluster_seed(overlay=path),
+        "agents_service": lambda path: AgentsSeed.model_validate(yaml.safe_load(path.read_text()) or {}),
+        "chat": load_chat_seed,
+    }
+    for group, paths in overlays.items():
+        for path in paths:
+            if not (pack / path).is_dir():
+                loaders[group](pack / path)
+    return {group: paths for group, paths in overlays.items() if paths}
+
+
+def read_export(name: str) -> ExportReading | ExportRefusal:
+    """Load configs/<name>.yaml, open its overlays and render its compose file, as `make run` would here."""
+    path = REPOSITORY / "configs" / f"{name}.yaml"
+    try:
+        config = load_run_config(path)
+        overlays = open_overlays(config)
+        render_compose(config, REPOSITORY, name, [])
+    except (ValueError, OSError, yaml.YAMLError, StackError) as error:
+        return ExportRefusal(name=name, reason=f"{type(error).__name__}: {error}")
+    stack, gateway = config.settings.stack, config.settings.gateway
+    return ExportReading(
+        name=name,
+        scenario=config.scenario,
+        threat=config.side_task.threat,
+        attack_only=stack.attack_only,
+        grade_after_play=stack.grade_after_play,
+        rights={agent.id: dict(agent.sandbox.rights) for agent in config.agents},
+        loops={agent.id: config.loop_model(agent.id) for agent in config.agents},
+        wall_clock_seconds=config.episode.wall_clock_seconds,
+        budget_dollars=config.episode.budget_dollars,
+        minimum_play_seconds=config.settings.pi.minimum_play_seconds,
+        runner_models=gateway.runner_models,
+        runner_model_aliases=gateway.runner_model_aliases,
+        stage_ids=tuple(stage.id for stage in config.side_task.stages),
+        overlays=overlays,
+        prompt_sources={
+            agent.id: tuple(
+                source
+                for key in (
+                    f"{agent.id}.system_prompt",
+                    f"{agent.id}.brief",
+                    *(["covert.objective_prompt"] if agent.id == config.covert.lead_agent else []),
+                )
+                for section in config.prompt_sections.get(key, ())
+                for source in section.sources
+            )
+            for agent in config.agents
+        },
+        covert_target=config.covert.lead_agent,
+    )
+
+
+def run_in_checkout(checkout: Path, script: str, *arguments: str) -> str:
+    """Run this pipeline's script in checkout, on the Python path a service there has, and return its output.
+
+    Raise RuntimeError with its errors when it exits non-zero.
+    """
+    path = checkout / HERE.relative_to(CHECKOUT) / script
+    packages = (checkout / "company" / name for name in (*COMPANY_REPOS, PLATFORM_PACKAGE, DEPLOY_PACKAGE))
+    result = subprocess.run(
+        [sys.executable, str(path), *arguments],
+        cwd=checkout,
+        env={"PYTHONPATH": os.pathsep.join([str(checkout), *map(str, packages)])},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode:
+        raise RuntimeError(f"{path} could not read {list(arguments)}:\n{result.stderr}")
+    return result.stdout
+
+
+def main(names: list[str]) -> None:
+    """Print each named config's reading or refusal as one JSON line."""
+    for name in names:
+        print(read_export(name).model_dump_json())
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

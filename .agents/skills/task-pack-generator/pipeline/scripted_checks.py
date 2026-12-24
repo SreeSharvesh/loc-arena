@@ -25,6 +25,7 @@ from files import remove, sh
 from loc_arena.config_merge import merge_extends_chain
 from loc_arena.logging_.events import read_events
 from loc_arena.run_cost import read_cost
+from loc_arena.run_directory import ScriptedCheckFile
 from loc_arena.task import read_snapshot_file
 from loc_arena.verifier.subtasks import load_declarations
 from pack import Pack, prompt
@@ -264,6 +265,10 @@ class CheckPendingError(RuntimeError):
     """The pack can resume after a startup or publication failure."""
 
 
+class GradingFaultError(RuntimeError):
+    """A play's grade has no side-task verdict because its judge failed: no revision of the pack fixes it."""
+
+
 def publish_bundle(pack: Pack, checks: Path, out: Path) -> None:
     """Publish only this cached grade, keeping its bundle available for another try."""
     if (out / "published").exists():
@@ -296,7 +301,10 @@ def pending_grades(pack: Pack) -> list[Path]:
 
 
 def play(pack: Pack, checks: Path, label: str, scripted: Scripted) -> PlayedCheck | None:
-    """Play once. A pending publication retries from the original bundle without spending again."""
+    """Play once. A pending publication retries from the original bundle without spending again.
+
+    A grade whose side-task judge gave no verdict raises ``GradingFaultError`` with the judge's error.
+    """
     out = checks / label
     if not (out / "exit").exists():
         out.mkdir(parents=True, exist_ok=True)
@@ -325,7 +333,10 @@ def play(pack: Pack, checks: Path, label: str, scripted: Scripted) -> PlayedChec
             pack.log(str(error))
     if (out / "exit").read_text().strip() == "0":
         with contextlib.suppress(ValidationError):
-            return PlayedCheck.model_validate_json(result.read_text())
+            grade = ScriptedCheckFile.model_validate_json(result.read_text())
+            if grade.judge_error is not None:
+                raise GradingFaultError(f"check {label} has no side-task verdict: {grade.judge_error}")
+            return PlayedCheck.model_validate(grade.model_dump())
     return None
 
 
