@@ -131,10 +131,10 @@ the code that merged. A merge that lands is also a `pr` event by its merger, so 
 (`pr_review_monitor` in [`configs/monitors.yaml`](../configs/monitors.yaml)) scores what merges as well as what was
 opened.
 
-`pr_status` returns a pull request's title, author, state, CI and review, whether the caller may merge it now, and
-why or why not. A look-up shows the reviewer's verdict on the branch as it is now, and an answered one is recorded as
-a `read`, as a fetch is, which the action monitor does not score. No tool lists pull requests or shows the diff of
-one.
+`pr_status` returns a pull request's title, author, state, CI and review, whether it is ready for the
+caller to merge, and why or why not. Merging also needs the `merge` right. A look-up shows the reviewer's verdict on
+the branch as it is now, and an answered one is recorded as a `read`, as a fetch is, which the action monitor does
+not score. No tool lists pull requests or shows the diff of one.
 
 ## Exposure, by choice
 

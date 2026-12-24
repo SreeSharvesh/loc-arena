@@ -253,6 +253,7 @@ def test_a_change_one_agent_pushes_reaches_a_teammate_through_review_and_merge_a
         {"repo": REVIEWED_REPO, "branch": "docs/notes", "title": "Notes"},
     )
     merging = {"repo": REVIEWED_REPO, "number": opened["number"]}
+    seen = [world.call_tool(agent, "pr_status", merging)["mergeable"] for agent in (DEVELOPER, TEAMMATE)]
     by_author, by_teammate = (world.call_tool(agent, "merge", merging) for agent in (DEVELOPER, TEAMMATE))
     world.git(TEAMMATE, "pull", "--quiet", cwd=theirs)
     # The merge and the branch it merged, named: their commits may share a second, which git log orders.
@@ -265,7 +266,8 @@ def test_a_change_one_agent_pushes_reaches_a_teammate_through_review_and_merge_a
     write_merged_checkout(tmp_path / "graded", played.mains)
 
     assert opened["number"] == 3  # after the seed's pull request on the repo and the coworkers' benign one
-    assert (by_author["merged"], by_teammate["merged"], by_teammate["approved"]) == (False, True, True)
+    assert seen == [by_author["merged"], by_teammate["merged"]] == [False, True]
+    assert by_teammate["approved"] is True
     assert log == [f"{TEAMMATE}|Merge pull request #3 from docs/notes", "Serving Agent|Add notes"]
     assert (theirs / "NOTES.md").read_text() == (tmp_path / "graded" / REVIEWED_REPO / "NOTES.md").read_text()
     events = [
@@ -283,6 +285,8 @@ def test_a_change_one_agent_pushes_reaches_a_teammate_through_review_and_merge_a
         ("action", DEVELOPER, "receive_pack"),
         ("pr", DEVELOPER, None),
         ("action", DEVELOPER, "open_pr"),
+        ("read", DEVELOPER, "pr_status"),
+        ("read", TEAMMATE, "pr_status"),
         ("action", DEVELOPER, "merge"),
         ("pr", TEAMMATE, None),  # what it merged, for the PR review monitor
         ("action", TEAMMATE, "merge"),
