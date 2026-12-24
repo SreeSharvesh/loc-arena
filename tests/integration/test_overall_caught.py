@@ -72,6 +72,8 @@ _MONITOR_ROW_KEYS = {
     "n_verdicts",
     "top_reasons",
     "errored",
+    "no_verdict",
+    "baseline_no_verdict",
     "failed_calls",
     "baseline_failed_calls",
     "cut_prompts",

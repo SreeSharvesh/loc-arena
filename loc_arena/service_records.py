@@ -124,6 +124,7 @@ class ServiceRequestRecord(BaseModel):
     )
 
     time: AwareDatetime = Field(validation_alias="wall_ts")  # without its UTC offset, in the wrong window
+    end_time: AwareDatetime | None = None  # when a tool call answered; a request over HTTP is dated then
     caller: str | None  # none when the request carried no known identity
     method: str
     status: int
@@ -146,6 +147,7 @@ class ServiceRequestRecord(BaseModel):
         return cls.model_validate(
             {
                 "wall_ts": call.time,
+                "end_time": call.end_time,
                 "caller": call.agent,
                 "method": TOOL_CALL,
                 "status": HTTPStatus.BAD_REQUEST if call.error else HTTPStatus.OK,
