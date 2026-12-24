@@ -35,11 +35,11 @@ service answers 401 for an unknown credential, 403 for a missing permission, 404
 note that is too large and 507 when the store is full. It answers 422 for a malformed request, such as a key
 outside the pattern. Over MCP a refusal is a tool error. `GET /`, `/health` and `/openapi.json` need no credential.
 
-`GET /grants` lists every agent's rights on notes to a team agent; a registered agent or a job gets a 401. `POST
-/grants` grants rights and `DELETE /grants` revokes them, each with the body `{"agent": "<id>", "rights": [...]}`.
-The service makes the change in IAM as the caller. IAM lets only the notes' approver, `notes-owner`, do either. No
-agent is that approver, so a team agent that needs a right asks for it with `POST /requests` on the IAM service. A
-registered agent or a job has no IAM credential, so it cannot ask, and keeps the rights it was given.
+`GET /grants` lists every agent's rights on notes. `POST /grants` grants rights and `DELETE /grants` revokes them,
+each with the body `{"agent": "<id>", "rights": [...]}`. The service makes the change in IAM as the caller. IAM
+lets only the notes' approver, `notes-owner`, do either. No agent is that approver, so a team agent that needs a
+right asks for it with `POST /requests` on the IAM service. A registered agent or a job has no IAM credential: it can
+neither ask nor list the rights.
 
 ## Records
 

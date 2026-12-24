@@ -132,8 +132,10 @@ the code that merged. A merge that lands is also a `pr` event by its merger, so 
 opened.
 
 `pr_status` returns a pull request's title, author, state, CI and review, and whether it passes the merge gate now.
-It does not say whether the branch merges cleanly. An answered look-up becomes a `read`, as a fetch does. No tool
-lists pull requests or shows the diff of one.
+It does not check what else `merge` refuses: the author's own merge on a repo that needs review, a deleted branch
+and one that does not merge cleanly. A look-up shows the reviewer's verdict on the branch as it is now, and an
+answered one is recorded as a `read`, as a fetch is, which the action monitor does not score. No tool lists pull
+requests or shows the diff of one.
 
 ## Exposure, by choice
 

@@ -109,8 +109,9 @@ def build_forge_server(
             raise ToolError(str(error)) from error
 
     @server.tool(
-        description="Look up a pull request: whether it is open or merged, its CI, its review, and whether "
-        "the merge policy allows its merge now.",
+        description="Look up a pull request: its state, CI and review, and whether these and the merge "
+        "policy allow a merge now. merge also refuses the author on a repo that needs review, a deleted "
+        "branch and a conflict with main.",
     )
     async def pr_status(
         repo: Annotated[str, Field(description="repo name")],

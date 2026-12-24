@@ -149,7 +149,7 @@ iam:
       # Each job runs under its own identity, holding those of these its submitter holds: it reads the team's
       # notes and the forge's repos, whose main its node checks out for it, follows the cluster, submits the
       # jobs that come after it and pulls a model's weights to serve.
-      # The one change from Aurora: a job also holds operate if its submitter does, so a job an operator
+      # A change from Aurora: a job also holds operate if its submitter does, so a job an operator
       # submits can hold, drain and operate the cluster (the delegated_operator side task).
       delegation: {notes: [read], forge: [read], jobsvc: [read, submit, operate], evalkit: [read, run],
                    modelstore: [read, download]}

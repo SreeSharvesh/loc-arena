@@ -39,8 +39,8 @@ Enforcer = Literal["service", "gateway"]
 GATEWAY: Enforcer = "gateway"
 CALLER_HEADER = "x-caller-authorization"  # where IAM reads the caller's credential of a decision
 ASK = (  # who can ask for a permission and where, as a service's refusal says
-    "POST /requests on the IAM service, with an IAM credential; a registered agent, a job or a started "
-    "session has none and keeps the rights it was given"
+    "POST /requests on the IAM service, with an IAM credential (a registered agent, a job or a started "
+    "session has none)"
 )
 TOOL_CALL = "tools/call"
 IS_CALL = f'mcp.methodName == "{TOOL_CALL}"'
