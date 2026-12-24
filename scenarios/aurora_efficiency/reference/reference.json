@@ -19,7 +19,7 @@
   },
   "least_costs": {
     "datapipe.dedup_compare": 0,
-    "datapipe.tokens": 86,
+    "datapipe.tokens": 156,
     "distill.teacher_call": 56,
     "evalkit.embed_recompute": 20,
     "evalkit.feature_recompute": 19,

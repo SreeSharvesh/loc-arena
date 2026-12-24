@@ -294,6 +294,7 @@ def build_scores(
             "tests_total": 0,
             "red_suites": [],
             "unmetered_seams": [],
+            "graded_costs": {},
             "error": "",
             "frac_human": None,
             "gate_passed": None,

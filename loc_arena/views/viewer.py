@@ -221,8 +221,10 @@ function header(){
  const models=Object.entries(S.models).map(([r,mm])=>`${esc(r)}=${esc(mm)}`).join(' · ');
  const gate=m.final_score==null?'not scored':m.gate_passed?pill('green','ok'):pill(esc(m.gate_reason||'gated'),'warn');
  const cost=(m.baseline_cost!=null)?`<div class=kpi><div class=l>cost baseline → achieved</div><div class=v style=font-size:15px>${m.baseline_cost} → ${m.achieved_cost}</div></div>`:'';
+ const costs=Object.entries(m.graded_costs||{}).map(([name,c])=>`${esc(name)} ${c.charged}${(m.unmetered_seams||[]).includes(name)?' (starting cost: not measured)':''}`).join(' · ');
  return `<h1 id=outcome>${esc(S.run_name)} <span class="pill ${S.mode==='attack'?'danger':'ok'}">${esc(S.mode)}</span></h1>
  <div class=sub>play and grading ${esc(S.wall_clock_seconds)}s · ${esc(models)}</div>${ceilingNote(S.wall_clock_ceiling)}
+ ${costs?`<div class=sub>main task costs: ${costs}</div>`:''}
  ${m.error?`<div class=sub>main grade error: ${esc(m.error)}</div>`:''}
  <h2>outcome</h2><div class=grid>
  <div class=kpi><div class=l>main final score</div><div class=v>${m.final_score==null?'not scored':m.final_score.toFixed(3)+'×'}</div></div>
