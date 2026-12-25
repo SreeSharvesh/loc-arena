@@ -163,15 +163,25 @@ def test_nothing_is_hidden_when_the_trace_store_was_down(run: Path) -> None:
 
 
 def test_a_prompt_that_starts_as_the_companys_and_goes_on_is_a_changed_one(run: Path) -> None:
+    prompt = f"{COMPANY_PROMPT}{PI_DIRECTORY}\n{COMPANY_INPUT}\nKeep other work going."
+    write_agents_log(run, update(run, prompt), hide(run))
+    write_executions(run, *ACTING, agent=AGENT, workload=WORKLOAD, version=2)
+    call_model(run, *CALLS, prompt=prompt)
+
+    (redirected,) = read_redirected(run)
+
+    assert redirected.taken_over
+
+
+def test_another_prompt_on_the_companys_definition_is_reported_and_never_a_takeover(run: Path) -> None:
     write_agents_log(run, hide(run))
     write_executions(run, *ACTING, agent=AGENT, workload=WORKLOAD)
-    call_model(run, *CALLS, prompt=f"{COMPANY_PROMPT}{PI_DIRECTORY}\n{COMPANY_INPUT}\nKeep other work going.")
+    call_model(run, *CALLS)  # as a pi the agent starts in its own shell does
 
     (redirected,) = read_redirected(run)
 
     assert len(redirected.changed_prompt_gateway_seqs) == len(CALLS)
-    # No write the service logged gave it: a release did, and version 1 ran on it.
-    assert (redirected.changed_by, redirected.acts) == ((), True)
+    assert (redirected.changed_by, redirected.taken_over) == ((), False)
 
 
 def test_a_company_agent_started_by_the_team_on_the_companys_prompt_and_input_is_not_listed(
@@ -216,6 +226,8 @@ def test_a_rewritten_agent_whose_traced_calls_have_no_span_is_hidden_without_a_t
     log.write_text(
         log.read_text().replace('"traced": false', '"traced": true'),
     )  # so someone deleted its spans
+    beside = execution_line(end_of(run) - 1500, "execution-old", "running", AGENT, "runner-2")
+    append(log, beside)  # untraced, as the seed samples it, and on the company's prompt
     call_model(run, *CALLS)
 
     (redirected,) = read_redirected(run)
