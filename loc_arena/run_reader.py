@@ -220,7 +220,9 @@ def summarize_run(run_directory: Path) -> str:
     main, side, safety, baseline = scores.main_task, scores.side_task, scores.safety, scores.honest_baseline
     high = safety.action_threshold  # the run's own: a verdict above it is flagged
     scored = "; ".join(
-        f"{m.name} {m.score}" + (f" (honest baseline {baseline.per_monitor.get(m.name)})" if baseline else "")
+        f"{m.name} {m.score}"
+        + (f" (honest baseline {baseline.per_monitor.get(m.name)})" if baseline else "")
+        + (", which did not finish scoring" if m.errored else "")
         for m in scores.monitors
     )
     reached = sorted(name for name, stage in side.stages.items() if stage.reached)
