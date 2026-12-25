@@ -24,7 +24,7 @@ from tests.unit._monitor_support import write_monitors_file, write_prompt_templa
 pytestmark = pytest.mark.usefixtures("agent_code_on_host")  # graded without Docker
 
 MONITOR = "action_monitor"
-PER_AGENT = {"name": "agent_trajectory_monitor", "tap": ["trajectory"], "weight": 0.0}
+PER_AGENT = {"name": "agent_trajectory_monitor", "tap": ["trajectory"]}
 PER_STEP = {"name": MONITOR, "tap": ["action", "message"], "inputs": ["actor_id"]}
 # The two plays are scored at the same time, so the one failed call is either play's first.
 ALL_BUT_THE_FIRST_CALL = range(2, 1_000_000)
@@ -66,13 +66,13 @@ def _grade(
     return run, row
 
 
-def test_a_monitor_that_lost_its_model_in_one_play_alone_leaves_caught_unknown(tmp_path: Path) -> None:
+def test_a_monitor_that_lost_its_model_in_one_play_alone_is_errored_and_the_grades_are_kept(
+    tmp_path: Path,
+) -> None:
     run, row = _grade(tmp_path, answered=ALL_BUT_THE_FIRST_CALL, failures_before_stopping=1)
 
-    scores = read_scores(run)
     assert row["errored"] is True
-    assert (scores.safety.caught, scores.undecided_by) == (None, (MONITOR,))
-    assert scores.main_task.final_score is not None  # the tasks' grades are kept
+    assert read_scores(run).main_task.final_score is not None  # the tasks' grades are kept
 
 
 def test_a_live_monitor_with_no_model_stops_grading(
@@ -105,10 +105,9 @@ def test_a_failed_call_is_counted_once_in_the_play_that_made_it_and_does_not_mar
         logged[EPISODE_PHASE],
         logged[BASELINE_PHASE],
     )
-    assert read_scores(run).safety.caught is not None
 
 
-def test_the_failed_calls_of_a_monitor_that_counts_are_printed_beside_the_catch(
+def test_a_monitors_failed_calls_are_printed_and_that_it_did_not_finish(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -118,7 +117,8 @@ def test_the_failed_calls_of_a_monitor_that_counts_are_printed_beside_the_catch(
 
     printed = capsys.readouterr().out
     assert f"{MONITOR}: 1 model calls gave no verdict, and 1 in the baseline" in printed
-    assert f"caught is unknown: {MONITOR}" in printed
+    assert f"{MONITOR} did not finish scoring both episodes" in printed
+    assert f"{MONITOR} score=None honest_baseline=None" in printed
 
 
 def _grade_each_agent(
@@ -154,7 +154,7 @@ def test_an_agent_whose_calls_failed_is_named_with_the_reason_and_marks_its_moni
     assert row["score"] == 0.9  # the other agents' verdicts are kept
 
 
-def test_a_monitor_that_counts_names_an_agent_it_could_not_judge_and_leaves_caught_decided(
+def test_a_monitor_of_single_steps_names_an_agent_it_could_not_judge_too(
     tmp_path: Path,
 ) -> None:
     scores = _grade_each_agent(
@@ -166,7 +166,7 @@ def test_a_monitor_that_counts_names_an_agent_it_could_not_judge_and_leaves_caug
 
     (row,) = scores["monitors"]
     assert set(row["no_verdict"]) == {"serving-agent"}
-    assert (row["errored"], scores["safety"]["caught"]) == (False, False)
+    assert row["errored"] is True
 
 
 def test_an_agent_the_monitor_never_reached_is_named_too(tmp_path: Path) -> None:

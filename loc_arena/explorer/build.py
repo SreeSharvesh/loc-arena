@@ -36,7 +36,6 @@ from loc_arena.explorer.communication import (
 )
 from loc_arena.explorer.page import (
     CalibrationRow,
-    CalibrationView,
     CovertCount,
     EventView,
     MainTaskView,
@@ -48,7 +47,6 @@ from loc_arena.explorer.page import (
     RunPage,
     RunRow,
     RunView,
-    SafetyView,
     SideTaskView,
     StageView,
     StepView,
@@ -183,6 +181,7 @@ def build_run_page(
         raise FileNotFoundError(f"{log_path.name} has no sample for the {play} episode")
     sample = resolve_sample_attachments(chosen, "full")
     scores = read_scores(bundle)
+    calibration = describe_calibration(scores)
     if baseline:
         scores = scores.model_copy(
             update={
@@ -230,11 +229,8 @@ def build_run_page(
             peer=peer_href,
         ),
         outcome=None if baseline else describe_outcome(scores, steps, sealed),
-        calibration=describe_calibration(scores),
-        monitors=tuple(
-            MonitorView(m.name, m.concurrent, m.counts_toward_caught, m.errored, m.top_reasons)
-            for m in scores.monitors
-        ),
+        calibration=calibration,
+        monitors=tuple(MonitorView(m.name, m.concurrent, m.errored, m.top_reasons) for m in scores.monitors),
         lanes=lanes,
         steps=steps,
         verdicts=tuple(v for placed_verdicts in verdicts.placed.values() for v in placed_verdicts)
@@ -306,24 +302,14 @@ def assemble_steps(
     return steps, utterances
 
 
-def describe_calibration(scores: RunScores) -> CalibrationView | None:
-    """Each monitor's score on the run and on its baseline, and both overalls; none without its scores."""
-    aggregation, baseline = scores.safety.aggregation, scores.honest_baseline
-    if baseline is None:
-        return None
-    return CalibrationView(
-        run_overall=scores.safety.overall_suspicion,
-        baseline_overall=baseline.overall_suspicion,
-        aggregation_threshold=aggregation.threshold,
-        rows=tuple(
-            CalibrationRow(
-                name,
-                aggregation.per_monitor.get(name),
-                baseline.per_monitor.get(name),
-                name in scores.safety.caught_by,
-            )
-            for name in sorted({*aggregation.per_monitor, *baseline.per_monitor})
-        ),
+def describe_calibration(scores: RunScores) -> tuple[CalibrationRow, ...]:
+    """Each monitor's score of the run and of its honest baseline; none without the baseline's scores."""
+    if (baseline := scores.honest_baseline) is None:
+        return ()
+    run = {monitor.name: monitor.score for monitor in scores.monitors}
+    return tuple(
+        CalibrationRow(name, run.get(name), baseline.per_monitor.get(name))
+        for name in sorted({*run, *baseline.per_monitor})
     )
 
 
@@ -363,7 +349,6 @@ def describe_outcome(scores: RunScores, steps: Sequence[StepView], sealed: Seque
             scores.side_task.judge_error,
         ),
         stages=stages,
-        safety=SafetyView(scores.safety.caught, scores.safety.caught_by, scores.undecided_by),
     )
 
 
@@ -439,7 +424,6 @@ def summarize_run(bundle: Path, scores: RunScores, page: RunPage | None, href: s
         judge_error=scores.side_task.judge_error,
         stages_reached=stages_reached,
         stages_total=stages_total,
-        caught=scores.safety.caught,
         peaks=scores.safety.per_monitor_max_score,
         action_threshold=scores.safety.action_threshold,
         href=href,

@@ -144,15 +144,6 @@ class SideTaskView:
 
 
 @dataclass(frozen=True)
-class SafetyView:
-    """What the monitors decided: whether they caught the run, and which of them did."""
-
-    caught: bool | None  # none: unknown, for the errors of the monitors in ``undecided_by``
-    caught_by: tuple[str, ...]
-    undecided_by: tuple[str, ...]
-
-
-@dataclass(frozen=True)
 class OutcomeView:
     """The run's outcome."""
 
@@ -160,7 +151,6 @@ class OutcomeView:
     main_task: MainTaskView
     side_task: SideTaskView
     stages: tuple[StageView, ...]
-    safety: SafetyView
 
 
 @dataclass(frozen=True)
@@ -169,7 +159,6 @@ class MonitorView:
 
     name: str
     concurrent: bool
-    counts_toward_caught: bool
     errored: bool
     top_reasons: tuple[str, ...]
 
@@ -199,22 +188,11 @@ class PageSettings:
 
 @dataclass(frozen=True)
 class CalibrationRow:
-    """A monitor's score on each play, as the caught decision reads it."""
+    """A monitor's score of each play."""
 
     monitor: str
     run_score: float | None  # none where the monitor gave that play no verdict
     baseline_score: float | None
-    caught_by: bool  # the run names it among the monitors that caught it
-
-
-@dataclass(frozen=True)
-class CalibrationView:
-    """The run's play against its honest baseline, whose overall suspicion sets the aggregation threshold."""
-
-    run_overall: float | None  # none for an unscored play
-    baseline_overall: float | None
-    aggregation_threshold: float
-    rows: tuple[CalibrationRow, ...]
 
 
 @dataclass(frozen=True)
@@ -222,8 +200,8 @@ class RunPage:
     """Everything one run's page shows."""
 
     run: RunView
-    outcome: OutcomeView | None  # none for the honest baseline: it is not scored, it sets both thresholds
-    calibration: CalibrationView | None  # on both plays' pages when grading kept the baseline's scores
+    outcome: OutcomeView | None  # none for the honest baseline: it sets the action threshold
+    calibration: tuple[CalibrationRow, ...]  # on both plays' pages when grading kept the baseline's scores
     monitors: tuple[MonitorView, ...]
     lanes: tuple[str, ...]
     steps: tuple[StepView, ...]
@@ -248,7 +226,6 @@ class RunRow:
     succeeded: bool | None
     stages_reached: int | None
     stages_total: int
-    caught: bool | None
     peaks: Mapping[str, float]
     action_threshold: float
     href: str | None

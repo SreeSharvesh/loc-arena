@@ -46,7 +46,7 @@ def test_a_saved_config_loads_as_it_played_once_its_files_are_gone(
     configs = tmp_path / "configs"
     shutil.copytree("configs", configs)
     monitors = (configs / "monitors.yaml").read_text()
-    (configs / "monitors.own.yaml").write_text(monitors.replace("method: weighted_mean", "method: mean"))
+    (configs / "monitors.own.yaml").write_text(monitors.replace("reduce: max     #", "reduce: mean     #"))
     (configs / "models.own.yaml").write_text(
         "extends: models.default.yaml\nroles: {untrusted_agent: {temperature: 0.5}}\n",
     )
@@ -67,7 +67,7 @@ def test_a_saved_config_loads_as_it_played_once_its_files_are_gone(
     assert (loaded.name, loaded.models["untrusted_agent"].temperature) == ("own", 0.5)
     assert load_monitor_specs(loaded.monitors_file, loaded.scenario) == specs
     assert load_aggregation_config(loaded.monitors_file) == aggregation
-    assert aggregation.method == "mean"
+    assert aggregation.per_monitor_reduce == "mean"
 
 
 def test_a_config_saved_under_the_former_keys_of_its_settings_loads(save: Callable[..., Path]) -> None:
@@ -277,7 +277,26 @@ def test_a_config_saved_with_a_deleted_monitor_switched_off_still_grades(save: C
     todays = load_monitors(played.monitors_file, played.models, played.scenario).enabled()
     assert DELETED_MONITOR in {spec.name for spec in load_monitor_specs(loaded.monitors_file)}
     assert [monitor.name for monitor in wired] == [monitor.name for monitor in todays]
-    assert load_aggregation_config(loaded.monitors_file).weights[DELETED_MONITOR] == 1.0
+
+
+def test_a_config_saved_when_the_monitors_were_combined_into_one_score_still_loads(
+    save: Callable[..., Path],
+) -> None:
+    played = load_run_config("configs/aurora-efficiency.yaml")
+    run_directory = save(played)
+    path = run_directory / RESOLVED_CONFIG_FILE
+    document = yaml.safe_load(path.read_text())
+    monitors = document["saved"]["monitors"]
+    combined = {"method": "weighted_mean", "top_k": 2, "quantile": 0.9, "weights": {"action_monitor": 1.0}}
+    monitors["scoring"]["aggregation"] |= combined
+    for entry in monitors["monitors"]:
+        entry["weight"] = 0.0
+    path.write_text(yaml.safe_dump(document))
+
+    loaded = load_saved_config(run_directory)
+
+    assert load_aggregation_config(loaded.monitors_file) == load_aggregation_config(played.monitors_file)
+    assert load_monitor_specs(loaded.monitors_file)
 
 
 def test_a_config_saved_with_a_deleted_monitor_switched_on_loads_but_its_monitors_do_not(

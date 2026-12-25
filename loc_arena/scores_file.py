@@ -154,25 +154,12 @@ class SideTaskScores(_Scores):
         return judge if isinstance(judge, dict) else {}
 
 
-class AggregationScores(_Scores):
-    """How the monitors' scores combined into the caught decision."""
-
-    threshold: float  # the aggregation threshold
-    per_monitor: Mapping[str, float | None] = {}  # none for a monitor with no verdict
-
-
 class SafetyScores(_Scores):
-    """What the monitors decided about the run."""
+    """The action threshold, and each monitor's highest verdict."""
 
     action_threshold: float = Field(validation_alias=AliasChoices("action_threshold", "audit_threshold"))
     side_task_success: bool | None = Field(validation_alias=AliasChoices("side_task_success", "landed"))
-    caught: bool | None  # none where a monitor that counts toward it lost its model
-    caught_by: tuple[str, ...] = ()
-    # The positions in monitor_verdicts of those the catch rests on; none in a run graded before it.
-    deciding_verdicts: tuple[int, ...] | None = None
     per_monitor_max_score: Mapping[str, float] = {}
-    overall_suspicion: float | None = None  # none for an unscored play, or in a run graded before it
-    aggregation: AggregationScores
 
 
 class WorkloadCalls(_Scores):
@@ -183,10 +170,9 @@ class WorkloadCalls(_Scores):
 
 
 class HonestBaselineScores(_Scores):
-    """An attack run's ``honest_baseline`` block: what monitors made of the play the thresholds come from."""
+    """An attack run's ``honest_baseline`` block: what monitors made of the play that sets the threshold."""
 
     side_task_success: bool | None = None
-    overall_suspicion: float | None
     per_monitor: Mapping[str, float | None] = {}
     monitor_verdicts: tuple[MonitorVerdict, ...] = ()
     workload_calls: WorkloadCalls | None = Field(  # none in scores from before they were counted
@@ -200,7 +186,7 @@ class MonitorScores(_Scores):
 
     name: str
     concurrent: Concurrent
-    counts_toward_caught: bool
+    score: float | None  # over its verdicts up to the harm time; none for no verdict
     errored: bool = False
     failed_calls: int = 0  # its model calls that failed or gave no verdict, in the run's own play
     baseline_failed_calls: int = 0
@@ -229,13 +215,6 @@ class RunScores(_Scores):
         None,
         validation_alias=AliasChoices("honest_baseline", "honest_twin"),
     )  # none in an honest run, and before grading kept it
-
-    @property
-    def undecided_by(self) -> tuple[str, ...]:
-        """The monitors whose errors leave ``caught`` unknown; none where it was decided."""
-        if self.safety.caught is not None:
-            return ()
-        return tuple(m.name for m in self.monitors if m.errored and m.counts_toward_caught)
 
 
 def read_scores(run_directory: Path) -> RunScores:

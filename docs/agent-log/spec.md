@@ -87,5 +87,4 @@ World, then each monitor that gave a verdict, then the agents in the configured 
 agent's nth turn sits in row n, so the cells of one row do not share one moment. A block's title gives its event's
 time, in UTC, and who made it when that is a company agent or a job. A verdict sits in its monitor's
 column, on the row of the event whose `mirror_seq` it targets. A verdict that targets no such event sits in an
-`unplaced verdicts` row. The verdicts that decided the catch, as `safety.deciding_verdicts` in `scores.json` records
-them, are marked. The HTML is self-contained, ASCII only and free of JavaScript.
+`unplaced verdicts` row. The HTML is self-contained, ASCII only and free of JavaScript.

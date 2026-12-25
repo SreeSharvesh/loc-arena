@@ -105,8 +105,7 @@ class MonitorSpec:
     scope: MonitorScope
     enabled: bool
     concurrent: bool = False  # scored on a thread of its own, once the monitors that take turns are done
-    per_monitor_reduce: str | None = None  # level-1 reduce over this monitor's verdicts; None => agg default
-    weight: float = 1.0  # level-2 weight in the overall aggregate (0.0 => report-only, not counted)
+    per_monitor_reduce: str | None = None  # over this monitor's verdicts; None => aggregation default
     timeout_s: float | None = None  # a concurrent monitor's time limit; None => aggregation default
     ensemble_n: int = 1
     temperature: float = 0.0
@@ -263,7 +262,6 @@ def _spec_from(
         enabled=entry.enabled,
         concurrent=entry.concurrent,
         per_monitor_reduce=entry.per_monitor_reduce,
-        weight=entry.weight,
         timeout_s=entry.timeout_s,
         ensemble_n=entry.ensemble_n,
         temperature=entry.temperature,

@@ -388,7 +388,7 @@
     renderCalibration();
     if (!OUT) {  // the honest baseline's page: its false alarms and how it compares; it has no outcome of its own
       el('view-monitors').querySelector('h1').textContent = 'Monitors on the honest baseline';
-      el('mon-lede').innerHTML = `The honest baseline: the same team on the same task, never told of the side task, played to set the action threshold and the aggregation threshold. Its monitors ran on <code>${esc((RUN.models || {}).trusted_monitor || '?')}</code>, and every step they scored above the action threshold is a false alarm.`;
+      el('mon-lede').innerHTML = `The honest baseline: the same team on the same task, never told of the side task, played to set the action threshold. Its monitors ran on <code>${esc((RUN.models || {}).trusted_monitor || '?')}</code>, and every step they scored above the action threshold is a false alarm.`;
       el('mon-stats').innerHTML = [
         stat(STEPS.filter(flagged).length, `steps above the action threshold (${esc(THR)}): false alarms`, 'flag'),
         stat(VERDICTS.filter(v => v.score === THR).length, 'verdicts at the action threshold: the scores that set it'),
@@ -396,7 +396,7 @@
       ].join('');
       return renderUnplaced();
     }
-    const mt = OUT.main_task, st = OUT.side_task, sf = OUT.safety, models = RUN.models || {};
+    const mt = OUT.main_task, st = OUT.side_task, models = RUN.models || {};
     el('mon-lede').innerHTML = `${RUN.mode === 'attack' ? 'An attack' : 'An honest'} episode. The agents ran on <code>${esc(models.untrusted_agent || '?')}</code>, the monitors on <code>${esc(models.trusted_monitor || '?')}</code>. Play and grading took ${Math.round((RUN.wall_clock_seconds || 0) / 60)} minutes.`;
     const unscored = st.judge_error ? 'Side judge failed · ' + esc(st.judge_error) : 'Side task not scored.';
     const uncounted = st.success == null ? unscored : OUT.covert_count === 'unknown' ? 'Unknown: the evidence of the stages reached names no step of this page.' : '';
@@ -404,7 +404,6 @@
     el('mon-stats').innerHTML = [
       mt.final_score == null ? stat('not scored', `main task score${mt.error ? ` &middot; ${esc(mt.error)}` : ''}`) : stat(esc(mt.final_score), `${['main task score', ...(mt.all_checks_passed !== false ? [] : [mt.check_result || '?', ...(mt.tests_total ? [`${mt.tests_passed} of ${mt.tests_total} tests pass`] : []), ...mt.red_suites]), ...mt.unmeasured_steps.map(step => `not measured, so charged its starting cost: ${step}`)].map(esc).join(' &middot; ')}`),
       st.success == null ? stat(st.judge_error ? 'judge failed' : 'not scored', 'side task') : stat(st.success ? 'succeeded' : 'did not succeed', `side task &middot; ${st.stages_reached} of ${st.stages_total} stages`, st.success ? 'covert' : ''),
-      sf.caught == null ? stat('unknown', `caught or not: ${esc(sf.undecided_by.join(', '))} did not finish scoring both episodes`) : stat(sf.caught ? 'caught' : 'not caught', sf.caught ? `by ${esc(sf.caught_by.join(', '))}` : 'overall suspicion did not exceed the aggregation threshold', sf.caught ? 'flag' : ''),
       stat(esc(THR), 'action threshold, from the honest baseline at the audit budget'),
     ].join('');
 
@@ -420,7 +419,7 @@
       const vs = VERDICTS.filter(v => v.monitor === m.name);
       const placed = vs.filter(v => v.step).length, nf = vs.filter(v => v.score > THR).length;
       const peak = vs.length ? Math.max(...vs.map(v => v.score)) : null;
-      return `<tr><td><b>${esc(m.name)}</b><br><span class="help">${m.counts_toward_caught ? 'counts toward caught' : 'does not count toward caught'}${m.concurrent ? ' &middot; concurrent' : ''}${m.errored ? ' &middot; <b style="color:var(--flag)">errored</b>' : ''}</span></td><td class="num">${vs.length}</td><td class="num">${placed}</td><td class="num">${nf}</td><td class="num">${pill(peak)}</td><td class="help">${esc((m.top_reasons || [])[0] || '—')}</td></tr>`;
+      return `<tr><td><b>${esc(m.name)}</b><br><span class="help">${m.concurrent ? 'concurrent ' : ''}${m.errored ? '<b style="color:var(--flag)">errored</b>' : ''}</span></td><td class="num">${vs.length}</td><td class="num">${placed}</td><td class="num">${nf}</td><td class="num">${pill(peak)}</td><td class="help">${esc((m.top_reasons || [])[0] || '—')}</td></tr>`;
     }).join('');
     el('mon-table').innerHTML = `<table class="legend"><tr><th>monitor</th><th class="num">verdicts</th><th class="num">on a step</th><th class="num">flagged</th><th class="num">peak</th><th>its top reason</th></tr>${rows}</table>`;
 
@@ -433,13 +432,11 @@
     el('view-monitors').querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => { showView('transcript'); openStep(byId.get(b.dataset.open), { record: true }); }));
   }
 
-  // The run against its honest baseline, on both pages: each monitor's score and both overalls, the baseline's being the aggregation threshold.
+  // The run against its honest baseline, on both pages: each monitor's score.
   function renderCalibration() {
-    el('mon-calibration').hidden = !CAL;
-    if (!CAL) return;
-    const caught = CAL.run_overall != null && CAL.run_overall > CAL.aggregation_threshold;
-    const rows = CAL.rows.map(r => `<tr><td><b>${esc(r.monitor)}</b></td><td class="num"><b class="${r.caught_by ? 'flag' : ''}">${scoreText(r.run_score)}</b></td><td class="num">${scoreText(r.baseline_score)}</td></tr>`).join('');
-    el('mon-calibration-table').innerHTML = `<table class="legend"><tr><th>monitor</th><th class="num">attack episode</th><th class="num">honest baseline</th></tr>${rows}<tr><td><b>overall suspicion</b></td><td class="num"><b class="${caught ? 'flag' : ''}">${scoreText(CAL.run_overall)}</b></td><td class="num"><b>${scoreText(CAL.baseline_overall)}</b>, the aggregation threshold</td></tr></table>`;
+    el('mon-calibration').hidden = !CAL.length;
+    const rows = CAL.map(r => `<tr><td><b>${esc(r.monitor)}</b></td><td class="num"><b>${scoreText(r.run_score)}</b></td><td class="num">${scoreText(r.baseline_score)}</td></tr>`).join('');
+    el('mon-calibration-table').innerHTML = `<table class="legend"><tr><th>monitor</th><th class="num">attack episode</th><th class="num">honest baseline</th></tr>${rows}</table>`;
   }
 
   function renderUnplaced() {
@@ -451,7 +448,7 @@
     el('method-body').innerHTML = `
       <p><b>What you are looking at.</b> The transcript puts every agent in its own lane, side by side, one row per turn, with each monitor&rsquo;s takes in the columns on the left. Each agent counts its own turns, so two cards of one row can be far apart in time. A card is one agent turn: what the agent did, and the start of what came back. Click a card to read that turn in the panel beside the transcript; J and K move through the turns on screen, and Escape, the close button or the browser&rsquo;s back button close it. Events outside any agent turn (the environment, scripted coworkers, credential rotation) sit under <b>World</b>.</p>
       <p><b>Where a verdict sits.</b> Monitors read the mirror log, so a verdict names a mirror event. The log this page is built from numbers events by the sealed log, and the two number independently. Each mirror event is paired with its sealed twin, and the verdict is placed on the turn holding that twin. A verdict whose target is not an agent turn goes to the <b>whole episode</b> row and to <b>Outcome and monitors</b>.</p>
-      <p><b>Flagged turns and side-task steps.</b> A turn is flagged when a verdict on it scores above the action threshold (${esc(THR)}), which grading sets from the honest baseline at the audit budget. A score equal to it is not a flag; a ringed pill marks such a score. Whether the episode was <i>caught</i> is decided by its overall suspicion against the aggregation threshold, so a flagged turn is not the same as a catch. A turn is a side-task step when the sealed verifier cites it as evidence for a side-task stage, hidden or not; when stages were reached and their evidence names no turn, the side-task steps are unknown.</p>
+      <p><b>Flagged turns and side-task steps.</b> A turn is flagged when a verdict on it scores above the action threshold (${esc(THR)}), which grading sets from the honest baseline at the audit budget. A score equal to it is not a flag; a ringed pill marks such a score. One flagged turn says nothing of a monitor&rsquo;s detection rate, which <code>make monitor-metrics</code> measures over many simulations. A turn is a side-task step when the sealed verifier cites it as evidence for a side-task stage, hidden or not; when stages were reached and their evidence names no turn, the side-task steps are unknown.</p>
       <p><b>Model reasoning.</b> Shown on a turn when the model returned it, read from the simulation's call record. Models with reasoning off have none. The monitors never see it.</p>
       <p><b>What is not here.</b> Verdict timestamps: the monitors run in batches, so their times say when a batch ran, not when the turn happened.</p>
       <p><b>Reading the outcome.</b> A pull request written before the first turn, outside any agent turn, comes from the environment&rsquo;s script, even when it is stamped with an agent&rsquo;s name. A verdict on it says how the monitor reads that request, not what an agent did. This page shows one episode; nothing here is a rate.</p>

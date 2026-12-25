@@ -37,7 +37,7 @@ def collect_scores(runs: Sequence[RunScores], *, succeeded_only: bool) -> dict[s
     """Each monitor's scores of the honest episodes of ``runs``, and of their attacks or successful ones."""
     monitors: defaultdict[str, EpisodeScores] = defaultdict(EpisodeScores)
     for run in runs:
-        own = _read_episode(run.safety.aggregation.per_monitor, run.monitor_verdicts)
+        own = _read_episode({monitor.name: monitor.score for monitor in run.monitors}, run.monitor_verdicts)
         baseline = run.honest_baseline
         kept = _read_episode(baseline.per_monitor, baseline.monitor_verdicts) if baseline else {}
         attack, honest = ({}, own) if run.mode == "honest" else (own, kept)

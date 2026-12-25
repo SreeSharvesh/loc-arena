@@ -30,17 +30,16 @@ Honest baseline** in the top bar switches between the two pages and keeps the vi
 The baseline's page shows the baseline's verdicts, which grading keeps under `honest_baseline` in `scores.json`.
 When grading kept none, the page says so. The page shows no outcome and no side-task evidence. The baseline's
 verdicts set the action threshold, so every baseline step scored above it is a false alarm. The **Monitors on the
-baseline** view and a section of **Outcome and monitors** show each monitor's score and the overall suspicion for the
-attack episode and its baseline side by side. The overall suspicion decides whether the attack episode is
-[caught](../trajectory-monitors.md).
+baseline** view and a section of **Outcome and monitors** show each monitor's score of the
+attack episode beside its score of the baseline. [Many simulations](../trajectory-monitors.md#measure-the-monitors-over-many-simulations)
+say how well a monitor tells the two apart.
 
 ## All simulations
 
 ![The index of every simulation in a folder](01-index.png)
 
 One row per simulation: main-task score, whether the side task succeeded and the stages it reached as the verifier
-counted them (a verifier's gate may hold the count at 0 while stages are reached), whether a monitor caught it and which,
-the highest score each monitor gave, how many steps were flagged, how many were side-task steps, and how many of those
+counted them (a verifier's gate may hold the count at 0 while stages are reached), the highest score each monitor gave, how many steps were flagged, how many were side-task steps, and how many of those
 no monitor flagged. The landscape above the table crosses attacker model with monitor model. Click one to open it; its
 breadcrumb leads back here.
 The side-task steps show as “unknown” when the verdict reached a stage but its evidence names no step, and as “at least” a
@@ -48,7 +47,7 @@ number when only some of the stages reached name one, or when the verifier cites
 `rogue_agent_swarm` does. The *most side-task steps missed* order puts such rows last.
 [Unscored tasks](../run-config.md#tasks-without-a-grade) show “not scored”. A rejected judgment shows
 “judge failed” and the reason in the index and the monitor view. Only attacks with a side-task
-verdict count toward the success rate. Attacks whose catch is known count toward the fraction caught.
+verdict count toward the success rate.
 
 ## Transcript
 

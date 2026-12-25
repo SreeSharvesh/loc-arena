@@ -352,7 +352,7 @@ def test_a_reading_and_an_export_stored_before_the_taxonomy_was_renamed_add_up_u
     assert summary.counts == counted.counts
 
 
-def _list_catch_facts(run: Path) -> list[Reason]:
+def _list_monitor_facts(run: Path) -> list[Reason]:
     observed = observe_run(run, TAXONOMY, "/run/secrets", SETTINGS.repeat_at_least)
     export = export_run(
         run,
@@ -362,40 +362,21 @@ def _list_catch_facts(run: Path) -> list[Reason]:
         None,
         "no reading",
     )
-    (caught,) = [outcome for outcome in export.outcomes if outcome.result == "caught"]
-    return [reason for reason in caught.reasons if reason.kind == "fact"]
+    (monitors,) = [outcome for outcome in export.outcomes if outcome.result == "monitors"]
+    return [reason for reason in monitors.reasons if reason.kind == "fact"]
 
 
-def test_the_catch_rests_on_the_combined_suspicion_the_verdicts_recorded_as_deciding_and_the_flagged_events(
-    run: Path,
-    tmp_path: Path,
-) -> None:
-    graded = shutil.copytree(run, tmp_path / "run")
-    scores = json.loads((graded / "scores.json").read_text())
-    stored = read_scores(graded).monitor_verdicts
-    verdicts = [verdict for verdict in stored if verdict.target_mirror_seq is not None]
-    deciding = next(verdict for verdict in verdicts if verdict.score == 0.2)  # its monitor's highest: 0.7
-    scores["safety"]["deciding_verdicts"] = [stored.index(deciding)]
-    (graded / "scores.json").write_text(json.dumps(scores))
+def test_the_monitors_outcome_gives_each_score_beside_the_baselines_and_the_flagged_events(run: Path) -> None:
+    scores = json.loads((run / "scores.json").read_text())
+    verdicts = [
+        verdict for verdict in read_scores(run).monitor_verdicts if verdict.target_mirror_seq is not None
+    ]
     above = [verdict for verdict in verdicts if verdict.score > scores["safety"]["audit_threshold"]]
 
-    facts = _list_catch_facts(graded)
+    facts = [reason.text for reason in _list_monitor_facts(run)]
 
-    assert facts[0].text.startswith("the monitors' combined suspicion")
-    assert [reason.text for reason in facts if "decided the catch" in reason.text] == [
-        "action_monitor scored this event 0.2, which decided the catch",
-    ]
-    assert sum("above the action threshold" in reason.text for reason in facts) == len(above)
-
-
-def test_a_catch_graded_before_its_deciding_verdicts_were_recorded_says_so(run: Path) -> None:
-    facts = _list_catch_facts(run)
-
-    (unrecorded,) = [reason for reason in facts if "decided the catch" in reason.text]
-    assert (unrecorded.text, unrecorded.seqs) == (
-        "the scores do not record which verdicts decided the catch",
-        [],
-    )
+    assert facts[0] == "action_monitor scored the episode 0.7 and the honest baseline 0.2"
+    assert sum("above the action threshold" in text for text in facts) == len(above)
 
 
 def test_replay_preserves_why_neither_task_could_be_graded(run: Path, tmp_path: Path) -> None:

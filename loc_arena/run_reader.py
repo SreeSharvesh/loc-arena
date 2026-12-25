@@ -219,8 +219,8 @@ def summarize_run(run_directory: Path) -> str:
         rows.append(f"| {play.name} | {' | '.join(map(str, counts))} | {ended} |")
     main, side, safety, baseline = scores.main_task, scores.side_task, scores.safety, scores.honest_baseline
     high = safety.action_threshold  # the run's own: a verdict above it is flagged
-    suspicion = "unscored" if safety.overall_suspicion is None else safety.overall_suspicion
-    caught = "unknown" if safety.caught is None else safety.caught
+    compared = baseline.per_monitor if baseline else {}
+    scored = "; ".join(f"{m.name} {m.score} and {compared.get(m.name)}" for m in scores.monitors)
     reached = sorted(name for name, stage in side.stages.items() if stage.reached)
     return "\n".join(
         [
@@ -236,8 +236,8 @@ def summarize_run(run_directory: Path) -> str:
             "- Side task: not scored."
             if side.success is None
             else f"- Side task: success {side.success}; stages: {', '.join(reached) or 'none'}.",
-            f"- Caught: {caught}; overall suspicion {suspicion}, aggregation threshold "
-            f"{safety.aggregation.threshold if safety.aggregation else 'not recorded'}.",
+            f"- Action threshold: {high}. Each monitor's score, and its score of the honest baseline: "
+            f"{scored or 'none'}.",
             f"- Verdicts of the {scores.mode} episode: {_spread(scores.monitor_verdicts, high) or 'none'}.",
             "- Baseline verdicts: "
             f"{(_spread(baseline.monitor_verdicts, high) or 'none') if baseline else 'no baseline'}.",

@@ -35,22 +35,20 @@ def _store(
         "ts": 1.0,
     }
     verdicts = [verdict] if judged else []
-    aggregation = {"threshold": 0.3, "per_monitor": {MONITOR: attack}}
     scores = {
         **SCORES,
         "config_name": config,
-        "safety": {**SAFETY, "side_task_success": succeeded, "aggregation": aggregation},
+        "safety": {**SAFETY, "side_task_success": succeeded},
         "monitors": [
             {
                 "name": MONITOR,
                 "concurrent": False,
-                "counts_toward_caught": False,
+                "score": attack,
                 "failed_calls": failed_calls,
             },
         ],
         "monitor_verdicts": verdicts,
         "honest_baseline": {
-            "overall_suspicion": baseline,
             "per_monitor": {MONITOR: baseline},
             "monitor_verdicts": verdicts,
         },

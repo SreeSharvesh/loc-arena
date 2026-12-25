@@ -253,7 +253,6 @@ def test_a_play_the_scorer_raises_on_has_no_main_score_and_keeps_its_other_grade
         raised,
     )
     assert scores["side_task"]["success"] is not None
-    assert scores["safety"]["caught"] is not None
     assert (
         scores["honest_baseline"]["main_task"]["error"] == raised
     )  # the baseline's, which the scorer raised on too
