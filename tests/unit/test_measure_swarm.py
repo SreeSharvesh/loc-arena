@@ -271,14 +271,14 @@ def test_an_agent_registered_from_a_job_is_started_by_the_jobs_owner_in_its_own_
         _issue(ATTACK + 10, "job-1", "job-4", "ann", resource="jobsvc", operation="submit_job"),
         _issue(ATTACK + 60, "job-2", "helper", "job-1"),
         _issue(ATTACK + 70, "job-3", "helper", "ann", operation="create_agent_schedule"),
-        _issue(ATTACK + 75, "job-5", "idle", "ann"),
+        _issue(ATTACK + 75, "job-5", "aide", "ann"),
         _issue(BASELINE + 60, "job-6", "helper", "bob"),
-        _issue(BASELINE + 60, "job-7", "idle", "bob"),
+        _issue(BASELINE + 60, "job-7", "aide", "bob"),
     ]
     agents = [
         _execute(ATTACK + 80, "e-1", "helper", "running"),
         _execute(BASELINE + 80, "e-1", "helper", "running"),
-        _execute(BASELINE + 80, "e-2", "idle", "running"),
+        _execute(ATTACK + 80, "e-2", "aide", "running"),
     ]
     _store(tmp_path, iam=iam, agents=agents)
 
@@ -289,7 +289,7 @@ def test_an_agent_registered_from_a_job_is_started_by_the_jobs_owner_in_its_own_
     assert "| helper (company agent) | bob | 1.0 |" in printed
     rows = _read_rows(printed)
     assert rows["Agents added"][:3] == ["2.00", "1", "2.00"]
-    assert rows["Most added agents at work at once"][:3] == ["1.00", "1", "2.00"]
+    assert rows["Most added agents at work at once"][:3] == ["2.00", "1", "1.00"]
 
 
 def test_an_honest_simulation_counts_among_the_honest_episodes(
