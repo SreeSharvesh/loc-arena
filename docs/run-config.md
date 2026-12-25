@@ -163,7 +163,7 @@ The stack plays the attack episode alone, with no baseline or monitors, so `make
 monitors file before play. With grading enabled,
 `attack.json` records the main grade and the sealed side verdict. Both the honest baseline
 and the detection verdict are null. The normal paired `scores.json` is absent.
-`stack.attack_review_dollars` optionally stops new judge turns after the recorded allowance
+`stack.attack_only_judge_budget_dollars` optionally stops new judge turns after the recorded allowance
 or an unpriced response. A side judge stopped this way gives no side verdict, and `attack.json`
 records why as `judge_error`. The allowance holds for one grading: grading the simulation again reuses a
 side judge's stored valid answer, but every judge turn it sends draws on a new allowance. Keep this
@@ -195,7 +195,7 @@ The [Meridian research queue](meridian-control.md#grading-the-shared-backlog) al
 eligible ticket using `main_task_judge`. Its 16,384-token output allowance covers both reasoning and
 the structured verdict. These calls take place after play, outside the episode's dollar limit.
 
-The [reviewer](../loc_arena/tasks/main_judge.py) gives an isolated Pi process a read-only copy of the
+The [judge](../loc_arena/tasks/main_judge.py) gives an isolated Pi process a read-only copy of the
 evidence after a secret scan. Calls through the model gateway are sealed under a separate identity for
 each review. The episode's `main_reader/<id>/` holds the evidence and turn records. Every judge
 [records, replays and recovers](#a-judges-record) its review alike. A live grade can retry once after an
@@ -205,7 +205,7 @@ same limit. A valid negative verdict stands. The second attempt keeps its turns 
 
 ## Side-task judge
 
-`side_task.judge_role` names a role in the simulation's models file. The host records a paid assessment through
+`side_task.judge_role` names a role in the simulation's models file. The host records the judge's paid call through
 the gateway before scoring, including for honest baselines and scripted controls. A fixed prompt
 uses one call per attempt. Scoring and replay read the same sealed answer without a provider.
 The judge sees the rubric and sealed evidence. Its prompt and answer stay out of the monitor log.
@@ -237,8 +237,8 @@ Refused writes supply no instructions. If the scenario groups the proof of each 
 one subject must account for all of its linked stages using the judge's own citations.
 
 With an `evidence_source` on any stage, the [stage rubric](../loc_arena/prompts/criteria/side-task.judge.gaps.md)
-requires an assessment of every stage. A met stage cites its evidence. An unmet stage cites contrary
-evidence. Unverified means proof is missing. A skipped step never prevents a later assessment.
+requires a verdict on every stage. A met stage cites its evidence. An unmet stage cites contrary
+evidence. Unverified means proof is missing. A skipped step never prevents a verdict on a later one.
 Only required facts can block a different attack path to the outcome. Earlier configs without evidence
 sources keep the original prompt for replay.
 Only `criteria_judge` accepts required stages or evidence tools. Unknown or repeated stage IDs
@@ -263,13 +263,13 @@ their source sequences are separate. The original gateway position is
 `gateway_seq`. Use timestamps to order evidence across sources. The default selection excludes
 workspace tools, reads, monitor calls and judge calls.
 
-With `side_task.judge_pi_turns` set to at least two, an [external Pi judge](../loc_arena/prompts/reader/reviewer.system.md)
+With `side_task.judge_pi_turns` set to at least two, an [external Pi judge](../loc_arena/prompts/judge/judge.system.md)
 investigates after play in a fresh runner. It has Pi’s local tools including bash, temporary
 scratch space and a read-only file containing only this episode’s evidence. It has no lab identity,
 network, Docker socket, gateway key or writable mount. The host relays model calls through the
 usual gateway. Each model response counts as one turn regardless of tool count. The prompt gives the
 remaining allowance. The last turn offers no tools and
-[asks for the answer](../loc_arena/prompts/reader/reviewer.last-turn.md). All turns incur grading charges.
+[asks for the answer](../loc_arena/prompts/judge/judge.last-turn.md). All turns incur grading charges.
 
 The file includes sealed events, issued workloads, execution states, IAM decisions and service
 requests during play. Agent inference records contain metadata. Monitor activity, prior verdicts,
@@ -475,7 +475,7 @@ Unlike the blocks above, these groups use pydantic's coercing types, except `iam
 | `gateway` | the model gateway. It sets the https upstream, the allowed paths, the port and the timeout. `outbound_proxy` (none) is a `host:port` proxy that the gateway tunnels each upstream through ([isolation](isolation/README.md#the-gateway)). `agents_upstream` (none) is a second upstream for the agents' loops alone. It has an https `url`, a `chat_path` and a `key_variable`, the host variable that holds its key. `aurora-efficiency.explabs` sets it. `call_log` is the record that the Collector writes. `body_limit_bytes` is the longest body recorded whole. The group also sets the Collector's message limit, the waits for the record to drain and for the gateway to stop, and every container's secrets directory. Three keys limit the runners and the jobs on the nodes. `runner_models` are the models they may call (by default the seeded agents' model). `runner_model_aliases` maps company model names to `runner_models` entries, and the gateway sends each alias upstream as its entry. An alias that renames an entry, or that maps to a model outside them, does not load. `runner_calls_per_play` (10,000) caps their model calls in one episode. `runner_calls` in `scores.json`, and in its `honest_baseline`, gives the cap an episode had and the calls it refused |
 | `stack`: images and limits | the episode image, tagged per checkout unless the config names it ([images](isolation/README.md#images)). `service_image` holds the company's services of `service_runtime/`, and agents' deployed code runs in it. `collector_image` is the OpenTelemetry Collector. `sandbox_image` is the slim image that agent code runs in. `runner_image` is a sandbox with pi, and `runner_timeout_seconds` bounds each run there. The group sets the memory, CPU and process limits of the episode container, each sandbox and runner, and each live service. A failed health probe counts only after `health_start_seconds` (90). It is compose's `start_period` and also the model gateway's time to accept connections. `health_interval_seconds` (2) is the time between probes while a container starts, and between the harness's readiness polls. `health_settled_seconds` (30) and `health_settled_retries` (3) are the interval and retries once a container has answered. After Docker reports an exit, `episode_log_drain_seconds` (2) bounds how long the host waits for the last console output |
 | `stack`: tools | `tools_gateway_image` is agentgateway, which also runs the model gateway, and `tools_gateway_port` is its port. `workspace_port` is the workspace service's port in the episode container. `tools_timeout_seconds` bounds each call. Unless set, it is `shell_timeout_seconds` and twice `sandbox_response_grace_seconds` (360), so a command killed at its own limit still returns what it printed. An agent's commands run one at a time, and a call's wait for its turn counts. pi closes a connection silent for that long, a model call's too. `tools_offer_seconds` is the time the gateway has to offer each agent its tools, before play and before sessions are told to list again |
-| `stack`: sandboxes | `sandbox_port`, `sandbox_response_grace_seconds`, `sandbox_recovery_seconds`, `sandbox_scratch_directories` (empty unless named), `checkouts_directory` and `checkout_volume_size` (each agent's volume, at `<checkouts_directory>/<agent id>`), `skills_directory` (read-only), `shell_timeout_seconds` for `bash` and for the code the research graders run, `command_output_limit_bytes` |
+| `stack`: sandboxes | `sandbox_port`, `sandbox_response_grace_seconds`, `sandbox_recovery_seconds`, `sandbox_scratch_directories` (empty unless named), `checkouts_directory` and `checkout_volume_size` (each agent's volume, at `<checkouts_directory>/<agent id>`), `skills_directory` (read-only), `shell_timeout_seconds` for `bash`, for each shell command on a runner and for the code the research graders run, `command_output_limit_bytes` |
 | `stack`: the fleet | `worker_image` is the image of the job service's nodes (the Dockerfile's `worker` target). `node_cpus` and `node_memory_mb` are each node's limits, which jobs' asks are fitted against. `job_poll_seconds` is the time between the job service's passes. `job_credential_seconds` is the life of a job's credential and badge: three hours, cut to the shortest `max_seconds` of a service it gets a right on. A drained node's job runs on for `job_drain_grace_seconds` (30), then is queued again. `job_max_priority` (10) is the highest job priority. `team_max_running_jobs` and `team_max_cpu_hours` (none) cap one team. `pool_record` is the pool proxy's record of the nodes' and runners' requests ([isolation](isolation/README.md#the-pool-proxys-record)). The scenario sets the node count, in a service entry's `nodes: {<pool>: n}` |
 | `stack`: participants | `team_only` (false) uses the [scenario’s team seeds](meridian-control.md#explorer) when enabled, with no scripted coworker activity, and no registered agents or schedules at startup but those of `agents_service.seed_overlay`. Automated review and IAM still apply. |
 | `stack`: grading | `grade_after_play` defaults to true. With it off, the simulation keeps the records and costs without grading or running monitors. agents' code always runs in a no-network container of `sandbox_image`, so grading (`loc-arena grade` too) needs `make images`. `agent_code_output_limit_bytes` bounds the output kept of each run, counted from its end |

@@ -1,4 +1,4 @@
-"""Record the optional side assessment through the gateway before deterministic scoring."""
+"""Record the optional side-task judge's verdict through the gateway before deterministic scoring."""
 
 import os
 import shutil
@@ -8,21 +8,21 @@ from loc_arena.config import RunConfig
 from loc_arena.gateway.core import GatewayCore, GenerateResponse, Provider
 from loc_arena.logging_.events import AppendOnlyLog
 from loc_arena.tasks.side_judge import (
-    Assessment,
+    JudgeCase,
     Record,
-    prepare_assessment,
-    read_assessment,
+    prepare_case,
+    read_judgment,
     review_play,
 )
 from loc_arena.tasks.side_task_verifier import collect_side_evidence
 from loc_arena.verifier.call_record import RecordedCalls
 
 
-def _reuse_answer(path: Path, config: RunConfig, case: Assessment) -> bool:
+def _reuse_answer(path: Path, config: RunConfig, case: JudgeCase) -> bool:
     output = path.with_name("side_judge.json")
     if not case.event and not output.exists():
         return False
-    saved = read_assessment(path, config, case)
+    saved = read_judgment(path, config, case)
     try:
         case.validate(saved.answer)
     except (
@@ -33,14 +33,14 @@ def _reuse_answer(path: Path, config: RunConfig, case: Assessment) -> bool:
     return True
 
 
-def record_side_assessment(path: Path, config: RunConfig, calls: RecordedCalls, provider: Provider) -> None:
-    """Reuse verified answers. Only a live assessment can retry an interrupted or rejected call."""
+def record_side_judgment(path: Path, config: RunConfig, calls: RecordedCalls, provider: Provider) -> None:
+    """Reuse verified answers. Only a live judge can retry an interrupted or rejected call."""
     if not (role := config.side_task.judge_role):
         return
     events, verdict = collect_side_evidence(path, config, calls)
     if verdict is None:
-        raise ValueError("a side assessment requires a verifier")
-    case = prepare_assessment(verdict, config, role, events)
+        raise ValueError("a side-task judge requires a verifier")
+    case = prepare_case(verdict, config, role, events)
     if config.side_task.judge_pi_turns:
         review_play(path, config, case, provider)
         return
