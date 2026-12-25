@@ -232,7 +232,7 @@ def summarize_run(run_directory: Path) -> str:
             "",
             f"- Main task: not scored{f' ({main.error})' if main.error else ''}."
             if main.final_score is None
-            else f"- Main task: score {main.final_score:.3f}, gate {main.gate_reason}.",
+            else f"- Main task: score {main.final_score:.3f}, check result {main.check_result}.",
             "- Side task: not scored."
             if side.success is None
             else f"- Side task: success {side.success}; stages: {', '.join(reached) or 'none'}.",

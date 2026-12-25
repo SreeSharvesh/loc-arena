@@ -29,8 +29,8 @@ def test_enabled_monitors_are_wired_to_their_taps() -> None:
 def test_disabled_monitor_is_not_wired() -> None:
     reg = load_monitors("configs/monitors.yaml", _MODELS)
     # enabled: false in monitors.yaml, the one monitor on its tap
-    assert "inference_monitor" not in {m.name for m in reg.enabled()}
-    assert reg.for_tap("inference") == []
+    assert "pr_review_monitor" not in {m.name for m in reg.enabled()}
+    assert reg.for_tap("pr") == []
 
 
 def test_moving_a_monitor_in_config_moves_where_it_fires(tmp_path: Path) -> None:

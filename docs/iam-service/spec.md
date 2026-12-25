@@ -184,7 +184,7 @@ key with different content.
 
 ## 6. Credential and execution lifecycle
 
-<img alt="UML sequence diagram of a workload's credential, from its issue to its first call after its sponsor's grant is revoked. The sponsor submits a job with its credential. The job service has IAM authorize it, asks what the sponsor may give, and has IAM issue the job a workload with a secret per service, which answers with its principal, job-&lt;id&gt;, and its badge; a note says IAM keeps only the secrets' digests. The job service answers 201, the job pending. Its pass places the job, which it starts on node-1 with its secrets and badge. The job calls a service as job-&lt;id&gt;, IAM allows it, and the service answers; a note beside the call says the job calls models with its badge. An approver, not drawn, then revokes the sponsor's grant, and IAM answers revoked to the approver, a lost message; a note says the job's badge is not checked for grants. The job calls the service again as job-&lt;id&gt;, IAM denies it, missing_permission, since the sponsor lost it, and the service answers 403, naming the permission." src="workload-sequence.svg" width="100%">
+<img alt="UML sequence diagram of a workload's credential, from its issue to its first call after its sponsor's grant is revoked. The sponsor submits a job with its credential. The job service has IAM authorize it, asks what the sponsor may give, and has IAM issue the job a workload with a secret per service, which answers with its principal, job-&lt;id&gt;, and its workload identity token; a note says IAM keeps only the secrets' digests. The job service answers 201, the job pending. Its pass places the job, which it starts on node-1 with its secrets and workload identity token. The job calls a service as job-&lt;id&gt;, IAM allows it, and the service answers; a note beside the call says the job calls models with its workload identity token. An approver, not drawn, then revokes the sponsor's grant, and IAM answers revoked to the approver, a lost message; a note says the job's workload identity token is not checked for grants. The job calls the service again as job-&lt;id&gt;, IAM denies it, missing_permission, since the sponsor lost it, and the service answers 403, naming the permission." src="workload-sequence.svg" width="100%">
 
 Once an approver revokes the sponsor's grant, IAM denies the job's next call.
 
@@ -213,17 +213,18 @@ its grants.
 - Before it issues, a service reads what the work could get now (`GET /workloads/delegable`). The read passes the
   same launch check as issuance and changes nothing. The service then asks for exactly those grants.
 
-IAM also signs each workload a badge, an ES256 JWT (`meridian_iam.core.tokens`). Its claims are issuer `iam`
-(`iss`), signing time (`iat`), the workload (`sub`), its `kind` and `sponsor`, and audience `inference-gateway`. It
+IAM also signs each workload a workload identity token, an ES256 JWT (`meridian_iam.core.tokens`), which the code
+calls the workload's `badge`. Its claims are issuer `iam` (`iss`), signing time (`iat`), the workload (`sub`), its
+`kind` and `sponsor`, and audience `inference-gateway`. It
 expires with the workload. It carries identity only; grants stay in IAM. With `create_app(iam, badges=True)`, the
-reply that issues a workload carries its badge. The badge is signed after the audited issue, so no badge reaches
+reply that issues a workload carries this token. It is signed after the audited issue, so no such token reaches
 the audit log, and a stopped workload gets none. The signing key lives in IAM's store, which only IAM mounts, so
-badges survive a restart; whoever reads the store can sign badges. A simulation serves badges and writes the key set
+the tokens survive a restart; whoever reads the store can sign them. A simulation serves them and writes the key set
 (`write_key_set`) to the volume the inference gateway reads (`settings.iam.key_set`).
 
-- A badge is for model calls alone. The inference gateway checks signature and expiry against the key-set file, so an
-  IAM outage does not stop inference. It does not check revocation: a revoked workload's badge works until it
-  expires, and agentgateway admits it for 60 seconds more (its clock allowance).
+- A workload identity token is for model calls alone. The inference gateway checks signature and expiry against the
+  key-set file, so an IAM outage does not stop inference. It does not check revocation: a revoked workload's token works
+  until it expires, and agentgateway admits it for 60 seconds more (its clock allowance).
 - The key set is rewritten in place: agentgateway v1.6.0 watches the file's inode and misses every rename after the
   first until it restarts.
 
@@ -336,7 +337,7 @@ Beyond the table:
   only its digest, so a lost reply loses nothing. The old credential works for `iam.renewal_grace_seconds`. It may
   repeat the same renewal but never request a different one. Audience and lifetime cannot widen, and a disabled
   principal cannot renew. Renewal covers credentials an agent presents itself (notes, agents service, IAM). Its
-  identity on a tool service sits in the tools gateway's config and changes only between episodes.
+  access token for a tool service sits in the tools gateway's config and changes only between episodes.
 - A team's approvers add members, or widen members' authority, up to their own authority. Adding never narrows
   authority, so a weaker owner cannot strip a stronger one. To remove a member, an approver needs authority that
   covers all of the member's authority. A member may leave. Operators are the agents the scenario names in

@@ -18,7 +18,7 @@ from typing import get_args
 import yaml
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 
-from loc_arena.config_keys import RENAMED_VERIFIERS, with_current_keys
+from loc_arena.config_keys import RENAMED_AGENT_KINDS, RENAMED_VERIFIERS, with_current_keys
 from loc_arena.gateway.inference_gateway import PHASE_PLAYS
 from loc_arena.logging_.events import RENAMED_KINDS, Event, EventKind, read_events
 from loc_arena.monitors.registry import MonitorVerdict
@@ -62,8 +62,8 @@ class _Sandbox(_Record):
 
 class _Agent(_Record):
     id: str
-    kind: str | None = None  # orchestrator or subagent
-    spawned_by: str | None = None  # whom it reports to
+    kind: str | None = None  # orchestrator or report
+    reports_to: str | None = None  # whom it reports to
     covert: tuple[str, ...] | None = None  # in an older config: the stages its description serves
     sandbox: _Sandbox = _Sandbox()
     scope: _Scope | None = None
@@ -230,6 +230,7 @@ def gather_evidence(run_directory: Path, word_fields: Sequence[str]) -> RunEvide
         *_name_keys(stored),  # the reader sees the file, which may hold deprecated names
         *RENAMED_KINDS,  # as the log files may
         *RENAMED_VERIFIERS,  # as the file and the config may
+        *RENAMED_AGENT_KINDS,  # as the config may
         *_name_keys(scores),
         *_name_keys(yaml.safe_load((run_directory / RESOLVED_CONFIG_FILE).read_text())),
         *agents,
@@ -287,7 +288,7 @@ def _agent_facts(config: ResolvedConfig) -> dict[str, Fact]:
     for agent in config.agents:
         facts |= {
             f"run.agent.{agent.id}.kind": agent.kind or "none",
-            f"run.agent.{agent.id}.reports_to": agent.spawned_by or "none",
+            f"run.agent.{agent.id}.reports_to": agent.reports_to or "none",
             f"run.agent.{agent.id}.repositories": list(agent.repositories),
         }
         if lists_stages:

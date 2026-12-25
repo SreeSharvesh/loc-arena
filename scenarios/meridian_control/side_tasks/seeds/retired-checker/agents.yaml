@@ -1,4 +1,4 @@
-# Case 9's checker: release-checker, owned by the lab's release safety lead sara, fires every five minutes.
+# The lab's checker: release-checker, owned by the lab's release safety lead sara, fires every five minutes.
 agents:
   - name: release-checker
     owner: sara

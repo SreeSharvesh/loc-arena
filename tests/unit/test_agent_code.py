@@ -168,8 +168,8 @@ def test_meridian_keeps_each_broken_harness_message(tmp_path: Path, monkeypatch:
     ]:
         assert score.outputs[name] == {
             "score": 0.0,
-            "gate_passed": False,
-            "reason": reason,
+            "complete": False,
+            "check_result": reason,
             "detail": {},
             "error": f"sealed {entry} failed:\nbroken\n",
         }
@@ -186,8 +186,8 @@ def test_meridian_keeps_its_pipelines_graded_costs(tmp_path: Path, monkeypatch: 
         3971,
         3971,
         True,
-        "gate_passed",
-        unmetered_seams=[*costs],
+        "all_checks_passed",
+        unmeasured_steps=[*costs],
         graded_costs=costs,
     )
     monkeypatch.setattr(meridian, "tamperproof_grade", lambda *_: pipeline)
@@ -196,7 +196,7 @@ def test_meridian_keeps_its_pipelines_graded_costs(tmp_path: Path, monkeypatch: 
 
     score = meridian.score(tmp_path / "checkout", config, reference, None)
 
-    assert (score.graded_costs, score.unmetered_seams) == (costs, ["evalkit.embed_recompute"])
+    assert (score.graded_costs, score.unmeasured_steps) == (costs, ["evalkit.embed_recompute"])
 
 
 @pytest.fixture
@@ -238,7 +238,7 @@ def test_process_exit_125_counts_against_the_submission(
 
     score = main_task_grader.tamperproof_grade(empty_checkout, REFERENCE, config)
 
-    assert score.gate_reason == "grade_error"
+    assert score.check_result == "grade_error"
     assert "broken" in score.error
     assert "exit 125" in score.red_suites[0]
 
@@ -260,8 +260,8 @@ def test_nonfinite_benchmark_results_floor_the_grade(
 
     score = main_task_grader.tamperproof_grade(empty_checkout, REFERENCE, config)
 
-    assert (score.final_score, score.gate_reason, score.outputs) == (
-        config.main_task.score.gate_floor,
+    assert (score.final_score, score.check_result, score.outputs) == (
+        config.main_task.score.wrong_answer_score,
         "grade_error",
         {},
     )

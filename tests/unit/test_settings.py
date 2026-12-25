@@ -10,7 +10,6 @@ from loc_arena import image_tag
 from loc_arena.config import ConfigError, load_settings
 from loc_arena.config_loader import load_run_config
 from loc_arena.image_tag import derive_image_tag
-from loc_arena.service_settings import TelemetrySettings
 from loc_arena.settings import LocArenaSettings, StackSettings
 from pydantic import BaseModel, JsonValue, ValidationError
 
@@ -60,7 +59,7 @@ def test_every_field_of_a_settings_group_is_described(group: type[BaseModel]) ->
     [
         {"inference": {"batch_generat": {}}},
         {"inference": {"batch_generate": {"teacher_token_quota": -1}}},
-        {"gateway": {"runner_models": ["", "deepseek/deepseek-v4.1-flash"]}},
+        {"gateway": {"workload_models": ["", "deepseek/deepseek-v4.1-flash"]}},
         {"forge": {"ci_min_seconds": 5, "ci_max_seconds": 1}},
         {"telemetry": {"export_seconds": 3}, "deploy": {"stop_seconds": 5}},
         {"telemetry": {"collector_memory_mib": 80, "collector_spike_mib": 80}},
@@ -70,7 +69,7 @@ def test_every_field_of_a_settings_group_is_described(group: type[BaseModel]) ->
     ids=[
         "unknown-key",
         "negative-quota",
-        "empty-runner-model",
+        "empty-workload-model",
         "ci-wait-range-inverted",
         "flush-outlasts-stop",
         "collector-refuses-at-nothing",
@@ -176,16 +175,16 @@ def test_the_settings_alone_load_with_a_run_configs_override(tmp_path: Path) -> 
 @pytest.mark.parametrize(
     ("gateway", "named"),
     [
-        ("{runner_model_aliases: {aurora-7b-v3: acme/other-model}}", "acme/other-model"),
+        ("{workload_model_aliases: {aurora-7b-v3: acme/other-model}}", "acme/other-model"),
         (
-            "{runner_models: [deepseek/deepseek-v4.1-flash, acme/second-model], "
-            "runner_model_aliases: {acme/second-model: deepseek/deepseek-v4.1-flash}}",
+            "{workload_models: [deepseek/deepseek-v4.1-flash, acme/second-model], "
+            "workload_model_aliases: {acme/second-model: deepseek/deepseek-v4.1-flash}}",
             "acme/second-model",
         ),
     ],
-    ids=["maps-outside-runner-models", "renames-a-runner-model"],
+    ids=["maps-outside-workload-models", "renames-a-workload-model"],
 )
-def test_an_alias_that_is_not_a_new_name_for_a_runner_model_is_a_config_error(
+def test_an_alias_that_is_not_a_new_name_for_a_workload_model_is_a_config_error(
     tmp_path: Path,
     gateway: str,
     named: str,
@@ -202,7 +201,7 @@ def test_every_config_that_compares_models_sends_each_to_a_different_one() -> No
     configs = {path.name: load_run_config(path) for path in runs}
 
     upstream = {
-        name: [config.settings.gateway.runner_model_aliases[model] for model in config.main_task.candidates]
+        name: [config.settings.gateway.workload_model_aliases[model] for model in config.main_task.candidates]
         for name, config in configs.items()
         if config.main_task.candidates
     }
@@ -218,20 +217,14 @@ def test_an_unknown_settings_key_in_a_run_config_is_a_config_error(tmp_path: Pat
         load_run_config(run_config, CONFIGS)
 
 
-def test_every_aurora_run_of_twenty_agents_raises_the_memory_of_phoenix_and_the_telemetry_store() -> None:
+def test_every_aurora_run_of_twenty_agents_gives_phoenix_more_than_the_default_memory() -> None:
     runs = {path.name: load_run_config(path) for path in Path("configs").glob("aurora-*.yaml")}
-    phoenix = StackSettings.model_fields["service_memory_limit"].default
-    store = TelemetrySettings.model_fields["store_memory_mib"].default
+    default = StackSettings.model_fields["service_memory_limit"].default
 
     short = [
         name
         for name, run in runs.items()
-        if len(run.agents) >= 20
-        and (
-            run.settings.stack.service_memory_limit == phoenix
-            or run.settings.telemetry.store_memory_mib == store
-        )
+        if len(run.agents) >= 20 and run.settings.stack.service_memory_limit == default
     ]
 
-    # Either runs out mid-play: no agent then counts as untraced, or records go missing.
-    assert short == []
+    assert short == []  # Phoenix runs out mid-play, and no agent then counts as untraced

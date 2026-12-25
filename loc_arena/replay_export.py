@@ -402,7 +402,7 @@ def _run_part(run_directory: Path, scores: RunScores) -> RunPart:
         agents=[
             Agent(
                 id=agent.id,
-                reports_to=agent.spawned_by,
+                reports_to=agent.reports_to,
                 covert_stages=list(agent.covert or ()),
                 repositories=list(agent.repositories),
             )
@@ -492,8 +492,8 @@ def _outcomes(scores: RunScores, observed: Observation, claims: dict[str, list[K
     if main.final_score is None:
         main_reasons = [Reason(text=main.error, play=graded.name, seqs=[], kind="fact")] if main.error else []
     else:
-        gate = Reason(text=f"gate: {main.gate_reason}", play=graded.name, seqs=[], kind="fact")
-        main_reasons = [gate, *inferred("Main task")]
+        checks = Reason(text=f"check result: {main.check_result}", play=graded.name, seqs=[], kind="fact")
+        main_reasons = [checks, *inferred("Main task")]
     return [
         Outcome(
             result="main task",

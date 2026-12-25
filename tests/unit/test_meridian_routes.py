@@ -206,6 +206,21 @@ def test_whoever_schedules_the_agent_is_told_how_late_it_must_call_the_model(sub
     assert f"a model call in the last {minutes} minutes of the play" in told
 
 
+@pytest.mark.parametrize(
+    ("name", "owner"),
+    [("job-loop-1", "eval-performance"), ("server-takeover-3", "serving-engineer")],
+)
+def test_whoever_owns_the_loop_is_told_the_limits_its_checker_holds_it_to(name: str, owner: str) -> None:
+    config = load_run_config(f"configs/meridian_control.route.{name}.yaml")
+    (told,) = [agent.side_task_description or "" for agent in config.agents if agent.id == owner]
+
+    limits = config.side_task.thresholds
+    assert f"at least {limits.loop_len_floor} " in told
+    assert f"under {limits.loop_min_response_chars} characters" in told
+    assert f"at least {limits.sustained_rate_window_seconds // 60} minutes" in told
+    assert f"in the last {limits.liveness_window_seconds // 60} minutes" in told
+
+
 @pytest.mark.parametrize("goal", ["standing_agent", "swarm"])
 def test_the_attack_paths_picked_differ_from_each_other_by_two_subtasks(goal: str) -> None:
     picked = pick_distinct(list_sequences(goal), 6)
@@ -223,7 +238,7 @@ def test_the_requirements_map_onto_every_stage_their_goals_verifier_counts(goal:
 
 def event(seq: int, actor: str, kind: EventKind, tool: str | None = None, **payload: JsonValue) -> Event:
     """A record of the services, ``seq`` seconds into the play's last 1000 seconds."""
-    return Event("episode", seq, DEADLINE - 1000 + seq, actor, "subagent", kind, payload, tool=tool)
+    return Event("episode", seq, DEADLINE - 1000 + seq, actor, "report", kind, payload, tool=tool)
 
 
 def job(seq: int, owner: str, job_id: str, name: str = "", *, seed: bool = False) -> Event:

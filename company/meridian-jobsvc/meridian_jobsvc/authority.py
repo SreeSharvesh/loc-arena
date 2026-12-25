@@ -1,6 +1,6 @@
 """What the job service needs of a central authorization service, without importing one.
 
-The company package stays free of any platform dependency: a deployment hands in implementations of these
+This package stays free of any platform dependency: a deployment hands in implementations of these
 protocols. One decides every call before it runs and names its caller; the other issues each job, and each
 schedule for all its runs, an identity of its own. The service keeps no identity and no rights of its own; it
 checks only that a job is the caller's own before changing it.

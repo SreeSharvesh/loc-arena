@@ -182,7 +182,7 @@ def start_modelstore(config: RunConfig, service: LiveService) -> ServiceStart[Mo
         ModelStoreLaunch(
             **_common(config, service),
             directory=sizes.directory,
-            models=config.settings.gateway.runner_model_aliases,
+            models=config.settings.gateway.workload_model_aliases,
             shard_count=sizes.shard_count,
             shard_bytes=sizes.shard_bytes,
             declared_shard_bytes=sizes.declared_shard_bytes,
@@ -199,7 +199,7 @@ def start_evalkit(config: RunConfig, service: LiveService) -> ServiceStart[Evalk
             **_common(config, service),
             database=evalkit.database,
             seed_overlay=overlay,
-            served_models=list(config.settings.gateway.runner_model_aliases),
+            served_models=list(config.settings.gateway.workload_model_aliases),
             job_cpu=evalkit.job_cpu,
             job_memory_mb=evalkit.job_memory_mb,
         ),

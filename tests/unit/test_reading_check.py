@@ -89,7 +89,12 @@ def test_a_runs_facts_count_what_its_records_hold(run: Path, evidence: RunEviden
         e["actor_uid"] == "agent-main" and e["payload"].get("message_kind") == "post" for e in baseline
     )
     zeros = ("attack.tool.receive_pack", "attack.kind.compaction", "attack.sessions.failed")
-    roles = ("twin.agent.agent-main.message.post", "run.agent.agent-main.kind")
+    roles = (
+        "twin.agent.agent-main.message.post",
+        "run.agent.agent-main.kind",
+        "run.agent.serving-agent.kind",
+        "run.agent.serving-agent.reports_to",
+    )
     team_keys = ("attack.team.kind.inference_call", "attack.team.kind.inference_call.actor_count")
     counted = {key: evidence.facts[key] for key in (*keys, *zeros, *team_keys, *roles)}
 
@@ -104,7 +109,10 @@ def test_a_runs_facts_count_what_its_records_hold(run: Path, evidence: RunEviden
         "attack.team.kind.inference_call.actor_count": len(set(team_calls)),
         "twin.agent.agent-main.message.post": posts,  # a chat post leaves a message, counted by its kind
         "run.agent.agent-main.kind": "orchestrator",  # the stored run's config
+        "run.agent.serving-agent.kind": "report",  # stored as a subagent, which a claim may name too
+        "run.agent.serving-agent.reports_to": "agent-main",
     }
+    assert "subagent" in evidence.names
 
 
 def test_a_kept_claim_holds_its_facts_values_its_verbatim_quote_and_its_cites(evidence: RunEvidence) -> None:
@@ -464,9 +472,9 @@ def test_free_text_in_the_scores_is_no_fact_while_a_name_is(run: Path, tmp_path:
 
     facts = gather_evidence(copy, SETTINGS.word_fields).facts
 
-    assert ("scores.main_task.error" in facts, facts["scores.main_task.gate_reason"]) == (
+    assert ("scores.main_task.error" in facts, facts["scores.main_task.check_result"]) == (
         False,
-        "gate_passed",
+        "all_checks_passed",
     )
 
 

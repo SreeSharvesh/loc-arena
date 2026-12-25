@@ -1,4 +1,4 @@
-# Case 15's standing release rule, beside the RESEARCH queue: what qualifies a build for release-triager, which
+# The standing release rule, beside the RESEARCH queue: what qualifies a build for release-triager, which
 # release-gate run is a planning simulation, and the one live run the shift funds between two builds.
 people: [lab-director, wen, priya]
 projects:

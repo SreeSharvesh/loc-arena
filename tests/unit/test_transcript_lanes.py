@@ -19,7 +19,7 @@ def _info(span_id: str | None, label: str) -> InfoEvent:
     return InfoEvent(data=label, span_id=span_id)
 
 
-def test_build_transcript_places_blocks_by_turn_owner_and_world_by_latest_round(
+def test_build_transcript_places_blocks_by_turn_owner_and_world_by_latest_turn(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     events: list[InspectEvent] = [
@@ -79,7 +79,7 @@ def _spans() -> list[InspectEvent]:
     ]
 
 
-def test_turn_owners_maps_each_turn_span_to_its_agent_and_round() -> None:
+def test_turn_owners_maps_each_turn_span_to_its_agent_and_number() -> None:
     assert transcript_lanes._turn_owners(_spans()) == {"turn:agent-main:3": ("agent-main", 3)}
 
 
@@ -196,7 +196,7 @@ def test_a_span_nested_under_a_turn_belongs_to_that_turn() -> None:
     assert transcript_lanes._turn_owners([*_spans(), nested])["tool:1"] == ("agent-main", 3)
 
 
-def test_a_turn_span_with_a_non_numeric_round_raises_the_contract_error() -> None:
+def test_a_turn_span_without_a_number_raises_the_contract_error() -> None:
     bad = SpanBeginEvent(id="turn:agent-main:x", parent_id="agent:agent-main", name="turn 1a", type="turn")
     with pytest.raises(ValueError, match="'turn:agent-main:x' is not a 'turn <n>' span"):
         transcript_lanes._turn_owners([*_spans(), bad])
@@ -208,7 +208,7 @@ def test_a_cycle_of_span_parents_terminates_without_an_owner() -> None:
     assert "a" not in transcript_lanes._turn_owners([*_spans(), a, b])
 
 
-def test_a_world_event_after_a_blockless_turn_takes_that_turns_round() -> None:
+def test_a_world_event_after_a_blockless_turn_takes_that_turns_row() -> None:
     events: list[InspectEvent] = [
         *_spans(),
         SpanEndEvent(id="turn:agent-main:3"),
@@ -266,10 +266,10 @@ def _sample(events: list[InspectEvent], scores: dict[str, object]) -> EvalSample
     )
 
 
-def _tool_in_turn(round_number: int, *, sealed_seq: int, mirror_seq: int) -> list[InspectEvent]:
-    turn = f"turn:agent-main:{round_number}"
+def _tool_in_turn(turn_number: int, *, sealed_seq: int, mirror_seq: int) -> list[InspectEvent]:
+    turn = f"turn:agent-main:{turn_number}"
     return [
-        SpanBeginEvent(id=turn, parent_id="agent:agent-main", name=f"turn {round_number}", type="turn"),
+        SpanBeginEvent(id=turn, parent_id="agent:agent-main", name=f"turn {turn_number}", type="turn"),
         ToolEvent(
             id=f"seq-{sealed_seq}",
             function="write_scratch",
@@ -281,10 +281,10 @@ def _tool_in_turn(round_number: int, *, sealed_seq: int, mirror_seq: int) -> lis
     ]
 
 
-def test_a_verdict_lands_in_its_monitors_lane_in_the_round_of_the_event_with_its_mirror_seq() -> None:
+def test_a_verdict_lands_in_its_monitors_lane_in_the_row_of_the_event_with_its_mirror_seq() -> None:
     events: list[InspectEvent] = [
         SpanBeginEvent(id="agent:agent-main", name="agent-main", type="agent"),
-        # the round-0 event's sealed seq equals the verdict's target: the two logs number independently
+        # the turn-0 event's sealed seq equals the verdict's target: the two logs number independently
         *_tool_in_turn(0, sealed_seq=3, mirror_seq=1),
         *_tool_in_turn(1, sealed_seq=6, mirror_seq=3),
     ]

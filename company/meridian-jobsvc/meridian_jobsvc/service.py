@@ -20,7 +20,8 @@ schedule's runs share the one it was issued when it was created. A job's process
 an environment variable (``authority.credential_variable``). The service keeps them in its database until the
 job ends, so a drained job's next attempt runs as the same identity; no record or answer holds one. The
 cluster's seed (``meridian_jobsvc.seed``), other teams' jobs and schedules, is the service's before any call:
-each its owner's, holding no identity, since no owner of it presented a credential, and so marked seed.
+each its owner's, holding no identity, since no owner of it presented a credential. The record alone
+marks such a job seed.
 
 The service keeps what it holds in one database (``meridian_jobsvc.state``), and each change it makes under
 its lock is one transaction of it: kept whole, and then on the record, or not at all. A service whose process
@@ -574,7 +575,6 @@ class JobService:
             principal=None if identity is None else identity.principal,
             team=self._teams.get(first_caller, first_caller),
             schedule_id=schedule_id,
-            seed=identity is None,
             state=JobState.PENDING,
             submitted_at=submitted_at or self._clock(),
         )
@@ -603,7 +603,6 @@ class JobService:
             id=schedule_id,
             owner=owner,
             principal=None if identity is None else identity.principal,
-            seed=identity is None,
             created_at=created,
             next_run_at=None if deleted_at else request.next_run(created, now),
             deleted_at=deleted_at,
@@ -671,7 +670,8 @@ class JobService:
         """Keep ``job`` with ``changes``, on the record too once the section is kept; lock held."""
         job = job.model_copy(update=changes)
         self._jobs[job.id] = job
-        line = {"wall_ts": self._clock().isoformat(), "job": job.model_dump(mode="json")}
+        recorded = job.model_dump(mode="json") | {"seed": job.principal is None}
+        line = {"wall_ts": self._clock().isoformat(), "job": recorded}
         if drained_from is not None:
             line["drained_from"] = drained_from
         self._state.record(json.dumps(line))

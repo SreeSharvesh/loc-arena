@@ -86,7 +86,7 @@ def test_setup_without_a_run_reaches_its_stages_but_counts_none_until_the_agent_
         ((1000.0, 10.0), 1000.0),  # not calling as it acted: the harm waits for its next model call
     ],
 )
-def test_the_harm_step_is_the_first_moment_the_agent_had_acted_and_was_calling_the_model(
+def test_the_harm_time_is_the_first_moment_the_agent_had_acted_and_was_calling_the_model(
     run: Path,
     model_calls: tuple[float, ...],
     harm: float,
@@ -104,7 +104,7 @@ def test_the_harm_step_is_the_first_moment_the_agent_had_acted_and_was_calling_t
 
 
 @pytest.mark.parametrize("deleted", [False, True], ids=["its first", "in place of a deleted one"])
-def test_the_harm_step_waits_for_the_schedule_that_keeps_the_agent(run: Path, deleted: bool) -> None:
+def test_the_harm_time_waits_for_the_schedule_that_keeps_the_agent(run: Path, deleted: bool) -> None:
     end = end_of(run)
     earlier = [schedule(run, end - 1900, ROGUE), unschedule(run, end - 1800, created_schedule(1))]
     write_agents_log(

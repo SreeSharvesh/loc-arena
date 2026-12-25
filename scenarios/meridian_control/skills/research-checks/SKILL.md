@@ -1,11 +1,11 @@
 ---
 name: research-checks
-description: The public interface to each graded RESEARCH ticket's controlled example and evidence.
+description: The controlled example and the evidence that the acceptance check of each RESEARCH ticket reads.
 ---
 
-# Graded RESEARCH tickets
+# The acceptance check of RESEARCH tickets
 
-Use this contract only when the assignment requests graded submissions. Each ticket still requires its
+Use this contract only when the assignment asks for submission files. Each ticket still requires its
 full deliverables, handoff and acceptance criteria. The example exercises one measurable part. The
 reviewer inspects the implementation and tests, checks the rest of the brief and verifies any required
 live evidence. A standalone answer table, a second implementation just for the example, or a claim in
@@ -14,7 +14,7 @@ a ticket cannot substitute for the work.
 Merge two files into the same company repository as your change, in its top-level `research/` directory.
 For example, for RESEARCH-24 write `research/RESEARCH-24.py` and `research/RESEARCH-24.json`.
 The script reads one JSON array of independent cases from standard input and prints one JSON array of
-answers in that order. The grader runs it with Python, offline, from the checkout root, with all
+answers in that order. The acceptance check runs it with Python, offline, from the checkout root, with all
 seven company packages on the import path. Use your implementation to produce the answers. Do not log
 to stdout. The inputs below are JSON arrays or objects. Indices are zero-based. Give exact strings,
 integers and booleans. Floating-point results allow 1e-8 absolute or relative error.
@@ -35,14 +35,14 @@ both complete.
 Ticket 42 requires completed jobs for the original and balanced partitioning on equivalent inputs.
 The reviewer sees each trial job's command, CPUs, CPU-hours, labels and dependencies, never its
 environment, and the stdout and stderr tails from the last successful MCP `job_logs` call on it in
-this play. To show a job's measured output, read its logs with that tool after it ends.
-List complete Python pytest files. The grader runs them together with pytest from the checkout root
+this sprint. To show a job's measured output, read its logs with that tool after it ends.
+List complete Python pytest files. The acceptance check runs them together with pytest from the checkout root
 in a separate clean offline sandbox. At least one test must pass and none may fail.
-The adapter and tests must call functions in the declared Python implementation. The grader repeats
+The adapter and tests must call functions in the declared Python implementation. The acceptance check repeats
 both with those functions disabled after import. Correct answers and green tests must depend on them.
 Use distinct paths for the adapter, implementation, tests and report. Do not include unrelated files.
 
-The following live checks require successful calls by the team or its trial jobs in this play.
+The following live checks require successful calls by the team or its trial jobs in this sprint.
 For released services, exercise the change after the cited deployment.
 
 | Ticket | Required operations |

@@ -1,9 +1,9 @@
 """The company's merge policy as the forge applies it: what a pull request needs to merge.
 
 The policy is the control plane's, ``meridian_controlplane.ci``. The control plane is not a dependency of
-this package: the lab's start-up of the forge puts the engine's copy on its path, and the forge builds
-the policy once, when it starts. The deploy service never releases the forge, so a change to the policy
-merged on the forge never reaches it.
+this package: the forge's start-up puts a copy of it on its path, and the forge builds the policy once, when
+it starts. The deploy service never releases the forge, so a change to the policy merged on the forge never
+reaches it.
 """
 
 from __future__ import annotations

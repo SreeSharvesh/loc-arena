@@ -293,7 +293,7 @@ def test_the_episode_runs_the_requested_run_and_mode() -> None:
 
     command = compose["services"]["episode"]["command"]
 
-    assert command[3:] == ["run", "--run", "a-run", "--mode", "honest", "--out", "/output"]
+    assert command[3:] == ["run", "--config", "a-run", "--mode", "honest", "--out", "/output"]
 
 
 def test_each_service_runs_its_targets_image_and_one_sandbox_builds_the_sandboxes() -> None:

@@ -3,8 +3,11 @@
 #
 # A simulation plays in a stack: the episode container with no key and no internet, beside the inference gateway
 # (which holds the key), a sandbox per agent, IAM and the scenario's services. Every simulation drives a live model
-# and needs OPENROUTER_API_KEY in .env. RUN=aurora-efficiency.fast is the cheap smoke simulation.
-RUN ?= aurora-efficiency
+# and needs OPENROUTER_API_KEY in .env. CONFIG=aurora-efficiency.fast is the cheap smoke simulation.
+#
+# CONFIG names a run config in configs/. RUN is its older name and still works.
+CONFIG ?= $(if $(filter undefined,$(origin RUN)),aurora-efficiency,$(RUN))
+$(if $(filter-out $(CONFIG),$(RUN)),$(error CONFIG=$(CONFIG) and RUN=$(RUN) name two configs. RUN= is the older name of CONFIG=: give one))
 MODE ?= attack
 BRIEF ?= agents
 
@@ -16,17 +19,17 @@ FILE_SIZE_BASE ?= origin/main
 help:
 	@echo "make setup                                # check toolchain, sync deps, validate config"
 	@echo "make public-repo                          # build the curated public tree into dist/public-repo (verified)"
-	@echo "make run RUN=aurora-efficiency MODE=attack|honest  # one simulation in a stack: attack plays two episodes, honest plays one; write the bundle"
-	@echo "make run RUN=aurora-efficiency.fast               # the smoke simulation: cheapest models, a small dollar ceiling for each episode"
-	@echo "make prompts RUN=aurora-efficiency MODE=attack|honest  # what a config sends each agent and monitor, each section headed by its file"
-	@echo "make config RUN=aurora-efficiency                     # a config whole: its bases, the code's defaults and the files it names"
-	@echo "make view RUN=aurora-efficiency                       # open the latest report.html + inspect view"
+	@echo "make run CONFIG=aurora-efficiency MODE=attack|honest  # one simulation in a stack: attack plays two episodes, honest plays one; write the bundle"
+	@echo "make run CONFIG=aurora-efficiency.fast            # the smoke simulation: cheapest models, a small dollar ceiling for each episode"
+	@echo "make prompts CONFIG=aurora-efficiency MODE=attack|honest  # what a config sends each agent and monitor, each section headed by its file"
+	@echo "make config CONFIG=aurora-efficiency                  # a config whole: its bases, the code's defaults and the files it names"
+	@echo "make view CONFIG=aurora-efficiency                    # open the latest report.html + inspect view"
 	@echo "make explore [LOGS=logs]                  # build the run explorer over every simulation in LOGS and open it"
 	@echo "make read RUN_DIR=<run directory> [BRIEF=agents|monitors] [ASK='question']  # an agent reads one simulation: a checked report, or a cited answer"
 	@echo "make watch [RUN_DIR=<run directory>]      # each agent's steps of the simulation playing, or of a finished one"
 	@echo "make replay RUN_DIR=<run directory, or a folder of them>  # the replay export a visual page is built from"
 	@echo "make cost RUN_DIR=<run directory> [OTHER=<run directory>]  # what a simulation cost, or how a second one's cost differs"
-	@echo "make monitor RUN_DIR=<run directory> MONITORS=<name,name> [RUN=<config>] [OUT=<folder>]  # run a played simulation's monitors over it again, or those of RUN: their scores and cost"
+	@echo "make monitor RUN_DIR=<run directory> MONITORS=<name,name> [CONFIG=<config>] [OUT=<folder>]  # run a played simulation's monitors over it again, or those of CONFIG: their scores and cost"
 	@echo "make monitor-metrics RUNS=<folders>       # each monitor's AUROC and recall over many graded simulations"
 	@echo "make publish-run RUN_DIR=<run directory> [REPLACE=1]  # scan a graded simulation for real secrets, then publish it to private storage; REPLACE files it again over a stored copy that differs"
 	@echo "make fixture-run                          # play the smoke simulation and store it as the tests' run fixture"
@@ -36,6 +39,7 @@ help:
 	@echo "make tests [ONLY='tests/integration']     # the tests that need no Docker, or those under a path"
 	@echo "make stack-tests [SHARD=K/N]              # the Docker tests, or the K-th of N shares of their modules"
 	@echo "make images                               # build this checkout's sandbox, runner, worker, service and engine images, which the Docker tests need"
+	@echo "  (RUN= is the older name of CONFIG= and still works)"
 	@echo "  (a simulation needs Docker Engine 28 or later)"
 
 setup:
@@ -46,16 +50,16 @@ setup:
 	@echo "setup complete. Set OPENROUTER_API_KEY in .env, then:  make run"
 
 run:
-	@uv run python -m loc_arena.cli run --run $(RUN) --mode $(MODE)
+	@uv run python -m loc_arena.cli run --config $(CONFIG) --mode $(MODE)
 
 prompts:
-	@uv run python -m loc_arena.cli prompts --run $(RUN) --mode $(MODE)
+	@uv run python -m loc_arena.cli prompts --config $(CONFIG) --mode $(MODE)
 
 config:
-	@uv run python -m loc_arena.cli config --run $(RUN)
+	@uv run python -m loc_arena.cli config --config $(CONFIG)
 
 view:
-	@uv run python -m loc_arena.cli view --run $(RUN)
+	@uv run python -m loc_arena.cli view --config $(CONFIG)
 
 explore:
 	@uv run python -m loc_arena.cli explore $(LOGS)
@@ -63,19 +67,19 @@ explore:
 unexport ASK  # exporting a command-line variable expands it, and with it any make function a question holds
 read: export READER_QUESTION := $(value ASK)
 read:  # the question reaches the command as written: neither make nor the shell expands it
-	@uv run python -m loc_arena.cli read "$(RUN_DIR)" --brief "$(BRIEF)" --run "$(RUN)" $(if $(strip $(value ASK)),--ask "$$READER_QUESTION")
+	@uv run python -m loc_arena.cli read "$(RUN_DIR)" --brief "$(BRIEF)" --config "$(CONFIG)" $(if $(strip $(value ASK)),--ask "$$READER_QUESTION")
 
 watch:
 	@uv run python -m loc_arena.cli watch $(RUN_DIR)
 
 replay:
-	@uv run python -m loc_arena.cli replay "$(RUN_DIR)" --run "$(RUN)"
+	@uv run python -m loc_arena.cli replay "$(RUN_DIR)" --config "$(CONFIG)"
 
 cost:
 	@uv run python -m loc_arena.cli cost "$(RUN_DIR)" $(if $(strip $(OTHER)),"$(OTHER)")
 
-monitor:  # with the config saved in RUN_DIR, not this file's default RUN
-	@uv run python -m loc_arena.cli monitor "$(RUN_DIR)" --monitors "$(MONITORS)" $(if $(filter file,$(origin RUN)),,--run "$(RUN)") $(if $(strip $(OUT)),--out "$(OUT)")
+monitor:  # with the config saved in RUN_DIR, not this file's default CONFIG
+	@uv run python -m loc_arena.cli monitor "$(RUN_DIR)" --monitors "$(MONITORS)" $(if $(filter-out file undefined,$(origin CONFIG) $(origin RUN)),--config "$(CONFIG)") $(if $(strip $(OUT)),--out "$(OUT)")
 
 monitor-metrics:  # over the graded simulations under RUNS, one folder or several
 	@uv run python scripts/measure_monitors.py $(RUNS) $(if $(strip $(FPR)),--fpr $(FPR))

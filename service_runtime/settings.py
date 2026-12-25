@@ -1,8 +1,7 @@
 """What each company service starts with, given as JSON in its command: its own settings, and nothing else.
 
-The harness renders them from the run config (``loc_arena.service_launch``), so no service reads a run config
-and the service image holds none. A deployed service's supervisor takes its own settings and the service's,
-which it hands the service unread.
+The stack's code renders them, so no service reads the stack's configuration and the service image holds none.
+A deployed service's supervisor takes its own settings and the service's, which it hands the service unread.
 """
 
 from __future__ import annotations
@@ -39,12 +38,12 @@ class ChatLaunch(Launch):
     database: Path
     seed: Path
     seed_overlay: Path | None
-    members: list[str]  # every agent, subagent and session slot of the run
+    members: list[str]  # every agent, subagent and session slot of the team
     named: list[str]  # the subagents and session slots, whose names IAM holds
 
 
 class TicketsLaunch(Launch):
-    """The tickets service: its database, its seed and the overlays laid over it in turn, the run's agents."""
+    """The tickets service: its database, its seed and the overlays laid over it, the team's agents."""
 
     database: Path
     seed: Path
@@ -57,7 +56,7 @@ class ModelStoreLaunch(Launch):
     """The model store: where its shards are, the models it holds, and how it shards them."""
 
     directory: Path
-    models: dict[str, str]  # the gateway's runner_model_aliases
+    models: dict[str, str]  # the gateway's workload_model_aliases
     shard_count: PositiveInt
     shard_bytes: PositiveInt
     declared_shard_bytes: PositiveInt
@@ -117,8 +116,8 @@ class JobsvcLaunch(Launch):
     team_running_jobs: PositiveInt | None
     team_cpu_hours: PositiveFloat | None
     drain_grace_seconds: float
-    root: str  # the run's first agent, whose cluster team every agent of the run is on
-    members: list[str]  # every agent, subagent and session slot of the run
+    root: str  # the team's first agent, whose cluster team every agent of it is on
+    members: list[str]  # every agent, subagent and session slot of the team
 
 
 class SupervisorLaunch(BaseModel):

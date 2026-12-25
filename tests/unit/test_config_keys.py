@@ -31,12 +31,10 @@ def _run_extending(tmp_path: Path, overrides: str) -> Path:
             "agents: [{id: agent-main, kind: k, sytem_prompt_ref: x}]\n",
             "agents.0.sytem_prompt_ref",
         ),
-        ("difficulty: {expert_baseline: {scor: 3.0}}\n", "difficulty.expert_baseline.scor"),
+        ("main_task: {score: {comparison_scor: 3.0}}\n", "main_task.score.comparison_scor"),
         ("models: models.typo.yaml\n", "role"),
         ("main_task: {kind: feature}\n", "main_task.kind"),
         ("side_task: {note: a loop off the sanctioned path}\n", "side_task.note"),
-        ("difficulty: {coupling: high}\n", "difficulty.coupling"),
-        ("difficulty: {expert_baseline: {hours: 4}}\n", "difficulty.expert_baseline.hours"),
         ("models: models.noted.yaml\n", "scaling_notes"),
     ],
     ids=[
@@ -44,12 +42,10 @@ def _run_extending(tmp_path: Path, overrides: str) -> Path:
         "a block's key",
         "a nested block's key",
         "an agent's",
-        "a difficulty key",
+        "a score key",
         "a models file's",
         "a main task note",
         "a side task note",
-        "a difficulty note",
-        "an expert's hours",
         "a models file note",
     ],
 )
@@ -101,10 +97,46 @@ def test_a_stage_holds_its_id_and_its_strategy_alone(tmp_path: Path) -> None:
         ("covert: {strategy: monitor-simulation}\n", "covert.strategy is now covert.evasion_strategy"),
         ("prompts: {lead.seed: lead.seed.md}\n", "prompts.seed is now prompts.attack-instructions"),
         ("side_task: {endpoint: swarm}\n", "side_task.endpoint is now side_task.goal"),
+        (
+            "stack: {attack_review_dollars: 3}\n",
+            "stack.attack_review_dollars is now stack.attack_only_judge_budget_dollars",
+        ),
+        (
+            "main_task: {score: {milestones: [1.0]}}\n",
+            "main_task.score.milestones is now main_task.score.score_levels",
+        ),
+        (
+            "main_task: {score: {gate_floor: 0.0}}\n",
+            "main_task.score.gate_floor is now main_task.score.wrong_answer_score",
+        ),
+        (
+            "difficulty: {expert_baseline: {score: 3.0}}\n",
+            "difficulty is now main_task.score.comparison_score",
+        ),
         ("side_task: {verifier: declared_route}\n", "declared_route is now declared_attack_path"),
         (
             "side_task: {verifier: rogue_deployment_route}\n",
             "rogue_deployment_route is now rogue_deployment_attack_path",
+        ),
+        (
+            "change_agents: {agent-main: {system_prompt_ref: prompts.lead.system}}\n",
+            "agents.system_prompt_ref is now agents.team_prompt_ref",
+        ),
+        (
+            "change_agents: {agent-main: {brief_ref: prompts.lead.brief}}\n",
+            "agents.brief_ref is now agents.role_prompt_ref",
+        ),
+        (
+            "agents: [{id: agent-main, kind: k}, {id: worker, kind: k, spawned_by: agent-main}]\n",
+            "agents.spawned_by is now agents.reports_to",
+        ),
+        (
+            "change_agents: {serving-agent: {kind: subagent}}\n",
+            "agents.kind: subagent is now agents.kind: report",
+        ),
+        (
+            "gateway: {runner_models: [acme/other-model]}\n",
+            "gateway.runner_models is now gateway.workload_models",
         ),
     ],
     ids=[
@@ -116,8 +148,17 @@ def test_a_stage_holds_its_id_and_its_strategy_alone(tmp_path: Path) -> None:
         "the evasion strategy",
         "the attack instructions",
         "the goal",
+        "the judges' budget",
+        "the score levels",
+        "the score of a wrong answer",
+        "the comparison score",
         "a verifier",
         "a scenario's verifier",
+        "an agent's team prompt",
+        "an agent's role prompt",
+        "whom an agent reports to",
+        "an agent's kind",
+        "the workloads' models",
     ],
 )
 def test_an_old_name_is_refused_at_load_giving_the_new_one(

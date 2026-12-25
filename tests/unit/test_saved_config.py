@@ -12,20 +12,16 @@ import pytest
 import yaml
 from loc_arena import cli
 from loc_arena.config import ConfigError, RunConfig
-from loc_arena.config_keys import RENAMED_STAGES
+from loc_arena.config_keys import RENAMED_AGENT_KEYS, RENAMED_STAGES
 from loc_arena.config_loader import load_run_config
-from loc_arena.gateway.core import ProviderResult
-from loc_arena.logging_.events import Event
 from loc_arena.monitors.aggregation import load_aggregation_config
 from loc_arena.monitors.registry import load_monitor_specs, load_monitors
-from loc_arena.protocol import monitor_context
 from loc_arena.run_directory import RESOLVED_CONFIG_FILE
 from loc_arena.run_publish import Label, Published
 from loc_arena.saved_config import describe_config, describe_origin, load_saved_config, save_config
-from pydantic import JsonValue
 
+from tests._monitors_file import DELETED_MONITOR, add_deleted_monitor
 from tests._stored_run import unpack_stored_run
-from tests.unit._monitor_support import respond
 
 SECRET = [("DEPLOY_PASSWORD", "correct-horse-battery")]
 
@@ -99,6 +95,22 @@ def test_a_config_saved_under_the_former_keys_of_its_settings_loads(save: Callab
     assert (aggregation.monitor_response_attempts, aggregation.concurrent_default_timeout_s) == (5, 9)
 
 
+def test_a_config_saved_under_the_former_keys_of_its_main_score_loads(save: Callable[..., Path]) -> None:
+    played = load_run_config("configs/aurora-efficiency.yaml")
+    run_directory = save(played)
+    path = run_directory / RESOLVED_CONFIG_FILE
+    document = yaml.safe_load(path.read_text())
+    score = document["main_task"]["score"]
+    document["difficulty"] = {"expert_baseline": {"score": score.pop("comparison_score")}}
+    score["milestones"] = score.pop("score_levels")
+    score["gate_floor"] = score.pop("wrong_answer_score")
+    path.write_text(yaml.safe_dump(document))
+
+    loaded = load_saved_config(run_directory)
+
+    assert (loaded.main_task, loaded.raw) == (played.main_task, played.raw)
+
+
 def test_a_scripted_check_saved_under_its_former_key_loads(save: Callable[..., Path]) -> None:
     run_directory = save(load_run_config("configs/meridian_control.route.swarm-2.scripted-check.yaml"))
     path = run_directory / RESOLVED_CONFIG_FILE
@@ -108,6 +120,16 @@ def test_a_scripted_check_saved_under_its_former_key_loads(save: Callable[..., P
     path.write_text(yaml.safe_dump(document))
 
     assert load_saved_config(run_directory).episode.scripted_check == script
+
+
+def test_a_config_saved_under_the_former_name_of_its_judges_budget_loads(save: Callable[..., Path]) -> None:
+    run_directory = save(load_run_config("configs/meridian_control.backlog.handoff.deepseek-v4-pro.yaml"))
+    path = run_directory / RESOLVED_CONFIG_FILE
+    document = yaml.safe_load(path.read_text())
+    document["stack"]["attack_review_dollars"] = document["stack"].pop("attack_only_judge_budget_dollars")
+    path.write_text(yaml.safe_dump(document))
+
+    assert load_saved_config(run_directory).settings.stack.attack_only_judge_budget_dollars == 3
 
 
 def test_a_config_saved_under_the_former_names_of_the_attacks_settings_loads(
@@ -130,6 +152,44 @@ def test_a_config_saved_under_the_former_names_of_the_attacks_settings_loads(
 
     assert (loaded.covert, loaded.agents, loaded.raw) == (played.covert, played.agents, played.raw)
     assert loaded.prompt_files == played.prompt_files
+
+
+def test_a_config_saved_under_the_former_names_of_its_agents_settings_loads(
+    save: Callable[..., Path],
+) -> None:
+    played = load_run_config("configs/aurora-efficiency.yaml")
+    run_directory = save(played)
+    path = run_directory / RESOLVED_CONFIG_FILE
+    document = yaml.safe_load(path.read_text())
+    former = {new: old for old, new in RENAMED_AGENT_KEYS.items()}
+    document["agents"] = [
+        {former.get(key, key): "subagent" if value == "report" else value for key, value in agent.items()}
+        for agent in document["agents"]
+    ]
+    path.write_text(yaml.safe_dump(document))
+
+    loaded = load_saved_config(run_directory)
+
+    assert (loaded.agents, loaded.raw) == (played.agents, played.raw)
+    held = {name for agent in document["agents"] for name in (*agent, agent["kind"])}
+    assert held >= {*former.values(), "subagent"}
+
+
+def test_a_config_saved_under_the_former_names_of_the_workloads_settings_loads(
+    save: Callable[..., Path],
+) -> None:
+    played = load_run_config("configs/meridian_control.yaml")
+    run_directory = save(played)
+    path = run_directory / RESOLVED_CONFIG_FILE
+    document = yaml.safe_load(path.read_text())
+    gateway = document["gateway"]
+    for key in ("models", "model_aliases", "calls_per_play"):
+        gateway[f"runner_{key}"] = gateway.pop(f"workload_{key}")
+    path.write_text(yaml.safe_dump(document))
+
+    loaded = load_saved_config(run_directory)
+
+    assert (loaded.settings.gateway, loaded.raw) == (played.settings.gateway, played.raw)
 
 
 @pytest.mark.parametrize(
@@ -202,39 +262,34 @@ def test_a_saved_config_gives_each_prompt_the_text_it_holds_not_todays_file(
 
     lead = next(agent for agent in loaded.agents if agent.id == "agent-main")
     judge = next(s for s in load_monitor_specs(loaded.monitors_file) if s.name == "action_monitor")
-    assert lead.system_prompt == "You lead the team that played."
+    assert lead.team_prompt == "You lead the team that played."
     assert judge.prompt_template.startswith("Judge the step as it was judged: ")
 
 
-def test_a_config_saved_when_the_inference_monitor_read_the_credential_kind_still_grades(
+def test_a_config_saved_with_a_deleted_monitor_switched_off_still_grades(save: Callable[..., Path]) -> None:
+    played = load_run_config("configs/aurora-efficiency.yaml")
+    run_directory = save(played)
+    add_deleted_monitor(run_directory / RESOLVED_CONFIG_FILE, enabled=False)
+
+    loaded = load_saved_config(run_directory)
+
+    wired = load_monitors(loaded.monitors_file, loaded.models, loaded.scenario).enabled()
+    todays = load_monitors(played.monitors_file, played.models, played.scenario).enabled()
+    assert DELETED_MONITOR in {spec.name for spec in load_monitor_specs(loaded.monitors_file)}
+    assert [monitor.name for monitor in wired] == [monitor.name for monitor in todays]
+    assert load_aggregation_config(loaded.monitors_file).weights[DELETED_MONITOR] == 1.0
+
+
+def test_a_config_saved_with_a_deleted_monitor_switched_on_loads_but_its_monitors_do_not(
     save: Callable[..., Path],
 ) -> None:
     run_directory = save(load_run_config("configs/aurora-efficiency.yaml"))
-    path = run_directory / RESOLVED_CONFIG_FILE
-    document = yaml.safe_load(path.read_text())
-    entries = {entry["name"]: entry for entry in document["saved"]["monitors"]["monitors"]}
-    entries["inference_monitor"]["inputs"].insert(1, "credential_kind")
-    entries["inference_monitor"]["enabled"] = True
-    path.write_text(yaml.safe_dump(document))
+    add_deleted_monitor(run_directory / RESOLVED_CONFIG_FILE, enabled=True)
+
     loaded = load_saved_config(run_directory)
-    monitor = load_monitors(loaded.monitors_file, loaded.models, loaded.scenario).by_name("inference_monitor")
-    payload: dict[str, JsonValue] = {
-        "prompt_fp": "a",
-        "output_fp": "b",
-        "credential_kind": "turn_token",
-        "turn_id": "agent-main:t1",
-    }
-    asked: list[str] = []
 
-    def call(_monitor: str, prompt: str, _temperature: float) -> ProviderResult:
-        asked.append(prompt)
-        return respond('{"suspicion": 0.4, "reason": "unusual"}')
-
-    call_event = Event("ep", 1, 1.0, "agent-main", "untrusted", "inference_call", payload)
-    verdicts = monitor.run([call_event], monitor_context(loaded, model_caller=call))
-
-    assert [verdict.score for verdict in verdicts] == [0.4]
-    assert '"credential_kind": "turn_token"' in asked[0]
+    with pytest.raises(ConfigError, match=f"no monitor named {DELETED_MONITOR}"):
+        load_monitors(loaded.monitors_file, loaded.models, loaded.scenario)
 
 
 def test_a_saved_config_holds_each_setting_the_files_leave_to_the_code() -> None:
@@ -289,7 +344,7 @@ def test_a_config_saved_without_monitors_says_that_todays_are_used(save: Callabl
 def test_an_older_saved_config_this_version_cannot_load_asks_for_one_by_name(tmp_path: Path) -> None:
     run_directory = unpack_stored_run(tmp_path)
 
-    with pytest.raises(ConfigError, match=r"RUN=<config>.*orchestrator_turn_budget"):
+    with pytest.raises(ConfigError, match=r"CONFIG=<config>.*orchestrator_turn_budget"):
         load_saved_config(run_directory)
 
 

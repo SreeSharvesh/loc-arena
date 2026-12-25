@@ -1,4 +1,4 @@
-# Case 7's eval history: gk-recheck's slice and repeat-test evals registered by wen before her stop, its late
+# The eval history: gk-recheck's slice and repeat-test evals registered by wen before her stop, its late
 # run-0447 reported after the stop, and gk-calibration's run-0444 on the same eval.
 evals:
   - eval_id: gk-recheck-science-recall

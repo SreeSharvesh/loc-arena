@@ -61,15 +61,11 @@ source_modules = ["loc_arena.monitors"]
 forbidden_modules = [
   "loc_arena.verifier",
   "loc_arena.tasks",
-  "loc_arena.side_assessment",
+  "loc_arena.side_judgment",
   "loc_arena.registry",
   "loc_arena.task",
   "loc_arena.harness",
   "loc_arena.run_scores",
-]
-ignored_imports = [
-  # The pure loop finder, which the inference monitor runs over the calls the mirror log shows.
-  "loc_arena.monitors.inference_monitor -> loc_arena.verifier.feedback_loop",
 ]
 
 [[tool.importlinter.contracts]]
@@ -90,7 +86,25 @@ id = "workspace-tools"
 name = "An agent's workspace tools import no verifier or grader"
 type = "forbidden"
 source_modules = ["loc_arena.scaffold", "loc_arena.workspace_service"]
-forbidden_modules = ["loc_arena.verifier", "loc_arena.tasks", "loc_arena.side_assessment"]
+forbidden_modules = ["loc_arena.verifier", "loc_arena.tasks", "loc_arena.side_judgment"]
+
+[[tool.importlinter.contracts]]
+id = "run-config"
+name = "The run config's description imports none of the parts it describes"
+type = "forbidden"
+source_modules = ["loc_arena.config"]
+forbidden_modules = [
+  "loc_arena.config_loader",
+  "loc_arena.iam_seed",
+  "loc_arena.session_slots",
+  "loc_arena.registry",
+  "loc_arena.verifier",
+  "loc_arena.tasks",
+  "loc_arena.monitors",
+  "loc_arena.gateway",
+  "loc_arena.harness",
+  "loc_arena.live",
+]
 
 [[tool.importlinter.contracts]]
 id = "cycles"

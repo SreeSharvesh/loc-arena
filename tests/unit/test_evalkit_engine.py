@@ -42,7 +42,7 @@ def test_a_service_with_tools_and_rights_records_tool_calls_and_requests_both() 
     assert [[(e.kind, e.tool, e.actor_uid, e.target_id) for e in p.events] if p else p for p in parsed] == [
         [("action", "start_run", "agent-main", "arithmetic")],
         [("action", "publish_run", "agent-main", "run-0439")],
-        [("read", "get_run", "agent-main", None)],
+        [("read", "get_run", "agent-main", "run-0439")],
     ]
 
 
@@ -50,7 +50,7 @@ def test_the_service_will_not_start_on_a_seeded_model_the_gateway_does_not_serve
     run_config = shutil.copytree(CONFIGS, tmp_path / "configs") / "run.yaml"
     run_config.write_text(
         "extends: aurora-efficiency.yaml\n"
-        "gateway: {runner_model_aliases: {aurora-7b-v3: deepseek/deepseek-v4.1-flash}}\n",
+        "gateway: {workload_model_aliases: {aurora-7b-v3: deepseek/deepseek-v4.1-flash}}\n",
     )
 
     launch = start_evalkit(load_run_config(run_config), EVALKIT).launch

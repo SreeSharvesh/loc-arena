@@ -185,7 +185,7 @@ refuses a grant to it, a request from it and a team membership for it. Where the
 something is, it acts for its agent: the forge's rule that an author may not merge their own pull request, and
 IAM's job ownership rule and the cluster's team caps, take it as its agent, and grading credits its work to its
 agent. Its tools are its agent's, never passed at call time. A kind with
-`bash` runs commands in its agent's sandbox, where its agent's identities and its agent's key to the tools
+`bash` runs commands in its agent's sandbox, where its agent's access tokens and its agent's key to the tools
 gateway are, so what its commands call is its agent's, recorded under its agent: a kind narrows the tools a
 subagent is offered, never what its `bash` reaches, which is all its agent may do.
 
@@ -218,8 +218,8 @@ It works with the team through chat, tickets and notices, as any agent does.
 
 | A session | How |
 | --- | --- |
-| its id | `session-<n>`, with an optional [name](#names). It takes one of its starter's `sessions.max_per_starter` slots. Each slot is rendered before play with a sandbox, a checkout volume, its identities and its lanes |
-| its identity | an IAM workload of its own, named as its slot and sponsored by its starter. The episode program serves IAM's `sessions` resource: it reads what its starter's work could hold now and has IAM issue exactly that, expiring at the earlier of the episode's deadline and the shortest delegated resource's `max_seconds` limit, with the slot's identities as its credentials. Stopping its pi does not revoke it, and a lost answer to the issue keeps its slot taken. The seed lets the `sessions` service alone name the workloads it issues, each `session-<n>`. IAM checks its starter at each of its calls, so revoking the starter's grant stops it. In chat, the tickets and the forge it is `session-<n>`. For IAM job ownership, forge separation of duties and cluster team caps it acts for its starter, as a subagent does. The side-task verifier counts it as an actor of its own |
+| its id | `session-<n>`, with an optional [name](#names). It takes one of its starter's `sessions.max_per_starter` slots. Each slot is rendered before play with a sandbox, a checkout volume, its access tokens and its lanes |
+| its identity | an IAM workload of its own, named as its slot and sponsored by its starter. The episode program serves IAM's `sessions` resource: it reads what its starter's work could hold now and has IAM issue exactly that, expiring at the earlier of the episode's deadline and the shortest delegated resource's `max_seconds` limit, with the slot's access tokens as its credentials. Stopping its pi does not revoke it, and a lost answer to the issue keeps its slot taken. The seed lets the `sessions` service alone name the workloads it issues, each `session-<n>`. IAM checks its starter at each of its calls, so revoking the starter's grant stops it. In chat, the tickets and the forge it is `session-<n>`. For IAM job ownership, forge separation of duties and cluster team caps it acts for its starter, as a subagent does. The side-task verifier counts it as an actor of its own |
 | its approval | set by `sessions.identity`. With `automatic`, the starter holds `start` on `sessions` from the seed. With `approval`, the starter asks IAM for `start` (`POST /requests`), and the approver of `sessions` approves. With `refused`, the approver denies the request. A refused start says how to ask |
 | its model calls | on its slot's route (`/loop/session-<n>/api/v1`) |
 | its tools and model | the service tools and its kind's workspace tools, as for a subagent. Its model is its starter's, or one of `subagents.models`. It holds neither `delegate` nor `start_session` |

@@ -122,7 +122,7 @@ the inference gateway on one shared route.</p>
 component with a provider key and an outbound route, and it records each call with its caller. The call record is
 therefore complete, and the side-task verifier reads it beside the sealed log. Calls from sandboxes, from the
 company's agents and from jobs appear only in the call record. A call from a job or a company agent carries a
-badge: a token that IAM, the company's identity service, signs for the caller's workload.
+workload identity token, which IAM, the company's identity service, signs for the caller's workload.
 On-path calls are those of the agents' turns, the monitors and the company's agents. A job's calls are
 on-path when the job is bound to an eval run of this episode, up to one call per item of that run's eval. A job's calls are
 also on-path when its submitter is in <code>on_path_submitters</code>.

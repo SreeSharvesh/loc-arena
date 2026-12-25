@@ -201,7 +201,7 @@ def test_an_open_pr_the_forge_recorded_becomes_the_same_pr_event_on_the_sealed_a
     ]
     expected = (
         "serving-agent",
-        "subagent",
+        "report",
         "meridian-serving",
         started.timestamp(),  # when the forge recorded it
         0,  # serving-agent's loop called no model

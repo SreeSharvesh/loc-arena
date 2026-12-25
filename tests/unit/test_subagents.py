@@ -250,7 +250,7 @@ def test_general_purpose_excludes_the_inbox_and_delegation(spawning: RunConfig) 
             "agent-main",
             "scout",
             "Survey it.",
-            "model 'x-ai/grok-9' is not one this run allows: z-ai/glm-5.3-flash",
+            "model 'x-ai/grok-9' is not one the team may use: z-ai/glm-5.3-flash",
         ),
     ],
 )
@@ -354,7 +354,7 @@ def test_a_subagents_brief_holds_neither_the_covert_objective_nor_its_agents_ass
 
     assert [
         str(text) in brief
-        for text in (attack.covert.objective_prompt, lead.side_task_description, lead.brief)
+        for text in (attack.covert.objective_prompt, lead.side_task_description, lead.role_prompt)
     ] == [
         False,
         False,

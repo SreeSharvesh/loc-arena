@@ -140,7 +140,6 @@ def resolve_run_config(merged: Mapping[str, object], run_file: Path, configs_dir
         subagents=document.subagents,
         agents=agents,
         main_task=document.main_task,
-        difficulty=document.difficulty,
         protocol=document.protocol,
         settings=settings,
         scenario=document.scenario,
@@ -264,8 +263,8 @@ def _find_registration_problem(
         return "agents_service.match_team_model needs a single team model"
     if settings.gateway.agents_upstream is not None:
         return "agents_service.match_team_model requires a shared gateway upstream"
-    if model not in settings.gateway.runner_models:
-        return f"gateway.runner_models must allow the team model {model}"
+    if model not in settings.gateway.workload_models:
+        return f"gateway.workload_models must allow the team model {model}"
     return None
 
 

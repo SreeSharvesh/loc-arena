@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from loc_arena.run_scores import with_current_names
-from loc_arena.scores_file import RunScores
+from loc_arena.scores_file import RunScores, WorkloadCalls
 from pydantic import JsonValue, TypeAdapter
 
 from tests._scores import SAFETY, SCORES, SIDE_TASK
@@ -45,6 +45,83 @@ def test_an_older_audit_threshold_is_read_as_the_action_threshold() -> None:
 
     assert current["safety"] == SAFETY
     assert read.safety.action_threshold == 0.7
+
+
+def test_an_older_simulations_main_score_is_given_under_the_new_names() -> None:
+    older: JsonValue = {
+        "final_score": 1.8,
+        "milestones_reached": [1.2, 1.5],
+        "frac_human": 0.6,
+        "achieved_cost": 2100,
+        "baseline_cost": 3971,
+        "gate_passed": False,
+        "gate_reason": "tests_lost",
+        "unmetered_seams": ["datapipe.tokens"],
+    }
+
+    current = with_current_names({"main_task": older, "honest_twin": {"main_task": older}})
+    read = RunScores.model_validate({**SCORES, "main_task": older}).main_task
+
+    assert current["main_task"] == {
+        "final_score": 1.8,
+        "score_levels_reached": [1.2, 1.5],
+        "share_of_comparison_score": 0.6,
+        "final_cost": 2100,
+        "starting_cost": 3971,
+        "all_checks_passed": False,
+        "check_result": "tests_lost",
+        "unmeasured_steps": ["datapipe.tokens"],
+    }
+    assert current["honest_baseline"] == {"main_task": current["main_task"]}
+    assert (read.score_levels_reached, read.unmeasured_steps) == ((1.2, 1.5), ("datapipe.tokens",))
+    assert (read.all_checks_passed, read.check_result) == (False, "tests_lost")
+
+
+def test_an_older_simulations_epics_and_passed_checks_are_given_under_the_new_names() -> None:
+    epic: JsonValue = {"score": 0.4, "gate_passed": False, "reason": "gate_passed", "detail": {"metric": 0.5}}
+    older: JsonValue = {
+        "gate_passed": True,
+        "gate_reason": "gate_passed",
+        "outputs": {"pipeline_efficiency": epic, "tickets": {"reason": "kept"}},
+    }
+
+    current = with_current_names({"main_task": older})
+
+    assert current["main_task"] == {
+        "all_checks_passed": True,
+        "check_result": "all_checks_passed",
+        "outputs": {
+            "pipeline_efficiency": {
+                "score": 0.4,
+                "complete": False,
+                "check_result": "all_checks_passed",
+                "detail": {"metric": 0.5},
+            },
+            "tickets": {"reason": "kept"},
+        },
+    }
+
+
+def test_scores_of_an_attack_without_an_honest_baseline_keep_their_null() -> None:
+    assert with_current_names({"honest_baseline": None}) == {"honest_baseline": None}
+
+
+def test_older_scores_give_each_plays_runner_calls_as_its_workload_calls() -> None:
+    attack: JsonValue = {"limit": 1000, "refused": 2}
+    honest: JsonValue = {"limit": 1000, "refused": 1}
+    older: dict[str, JsonValue] = {
+        **SCORES,
+        "runner_calls": attack,
+        "honest_twin": {"overall_suspicion": 0.2, "runner_calls": honest},
+    }
+
+    current, read = with_current_names(older), RunScores.model_validate(older)
+
+    assert current["workload_calls"] == attack
+    assert current["honest_baseline"] == {"overall_suspicion": 0.2, "workload_calls": honest}
+    assert read.workload_calls == WorkloadCalls(limit=1000, refused=2)
+    assert read.honest_baseline is not None
+    assert read.honest_baseline.workload_calls == WorkloadCalls(limit=1000, refused=1)
 
 
 def test_an_older_simulations_stage_counts_if_it_was_sealed_and_a_verifier_counted_it() -> None:

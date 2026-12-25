@@ -30,6 +30,7 @@ from loc_arena.monitors.registry import (
     VerdictCall,
     load_monitor_specs,
     load_monitors,
+    require_implementations,
     require_model,
     run_monitors,
 )
@@ -113,19 +114,20 @@ def rerun_monitors(
     """Run the monitors ``names`` over each finished play of the run in ``run_directory``; write into ``out``.
 
     The run need not be graded: a play is read from its own folder. Without a ``provider``, the monitors
-    call the gateway or the key this process has. Raises ``ConfigError`` with neither, and on
-    a name ``monitors_path`` does not declare, ``FileNotFoundError`` on a run with no finished play, and
-    ``FileExistsError`` on an ``out`` that holds anything: the run's own folder, whose ``scores.json`` it
+    call the gateway or the key this process has. Raises ``ConfigError`` with neither, and on a name that
+    this version lacks or ``monitors_path`` does not declare, ``FileNotFoundError`` on a run with no finished
+    play, and ``FileExistsError`` on an ``out`` that holds anything: the run's own folder, whose scores it
     would replace, or an earlier re-run's, whose recorded calls it would count as its own.
     """
     try:
         specs = {spec.name: spec for spec in load_monitor_specs(monitors_path, config.scenario)}
     except ConfigError as error:  # a run that an earlier version saved may hold a setting this one removed
-        raise ConfigError(f"{error}\nName another config with RUN=<config> (--run <config>)") from error
+        raise ConfigError(f"{error}\nName another config with CONFIG=<config> (--config <config>)") from error
+    require_implementations(names)
     if unknown := sorted(set(names) - set(specs)):
         raise ConfigError(
             f"{monitors_path} declares no monitor named {', '.join(unknown)}: name a config that has it "
-            "with RUN=<config> (--run <config>)",
+            "with CONFIG=<config> (--config <config>)",
         )
     chosen = [specs[name] for name in dict.fromkeys(names)]
     plays = list_plays(run_directory)

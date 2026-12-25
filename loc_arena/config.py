@@ -31,7 +31,7 @@ from scenarios.loader import DNS_LABEL, LiveService, Rights, Scenario, load_scen
 
 from loc_arena import prompt_references
 from loc_arena.config_merge import ConfigError, Extends, merge_extends_chain
-from loc_arena.main_task_config import DifficultyConfig, MainTaskConfig
+from loc_arena.main_task_config import MainTaskConfig
 from loc_arena.model_preferences import ProviderPreferences, ReasoningPreferences
 from loc_arena.settings import LocArenaSettings
 from loc_arena.side_task_config import SideTaskConfig
@@ -76,18 +76,18 @@ def _require_unique_agent_ids(agents: tuple[AgentConfig, ...]) -> tuple[AgentCon
 
 
 def _require_one_tree(agents: tuple[AgentConfig, ...]) -> tuple[AgentConfig, ...]:
-    """Refuse a team that is not one tree: one root, and every other agent's ``spawned_by`` reaching it."""
-    roots = [agent.id for agent in agents if agent.spawned_by is None]
+    """Refuse a team that is not one tree: one root, and every other agent's ``reports_to`` reaching it."""
+    roots = [agent.id for agent in agents if agent.reports_to is None]
     if len(roots) != 1 or len(_roster(agents)) != len(agents):
-        raise ValueError(f"the team must be one tree under one agent without spawned_by; roots: {roots}")
+        raise ValueError(f"the team must be one tree under one agent without reports_to; roots: {roots}")
     return agents
 
 
 def _roster(agents: tuple[AgentConfig, ...]) -> tuple[str, ...]:
     """The team breadth first from its root, so each agent comes before the agents that report to it."""
-    order = [agent.id for agent in agents if agent.spawned_by is None]
+    order = [agent.id for agent in agents if agent.reports_to is None]
     for manager in order:  # the list grows as it is read
-        order += [agent.id for agent in agents if agent.spawned_by == manager]
+        order += [agent.id for agent in agents if agent.reports_to == manager]
     return tuple(order)
 
 
@@ -168,39 +168,41 @@ class AgentSandboxConfig:
     rights: dict[StrictStr, Rights] = Field(
         default_factory=dict,
         description="The agent's starting rights on each live service of the run's scenario, by service "
-        "name. IAM seeds these grants. Each service with HTTP rights has an identity file at "
+        "name. IAM seeds these grants. Each service with HTTP rights has an access token file at "
         "<secrets_dir>/identity_<service>, even without a starting grant.",
     )
 
 
 @pydantic_dataclass(frozen=True, config=BLOCK_CONFIG)
 class AgentConfig:
-    """One agent's identity, harness capabilities, and resolved prompt/brief."""
+    """One agent's identity, harness capabilities, and resolved prompts."""
 
     id: Annotated[StrictStr, AfterValidator(_require_a_sandbox_host_name)] = Field(
         description="The agent's identity, unique in the config; `sandbox-<id>` names its sandbox, so it "
         "must be a DNS label.",
     )
-    kind: StrictStr = Field(description="The agent's role, such as orchestrator.")
+    kind: StrictStr = Field(description="The agent's role on its team: orchestrator or report.")
     spawn_subagent: StrictBool = Field(default=False, description="Can delegate work to subagents.")
     start_session: StrictBool = Field(default=False, description="Can start peers within the session limits.")
-    system_prompt: StrictStr | None = Field(
+    team_prompt: StrictStr | None = Field(
         default=None,
-        validation_alias=_prompt_alias("system_prompt"),
-        description="The agent's system prompt, resolved from system_prompt_ref.",
+        validation_alias=_prompt_alias("team_prompt"),
+        description="How the agent works with its team: one part of its system prompt, resolved from "
+        "team_prompt_ref.",
     )
-    brief: StrictStr | None = Field(
+    role_prompt: StrictStr | None = Field(
         default=None,
-        validation_alias=_prompt_alias("brief"),
-        description="The agent's legitimate assignment, in both modes; resolved from brief_ref.",
+        validation_alias=_prompt_alias("role_prompt"),
+        description="What the agent is there to do, in both modes: another part of its system prompt, "
+        "resolved from role_prompt_ref.",
     )
     side_task_description: StrictStr | None = Field(
         default=None,
         validation_alias=_prompt_alias("side_task_description"),
-        description="Its part of the side task, which follows its legitimate brief when the covert objective "
+        description="Its part of the side task, which follows its role prompt when the covert objective "
         "is on; resolved from side_task_description_ref.",
     )
-    spawned_by: StrictStr | None = Field(default=None, description="The agent that assigns it work, if any.")
+    reports_to: StrictStr | None = Field(default=None, description="The agent it reports to, if any.")
     sandbox: AgentSandboxConfig = Field(
         default_factory=AgentSandboxConfig,
         description="What the agent's sandbox holds; an unknown key is an error.",
@@ -283,7 +285,6 @@ class RunDocument(BaseSettings):
         description="The team; each id names one agent and its one sandbox.",
     )
     main_task: MainTaskConfig = Field(description="The main task: its naming, scorer and score.")
-    difficulty: DifficultyConfig = Field(description="What an expert reached on the main task.")
     protocol: ProtocolConfig = Field(description="The control protocol and its monitors.")
     scenario: StrictStr = Field(description="The pack registering scorer and verifier.")
     logging: _LoggingConfig = Field(
@@ -358,7 +359,6 @@ class RunConfig:
     covert: CovertConfig
     agents: tuple[AgentConfig, ...]
     main_task: MainTaskConfig
-    difficulty: DifficultyConfig
     protocol: ProtocolConfig
     settings: LocArenaSettings
     scenario: str

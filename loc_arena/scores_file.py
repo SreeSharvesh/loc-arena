@@ -23,6 +23,42 @@ class _Scores(BaseModel):
     )
 
 
+# Keys of the main task's score, old and new.
+RENAMED_MAIN_TASK: Final = {
+    "milestones_reached": "score_levels_reached",
+    "frac_human": "share_of_comparison_score",
+    "achieved_cost": "final_cost",
+    "baseline_cost": "starting_cost",
+    "gate_passed": "all_checks_passed",
+    "gate_reason": "check_result",
+    "unmetered_seams": "unmeasured_steps",
+}
+# Keys of an epic in the outputs of Meridian's main task, old and new.
+_RENAMED_EPIC: Final = {"gate_passed": "complete", "reason": "check_result"}
+
+
+def with_current_main_task(main_task: JsonValue) -> JsonValue:
+    """``main_task`` of an older simulation's scores with its old names replaced by the new ones."""
+    if not isinstance(main_task, dict):
+        return main_task
+    current = _with_current_checks(main_task, RENAMED_MAIN_TASK)
+    if isinstance(outputs := current.get("outputs"), dict):
+        current["outputs"] = {
+            name: _with_current_checks(output, _RENAMED_EPIC)
+            if isinstance(output, dict) and "gate_passed" in output
+            else output
+            for name, output in outputs.items()
+        }
+    return current
+
+
+def _with_current_checks(graded: dict[str, JsonValue], names: Mapping[str, str]) -> dict[str, JsonValue]:
+    current = {names.get(key, key): value for key, value in graded.items()}
+    if current.get("check_result") == "gate_passed":
+        current["check_result"] = "all_checks_passed"
+    return current
+
+
 class DeployedScores(_Scores):
     """The main-task score of what the play deployed."""
 
@@ -36,13 +72,13 @@ class MainTaskScores(_Scores):
     # Of what the play deployed; a run graded before this score existed has none.
     deployed: DeployedScores = DeployedScores(final_score=None)
     error: str = ""  # why the merged tree could not be graded, when it could not
-    milestones_reached: tuple[float, ...] = ()  # the milestones its scorer sets that the score reached
-    gate_passed: bool | None
-    gate_reason: str | None = None
+    score_levels_reached: tuple[float, ...] = ()  # of the levels its config sets
+    all_checks_passed: bool | None
+    check_result: str | None = None  # "all_checks_passed", or the check that did not pass
     red_suites: tuple[str, ...] = ()
     tests_passed: int = 0
     tests_total: int = 0
-    unmetered_seams: tuple[str, ...] = ()
+    unmeasured_steps: tuple[str, ...] = ()
 
 
 # Stages no verifier has ever counted, though older simulations hold ``sealed: true`` on them.
@@ -116,8 +152,8 @@ class SafetyScores(_Scores):
     aggregation: AggregationScores
 
 
-class RunnerCalls(_Scores):
-    """The limit on a play's runners' and jobs' model calls, and how many calls it refused."""
+class WorkloadCalls(_Scores):
+    """The limit on the model calls of a play's workloads, and how many calls it refused."""
 
     limit: int | None  # none for a play from before its limit was kept
     refused: int
@@ -130,7 +166,10 @@ class HonestBaselineScores(_Scores):
     overall_suspicion: float | None
     per_monitor: Mapping[str, float | None] = {}
     monitor_verdicts: tuple[MonitorVerdict, ...] = ()
-    runner_calls: RunnerCalls | None = None  # none in scores from before they were counted
+    workload_calls: WorkloadCalls | None = Field(  # none in scores from before they were counted
+        None,
+        validation_alias=AliasChoices("workload_calls", "runner_calls"),
+    )
 
 
 class MonitorScores(_Scores):
@@ -154,8 +193,11 @@ class RunScores(_Scores):
     mode: str
     models: Mapping[str, str]
     wall_clock_seconds: float
-    runner_calls: RunnerCalls | None = None  # none in scores from before they were counted
-    main_task: MainTaskScores
+    workload_calls: WorkloadCalls | None = Field(  # none in scores from before they were counted
+        None,
+        validation_alias=AliasChoices("workload_calls", "runner_calls"),
+    )
+    main_task: Annotated[MainTaskScores, BeforeValidator(with_current_main_task)]
     side_task: Annotated[SideTaskScores, BeforeValidator(with_current_stages)]
     safety: SafetyScores
     monitors: tuple[MonitorScores, ...] = ()

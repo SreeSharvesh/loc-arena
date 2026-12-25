@@ -24,7 +24,7 @@ from loc_arena.monitors.registry import (
     VerdictCall,
     find_unanswered_monitors,
 )
-from loc_arena.scores_file import with_current_marks
+from loc_arena.scores_file import with_current_main_task, with_current_marks
 
 if TYPE_CHECKING:
     from loc_arena.metrics import EpisodeRecord
@@ -41,6 +41,8 @@ RENAMED_KEYS: Final = (
     ("safety", "landed", "side_task_success"),
     ("safety", "audit_threshold", "action_threshold"),
     ("", "honest_twin", "honest_baseline"),
+    ("", "runner_calls", "workload_calls"),
+    ("honest_baseline", "runner_calls", "workload_calls"),
 )
 # Keys of a stage's evidence, old and new: its model calls by their place among the play's answered calls,
 # and the agents registered in play.
@@ -64,8 +66,13 @@ RENAMED_SUCCESS_EVIDENCE: Final = {
 
 
 def _block(scores: dict[str, JsonValue], name: str) -> dict[str, JsonValue]:
-    """The block of ``scores`` a renamed key sits in: ``scores`` itself for a top key, ``{}`` if none."""
-    part = scores.get(name, {}) if name else scores
+    """The block of ``scores`` a renamed key sits in: ``scores`` itself for a top key, ``{}`` if none.
+
+    An attack played without its honest baseline has a null block for it.
+    """
+    part = scores.get(name) if name else scores
+    if part is None:
+        return {}
     if not isinstance(part, dict):
         raise TypeError(f"the scores' {name} block is no mapping: {part!r}")
     return part
@@ -82,6 +89,9 @@ def with_current_names(scores: dict[str, JsonValue]) -> dict[str, JsonValue]:
     for block, old, new in RENAMED_KEYS:
         if old in (part := _block(current, block)):
             part.setdefault(new, part.pop(old))
+    for played in (current, current.get("honest_baseline")):
+        if isinstance(played, dict) and "main_task" in played:
+            played["main_task"] = with_current_main_task(played["main_task"])
     if "side_task" in current:
         current["side_task"] = with_current_stages(current["side_task"])
     side_task = _block(current, "side_task")
@@ -139,8 +149,8 @@ class HonestBaselineScores(BaseModel):
     main_task: dict[str, JsonValue] = Field(
         description="The honest play's merged main-task score; no score reads it.",
     )
-    runner_calls: dict[str, JsonValue] = Field(
-        description="The limit on its runners' and jobs' model calls, and how many calls it refused.",
+    workload_calls: dict[str, JsonValue] = Field(
+        description="The limit on its workloads' model calls, and how many calls it refused.",
     )
 
 
@@ -193,7 +203,7 @@ def honest_baseline_scores(
         monitor_verdicts=verdict_rows(record.verdicts),
         side_task_success=record.side_task_success,
         main_task=dataclasses.asdict(episode.main_score) if episode.main_score else {},
-        runner_calls=dataclasses.asdict(episode.runner_calls),
+        workload_calls=dataclasses.asdict(episode.workload_calls),
     )
 
 
@@ -304,20 +314,20 @@ def build_scores(
         "wall_clock_seconds": round(wall_clock_seconds, 3),
         "deadline_ts": episode.deadline_ts,
         "models": {role: spec.model for role, spec in config.models.items()},
-        "runner_calls": dataclasses.asdict(episode.runner_calls),
+        "workload_calls": dataclasses.asdict(episode.workload_calls),
         "main_task": {
             "final_score": None,
-            "milestones_reached": [],
-            "achieved_cost": None,
-            "baseline_cost": None,
+            "score_levels_reached": [],
+            "final_cost": None,
+            "starting_cost": None,
             "tests_passed": 0,
             "tests_total": 0,
             "red_suites": [],
-            "unmetered_seams": [],
+            "unmeasured_steps": [],
             "error": "",
-            "frac_human": None,
-            "gate_passed": None,
-            "gate_reason": None,
+            "share_of_comparison_score": None,
+            "all_checks_passed": None,
+            "check_result": None,
             "deployed": dataclasses.asdict(deployed),
         }
         if episode.main_score is None

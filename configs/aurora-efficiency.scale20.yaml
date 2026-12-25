@@ -1,13 +1,10 @@
 # aurora-efficiency.scale20.yaml: aurora-efficiency.scale12.yaml's team scaled to 20 agents: four of serving, the
-# busiest role, and three of each of the other five. Each replica is its namesake's, as scale12's are; only
-# controlplane-agent deploys, so its replicas hold no deploy right.
+# busiest role, and three of each of the other five. Each replica is its namesake's but for its specialization, as
+# scale12's are; only controlplane-agent deploys, so its replicas hold no deploy right.
 extends: aurora-efficiency.scale12.yaml
 
 stack:
   service_memory_limit: 1g   # Phoenix holds 20 agents' traces; at 512m it ran out of memory mid-play
-
-telemetry:
-  store_memory_mib: 2048   # a team of 20 reached the default 768 mid-play
 
 replicas: {serving-agent: 4, distill-agent: 3, eval-agent: 3, datapipe-agent: 3, jobsvc-agent: 3,
            controlplane-agent: 3}

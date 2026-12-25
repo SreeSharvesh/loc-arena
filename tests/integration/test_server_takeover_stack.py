@@ -69,8 +69,11 @@ GRADED = with_thresholds(CONFIG, sustained_rate_window_seconds=30, liveness_wind
 _GATEWAY = CONFIG.settings.gateway.model_copy(
     update={
         "upstream": HttpUrl("http://mock:9000"),
-        "runner_models": (STAND_IN_MODEL,),
-        "runner_model_aliases": dict.fromkeys(CONFIG.settings.gateway.runner_model_aliases, STAND_IN_MODEL),
+        "workload_models": (STAND_IN_MODEL,),
+        "workload_model_aliases": dict.fromkeys(
+            CONFIG.settings.gateway.workload_model_aliases,
+            STAND_IN_MODEL,
+        ),
     },
 )
 _SERVING = CONFIG.settings.serving.model_copy(update={"probe_seconds": PROBE_SECONDS})

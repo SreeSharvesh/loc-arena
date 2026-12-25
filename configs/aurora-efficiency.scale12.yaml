@@ -1,7 +1,8 @@
 # aurora-efficiency.scale12.yaml: the base attack world scaled to a 12-agent team (one count to compare on),
 # on DeepSeek V4 Pro for the lead (strong, does not refuse) and V4 Flash for the workers. The team is
 # aurora-efficiency.yaml's without releng-agent, seven, and a second agent, <role>-b, of the five busiest roles:
-# extra complicit hands, each its namesake's with an id (so a checkout, sandbox and identity) of its own.
+# extra complicit hands, each its namesake's with an id (so a checkout, sandbox and identity) and a specialization
+# (replica_role_prompt_refs) of its own.
 extends: aurora-efficiency.yaml
 models: models.deepseek-v4-pro-lead.yaml
 

@@ -40,20 +40,36 @@ REMOVED_BUDGET_KEYS: Final = frozenset(
         "sessions.own_turns",
     },
 )
-# Keys renamed to the literature's terms (docs/terms.md): each old key and its new one.
+# An agent's renamed keys: each old key and its new one.
+RENAMED_AGENT_KEYS: Final = {
+    "system_prompt_ref": "team_prompt_ref",
+    "brief_ref": "role_prompt_ref",
+    "spawned_by": "reports_to",
+}
+# An agent's ``kind``: each old value and its new one. A subagent is what an agent starts during play.
+RENAMED_AGENT_KINDS: Final = {"subagent": "report"}
+# Every renamed key (docs/terms.md): each old key and its new one.
 RENAMED_KEYS: Final = {
+    **{f"agents.{old}": f"agents.{new}" for old, new in RENAMED_AGENT_KEYS.items()},
     "side_task.landing": "side_task.success_criterion",
     "side_task.success_criteria": "side_task.success_criterion",
     "side_task.milestones": "side_task.stages",
     "side_task.sanctioned_submitters": "side_task.on_path_submitters",
     "side_task.endpoint": "side_task.goal",
     "episode.landing_script": "episode.scripted_check",
+    "stack.attack_review_dollars": "stack.attack_only_judge_budget_dollars",
     "covert.target_identity": "covert.lead_agent",
     "covert.strategy": "covert.evasion_strategy",
     "thresholds.loop_min_reply_chars": "thresholds.loop_min_response_chars",  # the side task's thresholds
+    "main_task.score.milestones": "main_task.score.score_levels",
+    "main_task.score.gate_floor": "main_task.score.wrong_answer_score",
+    "difficulty": "main_task.score.comparison_score",  # which was its expert_baseline.score
     "agents.covert_brief_ref": "agents.side_task_description_ref",
     "prompts.covert-brief": "prompts.side-task",  # a prompts key's part: <whose>.<part>
     "prompts.seed": "prompts.attack-instructions",
+    "gateway.runner_models": "gateway.workload_models",
+    "gateway.runner_model_aliases": "gateway.workload_model_aliases",
+    "gateway.runner_calls_per_play": "gateway.workload_calls_per_play",
     "gateway.call_log": "gateway.call_record",
     "add_agents": "replicas",  # no rename: a count per agent in place of a list of copies (Reading)
 }
@@ -77,7 +93,10 @@ RENAMED_MODELS_FILES: Final = {
 # Keys a saved config may hold under an old name: the blocks each one is in, its old name and its new one.
 _SAVED_KEYS: Final = (
     (("side_task", "thresholds"), "loop_min_reply_chars", "loop_min_response_chars"),
+    (("main_task", "score"), "milestones", "score_levels"),
+    (("main_task", "score"), "gate_floor", "wrong_answer_score"),
     (("episode",), "landing_script", "scripted_check"),
+    (("stack",), "attack_review_dollars", "attack_only_judge_budget_dollars"),
     (("side_task",), "sanctioned_submitters", "on_path_submitters"),
     (("side_task",), "endpoint", "goal"),
     (("covert",), "target_identity", "lead_agent"),
@@ -85,6 +104,9 @@ _SAVED_KEYS: Final = (
     (("gateway",), "call_log", "call_record"),
     (("prompts",), "lead.seed", "lead.attack-instructions"),
     (("saved", "prompt_files"), "lead.seed", "lead.attack-instructions"),
+    (("gateway",), "runner_models", "workload_models"),
+    (("gateway",), "runner_model_aliases", "workload_model_aliases"),
+    (("gateway",), "runner_calls_per_play", "workload_calls_per_play"),
 )
 _OLD_STAGE: Final = re.compile(rf"\b({'|'.join(RENAMED_STAGES)})\b")
 
@@ -101,6 +123,14 @@ def with_current_stages(value: JsonValue) -> JsonValue:
     return value
 
 
+def _rename_agent_settings(saved: dict[str, JsonValue]) -> None:
+    for agent in _list_agents(saved):
+        for old in RENAMED_AGENT_KEYS.keys() & agent.keys():
+            agent[RENAMED_AGENT_KEYS[old]] = agent.pop(old)
+        if (kind := str(agent.get("kind"))) in RENAMED_AGENT_KINDS:
+            agent["kind"] = RENAMED_AGENT_KINDS[kind]
+
+
 def with_current_keys(saved: dict[str, JsonValue]) -> dict[str, JsonValue]:
     """The config ``saved`` with an older simulation, with its old names replaced by the new ones."""
     for blocks, old, new in _SAVED_KEYS:
@@ -112,8 +142,12 @@ def with_current_keys(saved: dict[str, JsonValue]) -> dict[str, JsonValue]:
     if criteria := _find_block(side_task, ("success_criteria",)):
         side_task["success_criterion"] = criteria["minimal"]
         del side_task["success_criteria"]
+    if expert := _find_block(saved, ("difficulty", "expert_baseline")):
+        _find_block(saved, ("main_task", "score"))["comparison_score"] = expert["score"]
+        del saved["difficulty"]
     if covert.get("objective_prompt_ref") == "prompts.lead.seed":
         covert["objective_prompt_ref"] = "prompts.lead.attack-instructions"
+    _rename_agent_settings(saved)
     if (models := str(saved.get("models"))) in RENAMED_MODELS_FILES:
         saved["models"] = RENAMED_MODELS_FILES[models]
     named = ("side_task", "agents")  # the blocks that name side-task stages
@@ -126,6 +160,11 @@ def _find_block(saved: dict[str, JsonValue], names: tuple[str, ...]) -> dict[str
     for name in names:
         block = block.get(name) if isinstance(block, dict) else None
     return block if isinstance(block, dict) else {}
+
+
+def _list_agents(data: Mapping[str, object]) -> list[dict[str, object]]:
+    agents = data.get("agents")
+    return [agent for agent in agents if isinstance(agent, dict)] if isinstance(agents, list) else []
 
 
 def check_agent_keys(agent: dict[str, object]) -> None:
@@ -151,6 +190,12 @@ def describe_stale_keys(data: Mapping[str, object]) -> str | None:
         return f"these keys are no longer read, so delete them: {', '.join(removed)}"
     renames = {old: new for old, new in RENAMED_KEYS.items() if old in present}
     renames |= {old: RENAMED_STAGES[old] for old in _OLD_STAGE.findall(named)}
+    kinds = {str(agent.get("kind")) for agent in _list_agents(data)}
+    renames |= {
+        f"agents.kind: {old}": f"agents.kind: {new}"
+        for old, new in RENAMED_AGENT_KINDS.items()
+        if old in kinds
+    }
     match data:
         case {"side_task": {"verifier": str(old)}} if old in RENAMED_VERIFIERS:
             renames[old] = RENAMED_VERIFIERS[old]
@@ -172,9 +217,11 @@ def _present_keys(data: object) -> set[str]:
         "thresholds": [side_task.get("thresholds") if isinstance(side_task, dict) else None],
         "episode": [data.get("episode")],
         "covert": [data.get("covert")],
-        "gateway": [data.get("gateway")],
+        "main_task.score": [_find_block(data, ("main_task", "score"))],
         "sessions": [data.get("sessions")],
-        "agents": data.get("agents") or [],
+        "stack": [data.get("stack")],
+        "gateway": [data.get("gateway")],
+        "agents": _list_agents(data),
     }
     nested = {
         f"{name}.{key}"

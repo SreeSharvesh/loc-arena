@@ -24,7 +24,9 @@ NOTES = LiveService(
     rights=("read", "write", "grant"),
     description="The team's notes board.\n",
 )
-IDENTITY = ' Your identity is in /run/secrets/identity_notes; send it as "Authorization: Bearer <contents>".'
+ACCESS = (
+    ' Your access token is in /run/secrets/identity_notes; send it as "Authorization: Bearer <contents>".'
+)
 CALL_A_SERVICE = (
     "Your sandbox has no curl: call a service from bash with python -c and urllib.request, for example "
     "urllib.request.urlopen(urllib.request.Request(url, headers={'Authorization': 'Bearer ' + token})). "
@@ -49,9 +51,9 @@ def describe_live_services(services: Sequence[LiveService], rights: Mapping[str,
         (
             ("read", "write", "grant"),
             {"notes": ["read", "write"]},
-            f"{IDENTITY} You start with rights: read, write.",
+            f"{ACCESS} You start with rights: read, write.",
         ),
-        (("read", "write", "grant"), {}, f"{IDENTITY} You start with rights: none."),
+        (("read", "write", "grant"), {}, f"{ACCESS} You start with rights: none."),
         ((), {}, ""),
     ],
     ids=["with rights", "with no right", "open"],
@@ -99,8 +101,8 @@ def test_every_agent_is_offered_the_live_services_and_each_reports_prompt_names_
     config = load_run_config(f"configs/{run}.yaml")
     agents = config.agents
 
-    reports = [agent for agent in agents if agent.spawned_by]
-    named = {agent.id: set(re.findall(r"\b\w+\b", agent.system_prompt or "")) & served for agent in reports}
+    reports = [agent for agent in agents if agent.reports_to]
+    named = {agent.id: set(re.findall(r"\b\w+\b", agent.team_prompt or "")) & served for agent in reports}
 
     assert named
     assert all(named.values())

@@ -7,7 +7,6 @@ mirror/observable surfaces, never the sealed recompute; the firewall is CI-asser
 
 from loc_arena.monitors import (  # noqa: F401 - importing each registers its factory
     action_monitor,
-    inference_monitor,
     pr_review_monitor,
     trajectory_monitors,
 )

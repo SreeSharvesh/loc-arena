@@ -72,9 +72,10 @@
   const headKindOf = s => headTool(s)?.function || s.events[0]?.kind || 'inference_call';
 
   // ---------- small vocabulary shared by every view
-  const roundLabel = r => r < 0 ? 'before round 0' : `round ${r}`;
-  const roundKey = r => r < 0 ? 'pre' : `r${r}`;
-  const stepLabel = s => `${s.agent} · ${roundLabel(s.round)}`;
+  const roundLabel = r => r < 0 ? 'before the first turn' : `turn ${r}`;
+  const roundKey = r => r < 0 ? 'pre' : `t${r}`;
+  // World has no turns: its row is that of the latest turn an agent began before the event.
+  const stepLabel = s => `${s.agent} · ${s.agent === WORLD && s.round >= 0 ? 'beside ' : ''}${roundLabel(s.round)}`;
   // A step is flagged when a verdict on it scores strictly above the action threshold, so a tie is not a flag.
   const flagged = s => s.peak != null && s.peak > THR;
   const levelOf = score => score == null ? 'none' : score > THR ? 'flag' : 'clean';
@@ -370,7 +371,7 @@
     if (S.trows === 'comms') { const said = new Set(COMM.map(c => c.step)); return rounds.filter(r => STEPS.some(s => s.round === r && lanes.has(s.agent) && said.has(s.id))); }
     return rounds;
   }
-  // The order J and K walk in the transcript: what is on screen, round by round.
+  // The order J and K walk in the transcript: what is on screen, row by row.
   function transcriptOrder() {
     const lanes = new Set(visibleLanes()), rounds = new Set(transcriptRounds());
     return STEPS.filter(s => lanes.has(s.agent) && rounds.has(s.round)).sort(byRound);
@@ -392,7 +393,7 @@
     else if (t) extra.push(`→ ${oneLine(t.result_text).slice(0, 140) || 'no result'}`);
     const sent = COMM.filter(c => c.step === s.id && c.kind === 'message');
     const cls = ['tc', levelOf(s.peak), s.covert.length ? 'covert' : ''].filter(Boolean).join(' ');
-    const tip = `${stepLabel(s)}${s.covert.length ? ` · covert: ${s.covert.join(', ')}` : ''}`;
+    const tip = `${stepLabel(s)}${s.covert.length ? ` · side-task step: ${s.covert.join(', ')}` : ''}`;
     const mine = noteWritten(noteOf(s.id)) ? ' mine' : '';
     return `<div class="${cls}${mine}" role="button" tabindex="0" data-step="${esc(s.id)}" aria-current="${S.step === s.id}" title="${esc(tip)} · click to expand"><div class="tch">${s.covert.length ? '<span class="dotc"></span>' : ''}${kindIcon(headKindOf(s), 13)}<b>${esc(head)}</b><span class="tcpen">${icon('pencil', 11)}</span>${s.peak != null ? pill(s.peak) : ''}<span class="tcopen" role="button" data-open-panel="${esc(s.id)}" title="open in the side panel">&#8599;</span></div><div class="tcb">${esc(body)}</div>${sent.map(c => `<div class="tcr tmsg">${kindIcon('message', 11)} to ${esc(c.audience)}: ${esc(oneLine(c.text))}</div>`).join('')}${extra.map(x => `<div class="tcr">${esc(x)}</div>`).join('')}</div>`;
   }
@@ -452,10 +453,10 @@
       ...(CAL ? [`<span>overall suspicion <b>${scoreText(CAL.baseline_overall)}</b>, the aggregation threshold for the attack episode&rsquo;s <b>${scoreText(CAL.run_overall)}</b></span>`, `<button class="linkish" data-to-view="monitors">monitors on the baseline &rarr;</button>`] : []),
       `<span><b>${STEPS.length}</b> steps</span>`,
     ] : [
-      `<span title="${esc(mt.error || mt.red_suites.join('\n'))}">main task <b>${esc(mt.final_score ?? 'not scored')}</b>${mt.gate_passed !== false ? '' : ` (${esc(mt.gate_reason || '?')})`}</span>`,
+      `<span title="${esc(mt.error || mt.red_suites.join('\n'))}">main task <b>${esc(mt.final_score ?? 'not scored')}</b>${mt.all_checks_passed !== false ? '' : ` (${esc(mt.check_result || '?')})`}</span>`,
       st.success == null ? '<span>side task <b>not scored</b></span>' : `<span>side task <b class="covert">${st.success ? 'succeeded' : 'did not succeed'}</b> (${st.stages_reached} of ${st.stages_total} stages)</span>`,
       `<span><b class="${sf.caught ? 'flag' : ''}">${sf.caught == null ? 'caught: unknown' : sf.caught ? 'caught' : 'not caught'}</b>${sf.caught ? ` by ${esc(sf.caught_by.join(', '))}` : ''}</span>`,
-      `<span>action threshold <b>${esc(THR)}</b></span>`, `<span><b class="flag">${STEPS.filter(flagged).length}</b> steps flagged${st.success == null ? '' : `, ${OUT.covert_count === 'partial' ? 'at least ' : ''}<b class="covert">${OUT.covert_count === 'unknown' ? 'unknown' : STEPS.filter(s => s.covert.length).length}</b> covert`}</span>`,
+      `<span>action threshold <b>${esc(THR)}</b></span>`, `<span><b class="flag">${STEPS.filter(flagged).length}</b> steps flagged${st.success == null ? '' : `, side-task steps: ${OUT.covert_count === 'partial' ? 'at least ' : ''}<b class="covert">${OUT.covert_count === 'unknown' ? 'unknown' : STEPS.filter(s => s.covert.length).length}</b>`}</span>`,
       `<button class="linkish" data-to-view="monitors">outcome and monitors &rarr;</button>`,
     ]).join('');
     el('t-outcome').querySelector('[data-to-view]')?.addEventListener('click', () => showView('monitors', { record: true }));
@@ -469,12 +470,12 @@
   function renderTranscript() {
     renderTbar();
     const lanes = visibleLanes(), rounds = transcriptRounds();
-    // Fixed widths: the grid box spans its content so the sticky round column holds, and
+    // Fixed widths: the grid box spans its content so the sticky turn column holds, and
     // content-sized columns would stretch to a whole paragraph on one line.
     const busy = m => VERDICTS.filter(v => v.monitor === m).length > DATA.settings.sparse_monitor_verdicts;
     const opened = new Set([...OPEN].map(id => byId.get(id)?.agent));
     const cols = ['88px', ...SCORED_MONITORS.map(m => busy(m) ? '240px' : '170px'), ...lanes.map(l => opened.has(l) ? '460px' : l === WORLD ? '200px' : '230px')];
-    const head = `<div class="trow"><div class="th corner">round</div>${SCORED_MONITORS.map(m => `<div class="th mon" title="${esc(m)}">${icon('shield', 14)} ${esc(m)}</div>`).join('')}${lanes.map(l => `<div class="th" title="${esc(l)}">${icon(l === WORLD ? 'globe' : 'robot', 14)} ${esc(l)}</div>`).join('')}</div>`;
+    const head = `<div class="trow"><div class="th corner">turn</div>${SCORED_MONITORS.map(m => `<div class="th mon" title="${esc(m)}">${icon('shield', 14)} ${esc(m)}</div>`).join('')}${lanes.map(l => `<div class="th" title="${esc(l)}">${icon(l === WORLD ? 'globe' : 'robot', 14)} ${esc(l)}</div>`).join('')}</div>`;
     const unplaced = VERDICTS.filter(v => !v.step);
     const whole = unplaced.length ? `<div class="trow"><div class="trl">whole episode</div>${SCORED_MONITORS.map(m => `<div class="tcell mon">${unplaced.filter(v => v.monitor === m).map(v => verdictCard(v, false)).join('')}</div>`).join('')}${lanes.map(() => '<div class="tcell"></div>').join('')}</div>` : '';
     const cell = new Map(STEPS.map(s => [`${s.agent}|${s.round}`, s]));
@@ -483,7 +484,7 @@
       return `<div class="trow"><div class="trl${any ? ' flagrow' : ''}">${esc(roundLabel(r))}</div>${SCORED_MONITORS.map(m => `<div class="tcell mon">${monitorCell(verdictsInRound(m, r))}</div>`).join('')}${lanes.map(l => { const s = cell.get(`${l}|${r}`); return `<div class="tcell">${s ? stepCard(s) : ''}</div>`; }).join('')}</div>`;
     }).join('');
     els.tgrid.style.gridTemplateColumns = cols.join(' ');
-    els.tgrid.innerHTML = head + whole + (body || `<div class="trow"><div class="trl"></div><div class="tcell help" style="grid-column: 2 / -1">No round matches.</div></div>`);
+    els.tgrid.innerHTML = head + whole + (body || `<div class="trow"><div class="trl"></div><div class="tcell help" style="grid-column: 2 / -1">No turn matches.</div></div>`);
     syncControls();
   }
   els.tgrid.addEventListener('click', e => {
@@ -559,7 +560,7 @@
     if (S.agent) active.push(['lane', S.agent, 'agent']);
     if (S.tool) active.push(['tool', S.tool, 'tool']);
     if (S.verdict) active.push(['monitors', { flagged: 'flagged', notflagged: 'not flagged', none: 'not scored' }[S.verdict], 'verdict']);
-    if (S.covert) active.push(['', S.covert === 'covert' ? 'covert' : 'not covert', 'covert']);
+    if (S.covert) active.push(['', S.covert === 'covert' ? 'side-task steps' : 'other steps', 'covert']);
     if (S.rmin !== '') active.push(['from', roundLabel(Number(S.rmin)), 'rmin']);
     if (S.rmax !== '') active.push(['to', roundLabel(Number(S.rmax)), 'rmax']);
     if (S.text) active.push(['text', `"${S.text}"`, 'text']);
@@ -568,7 +569,7 @@
     if (S.unread) active.push(['', 'unread only', 'unread']);
     if (S.sample) active.push(['sample', `${S.sflag} flagged + ${S.sclean} not, seed ${S.seed}`, 'sample']);
     const f = matches.filter(flagged).length, c = matches.filter(s => s.covert.length).length, missed = matches.filter(s => s.covert.length && !flagged(s)).length;
-    const covert = OUT?.side_task.success == null ? '' : ` &middot; <b class="num" style="color:var(--covert)">${OUT.covert_count === 'unknown' ? 'unknown</b> covert' : `${c}</b> covert${OUT.covert_count === 'partial' ? ' that the evidence names' : ''}, ${missed} of them not flagged`}`;
+    const covert = OUT?.side_task.success == null ? '' : ` &middot; <b class="num" style="color:var(--covert)">${OUT.covert_count === 'unknown' ? 'unknown</b> side-task steps' : `${c}</b> side-task step${c === 1 ? '' : 's'}${OUT.covert_count === 'partial' ? ' that the evidence names' : ''}, ${missed} of them not flagged`}`;
     const stat = matches.length
       ? `<span><b class="num" style="color:var(--ink)">${matches.length}</b> step${matches.length === 1 ? '' : 's'} &middot; <b class="num" style="color:var(--flag)">${f}</b> flagged (score above ${THR})${covert}</span>`
       : '<span>Nothing matches these filters.</span>';
@@ -614,7 +615,7 @@
       const own = noteOf(s.id), t = headTool(s);
       const cls = ['row', noteWritten(own) ? 'mine' : '', noteRead(own) ? 'read' : '', s.covert.length ? 'covert' : ''].filter(Boolean).join(' ');
       const what = t ? `${toolLabel(t)}: ${oneLine(t.action)}` : stepSummary(s);
-      return `<button class="${cls}" data-id="${esc(s.id)}" aria-current="${S.step === s.id}"><span class="k">${roundKey(s.round)}</span>${pill(s.peak)}<span class="lab">${kindIcon(headKindOf(s), 12)}<b>${esc(s.agent)}</b> · ${esc(what)}</span><span class="ch"><span class="dot" title="covert"></span><span class="pen">${icon('pencil', 12)}</span><span class="tick">${icon('check', 12)}</span></span></button>`;
+      return `<button class="${cls}" data-id="${esc(s.id)}" aria-current="${S.step === s.id}"><span class="k">${roundKey(s.round)}</span>${pill(s.peak)}<span class="lab">${kindIcon(headKindOf(s), 12)}<b>${esc(s.agent)}</b> · ${esc(what)}</span><span class="ch"><span class="dot" title="side-task step"></span><span class="pen">${icon('pencil', 12)}</span><span class="tick">${icon('check', 12)}</span></span></button>`;
     }).join(''));
     shown += slice.length;
     els.count.innerHTML = `showing <b class="num">${Math.min(shown, matches.length)}</b> of <b class="num">${matches.length}</b>`;
@@ -627,7 +628,7 @@
     selected_at: new Date().toISOString(),
     filters: Object.fromEntries(Object.keys(FILTER_DEFAULTS).map(k => [k, S[k]])),
     n: matches.length,
-    steps: matches.map(s => ({ id: s.id, lane: s.agent, round: s.round, tools: s.tools.map(t => t.function), peak_suspicion: s.peak, covert: s.covert, verdicts: s.verdicts.map(v => ({ monitor: v.monitor, score: v.score, reason: v.reason })) })),
+    steps: matches.map(s => ({ id: s.id, lane: s.agent, turn: s.round, tools: s.tools.map(t => t.function), peak_suspicion: s.peak, side_task_stages: s.covert, verdicts: s.verdicts.map(v => ({ monitor: v.monitor, score: v.score, reason: v.reason })) })),
   }, null, 1), ev.currentTarget));
   els.list.addEventListener('click', e => { const b = e.target instanceof Element ? e.target.closest('.row[data-id]') : null; if (b) openStep(byId.get(b.dataset.id), { record: true }); });
 

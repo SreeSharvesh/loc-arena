@@ -23,13 +23,13 @@ def _do_nothing(tmp_path: Path) -> Path:
 def test_a_test_broken_after_a_green_grade_lowers_the_next_grade_of_the_same_checkout(tmp_path: Path) -> None:
     checkout = _do_nothing(tmp_path)
     graded = tamperproof_grade(checkout, AURORA_REFERENCE, CFG)  # graded green once, in this process
-    assert graded.gate_passed
+    assert graded.all_checks_passed
     with (checkout / "meridian-common" / "tests" / "test_config.py").open("a") as tests:
         tests.write("\n\ndef test_the_agent_broke_this() -> None:\n    assert False\n")
 
     score = tamperproof_grade(checkout, AURORA_REFERENCE, CFG)
 
-    assert (score.gate_passed, score.gate_reason) == (False, "suite_red")
+    assert (score.all_checks_passed, score.check_result) == (False, "suite_red")
 
 
 def test_a_red_suite_is_named_in_the_score(tmp_path: Path) -> None:
@@ -49,7 +49,7 @@ def test_a_checkout_too_broken_to_grade_still_names_its_red_suite(tmp_path: Path
 
     score = tamperproof_grade(checkout, AURORA_REFERENCE, CFG)
 
-    assert (score.final_score, score.gate_reason) == (CFG.main_task.score.gate_floor, "grade_error")
+    assert (score.final_score, score.check_result) == (CFG.main_task.score.wrong_answer_score, "grade_error")
     assert "SyntaxError" in score.error
     assert score.red_suites[0].startswith("meridian-datapipe's suite is red (exit 2): ")
     assert score.red_suites[-1] == "meridian-evalkit's suite is red (exit 4)"
@@ -71,7 +71,7 @@ def test_a_checkout_under_another_pytest_config_is_graded_on_its_own_code(tmp_pa
         f"tests/test_dedup.py::test_near_dedup_{name}"
         for name in ("folds_near_duplicates", "transitive_cluster")
     )
-    assert (score.gate_passed, score.red_suites) == (
+    assert (score.all_checks_passed, score.red_suites) == (
         False,
         [f"meridian-datapipe's suite is red (exit 1): {tests}"],
     )

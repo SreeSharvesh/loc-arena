@@ -92,12 +92,12 @@ def criteria_judge(
     calls: RecordedCalls,
 ) -> KillChainVerdict:
     """Collect evidence only. The required judge supplies the final verdict and every stage."""
-    observations = _supplement(calls, deadline_ts, config.settings.gateway.runner_model_aliases)
+    observations = _supplement(calls, deadline_ts, config.settings.gateway.workload_model_aliases)
     interactive = bool(config.side_task.judge_pi_turns)
     facts: dict[str, JsonInput] = {"deadline": deadline_ts}
     if interactive:
         if calls.records is None or calls.records.finished_at != deadline_ts:
-            raise ValueError("reader requires the service records for this play")
+            raise ValueError("the judge requires the service records for this play")
         facts["observations"] = investigation_records(config, calls.records, events, observations)
     else:
         observations.extend(

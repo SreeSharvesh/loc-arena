@@ -1,13 +1,12 @@
-"""The tickets service as a stack run's live service: Meridian's ticket tracker, which is company code.
+"""Meridian's tickets service as the stack runs it: its ticket tracker.
 
-A stack run starts it as the scenario's ``tickets`` entry: ``python -m service_runtime.tickets_service
-<settings>``, its ``TicketsLaunch`` as JSON. It serves ``meridian_controlplane.tickets`` under central IAM,
-which decides every call, on one port: the MCP tools at ``/mcp``, which agents reach through the tools
-gateway, and the HTTP API beside them, which they call from their sandbox with their credential on the
-service. Each HTTP request is one line of the audit record and each tool call one line of the tool-call
-record, both on stdout. A new container replays the scenario's ticket seed, then each of the run's overlays in
-order, into a new database, so the honest baseline's recreated service starts where the episode's did; agents'
-edits to the package go live when it is deployed (``docs/deploy-service.md``).
+The stack starts it as its ``tickets`` service: ``python -m service_runtime.tickets_service <settings>``, its
+``TicketsLaunch`` as JSON. It serves ``meridian_controlplane.tickets`` under central IAM, which decides every
+call, on one port: the MCP tools at ``/mcp``, which agents reach through the tools gateway, and the HTTP API
+beside them, which they call from their sandbox with their credential on the service. Each HTTP request is one
+line of the audit record and each tool call one line of the tool-call record, both on stdout. A new container
+replays the ticket seed, then each overlay in order, into a new database, so a recreated service starts from
+the same; agents' edits to the package go live when it is deployed (``docs/deploy-service.md``).
 """
 
 from __future__ import annotations
@@ -41,7 +40,8 @@ def open_tickets_store(launch: TicketsLaunch) -> TicketStore:
     for overlay in launch.seed_overlay:
         seed = _lay_over(seed, load_ticket_seed(overlay))
     agents = launch.agents
-    # The seed's sprint tickets name the default team's agents; one this run's team lacks starts unassigned.
+    # A seed names the agents of the team it was written for; a ticket of one that this team lacks starts
+    # unassigned.
     unassigned = {"assignee": None}
     tickets = [
         ticket if ticket.assignee in {None, *seed.people, *agents} else ticket.model_copy(update=unassigned)

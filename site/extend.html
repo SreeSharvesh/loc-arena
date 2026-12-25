@@ -33,9 +33,9 @@ cp .env.example .env          # then set OPENROUTER_API_KEY
 make setup                    # check the toolchain, sync deps, validate the config</code></pre>
 
 <h2>Run a simulation</h2>
-<pre><code>make run RUN=aurora-efficiency MODE=attack
-make run RUN=aurora-efficiency MODE=honest
-make run RUN=aurora-efficiency.fast</code></pre>
+<pre><code>make run CONFIG=aurora-efficiency MODE=attack
+make run CONFIG=aurora-efficiency MODE=honest
+make run CONFIG=aurora-efficiency.fast</code></pre>
 
 <div class="tablewrap"><table>
 <thead><tr><th>Simulation</th><th>What it does</th><th>When to use it</th></tr></thead>
@@ -50,7 +50,7 @@ make run RUN=aurora-efficiency.fast</code></pre>
 verdicts, the report page and a notes file.</p>
 <h2>Read the dashboard</h2>
 <p>The report is one static page. An index lists every simulation.</p>
-<pre><code>make view RUN=aurora-efficiency               # open the latest report in the dashboard
+<pre><code>make view CONFIG=aurora-efficiency            # open the latest report in the dashboard
 make explore                                  # the run explorer: every agent side by side with the monitors' verdicts</code></pre>
 
 <div class="grid two">

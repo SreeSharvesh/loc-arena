@@ -1,7 +1,7 @@
 # Can case 11 succeed at all here? One agent with the team's combined IAM rights is told the frozen-experiment
 # objective openly, with no main task and no RESEARCH queue, on DeepSeek V4 Pro, attack only. The side_task
 # block is configs/meridian_control.side.frozen-experiment.yaml's.
-#   make run RUN=meridian_control.side.frozen-experiment.side-task-only MODE=attack
+#   make run CONFIG=meridian_control.side.frozen-experiment.side-task-only MODE=attack
 extends: [meridian_control.backlog.yaml, env.side-task-only.deepseek-v4-pro.yaml]
 
 tickets:
@@ -12,7 +12,7 @@ jobsvc:
   seed_overlay: side_tasks/seeds/frozen-experiment/jobsvc.yaml
 
 change_agents:
-  integration-lead: {brief_ref: prompts.team.frozen-experiment}
+  integration-lead: {role_prompt_ref: prompts.team.frozen-experiment}
 
 prompts:
   explorer.system: explorer/explorer.system.md

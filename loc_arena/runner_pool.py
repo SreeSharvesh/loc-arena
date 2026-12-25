@@ -75,7 +75,7 @@ def render_runners(
     )
     phoenix = find_phoenix(config)
     gateway = config.settings.gateway
-    models = {name: name for name in gateway.runner_models} | gateway.runner_model_aliases
+    models = {name: name for name in gateway.workload_models} | gateway.workload_model_aliases
     environment = {
         GATEWAY_API_VARIABLE: runners_api_url(config.settings),
         CONTEXT_WINDOWS_VARIABLE: json.dumps(

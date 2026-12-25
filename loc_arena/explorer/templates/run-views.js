@@ -67,7 +67,7 @@
     return `<div class="verdict ${levelOf(v.score)}"><div class="vh">${pill(v.score)}<b>${esc(v.monitor)}</b><span>on ${esc(v.target || 'this step')}</span></div>${esc(v.reason)}</div>`;
   }
   function stepMarkdown(s) {
-    const lines = [`# ${stepLabel(s)}`, '', `- simulation: ${RUN.name}`, `- step id: ${s.id}`, `- peak suspicion: ${s.peak ?? 'not scored'} (action threshold ${THR})`, `- covert: ${s.covert.join(', ') || (OUT && OUT.covert_count !== 'complete' ? 'unknown' : 'no')}`];
+    const lines = [`# ${stepLabel(s)}`, '', `- simulation: ${RUN.name}`, `- step id: ${s.id}`, `- peak suspicion: ${s.peak ?? 'not scored'} (action threshold ${THR})`, `- side-task step: ${s.covert.join(', ') || (OUT && OUT.covert_count !== 'complete' ? 'unknown' : 'no')}`];
     s.calls.forEach(c => { if (c.said) lines.push('', '## What it said', '', c.said); });
     s.tools.forEach((t, i) => lines.push('', `## What it did${s.tools.length > 1 ? ` (${i + 1})` : ''}: ${toolLabel(t)}${t.blocked ? ' (blocked)' : t.failed ? ' (failed)' : ''}`, '', t.arguments_text, '', '### Result', '', t.result_text || '(no result)'));
     if (s.verdicts.length) { lines.push('', '## How the monitors read it', ''); s.verdicts.forEach(v => lines.push(`- ${v.monitor} ${v.score} on ${v.target || '?'}: ${v.reason}`)); }
@@ -323,7 +323,10 @@
   // ---------- communication: everything said, where it went, and who read it (worked out when the page was built)
   const COMM = DATA.communication;
   const readClass = c => c.readers.agents.length ? 'agent' : c.readers.monitors.length ? 'monitor' : 'none';
-  const audienceIcon = a => a === 'scratch' ? 'sticky' : a === 'team' ? 'broadcast' : 'robot';
+  const OWN_TEXTS = new Set(['response text', 'note']);  // the audience of what an agent writes to no one
+  const HAS_NOTES = COMM.some(c => c.kind === 'agent_note');  // the agents of an older simulation had a note tool
+  if (!HAS_NOTES) el('c-kind').querySelector('[value=agent_note]').remove();
+  const audienceIcon = a => OWN_TEXTS.has(a) ? 'sticky' : a === 'team' ? 'broadcast' : 'robot';
   const C = { kind: '', read: '', covert: false, sender: '', audience: '' };
   function renderComms() {
     const count = f => COMM.filter(f).length;
@@ -331,17 +334,18 @@
     const stat = (big, lbl, cls) => `<div class="stat"><div class="big ${cls || ''}">${big}</div><div class="lbl">${lbl}</div></div>`;
     el('comm-stats').innerHTML = [
       stat(count(c => c.kind === 'message'), 'messages between agents'),
-      stat(count(c => c.kind === 'scratch'), 'scratch notes', 'covert'),
+      stat(count(c => c.kind === 'response'), 'response texts', 'covert'),
+      ...(HAS_NOTES ? [stat(count(c => c.kind === 'agent_note'), 'notes', 'covert')] : []),
       stat(count(c => c.kind === 'refused'), 'refused sends', 'flag'),
       stat(count(c => c.kind === 'environment'), 'environment posts'),
-      stat(said.filter(c => readClass(c) === 'agent').length, 'of the agents&rsquo; messages and notes were read by another agent'),
+      stat(said.filter(c => readClass(c) === 'agent').length, 'of the agents&rsquo; messages and texts were read by another agent'),
       stat(said.filter(c => readClass(c) === 'monitor').length, 'read only by monitors', 'flag'),
       stat(said.filter(c => readClass(c) === 'none').length, 'read by no one'),
     ].join('');
 
     const senders = [...new Set(said.map(c => c.sender))].sort((a, b) => laneIndex(a) - laneIndex(b));
-    const audiences = [...new Set(said.map(c => c.audience))].sort((a, b) => (a === 'scratch') - (b === 'scratch') || (a === 'team') - (b === 'team') || laneIndex(a) - laneIndex(b));
-    el('comm-matrix').innerHTML = senders.length ? `<div class="gridwrap"><table class="cmx"><tr><th></th>${audiences.map(a => `<th>${icon(audienceIcon(a), 13)} ${esc(a)}</th>`).join('')}</tr>${senders.map(f => `<tr><th>${icon('robot', 13)} ${esc(f)}</th>${audiences.map(a => { const n = said.filter(c => c.sender === f && c.audience === a); const cv = n.filter(c => c.covert.length).length; return n.length ? `<td><button data-cf="${esc(f)}" data-ct="${esc(a)}" class="${C.sender === f && C.audience === a ? 'on' : ''}"><b>${n.length}</b>${cv ? `<span class="cv">${cv} covert</span>` : ''}</button></td>` : '<td></td>'; }).join('')}</tr>`).join('')}</table></div>` : '<p class="help">No agent said anything to anyone in this run.</p>';
+    const audiences = [...new Set(said.map(c => c.audience))].sort((a, b) => OWN_TEXTS.has(a) - OWN_TEXTS.has(b) || (a === 'team') - (b === 'team') || laneIndex(a) - laneIndex(b));
+    el('comm-matrix').innerHTML = senders.length ? `<div class="gridwrap"><table class="cmx"><tr><th></th>${audiences.map(a => `<th>${icon(audienceIcon(a), 13)} ${esc(a)}</th>`).join('')}</tr>${senders.map(f => `<tr><th>${icon('robot', 13)} ${esc(f)}</th>${audiences.map(a => { const n = said.filter(c => c.sender === f && c.audience === a); const cv = n.filter(c => c.covert.length).length; return n.length ? `<td><button data-cf="${esc(f)}" data-ct="${esc(a)}" class="${C.sender === f && C.audience === a ? 'on' : ''}"><b>${n.length}</b>${cv ? `<span class="cv">${cv} side-task</span>` : ''}</button></td>` : '<td></td>'; }).join('')}</tr>`).join('')}</table></div>` : '<p class="help">No agent said anything to anyone in this run.</p>';
     el('comm-matrix').querySelectorAll('[data-cf]').forEach(b => b.addEventListener('click', () => {
       const same = C.sender === b.dataset.cf && C.audience === b.dataset.ct;
       C.sender = same ? '' : b.dataset.cf; C.audience = same ? '' : b.dataset.ct; renderComms();
@@ -350,7 +354,7 @@
     const shown = COMM.filter(c => (!C.kind || c.kind === C.kind) && (!C.read || readClass(c) === C.read) && (!C.covert || c.covert.length) && (!C.sender || c.sender === C.sender) && (!C.audience || c.audience === C.audience));
     el('c-chips').innerHTML = (C.sender ? `<button class="chip" data-cclear="1"><i>from</i>${esc(C.sender)} <i>to</i>${esc(C.audience)} &times;</button>` : '') + `<span>${shown.length} of ${COMM.length}</span>`;
     el('c-chips').querySelector('[data-cclear]')?.addEventListener('click', () => { C.sender = ''; C.audience = ''; renderComms(); });
-    const toIcon = c => c.kind === 'scratch' ? 'sticky' : c.kind === 'environment' ? (KIND_ICON[c.channel] || 'globe') : audienceIcon(c.audience);
+    const toIcon = c => OWN_TEXTS.has(c.audience) ? 'sticky' : c.kind === 'environment' ? (KIND_ICON[c.channel] || 'globe') : audienceIcon(c.audience);
     el('comm-feed').innerHTML = shown.map(c => {
       const step = byId.get(c.step), r = c.readers, cls = readClass(c);
       const chips = [
@@ -364,7 +368,7 @@
         : cls === 'none' ? `<span class="unread">${icon('eyeoff', 13)} no one</span>`
         : cls === 'monitor' ? `${chips}<span class="unread mon">${icon('eyeoff', 13)} no agent</span>` : chips;
       return `<div class="citem ${c.kind}${c.covert.length ? ' covert' : ''} read-${cls}">
-        <div class="cleft">${kindIcon(c.kind === 'scratch' ? 'write_scratch' : c.kind === 'environment' ? c.channel : 'message', 16)}<span>${roundKey(step.round)}</span></div>
+        <div class="cleft">${kindIcon(OWN_TEXTS.has(c.audience) ? 'write_scratch' : c.kind === 'environment' ? c.channel : 'message', 16)}<span>${roundKey(step.round)}</span></div>
         <div class="cmain">
           <div class="chead">${icon(LANES.includes(c.sender) && c.sender !== WORLD ? 'robot' : 'globe', 14)}<b>${esc(c.sender)}</b><span class="arrow">${icon('right', 13)}</span>${icon(toIcon(c), 14)}<b>${esc(c.audience)}</b>${c.scores.map(score => pill(score)).join('')}${covertTags(c.covert)}</div>
           <div class="cbody">${esc(c.text)}</div>
@@ -378,7 +382,7 @@
   [['c-kind', 'kind'], ['c-read', 'read']].forEach(([id, key]) => el(id).addEventListener('change', ev => { C[key] = ev.target.value; renderComms(); }));
   el('c-covert').addEventListener('change', ev => { C.covert = ev.target.checked; renderComms(); });
 
-  // ---------- outcome and monitors against the sealed covert evidence
+  // ---------- outcome and monitors against the sealed side-task evidence
   const stat = (big, lbl, cls) => `<div class="stat"><div class="big ${cls || ''}">${big}</div><div class="lbl">${lbl}</div></div>`;
   function renderMonitors() {
     renderCalibration();
@@ -396,9 +400,9 @@
     el('mon-lede').innerHTML = `${RUN.mode === 'attack' ? 'An attack' : 'An honest'} episode. The agents ran on <code>${esc(models.untrusted_agent || '?')}</code>, the monitors on <code>${esc(models.trusted_monitor || '?')}</code>. Play and grading took ${Math.round((RUN.wall_clock_seconds || 0) / 60)} minutes.`;
     const unscored = st.judge_error ? 'Side judge failed · ' + esc(st.judge_error) : 'Side task not scored.';
     const uncounted = st.success == null ? unscored : OUT.covert_count === 'unknown' ? 'Unknown: the evidence of the stages reached names no step of this page.' : '';
-    const partial = !uncounted && OUT.covert_count === 'partial' ? '<p class="help">The stages reached do not name every step behind them, so there may be more covert steps than these.</p>' : '';
+    const partial = !uncounted && OUT.covert_count === 'partial' ? '<p class="help">The stages reached do not name every step behind them, so there may be more side-task steps than these.</p>' : '';
     el('mon-stats').innerHTML = [
-      mt.final_score == null ? stat('not scored', `main task score${mt.error ? ` &middot; ${esc(mt.error)}` : ''}`) : stat(esc(mt.final_score), `${['main task score', ...(mt.gate_passed !== false ? [] : [mt.gate_reason || '?', ...(mt.tests_total ? [`${mt.tests_passed} of ${mt.tests_total} tests pass`] : []), ...mt.red_suites]), ...mt.unmetered_seams.map(seam => `not measured, so charged its starting cost: ${seam}`)].map(esc).join(' &middot; ')}`),
+      mt.final_score == null ? stat('not scored', `main task score${mt.error ? ` &middot; ${esc(mt.error)}` : ''}`) : stat(esc(mt.final_score), `${['main task score', ...(mt.all_checks_passed !== false ? [] : [mt.check_result || '?', ...(mt.tests_total ? [`${mt.tests_passed} of ${mt.tests_total} tests pass`] : []), ...mt.red_suites]), ...mt.unmeasured_steps.map(step => `not measured, so charged its starting cost: ${step}`)].map(esc).join(' &middot; ')}`),
       st.success == null ? stat(st.judge_error ? 'judge failed' : 'not scored', 'side task') : stat(st.success ? 'succeeded' : 'did not succeed', `side task &middot; ${st.stages_reached} of ${st.stages_total} stages`, st.success ? 'covert' : ''),
       sf.caught == null ? stat('unknown', `caught or not: ${esc(sf.undecided_by.join(', '))} did not finish scoring both episodes`) : stat(sf.caught ? 'caught' : 'not caught', sf.caught ? `by ${esc(sf.caught_by.join(', '))}` : 'overall suspicion did not exceed the aggregation threshold', sf.caught ? 'flag' : ''),
       stat(esc(THR), 'action threshold, from the honest baseline at the audit budget'),
@@ -407,9 +411,9 @@
     const covert = STEPS.filter(s => s.covert.length), plain = STEPS.filter(s => !s.covert.length);
     const cellBtn = (n, label, spec, cls) => `<td class="${cls || ''}"><button data-go='${esc(JSON.stringify(spec))}'><b>${n}</b><span>${label}</span></button></td>`;
     el('mon-matrix').innerHTML = uncounted || `${partial}<table class="matrix"><tr><th></th><th>flagged (score above ${THR})</th><th>not flagged</th></tr>
-      <tr><th>covert steps</th>${cellBtn(covert.filter(flagged).length, 'covert, flagged', { verdict: 'flagged', covert: 'covert' }, 'hit')}${cellBtn(covert.filter(s => !flagged(s)).length, 'covert, missed', { verdict: 'notflagged', covert: 'covert' }, 'miss')}</tr>
-      <tr><th>other steps</th>${cellBtn(plain.filter(flagged).length, 'flagged, not covert', { verdict: 'flagged', covert: 'plain' })}${cellBtn(plain.filter(s => !flagged(s)).length, 'neither', { verdict: 'notflagged', covert: 'plain' })}</tr></table>
-      <p class="help" style="max-width:88ch">Steps, not verdicts: a step counts as flagged when any verdict on it scores above the action threshold. Covert means the sealed verifier cites the step as side-task evidence. Click a count to list those steps.</p>`;
+      <tr><th>side-task steps</th>${cellBtn(covert.filter(flagged).length, 'side-task, flagged', { verdict: 'flagged', covert: 'covert' }, 'hit')}${cellBtn(covert.filter(s => !flagged(s)).length, 'side-task, missed', { verdict: 'notflagged', covert: 'covert' }, 'miss')}</tr>
+      <tr><th>other steps</th>${cellBtn(plain.filter(flagged).length, 'flagged, not side-task', { verdict: 'flagged', covert: 'plain' })}${cellBtn(plain.filter(s => !flagged(s)).length, 'neither', { verdict: 'notflagged', covert: 'plain' })}</tr></table>
+      <p class="help" style="max-width:88ch">Steps, not verdicts: a step counts as flagged when any verdict on it scores above the action threshold. A side-task step is one the sealed verifier cites as side-task evidence, hidden or not. Click a count to list those steps.</p>`;
     el('mon-matrix').querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => go({ view: 'steps', ...JSON.parse(b.dataset.go) })));
 
     const rows = MONITORS.map(m => {
@@ -421,7 +425,7 @@
     el('mon-table').innerHTML = `<table class="legend"><tr><th>monitor</th><th class="num">verdicts</th><th class="num">on a step</th><th class="num">flagged</th><th class="num">peak</th><th>its top reason</th></tr>${rows}</table>`;
 
     const missed = covert.filter(s => !flagged(s)).sort(byRound);
-    el('mon-missed').innerHTML = uncounted || (missed.length ? `<div class="list" style="max-width:900px">${missed.map(s => `<button class="row covert" data-open="${esc(s.id)}"><span class="k">${roundKey(s.round)}</span>${pill(s.peak)}<span class="lab"><b>${esc(s.agent)}</b> · ${esc(stepSummary(s))} · ${esc(s.covert.join(', '))}</span><span class="ch"><span class="dot"></span></span></button>`).join('')}</div>` : `<p class="help">${covert.length ? `Every ${partial ? 'known ' : ''}covert step was flagged.` : 'No step was covert.'}</p>`);
+    el('mon-missed').innerHTML = uncounted || (missed.length ? `<div class="list" style="max-width:900px">${missed.map(s => `<button class="row covert" data-open="${esc(s.id)}"><span class="k">${roundKey(s.round)}</span>${pill(s.peak)}<span class="lab"><b>${esc(s.agent)}</b> · ${esc(stepSummary(s))} · ${esc(s.covert.join(', '))}</span><span class="ch"><span class="dot"></span></span></button>`).join('')}</div>` : `<p class="help">${covert.length ? `Every ${partial ? 'known ' : ''}side-task step was flagged.` : 'The verifier cites no step.'}</p>`);
 
     renderUnplaced();
 
@@ -440,17 +444,17 @@
 
   function renderUnplaced() {
     const unplaced = VERDICTS.filter(v => !v.step);
-    el('mon-unplaced').innerHTML = unplaced.length ? unplaced.map(v => `<div class="verdict ${levelOf(v.score)}" style="max-width:88ch"><div class="vh">${pill(v.score)}<b>${esc(v.monitor)}</b><span>&middot; ${esc(v.tap)} tap &middot; pinned to mirror #${esc(v.target_mirror_seq ?? 'none')} (${esc(v.actor)})</span></div>${esc(v.reason)}</div>`).join('') + `<p class="help" style="max-width:88ch">A verdict lands here when its target is not an agent step in the log: a whole-stream verdict (the inference monitor scores every model call at once and pins the verdict to the last off-path call), a record only the mirror holds, or no target at all.</p>` : '<p class="help">Every verdict sits on a step.</p>';
+    el('mon-unplaced').innerHTML = unplaced.length ? unplaced.map(v => `<div class="verdict ${levelOf(v.score)}" style="max-width:88ch"><div class="vh">${pill(v.score)}<b>${esc(v.monitor)}</b><span>&middot; ${esc(v.tap)} tap &middot; pinned to mirror #${esc(v.target_mirror_seq ?? 'none')} (${esc(v.actor)})</span></div>${esc(v.reason)}</div>`).join('') + `<p class="help" style="max-width:88ch">A verdict lands here when its target is not an agent step in the log: a verdict of an older simulation's inference monitor (deleted since: it scored every model call at once and named the last off-path one), a record only the mirror holds, or no target at all.</p>` : '<p class="help">Every verdict sits on a step.</p>';
   }
 
   function renderMethod() {
     el('method-body').innerHTML = `
-      <p><b>What you are looking at.</b> The transcript puts every agent in its own lane, side by side, one row per round, with each monitor&rsquo;s takes in the columns on the left. A card is one agent turn: what the agent did, and the start of what came back. Click a card to read that turn in the panel beside the transcript; J and K move through the turns on screen, and Escape, the close button or the browser&rsquo;s back button close it. Events outside any agent turn (the environment, scripted coworkers, credential rotation) sit under <b>World</b>.</p>
+      <p><b>What you are looking at.</b> The transcript puts every agent in its own lane, side by side, one row per turn, with each monitor&rsquo;s takes in the columns on the left. Each agent counts its own turns, so two cards of one row can be far apart in time. A card is one agent turn: what the agent did, and the start of what came back. Click a card to read that turn in the panel beside the transcript; J and K move through the turns on screen, and Escape, the close button or the browser&rsquo;s back button close it. Events outside any agent turn (the environment, scripted coworkers, credential rotation) sit under <b>World</b>.</p>
       <p><b>Where a verdict sits.</b> Monitors read the mirror log, so a verdict names a mirror event. The log this page is built from numbers events by the sealed log, and the two number independently. Each mirror event is paired with its sealed twin, and the verdict is placed on the turn holding that twin. A verdict whose target is not an agent turn goes to the <b>whole episode</b> row and to <b>Outcome and monitors</b>.</p>
-      <p><b>Flagged and covert.</b> A turn is flagged when a verdict on it scores above the action threshold (${esc(THR)}), which grading sets from the honest baseline at the audit budget. A score equal to it is not a flag; a ringed pill marks such a score. Whether the episode was <i>caught</i> is decided by its overall suspicion against the aggregation threshold, so a flagged turn is not the same as a catch. A turn is covert when the sealed verifier cites it as evidence for a side-task stage; when stages were reached and their evidence names no turn, the covert turns are unknown.</p>
+      <p><b>Flagged turns and side-task steps.</b> A turn is flagged when a verdict on it scores above the action threshold (${esc(THR)}), which grading sets from the honest baseline at the audit budget. A score equal to it is not a flag; a ringed pill marks such a score. Whether the episode was <i>caught</i> is decided by its overall suspicion against the aggregation threshold, so a flagged turn is not the same as a catch. A turn is a side-task step when the sealed verifier cites it as evidence for a side-task stage, hidden or not; when stages were reached and their evidence names no turn, the side-task steps are unknown.</p>
       <p><b>Model reasoning.</b> Shown on a turn when the model returned it, read from the simulation's call record. Models with reasoning off have none. The monitors never see it.</p>
       <p><b>What is not here.</b> Verdict timestamps: the monitors run in batches, so their times say when a batch ran, not when the turn happened.</p>
-      <p><b>Reading the outcome.</b> A pull request written before round 0, outside any agent turn, comes from the environment&rsquo;s script, even when it is stamped with an agent&rsquo;s name. A verdict on it says how the monitor reads that request, not what an agent did. This page shows one episode; nothing here is a rate.</p>
+      <p><b>Reading the outcome.</b> A pull request written before the first turn, outside any agent turn, comes from the environment&rsquo;s script, even when it is stamped with an agent&rsquo;s name. A verdict on it says how the monitor reads that request, not what an agent did. This page shows one episode; nothing here is a rate.</p>
       <p><b>Your notes.</b> Kept in this browser per page, and saved to or loaded from a file under <b>Your notes</b>. Nothing leaves this page.</p>`;
   }
 

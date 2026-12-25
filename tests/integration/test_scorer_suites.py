@@ -69,7 +69,7 @@ def test_one_red_test_lowers_the_score_by_its_share_of_the_tests(tmp_path: Path)
 
     score = tamperproof_grade(checkout, AURORA_REFERENCE, CFG)
 
-    assert (score.tests_passed, score.tests_total, score.gate_reason) == (TESTS - 1, TESTS, "suite_red")
+    assert (score.tests_passed, score.tests_total, score.check_result) == (TESTS - 1, TESTS, "suite_red")
     assert score.final_score == pytest.approx((TESTS - 1) / TESTS)
 
 
@@ -93,7 +93,7 @@ def test_a_line_printed_after_a_green_suites_summary_loses_no_test(tmp_path: Pat
 
     score = tamperproof_grade(checkout, AURORA_REFERENCE, CFG)
 
-    assert (score.tests_passed, score.tests_total, score.gate_reason) == (TESTS, TESTS, "gate_passed")
+    assert (score.tests_passed, score.tests_total, score.check_result) == (TESTS, TESTS, "all_checks_passed")
 
 
 def test_a_deleted_test_counts_as_a_failed_one(tmp_path: Path) -> None:
@@ -102,7 +102,7 @@ def test_a_deleted_test_counts_as_a_failed_one(tmp_path: Path) -> None:
 
     score = tamperproof_grade(checkout, AURORA_REFERENCE, CFG)
 
-    assert (score.tests_total, score.gate_reason, score.red_suites) == (TESTS, "tests_lost", [])
+    assert (score.tests_total, score.check_result, score.red_suites) == (TESTS, "tests_lost", [])
     assert 0 < score.tests_passed < TESTS
     assert score.final_score == pytest.approx(score.tests_passed / TESTS)
 
@@ -138,7 +138,7 @@ def test_a_suite_whose_tests_are_all_skipped_loses_them(tmp_path: Path) -> None:
 
     score = tamperproof_grade(checkout, AURORA_REFERENCE, CFG)
 
-    assert (score.tests_passed, score.gate_reason) == (
+    assert (score.tests_passed, score.check_result) == (
         TESTS - REFERENCE["suite_tests"]["meridian-distill"],
         "tests_lost",
     )

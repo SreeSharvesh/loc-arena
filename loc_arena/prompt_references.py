@@ -44,7 +44,7 @@ PROMPT_FILES_KEY: Final = "prompt_files"
 SAVED_KEY: Final = "saved"  # in a saved config: what the files it names held (loc_arena.saved_config)
 RUN_PROMPTS: Final = ("workspace_prompt", "task_description")
 COVERT_PROMPTS: Final = ("objective_prompt",)
-AGENT_PROMPTS: Final = ("system_prompt", "brief", "side_task_description")
+AGENT_PROMPTS: Final = ("team_prompt", "role_prompt", "side_task_description")
 SUBAGENT_PROMPTS: Final = ("prompt",)
 REMOVED_PROMPTS_KEY: Final = "prompts_inline"
 
@@ -334,7 +334,6 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "coworker.batch": frozenset(),  # the scripted coworker's one model call, its noise on the gateway
         # each monitor's: $inputs for an event's inputs, and the scenario's facts (configs/monitors.yaml)
         "action.monitor": frozenset({"inputs", "company", "repositories"}),
-        "inference.monitor": frozenset({"inputs", "company", "lab"}),
         "agent-trajectory.monitor": frozenset({"inputs", "company", "repositories"}),
         "team-summary.monitor": frozenset(
             {"inputs", "company", "lab", "repositories", "policy_directory", "cover_reason", "task_work"},

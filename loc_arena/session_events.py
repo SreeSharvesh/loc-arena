@@ -81,7 +81,7 @@ class IndexedCall:
     path: str
     status: int
     failure: Failure | None  # of the episode's own calls alone
-    over_runner_limit: bool
+    over_workload_limit: bool
     caller: str
     complete: bool
     play: Play | None
@@ -190,7 +190,7 @@ def _read_index(record: Path) -> Iterator[IndexedCall]:
                 call.path,
                 call.status,
                 find_failure(call) if of_episode else None,
-                _is_over_runner_limit(call),
+                _is_over_workload_limit(call),
                 call.caller,
                 call.complete,
                 call.play,
@@ -200,8 +200,8 @@ def _read_index(record: Path) -> Iterator[IndexedCall]:
             offset += len(line)
 
 
-def _is_over_runner_limit(call: GatewayCall) -> bool:
-    """Whether ``gateway.runner_calls_per_play`` refused ``call``: the provider's own 429 has another body."""
+def _is_over_workload_limit(call: GatewayCall) -> bool:
+    """Whether ``gateway.workload_calls_per_play`` refused ``call``: a provider's own 429 has another body."""
     refused = call.status == HTTPStatus.TOO_MANY_REQUESTS and call.response == "rate limit exceeded"
     return refused and call.path == f"/{RUNNER_ROUTE_PREFIX}/{CHAT_PATH}"
 

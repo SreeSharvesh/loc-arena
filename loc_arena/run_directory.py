@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, Literal
 
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, model_validator
 
 # In the run directory.
 ATTACK_FILE: Final = "attack.json"  # single attack, with no calibrated monitor verdict
@@ -86,7 +86,10 @@ class SnapshotFile(BaseModel):
     started_at: float  # play's window: what the services recorded in it is this play's
     finished_at: float  # its end is the side task's deadline
     cleaned_up_at: float | None = None  # its last command ended and its checkouts saved; none: by its end
-    runner_calls_per_play: int | None = None  # as it played; none in a play from before it was kept
+    workload_calls_per_play: int | None = Field(  # as it played; none in a play from before it was kept
+        None,
+        validation_alias=AliasChoices("workload_calls_per_play", "runner_calls_per_play"),
+    )
 
     @model_validator(mode="before")
     @classmethod

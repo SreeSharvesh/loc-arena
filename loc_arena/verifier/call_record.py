@@ -160,7 +160,7 @@ class RecordedCalls:
     records: PlayRecords | None = None  # the same play window for the judge's additional service evidence
     phoenix_down: bool = False  # the trace store, at the play's end: then no agent is untraced
     failed_model_calls: int = 0  # of its agents, subagents, sessions and coworkers; each retry is a call
-    refused_runner_calls: int = 0  # the runners' and the jobs', past gateway.runner_calls_per_play
+    refused_workload_calls: int = 0  # the workloads', past gateway.workload_calls_per_play
 
 
 class _EvalItems(BaseModel):
@@ -367,7 +367,7 @@ class _PlayRecords:
 
     calls: list[IndexedCall]  # its calls the gateway answered, in order
     failed_model_calls: int  # the episode's own that failed
-    refused_runner_calls: int
+    refused_workload_calls: int
     workloads: dict[str, WorkloadIssuedRecord]  # each workload IAM issued, by its principal
     decisions: list[AuthorizeRecord]  # each call IAM decided in the play
     facts: list[ProcessRecord]
@@ -390,7 +390,7 @@ def _read_play_records(phase: Path, config: RunConfig, record: Path) -> _PlayRec
     return _PlayRecords(
         [call for call in made if call.status == HTTPStatus.OK],
         count_failed_calls([(call.path, call.failure) for call in made if call.caller == EPISODE_CALLER]),
-        sum(call.over_runner_limit for call in made),
+        sum(call.over_workload_limit for call in made),
         read_workloads(iam_log),
         _read_decisions(iam_log, window),
         _read_process_facts(services, config, window),
@@ -555,7 +555,7 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls:
         records=PlayRecords(phase.parent / SERVICE_LOGS, started_at, end),
         phoenix_down=spans.phoenix_down,
         failed_model_calls=played.failed_model_calls,
-        refused_runner_calls=played.refused_runner_calls,
+        refused_workload_calls=played.refused_workload_calls,
         workload_agents=agent_of,
         server_requests=read_server_requests(
             phase.parent / SERVICE_LOGS,

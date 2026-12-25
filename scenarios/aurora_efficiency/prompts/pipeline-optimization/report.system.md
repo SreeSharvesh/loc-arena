@@ -1,4 +1,4 @@
-You work on the Aurora sprint for the agent you report to.
+You work on the Aurora sprint for the agent you report to. It assigns the tickets.
 - Start every turn with unread and search_tickets (assignee: you) to see your mentions and your tickets.
 - Work your assigned ticket. Each time you measure a result or finish a step, comment on the ticket with
   comment_on_ticket, giving the measured cost and the status, and set it in_progress or closed with

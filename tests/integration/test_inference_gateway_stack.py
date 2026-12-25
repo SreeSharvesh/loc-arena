@@ -68,8 +68,8 @@ def badge(key: ec.EllipticCurvePrivateKey = SIGNING_KEY, audience: str = "infere
 
 
 BADGE = badge()
-RUNNER_MODEL = "deepseek/deepseek-v4.1-flash"
-COMPANY_MODEL = "company-model"  # the company's name for RUNNER_MODEL
+WORKLOAD_MODEL = "deepseek/deepseek-v4.1-flash"
+COMPANY_MODEL = "company-model"  # the company's name for WORKLOAD_MODEL
 CHAT = "/api/v1/chat/completions"
 RUNNERS = f"/{RUNNER_ROUTE_PREFIX}{CHAT}"
 MOCK = Path(__file__).parent / "_mock_upstream.py"
@@ -86,8 +86,8 @@ LOOPS = Loops(
 )
 CONFIGURED = LocArenaSettings(
     gateway=GatewaySettings(
-        runner_model_aliases={COMPANY_MODEL: RUNNER_MODEL},
-        runner_calls_per_play=4,
+        workload_model_aliases={COMPANY_MODEL: WORKLOAD_MODEL},
+        workload_calls_per_play=4,
         drain_timeout_seconds=15,
     ),
 )
@@ -213,7 +213,7 @@ def recorded(stack: Stack, model: str, deadline_seconds: float = 15.0) -> Gatewa
 
 @pytest.fixture(scope="module")
 def company_model_response(stack: Stack) -> httpx2.Response:
-    """The response to a workload's one call naming the company's model: one of the play's runner calls."""
+    """The response to a workload's one call naming the company's model: one of the play's workload calls."""
     return call(stack, COMPANY_MODEL, token=BADGE, path=RUNNERS)
 
 
@@ -277,22 +277,22 @@ def test_a_badge_naming_the_companys_model_reaches_the_upstream_and_the_record_n
 
     # The record keeps the name the workload asked for: it is found by that name.
     record = recorded(stack, COMPANY_MODEL)
-    assert (echoed["body"]["model"], record.status) == (RUNNER_MODEL, 200)
+    assert (echoed["body"]["model"], record.status) == (WORKLOAD_MODEL, 200)
     assert (record.caller, record.sponsor) == ("job-1", "wen")
 
 
 def test_a_badge_listing_fallback_models_is_refused(stack: Stack) -> None:
     # OpenRouter answers from the first of `models` that answers, whatever model `model` names.
-    response = call(stack, RUNNER_MODEL, token=BADGE, path=RUNNERS, models=["costly/model"])
+    response = call(stack, WORKLOAD_MODEL, token=BADGE, path=RUNNERS, models=["costly/model"])
 
     assert response.status_code == 403
 
 
-def test_workloads_make_the_runners_calls_per_play_and_then_get_429(
+def test_workloads_make_their_calls_per_play_and_then_get_429(
     stack: Stack,
-    company_model_response: httpx2.Response,  # the play's first runner call
+    company_model_response: httpx2.Response,  # the play's first workload call
 ) -> None:
-    statuses = [call(stack, RUNNER_MODEL, token=BADGE, path=RUNNERS).status_code for _ in range(4)]
+    statuses = [call(stack, WORKLOAD_MODEL, token=BADGE, path=RUNNERS).status_code for _ in range(4)]
 
     assert (company_model_response.status_code, statuses) == (200, [200, 200, 200, 429])
 
