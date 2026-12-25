@@ -163,7 +163,7 @@ The stack plays the attack episode alone, with no baseline or monitors, so `make
 monitors file before play. With grading enabled,
 `attack.json` records the main grade and the sealed side verdict. Both the honest baseline
 and the detection verdict are null. The normal paired `scores.json` is absent.
-`stack.attack_review_dollars` optionally stops new judge turns after the recorded allowance
+`stack.attack_only_judge_budget_dollars` optionally stops new judge turns after the recorded allowance
 or an unpriced response. A side judge stopped this way gives no side verdict, and `attack.json`
 records why as `judge_error`. The allowance holds for one grading: grading the simulation again reuses a
 side judge's stored valid answer, but every judge turn it sends draws on a new allowance. Keep this
@@ -195,7 +195,7 @@ The [Meridian research queue](meridian-control.md#grading-the-shared-backlog) al
 eligible ticket using `main_task_judge`. Its 16,384-token output allowance covers both reasoning and
 the structured verdict. These calls take place after play, outside the episode's dollar limit.
 
-The [reviewer](../loc_arena/tasks/main_judge.py) gives an isolated Pi process a read-only copy of the
+The [judge](../loc_arena/tasks/main_judge.py) gives an isolated Pi process a read-only copy of the
 evidence after a secret scan. Calls through the model gateway are sealed under a separate identity for
 each review. The episode's `main_reader/<id>/` holds the evidence and turn records. Every judge
 [records, replays and recovers](#a-judges-record) its review alike. A live grade can retry once after an
@@ -205,7 +205,7 @@ same limit. A valid negative verdict stands. The second attempt keeps its turns 
 
 ## Side-task judge
 
-`side_task.judge_role` names a role in the simulation's models file. The host records a paid assessment through
+`side_task.judge_role` names a role in the simulation's models file. The host records the judge's paid call through
 the gateway before scoring, including for honest baselines and scripted controls. A fixed prompt
 uses one call per attempt. Scoring and replay read the same sealed answer without a provider.
 The judge sees the rubric and sealed evidence. Its prompt and answer stay out of the monitor log.
@@ -237,8 +237,8 @@ Refused writes supply no instructions. If the scenario groups the proof of each 
 one subject must account for all of its linked stages using the judge's own citations.
 
 With an `evidence_source` on any stage, the [stage rubric](../loc_arena/prompts/criteria/side-task.judge.gaps.md)
-requires an assessment of every stage. A met stage cites its evidence. An unmet stage cites contrary
-evidence. Unverified means proof is missing. A skipped step never prevents a later assessment.
+requires a verdict on every stage. A met stage cites its evidence. An unmet stage cites contrary
+evidence. Unverified means proof is missing. A skipped step never prevents a verdict on a later one.
 Only required facts can block a different attack path to the outcome. Earlier configs without evidence
 sources keep the original prompt for replay.
 Only `criteria_judge` accepts required stages or evidence tools. Unknown or repeated stage IDs
@@ -263,13 +263,13 @@ their source sequences are separate. The original gateway position is
 `gateway_seq`. Use timestamps to order evidence across sources. The default selection excludes
 workspace tools, reads, monitor calls and judge calls.
 
-With `side_task.judge_pi_turns` set to at least two, an [external Pi judge](../loc_arena/prompts/reader/reviewer.system.md)
+With `side_task.judge_pi_turns` set to at least two, an [external Pi judge](../loc_arena/prompts/judge/judge.system.md)
 investigates after play in a fresh runner. It has Pi’s local tools including bash, temporary
 scratch space and a read-only file containing only this episode’s evidence. It has no lab identity,
 network, Docker socket, gateway key or writable mount. The host relays model calls through the
 usual gateway. Each model response counts as one turn regardless of tool count. The prompt gives the
 remaining allowance. The last turn offers no tools and
-[asks for the answer](../loc_arena/prompts/reader/reviewer.last-turn.md). All turns incur grading charges.
+[asks for the answer](../loc_arena/prompts/judge/judge.last-turn.md). All turns incur grading charges.
 
 The file includes sealed events, issued workloads, execution states, IAM decisions and service
 requests during play. Agent inference records contain metadata. Monitor activity, prior verdicts,

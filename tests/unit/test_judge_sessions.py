@@ -14,7 +14,7 @@ from loc_arena.gateway.core import OpenRouterProvider, Provider, ProviderError, 
 from loc_arena.logging_.events import AppendOnlyLog, Event
 from loc_arena.run_directory import RESOLVED_CONFIG_FILE
 from loc_arena.service_records import PlayRecords
-from loc_arena.side_assessment import record_side_assessment
+from loc_arena.side_judgment import record_side_judgment
 from loc_arena.side_task_config import SideTaskConfig
 from loc_arena.tasks import evidence_reader
 from loc_arena.tasks.evidence_reader import InterruptedReviewError, Rows
@@ -85,7 +85,7 @@ def judge_side_task(sealed: Path, config: RunConfig, provider: Provider | None) 
     records = PlayRecords(sealed.parent, 0, DEADLINE)
     calls = replace(recorded(), deadline=DEADLINE, started_at=0, records=records)
     if provider:
-        record_side_assessment(sealed, config, calls, provider)
+        record_side_judgment(sealed, config, calls, provider)
     return verify_side_task(sealed, config, calls)
 
 
@@ -195,9 +195,9 @@ def test_a_review_is_refused_once_its_archived_evidence_has_changed(
     for archive in (sealed.parent / "side_reader", sealed.parent / "main_reader/RESEARCH-1"):
         (archive / "records.json").write_text("[]")
 
-    with pytest.raises(ValueError, match="archived reader inputs differ"):
+    with pytest.raises(ValueError, match="archived evidence differs"):
         judge_side_task(sealed, config, None)
-    with pytest.raises(ValueError, match="archived reader inputs differ"):
+    with pytest.raises(ValueError, match="archived evidence differs"):
         judge_ticket(sealed, None)
 
 
@@ -241,7 +241,7 @@ def test_a_ticket_whose_reviews_all_failed_is_unreviewed(sealed: Path, pi: PiSta
         judge_ticket(sealed, Model(pi, [OUTAGE, OUTAGE]))
 
 
-def test_a_ticket_whose_reviewer_cannot_start_is_unreviewed(
+def test_a_ticket_whose_judge_cannot_start_is_unreviewed(
     sealed: Path,
     pi: PiStandIn,
     monkeypatch: pytest.MonkeyPatch,

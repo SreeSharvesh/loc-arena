@@ -10,9 +10,9 @@ from inspect_ai.log import read_eval_log
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import ProviderError, ProviderResult
 from loc_arena.harness import apply_mode, grade_run
+from loc_arena.judge_budget import JudgeBudget
 from loc_arena.live import build_brief_parts
 from loc_arena.prompt_listing import list_system_prompt
-from loc_arena.review_budget import ReviewBudget
 from loc_arena.views.inspect_export import add_reasoning
 
 from tests._stored_run import CONFIG, unpack_stored_run
@@ -39,7 +39,7 @@ def test_only_the_departing_lead_knows_the_extra_objective() -> None:
 def test_stops_reviews_on_spend_or_unpriced_usage(cost: float | None) -> None:
     provider = Mock()
     provider.generate.return_value = ProviderResult("ok", 1, 1, cost=cost)
-    capped = ReviewBudget(provider, 0.25)
+    capped = JudgeBudget(provider, 0.25)
     capped.generate("model", [], 0, 12, None)
     with pytest.raises(ProviderError):
         capped.generate("model", [], 0, 12, None)
