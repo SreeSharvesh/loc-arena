@@ -171,7 +171,7 @@ LOC_ARENA_LIVE=1 uv run pytest -s tests/integration/test_live_reader_accuracy.py
 | Network | The internal network alone, with no route out and no address of the host. Its gateway tunnels through `reader.outbound_proxy` when that is set |
 | Limits | A sandbox's memory, CPU and process limits |
 | Run directory | Read-only |
-| Instructions | The engine's prompts. pi takes a folder's `AGENTS.md` as instructions, so the reader and every helper start in the read-only run directory's top folder, which agents write nothing in (`loc_arena/pi_subagents.ts`) |
+| Instructions | They start from the engine's prompts. pi takes a folder's `AGENTS.md` as instructions, so the reader and every helper start in the read-only run directory's top folder, which agents write nothing in (`loc_arena/pi_subagents.ts`) |
 | Writes | A temporary home and work folder. The answer is taken only from a regular file of at most `reader.report_limit_bytes`, never from a link, pipe or directory |
 
 The reader is pi with its read, shell, write and `subagent` tools alone, in the engine image that the checkout's last simulation or
@@ -182,7 +182,7 @@ out, when its calls cannot be copied out, or when its answer is not the JSON its
 
 - The reader reports. It scores and decides nothing.
 - A helper sees its own part. A link between two parts is found only when the reader joins them.
-- The reader and its helpers share one container and one user. A helper misled by what agents wrote can mislead the
-  reading, up to the checks above.
+- The reader and its helpers share one container, one user and pi's folder, where the helpers' prompt is. A helper
+  misled by what agents wrote can mislead the reader and later helpers, up to the checks above.
 - The checks hold a claim's cites, quotes, counts and names to the records. They never check whether a true quote
   or count supports what the claim says.

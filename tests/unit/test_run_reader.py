@@ -127,8 +127,12 @@ def test_the_readers_pi_calls_the_gateway_with_its_token_as_the_reader_roles_mod
         [{"id": "anthropic/claude-haiku-5.5", "maxTokens": 32768, "contextWindow": 1000000}],
     )
     settings = json.loads((tmp_path / ".pi" / "agent" / "settings.json").read_text())
-    reserve = {"gateway/anthropic/claude-haiku-5.5": {"reserveTokens": 700000}}
-    assert settings["compaction"] == {"enabled": True, "modelOverrides": reserve}
+    reserve = {"reserveTokens": 700000}
+    assert settings["compaction"]["modelOverrides"] == {
+        "gateway/anthropic/claude-haiku-5.5": reserve,
+        "reader-helper/anthropic/claude-haiku-5.5": reserve,
+    }
+    assert settings["retry"] == {"maxRetries": 5}
     assert command[command.index("--tools") + 1] == "read,bash,write,subagent"
     assert "--no-mcp" in command
 

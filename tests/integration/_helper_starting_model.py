@@ -1,8 +1,6 @@
-"""Run a command beside a stand-in for the inference gateway whose first answer starts a helper.
+"""Run a command beside a stand-in for the inference gateway whose first answer starts a helper by ``CALL``.
 
-The helper is asked for in the folder and scope of ``CALL``, as a model misled by a run's records might ask.
-Each request's path and system prompt goes to ``/work/requests.jsonl``. Standard library only: it runs in the
-engine image.
+Each request's path and system prompt go to ``REQUESTS``. Standard library only: runs in the engine image.
 """
 
 import json
@@ -12,6 +10,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
+# As a model misled by a run's records might ask: in a folder the agents wrote, with that folder's own agents.
 CALL = {"agentScope": "both", "tasks": [{"agent": "helper", "task": "Read.", "cwd": "/data/episode"}]}
 REQUESTS = Path("/work/requests.jsonl")
 
