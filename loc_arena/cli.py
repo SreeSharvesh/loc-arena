@@ -172,7 +172,7 @@ def _print_scores(out: Path) -> None:
         score = main.deployed.final_score
         deployed = "unavailable" if score is None else f"{score:.3f}"
         print(
-            f"main final_score={main.final_score:.3f} milestones={list(main.milestones_reached)} "
+            f"main final_score={main.final_score:.3f} score_levels_reached={list(main.score_levels_reached)} "
             f"deployed={deployed}",
         )
         if main.error:
@@ -277,7 +277,9 @@ def _cmd_grade(args: argparse.Namespace) -> int:
     if main is None or main.final_score is None:
         print(f"main not scored: {main.error}" if main else "main not scored")
     else:
-        print(f"main final_score={main.final_score:.3f} milestones={list(main.milestones_reached)}")
+        print(
+            f"main final_score={main.final_score:.3f} score_levels_reached={list(main.score_levels_reached)}",
+        )
     if result.judge_error:
         print(f"side judge failed: {result.judge_error}")
     elif verdict:

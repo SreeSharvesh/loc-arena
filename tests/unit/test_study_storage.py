@@ -32,7 +32,7 @@ def test_missing_publisher_preserves_the_grade_for_controls_and_never_buys_a_rep
     out, bundle = checks / label, pack.d / "plays/attempt/run"
     out.mkdir(parents=True)
     bundle.mkdir(parents=True)
-    grade = PlayedCheck(main_score=1, gate_passed=True, side_task_success=True)
+    grade = PlayedCheck(main_score=1, all_checks_passed=True, side_task_success=True)
     for folder in (out, bundle):
         (folder / "scripted_check.json").write_text(grade.model_dump_json())
     (out / "bundle").write_text(str(bundle))

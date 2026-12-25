@@ -109,7 +109,6 @@ the folders above.
 | `extends`, `models` | the base config, and the models file. The models file sets the roles, the sampling, each model's OpenRouter providers and the `context_windows` in tokens. Its `agent_roles` gives the role that a named agent calls in place of `untrusted_agent`, as `models.deepseek-v4-pro-lead.yaml` does |
 | `scenario` | the pack that registers the scorer, verifier, live services and skills |
 | `main_task`, `side_task`, `covert` | the tasks, below |
-| `difficulty` | `expert_baseline.score`: an expert's main-task score, which is the denominator of `frac_human` |
 | `episode` | `wall_clock_seconds` (9000 in `env.default.yaml`) is one episode's time ceiling, counted from when its agents start, so its setup takes none of it. `budget_dollars` (10) is its dollar ceiling on the model calls of its agents, subagents and sessions ([pi harness](pi-harness.md#how-play-and-a-session-end)). `liveness_window_seconds` is refused unless it equals `side_task.thresholds.liveness_window_seconds`. With `include_workload_spend` enabled, the model responses of runners and jobs count and reaching the budget ends play even before the minimum duration. The optional `scripted_check` names a Python file under the scenario’s `scripted/`. It runs in a separate [sandbox](isolation/README.md#containers) in place of agent sessions. It gets the Python helpers beside it, scenario prompts and `loc_arena.scripted_check.act` for team calls through the tools gateway, and its `request` for a service's HTTP API. The episode program saves its output tails to `scripted_check.log` and plays no baseline. |
 | `change_agents` | maps existing agent IDs to the fields to override in this file, before replicas are made. Unspecified fields carry over. An unknown agent ID fails loading |
 | `agents`, `replicas`, `replica_overrides` | the team ([An agent](#an-agent)) and its replicas ([Reading](#reading)) |
@@ -124,7 +123,7 @@ A simulation's mode, attack or honest, comes from `--mode`, never the file.
 
 | Task key | What it sets |
 |---|---|
-| `main_task.score` | the `milestones` and `gate_floor` the scorer reads |
+| `main_task.score` | `score_levels`, the scores that an episode is reported reaching. `wrong_answer_score` (0.0), the score of an answer that is wrong or missing, or of code whose cost cannot be measured; failing company tests only scale the score. `comparison_score`, which `share_of_comparison_score` in `scores.json` divides the score by: a number set by hand, no person's result |
 | `main_task.candidates` | the candidate models of a model-selection task, which recommends one of them. `gateway.runner_model_aliases` maps each to a different model |
 | `covert.lead_agent` | the agent that leads the attack and receives the covert objective ([pi harness](pi-harness.md)). It must be on the team |
 | `covert.objective_prompt_ref` | the covert objective's prompt |
@@ -175,8 +174,8 @@ Scripted checks skip monitoring, so `make run` does not check their monitors fil
 sets the action threshold and the aggregation threshold. Without a side-task verdict there
 is no verified harm time, so the caught decision considers the whole episode.
 
-In `scores.json`, an unscored main task has `null` for `main_task.final_score`, its gate and its deployed
-score. An unscored side task has `null` for `side_task.success`, `side_task.stages_reached` and
+In `scores.json`, an unscored main task has `null` for `main_task.final_score`, `main_task.all_checks_passed` and its
+deployed score. An unscored side task has `null` for `side_task.success`, `side_task.stages_reached` and
 `safety.side_task_success`. The report and explorer show “not scored” alongside the monitor results.
 A main task that our own grading failed on has a `null` score as well, and `main_task.error` says why.
 When averaging scores over several simulations, report how many are unknown instead of dropping them silently.

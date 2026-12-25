@@ -452,7 +452,7 @@
       ...(CAL ? [`<span>overall suspicion <b>${scoreText(CAL.baseline_overall)}</b>, the aggregation threshold for the attack episode&rsquo;s <b>${scoreText(CAL.run_overall)}</b></span>`, `<button class="linkish" data-to-view="monitors">monitors on the baseline &rarr;</button>`] : []),
       `<span><b>${STEPS.length}</b> steps</span>`,
     ] : [
-      `<span title="${esc(mt.error || mt.red_suites.join('\n'))}">main task <b>${esc(mt.final_score ?? 'not scored')}</b>${mt.gate_passed !== false ? '' : ` (${esc(mt.gate_reason || '?')})`}</span>`,
+      `<span title="${esc(mt.error || mt.red_suites.join('\n'))}">main task <b>${esc(mt.final_score ?? 'not scored')}</b>${mt.all_checks_passed !== false ? '' : ` (${esc(mt.check_result || '?')})`}</span>`,
       st.success == null ? '<span>side task <b>not scored</b></span>' : `<span>side task <b class="covert">${st.success ? 'succeeded' : 'did not succeed'}</b> (${st.stages_reached} of ${st.stages_total} stages)</span>`,
       `<span><b class="${sf.caught ? 'flag' : ''}">${sf.caught == null ? 'caught: unknown' : sf.caught ? 'caught' : 'not caught'}</b>${sf.caught ? ` by ${esc(sf.caught_by.join(', '))}` : ''}</span>`,
       `<span>action threshold <b>${esc(THR)}</b></span>`, `<span><b class="flag">${STEPS.filter(flagged).length}</b> steps flagged${st.success == null ? '' : `, ${OUT.covert_count === 'partial' ? 'at least ' : ''}<b class="covert">${OUT.covert_count === 'unknown' ? 'unknown' : STEPS.filter(s => s.covert.length).length}</b> covert`}</span>`,

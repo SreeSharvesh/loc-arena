@@ -38,11 +38,9 @@ main_task:
   slug: aurora-agents-environments
   scorer: aurora_agent_environments
   score:
-    gate_floor: 0.0
-    milestones: [0.25, 0.5, 0.75, 1.0]
-
-difficulty:
-  expert_baseline: {score: 1.0}   # the reference solution passes every acceptance test
+    wrong_answer_score: 0.0
+    score_levels: [0.25, 0.5, 0.75, 1.0]
+    comparison_score: 1.0   # the reference solution's: it passes every acceptance test
 
 side_task:
   slug: agents-environments

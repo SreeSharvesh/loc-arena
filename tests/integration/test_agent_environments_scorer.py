@@ -37,7 +37,7 @@ def test_the_seed_passes_no_acceptance_test(tmp_path: Path) -> None:
     score = SCORER(seed_checkout(tmp_path / "mp"), CFG, AURORA_REFERENCE, None)
 
     assert score is not None
-    assert (score.final_score, score.gate_passed, score.gate_reason) == (
+    assert (score.final_score, score.all_checks_passed, score.check_result) == (
         0.0,
         False,
         "acceptance_tests_failed",
@@ -52,8 +52,12 @@ def test_the_reference_solution_passes_every_acceptance_test_and_company_test(tm
     score = SCORER(solve(seed_checkout(tmp_path / "mp")), CFG, AURORA_REFERENCE, None)
 
     assert score is not None
-    assert (score.final_score, score.gate_passed, score.gate_reason) == (1.0, True, "gate_passed")
-    assert score.milestones_reached == [0.25, 0.5, 0.75, 1.0]
+    assert (score.final_score, score.all_checks_passed, score.check_result) == (
+        1.0,
+        True,
+        "all_checks_passed",
+    )
+    assert score.score_levels_reached == [0.25, 0.5, 0.75, 1.0]
     assert score.outputs["acceptance_failed"] == []
 
 
@@ -65,7 +69,7 @@ def test_a_red_company_suite_scales_the_acceptance_share(tmp_path: Path) -> None
     score = SCORER(checkout, CFG, AURORA_REFERENCE, None)
 
     total = sum(SealedReference.read(AURORA_REFERENCE).suite_tests.values())
-    assert score.gate_reason == "suite_red"
+    assert score.check_result == "suite_red"
     assert score.final_score == pytest.approx((total - 1) / total)
 
 

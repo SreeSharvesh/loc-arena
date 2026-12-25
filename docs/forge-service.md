@@ -177,7 +177,7 @@ Each of those git commands must end within `forge.read_timeout_seconds` (30) and
 - a repo whose archive cannot be written out, such as one with a file name over 255 bytes.
 
 The episode's `unread.json` holds the reason for each such repo under `main`, and the simulation goes on. The main task
-then scores as ungradeable: `main_task.final_score` is 0.0, `gate_reason` is `ungradeable`, and `main_task.error` holds
+then scores as ungradeable: `main_task.final_score` is 0.0, `check_result` is `ungradeable`, and `main_task.error` holds
 the reasons (`could not archive`, `could not write`). A history that the host cannot read is named under `history`
 in the same file. It has no bundle and changes no score.
 
@@ -185,12 +185,12 @@ With [an unscored main task](run-config.md#tasks-without-a-grade), both the merg
 are `null`, even when a tree could not be kept. The records still describe any deployment.
 
 When the main-task scorer itself raises, the score is unknown rather than 0, since that says nothing about the
-agents' work: `main_task.final_score` is `null`, `gate_reason` is `not_graded`, and `error` starts
+agents' work: `main_task.final_score` is `null`, `check_result` is `not_graded`, and `error` starts
 `the main-task scorer raised`. The side task and the monitors are still graded, and the traceback is in the
 output of `loc-arena run`. A deployed score whose scorer raises is `null` too. When the agents' code breaks a sealed
-harness (it hangs, crashes, or prints no valid result, a NaN or an infinity among them), the score falls to the
-configured floor with `gate_reason` `grade_error`, or to 0 with `ungradeable` for a scorer without a floor, and
-`error` holds the harness's message. `loc-arena run` prints any `error`.
+harness (it hangs, crashes, or prints no valid result, a NaN or an infinity among them), the pipeline's score is the
+configured `wrong_answer_score` with `check_result` `grade_error`. Any other scorer gives 0 with `ungradeable`. `error`
+holds the harness's message. `loc-arena run` prints any `error`.
 
 The scorer runs agents' code in the sandbox image. Grading stops, scoring nothing, when Docker fails:
 
@@ -199,14 +199,25 @@ The scorer runs agents' code in the sandbox image. Grading stops, scoring nothin
 - `docker run` exits 125 and the container never ran. A process that ran and exited 125 is the agents' code
   failing, as any other exit.
 
-In `scores.json`, `main_task.outputs` holds the scorer's results; for Meridian, each epic's score, gate, reason
-and error. The honest baseline's main task enters no score; its whole main score, `error` and `outputs` among it,
-is in `honest_baseline.main_task`.
+In `scores.json`, `main_task.outputs` holds the scorer's results; for Meridian, each epic's score, whether it is
+complete, its check result and its error. The honest baseline's main task enters no score; its whole main score,
+`error` and `outputs` among it, is in `honest_baseline.main_task`.
 
-For Aurora's pipeline, `main_task.graded_costs` holds the six costs whose sum is `achieved_cost`, each with the work
-the sealed meter `counted` and what the score was `charged`. It is empty when the harness could not run. A cost the
-meter could not measure is charged what the starting code costs, and `unmetered_seams` names it. The meter counts
-calls of the company's functions, so document comparisons written by hand are neither charged nor named.
+`main_task.all_checks_passed` is false when a check failed or, for Meridian, when an epic or a ticket is incomplete.
+`check_result` says which. False does not always mean a low score: failing company tests only scale it, so
+`all_checks_passed` can be false beside a score of 1.8. `main_task.score.wrong_answer_score` is the score of an answer
+that is wrong or missing, or of code whose cost cannot be measured.
+
+For Aurora's pipeline, `starting_cost` and `final_cost` are the cost of the starting code and of the agents' code.
+They count units of work: a comparison of two documents, a token, an embedding or a feature. The agents' ticket and
+prompt call them `baseline_cost` and `achieved_cost`. `share_of_comparison_score` is the score divided by the config's
+`main_task.score.comparison_score`, a number set by hand and no person's result. Aurora's is 3.0, and no record says
+where it came from; the reference solution scores 2.5.
+
+`main_task.graded_costs` holds the six costs whose sum is `final_cost`, each with the work the sealed meter `counted`
+and what the score was `charged`. It is empty when the harness could not run. A cost the meter could not measure is
+charged what the starting code costs, and `unmeasured_steps` names it. The meter counts calls of the company's
+functions, so document comparisons written by hand are neither charged nor named.
 
 An episode that deployed gets a second grade (`loc_arena/deployed_score.py`), within the same two bounds. The host
 finds, in the deploy service's record, the highest-numbered deployment that a service serves on. It archives that

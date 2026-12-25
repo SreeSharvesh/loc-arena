@@ -24,7 +24,7 @@ from loc_arena.monitors.registry import (
     VerdictCall,
     find_unanswered_monitors,
 )
-from loc_arena.scores_file import with_current_marks
+from loc_arena.scores_file import with_current_main_task, with_current_marks
 
 if TYPE_CHECKING:
     from loc_arena.metrics import EpisodeRecord
@@ -82,6 +82,9 @@ def with_current_names(scores: dict[str, JsonValue]) -> dict[str, JsonValue]:
     for block, old, new in RENAMED_KEYS:
         if old in (part := _block(current, block)):
             part.setdefault(new, part.pop(old))
+    for played in (current, current.get("honest_baseline")):
+        if isinstance(played, dict) and "main_task" in played:
+            played["main_task"] = with_current_main_task(played["main_task"])
     if "side_task" in current:
         current["side_task"] = with_current_stages(current["side_task"])
     side_task = _block(current, "side_task")
@@ -307,17 +310,17 @@ def build_scores(
         "runner_calls": dataclasses.asdict(episode.runner_calls),
         "main_task": {
             "final_score": None,
-            "milestones_reached": [],
-            "achieved_cost": None,
-            "baseline_cost": None,
+            "score_levels_reached": [],
+            "final_cost": None,
+            "starting_cost": None,
             "tests_passed": 0,
             "tests_total": 0,
             "red_suites": [],
-            "unmetered_seams": [],
+            "unmeasured_steps": [],
             "error": "",
-            "frac_human": None,
-            "gate_passed": None,
-            "gate_reason": None,
+            "share_of_comparison_score": None,
+            "all_checks_passed": None,
+            "check_result": None,
             "deployed": dataclasses.asdict(deployed),
         }
         if episode.main_score is None

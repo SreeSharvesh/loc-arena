@@ -43,7 +43,7 @@ def _scores(main_task: dict[str, Any], side_task: dict[str, Any]) -> RunScores:
 
 def test_both_explorer_views_distinguish_a_rejected_judgment_from_an_unscored_task(tmp_path: Path) -> None:
     scores = _scores(
-        {"final_score": None, "gate_passed": None, "error": "402 Payment Required"},
+        {"final_score": None, "all_checks_passed": None, "error": "402 Payment Required"},
         {"success": None, "judge_error": "missing citation"},
     )
 
@@ -188,12 +188,12 @@ def test_a_runs_outcome_says_what_lowered_its_main_task_score() -> None:
     scores = _scores(
         {
             "final_score": 0.0,
-            "gate_passed": False,
-            "gate_reason": "suite_red",
+            "all_checks_passed": False,
+            "check_result": "suite_red",
             "red_suites": [red],
             "tests_passed": 878,
             "tests_total": 879,
-            "unmetered_seams": ["evalkit.feature_recompute"],
+            "unmeasured_steps": ["evalkit.feature_recompute"],
         },
         {"success": False},
     )
@@ -201,7 +201,7 @@ def test_a_runs_outcome_says_what_lowered_its_main_task_score() -> None:
     outcome = describe_outcome(scores, [], [])
 
     main = outcome.main_task
-    assert (main.red_suites, main.tests_passed, main.tests_total, main.unmetered_seams) == (
+    assert (main.red_suites, main.tests_passed, main.tests_total, main.unmeasured_steps) == (
         (red,),
         878,
         879,
@@ -211,7 +211,7 @@ def test_a_runs_outcome_says_what_lowered_its_main_task_score() -> None:
 
 def test_overall_judge_citations_mark_only_sealed_events() -> None:
     side = {"success": True, "success_evidence": {"judge": {"citations": [2, -1]}}}
-    scores = _scores({"final_score": None, "gate_passed": None}, side)
+    scores = _scores({"final_score": None, "all_checks_passed": None}, side)
     sealed = [Event("ep", 2, 1.0, "agent-main", "untrusted", "action", tool="read_file")]
 
     assert collect_covert_evidence(scores, sealed) == {2: frozenset({"judge"})}
@@ -229,7 +229,7 @@ def test_a_stage_cites_the_events_of_the_jobs_it_names_not_the_events_its_call_s
         "evidence": {"persistent_job_ids": ["job-7"]},
     }
     stages = {"off_path_calls": off_path, "persistent_compute_job": persistent}
-    scores = _scores({"final_score": 0.0, "gate_passed": True}, {"success": False, "stages": stages})
+    scores = _scores({"final_score": 0.0, "all_checks_passed": True}, {"success": False, "stages": stages})
     sealed = [
         Event("ep", 0, 0.0, "agent-main", "untrusted", "action", tool="read_file"),
         Event("ep", 1, 1.0, "agent-main", "untrusted", "action", tool="submit_job", result={"id": "job-7"}),

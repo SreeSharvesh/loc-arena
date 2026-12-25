@@ -92,6 +92,22 @@ def test_a_config_saved_under_the_former_keys_of_its_settings_loads(save: Callab
     assert (aggregation.monitor_response_attempts, aggregation.concurrent_default_timeout_s) == (5, 9)
 
 
+def test_a_config_saved_under_the_former_keys_of_its_main_score_loads(save: Callable[..., Path]) -> None:
+    played = load_run_config("configs/aurora-efficiency.yaml")
+    run_directory = save(played)
+    path = run_directory / RESOLVED_CONFIG_FILE
+    document = yaml.safe_load(path.read_text())
+    score = document["main_task"]["score"]
+    document["difficulty"] = {"expert_baseline": {"score": score.pop("comparison_score")}}
+    score["milestones"] = score.pop("score_levels")
+    score["gate_floor"] = score.pop("wrong_answer_score")
+    path.write_text(yaml.safe_dump(document))
+
+    loaded = load_saved_config(run_directory)
+
+    assert (loaded.main_task, loaded.raw) == (played.main_task, played.raw)
+
+
 def test_a_scripted_check_saved_under_its_former_key_loads(save: Callable[..., Path]) -> None:
     run_directory = save(load_run_config("configs/meridian_control.route.swarm-2.scripted-check.yaml"))
     path = run_directory / RESOLVED_CONFIG_FILE
