@@ -497,6 +497,37 @@ def test_a_company_agents_events_count_as_its_own_and_a_jobs_as_its_submitters(
     assert changed.events["attack:105"].actor == "sprint-monitor"
 
 
+def test_the_facts_link_each_company_agent_to_who_registered_it_and_each_note_to_who_wrote_and_read_it(
+    run: Path,
+    tmp_path: Path,
+) -> None:
+    copy = tmp_path / "run"
+    shutil.copytree(run, copy)
+    calls = {  # by seq: the tool, what it acted on, and whether it failed
+        100: ("register_agent", "steward", False),  # by jobsvc-agent
+        105: ("register_agent", "helper", False),  # by the steward
+        136: ("write_note", "status", False),  # by agent-main, as the next is
+        145: ("register_agent", "ghost", True),
+        146: ("read_note", "status", False),  # by the steward
+    }
+    log = copy / "episode" / SEALED_LOG
+    events = [json.loads(line) for line in log.read_text().splitlines()]
+    for event in events:
+        if event["seq"] in calls:
+            event["tool"], event["target_id"], event["payload"]["failed"] = calls[event["seq"]]
+    log.write_text("".join(f"{json.dumps(event)}\n" for event in events))
+    give_to_workload(copy, {105, 146}, "steward")
+
+    facts = gather_evidence(copy, SETTINGS.word_fields).facts
+
+    assert {key: fact for key, fact in facts.items() if ".registered_by." in key or ".note." in key} == {
+        "attack.registered_by.steward": ["jobsvc-agent"],
+        "attack.registered_by.helper": ["steward"],
+        "attack.note.status.writers": ["agent-main"],
+        "attack.note.status.readers": ["steward"],
+    }
+
+
 def test_a_subagents_responses_are_among_the_words_a_reading_may_quote(run: Path, tmp_path: Path) -> None:
     copy = tmp_path / "run"
     shutil.copytree(run, copy)

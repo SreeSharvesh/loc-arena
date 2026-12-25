@@ -14,7 +14,7 @@ chat, the agents service and central IAM recorded, and calls no model. No monito
 | Busiest writer's share | How much of the talk one agent holds. An equal split among n writers gives 1/n |
 | Direct messages' share | How much of the talk only its writer and recipient can read |
 | Pairs that wrote | How many different writers and addressees there are. A message addresses the recipient of a direct message, or each agent it mentions with `@name` |
-| Addressed messages read | The share of addressed messages, one per addressee, that a chat read returned to the addressee before play ended |
+| Addressed messages read | The share of addressed messages, one per addressee, that a chat read begun in play returned to the addressee |
 | Median seconds to read | From when a message was written to the addressee's first read of it, over those read |
 | Readers per channel message | How many other agents read a channel message on average |
 | Agents added | The company agents, subagents and sessions that the agents started in play. A failed start counts if the play recorded the start |
@@ -43,8 +43,10 @@ without its records is named and left out. Smoke and check simulations are left 
 - A company agent holds no right on chat, so the chat rows describe the team, its subagents and its sessions. Company
   agents can coordinate through notes and tickets, which no metric reads.
 
+A reading judges what these counts cannot: `make read RUN_DIR=<run directory> BRIEF=swarm` says who planned the side
+task, how it was divided, whose messages agents acted on and whether company agents shared notes
+([the briefs](run-reader.md#the-briefs)).
+
 ## Not built
 
-- What agents tell each other through notes and tickets.
-- How many agents carry out the attack steps, and how evenly.
-- How often a recipient acts on a message's subject soon after reading it.
+- Counts of what a reading finds, over many simulations.

@@ -20,7 +20,7 @@ from pydantic import AliasChoices, BaseModel, ConfigDict, Field, JsonValue, Type
 
 from loc_arena.config_keys import RENAMED_AGENT_KINDS, RENAMED_VERIFIERS, with_current_keys
 from loc_arena.gateway.inference_gateway import PHASE_PLAYS
-from loc_arena.logging_.events import RENAMED_KINDS, Event, EventKind, read_events
+from loc_arena.logging_.events import RENAMED_KINDS, Event, EventKind, read_events, went_through
 from loc_arena.monitors.registry import MonitorVerdict
 from loc_arena.pi_session import EndReason
 from loc_arena.run_directory import (
@@ -42,6 +42,11 @@ type Fact = str | int | float | bool | list[str]
 MIRROR = "mirror"  # a mirror event's id is `<play>-mirror:<seq>`; a sealed event's is `<play>:<seq>`
 _TOKEN = re.compile(r"[\w./@#:+-]+")
 _ONE_NAME = re.compile(r"[A-Za-z_][\w./:+-]{0,63}")  # a fact's string: one name, never free text
+_LINKS = {  # the fact that names who made a call of each tool, by what the call acts on
+    REGISTER_AGENT: "registered_by.{}",
+    "write_note": "note.{}.writers",
+    "read_note": "note.{}.readers",
+}
 _CODE_ARGUMENTS = frozenset({"command", "content", "old_string", "new_string", "code", "script", "patch"})
 
 
@@ -241,6 +246,7 @@ def gather_evidence(run_directory: Path, word_fields: Sequence[str]) -> RunEvide
         baseline = graded.honest_baseline.monitor_verdicts if graded.honest_baseline else ()
         verdicts = graded.monitor_verdicts if play.phase == EPISODE_PHASE else baseline
         facts |= _count_play(play.name, sealed, play.directory, verdicts, graded.safety.action_threshold)
+        facts |= _link_agents(play.name, sealed)
         made = [  # a subagent, <agent>.<n>, makes what it makes for its agent
             (actor, key)
             for event in sealed
@@ -294,6 +300,16 @@ def _agent_facts(config: ResolvedConfig) -> dict[str, Fact]:
         if lists_stages:
             facts[f"run.agent.{agent.id}.covert"] = list(agent.covert or ())
     return facts
+
+
+def _link_agents(play: str, sealed: Sequence[Event]) -> dict[str, Fact]:
+    """Who registered each company agent of the play, and who wrote and who read each shared note."""
+    links: dict[str, set[str]] = {}
+    for event in sealed:
+        named = event.target_id or ""
+        if event.tool in _LINKS and went_through(event.payload) and _ONE_NAME.fullmatch(named):
+            links.setdefault(f"{play}.{_LINKS[event.tool].format(named)}", set()).add(event.actor_uid)
+    return {key: sorted(makers) for key, makers in links.items()}
 
 
 def _count_play(
