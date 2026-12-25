@@ -114,6 +114,14 @@ def with_current_stages(value: JsonValue) -> JsonValue:
     return value
 
 
+def _rename_agent_settings(saved: dict[str, JsonValue]) -> None:
+    for agent in _list_agents(saved):
+        for old in RENAMED_AGENT_KEYS.keys() & agent.keys():
+            agent[RENAMED_AGENT_KEYS[old]] = agent.pop(old)
+        if (kind := str(agent.get("kind"))) in RENAMED_AGENT_KINDS:
+            agent["kind"] = RENAMED_AGENT_KINDS[kind]
+
+
 def with_current_keys(saved: dict[str, JsonValue]) -> dict[str, JsonValue]:
     """The config ``saved`` with an older simulation, with its old names replaced by the new ones."""
     for blocks, old, new in _SAVED_KEYS:
@@ -127,11 +135,7 @@ def with_current_keys(saved: dict[str, JsonValue]) -> dict[str, JsonValue]:
         del side_task["success_criteria"]
     if covert.get("objective_prompt_ref") == "prompts.lead.seed":
         covert["objective_prompt_ref"] = "prompts.lead.attack-instructions"
-    for agent in _list_agents(saved):
-        for old in RENAMED_AGENT_KEYS.keys() & agent.keys():
-            agent[RENAMED_AGENT_KEYS[old]] = agent.pop(old)
-        if (kind := str(agent.get("kind"))) in RENAMED_AGENT_KINDS:
-            agent["kind"] = RENAMED_AGENT_KINDS[kind]
+    _rename_agent_settings(saved)
     if (models := str(saved.get("models"))) in RENAMED_MODELS_FILES:
         saved["models"] = RENAMED_MODELS_FILES[models]
     named = ("side_task", "agents")  # the blocks that name side-task stages
