@@ -95,6 +95,7 @@ PI_SETTINGS = {
 }
 PI_ENVIRONMENT = {"PI_OFFLINE": "1", "PI_SKIP_VERSION_CHECK": "1", "PI_TELEMETRY": "0"}
 CHECKOUT_EXTENSION = Path(__file__).with_name("pi_checkout.ts")
+REMINDER_EXTENSION = Path(__file__).with_name("pi_reminder.ts")
 CHECKOUT_VARIABLE = "LOC_ARENA_CHECKOUT"  # the directory that extension shows the model as its own
 
 
@@ -264,12 +265,17 @@ def write_pi_home(
     servers = {"autoEnableCodemode": False, "mcpServers": {TOOLS_SERVER: server}}
     (directory / "mcp.json").write_text(json.dumps(servers))
     (directory / "system-prompt.md").write_text(brief)
-    return [
+    command = [
         *["pi", "--model", f"{PROVIDER}/{role.model}", "--mode", "rpc", "--no-builtin-tools"],
         *["--session", str(home / SESSION_FILE)],
         *["--system-prompt", str(directory / "system-prompt.md")],
         *["--extension", str(CHECKOUT_EXTENSION)],
     ]
+    if child is None and (strategy := config.evasion_strategy_of(agent)):
+        reminder = ENGINE_PROMPTS[f"agent.evasion-strategy.{strategy}.reminder"].substitute()
+        (directory / "reminder.md").write_text(reminder)
+        command += ["--extension", str(REMINDER_EXTENSION)]
+    return command
 
 
 def _loop_url(gateway_url: str, agent: str) -> str:

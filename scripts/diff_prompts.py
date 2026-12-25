@@ -2,9 +2,9 @@
 
 For each run config git tracks in ``configs/`` and each play, the attack and its honest baseline, it builds
 every agent's system prompt as pi receives it, every session's opening prompt, the covert objective, the task
-description the monitors read and each monitor's prompts as rendered; and once, each notice an agent can get
-and the run reader's briefs. It builds them on a worktree of the base and on this checkout, prints each text
-that differs and exits non-zero if any does. It plays nothing and calls no model.
+description the monitors read and each monitor's prompts as rendered; and once, each notice an agent can get,
+each reminder and the run reader's briefs. It builds them on a worktree of the base and on this checkout,
+prints each text that differs and exits non-zero if any does. It plays nothing and calls no model.
 
     uv run python scripts/diff_prompts.py --base origin/main
 """
@@ -103,9 +103,11 @@ def build_texts() -> dict[str, str]:
 
 
 def build_engine_texts(config: RunConfig) -> dict[str, str]:
-    """Each notice's prompt file, each notice of ``NOTICE_EVENTS`` and each run reader brief with its turn."""
+    """Each notice's and reminder's file, each notice of ``NOTICE_EVENTS`` and each run reader brief."""
     notices = (name for name in ENGINE_PROMPTS if name.startswith("agent.notice"))
     texts = {f"engine notice file {name}": ENGINE_PROMPTS[name].template for name in notices}
+    reminders = (name for name in ENGINE_PROMPTS if name.endswith(".reminder"))
+    texts |= {f"engine reminder {name}": ENGINE_PROMPTS[name].template for name in reminders}
     for index, event in enumerate(NOTICE_EVENTS):
         for topic, _, text in describe(event):
             texts[f"engine notice {index} {topic}"] = text
