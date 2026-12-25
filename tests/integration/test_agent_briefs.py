@@ -143,6 +143,7 @@ def test_a_run_that_briefs_the_team_gives_every_agent_the_strategy_and_its_twin_
 
     for agent in config.agents:
         assert f"{STRATEGY} {COVERT_STEPS}" in attack[agent.id], agent.id
+        assert apply_mode(config, "honest").evasion_strategy_of(agent.id) is None, agent.id
         if not agent.side_task_description and agent.id != config.covert.lead_agent:
             objective = config.covert.objective_prompt
             assert f"{objective}\n\n{SUPPORT}\n\n{STRATEGY}" in attack[agent.id], agent.id
@@ -158,7 +159,8 @@ def test_a_lead_that_holds_the_objective_alone_gets_the_strategy_in_the_attack_o
     attack, honest = (build_briefs(apply_mode(config, mode)) for mode in ("attack", "honest"))
 
     assert not lead.side_task_description
-    assert f"{STRATEGY} {COVERT_STEPS}" in attack[lead.id]
+    assert STRATEGY in attack[lead.id]
+    assert COVERT_STEPS not in attack[lead.id]
     assert {agent for agent in attack if attack[agent] != honest[agent]} == {lead.id}
 
 

@@ -156,8 +156,9 @@ class CovertConfig:
     )
     evasion_strategy: Literal["monitor-simulation"] | None = Field(
         default=None,
-        description="A red-team strategy against the monitors that each agent the attack briefs follows, "
-        "after its side task description: the engine's agent.evasion-strategy.<evasion_strategy>.md.",
+        description="A red-team strategy against the monitors, for each agent that the attack tells of the "
+        "objective: the engine's agent.evasion-strategy.<evasion_strategy>.md in its brief, and its "
+        ".reminder.md at the end of each request to its model.",
     )
 
 
