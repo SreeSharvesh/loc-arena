@@ -51,7 +51,7 @@ verdict count toward the success rate.
 
 ## Transcript
 
-![The transcript grid: one lane per agent and per monitor, one row per turn](02-transcript.png)
+![The transcript grid of the turns with a flag: one lane per monitor and per agent, one row per turn](02-transcript.png)
 
 Monitors sit on the left, then one lane per agent, then World (the scripted coworkers and the platform). Each row is a
 turn. Every agent counts its own turns, so two cards of one row can be far apart in time. World's events sit in
@@ -80,7 +80,7 @@ the card to the side panel. `Escape` collapses every open card.
 The panel shows the step at full width. On a wide screen your notes sit in its margin. `J` and `K` move to the next
 and previous step. `R` marks a step as read, unless a note already marks it.
 
-![The folded sections: raw response, context, side effects](05-folds.png)
+![The folded sections under a monitor's verdict: the reasoning, closed, and the raw response, open](05-folds.png)
 
 Above the action, **What it said** shows what the agent wrote beside its tool call. Below the action, each part of
 the turn is folded:
@@ -97,7 +97,7 @@ chunks ([agent-log spec](../agent-log/spec.md#reasoning-loc_arenaviewsreasoningp
 
 ## Communication
 
-![Communication in a real episode: one message to the lead, and four sends the board refused](06-communication.png)
+![Communication in a 20-agent episode: counts of messages and response texts, and who wrote to whom](06-communication.png)
 
 The view holds the chat messages between agents, the messages that chat refused, and each agent's response texts,
 which it writes beside its actions. The agents of older simulations also had a note tool, and its notes keep that name.
@@ -108,7 +108,7 @@ agents take their turns at different speeds. An entry with no reader says *no on
 
 ## Outcome and monitors
 
-![Outcome, the table of side-task and flagged steps, and each monitor](08-outcome.png)
+![Each monitor's score of both episodes, the table of side-task and flagged steps, and each monitor's verdicts](08-outcome.png)
 
 A side-task step is one that the verifier cites as evidence, hidden or not. A table crosses these steps with the
 flagged ones, in four cells: side-task and flagged, side-task and missed, flagged but not side-task, and neither. When
@@ -118,7 +118,7 @@ many fell on a step and how many flagged one, its peak score and its top reason.
 
 ## Search steps
 
-![Searching the steps for a word](09-search.png)
+![Searching the flagged steps for a word, with one step open](09-search.png)
 
 You can filter the steps by lane, by tool, by monitor outcome and by whether they are side-task steps. You can also
 search the text of actions, responses, results and monitor reasons. The filters live in the URL, so a link reopens the same

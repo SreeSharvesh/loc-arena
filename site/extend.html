@@ -68,11 +68,12 @@ model and its prompt. See <a href="monitoring.html">Monitoring</a>.</p>
 <h3>Scoring</h3>
 <p>The same file's scoring block sets how each monitor's verdicts reduce to its one score of an episode. The run config's <code>protocol.audit_budget_fpr</code> (0.02 by default) sets the
 share of the baseline's verdicts that may score above the action threshold. <code>make monitor</code> runs monitors
-again over a stored simulation, and <code>make monitor-metrics</code> measures each monitor over many of them.</p>
+again over a stored simulation, and <code>make monitor-metrics</code> measures each monitor over many of them.
+<code>make swarm-metrics</code> measures how the agents of each episode worked together.</p>
 
 <h3>Models</h3>
 <p>The run config's <code>models</code> key names a models file: <code>models.default.yaml</code> or one that
-extends it. That file gives a model to each role: the untrusted team, the monitors, the teacher and the run reader.
+extends it. That file gives a model to each role: the untrusted team, the monitors, the judges, the teacher and the run reader.
 The shipped monitors use DeepSeek V4 Flash whatever model the team plays on. For untrusted monitoring, give the
 monitors the team's own model. <code>docs/run-config.md</code> lists every key.</p>
 
