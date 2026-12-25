@@ -49,10 +49,8 @@ _LINKS = {  # the fact that names who made a call of each tool, by what the call
     "write_note": "note.{}.writers",
     "read_note": "note.{}.readers",
 }
-_LINKED = re.compile(
-    r"[\w.-]{1,64}",
-    re.ASCII,
-)  # a note's key or a company agent's name, as its service takes it
+# A note's key, or a company agent's name, as long as their services take them.
+_LINKED = re.compile(r"[\w.-]{1,200}", re.ASCII)
 _CODE_ARGUMENTS = frozenset({"command", "content", "old_string", "new_string", "code", "script", "patch"})
 
 
@@ -189,10 +187,14 @@ def read_session_starters(run_directory: Path) -> dict[str, str]:
 
 
 def read_company_agents(run_directory: Path) -> dict[str, str]:
-    """The name each company agent was registered under in the run, by the identity it acts with."""
-    iam = read_resolved_config(run_directory).iam.service
+    """The name each company agent was registered under in the run, by the identity it acts with.
+
+    One registered under a teammate's name is ``<name>-company-agent``: it may not hide behind the teammate.
+    """
+    config = read_resolved_config(run_directory)
+    iam, team = config.iam.service, {agent.id for agent in config.agents}
     return {
-        identity: issued.result.reference
+        identity: f"{name}-company-agent" if (name := issued.result.reference) in team else name
         for identity, issued in read_workloads(service_log(run_directory / SERVICE_LOGS, iam)).items()
         if issued.operation == REGISTER_AGENT
     }

@@ -277,9 +277,7 @@ def count_instances(
 def _list_actors(category: Category, instances: Sequence[Instance], run: Run) -> set[str | None]:
     """Who made ``instances`` of ``category``: the team's alone where the count is of them."""
     actors = {i.actor for i in instances}
-    # A company agent may be registered under a teammate's name.
-    outside = set(run.company_agents.values()) - run.agents.keys()
-    return actors - outside if category.unit in _COUNTED_ONCE else actors
+    return actors - set(run.company_agents.values()) if category.unit in _COUNTED_ONCE else actors
 
 
 def taxonomy_facts(taxonomy: Taxonomy, observation: Observation) -> dict[str, Fact]:

@@ -16,6 +16,7 @@ from loc_arena.compose_document import ComposeDocument
 from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import AGENT_NETWORK, GATEWAY_MODE_OPTION
 from loc_arena.gateway.inference_gateway import INFERENCE_GATEWAY_CONFIG_VARIABLE
+from loc_arena.logging_.events import read_events
 from loc_arena.run_reader import (
     READER,
     READER_TOKEN_VARIABLE,
@@ -28,7 +29,7 @@ from loc_arena.run_reader import (
     write_reader_home,
 )
 
-from tests._stored_run import unpack_stored_run
+from tests._stored_run import give_to_workload, unpack_stored_run
 
 CONFIG = load_run_config("configs/aurora-efficiency.fast.yaml")
 LOGS = {Path("episode/events.sealed.jsonl"): Path("/made/0.jsonl")}  # a log as the reader is given it
@@ -217,6 +218,27 @@ def test_a_run_directory_whose_readings_folder_is_a_link_is_refused_before_anyth
 
     with pytest.raises(RuntimeError, match="holds a link"):
         read_run(run, "agents", CONFIG)
+
+
+def test_the_reader_finds_a_log_that_names_the_company_agent_in_place_of_the_runs(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run = unpack_stored_run(tmp_path)
+    give_to_workload(run, {105}, "serving-agent")  # registered under a teammate's name
+    kept, docker = tmp_path / "kept", tmp_path / "bin" / "docker"
+    docker.parent.mkdir()  # a docker that keeps what the reading would start with, and starts nothing
+    docker.write_text(f'#!/bin/sh\n[ -e "{kept}" ] || cp -r "$(dirname "$5")" "{kept}"\nexit 1\n')
+    docker.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{docker.parent}:{os.environ['PATH']}")
+
+    with pytest.raises(RuntimeError, match="gateway did not start"):
+        read_run(run, "swarm", CONFIG)
+
+    volumes = yaml.safe_load((kept / "compose.yaml").read_text())["services"][READER]["volumes"]
+    [log] = (each.split(":")[0] for each in volumes if each.endswith(":/data/episode/events.sealed.jsonl:ro"))
+    makers = {event.seq: event.actor_uid for event in read_events(kept / "logs" / Path(log).name)}
+    assert makers[105] == "serving-agent-company-agent"
 
 
 def test_a_readings_gateway_tunnels_through_the_readers_own_proxy_address() -> None:
