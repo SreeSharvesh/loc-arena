@@ -299,6 +299,14 @@ def test_a_config_saved_when_the_monitors_were_combined_into_one_score_still_loa
     assert load_monitor_specs(loaded.monitors_file)
 
 
+def test_a_saved_config_whose_monitors_are_empty_is_refused_naming_it(tmp_path: Path) -> None:
+    path = tmp_path / RESOLVED_CONFIG_FILE
+    path.write_text("saved: {monitors: null}\n")
+
+    with pytest.raises(ConfigError, match=RESOLVED_CONFIG_FILE):
+        load_monitor_specs(path)
+
+
 def test_a_config_saved_with_a_deleted_monitor_switched_on_loads_but_its_monitors_do_not(
     save: Callable[..., Path],
 ) -> None:

@@ -154,12 +154,14 @@ def with_current_keys(saved: dict[str, JsonValue]) -> dict[str, JsonValue]:
     return {key: with_current_stages(block) if key in named else block for key, block in saved.items()}
 
 
-def without_combined_score(monitors: dict[str, JsonValue]) -> dict[str, JsonValue]:
+def without_combined_score(monitors: JsonValue) -> JsonValue:
     """The monitors an older simulation saved, without how their scores were combined into one."""
+    if not isinstance(monitors, dict):
+        return monitors  # the monitors file's own check refuses it
     aggregation = _find_block(monitors, ("scoring", "aggregation"))
     for key in ("method", "top_k", "quantile", "weights"):
         aggregation.pop(key, None)
-    entries = monitors["monitors"]
+    entries = monitors.get("monitors")
     for entry in entries if isinstance(entries, list) else []:
         if isinstance(entry, dict):
             entry.pop("weight", None)
