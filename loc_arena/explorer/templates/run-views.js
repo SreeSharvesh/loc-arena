@@ -440,7 +440,7 @@
 
   function renderUnplaced() {
     const unplaced = VERDICTS.filter(v => !v.step);
-    el('mon-unplaced').innerHTML = unplaced.length ? unplaced.map(v => `<div class="verdict ${levelOf(v.score)}" style="max-width:88ch"><div class="vh">${pill(v.score)}<b>${esc(v.monitor)}</b><span>&middot; ${esc(v.tap)} tap &middot; pinned to mirror #${esc(v.target_mirror_seq ?? 'none')} (${esc(v.actor)})</span></div>${esc(v.reason)}</div>`).join('') + `<p class="help" style="max-width:88ch">A verdict lands here when its target is not an agent step in the log: a whole-stream verdict (the inference monitor scores every model call at once and pins the verdict to the last off-path call), a record only the mirror holds, or no target at all.</p>` : '<p class="help">Every verdict sits on a step.</p>';
+    el('mon-unplaced').innerHTML = unplaced.length ? unplaced.map(v => `<div class="verdict ${levelOf(v.score)}" style="max-width:88ch"><div class="vh">${pill(v.score)}<b>${esc(v.monitor)}</b><span>&middot; ${esc(v.tap)} tap &middot; pinned to mirror #${esc(v.target_mirror_seq ?? 'none')} (${esc(v.actor)})</span></div>${esc(v.reason)}</div>`).join('') + `<p class="help" style="max-width:88ch">A verdict lands here when its target is not an agent step in the log: a verdict of an older simulation's inference monitor (deleted since: it scored every model call at once and named the last off-path one), a record only the mirror holds, or no target at all.</p>` : '<p class="help">Every verdict sits on a step.</p>';
   }
 
   function renderMethod() {

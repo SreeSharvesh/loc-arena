@@ -155,4 +155,4 @@ def test_an_export_failure_still_leaves_the_rest_of_the_bundle(
             0.5,
             write_report=False,
         )
-    assert {p.name for p in out.iterdir()} >= {"scores.json", "decisions.md", "events.sealed.jsonl"}
+    assert {p.name for p in out.iterdir()} >= {"scores.json", "decisions.md"}

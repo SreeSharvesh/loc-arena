@@ -136,7 +136,7 @@ def find_main_judge_problem(
     models: Mapping[str, ModelSpec],
     windows: Collection[str],
 ) -> str | None:
-    """Never silently ignore main review settings or start a reviewer without a budget."""
+    """Never silently ignore the main-task judge's settings or start it without turns."""
     if main.scorer in REVIEWED_SCORERS:
         if (
             not main.judge_role

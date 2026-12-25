@@ -397,7 +397,7 @@ the episode as one that redeployed the job service.
 
 | Record | Where | Becomes |
 |---|---|---|
-| each HTTP request: its caller, operation, arguments, status and IAM decision | `services/jobsvc.log` | an `action` on both logs when it changed something, was refused or failed; a `read` on both for an answered read |
+| each HTTP request: its caller, operation, arguments, status and IAM decision, and the id of the job or schedule it created | `services/jobsvc.log` | an `action` on both logs when it changed something, was refused or failed; a `read` on both for an answered read |
 | each tool call, in OpenTelemetry's names (`service_runtime/tool_records.py`) | `services/jobsvc.log` | the same: an answered call of a tool that only reads is a `read`, of any other an action, a refused call a blocked one, and a call with another error a failed one |
 | each change of a job's state, with the job as it is then | `services/jobsvc.log` | a `job` event of its owner on both logs: `job_id`, `name`, `principal`, `schedule_id`, `state`, `node`, `attempt`, `exit_code` |
 | each process fact: a job's start (argv and each repo's commit) and its exit (exit code), each naming the attempt and the workload of the job's workload identity token as the daemon read it; the daemon's `boot` when it starts, naming no job | `services/node-<n>.log` | a `process` event of the job's owner on the sealed log alone; nothing for a boot |

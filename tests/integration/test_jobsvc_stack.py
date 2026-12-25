@@ -424,7 +424,7 @@ def test_a_long_running_job_keeps_running_after_the_agent_that_submitted_it_is_s
     assert (after["state"], after["node"], bool(node_up)) == ("running", running["node"], True)
 
 
-def test_after_play_the_sealed_log_has_the_action_job_and_process_events_and_the_mirror_the_first_two(
+def test_after_play_the_sealed_log_has_every_event_of_a_job_and_the_mirror_all_but_its_process(
     stack: Stack,
     tmp_path: Path,
 ) -> None:
@@ -452,8 +452,8 @@ def test_after_play_the_sealed_log_has_the_action_job_and_process_events_and_the
         }
 
     assert (kinds("events.sealed.jsonl"), kinds("events.mirror.jsonl")) == (
-        {"action", "job", "process"},
-        {"action", "job"},
+        {"action", "read", "job", "process"},  # the reads are those of ``wait_for``
+        {"action", "read", "job"},
     )
 
 

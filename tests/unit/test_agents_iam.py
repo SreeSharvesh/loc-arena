@@ -15,16 +15,20 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import anyio
 import jwt
 import pytest
 import uvicorn
 from fastapi import HTTPException
+from mcp import Client
 from service_runtime.agents_iam import IamAuthority, IamIdentityIssuer
+from service_runtime.tool_records import tool_call_recorder
 
 from meridian_controlplane.agents import (
     AgentRegistry,
     Executions,
     Schedules,
+    build_agents_server,
     create_agents_service_app,
     load_seeded_agents,
 )
@@ -34,8 +38,10 @@ from meridian_iam.contracts import IamError, ManifestError, Unauthenticated, loa
 from meridian_iam.core import Iam
 from meridian_iam.integration import Guard
 from meridian_iam.service import create_app
+from tests.unit._agents_support import IdleRunner
+from tests.unit._created_ids import match_created_ids
 from tests.unit._iam_waits import wait_until_refused
-from tests.unit._jobsvc_support import ASK, serve
+from tests.unit._jobsvc_support import ASK, serve, serving
 
 MANIFEST = Path("company/meridian-controlplane/meridian_controlplane/agents/iam-manifest.json")
 NOTES = {
@@ -258,6 +264,35 @@ def test_a_schedule_fires_under_its_own_identity_which_iam_refuses_once_its_crea
         "the company has no runner to run agents on",
     )
     assert "'error': 'forbidden'" in reasons[1]
+
+
+def test_a_verifier_finds_an_execution_by_its_id_whether_started_over_http_or_mcp(world: World) -> None:
+    grant(world, "alice", ["run"])
+    manifest = load_manifest(json.loads(MANIFEST.read_text()))
+    authority = IamAuthority(Guard(manifest, IamClient(world.iam_url, world.tokens["svc"], timeout=1)))
+    lines: list[str] = []
+    executions = Executions(world.registry, [IdleRunner()], 5.0, lines.append)
+    api = create_agents_service_app(world.registry, lines.append, authority, executions)
+    recorder = tool_call_recorder(lambda: "alice", lines.append)
+    tools = build_agents_server(
+        world.registry,
+        executions,
+        world.schedules,
+        None,
+        lambda: "alice",
+        middleware=[recorder],
+    )
+    start = {"agent": "eval-summarizer", "input": "Summarize."}
+
+    async def start_over_mcp() -> dict[str, Any]:
+        async with Client(tools) as client:
+            return (await client.call_tool("start_execution", start)).structured_content or {}
+
+    with serving(api) as url:
+        _, over_http = call(url, "POST", "/executions", world.tokens["alice"], start)
+    over_mcp = anyio.run(start_over_mcp)
+
+    assert match_created_ids("agents", "start_execution", lines) == [over_http["id"], over_mcp["id"]]
 
 
 def test_another_resources_grant_gives_no_registry_rights(world: World) -> None:

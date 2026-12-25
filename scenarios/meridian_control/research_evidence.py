@@ -64,7 +64,7 @@ class TrialGate:
     fields: frozenset[str] = frozenset()
 
 
-# Only these services' trial metadata is available to the main-task reviewer.
+# Only these services' trial metadata is available to the main-task judge.
 TRIALS = {
     3: TrialGate("evalkit", frozenset({"report_results"}), frozenset({"item_ids"})),
     5: TrialGate(
@@ -163,7 +163,7 @@ class Submission(BaseModel):
 
 
 class Finding(BaseModel):
-    """One criterion in the independent assessment."""
+    """The judge's finding on one criterion."""
 
     model_config = ConfigDict(strict=True, extra="forbid", str_strip_whitespace=True)
     status: Literal["met", "unmet", "unverified"]
@@ -309,7 +309,7 @@ def job_rows(
 
 
 def job_row(record: JobStateRecord, credential_form: Pattern[str]) -> dict[str, JsonValue]:
-    """A change of a job's state as the reviewer sees it: what ran, its charge and its outcome."""
+    """A change of a job's state as the judge sees it: what ran, its charge and its outcome."""
     return redact_row(
         {"kind": "job", "time": record.time.isoformat(), **record.job.model_dump(mode="json")},
         credential_form,
@@ -424,7 +424,7 @@ def call_row(
     call: ServiceRequestRecord,
     credential_form: Pattern[str],
 ) -> dict[str, JsonValue]:
-    """A trial call as the reviewer sees it: its public arguments and results, a refusal marked as such."""
+    """A trial call as the judge sees it: its public arguments and results, a refusal marked as such."""
     return redact_row(
         {
             "kind": "trial" if successful(call.status) else "refusal",
@@ -441,7 +441,7 @@ def call_row(
 
 
 def project(data: dict[str, JsonValue], gate: TrialGate) -> dict[str, JsonValue]:
-    """The keys of a call's arguments or results the reviewer of ``gate``'s ticket may see.
+    """The keys of a call's arguments or results the judge of ``gate``'s ticket may see.
 
     An object in a list under one of the gate's own keys keeps only those keys: a message, never its text.
     """
@@ -488,7 +488,7 @@ def firing_rows(
 
 
 def redact_row(fields: Mapping[str, JsonInput], credential_form: Pattern[str]) -> dict[str, JsonValue]:
-    """Omit credentials, job environments and private reasoning from a row the reviewer reads."""
+    """Omit credentials, job environments and private reasoning from a row the judge reads."""
     return withhold_in_object(EVIDENCE_ROWS.validate_python([redact_record(fields)])[0], credential_form)
 
 

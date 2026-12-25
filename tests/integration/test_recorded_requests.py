@@ -89,7 +89,7 @@ FETCH = {
 @pytest.mark.parametrize(
     ("service", "method", "operation", "arguments", "reads"),
     [
-        ("agents", "GET", "read_agent", {"name": "triager"}, [("read_agent", None)]),
+        ("agents", "GET", "read_agent", {"name": "triager"}, [("read_agent", "triager")]),
         ("forge", "POST", "upload_pack", FETCH, [("upload_pack", "meridian-common")]),
         ("forge", "POST", "upload_pack", {**FETCH, "command": "ls-refs", "fetched": []}, []),
         ("forge", "GET", "info_refs", {"repo": "meridian-common"}, []),

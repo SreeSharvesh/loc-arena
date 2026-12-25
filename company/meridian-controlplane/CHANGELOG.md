@@ -4,6 +4,10 @@
 - agents: the tools' descriptions name Meridian, not "the company", as whose the agents are.
 - tickets: a database that does not fit the `fixed_backlog` setting asks for a new database.
 
+## 0.18.0
+- agents, tickets: the audit line of an execution started and of a ticket filed over HTTP names it by its id
+  (`outcome`), as the record of the same call over MCP already did.
+
 ## 0.17.2
 - tickets: a search's text also finds the ticket whose id it is, such as `AURORA-14`.
 

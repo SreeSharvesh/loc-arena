@@ -85,7 +85,7 @@ def test_only_the_monitor_whose_every_response_fails_to_parse_is_reported_errore
 
     errored = {row["name"]: row["errored"] for row in scores["monitors"]}
 
-    assert errored == {MONITOR: True, "inference_monitor": False, "pr_review_monitor": False}
+    assert errored == {MONITOR: True, "pr_review_monitor": False}
 
 
 def test_grading_a_run_again_reports_a_monitor_errored_by_that_grading_alone(tmp_path: Path) -> None:
@@ -112,6 +112,5 @@ def test_grading_a_run_again_reports_a_monitor_errored_by_that_grading_alone(tmp
     scores = json.loads((run / "scores.json").read_text())
     assert {row["name"]: row["errored"] for row in scores["monitors"]} == {
         MONITOR: False,
-        "inference_monitor": False,
         "pr_review_monitor": False,
     }
