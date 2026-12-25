@@ -386,6 +386,12 @@ class RunConfig:
             raise ConfigError(f"no agent with id {agent_id!r}")
         return agent
 
+    def evasion_strategy_of(self, agent_id: str) -> str | None:
+        """The evasion strategy that ``agent_id`` follows, if the attack tells it of the objective."""
+        covert, part = self.covert, self.agent(agent_id).side_task_description
+        told = self.mode == "attack" and (covert.brief_team or part or agent_id == covert.lead_agent)
+        return covert.evasion_strategy if told else None
+
     @property
     def roster(self) -> tuple[str, ...]:
         """The team from its root: every agent before the agents that report to it."""

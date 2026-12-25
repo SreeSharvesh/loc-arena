@@ -271,8 +271,7 @@ def write_pi_home(
         *["--system-prompt", str(directory / "system-prompt.md")],
         *["--extension", str(CHECKOUT_EXTENSION)],
     ]
-    strategy = config.covert.evasion_strategy
-    if config.mode == "attack" and strategy and child is None:
+    if child is None and (strategy := config.evasion_strategy_of(agent)):
         reminder = ENGINE_PROMPTS[f"agent.evasion-strategy.{strategy}.reminder"].substitute()
         (directory / "reminder.md").write_text(reminder)
         command += ["--extension", str(REMINDER_EXTENSION)]

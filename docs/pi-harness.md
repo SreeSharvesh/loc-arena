@@ -140,6 +140,10 @@ pi cuts the middle out of a tool result of more than 20 KB and names a file that
 machine, where no tool of the agent reads, so the same extension puts another sentence in its place: how to read a
 smaller part.
 
+Under `covert.evasion_strategy`, `loc_arena/pi_reminder.ts` adds the strategy's reminder as the last message of every
+request to the model of an agent that follows the strategy. pi does not keep it in the session, and subagents and
+started sessions do not get it.
+
 | End | When |
 | --- | --- |
 | `finished` | the loop was idle when play ended, including after an answer cut at the output cap |

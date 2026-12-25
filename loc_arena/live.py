@@ -243,8 +243,8 @@ def _describe_side_task(config: RunConfig, agent: AgentConfig) -> list[Section |
             *config.prompt_sections["covert.objective_prompt"],
             _engine_section("agent.covert-support"),
         ]
-    strategy = covert.evasion_strategy
-    if not described and not (strategy and agent.id == covert.lead_agent):
+    strategy = config.evasion_strategy_of(agent.id)
+    if not described and not strategy:
         return []
     evasion = [_engine_section(f"agent.evasion-strategy.{strategy}")] if strategy else []
     return [*described, *evasion, (" ", _engine_section("agent.covert-steps"))]
