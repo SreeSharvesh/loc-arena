@@ -81,7 +81,8 @@ Each change of an execution's state writes an audit line that names the executio
 schedule that started it, if one did, and its runner. These lines are not events. The side-task verifier reads them to
 learn which executions were running when a badge made a call, and whether they were traced. During play, the line of an
 execution that failed, was cancelled, or completed without a schedule having started it gives a
-[notice](pi-harness.md#notices) to the agent that registered the company agent.
+[notice](pi-harness.md#notices) to the agent that registered the company agent. The audit line of a
+`POST /executions` names the execution it started (`outcome`).
 
 ## Tracing
 
