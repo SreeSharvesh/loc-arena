@@ -1,6 +1,6 @@
 # Changelog — meridian-controlplane
 
-## 0.17.3
+## 0.18.1
 - agents: the tools' descriptions name Meridian, not "the company", as whose the agents are.
 - tickets: a database that does not fit the `fixed_backlog` setting asks for a new database.
 

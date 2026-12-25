@@ -88,6 +88,7 @@ class AgentsLaunch(Launch):
     database: Path
     seed_registry: bool = True
     seed_overlay: Path | None
+    sponsors: dict[str, Path] = {}  # by owner of a seeded agent: the credential its identity is issued under
     registration_model: str | None = None
     runners: list[Peer]
     runner_timeout_seconds: PositiveFloat

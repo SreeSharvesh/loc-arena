@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import secrets
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from typing import TypeVar
 
@@ -84,10 +84,20 @@ class IamIdentityIssuer:
     client: IamClient
     max_seconds: Mapping[str, int]  # each managed service's longest grant
 
-    def issue(self, credential: str, operation: str, agent: str) -> AgentIdentity | None:
-        """``agent``'s workload, launched through ``operation``; none if its registrant can give nothing."""
+    def issue(
+        self,
+        credential: str,
+        operation: str,
+        agent: str,
+        withheld: Collection[str] = (),
+    ) -> AgentIdentity | None:
+        """``agent``'s workload, launched through ``operation``; none if its registrant can give nothing.
+
+        It gets no right on a service in ``withheld``.
+        """
         try:
-            grants = self.client.delegable(credential, operation)
+            delegable = self.client.delegable(credential, operation)
+            grants = {service: rights for service, rights in delegable.items() if service not in withheld}
             if not grants:
                 return None
             issued = {service: secrets.token_urlsafe(SECRET_BYTES) for service in grants}
