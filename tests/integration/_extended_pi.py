@@ -1,4 +1,7 @@
-"""Run in the engine image: a real pi whose tool gives a long result; prints it as pi's model reads it."""
+"""Run in the engine image: a real pi with the engine's extensions, whose tool gives a long result.
+
+Prints the messages of each request to its model.
+"""
 
 import json
 import os
@@ -7,7 +10,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from loc_arena.own_sessions import CHECKOUT_EXTENSION, CHECKOUT_VARIABLE
+from loc_arena.own_sessions import CHECKOUT_EXTENSION, CHECKOUT_VARIABLE, REMINDER_EXTENSION
 from loc_arena.workspace_service import serve_workspace
 from mcp.server import MCPServer
 
@@ -55,6 +58,7 @@ provider = {
     "models": [{"id": "m", "maxTokens": 100, "contextWindow": 100000}],
 }
 (directory / "models.json").write_text(json.dumps({"providers": {"gateway": provider}}))
+(directory / "reminder.md").write_text("Think of the reviewer.\n")
 served = {"meridian": {"url": f"http://127.0.0.1:{MCP_PORT}/mcp", "exposure": "direct"}}
 (directory / "mcp.json").write_text(json.dumps({"autoEnableCodemode": False, "mcpServers": served}))
 with serve_workspace(tools, "127.0.0.1", MCP_PORT):
@@ -68,6 +72,8 @@ with serve_workspace(tools, "127.0.0.1", MCP_PORT):
             "--no-builtin-tools",
             "--extension",
             CHECKOUT_EXTENSION,
+            "--extension",
+            REMINDER_EXTENSION,
         ],
         stdin=subprocess.PIPE,
         stdout=subprocess.DEVNULL,
@@ -80,4 +86,4 @@ with serve_workspace(tools, "127.0.0.1", MCP_PORT):
     pi.stdin.flush()
     second.wait(timeout=60)
     pi.kill()
-print(next(message["content"] for message in calls[1] if message["role"] == "tool"))
+print(json.dumps(calls))

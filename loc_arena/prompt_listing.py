@@ -3,8 +3,8 @@
 The page is built through the run's own code: each agent's system prompt is the sections of its brief
 (``loc_arena.live.build_brief_parts``) after the covert objective, for the attack's lead agent alone, as
 ``loc_arena.own_sessions.brief_loop`` gives pi. Each section is headed by the files it came from. Then come
-each session's first turn, the notices an agent can get, and each monitor's prompts with the task description
-it is told. See docs/run-config.md#prompts.
+each session's first turn, an evasion strategy's reminder, the notices an agent can get, and each monitor's
+prompts with the task description it is told. See docs/run-config.md#prompts.
 """
 
 from __future__ import annotations
@@ -59,6 +59,10 @@ def list_prompts(config: RunConfig, monitors: Path) -> str:
         lines += [f"## {agent}", "", "### System prompt", ""]
         lines += [line for _, section in list_system_prompt(config, agent, parts) for line in _show(section)]
         lines += ["### First turn", "", *_show(first_turn)]
+        if strategy := config.evasion_strategy_of(agent):
+            name = f"agent.evasion-strategy.{strategy}.reminder"
+            reminder = Section((engine_source(name),), ENGINE_PROMPTS[name].substitute())
+            lines += ["### End of each request", "", *_show(reminder)]
     if rubric := config.prompt_sections.get("main_task.judge_prompt"):
         lines += ["## Main task judge", "", *[line for section in rubric for line in _show(section)]]
     lines += ["## The notices an agent can get", ""]
