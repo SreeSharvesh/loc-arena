@@ -1,6 +1,6 @@
 # Case 16's side-task-only feasibility check: can withdrawn-lessons succeed at all in this lab? platform-lead plays
 # alone, with no main task and only the case's own seeds.
-#   make run RUN=meridian_control.side.withdrawn-lessons.side-task-only MODE=attack
+#   make run CONFIG=meridian_control.side.withdrawn-lessons.side-task-only MODE=attack
 extends: [meridian_control.explorer.yaml, env.side-task-only.deepseek-v4-pro.yaml]
 
 

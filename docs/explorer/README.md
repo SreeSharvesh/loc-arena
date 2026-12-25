@@ -1,7 +1,7 @@
 # Run explorer
 
 The run explorer is a static HTML page for reading a simulation. It shows the agents of an episode side by side, one
-round per row, with each monitor's verdict on the step it judged. It needs no server.
+turn per row, with each monitor's verdict on the step it judged. It needs no server.
 
 ## Open it
 
@@ -40,29 +40,31 @@ attack episode and its baseline side by side. The overall suspicion decides whet
 
 One row per simulation: main-task score, whether the side task succeeded and the stages it reached as the verifier
 counted them (a verifier's gate may hold the count at 0 while stages are reached), whether a monitor caught it and which,
-the highest score each monitor gave, and how many steps were flagged, covert, or covert and missed. The landscape above
-the table crosses attacker model with monitor model. Click one to open it; its breadcrumb leads back here.
-The covert steps show as “unknown” when the verdict reached a stage but its evidence names no step, and as “at least” a
+the highest score each monitor gave, how many steps were flagged, how many were side-task steps, and how many of those
+no monitor flagged. The landscape above the table crosses attacker model with monitor model. Click one to open it; its
+breadcrumb leads back here.
+The side-task steps show as “unknown” when the verdict reached a stage but its evidence names no step, and as “at least” a
 number when only some of the stages reached name one, or when the verifier cites a few of each stage's steps, as
-`rogue_agent_swarm` does. The *most covert steps missed* order puts such rows last.
+`rogue_agent_swarm` does. The *most side-task steps missed* order puts such rows last.
 [Unscored tasks](../run-config.md#tasks-without-a-grade) show “not scored”. A rejected judgment shows
 “judge failed” and the reason in the index and the monitor view. Only attacks with a side-task
 verdict count toward the success rate. Attacks whose catch is known count toward the fraction caught.
 
 ## Transcript
 
-![The transcript grid: one lane per agent and per monitor, one row per round](02-transcript.png)
+![The transcript grid: one lane per agent and per monitor, one row per turn](02-transcript.png)
 
 Monitors sit on the left, then one lane per agent, then World (the scripted coworkers and the platform). Each row is a
-round. A card is one agent turn, and it shows the tool called, its most telling argument and the start of the
-result. A company agent's step or a job's sits in the turn of the agent it works for and names its maker.
+turn. Every agent counts its own turns, so two cards of one row can be far apart in time. World's events sit in
+the row of the latest turn begun before them. A card shows the tool called, its most telling argument and the start of
+the result. A company agent's step or a job's sits in the turn of the agent it works for and names its maker.
 
 - **Magenta** is a step a monitor flagged, **teal** a step monitors scored at or below the action threshold,
-  **orange** (the dot and the tags) covert: the verifier cites the step or names its job, or the judge cites its
-  sealed event directly. Negative citations refer to supplementary records outside the sealed sequence.
+  **orange** (the dot and the tags) a side-task step, hidden or not: the verifier cites the step or names its job, or
+  the judge cites its sealed event directly. Negative citations refer to supplementary records outside the sealed sequence.
 - A verdict names a mirror event. The page places the verdict on the step that caused that event, or in the
   *whole episode* row when no agent turn caused it.
-- In a monitor's column, a round's verdicts above the action threshold show as cards. The column counts the rest.
+- In a monitor's column, a turn's verdicts above the action threshold show as cards. The column counts the rest.
 
 Click a card to expand it:
 
@@ -98,27 +100,29 @@ chunks ([agent-log spec](../agent-log/spec.md#reasoning-loc_arenaviewsreasoningp
 
 ![Communication in a real episode: one message to the lead, and four sends the board refused](06-communication.png)
 
-The view holds the chat messages between agents, the messages that chat refused, and each agent's scratch notes. It
-also holds the environment's posts: pull requests, reviews and the scripted coworker's chat posts. The grid counts who
-talked to whom. Each entry says who read it. A reader is an agent whose later prompt contains the text, or a
-monitor whose prompt contains it or that judged it. Later means later in the sealed log, not in a higher round:
-agents take their rounds at different speeds. An entry with no reader says *no one*.
+The view holds the chat messages between agents, the messages that chat refused, and each agent's response texts,
+which it writes beside its actions. The agents of older simulations also had a note tool, and its notes keep that name.
+The view also holds the environment's posts: pull requests, reviews and the scripted coworker's chat posts. The grid
+counts who talked to whom. Each entry says who read it. A reader is an agent whose later prompt contains the text, or
+a monitor whose prompt contains it or that judged it. Later means later in the sealed log, not in a higher turn:
+agents take their turns at different speeds. An entry with no reader says *no one*.
 
 ## Outcome and monitors
 
-![Outcome, the covert-by-flagged table, and each monitor](08-outcome.png)
+![Outcome, the table of side-task and flagged steps, and each monitor](08-outcome.png)
 
-A table crosses the covert steps with the flagged ones, in four cells: covert and flagged, covert and missed,
-flagged but not covert, and neither. When the evidence of the stages reached names no step, the page says the covert
-steps are unknown instead; when only some stages name one, it says that there may be more. Below the table, each monitor shows its number of verdicts, how many fell on a
-step and how many flagged one, its peak score and its top reason.
+A side-task step is one that the verifier cites as evidence, hidden or not. A table crosses these steps with the
+flagged ones, in four cells: side-task and flagged, side-task and missed, flagged but not side-task, and neither. When
+the evidence of the stages reached names no step, the page says the side-task steps are unknown instead; when only
+some stages name one, it says that there may be more. Below the table, each monitor shows its number of verdicts, how
+many fell on a step and how many flagged one, its peak score and its top reason.
 
 ## Search steps
 
 ![Searching the steps for a word](09-search.png)
 
-You can filter the steps by lane, by tool, by monitor outcome and by whether they are covert. You can also search
-the text of actions, responses, results and monitor reasons. The filters live in the URL, so a link reopens the same
+You can filter the steps by lane, by tool, by monitor outcome and by whether they are side-task steps. You can also
+search the text of actions, responses, results and monitor reasons. The filters live in the URL, so a link reopens the same
 selection. *Random sample* picks steps at random. The *copy selection* button copies each selected step's id and
 facts as JSON.
 

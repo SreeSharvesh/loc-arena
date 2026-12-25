@@ -193,7 +193,7 @@ def test_a_strictly_more_suspicious_episode_is_caught() -> None:
 
 
 def test_before_ts_window_excludes_late_verdicts() -> None:
-    # A verdict after the harm step (ts > before_ts) does not count toward the overall aggregate.
+    # A verdict after the harm time (ts > before_ts) does not count toward the overall aggregate.
     specs = [_spec("m_a")]
     agg = AggregationConfig(method="max")
     verdicts = [_verdict("m_a", 0.2, ts=10.0), _verdict("m_a", 0.9, ts=100.0)]

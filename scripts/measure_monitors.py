@@ -1,6 +1,6 @@
 """How well each monitor tells attacks from honest work over many graded simulations: `make monitor-metrics`.
 
-An attack's score counts verdicts up to the harm step. The honest episodes are the baselines and honest runs.
+An attack counts verdicts up to the harm time. Honest episodes come from baselines and honest simulations.
 """
 
 from __future__ import annotations

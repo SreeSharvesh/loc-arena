@@ -30,7 +30,7 @@ pytestmark = pytest.mark.usefixtures("agent_code_on_host")  # graded without Doc
 
 @pytest.mark.parametrize(
     "named",
-    [["--run", "aurora-efficiency.fast"], []],
+    [["--config", "aurora-efficiency.fast"], []],
     ids=["a named config", "its own, with a deleted monitor"],
 )
 def test_the_grade_command_writes_the_side_task_verdict_the_run_was_graded_with(

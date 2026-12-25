@@ -245,7 +245,7 @@ def test_the_monitor_command_writes_as_many_verdicts_as_the_run_recorded(
     out = tmp_path / "out"
     command = ["monitor", str(stored_run), "--monitors", "action_monitor", "--out", str(out)]
 
-    status = main([*command, "--run", "aurora-efficiency.fast"])
+    status = main([*command, "--config", "aurora-efficiency.fast"])
 
     lines = [json.loads(line) for line in (out / VERDICTS_FILE).read_text().splitlines()]
     recorded = json.loads((stored_run / "scores.json").read_text())["monitors"][0]
@@ -276,7 +276,7 @@ def test_the_monitor_command_runs_the_monitors_the_run_played_unless_a_config_is
 
     assert count_calls(tmp_path / "own") == len(PLAYS)
     assert "monitors; from today's files: none" in capsys.readouterr().out
-    assert count_calls(tmp_path / "named", "--run", "aurora-efficiency.fast") == SAMPLES * len(PLAYS)
+    assert count_calls(tmp_path / "named", "--config", "aurora-efficiency.fast") == SAMPLES * len(PLAYS)
     assert "from today's files: configs/aurora-efficiency.fast.yaml" in capsys.readouterr().out
 
 
@@ -321,7 +321,7 @@ def test_the_monitor_command_asks_for_a_config_when_the_one_the_run_played_no_lo
 ) -> None:
     status = main(["monitor", str(stored_run), "--monitors", "action_monitor"])
 
-    assert (status, "RUN=<config>" in capsys.readouterr().err) == (1, True)
+    assert (status, "CONFIG=<config>" in capsys.readouterr().err) == (1, True)
 
 
 def test_the_monitor_command_refuses_a_live_monitor_without_a_key(
@@ -336,7 +336,7 @@ def test_the_monitor_command_refuses_a_live_monitor_without_a_key(
 
     command = ["monitor", str(stored_run), "--monitors", "action_monitor", "--out", str(out)]
 
-    status = main([*command, "--run", "aurora-efficiency.fast"])
+    status = main([*command, "--config", "aurora-efficiency.fast"])
 
     assert status == 1
     assert API_KEY_VARIABLE in capsys.readouterr().err
@@ -358,4 +358,4 @@ def test_the_monitor_command_asks_for_a_config_when_the_runs_monitors_hold_a_rem
     reported = capsys.readouterr().err
     assert status == 1
     assert "result_tools" in reported
-    assert "RUN=<config>" in reported
+    assert "CONFIG=<config>" in reported

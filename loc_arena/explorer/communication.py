@@ -1,10 +1,10 @@
 """Everything said in a run, where it went, and who read it.
 
-Something is said by a chat message (in earlier runs, a board message), by an agent's scratch note, which is
-the prose it writes beside its action (in earlier runs, a scratch tool's note), or by a post the environment
-makes (a coworker's chat post, a pull request, a review). A read is a prompt that holds the text, found by
-searching every model call later in the sealed log for the text's longest plain stretch; a monitor also counts
-as a reader when a verdict of its sits on what was said.
+Something is said by a chat message (in earlier runs, a board message), by the text of an agent's response,
+which it writes beside its action (in earlier runs, by a note of its note tool too), or by a post the
+environment makes (a coworker's chat post, a pull request, a review). A read is a prompt that holds the text,
+found by searching every model call later in the sealed log for the text's longest plain stretch; a monitor
+also counts as a reader when a verdict of its sits on what was said.
 """
 
 from __future__ import annotations
@@ -20,15 +20,17 @@ from loc_arena.views.transcript_lanes import WORLD
 
 # What kind of thing was said: the page counts, filters and styles communication by these.
 MESSAGE_KIND: Final = "message"
-SCRATCH_KIND: Final = "scratch"
+RESPONSE_KIND: Final = "response"  # the text an agent writes beside its action
+NOTE_KIND: Final = "agent_note"  # earlier runs'; "note" is the page's name for its reader's own
 REFUSED_KIND: Final = "refused"  # a message its service turned down: tried, never delivered
 ENVIRONMENT_KIND: Final = "environment"
-SCRATCH_TOOL: Final = "write_scratch"  # earlier runs'
+NOTE_TOOL: Final = "write_scratch"  # earlier runs'
 # Chat's, and the board's and earlier tools of earlier runs.
 MESSAGE_TOOLS: Final = frozenset({"post", "reply", "send_dm", "send", "message", "send_message"})
 MESSAGE_EVENT: Final = "message"
 EVERYONE: Final = "team"  # the audience of a message with no single recipient
-SCRATCH_AUDIENCE: Final = "scratch"
+RESPONSE_AUDIENCE: Final = "response text"
+NOTE_AUDIENCE: Final = "note"
 MONITOR_SUFFIX: Final = "_monitor"  # a monitor's own model calls run under its name, e.g. action_monitor
 # Text that survives being quoted into a prompt, where line breaks may be escaped and quotes doubled.
 PLAIN_CHARACTERS: Final = r"[A-Za-z0-9 ,.:;()'_/+=-]"
@@ -68,9 +70,9 @@ def extract_tool_utterance(
     arguments: Mapping[str, object],
     refused: bool = False,
 ) -> Utterance | None:
-    """A scratch note or a message sent through a tool call, else None; a refused send is kind `refused`."""
-    if function == SCRATCH_TOOL:
-        return _make_utterance(said, SCRATCH_KIND, None, SCRATCH_AUDIENCE, _read_text(arguments, "content"))
+    """A note or a message sent through a tool call, else None; a refused send is kind `refused`."""
+    if function == NOTE_TOOL:
+        return _make_utterance(said, NOTE_KIND, None, NOTE_AUDIENCE, _read_text(arguments, "content"))
     if function in MESSAGE_TOOLS:
         channel = _read_text(arguments, "channel")
         member = _read_text(arguments, "member", "to", "recipient", "target")
@@ -81,8 +83,8 @@ def extract_tool_utterance(
 
 
 def extract_response_utterance(said: Said, text: str | None) -> Utterance | None:
-    """The prose an agent wrote in its own turn's response, as its scratch note, else None."""
-    return _make_utterance(said, SCRATCH_KIND, None, SCRATCH_AUDIENCE, text) if text else None
+    """The text an agent wrote in its own turn's response, else None."""
+    return _make_utterance(said, RESPONSE_KIND, None, RESPONSE_AUDIENCE, text) if text else None
 
 
 def extract_event_utterance(

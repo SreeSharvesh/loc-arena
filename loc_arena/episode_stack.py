@@ -315,7 +315,7 @@ def _render_episode(
         "cpus": stack.episode_cpus,
         "pids_limit": stack.episode_pids_limit,
         "command": [
-            *["python", "-m", "loc_arena.cli", "run", "--run", run, *episode_arguments],
+            *["python", "-m", "loc_arena.cli", "run", "--config", run, *episode_arguments],
             *["--out", str(OUTPUT_DIRECTORY)],
         ],
         "environment": {

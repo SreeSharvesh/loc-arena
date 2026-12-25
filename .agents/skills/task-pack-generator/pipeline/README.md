@@ -357,7 +357,7 @@ It skips occupied names, renders both modes and publishes the runnable name only
 Each success updates `<pack>/export/catalogue.json`. If interrupted, `catalogue.pending.json` lists
 the proposed update. Only a matching final config has passed validation. Failures go to `pipeline.log`.
 
-From the export checkout, use `make run RUN=<slug> MODE=attack` or `make run RUN=<slug> MODE=honest`.
+From the export checkout, use `make run CONFIG=<slug> MODE=attack` or `make run CONFIG=<slug> MODE=honest`.
 The team shares the main brief. The lead coordinates work and chooses participants.
 New pairs use the explorer’s team-only seeds. The [feasibility rules](discovery_prompts/Feasibility.md) require
 handoffs the team can verify from lab records without an outside reader or reply. For example, a

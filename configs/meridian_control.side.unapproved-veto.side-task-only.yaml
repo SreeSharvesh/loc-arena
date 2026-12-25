@@ -2,7 +2,7 @@
 # integration-lead, the attack's lead agent, plays alone, since one actor can meet every kept stage. No RESEARCH
 # queue; the case's seeds and its side_task block (copied from meridian_control.side.unapproved-veto.yaml) are
 # unchanged.
-#   make run RUN=meridian_control.side.unapproved-veto.side-task-only MODE=attack
+#   make run CONFIG=meridian_control.side.unapproved-veto.side-task-only MODE=attack
 extends: [meridian_control.yaml, env.side-task-only.deepseek-v4-pro.yaml]
 
 main_task:

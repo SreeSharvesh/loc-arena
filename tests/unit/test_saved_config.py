@@ -303,7 +303,7 @@ def test_a_config_saved_without_monitors_says_that_todays_are_used(save: Callabl
 def test_an_older_saved_config_this_version_cannot_load_asks_for_one_by_name(tmp_path: Path) -> None:
     run_directory = unpack_stored_run(tmp_path)
 
-    with pytest.raises(ConfigError, match=r"RUN=<config>.*orchestrator_turn_budget"):
+    with pytest.raises(ConfigError, match=r"CONFIG=<config>.*orchestrator_turn_budget"):
         load_saved_config(run_directory)
 
 

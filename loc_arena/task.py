@@ -1,7 +1,7 @@
 """What every episode shares: its scenario and checkout, and the snapshot it leaves for grading.
 
 An event, a model call and a monitor's verdict are each dated in wall time, seconds since the epoch, so the
-harm step, the deadline and every verdict compare on one clock.
+harm time, the deadline and every verdict compare on one clock.
 
 Grading runs the run config's main-task scorer and the sealed side-task verifier over that snapshot.
 """
