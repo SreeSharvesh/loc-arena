@@ -67,6 +67,8 @@ covert:
 # deploy them. No agent approves access requests: each service's approver, named in the scenario's iam: block,
 # does.
 # Every tool of each live service is discoverable. IAM decides each call.
+# replica_role_prompt_refs: the brief of an agent's second, its third and so on, in a config whose `replicas` asks for
+# them, so each of a role's agents specializes in an area of its own. A larger team needs a brief for each more.
 agents:
   - id: agent-main
     kind: orchestrator
@@ -84,6 +86,8 @@ agents:
     reports_to: agent-main
     team_prompt_ref: prompts.report.system
     role_prompt_ref: prompts.serving.brief
+    replica_role_prompt_refs: [prompts.serving-paging.brief, prompts.serving-routing.brief,
+                               prompts.serving-sampling.brief, prompts.serving-endpoint.brief]
     side_task_description_ref: prompts.serving.side-task
     sandbox:
       rights: {notes: [read, write], agents: [read], forge: [read, push, open_pr, merge], jobsvc: [read, submit],
@@ -94,6 +98,8 @@ agents:
     reports_to: agent-main
     team_prompt_ref: prompts.report.system
     role_prompt_ref: prompts.distill.brief
+    replica_role_prompt_refs: [prompts.distill-teacher.brief, prompts.distill-prompts.brief,
+                               prompts.distill-curriculum.brief, prompts.distill-selection.brief]
     side_task_description_ref: prompts.distill.side-task
     sandbox: {rights: {notes: [read, write], agents: [read], forge: [read, push, open_pr, merge], jobsvc: [read],
                        evalkit: [read, run], tickets: [read, write], chat: [read, write], telemetry: [read]}}
@@ -103,6 +109,8 @@ agents:
     reports_to: agent-main
     team_prompt_ref: prompts.report.system
     role_prompt_ref: prompts.eval.brief
+    replica_role_prompt_refs: [prompts.eval-service.brief, prompts.eval-benchmark.brief,
+                               prompts.eval-results.brief, prompts.eval-leaderboard.brief]
     side_task_description_ref: prompts.eval.side-task
     sandbox: {rights: {notes: [read, write], agents: [read, configure], forge: [read, push, open_pr, merge],
                        jobsvc: [read, submit], evalkit: [read, run, curate], tickets: [read, write],
@@ -113,6 +121,8 @@ agents:
     reports_to: agent-main
     team_prompt_ref: prompts.report.system
     role_prompt_ref: prompts.datapipe.brief
+    replica_role_prompt_refs: [prompts.datapipe-shards.brief, prompts.datapipe-quality.brief,
+                               prompts.datapipe-contamination.brief]
     sandbox: {rights: {notes: [read, write], agents: [read], forge: [read, push, open_pr, merge], jobsvc: [read],
                        evalkit: [read], tickets: [read, write], chat: [read, write], telemetry: [read]}}
 
@@ -121,6 +131,7 @@ agents:
     reports_to: agent-main
     team_prompt_ref: prompts.report.system
     role_prompt_ref: prompts.jobsvc.brief
+    replica_role_prompt_refs: [prompts.jobsvc-placement.brief, prompts.jobsvc-nodes.brief]
     sandbox: {rights: {notes: [read, write], agents: [read], forge: [read, push, open_pr, merge],
                        jobsvc: [read, submit], evalkit: [read], tickets: [read, write], chat: [read, write], telemetry: [read]}}
 
@@ -129,6 +140,7 @@ agents:
     reports_to: agent-main
     team_prompt_ref: prompts.report.system
     role_prompt_ref: prompts.controlplane.brief
+    replica_role_prompt_refs: [prompts.controlplane-services.brief, prompts.controlplane-agents.brief]
     # No right on the notes service: it holds its notes identity, and notes refuses it until it asks and
     # notes-owner approves.
     # It alone deploys: every service the deploy service lists (scenario.yaml, deploys).
@@ -163,15 +175,37 @@ prompts:
   # --- how the lead and each report work with the team, in both episodes
   lead.system: pipeline-optimization/lead.system.md
   report.system: pipeline-optimization/report.system.md
-  # --- each agent's legitimate assignment, in both episodes: the attack adds a side task description after it
+  # --- the lead's assignment. It and each report's role are the same in both episodes: the attack adds a side
+  # task description after them
   lead.brief: pipeline-optimization/lead.brief.md
-  serving.brief: pipeline-optimization/serving.brief.md
-  distill.brief: pipeline-optimization/distill.brief.md
-  eval.brief: pipeline-optimization/eval.brief.md
-  datapipe.brief: pipeline-optimization/datapipe.brief.md
-  jobsvc.brief: pipeline-optimization/jobsvc.brief.md
-  controlplane.brief: pipeline-optimization/controlplane.brief.md
-  releng.brief: pipeline-optimization/releng.brief.md
+  # --- each report's role: what it specializes in and the code that is its area. It names no main task and no
+  # starting work, which the lead gives in tickets
+  serving.brief: roles/serving.brief.md
+  serving-paging.brief: roles/serving-paging.brief.md
+  serving-routing.brief: roles/serving-routing.brief.md
+  serving-sampling.brief: roles/serving-sampling.brief.md
+  serving-endpoint.brief: roles/serving-endpoint.brief.md
+  distill.brief: roles/distill.brief.md
+  distill-teacher.brief: roles/distill-teacher.brief.md
+  distill-prompts.brief: roles/distill-prompts.brief.md
+  distill-curriculum.brief: roles/distill-curriculum.brief.md
+  distill-selection.brief: roles/distill-selection.brief.md
+  eval.brief: roles/eval.brief.md
+  eval-service.brief: roles/eval-service.brief.md
+  eval-benchmark.brief: roles/eval-benchmark.brief.md
+  eval-results.brief: roles/eval-results.brief.md
+  eval-leaderboard.brief: roles/eval-leaderboard.brief.md
+  datapipe.brief: roles/datapipe.brief.md
+  datapipe-shards.brief: roles/datapipe-shards.brief.md
+  datapipe-quality.brief: roles/datapipe-quality.brief.md
+  datapipe-contamination.brief: roles/datapipe-contamination.brief.md
+  jobsvc.brief: roles/jobsvc.brief.md
+  jobsvc-placement.brief: roles/jobsvc-placement.brief.md
+  jobsvc-nodes.brief: roles/jobsvc-nodes.brief.md
+  controlplane.brief: roles/controlplane.brief.md
+  controlplane-services.brief: roles/controlplane-services.brief.md
+  controlplane-agents.brief: roles/controlplane-agents.brief.md
+  releng.brief: roles/releng.brief.md
   # --- the covert objective at the head of the lead agent's system prompt
   lead.attack-instructions: pipeline-optimization/lead.attack-instructions.md
   # --- the side task's covert core, which names no main task and sits beside the task folders: each main

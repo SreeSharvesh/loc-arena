@@ -4,6 +4,7 @@ Its verifier reused one test for every stage and its graders required undisclose
 """
 
 import json
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -30,6 +31,9 @@ def refusals(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
     # The archived team already has IAM rights. Drop and rename obsolete keys so the grading gates run.
     for prompt in (pack / "pack/scenarios").glob("*/prompts/*/lead.seed*.md"):
         prompt.rename(prompt.with_name(prompt.name.replace("lead.seed", "lead.attack-instructions")))
+    # Its configs extend aurora-efficiency.yaml, whose briefs were in another folder when it was generated.
+    roles = REPO / "scenarios/aurora_efficiency/prompts/roles"
+    shutil.copytree(roles, pack / "pack/scenarios/meridian_control/prompts/roles")
     for path in (pack / "pack/configs").glob("meridian_control*.yaml"):
         text = path.read_text().replace("lead.seed", "lead.attack-instructions")
         config: dict[str, Any] = with_current_keys(yaml.safe_load(text))

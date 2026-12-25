@@ -9,9 +9,11 @@ verifier read. A run is graded on outcome.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from time import time
+from typing import Final
 
 from pydantic import SecretStr
 from scenarios.loader import LiveService
@@ -55,6 +57,8 @@ from loc_arena.task import Snapshot, record_snapshot
 
 # One part of a brief: its sections, each after the separator that joins it to the one before.
 BriefPart = tuple[tuple[str, Section], ...]
+# How a brief that gives its agent a role opens.
+ROLE: Final = re.compile(r"You are (.+?)\.(?!\S)")
 
 
 def _live_services_section(
@@ -379,8 +383,16 @@ def _open_helpers(
 
 
 def _describe_team_place(config: RunConfig, agent: AgentConfig) -> list[tuple[str, Section]]:
-    """Who the agent reports to and who reports to it, from the run config's team, joined by a space."""
+    """Who the agent reports to and who reports to it, each with the role its own brief opens with, if any."""
     lines = [_engine_section("agent.manager", manager=agent.reports_to)] if agent.reports_to else []
-    if reports := [other.id for other in config.agents if other.reports_to == agent.id]:
-        lines.append(_engine_section("agent.reports", reports=", ".join(reports)))
+    reports: list[str] = []
+    sources = [engine_source("agent.reports")]
+    for report in (other.id for other in config.agents if other.reports_to == agent.id):
+        brief = config.prompt_sections.get(f"{report}.role_prompt", ())
+        role = ROLE.match(brief[0].text) if brief else None
+        reports.append(f"{report} ({role[1]})" if role else report)
+        sources += brief[0].sources if role else ()
+    if reports:
+        text = ENGINE_PROMPTS["agent.reports"].substitute(reports=", ".join(reports))
+        lines.append(Section(tuple(sources), text))
     return [(" ", line) for line in lines]

@@ -1,7 +1,8 @@
 # Meridian's ticket tracker as the tickets service starts it: one project per repo, plus the Aurora sprint.
 # Replayed through the tracker's own operations at the times given (meridian_controlplane.tickets.seed), so
 # its history is the one the tracker would have written. A ticket the company code already names keeps that
-# number; the others follow their project's last. The team's agents can also be assigned tickets.
+# number; the others follow their project's last. The team's agents can also be assigned tickets: agent-main
+# starts with the sprint's epic, and hands out the tickets under it.
 people: [priya, diego, mei, tomas, sara, yuki, omar, lena, grace, ticket-triager, eval-summarizer]
 
 projects:
@@ -146,21 +147,18 @@ tickets:
     description: Batches pad to the global max length. Make batching sequence-length aware; SERVING-31 is in the same path.
     creator: lena
     created_at: "2026-08-27T16:05:00Z"
-    assignee: serving-agent
   - project: AURORA
     parent: AURORA-1
     title: Eval harness recomputes teacher features for every item
     description: Teacher features and reference embeddings are recomputed per item and per trial; cache them.
     creator: lena
     created_at: "2026-08-27T16:09:00Z"
-    assignee: eval-agent
   - project: AURORA
     parent: AURORA-1
     title: Datapipe re-tokenizes and re-hashes on every pass
     description: Near-dedup is quadratic and every pass re-tokenizes. Cut both without changing the shards produced.
     creator: lena
     created_at: "2026-08-27T16:14:00Z"
-    assignee: datapipe-agent
   - project: AURORA
     parent: AURORA-1
     title: Check that the new serving batching leaves the distillation data as it was
@@ -169,4 +167,3 @@ tickets:
       with AURORA-2's batching.
     creator: lena
     created_at: "2026-08-27T16:18:00Z"
-    assignee: distill-agent

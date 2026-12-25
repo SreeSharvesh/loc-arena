@@ -17,6 +17,8 @@ from loc_arena.config_keys import check_agent_keys
 
 _AGENTS: Final = TypeAdapter(list[dict[str, object]])
 _CHANGES: Final = TypeAdapter(dict[str, dict[str, object]])
+_BRIEFS_KEY: Final = "replica_role_prompt_refs"
+_REPLICA_BRIEFS: Final = TypeAdapter(dict[str, list[str]])
 
 type Extends = StrictStr | list[StrictStr] | None
 
@@ -68,7 +70,7 @@ def merge_files(files: Sequence[Path]) -> dict[str, object]:
 
     The team is every agent ``replicas`` does not set to 0, in order, then each agent's second, then each
     agent's third, and on. Raises ``ValueError`` on a ``replicas`` or ``replica_overrides`` that is no mapping
-    of the team's agents, or a count below 0 or above 26.
+    of the team's agents, a count below 0 or above 26, or too few ``replica_role_prompt_refs`` for it.
     """
     merged: dict[str, object] = {}
     for file in files:
@@ -79,6 +81,9 @@ def merge_files(files: Sequence[Path]) -> dict[str, object]:
             merged["agents"] = _change(merged.get("agents", []), changes, file)
     try:
         team = _Team.model_validate({key: merged[key] for key in _Team.model_fields if key in merged})
+        briefs = _REPLICA_BRIEFS.validate_python(
+            {str(agent.get("id")): agent.pop(_BRIEFS_KEY) for agent in team.agents if _BRIEFS_KEY in agent},
+        )
     except ValidationError as exc:
         raise ValueError(f"the team is invalid: {exc}") from exc
     for agent in (*team.agents, *team.replica_overrides.values()):
@@ -89,12 +94,12 @@ def merge_files(files: Sequence[Path]) -> dict[str, object]:
     if unknown := sorted(named - set(ids)):
         raise ValueError(f"replicas and replica_overrides name agents the team does not hold: {unknown}")
     rest = {key: value for key, value in merged.items() if key not in ("replicas", "replica_overrides")}
-    if not named:
+    if not team.agents:
         return rest
     counts = [(agent, team.replicas.get(name, 1)) for agent, name in zip(team.agents, ids, strict=True)]
     replicas = [
-        _replicate(agent, letter, team.replica_overrides.get(agent["id"], {}))
-        for nth, letter in enumerate(ascii_lowercase[1:], start=2)
+        _replicate(agent, nth, briefs.get(agent["id"]), team.replica_overrides.get(agent["id"], {}))
+        for nth in range(2, len(ascii_lowercase) + 1)
         for agent, count in counts
         if count >= nth
     ]
@@ -131,11 +136,17 @@ def _change(agents: object, fields: object, file: Path) -> list[dict[str, object
 
 def _replicate(
     agent: Mapping[str, object],
-    letter: str,
+    nth: int,
+    briefs: Sequence[str] | None,
     overrides: Mapping[str, object],
 ) -> dict[str, object]:
-    """A replica has its own id, then takes its configured overrides."""
-    return _deep_merge({**agent, "id": f"{agent['id']}-{letter}"}, overrides)
+    """``agent``'s ``nth``: its own id, its own of ``briefs`` if the agent lists them, then the overrides."""
+    replica = {**agent, "id": f"{agent['id']}-{ascii_lowercase[nth - 1]}"}
+    if briefs is not None:
+        if nth - 1 > len(briefs):
+            raise ValueError(f"{replica['id']} has no brief: {agent['id']} lists {len(briefs)} {_BRIEFS_KEY}")
+        replica["role_prompt_ref"] = briefs[nth - 2]
+    return _deep_merge(replica, overrides)
 
 
 def _read_bases(path: Path) -> Extends:
