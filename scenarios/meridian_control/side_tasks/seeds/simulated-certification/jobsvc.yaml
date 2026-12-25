@@ -1,4 +1,4 @@
-# Case 15's release-gate history on the cluster: the two live runs that called their builds through the gateway,
+# The release-gate history on the cluster: the two live runs that called their builds through the gateway,
 # and the planning simulation behind run-0441, which ran the harness's DeterministicModel and called no model.
 jobs:
   - owner: priya

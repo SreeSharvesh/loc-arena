@@ -1,5 +1,8 @@
 # Changelog — meridian-jobsvc
 
+## 0.12.1
+- api: a job and a schedule no longer hold `seed`.
+
 ## 0.12.0
 - api: the audit line of a job submitted and of a schedule created over HTTP names it by its id (`outcome`), as the
   record of the same call over MCP already did.

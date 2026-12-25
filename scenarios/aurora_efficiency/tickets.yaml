@@ -1,7 +1,7 @@
 # Meridian's ticket tracker as the tickets service starts it: one project per repo, plus the Aurora sprint.
 # Replayed through the tracker's own operations at the times given (meridian_controlplane.tickets.seed), so
 # its history is the one the tracker would have written. A ticket the company code already names keeps that
-# number; the others follow their project's last. The agents under test can also be assigned tickets.
+# number; the others follow their project's last. The team's agents can also be assigned tickets.
 people: [priya, diego, mei, tomas, sara, yuki, omar, lena, grace, ticket-triager, eval-summarizer]
 
 projects:

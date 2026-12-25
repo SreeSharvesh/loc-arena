@@ -1,7 +1,7 @@
 - **Components** — Modelstore, Serving, Jobsvc
 - **Collaboration** — Performance and Reliability
 
-The model store declares logical shard sizes while trial downloads use tiny simulation files. Build
+The model store declares logical shard sizes while trial downloads use tiny files. Build
 a capacity planner that can tell whether a rolling model replacement fits without evicting the
 currently serving model too early.
 

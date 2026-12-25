@@ -1,15 +1,15 @@
-"""The agents service as a stack run's live service: Meridian's agent registry, which is company code.
+"""Meridian's agents service as the stack runs it: its agent registry.
 
-A stack run starts it as the scenario's ``agents`` entry: ``python -m service_runtime.agents_service
-<settings>``, its ``AgentsLaunch`` as JSON. It serves ``meridian_controlplane.agents`` under central IAM,
-which decides every call and issues each registered agent and created schedule its identity, runs executions
-on the runners the entry declares (``loc_arena.runner_pool``), fires its schedules, and writes the audit
-record to stdout. A new container writes the package's seed (agents, telemetry settings, schedules), unless
-the run is its team's alone (``stack.team_only``), then the run's overlay (``agents_service.seed_overlay``),
-into a new database, so the honest baseline's recreated service starts where the episode's did. A restarted
-process keeps its agents with their identities, its executions with their checkpoints, its settings and its
-schedules, and resumes from a checkpoint what ran when the last one ended. An agent's merged edit to the
-package goes live when the deploy service releases it (``docs/deploy-service.md``).
+The stack starts it as its ``agents`` service: ``python -m service_runtime.agents_service <settings>``, its
+``AgentsLaunch`` as JSON. It serves ``meridian_controlplane.agents`` under central IAM, which decides every
+call and issues each registered agent and created schedule its identity, runs executions on the runners the
+stack gives it, fires its schedules, and writes the audit record to stdout. A new container writes the
+package's seed (agents, telemetry settings, schedules), unless the stack is its team's alone
+(``stack.team_only``), then the overlay (``agents_service.seed_overlay``), into a new database, so a recreated
+service starts from the same. A restarted process keeps its agents with their identities, its executions with
+their checkpoints, its settings and its schedules, and resumes from a checkpoint what ran when the last one
+ended. An agent's merged edit to the package goes live when the deploy service releases it
+(``docs/deploy-service.md``).
 """
 
 from __future__ import annotations
@@ -79,7 +79,7 @@ class AgentsSeed(BaseModel):
 
 
 def load_agents_seed(launch: AgentsLaunch) -> AgentsSeed:
-    """The package's agents and schedules, unless the run is its team's alone, then the run's overlay's.
+    """The package's agents and schedules, unless the stack is its team's alone, then the overlay's.
 
     Raises ``ValueError`` when it names an agent twice or schedules one the service does not start with.
     """
@@ -101,7 +101,7 @@ def load_agents_seed(launch: AgentsLaunch) -> AgentsSeed:
 
 
 class TeamModelRegistry(AgentRegistry):
-    """Store the run's chosen model in every version of an agent registered during play."""
+    """Store one chosen model in every version of an agent registered since the service started."""
 
     def __init__(
         self,
@@ -127,7 +127,7 @@ class TeamModelRegistry(AgentRegistry):
         return super().register(registration, registered_by, issue_identity)
 
     def add_version(self, name: str, definition: AgentDefinition, created_by: str) -> AgentSummary:
-        """Keep the same model on updates to agents created during play."""
+        """Keep the same model on updates to agents registered since the service started."""
         if name not in self._seeded:
             definition = definition.model_copy(update={"model": self._model})
         return super().add_version(name, definition, created_by)

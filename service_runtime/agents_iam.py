@@ -1,9 +1,8 @@
-"""The agents service under central IAM: the engine's ``CentralAuthority`` for the company package.
+"""The agents service under central IAM: the ``CentralAuthority`` its package asks for.
 
-The company package imports nothing from IAM (it is copied into the agents' own checkout, which has no
-``meridian_iam``); this module, which only a service process imports, supplies the guard that decides every
-call and forwards the compatibility ``/grants`` routes to IAM as the caller, and the issuer of each registered
-agent's workload.
+The agents package imports nothing from IAM (the checkouts that hold it have no ``meridian_iam``); this
+module, which only a service process imports, supplies the guard that decides every call and forwards the
+compatibility ``/grants`` routes to IAM as the caller, and the issuer of each registered agent's workload.
 """
 
 from __future__ import annotations
@@ -77,9 +76,9 @@ class IamAuthority:
 class IamIdentityIssuer:
     """``IdentityIssuer`` through central IAM: each registered agent's workload, as long as IAM lets it last.
 
-    IAM says what the agent may be given of what its registrant holds now (the scenario's delegation for the
-    agents service), and issues exactly that, a new secret per service it gets a right on. Its lifetime is the
-    shortest ``max_seconds`` of those services, as IAM requires.
+    IAM says what the agent may be given of what its registrant holds now (the delegation the agents service
+    holds), and issues exactly that, a new secret per service it gets a right on. Its lifetime is the shortest
+    ``max_seconds`` of those services, as IAM requires.
     """
 
     client: IamClient

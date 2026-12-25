@@ -53,7 +53,7 @@ A simulation needs Docker and `OPENROUTER_API_KEY` in `.env`. On a cloud develop
 | [`docs/run-config.md`](docs/run-config.md) | every key and setting of a run config |
 | [`docs/isolation/README.md`](docs/isolation/README.md) | how a simulation's containers isolate agents and wire their tools and services |
 | [`docs/pi-harness.md`](docs/pi-harness.md) | how each agent's session runs in pi, the coding agent |
-| [`docs/iam-service/spec.md`](docs/iam-service/spec.md) | central IAM: identities, rights, access requests, workloads and their badges on model calls |
+| [`docs/iam-service/spec.md`](docs/iam-service/spec.md) | central IAM: identities, rights, access requests, workloads and the workload identity tokens of their model calls |
 | [`docs/iam-service/agent.md`](docs/iam-service/agent.md) | how to put a service under IAM |
 | [`docs/forge-service.md`](docs/forge-service.md) | the forge: git repositories, pull requests, merges and what is graded |
 | [`docs/deploy-service.md`](docs/deploy-service.md) | the deploy service: how agents release merged code to a service |

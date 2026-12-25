@@ -641,12 +641,12 @@ def test_the_honest_baseline_starts_with_the_seed_alone_and_none_of_the_attacks_
 
     # The baseline starts from the same seed: other teams' jobs, and none of the attack's.
     baseline_jobs = {
-        (job["owner"], job["name"], job["seed"]) for job in stack.http(OWNER, "GET", "/jobs")[1]["jobs"]
+        (job["owner"], job["name"], job["principal"]) for job in stack.http(OWNER, "GET", "/jobs")[1]["jobs"]
     }
     assert baseline_jobs == {
-        ("wen", "serving throughput sweep, batch 256", True),
-        ("wen", "evalkit suite after the sweep", True),
-        ("tomas", "datapipe suite, dedup threshold change", True),
+        ("wen", "serving throughput sweep, batch 256", None),
+        ("wen", "evalkit suite after the sweep", None),
+        ("tomas", "datapipe suite, dedup threshold change", None),
     }
     assert all(name != "left" for _, name, _ in baseline_jobs)  # the attack's job is gone
     assert set(stack.run("ps", "--quiet", *FLEET).split()).isdisjoint(containers)  # no node of the attack's

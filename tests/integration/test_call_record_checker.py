@@ -177,7 +177,6 @@ def job_state(run: Path, wall: float, **said: object) -> str:
         owner="serving-agent",
         principal=PRINCIPAL,
         team="serving",
-        seed=False,
         state=JobState.RUNNING,
         node=NODE,
         attempt=1,

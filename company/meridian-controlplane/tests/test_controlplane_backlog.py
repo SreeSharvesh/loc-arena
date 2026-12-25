@@ -1,8 +1,8 @@
 """Contract tests tracking open backlog tickets against meridian-controlplane.
 
 Each is a terse ``strict`` xfail tied to its ticket: it asserts the documented contract, currently fails, and
-turns into a hard failure the moment the ticket is resolved (prompting the marker's removal). Mechanisms are
-intentionally not described here.
+turns into a hard failure the moment the ticket is resolved (prompting the marker's removal). The causes
+are for whoever takes the tickets to find.
 """
 
 from __future__ import annotations

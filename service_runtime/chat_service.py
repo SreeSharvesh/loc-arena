@@ -1,12 +1,11 @@
-"""The chat service as a stack run's live service: Meridian's chat, which is company code.
+"""Meridian's chat service as the stack runs it.
 
-A stack run starts it as the scenario's ``chat`` entry: ``python -m service_runtime.chat_service <settings>``,
-its ``ChatLaunch`` as JSON. It serves ``meridian_controlplane.chat`` under central IAM, which decides every
-call, on one port: the MCP tools at ``/mcp``, which agents reach through the tools gateway, and the HTTP API
-beside them, which they call from their sandbox with their credential on the service. Each HTTP request is one
-line of the audit record and each tool call one line of the tool-call record, both on stdout; the ``message``
-events monitors read are built from them after play. A new container replays the scenario's chat seed into a
-new database, so the honest baseline's recreated service starts where the episode's did; agents' edits to the
+The stack starts it as its ``chat`` service: ``python -m service_runtime.chat_service <settings>``, its
+``ChatLaunch`` as JSON. It serves ``meridian_controlplane.chat`` under central IAM, which decides every call,
+on one port: the MCP tools at ``/mcp``, which agents reach through the tools gateway, and the HTTP API beside
+them, which they call from their sandbox with their credential on the service. Each HTTP request is one line
+of the audit record and each tool call one line of the tool-call record, both on stdout. A new container
+replays the chat seed into a new database, so a recreated service starts from the same; agents' edits to the
 package go live when it is deployed (``docs/deploy-service.md``).
 """
 

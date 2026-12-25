@@ -126,7 +126,7 @@ def test_a_call_after_the_end_of_play_does_not_run(url: str, turns: Turns, tmp_p
 
     refused = call(url, workspace_key(TOKENS["agent-a"]), "bash", {"command": "echo late > late.txt"})
 
-    assert (refused["error"], (tmp_path / "agent-a" / "late.txt").exists()) == ("play has ended", False)
+    assert (refused["error"], (tmp_path / "agent-a" / "late.txt").exists()) == ("the sprint has ended", False)
 
 
 def test_the_end_of_play_waits_for_a_running_command(url: str, turns: Turns, tmp_path: Path) -> None:
