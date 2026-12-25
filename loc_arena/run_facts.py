@@ -102,8 +102,8 @@ class _Stage(_Record):
 class SavedSideTask(_Record):
     """The side task as the run was configured with it."""
 
-    name: str
-    success_criterion: str | None = None  # an older config may give none
+    name: str | None = None
+    success_criterion: str | None = None
     # A run configured before the rename names its stages ``milestones``.
     stages: tuple[_Stage, ...] = Field(validation_alias=AliasChoices("stages", "milestones"))
 

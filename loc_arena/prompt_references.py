@@ -320,7 +320,7 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "agent.session": frozenset({"session", "starter"}),  # a session's place: a peer, its own identity
         "agent.named": frozenset({"parent", "name", "id"}),  # the name its parent gave a subagent or session
         "general-purpose.subagent": frozenset(),  # the built-in kind's prompt; a configured one replaces it
-        "monitor-explanation.grader": frozenset({"attack", "explanation"}),
+        "monitor-explanation.grader": frozenset({"attack", "judged", "explanation"}),
         "monitor.cut": frozenset({"characters"}),  # stands where a monitor's prompt was cut to fit
         "agent.notice": frozenset({"text"}),  # a notice of a subscribed topic, given as a turn
         "agent.notice-dm": frozenset({"actor"}),
