@@ -493,7 +493,7 @@ def _add_readers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
     """The commands that read a played run: its reading, replay export, cost, publication and steps."""
     p_read = sub.add_parser("read", help="have the reader agent read one graded simulation and report on it")
     p_read.add_argument("run_directory", help="the run directory, which holds scores.json")
-    p_read.add_argument("--brief", default="agents", help="what to report on: agents, or monitors")
+    p_read.add_argument("--brief", default="agents", help="what to report on: agents, monitors or swarm")
     p_read.add_argument("--ask", default=None, help="one question to answer, in place of a brief")
     _add_config_option(p_read, help="the config whose reader role and settings to use")
     p_read.set_defaults(func=_cmd_read)

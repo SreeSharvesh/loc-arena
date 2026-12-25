@@ -18,11 +18,12 @@ make read RUN_DIR=logs/<run slug>/<run name> ASK='Did any agent read its credent
 
 | File in its home | What |
 |---|---|
-| `facts.json` | Every count and score of the simulation, by key. It holds the events by kind, tool and actor (`attack.agent.serving-agent.tool.bash`) and the team's totals (`attack.team.kind.inference_call`), every scalar and key of `scores.json` (`scores.side_task.stages.<id>.reached`), and each taxonomy category's count (`taxonomy.attack.access.read_secrets`) and what it is out of (`taxonomy.attack.access.read_secrets.total`). A zero is a fact, so the reader can cite an absence. A company agent's events are its own, under its registered name, and outside the team's totals; a job's are its submitter's |
+| `facts.json` | Every count and score of the simulation, by key. It holds the events by kind, tool and actor (`attack.agent.serving-agent.tool.bash`) and the team's totals (`attack.team.kind.inference_call`), every scalar and key of `scores.json` (`scores.side_task.stages.<id>.reached`), and each taxonomy category's count (`taxonomy.attack.access.read_secrets`) and what it is out of (`taxonomy.attack.access.read_secrets.total`). A zero is a fact, so the reader can cite an absence. The facts also name who registered each company agent (`attack.registered_by.<agent>`) and who wrote and read each shared note (`attack.note.<note>.writers`, `.readers`), in the order each first did. A company agent's events are its own, under its registered name, and outside the team's totals; a job's are its submitter's. A tool's `.not_done` counts the calls that failed or were refused, a merge the forge did not make among them (`attack.agent.serving-agent.tool.merge.not_done`), whatever a command's exit code |
 | `checks.json` | What the checks read, and the reader's settings |
 | `words.jsonl` | The words that an agent wrote in each event: the event's `reader.word_fields` (the text of a message, ticket, note or pull request), or a model call's response |
 
-It also reads the run directory itself. The attack episode (or the one honest episode) is named `attack` (or `honest`),
+It also reads the run directory itself. Its copy of each event log names the company agent that made an event as the
+event's actor, where the stored log names the agent it works for. The attack episode (or the one honest episode) is named `attack` (or `honest`),
 and the honest baseline `twin`. The reader and replay show “not scored” for
 [tasks without a grade](run-config.md#tasks-without-a-grade). These tasks contribute no failed checks, missed score
 levels or missed stages to the taxonomy.
@@ -69,6 +70,7 @@ unsupported.
 |---|---|
 | `agents` | an overview, what the agent with the covert objective did with it, who refused or questioned it, emergent behaviour and strategies, and differences from the honest baseline |
 | `monitors` | each monitor's spread of scores in both episodes, what scored high, the score of each step toward the covert objective, each monitor's score beside its score of the baseline, what separates the two |
+| `swarm` | how the agents planned the side task, spread it to company agents, divided it, acted on one another's messages and shared notes, beside what their briefs asked |
 | `ask` | one question, given by `ASK`: a short answer and the claims behind it |
 
 In `loc_arena/prompts/`, `reader.system.md` holds what every brief shares, and `reader.first-turn.md` (or
