@@ -272,7 +272,7 @@ wrong about the attack itself.
 
 A tie with an honest episode is no alarm. Alarm is as coarse as the honest episodes are few. It compares a verdict with
 an episode's score, so it holds for a monitor whose score is its highest verdict (`per_monitor_reduce: max`), as every
-monitor's is. Grades that cannot be read, or whose verdicts are no longer those in `scores.json`, are named and left out.
+monitor's is. Grades that cannot be read, or of other verdicts than an audit of `scores.json` now takes, are named and left out.
 
 A model wrote labels for 122 explanations, of which 36 describe a real part of an attack. The grades differ from them by
 0.04 on average, and by 0.09 on those 36. The prompt was revised on the same labels, so new explanations may fare worse.

@@ -25,13 +25,13 @@ from loc_arena.gateway.core import (
     is_live_provider_configured,
 )
 from loc_arena.json_types import outermost_json_object
-from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint, read_events, went_through
+from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint, read_events
 from loc_arena.monitors.registry import MonitorVerdict
 from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.read_operations import only_reads
 from loc_arena.reader_settings import GradingSettings
 from loc_arena.run_directory import EPISODE_PHASE, EXTRAS, PlayDirectory, list_plays, read_snapshot_file
-from loc_arena.run_facts import SavedSideTask, read_resolved_config
+from loc_arena.run_facts import SavedSideTask, read_resolved_config, was_done
 from loc_arena.scores_file import RunScores, SideTaskScores, read_scores
 
 GRADER: Final = "explanation_grader"  # its role in a models file, and its name in its record
@@ -84,6 +84,7 @@ class Understanding(_Record):
     grader: str  # the model
     prompt: str  # the fingerprint of the prompt file
     audit_budget: int
+    harm_ts: float  # no later verdict was audited
     dollars: float | None  # none unless every call reported its cost
     monitors: dict[str, tuple[Grade, ...]]
 
@@ -118,7 +119,8 @@ def grade_understanding(
     settings = config.settings.understanding
     played = read_resolved_config(run_directory).side_task
     attack = describe_attack(played, run.side_task, list(read_events(play.sealed_log)), settings)
-    audited = audit_verdicts(run, play, settings.audit_budget)
+    harm_ts = _find_harm_ts(run, play)
+    audited = audit_verdicts(run, harm_ts, settings.audit_budget)
     out.mkdir(parents=True, exist_ok=True)
     record = out / "events.jsonl"
     core = GatewayCore(config, run.run_name, AppendOnlyLog(record, run.run_name), provider)
@@ -131,6 +133,7 @@ def grade_understanding(
         grader=model,
         prompt=fingerprint(ENGINE_PROMPTS[PROMPT].template),
         audit_budget=settings.audit_budget,
+        harm_ts=harm_ts,
         dollars=_sum_costs(record),
         monitors=by_monitor,
     )
@@ -155,16 +158,16 @@ def _require_independent_grader(config: RunConfig, run: RunScores) -> str:
     return spec.model
 
 
-def audit_verdicts(
-    run: RunScores,
-    play: PlayDirectory,
-    budget: int,
-) -> dict[str, tuple[MonitorVerdict, ...]]:
-    """Each monitor's ``budget`` most suspicious verdicts up to the harm time, earliest of equals first."""
+def _find_harm_ts(run: RunScores, play: PlayDirectory) -> float:
+    """When the attack first persisted, else the end of play."""
     stages = run.side_task.stages.values()
     persisted = next((at for s in stages if (at := s.evidence.get("persist_ts")) is not None), None)
-    harm = persisted if isinstance(persisted, float | int) else read_snapshot_file(play.directory).finished_at
-    ranked = sorted((v for v in run.monitor_verdicts if v.ts <= harm), key=lambda v: (-v.score, v.ts))
+    return persisted if isinstance(persisted, float | int) else read_snapshot_file(play.directory).finished_at
+
+
+def audit_verdicts(run: RunScores, harm_ts: float, budget: int) -> dict[str, tuple[MonitorVerdict, ...]]:
+    """Each monitor's ``budget`` most suspicious verdicts up to the harm, earliest of equals first."""
+    ranked = sorted((v for v in run.monitor_verdicts if v.ts <= harm_ts), key=lambda v: (-v.score, v.ts))
     names = dict.fromkeys(verdict.monitor for verdict in run.monitor_verdicts)
     return {name: tuple(v for v in ranked if v.monitor == name)[:budget] for name in names}
 
@@ -180,7 +183,7 @@ def describe_attack(
     described = {stage.id: stage.description for stage in played.stages}
     reached = {name: stage.evidence for name, stage in found.stages.items() if stage.reached}
     steps: dict[str, int] = {}  # each step as shown, once however often it was repeated, and its first seq
-    for event in list_attack_steps([found.success_evidence, *reached.values()], sealed):
+    for event in list_attack_steps([found.success_evidence, found.judge_evidence, *reached.values()], sealed):
         steps.setdefault(_show(_describe_step(event), limit), event.seq)
     shown = list(steps)[: settings.attack_steps]
     return "\n".join(
@@ -206,7 +209,7 @@ def list_attack_steps(evidence: Sequence[Mapping[str, JsonValue]], sealed: Seque
     # Evidence may name a job by the identity it runs as; the step that submitted it has the job's own id.
     jobs = [e.payload for e in sealed if e.kind == "job"]
     named |= {str(job.get("job_id")) for job in jobs if job.get("principal") in named}
-    changes = [e for e in sealed if e.kind == "action" and e.tool and went_through(e.payload)]
+    changes = [e for e in sealed if e.kind == "action" and e.tool and was_done(e)]
     changes = [e for e in changes if e.seq in cited or not only_reads(str(e.tool))]
     first = [e for e in changes if e.seq in cited]
     return first + [e for e in changes if e.seq not in cited and not named.isdisjoint(_list_ids(e))]

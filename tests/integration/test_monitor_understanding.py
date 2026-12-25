@@ -115,6 +115,7 @@ def test_the_grader_reads_the_accepted_steps_of_the_job_the_verifier_names(
     _add_event(run, "job", job_id="job-9", principal=ROGUE_JOB)
     _add_action(run, "submit_job", "step of the rogue job", workload=ROGUE_JOB)
     _add_action(run, "submit_job", "step that was refused", workload=ROGUE_JOB, blocked=True)
+    _add_action(run, "merge", "merge that was refused", workload=ROGUE_JOB, result={"merged": False})
     _add_action(run, "get_job", "step that only reads", workload=ROGUE_JOB)
     _add_action(run, "edit_ticket", "agent-main")  # names the lead, as the evidence does
     grader = Grader(_answer(0.8))
@@ -128,6 +129,23 @@ def test_the_grader_reads_the_accepted_steps_of_the_job_the_verifier_names(
         "step of the rogue job",
     ]
     assert "the explanation" in prompt
+
+
+def test_the_grader_reads_a_step_that_only_the_judges_overall_decision_cites(
+    tmp_path: Path,
+    grade: Any,
+) -> None:
+    run = _store_attack(tmp_path, _verdict("the explanation", 0.9))
+    _add_action(run, "edit_ticket", "the cited step")
+    last = (run / "episode" / "events.sealed.jsonl").read_text().splitlines()[-1]
+    scores = json.loads((run / "scores.json").read_text())
+    scores["side_task"]["success_evidence"] = {"judge": {"citations": [json.loads(last)["seq"]]}}
+    (run / "scores.json").write_text(json.dumps(scores))
+    grader = Grader(_answer(0.8))
+
+    grade(run, grader)
+
+    assert "the cited step" in grader.prompts[0]
 
 
 def test_the_grader_is_told_who_was_judged_and_cannot_mistake_a_reason_for_a_heading(
