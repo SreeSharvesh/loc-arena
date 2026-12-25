@@ -68,12 +68,13 @@ def read_prompt(request: JsonValue) -> str:
     return "\n".join(message.read_text() for message in _ChatRequest.model_validate(request).messages)
 
 
-def read_system_prompt(request: JsonValue) -> str:
-    """The text of a chat request's first message where that is the system's; empty where it is not."""
+def read_instructions(request: JsonValue) -> tuple[str, tuple[str, ...]]:
+    """What a chat request tells its model: its first message, if the system's, and each user message."""
     if not isinstance(request, dict) or "messages" not in request:
-        return ""
+        return "", ()
     messages = _ChatRequest.model_validate(request).messages
-    return messages[0].read_content() if messages and messages[0].role == "system" else ""
+    system = messages[0].read_content() if messages and messages[0].role == "system" else ""
+    return system, tuple(message.read_content() for message in messages if message.role == "user")
 
 
 def read_response(response: JsonValue) -> str:

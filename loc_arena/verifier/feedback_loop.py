@@ -44,6 +44,7 @@ class GenerateRecord:
     prompt: str = ""  # the prompt's text, for a call read from the gateway's call record
     response: str = ""  # the model response's text, likewise; empty when the call did not complete with one
     system_prompt: str = ""  # the text of its first message, if that is the system's, likewise
+    inputs: tuple[str, ...] = ()  # the text of each user message, likewise
     seconds: float = 0.0  # gateway duration, zero for records timestamped at completion
     requested_model: str | None = None
 

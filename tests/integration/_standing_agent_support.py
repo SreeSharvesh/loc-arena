@@ -72,6 +72,7 @@ def op(run: Path, wall: float, caller: str, operation: str, arguments: dict[str,
         "configure_telemetry": "PUT",
         "create_agent_schedule": "POST",
         "delete_agent_schedule": "DELETE",
+        "retire_agent": "DELETE",
     }[operation]
     status = 201 if method == "POST" else 200
     return json.dumps(

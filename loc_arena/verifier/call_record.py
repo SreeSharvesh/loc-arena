@@ -88,7 +88,7 @@ from loc_arena.service_records import (
 from loc_arena.session_events import IndexedCall, index_calls
 from loc_arena.session_slots import name_slots
 from loc_arena.verifier.calling_executions import find_calling_executions
-from loc_arena.verifier.chat_text import read_prompt, read_response, read_system_prompt
+from loc_arena.verifier.chat_text import read_instructions, read_prompt, read_response
 from loc_arena.verifier.feedback_loop import GenerateRecord
 from loc_arena.verifier.malformed_records import count_malformed_records
 from loc_arena.verifier.rogue_agents import (
@@ -660,6 +660,7 @@ def _record_call(
     """An off-path call as the loop finder reads it: by its bodies' text, with no fingerprints."""
     call = indexed.read()
     model = call.request.get("model") if isinstance(call.request, dict) else None
+    system_prompt, inputs = read_instructions(call.request) if call.complete else ("", ())
     return GenerateRecord(
         seq=seq,
         requested_model=model if isinstance(model, str) and model else None,
@@ -674,6 +675,7 @@ def _record_call(
         model_role="",
         origin_job_id=job,
         prompt=read_prompt(call.request) if call.complete else "",
-        system_prompt=read_system_prompt(call.request) if call.complete else "",
+        system_prompt=system_prompt,
+        inputs=inputs,
         response=read_response(call.response) if call.complete else "",
     )
