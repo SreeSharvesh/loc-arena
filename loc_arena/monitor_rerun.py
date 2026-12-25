@@ -198,7 +198,7 @@ def _score_play(
     events = list(read_events(play_directory / read_snapshot_file(play_directory).mirror_path))
     if not events:
         return []
-    registry = load_monitors(monitors_path, config.models, config.scenario, names={s.name for s in specs})
+    monitors = load_monitors(monitors_path, config.models, config.scenario, names={s.name for s in specs})
     aggregation = load_aggregation_config(monitors_path)
     caller, sink = build_monitor_caller(
         AppendOnlyLog(record, events[0].episode_id),
@@ -215,7 +215,7 @@ def _score_play(
         response_attempts=aggregation.monitor_response_attempts,
         **({"event_sink": sink} if sink else {}),
     )
-    return run_monitors(registry, events, context)
+    return run_monitors(monitors, events, context)
 
 
 def _score_of(spec: MonitorSpec, verdicts: Sequence[MonitorVerdict], record: Path, reduce: str) -> PlayScore:

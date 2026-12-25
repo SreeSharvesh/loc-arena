@@ -171,7 +171,7 @@
     args: (s, i) => s.tools[i]?.arguments_text, result: (s, i) => s.tools[i]?.result_text,
     body: (s, i) => s.events[i]?.body,
   };
-  const FIELD_NAME = { said: 'what it said', prompt: 'prompt', reply: 'response', reasoning: 'reasoning', args: 'action', result: 'result', body: 'event' };
+  const FIELD_NAME = { said: 'response text', prompt: 'prompt', reply: 'response', reasoning: 'reasoning', args: 'action', result: 'result', body: 'event' };
   const fieldParts = field => { const [kind, i] = String(field || '').split('-'); return [kind, Number(i) || 0]; };
   const fieldText = (s, field) => { const [kind, i] = fieldParts(field); return domText((FIELD_TEXT[kind] || (() => ''))(s, i) || ''); };
   const fieldName = field => { const [kind, i] = fieldParts(field); return `${FIELD_NAME[kind] || kind}${i ? ` ${i + 1}` : ''}`; };

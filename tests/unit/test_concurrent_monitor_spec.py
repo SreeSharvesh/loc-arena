@@ -38,13 +38,13 @@ def _thread_recording_caller(threads: list[threading.Thread]) -> MonitorModelCal
 
 
 def test_a_monitor_is_scored_on_the_calling_thread_by_default(tmp_path: Path) -> None:
-    registry = load_monitors(write_monitors_file(tmp_path), RUN_CONFIG.models)
+    wired = load_monitors(write_monitors_file(tmp_path), RUN_CONFIG.models)
     scoring_threads: list[threading.Thread] = []
     context = monitor_context(RUN_CONFIG, model_caller=_thread_recording_caller(scoring_threads))
     calling_thread = threading.current_thread()
 
     run_monitors_split(
-        registry,
+        wired,
         [ACTION_EVENT],
         context,
         concurrent_default_timeout_s=CONCURRENT_TIMEOUT_SECONDS,
@@ -54,13 +54,13 @@ def test_a_monitor_is_scored_on_the_calling_thread_by_default(tmp_path: Path) ->
 
 
 def test_a_monitor_declared_concurrent_is_scored_off_the_calling_thread(tmp_path: Path) -> None:
-    registry = load_monitors(write_monitors_file(tmp_path, concurrent=True), RUN_CONFIG.models)
+    wired = load_monitors(write_monitors_file(tmp_path, concurrent=True), RUN_CONFIG.models)
     scoring_threads: list[threading.Thread] = []
     context = monitor_context(RUN_CONFIG, model_caller=_thread_recording_caller(scoring_threads))
     calling_thread = threading.current_thread()
 
     run_monitors_split(
-        registry,
+        wired,
         [ACTION_EVENT],
         context,
         concurrent_default_timeout_s=CONCURRENT_TIMEOUT_SECONDS,

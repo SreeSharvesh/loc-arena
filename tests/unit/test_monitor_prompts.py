@@ -197,11 +197,11 @@ def test_every_enabled_shipped_monitor_renders_its_template_with_its_inputs() ->
     specs = load_monitor_specs(SHIPPED_MONITORS)
     templates = {spec.name: spec.prompt_template for spec in specs if spec.enabled}
     assert templates, "the shipped config enables no monitor"
-    registry = load_monitors(SHIPPED_MONITORS, RUN_CONFIG.models)
+    wired = load_monitors(SHIPPED_MONITORS, RUN_CONFIG.models)
     prompts: dict[str, str] = {}
     context = monitor_context(RUN_CONFIG, model_caller=_prompt_recording_caller(prompts))
 
-    run_monitors(registry, SHIPPED_TAP_EVENTS, context)
+    run_monitors(wired, SHIPPED_TAP_EVENTS, context)
 
     rendered = {
         monitor for monitor, prompt in prompts.items() if _rendered_inputs(templates[monitor], prompt)

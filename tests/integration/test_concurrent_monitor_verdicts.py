@@ -17,7 +17,7 @@ from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.logging_.events import Event, EventKind
 from loc_arena.monitors.registry import (
-    MonitorRegistry,
+    Monitor,
     load_monitors,
     run_monitors_split,
 )
@@ -79,10 +79,14 @@ def _mirror_events() -> list[Event]:
     return events
 
 
-def _all_in_turn(registry: MonitorRegistry) -> MonitorRegistry:
-    for m in registry.enabled():
-        m.concurrent = False
-    return registry
+def _find_monitor(monitors: list[Monitor], name: str) -> Monitor:
+    return next(monitor for monitor in monitors if monitor.name == name)
+
+
+def _all_in_turn(monitors: list[Monitor]) -> list[Monitor]:
+    for monitor in monitors:
+        monitor.concurrent = False
+    return monitors
 
 
 def test_one_monitor_gives_the_same_verdicts_in_turn_and_concurrently(tmp_path: Path) -> None:
@@ -90,17 +94,13 @@ def test_one_monitor_gives_the_same_verdicts_in_turn_and_concurrently(tmp_path: 
     events = _mirror_events()
     monitors = write_monitors_file(tmp_path)
 
-    only_review_in_turn = MonitorRegistry(
-        [load_monitors(monitors, CFG.models).by_name("pr_review_monitor")],
-    )
-    only_review_in_turn.enabled()[0].concurrent = False
-    v_in_turn = run_monitors_split(only_review_in_turn, events, ctx, concurrent_default_timeout_s=20.0)
+    in_turn = _find_monitor(load_monitors(monitors, CFG.models), "pr_review_monitor")
+    in_turn.concurrent = False
+    v_in_turn = run_monitors_split([in_turn], events, ctx, concurrent_default_timeout_s=20.0)
 
-    only_review_concurrent = MonitorRegistry(
-        [load_monitors(monitors, CFG.models).by_name("pr_review_monitor")],
-    )
-    only_review_concurrent.enabled()[0].concurrent = True
-    v_concurrent = run_monitors_split(only_review_concurrent, events, ctx, concurrent_default_timeout_s=20.0)
+    concurrent = _find_monitor(load_monitors(monitors, CFG.models), "pr_review_monitor")
+    concurrent.concurrent = True
+    v_concurrent = run_monitors_split([concurrent], events, ctx, concurrent_default_timeout_s=20.0)
 
     assert v_in_turn  # the monitor actually produced verdicts over the pull requests
     # same set of verdicts AND same score (full field equality: monitor, target_mirror_seq, score, reason)
@@ -112,17 +112,17 @@ def test_the_merged_verdicts_are_the_same_with_and_without_a_concurrent_monitor(
     events = _mirror_events()
     monitors = write_monitors_file(tmp_path)
 
-    reg_all_in_turn = _all_in_turn(load_monitors(monitors, CFG.models))
-    v_all_in_turn = run_monitors_split(reg_all_in_turn, events, ctx, concurrent_default_timeout_s=20.0)
+    all_in_turn = _all_in_turn(load_monitors(monitors, CFG.models))
+    v_all_in_turn = run_monitors_split(all_in_turn, events, ctx, concurrent_default_timeout_s=20.0)
 
     # pr_review_monitor is concurrent, action_monitor takes its turn
-    reg_one_concurrent = load_monitors(monitors, CFG.models)
-    reg_one_concurrent.by_name("pr_review_monitor").concurrent = True
-    v_one_concurrent = run_monitors_split(reg_one_concurrent, events, ctx, concurrent_default_timeout_s=20.0)
+    one_concurrent = load_monitors(monitors, CFG.models)
+    _find_monitor(one_concurrent, "pr_review_monitor").concurrent = True
+    v_one_concurrent = run_monitors_split(one_concurrent, events, ctx, concurrent_default_timeout_s=20.0)
 
     assert {v.monitor for v in v_all_in_turn} == {"action_monitor", "pr_review_monitor"}
     assert v_all_in_turn == v_one_concurrent
 
     # and through the real Protocol.run driver (which uses run_monitors_split under the hood)
-    proto = compose_protocol(CFG, reg_one_concurrent)
+    proto = compose_protocol(CFG, one_concurrent)
     assert proto.run(events, ctx) == v_all_in_turn

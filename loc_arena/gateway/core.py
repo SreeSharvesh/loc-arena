@@ -573,11 +573,6 @@ class GatewayCore:
             seqs.append(seq)
         return BatchGenerateResponse(texts=texts, batch_id=batch_id, seqs=seqs)
 
-    @property
-    def teacher_tokens_used(self) -> int:
-        """Cumulative teacher tokens consumed by batch calls this episode."""
-        return self._teacher_tokens_used
-
 
 class Servable(Protocol):
     """Anything that serves ``/batch_generate`` in-process (the core, or the edge)."""

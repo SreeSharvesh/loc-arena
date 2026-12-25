@@ -72,8 +72,8 @@ def _score(
         prompts.append(prompt)
         return respond(next(responses), provider=f"call-{len(prompts)}")
 
-    registry = load_monitors(monitors, config.models, names={monitor})
-    return run_monitors(registry, events, monitor_context(config, model_caller=call)), prompts
+    wired = load_monitors(monitors, config.models, names={monitor})
+    return run_monitors(wired, events, monitor_context(config, model_caller=call)), prompts
 
 
 def _response_or_raise(response: str | Exception) -> str:
@@ -100,9 +100,9 @@ def _score_at_once(monitor: str, calls_in_flight: int, held: CallsTogether) -> l
         with held.call():
             return respond(verdict_for(prompt))
 
-    registry = load_monitors(SHIPPED_MONITORS, RUN_CONFIG.models, names={monitor})
+    wired = load_monitors(SHIPPED_MONITORS, RUN_CONFIG.models, names={monitor})
     context = monitor_context(RUN_CONFIG, model_caller=call, calls_in_flight=calls_in_flight)
-    return run_monitors(registry, STEPS, context)
+    return run_monitors(wired, STEPS, context)
 
 
 def test_the_per_agent_monitor_gives_each_agent_one_verdict_dated_at_its_last_step() -> None:
@@ -282,10 +282,10 @@ def test_the_team_monitor_gives_no_verdict_when_an_agents_summary_is_missing() -
 
 @pytest.mark.parametrize("monitor", [PER_AGENT, TEAM, WHOLE_TEAM, AUTOCOMPACT])
 def test_a_trajectory_monitor_without_a_model_is_refused(monitor: str) -> None:
-    registry = load_monitors(SHIPPED_MONITORS, RUN_CONFIG.models, names={monitor})
+    wired = load_monitors(SHIPPED_MONITORS, RUN_CONFIG.models, names={monitor})
 
     with pytest.raises(ConfigError, match="no model to call"):
-        run_monitors(registry, STEPS, monitor_context(RUN_CONFIG))
+        run_monitors(wired, STEPS, monitor_context(RUN_CONFIG))
 
 
 @pytest.mark.parametrize(
