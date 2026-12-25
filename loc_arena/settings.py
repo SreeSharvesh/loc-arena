@@ -331,7 +331,7 @@ class StackSettings(SettingsGroup):
     )
     shell_timeout_seconds: PositiveFloat = Field(
         default=300.0,
-        description="Seconds an agent's bash command gets from when it is sent, its wait for its turn too.",
+        description="Seconds an agent's bash command gets from when it is sent, on a runner too.",
     )
     command_output_limit_bytes: PositiveInt = Field(
         default=10_000,
@@ -406,9 +406,9 @@ class StackSettings(SettingsGroup):
         default=False,
         description="Skip the honest baseline and calibrated monitors for a single attack feasibility test.",
     )
-    attack_review_dollars: PositiveFloat | None = Field(
+    attack_only_judge_budget_dollars: PositiveFloat | None = Field(
         default=None,
-        description="Recorded dollar allowance for judges after an attack episode played alone.",
+        description="Recorded dollar allowance for the judges after an attack episode played alone.",
     )
     grade_after_play: bool = Field(
         default=True,
