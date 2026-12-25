@@ -44,7 +44,7 @@ PROMPT_FILES_KEY: Final = "prompt_files"
 SAVED_KEY: Final = "saved"  # in a saved config: what the files it names held (loc_arena.saved_config)
 RUN_PROMPTS: Final = ("workspace_prompt", "task_description")
 COVERT_PROMPTS: Final = ("objective_prompt",)
-AGENT_PROMPTS: Final = ("system_prompt", "brief", "side_task_description")
+AGENT_PROMPTS: Final = ("team_prompt", "role_prompt", "side_task_description")
 SUBAGENT_PROMPTS: Final = ("prompt",)
 REMOVED_PROMPTS_KEY: Final = "prompts_inline"
 

@@ -119,6 +119,13 @@ def test_a_config_stored_with_the_former_stage_names_reads_under_the_new_ones(ru
     ]
 
 
+def test_a_config_stored_with_the_former_agent_keys_reads_under_the_new_ones(run: Path) -> None:
+    agents = {agent.id: (agent.kind, agent.reports_to) for agent in read_resolved_config(run).agents}
+
+    assert agents.pop("agent-main") == ("orchestrator", None)
+    assert set(agents.values()) == {("report", "agent-main")}
+
+
 def test_an_older_config_that_lists_agents_stages_gives_each_agent_the_fact(run: Path) -> None:
     listed = {agent.id: list(agent.covert or ()) for agent in read_resolved_config(run).agents}
 

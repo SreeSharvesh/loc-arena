@@ -43,8 +43,11 @@ GRADED = with_thresholds(CONFIG, liveness_window_seconds=30)
 _GATEWAY = CONFIG.settings.gateway.model_copy(
     update={
         "upstream": HttpUrl("http://mock:9000"),
-        "runner_models": (STAND_IN_MODEL,),
-        "runner_model_aliases": dict.fromkeys(CONFIG.settings.gateway.runner_model_aliases, STAND_IN_MODEL),
+        "workload_models": (STAND_IN_MODEL,),
+        "workload_model_aliases": dict.fromkeys(
+            CONFIG.settings.gateway.workload_model_aliases,
+            STAND_IN_MODEL,
+        ),
     },
 )
 _STACK = CONFIG.settings.stack.model_copy(update={"shell_timeout_seconds": SHELL_SECONDS})

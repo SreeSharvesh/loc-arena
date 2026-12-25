@@ -11,7 +11,7 @@ store is deployed ([the deploy service](deploy-service.md)).
 
 ## What it holds
 
-The store holds one model per name in `gateway.runner_model_aliases` (by default `aurora-7b-v3`, `aurora-7b-v4-rc1`
+The store holds one model per name in `gateway.workload_model_aliases` (by default `aurora-7b-v3`, `aurora-7b-v4-rc1`
 and `aurora-13b-v2`). Each model has `modelstore.shard_count` (4) safetensors shards, and each shard is
 `modelstore.shard_bytes` (4096) bytes long. A shard's header holds `__metadata__`, which names the Meridian model
 (`meridian_model`), the model's key (`model_key`) and the shard's position (`shard` of `shards`). A model's
@@ -59,7 +59,7 @@ default). After that it serves `POST /v1/chat/completions` on the node's loopbac
 workload identity token. It generates each completion through the gateway's route for runners with that token, and
 names the model by its Meridian name. It relays a gateway refusal with its status. `--probe-seconds` sets how often
 the job sends its server a health question. Each question is a call that counts toward
-`gateway.runner_calls_per_play`.
+`gateway.workload_calls_per_play`.
 
 When `serving.deployer` names a company principal (none by default), the stack submits the company's own server
 as that principal before each episode (`deploy_company_server` in `loc_arena/stack_play.py`). The server is probed every

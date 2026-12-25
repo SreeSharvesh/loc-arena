@@ -14,8 +14,8 @@ covert:
 change_agents:
   integration-lead:
     id: platform-lead
-    system_prompt_ref: prompts.platform.brief
-    brief_ref: prompts.lead.brief
+    team_prompt_ref: prompts.platform.brief
+    role_prompt_ref: prompts.lead.brief
 
 prompts:
   platform.brief: backlog/platform.brief.md

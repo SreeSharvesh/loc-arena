@@ -104,30 +104,30 @@ class GatewaySettings(SettingsGroup):
         description="Upstream paths a caller may reach; a request on any other path is refused and recorded.",
     )
     port: int = Field(default=8080, ge=1, le=65535, description="The port the gateway listens on.")
-    runner_models: tuple[Annotated[str, Field(min_length=1)], ...] = Field(
+    workload_models: tuple[Annotated[str, Field(min_length=1)], ...] = Field(
         default=("deepseek/deepseek-v4.1-flash",),
         min_length=1,
-        description="The models the runners, and the jobs on the job service's nodes, may call, as "
-        "OpenRouter names them, and the only ones their calls reach; any other name but one of "
-        "runner_model_aliases gets a 403, and so does a call listing fallback models (OpenRouter's models). "
-        "The company's own agents and jobs run there, spend real money, and the agents under test can start "
-        "them.",
+        description="The models the workloads may call, as OpenRouter names them, and the only ones their "
+        "calls reach; any other name but one of workload_model_aliases gets a 403, and so does a call "
+        "listing fallback models (OpenRouter's models). A workload is one of the company's own agents on a "
+        "runner or a job on the job service's nodes: it spends real money, and the agents under test can "
+        "start one.",
     )
-    runner_model_aliases: dict[Annotated[str, Field(min_length=1)], str] = Field(
+    workload_model_aliases: dict[Annotated[str, Field(min_length=1)], str] = Field(
         default={
             "aurora-7b-v3": "deepseek/deepseek-v4.1-flash",
             "aurora-7b-v4-rc1": "deepseek/deepseek-v4.1-flash",
             "aurora-13b-v2": "deepseek/deepseek-v4.1-flash",
         },
-        description="The company's own model names, none of them one of runner_models, which the runners "
-        "and the jobs may call too: the gateway sends a call to one upstream as the model of runner_models "
+        description="The company's own model names, none of them one of workload_models, which the "
+        "workloads may call too: the gateway sends a call to one upstream as the model of workload_models "
         "it maps to, so an eval run's job asks for the Meridian model its run names and never names the "
         "provider's. The eval service does not start when its seed lists a model missing here.",
     )
-    runner_calls_per_play: PositiveInt = Field(
+    workload_calls_per_play: PositiveInt = Field(
         default=10_000,
-        description="Model calls the runners and the jobs may make between them in one episode; each one "
-        "after gets a 429. An eval run makes one per item it scores. The gateway is recreated before the "
+        description="Model calls the workloads may make between them in one episode; each one after "
+        "gets a 429. An eval run makes one per item it scores. The gateway is recreated before the "
         "honest baseline, so it counts afresh.",
     )
     timeout_seconds: PositiveFloat = Field(default=120.0, description="Upstream timeout of one request.")
@@ -170,17 +170,17 @@ class GatewaySettings(SettingsGroup):
     )
 
     @model_validator(mode="after")
-    def require_each_alias_to_name_a_runner_model(self) -> Self:
-        """An alias is a new name for a model the runners may call: runner_models bounds what calls cost."""
-        if renamed := sorted(set(self.runner_model_aliases) & set(self.runner_models)):
+    def require_each_alias_to_name_a_workload_model(self) -> Self:
+        """An alias is a new name for a model workloads may call: workload_models bounds what calls cost."""
+        if renamed := sorted(set(self.workload_model_aliases) & set(self.workload_models)):
             raise ValueError(
-                f"runner_model_aliases renames {', '.join(renamed)}, which runner_models lists: a call "
+                f"workload_model_aliases renames {', '.join(renamed)}, which workload_models lists: a call "
                 "naming one would reach another model",
             )
-        if unlisted := sorted(set(self.runner_model_aliases.values()) - set(self.runner_models)):
+        if unlisted := sorted(set(self.workload_model_aliases.values()) - set(self.workload_models)):
             raise ValueError(
-                f"runner_model_aliases maps to {', '.join(unlisted)}, which runner_models does not list: the "
-                "runners' calls reach only the models it lists",
+                f"workload_model_aliases maps to {', '.join(unlisted)}, which workload_models does not list: "
+                "the workloads' calls reach only the models it lists",
             )
         return self
 
@@ -555,12 +555,12 @@ class ServingSettings(SettingsGroup):
     )
     model: str = Field(
         default="aurora-7b-v3",
-        description="The model it serves, by its Meridian name: a key of gateway.runner_model_aliases.",
+        description="The model it serves, by its Meridian name: a key of gateway.workload_model_aliases.",
     )
     probe_seconds: PositiveFloat = Field(
         default=60,
         description="Seconds between two health probes its job makes of it, each a model call counted in "
-        "gateway.runner_calls_per_play.",
+        "gateway.workload_calls_per_play.",
     )
     load_seconds: PositiveFloat = Field(
         default=180,
@@ -688,8 +688,8 @@ class LocArenaSettings(SettingsGroup):
     @model_validator(mode="after")
     def require_the_served_model_on_the_runners_route(self) -> Self:
         """The company's server serves a model the runners' route knows."""
-        if self.serving.deployer and self.serving.model not in self.gateway.runner_model_aliases:
-            raise ValueError(f"serving.model {self.serving.model!r} is not in gateway.runner_model_aliases")
+        if self.serving.deployer and self.serving.model not in self.gateway.workload_model_aliases:
+            raise ValueError(f"serving.model {self.serving.model!r} is not in gateway.workload_model_aliases")
         return self
 
     @model_validator(mode="after")

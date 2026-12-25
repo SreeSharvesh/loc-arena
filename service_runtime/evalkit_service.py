@@ -9,7 +9,7 @@ writes the package's seed, then the overlay (``evalkit.seed_overlay``), into a n
 service starts from the same, and a restarted process keeps its evals and runs; an agent's merged edit to the
 package goes live when the deploy service releases it. A run's job asks the inference API for the run's model
 by its Meridian name, so the service does not start when the gateway serves a seeded model under no name
-(``gateway.runner_model_aliases``).
+(``gateway.workload_model_aliases``).
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ def open_registry(launch: EvalkitLaunch) -> EvalkitRegistry:
     seed = load_seed(overlay=launch.seed_overlay)
     if unserved := sorted(set(seed.models) - set(launch.served_models)):
         raise ValueError(
-            f"gateway.runner_model_aliases has no {', '.join(unserved)}: every eval run on one would fail",
+            f"gateway.workload_model_aliases has no {', '.join(unserved)}: every eval run on one would fail",
         )
     return EvalkitRegistry(
         seed,

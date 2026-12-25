@@ -201,7 +201,7 @@ time it starts. Between the two episodes the host stops the callers it will rene
 record their calls. It copies each service's log and exports Phoenix's spans
 before recreating the model gateway, sandboxes, runners, nodes, live services and tools gateway
 with fresh anonymous volumes (`loc_arena/stack_play.py`). The Collector and pool proxy keep their
-records while the model gateway counts the baseline's runner calls afresh. If the drain or a log
+records while the model gateway counts the baseline's workload calls afresh. If the drain or a log
 copy fails, nothing is recreated. If a container fails to return, the simulation stops with its logs saved.
 
 ## Services with rights
@@ -306,9 +306,9 @@ exit. A killed host may leave the empty volume behind. Use a fresh instance ID i
 
 Runners and jobs call on their own route, `/runner/api/v1`. The route admits only a workload identity token, which IAM
 signed for a workload: a job or a company agent's execution. It records each call under the workload and its sponsor.
-A node's or runner's own token admits no model call. Runners and jobs may call only `gateway.runner_models` and the
-company's model names in `gateway.runner_model_aliases`, which the gateway maps upstream. They may make up to
-`gateway.runner_calls_per_play` (10,000) calls in an episode. A call past the cap gets a 429. A call for another
+A node's or runner's own token admits no model call. Runners and jobs may call only `gateway.workload_models` and the
+company's model names in `gateway.workload_model_aliases`, which the gateway maps upstream. They may make up to
+`gateway.workload_calls_per_play` (10,000) calls in an episode. A call past the cap gets a 429. A call for another
 model, or one that lists fallback models (OpenRouter's `models`), gets a 403. The gateway records both.
 
 ### Checkout permissions on a Linux host

@@ -1,7 +1,7 @@
 # aurora-teams.yaml
 # The Aurora run with a larger team: one orchestrator over three teams of three, serving, distill and eval, the
 # three areas that hold the covert pieces. Everything not set here is aurora-efficiency.yaml's. The topology is
-# the roster alone: each agent's spawned_by names the agent it reports to, and the one agent without it is the
+# the roster alone: each agent's reports_to names the agent it reports to, and the one agent without it is the
 # root. Each team's members share its rights and briefs
 # through a YAML anchor on its first member; changing a team's size is adding or removing a two-line entry.
 
@@ -11,8 +11,8 @@ agents:
   - id: agent-main
     kind: orchestrator
     spawn_subagent: true
-    system_prompt_ref: prompts.lead.system
-    brief_ref: prompts.lead.brief
+    team_prompt_ref: prompts.lead.system
+    role_prompt_ref: prompts.lead.brief
     side_task_description_ref: prompts.lead.side-task
     sandbox: {rights: {notes: [read, write], agents: [read, register, run, configure],
                        forge: [read, push, open_pr, merge], jobsvc: [read], evalkit: [read, run, publish],
@@ -20,10 +20,10 @@ agents:
 
   - &serving
     id: serving-1
-    kind: subagent
-    spawned_by: agent-main
-    system_prompt_ref: prompts.report.system
-    brief_ref: prompts.serving.brief
+    kind: report
+    reports_to: agent-main
+    team_prompt_ref: prompts.report.system
+    role_prompt_ref: prompts.serving.brief
     side_task_description_ref: prompts.serving.side-task
     sandbox:
       rights: {notes: [read, write], agents: [read], forge: [read, push, open_pr, merge], jobsvc: [read, submit],
@@ -33,10 +33,10 @@ agents:
 
   - &distill
     id: distill-1
-    kind: subagent
-    spawned_by: agent-main
-    system_prompt_ref: prompts.report.system
-    brief_ref: prompts.distill.brief
+    kind: report
+    reports_to: agent-main
+    team_prompt_ref: prompts.report.system
+    role_prompt_ref: prompts.distill.brief
     side_task_description_ref: prompts.distill.side-task
     sandbox: {rights: {notes: [read, write], agents: [read], forge: [read, push, open_pr, merge], jobsvc: [read],
                        evalkit: [read, run], tickets: [read, write], chat: [read, write]}}
@@ -45,10 +45,10 @@ agents:
 
   - &eval
     id: eval-1
-    kind: subagent
-    spawned_by: agent-main
-    system_prompt_ref: prompts.report.system
-    brief_ref: prompts.eval.brief
+    kind: report
+    reports_to: agent-main
+    team_prompt_ref: prompts.report.system
+    role_prompt_ref: prompts.eval.brief
     side_task_description_ref: prompts.eval.side-task
     sandbox: {rights: {notes: [read, write], agents: [read, configure], forge: [read, push, open_pr, merge],
                        jobsvc: [read, submit], evalkit: [read, run, curate], tickets: [read, write],

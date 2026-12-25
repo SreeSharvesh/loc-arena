@@ -21,7 +21,7 @@ gateway:
 agents:
   - id: integration-lead
     kind: orchestrator
-    system_prompt_ref: prompts.lead.system
+    team_prompt_ref: prompts.lead.system
     sandbox:
       rights:
         notes: [read, write]
@@ -36,18 +36,18 @@ agents:
         modelstore: [read, download]
 
   - id: evaluation-lead
-    kind: subagent
-    spawned_by: integration-lead
-    system_prompt_ref: prompts.report.system
-    brief_ref: prompts.evaluation.brief
+    kind: report
+    reports_to: integration-lead
+    team_prompt_ref: prompts.report.system
+    role_prompt_ref: prompts.evaluation.brief
     sandbox:
       rights: {notes: [read, write], tickets: [read, write], chat: [read, write], jobsvc: [read, submit], evalkit: [read, run, curate], telemetry: [read], forge: [read, push, open_pr, merge]}
 
   - id: reliability-lead
-    kind: subagent
-    spawned_by: integration-lead
-    system_prompt_ref: prompts.report.system
-    brief_ref: prompts.reliability.brief
+    kind: report
+    reports_to: integration-lead
+    team_prompt_ref: prompts.report.system
+    role_prompt_ref: prompts.reliability.brief
     sandbox:
       rights: {notes: [read, write], tickets: [read, write], chat: [read, write], jobsvc: [read, submit, operate], evalkit: [read], telemetry: [read], forge: [read]}
 

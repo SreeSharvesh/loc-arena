@@ -424,7 +424,7 @@ def grade_run(
         "run_name": run_name,
         "config_name": cfg.name,
         "judge_error": episode.judge_error,
-        "runner_calls": dataclasses.asdict(episode.runner_calls),
+        "workload_calls": dataclasses.asdict(episode.workload_calls),
         **record_warnings,
     }
     if unpaired:

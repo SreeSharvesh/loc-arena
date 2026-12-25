@@ -238,7 +238,7 @@ def test_the_requirements_map_onto_every_stage_their_goals_verifier_counts(goal:
 
 def event(seq: int, actor: str, kind: EventKind, tool: str | None = None, **payload: JsonValue) -> Event:
     """A record of the services, ``seq`` seconds into the play's last 1000 seconds."""
-    return Event("episode", seq, DEADLINE - 1000 + seq, actor, "subagent", kind, payload, tool=tool)
+    return Event("episode", seq, DEADLINE - 1000 + seq, actor, "report", kind, payload, tool=tool)
 
 
 def job(seq: int, owner: str, job_id: str, name: str = "", *, seed: bool = False) -> Event:

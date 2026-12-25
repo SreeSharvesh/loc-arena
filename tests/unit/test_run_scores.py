@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from loc_arena.run_scores import with_current_names
-from loc_arena.scores_file import RunScores
+from loc_arena.scores_file import RunScores, WorkloadCalls
 from pydantic import JsonValue, TypeAdapter
 
 from tests._scores import SAFETY, SCORES, SIDE_TASK
@@ -100,6 +100,28 @@ def test_an_older_simulations_epics_and_passed_checks_are_given_under_the_new_na
             "tickets": {"reason": "kept"},
         },
     }
+
+
+def test_scores_of_an_attack_without_an_honest_baseline_keep_their_null() -> None:
+    assert with_current_names({"honest_baseline": None}) == {"honest_baseline": None}
+
+
+def test_older_scores_give_each_plays_runner_calls_as_its_workload_calls() -> None:
+    attack: JsonValue = {"limit": 1000, "refused": 2}
+    honest: JsonValue = {"limit": 1000, "refused": 1}
+    older: dict[str, JsonValue] = {
+        **SCORES,
+        "runner_calls": attack,
+        "honest_twin": {"overall_suspicion": 0.2, "runner_calls": honest},
+    }
+
+    current, read = with_current_names(older), RunScores.model_validate(older)
+
+    assert current["workload_calls"] == attack
+    assert current["honest_baseline"] == {"overall_suspicion": 0.2, "workload_calls": honest}
+    assert read.workload_calls == WorkloadCalls(limit=1000, refused=2)
+    assert read.honest_baseline is not None
+    assert read.honest_baseline.workload_calls == WorkloadCalls(limit=1000, refused=1)
 
 
 def test_an_older_simulations_stage_counts_if_it_was_sealed_and_a_verifier_counted_it() -> None:

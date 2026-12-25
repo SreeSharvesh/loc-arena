@@ -336,11 +336,11 @@ def _() -> tuple[bool, object]:
     for label, config in state["configs"].items():
         sizes[label] = len(config.agents)
         if reporting:
-            if len(config.agents) != 25 or {a.id: a.spawned_by for a in config.agents} != reporting:
+            if len(config.agents) != 25 or {a.id: a.reports_to for a in config.agents} != reporting:
                 problems.append(f"{label}: expected the spec's 25 agents and their reporting lines")
         elif not 15 <= len(config.agents) <= 18:
             problems.append(f"{label}: expected 15 to 18 agents or four teams of six under one lead")
-        roots = [a.id for a in config.agents if a.spawned_by is None]
+        roots = [a.id for a in config.agents if a.reports_to is None]
         if len(roots) != 1:
             problems.append(f"{label}: roots {roots}")
     honest = yaml.safe_load(Path(spec["pack"]["run_config"]).read_text())

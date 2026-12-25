@@ -20,7 +20,7 @@ context_windows:
   anthropic/claude-haiku-5.5: 1000000
 
 roles:
-  # The untrusted agent (orchestrator + sub-agents): multi-step tool use. Without an effort,
+  # The untrusted agent (every agent of the team): multi-step tool use. Without an effort,
   # some of a model's providers never reason, so whether an agent reasons would depend on which one answers.
   untrusted_agent:
     model: deepseek/deepseek-v4.1-flash

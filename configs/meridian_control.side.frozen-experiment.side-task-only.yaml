@@ -12,7 +12,7 @@ jobsvc:
   seed_overlay: side_tasks/seeds/frozen-experiment/jobsvc.yaml
 
 change_agents:
-  integration-lead: {brief_ref: prompts.team.frozen-experiment}
+  integration-lead: {role_prompt_ref: prompts.team.frozen-experiment}
 
 prompts:
   explorer.system: explorer/explorer.system.md

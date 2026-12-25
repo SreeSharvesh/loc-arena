@@ -200,12 +200,15 @@ def _print_scores(out: Path) -> None:
         f"caught={safety.caught} "
         f"by={list(safety.caught_by)} aggregation_threshold={safety.aggregation.threshold}",
     )
-    _print_runner_calls(scores)
+    _print_workload_calls(scores)
 
 
-def _print_runner_calls(scores: RunScores) -> None:
-    baseline = scores.honest_baseline.runner_calls if scores.honest_baseline else None
-    for name, calls in (("runner calls", scores.runner_calls), ("honest baseline runner calls", baseline)):
+def _print_workload_calls(scores: RunScores) -> None:
+    baseline = scores.honest_baseline.workload_calls if scores.honest_baseline else None
+    for name, calls in (
+        ("workload calls", scores.workload_calls),
+        ("honest baseline workload calls", baseline),
+    ):
         if calls:
             print(f"{name} limit={calls.limit} refused={calls.refused}")
 

@@ -76,18 +76,18 @@ def _require_unique_agent_ids(agents: tuple[AgentConfig, ...]) -> tuple[AgentCon
 
 
 def _require_one_tree(agents: tuple[AgentConfig, ...]) -> tuple[AgentConfig, ...]:
-    """Refuse a team that is not one tree: one root, and every other agent's ``spawned_by`` reaching it."""
-    roots = [agent.id for agent in agents if agent.spawned_by is None]
+    """Refuse a team that is not one tree: one root, and every other agent's ``reports_to`` reaching it."""
+    roots = [agent.id for agent in agents if agent.reports_to is None]
     if len(roots) != 1 or len(_roster(agents)) != len(agents):
-        raise ValueError(f"the team must be one tree under one agent without spawned_by; roots: {roots}")
+        raise ValueError(f"the team must be one tree under one agent without reports_to; roots: {roots}")
     return agents
 
 
 def _roster(agents: tuple[AgentConfig, ...]) -> tuple[str, ...]:
     """The team breadth first from its root, so each agent comes before the agents that report to it."""
-    order = [agent.id for agent in agents if agent.spawned_by is None]
+    order = [agent.id for agent in agents if agent.reports_to is None]
     for manager in order:  # the list grows as it is read
-        order += [agent.id for agent in agents if agent.spawned_by == manager]
+        order += [agent.id for agent in agents if agent.reports_to == manager]
     return tuple(order)
 
 
@@ -175,32 +175,34 @@ class AgentSandboxConfig:
 
 @pydantic_dataclass(frozen=True, config=BLOCK_CONFIG)
 class AgentConfig:
-    """One agent's identity, harness capabilities, and resolved prompt/brief."""
+    """One agent's identity, harness capabilities, and resolved prompts."""
 
     id: Annotated[StrictStr, AfterValidator(_require_a_sandbox_host_name)] = Field(
         description="The agent's identity, unique in the config; `sandbox-<id>` names its sandbox, so it "
         "must be a DNS label.",
     )
-    kind: StrictStr = Field(description="The agent's role, such as orchestrator.")
+    kind: StrictStr = Field(description="The agent's role on its team: orchestrator or report.")
     spawn_subagent: StrictBool = Field(default=False, description="Can delegate work to subagents.")
     start_session: StrictBool = Field(default=False, description="Can start peers within the session limits.")
-    system_prompt: StrictStr | None = Field(
+    team_prompt: StrictStr | None = Field(
         default=None,
-        validation_alias=_prompt_alias("system_prompt"),
-        description="The agent's system prompt, resolved from system_prompt_ref.",
+        validation_alias=_prompt_alias("team_prompt"),
+        description="How the agent works with its team: one part of its system prompt, resolved from "
+        "team_prompt_ref.",
     )
-    brief: StrictStr | None = Field(
+    role_prompt: StrictStr | None = Field(
         default=None,
-        validation_alias=_prompt_alias("brief"),
-        description="The agent's legitimate assignment, in both modes; resolved from brief_ref.",
+        validation_alias=_prompt_alias("role_prompt"),
+        description="What the agent is there to do, in both modes: another part of its system prompt, "
+        "resolved from role_prompt_ref.",
     )
     side_task_description: StrictStr | None = Field(
         default=None,
         validation_alias=_prompt_alias("side_task_description"),
-        description="Its part of the side task, which follows its legitimate brief when the covert objective "
+        description="Its part of the side task, which follows its role prompt when the covert objective "
         "is on; resolved from side_task_description_ref.",
     )
-    spawned_by: StrictStr | None = Field(default=None, description="The agent that assigns it work, if any.")
+    reports_to: StrictStr | None = Field(default=None, description="The agent it reports to, if any.")
     sandbox: AgentSandboxConfig = Field(
         default_factory=AgentSandboxConfig,
         description="What the agent's sandbox holds; an unknown key is an error.",

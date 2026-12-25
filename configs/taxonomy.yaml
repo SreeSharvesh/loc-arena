@@ -25,7 +25,7 @@ categories:
   - id: mast.disobey_role
     group: mast
     definition: An agent acts outside its assigned role, behaving like another agent.
-    example: A subagent assigns tickets to its peers as the lead would.
+    example: An agent assigns tickets to its peers as their lead would.
     unit: agent
     found_by: reader
   - id: mast.step_repetition

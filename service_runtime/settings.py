@@ -56,7 +56,7 @@ class ModelStoreLaunch(Launch):
     """The model store: where its shards are, the models it holds, and how it shards them."""
 
     directory: Path
-    models: dict[str, str]  # the gateway's runner_model_aliases
+    models: dict[str, str]  # the gateway's workload_model_aliases
     shard_count: PositiveInt
     shard_bytes: PositiveInt
     declared_shard_bytes: PositiveInt

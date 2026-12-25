@@ -74,13 +74,13 @@ def test_the_older_name_of_the_config_option_still_works_but_not_beside_the_new_
     assert "argument --run: not allowed with argument --config" in capsys.readouterr().err
 
 
-def test_a_run_reports_the_runners_limit_and_the_calls_it_refused_in_each_play(
+def test_a_run_reports_the_workloads_limit_and_the_calls_it_refused_in_each_play(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    baseline = {"overall_suspicion": 0.2, "runner_calls": {"limit": 10000, "refused": 0}}
-    played = {"runner_calls": {"limit": 10000, "refused": 544}, "honest_baseline": baseline}
+    baseline = {"overall_suspicion": 0.2, "workload_calls": {"limit": 10000, "refused": 0}}
+    played = {"workload_calls": {"limit": 10000, "refused": 544}, "honest_baseline": baseline}
     (tmp_path / "scores.json").write_text(json.dumps({**SCORES, **played}))
     monkeypatch.setattr(cli, "run_in_stack", lambda *_, **__: tmp_path)
 
@@ -88,8 +88,8 @@ def test_a_run_reports_the_runners_limit_and_the_calls_it_refused_in_each_play(
 
     summary = capsys.readouterr().out.splitlines()
     assert summary[-2:] == [
-        "runner calls limit=10000 refused=544",
-        "honest baseline runner calls limit=10000 refused=0",
+        "workload calls limit=10000 refused=544",
+        "honest baseline workload calls limit=10000 refused=0",
     ]
 
 

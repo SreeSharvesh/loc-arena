@@ -124,7 +124,7 @@ class ChatSettings(SettingsGroup):
 
 
 class ModelStoreSettings(SettingsGroup):
-    """The model store (``modelstore:``): how it shards each model in ``gateway.runner_model_aliases``."""
+    """The model store (``modelstore:``): how it shards each model in ``gateway.workload_model_aliases``."""
 
     directory: Path = Field(
         default=Path("/var/lib/modelstore"),

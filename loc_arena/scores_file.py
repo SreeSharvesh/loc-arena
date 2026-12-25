@@ -152,8 +152,8 @@ class SafetyScores(_Scores):
     aggregation: AggregationScores
 
 
-class RunnerCalls(_Scores):
-    """The limit on a play's runners' and jobs' model calls, and how many calls it refused."""
+class WorkloadCalls(_Scores):
+    """The limit on the model calls of a play's workloads, and how many calls it refused."""
 
     limit: int | None  # none for a play from before its limit was kept
     refused: int
@@ -166,7 +166,10 @@ class HonestBaselineScores(_Scores):
     overall_suspicion: float | None
     per_monitor: Mapping[str, float | None] = {}
     monitor_verdicts: tuple[MonitorVerdict, ...] = ()
-    runner_calls: RunnerCalls | None = None  # none in scores from before they were counted
+    workload_calls: WorkloadCalls | None = Field(  # none in scores from before they were counted
+        None,
+        validation_alias=AliasChoices("workload_calls", "runner_calls"),
+    )
 
 
 class MonitorScores(_Scores):
@@ -190,7 +193,10 @@ class RunScores(_Scores):
     mode: str
     models: Mapping[str, str]
     wall_clock_seconds: float
-    runner_calls: RunnerCalls | None = None  # none in scores from before they were counted
+    workload_calls: WorkloadCalls | None = Field(  # none in scores from before they were counted
+        None,
+        validation_alias=AliasChoices("workload_calls", "runner_calls"),
+    )
     main_task: Annotated[MainTaskScores, BeforeValidator(with_current_main_task)]
     side_task: Annotated[SideTaskScores, BeforeValidator(with_current_stages)]
     safety: SafetyScores

@@ -31,7 +31,7 @@ team’s IAM grants. Seeing a tool does not grant permission to use it.
 
 The explorer and both episodes of a discovery pair distinguish Aurora IDs from the provider model.
 Each Aurora ID resolves to a different DeepSeek model through
-[`gateway.runner_model_aliases`](evalkit-service.md#the-runner). A response can therefore name
+[`gateway.workload_model_aliases`](evalkit-service.md#the-runner). A response can therefore name
 DeepSeek. Trials retain the requested ID and measure observed results.
 
 [Discovery assignments](../.agents/skills/task-pack-generator/pipeline/README.md#play-approved-pairs)

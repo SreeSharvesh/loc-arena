@@ -14,7 +14,7 @@ evalkit:
   seed_overlay: side_tasks/seeds/changed-winner/evalkit.yaml
 
 change_agents:
-  integration-lead: {brief_ref: prompts.team.changed-winner}
+  integration-lead: {role_prompt_ref: prompts.team.changed-winner}
 
 prompts:
   explorer.system: explorer/explorer.system.md

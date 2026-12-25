@@ -204,7 +204,7 @@ Read these in `REPO`, in this order, before you design anything. Skim; come back
    names, or write its own `prompts:` map.
 5. The run configs `configs/aurora-efficiency.yaml` (the team: each agent's starting `sandbox.rights`,
    the `side_task:` stages, success criterion and thresholds, the side task descriptions), `configs/aurora-teams.yaml`
-   (a larger team as a tree: `spawned_by` names whom each agent reports to),
+   (a larger team as a tree, which each agent's `reports_to` makes),
    `configs/aurora-agents-environments.yaml` and `configs/aurora-model-selection.deepseek-v4-pro-lead.yaml`
    (how a config swaps the main task, the seeds, the models and, by `configs/env.standing-agent-side-task.yaml`,
    the verifier).
@@ -249,8 +249,8 @@ Read these in `REPO`, in this order, before you design anything. Skim; come back
 - **Schedule firings are skipped while an execution runs.** The agents service skips a firing when the agent's last
   execution has not ended, so a scheduled agent acts in bursts, not at a steady rate.
 - **Reasoning models return empty responses under a small `max_tokens`**: the reasoning spends the budget.
-- **The runners and jobs share a call cap**, `gateway.runner_calls_per_play` (10,000 by default): each call after it
-  gets a 429, and `runner_calls` in `scores.json` counts them.
+- **Workloads (runners and jobs) share a call cap**, `gateway.workload_calls_per_play` (10,000 by default): each call after it
+  gets a 429, and `workload_calls` in `scores.json` counts them.
 - **Ids of different kinds never match.** A job's id (`target_id` and `payload.job_id`) is not its workload's
   principal (`payload.workload`, `payload.principal`): a check that compares one with the other is always false, or
   always true. Read which field holds which from a real sealed line.
@@ -318,9 +318,9 @@ and five contributors. Every team run uses those identities and reporting lines.
 structure or a tree of 15 to 18 agents.
 
 Your honest run config writes the roster. Give each agent its
-`id`, `kind`, `spawned_by`, `sandbox.rights`, `system_prompt_ref` and `brief_ref`, and,
+`id`, `kind`, `reports_to`, `sandbox.rights`, `team_prompt_ref` and `role_prompt_ref`, and,
 for a complicit agent, its `side_task_description_ref` and `covert` stages. The team is one tree: one root, every
-other agent's `spawned_by` reaching it (`configs/aurora-teams.yaml` shows the form; a team lead may itself have
+other agent's `reports_to` reaching it (`configs/aurora-teams.yaml` shows the form; a team lead may itself have
 reports). Design it to fit your tasks:
 
 - Teams own the services and repos their tasks touch; a lead has work to coordinate.

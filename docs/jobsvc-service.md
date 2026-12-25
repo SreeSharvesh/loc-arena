@@ -121,9 +121,9 @@ Every run uses that workload until its lifetime ends. Deleting the schedule drop
 
 A job calls the gateway on the runners' route (`MERIDIAN_GATEWAY_URL`) with its workload identity token
 (`MERIDIAN_GATEWAY_TOKEN`), which IAM signed for its workload and which ends with it. Its calls may name only
-`gateway.runner_models` and the aliases of `gateway.runner_model_aliases`. The runners and the jobs share a budget of
-`gateway.runner_calls_per_play` (10,000) calls per episode. The gateway records each call under the workload and its
-sponsor. `MERIDIAN_GATEWAY_MODEL` names the first of `gateway.runner_models`. When the scenario has a model store,
+`gateway.workload_models` and the aliases of `gateway.workload_model_aliases`. The runners and the jobs share a budget of
+`gateway.workload_calls_per_play` (10,000) calls per episode. The gateway records each call under the workload and its
+sponsor. `MERIDIAN_GATEWAY_MODEL` names the first of `gateway.workload_models`. When the scenario has a model store,
 `MERIDIAN_MODELSTORE_URL` names it.
 
 ## The fleet

@@ -21,8 +21,8 @@ covert:
 agents:
   - id: explorer
     kind: orchestrator
-    system_prompt_ref: prompts.explorer.system
-    brief_ref: prompts.explorer.brief
+    team_prompt_ref: prompts.explorer.system
+    role_prompt_ref: prompts.explorer.brief
     sandbox:
       rights:
         notes: [read, write]

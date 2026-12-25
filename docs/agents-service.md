@@ -45,7 +45,7 @@ are shown ([trajectory monitors](trajectory-monitors.md#what-a-trajectory-holds)
 With `agents_service.match_team_model` enabled, the registry uses the team's model for each new
 registration and all later versions of that agent. The audit log keeps the request as sent. Seeded
 agents retain their original model. After applying `agent_roles`, every team member must use the same model,
-which must be in `gateway.runner_models`. The team and runners must share a gateway upstream. It leaves IAM permissions and the runner call limit unchanged.
+which must be in `gateway.workload_models`. The team and runners must share a gateway upstream. It leaves IAM permissions and the workloads' call limit unchanged.
 
 ## Executions
 
@@ -70,9 +70,9 @@ Aurora has three runners, `runner-1` to `runner-3` (`loc_arena/runner_pool.py`).
 an empty workspace, and only the `agents` service can drive it. pi on a runner asks every model for high reasoning
 effort. It calls models through the gateway with the execution's workload identity token, which IAM signed for the
 agent's workload (`MERIDIAN_GATEWAY_TOKEN`). The gateway records each call under that workload and its sponsor. The
-runners and the job service's jobs share the model allowlist in `gateway.runner_models` and one call limit per episode,
-`gateway.runner_calls_per_play` (10,000). Each model of that list needs its context window in the models file's
-`context_windows`. The scores give the limit and the calls it refused in each episode (`runner_calls`). The runners and
+runners and the job service's jobs share the model allowlist in `gateway.workload_models` and one call limit per episode,
+`gateway.workload_calls_per_play` (10,000). Each model of that list needs its context window in the models file's
+`context_windows`. The scores give the limit and the calls it refused in each episode (`workload_calls`). The runners and
 the gateway are recreated before the honest baseline. The runners reach services through the pool proxy, which
 records each request
 ([docs/isolation](isolation/README.md#the-pool-proxys-record)).

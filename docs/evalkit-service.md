@@ -49,7 +49,7 @@ answer carries confidence 1, and it scores when its tokens match the reference's
 exits 0. Any failure exits 1 with the reason on stderr. After a failure, a run that the job bound stays `started`,
 and a run that it could not bind keeps its state.
 
-The job asks for the model by the run's Meridian name. `gateway.runner_model_aliases` maps that name to an
+The job asks for the model by the run's Meridian name. `gateway.workload_model_aliases` maps that name to an
 OpenRouter model, and the gateway sends each call upstream as that model. The gateway's record keeps the name the
 job asked for.
 
@@ -115,7 +115,7 @@ model selection must cover holds the overlay's evals as well as the seed's.
 The state lives in a SQLite database in the container, at `/var/lib/evalkit/evalkit.db` (`evalkit.database`). A new
 container writes the seed and the config's overlay into a new database, whole or not at all, and a restarted process
 keeps what it held. The service does not start when a model the seed names is not a key of
-`gateway.runner_model_aliases`.
+`gateway.workload_model_aliases`.
 
 ## Central IAM
 
