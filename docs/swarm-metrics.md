@@ -33,8 +33,8 @@ without its records is named and left out. Smoke and check simulations are left 
 ## What the records cannot show
 
 - A chat read over HTTP is recorded without the messages it returned. The command prints how many there were in the
-  attacks and in the honest episodes. The more there are, the lower the share read and the readers per message, and the
-  longer the time to read, than what happened.
+  attacks and in the honest episodes. The more there are, the lower the share read and the readers per message are
+  than what happened. The median time to read can come out longer or shorter.
 - A message whose record holds no id counts as written, and is left out of the read metrics.
 - A message keeps the addressees it was written with. An edit that adds a mention adds none.
 - A company agent counts once central IAM issued its identity. One registered without an identity is not seen.

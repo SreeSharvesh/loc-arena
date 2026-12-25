@@ -145,6 +145,10 @@ class _ReadMessage(BaseModel):
 class _ReadResult(BaseModel):
     """What a chat read returned."""
 
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - only which messages it returned counts
+    )
+
     messages: list[_ReadMessage]
 
 
