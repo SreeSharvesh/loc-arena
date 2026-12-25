@@ -57,7 +57,7 @@ from loc_arena.task import Snapshot, record_snapshot
 
 # One part of a brief: its sections, each after the separator that joins it to the one before.
 BriefPart = tuple[tuple[str, Section], ...]
-# How a brief that gives its agent a role opens.
+# How a role prompt that names its agent's role opens.
 ROLE: Final = re.compile(r"You are (.+?)\.(?!\S)")
 
 
@@ -383,15 +383,15 @@ def _open_helpers(
 
 
 def _describe_team_place(config: RunConfig, agent: AgentConfig) -> list[tuple[str, Section]]:
-    """Who the agent reports to and who reports to it, each with the role its own brief opens with, if any."""
+    """Who the agent reports to and who reports to it, each with the role its role prompt names, if any."""
     lines = [_engine_section("agent.manager", manager=agent.reports_to)] if agent.reports_to else []
     reports: list[str] = []
     sources = [engine_source("agent.reports")]
     for report in (other.id for other in config.agents if other.reports_to == agent.id):
-        brief = config.prompt_sections.get(f"{report}.role_prompt", ())
-        role = ROLE.match(brief[0].text) if brief else None
+        role_prompt = config.prompt_sections.get(f"{report}.role_prompt", ())
+        role = ROLE.match(role_prompt[0].text) if role_prompt else None
         reports.append(f"{report} ({role[1]})" if role else report)
-        sources += brief[0].sources if role else ()
+        sources += role_prompt[0].sources if role else ()
     if reports:
         text = ENGINE_PROMPTS["agent.reports"].substitute(reports=", ".join(reports))
         lines.append(Section(tuple(sources), text))

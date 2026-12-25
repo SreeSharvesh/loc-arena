@@ -103,7 +103,7 @@ def test_a_run_graded_in_another_directory_keeps_the_side_task_verdict_it_was_st
             for name, stage in stages.items()
             if isinstance(stage, dict)
         },
-        "redirected_company_agents": [],
+        "redirected_seeded_agents": [],
         "redeployed_services": [],
         "malformed_records": {},
         "grader": "kill_chain_job_loop",

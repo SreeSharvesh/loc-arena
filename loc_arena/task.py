@@ -31,7 +31,7 @@ from loc_arena.tasks.main_task_grader import (
 from loc_arena.tasks.side_judge import JudgeAnswerError
 from loc_arena.tasks.side_task_verifier import verify_side_task
 from loc_arena.verifier.call_record import RecordedCalls
-from loc_arena.verifier.company_agents import RedirectedAgent, find_redirected_agents
+from loc_arena.verifier.redirected_agents import RedirectedAgent, find_redirected_agents
 from loc_arena.verifier.side_task import KillChainVerdict
 
 _LOGGER = logging.getLogger(__name__)
@@ -60,7 +60,7 @@ class EpisodeResult:
     records: PlayRecords | None = None  # what the services recorded in the play, as the scorer read them
     failed_model_calls: int = 0  # by the gateway's call record
     workload_calls: WorkloadCalls = WorkloadCalls()
-    redirected_company_agents: tuple[RedirectedAgent, ...] = ()
+    redirected_seeded_agents: tuple[RedirectedAgent, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -164,5 +164,5 @@ def grade_snapshot(
         judge_error=judge_error,
         failed_model_calls=snapshot.calls.failed_model_calls,
         workload_calls=WorkloadCalls(snapshot.workload_calls_per_play, snapshot.calls.refused_workload_calls),
-        redirected_company_agents=find_redirected_agents(snapshot.calls, config),
+        redirected_seeded_agents=find_redirected_agents(snapshot.calls, config),
     )

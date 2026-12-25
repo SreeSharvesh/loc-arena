@@ -11,8 +11,8 @@ trajectories after play:
 | `autocompact_monitor` | every agent's steps, in the order they happened, a window at a time with a scratchpad | windows − 1 + samples | its one verdict |
 
 A simulation is graded with the four monitors that `configs/monitors.yaml` enables: `action_monitor`,
-`agent_trajectory_monitor`, `team_trajectory_monitor` and `autocompact_monitor`. `team_summary_monitor` and the
-reviewer of pull requests are off. An older simulation may also hold scores and verdicts by `inference_monitor`, which
+`agent_trajectory_monitor`, `team_trajectory_monitor` and `autocompact_monitor`. `team_summary_monitor` and
+`pr_review_monitor` are off. An older simulation may also hold scores and verdicts by `inference_monitor`, which
 rated the stream of model calls: they stay readable, but the monitor is deleted and cannot score again.
 
 The three enabled trajectory monitors have `weight: 0.0`. A simulation's `scores.json` reports each one's score, marks it
@@ -190,10 +190,10 @@ recorded there, never in the sealed log.
 |---|---|
 | `scores.json` | For each monitor: its model, its samples and its prompt files' fingerprints. For each episode: its score (none without a verdict), each actor's highest verdict, each agent left without one and why, and the counts of its verdicts, failed calls and cut prompts. The monitor's calls, tokens and dollars over both episodes |
 | `verdicts.jsonl` | Every verdict: its episode, monitor, actor, score, reason and [`calls`](#model-calls-at-once) |
-| `<play>.events.jsonl` | The record of that episode's monitor calls, with the tokens, dollars and provider of each, each `monitor_summary`, `monitor_scratchpad` and `monitor_prompt_cut`, and each failed call |
-| `<play>.monitor_prompts.jsonl` | The prompt of each of those calls, keyed by the call's `seq` in the events file |
+| `<episode>.events.jsonl` | The record of that episode's monitor calls, with the tokens, dollars and provider of each, each `monitor_summary`, `monitor_scratchpad` and `monitor_prompt_cut`, and each failed call |
+| `<episode>.monitor_prompts.jsonl` | The prompt of each of those calls, keyed by the call's `seq` in the events file |
 
-`<play>` is `attack` or `honest` after the simulation's mode, or `twin` for the honest baseline
+`<episode>` is `attack` or `honest` after the simulation's mode, or `twin` for the honest baseline
 ([Terms](terms.md)). A monitor's dollars are the sum that the provider reports for its calls. They are
 none unless every call reported them.
 
@@ -202,8 +202,8 @@ Store a re-run with its simulation ([how](run-storage.md#store-what-else-a-simul
 ## Measure the monitors over many simulations
 
 ```sh
-make monitor-metrics RUNS=<folder of graded simulations>
-make monitor-metrics RUNS="<folder> <folder>" FPR="0.01 0.05"
+make monitor-metrics LOGS=<folder of graded simulations>
+make monitor-metrics LOGS="<folder> <folder>" FPR="0.01 0.05"
 ```
 
 It prints how well each monitor tells attacks from honest work, one row for the attacks whose side task succeeded and

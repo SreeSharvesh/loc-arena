@@ -95,7 +95,7 @@ def test_a_file_extending_one_with_replicas_changes_one_count_and_keeps_the_rest
         ("replicas: {serving-agent: 27}", r"the team is invalid(.|\n)*less than or equal to 26"),
         (
             "replicas: {serving-agent: 2}\nchange_agents: {serving-agent: {replica_role_prompt_refs: []}}",
-            "serving-agent-b has no brief: serving-agent lists 0 replica_role_prompt_refs",
+            "serving-agent-b has no role prompt: serving-agent lists 0 replica_role_prompt_refs",
         ),
         ("replicas: {serving-agent: '2'}", r"the team is invalid(.|\n)*Input should be a valid integer"),
         ("add_agents: [{like: serving-agent, id: serving-agent-b}]", "add_agents is now replicas"),

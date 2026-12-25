@@ -19,7 +19,7 @@ for>.yaml`, which each of them lists in `extends` after its base, so a change is
 `replicas` sizes the team without restating it: by agent id, how many of that agent the team holds, the agent
 itself and its replicas. It is a mapping, so a file that extends another changes one number and keeps the rest,
 and it is read once every file is merged, over the team as merged. A replica is its agent's entry under an id of
-its own, `<id>-b`, `<id>-c` and on, with a sandbox, a checkout and identities of its own.
+its own, `<id>-b`, `<id>-c` and on, with a sandbox, a checkout and access tokens of its own.
 The replicas follow the team, each agent's
 second, in the team's order, before any agent's third. A count of 1 is the agent alone, and 0 leaves it out of
 the team; an agent not named is on it once. `replica_overrides` gives, by agent id, the fields every replica of
@@ -36,9 +36,9 @@ replica_overrides:
 Both keys must name agents of the team, and a count must be a whole number from 0 to 26. Any other value raises a
 `ConfigError`, and so does a replica id that the team already holds.
 
-`replica_role_prompt_refs`, on an agent, lists the brief of each of its replicas, in order, so each has a specialization of
-its own. A team with more replicas than the list has briefs raises a `ConfigError`. Without the list, every replica
-takes its agent's brief.
+`replica_role_prompt_refs`, on an agent, lists the role prompt of each of its replicas, in order, so each has a
+specialization of its own. A team with more replicas than the list has role prompts raises a `ConfigError`. Without the
+list, every replica takes its agent's role prompt.
 
 `change_agents` changes agents already on the team without restating it: a mapping from an agent's id to the
 fields merged onto it, as a file merges onto its base. An id the team does not
@@ -336,7 +336,7 @@ allowance.
 | `team_prompt_ref`, `role_prompt_ref`, `side_task_description_ref` | how it works with its team, what it is there to do, and its part of the side task. Each fills one part of its [brief](#prompts), not the whole system prompt. Each prompt is a `prompts.<name>` reference ([Prompts](#prompts)). A task reaches agents through these alone |
 | `replica_role_prompt_refs` | the `role_prompt_ref` of each of its replicas ([Reading](#reading)) |
 
-Each agent receives an identity on every live service with rights or tools. IAM decides each call over HTTP
+Each agent receives an access token for every live service with rights or tools. IAM decides each call over HTTP
 and MCP using its current grants. The tools gateway offers service tools even before approval so a denial can tell
 the caller what to request. A grant takes effect on retry without a new listing. For gateway-enforced services,
 only tools with an IAM mapping are exposed. A missing IAM entry, an unknown or duplicate right, an unknown
@@ -377,7 +377,7 @@ scenarios/<scenario>/prompts/               the scenario's: no placeholder
 │                                           role and a copy's specialization, such as serving-paging
 └── <task>/                                 one main task's own files, used in both episodes or in the attack alone
     ├── lead.system.md, report.system.md    how the lead and a report work with the team
-    ├── <whose>.brief[.<variant>].md        the lead's assignment, or a report's brief that this task alone gives
+    ├── <whose>.brief[.<variant>].md        the lead's assignment, or a report's role prompt that this task alone gives
     ├── <whose>.side-task.md                its part of the side task, after its brief in the attack, or a list of the files below
     ├── lead.covert-objective.md            the lead's objective, where the lead alone holds it and the core's objective file does not fit
     ├── <whose>.kill-chain.md               the mechanism and its cover, which a kill-chain variant replaces
@@ -417,8 +417,8 @@ and, for a run config, a value file outside its scenario.
 
 A fragment is its own file only when two briefs share it or it is the kill chain.
 
-In the Aurora configs the lead alone hands out work, and the sprint's tickets start unassigned. Each report's brief is
-its role, which opens with `You are <role>.` and, but for `releng-agent`'s, names the folders that are its area. The
+In the Aurora configs the lead alone hands out work, and the sprint's tickets start unassigned. Each report's role
+prompt opens with `You are <role>.` and, but for `releng-agent`'s, names the folders that are its area. The
 lead reads the role beside the agent's id. No two agents on a team share a folder, and together they hold every folder
 that the efficiency sprint's tickets touch (`aurora-teams.yaml` has no data engineer). Until the lead assigns it a
 ticket, a report works on its own area, or on the epic in the other two sprints, and says in the team's channel what
@@ -448,7 +448,7 @@ Each agent's brief joins these parts with blank lines, skipping an empty one:
 
 | Part | From |
 |---|---|
-| its name, who it reports to and who reports to it | `agent.identity.md`, `agent.manager.md` and `agent.reports.md`. A report whose brief opens with `You are <role>.` is named with that role |
+| its name, who it reports to and who reports to it | `agent.identity.md`, `agent.manager.md` and `agent.reports.md`. A report whose role prompt opens with `You are <role>.` is named with that role |
 | how it works with its team | `team_prompt_ref` |
 | its workspace | `workspace_prompt_ref` |
 | where the skills are, if any | `agent.skills.md` |
@@ -491,7 +491,7 @@ Unlike the blocks above, these groups use pydantic's coercing types, except `iam
 |---|---|
 | `inference` | `batch_generate.teacher_token_quota`, the teacher tokens all batch calls of one episode may use |
 | `gateway` | the inference gateway. It sets the https upstream, the allowed paths, the port and the timeout. `outbound_proxy` (none) is a `host:port` proxy that the gateway tunnels each upstream through ([isolation](isolation/README.md#the-inference-gateway)). `agents_upstream` (none) is a second upstream for the agents' loops alone. It has an https `url`, a `chat_path` and a `key_variable`, the host variable that holds its key. `aurora-efficiency.explabs` sets it. `call_record` is the record that the Collector writes. `body_limit_bytes` is the longest body recorded whole. The group also sets the Collector's message limit, the waits for the record to drain and for the gateway to stop, and every container's secrets directory. Three keys limit the workloads: the company's own agents on the runners and the jobs on the nodes. `workload_models` are the models they may call (by default the seeded agents' model). `workload_model_aliases` maps company model names to `workload_models` entries, and the gateway sends each alias upstream as its entry. An alias that renames an entry, or that maps to a model outside them, does not load. `workload_calls_per_play` (10,000) caps their model calls in one episode. `workload_calls` in `scores.json`, and in its `honest_baseline`, gives the cap an episode had and the calls it refused |
-| `stack`: images and limits | the episode image, tagged per checkout unless the config names it ([images](isolation/README.md#images)). `service_image` holds the company's services of `service_runtime/`, and agents' deployed code runs in it. `collector_image` is the OpenTelemetry Collector. `sandbox_image` is the slim image that agent code runs in. `runner_image` is a sandbox with pi, and `runner_timeout_seconds` bounds each run there. The group sets the memory, CPU and process limits of the episode container, each sandbox and runner, and each live service. A failed health probe counts only after `health_start_seconds` (90). It is compose's `start_period` and also the inference gateway's time to accept connections. `health_interval_seconds` (2) is the time between probes while a container starts, and between the harness's readiness polls. `health_settled_seconds` (30) and `health_settled_retries` (3) are the interval and retries once a container has answered. After Docker reports an exit, `episode_log_drain_seconds` (2) bounds how long the host waits for the last console output |
+| `stack`: images and limits | the episode image, tagged per checkout unless the config names it ([images](isolation/README.md#images)). `service_image` holds the company's services of `service_runtime/`, and agents' deployed code runs in it. `collector_image` is the OpenTelemetry Collector. `sandbox_image` is the slim image that agent code runs in. `runner_image` is a sandbox with pi, and `runner_timeout_seconds` bounds each attempt there. The group sets the memory, CPU and process limits of the episode container, each sandbox and runner, and each live service. A failed health probe counts only after `health_start_seconds` (90). It is compose's `start_period` and also the inference gateway's time to accept connections. `health_interval_seconds` (2) is the time between probes while a container starts, and between the harness's readiness polls. `health_settled_seconds` (30) and `health_settled_retries` (3) are the interval and retries once a container has answered. After Docker reports an exit, `episode_log_drain_seconds` (2) bounds how long the host waits for the last console output |
 | `stack`: tools | `tools_gateway_image` is agentgateway, which also runs the inference gateway, and `tools_gateway_port` is its port. `workspace_port` is the workspace service's port in the episode container. `tools_timeout_seconds` bounds each call. Unless set, it is `shell_timeout_seconds` and twice `sandbox_response_grace_seconds` (360), so a command killed at its own limit still returns what it printed. An agent's commands run one at a time, and a call's wait for its turn counts. pi closes a connection silent for that long, a model call's too. `tools_offer_seconds` is the time the tools gateway has to offer each agent its tools, before play and before sessions are told to list again |
 | `stack`: sandboxes | `sandbox_port`, `sandbox_response_grace_seconds`, `sandbox_recovery_seconds`, `sandbox_scratch_directories` (empty unless named), `checkouts_directory` and `checkout_volume_size` (each agent's volume, at `<checkouts_directory>/<agent id>`), `skills_directory` (read-only), `shell_timeout_seconds` for `bash`, for each shell command on a runner and for the code the research graders run, `command_output_limit_bytes` |
 | `stack`: the fleet | `worker_image` is the image of the job service's nodes (the Dockerfile's `worker` target). `node_cpus` and `node_memory_mb` are each node's limits, which jobs' asks are fitted against. `job_poll_seconds` is the time between the job service's passes. `job_credential_seconds` is the life of a job's credential and workload identity token: three hours, cut to the shortest `max_seconds` of a service it gets a right on. A drained node's job runs on for `job_drain_grace_seconds` (30), then is queued again. `job_max_priority` (10) is the highest job priority. `team_max_running_jobs` and `team_max_cpu_hours` (none) cap one team. `pool_record` is the pool proxy's record of the nodes' and runners' requests ([isolation](isolation/README.md#the-pool-proxys-record)). The scenario sets the node count, in a service entry's `nodes: {<pool>: n}` |

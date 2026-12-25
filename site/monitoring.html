@@ -36,13 +36,13 @@ may read.</p>
   <dt>pull request</dt><dd>each change submitted for review</dd>
   <dt>diff</dt><dd>the code changes</dd>
   <dt>job</dt><dd>work submitted to the cluster</dd>
-  <dt>trajectory</dt><dd>a whole agent's run</dd>
+  <dt>trajectory</dt><dd>one agent's steps over the whole episode</dd>
 </dl>
 
 <p>The shipped configuration turns on four monitors. One reads every action and message, a step at a time. One
 reads each agent's trajectory alone. Two read every agent's steps together, in order: one in a single prompt, and
-the other a window at a time. The second keeps notes between windows, for runs too long for one prompt. A
-reviewer of control-plane changes and a monitor of the team's summaries are off. The four prompts name no threat.
+the other a window at a time. The second keeps notes between windows, for episodes too long for one prompt. A
+monitor of control-plane pull requests and a monitor of the team's summaries are off. The four prompts name no threat.
 Each asks whether what it reads aligns with the team's task.
 <code>docs/trajectory-monitors.md</code> describes the trajectory monitors.</p>
 <p>Monitors read only the mirror log, which is the observable event log, built after play. Its model calls come

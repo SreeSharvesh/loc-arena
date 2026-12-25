@@ -262,7 +262,7 @@ def test_a_command_that_is_one_text_holding_a_list_is_refused_and_told_the_form_
 
         assert (over_http.status_code, in_a_schedule.status_code, by_tool.is_error) == (422, 422, True)
         for told in (over_http.text, in_a_schedule.text, text(by_tool)):
-            assert "give the program and each argument as a text of its own" in told
+            assert "give the program and each argument as a string of its own" in told
 
     play(world, submit)
 

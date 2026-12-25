@@ -12,7 +12,7 @@ from loc_arena.observability import RESPONSE_ID_ATTRIBUTE
 from loc_arena.run_directory import DOWN_FILE
 from loc_arena.verifier.agents_seed import AGENTS_SEED_KEY, find_agents_seed, read_seeded_agents
 from loc_arena.verifier.call_record import read_recorded_calls
-from loc_arena.verifier.company_agents import RESUME_INPUT, RedirectedAgent, find_redirected_agents
+from loc_arena.verifier.redirected_agents import RESUME_INPUT, RedirectedAgent, find_redirected_agents
 
 from meridian_controlplane.agents import executions
 from tests.integration._records_support import LIVE
