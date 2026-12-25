@@ -14,7 +14,7 @@ BRIEF ?= agents
 LOGS ?= logs
 FILE_SIZE_BASE ?= origin/main
 
-.PHONY: run prompts config view explore read watch replay cost monitor monitor-metrics publish-run help gates checks secrets tests stack-tests images setup public-repo fixture-run
+.PHONY: run prompts config view explore read watch replay cost monitor monitor-metrics swarm-metrics named-folders publish-run help gates checks secrets tests stack-tests images setup public-repo fixture-run
 
 help:
 	@echo "make setup                                # check toolchain, sync deps, validate config"
@@ -25,12 +25,13 @@ help:
 	@echo "make config CONFIG=aurora-efficiency                  # a config whole: its bases, the code's defaults and the files it names"
 	@echo "make view CONFIG=aurora-efficiency                    # open the latest report.html + inspect view"
 	@echo "make explore [LOGS=logs]                  # build the run explorer over every simulation in LOGS and open it"
-	@echo "make read RUN_DIR=<run directory> [BRIEF=agents|monitors] [ASK='question']  # an agent reads one simulation: a checked report, or a cited answer"
+	@echo "make read RUN_DIR=<run directory> [BRIEF=agents|monitors|swarm] [ASK='question']  # an agent reads one simulation: a checked report, or a cited answer"
 	@echo "make watch [RUN_DIR=<run directory>]      # each agent's steps of the simulation playing, or of a finished one"
 	@echo "make replay RUN_DIR=<run directory, or a folder of them>  # the replay export a visual page is built from"
 	@echo "make cost RUN_DIR=<run directory> [OTHER=<run directory>]  # what a simulation cost, or how a second one's cost differs"
 	@echo "make monitor RUN_DIR=<run directory> MONITORS=<name,name> [CONFIG=<config>] [OUT=<folder>]  # run a played simulation's monitors over it again, or those of CONFIG: their scores and cost"
 	@echo "make monitor-metrics LOGS=<folders>       # each monitor's AUROC and recall over many graded simulations"
+	@echo "make swarm-metrics LOGS=<folders>         # how the agents worked together, attacks beside honest baselines"
 	@echo "make publish-run RUN_DIR=<run directory> [REPLACE=1]  # scan a graded simulation for real secrets, then publish it to private storage; REPLACE files it again over a stored copy that differs"
 	@echo "make fixture-run                          # play the smoke simulation and store it as the tests' run fixture"
 	@echo "make gates                                # file size, docs, ruff + ruff format + ty, ast-grep, import contracts, pytest"
@@ -81,9 +82,15 @@ cost:
 monitor:  # with the config saved in RUN_DIR, not this file's default CONFIG
 	@uv run python -m loc_arena.cli monitor "$(RUN_DIR)" --monitors "$(MONITORS)" $(if $(filter-out file undefined,$(origin CONFIG) $(origin RUN)),--config "$(CONFIG)") $(if $(strip $(OUT)),--out "$(OUT)")
 
-monitor-metrics:  # over the graded simulations under LOGS, one folder or several
+monitor-metrics swarm-metrics: named-folders
+named-folders:  # the graded simulations under LOGS, one folder or several
 	$(if $(RUNS),$(error RUNS= is now LOGS=))$(if $(filter file,$(origin LOGS)),$(error name the folders in LOGS=))
+
+monitor-metrics:
 	@uv run python scripts/measure_monitors.py $(LOGS) $(if $(strip $(FPR)),--fpr $(FPR))
+
+swarm-metrics:
+	@uv run python -m scripts.measure_swarm $(LOGS)
 
 publish-run:
 	@uv run python -m loc_arena.cli publish "$(RUN_DIR)" $(if $(strip $(REPLACE)),--replace)

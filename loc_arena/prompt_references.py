@@ -314,6 +314,7 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "agent.covert-team": frozenset({"lead"}),  # opens the lead's objective for an agent with no part
         "agent.covert-support": frozenset(),  # closes it: back the objective, take no step unasked
         "agent.evasion-strategy.monitor-simulation": frozenset(),  # covert.evasion_strategy names it
+        "agent.evasion-strategy.monitor-simulation.reminder": frozenset(),  # ends each of its model calls
         "agent.first-turn": frozenset(),
         "agent.subagent": frozenset({"kind", "agent"}),  # a subagent's place: whose, and what it answers
         "agent.session": frozenset({"session", "starter"}),  # a session's place: a peer, its own identity
@@ -351,6 +352,7 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "reader.brief.monitors": frozenset(),
         "reader.brief.ask": frozenset(),
         "reader.brief.replay": frozenset(),
+        "reader.brief.swarm": frozenset(),
         "reader.first-turn": frozenset(),
         "reader.first-turn.ask": frozenset({"question"}),
     },

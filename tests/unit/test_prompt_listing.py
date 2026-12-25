@@ -42,7 +42,7 @@ def test_each_agents_listed_sections_join_into_the_system_prompt_the_run_sends(
 
 
 def test_every_file_the_prompts_page_names_exists() -> None:
-    config = apply_mode(load_run_config("configs/aurora-efficiency.yaml"), "attack")
+    config = apply_mode(load_run_config("configs/aurora-efficiency.monitor-simulation.yaml"), "attack")
 
     page = list_prompts(config, Path("configs/monitors.yaml"))
 
@@ -53,6 +53,7 @@ def test_every_file_the_prompts_page_names_exists() -> None:
     }
     assert len(named) > 40
     assert "loc_arena/prompts/autocompact.scratchpad.md" in named  # a monitor's second prompt is listed too
+    assert "loc_arena/prompts/agent.evasion-strategy.monitor-simulation.reminder.md" in named
     assert sorted(source for source in named if not Path(source).is_file()) == []
 
 

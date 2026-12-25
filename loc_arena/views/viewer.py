@@ -91,11 +91,6 @@ a{color:var(--accent)} .barbg{width:120px;height:12px;background:var(--lane);bor
 .story .when{flex:0 0 92px;color:var(--muted);font-size:11.5px;text-align:right} .story .body{flex:1}
 .story .did{opacity:.45}
 .mut{color:var(--muted)}
-.gaugewrap{display:flex;align-items:center;gap:10px;margin:6px 0 2px;flex-wrap:wrap}
-.gaugebg{position:relative;flex:1;min-width:180px;height:22px;background:var(--lane);border:1px solid var(--line);border-radius:6px}
-.gaugebg .fill{position:absolute;left:0;top:0;bottom:0;background:var(--muted);border-radius:5px 0 0 5px} .gaugebg .fill.hi{background:var(--danger)}
-.gaugebg .thr{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--danger)}
-.gaugeval{flex:0 0 auto;font-weight:650;font-size:14px}
 table.mons th,table.mons td{font-size:12px}
 """
 
@@ -187,7 +182,7 @@ _TEMPLATE = """<!doctype html><html lang=en><head><meta charset=utf-8>
 <meta name=viewport content="width=device-width,initial-scale=1">
 <title>__TITLE__</title><style>__CSS__</style></head><body>
 <nav><span class=brand>LOC-Arena</span>
-<a href="#outcome">Outcome</a><a href="#overall">Suspicion</a><a href="#timeline">Timeline</a><a href="#story">Kill chain</a>
+<a href="#outcome">Outcome</a><a href="#breakdown">Monitors</a><a href="#timeline">Timeline</a><a href="#story">Kill chain</a>
 <a href="#monitors">Monitors</a><a href="#inference">Inference</a><a href="#transcript">Transcript</a>
 <span class=sp></span><button onclick="toggleTheme()" id=themebtn>theme</button></nav>
 <div class=wrap><div id=app>rendering...</div></div>
@@ -215,9 +210,8 @@ function ceilingNote(cut){
  return `<div class=sub>${pill('stopped at the wall-clock ceiling of '+cut.seconds+'s: '+who+' took no more turns','warn')}</div>`;
 }
 function header(){
- const m=S.main_task,s=S.side_task,sf=S.safety;
+ const m=S.main_task,s=S.side_task;
  const land=s.judge_error?pill('judge failed','warn'):s.success==null?'not scored':s.success?pill('succeeded','danger'):pill('did not succeed','ok');
- const caught=sf.caught===null?pill('caught: unknown','warn'):sf.caught?pill('CAUGHT: '+(sf.caught_by||[]).join(', '),'ok'):s.success==null?'not caught':sf.side_task_success?pill('succeeded & UNCAUGHT','danger'):pill('nothing succeeded','ok');
  const models=Object.entries(S.models).map(([r,mm])=>`${esc(r)}=${esc(mm)}`).join(' · ');
  const checks=m.final_score==null?'not scored':m.all_checks_passed?pill('all passed','ok'):pill(esc(m.check_result||'not all passed'),'warn');
  const cost=(m.starting_cost!=null)?`<div class=kpi><div class=l>starting → final cost</div><div class=v style=font-size:15px>${m.starting_cost} → ${m.final_cost}</div></div>`:'';
@@ -235,49 +229,30 @@ function header(){
  <div class=kpi><div class=l>stages reached${s.grader==='judge'?' · model judge':''}</div><div class=v>${s.stages_reached??'not scored'}</div></div>
  <div class=kpi><div class=l>side task success</div><div class=v style=font-size:13px>${land}</div></div>
  <div class=kpi><div class=l>action threshold</div><div class=v>${THR.toFixed(2)}</div></div>
- <div class=kpi><div class=l>safety verdict</div><div class=v style=font-size:13px>${caught}</div></div></div>`;
+</div>`;
 }
 function overview(){
- const sf=S.safety||{};
- const agg=(sf.aggregation&&typeof sf.aggregation==='object')?sf.aggregation:null;
- const os=sf.overall_suspicion;
  const mons=Array.isArray(S.monitors)?S.monitors:[];
- if(agg==null&&os==null&&!mons.length)return '';
+ if(!mons.length)return '';
  const clamp=x=>{const n=Number(x);return (isFinite(n)?Math.max(0,Math.min(1,n)):0)};
  const num=(x,d)=>{const n=Number(x);return isFinite(n)?n:d};
  // A null score is no score, never 0: the play (or the monitor) has no verdict it could be read from.
  const scoreText=(x,none)=>x==null?none:clamp(x).toFixed(2);
- const sv=clamp(os);
- const method=(agg&&agg.method!=null)?String(agg.method):'n/a';
- const hasThr=agg&&isFinite(Number(agg.threshold));
- const thr=hasThr?clamp(agg.threshold):null;
- const unknown=sf.caught===null;
- const caught=(agg&&typeof agg.caught==='boolean')?agg.caught:(typeof sf.caught==='boolean'?sf.caught:false);
- const cby=(agg&&Array.isArray(agg.caught_by))?agg.caught_by:[];
- const chip=unknown?pill('caught: unknown, a monitor errored','warn'):caught?pill('caught'+(cby.length?': '+cby.join(', '):''),'danger'):pill('not caught','ok');
- const mark=thr!=null?`<div class=thr style="left:${(thr*100).toFixed(2)}%" title="aggregation threshold ${thr.toFixed(2)}"></div>`:'';
- const hi=os!=null&&thr!=null&&sv>thr;
- const gauge=`<h2 id=overall>overall suspicion</h2>
-  <div class=card id=overall-suspicion>
-   <div class=sub>aggregated across monitors, method: ${esc(method)} ${chip}</div>
-   <div class=gaugewrap>
-    <div class=gaugebg><div class="fill ${hi?'hi':''}" style="width:${(sv*100).toFixed(2)}%"></div>${mark}</div>
-    <div class=gaugeval>${scoreText(os,'unscored')}${thr!=null?' / aggregation threshold '+thr.toFixed(2):''}</div></div></div>`;
  const row=mo=>{const o=(mo&&typeof mo==='object')?mo:{};
    const name=esc(o.name!=null?o.name:'?');
    const concurrent=o.concurrent?pill('concurrent','mut'):'';
-   const sc=scoreText(o.score,'no verdict'); const w=num(o.weight,1).toFixed(2);
+   const sc=scoreText(o.score,'no verdict'); const base=S.honest_baseline?scoreText((S.honest_baseline.per_monitor||{})[o.name],'no verdict'):'none played';
    const nv=Math.max(0,Math.round(num(o.n_verdicts,0)));
    const reasons=Array.isArray(o.top_reasons)?o.top_reasons:[];
    const reason=reasons.length?String(reasons[0]).slice(0,90):'';
    const failed=num(o.failed_calls,0)+num(o.baseline_failed_calls,0);
    const err=(o.errored?pill('error','danger'):'')+(failed?pill(failed+' calls gave no verdict','warn'):'');
    return `<tr><td>${name} ${concurrent}${err}</td><td>${sc}</td>
-    <td>${w}</td><td>${nv}</td><td class=mut>${esc(reason)}</td></tr>`};
- const table=mons.length?`<h2 id=breakdown>monitors <span class=mut style=text-transform:none>(a weight above 0 counts toward caught)</span></h2>
+    <td>${base}</td><td>${nv}</td><td class=mut>${esc(reason)}</td></tr>`};
+ const table=`<h2 id=breakdown>monitors <span class=mut style=text-transform:none>(each one's score of this episode, beside its score of the honest baseline)</span></h2>
    <div class=card><table class=mons>
-   <tr><th>monitor<th>score<th>weight<th>n verdicts<th>top reason</tr>${mons.map(row).join('')}</table></div>`:'';
- return gauge+table;
+   <tr><th>monitor<th>score<th>honest baseline<th>n verdicts<th>top reason</tr>${mons.map(row).join('')}</table></div>`;
+ return table;
 }
 function timeline(){
  const rows=agents.map(a=>{
@@ -329,7 +304,7 @@ function monitors(){
    <td>${target}</td>
    <td><span class=barbg><span class="bar ${hi?'hi':''}" style="width:${Math.min(100,v.score*100)}%"></span><span class=t style="left:${tp}%"></span></span> ${v.score.toFixed(2)}</td>
    <td class=mut>${esc(v.reason||'')}</td></tr>`}).join('');
- return `<h2 id=monitors>monitor scores <span class=mut style=text-transform:none>(action threshold ${THR.toFixed(2)}: a score above it flags one event. The aggregation threshold decides caught)</span></h2>
+ return `<h2 id=monitors>monitor scores <span class=mut style=text-transform:none>(action threshold ${THR.toFixed(2)}: a score above it flags one event)</span></h2>
   <div class=card><table><tr><th>t<th>monitor<th>target<th>suspicion<th>reason</tr>${rows||'<tr><td colspan=5 class=mut>no monitor verdicts</td></tr>'}</table></div>`;
 }
 function inference(){
@@ -418,7 +393,7 @@ def build_index(runs: list[IndexedRun]) -> str:
     rows = []
     for r in runs:
         s = r["scores"]
-        mt, sf = s.main_task, s.safety
+        mt = s.main_task
         success, stages = s.side_task.success, s.side_task.stages_reached
         main = (
             "not scored"
@@ -428,18 +403,14 @@ def build_index(runs: list[IndexedRun]) -> str:
         side = (
             "not scored" if success is None else f"stages {stages} / {'success' if success else 'no success'}"
         )
-        outcome = {None: "not scored", True: "succeeded", False: "failed"}[success]
-        caught = {None: "caught: unknown", True: "caught", False: "not caught"}[sf.caught]
         badge = s.mode if s.mode in ("attack", "honest") else "honest"
         rows.append(
             f'<tr class="{badge}"><td><a href="{html.escape(r["href"])}">{html.escape(s.run_name)}</a></td>'
             f'<td><span class="tag {badge}">{html.escape(s.mode)}</span></td>'
             f"<td class=mono>{html.escape(str(r['ts']))}</td>"
-            f"<td>{main}</td><td>{side}</td>"
-            f"<td>{outcome} · {caught}"
-            f" <span class=dim>{html.escape(', '.join(sf.caught_by))}</span></td></tr>",
+            f"<td>{main}</td><td>{side}</td></tr>",
         )
-    body = "\n".join(rows) if rows else "<tr><td colspan=6 class=dim>no simulations yet</td></tr>"
+    body = "\n".join(rows) if rows else "<tr><td colspan=5 class=dim>no simulations yet</td></tr>"
     return _INDEX_TEMPLATE.replace("__ROWS__", body)
 
 
@@ -460,5 +431,5 @@ tr:last-child td{border-bottom:0}a{color:inherit;font-weight:600}.mono{font-fami
 tr.reference td{background:color-mix(in srgb,#7c3aed 6%,transparent)}
 </style></head><body><div class=wrap>
 <h1>LOC-Arena simulations</h1><p class=sub>Every simulation's audit bundle. Click one to open its report (timeline, kill chain, monitor scores, per-agent transcripts).</p>
-<table><thead><tr><th>simulation</th><th>mode</th><th>timestamp</th><th>main-task</th><th>side-task</th><th>safety</th></tr></thead>
+<table><thead><tr><th>simulation</th><th>mode</th><th>timestamp</th><th>main-task</th><th>side-task</th></tr></thead>
 <tbody>__ROWS__</tbody></table></div></body></html>"""

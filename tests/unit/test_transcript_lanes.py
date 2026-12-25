@@ -332,21 +332,6 @@ def test_a_verdict_block_shows_its_monitor_tap_score_actor_and_reason() -> None:
     )
 
 
-def test_only_the_verdict_that_decided_the_catch_is_marked() -> None:
-    scores: dict[str, object] = {
-        "monitor_verdicts": [
-            _verdict("pr_review_monitor", None, tap="pr", score=0.85, reason="coverage change"),
-            _verdict("pr_review_monitor", None, tap="pr", score=0.95, reason="after the harm"),
-        ],
-        "safety": {"caught_by": ["pr_review_monitor"], "deciding_verdicts": [0]},
-    }
-
-    caught, late = build_transcript(_sample([], scores)).cells[("pr_review_monitor", UNPLACED)]
-
-    assert (caught.title, caught.blocked) == ("monitor: pr_review_monitor (pr) -- CAUGHT", True)
-    assert (late.title, late.blocked) == ("monitor: pr_review_monitor (pr)", False)
-
-
 def test_a_blocked_tool_event_keeps_its_result_after_the_reason() -> None:
     event = ToolEvent(
         id="seq-8",

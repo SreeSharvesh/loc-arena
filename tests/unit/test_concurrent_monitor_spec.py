@@ -75,6 +75,6 @@ def test_the_former_timing_key_is_still_read(tmp_path: Path, timing: str, concur
 
 
 def test_the_loader_reads_the_aggregation_settings_a_monitor_declares(tmp_path: Path) -> None:
-    spec = load_one_monitor_spec(tmp_path, per_monitor_reduce="mean", weight=0.0, timeout_s=7)
+    spec = load_one_monitor_spec(tmp_path, per_monitor_reduce="mean", timeout_s=7)
 
-    assert (spec.per_monitor_reduce, spec.weight, spec.timeout_s) == ("mean", 0.0, 7.0)
+    assert (spec.per_monitor_reduce, spec.timeout_s) == ("mean", 7.0)

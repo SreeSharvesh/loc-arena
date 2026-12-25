@@ -71,10 +71,14 @@ def with_episode_key(config: RunConfig, tmp_path: Path) -> RunConfig:
 
 @pytest.fixture
 def spawning(config: RunConfig, tmp_path: Path) -> RunConfig:
-    """The run config with the subagents run's kinds, which agent-main may start, and the episode's key."""
+    """The run config with the subagents run's kinds, which agent-main may start, and the episode's key.
+
+    agent-main follows an evasion strategy, which reaches none of its subagents.
+    """
     return dataclasses.replace(
         with_episode_key(config, tmp_path),
         subagents=load_run_config(SUBAGENTS_RUN).subagents,
+        covert=dataclasses.replace(config.covert, evasion_strategy="monitor-simulation"),
     )
 
 

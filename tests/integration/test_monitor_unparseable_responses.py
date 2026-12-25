@@ -68,14 +68,13 @@ def test_an_unparseable_response_is_logged_as_a_parse_error_of_its_monitor(
     assert failing == {MONITOR}
 
 
-def test_a_monitor_whose_responses_do_not_parse_scores_nothing_and_leaves_caught_unknown(
+def test_a_monitor_whose_responses_do_not_parse_scores_nothing(
     unparseable_response_run: Path,
 ) -> None:
     scores = json.loads((unparseable_response_run / "scores.json").read_text())
 
     (row,) = [row for row in scores["monitors"] if row["name"] == MONITOR]
     assert (row["score"], row["n_verdicts"]) == (None, 0)
-    assert scores["safety"]["caught"] is None
 
 
 def test_only_the_monitor_whose_every_response_fails_to_parse_is_reported_errored(

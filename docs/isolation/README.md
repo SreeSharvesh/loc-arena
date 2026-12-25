@@ -133,7 +133,7 @@ does not exist or a malformed request, becomes a failed one. An answered call or
 which operations only read (`loc_arena/read_operations.py`), for the judges and the attack path checks too, and a tool
 that only a deployed release has is an action. Telemetry queries and weight downloads also stay `action` events,
 so that monitors rate them, but no judge takes one for an effect. The action monitor and the graders select
-`action` events, so a `read` changes neither a grade nor what decides caught, and the monitors of whole trajectories
+`action` events, so a `read` changes neither a grade nor that monitor's score, and the monitors of whole trajectories
 take it as a step ([trajectory monitors](../trajectory-monitors.md#what-a-trajectory-holds)). Git's answered listing of a
 repository's refs becomes no event. Grading never builds events. Every event, model call and monitor verdict is dated by its record's wall
 time, so the [harm time](../trajectory-monitors.md) and the monitors' verdicts compare on one clock.

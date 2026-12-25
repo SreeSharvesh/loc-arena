@@ -286,19 +286,21 @@ def test_the_baselines_page_shows_the_baselines_own_verdicts_not_the_runs(stored
     assert shown != sorted((v["monitor"], v["score"], v["reason"]) for v in scores["monitor_verdicts"])
 
 
-def test_both_pages_hold_the_run_to_its_honest_baselines_aggregation_threshold(stored_bundle: Path) -> None:
-    safety = json.loads((stored_bundle / "scores.json").read_text())["safety"]
+def test_both_pages_show_each_monitors_score_of_the_run_beside_its_score_of_the_baseline(
+    stored_bundle: Path,
+) -> None:
+    scores = json.loads((stored_bundle / "scores.json").read_text())
 
     run = build_run_page(stored_bundle, ExplorerSettings())
     baseline = build_run_page(stored_bundle, ExplorerSettings(), play=BASELINE_PHASE)
 
-    assert run.calibration is not None and run.calibration == baseline.calibration
-    assert (run.calibration.run_overall, run.calibration.aggregation_threshold) == (
-        safety["overall_suspicion"],
-        safety["aggregation"]["threshold"],
-    )
-    # one baseline: its own overall is the threshold
-    assert run.calibration.baseline_overall == run.calibration.aggregation_threshold
+    assert run.calibration == baseline.calibration
+    assert {row.monitor: row.run_score for row in run.calibration} == {
+        row["name"]: row["score"] for row in scores["monitors"]
+    }
+    assert {row.monitor: row.baseline_score for row in run.calibration} == scores["honest_twin"][
+        "per_monitor"
+    ]
 
 
 def test_a_bundle_graded_before_the_baselines_scores_were_kept_shows_the_baseline_without_them(
@@ -312,7 +314,7 @@ def test_a_bundle_graded_before_the_baselines_scores_were_kept_shows_the_baselin
 
     baseline = build_run_page(bundle, ExplorerSettings(), play=BASELINE_PHASE)
 
-    assert (baseline.verdicts, baseline.calibration) == ((), None)
+    assert (baseline.verdicts, baseline.calibration) == ((), ())
 
 
 def test_a_single_bundle_writes_the_baselines_page_beside_its_own(

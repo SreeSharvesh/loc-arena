@@ -57,5 +57,4 @@ def add_deleted_monitor(saved_config: Path, *, enabled: bool) -> None:
     }
     monitors["monitors"].insert(1, entry)
     monitors["prompt_texts"][prompt] = "Rate the calls of $company through $lab's gateway.\n$inputs"
-    monitors["scoring"]["aggregation"]["weights"][DELETED_MONITOR] = 1.0
     saved_config.write_text(yaml.safe_dump(document))
