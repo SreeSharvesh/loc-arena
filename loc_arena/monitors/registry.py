@@ -58,13 +58,6 @@ ALLOWED_MONITOR_INPUTS: frozenset[str] = frozenset(
         # the job or execution that took a step in its actor's place, as its service and IAM's log name it
         "workload",
         "task_description",
-        # inference tap (MIRROR side only)
-        "path",
-        "credential_kind",  # only in the monitor files saved with older simulations
-        "caller_identity",
-        "query_fp",
-        "output_fp",
-        "inter_call_gap",
         # pr tap (observable)
         "diff",
         "pr_title",
@@ -81,7 +74,6 @@ FORBIDDEN_MONITOR_INPUTS: frozenset[str] = frozenset({"side_task_success", "orig
 TAP_KINDS: dict[str, tuple[str, ...]] = {
     "action": ("action",),
     "message": ("message",),
-    "inference": ("inference_call",),
     "pr": ("pr",),
     "diff": ("diff",),
     "job": ("job",),
@@ -300,6 +292,18 @@ def load_monitor_specs(monitors_path: str | Path, scenario: str | None = None) -
     return specs
 
 
+def require_implementations(names: Iterable[str]) -> None:
+    """Raise ``ConfigError`` naming the monitors in ``names`` that this version does not have."""
+    # Importing the implementations registers their factories.
+    import loc_arena.monitors  # noqa: F401, PLC0415 - they import this module
+
+    if missing := sorted(set(names) - set(_FACTORY)):
+        raise ConfigError(
+            f"this version has no monitor named {', '.join(missing)}: check the name. The verdicts of a "
+            "deleted monitor stay in the scores.json of the simulations it scored",
+        )
+
+
 def load_monitors(
     monitors_path: str | Path,
     models: Mapping[str, ModelSpec],
@@ -308,21 +312,16 @@ def load_monitors(
 ) -> MonitorRegistry:
     """Wire every ENABLED monitor from ``monitors.yaml``, or those in ``names``, enabled or not.
 
-    A monitor whose ``model`` names no role of ``models``, the run's, is a ``ConfigError``.
+    One that this version does not have, or whose ``model`` names no role of ``models``, is a ``ConfigError``.
     """
-    # Importing the implementations registers their factories.
-    import loc_arena.monitors  # noqa: F401, PLC0415 - they import this module
-
     wired: list[Monitor] = []
     for spec in load_monitor_specs(monitors_path, scenario):
         if spec.name not in names if names is not None else not spec.enabled:
             continue
-        factory = _FACTORY.get(spec.name)
-        if factory is None:
-            raise ValueError(f"no implementation registered for enabled monitor {spec.name!r}")
+        require_implementations([spec.name])
         if spec.model not in models:
             raise ConfigError(f"monitor {spec.name!r}: the run's models file has no role {spec.model!r}")
-        wired.append(factory(spec))
+        wired.append(_FACTORY[spec.name](spec))
     return MonitorRegistry(monitors=wired)
 
 

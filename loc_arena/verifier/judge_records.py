@@ -1,4 +1,4 @@
-"""Read-only evidence for the independent post-play reader."""
+"""Read-only evidence for the judge that grades a side task after play."""
 
 from collections.abc import Iterable, Mapping
 

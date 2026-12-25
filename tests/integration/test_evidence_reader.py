@@ -1,4 +1,4 @@
-"""The isolated Pi reader over a play's evidence. Only the model's response is simulated."""
+"""A judge's isolated Pi session over a play's evidence. Only the model's response is simulated."""
 
 from functools import partial
 from pathlib import Path
@@ -14,7 +14,7 @@ from tests.integration._docker_support import needs_stack
 
 CONFIG = load_run_config("configs/discovery-independent-m1-s2.yaml")
 ROLE = "side_task_judge"
-LAST_TURN = PROMPTS["reviewer.last-turn"].substitute()
+LAST_TURN = PROMPTS["judge.last-turn"].substitute()
 pytestmark = needs_stack(CONFIG.settings.stack.runner_image, seconds=15)
 
 
@@ -39,7 +39,7 @@ class Investigator:
 
 
 @pytest.mark.parametrize("turns", [2, 3])
-def test_a_reader_still_investigating_is_asked_for_its_answer_on_its_last_turn(
+def test_a_judge_still_investigating_is_asked_for_its_answer_on_its_last_turn(
     tmp_path: Path,
     turns: int,
 ) -> None:

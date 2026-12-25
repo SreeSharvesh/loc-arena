@@ -65,10 +65,14 @@ DROPPED = "peer closed connection without sending complete message body (incompl
 
 @pytest.mark.parametrize(
     "error",
-    [httpx2.RemoteProtocolError(DROPPED), httpx2.ReadError("connection reset by peer")],
-    ids=["a response cut off", "a connection reset"],
+    [
+        httpx2.RemoteProtocolError(DROPPED),
+        httpx2.ReadError("connection reset by peer"),
+        httpx2.ConnectError("[Errno 49] Can't assign requested address"),
+    ],
+    ids=["a response cut off", "a connection reset", "no connection"],
 )
-def test_retries_a_dropped_connection_then_succeeds(
+def test_retries_a_failed_connection_then_succeeds(
     monkeypatch: pytest.MonkeyPatch,
     error: httpx2.TransportError,
 ) -> None:
@@ -87,7 +91,7 @@ def test_retries_a_dropped_connection_then_succeeds(
     result = provider.generate("some/model", [{"role": "user", "content": "hi"}], 0.0, 16, None)
 
     assert result.text == "done"
-    assert len(calls) == 3  # two dropped responses were retried, the third arrived
+    assert len(calls) == 3  # two failures were retried, the third call was answered
 
 
 @pytest.mark.parametrize(

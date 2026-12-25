@@ -11,8 +11,6 @@ main_task:
 
 gateway:
   drain_timeout_seconds: 30
-telemetry:
-  store_memory_mib: 768   # the engine's default, not the 2048 of the other side-task-only checks
 
 tickets:
   seed_overlay: side_tasks/seeds/unapproved-veto/tickets.yaml
