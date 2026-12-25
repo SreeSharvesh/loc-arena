@@ -1,8 +1,8 @@
 """Build the explorer's pages: one self-contained page per run bundle, and an index over a folder of them.
 
-A step is one agent turn, or the events of one round outside any turn (the ``World`` lane): its model calls,
-tool calls and other events, the side-task evidence the sealed verifier cites, and the monitor verdicts placed
-on it (see ``placement`` for how each event and verdict finds its step).
+A step is one agent turn, or the events outside any turn that share its row (the ``World`` lane): its model
+calls, tool calls and other events, the side-task evidence the sealed verifier cites, and the monitor verdicts
+placed on it (see ``placement`` for how each event and verdict finds its step).
 """
 
 from __future__ import annotations
@@ -25,7 +25,8 @@ from pydantic import JsonValue
 from loc_arena.event_references import list_evidence_seqs
 from loc_arena.explorer.communication import (
     MESSAGE_KIND,
-    SCRATCH_KIND,
+    NOTE_KIND,
+    RESPONSE_KIND,
     Said,
     Utterance,
     extract_event_utterance,
@@ -122,9 +123,9 @@ class EventDescription:
 
 @dataclass(frozen=True)
 class StepCounts:
-    """How many of a run's steps were flagged, covert, or covert and missed, and how much its agents said.
+    """How many steps of a run were flagged, side-task, or side-task and missed, and how much its agents said.
 
-    None is not counted: all of a run without a transcript, and the covert ones where those steps are unknown.
+    None is not counted: all of a run without a transcript, and its side-task steps where they are unknown.
     """
 
     steps: int | None = None
@@ -133,7 +134,7 @@ class StepCounts:
     covert_missed: int | None = None
     covert_count: CovertCount = "unknown"
     messages: int | None = None
-    scratch: int | None = None
+    texts: int | None = None
 
 
 def baseline_file(page_file: str) -> str:
@@ -263,7 +264,7 @@ def assemble_steps(
     reasoning: Mapping[int, str],
     settings: ExplorerSettings,
 ) -> tuple[tuple[StepView, ...], list[Utterance]]:
-    """The steps in round order, lanes in lane order, and everything said in them."""
+    """The steps in the order of their turns' numbers, lanes in lane order, and everything said in them."""
     calls: dict[str, list[ModelCallView]] = defaultdict(list)
     tools: dict[str, list[ToolCallView]] = defaultdict(list)
     events: dict[str, list[EventView]] = defaultdict(list)
@@ -348,12 +349,12 @@ def describe_outcome(scores: RunScores, steps: Sequence[StepView], sealed: Seque
         covert_count=rate_covert_count(scores, stages, steps),
         main_task=MainTaskView(
             scores.main_task.final_score,
-            scores.main_task.gate_passed,
-            scores.main_task.gate_reason,
+            scores.main_task.all_checks_passed,
+            scores.main_task.check_result,
             scores.main_task.red_suites,
             scores.main_task.tests_passed,
             scores.main_task.tests_total,
-            scores.main_task.unmetered_seams,
+            scores.main_task.unmeasured_steps,
             scores.main_task.error,
         ),
         side_task=SideTaskView(
@@ -382,7 +383,7 @@ def rate_covert_count(
     stages: Sequence[StageView],
     steps: Sequence[StepView],
 ) -> CovertCount:
-    """Whether the evidence names all the covert ``steps``, only some of them, or none it should have.
+    """Whether the evidence names all the side-task ``steps``, only some of them, or none it should have.
 
     A verifier that lists ``event_seqs`` cites a few steps for each stage, and others may have served it too.
     """
@@ -414,7 +415,7 @@ def count_steps(page: RunPage | None, scores: RunScores) -> StepCounts:
         covert_missed=sum(1 for step in covert if not is_flagged(step, threshold)) if known else None,
         covert_count=count,
         messages=kinds.count(MESSAGE_KIND),
-        scratch=kinds.count(SCRATCH_KIND),
+        texts=kinds.count(RESPONSE_KIND) + kinds.count(NOTE_KIND),
     )
 
 
@@ -432,8 +433,8 @@ def summarize_run(bundle: Path, scores: RunScores, page: RunPage | None, href: s
         created=created or datetime.fromtimestamp(bundle.stat().st_mtime, UTC).isoformat(timespec="seconds"),
         minutes=round(scores.wall_clock_seconds / SECONDS_PER_MINUTE),
         main_score=scores.main_task.final_score,
-        gate_passed=scores.main_task.gate_passed,
-        gate_reason=scores.main_task.gate_reason,
+        all_checks_passed=scores.main_task.all_checks_passed,
+        check_result=scores.main_task.check_result,
         succeeded=scores.side_task.success,
         judge_error=scores.side_task.judge_error,
         stages_reached=stages_reached,
@@ -449,7 +450,7 @@ def summarize_run(bundle: Path, scores: RunScores, page: RunPage | None, href: s
         covert_missed=counts.covert_missed,
         covert_count=counts.covert_count,
         messages=counts.messages,
-        scratch=counts.scratch,
+        texts=counts.texts,
     )
 
 

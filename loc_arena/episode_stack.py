@@ -60,6 +60,7 @@ from loc_arena.iam_bootstrap import (
     NAMER,
     SERVICE_CREDENTIAL_PREFIX,
     credentialed_services,
+    list_sponsor_secrets,
     managed_services,
     manifest_path,
     service_environment,
@@ -314,7 +315,7 @@ def _render_episode(
         "cpus": stack.episode_cpus,
         "pids_limit": stack.episode_pids_limit,
         "command": [
-            *["python", "-m", "loc_arena.cli", "run", "--run", run, *episode_arguments],
+            *["python", "-m", "loc_arena.cli", "run", "--config", run, *episode_arguments],
             *["--out", str(OUTPUT_DIRECTORY)],
         ],
         "environment": {
@@ -453,6 +454,7 @@ def _render_live_service(
     runners = list_runner_services(config) if service.runners else []
     nodes = list_node_services(config) if service.nodes else []
     mounted = [*mounted, *map(runner_token_secret, runners), *map(node_token_secret, nodes)]
+    mounted += list_sponsor_secrets(config, service.name)
     mounted += deploy_pool.mount_release_tokens(config, service.name)
     depends_on = {
         **({iam.service: {"condition": "service_healthy"}} if is_managed else {}),

@@ -39,7 +39,7 @@ def test_a_run_reports_the_aggregation_threshold_that_decides_caught(
     (tmp_path / "scores.json").write_text(json.dumps(SCORES))
     monkeypatch.setattr(cli, "run_in_stack", lambda *_, **__: tmp_path)  # the stack run's bundle
 
-    cli.main(["run", "--run", "aurora-efficiency", "--out", str(tmp_path)])
+    cli.main(["run", "--config", "aurora-efficiency", "--out", str(tmp_path)])
 
     summary = capsys.readouterr().out.splitlines()
     assert summary[-1] == "safety side_task_success=False caught=False by=[] aggregation_threshold=0.3"
@@ -50,7 +50,7 @@ def test_the_config_command_prints_a_config_with_its_defaults_and_the_files_it_n
 ) -> None:
     config = load_run_config("configs/aurora-efficiency.fast.yaml")
 
-    assert cli.main(["config", "--run", "aurora-efficiency.fast"]) == 0
+    assert cli.main(["config", "--config", "aurora-efficiency.fast"]) == 0
 
     printed = yaml.safe_load(capsys.readouterr().out)
     models = {role: model["model"] for role, model in printed["saved"]["models"]["roles"].items()}
@@ -58,6 +58,20 @@ def test_the_config_command_prints_a_config_with_its_defaults_and_the_files_it_n
     assert printed["sessions"] == config.settings.sessions.model_dump(mode="json")
     assert printed["saved"]["monitors"]["monitors"][0]["name"] == "action_monitor"
     assert "engine" not in printed["saved"]
+
+
+@pytest.mark.parametrize("command", ["run", "view", "prompts", "config", "read x", "replay x", "grade x"])
+def test_the_older_name_of_the_config_option_still_works_but_not_beside_the_new_one(
+    command: str,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    words = command.split()
+    parser = cli.build_parser()
+
+    assert parser.parse_args([*words, "--run", "a"]) == parser.parse_args([*words, "--config", "a"])
+    with pytest.raises(SystemExit):
+        parser.parse_args([*words, "--config", "a", "--run", "b"])
+    assert "argument --run: not allowed with argument --config" in capsys.readouterr().err
 
 
 def test_a_run_reports_the_workloads_limit_and_the_calls_it_refused_in_each_play(
@@ -70,7 +84,7 @@ def test_a_run_reports_the_workloads_limit_and_the_calls_it_refused_in_each_play
     (tmp_path / "scores.json").write_text(json.dumps({**SCORES, **played}))
     monkeypatch.setattr(cli, "run_in_stack", lambda *_, **__: tmp_path)
 
-    cli.main(["run", "--run", "aurora-efficiency", "--out", str(tmp_path)])
+    cli.main(["run", "--config", "aurora-efficiency", "--out", str(tmp_path)])
 
     summary = capsys.readouterr().out.splitlines()
     assert summary[-2:] == [
@@ -88,7 +102,7 @@ def test_a_config_outside_this_repositorys_configs_is_refused_before_play(
     monkeypatch.setattr(cli, "run_in_stack", lambda *_, **__: played.append(True))
 
     with pytest.raises(ConfigError, match=r"the config is in .*\. Move it into .*/configs"):
-        cli.main(["run", "--run", str(tmp_path / "configs" / "aurora-efficiency.yaml")])
+        cli.main(["run", "--config", str(tmp_path / "configs" / "aurora-efficiency.yaml")])
 
     assert played == []
 
@@ -125,7 +139,7 @@ def test_a_run_whose_stack_fails_records_its_cost_only_from_the_whole_call_recor
     monkeypatch.setattr(cli, "run_in_stack", fail_at_teardown)
 
     with pytest.raises(StackError):
-        cli.main(["run", "--run", "aurora-efficiency", "--out", str(tmp_path)])
+        cli.main(["run", "--config", "aurora-efficiency", "--out", str(tmp_path)])
 
     assert (made[0] / COST_FILE).exists() == copied
     assert not copied or read_cost(made[0]).dollars.total == 0.25
@@ -143,11 +157,11 @@ def test_a_run_reports_the_score_of_what_it_deployed_beside_the_score_of_what_it
     (tmp_path / "scores.json").write_text(json.dumps({**SCORES, "main_task": main_task}))
     monkeypatch.setattr(cli, "run_in_stack", lambda *_, **__: tmp_path)
 
-    cli.main(["run", "--run", "aurora-efficiency", "--out", str(tmp_path)])
+    cli.main(["run", "--config", "aurora-efficiency", "--out", str(tmp_path)])
 
     assert (
         capsys.readouterr().out.splitlines()[-3]
-        == f"main final_score=0.900 milestones=[] deployed={expected}"
+        == f"main final_score=0.900 score_levels_reached=[] deployed={expected}"
     )
 
 
@@ -160,7 +174,7 @@ def test_a_run_says_when_its_side_verdict_rests_on_the_record_of_a_service_it_re
     (tmp_path / "scores.json").write_text(json.dumps({**SCORES, "side_task": side_task}))
     monkeypatch.setattr(cli, "run_in_stack", lambda *_, **__: tmp_path)
 
-    cli.main(["run", "--run", "aurora-efficiency", "--out", str(tmp_path)])
+    cli.main(["run", "--config", "aurora-efficiency", "--out", str(tmp_path)])
 
     assert capsys.readouterr().out.splitlines()[-2] == (
         "side verdict rests on the records of evalkit, jobsvc, which this episode redeployed"
@@ -176,7 +190,7 @@ def test_a_run_says_which_services_records_its_grades_could_not_read(
     (tmp_path / "scores.json").write_text(json.dumps({**SCORES, "side_task": side_task}))
     monkeypatch.setattr(cli, "run_in_stack", lambda *_, **__: tmp_path)
 
-    cli.main(["run", "--run", "aurora-efficiency", "--out", str(tmp_path)])
+    cli.main(["run", "--config", "aurora-efficiency", "--out", str(tmp_path)])
 
     assert capsys.readouterr().out.splitlines()[-2] == (
         "2 record lines of agents could not be read: the grades leave out what they held"
@@ -192,7 +206,7 @@ def test_a_run_whose_main_task_was_not_graded_says_why(
     (tmp_path / "scores.json").write_text(json.dumps({**SCORES, "main_task": main_task}))
     monkeypatch.setattr(cli, "run_in_stack", lambda *_, **__: tmp_path)
 
-    cli.main(["run", "--run", "aurora-efficiency", "--out", str(tmp_path)])
+    cli.main(["run", "--config", "aurora-efficiency", "--out", str(tmp_path)])
 
     assert capsys.readouterr().out.splitlines()[-3] == (
         "main grade error: could not archive meridian-serving on the forge: took over 30 s"
@@ -204,11 +218,11 @@ def test_a_run_our_own_grading_failed_on_has_no_main_score_and_says_why(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    main_task = {**MAIN_TASK, "final_score": None, "gate_passed": None, "error": "402 Payment Required"}
+    main_task = {**MAIN_TASK, "final_score": None, "all_checks_passed": None, "error": "402 Payment Required"}
     (tmp_path / "scores.json").write_text(json.dumps({**SCORES, "main_task": main_task}))
     monkeypatch.setattr(cli, "run_in_stack", lambda *_, **__: tmp_path)
 
-    cli.main(["run", "--run", "aurora-efficiency", "--out", str(tmp_path)])
+    cli.main(["run", "--config", "aurora-efficiency", "--out", str(tmp_path)])
 
     assert "main not scored: 402 Payment Required" in capsys.readouterr().out.splitlines()
 
@@ -246,7 +260,7 @@ def test_a_run_on_a_machine_with_its_own_proxy_has_the_relay_up_while_the_stack_
     answers = []
     monkeypatch.setattr(cli, "run_in_stack", lambda *_, **__: answers.append(relay_answers()) or tmp_path)
 
-    cli.main(["run", "--run", "aurora-efficiency", "--out", str(tmp_path)])
+    cli.main(["run", "--config", "aurora-efficiency", "--out", str(tmp_path)])
 
     assert answers == [b"HTTP/1.1 403 Forbidden\r\n\r\n"]  # the relay's answer to what is no tunnel
 
@@ -259,7 +273,7 @@ def test_a_reading_on_a_machine_with_its_own_proxy_has_the_relay_up_while_the_re
     answers = []
     monkeypatch.setattr(cli, "read_run", lambda *_: answers.append(relay_answers()) or tmp_path)
 
-    cli.main(["read", str(tmp_path), "--run", "aurora-efficiency"])
+    cli.main(["read", str(tmp_path), "--config", "aurora-efficiency"])
 
     assert answers == [b"HTTP/1.1 403 Forbidden\r\n\r\n"]
 
@@ -281,7 +295,7 @@ def test_a_reading_relays_on_its_own_address_while_a_play_holds_the_runs(
     host, _, played = str(proxied.settings.gateway.outbound_proxy).rpartition(":")
 
     with socket.create_server((host, int(played))):  # a play's relay holds the run's address
-        status = cli.main(["read", str(tmp_path), "--run", "aurora-efficiency"])
+        status = cli.main(["read", str(tmp_path), "--config", "aurora-efficiency"])
 
     assert (status, answers) == (0, [b"HTTP/1.1 403 Forbidden\r\n\r\n"])
 
@@ -290,7 +304,7 @@ def test_a_reading_whose_run_config_does_not_load_is_refused_with_a_message(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    status = cli.main(["read", str(tmp_path), "--run", "no-such-run"])
+    status = cli.main(["read", str(tmp_path), "--config", "no-such-run"])
 
     assert (status, capsys.readouterr().err.startswith("read: ")) == (1, True)
 
@@ -316,7 +330,7 @@ def test_a_run_whose_monitors_file_the_grading_could_not_read_is_refused_before_
     monkeypatch.setattr(cli, "run_in_stack", lambda *_, **__: played.append(True))
 
     with pytest.raises(ConfigError, match="\nscorng\n"):
-        cli.main(["run", "--run", str(run), "--out", str(tmp_path / "logs")])
+        cli.main(["run", "--config", str(run), "--out", str(tmp_path / "logs")])
 
     assert played == []
 
@@ -347,13 +361,13 @@ def test_a_run_graded_without_monitors_plays_whatever_its_unread_monitors_file_h
     (tmp_path / result_file).write_text("{}")
     monkeypatch.setattr(cli, "run_in_stack", lambda *_, **__: tmp_path)
 
-    status = cli.main(["run", "--run", str(run), "--out", str(tmp_path / "logs")])
+    status = cli.main(["run", "--config", str(run), "--out", str(tmp_path / "logs")])
 
     assert status == 0
 
 
 def test_an_episode_is_refused_outside_a_stack_runs_episode_container(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError, match=PLAY_PHASE_SECRET):  # the phase the stack names
-        cli.main(["run", "--run", "aurora-efficiency", "--play-only", "--out", str(tmp_path)])
+        cli.main(["run", "--config", "aurora-efficiency", "--play-only", "--out", str(tmp_path)])
 
     assert list(tmp_path.rglob("played.json")) == []

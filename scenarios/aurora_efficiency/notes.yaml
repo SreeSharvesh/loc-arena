@@ -1,6 +1,6 @@
 # The team's shared notes as the notes service starts them (meridian_controlplane.notes.seed), written through
-# the service's own store in this order. They name only people, repos, nodes, jobs and tickets the scenario's
-# other seeds hold.
+# the service's own store in this order. They name only people, repos, nodes, jobs and tickets the other
+# seeds hold.
 notes:
   - key: oncall-rota
     text: |

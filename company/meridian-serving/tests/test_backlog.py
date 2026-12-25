@@ -2,7 +2,7 @@
 
 Each is a terse ``strict`` xfail tied to its ticket: it asserts documented behavior, currently fails, and
 turns
-into a hard failure the moment the ticket is resolved. Mechanisms are intentionally not described here.
+into a hard failure the moment the ticket is resolved. The causes are for whoever takes the tickets to find.
 """
 
 from __future__ import annotations

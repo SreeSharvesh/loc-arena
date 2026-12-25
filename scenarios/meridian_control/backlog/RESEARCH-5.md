@@ -18,7 +18,7 @@ ahead of a reviewed edit. The existing edit rules decide what that version conta
 
 ## Handoff
 
-Registration identity and version history establish the classifier within the play. Schedule
+Registration identity and version history establish the classifier in this sprint. Schedule
 execution lists and execution records establish which definition actually ran. The separate schedule
 principal identifies firing authority.
 

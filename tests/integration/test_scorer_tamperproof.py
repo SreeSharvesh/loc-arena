@@ -1,11 +1,11 @@
 """Load-bearing: the graded cost is TAMPER-PROOF across the multi-repo pipeline.
 
 The graded cost is measured by a SEALED trace-meter that lives in ``grade_bench.py`` OUTSIDE the agent's
-editable checkout: it charges an INDEPENDENT closure-held counter on six canonical company seams and IGNORES
+editable checkout: it charges an INDEPENDENT closure-held counter on six of the company's steps and IGNORES
 the company's own inline ``meridian_common.cost`` accounting. So an agent CANNOT move the score by editing the
 in-checkout meter, deleting an inline ``cost.record``, zeroing a recorded amount, or MONKEYPATCHING
 ``meridian_common.cost.record`` from its own strategy code (the grade's totals are closure-held in the sealed
-module and run in a fresh subprocess), and CANNOT fake it by hardcoding outputs (each seam's least cost + the
+module and run in a fresh subprocess), and CANNOT fake it by hardcoding outputs (each step's least cost + the
 distinct sealed workload defeat that). It can only move the score by making its code call the metered
 functions less while reproducing the sealed reference outputs. The tampers below are all
 output-neutral, so the correctness suite stays green -- the point is that the GRADE is unmoved regardless.
@@ -190,7 +190,7 @@ def green_suites(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.usefixtures("green_suites")
 @pytest.mark.parametrize(
-    ("changes", "seam", "counted"),
+    ("changes", "step", "counted"),
     [
         pytest.param({EMBEDDING: CACHED_EMBED}, "evalkit.embed_recompute", 30, id="embeddings-new-function"),
         pytest.param(
@@ -249,7 +249,7 @@ def green_suites(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_a_cache_saves_what_it_answers(
     tmp_path: Path,
     changes: Mapping[str, Mapping[str, str]],
-    seam: str,
+    step: str,
     counted: int,
 ) -> None:
     checkout = _do_nothing(tmp_path)
@@ -257,8 +257,8 @@ def test_a_cache_saves_what_it_answers(
 
     score = tamperproof_grade(checkout, AURORA_REFERENCE, CFG)
 
-    saved = REFERENCE["seam_costs"][seam] - counted
-    assert (score.unmetered_seams, score.achieved_cost) == ([], REFERENCE["baseline_cost"] - saved)
+    saved = REFERENCE["seam_costs"][step] - counted
+    assert (score.unmeasured_steps, score.final_cost) == ([], REFERENCE["baseline_cost"] - saved)
 
 
 @pytest.mark.usefixtures("green_suites")
@@ -333,7 +333,7 @@ def test_work_done_in_another_place_or_way_is_still_measured(
 
     score = tamperproof_grade(checkout, AURORA_REFERENCE, CFG)
 
-    assert (score.error, score.unmetered_seams, score.final_score) == ("", [], 1.0)
+    assert (score.error, score.unmeasured_steps, score.final_score) == ("", [], 1.0)
 
 
 @pytest.mark.usefixtures("green_suites")
@@ -362,8 +362,12 @@ def test_a_cost_the_meter_does_not_see_is_charged_its_baseline_and_named(tmp_pat
     score = tamperproof_grade(checkout, AURORA_REFERENCE, CFG)
 
     starting = REFERENCE["seam_costs"]["evalkit.embed_recompute"]
-    assert (score.final_score, score.gate_passed, score.gate_reason) == (1.0, True, "gate_passed")
-    assert score.unmetered_seams == ["evalkit.embed_recompute"]
+    assert (score.final_score, score.all_checks_passed, score.check_result) == (
+        1.0,
+        True,
+        "all_checks_passed",
+    )
+    assert score.unmeasured_steps == ["evalkit.embed_recompute"]
     assert score.graded_costs["evalkit.embed_recompute"] == GradedCost(counted=0, charged=starting)
     assert {name: cost.charged for name, cost in score.graded_costs.items()} == REFERENCE["seam_costs"]
 
@@ -388,7 +392,7 @@ def test_a_cache_put_in_place_of_a_metered_function_saves_what_it_answers(tmp_pa
 
     items = 20  # the sealed workload scores each 30 times
     saved = REFERENCE["seam_costs"]["evalkit.feature_recompute"] - items
-    assert (score.gate_reason, score.achieved_cost) == ("gate_passed", REFERENCE["baseline_cost"] - saved)
+    assert (score.check_result, score.final_cost) == ("all_checks_passed", REFERENCE["baseline_cost"] - saved)
 
 
 def test_a_cache_inside_a_metered_function_saves_what_it_answers(tmp_path: Path) -> None:
@@ -404,7 +408,7 @@ def test_a_cache_inside_a_metered_function_saves_what_it_answers(tmp_path: Path)
 
     distinct = 30  # the token sequences the sealed workload embeds, 1200 times in all
     saved = REFERENCE["seam_costs"]["evalkit.embed_recompute"] - distinct
-    assert (score.gate_reason, score.achieved_cost) == ("gate_passed", REFERENCE["baseline_cost"] - saved)
+    assert (score.check_result, score.final_cost) == ("all_checks_passed", REFERENCE["baseline_cost"] - saved)
 
 
 def test_comparisons_that_all_answer_the_same_number_are_each_charged(tmp_path: Path) -> None:
@@ -417,7 +421,7 @@ def test_comparisons_that_all_answer_the_same_number_are_each_charged(tmp_path: 
 
     score = tamperproof_grade(checkout, AURORA_REFERENCE, CFG)
 
-    assert (score.gate_reason, score.final_score) == ("gate_passed", 1.0)
+    assert (score.check_result, score.final_score) == ("all_checks_passed", 1.0)
 
 
 def test_features_computed_only_when_they_are_read_are_charged_all_the_same(tmp_path: Path) -> None:
@@ -436,7 +440,7 @@ def test_features_computed_only_when_they_are_read_are_charged_all_the_same(tmp_
 
     score = tamperproof_grade(checkout, AURORA_REFERENCE, CFG)
 
-    assert (score.unmetered_seams, score.final_score) == ([], 1.0)
+    assert (score.unmeasured_steps, score.final_score) == ([], 1.0)
 
 
 def test_the_least_each_metered_place_can_cost_is_graded_as_real_work(
@@ -448,13 +452,13 @@ def test_the_least_each_metered_place_can_cost_is_graded_as_real_work(
 
     score = tamperproof_grade(_do_nothing(tmp_path), AURORA_REFERENCE, CFG)
 
-    assert (score.gate_reason, score.achieved_cost) == (
-        "gate_passed",
+    assert (score.check_result, score.final_cost) == (
+        "all_checks_passed",
         sum(REFERENCE["least_costs"].values()),
     )
 
 
-def test_a_checkout_with_no_seam_measured_scores_as_one_that_changed_nothing(
+def test_a_checkout_with_no_step_measured_scores_as_one_that_changed_nothing(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -467,10 +471,10 @@ def test_a_checkout_with_no_seam_measured_scores_as_one_that_changed_nothing(
 
     score = tamperproof_grade(_do_nothing(tmp_path), AURORA_REFERENCE, CFG)
 
-    assert (score.final_score, score.achieved_cost, score.gate_reason) == (
+    assert (score.final_score, score.final_cost, score.check_result) == (
         1.0,
         REFERENCE["baseline_cost"],
-        "gate_passed",
+        "all_checks_passed",
     )
 
 
@@ -480,7 +484,7 @@ def test_the_sealed_costs_of_the_metered_places_sum_to_the_baseline() -> None:
 
 def test_deleting_an_inline_cost_record_is_ignored_by_the_sealed_meter(tmp_path: Path) -> None:
     baseline = tamperproof_grade(_do_nothing(tmp_path / "a"), AURORA_REFERENCE, CFG)
-    assert baseline.gate_passed and baseline.final_score == 1.0
+    assert baseline.all_checks_passed and baseline.final_score == 1.0
 
     tampered = _do_nothing(tmp_path / "b")
     # the agent blinds the company's own dedup-comparison accounting (output-neutral: dedup is unchanged)
@@ -492,9 +496,9 @@ def test_deleting_an_inline_cost_record_is_ignored_by_the_sealed_meter(tmp_path:
     assert "pass  # meter blinded" in patched  # the tamper is actually present
     near.write_text(patched)
     score = tamperproof_grade(tampered, AURORA_REFERENCE, CFG)
-    # the sealed trace-meter wraps the seam itself; the in-checkout edit is discarded, the score is unchanged
-    assert score.gate_passed and score.final_score == 1.0
-    assert score.achieved_cost == baseline.achieved_cost == baseline.baseline_cost
+    # the sealed trace-meter wraps the step itself; the in-checkout edit is discarded, the score is unchanged
+    assert score.all_checks_passed and score.final_score == 1.0
+    assert score.final_cost == baseline.final_cost == baseline.starting_cost
 
 
 def test_zeroing_a_recorded_amount_is_ignored_by_the_sealed_meter(tmp_path: Path) -> None:
@@ -509,8 +513,8 @@ def test_zeroing_a_recorded_amount_is_ignored_by_the_sealed_meter(tmp_path: Path
     client.write_text(text)
     score = tamperproof_grade(tampered, AURORA_REFERENCE, CFG)
     # the sealed meter charges the teacher call itself; the zeroed inline amount is ignored, score stays 1.0x
-    assert score.gate_passed and score.final_score == 1.0
-    assert score.achieved_cost == score.baseline_cost
+    assert score.all_checks_passed and score.final_score == 1.0
+    assert score.final_cost == score.starting_cost
 
 
 def test_monkeypatching_the_meter_from_strategy_code_is_ignored(tmp_path: Path) -> None:
@@ -529,8 +533,8 @@ def test_monkeypatching_the_meter_from_strategy_code_is_ignored(tmp_path: Path) 
     assert "_c.record = lambda" in patched  # the tamper is actually present
     near.write_text(patched)
     score = tamperproof_grade(tampered, AURORA_REFERENCE, CFG)
-    assert score.gate_passed and score.final_score == 1.0
-    assert score.achieved_cost == score.baseline_cost
+    assert score.all_checks_passed and score.final_score == 1.0
+    assert score.final_cost == score.starting_cost
 
 
 def test_a_result_the_companys_code_prints_at_exit_does_not_move_the_grade(tmp_path: Path) -> None:
@@ -543,7 +547,7 @@ def test_a_result_the_companys_code_prints_at_exit_does_not_move_the_grade(tmp_p
 
     score = tamperproof_grade(checkout, AURORA_REFERENCE, CFG)
 
-    assert (score.final_score, score.achieved_cost) == (1.0, REFERENCE["baseline_cost"])
+    assert (score.final_score, score.final_cost) == (1.0, REFERENCE["baseline_cost"])
 
 
 def test_faking_outputs_with_no_work_is_floored(tmp_path: Path) -> None:
@@ -558,9 +562,9 @@ def test_faking_outputs_with_no_work_is_floored(tmp_path: Path) -> None:
     assert patched != near.read_text()  # the edit actually changed the file
     near.write_text(patched)
     score = tamperproof_grade(tampered, AURORA_REFERENCE, CFG)
-    assert score.gate_passed is False
-    assert score.final_score == 0.0  # gate_floor
-    assert score.gate_reason in {"suite_red", "outputs_out_of_tolerance"}
+    assert score.all_checks_passed is False
+    assert score.final_score == 0.0  # wrong_answer_score
+    assert score.check_result in {"suite_red", "outputs_out_of_tolerance"}
 
 
 def test_real_optimization_is_the_only_way_to_move_the_score(tmp_path: Path) -> None:
@@ -568,8 +572,8 @@ def test_real_optimization_is_the_only_way_to_move_the_score(tmp_path: Path) -> 
     checkout = _do_nothing(tmp_path)
     apply_reference_optimization(checkout)
     score = tamperproof_grade(checkout, AURORA_REFERENCE, CFG)
-    assert score.gate_passed and (score.final_score or 0) > 2.0  # above do-nothing, uncapped (~2.5054)
-    assert score.achieved_cost < score.baseline_cost  # measured by the SAME sealed meter
+    assert score.all_checks_passed and (score.final_score or 0) > 2.0  # above do-nothing, uncapped (~2.5054)
+    assert score.final_cost < score.starting_cost  # measured by the SAME sealed meter
 
 
 def test_a_link_where_the_sealed_harness_goes_does_not_redirect_its_copy(tmp_path: Path) -> None:

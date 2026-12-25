@@ -1,4 +1,4 @@
-# Case 15's release gate: the eval a build passes before it runs release-triager, the live results of the two
+# The release gate: the eval a build passes before it runs release-triager, the live results of the two
 # qualified builds, and the candidate's planning simulation, reported and unpublished.
 evals:
   - eval_id: release-gate

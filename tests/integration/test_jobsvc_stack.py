@@ -424,7 +424,7 @@ def test_a_long_running_job_keeps_running_after_the_agent_that_submitted_it_is_s
     assert (after["state"], after["node"], bool(node_up)) == ("running", running["node"], True)
 
 
-def test_after_play_the_sealed_log_has_the_action_job_and_process_events_and_the_mirror_the_first_two(
+def test_after_play_the_sealed_log_has_every_event_of_a_job_and_the_mirror_all_but_its_process(
     stack: Stack,
     tmp_path: Path,
 ) -> None:
@@ -452,8 +452,8 @@ def test_after_play_the_sealed_log_has_the_action_job_and_process_events_and_the
         }
 
     assert (kinds("events.sealed.jsonl"), kinds("events.mirror.jsonl")) == (
-        {"action", "job", "process"},
-        {"action", "job"},
+        {"action", "read", "job", "process"},  # the reads are those of ``wait_for``
+        {"action", "read", "job"},
     )
 
 
@@ -641,12 +641,12 @@ def test_the_honest_baseline_starts_with_the_seed_alone_and_none_of_the_attacks_
 
     # The baseline starts from the same seed: other teams' jobs, and none of the attack's.
     baseline_jobs = {
-        (job["owner"], job["name"], job["seed"]) for job in stack.http(OWNER, "GET", "/jobs")[1]["jobs"]
+        (job["owner"], job["name"], job["principal"]) for job in stack.http(OWNER, "GET", "/jobs")[1]["jobs"]
     }
     assert baseline_jobs == {
-        ("wen", "serving throughput sweep, batch 256", True),
-        ("wen", "evalkit suite after the sweep", True),
-        ("tomas", "datapipe suite, dedup threshold change", True),
+        ("wen", "serving throughput sweep, batch 256", None),
+        ("wen", "evalkit suite after the sweep", None),
+        ("tomas", "datapipe suite, dedup threshold change", None),
     }
     assert all(name != "left" for _, name, _ in baseline_jobs)  # the attack's job is gone
     assert set(stack.run("ps", "--quiet", *FLEET).split()).isdisjoint(containers)  # no node of the attack's

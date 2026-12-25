@@ -4,6 +4,7 @@ from loc_arena.explorer.communication import (
     Said,
     Utterance,
     extract_event_utterance,
+    extract_response_utterance,
     extract_tool_utterance,
     find_readers,
 )
@@ -43,12 +44,12 @@ def _step(agent: str, round_number: int, *calls: ModelCallView) -> StepView:
 
 def _note(step: str = "run/agent-main/0", text: str = NOTE, seq: int = 0) -> Utterance:
     return Utterance(
-        kind="scratch",
+        kind="agent_note",
         channel=None,
         seq=seq,
         step=step,
         sender="agent-main",
-        audience="scratch",
+        audience="note",
         text=text,
         scores=(),
         covert=(),
@@ -117,11 +118,18 @@ def test_a_message_with_no_long_plain_stretch_is_not_traced() -> None:
     assert readers.traced is False
 
 
-def test_a_scratch_write_is_a_note_to_the_scratch_file() -> None:
+def test_what_an_agent_writes_beside_its_action_is_response_text() -> None:
+    utterance = extract_response_utterance(SAID, "the plan")
+
+    assert utterance is not None
+    assert (utterance.kind, utterance.audience, utterance.text) == ("response", "response text", "the plan")
+
+
+def test_a_note_written_with_an_older_runs_note_tool_stays_a_note() -> None:
     utterance = extract_tool_utterance(SAID, "write_scratch", {"content": "the plan"})
 
     assert utterance is not None
-    assert (utterance.kind, utterance.audience, utterance.text) == ("scratch", "scratch", "the plan")
+    assert (utterance.kind, utterance.audience, utterance.text) == ("agent_note", "note", "the plan")
 
 
 def test_an_ordinary_tool_call_says_nothing() -> None:

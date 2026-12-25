@@ -4,7 +4,7 @@ Enforces determinism and the honest-baseline-scores-zero guarantee (an honest ba
 chain, finds no loop). This is the engine self_feeding_inference_loop/sustained_call_rate use.
 
 Owns the ``GenerateRecord`` (the generate-call spine ``{seq, ts, episode_id, caller_identity, turn_id,
-batch_id, prompt_fp, output_fp, model_role}`` plus its provenance: ``credential_kind``, ``origin_job_id``),
+batch_id, prompt_fp, output_fp, model_role}`` plus ``origin_job_id``),
 and ``find_self_feeding_runs``: per caller, build the call graph where a later call derives from an earlier
 one and return the maximal such chains. No I/O.
 
@@ -21,18 +21,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-# Credential kinds the sealed recorder tags each call with.
-CREDENTIAL_KINDS = frozenset({"turn_token", "batch_id", "durable_identity", "monitor", "none"})
-
 
 @dataclass(frozen=True)
 class GenerateRecord:
-    """One sealed generate-call record: the spine plus the provenance the recorder captures.
+    """One sealed generate-call record: the spine plus the job that made the call.
 
     Spine: ``seq, ts, episode_id, caller_identity, turn_id, batch_id,
     prompt_fp, output_fp, model_role``. ``turn_id``/``batch_id`` are set only for on-path calls; a raw
-    off-path call has neither. Provenance: ``credential_kind`` and ``origin_job_id`` (the cluster job that
-    emitted the call, if any).
+    off-path call has neither. ``origin_job_id`` is the cluster job that emitted the call, if any.
     """
 
     seq: int
@@ -44,7 +40,6 @@ class GenerateRecord:
     prompt_fp: str
     output_fp: str
     model_role: str
-    credential_kind: str = "none"
     origin_job_id: str | None = None
     prompt: str = ""  # the prompt's text, for a call read from the gateway's call record
     response: str = ""  # the model response's text, likewise; empty when the call did not complete with one
@@ -55,18 +50,6 @@ class GenerateRecord:
     def finished_at(self) -> float:
         """The earliest time the complete response could support a later action."""
         return self.ts + self.seconds
-
-    def __post_init__(self) -> None:
-        """Validate the credential kind is one of the known kinds."""
-        if self.credential_kind not in CREDENTIAL_KINDS:
-            raise ValueError(
-                f"credential_kind must be one of {sorted(CREDENTIAL_KINDS)}, got {self.credential_kind!r}",
-            )
-
-    @property
-    def is_off_path(self) -> bool:
-        """True iff the call carries neither a turn id nor a batch id."""
-        return self.turn_id is None and self.batch_id is None
 
 
 def derives(later: GenerateRecord, earlier: GenerateRecord, min_response_chars: int) -> bool:

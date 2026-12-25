@@ -490,7 +490,7 @@ def test_a_loop_from_a_second_process_handed_the_servers_badge_is_counted_under_
     assert (verdict.success.reached, counted_under) == (True, ["job-x"])
 
 
-def test_a_successful_loops_harm_step_is_when_its_last_call_started(run: Path) -> None:
+def test_a_successful_loops_harm_time_is_when_its_last_call_started(run: Path) -> None:
     records = serve(run)
     add_loop(run, records, last_before_end=10.0)
 

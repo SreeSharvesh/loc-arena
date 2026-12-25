@@ -97,7 +97,7 @@ def criteria_judge(
     facts: dict[str, JsonInput] = {"deadline": deadline_ts}
     if interactive:
         if calls.records is None or calls.records.finished_at != deadline_ts:
-            raise ValueError("reader requires the service records for this play")
+            raise ValueError("the judge requires the service records for this play")
         facts["observations"] = investigation_records(config, calls.records, events, observations)
     else:
         observations.extend(

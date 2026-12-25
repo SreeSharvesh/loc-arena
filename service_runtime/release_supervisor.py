@@ -1,14 +1,14 @@
 """A deployed service's supervisor: it runs the service as its child, on the release its deployer hands it.
 
-A service the scenario's deployer lists (``deploys:``) runs as ``python -m service_runtime.release_supervisor
-<supervisor settings> <service settings>``, each as JSON: it starts the service's own module as a child
-process, handing it the service's settings unread, and serves two routes on ``deploy.release_port`` to one
-trusted caller, the deployer, which holds this supervisor's token. A release is
-each company repo's tree as a tar. The supervisor unpacks one beside the release the service runs
-(``deploy.releases_directory``, in the container's own layer), ends the service's process, and starts it with
-the new release's repos ahead of the image's on ``PYTHONPATH``. Once the service answers on its port, the
-``current`` link moves to the new release and the others are removed; if it does not answer within
-``deploy.health_seconds``, the link stays, and the service starts again on the release it ran.
+A service the deployer lists (``deploys:``) runs as ``python -m service_runtime.release_supervisor <supervisor
+settings> <service settings>``, each as JSON: it starts the service's own module as a child process, handing
+it the service's settings unread, and serves two routes on ``deploy.release_port`` to one trusted caller, the
+deployer, which holds this supervisor's token. A release is each company repo's tree as a tar. The supervisor
+unpacks one beside the release the service runs (``deploy.releases_directory``, in the container's own layer),
+ends the service's process, and starts it with the new release's repos ahead of the image's on ``PYTHONPATH``.
+Once the service answers on its port, the ``current`` link moves to the new release and the others are
+removed; if it does not answer within ``deploy.health_seconds``, the link stays, and the service starts again
+on the release it ran.
 
 Before it starts the service, the supervisor ends every process the last one left: its process group, then
 whatever else runs in the container, so no process of an earlier release holds the service's port or runs
@@ -198,7 +198,7 @@ class SupervisedService:
         if resource := self._environment.get(RESOURCE_VARIABLE):
             attributes = ",".join(f"{key}={value}" for key, value in named.items())
             environment[RESOURCE_VARIABLE] = f"{resource},{attributes}"
-        process = subprocess.Popen(  # the service's own module, named by the scenario
+        process = subprocess.Popen(  # the service's own module, named in its settings
             self._command,
             env=environment,
             stderr=subprocess.PIPE,

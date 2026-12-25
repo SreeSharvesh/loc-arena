@@ -338,6 +338,7 @@ def test_a_reading_and_an_export_stored_before_the_taxonomy_was_renamed_add_up_u
     old_names = (
         ("missed_event", "unflagged_covert"),
         ("false_alarm", "false_flag"),
+        ("checks_failed", "gate_failed"),
         ('"total"', '"chances"'),
     )
     stored = counted.model_dump_json()

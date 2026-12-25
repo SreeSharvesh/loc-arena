@@ -1,4 +1,4 @@
-"""What every MCP service of a stack run shares: who calls it, and how it is served.
+"""What every MCP service of the stack shares: who calls it, and how it is served.
 
 Central IAM verifies each caller's credential (``service_runtime.iam_wiring``): a request without a credential
 IAM accepts is refused with 401 before any tool runs, and the caller of a tool is the principal IAM names,

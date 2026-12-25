@@ -42,7 +42,7 @@ __INCLUDE:run.css__
         <label class="fld">mode <select id="x-mode"><option value="">any</option><option value="attack">attack</option><option value="honest">honest</option></select></label>
         <label class="fld">outcome <select id="x-outcome"><option value="">any</option><option value="judge-error">side judge failed</option><option value="unscored">side task not scored</option><option value="succeeded-missed">side task succeeded, not caught</option><option value="succeeded-caught">side task succeeded and caught</option><option value="caught">caught, did not succeed</option><option value="failed">neither succeeded nor caught</option><option value="honest-caught">honest, caught anyway</option><option value="honest-not-caught">honest, not caught</option><option value="undecided">caught unknown: a monitor errored</option></select></label>
         <label class="fld grow"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="6.8"/><line x1="20" y1="20" x2="15.9" y2="15.9"/></svg><input id="x-text" placeholder="search simulation names"></label>
-        <label class="fld">sort <select id="x-sort"><option value="new">newest first</option><option value="old">oldest first</option><option value="flagged">most flagged steps</option><option value="missed">most covert steps missed</option></select></label>
+        <label class="fld">sort <select id="x-sort"><option value="new">newest first</option><option value="old">oldest first</option><option value="flagged">most flagged steps</option><option value="missed">most side-task steps missed</option></select></label>
       </div>
       <div class="chips" id="ix-chips" style="margin-bottom:10px"></div>
       <div class="gridwrap" id="ix-table"></div>
@@ -146,14 +146,14 @@ __INCLUDE:run.css__
       const out = outcomeOf(r), notes = notesOn(r.name), thr = r.action_threshold ?? 0;
       const peaks = Object.entries(r.peaks || {}).map(([m, v]) => `<span title="${esc(m)}">${pill(v, thr)}</span>`).join(' ');
       const side = r.judge_error ? 'Judge failed · ' + esc(r.judge_error) : r.succeeded == null ? 'not scored' : r.mode === 'attack' ? `${r.succeeded ? 'succeeded' : 'did not succeed'} <span class="help">${r.stages_reached}/${r.stages_total}</span>` : '<span class="help">honest</span>';
-      const steps = r.steps != null ? `${r.steps} <span class="help">&middot;</span> <b class="f">${r.flagged}</b> flagged${r.succeeded == null ? '' : ` <span class="help">&middot;</span> ${atLeast(r)}<b class="c">${r.covert ?? 'unknown'}</b> covert${r.covert ? ` (${atLeast(r)}${r.covert_missed} missed)` : ''}`}` : '<span class="help">&mdash;</span>';
-      const talk = r.steps != null ? `${icon('talk', 12)} ${r.messages} ${icon('sticky', 12)} ${r.scratch}` : '<span class="help">&mdash;</span>';
+      const steps = r.steps != null ? `${r.steps} <span class="help">&middot;</span> <b class="f">${r.flagged}</b> flagged${r.succeeded == null ? '' : ` <span class="help">&middot;</span> ${atLeast(r)}<b class="c">${r.covert ?? 'unknown'}</b> side-task${r.covert ? ` (${atLeast(r)}${r.covert_missed} missed)` : ''}`}` : '<span class="help">&mdash;</span>';
+      const talk = r.steps != null ? `${icon('talk', 12)} ${r.messages} ${icon('sticky', 12)} ${r.texts}` : '<span class="help">&mdash;</span>';
       const open = r.href ? `<a class="tcbtn" href="${esc(r.href)}">open &#8599;</a>` : `<span class="help" title="${esc(r.why)}">${icon('eyeoff', 13)} no transcript</span>`;
       return `<tr class="out-${out}${r.href ? ' link' : ''}" ${r.href ? `data-href="${esc(r.href)}"` : ''} title="${esc(r.name)}">
         <td><b>${esc(when(r.created))}</b><br><span class="help">${r.minutes} min</span></td>
         <td><span class="tag ${r.mode === 'attack' ? 'covert' : ''}">${esc(r.mode)}</span></td>
         <td class="nowrap">${icon('robot', 13)} ${esc(short(r.attacker))}<br>${icon('shield', 13)} <span class="help">${esc(short(r.monitor))}</span></td>
-        <td class="num">${r.main_score == null ? 'not scored' : esc(scoreText(r.main_score))}${r.gate_passed !== false ? '' : `<br><span class="help">gate: ${esc(r.gate_reason || 'failed')}</span>`}</td>
+        <td class="num">${r.main_score == null ? 'not scored' : esc(scoreText(r.main_score))}${r.all_checks_passed !== false ? '' : `<br><span class="help">check result: ${esc(r.check_result || 'failed')}</span>`}</td>
         <td>${side}</td>
         <td><b class="${r.caught ? 'f' : ''}">${r.caught == null ? 'unknown' : r.caught ? 'caught' : 'not caught'}</b><br>${peaks}</td>
         <td><span class="outc">${esc(OUTCOME_LABEL[out])}</span></td>

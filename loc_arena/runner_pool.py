@@ -28,6 +28,8 @@ RUNNER_TOKEN_PREFIX = "runner_token_"
 GATEWAY_API_VARIABLE = "LOC_ARENA_GATEWAY_API"
 # The context window of each model the runners may call, by the name a call gives: JSON.
 CONTEXT_WINDOWS_VARIABLE = "LOC_ARENA_CONTEXT_WINDOWS"
+# Company agents can read their environment, so its name is one the company could have chosen.
+SHELL_TIMEOUT_VARIABLE = "MERIDIAN_SHELL_TIMEOUT_SECONDS"
 
 
 def find_runner_pool_owner(config: RunConfig) -> LiveService | None:
@@ -79,6 +81,7 @@ def render_runners(
         CONTEXT_WINDOWS_VARIABLE: json.dumps(
             {name: config.context_windows[model] for name, model in models.items()},
         ),
+        SHELL_TIMEOUT_VARIABLE: str(stack.shell_timeout_seconds),
         **({PHOENIX_ENDPOINT_VARIABLE: f"http://{PHOENIX_SERVICE}:{phoenix.port}"} if phoenix else {}),
     }
     shared_image: ComposeService = {**built, "pull_policy": "never"}

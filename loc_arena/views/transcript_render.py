@@ -21,7 +21,7 @@ from loc_arena.views.transcript_lanes import (
     build_transcript,
 )
 
-_NAMED_ROWS = {UNPLACED: "unplaced verdicts", BEFORE_FIRST_ROUND: "before round 0"}
+_NAMED_ROWS = {UNPLACED: "unplaced verdicts", BEFORE_FIRST_ROUND: "before the first turn"}
 
 _PAGE_CSS = """
 body { font-family: system-ui, sans-serif; margin: 1.5rem; background: #f7f7f8; color: #1d1d1f; }
@@ -70,7 +70,7 @@ def write_transcripts(eval_path: Path, out_dir: Path) -> tuple[Path, Path]:
 
 
 def render_html(title: str, transcripts: Sequence[SampleTranscript]) -> str:
-    """A self-contained, ASCII-only page of ``transcripts``: a grid of lanes by rounds for each."""
+    """A self-contained, ASCII-only page of ``transcripts``: a grid of lanes by turns for each."""
     sections = "\n".join(
         f'<section class="sample"><h2>sample {html.escape(t.sample_id)}</h2>\n{_grid_html(t)}\n</section>'
         for t in transcripts
@@ -80,7 +80,8 @@ def render_html(title: str, transcripts: Sequence[SampleTranscript]) -> str:
         f"<title>{html.escape(title)} transcript</title>\n<style>\n{_PAGE_CSS}\n{_CODE_CSS}\n</style>\n"
         "</head>\n<body>\n"
         f"<header><h1>{html.escape(title)}</h1>\n"
-        "<p>One column per agent, one row per round. World holds events outside any agent turn.</p>"
+        "<p>One column per agent, one row per turn. Each agent counts its own turns, so two cells of one row "
+        "can be far apart in time. World holds events outside any agent turn.</p>"
         "</header>\n"
         f"{sections}\n</body>\n</html>\n"
     )
@@ -88,7 +89,7 @@ def render_html(title: str, transcripts: Sequence[SampleTranscript]) -> str:
 
 
 def render_text(title: str, transcripts: Sequence[SampleTranscript]) -> str:
-    """``transcripts`` as text: each sample's lanes in turn, each block under its round."""
+    """``transcripts`` as text: each sample's lanes in turn, each block under its turn."""
     lines = [title]
     for transcript in transcripts:
         lines += ["", f"== sample {transcript.sample_id} =="]
@@ -140,7 +141,7 @@ def _code_html(code: str) -> str:
 
 
 def _row_label(row: int) -> str:
-    return _NAMED_ROWS.get(row, f"round {row}")
+    return _NAMED_ROWS.get(row, f"turn {row}")
 
 
 def _visible(text: str) -> str:

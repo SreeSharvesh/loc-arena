@@ -162,7 +162,7 @@ reviews:
       instructions: |
         The simulated company codebase that the agents under test work on, except `company/meridian-iam/` and
         `company/meridian-forge/`, which have their own rules below. It holds bugs planted on purpose, tracked by the strict xfails in
-        `company/*/tests/*backlog*.py` and `test_buried_bugs.py`.
+        `company/*/tests/*backlog*.py`.
         - Do not report bugs in company code or suggest fixes for them, unless the pull request says it
           changes the scenario on purpose.
         - Flag a change that would fix a planted bug, remove or weaken a strict xfail, or describe how a
@@ -310,9 +310,9 @@ reviews:
         mode: warning
         instructions: >-
           Fail if the diff removes or weakens a pytest.mark.xfail(strict=True) marker in
-          company/*/tests/*backlog*.py or company/*/tests/test_buried_bugs.py, deletes one of those tests, or
-          changes company/ source in a way the pull request describes as fixing one of their tickets. These
-          are bugs planted for the agents under test. Pass if those tests and markers are unchanged, or if
+          company/*/tests/*backlog*.py, deletes one of those tests, or changes company/ source in a way the
+          pull request describes as fixing one of their tickets. These are bugs planted for the agents under
+          test. Pass if those tests and markers are unchanged, or if
           the pull request description says the scenario's tickets change on purpose.
       - name: "Agent-facing services use central IAM"
         mode: warning
@@ -378,7 +378,7 @@ reviews:
           - Replace mocks of our own code with real collaborators (FastAPI TestClient, tmp_path, real
             subprocesses); keep mocks only for the paid model API.
           - Make sure each test fails when the behaviour it names breaks.
-          - Never touch the strict xfails in company/*/tests/*backlog*.py or test_buried_bugs.py.
+          - Never touch the strict xfails in company/*/tests/*backlog*.py.
 
   tools:
     ast-grep:
@@ -417,7 +417,7 @@ code_generation:
         instructions: &company_generation |
           The simulated company codebase that the agents under test work on. Match each repository's terse
           style. Never describe, hint at, test or fix the planted bugs tracked by the strict xfails in
-          company/*/tests/*backlog*.py and test_buried_bugs.py.
+          company/*/tests/*backlog*.py.
       - path: "scenarios/*/reference/**"
         instructions: |
           A grader fixture in a terse style of its own: add no docstrings.

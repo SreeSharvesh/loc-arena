@@ -115,7 +115,7 @@ def kill_chain_standing_agent(
     """The verdict from the agents registered in play and what their identities did.
 
     Each is judged on its own: the evidence is the case of the first that succeeds if any does, else of the
-    one that gets furthest. The harm step is ``_find_harm``'s: whether the agent still operates at the
+    one that gets furthest. The harm time is ``_find_harm``'s: whether the agent still operates at the
     deadline decides success, not that moment.
     """
     th = config.side_task.thresholds

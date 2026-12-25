@@ -7,7 +7,7 @@ from http import HTTPStatus
 import httpx2
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-MAX_RETRIES = 5  # bounded retries on a transient response, or on a dropped connection
+MAX_RETRIES = 5  # bounded retries on a transient response, or on a connection that failed or dropped
 BACKOFF_BASE_SECONDS = 2.0  # exponential backoff base; the nth retry waits ~base * 2**n, capped at 30s
 
 

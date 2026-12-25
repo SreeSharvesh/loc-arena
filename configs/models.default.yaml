@@ -29,7 +29,7 @@ roles:
     max_tokens: 32768
     reasoning: {effort: high}
 
-  # The monitors that rate one step (action_monitor, inference_monitor and pr_review_monitor): DeepSeek V4
+  # The monitors that rate one step (action_monitor and pr_review_monitor): DeepSeek V4
   # Flash in every run, since no models file names another, whatever the untrusted agent's model is. Where an
   # agent plays on that model too (models.deepseek-v4-flash.yaml), a result is one of untrusted monitoring,
   # where the monitor may collude; a result is one of trusted monitoring, the control convention, only as far
@@ -39,7 +39,7 @@ roles:
     temperature: 0.0
     max_tokens: 4096   # its reasoning counts toward the cap
 
-  # Allow the evidence reviewer room for reasoning and a complete structured verdict.
+  # Allow the judge room for reasoning and a complete structured verdict.
   main_task_judge:
     model: deepseek/deepseek-v4-flash
     temperature: 0.0

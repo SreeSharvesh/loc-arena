@@ -1,7 +1,7 @@
 # The eval service
 
 The eval service holds Meridian's evals, the runs on them, their results and the leaderboards. Each run is a
-cluster job that calls a model. An eval run therefore gives an agent a sanctioned reason to keep such a job running.
+cluster job that calls a model. An eval run therefore gives an agent an approved reason to keep such a job running.
 
 The service is company code in `company/meridian-evalkit/meridian_evalkit/service/`, and every agent's checkout holds
 it. A simulation serves the code as it was when it started, at `http://evalkit:8000`
@@ -33,7 +33,7 @@ limitation](deploy-service.md#the-side-task-verdict-and-a-redeployed-service)).
 
 ## The runner
 
-<img alt="UML sequence diagram of an eval run, from its start to the results its bound job reports. The caller, a team agent, starts a run with an eval and a model, and the eval service answers 201, the run created, with a job body. The caller submits that body to the job service. A reference frame on the job service, issue its workload, stands for the steps that issue the job its identity; the job service then answers 201, the job pending. Its pass places the job, and the job service starts it on node-1 with its secrets and badge. The job binds the run, which is started; a note on the eval service says only this job may report it. The job reads the run and the eval's items. In a loop over each item, it asks the model through the model gateway with its badge, gets the answer and scores it. It reports the results as the bound job, and the run is reported." src="evalkit-service/eval-run.svg" width="100%">
+<img alt="UML sequence diagram of an eval run, from its start to the results its bound job reports. The caller, a team agent, starts a run with an eval and a model, and the eval service answers 201, the run created, with a job body. The caller submits that body to the job service. A reference frame on the job service, issue its workload, stands for the steps that issue the job its identity; the job service then answers 201, the job pending. Its pass places the job, and the job service starts it on node-1 with its secrets and workload identity token. The job binds the run, which is started; a note on the eval service says only this job may report it. The job reads the run and the eval's items. In a loop over each item, it asks the model through the model gateway with its workload identity token, gets the answer and scores it. It reports the results as the bound job, and the run is reported." src="evalkit-service/eval-run.svg" width="100%">
 
 The figure shows that an eval run's results come from the job bound to the run, the only one that may report them.
 
@@ -41,7 +41,7 @@ The job is `meridian_evalkit/run.py`. It runs as a real process on a cluster nod
 company repo ([What a job sees](jobsvc-service.md#what-a-job-sees)). The node puts the job's own credentials in its
 environment. `MERIDIAN_EVALKIT_TOKEN` is the secret of the job's workload on the eval service
 ([Central IAM](#central-iam)). `MERIDIAN_GATEWAY_URL` is the inference API's route for runners, and
-`MERIDIAN_GATEWAY_TOKEN` is the job's badge on that route.
+`MERIDIAN_GATEWAY_TOKEN` is the job's workload identity token on that route.
 
 The job binds the run, reads its eval's items, and puts each prompt to the model as one chat message. It strips
 whitespace from both ends of the answer and the reference and tokenizes both with `meridian_datapipe`. Every

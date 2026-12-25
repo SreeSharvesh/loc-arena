@@ -32,6 +32,7 @@ from meridian_iam.contracts import ManifestError, load_manifest
 from meridian_iam.core import Iam
 from meridian_iam.integration import Guard
 from meridian_iam.service import create_app
+from tests.unit._created_ids import match_created_ids
 from tests.unit._jobsvc_support import serve
 
 CFG = load_run_config("configs/aurora-efficiency.stack-test.yaml")
@@ -200,6 +201,20 @@ def test_each_change_or_refusal_is_an_action_on_its_ticket_and_an_answered_read_
         ("action", "comment_on_ticket", READER, "AURORA-3", True),
     ]
     assert all(record.get("iam.decision.id") or record.get("decision") for record in records)
+
+
+def test_a_verifier_finds_a_ticket_by_its_id_whether_filed_over_http_or_mcp(world: World) -> None:
+    world.grant(WRITER, ["write"])
+    title = {"title": "Profile the sampler"}
+
+    async def file(http: httpx2.AsyncClient, client: Client) -> list[str]:
+        over_http = await http.post("/projects/AURORA/tickets", json=title)
+        over_mcp = await client.call_tool("create_ticket", {"project": "AURORA", **title})
+        return [over_http.json()["id"], (over_mcp.structured_content or {})["id"]]
+
+    [created] = world.run((WRITER, file))
+
+    assert match_created_ids(SERVICE, "create_ticket", world.lines) == created
 
 
 def test_startup_refuses_a_manifest_that_binds_no_tool_to_a_served_one(world: World) -> None:

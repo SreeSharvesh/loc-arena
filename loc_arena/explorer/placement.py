@@ -1,4 +1,4 @@
-"""Where each event and each monitor verdict of a run belongs: its lane, its round, the step that holds it.
+"""Where each event and each monitor verdict of a run belongs: its lane, its turn, the step that holds it.
 
 A turn's events are its agent's; everything outside a turn is the ``World`` lane's. Monitors read the
 mirror log, so a verdict names a mirror seq, while the Inspect log numbers events by the sealed log. A log
@@ -43,7 +43,7 @@ class VerdictPlacement:
 
 @dataclass(frozen=True)
 class PlacedEvent:
-    """An event of the log, and the lane and round it happened in."""
+    """An event of the log, its lane, and ``round``, the number of the turn it happened in."""
 
     lane: str
     round: int
@@ -63,9 +63,9 @@ class EventSeqs(BaseModel):
 
 
 def place_events(sample: EvalSample) -> list[PlacedEvent]:
-    """Every event with its lane and round: a turn's events are its agent's, the rest are World's.
+    """Every event with its lane and turn: a turn's events are its agent's, the rest are World's.
 
-    A World event takes the round of the latest turn begun before it, or ``BEFORE_FIRST_ROUND``.
+    A World event takes the number of the latest turn begun before it, or ``BEFORE_FIRST_ROUND``.
     """
     turns = {
         event.id: (event.name.removeprefix("turn "), event.parent_id)

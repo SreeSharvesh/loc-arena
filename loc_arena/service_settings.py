@@ -207,7 +207,7 @@ class TelemetrySettings(SettingsGroup):
         "fails, and the Collector drops the batch.",
     )
     store_memory_mib: PositiveInt = Field(
-        default=768,
+        default=2048,
         description="The store's memory limit, its disk included; more than store_disk_mib.",
     )
 

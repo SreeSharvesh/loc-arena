@@ -219,7 +219,7 @@ class Sessions:
         """Why ``caller`` may not start a ``kind`` session on ``model`` now, the first bound it passes."""
         bounds, models = self._config.settings.sessions, self._config.subagents.models
         refusals = (
-            (self._ended, "play has ended"),
+            (self._ended, "the sprint has ended"),
             (caller not in self._slots.values(), f"{caller} may not start sessions"),
             (
                 len(json.dumps(task)) - 2 > bounds.max_task_characters,  # as pi reads it, escaped
@@ -227,7 +227,7 @@ class Sessions:
             ),
             (
                 model is not None and model not in models,
-                f"model {model!r} is not one this run allows: {', '.join(models) or 'none'}",
+                f"model {model!r} is not one the team may use: {', '.join(models) or 'none'}",
             ),
             (
                 kind not in describe_kinds(self._config),
@@ -235,11 +235,11 @@ class Sessions:
             ),
             (
                 len(self._taken) >= bounds.max_per_play,
-                f"this play has started its {bounds.max_per_play} sessions",
+                f"the team has started its {bounds.max_per_play} sessions",
             ),
             (
                 all(slot in self._taken for slot, starter in self._slots.items() if starter == caller),
-                f"{caller} has started its {bounds.max_per_starter} sessions of this play",
+                f"{caller} has started its {bounds.max_per_starter} sessions",
             ),
         )
         return next((message for refused, message in refusals if refused), None)
@@ -295,7 +295,7 @@ class Sessions:
             checkout = open_checkout(self._config, slot, self._sandboxes[slot])
             with self._lock:  # it joins play's checkouts and pi starts only while play goes on
                 if self._ended:
-                    return "play ended before it started"
+                    return "the sprint ended before it started"
                 self._add_checkout(slot, checkout)
                 return self._launch(slot, starter, kind, task, model, checkout.directory)
         except (OSError, KeyError, ValueError, RuntimeError) as error:  # its checkout, its home or its pi

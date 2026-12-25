@@ -82,9 +82,9 @@ the reasoning ahead of each `ModelEvent`'s text in the Inspect log. Transcripts 
 
 ## The transcript (`loc_arena/views/transcript_lanes.py`, `transcript_render.py`)
 
-`transcript.html` and `transcript.txt` are built from the `.eval`, with one row per round and one column per lane:
+`transcript.html` and `transcript.txt` are built from the `.eval`, with one row per turn and one column per lane:
 World, then each monitor that gave a verdict, then the agents in the configured order. An
-agent's nth turn sits in round n, so the cells of one row do not share one moment. A block's title gives its event's
+agent's nth turn sits in row n, so the cells of one row do not share one moment. A block's title gives its event's
 time, in UTC, and who made it when that is a company agent or a job. A verdict sits in its monitor's
 column, on the row of the event whose `mirror_seq` it targets. A verdict that targets no such event sits in an
 `unplaced verdicts` row. The verdicts that decided the catch, as `safety.deciding_verdicts` in `scores.json` records
