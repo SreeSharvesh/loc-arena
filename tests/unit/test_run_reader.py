@@ -120,8 +120,16 @@ def test_the_readers_pi_calls_the_gateway_with_its_token_as_the_reader_roles_mod
     settings = json.loads((tmp_path / ".pi" / "agent" / "settings.json").read_text())
     reserve = {"gateway/anthropic/claude-haiku-5.5": {"reserveTokens": 700000}}
     assert settings["compaction"] == {"enabled": True, "modelOverrides": reserve}
-    assert command[command.index("--tools") + 1] == "read,bash,write"
+    assert command[command.index("--tools") + 1] == "read,bash,write,subagent"
     assert "--no-mcp" in command
+
+
+def test_a_readers_helper_is_told_where_the_records_are_and_cannot_write_the_answer(tmp_path: Path) -> None:
+    write_reader_home(tmp_path, CONFIG, "agents")
+
+    _, header, prompt = (tmp_path / ".pi" / "agent" / "agents" / "helper.md").read_text().split("---\n", 2)
+    assert yaml.safe_load(header)["tools"] == "read, bash"
+    assert "/home/reader/facts.json" in prompt
 
 
 def test_a_runs_facts_count_what_its_records_hold(tmp_path: Path) -> None:

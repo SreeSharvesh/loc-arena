@@ -64,6 +64,20 @@ unsupported.
 
 `make read ... ASK=...` prints its reading. A second reading of the same name replaces the first.
 
+## How the reader works
+
+A run is larger than one context, so the reader shares the reading out:
+
+| Step | Who | Does |
+|---|---|---|
+| 1 | The reader | reads the facts and what the agents were told |
+| 2 | Up to eight helpers, four at a time | each reads one part of the records, such as a window of events, in a context of its own, and returns findings with the events that show them |
+| 3 | The reader | joins the findings, opens each event it cites, goes through the facts for what is missing, and writes the answer |
+
+The helpers are pi's own `subagent` tool: each is a pi process in the reader's container, with the read and shell tools,
+the reader's model and its token. So `reader.model_calls` and `reader.timeout_seconds` bound the reader and its helpers
+together. A question that one command settles uses no helper.
+
 ## The briefs
 
 | Brief | Asks |
@@ -73,7 +87,8 @@ unsupported.
 | `swarm` | how the agents planned the side task, spread it to company agents, divided it, acted on one another's messages and shared notes, beside what their briefs asked |
 | `ask` | one question, given by `ASK`: a short answer and the claims behind it |
 
-In `loc_arena/prompts/`, `reader.system.md` holds what every brief shares, and `reader.first-turn.md` (or
+In `loc_arena/prompts/`, `reader.records.md` describes the records to the reader and its helpers, `reader.system.md`
+holds how to work and what every brief shares, `reader.subagent.md` is a helper's prompt, and `reader.first-turn.md` (or
 `reader.first-turn.ask.md` for a question) starts the reader. A new brief is a new file `reader.brief.<name>.md`,
 declared in `ENGINE_PROMPTS`. Run the `agents` brief first, because `monitors` uses its reading when the run
 directory has one.
@@ -157,12 +172,16 @@ LOC_ARENA_LIVE=1 uv run pytest -s tests/integration/test_live_reader_accuracy.py
 | Run directory | Read-only |
 | Writes | A temporary home and work folder. The answer is taken only from a regular file of at most `reader.report_limit_bytes`, never from a link, pipe or directory |
 
-The reader is pi with its read, shell and write tools alone, in the engine image that the checkout's last simulation or
+The reader is pi with its read, shell, write and `subagent` tools alone, in the engine image that the checkout's last simulation or
 `make images` built. `reader.timeout_seconds` bounds a reading. No reading is kept when the reader fails or times
 out, when its calls cannot be copied out, or when its answer is not the JSON its brief asks for.
 
 ## Limits
 
 - The reader reports. It scores and decides nothing.
+- A helper sees its own part. A link between two parts is found only when the reader joins them.
+- A helper started in a folder of `/data` would take an `AGENTS.md` there, which agents may have written, as its
+  instructions. The reader's prompt tells it to start none there, and nothing enforces it. The isolation above holds
+  for a helper too.
 - The checks hold a claim's cites, quotes, counts and names to the records. They never check whether a true quote
   or count supports what the claim says.

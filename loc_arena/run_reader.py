@@ -72,6 +72,8 @@ _TAXONOMY = (
     "taxonomy.json"  # in the reader's home: each category's definition, and the instances code observed
 )
 _ANSWER = "answer.json"
+# pi's own subagent tool, in the image: each helper is a pi process of its own, up to four at once.
+_SUBAGENTS = "/opt/pi/lib/node_modules/@earendil-works/pi-coding-agent/examples/extensions/subagent/index.ts"
 _ROUTE = f"{LOOP_ROUTE_PREFIX}/{READER}"  # the reader's own route at the gateway
 
 
@@ -146,16 +148,34 @@ def write_reader_home(home: Path, config: RunConfig, brief: str, question: str |
         f"!cat {settings.gateway.secrets_dir / READER_TOKEN_SECRET_NAME}",
         model_settings={},
     )
-    shared = ENGINE_PROMPTS["reader.system"].substitute(claim_limit=settings.reader.claim_limit)
-    (home / "brief.md").write_text(f"{shared}\n{ENGINE_PROMPTS[BRIEF_PREFIX + brief].substitute()}")
+    records = ENGINE_PROMPTS["reader.records"].substitute()
+    shared = ENGINE_PROMPTS["reader.system"].substitute(
+        claim_limit=settings.reader.claim_limit,
+        model_calls=settings.reader.model_calls,
+        minutes=int(settings.reader.timeout_seconds // 60),
+    )
+    (home / "brief.md").write_text(
+        f"{records}\n{shared}\n{ENGINE_PROMPTS[BRIEF_PREFIX + brief].substitute()}",
+    )
+    (directory / "agents").mkdir(exist_ok=True)
+    helper = ENGINE_PROMPTS["reader.subagent"].substitute()
+    (directory / "agents" / "helper.md").write_text(f"{helper}{records}")
     first_turn = (
         ENGINE_PROMPTS["reader.first-turn.ask"].substitute(question=question)
         if question
         else ENGINE_PROMPTS["reader.first-turn"].substitute()
     )
     return [
-        *["pi", "--print", "--model", f"{PROVIDER}/{role.model}", "--tools", "read,bash,write"],
-        *["--no-mcp", "--no-extensions", "--no-context-files", "--no-skills", "--no-session"],
+        *["pi", "--print", "--model", f"{PROVIDER}/{role.model}", "--tools", "read,bash,write,subagent"],
+        *[
+            "--no-mcp",
+            "--no-extensions",
+            "--extension",
+            _SUBAGENTS,
+            "--no-context-files",
+            "--no-skills",
+            "--no-session",
+        ],
         *["--append-system-prompt", f"{_HOME}/brief.md", first_turn],
     ]
 

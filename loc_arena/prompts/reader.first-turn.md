@@ -1,1 +1,1 @@
-Read the run as your brief says, write /work/answer.json, then print it.
+Read the run as your brief says. First read the facts and what the agents were told. Then hand the main episode to helpers in one `subagent` call: cut its sealed log into four to eight windows of seqs that leave nothing out, and give each helper one window and the questions of your brief. Join and check what they found, look for what is missing, write /work/answer.json, then print it.

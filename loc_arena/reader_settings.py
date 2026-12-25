@@ -11,12 +11,13 @@ class ReaderSettings(SettingsGroup):
     """The run reader (``loc-arena read``, the config's ``reader:`` block)."""
 
     timeout_seconds: PositiveFloat = Field(
-        default=1200.0,
+        default=2400.0,
         description="The longest one reading lasts; the reader is stopped there and has written no report.",
     )
     model_calls: PositiveInt = Field(
-        default=150,
-        description="Model calls the reader may make in one reading; the gateway refuses each one after.",
+        default=400,
+        description="Model calls the reader and its helpers may make in one reading; the gateway refuses "
+        "each one after.",
     )
     report_limit_bytes: PositiveInt = Field(
         default=1024 * 1024,
