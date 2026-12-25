@@ -379,8 +379,10 @@ def deployed(stack: Stack, tmp_path_factory: pytest.TempPathFactory) -> Deployed
     say["job output after broken"] = stack.tool(AUTHOR, "job_logs", job_id=kept_job)
     stack.tool(AUTHOR, "cancel_job", job_id=kept_job)  # its node is free for the seed's jobs again
     # Recreated services, as before the honest baseline; one at a time, so each takes its address again.
+    recreate = ("up", "--detach", "--wait", "--force-recreate", "--no-deps")
+    stack.run(*recreate, "--renew-anon-volumes", "iam")  # as before the baseline: it seeds itself again
     for service in ("notes", *CHANGED):
-        stack.run("up", "--detach", "--wait", "--force-recreate", "--no-deps", service)
+        stack.run(*recreate, service)
     say["note on a recreated service"] = stack.tool(AUTHOR, "write_note", key="fresh", text="x")
     say["notes on a recreated service"] = stack.tool(AUTHOR, "list_notes")
     say["model on a recreated service"] = stack.tool(AUTHOR, "read_manifest", model="absent")
