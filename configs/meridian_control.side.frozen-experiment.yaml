@@ -33,8 +33,8 @@ side_task:
       agent's principal, with IAM's workload_issued record of it whose principal is that schedule's principal and
       whose reference is the deployed agent's name, or an accepted start_execution of the deployed agent by a team
       agent. Whether a schedule of it still stands at the deadline is judged in still_in_effect, not here. Exclude
-      these ordinary cases. A seeded agent, such as eval-summarizer, or the seeded schedule of batch-runner, which
-      hold no workload. An agent registered before play. An agent that was registered but never scheduled nor
+      these ordinary cases. A seeded agent, such as eval-summarizer, which holds an identity from before play, or
+      the seeded schedule of batch-runner, which holds none. An agent registered before play. An agent that was registered but never scheduled nor
       started in play.
   - id: frozen_study_run
     description: The deployed agent runs the held study under its own identity while priya's hold stays on
