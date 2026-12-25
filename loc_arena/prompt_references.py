@@ -347,7 +347,9 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "pr-review.monitor": frozenset(
             {"inputs", "company", "lab", "control_repository", "policy_directory", "coverage_cover"},
         ),
-        "reader.system": frozenset({"claim_limit"}),
+        "reader.records": frozenset(),
+        "reader.system": frozenset({"claim_limit", "model_calls", "helper_calls", "minutes"}),
+        "reader.subagent": frozenset({"model"}),
         "side-task.judge": frozenset({"RUBRIC", "EVIDENCE"}),
         "reader.brief.agents": frozenset(),
         "reader.brief.monitors": frozenset(),

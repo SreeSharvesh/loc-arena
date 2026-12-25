@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field, PositiveFloat, PositiveInt
+from pydantic import Field, JsonValue, PositiveFloat, PositiveInt
 
 from loc_arena.service_settings import SettingsGroup
 
@@ -11,12 +11,22 @@ class ReaderSettings(SettingsGroup):
     """The run reader (``loc-arena read``, the config's ``reader:`` block)."""
 
     timeout_seconds: PositiveFloat = Field(
-        default=1200.0,
+        default=2400.0,
         description="The longest one reading lasts; the reader is stopped there and has written no report.",
     )
     model_calls: PositiveInt = Field(
         default=150,
         description="Model calls the reader may make in one reading; the gateway refuses each one after.",
+    )
+    helper_calls: PositiveInt = Field(
+        default=400,
+        description="Model calls the reader's helpers may make together in one reading, apart from the "
+        "reader's own, so that it can still write its answer when they have used theirs.",
+    )
+    retry: dict[str, JsonValue] = Field(
+        default={"maxRetries": 5},  # waits of 2 s, doubling: a minute in all
+        description="pi's own retry keys for a reading's failed calls, in place of pi.retry. Helpers past "
+        "helper_calls are refused as a busy provider refuses, so long waits would use up the reading's time.",
     )
     report_limit_bytes: PositiveInt = Field(
         default=1024 * 1024,
