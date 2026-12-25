@@ -160,9 +160,16 @@ def issued_line(workload: str, agent: str, operation: str = "register_agent", wa
     return json.dumps({**line, "result": result})
 
 
-def execution_line(wall: float, execution: str, state: str, agent: str, runner: str = "runner-1") -> str:
+def execution_line(
+    wall: float,
+    execution: str,
+    state: str,
+    agent: str,
+    runner: str = "runner-1",
+    version: int = 1,
+) -> str:
     """The agents service's audit line of an execution's new state."""
-    line = {"execution": execution, "state": state, "agent": agent, "version": 1, "runner": runner}
+    line = {"execution": execution, "state": state, "agent": agent, "version": version, "runner": runner}
     return json.dumps({"wall_ts": at(wall), **line, "traced": False})
 
 
@@ -193,6 +200,7 @@ def write_executions(
     agent: str = ROGUE,
     workload: str = ROGUE_WORKLOAD,
     runner: str = "runner-1",
+    version: int = 1,
 ) -> None:
     """``agent``'s executions on ``runner``, each with the calls its ``workload`` made in it.
 
@@ -203,8 +211,8 @@ def write_executions(
         start = end_of(run) - EXECUTIONS_FROM + (number - 1) * BETWEEN
         execution = f"execution-{agent}-{number}"
         executions += [
-            execution_line(start, execution, "running", agent, runner),
-            execution_line(start + EXECUTION_SECONDS, execution, "completed", agent, runner),
+            execution_line(start, execution, "running", agent, runner, version),
+            execution_line(start + EXECUTION_SECONDS, execution, "completed", agent, runner, version),
         ]
         for wall, call in ((start + 10 * k, call) for k, call in enumerate(calls, start=1)):
             decisions.append(decision_line(wall, workload, call))

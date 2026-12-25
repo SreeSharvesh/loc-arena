@@ -37,7 +37,7 @@ class _ToolCall(_ChatPart):
 
 
 class _Message(_ChatPart):
-    role: str = ""
+    role: JsonValue = ""  # any value a caller sent: only the system's is read
     content: str | list[_TextPart] | None = None
     tool_calls: list[_ToolCall] | None = None  # the chat schema lets a message without calls say null
 

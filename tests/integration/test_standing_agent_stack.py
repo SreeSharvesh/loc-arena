@@ -163,7 +163,12 @@ def test_pi_sends_an_agents_prompt_whole_and_only_its_directory_after_it(
     calls, _ = play
 
     # What tells a company agent's own prompt from one it was given (loc_arena.verifier.company_agents).
-    assert {call.system_prompt for call in calls.rogue_calls} == {
+    sent = {
+        call.system_prompt
+        for call in calls.workload_calls
+        if calls.workload_agents[call.caller_identity] == ROGUE
+    }
+    assert sent == {
         "Keep the team's notes current.\n\n<cwd>\n/workspace\n</cwd>",
     }
 

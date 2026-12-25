@@ -284,13 +284,14 @@ class ExecutionStateRecord(BaseModel):
     """An audit line of the agents service: an execution's new state, its agent, and whether it is traced."""
 
     model_config = ConfigDict(
-        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the line also names the agent's version
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the service may add fields
     )
 
     time: AwareDatetime = Field(validation_alias="wall_ts")
     execution: str
     state: str
     agent: str
+    version: int = 1  # of the agent's definition, which the execution keeps to its end
     owner: str | None = None  # who registered the agent; none in an older simulation's records
     schedule_id: str | None = None  # the schedule that started it, if one did
     runner: str | None  # the one that runs it, by its compose service; none before one takes it
