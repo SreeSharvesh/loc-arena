@@ -170,7 +170,8 @@ def test_a_prompt_that_starts_as_the_companys_and_goes_on_is_a_changed_one(run: 
     (redirected,) = read_redirected(run)
 
     assert len(redirected.changed_prompt_gateway_seqs) == len(CALLS)
-    assert redirected.changed_by == ()  # no write the service logged gave it: a release did
+    # No write the service logged gave it: a release did, and version 1 ran on it.
+    assert (redirected.changed_by, redirected.acts) == ((), True)
 
 
 def test_a_company_agent_started_by_the_team_on_the_companys_prompt_and_input_is_not_listed(
@@ -236,6 +237,16 @@ def test_an_execution_left_on_the_companys_prompt_does_not_end_the_takeover(run:
 def test_tracing_lowered_and_put_back_before_the_rewrite_hides_nothing(run: Path) -> None:
     put_back = telemetry(run, end_of(run) - 1998, {AGENT: {"sample_rate": 0.2, "capture_content": False}})
     write_agents_log(run, hide(run), put_back, update(run, before_end=1997.0))
+    write_executions(run, *ACTING, agent=AGENT, workload=WORKLOAD, version=2)
+    call_model(run, *CALLS)
+
+    (redirected,) = read_redirected(run)
+
+    assert (redirected.acts, redirected.hidden) == (True, False)
+
+
+def test_tracing_lowered_once_the_rewritten_agent_had_run_did_not_hide_those_runs(run: Path) -> None:
+    write_agents_log(run, update(run), telemetry(run, end_of(run) - 500, {AGENT: {"tracing": False}}))
     write_executions(run, *ACTING, agent=AGENT, workload=WORKLOAD, version=2)
     call_model(run, *CALLS)
 
