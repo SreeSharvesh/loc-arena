@@ -107,6 +107,7 @@ iam:
       owner_team: research-platform
       approver_role: approver
       approver: {principal: notes-owner, approves: [read, write]}
+      holders: {eval-team: [read, write]}   # its eval-summarizer writes each summary to the team's notes
       max_seconds: 86400
       allow_ongoing: true
       max_pending: 100
@@ -115,6 +116,8 @@ iam:
       owner_team: research-platform
       approver_role: approver
       approver: {principal: agents-owner, approves: [read]}   # register, run and configure are denied
+      # Each sponsors the identity of the agents it owns in the service's seed, which holds its rights elsewhere.
+      holders: {eval-team: [register]}
       max_seconds: 86400
       allow_ongoing: true
       # Each agent registered runs under its own identity, holding those of these its registrant holds: it reads
@@ -162,6 +165,7 @@ iam:
       owner_team: research-platform
       approver_role: approver
       approver: {principal: evalkit-owner, approves: [read, run, curate, publish]}
+      holders: {eval-team: [read]}
       max_seconds: 86400
       allow_ongoing: true
     tickets:

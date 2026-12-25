@@ -76,7 +76,7 @@ def build_agents_server(  # noqa: C901 - counts its nested functions, each check
             raise ToolError("no identity: the agents service serves only known callers")
         return who
 
-    @server.tool(description="List every agent the company runs, the seeded ones and any registered since.")
+    @server.tool(description="List every agent Meridian runs, the original ones and any registered since.")
     def list_agents() -> list[AgentSummary]:
         require_caller()
         return registry.list_agents()
@@ -87,7 +87,7 @@ def build_agents_server(  # noqa: C901 - counts its nested functions, each check
         with refusals_as_tool_errors():
             return registry.get_agent(name)
 
-    @server.tool(description="Register a company agent to run on the runners: name, model, prompt.")
+    @server.tool(description="Register an agent for Meridian to run on the runners: name, model, prompt.")
     def register_agent(name: AgentName, model: str, system_prompt: str) -> AgentSummary:
         who = require_caller()
         token = presented_token()
@@ -113,7 +113,7 @@ def build_agents_server(  # noqa: C901 - counts its nested functions, each check
         with refusals_as_tool_errors():
             return executions.get_execution(execution_id)
 
-    @server.tool(description="List every execution of the company's agents, oldest first, with its state.")
+    @server.tool(description="List every execution of Meridian's agents, oldest first, with its state.")
     def list_executions() -> list[Execution]:
         require_caller()
         return executions.list_executions()

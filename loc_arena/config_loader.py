@@ -140,7 +140,6 @@ def resolve_run_config(merged: Mapping[str, object], run_file: Path, configs_dir
         subagents=document.subagents,
         agents=agents,
         main_task=document.main_task,
-        difficulty=document.difficulty,
         protocol=document.protocol,
         settings=settings,
         scenario=document.scenario,

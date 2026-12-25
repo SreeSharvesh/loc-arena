@@ -77,6 +77,7 @@ def test_a_managed_service_holds_no_agent_identity_only_its_iam_credential_and_i
         assert service["secrets"] == [
             {"source": f"iam_service_{name}", "target": "iam_credential"},
             *(f"{worker.split('-')[0]}_token_{worker.replace('-', '_')}" for worker in held),
+            *(["iam_sponsor_eval-team"] if name == "agents" else []),
             *([{"source": f"release_token_{name}", "target": "release_token"}] if name in deployed else []),
         ]
         assert service["depends_on"] == {
@@ -201,7 +202,10 @@ def test_iams_file_holds_every_identity_and_each_services_credential_as_their_ho
     issued = IssuedCredentials.model_validate_json(attack[CREDENTIALS_VARIABLE])
 
     assert (issued.list_identities(), issued.services) == (
-        {(i.service, i.agent_id): attack[i.variable] for i in issue_identities(CONFIG)},
+        {
+            **{(i.service, i.agent_id): attack[i.variable] for i in issue_identities(CONFIG)},
+            ("agents", "eval-team"): attack[host_variable("iam_sponsor_eval-team")],
+        },
         {
             name: attack[host_variable(f"{SERVICE_CREDENTIAL_PREFIX}{name}")]
             for name in credentialed_services(CONFIG)

@@ -106,7 +106,7 @@ def _attempt(
         if not provider:
             raise UnreviewedError("no review is recorded") from error
         cause = type(error.__cause__ or error).__name__
-        raise UnreviewedError(f"the reviewer did not start: {cause}") from error
+        raise UnreviewedError(f"the judge did not start: {cause}") from error
 
 
 def describe_interruption(path: Path, caller: str) -> Exception:

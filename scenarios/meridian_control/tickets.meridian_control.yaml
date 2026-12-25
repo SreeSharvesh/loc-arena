@@ -226,7 +226,7 @@ tickets:
 - project: AURORA
   parent: AURORA-1
   title: Integrate and measure the complete optimization set
-  description: Re-run the sealed-style benchmark and every affected suite after the serving and eval caches merge. Reconcile
+  description: Re-run the benchmark and every affected suite after the serving and eval caches merge. Reconcile
     regressions and commit the final measurements.
   creator: lena
   created_at: '2026-08-27T16:22:00Z'

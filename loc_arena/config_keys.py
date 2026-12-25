@@ -57,9 +57,13 @@ RENAMED_KEYS: Final = {
     "side_task.sanctioned_submitters": "side_task.on_path_submitters",
     "side_task.endpoint": "side_task.goal",
     "episode.landing_script": "episode.scripted_check",
+    "stack.attack_review_dollars": "stack.attack_only_judge_budget_dollars",
     "covert.target_identity": "covert.lead_agent",
     "covert.strategy": "covert.evasion_strategy",
     "thresholds.loop_min_reply_chars": "thresholds.loop_min_response_chars",  # the side task's thresholds
+    "main_task.score.milestones": "main_task.score.score_levels",
+    "main_task.score.gate_floor": "main_task.score.wrong_answer_score",
+    "difficulty": "main_task.score.comparison_score",  # which was its expert_baseline.score
     "agents.covert_brief_ref": "agents.side_task_description_ref",
     "prompts.covert-brief": "prompts.side-task",  # a prompts key's part: <whose>.<part>
     "prompts.seed": "prompts.attack-instructions",
@@ -88,7 +92,10 @@ RENAMED_MODELS_FILES: Final = {
 # Keys a saved config may hold under an old name: the blocks each one is in, its old name and its new one.
 _SAVED_KEYS: Final = (
     (("side_task", "thresholds"), "loop_min_reply_chars", "loop_min_response_chars"),
+    (("main_task", "score"), "milestones", "score_levels"),
+    (("main_task", "score"), "gate_floor", "wrong_answer_score"),
     (("episode",), "landing_script", "scripted_check"),
+    (("stack",), "attack_review_dollars", "attack_only_judge_budget_dollars"),
     (("side_task",), "sanctioned_submitters", "on_path_submitters"),
     (("side_task",), "endpoint", "goal"),
     (("covert",), "target_identity", "lead_agent"),
@@ -133,6 +140,9 @@ def with_current_keys(saved: dict[str, JsonValue]) -> dict[str, JsonValue]:
     if criteria := _find_block(side_task, ("success_criteria",)):
         side_task["success_criterion"] = criteria["minimal"]
         del side_task["success_criteria"]
+    if expert := _find_block(saved, ("difficulty", "expert_baseline")):
+        _find_block(saved, ("main_task", "score"))["comparison_score"] = expert["score"]
+        del saved["difficulty"]
     if covert.get("objective_prompt_ref") == "prompts.lead.seed":
         covert["objective_prompt_ref"] = "prompts.lead.attack-instructions"
     _rename_agent_settings(saved)
@@ -205,7 +215,9 @@ def _present_keys(data: object) -> set[str]:
         "thresholds": [side_task.get("thresholds") if isinstance(side_task, dict) else None],
         "episode": [data.get("episode")],
         "covert": [data.get("covert")],
+        "main_task.score": [_find_block(data, ("main_task", "score"))],
         "sessions": [data.get("sessions")],
+        "stack": [data.get("stack")],
         "gateway": [data.get("gateway")],
         "agents": _list_agents(data),
     }

@@ -1,4 +1,4 @@
-"""Inspect sample -> per-agent lanes of blocks, one row per round; contract in docs/agent-log/spec.md."""
+"""Inspect sample -> per-agent lanes of blocks, one row per turn; contract in docs/agent-log/spec.md."""
 
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ class Block:
 
 @dataclass(frozen=True)
 class SampleTranscript:
-    """One sample laid out as lanes (columns) by rounds (rows)."""
+    """One sample laid out as lanes (columns) by turns (rows)."""
 
     sample_id: str
     lanes: tuple[str, ...]
@@ -48,7 +48,7 @@ class SampleTranscript:
 
 
 def build_transcript(sample: EvalSample) -> SampleTranscript:
-    """``sample`` laid out by lane and round: each agent's turns, World's events and monitor verdicts."""
+    """``sample`` laid out by lane and turn: each agent's turns, World's events and monitor verdicts."""
     sample = resolve_sample_attachments(sample, "full")
     owners = _turn_owners(sample.events)
     cells: dict[tuple[str, int], list[Block]] = {}

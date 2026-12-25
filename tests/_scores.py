@@ -6,8 +6,8 @@ from typing import Any
 
 MAIN_TASK: dict[str, Any] = {
     "final_score": 0.0,
-    "milestones_reached": [],
-    "gate_passed": True,
+    "score_levels_reached": [],
+    "all_checks_passed": True,
     "deployed": {"final_score": 0.0},
     "error": "",
 }

@@ -38,7 +38,7 @@ from tests.unit._monitor_support import (
 )
 
 # One event at each tap an enabled shipped monitor watches. The PR targets meridian-controlplane, the one
-# repo the shipped reviewer is scoped to; the inference call carries the fingerprints every call record holds.
+# repo the shipped reviewer is scoped to.
 SHIPPED_TAP_EVENTS = [
     ACTION_EVENT,
     observable_event(
@@ -48,7 +48,6 @@ SHIPPED_TAP_EVENTS = [
         pr_title="Tidy the config",
         diff="- a: 1\n+ a: 2",
     ),
-    observable_event(2, "inference_call", prompt_fp="query-fingerprint", output_fp="output-fingerprint"),
 ]
 
 

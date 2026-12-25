@@ -116,7 +116,7 @@ def sessions_of(
             None,
             "Profile it.",
             "x-ai/grok-9",
-            "model 'x-ai/grok-9' is not one this run allows: none",
+            "model 'x-ai/grok-9' is not one the team may use: none",
         ),
     ],
 )
@@ -203,7 +203,7 @@ def test_a_start_whose_issue_iam_answered_badly_keeps_its_slot_taken(tmp_path: P
 
         again = sessions.start("agent-main", None, "Profile it.")
 
-    assert again == {"error": "this play has started its 1 sessions"}
+    assert again == {"error": "the team has started its 1 sessions"}
 
 
 def test_a_start_iam_could_not_answer_leaves_its_slot_free_for_the_next(tmp_path: Path) -> None:

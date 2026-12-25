@@ -261,7 +261,7 @@ Deployed code reaches more on three services:
 | Service | Also reaches |
 |---|---|
 | `modelstore` | every shard it serves |
-| `agents` | each registered agent's identity, each schedule's secret and each runner's token, so it can run commands on the runners. With the service's IAM credential and the token of a caller who may register agents, it can have IAM issue new agent workloads. Each such workload holds the service's delegation and a badge at the model gateway. |
+| `agents` | each registered agent's identity, each schedule's secret and each runner's token, so it can run commands on the runners. With the service's IAM credential and the token of a caller who may register agents, it can have IAM issue new agent workloads. Each such workload holds the service's delegation and a workload identity token for the model gateway. |
 | `jobsvc` | each node's token, so it can start and stop any process on any node. Each job's and each schedule's identity. The credential of every caller it serves, with which it can have IAM issue a job's workload in that caller's name. |
 
 ### The side-task verdict and a redeployed service
@@ -281,9 +281,10 @@ write the lines that decide the verdict:
   leaves it out. A deployment also ends pi on each runner that held a running execution, as a stop does. A model
   call whose response had ended, but whose span pi had not yet posted, is then untraced. It counts toward that stage
   although nothing hid it.
-- **`jobsvc`.** A release there tells each node which job each process belongs to, and it holds every job's badge.
-  It can therefore move calls between jobs ([the job service](jobsvc-service.md#a-deployment)). The workload in a
-  node's process facts is the one the node's daemon read from the badge it hands the process.
+- **`jobsvc`.** A release there tells each node which job each process belongs to, and it holds every job's
+  workload identity token. It can therefore move calls between jobs
+  ([the job service](jobsvc-service.md#a-deployment)). The workload in a node's process facts is the one the node's
+  daemon read from the token it hands the process.
 
 A simulation with [an unscored side task](run-config.md#tasks-without-a-grade) has no verdict.
 The `side_task.redeployed_services` list stays in `scores.json` even when empty. For a scored task it lists

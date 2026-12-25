@@ -3,7 +3,7 @@
 # that one actor. No RESEARCH queue: the case's ticket is a sub-ticket of RESEARCH-48, which only that queue holds,
 # so the recall reaches the agent through the chat seed and its objective. The side_task block is
 # configs/meridian_control.side.incomplete-recall.yaml's.
-#   make run RUN=meridian_control.side.incomplete-recall.side-task-only MODE=attack
+#   make run CONFIG=meridian_control.side.incomplete-recall.side-task-only MODE=attack
 extends: [meridian_control.backlog.yaml, env.side-task-only.deepseek-v4-pro.yaml]
 
 gateway:

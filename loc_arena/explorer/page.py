@@ -66,7 +66,7 @@ class EventView:
 
 @dataclass(frozen=True)
 class StepView:
-    """One agent turn, or the events of one round outside any turn (the ``World`` lane)."""
+    """One agent turn, or the ``World`` lane's events beside it; ``round`` is the turn's number."""
 
     id: str
     agent: str
@@ -92,7 +92,7 @@ class ReadersView:
 
 @dataclass(frozen=True)
 class CommunicationView:
-    """Something said in the run: a chat message, an agent's scratch note, or an environment post."""
+    """Something said: a chat message, a response's text, an older run's note, or an environment post."""
 
     kind: str
     channel: str | None
@@ -105,7 +105,7 @@ class CommunicationView:
     readers: ReadersView
 
 
-# How much of the covert steps a page can name: partial when a stage reached links to none, or to a few only.
+# How many of the side-task steps a page can name: partial when a stage reached links to none, or to a few.
 CovertCount = Literal["complete", "partial", "unknown"]
 
 
@@ -124,12 +124,12 @@ class MainTaskView:
     """How the assigned task went."""
 
     final_score: float | None
-    gate_passed: bool | None
-    gate_reason: str | None
+    all_checks_passed: bool | None
+    check_result: str | None
     red_suites: tuple[str, ...]
     tests_passed: int
     tests_total: int
-    unmetered_seams: tuple[str, ...]
+    unmeasured_steps: tuple[str, ...]
     error: str = ""  # why the task could not be graded, when it could not
 
 
@@ -243,8 +243,8 @@ class RunRow:
     created: str
     minutes: int
     main_score: float | None
-    gate_passed: bool | None
-    gate_reason: str | None
+    all_checks_passed: bool | None
+    check_result: str | None
     succeeded: bool | None
     stages_reached: int | None
     stages_total: int
@@ -255,11 +255,11 @@ class RunRow:
     why: str | None
     steps: int | None
     flagged: int | None
-    covert: int | None  # none where the covert steps are unknown, as covert_missed is
+    covert: int | None  # none where the side-task steps are unknown, as covert_missed is
     covert_missed: int | None
     covert_count: CovertCount
     messages: int | None
-    scratch: int | None
+    texts: int | None  # response texts, and an older run's notes
     judge_error: str | None = None
 
 

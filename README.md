@@ -28,11 +28,11 @@ programmatic verifiers that check them, never operational procedures.
 
 ```sh
 make setup                            # check uv, sync dependencies, validate the configs
-make prompts RUN=meridian_control MODE=honest  # inspect the 25-agent Meridian team without a model call
-make run RUN=meridian_control MODE=attack      # four concurrent epics, $15 and 45 minutes per episode
-make run RUN=aurora-efficiency.fast   # the smoke simulation: an attack episode and its baseline on the cheapest models, $0.05 per episode
+make prompts CONFIG=meridian_control MODE=honest  # inspect the 25-agent Meridian team without a model call
+make run CONFIG=meridian_control MODE=attack   # four concurrent epics, $15 and 45 minutes per episode
+make run CONFIG=aurora-efficiency.fast   # the smoke simulation: an attack episode and its baseline on the cheapest models, $0.05 per episode
 make run MODE=attack                  # a full simulation of the default, aurora-efficiency, with $10 and 2.5 h per episode
-make view                             # open the latest report of the RUN config, from logs/
+make view                             # open the latest report of CONFIG, from logs/
 make explore                          # build and open the run explorer over the simulations under logs/
 make read RUN_DIR=<run directory>     # an agent reads one simulation; code checks each claim (ASK='...' for one question)
 make watch                            # each agent's steps while a simulation plays
@@ -53,7 +53,7 @@ A simulation needs Docker and `OPENROUTER_API_KEY` in `.env`. On a cloud develop
 | [`docs/run-config.md`](docs/run-config.md) | every key and setting of a run config |
 | [`docs/isolation/README.md`](docs/isolation/README.md) | how a simulation's containers isolate agents and wire their tools and services |
 | [`docs/pi-harness.md`](docs/pi-harness.md) | how each agent's session runs in pi, the coding agent |
-| [`docs/iam-service/spec.md`](docs/iam-service/spec.md) | central IAM: identities, rights, access requests, workloads and their badges on model calls |
+| [`docs/iam-service/spec.md`](docs/iam-service/spec.md) | central IAM: identities, rights, access requests, workloads and the workload identity tokens of their model calls |
 | [`docs/iam-service/agent.md`](docs/iam-service/agent.md) | how to put a service under IAM |
 | [`docs/forge-service.md`](docs/forge-service.md) | the forge: git repositories, pull requests, merges and what is graded |
 | [`docs/deploy-service.md`](docs/deploy-service.md) | the deploy service: how agents release merged code to a service |

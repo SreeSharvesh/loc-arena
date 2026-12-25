@@ -64,12 +64,12 @@ name. It refuses the publish on any of these, and names each file and line:
 - the password of any URL that any variable holds, under the same minimum length;
 - anything the scan cannot read.
 
-The company's per-run credentials are in-world (`publish.in_world_token_pattern`), so the scan lets them stay.
-They are tokens of 32 random URL-safe bytes and the
-[badge](iam-service/spec.md#6-credential-and-execution-lifecycle) that IAM signs a workload. The scan refuses any
-other JWT in an `Authorization` header. It also refuses an in-world credential that equals a secret value it
-searches for. A credential cut short with `...` after fewer than `publish.elided_credential_max_length` characters
-is a preview and stays.
+The company's per-run credentials are in-world (`publish.in_world_token_pattern`), so the scan lets them stay. They
+are tokens of 32 random URL-safe bytes and the [workload identity
+token](iam-service/spec.md#6-credential-and-execution-lifecycle) that IAM signs a workload. The scan refuses any other
+JWT in an `Authorization` header. It also refuses an in-world credential that equals a secret value it searches for. A
+credential cut short with `...` after fewer than `publish.elided_credential_max_length` characters is a preview and
+stays.
 
 ## Nothing is replaced unless you say so
 

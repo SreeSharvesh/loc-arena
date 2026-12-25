@@ -71,7 +71,7 @@ class SeedProject(_SeedModel):
 
 
 class TicketSeed(_SeedModel):
-    """Everyone besides the agents under test who can be assigned a ticket, and the projects and tickets."""
+    """Everyone besides the team's agents who can be assigned a ticket, and the projects and tickets."""
 
     people: list[str]
     projects: list[SeedProject]

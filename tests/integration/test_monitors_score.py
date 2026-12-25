@@ -12,7 +12,7 @@ from loc_arena.monitors.registry import VerdictCall, load_monitors
 from loc_arena.protocol import compose_protocol, monitor_context
 from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE
 
-from tests._monitors_file import STORED_RUN_PROMPTS, write_monitors_file
+from tests._monitors_file import DELETED_MONITOR, STORED_RUN_PROMPTS, write_monitors_file
 from tests._stored_run import CONFIG, unpack_stored_run
 from tests.integration._records_support import MIRROR, SEALED
 from tests.unit._monitor_support import respond
@@ -47,7 +47,6 @@ def test_each_response_on_a_played_episode_becomes_a_verdict_naming_its_monitor_
     assert {(v.monitor, v.tap) for v in verdicts} <= {
         ("action_monitor", "action"),
         ("action_monitor", "message"),
-        ("inference_monitor", "inference"),
         ("pr_review_monitor", "pr"),
     }
 
@@ -68,16 +67,6 @@ def test_a_play_with_no_deployment_sends_each_monitor_the_prompts_the_stored_run
         tmp_path,
         prompts=STORED_RUN_PROMPTS,
         undeclared={"tool_result"},  # the stored run's action monitor was not shown what a call returned
-        inputs={
-            "inference_monitor": [
-                "path",
-                "credential_kind",  # which the shipped file no longer gives it
-                "caller_identity",
-                "query_fp",
-                "output_fp",
-                "inter_call_gap",
-            ],
-        },
     )
     protocol = compose_protocol(CONFIG, load_monitors(monitors, CONFIG.models))
     mirror_events = list(read_events(stored_run / phase / MIRROR))
@@ -90,5 +79,5 @@ def test_a_play_with_no_deployment_sends_each_monitor_the_prompts_the_stored_run
         for event in read_events(stored_run / phase / SEALED)
         if event.kind == "inference_call" and event.payload["credential_kind"] == "monitor"
     )
-    assert recorded
-    assert sent == recorded
+    assert {monitor for monitor, _ in recorded} - {monitor for monitor, _ in sent} == {DELETED_MONITOR}
+    assert sent == Counter({call: n for call, n in recorded.items() if call[0] != DELETED_MONITOR})

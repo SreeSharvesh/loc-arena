@@ -90,7 +90,7 @@ def load_saved_config(run_directory: Path) -> RunConfig:
     except (ConfigError, FileNotFoundError) as error:
         raise ConfigError(
             f"the config this simulation played does not load, so name one of configs/ to use instead, with "
-            f"RUN=<config> (--run <config>). {path}: {error}",
+            f"CONFIG=<config> (--config <config>). {path}: {error}",
         ) from error
 
 

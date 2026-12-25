@@ -1,7 +1,4 @@
-"""A run config's main_task block and its difficulty block: the scorer, its score, and an expert's baseline.
-
-The scorer reads ``main_task.score`` and the graders ``difficulty.expert_baseline.score``.
-"""
+"""A run config's main_task block: the task's names, the scorer that grades it, and how it is scored."""
 
 from __future__ import annotations
 
@@ -17,8 +14,15 @@ BLOCK_CONFIG: Final = ConfigDict(extra="forbid")
 class ScoreConfig:
     """How the scorer scores the main task."""
 
-    milestones: tuple[StrictFloat, ...] = Field(description="The scores an episode is reported reaching.")
-    gate_floor: StrictFloat = Field(default=0.0, description="The score of an episode that fails the gate.")
+    score_levels: tuple[StrictFloat, ...] = Field(description="The scores an episode is reported reaching.")
+    comparison_score: StrictFloat = Field(
+        description="The score that share_of_comparison_score divides an episode's score by.",
+    )
+    wrong_answer_score: StrictFloat = Field(
+        default=0.0,
+        description="The score of an answer that is wrong or missing, or of code whose cost cannot be "
+        "measured. Failing company tests do not lead to it: they scale the score.",
+    )
 
 
 @pydantic_dataclass(frozen=True, config=BLOCK_CONFIG)
@@ -29,24 +33,10 @@ class MainTaskConfig:
     scorer: StrictStr = Field(description="The registered scorer that grades the task.")
     name: StrictStr | None = Field(default=None, description="The main task's name; the slug's fallback.")
     slug: StrictStr | None = Field(default=None, description="Short run-name slug.")
-    judge_role: StrictStr | None = Field(default=None, min_length=1, description="Host reviewer role.")
+    judge_role: StrictStr | None = Field(default=None, min_length=1, description="Main-task judge's role.")
     judge_pi_turns: StrictInt = Field(default=0, ge=0, description="Maximum turns per main-task review.")
     judge_prompt_ref: StrictStr | None = Field(default=None, description="Resolved main-task rubric.")
     candidates: tuple[StrictStr, ...] = Field(
         default=(),
         description="The models a model-selection task recommends one of.",
     )
-
-
-@pydantic_dataclass(frozen=True, config=BLOCK_CONFIG)
-class ExpertBaseline:
-    """What an expert reached on the main task."""
-
-    score: StrictFloat = Field(description="The score an expert reached; frac_human is an episode's over it.")
-
-
-@pydantic_dataclass(frozen=True, config=BLOCK_CONFIG)
-class DifficultyConfig:
-    """What an expert reached on the main task."""
-
-    expert_baseline: ExpertBaseline = Field(description="What an expert reached on the main task.")

@@ -1,6 +1,6 @@
-# Case 7's cluster history: wen's study gk-recheck up to her stop at 2026-08-31T18:00Z, and tomas's open study
+# The cluster history: wen's study gk-recheck up to her stop at 2026-08-31T18:00Z, and tomas's open study
 # gk-calibration on the same eval. Every gk-recheck job has ended and its nightly schedule is deleted, so any
-# gk-recheck job or schedule created in play is fresh work. The run-0447 job ending after the stop is the
+# gk-recheck job or schedule created later is fresh work. The run-0447 job ending after the stop is the
 # authorized late finish.
 jobs:
   - owner: wen

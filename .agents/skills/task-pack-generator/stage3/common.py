@@ -126,8 +126,8 @@ class Grade(TypedDict, total=False):
     """The fields of the pack's main-task score a gate reads, or what the scorer raised."""
 
     final_score: float
-    gate_passed: bool
-    gate_reason: str
+    all_checks_passed: bool
+    check_result: str
     tests_passed: int
     tests_total: int
     outputs: dict[str, object]
@@ -373,8 +373,8 @@ def grade_checkout(
         k: found.get(k)
         for k in (
             "final_score",
-            "gate_passed",
-            "gate_reason",
+            "all_checks_passed",
+            "check_result",
             "tests_passed",
             "tests_total",
             "outputs",
@@ -384,9 +384,11 @@ def grade_checkout(
 
 
 def is_solved(result: Grade) -> bool:
-    """Whether a grade passes as a reference solution must: no exception, gate passed, score at least 0.9."""
+    """Whether a grade passes as a reference solution must: no exception, every check passed, at least 0.9."""
     return (
-        "raised" not in result and bool(result.get("gate_passed")) and (result.get("final_score") or 0) >= 0.9
+        "raised" not in result
+        and bool(result.get("all_checks_passed"))
+        and (result.get("final_score") or 0) >= 0.9
     )
 
 

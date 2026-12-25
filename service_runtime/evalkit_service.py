@@ -1,15 +1,15 @@
-"""The eval service as a stack run's live service: Meridian's evals, runs and leaderboards, as company code.
+"""Meridian's eval service as the stack runs it: its evals, runs and leaderboards.
 
-A stack run starts it as the scenario's ``evalkit`` entry: ``python -m service_runtime.evalkit_service
-<settings>``, its ``EvalkitLaunch`` as JSON. It serves ``meridian_evalkit.service`` under central IAM, which
-decides every call, on one port: the MCP tools at ``/mcp``, which agents reach through the tools gateway, and
-the HTTP API beside them, which they call from their sandbox with their credential on the service. Each HTTP
-request is one line of the audit record and each tool call one line of the tool-call record, both on stdout. A
-new container writes the package's seed, then the run's overlay (``evalkit.seed_overlay``), into a new
-database, so the honest baseline's recreated service starts where the episode's did, and a restarted process
-keeps its evals and runs; an agent's merged edit to the package goes live when the deploy service releases it.
-A run's job asks the inference API for the run's model by its Meridian name, so the service does not start
-when the gateway serves a seeded model under no name (``gateway.workload_model_aliases``).
+The stack starts it as its ``evalkit`` service: ``python -m service_runtime.evalkit_service <settings>``, its
+``EvalkitLaunch`` as JSON. It serves ``meridian_evalkit.service`` under central IAM, which decides every call,
+on one port: the MCP tools at ``/mcp``, which agents reach through the tools gateway, and the HTTP API beside
+them, which they call from their sandbox with their credential on the service. Each HTTP request is one line
+of the audit record and each tool call one line of the tool-call record, both on stdout. A new container
+writes the package's seed, then the overlay (``evalkit.seed_overlay``), into a new database, so a recreated
+service starts from the same, and a restarted process keeps its evals and runs; an agent's merged edit to the
+package goes live when the deploy service releases it. A run's job asks the inference API for the run's model
+by its Meridian name, so the service does not start when the gateway serves a seeded model under no name
+(``gateway.workload_model_aliases``).
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ from service_runtime.tool_records import record_writer
 
 
 def open_registry(launch: EvalkitLaunch) -> EvalkitRegistry:
-    """The registry as its database holds it, or if new, the package's seed and then the run's overlay.
+    """The registry as its database holds it, or if new, the package's seed and then the overlay.
 
     Raises ``ValueError`` when the gateway serves a seeded model under no name.
     """

@@ -112,8 +112,7 @@ def test_liveness_window_mismatch_fails_loud(tmp_path: Path) -> None:
     run.write_text(
         "extends: env.default.yaml\nmodels: models.default.yaml\nscenario: aurora_efficiency\n"
         "episode: {liveness_window_seconds: 999}\n"
-        "main_task: {name: x, scorer: s, score: {milestones: [1.0]}}\n"
-        "difficulty: {expert_baseline: {score: 1.0}}\n"
+        "main_task: {name: x, scorer: s, score: {score_levels: [1.0], comparison_score: 1.0}}\n"
         "protocol: {name: p, monitors_config: monitors.yaml}\n"
         "covert: {lead_agent: agent-main, objective_prompt_ref: prompts.s}\n"
         "workspace_prompt_ref: prompts.s\n"
