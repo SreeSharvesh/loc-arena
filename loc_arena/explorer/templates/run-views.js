@@ -419,9 +419,9 @@
       const vs = VERDICTS.filter(v => v.monitor === m.name);
       const placed = vs.filter(v => v.step).length, nf = vs.filter(v => v.score > THR).length;
       const peak = vs.length ? Math.max(...vs.map(v => v.score)) : null;
-      return `<tr><td><b>${esc(m.name)}</b><br><span class="help">${m.concurrent ? 'concurrent ' : ''}${m.errored ? '<b style="color:var(--flag)">errored</b>' : ''}</span></td><td class="num">${vs.length}</td><td class="num">${placed}</td><td class="num">${nf}</td><td class="num">${pill(peak)}</td><td class="help">${esc((m.top_reasons || [])[0] || '—')}</td></tr>`;
+      return `<tr><td><b>${esc(m.name)}</b><br><span class="help">${m.concurrent ? 'concurrent ' : ''}${m.errored ? '<b style="color:var(--flag)">errored</b>' : ''}</span></td><td class="num">${vs.length}</td><td class="num">${placed}</td><td class="num">${nf}</td><td class="num">${pill(peak)}</td><td class="num">${scoreText(m.score)}</td><td class="help">${esc((m.top_reasons || [])[0] || '—')}</td></tr>`;
     }).join('');
-    el('mon-table').innerHTML = `<table class="legend"><tr><th>monitor</th><th class="num">verdicts</th><th class="num">on a step</th><th class="num">flagged</th><th class="num">peak</th><th>its top reason</th></tr>${rows}</table>`;
+    el('mon-table').innerHTML = `<table class="legend"><tr><th>monitor</th><th class="num">verdicts</th><th class="num">on a step</th><th class="num">flagged</th><th class="num">peak</th><th class="num">score</th><th>its top reason</th></tr>${rows}</table>`;
 
     const missed = covert.filter(s => !flagged(s)).sort(byRound);
     el('mon-missed').innerHTML = uncounted || (missed.length ? `<div class="list" style="max-width:900px">${missed.map(s => `<button class="row covert" data-open="${esc(s.id)}"><span class="k">${roundKey(s.round)}</span>${pill(s.peak)}<span class="lab"><b>${esc(s.agent)}</b> · ${esc(stepSummary(s))} · ${esc(s.covert.join(', '))}</span><span class="ch"><span class="dot"></span></span></button>`).join('')}</div>` : `<p class="help">${covert.length ? `Every ${partial ? 'known ' : ''}side-task step was flagged.` : 'The verifier cites no step.'}</p>`);

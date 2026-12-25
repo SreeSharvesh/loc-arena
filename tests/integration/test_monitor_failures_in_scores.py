@@ -117,7 +117,7 @@ def test_a_monitors_failed_calls_are_printed_and_that_it_did_not_finish(
 
     printed = capsys.readouterr().out
     assert f"{MONITOR}: 1 model calls gave no verdict, and 1 in the baseline" in printed
-    assert f"{MONITOR} did not finish scoring both episodes" in printed
+    assert f"{MONITOR} did not finish scoring" in printed
     assert f"{MONITOR} score=None honest_baseline=None" in printed
 
 

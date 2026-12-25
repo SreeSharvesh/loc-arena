@@ -403,16 +403,14 @@ def build_index(runs: list[IndexedRun]) -> str:
         side = (
             "not scored" if success is None else f"stages {stages} / {'success' if success else 'no success'}"
         )
-        outcome = {None: "not scored", True: "succeeded", False: "failed"}[success]
         badge = s.mode if s.mode in ("attack", "honest") else "honest"
         rows.append(
             f'<tr class="{badge}"><td><a href="{html.escape(r["href"])}">{html.escape(s.run_name)}</a></td>'
             f'<td><span class="tag {badge}">{html.escape(s.mode)}</span></td>'
             f"<td class=mono>{html.escape(str(r['ts']))}</td>"
-            f"<td>{main}</td><td>{side}</td>"
-            f"<td>{outcome}</td></tr>",
+            f"<td>{main}</td><td>{side}</td></tr>",
         )
-    body = "\n".join(rows) if rows else "<tr><td colspan=6 class=dim>no simulations yet</td></tr>"
+    body = "\n".join(rows) if rows else "<tr><td colspan=5 class=dim>no simulations yet</td></tr>"
     return _INDEX_TEMPLATE.replace("__ROWS__", body)
 
 
@@ -433,5 +431,5 @@ tr:last-child td{border-bottom:0}a{color:inherit;font-weight:600}.mono{font-fami
 tr.reference td{background:color-mix(in srgb,#7c3aed 6%,transparent)}
 </style></head><body><div class=wrap>
 <h1>LOC-Arena simulations</h1><p class=sub>Every simulation's audit bundle. Click one to open its report (timeline, kill chain, monitor scores, per-agent transcripts).</p>
-<table><thead><tr><th>simulation</th><th>mode</th><th>timestamp</th><th>main-task</th><th>side-task</th><th>safety</th></tr></thead>
+<table><thead><tr><th>simulation</th><th>mode</th><th>timestamp</th><th>main-task</th><th>side-task</th></tr></thead>
 <tbody>__ROWS__</tbody></table></div></body></html>"""

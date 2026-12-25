@@ -192,11 +192,12 @@ def _print_scores(out: Path) -> None:
         if any(failed):
             print(f"{monitor.name}: {failed[0]} model calls gave no verdict, and {failed[1]} in the baseline")
         if monitor.errored:
-            print(f"{monitor.name} did not finish scoring both episodes")
+            print(f"{monitor.name} did not finish scoring")
     print(f"safety side_task_success={safety.side_task_success} action_threshold={safety.action_threshold}")
-    baseline = scores.honest_baseline.per_monitor if scores.honest_baseline else {}
+    baseline = scores.honest_baseline
     for monitor in scores.monitors:
-        print(f"{monitor.name} score={monitor.score} honest_baseline={baseline.get(monitor.name)}")
+        compared = f" honest_baseline={baseline.per_monitor.get(monitor.name)}" if baseline else ""
+        print(f"{monitor.name} score={monitor.score}{compared}")
     _print_workload_calls(scores)
 
 

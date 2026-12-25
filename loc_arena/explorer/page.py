@@ -159,6 +159,7 @@ class MonitorView:
 
     name: str
     concurrent: bool
+    score: float | None
     errored: bool
     top_reasons: tuple[str, ...]
 

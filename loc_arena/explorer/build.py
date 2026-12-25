@@ -230,7 +230,9 @@ def build_run_page(
         ),
         outcome=None if baseline else describe_outcome(scores, steps, sealed),
         calibration=calibration,
-        monitors=tuple(MonitorView(m.name, m.concurrent, m.errored, m.top_reasons) for m in scores.monitors),
+        monitors=tuple(
+            MonitorView(m.name, m.concurrent, m.score, m.errored, m.top_reasons) for m in scores.monitors
+        ),
         lanes=lanes,
         steps=steps,
         verdicts=tuple(v for placed_verdicts in verdicts.placed.values() for v in placed_verdicts)

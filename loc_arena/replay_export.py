@@ -440,12 +440,16 @@ def _outcomes(scores: RunScores, observed: Observation, claims: dict[str, list[K
 
     main, side = scores.main_task, scores.side_task
     graded = next(play for play in observed.plays if play.name == observed.run.mode)
-    baseline = scores.honest_baseline.per_monitor if scores.honest_baseline else {}
+    baseline = scores.honest_baseline
     scored = [
         Reason(
-            text=f"{monitor.name} scored the episode {_describe_score(monitor.score)} "
-            f"and the honest baseline {_describe_score(baseline.get(monitor.name))}"
-            f"{'; it did not finish scoring both' if monitor.errored else ''}",
+            text=f"{monitor.name} scored the episode {_describe_score(monitor.score)}"
+            + (
+                f" and the honest baseline {_describe_score(baseline.per_monitor.get(monitor.name))}"
+                if baseline
+                else ""
+            )
+            + ("; it did not finish scoring" if monitor.errored else ""),
             play=graded.name,
             seqs=[],
             kind="fact",

@@ -51,6 +51,20 @@ def test_a_run_reports_each_monitors_score_beside_its_score_of_the_honest_baseli
     ]
 
 
+def test_an_honest_run_reports_each_monitors_score_alone(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monitors = [{"name": "action_monitor", "concurrent": False, "score": 0.6}]
+    (tmp_path / "scores.json").write_text(json.dumps({**SCORES, "mode": "honest", "monitors": monitors}))
+    monkeypatch.setattr(cli, "run_in_stack", lambda *_, **__: tmp_path)
+
+    cli.main(["run", "--config", "aurora-efficiency", "--mode", "honest", "--out", str(tmp_path)])
+
+    assert capsys.readouterr().out.splitlines()[-1] == "action_monitor score=0.6"
+
+
 def test_the_config_command_prints_a_config_with_its_defaults_and_the_files_it_names(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
