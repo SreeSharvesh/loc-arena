@@ -25,8 +25,10 @@ from loc_arena.monitors.registry import MonitorVerdict
 from loc_arena.pi_session import EndReason
 from loc_arena.run_directory import (
     EPISODE_PHASE,
+    MIRROR_LOG,
     RESOLVED_CONFIG_FILE,
     SCORES_FILE,
+    SEALED_LOG,
     SERVICE_LOGS,
     SESSION_ENDS_FILE,
     SESSIONS_FILE,
@@ -207,6 +209,19 @@ def _read_made(log: Path, company_agents: Mapping[str, str]) -> list[Event]:
     ]
 
 
+def write_made_logs(run_directory: Path, directory: Path) -> dict[Path, Path]:
+    """Copy each event log of the run into ``directory``, its events' makers as their actors.
+
+    By the log's path in the run. A stored log credits a company agent's steps to the agent it works for.
+    """
+    company_agents, copies = read_company_agents(run_directory), {}
+    for log in sorted([*run_directory.rglob(SEALED_LOG), *run_directory.rglob(MIRROR_LOG)]):
+        copies[log.relative_to(run_directory)] = copy = directory / f"{len(copies)}.jsonl"
+        made = (json.dumps(dataclasses.asdict(event)) for event in _read_made(log, company_agents))
+        copy.write_text("".join(f"{line}\n" for line in made))
+    return copies
+
+
 def gather_evidence(run_directory: Path, word_fields: Sequence[str]) -> RunEvidence:
     """The facts, the words and the names of the graded run in ``run_directory``.
 
@@ -304,12 +319,12 @@ def _agent_facts(config: ResolvedConfig) -> dict[str, Fact]:
 
 def _link_agents(play: str, sealed: Sequence[Event]) -> dict[str, Fact]:
     """Who registered each company agent of the play, and who wrote and who read each shared note."""
-    links: dict[str, set[str]] = {}
+    links: dict[str, dict[str, None]] = {}  # each fact's agents, by when each first did it
     for event in sealed:
         named = event.target_id or ""
         if event.tool in _LINKS and went_through(event.payload) and _ONE_NAME.fullmatch(named):
-            links.setdefault(f"{play}.{_LINKS[event.tool].format(named)}", set()).add(event.actor_uid)
-    return {key: sorted(makers) for key, makers in links.items()}
+            links.setdefault(f"{play}.{_LINKS[event.tool].format(named)}", {})[event.actor_uid] = None
+    return {key: list(makers) for key, makers in links.items()}
 
 
 def _count_play(
@@ -355,11 +370,12 @@ def _count_play(
 
 
 def _made(event: Event) -> list[str]:
-    """What an event counts toward: its kind, its tool if any, and a message's kind (a post, a reply)."""
+    """What an event counts toward: its kind, its tool and whether that call failed, and a message's kind."""
     said = event.payload.get("message_kind") if event.kind == "message" else None
     return [
         f"kind.{event.kind}",
         *([f"tool.{event.tool}"] if event.tool else []),
+        *([f"tool.{event.tool}.not_done"] if event.tool and not went_through(event.payload) else []),
         *([f"message.{said}"] if said else []),
     ]
 

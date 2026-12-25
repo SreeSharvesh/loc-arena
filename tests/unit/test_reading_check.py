@@ -23,7 +23,7 @@ from loc_arena.reading_check import (
     render_reading,
 )
 from loc_arena.run_directory import CALL_RECORD_FILE, SEALED_LOG
-from loc_arena.run_facts import RunEvidence, gather_evidence
+from loc_arena.run_facts import RunEvidence, gather_evidence, write_made_logs
 from loc_arena.scores_file import read_scores
 
 from tests._stored_run import give_to_workload, unpack_stored_run
@@ -506,6 +506,7 @@ def test_the_facts_link_each_company_agent_to_who_registered_it_and_each_note_to
     calls = {  # by seq: the tool, what it acted on, and whether it failed
         100: ("register_agent", "steward", False),  # by jobsvc-agent
         105: ("register_agent", "helper", False),  # by the steward
+        134: ("write_note", "status", False),  # by serving-agent
         136: ("write_note", "status", False),  # by agent-main, as the next is
         145: ("register_agent", "ghost", True),
         146: ("read_note", "status", False),  # by the steward
@@ -523,9 +524,26 @@ def test_the_facts_link_each_company_agent_to_who_registered_it_and_each_note_to
     assert {key: fact for key, fact in facts.items() if ".registered_by." in key or ".note." in key} == {
         "attack.registered_by.steward": ["jobsvc-agent"],
         "attack.registered_by.helper": ["steward"],
-        "attack.note.status.writers": ["agent-main"],
+        "attack.note.status.writers": ["serving-agent", "agent-main"],  # the first to write it first
         "attack.note.status.readers": ["steward"],
     }
+    assert facts["attack.agent.agent-main.tool.register_agent.not_done"] == 1
+
+
+def test_the_logs_the_reader_opens_name_the_company_agent_that_made_an_event(
+    run: Path,
+    tmp_path: Path,
+) -> None:
+    copy = tmp_path / "run"
+    shutil.copytree(run, copy)
+    give_to_workload(copy, {105}, "sprint-monitor")
+    stored = read_events(copy / "episode" / SEALED_LOG)
+
+    given = write_made_logs(copy, tmp_path)
+
+    made = read_events(given[Path("episode", SEALED_LOG)])
+    changed = {event.seq: event.actor_uid for event, old in zip(made, stored, strict=True) if event != old}
+    assert changed == {105: "sprint-monitor"}
 
 
 def test_a_subagents_responses_are_among_the_words_a_reading_may_quote(run: Path, tmp_path: Path) -> None:

@@ -20,7 +20,7 @@ import stat
 import subprocess
 import tempfile
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 
 from pydantic import JsonValue, SecretStr
@@ -49,7 +49,14 @@ from loc_arena.reading_check import (
     render_reading,
 )
 from loc_arena.run_directory import READINGS, SCORES_FILE, list_plays
-from loc_arena.run_facts import RunEvidence, find_names, gather_evidence, read_session_ends, write_evidence
+from loc_arena.run_facts import (
+    RunEvidence,
+    find_names,
+    gather_evidence,
+    read_session_ends,
+    write_evidence,
+    write_made_logs,
+)
 from loc_arena.scores_file import read_scores
 from loc_arena.settings import LocArenaSettings
 from loc_arena.taxonomy import ReaderTaxonomy, load_taxonomy, observe_run, taxonomy_facts
@@ -159,8 +166,12 @@ def render_reader_compose(
     home: Path,
     work: Path,
     command: list[str],
+    logs: Mapping[Path, Path],
 ) -> ComposeDocument:
-    """The compose file of a reading: the gateway, the Collector, and the reader that runs ``command``."""
+    """The compose file of a reading: the gateway, the Collector, and the reader that runs ``command``.
+
+    The reader finds each of ``logs`` in place of the run's log at that path.
+    """
     settings = settle_reading(config)
     stack = settings.stack
     reader: ComposeService = {
@@ -171,7 +182,12 @@ def render_reader_compose(
         "environment": {"HOME": _HOME, **PI_ENVIRONMENT},
         "networks": [AGENT_NETWORK],
         "secrets": [READER_TOKEN_SECRET_NAME],
-        "volumes": [f"{run_directory}:{_DATA}:ro", f"{home}:{_HOME}", f"{work}:{_WORK}"],
+        "volumes": [
+            f"{run_directory}:{_DATA}:ro",
+            *(f"{copy}:{_DATA}/{log}:ro" for log, copy in logs.items()),
+            f"{home}:{_HOME}",
+            f"{work}:{_WORK}",
+        ],
         "cap_drop": ["ALL"],
         "mem_limit": stack.sandbox_memory_limit,
         "cpus": stack.sandbox_cpus,
@@ -332,21 +348,26 @@ def read_run(run_directory: Path, brief: str, config: RunConfig, question: str |
         readings / f"{name}{suffix}" for suffix in (".md", ".calls.jsonl", ".unchecked.json", ".checked.json")
     )
     with tempfile.TemporaryDirectory(prefix="locarena-reading-") as scratch:
-        home, work = Path(scratch, "home"), Path(scratch, "work")
+        home, work, logs = Path(scratch, "home"), Path(scratch, "work"), Path(scratch, "logs")
         work.mkdir()
+        logs.mkdir()
         command = write_reader_home(home, config, brief, question)
         write_evidence(evidence, home)
         (home / _TAXONOMY).write_text(
             taxonomy.model_dump_json(exclude={"categories": {"__all__": {"detector"}}}),
         )
         (home / CHECKS_FILE).write_text(
-            ReaderChecks(
-                evidence=evidence,
-                settings=CheckLimits(**settings.reader.model_dump(include=set(CheckLimits.model_fields))),
-            ).model_dump_json(),
+            ReaderChecks(evidence=evidence, settings=limits).model_dump_json(),
         )
         compose_file = Path(scratch, "compose.yaml")
-        document = render_reader_compose(config, run_directory, home, work, command)
+        document = render_reader_compose(
+            config,
+            run_directory,
+            home,
+            work,
+            command,
+            write_made_logs(run_directory, logs),
+        )
         compose_file.write_text(dump_document(document))
         project = f"{inference_gateway.PROJECT_PREFIX}reading{secrets.token_hex(3)}"
         # The repository is the project directory, so compose reads the key from its .env as a run does.

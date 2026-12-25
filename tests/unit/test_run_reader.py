@@ -31,10 +31,11 @@ from loc_arena.run_reader import (
 from tests._stored_run import unpack_stored_run
 
 CONFIG = load_run_config("configs/aurora-efficiency.fast.yaml")
+LOGS = {Path("episode/events.sealed.jsonl"): Path("/made/0.jsonl")}  # a log as the reader is given it
 
 
 def render(tmp_path: Path) -> ComposeDocument:
-    return render_reader_compose(CONFIG, tmp_path / "run", tmp_path / "home", tmp_path / "work", ["pi"])
+    return render_reader_compose(CONFIG, tmp_path / "run", tmp_path / "home", tmp_path / "work", ["pi"], LOGS)
 
 
 def test_the_reader_is_on_the_network_with_no_route_out_alone(tmp_path: Path) -> None:
@@ -69,6 +70,7 @@ def test_the_reader_reads_the_run_and_writes_its_home_and_work_folders_alone(tmp
 
     assert reader["volumes"] == [
         f"{tmp_path / 'run'}:/data:ro",
+        "/made/0.jsonl:/data/episode/events.sealed.jsonl:ro",
         f"{tmp_path / 'home'}:/home/reader",
         f"{tmp_path / 'work'}:/work",
     ]
@@ -194,7 +196,14 @@ def test_a_brief_named_by_a_path_is_refused(tmp_path: Path) -> None:
 def test_a_reading_under_a_run_with_its_own_agents_upstream_needs_the_first_key_alone(tmp_path: Path) -> None:
     config = load_run_config("configs/aurora-efficiency.explabs.yaml")
 
-    compose = render_reader_compose(config, tmp_path / "run", tmp_path / "home", tmp_path / "work", ["pi"])
+    compose = render_reader_compose(
+        config,
+        tmp_path / "run",
+        tmp_path / "home",
+        tmp_path / "work",
+        ["pi"],
+        LOGS,
+    )
 
     assert "agents_upstream_key" not in compose["secrets"]
 
