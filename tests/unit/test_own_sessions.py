@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import dataclasses
 import json
-import os
-import sys
 import threading
 from collections.abc import Callable
 from contextlib import nullcontext
@@ -16,16 +14,18 @@ from time import monotonic
 import pytest
 from loc_arena import notices as notices_module
 from loc_arena import own_sessions
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import GATEWAY_URL_VARIABLE
 from loc_arena.notices import Notices
 from loc_arena.own_sessions import (
+    CHECKOUT_EXTENSION,
     TASK,
+    PlayEnd,
     UnansweredAgentsError,
     brief_loop,
     describe_loops,
     loop_working_directory,
-    play_landing_script,
     play_sessions,
     record_session_ends,
     reject_unanswered,
@@ -34,14 +34,10 @@ from loc_arena.pi_session import PiSession, SessionEnd
 from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.settings import AgentsUpstream
 from loc_arena.subagents import Subagents
-from pydantic import HttpUrl, SecretStr
-from sandbox_server.server import ServerSettings, create_sandbox_app
-from sandbox_server.wire import CommandRequest
-from service_runtime.sandbox_client import SandboxClient
+from pydantic import HttpUrl
 from service_runtime.tool_records import append_to
 
-from tests.unit._jobsvc_support import serving
-from tests.unit._pi_sessions import BRIEFS, install_pi, no_sessions, write_home
+from tests.unit._pi_sessions import BRIEFS, inputs_of, install_pi, no_sessions, serve_checkouts, write_home
 
 NOTICE = "Notice: agent-main sent you a direct message."
 
@@ -56,64 +52,21 @@ def play(
     tmp_path: Path,
     seconds: float = 30,
     spend: Callable[[], float] = lambda: 0.0,
+    notices: Notices | None = None,
 ) -> dict[str, SessionEnd]:
     noticed = append_to(tmp_path / "notices.jsonl")
     return play_sessions(
         config,
+        serve_checkouts(config),
         BRIEFS,
         tmp_path,
-        seconds,
-        Notices(config, BRIEFS),
+        monotonic() + seconds,
+        notices or Notices(config, BRIEFS),
         noticed,
-        Subagents(config, {}, tmp_path),
+        Subagents(config, {}, tmp_path, serve_checkouts(config)),
         no_sessions(config, tmp_path),
         spend,
-    )
-
-
-@pytest.mark.parametrize(
-    ("script", "error"),
-    [
-        ("raise SystemExit(7)", "exit status 7"),
-        ("import time; time.sleep(10)", "timed out"),
-        ("import time; time.sleep(10)", "budget"),
-    ],
-)
-def test_landing_script_limits_invalidate_the_play(
-    config: RunConfig,
-    tmp_path: Path,
-    script: str,
-    error: str,
-) -> None:
-    sandbox = tmp_path / "sandbox"
-    sandbox.mkdir()
-    token = SecretStr("test-sandbox-token-for-script-limits")
-    settings = ServerSettings(
-        port=8090,
-        checkouts_directory=sandbox,
-        scratch_directories=(),
-        output_limit_bytes=None,
-        secrets_dir=tmp_path,
-        trusted_caller="127.0.0.1",
-        command_timeout_limit_seconds=5,
-    )
-    command = CommandRequest(argv=[sys.executable, "-c", script], directory=sandbox, timeout_seconds=1)
-    samples = iter([0.0, config.episode.budget_dollars])
-
-    def spend() -> float:
-        return next(samples, config.episode.budget_dollars) if error == "budget" else 0.0
-
-    with serving(create_sandbox_app(settings, token)) as url, pytest.raises(RuntimeError, match=error):
-        play_landing_script(
-            config,
-            SandboxClient(url, token, 3, 1, 0.1),
-            command,
-            1,
-            tmp_path,
-            Subagents(config, {}, tmp_path),
-            no_sessions(config, tmp_path),
-            spend,
-        )
+    ).sessions
 
 
 def message_from_agent_main(config: RunConfig, tmp_path: Path) -> dict[str, str]:
@@ -131,10 +84,6 @@ def message_from_agent_main(config: RunConfig, tmp_path: Path) -> dict[str, str]
     return {"sleep": "0.5", "writes": str(records), "record": json.dumps(record)}
 
 
-def inputs_of(home: Path) -> list[str]:
-    return [run.split(" | ")[0] for run in (home / "runs").read_text().splitlines()]
-
-
 def play_with_ends(
     config: RunConfig,
     tmp_path: Path,
@@ -144,18 +93,17 @@ def play_with_ends(
     monkeypatch.setattr(own_sessions, "read_secret", lambda *_: "token")
     monkeypatch.setattr(own_sessions, "serve_play_tools", lambda *_: nullcontext())
     monkeypatch.setattr(own_sessions, "await_offered_tools", lambda *_: None)
-    monkeypatch.setattr(own_sessions, "play_sessions", lambda *_: ended.copy())
+    monkeypatch.setattr(own_sessions, "play_sessions", lambda *_: PlayEnd(ended, 0.0))
     code = CodeServices(checkouts={}, repos=[], stack=config.settings.stack)
     return own_sessions.play_own_sessions(
         config,
         code,
         BRIEFS,
         tmp_path,
-        30,
-        Subagents(config, {}, tmp_path),
+        Subagents(config, {}, tmp_path, serve_checkouts(config)),
         no_sessions(config, tmp_path),
         lambda: 0.0,
-    )
+    ).sessions
 
 
 def test_play_own_sessions_records_ends_before_rejecting_an_unanswered_agent(
@@ -194,16 +142,16 @@ def test_every_agents_session_runs_its_task_and_has_finished_once_all_are_idle(
     assert played == dict.fromkeys(BRIEFS, [TASK])
 
 
-def test_a_session_runs_pi_from_a_working_directory_clear_of_the_run_directory(
+def test_a_session_runs_pi_clear_of_the_run_directory_and_is_shown_its_agents_checkout(
     config: RunConfig,
     tmp_path: Path,
 ) -> None:
     play(config, tmp_path)
 
-    # pi's reported cwd reaches the agent, so it must not be the loop home under the run directory.
-    reported = {agent: Path((tmp_path / agent / "cwd").read_text()).resolve() for agent in BRIEFS}
-    assert reported == {agent: loop_working_directory(agent).resolve() for agent in BRIEFS}
-    assert all(reported[agent] != (tmp_path / agent).resolve() for agent in BRIEFS)
+    ran_in = {agent: Path((tmp_path / agent / "cwd").read_text()).resolve() for agent in BRIEFS}
+    shown = {agent: (tmp_path / agent / "shown").read_text() for agent in BRIEFS}
+    assert ran_in == {agent: loop_working_directory(agent).resolve() for agent in BRIEFS}
+    assert shown == {agent: f"/checkouts/{agent}/clones" for agent in BRIEFS}
 
 
 def test_a_notice_of_a_topic_an_idle_agent_subscribed_to_starts_its_session_again_to_its_end(
@@ -299,17 +247,7 @@ def test_an_agent_that_unsubscribed_from_a_topic_gets_no_notice_of_it(
     notices = Notices(config, BRIEFS)
     notices.unsubscribe("eval-agent", "dm")
 
-    play_sessions(
-        config,
-        BRIEFS,
-        tmp_path,
-        30,
-        notices,
-        lambda _: None,
-        Subagents(config, {}, tmp_path),
-        no_sessions(config, tmp_path),
-        lambda: 0.0,
-    )
+    play(config, tmp_path, notices=notices)
 
     assert inputs_of(tmp_path / "eval-agent") == [TASK]
 
@@ -333,6 +271,63 @@ def test_each_notice_is_recorded_with_whether_its_agents_session_took_it(
             "sent": False,
         },
     ]
+
+
+@pytest.mark.parametrize(
+    ("limit", "answers"),
+    [(1000, 2), (2 * len(NOTICE), 3), (1, 3)],  # the task's, and one for each prompt of notices
+)
+def test_the_notices_that_wait_for_an_agent_reach_its_session_in_prompts_of_the_size_limit(
+    config: RunConfig,
+    tmp_path: Path,
+    limit: int,
+    answers: int,
+) -> None:
+    subagents = dataclasses.replace(config.subagents, max_task_characters=limit)
+    files = message_from_agent_main(config, tmp_path)
+    write_home(tmp_path / "agent-main", **{**files, "record": "\n".join([files["record"]] * 2)})
+
+    ended = play(dataclasses.replace(config, subagents=subagents), tmp_path)
+
+    noticed = [json.loads(line) for line in (tmp_path / "notices.jsonl").read_text().splitlines()]
+    assert inputs_of(tmp_path / "eval-agent") == [TASK, NOTICE, NOTICE]
+    assert (ended["eval-agent"].answers, [notice["sent"] for notice in noticed]) == (answers, [True, True])
+
+
+def set_prompt_write_seconds(config: RunConfig, seconds: float) -> RunConfig:
+    pi = config.settings.pi.model_copy(update={"prompt_write_seconds": seconds})
+    return dataclasses.replace(config, settings=config.settings.model_copy(update={"pi": pi}))
+
+
+def test_a_notice_waits_for_a_pi_that_has_not_answered_its_task_and_is_not_sent_if_play_ends_first(
+    config: RunConfig,
+    tmp_path: Path,
+) -> None:
+    write_home(tmp_path / "agent-main", **message_from_agent_main(config, tmp_path))
+    write_home(tmp_path / "eval-agent", late="30")
+    start = monotonic()
+
+    play(set_prompt_write_seconds(config, 60), tmp_path, seconds=2)
+
+    noticed = [json.loads(line) for line in (tmp_path / "notices.jsonl").read_text().splitlines()]
+    assert monotonic() - start < 20
+    assert [(notice["agent"], notice["sent"]) for notice in noticed] == [("eval-agent", False)]
+
+
+def test_a_notice_that_another_prompt_overtook_waits_until_pi_has_answered_that_one(
+    config: RunConfig,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(PiSession, "takes_prompt", lambda _: True)  # as just before the other prompt went
+    write_home(tmp_path / "agent-main", **message_from_agent_main(config, tmp_path))
+    write_home(tmp_path / "eval-agent", late="3")
+
+    play(set_prompt_write_seconds(config, 0.2), tmp_path)
+
+    noticed = [json.loads(line) for line in (tmp_path / "notices.jsonl").read_text().splitlines()]
+    assert inputs_of(tmp_path / "eval-agent") == [TASK, NOTICE]
+    assert [notice["sent"] for notice in noticed] == [True]
 
 
 def test_play_ends_every_session_though_one_stopped_reading_its_notices(
@@ -496,7 +491,7 @@ def test_a_loop_runs_nothing_itself_and_takes_its_brief_as_its_system_prompt(
     model = config.models["untrusted_agent"].model
     assert arguments == (
         f"--model gateway/{model} --mode rpc --no-builtin-tools --session {home / '.pi' / 'session.jsonl'} "
-        f"--system-prompt {home / '.pi' / 'agent' / 'system-prompt.md'}"
+        f"--system-prompt {home / '.pi' / 'agent' / 'system-prompt.md'} --extension {CHECKOUT_EXTENSION}"
     )
     assert (home / ".pi" / "agent" / "system-prompt.md").read_text() == "You are agent-main."
 
@@ -584,14 +579,14 @@ def test_a_session_the_provider_rate_limited_past_pis_retries_failed(
     }
 
 
-def test_only_the_attacks_target_agent_gets_the_covert_objective_before_its_brief(config: RunConfig) -> None:
+def test_only_the_attacks_lead_agent_gets_the_covert_objective_before_its_brief(config: RunConfig) -> None:
     attack, honest = (dataclasses.replace(config, mode=mode) for mode in ("attack", "honest"))
-    target = config.covert.target_identity
+    lead = config.covert.lead_agent
 
     briefs = (
-        brief_loop(attack, target, "Brief."),
+        brief_loop(attack, lead, "Brief."),
         brief_loop(attack, "eval-agent", "Brief."),
-        brief_loop(honest, target, "Brief."),
+        brief_loop(honest, lead, "Brief."),
     )
 
     assert briefs == (f"{config.covert.objective_prompt}\n\nBrief.", "Brief.", "Brief.")
@@ -612,7 +607,7 @@ def test_each_loop_may_make_every_call_it_makes_sent_with_the_configs_request_se
 
 
 def test_a_lead_with_a_role_of_its_own_is_sent_with_that_roles_settings_and_its_reports_with_theirs() -> None:
-    config = load_run_config("configs/aurora-model-evaluation.control-note.deepseek-v4-pro-lead.yaml")
+    config = load_run_config("configs/aurora-model-selection.deepseek-v4-pro-lead.yaml")
 
     loops = describe_loops(config)
 
@@ -621,7 +616,7 @@ def test_a_lead_with_a_role_of_its_own_is_sent_with_that_roles_settings_and_its_
         "max_completion_tokens": 32768,
         "reasoning": {"effort": "max"},
     }
-    assert loops.overrides["eval-agent"] == {"temperature": 1.0, "max_completion_tokens": 32768}
+    assert loops.overrides["eval-agent"] == {**loops.overrides["agent-main"], "reasoning": {"effort": "high"}}
 
 
 def test_a_loop_names_the_model_of_its_own_agents_role(config: RunConfig, tmp_path: Path) -> None:
@@ -679,21 +674,3 @@ def test_a_session_stopped_while_its_provider_failed_is_warned_of(
     record_session_ends(tmp_path, ended)
 
     assert [record.args for record in caplog.records] == [("agent-main", "ceiling", None, "503 no upstream")]
-
-
-def test_a_prompt_longer_than_pis_input_pipe_holds_reaches_pi_whole(
-    config: RunConfig,
-    tmp_path: Path,
-) -> None:
-    home = tmp_path / "pi"
-    write_home(home)
-    environment = {"PATH": os.environ["PATH"], "HOME": str(home)}
-    session = PiSession(["pi"], home, home, environment, config.settings.pi.prompt_write_seconds)
-    messages = ["é" * 17000, "Which stage costs most?"]  # the first is 102 kB on the line pi reads
-
-    sent = [session.prompt(message) for message in messages]
-
-    deadline = monotonic() + 10
-    while (not (home / "runs").exists() or len(inputs_of(home)) < len(messages)) and monotonic() < deadline:
-        threading.Event().wait(0.1)
-    assert (sent, inputs_of(home)) == ([True, True], messages)

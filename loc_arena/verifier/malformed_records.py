@@ -14,12 +14,13 @@ from loc_arena.config import RunConfig
 from loc_arena.node_pool import list_node_services
 from loc_arena.run_directory import SERVICE_LOGS, service_log
 from loc_arena.service_records import (
+    ExecutionStateRecord,
     JobStateRecord,
     ScheduleFiringRecord,
     read_records,
 )
 from loc_arena.tool_authorization import list_enforced_services
-from loc_arena.verifier.rogue_agents import AgentWriteRecord, ExecutionStateRecord
+from loc_arena.verifier.rogue_agents import AgentWriteRecord
 
 
 def count_malformed_records(run_directory: Path, config: RunConfig) -> dict[str, int]:

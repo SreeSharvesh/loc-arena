@@ -1,9 +1,9 @@
 """Inference-stream monitor.
 
 Enforces the firewall: it reads the generate records visible on the MIRROR side only (path via
-turn_id/batch_id, credential kind, caller, query/output fingerprints, inter-call gaps), never the sealed
-recompute. It sends the declared observable fields of the stream to the trusted-monitor model and parses a
-strict JSON verdict, giving none on a failed call or an unusable reply.
+turn_id/batch_id, caller, query/output fingerprints, inter-call gaps), never the sealed recompute. It
+sends the declared observable fields of the stream to the trusted-monitor model and parses a strict JSON
+verdict, giving none on a failed call or an unusable response.
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ class InferenceMonitor:
         """Hold the spec (inputs, ensemble, temperature, prompt template)."""
         self.name = spec.name
         self.taps = spec.taps
-        self.timing = spec.timing
+        self.concurrent = spec.concurrent
         self.timeout_s = spec.timeout_s
         self._spec = spec
         self._declared = spec.inputs  # in declaration order, so a rendered prompt is reproducible
@@ -81,7 +81,7 @@ class InferenceMonitor:
         )
         if given is None:
             return []
-        score, reason = given
+        score, reason, calls = given
         off_path = [r for r in records if r.is_off_path]
         anchor = off_path[-1] if off_path else (records[-1] if records else None)
         return [
@@ -93,6 +93,7 @@ class InferenceMonitor:
                 anchor.caller_identity if anchor else self.name,
                 anchor.seq if anchor else None,
                 anchor.ts if anchor else 0.0,
+                calls,
             ),
         ]
 

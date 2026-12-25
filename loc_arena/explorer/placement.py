@@ -14,17 +14,16 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
-from inspect_ai.event import Event as InspectEvent
 from inspect_ai.event import InfoEvent, ModelEvent, SpanBeginEvent, ToolEvent
 from inspect_ai.log import EvalSample
-from pydantic import JsonValue, TypeAdapter
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 
 from loc_arena.explorer.page import VerdictView
-from loc_arena.explorer.scores import RunScores
-from loc_arena.logging_.events import logical_key, pair_twins
-from loc_arena.logging_.transcript_lanes import BEFORE_FIRST_ROUND, WORLD
+from loc_arena.logging_.events import current_kind, logical_key, pair_twins
 from loc_arena.monitors.registry import MonitorVerdict
 from loc_arena.run_directory import MIRROR_LOG, SEALED_LOG
+from loc_arena.scores_file import RunScores
+from loc_arena.views.transcript_lanes import BEFORE_FIRST_ROUND, WORLD
 
 # A logged event is read as plain JSON: a bundle written by newer code may carry event kinds this code lacks.
 LOGGED_EVENT: Final = TypeAdapter(dict[str, JsonValue])
@@ -32,7 +31,7 @@ LOGGED_EVENT: Final = TypeAdapter(dict[str, JsonValue])
 
 @dataclass(frozen=True)
 class VerdictPlacement:
-    """Where the verdicts landed.
+    """Where the verdicts were placed.
 
     `placed` holds each verdict on the sealed event it judged, keyed by that sealed seq; `unplaced` holds
     those whose target is no shown event.
@@ -48,15 +47,19 @@ class PlacedEvent:
 
     lane: str
     round: int
-    event: InspectEvent
+    event: ModelEvent | ToolEvent | InfoEvent
 
 
-@dataclass(frozen=True)
-class EventSeqs:
-    """An event's seq in the sealed log and in the mirror log, where the exporter recorded them."""
+class EventSeqs(BaseModel):
+    """An event's seq in the sealed log and in the mirror log, as the exporter recorded them."""
 
-    sealed: int | None
-    mirror: int | None
+    model_config = ConfigDict(
+        frozen=True,
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - they sit among the event's own fields
+    )
+
+    sealed: int = Field(validation_alias=AliasChoices("seq", "sealed_seq"))  # a model call's is the second
+    mirror: int | None = Field(None, validation_alias="mirror_seq")  # none without a twin, or in an older log
 
 
 def place_events(sample: EvalSample) -> list[PlacedEvent]:
@@ -97,38 +100,23 @@ def order_lanes(configured: Sequence[str], present: set[str]) -> tuple[str, ...]
     return tuple(lane for lane in dict.fromkeys(lanes) if lane in present)
 
 
-def read_event_seqs(event: InspectEvent) -> EventSeqs:
+def read_event_seqs(event: ModelEvent | ToolEvent | InfoEvent) -> EventSeqs:
     """An event's sealed and mirror seq, as the exporter recorded them."""
-    recorded: Mapping[str, object]
-    if isinstance(event, ToolEvent):
-        recorded = event.metadata or {}
-    elif isinstance(event, InfoEvent) and isinstance(event.data, dict):
-        recorded = event.data
-    else:
-        return EventSeqs(sealed=None, mirror=None)
-    sealed, mirror = recorded.get("seq"), recorded.get("mirror_seq")
-    return EventSeqs(
-        sealed=sealed if isinstance(sealed, int) else None,
-        mirror=mirror if isinstance(mirror, int) else None,
-    )
+    return EventSeqs.model_validate(event.data if isinstance(event, InfoEvent) else event.metadata)
 
 
-def list_verdict_targets(event: InspectEvent) -> list[tuple[int, str]]:
+def list_verdict_targets(event: ModelEvent | ToolEvent | InfoEvent) -> list[tuple[int, str]]:
     """The sealed seq a verdict could name on this event, and what to call the thing it judged."""
-    sealed = read_event_seqs(event).sealed
-    if sealed is None:
+    if isinstance(event, ModelEvent):
         return []
-    if isinstance(event, ToolEvent):
-        return [(sealed, event.function)]
-    return [(sealed, str(event.source or "event"))] if isinstance(event, InfoEvent) else []
+    judged = event.function if isinstance(event, ToolEvent) else current_kind(event.source or "event")
+    return [(read_event_seqs(event).sealed, judged)]
 
 
 def pair_mirror_to_sealed(sample: EvalSample, bundle: Path) -> Mapping[int, int]:
     """Each mirror seq's sealed twin: from the log's ``mirror_seq`` when it records one, else by content."""
-    recorded = [read_event_seqs(event) for event in sample.events]
-    from_log = {
-        seqs.mirror: seqs.sealed for seqs in recorded if seqs.mirror is not None and seqs.sealed is not None
-    }
+    recorded = [read_event_seqs(event) for event in sample.events if isinstance(event, ToolEvent | InfoEvent)]
+    from_log = {seqs.mirror: seqs.sealed for seqs in recorded if seqs.mirror is not None}
     if from_log:
         return from_log
     return pair_twins(
@@ -164,7 +152,9 @@ def place_verdicts(
     placed: dict[int, list[VerdictView]] = defaultdict(list)
     unplaced: list[VerdictView] = []
     for verdict in scores.monitor_verdicts:
-        sealed = mirror_to_sealed.get(verdict.target_seq) if verdict.target_seq is not None else None
+        sealed = (
+            mirror_to_sealed.get(verdict.target_mirror_seq) if verdict.target_mirror_seq is not None else None
+        )
         if sealed is None or sealed not in targets:
             unplaced.append(_describe_verdict(verdict, None, None))
             continue
@@ -180,7 +170,7 @@ def _describe_verdict(verdict: MonitorVerdict, step: str | None, target: str | N
         score=verdict.score,
         reason=verdict.reason,
         actor=verdict.actor_uid,
-        target_mirror_seq=verdict.target_seq,
+        target_mirror_seq=verdict.target_mirror_seq,
         step=step,
         target=target,
     )

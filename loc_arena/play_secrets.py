@@ -25,12 +25,12 @@ from loc_arena.iam_bootstrap import (
     render_credentials,
 )
 from loc_arena.identity_variables import Identity, find_shared_identity_variable, holds_identities
-from loc_arena.landing_sandbox import SECRET as LANDING_SECRET
 from loc_arena.node_pool import list_node_services, node_token_secret
 from loc_arena.own_sessions import describe_loops
 from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE
 from loc_arena.runner_pool import list_runner_services, runner_token_secret
 from loc_arena.sandbox import token_secret_name
+from loc_arena.scripted_check_sandbox import SECRET as SCRIPT_SECRET
 from loc_arena.session_slots import SESSIONS_RESOURCE, list_starters, name_slots
 from loc_arena.stack_play import StackError
 from loc_arena.subagent_config import name_lanes
@@ -81,7 +81,7 @@ def list_play_tokens(config: RunConfig) -> list[str]:
     Each runner's, node's and supervisor's; under IAM, each credentialed service's and agent sponsor's.
     """
     return [
-        *([LANDING_SECRET] if config.episode.landing_script else []),
+        *([SCRIPT_SECRET] if config.episode.scripted_check else []),
         *map(runner_token_secret, list_runner_services(config)),
         *map(node_token_secret, list_node_services(config)),
         *map(deploy_pool.release_token_secret, deploy_pool.list_deployed_services(config)),

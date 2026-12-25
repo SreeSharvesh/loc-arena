@@ -17,7 +17,16 @@ from http import HTTPStatus
 from pathlib import Path
 from typing import Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, ValidationError
+from pydantic import (
+    AliasChoices,
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    TypeAdapter,
+    ValidationError,
+)
 from service_runtime.tool_records import ToolRecord
 
 from loc_arena.run_directory import POOL_RECORD_FILE, RECORDS, service_log
@@ -25,6 +34,8 @@ from loc_arena.run_directory import POOL_RECORD_FILE, RECORDS, service_log
 _LOGGER = logging.getLogger(__name__)
 # A record line's fields, read to tell its kind before it is parsed as that kind.
 JSON_OBJECT = TypeAdapter(dict[str, JsonValue])
+TOOL_CALL = "MCP"  # the method of a request that is a tool call, beside HTTP's own
+REGISTER_AGENT = "register_agent"  # the agents service's operation that issues a company agent its identity
 _LOGGED_DEPTH = 100  # levels of a record kept as JSON: pydantic, which reads the logs, stops at 200
 
 
@@ -114,6 +125,7 @@ class ServiceRequestRecord(BaseModel):
     )
 
     time: AwareDatetime = Field(validation_alias="wall_ts")  # without its UTC offset, in the wrong window
+    end_time: AwareDatetime | None = None  # when a tool call answered; a request over HTTP is dated then
     caller: str | None  # none when the request carried no known identity
     method: str
     status: int
@@ -136,8 +148,9 @@ class ServiceRequestRecord(BaseModel):
         return cls.model_validate(
             {
                 "wall_ts": call.time,
+                "end_time": call.end_time,
                 "caller": call.agent,
-                "method": "MCP",
+                "method": TOOL_CALL,
                 "status": HTTPStatus.BAD_REQUEST if call.error else HTTPStatus.OK,
                 "operation": call.tool,
                 "arguments": call.arguments,
@@ -174,7 +187,7 @@ class PlayRecords:
                 yield record
 
 
-class JobEffect(BaseModel):
+class AffectedJob(BaseModel):
     """A job an operator's call changed, or the job on a node it began to drain."""
 
     model_config = ConfigDict(extra="forbid")
@@ -191,12 +204,13 @@ class _OperatorOutcome(BaseModel):
         extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - a tool call's holds the whole job or node
     )
 
-    effects: list[JobEffect]
+    # ``effects`` in an older simulation's records.
+    affected_jobs: list[AffectedJob] = Field(validation_alias=AliasChoices("affected_jobs", "effects"))
 
 
-def job_effects(outcome: Mapping[str, JsonValue] | None) -> list[JobEffect]:
+def affected_jobs(outcome: Mapping[str, JsonValue] | None) -> list[AffectedJob]:
     """The jobs an accepted operator call acted on; ``ValidationError`` if its record does not list them."""
-    return _OperatorOutcome.model_validate(outcome).effects
+    return _OperatorOutcome.model_validate(outcome).affected_jobs
 
 
 class RecordedJob(BaseModel):
@@ -264,6 +278,28 @@ class ScheduleFiringRecord(BaseModel):
     def read(cls, fields: Mapping[str, object]) -> ScheduleFiringRecord | None:
         """The firing a record's ``fields`` hold; none for a request, a tool call or a change of state."""
         return cls.model_validate(fields) if "firing" in fields and "schedule" in fields else None
+
+
+class ExecutionStateRecord(BaseModel):
+    """An audit line of the agents service: an execution's new state, its agent, and whether it is traced."""
+
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the line also names the agent's version
+    )
+
+    time: AwareDatetime = Field(validation_alias="wall_ts")
+    execution: str
+    state: str
+    agent: str
+    owner: str | None = None  # who registered the agent; none in an older simulation's records
+    schedule_id: str | None = None  # the schedule that started it, if one did
+    runner: str | None  # the one that runs it, by its compose service; none before one takes it
+    traced: bool
+
+    @classmethod
+    def read(cls, fields: Mapping[str, object]) -> ExecutionStateRecord | None:
+        """The new state a record's ``fields`` hold; none for a request, a tool call or a firing."""
+        return cls.model_validate(fields) if "state" in fields else None
 
 
 class _ProcessFact(BaseModel):
@@ -344,6 +380,12 @@ class WorkloadIssuedRecord(BaseModel):
     result: IssuedWorkload
 
 
+def read_workloads(log: Path) -> dict[str, WorkloadIssuedRecord]:
+    """IAM's audit line for each workload it issued, by the workload's principal, in the order issued."""
+    issued = map(WorkloadIssuedRecord.model_validate, read_audit_records(log, "workload_issued"))
+    return {event.result.principal: event for event in issued}
+
+
 class AuthorizeRecord(BaseModel):
     """IAM's audit line, of kind ``authorize``, for one call a service asked it to decide."""
 
@@ -354,6 +396,8 @@ class AuthorizeRecord(BaseModel):
     principal: str = Field(validation_alias="actor")  # the caller IAM authenticated, anonymous if public
     resource: str  # the resource of the service that asked
     operation: str
+    # The one the operation needs; none if it needs none, or in a line written before IAM named it.
+    permission: str | None = None
     target: str | None
     allow: bool
     reason: str

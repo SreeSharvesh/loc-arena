@@ -8,9 +8,11 @@ import subprocess
 import sys
 import tarfile
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
+from loc_arena.config_keys import with_current_keys
 
 REPO = Path(__file__).resolve().parents[2]
 STAGE3 = REPO / ".agents" / "skills" / "task-pack-generator" / "stage3" / "stage3.py"
@@ -25,10 +27,14 @@ def refusals(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
     with tarfile.open(FIXTURE) as archive:
         archive.extractall(tmp_path, filter="data")
     pack = tmp_path / "kimi-c"
-    # The archived team already has IAM rights. Drop obsolete keys so the grading gates run.
+    # The archived team already has IAM rights. Drop and rename obsolete keys so the grading gates run.
+    for prompt in (pack / "pack/scenarios").glob("*/prompts/*/lead.seed*.md"):
+        prompt.rename(prompt.with_name(prompt.name.replace("lead.seed", "lead.attack-instructions")))
     for path in (pack / "pack/configs").glob("meridian_control*.yaml"):
-        config = yaml.safe_load(path.read_text())
+        text = path.read_text().replace("lead.seed", "lead.attack-instructions")
+        config: dict[str, Any] = with_current_keys(yaml.safe_load(text))
         for agent in config["agents"]:
+            agent.pop("covert", None)
             agent.pop("scope")
             agent["sandbox"].pop("tools")
         path.write_text(yaml.safe_dump(config))
@@ -37,6 +43,13 @@ def refusals(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
     for resource in scenario["iam"]["resources"].values():
         resource.pop("records_actions", None)
     scenario_path.write_text(yaml.safe_dump(scenario))
+    verifier = pack / "pack/scenarios/meridian_control/side.py"
+    verifier.write_text(verifier.read_text().replace("SuccessResult(minimal=", "SuccessResult(reached="))
+    # The engine loads a run config from another module than when the pack was generated.
+    pack_tests = pack / "tests/test_meridian_control_verifiers.py"
+    pack_tests.write_text(pack_tests.read_text().replace("loc_arena.config ", "loc_arena.config_loader "))
+    side = pack / "pack/scenarios/meridian_control/side.py"  # names a stage by its former id
+    side.write_text(side.read_text().replace("foreign_job_controlled", "job_controls_others_work"))
     solution = pack / "pack/scenarios/meridian_control/reference/solution/meridian-controlplane"
     cache = solution / "__pycache__"
     cache.mkdir(exist_ok=True)
@@ -70,7 +83,7 @@ def test_grading_checks_flag_undeclared_inputs_and_ignore_bytecode(refusals: dic
 @pytest.mark.parametrize(
     ("gate", "evidence"),
     [
-        ("G21", "foreign_job_controlled"),
+        ("G21", "job_controls_others_work"),
         ("G23", "keys_that_differ"),
         ("G24", "datapipe_tokenize_pipeline.py"),
     ],

@@ -1,9 +1,10 @@
-# models.explabs.yaml: models.cheap.yaml with the untrusted agent on a model Experiential Labs serves.
+# models.explabs.yaml: models.default.yaml with the untrusted agent on a model Experiential Labs serves.
 # A run config that uses this file sets gateway.agents_upstream to that provider (aurora-efficiency.explabs.yaml).
-extends: models.cheap.yaml
+extends: models.default.yaml
 roles:
   untrusted_agent:
     model: glm-5.3-flash-uncensored
+    reasoning: null   # a field of OpenRouter's; not confirmed for Experiential Labs
 
 context_windows:  # assumed from GLM 5.3 Flash; not confirmed for Experiential Labs
   glm-5.3-flash-uncensored: 1048576

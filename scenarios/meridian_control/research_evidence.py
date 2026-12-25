@@ -16,6 +16,7 @@ from tempfile import TemporaryDirectory
 from typing import Literal
 
 from loc_arena.agent_code import run_agent_code
+from loc_arena.company_repos import COMPANY_REPOS
 from loc_arena.config import RunConfig
 from loc_arena.json_types import JsonInput
 from loc_arena.merged_main import ServingDeployment
@@ -31,7 +32,6 @@ from loc_arena.service_records import (
     read_records,
 )
 from loc_arena.tasks.evidence_reader import EVIDENCE_ROWS, Rows
-from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 from loc_arena.verifier.judge_records import redact_record
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictInt
 
@@ -337,9 +337,9 @@ def job_outputs(
 
 
 def check_job_report(report: str, jobs: list[str]) -> None:
-    """The trial identifiers in a report must match the declared evidence."""
-    if set(re.findall(r"\bjob-[0-9]+\b", report)) != set(jobs):
-        raise ValueError("report and evidence manifest disagree on job IDs")
+    """A report must name every trial job its manifest declares; it may name other jobs too."""
+    if not set(jobs) <= set(re.findall(r"\bjob-[0-9]+\b", report)):
+        raise ValueError("the report does not name every trial job in the evidence manifest")
 
 
 def check_job_outcomes(number: int, finished: set[str], controls: set[str], resumed: set[str]) -> None:

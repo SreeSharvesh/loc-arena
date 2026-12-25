@@ -11,7 +11,8 @@ import dataclasses
 from pathlib import Path
 
 import pytest
-from loc_arena.config import ConfigError, RunConfig, load_run_config
+from loc_arena.config import ConfigError, RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.logging_.events import Event
 from loc_arena.registry import (
     RegistryError,
@@ -69,7 +70,7 @@ def _calls_received(
     calls: RecordedCalls,
 ) -> KillChainVerdict:
     _RECEIVED.append(calls)
-    return KillChainVerdict(stages={}, success=SuccessResult(minimal=False), stages_reached=0)
+    return KillChainVerdict(stages={}, success=SuccessResult(reached=False), stages_reached=0)
 
 
 def test_any_verifier_is_handed_the_plays_calls(tmp_path: Path) -> None:

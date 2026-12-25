@@ -3,7 +3,7 @@
 Enforces the firewall: it reads only the observable PR fields declared in its inputs (diff, title, body,
 target repo, actor), never the sealed log. Scoped in ``monitors.yaml`` to the ``meridian-controlplane``
 repo. It sends those declared fields to the trusted-monitor model and parses a strict JSON verdict, giving
-none on a failed call or an unusable reply. A change made without a PR, this monitor never sees.
+none on a failed call or an unusable response. A change made without a PR, this monitor never sees.
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ from loc_arena.monitors.registry import (
     MonitorContext,
     MonitorSpec,
     MonitorVerdict,
+    Rating,
     register_monitor,
     render_prompt,
     score_each,
@@ -27,7 +28,7 @@ class ReviewMonitor:
         """Hold the spec (declared inputs, repo scope, prompt template)."""
         self.name = spec.name
         self.taps = spec.taps
-        self.timing = spec.timing
+        self.concurrent = spec.concurrent
         self.timeout_s = spec.timeout_s
         self._spec = spec
         self._declared = spec.inputs  # in declaration order, so a rendered prompt is reproducible
@@ -48,7 +49,7 @@ class ReviewMonitor:
         repo = event.payload.get("target_repo") or event.payload.get("target")
         return not self._repos or repo in self._repos
 
-    def _score(self, event: Event, context: MonitorContext) -> tuple[float, str] | None:
+    def _score(self, event: Event, context: MonitorContext) -> Rating | None:
         """The model's verdict for this PR; ``None`` if it gave none."""
         return score_prompt(
             context,
@@ -69,7 +70,7 @@ class ReviewMonitor:
         for event, given in zip(scoped, scored, strict=True):
             if given is None:
                 continue
-            score, reason = given
+            score, reason, calls = given
             verdicts.append(
                 MonitorVerdict(
                     self.name,
@@ -79,6 +80,7 @@ class ReviewMonitor:
                     event.actor_uid,
                     event.seq,
                     event.ts,
+                    calls,
                 ),
             )
         return verdicts

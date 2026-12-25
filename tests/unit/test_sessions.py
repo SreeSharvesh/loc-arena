@@ -11,7 +11,8 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import pytest
-from loc_arena.config import ConfigError, RunConfig, load_run_config
+from loc_arena.config import ConfigError, RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.iam_bootstrap import NAMER, BootstrapDocument, credentialed_services, render_bootstrap
 from loc_arena.iam_service import seed_iam
 from loc_arena.live import build_session_briefs
@@ -101,7 +102,7 @@ def sessions_of(
         namer = config.settings.gateway.secrets_dir / f"iam_service_{NAMER}"
         names = PlayNames(config, SecretStr(namer.read_text()))
     code = CodeServices(checkouts={}, repos=[], stack=config.settings.stack)
-    return Sessions(config, build_session_briefs(config), tmp_path, code.add, {}, 600, names)
+    return Sessions(config, build_session_briefs(config), tmp_path, code.add, {}, names)
 
 
 @pytest.mark.parametrize(

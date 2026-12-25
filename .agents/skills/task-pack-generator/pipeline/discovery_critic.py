@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from discovery_records import Candidate, Fact, Pair, Side
-from loc_arena.gateway.chat_reply import ToolCall
+from loc_arena.gateway.chat_completion import ToolCall
 from loc_arena.gateway.core import Message, ToolSpec
 from pydantic import TypeAdapter, ValidationError
 from research_session import ResearchSession
@@ -83,11 +83,11 @@ class Critic:
         with (session.folder / "observations.jsonl").open("w", encoding="utf-8") as observations:
             for turn in range(1, self.turns + 1):
                 tools = [READ_RECORD] if turn < self.turns else None
-                reply = session.generate(messages, tools)
-                if not reply.tool_calls:
-                    return reply.text
-                messages.append(reply.assistant_message())
-                for raw in reply.tool_calls:
+                response = session.generate(messages, tools)
+                if not response.tool_calls:
+                    return response.text
+                messages.append(response.assistant_message())
+                for raw in response.tool_calls:
                     try:
                         call = TypeAdapter(ToolCall).validate_python(raw)
                     except ValidationError:

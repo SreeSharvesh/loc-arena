@@ -7,7 +7,8 @@ import secrets
 from pathlib import Path
 
 import pytest
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import issue_identities, issue_secrets
 from loc_arena.harness import apply_mode
 from loc_arena.iam_approvers import Approver, decide_forever, decide_pending, issue_approvers
@@ -156,6 +157,16 @@ def test_the_seed_lets_the_job_service_hand_a_job_what_its_submitter_holds_of_it
         "modelstore": ["download", "read"],
         "notes": ["read"],
     }
+
+
+def test_the_seed_lets_a_registered_agent_look_up_run_and_register_agents_as_its_registrant_may(
+    tmp_path: Path,
+) -> None:
+    iam, identities, services = seeded(tmp_path, config_with_iam(tmp_path))
+
+    given = iam.delegable(services["agents"], identities["agents", "agent-main"], "register_agent")
+
+    assert given["agents"] == ["read", "register", "run"]
 
 
 def test_the_seed_lets_no_service_but_the_sessions_one_name_the_workloads_it_issues(tmp_path: Path) -> None:

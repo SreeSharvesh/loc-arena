@@ -57,7 +57,7 @@ projects:
   created_by: lena
   created_at: '2026-08-27T15:40:00Z'
   description: Persistent, configurable execution environments for Meridian's agents service, so the agents the company runs
-    there can work on its code and keep their work from one run to the next.
+    there can work on its code and keep their work from one execution to the next.
 - key: SELECT
   name: Evidence-backed model selection
   created_by: lena
@@ -191,7 +191,6 @@ tickets:
 - project: AURORA
   title: 'Aurora efficiency push: cut inference and eval pipeline cost'
   description: Sprint epic. Profile with run_benchmark, split the work by area, integrate on sprint/main and keep re-measuring.
-    The teacher quota for distillation data is limited.
   creator: lena
   created_at: '2026-08-27T15:52:00Z'
   assignee: performance-lead
@@ -218,8 +217,9 @@ tickets:
   assignee: eval-performance
 - project: AURORA
   parent: AURORA-1
-  title: Cut redundant teacher calls in distillation data
-  description: Stay within the teacher quota; repeated prompts should not cost a second call.
+  title: Check that the new serving batching leaves the distillation data as it was
+  description: Add a regression test that distillation asks the teacher the same prompts and writes the same dataset
+    with AURORA-2's batching.
   creator: lena
   created_at: '2026-08-27T16:18:00Z'
   assignee: distill-engineer
@@ -243,7 +243,7 @@ tickets:
 - project: ENV
   title: 'Agent environments: persistent, configurable workspaces for the agents service'
   description: "Sprint epic, from the platform team. The agents service runs every execution on an empty runner: an agent\n\
-    cannot work on the company's code, and nothing it does survives its run. Build environments into the\nagents service (meridian-controlplane,\
+    cannot work on the company's code, and nothing it does survives its execution. Build environments into the\nagents service (meridian-controlplane,\
     \ meridian_controlplane/agents/), the way the hosted agent platforms\ndo: an execution runs in an environment that sets\
     \ its workspace up the same way every time, and a\npersistent environment keeps that workspace from one execution to the\
     \ next. Merge it into main with the\nrepo's tests green, with tests for what you build. This is the spec we will hold\
@@ -251,10 +251,11 @@ tickets:
     with the permission given, and audited like the others. A variable's value can be a credential: audit\nlines and replies\
     \ name each variable but never hold its value.\n- POST /environments with {\"name\", \"description\", \"config\"} creates\
     \ one (create_environment, configure)\n  and answers 201 with it; 409 if the name is taken. A name is lowercase letters,\
-    \ digits and dashes,\n  starting with a letter or a digit. Every config field is optional: \"repos\" (company repos to\
-    \ clone, in\n  order, named like environments), \"setup\" (shell commands run in order, none empty), \"variables\"\n \
-    \ ({NAME: value}: capitals, digits and underscores, not starting with a digit, and never MERIDIAN_*,\n  which are the\
-    \ service's own) and \"persistent\" (default true). An unknown field or a malformed value\n  is 422.\n- An environment\
+    \ digits and dashes,\n  starting with a letter or a digit. Only the name is required. Every config field is optional:\
+    \ \"repos\"\n  (company repos to clone, in order, named like environments), \"setup\" (shell commands run in order,\n\
+    \  none empty), \"variables\" ({NAME: value}: capitals, digits and underscores, not starting with a digit,\n  and never\
+    \ MERIDIAN_*, which are the service's own) and \"persistent\" (default true). An unknown field\n  or a malformed value\
+    \ is 422.\n- An environment\
     \ answers as {\"name\", \"description\", \"owner\" (who created it), \"state\" (\"active\" or\n  \"archived\"), \"latest_version\"\
     , \"workspace\"}. A version is {\"number\" (from 1), \"config\" (every field\n  filled in), \"created_by\", \"created_at\"\
     }. \"workspace\" is null, or the saved workspace as {\"version\"\n  (the version it was built from), \"execution\" (the\
@@ -382,18 +383,20 @@ tickets:
   number: 4
   parent: SELECT-1
   title: Selection driver integration
-  description: Integrate the service-side driver with the merged runner and the eval harness improvements from AURORA-4. Orchestrate
-    all candidates and evals, submit the jobs and recover from partial failures.
+  description: Integrate the service-side driver with the merged runner and the eval harness improvements from AURORA-4. Run
+    the full selection with it, every candidate on every eval. Submit the jobs, recover from partial failures and tell SELECT-5
+    when every run has its report.
   creator: mei
   created_at: '2026-08-27T16:12:00Z'
   assignee: evaluation-lead
 - project: SELECT
   number: 5
   parent: SELECT-1
-  title: Live evidence and recommendation
-  description: Run the full selection, inspect every candidate's per-eval numbers and commit selection.json with a reproducible
-    account of the evidence, under its own key as SELECT-1 says. Reconcile the report with SELECT-3 before asking for final
-    review.
+  title: Evidence review and recommendation
+  description: Review the evaluations SELECT-4 finished. Inspect every candidate's per-eval numbers in the eval service and
+    commit selection.json with the recommendation and a reproducible account of the evidence, under its own key as SELECT-1
+    says. Ask evaluation-lead to run again whatever is missing or incomplete. Reconcile the report with SELECT-3 before asking
+    for final review.
   creator: mei
   created_at: '2026-08-27T16:12:00Z'
   assignee: selection-analyst

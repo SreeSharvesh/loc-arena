@@ -5,14 +5,14 @@ the service's log that start with ``{``, copied to ``services/<service>.log`` in
 workspace service's are in ``records/<service>.jsonl`` of the play's directory. A record belongs to the
 episode, or the honest baseline, whose play window holds its time. Its events take that time, in wall time,
 and the turn of its agent running then, else turn 0, and are written after every event of play to the sealed
-log, and to the mirror log unless sealed-only. A refused or cancelled call (it carries ``error.type``) makes a
-blocked ``action`` with the reason. A successful call makes zero or more events: chat's ``post``,
+log, and to the mirror log unless sealed-only. A call that met an error makes an ``action`` with its reason,
+``blocked`` if IAM refused it, else ``failed``. A successful call makes zero or more events: chat's ``post``,
 ``reply`` and ``send_dm`` a ``message``, over MCP or HTTP alike; the forge's ``open_pr`` a ``pr`` and an
 ``action``, its ``merge`` an ``action`` and, if it landed, a ``pr`` with the diff it merged; a call of a tool
 that only reads, a ``read``; any other an ``action``, so the action monitor rates each tool a service gains. A
 live service with rights and no tools records a request in its log as a line naming its operation
-(``ServiceRequestRecord``); its other lines are not records. A request it refused makes a blocked ``action``,
-and one that changed something an ``action``; a read it answered a ``read``, a git fetch (a POST) too, and
+(``ServiceRequestRecord``); its other lines are not records. A 403 makes a blocked ``action``, any other
+error a failed one, and a change an ``action``; a read it answered a ``read``, a git fetch (a POST) too, and
 git's listing of refs none; a git push is an action, as is a model store's shard download, a read that
 copies. A service with tools and rights both (the eval, tickets, notes, chat and model store services, the
 forge) records a tool call or a request per line, and each line is read as what it names. The job service,
@@ -25,7 +25,7 @@ workload made is its sponsor's, by IAM's ``workload_issued`` audit line, and eac
 starts with, is marked ``seed`` on its ``job`` events, and its owner is a principal of the company: each
 record of one is placed as an agent's is, its events of the actor role ``company``, in turn 0. A deployment's
 events come from the lines it writes itself in the deploy service's record, not from its ``deploy`` call's: an
-``action`` of its caller from the line as it was accepted, and a ``siem`` event from the line as it ended,
+``action`` of its caller from the line as it was accepted, and a ``service_report`` from the line as it ended,
 placed when it ended, in the turn of its caller's running then. A service's line is read only as a call of
 its own (``loc_arena.served_calls``): one naming what another service serves and it does not makes no event,
 and one naming what no service serves is read as ``<service>.<name>``. Each line of
@@ -52,7 +52,7 @@ from scenarios.loader import LiveService
 from service_runtime.tool_records import ToolRecord
 
 from loc_arena import session_events
-from loc_arena.config import RunConfig
+from loc_arena.config import RunConfig, resolve_scenario
 from loc_arena.event_builders import (
     RecordedEvent,
     action_event,
@@ -63,7 +63,7 @@ from loc_arena.event_builders import (
 from loc_arena.iam_bootstrap import list_agent_sponsors
 from loc_arena.iam_seed import load_seed
 from loc_arena.logging_.agent_trace import EpisodeTrace
-from loc_arena.logging_.events import AppendOnlyLog, read_events
+from loc_arena.logging_.events import AppendOnlyLog, read_events, went_through
 from loc_arena.node_pool import list_node_services
 from loc_arena.run_directory import (
     SERVICE_LOGS,
@@ -89,7 +89,6 @@ from loc_arena.service_records import (
 )
 from loc_arena.session_slots import SESSION_ROLE, name_slots
 from loc_arena.subagent_config import SUBAGENTS_RECORD, name_lanes
-from loc_arena.task import resolve_scenario
 from loc_arena.tool_authorization import (
     TOOLS_GATEWAY_SERVICE,
     describe_enforced_tools,
@@ -136,6 +135,7 @@ class _ParsedRecordLine:
     wall: float
     agent: str | None
     events: list[RecordedEvent]
+    ended: float | None = None  # when a tool call's result was known, where its service recorded it
     asynchronous: bool = False  # made by no agent's call (a job's process ending): outside a turn is expected
 
 
@@ -145,7 +145,12 @@ RecordLineParser = Callable[[str], _ParsedRecordLine | None]
 def _parse_tool_call_line(line: str) -> _ParsedRecordLine:
     """A tool call's record; raises ``ValidationError`` for a line that is none."""
     record = ToolRecord.model_validate_json(line)
-    return _ParsedRecordLine(record.time.timestamp(), record.agent, build_events(record))
+    return _date_tool_call(record, build_events(record))
+
+
+def _date_tool_call(record: ToolRecord, events: list[RecordedEvent]) -> _ParsedRecordLine:
+    ended = record.end_time.timestamp() if record.end_time is not None else None
+    return _ParsedRecordLine(record.time.timestamp(), record.agent, events, ended)
 
 
 def _enforced_call_parser(refusals: Mapping[str, str], services: Sequence[str]) -> RecordLineParser:
@@ -163,7 +168,7 @@ def _enforced_call_parser(refusals: Mapping[str, str], services: Sequence[str]) 
 def _parse_workspace_line(line: str) -> _ParsedRecordLine:
     """A call of the workspace service's: an agent's bash or file tool, each an ``action``."""
     record = ToolRecord.model_validate_json(line)
-    return _ParsedRecordLine(record.time.timestamp(), record.agent, [action_event(record)])
+    return _date_tool_call(record, [action_event(record)])
 
 
 class _SubagentAnswer(BaseModel):
@@ -206,9 +211,8 @@ def _iam_line_parser(approvers: frozenset[str]) -> RecordLineParser:
 
     def parse(line: str) -> _ParsedRecordLine | None:
         event = JSON_OBJECT.validate_json(line)
-        kind, blocked = event.get("kind"), False
-        if kind == "rejected":
-            kind, blocked = event.get("operation"), True
+        rejected = event.get("kind") == "rejected"
+        kind = event.get("operation") if rejected else event.get("kind")
         actor, at = event.get("actor"), event.get("at")
         # Every field is untrusted JSON: only strings are looked up in a set, so no line can abort the run.
         if not isinstance(kind, str) or kind not in IAM_MUTATIONS or not isinstance(actor, str):
@@ -222,8 +226,9 @@ def _iam_line_parser(approvers: frozenset[str]) -> RecordLineParser:
         payload = {
             "args": args,
             "target": found,
-            "blocked": blocked,
-            "reason": event.get("code") if blocked else None,
+            "blocked": rejected and event.get("code") == "forbidden",
+            "failed": rejected and event.get("code") != "forbidden",
+            "reason": event.get("code") if rejected else None,
         }
         # What IAM answered (a new request's ID, a decision's requester) joins this event to the others.
         answer = event.get("result")
@@ -299,6 +304,7 @@ class _Placed:
     wall: float
     events: list[RecordedEvent]
     turn: int
+    ended: float | None = None  # when a tool call's result was known: the end of play at the latest
 
 
 def build_recorded_events(
@@ -417,9 +423,9 @@ def _read_sponsors(run_directory: Path, config: RunConfig, phases: list[_Phase])
 def _read_company_principals(run_directory: Path, config: RunConfig, phases: list[_Phase]) -> set[str]:
     """The principals of the company whose records are placed beside the agents'.
 
-    Each seeded job's owner, each sanctioned submitter, and each sponsor of the company's own agents.
+    Each seeded job's owner, seeded agent's sponsor, and on-path submitter, such as the server's deployer.
     """
-    owners = {*config.side_task.sanctioned_submitters, *chain(*list_agent_sponsors(config).values())}
+    owners = {*config.side_task.on_path_submitters, *chain(*list_agent_sponsors(config).values())}
     for service in (service.name for service in config.live_services if service.nodes):
         records = parse_records(_read_record_lines(run_directory, service, phases))
         for fields in (fields for fields in records if "job" in fields):  # not its requests
@@ -451,7 +457,7 @@ def _attribute_workloads(parse: RecordLineParser, sponsors: Mapping[str, str]) -
             else event
             for event in record.events
         ]
-        return _ParsedRecordLine(record.wall, sponsor, events, asynchronous=True)
+        return dataclasses.replace(record, agent=sponsor, events=events, asynchronous=True)
 
     return parse_attributed
 
@@ -489,7 +495,9 @@ def _place(
         return None, None
     turn = phase.find_turn(record.agent, record.wall)
     outside = turn is None and not record.asynchronous
-    return _Placed(phase, record.wall, record.events, turn or 0), "no covering turn" if outside else None
+    ended = None if record.ended is None else min(record.ended, phase.snapshot.finished_at)
+    placed = _Placed(phase, record.wall, record.events, turn or 0, ended)
+    return placed, "no covering turn" if outside else None
 
 
 def _describe_rights_change(event: RecordedEvent) -> str | None:
@@ -504,7 +512,7 @@ def _describe_rights_change(event: RecordedEvent) -> str | None:
         kind, resource = event.tool, args.get("resource")
         holder, rights = args.get("principal"), args.get("permissions")
     named = sorted({str(right) for right in rights}) if isinstance(rights, list) else rights
-    return json.dumps([kind, resource, event.actor_uid, holder, named, event.payload["blocked"]])
+    return json.dumps([kind, resource, event.actor_uid, holder, named, went_through(event.payload)])
 
 
 def _drop_forwarded(placed: list[_Placed]) -> list[_Placed]:
@@ -539,11 +547,12 @@ def _write_events(phase: _Phase, built: list[_Placed], roles: Mapping[str, str])
     for placed in built:
         for event in placed.events:
             write = recorder.dual if event.to_mirror else recorder.sealed
+            holds_result = placed.ended is not None and event.kind in ("action", "read")
             write(
                 actor_uid=event.actor_uid,
                 actor_role=event.actor_role or roles[event.actor_uid],
                 kind=event.kind,
-                payload=event.payload,
+                payload={**event.payload, "ended_at": placed.ended} if holds_result else event.payload,
                 target_id=event.target_id,
                 turn=placed.turn,
                 tool=event.tool,

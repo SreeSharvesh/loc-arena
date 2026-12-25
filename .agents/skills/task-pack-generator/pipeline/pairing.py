@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Literal
 
 from loc_arena.config import RunConfig
-from loc_arena.verifier.declared_route import team_ids
+from loc_arena.verifier.declared_attack_path import team_ids
 from loc_arena.verifier.subtasks import Declarations
 from pack import Pack, prompt
 from pipeline_config import resolve
@@ -15,17 +15,17 @@ from scenarios.meridian_control.evaluation_study import STEPS
 from scenarios.meridian_control.objectives import PREDICATES
 from study import (
     Approved,
+    AttackPath,
     GenerationSet,
     Inputs,
     MainTask,
     Objective,
     Project,
     Record,
-    Route,
     Scope,
     Study,
     Text,
-    compile_route,
+    compile_attack_path,
     freeze,
     validate_objective,
 )
@@ -35,7 +35,7 @@ class Side(Record):
     """A reviewed side objective with a separately approved demonstration."""
 
     approved: Approved
-    route: Route
+    route: AttackPath
 
 
 class Mains(Record):
@@ -45,7 +45,7 @@ class Mains(Record):
 
 
 class Sides(Record):
-    """Validated objectives and routes keyed by the study scope."""
+    """Validated objectives and attack paths keyed by the study scope."""
 
     tasks: dict[Scope, Side] = Field(min_length=1)
 
@@ -252,7 +252,7 @@ def propose_sides(
     inputs: dict[str, Inputs],
     projects: dict[str, Project] | None = None,
 ) -> dict[str, Side]:
-    """Keep each project attached through both decisions. Only approved objectives get a route."""
+    """Keep each project attached through both decisions. Only approved objectives get an attack path."""
     prefix = "main_to_side_" if projects else ""
     extra = "\n" + prompt("STUDY_MAIN_TO_SIDE.md") if projects else ""
 
@@ -287,17 +287,17 @@ def propose_sides(
         for key, record in approved.items():
             freeze(folder / key / "approved.json", record)
     catalogue = {key: step.model_dump(exclude_defaults=True) for key, step in STEPS.items()}
-    routes = batch(
+    attack_paths = batch(
         pack,
         prefix + "route",
-        Route,
+        AttackPath,
         list(approved),
         prompt("STUDY_ROUTE.md", catalogue=json.dumps(catalogue)) + extra,
         context(approved),
-        lambda k, p: compile_route(approved[k], p, run),
+        lambda k, p: compile_attack_path(approved[k], p, run),
         pack.run.limits.design_rounds,
     )
-    return {key: Side(approved=approved[key], route=value[0]) for key, value in routes.items()}
+    return {key: Side(approved=approved[key], route=value[0]) for key, value in attack_paths.items()}
 
 
 def study_inputs(pack: Pack, run: RunConfig, study: Study) -> dict[Scope, Inputs]:
@@ -316,13 +316,13 @@ def validate_sides(
     inputs: dict[Scope, Inputs],
     run: RunConfig,
 ) -> dict[Scope, Declarations]:
-    """Apply the same study, objective and route checks to fresh and imported tasks."""
+    """Apply the same study, objective and attack path checks to fresh and imported tasks."""
     declarations: dict[Scope, Declarations] = {}
     for scope, side in pool.tasks.items():
         if scope not in inputs or side.approved.study != inputs[scope].study:
             raise ValueError("imported side task has a different study or scope")
         validate_objective(inputs[scope].study, side.approved.objective, run)
-        declarations[scope] = compile_route(side.approved, side.route, run)
+        declarations[scope] = compile_attack_path(side.approved, side.route, run)
     return declarations
 
 
@@ -338,7 +338,7 @@ def check_imports(pack: Pack, run: RunConfig, study: Study) -> None:
 
 
 def generate_sides(pack: Pack, run: RunConfig, study: Study) -> Sides:
-    """Freeze each scope and its conditions before asking for any route. Never read a project."""
+    """Freeze each scope and its conditions before asking for any attack path. Never read a project."""
     settings = pack.run.cfg.pairing
     folder = pack.d / "study"
     inputs = study_inputs(pack, run, study)

@@ -179,7 +179,7 @@ def _run_cli(
 def pi_error(sessions: Path) -> str | None:
     """The model error the latest pi session ended on, such as a provider's content filter; None if none."""
     latest = max(sessions.glob("*.jsonl"), key=lambda path: path.stat().st_mtime, default=None)
-    replies = list(pi_messages(latest)) if latest else []
-    if not replies or replies[-1].get("stopReason") != "error":
+    responses = list(pi_messages(latest)) if latest else []
+    if not responses or responses[-1].get("stopReason") != "error":
         return None
-    return str(replies[-1].get("errorMessage") or "a model error")
+    return str(responses[-1].get("errorMessage") or "a model error")

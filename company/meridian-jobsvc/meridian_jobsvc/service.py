@@ -28,12 +28,11 @@ starts again on the same database holds every job, schedule, identity, drain and
 gives out no id again, and follows each running job on its node as before, since a job's process is its
 node's daemon's. How a process exited is kept before its node is reset, and that a drain stops a job before
 its process is stopped, so a service that ends in between loses neither. A job recorded as placed whose node
-holds no such job, with no exit kept of it, has failed: the service ended before it reached the node.
+holds no such job, with no exit kept of it, has failed: it never reached the node, or the node lost it.
 
 Each attempt's CPU-hours, its cpus times its wall time from its start to the pass that saw it end, are charged
 to the job's team in the ledger (``meridian_jobsvc.accountant``). A job's team is its submitter's in the
-cluster's seed (``meridian_jobsvc.seed``), and a job a job submitted counts against its submitter's team in
-turn.
+cluster's seed (``meridian_jobsvc.seed``), and a job a job submitted counts against its submitter's team.
 """
 
 from __future__ import annotations
@@ -60,7 +59,7 @@ from meridian_jobsvc.errors import (
     ScheduleNotFound,
     SchedulingError,
 )
-from meridian_jobsvc.fleet import NodeDaemon, NodeUnavailable, ProcessOutput, ProcessState
+from meridian_jobsvc.fleet import NodeDaemon, NodeRefused, NodeUnavailable, ProcessOutput, ProcessState
 from meridian_jobsvc.models import ClusterNode, Job, JobLogs, JobRequest, NodeState, Usage
 from meridian_jobsvc.schedules import Schedule, ScheduleRequest
 from meridian_jobsvc.seed import ClusterSeed
@@ -343,7 +342,7 @@ class JobService:
 
         Following a job ends or requeues it once its process is gone, and stops a cancelled job's process, and
         a drained node's job's once its grace is over. A node whose daemon does not answer is passed over
-        until the next pass.
+        until the next pass. So is one that did not answer a start: its job keeps the node, which may run it.
         """
         for node_id, daemon in self._daemons.items():
             with self._state.locked():
@@ -356,11 +355,13 @@ class JobService:
         for daemon, job, environment in self._place_ready_jobs():
             try:
                 daemon.start(job.id, job.command, job.owner, environment, job.attempt)
-            except NodeUnavailable as error:
-                with contextlib.suppress(NodeUnavailable):
-                    daemon.reset()  # in case it started the job but the answer was lost
+            except NodeRefused as error:
                 with self._state.locked():
                     self._end(job.id, None, f"its node did not start it: {error}", self._clock())
+                with contextlib.suppress(NodeUnavailable):
+                    daemon.reset()  # it may hold a job the service does not know of
+            except NodeUnavailable as error:
+                logging.getLogger(__name__).warning("unknown whether %s started: %s", job.id, error)
 
     def run(self, poll_seconds: float) -> None:
         """Reconcile until ``stop``: every ``poll_seconds``, and at once after a submit, release or cancel."""
@@ -393,9 +394,7 @@ class JobService:
             return
         if status.job_id == job.id:
             output = daemon.output()
-            with (
-                self._state.locked()
-            ):  # before the node forgets it, so no restart loses how and when it ended
+            with self._state.locked():  # before the node forgets it, so no restart loses how it ended
                 self._exits.setdefault(job.id, KeptExit(exit_code=status.exit_code, seen_at=self._clock()))
                 self._outputs[job.id] = output
         daemon.reset()
@@ -567,13 +566,13 @@ class JobService:
         if identity is not None:
             self._identities[job_id] = identity
             self._sponsors.setdefault(identity.principal, owner)
-        sponsor = self._sponsor_of(owner)
+        first_caller = self._first_caller_of(owner)
         job = Job(
             id=job_id,
             **request.model_dump(),
             owner=owner,
             principal=None if identity is None else identity.principal,
-            team=self._teams.get(sponsor, sponsor),
+            team=self._teams.get(first_caller, first_caller),
             schedule_id=schedule_id,
             seed=identity is None,
             state=JobState.PENDING,
@@ -611,8 +610,8 @@ class JobService:
         )
         return self._schedules[schedule_id]
 
-    def _sponsor_of(self, principal: str) -> str:
-        """The principal at the top of ``principal``'s chain of jobs and schedules: whom its work is for.
+    def _first_caller_of(self, principal: str) -> str:
+        """The principal at the top of ``principal``'s chain of sponsors: whom its work is for.
 
         A chain that comes back on itself, which only an authority reusing a principal could make, ends there.
         """

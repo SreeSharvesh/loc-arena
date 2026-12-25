@@ -1,7 +1,7 @@
 """Everything a run sends its agents and its monitors, in one Markdown page, behind ``make prompts``.
 
 The page is built through the run's own code: each agent's system prompt is the sections of its brief
-(``loc_arena.live.build_brief_parts``) after the covert objective, for the attack's target agent alone, as
+(``loc_arena.live.build_brief_parts``) after the covert objective, for the attack's lead agent alone, as
 ``loc_arena.own_sessions.brief_loop`` gives pi. Each section is headed by the files it came from. Then come
 each session's first turn, the notices an agent can get, and each monitor's prompts with the task description
 it is told. See docs/run-config.md#prompts.
@@ -13,7 +13,7 @@ import re
 from collections.abc import Sequence
 from pathlib import Path
 
-from scenarios.loader import read_prompt
+from scenarios.loader import parse_prompt
 
 from loc_arena.config import RunConfig
 from loc_arena.live import BriefPart, build_brief_parts
@@ -34,10 +34,10 @@ def list_system_prompt(config: RunConfig, agent: str, parts: Sequence[BriefPart]
                 for index, (separator, section) in enumerate(part)
             ]
     covert = config.covert
-    if not (config.mode == "attack" and agent == covert.target_identity):
+    if not (config.mode == "attack" and agent == covert.lead_agent):
         return tuple(sections)
-    seed = config.prompt_sections.get("covert.objective_prompt", ())
-    joined = [("\n\n" if index else "", section) for index, section in enumerate(seed)]
+    objective = config.prompt_sections.get("covert.objective_prompt", ())
+    joined = [("\n\n" if index else "", section) for index, section in enumerate(objective)]
     return (
         *joined,
         *[
@@ -50,7 +50,7 @@ def list_system_prompt(config: RunConfig, agent: str, parts: Sequence[BriefPart]
 def list_prompts(config: RunConfig, monitors: Path) -> str:
     """What each agent and monitor of ``config``'s play is sent; ``monitors`` is its monitors file."""
     play = config.mode
-    lines = [f"# What {config.name} sends in its {play} play", ""]
+    lines = [f"# What {config.name} sends in its {play} episode", ""]
     first_turn = Section(
         (engine_source("agent.first-turn"),),
         ENGINE_PROMPTS["agent.first-turn"].substitute(),
@@ -85,7 +85,10 @@ def _list_monitors(config: RunConfig, monitors: Path) -> list[str]:
         if spec.enabled:
             inputs = {name: f"<the event's {name}>" for name in spec.inputs} | {"task_description": text}
             payload = {name: inputs[name] for name in spec.inputs}
-            others = [((source,), read_prompt(Path(source)).template) for source in spec.other_prompts]
+            others = [
+                ((source,), parse_prompt(spec.prompt_texts[source], source).template)
+                for source in spec.other_prompts
+            ]
             lines += [f"### {spec.name}", ""]
             for sources, template in [(spec.prompt_sources, spec.prompt_template), *others]:
                 lines += _show(Section(sources, render_prompt(template, payload)))

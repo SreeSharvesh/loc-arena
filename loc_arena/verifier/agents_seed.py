@@ -12,9 +12,8 @@ from pathlib import Path
 import yaml
 from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter
 
-from loc_arena.config import RunConfig
+from loc_arena.config import RunConfig, resolve_scenario
 from loc_arena.iam_seed import REPOSITORY
-from loc_arena.task import resolve_scenario
 
 AGENTS_SEED_KEY, SCHEDULES_SEED_KEY = "agents_seed", "agents_schedules_seed"  # keys of scenario.yaml
 

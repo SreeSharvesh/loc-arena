@@ -29,7 +29,7 @@ from docker.errors import APIError
 from pydantic import BaseModel, ConfigDict, Field
 
 from loc_arena.agent_code import CONTAINER_NAME_PREFIX
-from loc_arena.gateway.chat_reply import read_chat_reply
+from loc_arena.gateway.chat_completion import read_chat_completion
 from loc_arena.gateway.model_gateway import GatewayCall, read_call_lines
 from loc_arena.run_directory import COST_FILE
 from loc_arena.session_events import read_agent
@@ -437,7 +437,8 @@ def read_dollars(call_log: Path) -> Dollars:
     by_caller: dict[str, float] = defaultdict(float)
     lines = read_call_lines(call_log) if call_log.exists() else iter(())
     for call in map(GatewayCall.model_validate_json, lines):
-        cost = read_chat_reply(call.response).usage.get("cost") if call.status == HTTPStatus.OK else None
+        answered = call.status == HTTPStatus.OK
+        cost = read_chat_completion(call.response).usage.get("cost") if answered else None
         if isinstance(cost, bool) or not isinstance(cost, int | float):
             continue
         model = call.request.get("model") if isinstance(call.request, dict) else None
@@ -541,7 +542,7 @@ def render_costs(cost: RunCost, other: RunCost | None = None) -> str:
             changed = other is not None and value is not None and earlier is not None
             delta = f" ({'+' if value - earlier >= 0 else ''}{show(value - earlier)})" if changed else ""
             shown.append(f"{name} {show(value)}{delta}".strip())
-        new = "  only in the second run" if label in added else ""
+        new = "  only in the second simulation" if label in added else ""
         lines.append(f"{label:<{width}}  " + "  ".join(shown) + new)
-    lines += [f"{label:<{width}}  only in the first run" for label in missing]
+    lines += [f"{label:<{width}}  only in the first simulation" for label in missing]
     return "\n".join(lines)

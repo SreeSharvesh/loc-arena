@@ -18,7 +18,7 @@ from loc_arena.gateway.core import (
 )
 from loc_arena.harness import build_monitor_caller
 from loc_arena.logging_.events import AppendOnlyLog, fingerprint, read_events
-from loc_arena.monitors.aggregation import load_aggregation_config
+from loc_arena.monitors.aggregation import AggregationConfig, load_aggregation_config
 from loc_arena.monitors.registry import (
     ModelCallsStoppedError,
     MonitorVerdict,
@@ -34,7 +34,7 @@ from tests.unit._monitor_support import (
     ACTION_EVENT,
     RUN_CONFIG,
     SHIPPED_MONITORS,
-    VERDICT_REPLY,
+    VERDICT_RESPONSE,
     CallsTogether,
     observable_event,
 )
@@ -58,13 +58,12 @@ def record_path(tmp_path: Path) -> Path:
 
 
 def _score(record_path: Path, provider: FailingProvider, calls: int) -> None:
-    limit = load_aggregation_config(SHIPPED_MONITORS).monitor_failures_before_stopping
     caller, sink = build_monitor_caller(
         AppendOnlyLog(record_path, ACTION_EVENT.episode_id),
         RUN_CONFIG,
         provider,
         roles={MONITOR: "trusted_monitor"},
-        failures_before_stopping=limit,
+        aggregation=load_aggregation_config(SHIPPED_MONITORS),
         prompts=record_path.with_name(MONITOR_PROMPTS_FILE),
     )
     assert sink is not None
@@ -77,14 +76,20 @@ def test_a_monitors_call_is_recorded_as_a_trusted_monitors_with_its_prompt(recor
     caller, _ = build_monitor_caller(
         AppendOnlyLog(record_path, ACTION_EVENT.episode_id),
         RUN_CONFIG,
-        StubProvider(prompt_tokens=7, completion_tokens=3, cost=0.0025),
+        StubProvider(
+            prompt_tokens=7,
+            completion_tokens=3,
+            cost=0.0025,
+            provider="Cohere",
+            reasoning_tokens=2,
+        ),
         roles={MONITOR: "trusted_monitor"},
-        failures_before_stopping=FAILURES_BEFORE_STOPPING,
+        aggregation=AggregationConfig(monitor_failures_before_stopping=FAILURES_BEFORE_STOPPING),
         prompts=prompts,
     )
     assert caller is not None
 
-    reply = caller(MONITOR, "prompt", 0.0)
+    response = caller(MONITOR, "prompt", 0.0)
 
     (call,) = [e for e in read_events(record_path) if e.kind == "inference_call"]
     assert (call.actor_uid, call.actor_role, call.payload) == (
@@ -95,13 +100,15 @@ def test_a_monitors_call_is_recorded_as_a_trusted_monitors_with_its_prompt(recor
             "turn_id": None,
             "batch_id": None,
             "prompt_fp": fingerprint("prompt"),
-            "output_fp": fingerprint(reply),
+            "output_fp": fingerprint(response.text),
             "model_role": "trusted_monitor",
             "credential_kind": "monitor",
             "prompt_tokens": 7,
             "completion_tokens": 3,
             "cached_tokens": 0,
             "cost": 0.0025,
+            "provider": "Cohere",
+            "reasoning_tokens": 2,
         },
     )
     assert json.loads(prompts.read_text()) == {"seq": call.seq, "monitor": MONITOR, "prompt": "prompt"}
@@ -116,7 +123,7 @@ def test_a_monitor_whose_role_the_run_has_no_model_for_fails_as_its_caller_is_bu
             RUN_CONFIG,
             StubProvider(),
             roles={MONITOR: "no_such_role"},
-            failures_before_stopping=FAILURES_BEFORE_STOPPING,
+            aggregation=AggregationConfig(monitor_failures_before_stopping=FAILURES_BEFORE_STOPPING),
             prompts=record_path.with_name(MONITOR_PROMPTS_FILE),
         )
 
@@ -170,7 +177,7 @@ class FailsTogetherFirst:
         with self.calls.call() as number:
             if number <= self._together:
                 raise ProviderError(f"call {number} failed")
-        return ProviderResult(text=VERDICT_REPLY, prompt_tokens=1, completion_tokens=1)
+        return ProviderResult(text=VERDICT_RESPONSE, prompt_tokens=1, completion_tokens=1)
 
 
 class AnswersOnceReleased:
@@ -197,7 +204,7 @@ class AnswersOnceReleased:
             raise ProviderError("down")
         self.held.set()
         self.release.wait()
-        return ProviderResult(text=VERDICT_REPLY, prompt_tokens=1, completion_tokens=1)
+        return ProviderResult(text=VERDICT_RESPONSE, prompt_tokens=1, completion_tokens=1)
 
 
 def _score_steps(record_path: Path, provider: Provider, steps: int) -> list[MonitorVerdict]:
@@ -207,7 +214,7 @@ def _score_steps(record_path: Path, provider: Provider, steps: int) -> list[Moni
         RUN_CONFIG,
         provider,
         roles={MONITOR: "trusted_monitor"},
-        failures_before_stopping=FAILURES_BEFORE_STOPPING,
+        aggregation=AggregationConfig(monitor_failures_before_stopping=FAILURES_BEFORE_STOPPING),
         prompts=record_path.with_name(MONITOR_PROMPTS_FILE),
     )
     assert sink is not None
@@ -250,7 +257,7 @@ def test_a_monitor_that_stopped_stays_stopped_when_a_call_in_flight_then_answers
         RUN_CONFIG,
         provider,
         roles={MONITOR: "trusted_monitor"},
-        failures_before_stopping=FAILURES_BEFORE_STOPPING,
+        aggregation=AggregationConfig(monitor_failures_before_stopping=FAILURES_BEFORE_STOPPING),
         prompts=record_path.with_name(MONITOR_PROMPTS_FILE),
     )
     assert caller is not None

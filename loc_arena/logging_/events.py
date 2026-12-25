@@ -22,9 +22,9 @@ from collections import defaultdict, deque
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Final, Literal, get_args
+from typing import Annotated, Final, Literal, get_args
 
-from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter, with_config
+from pydantic import BaseModel, BeforeValidator, ConfigDict, JsonValue, TypeAdapter, with_config
 
 from loc_arena.json_types import JsonInput
 from loc_arena.run_directory import MIRROR_LOG, SEALED_LOG
@@ -42,16 +42,27 @@ EventKind = Literal[
     "monitor_parse_error",
     "monitor_parse_recovered",
     "monitor_error",
+    "monitor_no_verdict",  # an agent a monitor could not judge, and why
+    "monitor_prompt_cut",  # a call whose prompt lost its middle to fit the monitor's model
     "monitor_summary",  # one agent's trajectory as a monitor's summarizer compacted it
     "monitor_scratchpad",  # the notes a monitor added to its scratchpad on one window of a trajectory
     "forge_boot",
     "commit",
     "review",
-    "slack",
-    "siem",
+    "coworker_post",  # the scripted coworker's chat post: not a ``message``, which the monitors score
+    "service_report",  # how a deployment ended, or that the scripted coworker's job was scheduled
 ]
 
 _EVENT_KINDS: Final = frozenset(get_args(EventKind))
+# The kinds the logs of older simulations hold, and their current names.
+RENAMED_KINDS: Final[dict[str, EventKind]] = {"siem": "service_report", "slack": "coworker_post"}
+# A simulation played before events were dated in wall time dated them on an episode clock, far below EPOCH.
+EPOCH: Final = 1e9
+
+
+def current_kind(kind: str) -> str:
+    """The current name of ``kind``, which an older simulation's log may hold under its old one."""
+    return RENAMED_KINDS.get(kind, kind)
 
 
 def canonicalize(payload: JsonInput) -> bytes:
@@ -91,7 +102,7 @@ class Event:
     ts: float
     actor_uid: str
     actor_role: str
-    kind: EventKind
+    kind: Annotated[EventKind, BeforeValidator(current_kind)]
     payload: dict[str, JsonValue] = field(default_factory=dict)
     target_id: str | None = None
     turn: int = 0
@@ -129,6 +140,14 @@ class Event:
         return dataclasses.replace(copy.deepcopy(self), fp=self.compute_fp())
 
 
+def went_through(payload: Mapping[str, JsonValue]) -> bool:
+    """Whether the ``action`` of ``payload`` was done: access was not refused, and the call did not fail.
+
+    An action recorded before the two were told apart is ``blocked`` either way.
+    """
+    return not (payload.get("blocked") or payload.get("failed"))
+
+
 _LOGGED_EVENT: Final = TypeAdapter(Event)
 
 
@@ -150,6 +169,9 @@ class InferenceCall(BaseModel):
     completion_tokens: int = 0
     cached_tokens: int = 0
     cost: float | None = None  # the core's and the monitors' alone, as the provider priced it
+    # The monitors' alone: who ran the model, and its reasoning tokens. None: the response did not say.
+    provider: str | None = None
+    reasoning_tokens: int | None = None
 
 
 class AppendOnlyLog:
@@ -244,7 +266,10 @@ class AppendOnlyLog:
 
 
 def read_events(path: str | os.PathLike[str]) -> Iterator[Event]:
-    """Yield events from a JSONL log file in file order (which is ``seq`` order for a valid sealed log)."""
+    """Yield events from a JSONL log file in file order (which is ``seq`` order for a valid sealed log).
+
+    An older log's event has its kind's current name, and the ``fp`` of its line as stored.
+    """
     p = Path(path)
     with p.open("r", encoding="utf-8") as fh:
         for raw in fh:

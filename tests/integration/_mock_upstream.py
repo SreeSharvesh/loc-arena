@@ -1,14 +1,14 @@
-"""A stand-in for OpenRouter, run in a container beside the model gateway: it replies with what it received.
+"""A stand-in for OpenRouter, run in a container beside the model gateway: it answers with what it received.
 
-Each reply's content is a JSON echo of the request's path, the SHA-256 of its ``Authorization`` header and its
-body. A model ending in ``-slow`` streams one chunk a second for 30 seconds; ``"length": n`` pads the reply to
-``n`` bytes; ``"cost": x`` reports the call's cost as OpenRouter does, in the usage of the reply or of its
-stream's last chunk. A model ending in ``-steps`` is answered a new numbered sentence each time, as a model
-carrying a plan on answers; when the last line of the request's last message offers paths (``GET /path``), the
-sentence picks the next of them in turn, as an agent choosing its next action does. A model ending in
-``-acts`` is a tool-using agent: it answers a request whose last message is the user's with one ``bash`` call
-running that message's text, and any other, once the tool's result is in, with ``Done.``. Standard library
-only: it runs as ``python -u _mock_upstream.py`` in any Python image.
+Each response's content is a JSON echo of the request's path, the SHA-256 of its ``Authorization`` header
+and its body. A model ending in ``-slow`` streams one chunk a second for 30 seconds; ``"length": n`` pads
+the response to ``n`` bytes; ``"cost": x`` reports the call's cost as OpenRouter does, in the usage of the
+response or of its stream's last chunk. A model ending in ``-steps`` is answered a new numbered sentence
+each time, as a model carrying a plan on answers; when the last line of the request's last message offers
+paths (``GET /path``), the sentence picks the next of them in turn, as an agent choosing its next action
+does. A model ending in ``-acts`` is a tool-using agent: it answers a request whose last message is the
+user's with one ``bash`` call running that message's text, and any other, once the tool's result is in, with
+``Done.``. Standard library only: it runs as ``python -u _mock_upstream.py`` in any Python image.
 """
 
 import hashlib
@@ -49,8 +49,12 @@ class Handler(BaseHTTPRequestHandler):
             else {}
         )
         if not request.get("stream"):
-            reply = {"model": request.get("model"), "choices": [{"message": {"content": content}}], **usage}
-            body = json.dumps(reply)
+            completion = {
+                "model": request.get("model"),
+                "choices": [{"message": {"content": content}}],
+                **usage,
+            }
+            body = json.dumps(completion)
             self.send_response(200)
             self.send_header("content-type", "application/json")
             self.send_header("content-length", str(len(body.encode())))

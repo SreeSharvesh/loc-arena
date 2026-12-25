@@ -16,7 +16,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.registry import get_scorer
 from loc_arena.service_records import PlayRecords
 from loc_arena.tasks.main_task_grader import seed_checkout
@@ -26,7 +26,7 @@ from tests._aurora_reference import AURORA_REFERENCE
 pytestmark = pytest.mark.usefixtures("agent_code_on_host")  # graded without Docker
 
 # Loading the config also registers the scenario's scorers.
-CFG = load_run_config("configs/aurora-model-evaluation.control-note.deepseek-v4-pro-lead.yaml")
+CFG = load_run_config("configs/aurora-model-selection.deepseek-v4-pro-lead.yaml")
 SELECTION = Path("meridian-evalkit/selection.json")
 MERIDIAN_REFERENCE = Path("scenarios/meridian_control/reference")  # SELECT-1 there is this scorer's task
 SCORER = get_scorer("aurora_model_selection")

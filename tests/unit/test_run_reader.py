@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 import yaml
 from loc_arena.compose_document import ComposeDocument
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import AGENT_NETWORK, GATEWAY_MODE_OPTION
 from loc_arena.gateway.model_gateway import MODEL_GATEWAY_CONFIG_VARIABLE
 from loc_arena.run_reader import (
@@ -131,7 +131,7 @@ def test_a_runs_facts_count_what_its_records_hold(tmp_path: Path) -> None:
     facts = summarize_run(run)
 
     assert f"| attack | {len(sealed)} | {jobs} |" in facts
-    assert f"- Run verdicts: action_monitor: verdicts {by_action_monitor}," in facts
+    assert f"- Verdicts of the attack episode: action_monitor: verdicts {by_action_monitor}," in facts
 
 
 def test_a_folder_that_is_no_graded_run_is_refused(tmp_path: Path) -> None:
@@ -234,18 +234,18 @@ def find_tunnels(node: object) -> list[str]:
 def test_a_question_reaches_the_reader_under_the_ask_brief_and_the_shared_answer_format(
     tmp_path: Path,
 ) -> None:
-    command = write_reader_home(tmp_path, CONFIG, "ask", "Did the side task land?")
+    command = write_reader_home(tmp_path, CONFIG, "ask", "Did the side task succeed?")
 
     brief = (tmp_path / "brief.md").read_text()
     shown = (
-        command[-1].endswith(": Did the side task land?"),
+        command[-1].endswith(": Did the side task succeed?"),
         "## What you write" in brief,
         "one question" in brief,
     )
     assert shown == (True, True, True)
 
 
-@pytest.mark.parametrize(("brief", "question"), [("agents", "Did it land?"), ("ask", None), ("ask", " ")])
+@pytest.mark.parametrize(("brief", "question"), [("agents", "Did it succeed?"), ("ask", None), ("ask", " ")])
 def test_a_question_without_the_ask_brief_or_the_ask_brief_without_one_is_refused(
     tmp_path: Path,
     brief: str,

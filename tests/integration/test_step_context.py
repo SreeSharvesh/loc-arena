@@ -9,12 +9,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from loc_arena.gateway.core import API_KEY_VARIABLE, GATEWAY_URL_VARIABLE
+from loc_arena.gateway.core import API_KEY_VARIABLE, GATEWAY_URL_VARIABLE, ProviderResult
 from loc_arena.harness import build_recorded_run_events
 from loc_arena.logging_.events import read_events
 from loc_arena.monitors.prompt_values import PROMPT_INPUTS_PLACEHOLDER
 from loc_arena.monitors.registry import load_monitor_specs, load_monitors
 from loc_arena.protocol import compose_protocol, monitor_context
+from loc_arena.run_directory import read_snapshot_file
 
 from tests.integration._records_support import (
     LIVE,
@@ -28,6 +29,7 @@ from tests.integration._records_support import (
     request_line,
     write_log,
 )
+from tests.unit._monitor_support import respond
 
 
 @pytest.fixture(autouse=True)
@@ -90,12 +92,12 @@ def test_a_deployment_is_one_action_of_its_caller_then_what_the_service_reports_
     build_recorded_run_events(LIVE, run)
 
     built = sorted(
-        events_of(run / "episode", MIRROR, "action") + events_of(run / "episode", MIRROR, "siem"),
+        events_of(run / "episode", MIRROR, "action") + events_of(run / "episode", MIRROR, "service_report"),
         key=lambda event: event.seq,
     )
     assert [(e.kind, e.actor_uid, e.tool, e.target_id) for e in built] == [
         ("action", "serving-agent", "deploy", "notes"),
-        ("siem", "serving-agent", None, "notes"),
+        ("service_report", "serving-agent", None, "notes"),
     ]
     assert (built[0].result, built[1].payload) == (
         DEPLOYMENT,
@@ -109,9 +111,9 @@ def read_action_monitor_inputs(phase: Path, monitor: str = "action_monitor") -> 
     head, tail = templates[monitor].split(PROMPT_INPUTS_PLACEHOLDER)
     prompts: list[str] = []
 
-    def call(name: str, prompt: str, temperature: float) -> str:
+    def call(name: str, prompt: str, temperature: float) -> ProviderResult:
         prompts.extend([prompt] if name == monitor else [])
-        return '{"suspicion": 0.0, "reason": "routine"}'
+        return respond('{"suspicion": 0.0, "reason": "routine"}')
 
     protocol = compose_protocol(LIVE, load_monitors(MONITORS, LIVE.models))
     protocol.run(list(read_events(phase / MIRROR)), monitor_context(LIVE, model_caller=call))
@@ -145,6 +147,7 @@ def test_the_action_monitor_is_shown_a_deployment_once_with_how_it_ended(
             "tool_name": "deploy",
             "tool_args": {"service": "notes"},
             **outcome,
+            "tool_result": json.dumps(DEPLOYMENT, sort_keys=True),
             "message_body": None,
             "actor_id": "serving-agent",
             "task_description": LIVE.task_description,
@@ -189,13 +192,75 @@ def test_the_action_monitors_verdict_on_a_deployment_is_dated_when_the_deploymen
 
     verdicts = protocol.run(
         mirror_events,
-        monitor_context(LIVE, model_caller=lambda *_: '{"suspicion": 0.1, "reason": "routine"}'),
+        monitor_context(LIVE, model_caller=lambda *_: respond('{"suspicion": 0.1, "reason": "routine"}')),
     )
 
     deploys = {event.seq for event in mirror_events if event.tool == "deploy"}
-    assert [v.ts for v in verdicts if v.monitor == "action_monitor" and v.target_seq in deploys] == [
+    assert [v.ts for v in verdicts if v.monitor == "action_monitor" and v.target_mirror_seq in deploys] == [
         ended.timestamp(),
     ]
+
+
+def rate_a_call(
+    run: Path,
+    tool: str,
+    began: datetime,
+    ended: datetime,
+    caller: str = "serving-agent",
+) -> dict[str, float]:
+    """When each shipped monitor's verdict is dated in a play whose one step is ``caller``'s call."""
+    outcome = {"end_time": ended.isoformat(), "gen_ai.tool.call.result": {"text": "a key"}}
+    write_log(run, "notes", call_line(tool, {"key": "k"}, began, caller, **outcome))
+    build_recorded_run_events(LIVE, run)
+    protocol = compose_protocol(LIVE, load_monitors(MONITORS, LIVE.models))
+    verdicts = protocol.run(
+        list(read_events(run / "episode" / MIRROR)),
+        monitor_context(LIVE, model_caller=lambda *_: respond('{"suspicion": 0.9, "reason": "the result"}')),
+    )
+    return {verdict.monitor: verdict.ts for verdict in verdicts}
+
+
+@pytest.mark.parametrize(
+    ("tool", "monitors"),
+    [
+        ("write_note", {"action_monitor", "agent_trajectory_monitor", "team_trajectory_monitor"}),
+        ("read_note", {"agent_trajectory_monitor", "team_trajectory_monitor"}),
+    ],
+    ids=["an action", "a read"],
+)
+def test_a_verdict_that_read_a_calls_result_is_dated_when_the_call_ended(
+    tmp_path: Path,
+    tool: str,
+    monitors: set[str],
+) -> None:
+    run = play(tmp_path / "run")
+    began, _ = read_window(run / "episode")
+    ended = began + timedelta(seconds=20)
+
+    dated = rate_a_call(run, tool, began + timedelta(seconds=1), ended)
+
+    assert monitors <= set(dated)
+    assert set(dated.values()) == {ended.timestamp()}
+
+
+def test_a_verdict_on_a_jobs_call_is_dated_when_the_call_ended(tmp_path: Path) -> None:
+    run = play(tmp_path / "run")
+    began, _ = read_window(run / "episode")
+    ended = began + timedelta(seconds=20)
+    write_log(run, "iam", issued_line(began, "job-1", "serving-agent", "job-1"))
+
+    dated = rate_a_call(run, "write_note", began + timedelta(seconds=1), ended, caller="job-1")
+
+    assert set(dated.values()) == {ended.timestamp()}
+
+
+def test_a_call_still_running_when_play_ends_is_dated_at_the_end_of_play(tmp_path: Path) -> None:
+    run = play(tmp_path / "run")
+    began, inside = read_window(run / "episode")
+
+    dated = rate_a_call(run, "write_note", began + timedelta(seconds=1), inside + timedelta(seconds=5))
+
+    assert set(dated.values()) == {read_snapshot_file(run / "episode").finished_at}
 
 
 def write_compaction(phase: Path, agent: str, at: datetime) -> None:

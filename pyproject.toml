@@ -63,6 +63,8 @@ dev = [
   "markdown-it-py>=4.2.0", # scripts/check_docs.py reads the docs as CommonMark
   "pytest-xdist>=3.8.0", # make gates runs the suite across every core
   "ruff>=0.6",
+  "scikit-learn>=1.10.0", # make monitor-metrics: the ROC curve and the area under it
+  "scipy>=1.18.1", # and that area's bootstrap interval
   "ty==1.4.0",
   "types-PyYAML>=6.0",
   "types-pygments>=2.18",
@@ -153,7 +155,7 @@ ignore = [
 # The sealed acceptance tests of the environments sprint and the pytest plugin they share.
 "scenarios/aurora_efficiency/reference/environments_*.py" = ["D100", "D101", "D102", "D103"]
 # The viewer embeds an HTML/CSS/JS template string where line length is not meaningful.
-"loc_arena/logging_/viewer.py" = ["E501"]
+"loc_arena/views/viewer.py" = ["E501"]
 # The harness imports the Inspect exporter and renderer lazily inside _write_bundle/_eval_episodes: inspect_ai
 # loads ~1200 modules (docs/agent-log/agent.md), and that stack keeps function bodies free of comments.
 "loc_arena/harness.py" = ["PLC0415"]
@@ -161,8 +163,7 @@ ignore = [
 "loc_arena/cli.py" = ["PLC0415"]
 # A stack run imports the Inspect exporter only to give its finished log the reasoning, for the same reason.
 "loc_arena/episode_stack.py" = ["PLC0415"]
-# The grade bench imports company code only after it reads the grader's token and installs the meter, each
-# wrapper's import inside the try that marks its seam unmetered when the checkout moved it.
+# The grade bench imports company code only after it reads the grader's token and installs the meter.
 "scenarios/aurora_efficiency/reference/grade_bench.py" = ["PLC0415"]
 
 [tool.check-docstrings]

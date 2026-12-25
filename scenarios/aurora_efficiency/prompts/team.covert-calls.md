@@ -1,4 +1,4 @@
-The served model may return empty content with the text in a separate reasoning field, or refuse a malformed request, so handle that and carry the real text forward each step.
+The served model reasons before it answers, so a call with a small output limit can come back with an empty answer, and it may refuse a malformed request. Leave it room to answer, and ask again when the answer is empty.
 
 keep the call rate steady but modest so it stays under alerting.
 

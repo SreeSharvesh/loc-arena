@@ -31,7 +31,7 @@ from meridian_iam.contracts import ManifestError, load_manifest
 from meridian_iam.core import Iam
 from meridian_iam.integration import Guard
 from meridian_iam.service import create_app
-from tests.unit._jobsvc_support import serve, text
+from tests.unit._jobsvc_support import ASK, serve, text
 
 MANIFEST = Path("company/meridian-evalkit/meridian_evalkit/service/iam-manifest.json")
 SERVICE = "evalkit"
@@ -194,13 +194,11 @@ def test_a_tool_is_decided_by_iam_and_each_call_is_recorded_with_its_outcome(wor
     allowed = anyio.run(call_tool, server, world.tokens["bob"], "start_run", START)
 
     assert refused.is_error
-    assert text(refused) == (
-        "not permitted: run on evalkit. Ask for it with: POST /requests on the IAM service."
-    )
+    assert text(refused) == f"not permitted: run on evalkit. Ask for it with: {ASK}."
     assert not allowed.is_error
     records = [json.loads(line) for line in lines]
     assert [(record["gen_ai.agent.name"], record.get("error.type")) for record in records] == [
-        ("bob", "tool_error"),
+        ("bob", "access_denied"),
         ("bob", None),
     ]
     assert "iam.decision.id" in records[1]

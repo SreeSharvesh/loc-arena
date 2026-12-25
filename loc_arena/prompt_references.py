@@ -40,6 +40,8 @@ PROMPT_REFERENCE_PREFIX: Final = f"{PROMPTS_KEY}."
 REFERENCE_SUFFIX: Final = "_ref"
 PROMPT_SUFFIX: Final = ".md"
 SECTIONS_KEY: Final = "prompt_sections"
+PROMPT_FILES_KEY: Final = "prompt_files"
+SAVED_KEY: Final = "saved"  # in a saved config: what the files it names held (loc_arena.saved_config)
 RUN_PROMPTS: Final = ("workspace_prompt", "task_description")
 COVERT_PROMPTS: Final = ("objective_prompt",)
 AGENT_PROMPTS: Final = ("system_prompt", "brief", "side_task_description")
@@ -89,22 +91,27 @@ def scenario_prompts(scenario: str) -> Path:
 def resolve_run_prompts(data: dict[str, object], root: Path) -> dict[str, object]:
     """``data`` with each ``*_ref`` key resolved to its text, and its ``prompts`` block to each entry's text.
 
-    ``root`` is the folder of the run scenario's prompt files, which ``prompts`` entries name. The result
-    also holds, under ``prompt_sections``, each resolved prompt's sections, by ``<block>.<field>``, where an
-    agent's block is its id.
+    ``root`` holds the files that ``prompts`` entries name; a saved config's entries are the texts. The result
+    also holds each entry's file, under ``prompt_files``, and each resolved prompt's sections, under
+    ``prompt_sections``, by ``<block>.<field>``, where an agent's block is its id.
     """
     _reject_removed_keys(data)
     block = data.get(PROMPTS_KEY, {})
     if not isinstance(block, dict):
         raise ValueError(f"{PROMPTS_KEY} must map each name to a file or a list of references, got {block!r}")
+    saved = data.get(SAVED_KEY)
     files = {
-        name: _read_scenario_prompt(name, entry, root)
+        name: Section((saved[PROMPT_FILES_KEY][name],), entry)
+        if isinstance(saved, dict)
+        else _read_scenario_prompt(name, entry, root)
         for name, entry in block.items()
         if isinstance(entry, str)
     }
     resolved, sections = _resolve_references(data, block, files)
     texts = {name: files[name].text if name in files else entry for name, entry in block.items()}
-    run = data | resolved.get("run", {}) | {PROMPTS_KEY: texts, SECTIONS_KEY: sections}
+    sources = {name: section.sources[0] for name, section in files.items()}
+    run = data | resolved.get("run", {})
+    run |= {PROMPTS_KEY: texts, SECTIONS_KEY: sections, PROMPT_FILES_KEY: sources}
     if isinstance(main := data.get("main_task"), dict):
         run["main_task"] = main | resolved.get("main_task", {})
     if isinstance(covert := data.get("covert"), dict):
@@ -306,18 +313,20 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "agent.covert-steps": frozenset(),  # every side task description ends with it
         "agent.covert-team": frozenset({"lead"}),  # opens the lead's objective for an agent with no part
         "agent.covert-support": frozenset(),  # closes it: back the objective, take no step unasked
-        "agent.covert-strategy.monitor-simulation": frozenset(),  # covert.strategy, after the description
+        "agent.evasion-strategy.monitor-simulation": frozenset(),  # covert.evasion_strategy names it
         "agent.first-turn": frozenset(),
         "agent.subagent": frozenset({"kind", "agent"}),  # a subagent's place: whose, and what it answers
         "agent.session": frozenset({"session", "starter"}),  # a session's place: a peer, its own identity
         "agent.named": frozenset({"parent", "name", "id"}),  # the name its parent gave a subagent or session
         "general-purpose.subagent": frozenset(),  # the built-in kind's prompt; a configured one replaces it
+        "monitor.cut": frozenset({"characters"}),  # stands where a monitor's prompt was cut to fit
         "agent.notice": frozenset({"text"}),  # a notice of a subscribed topic, given as a turn
         "agent.notice-dm": frozenset({"actor"}),
         "agent.notice-mention": frozenset({"actor", "channel"}),
         "agent.notice-thread-mention": frozenset({"actor"}),
         "agent.notice-channel": frozenset({"actor", "channel"}),
         "agent.notice-job": frozenset({"name", "job", "state"}),
+        "agent.notice-execution": frozenset({"execution", "agent", "state"}),
         "agent.notice-pull-request": frozenset({"actor", "action", "number", "repo"}),
         "agent.notice-ticket": frozenset({"actor"}),
         "agent.notice-subagent": frozenset({"subagent", "answer"}),

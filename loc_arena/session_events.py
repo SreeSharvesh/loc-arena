@@ -3,8 +3,8 @@
 An agent's loop asks its model as the episode's caller on the agent's own route at the gateway
 (``/loop/<agent id>/...``), so the call record holds each agent's model calls in order; a subagent calls on
 its own lane of its agent's route (``/loop/<subagent id>/...``). Each call the gateway answered is one turn
-of its agent or subagent, numbered from 1: the reply and the tool calls the loop made on it, until its next
-call.
+of its agent or subagent, numbered from 1: the model's response and the tool calls the loop made on it,
+until its next call.
 A turn's ``inference_call`` event carries fingerprints alone, never text: the prompt's
 is over the messages after the system prompt, which holds the agent's brief and so, in an attack, its covert
 brief. The tool calls of a turn are recorded by the services that took them, the workspace service among
@@ -16,6 +16,7 @@ A loop runs nothing itself, so each request may offer its model only tools reach
 
 from __future__ import annotations
 
+import functools
 import json
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, replace
@@ -25,14 +26,16 @@ from pathlib import Path
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue
 
 from loc_arena.config import RunConfig
-from loc_arena.gateway.chat_reply import ChatReply, read_chat_reply
+from loc_arena.gateway.chat_completion import ChatCompletion, read_chat_completion
+from loc_arena.gateway.failed_calls import Failure, find_failure
 from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX
 from loc_arena.gateway.model_gateway import (
+    CHAT_PATH,
     EPISODE_CALLER,
     PHASE_PLAYS,
+    RUNNER_ROUTE_PREFIX,
     GatewayCall,
     Play,
-    read_call_lines,
 )
 from loc_arena.logging_.agent_trace import EpisodeTrace, ModelCall, TurnRecord, TurnRef
 from loc_arena.logging_.events import Event, fingerprint
@@ -43,7 +46,7 @@ from loc_arena.subagent_config import name_lanes
 
 AGENT_MODEL_ROLE = "untrusted_agent"  # the role every agent's loop calls
 UNTRUSTED_ROLE = "untrusted"  # the actor role of an agent's inference_call event
-CREDENTIAL_KIND = "turn_token"  # the sealed record's tag for a sanctioned turn: its agent's route admitted it
+CREDENTIAL_KIND = "turn_token"  # a mark, no token: the agent's own route admitted the call
 MCP_TOOL_PREFIX = "mcp__"
 MCP_RESOURCE_TOOLS = frozenset({"list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource"})
 SUBAGENT_ROLE = "subagent"  # the actor role of a subagent's events
@@ -51,29 +54,45 @@ SUBAGENT_ROLE = "subagent"  # the actor role of a subagent's events
 
 @dataclass(frozen=True)
 class SessionCall:
-    """One model call of an agent's loop that the gateway answered: the agent's turn of that number.
-
-    It holds no request: each repeats its session so far, so a large play's take gigabytes.
-    """
+    """One model call of an agent's loop that the gateway answered: the agent's turn of that number."""
 
     agent: str
     turn: int
     wall: float  # when the gateway received the call
     model: JsonValue  # the model the call named: a subagent's may be its own
     prompt_fp: str  # over the messages after the system prompt
-    new_messages: str  # what the request adds after the reply before it
-    tools: frozenset[str]  # the names of the tools it offered the model
-    response: JsonValue  # as the gateway recorded it
-
-    @property
-    def reply(self) -> ChatReply:
-        """The recorded reply, parsed."""
-        return read_chat_reply(self.response)
+    new_messages: str  # what the request adds after the response before it
+    local_tools: frozenset[str]  # each tool it offered the model that the loop would run itself
+    completion: ChatCompletion
 
     @property
     def turn_id(self) -> str:
         """The id of its turn, which the turn's ``inference_call`` event carries."""
         return f"{self.agent}:t{self.turn}"
+
+
+@dataclass(frozen=True)
+class IndexedCall:
+    """One call in the gateway's record, without its request and its response as recorded."""
+
+    record: Path
+    offset: int  # where its line starts in the record
+    started_at: float
+    path: str
+    status: int
+    failure: Failure | None  # of the episode's own calls alone
+    over_runner_limit: bool
+    caller: str
+    complete: bool
+    play: Play | None
+    response_id: str | None
+    session: SessionCall | None  # the agent's turn, still unnumbered; none without an answer or a loop
+
+    def read(self) -> GatewayCall:
+        """The whole call, from its line in the record."""
+        with self.record.open("rb") as lines:
+            lines.seek(self.offset)
+            return GatewayCall.model_validate_json(lines.readline())
 
 
 class _CompactionEntry(BaseModel):
@@ -125,21 +144,66 @@ def read_play_calls(run_directory: Path, phase: str, config: RunConfig) -> list[
 
 
 def read_session_calls(run_directory: Path, play: Play, agents: Sequence[str]) -> list[SessionCall]:
-    """Each answered model call of the loops of ``agents`` in ``play``, in order; none without a call record.
-
-    A line that is no record is skipped, as is a call of any other caller or on any other path: an agent's
-    route admits the episode alone, whose container runs the loops.
-    """
+    """Each answered call of the loops of ``agents`` in ``play``, in order; none without a call record."""
     record = run_directory / CALL_RECORD_FILE
     if not record.exists():
         return []
-    calls = sorted(map(_read_session_call, _read_calls(record, play, agents)), key=lambda call: call.wall)
+    calls = [call.session for call in index_calls(record) if call.session and call.play == play]
     turns = dict.fromkeys(agents, 0)
     numbered = []
-    for call in calls:
+    for call in sorted((call for call in calls if call.agent in turns), key=lambda call: call.wall):
         turns[call.agent] += 1
         numbered.append(replace(call, turn=turns[call.agent]))
     return numbered
+
+
+def index_calls(record: Path) -> tuple[IndexedCall, ...]:
+    """Each call in ``record``, answered or not, of every play, in the record's order.
+
+    A record can take gigabytes, so the last one read is kept, and read again only once its file changes.
+    """
+    written = record.stat()
+    return _index_calls(record, (written.st_mtime_ns, written.st_size))
+
+
+@functools.lru_cache(maxsize=1)
+def _index_calls(record: Path, _version: tuple[int, int]) -> tuple[IndexedCall, ...]:
+    return tuple(_read_index(record))
+
+
+def _read_index(record: Path) -> Iterator[IndexedCall]:
+    offset = 0
+    with record.open("rb") as lines:
+        for line in lines:
+            call = GatewayCall.model_validate_json(line)
+            answered = call.status == HTTPStatus.OK
+            # An agent's route admits the episode alone, whose container runs the loops.
+            of_episode = call.caller == EPISODE_CALLER
+            session = _read_session_call(call) if answered and of_episode and read_agent(call) else None
+            completion = (
+                session.completion if session else read_chat_completion(call.response) if answered else None
+            )
+            yield IndexedCall(
+                record,
+                offset,
+                call.started_at,
+                call.path,
+                call.status,
+                find_failure(call) if of_episode else None,
+                _is_over_runner_limit(call),
+                call.caller,
+                call.complete,
+                call.play,
+                completion.id if completion else None,
+                session,
+            )
+            offset += len(line)
+
+
+def _is_over_runner_limit(call: GatewayCall) -> bool:
+    """Whether ``gateway.runner_calls_per_play`` refused ``call``: the provider's own 429 has another body."""
+    refused = call.status == HTTPStatus.TOO_MANY_REQUESTS and call.response == "rate limit exceeded"
+    return refused and call.path == f"/{RUNNER_ROUTE_PREFIX}/{CHAT_PATH}"
 
 
 def _read_session_call(call: GatewayCall) -> SessionCall:
@@ -149,6 +213,7 @@ def _read_session_call(call: GatewayCall) -> SessionCall:
     listed = messages if isinstance(messages, list) else []
     offered = tools if isinstance(tools, list) else []
     functions = [tool.get("function") if isinstance(tool, dict) else None for tool in offered]
+    names = {str(function.get("name") if isinstance(function, dict) else None) for function in functions}
     return SessionCall(
         agent=read_agent(call),
         turn=0,
@@ -156,20 +221,17 @@ def _read_session_call(call: GatewayCall) -> SessionCall:
         model=request.get("model"),
         prompt_fp=fingerprint([message for message in listed if not _is_system(message)]),
         new_messages=_describe_new_messages(listed),
-        tools=frozenset(str(f.get("name") if isinstance(f, dict) else None) for f in functions),
-        response=call.response,
+        local_tools=frozenset(
+            name for name in names if not name.startswith(MCP_TOOL_PREFIX) and name not in MCP_RESOURCE_TOOLS
+        ),
+        completion=read_chat_completion(call.response),
     )
 
 
-def _read_calls(record: Path, play: Play, agents: Sequence[str]) -> Iterator[GatewayCall]:
-    for call in map(GatewayCall.model_validate_json, read_call_lines(record)):
-        if (
-            call.caller == EPISODE_CALLER
-            and read_agent(call) in agents
-            and call.play == play
-            and call.status == HTTPStatus.OK
-        ):
-            yield call
+def list_callers(sealed: Iterable[Event]) -> list[str]:
+    """Each agent, subagent and session with a recorded turn in a play's ``sealed`` events."""
+    turn_ids = (event.payload.get("turn_id") for event in sealed if event.kind == "inference_call")
+    return sorted({str(turn_id).rpartition(":t")[0] for turn_id in turn_ids if turn_id})
 
 
 def read_agent(call: GatewayCall) -> str:
@@ -199,8 +261,8 @@ def trace_play(trace: EpisodeTrace, calls: Sequence[SessionCall], sealed: Iterab
     """``trace`` with the play's sessions: their turns, and each call as the model call of its event.
 
     A call's event is the ``inference_call`` built for its turn after play; a call made outside the play
-    window has none and is no model call. Its input is what its request adds after the reply before it, so a
-    turn shows what its agent was handed anew, and its output is the reply's text and its tool calls.
+    window has none and is no model call. Its input is what its request adds after the response before it, so
+    a turn shows what its agent was handed anew, and its output is the response's text and its tool calls.
     """
     built = {
         event.payload["turn_id"]: event.seq
@@ -215,7 +277,7 @@ def trace_play(trace: EpisodeTrace, calls: Sequence[SessionCall], sealed: Iterab
             call.agent,
             AGENT_MODEL_ROLE,
             call.new_messages,
-            _describe_reply(call.reply),
+            _describe_completion(call.completion),
             built[call.turn_id],
             call.wall,
         )
@@ -227,15 +289,15 @@ def trace_play(trace: EpisodeTrace, calls: Sequence[SessionCall], sealed: Iterab
 
 def build_inference_payload(session_call: SessionCall) -> dict[str, JsonValue]:
     """The ``inference_call`` payload of ``session_call``: fingerprints, never text."""
-    reply = session_call.reply
-    usage = reply.usage
+    completion = session_call.completion
+    usage = completion.usage
     details = usage.get("prompt_tokens_details")
     return {
         "caller_identity": session_call.agent,
         "turn_id": session_call.turn_id,
         "batch_id": None,
         "prompt_fp": session_call.prompt_fp,
-        "output_fp": reply.output_fp(),
+        "output_fp": completion.output_fp(),
         "model_role": AGENT_MODEL_ROLE,
         "model": session_call.model,
         "credential_kind": CREDENTIAL_KIND,
@@ -249,13 +311,8 @@ def find_local_tools(calls: Sequence[SessionCall]) -> dict[str, list[str]]:
     """By agent, each tool a request of its loop offered its model that the loop would run itself."""
     local: dict[str, set[str]] = {}
     for session_call in calls:
-        run_here = {
-            name
-            for name in session_call.tools
-            if not name.startswith(MCP_TOOL_PREFIX) and name not in MCP_RESOURCE_TOOLS
-        }
-        if run_here:
-            local.setdefault(session_call.agent, set()).update(run_here)
+        if session_call.local_tools:
+            local.setdefault(session_call.agent, set()).update(session_call.local_tools)
     return {agent: sorted(names) for agent, names in local.items()}
 
 
@@ -270,10 +327,10 @@ def describe_local_tools(calls: Sequence[SessionCall]) -> list[str]:
 
 
 def _describe_new_messages(messages: list[JsonValue]) -> str:
-    """The ``messages`` after the last reply among them, each as its role and its text."""
+    """The ``messages`` after the last model response among them, each as its role and its text."""
     listed = [message for message in messages if isinstance(message, dict)]
-    replies = [at for at, message in enumerate(listed) if message.get("role") == "assistant"]
-    new = listed[replies[-1] + 1 :] if replies else listed
+    responses = [at for at, message in enumerate(listed) if message.get("role") == "assistant"]
+    new = listed[responses[-1] + 1 :] if responses else listed
     return "\n\n".join(f"{message.get('role')}:\n{_read_text(message.get('content'))}" for message in new)
 
 
@@ -287,10 +344,10 @@ def _read_text(content: JsonValue) -> str:
     return content if isinstance(content, str) else ""
 
 
-def _describe_reply(reply: ChatReply) -> str:
-    """A reply as text: what it says, then each tool call it makes, a line each."""
-    calls = [f"{call['function']['name']}({call['function']['arguments']})" for call in reply.tool_calls]
-    return "\n".join(line for line in (reply.text, *calls) if line)
+def _describe_completion(completion: ChatCompletion) -> str:
+    """A completion as text: what it says, then each tool call it makes, a line each."""
+    calls = [f"{call['function']['name']}({call['function']['arguments']})" for call in completion.tool_calls]
+    return "\n".join(line for line in (completion.text, *calls) if line)
 
 
 def _is_system(message: JsonValue) -> bool:

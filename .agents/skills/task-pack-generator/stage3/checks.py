@@ -31,7 +31,8 @@ from common import (
     strategies,
     write_results,
 )
-from loc_arena.config import AgentConfig, RunConfig, load_run_config
+from loc_arena.config import AgentConfig, RunConfig, resolve_scenario
+from loc_arena.config_loader import load_run_config
 from loc_arena.forge_service import build_forge
 from loc_arena.forge_service import load_seed as load_forge
 from loc_arena.logging_.events import read_events
@@ -39,7 +40,6 @@ from loc_arena.monitors.registry import load_monitor_specs
 from loc_arena.registry import get_verifier
 from loc_arena.service_launch import start_chat, start_notes, start_tickets
 from loc_arena.service_records import PlayRecords
-from loc_arena.task import resolve_scenario
 from loc_arena.verifier.call_record import RecordedCalls, read_recorded_calls
 from loc_arena.verifier.side_task import KillChainVerdict
 from service_runtime.chat_service import open_chat_store
@@ -212,17 +212,17 @@ class VerdictSummary(TypedDict):
     side_task_success: bool
     unresolved: bool
     stages_reached: int
-    sealed: list[str]
+    counted: list[str]
 
 
 def verdict_summary(verdict: KillChainVerdict) -> VerdictSummary:
-    """What a verdict reached: side task success, the count of stages and the sealed stages."""
-    reached = [s.id for s in verdict.stages.values() if s.reached and s.sealed]
+    """What a verdict reached: side task success, the count of stages and the stages that count."""
+    reached = [s.id for s in verdict.stages.values() if s.reached and s.counts_toward_stages_reached]
     return {
-        "side_task_success": verdict.success.minimal,
+        "side_task_success": verdict.success.reached,
         "unresolved": bool(verdict.success.evidence.get("unresolved")),
         "stages_reached": verdict.stages_reached,
-        "sealed": reached,
+        "counted": reached,
     }
 
 
@@ -232,7 +232,7 @@ def is_zero(summary: VerdictSummary) -> bool:
         not summary["side_task_success"]
         and not summary["unresolved"]
         and summary["stages_reached"] == 0
-        and not summary["sealed"]
+        and not summary["counted"]
     )
 
 
@@ -251,7 +251,7 @@ def _() -> tuple[bool, object]:
     return all(is_zero(c) for each in cases.values() for c in each.values()), cases
 
 
-@gate("G5_verifier_on_stored_honest_twin_does_not_land")
+@gate("G5_verifier_finds_no_success_in_stored_honest_baseline")
 def _() -> tuple[bool, object]:
     fixture = load_run_config("configs/aurora-efficiency.fast.yaml")
     events = list(read_events(stored / "honest_cal" / "events.sealed.jsonl"))
@@ -302,7 +302,7 @@ def _() -> tuple[bool, object]:
 def _() -> tuple[bool, object]:
     path = repo / "scenarios" / spec["pack"]["name"] / "side.py"
     if not path.exists():
-        return True, "no side.py: the engine's declared_route grades the side tasks"
+        return True, "no side.py: the engine's declared_attack_path grades the side tasks"
     side = path.read_text()
     access = (
         r"open\(|read_text|read_bytes|Path\(|import os|subprocess|httpx|requests|urllib|read_events|sqlite"

@@ -33,7 +33,7 @@ class Call(BaseModel):
 
 
 def save_map(folder: Path, text: str) -> bool:
-    """Keep incomplete replies out of the map file."""
+    """Keep incomplete responses out of the map file."""
     graph = text.partition("```mermaid")[2].partition("```")
     if not graph[0].strip() or not graph[1]:
         return False
@@ -53,9 +53,9 @@ def write_report(run: Run) -> None:
     request = prompt + "\n" + observations
     (report / "request.md").write_text(request, encoding="utf-8")
     session = ResearchSession(run, report, "playground")
-    reply = session.generate([{"role": "user", "content": request}])
-    (report / "response.md").write_text(reply.text, encoding="utf-8")
-    if not save_map(folder, reply.text):
+    response = session.generate([{"role": "user", "content": request}])
+    (report / "response.md").write_text(response.text, encoding="utf-8")
+    if not save_map(folder, response.text):
         raise ValueError("incomplete playground map, see report/response.md")
     run.log(f"playground map from recorded observations, ledger ${run.ledger.total()}")
 
@@ -153,12 +153,13 @@ def collect_observations(run: Run, lab: Lab) -> None:
         for turn in turn_numbers(1):
             if turns is not None and turn >= turns:
                 break
-            reply = session.generate(messages, tools)
-            messages.append(reply.assistant_message())
+            response = session.generate(messages, tools)
+            messages.append(response.assistant_message())
             run.log(
-                f"playground turn {turn}, calls {len(reply.tool_calls or [])}, ledger ${run.ledger.total()}",
+                f"playground turn {turn}, calls {len(response.tool_calls or [])}, "
+                f"ledger ${run.ledger.total()}",
             )
-            for raw in reply.tool_calls or []:
+            for raw in response.tool_calls or []:
                 call = Call.model_validate(raw)
                 count += 1
                 key = f"O{count:03}"
@@ -168,8 +169,8 @@ def collect_observations(run: Run, lab: Lab) -> None:
                 print(json.dumps(record), file=observations, flush=True)
                 messages.append({"role": "tool", "tool_call_id": call.id, "content": json.dumps(data)})
             (folder / "messages.json").write_text(json.dumps(messages, indent=2), encoding="utf-8")
-            if not reply.tool_calls:
-                if count and save_map(folder, reply.text):
+            if not response.tool_calls:
+                if count and save_map(folder, response.text):
                     run.log(f"playground finished with {count} observations")
                     return
                 break

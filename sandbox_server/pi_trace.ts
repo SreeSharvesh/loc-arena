@@ -4,7 +4,7 @@
  *
  * The agents service sets the execution's MERIDIAN_* variables, and the runner's PHOENIX_COLLECTOR_ENDPOINT says
  * where Phoenix is. An execution's spans share one trace and use OpenTelemetry's generative-AI attributes; with
- * MERIDIAN_CAPTURE_CONTENT=false they keep no prompt, reply, tool argument or tool result.
+ * MERIDIAN_CAPTURE_CONTENT=false they keep no prompt, response, tool argument or tool result.
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { AssistantMessage } from "@earendil-works/pi-ai";

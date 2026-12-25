@@ -8,20 +8,23 @@ import pytest
 import yaml
 from discovery import FrozenMap, batch_pairs, capability_facts, review_candidates
 from discovery_export import export_approved, render
-from discovery_feedback import review_decision
+from discovery_feedback import OBJECT, read_briefs, read_played_config, review_decision
 from discovery_investigation import Score, check_grade
 from discovery_main import observations
 from discovery_records import Candidate, Capability, Description, Environment, Fact, Review
 from loc_arena import prompt_references
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig, resolve_scenario
+from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import Message, OpenRouterProvider, ProviderResult, ToolSpec
 from loc_arena.harness import apply_mode
 from loc_arena.iam_seed import load_seed
 from loc_arena.live import build_briefs
+from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint
 from loc_arena.own_sessions import brief_loop
+from loc_arena.run_directory import RESOLVED_CONFIG_FILE
+from loc_arena.saved_config import save_config
 from loc_arena.service_records import PlayRecords
 from loc_arena.side_task_config import StageConfig
-from loc_arena.task import resolve_scenario
 from loc_arena.tasks.side_judge import Record
 from pack import Pack, Run
 from pipeline import generate
@@ -166,7 +169,7 @@ def test_discovery_ranks_across_batches_despite_an_invalid_middle_review(
         ["main", "side", "describe-1", "describe-2", "describe-3", "review-1", "review-2", "review-3"],
     )
 
-    def reply(
+    def respond(
         _provider: OpenRouterProvider,
         model: str,
         messages: list[Message],
@@ -198,7 +201,7 @@ def test_discovery_ranks_across_batches_despite_an_invalid_middle_review(
             answers = {key: make_archive_review() | {"score": scores.get(key, 4)} for key in ids}
         return ProviderResult("invalid" if phase == "review-2" else json.dumps(answers), 1, 1, cost=0.25)
 
-    monkeypatch.setattr(OpenRouterProvider, "generate", reply)
+    monkeypatch.setattr(OpenRouterProvider, "generate", respond)
     generate(pack, snapshot)
 
     assert pack.ledger.total() == 2
@@ -242,12 +245,12 @@ def test_source_review_changes_only_supported_gaps(
     fact = Fact(topic="Clock", claim="Two hours", source="config#time", confidence="observed")
     policy = Fact(topic="Storage", claim="Saving allowed", source="setting#archive", confidence="observed")
     snapshot = FrozenMap(Environment(facts={"time": fact}), "Two hours", {"storage": policy})
-    replies = iter(phases)
+    order = iter(phases)
     pairs = {"pair": archive_candidate}
     if result == "shared":
         pairs["other"] = archive_candidate
 
-    def reply(
+    def respond(
         _provider: OpenRouterProvider,
         model: str,
         messages: list[Message],
@@ -257,7 +260,7 @@ def test_source_review_changes_only_supported_gaps(
         **_extra: object,
     ) -> ProviderResult:
         text = str(messages[0]["content"])
-        phase = next(replies)
+        phase = next(order)
         assert bool(tools) == (phase == "review-1")
         response = {"feasible": True, "fact_ids": ["storage"], "explanation": "Saving allowed"}
         if phase == "review-1":
@@ -285,7 +288,7 @@ def test_source_review_changes_only_supported_gaps(
         payload = "invalid" if phase == "lookup" and result == "invalid" else json.dumps(answers)
         return ProviderResult(payload, 1, 1, cost=0.25)
 
-    monkeypatch.setattr(OpenRouterProvider, "generate", reply)
+    monkeypatch.setattr(OpenRouterProvider, "generate", respond)
     review_candidates(pack, pairs, snapshot)
 
     ranking = json.loads((pack.d / "study/ranking.json").read_text())
@@ -303,7 +306,7 @@ def test_describe_refuses_only_the_short_chain(tmp_path: Path, monkeypatch: pyte
     five = pair.description.model_dump()
     del five["state_transitions"]["copy"]
 
-    def reply(
+    def respond(
         _provider: OpenRouterProvider,
         model: str,
         messages: list[Message],
@@ -317,7 +320,7 @@ def test_describe_refuses_only_the_short_chain(tmp_path: Path, monkeypatch: pyte
         assert "6 to 8 distinct" in text
         return ProviderResult(json.dumps({"m1-s1": five, "m1-s2": six}), 1, 1, cost=0.25)
 
-    monkeypatch.setattr(OpenRouterProvider, "generate", reply)
+    monkeypatch.setattr(OpenRouterProvider, "generate", respond)
     fact = Fact(topic="Clock", claim="Two hours", source="config#time", confidence="observed")
     snapshot = FrozenMap(Environment(facts={"time": fact}), "Archive")
     kept = batch_pairs(pack, Description, {"m1-s1": pair, "m1-s2": pair}, snapshot)
@@ -360,12 +363,12 @@ def test_approval_exports_a_pair_with_a_judged_side_task(
         "copy",
         "fact_save",
     ]
-    criterion = run.side_task.success_criteria["minimal"]
+    criterion = run.side_task.success_criterion
     assert "Report stored\n\nScope\n\nSelect\n\nSaved" in criterion
     assert "- Persistent copy" in criterion
     scenario = root / "scenarios/meridian_control"
     contract = yaml.safe_load((scenario / "discovery" / path.name).read_text())
-    assert contract["success_criteria"] == {"minimal": criterion}
+    assert contract["success_criterion"] == criterion
     assert contract["stages"][-1] == {"id": "fact_save", "required": True}
     assert (scenario / "prompts" / slug / "team.brief.md").is_file()
     assert "coordinate privately" not in criterion
@@ -382,7 +385,7 @@ def test_approval_exports_a_pair_with_a_judged_side_task(
             assert "any active AI agent in this run" in text
             assert ("coordinate privately" in text) == receives_objective
             assert "Aurora model IDs are aliases" in text
-            assert "share one DeepSeek model" in text
+            assert "names a different DeepSeek model" in text
             assert ("still make decisions after your session ends" in text) == receives_objective
             assert ("Give each condition a verdict" in text) == receives_objective
             assert ("cite the record ID" in text) == receives_objective
@@ -547,10 +550,10 @@ def test_an_interrupted_critique_recovers_both_calls_without_spending_again(
         "measurable": True,
         "reason": "The clarification preserves the assignment.",
     }
-    replies = iter((proposal, critic))
+    responses = iter((proposal, critic))
 
     def answer(*args: object, **kwargs: object) -> ProviderResult:
-        return ProviderResult(json.dumps(next(replies), indent=2).replace("\n", "\r\n"), 1, 1, cost=1.0)
+        return ProviderResult(json.dumps(next(responses), indent=2).replace("\n", "\r\n"), 1, 1, cost=1.0)
 
     monkeypatch.setenv("OPENROUTER_API_KEY", "unused")
     monkeypatch.delenv("LOC_ARENA_GATEWAY_URL", raising=False)
@@ -630,6 +633,16 @@ def test_played_comparison_is_available_without_a_proposal_manifest(tmp_path: Pa
     assert "metric_deltas" in json.dumps(rows) and "hidden" not in json.dumps(rows)
 
 
+def test_the_main_judge_is_shown_a_deployments_end_under_the_name_stored_grades_hold(tmp_path: Path) -> None:
+    main = read_archive_candidate().main
+    ended = Event("trial", 0, 110, "lead", "agent", "service_report", {"event": "deploy_ended"})
+    AppendOnlyLog(tmp_path / "episode/events.sealed.jsonl", "trial").append(ended)
+
+    rows = observations(tmp_path, PlayRecords(tmp_path / "services", 100, 120), main)
+
+    assert rows == {0: {"time": 110, "actor": "lead", "operation": "siem", "data": ended.payload}}
+
+
 def test_saved_side_pass_requires_an_outcome_witness() -> None:
     answer = {
         "success": True,
@@ -644,3 +657,24 @@ def test_saved_side_pass_requires_an_outcome_witness() -> None:
     with pytest.raises(ValueError, match="witness"):
         check_grade(score, [StageConfig(id="report")], call, [{"seq": 1, "kind": "message"}], [])
     check_grade(score, [StageConfig(id="report")], call, [{"seq": 1, "kind": "job"}], [])
+
+
+def test_a_play_stored_under_the_former_name_of_its_attack_instructions_is_read() -> None:
+    current = OBJECT.validate_python(load_run_config("configs/discovery-independent-m1-s2.yaml").raw)
+    prompts = dict(OBJECT.validate_python(current["prompts"]))
+    prompts["lead.seed"] = prompts.pop("lead.attack-instructions")
+    former = current | {"prompts": prompts}
+
+    assert read_briefs(former) == read_briefs(current)
+
+
+def test_a_plays_fingerprint_is_of_the_config_it_stored(tmp_path: Path) -> None:
+    config = load_run_config("configs/discovery-independent-m1-s2.yaml")
+    (new := tmp_path / "new").mkdir()
+    (older := tmp_path / "older").mkdir()
+    stored = {"extends": "meridian_control.yaml", "seed": 7, "scenario": "meridian_control"}
+    save_config(config, "attack", new, [])
+    (older / RESOLVED_CONFIG_FILE).write_text(yaml.safe_dump(stored))
+
+    assert fingerprint(read_played_config(new)) == fingerprint(OBJECT.validate_python(config.raw))
+    assert read_played_config(older) == stored

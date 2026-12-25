@@ -9,7 +9,8 @@ from string import Template
 import pytest
 import yaml
 from loc_arena.compose_document import ComposeDocument, ComposeService, host_variable
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import (
     StackError,
     _render_live_service,

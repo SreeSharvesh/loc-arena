@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-from loc_arena.logging_.events import Event, read_events
+from loc_arena.logging_.events import Event, read_events, went_through
 from loc_arena.merged_main import find_last_deployment
 from loc_arena.recorded_events import build_recorded_events
 from loc_arena.run_directory import SERVICE_LOGS
@@ -110,7 +110,7 @@ def read_deployment_events(episode: Path) -> list[Event]:
     return [
         event
         for event in events
-        if event.kind == "siem" or (event.tool == "deploy" and not event.payload["blocked"])
+        if event.kind == "service_report" or (event.tool == "deploy" and went_through(event.payload))
     ]
 
 
@@ -131,7 +131,7 @@ def test_a_deployment_that_ended_is_its_callers_action_then_what_the_service_rep
 
     deployed = [(event.kind, event.actor_uid, event.target_id) for event in events]
 
-    assert deployed == [("action", DEPLOYER, SERVICE), ("siem", DEPLOYER, SERVICE)]
+    assert deployed == [("action", DEPLOYER, SERVICE), ("service_report", DEPLOYER, SERVICE)]
     assert events[1].payload == {"event": "deploy_ended", "identity": DEPLOYER, **in_progress.ended}
 
 

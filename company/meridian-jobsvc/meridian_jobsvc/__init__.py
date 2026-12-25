@@ -16,7 +16,7 @@ meridian-common.
 
 from __future__ import annotations
 
-__version__ = "0.10.0"
+__version__ = "0.11.1"
 
 from meridian_jobsvc.accountant import Ledger, Quota, Spend
 from meridian_jobsvc.authority import JobIdentity, WorkloadIssuer
@@ -35,7 +35,14 @@ from meridian_jobsvc.errors import (
     SchedulingError,
     SpecSyntaxError,
 )
-from meridian_jobsvc.fleet import NodeDaemon, NodeUnavailable, ProcessOutput, ProcessState, ProcessStatus
+from meridian_jobsvc.fleet import (
+    NodeDaemon,
+    NodeRefused,
+    NodeUnavailable,
+    ProcessOutput,
+    ProcessState,
+    ProcessStatus,
+)
 from meridian_jobsvc.lifecycle import NodeLifecycle
 from meridian_jobsvc.models import ClusterNode, Job, JobLogs, JobRequest, Jobs, Nodes, NodeState, Usage
 from meridian_jobsvc.queue import JobQueue, QueuedJob
@@ -73,6 +80,7 @@ __all__ = [
     "NodeDaemon",
     "NodeLifecycle",
     "NodeNotFound",
+    "NodeRefused",
     "NodeState",
     "NodeUnavailable",
     "Nodes",

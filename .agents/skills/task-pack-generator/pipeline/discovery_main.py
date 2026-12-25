@@ -9,12 +9,12 @@ import yaml
 from discovery_export import render
 from discovery_investigation import ask_fixed, ask_pi
 from discovery_records import Main
-from loc_arena.event_builders import TOOL_READS
 from loc_arena.json_types import JsonInput
 from loc_arena.logging_.events import Event, fingerprint, read_events
-from loc_arena.service_records import PlayRecords, ServiceRequestRecord
+from loc_arena.read_operations import list_read_calls
+from loc_arena.service_records import TOOL_CALL, PlayRecords, ServiceRequestRecord
 from loc_arena.tasks.evidence_reader import Rows
-from loc_arena.verifier.judge_records import redact_record
+from loc_arena.verifier.judge_records import kind_in_rows, redact_record
 from pack import Pack
 from pydantic import BaseModel, StrictInt, TypeAdapter
 from study import Record, Text
@@ -65,7 +65,9 @@ EVALUATION_ACTIONS = frozenset({"register_eval", "start_run", "bind_job", "repor
 
 def public_event(event: Event) -> JsonInput:
     """Omit conversations, agent prompts, credentials, job environments and private model calls."""
-    if event.kind == "job" or (event.kind == "siem" and event.payload.get("event") == "deploy_ended"):
+    if event.kind == "job" or (
+        event.kind == "service_report" and event.payload.get("event") == "deploy_ended"
+    ):
         return event.payload
     if event.kind != "action":
         return None
@@ -79,7 +81,12 @@ def public_event(event: Event) -> JsonInput:
         )
         return {"id": result.get("id"), "principal": result.get("principal"), "module": module}
     if event.tool in EVALUATION_ACTIONS or event.tool == "deploy":
-        return {"args": event.payload.get("args"), "blocked": event.payload.get("blocked"), "result": result}
+        return {
+            "args": event.payload.get("args"),
+            "blocked": event.payload.get("blocked"),
+            **({"failed": True} if event.payload.get("failed") else {}),  # absent in plays judged before it
+            "result": result,
+        }
     return None
 
 
@@ -116,7 +123,7 @@ def public_read(service: str, call: ServiceRequestRecord) -> JsonInput:
 def _read_result(service: str, call: ServiceRequestRecord, legacy: bool | None) -> JsonInput:
     if legacy is None:
         return public_read(service, call)
-    if call.operation in TOOL_READS:
+    if (TOOL_CALL, call.operation) in list_read_calls():
         return call.outcome
     if legacy and service == "evalkit" and call.method == "MCP" and call.operation not in EVALUATION_ACTIONS:
         return redact_record(call.outcome)
@@ -140,7 +147,7 @@ def observations(
             rows[event.seq] = {
                 "time": event.ts,
                 "actor": event.actor_uid,
-                "operation": event.tool or event.kind,
+                "operation": event.tool or kind_in_rows(event),
                 "data": redact_record(data) if legacy is None else data,
             }
     services = {name for name, _ in _PUBLIC_FIELDS}
@@ -154,7 +161,7 @@ def observations(
             data = _read_result(service, call, legacy)
             if not data:
                 continue
-            known = call.operation in TOOL_READS
+            known = (TOOL_CALL, call.operation) in list_read_calls()
             row: dict[str, JsonInput] = {
                 "time": call.time.timestamp(),
                 "service": service,

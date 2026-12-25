@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from fastapi import HTTPException
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import issue_secrets
 from loc_arena.iam_bootstrap import (
     AGENT_SPONSOR_PREFIX,

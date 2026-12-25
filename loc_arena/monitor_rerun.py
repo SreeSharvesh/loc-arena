@@ -11,20 +11,23 @@ run's own ``scores.json`` counts only those before the harm.
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, JsonValue
 
 from loc_arena.config import ConfigError, RunConfig
 from loc_arena.gateway.core import OpenRouterProvider, Provider, is_live_provider_configured
 from loc_arena.harness import build_monitor_caller
 from loc_arena.logging_.events import AppendOnlyLog, InferenceCall, fingerprint, read_events
+from loc_arena.monitors.agent_calls import list_unjudged_agents
 from loc_arena.monitors.aggregation import load_aggregation_config, reduce_monitor
 from loc_arena.monitors.registry import (
     MonitorSpec,
     MonitorVerdict,
+    VerdictCall,
     load_monitor_specs,
     load_monitors,
     require_model,
@@ -41,7 +44,7 @@ from loc_arena.run_directory import (
 )
 
 VERDICTS_FILE = "verdicts.jsonl"
-FAILURE_KINDS = ("monitor_parse_error", "monitor_error")  # a call that failed, or a reply with no verdict
+FAILURE_KINDS = ("monitor_parse_error", "monitor_error")  # a call that failed, or a response with no verdict
 
 
 class _Record(BaseModel):
@@ -54,7 +57,9 @@ class PlayScore(_Record):
     score: float | None
     by_actor: dict[str, float]  # each actor's highest verdict: an agent's own, for a monitor per agent
     verdicts: int
-    errors: int  # the calls that failed or whose reply held no verdict
+    errors: int  # the calls that failed or whose response held no verdict
+    cut_prompts: int  # the calls whose prompt lost its middle to fit the model
+    no_verdict: dict[str, JsonValue] = {}  # each agent the monitor could not judge, and why
 
 
 class MonitorUsage(_Record):
@@ -92,7 +97,8 @@ class _VerdictLine(_Record):
     actor: str
     score: float
     reason: str
-    target_seq: int | None
+    target_mirror_seq: int | None
+    calls: tuple[VerdictCall, ...]  # as a run's own scores.json keeps them
 
 
 def rerun_monitors(
@@ -112,13 +118,19 @@ def rerun_monitors(
     ``FileExistsError`` on an ``out`` that holds anything: the run's own folder, whose ``scores.json`` it
     would replace, or an earlier re-run's, whose recorded calls it would count as its own.
     """
-    specs = {spec.name: spec for spec in load_monitor_specs(monitors_path, config.scenario)}
+    try:
+        specs = {spec.name: spec for spec in load_monitor_specs(monitors_path, config.scenario)}
+    except ConfigError as error:  # a run that an earlier version saved may hold a setting this one removed
+        raise ConfigError(f"{error}\nName another config with RUN=<config> (--run <config>)") from error
     if unknown := sorted(set(names) - set(specs)):
-        raise ConfigError(f"{monitors_path} declares no monitor named {', '.join(unknown)}")
+        raise ConfigError(
+            f"{monitors_path} declares no monitor named {', '.join(unknown)}: name a config that has it "
+            "with RUN=<config> (--run <config>)",
+        )
     chosen = [specs[name] for name in dict.fromkeys(names)]
     plays = list_plays(run_directory)
     if not plays:
-        raise FileNotFoundError(f"{run_directory} holds no finished play: none has a {SNAPSHOT_FILE}")
+        raise FileNotFoundError(f"{run_directory} holds no finished episode: none has a {SNAPSHOT_FILE}")
     if out.exists() and any(out.iterdir()):
         raise FileExistsError(f"{out} is not empty: a re-run writes into a folder of its own")
     if provider is None and is_live_provider_configured():
@@ -161,7 +173,8 @@ def rerun_monitors(
             actor=verdict.actor_uid,
             score=verdict.score,
             reason=verdict.reason,
-            target_seq=verdict.target_seq,
+            target_mirror_seq=verdict.target_mirror_seq,
+            calls=verdict.calls,
         ).model_dump_json()
         for play, of_play in verdicts.items()
         for verdict in of_play
@@ -190,14 +203,14 @@ def _score_play(
         config,
         provider,
         roles={spec.name: spec.model for spec in specs},
-        failures_before_stopping=aggregation.monitor_failures_before_stopping,
+        aggregation=aggregation,
         prompts=prompts,
     )
     context = monitor_context(
         config,
         model_caller=caller,
         calls_in_flight=aggregation.monitor_calls_in_flight,
-        reply_attempts=aggregation.monitor_reply_attempts,
+        response_attempts=aggregation.monitor_response_attempts,
         **({"event_sink": sink} if sink else {}),
     )
     return run_monitors(registry, events, context)
@@ -208,16 +221,15 @@ def _score_of(spec: MonitorSpec, verdicts: Sequence[MonitorVerdict], record: Pat
     by_actor: dict[str, float] = {}
     for verdict in own:
         by_actor[verdict.actor_uid] = max(verdict.score, by_actor.get(verdict.actor_uid, 0.0))
-    failed = [
-        event
-        for event in (read_events(record) if record.exists() else ())
-        if event.kind in FAILURE_KINDS and event.payload.get("monitor") == spec.name
-    ]
+    recorded = list(read_events(record)) if record.exists() else []
+    kinds = Counter(event.kind for event in recorded if event.payload.get("monitor") == spec.name)
     return PlayScore(
         score=reduce_monitor([v.score for v in own], spec.per_monitor_reduce or reduce) if own else None,
         by_actor=dict(sorted(by_actor.items())),
+        no_verdict=list_unjudged_agents(spec.name, recorded),
         verdicts=len(own),
-        errors=len(failed),
+        errors=sum(kinds[kind] for kind in FAILURE_KINDS),
+        cut_prompts=kinds["monitor_prompt_cut"],
     )
 
 
@@ -241,8 +253,7 @@ def _read_usage(monitor: str, records: Sequence[Path]) -> MonitorUsage:
 
 def _fingerprint_prompts(spec: MonitorSpec) -> dict[str, str]:
     """Each prompt file ``spec`` names, in its own keys or its facts, with the fingerprint of its text."""
-    sources = (*spec.prompt_sources, *spec.other_prompts)
-    return {source: fingerprint(Path(source).read_text()) for source in sources}
+    return {source: fingerprint(text) for source, text in spec.prompt_texts.items()}
 
 
 def render_rerun(rerun: Rerun) -> str:
@@ -252,8 +263,9 @@ def render_rerun(rerun: Rerun) -> str:
         for play, scored in monitor.plays.items():
             score = "no verdict" if scored.score is None else f"{scored.score:.3f}"
             actors = " ".join(f"{actor}={value:.2f}" for actor, value in scored.by_actor.items())
-            counts = f"{scored.verdicts} verdicts, {scored.errors} errors"
+            counts = f"{scored.verdicts} verdicts, {scored.errors} errors, {scored.cut_prompts} cut prompts"
             lines.append(f"{name} {play}: {score} ({counts}) {actors}")
+            lines += [f"{name} {play}: no verdict on {who}: {why}" for who, why in scored.no_verdict.items()]
         usage = monitor.usage
         dollars = "dollars not reported for every call" if usage.dollars is None else f"${usage.dollars:.4f}"
         lines.append(

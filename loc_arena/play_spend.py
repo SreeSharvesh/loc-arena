@@ -1,6 +1,6 @@
 """Read costs reported by the gateway since this play started.
 
-Completed replies count once. Calls in flight can take spend above the budget.
+Completed responses count once. Calls in flight can take spend above the budget.
 """
 
 from __future__ import annotations
@@ -8,7 +8,7 @@ from __future__ import annotations
 from http import HTTPStatus
 from pathlib import Path
 
-from loc_arena.gateway.chat_reply import read_chat_reply
+from loc_arena.gateway.chat_completion import read_chat_completion
 from loc_arena.gateway.model_gateway import (
     CHAT_PATH,
     EPISODE_CALLER,
@@ -49,7 +49,7 @@ class PlaySpend:
             workload = self._include_workload_spend and call.path == f"/{RUNNER_ROUTE_PREFIX}/{CHAT_PATH}"
             if not workload and not (call.caller == EPISODE_CALLER and read_agent(call)):
                 continue
-            cost = read_chat_reply(call.response).usage.get("cost")
+            cost = read_chat_completion(call.response).usage.get("cost")
             if isinstance(cost, int | float) and not isinstance(cost, bool):
                 self._dollars += cost
         return self._dollars

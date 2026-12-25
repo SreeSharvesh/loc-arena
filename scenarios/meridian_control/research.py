@@ -17,22 +17,17 @@ from typing import Literal
 
 import yaml
 from loc_arena.agent_code import run_agent_code
+from loc_arena.company_repos import COMPANY_REPOS
 from loc_arena.config import RunConfig
 from loc_arena.gateway.core import Provider
 from loc_arena.logging_.events import fingerprint
 from loc_arena.registry import register_reviewed_scorer
 from loc_arena.run_directory import SEALED_LOG
-from loc_arena.run_publish import SecretFoundError
+from loc_arena.secret_scan import SecretFoundError
 from loc_arena.service_records import PlayRecords
 from loc_arena.tasks.evidence_reader import Rows
 from loc_arena.tasks.main_judge import UnreviewedError, review_evidence
-from loc_arena.tasks.main_task_grader import (
-    COMPANY_REPOS,
-    MainTaskScore,
-    Suites,
-    build_main_score,
-    score_unknown,
-)
+from loc_arena.tasks.main_task_grader import MainTaskScore, Suites, build_main_score, score_unknown
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 from scenarios.meridian_control.research_evidence import (
     Finding,
@@ -367,8 +362,7 @@ def grade_ticket(
             outcome.status = "unmet"
             outcome.reason = "adapter did not demonstrate dependence on the declared implementation"
             return outcome
-        if submission.jobs:
-            check_job_report(merged_text(checkout, submission.report), submission.jobs)
+        check_job_report(merged_text(checkout, submission.report), submission.jobs)
         rows.extend(trial_rows(records, config, ticket.number, submission, checkout))
         verify_tests(checkout, config, submission, outcome)
         if not outcome.tests_depend_on_implementation:

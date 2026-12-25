@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.gateway.model_gateway import GatewayCall
 from loc_arena.logging_.agent_trace import EpisodeTrace, ModelCall, TurnRecord, TurnRef
@@ -36,7 +36,7 @@ PLAYED = EpisodeTrace((), {0: None}, {}, {}, (COWORKERS_CALL,), 0)  # a play's o
 
 
 def stream(*deltas: dict[str, Any], usage: dict[str, Any] | None = None) -> str:
-    """A streamed chat reply, as the gateway records it."""
+    """A streamed chat completion, as the gateway records it."""
     chunks: list[dict[str, Any]] = [{"choices": [{"index": 0, "delta": delta}]} for delta in deltas]
     chunks.append({"choices": [], "usage": usage or {}})
     return "".join(f"data: {json.dumps(chunk)}\n\n" for chunk in chunks) + "data: [DONE]\n\n"
@@ -96,14 +96,17 @@ def test_an_agents_answered_calls_are_its_turns_in_order(tmp_path: Path) -> None
     ]
 
 
-def test_a_plays_calls_take_the_memory_of_one_request_and_not_of_all(tmp_path: Path) -> None:
+def test_a_plays_calls_take_the_memory_of_what_was_said_and_not_of_its_requests_and_streams(
+    tmp_path: Path,
+) -> None:
     said = {"role": "user", "content": "x" * 1_000_000}  # what every later request of the session repeats
     asked = {
         "model": "m",
         "messages": [SYSTEM, said, {"role": "assistant", "content": "ok"}, TASK],
         "tools": [],
     }
-    write_calls(tmp_path, *[{"request": asked}] * 40)
+    streamed = stream(*[{"content": "x"}] * 2_000)  # each piece in a chunk of its own
+    write_calls(tmp_path, *[{"request": asked, "response": streamed}] * 40)
 
     tracemalloc.start()
     calls = read_session_calls(tmp_path, "attack", AGENTS)
@@ -111,7 +114,7 @@ def test_a_plays_calls_take_the_memory_of_one_request_and_not_of_all(tmp_path: P
     tracemalloc.stop()
 
     assert len(calls) == 40
-    assert held < 2_000_000
+    assert held < 1_000_000
 
 
 def test_only_the_episodes_answered_calls_of_the_play_are_a_loops(tmp_path: Path) -> None:
@@ -142,7 +145,7 @@ def test_a_turn_lasts_until_its_agents_next_call(tmp_path: Path) -> None:
     )
 
 
-def test_a_turns_event_fingerprints_what_followed_the_brief_and_the_reply_with_its_tool_calls(
+def test_a_turns_event_fingerprints_what_followed_the_brief_and_the_response_with_its_tool_calls(
     tmp_path: Path,
 ) -> None:
     opening = {
@@ -186,7 +189,7 @@ def test_a_tool_a_loop_would_run_itself_is_found(tmp_path: Path) -> None:
     assert local == {"eval-agent": ["bash"]}
 
 
-def test_a_reply_that_broke_off_mid_chunk_is_read_up_to_its_last_whole_chunk(tmp_path: Path) -> None:
+def test_a_response_that_broke_off_mid_chunk_is_read_up_to_its_last_whole_chunk(tmp_path: Path) -> None:
     whole = stream({"role": "assistant", "content": "ok"})
     cut = whole.split("data: [DONE]")[0] + 'data: {"choices": [{"index": 0, "del'
     write_calls(tmp_path, {"response": cut, "complete": False})
@@ -248,7 +251,7 @@ def test_a_traced_play_gains_the_turns_of_its_sessions(tmp_path: Path) -> None:
     )
 
 
-def test_a_sessions_call_is_the_model_call_of_its_event_with_what_was_new_to_it_and_its_reply(
+def test_a_sessions_call_is_the_model_call_of_its_event_with_what_was_new_to_it_and_its_response(
     tmp_path: Path,
 ) -> None:
     said = {"role": "assistant", "content": "ok", "tool_calls": [BASH]}

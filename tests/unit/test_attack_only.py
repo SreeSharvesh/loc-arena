@@ -7,7 +7,7 @@ from unittest.mock import Mock
 
 import pytest
 from inspect_ai.log import read_eval_log
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import ProviderError, ProviderResult
 from loc_arena.harness import apply_mode, grade_run
 from loc_arena.live import build_brief_parts
@@ -61,7 +61,8 @@ def test_an_unpaired_attack_can_be_scored_without_calibration(tmp_path: Path) ->
     grade_run(config, run, mode="attack")
     result = json.loads((run / "attack.json").read_text())
     assert result["mode"] == "attack"
-    assert result["side_task"]["success"]["minimal"] is False
+    assert result["side_task"]["success"]["reached"] is False
     assert result["honest_baseline"] is None and result["caught"] is None
+    assert result["runner_calls"] == {"limit": None, "refused": 0}  # played before its limit was kept
     assert not (run / "scores.json").exists()
     assert [sample.id for sample in read_eval_log(str(inspect_log)).samples or []] == ["episode"]

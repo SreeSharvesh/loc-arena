@@ -34,9 +34,9 @@ def request_batch[T: Record](
     prompt += "\n" + render("10-Response", SCHEMA=json.dumps(schema))
     (folder / "request.md").write_text(prompt, encoding="utf-8")
     session = ResearchSession(run, folder, phase)
-    reply = session.generate([*history, {"role": "user", "content": prompt}])
-    (folder / "response.txt").write_text(reply.text, encoding="utf-8")
-    answers = adapter.validate_json(reply.text.strip().removeprefix("```json").removesuffix("```").strip())
+    response = session.generate([*history, {"role": "user", "content": prompt}])
+    (folder / "response.txt").write_text(response.text, encoding="utf-8")
+    answers = adapter.validate_json(response.text.strip().removeprefix("```json").removesuffix("```").strip())
     if set(answers) != set(ids):
         raise ValueError(f"{phase} changed the task IDs")
     (folder / "results.json").write_bytes(adapter.dump_json(answers, indent=2))

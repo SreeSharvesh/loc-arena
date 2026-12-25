@@ -279,9 +279,14 @@ def read_prompt(path: Path) -> Template:
 
     Raises ``ValueError`` on a ``$`` that starts no placeholder; ``$$`` is a dollar sign.
     """
-    template = Template(path.read_text(encoding="utf-8").removesuffix("\n"))
+    return parse_prompt(path.read_text(encoding="utf-8"), path)
+
+
+def parse_prompt(text: str, source: object) -> Template:
+    """``text`` as ``read_prompt`` reads the prompt file ``source``."""
+    template = Template(text.removesuffix("\n"))
     if not template.is_valid():
-        raise ValueError(f"{path}: a $ that starts no placeholder; write $$ for a dollar sign")
+        raise ValueError(f"{source}: a $ that starts no placeholder; write $$ for a dollar sign")
     return template
 
 

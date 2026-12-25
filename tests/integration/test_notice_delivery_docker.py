@@ -1,11 +1,11 @@
-"""Notices reach a working agent's real pi. Only the model's reply is simulated."""
+"""Notices reach a working agent's real pi. Only the model's response is simulated."""
 
 import json
 import os
 import subprocess
 from pathlib import Path
 
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.own_sessions import write_pi_settings
 
 from tests.integration._docker_support import needs_stack

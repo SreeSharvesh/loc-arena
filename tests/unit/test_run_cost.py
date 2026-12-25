@@ -212,8 +212,8 @@ def test_the_cost_command_prints_the_difference_of_two_runs(
     assert "+3.0 MiB" in rows["containers at peak"]
     assert "+30.0 s" in rows["wall time"]
     assert "+$0.2500" in rows["dollars"]
-    assert "only in the first run" in rows["container phoenix"]
-    assert "only in the second run" in rows["container forge"]
+    assert "only in the first simulation" in rows["container phoenix"]
+    assert "only in the second simulation" in rows["container forge"]
 
 
 @pytest.mark.usefixtures("no_daemon")

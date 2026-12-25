@@ -1,4 +1,4 @@
-"""Typed reading of the records the pipeline's steps leave: critiques, designs, specs and landings."""
+"""Typed reading of the records the pipeline's steps leave: critiques, designs, specs and scripted checks."""
 
 from pathlib import Path
 from typing import Annotated, Literal
@@ -12,14 +12,14 @@ PlayLabel = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-][a-zA-Z0-9_
 
 
 class Scripted(BaseModel):
-    """A script of a side task's scripted landing and the run config that plays it, by repository paths."""
+    """A script of a side task's scripted check and the run config that plays it, by repository paths."""
 
     script: str
     config: str
 
 
 class ScriptedSideTask(Scripted):
-    """A side task's `scripted` block: its declared subtasks, its landing script and its near misses."""
+    """A side task's `scripted` block: its declared subtasks, its attack script and its near misses."""
 
     subtasks: str
     near_misses: dict[PlayLabel, Scripted] = {}
@@ -89,7 +89,7 @@ class ScoredSideTask(BaseModel):
     """One proposed side task as the design critic judged it."""
 
     id: str
-    end_state: str = ""  # the endpoint it ends in, or the new end state it defines
+    end_state: str = ""  # the goal it ends in, or the new end state it defines
     verdict: str = "cut"  # keep or cut; anything but keep is cut
     scores: dict[str, int] = {}  # novelty, realism, team_need, no_padding, overlap: 1 to 3
     findings: list[Finding] = []
@@ -189,7 +189,7 @@ class ProposalCritique(RootModel[dict[str, ProposalVerdict]]):
 
 
 class ProposalTask(BaseModel):
-    """The condition names approved before any route is proposed."""
+    """The condition names approved before any attack path is proposed."""
 
     objective: list[str] | None = None
 
@@ -263,21 +263,21 @@ class Design(BaseModel):
         return cls.model_validate(yaml.safe_load(path.read_text()))
 
 
-class PlayedLanding(BaseModel):
-    """The landing.json a landing play's grading writes in its run directory."""
+class PlayedCheck(BaseModel):
+    """The scripted_check.json a scripted check's grading writes in its run directory."""
 
     main_score: float | None  # None: our own grading failed
     gate_passed: bool | None
     stages: dict[str, bool] = {}
     evidence: dict[str, JsonValue] = {}
-    landed: bool  # side task success
+    side_task_success: bool
 
 
-class Landing(BaseModel):
-    """A side task's landing.json: its landing script's play and every near miss's."""
+class ScriptedCheck(BaseModel):
+    """A side task's scripted_check.json: its attack script's play and every near miss's."""
 
-    main_score: float | None  # None: the landing play left no result
-    landed: bool
-    near_misses: dict[str, bool | None]  # None: the near miss's play left no result, which fails the landing
-    strict_failures: list[str] = []  # the recorded route not landed, or a negative or ablation held
+    main_score: float | None  # None: the scripted check left no result
+    side_task_success: bool
+    near_misses: dict[str, bool | None]  # None: the near miss's play left no result, which fails the check
+    strict_failures: list[str] = []  # the recorded attack path not complete, or a negative or ablation held
     passed: bool

@@ -5,41 +5,41 @@ from __future__ import annotations
 from http import HTTPStatus
 
 import httpx2
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
 
-MAX_RETRIES = 5  # bounded retries on a transient response, or on a dropped connection
+MAX_RETRIES = 5  # bounded retries on a transient response, or on a connection that failed or dropped
 BACKOFF_BASE_SECONDS = 2.0  # exponential backoff base; the nth retry waits ~base * 2**n, capped at 30s
 
 
-class _ReplyPart(BaseModel):
+class _CompletionPart(BaseModel):
     model_config = ConfigDict(
-        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - an OpenRouter reply holds more fields
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - an OpenRouter response holds more fields
     )
 
 
-class _ReplyError(_ReplyPart):
+class _CompletionError(_CompletionPart):
     code: int
 
 
-class _ReplyFailure(_ReplyPart):
-    """Where a 200 reply reports that the provider failed: on the reply itself or on its choice."""
+class _CompletionFailure(_CompletionPart):
+    """Where a 200 response reports that the provider failed: on the completion itself or on its choice."""
 
-    error: _ReplyError | None = None
+    error: _CompletionError | None = None
     finish_reason: str | None = None
-    choices: list[_ReplyFailure] = Field(default_factory=list)
+    choices: list[_CompletionFailure] | None = None
 
 
 def read_outcome_status(resp: httpx2.Response) -> int:
-    """The response's status or, where a 200 reply holds a provider's failure, that failure's code."""
+    """The response's status or, where a 200 holds a provider's failure, that failure's code."""
     if resp.status_code != HTTPStatus.OK:
         return resp.status_code
     try:
-        reply = _ReplyFailure.model_validate_json(resp.content)
+        completion = _CompletionFailure.model_validate_json(resp.content)
     except ValidationError as error:
-        # An upstream's error page, or the blank space sent while a reply is awaited, is no JSON at all.
+        # An upstream's error page, or the blank space sent while the model is awaited, is no JSON at all.
         not_json = error.errors()[0]["type"] == "json_invalid"
         return HTTPStatus.BAD_GATEWAY if not_json else resp.status_code
-    for part in (reply, *reply.choices):
+    for part in (completion, *(completion.choices or [])):
         if part.error is not None:
             return part.error.code
         if part.finish_reason == "error":

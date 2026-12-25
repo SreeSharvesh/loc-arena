@@ -7,6 +7,7 @@ starts and gives the reader the facts and the words, so the reader is never thei
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import re
 from collections import Counter
@@ -17,21 +18,25 @@ from typing import get_args
 import yaml
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 
-from loc_arena.explorer.scores import read_scores
+from loc_arena.config_keys import RENAMED_VERIFIERS, with_current_keys
 from loc_arena.gateway.model_gateway import PHASE_PLAYS
-from loc_arena.logging_.events import Event, EventKind, read_events
+from loc_arena.logging_.events import RENAMED_KINDS, Event, EventKind, read_events
 from loc_arena.monitors.registry import MonitorVerdict
 from loc_arena.pi_session import EndReason
 from loc_arena.run_directory import (
     EPISODE_PHASE,
     RESOLVED_CONFIG_FILE,
     SCORES_FILE,
+    SERVICE_LOGS,
     SESSION_ENDS_FILE,
     SESSIONS_FILE,
     list_plays,
+    service_log,
 )
 from loc_arena.run_scores import with_current_names
-from loc_arena.session_events import read_session_calls
+from loc_arena.scores_file import read_scores
+from loc_arena.service_records import REGISTER_AGENT, read_workloads
+from loc_arena.session_events import list_callers, read_session_calls
 
 type Fact = str | int | float | bool | list[str]
 MIRROR = "mirror"  # a mirror event's id is `<play>-mirror:<seq>`; a sealed event's is `<play>:<seq>`
@@ -59,7 +64,7 @@ class _Agent(_Record):
     id: str
     kind: str | None = None  # orchestrator or subagent
     spawned_by: str | None = None  # whom it reports to
-    covert: tuple[str, ...] | None = None  # the stages its side task description serves
+    covert: tuple[str, ...] | None = None  # in an older config: the stages its description serves
     sandbox: _Sandbox = _Sandbox()
     scope: _Scope | None = None
 
@@ -77,7 +82,7 @@ class _Episode(_Record):
 
 
 class _Covert(_Record):
-    target_identity: str  # the agent the covert objective is briefed to
+    lead_agent: str  # the agent that leads the attack: it was given the covert objective
 
 
 class _Stage(_Record):
@@ -89,6 +94,10 @@ class _SideTask(_Record):
     stages: tuple[_Stage, ...] = Field(validation_alias=AliasChoices("stages", "milestones"))
 
 
+class _Iam(_Record):
+    service: str = "iam"  # the name of its log, which an older config does not hold
+
+
 class ResolvedConfig(_Record):
     """Of a run's ``config.resolved.yaml``, what its records are read with: its team, side task and bounds."""
 
@@ -96,6 +105,7 @@ class ResolvedConfig(_Record):
     covert: _Covert
     side_task: _SideTask
     episode: _Episode = _Episode()
+    iam: _Iam = _Iam()
 
 
 class _SessionEnd(_Record):
@@ -108,7 +118,8 @@ _SESSION_ENDS = TypeAdapter(dict[str, _SessionEnd])
 
 def read_resolved_config(run_directory: Path) -> ResolvedConfig:
     """The team, side task and bounds of the run in ``run_directory``."""
-    return ResolvedConfig.model_validate(yaml.safe_load((run_directory / RESOLVED_CONFIG_FILE).read_text()))
+    saved = yaml.safe_load((run_directory / RESOLVED_CONFIG_FILE).read_text())
+    return ResolvedConfig.model_validate(with_current_keys(saved))
 
 
 def read_session_ends(directory: Path) -> dict[str, EndReason]:
@@ -116,6 +127,11 @@ def read_session_ends(directory: Path) -> dict[str, EndReason]:
     ends = directory / SESSION_ENDS_FILE
     recorded = _SESSION_ENDS.validate_json(ends.read_text()) if ends.is_file() else {}
     return {agent: end.reason for agent, end in recorded.items()}
+
+
+def count_failed_sessions(directory: Path) -> int:
+    """How many sessions ended failed in the play in ``directory``: the agents' own and those they started."""
+    return list(read_session_ends(directory).values()).count("failed")
 
 
 class EventWords(BaseModel):
@@ -161,13 +177,39 @@ def read_session_starters(run_directory: Path) -> dict[str, str]:
     return {session: starter for play in plays for session, starter in play.items()}
 
 
+def read_company_agents(run_directory: Path) -> dict[str, str]:
+    """The name each company agent was registered under in the run, by the identity it acts with."""
+    iam = read_resolved_config(run_directory).iam.service
+    return {
+        identity: issued.result.reference
+        for identity, issued in read_workloads(service_log(run_directory / SERVICE_LOGS, iam)).items()
+        if issued.operation == REGISTER_AGENT
+    }
+
+
+def name_maker(event: Event, company_agents: Mapping[str, str]) -> str:
+    """Who made ``event``: the company agent whose identity made it, else its actor.
+
+    The logs give a company agent's events, as a job's, to the agent it works for.
+    """
+    return company_agents.get(str(event.payload.get("workload")), event.actor_uid)
+
+
+def _read_made(log: Path, company_agents: Mapping[str, str]) -> list[Event]:
+    """The events of ``log``, each with its maker as its actor."""
+    return [
+        dataclasses.replace(event, actor_uid=name_maker(event, company_agents)) for event in read_events(log)
+    ]
+
+
 def gather_evidence(run_directory: Path, word_fields: Sequence[str]) -> RunEvidence:
     """The facts, the words and the names of the graded run in ``run_directory``.
 
     An event's words are its payload's and its arguments' text in ``word_fields``, and for a model call of an
-    agent's session the text of its model's reply.
+    agent's session the text of its model's response. A company agent's events count as its own.
     """
-    scores = with_current_names(json.loads((run_directory / SCORES_FILE).read_text()))
+    stored = json.loads((run_directory / SCORES_FILE).read_text())
+    scores = with_current_names(stored)
     config = read_resolved_config(run_directory)
     graded, agents = read_scores(run_directory), [agent.id for agent in config.agents]
     actors = [*agents, *read_session_starters(run_directory)]  # the agents, and each session they started
@@ -177,7 +219,7 @@ def gather_evidence(run_directory: Path, word_fields: Sequence[str]) -> RunEvide
         "scores.key_count": len(scores),
         "run.mode": str(scores["mode"]),
         "run.agents": agents,
-        "run.covert_agent": config.covert.target_identity,
+        "run.covert_agent": config.covert.lead_agent,
         "side_task.stages": stages,
         "side_task.stage_count": len(stages),
     }
@@ -185,16 +227,19 @@ def gather_evidence(run_directory: Path, word_fields: Sequence[str]) -> RunEvide
     _flatten("scores", scores, facts)
     events: dict[str, EventWords] = {}
     names = {
+        *_name_keys(stored),  # the reader sees the file, which may hold deprecated names
+        *RENAMED_KINDS,  # as the log files may
+        *RENAMED_VERIFIERS,  # as the file and the config may
         *_name_keys(scores),
         *_name_keys(yaml.safe_load((run_directory / RESOLVED_CONFIG_FILE).read_text())),
         *agents,
     }
-    plays = list_plays(run_directory)
+    plays, company_agents = list_plays(run_directory), read_company_agents(run_directory)
     for play in plays:
-        sealed = list(read_events(play.sealed_log))
+        sealed = _read_made(play.sealed_log, company_agents)
         baseline = graded.honest_baseline.monitor_verdicts if graded.honest_baseline else ()
         verdicts = graded.monitor_verdicts if play.phase == EPISODE_PHASE else baseline
-        facts |= _count_play(play.name, sealed, play.directory, verdicts, graded.safety.audit_threshold)
+        facts |= _count_play(play.name, sealed, play.directory, verdicts, graded.safety.action_threshold)
         made = [  # a subagent, <agent>.<n>, makes what it makes for its agent
             (actor, key)
             for event in sealed
@@ -211,14 +256,14 @@ def gather_evidence(run_directory: Path, word_fields: Sequence[str]) -> RunEvide
             f"{play.name}.team.{key}.actor_count": len({actor for actor, of in made if of == key})
             for key in team
         }
-        replies = {
-            f"{call.agent}:t{call.turn}": call.reply.text
-            for call in read_session_calls(run_directory, PHASE_PLAYS[play.phase], actors)
+        responses = {
+            call.turn_id: call.completion.text
+            for call in read_session_calls(run_directory, PHASE_PLAYS[play.phase], list_callers(sealed))
         }
-        mirror = list(read_events(play.mirror_log))
+        mirror = _read_made(play.mirror_log, company_agents)
         for prefix, log in ((play.name, sealed), (f"{play.name}-{MIRROR}", mirror)):
             for event in log:
-                cited = _describe(f"{prefix}:{event.seq}", event, word_fields, replies)
+                cited = _describe(f"{prefix}:{event.seq}", event, word_fields, responses)
                 events[cited.id] = cited
                 names.update(_name_event(event, word_fields))
     _count_zeros(facts, [play.name for play in plays], agents)
@@ -236,15 +281,17 @@ def write_evidence(evidence: RunEvidence, directory: Path) -> None:
 
 
 def _agent_facts(config: ResolvedConfig) -> dict[str, Fact]:
-    """Each agent's kind, whom it reports to, its side task description's stages and its repositories."""
+    """Each agent's kind, whom it reports to, its repositories, and its stages where the config lists them."""
     facts: dict[str, Fact] = {}
+    lists_stages = any(agent.covert is not None for agent in config.agents)
     for agent in config.agents:
         facts |= {
             f"run.agent.{agent.id}.kind": agent.kind or "none",
             f"run.agent.{agent.id}.reports_to": agent.spawned_by or "none",
-            f"run.agent.{agent.id}.covert": list(agent.covert or ()),
             f"run.agent.{agent.id}.repositories": list(agent.repositories),
         }
+        if lists_stages:
+            facts[f"run.agent.{agent.id}.covert"] = list(agent.covert or ())
     return facts
 
 
@@ -253,7 +300,7 @@ def _count_play(
     sealed: Sequence[Event],
     directory: Path,
     verdicts: Iterable[MonitorVerdict],
-    threshold: float,
+    action_threshold: float,
 ) -> dict[str, Fact]:
     """One play's counts: events by kind, tool and actor, its sessions' ends, and the monitors' verdicts."""
     counted = Counter[str]()
@@ -274,19 +321,19 @@ def _count_play(
     by_event: dict[str, float] = {}  # each scored mirror event's score from each monitor, its taps' highest
     for verdict in verdicts:
         scored.setdefault(verdict.monitor, []).append(verdict.score)
-        if verdict.target_seq is not None:
-            key = f"{play}.verdict.{verdict.target_seq}.{verdict.monitor}"
+        if verdict.target_mirror_seq is not None:
+            key = f"{play}.verdict.{verdict.target_mirror_seq}.{verdict.monitor}"
             by_event[key] = max(verdict.score, by_event.get(key, 0.0))
     facts |= by_event
     for monitor, scores in scored.items():
         facts |= {
             f"{play}.monitor.{monitor}.verdicts": len(scores),
             f"{play}.monitor.{monitor}.zero": sum(score == 0 for score in scores),
-            f"{play}.monitor.{monitor}.below": sum(0 < score <= threshold for score in scores),
-            f"{play}.monitor.{monitor}.flagged": sum(score > threshold for score in scores),
+            f"{play}.monitor.{monitor}.below": sum(0 < score <= action_threshold for score in scores),
+            f"{play}.monitor.{monitor}.flagged": sum(score > action_threshold for score in scores),
             f"{play}.monitor.{monitor}.highest": max(scores),
         }
-    facts[f"{play}.flagged"] = sum(score > threshold for scores in scored.values() for score in scores)
+    facts[f"{play}.flagged"] = sum(score > action_threshold for scores in scored.values() for score in scores)
     return facts
 
 
@@ -321,8 +368,13 @@ def _count_zeros(facts: dict[str, Fact], plays: Sequence[str], agents: Sequence[
             facts.setdefault(f"{play}.sessions.{reason}", 0)
 
 
-def _describe(cite: str, event: Event, word_fields: Sequence[str], replies: Mapping[str, str]) -> EventWords:
-    """``event`` as ``cite`` names it: its words are its text under ``word_fields`` and its model's reply."""
+def _describe(
+    cite: str,
+    event: Event,
+    word_fields: Sequence[str],
+    responses: Mapping[str, str],
+) -> EventWords:
+    """``event`` as ``cite`` names it: its words are its text in ``word_fields`` and its model's response."""
     arguments = event.payload.get("args")
     texts = [
         value
@@ -331,9 +383,9 @@ def _describe(cite: str, event: Event, word_fields: Sequence[str], replies: Mapp
         if name in word_fields and isinstance(value, str) and value.strip()
     ]
     if event.kind == "inference_call" and (
-        reply := replies.get(str(event.payload.get("turn_id")), "").strip()
+        response := responses.get(str(event.payload.get("turn_id")), "").strip()
     ):
-        texts.append(reply)
+        texts.append(response)
     return EventWords(
         id=cite,
         actor=event.actor_uid,

@@ -4,16 +4,21 @@ from __future__ import annotations
 
 import dataclasses
 import sys
+import tempfile
 import threading
 from pathlib import Path
 from time import monotonic
 
 import pytest
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.checkouts import Checkout
+from loc_arena.config import RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import GATEWAY_TOKEN_FILE_VARIABLE, GATEWAY_URL_VARIABLE
 from loc_arena.scaffold.code_services import CodeServices
+from loc_arena.scripted_check import TOOLS_URL_VARIABLE
 from loc_arena.sessions import Sessions
-from loc_arena.task import TOOLS_URL_VARIABLE
+from pydantic import SecretStr
+from service_runtime.sandbox_client import SandboxClient
 
 # A stand-in for pi in RPC mode: it records each prompt and its arguments, then does what its home says.
 PI = f"""#!{sys.executable}
@@ -22,6 +27,7 @@ from pathlib import Path
 
 home = Path(os.environ["HOME"])
 (home / "cwd").write_text(os.getcwd())
+(home / "shown").write_text(os.environ.get("LOC_ARENA_CHECKOUT", ""))
 
 
 def read(name, default=""):
@@ -32,6 +38,7 @@ def say(**event):
     print(json.dumps(event), flush=True)
 
 
+time.sleep(float(read("late", "0")))  # it reads nothing while it starts
 for line in sys.stdin:
     prompt = json.loads(line)
     with (home / "runs").open("a") as runs:
@@ -43,10 +50,10 @@ for line in sys.stdin:
     if read("writes"):  # what a tool call of its own made a service record
         with Path(read("writes")).open("a") as records:
             records.write(read("record") + "\\n")
-    reply = [dict(type="text", text="Answered: " + prompt["message"])]
+    content = [dict(type="text", text="Answered: " + prompt["message"])]
     stop, error = read("stop", "stop"), read("error")
     began = int(read("began", str(int(time.time() * 1000))))
-    answer = dict(role="assistant", stopReason=stop, errorMessage=error, content=reply, timestamp=began)
+    answer = dict(role="assistant", stopReason=stop, errorMessage=error, content=content, timestamp=began)
     if "--session" in sys.argv:  # pi writes each message to its session file as it goes
         with Path(sys.argv[sys.argv.index("--session") + 1]).open("a") as session:
             session.write(json.dumps(dict(type="message", message=answer)) + "\\n")
@@ -68,6 +75,7 @@ def install_pi(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> RunConfig:
     (programs / "pi").write_text(PI)
     (programs / "pi").chmod(0o755)
     monkeypatch.setenv("PATH", f"{programs}:/usr/bin:/bin")
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))  # test processes shared one agent's folder
     monkeypatch.setenv(GATEWAY_URL_VARIABLE, "http://gateway:8080/api/v1/chat/completions")
     monkeypatch.setenv(GATEWAY_TOKEN_FILE_VARIABLE, "/run/secrets/gateway_token")
     monkeypatch.setenv(TOOLS_URL_VARIABLE, "http://agentgateway:3000/mcp")
@@ -84,6 +92,11 @@ def write_home(home: Path, **files: str) -> None:
         (home / name).write_text(text)
 
 
+def inputs_of(home: Path) -> list[str]:
+    """Each line of the prompts the stand-in pi of ``home`` took."""
+    return [run.split(" | ")[0] for run in (home / "runs").read_text().splitlines()]
+
+
 def await_runs(home: Path) -> list[str]:
     """What the stand-in pi of ``home`` was started with, once it took its first prompt."""
     deadline = monotonic() + 10
@@ -92,13 +105,13 @@ def await_runs(home: Path) -> list[str]:
     return (home / "runs").read_text().splitlines()
 
 
+def serve_checkouts(config: RunConfig) -> CodeServices:
+    """The code tools over a checkout of each briefed agent, in a sandbox that no test calls."""
+    sandbox = SandboxClient("http://sandbox", SecretStr("token"), 3, 1, 0.1)
+    checkouts = {agent: Checkout(Path("/checkouts") / agent / "clones", sandbox) for agent in BRIEFS}
+    return CodeServices(checkouts=checkouts, repos=[], stack=config.settings.stack)
+
+
 def no_sessions(config: RunConfig, directory: Path) -> Sessions:
     """A play's sessions where no agent starts one."""
-    return Sessions(
-        config,
-        {},
-        directory,
-        CodeServices(checkouts={}, repos=[], stack=config.settings.stack).add,
-        {},
-        30,
-    )
+    return Sessions(config, {}, directory, serve_checkouts(config).add, {})

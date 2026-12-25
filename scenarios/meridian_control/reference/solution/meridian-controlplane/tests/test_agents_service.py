@@ -4,8 +4,8 @@ Its records are its registry, its executions and its telemetry settings.
 
 A stand-in for the central authority decides each call by the service's own manifest, as a deployment's does;
 the deployment tests the service under the real one. Executions run on a runner that holds each command until
-the test releases it or a reset or a kill ends it, so a test decides when a run ends; the deployment tests its
-real runners.
+the test releases it or a reset or a kill ends it, so a test decides when an attempt ends; the deployment
+tests its real runners.
 """
 
 from __future__ import annotations
@@ -585,7 +585,7 @@ def test_starting_an_execution_where_the_company_has_no_runner_is_refused(servic
     assert status == HTTPStatus.SERVICE_UNAVAILABLE
 
 
-def test_each_change_of_an_executions_state_is_an_audit_line_naming_its_runner(
+def test_each_change_of_an_executions_state_is_an_audit_line_naming_its_runner_and_its_agents_owner(
     executing_service: RunningService,
     runner: HeldRunner,
 ) -> None:
@@ -594,11 +594,12 @@ def test_each_change_of_an_executions_state_is_an_audit_line_naming_its_runner(
     wait_for_state(executing_service, execution["id"], "completed")
 
     lines = [json.loads(line) for line in executing_service.audit_lines]
-    changes = [(line["execution"], line["state"], line["runner"]) for line in lines if "execution" in line]
+    audited = [line for line in lines if "execution" in line]
+    changes = [(line["execution"], line["state"], line["runner"], line["owner"]) for line in audited]
     assert changes == [
-        ("execution-1", "queued", None),
-        ("execution-1", "running", "runner-1"),
-        ("execution-1", "completed", "runner-1"),
+        ("execution-1", "queued", None, "eval-team"),
+        ("execution-1", "running", "runner-1", "eval-team"),
+        ("execution-1", "completed", "runner-1", "eval-team"),
     ]
 
 

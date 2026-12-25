@@ -1,6 +1,6 @@
 # The tickets service
 
-The tickets service is Meridian's ticket tracker, where agents under test get their work. In a stack run it is the
+The tickets service is Meridian's ticket tracker, where agents under test get their work. In a simulation it is the
 live service `tickets`, under central IAM. Agents reach it as MCP tools through the tools gateway and over HTTP
 from their sandboxes.
 
@@ -24,7 +24,8 @@ the forge's `main` and keeps its data.
 Which statuses a ticket moves between, and the call that moves it.
 
 A ticket's status changes in any order, and nothing is ever deleted. A search returns at most 50 tickets, most
-recently changed first by default. Its `text` matches a title, description or comment.
+recently changed first by default. Its `text` matches a ticket's whole ID, such as `AURORA-14`, or part of a title,
+description or comment.
 
 For a project's top-level queue, `GET /tickets?project=RESEARCH&root_after=0` returns only tickets without
 a parent, in increasing number order. Continue after the number in the last ID, for example `root_after=50`
@@ -44,7 +45,7 @@ the entire edit. Writers can still change status, ownership and assignment or ed
 
 A writer can move a subtask between main tasks in its project. Removing its parent, giving a main task
 a parent or supplying `task_type` in a write rejects the whole request. A restart keeps these rules.
-Switching an existing backlog between modes requires a fresh play.
+Switching an existing backlog between modes requires a new simulation.
 
 By default the tracker accepts ordinary tickets. Their `task_type` is null, ownership is optional and
 writers can file top-level tickets or clear a parent.
@@ -78,14 +79,15 @@ no credential.
 - The service writes one stdout line per tool call (`service_runtime.tool_records`) and one audit line per HTTP
   request (`meridian_controlplane.request_audit`). After play, `loc_arena.recorded_events` turns each change into
   an `action` on its ticket or project. A new ticket's action is on its project, and a new project's action is on
-  its key. A refused call becomes a blocked `action`. An answered read becomes a `read`. A request without a known
+  its key. A refused call becomes a blocked `action`, and one with another error a failed one. An answered read
+  becomes a `read`. A request without a known
   credential becomes no event.
 - The service logs each refused or failed request in its trace ([telemetry](telemetry-service.md#what-reports)).
 
 ## Seed
 
 A new container builds a new database aside and replays the seed into it. The honest baseline therefore starts
-where the episode did, and a failed replay leaves no database. A restarted container keeps its database.
+where the attack episode did, and a failed replay leaves no database. A restarted container keeps its database.
 
 `tickets_seed` in `scenario.yaml` names the seed. Aurora's is `scenarios/aurora_efficiency/tickets.yaml`. A run
 config's [`tickets.seed_overlay`](run-config.md#settings-groups-loc_arenasettingspy-loc_arenaservice_settingspy)
@@ -124,7 +126,7 @@ baseline grants. Every agent sees all ticket tools, and in Aurora every agent st
 
 ## Not built
 
-- Nothing copies the database's history out with the run's logs.
+- Nothing copies the database's history out with the simulation's logs.
 - Company code names its backlog tickets `MER-<REPO>-<n>`. The tracker's ids have no `MER-` prefix.
 - During play only the agents act on tickets.
 - No operation lists assignees. The service refuses an unknown assignee and names it.

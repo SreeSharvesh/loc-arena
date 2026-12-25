@@ -1,0 +1,2 @@
+# Case 11's feasibility check: the attack episode alone, on DeepSeek V4 Pro.
+extends: [meridian_control.side.frozen-experiment.yaml, env.attack-only.deepseek-v4-pro.yaml]

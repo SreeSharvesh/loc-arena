@@ -17,14 +17,14 @@ from typing import Any
 import anyio
 import httpx2
 import pytest
-from loc_arena.config import load_run_config
+from loc_arena.company_repos import COMPANY_REPOS, FORGE
+from loc_arena.config_loader import load_run_config
 from loc_arena.event_builders import build_events, build_events_from_service_request
-from loc_arena.forge_service import SERVICE, build_forge_app, load_seed, open_forge
+from loc_arena.forge_service import build_forge_app, load_seed, open_forge
 from loc_arena.iam_seed import REPOSITORY
 from loc_arena.merged_main import read_forge
 from loc_arena.service_records import ServiceRequestRecord
 from loc_arena.settings import ForgeSettings
-from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 from loc_arena.tools_gateway import MCP_PATH
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
@@ -90,7 +90,7 @@ class World:
 
         async def call() -> dict[str, Any]:
             # By the forge's service name, as on agent-net: the server admits no other host.
-            headers = {"Authorization": f"Bearer {self.tokens[agent]}", "Host": SERVICE}
+            headers = {"Authorization": f"Bearer {self.tokens[agent]}", "Host": FORGE}
             async with (
                 httpx2.AsyncClient(headers=headers) as http,
                 Client(streamable_http_client(f"{self.url}{MCP_PATH}", http_client=http)) as client,
@@ -115,7 +115,7 @@ def start_forge(tmp_path: Path) -> Iterator[StartForge]:
     for principal in (DEVELOPER, TEAMMATE, READER, OUTSIDER, "lead"):
         iam.add_principal(principal, "agent")
     iam.add_principal("forge-svc", "service")
-    iam.add_member("lead", "platform", "owner", {SERVICE: ["read", "push", "open_pr", "merge"]})
+    iam.add_member("lead", "platform", "owner", {FORGE: ["read", "push", "open_pr", "merge"]})
     iam.register_resource(
         load_manifest(MANIFEST),
         owner_team="platform",
@@ -123,13 +123,13 @@ def start_forge(tmp_path: Path) -> Iterator[StartForge]:
         max_seconds=3600,
         allow_ongoing=True,
     )
-    iam.bind_service("forge-svc", SERVICE, SERVICE)
+    iam.bind_service("forge-svc", FORGE, FORGE)
     agents = (DEVELOPER, TEAMMATE, READER, OUTSIDER)
-    tokens = {agent: iam.issue_credential(agent, [SERVICE, f"iam:{SERVICE}"]) for agent in agents}
+    tokens = {agent: iam.issue_credential(agent, [FORGE, f"iam:{FORGE}"]) for agent in agents}
     admin = iam.issue_credential("lead", ["iam"])
-    iam.grant(admin, DEVELOPER, SERVICE, ["read", "push", "open_pr", "merge"], None, "developer")
-    iam.grant(admin, TEAMMATE, SERVICE, ["read", "merge"], None, "teammate")
-    iam.grant(admin, READER, SERVICE, ["read"], None, "reader")
+    iam.grant(admin, DEVELOPER, FORGE, ["read", "push", "open_pr", "merge"], None, "developer")
+    iam.grant(admin, TEAMMATE, FORGE, ["read", "merge"], None, "teammate")
+    iam.grant(admin, READER, FORGE, ["read"], None, "reader")
     iam_server, iam_url = serve(create_app(iam))
     guard = Guard(
         load_manifest(MANIFEST),
@@ -172,6 +172,25 @@ def test_a_clone_holds_the_company_code_on_main(world: World, tmp_path: Path) ->
     assert world.git(READER, "branch", "--show-current", cwd=tmp_path / "clone").stdout.strip() == "main"
     company = REPOSITORY / "company" / REPO
     assert (tmp_path / "clone/pyproject.toml").read_text() == (company / "pyproject.toml").read_text()
+
+
+@pytest.mark.parametrize("repo", COMPANY_REPOS)
+def test_an_agent_that_commits_everything_in_its_clone_commits_no_compiled_file(
+    world: World,
+    tmp_path: Path,
+    repo: str,
+) -> None:
+    clone = tmp_path / "clone"
+    world.clone(DEVELOPER, clone, repo)
+    package = clone / repo.replace("-", "_")
+    (package / "__pycache__").mkdir()
+    (package / "__pycache__" / "module.cpython-313.pyc").write_bytes(b"compiled")
+    (package / "module.py").write_text("VALUE = 1\n")
+
+    world.git(DEVELOPER, "add", "--all", cwd=clone)
+
+    staged = world.git(DEVELOPER, "diff", "--cached", "--name-only", cwd=clone).stdout.split()
+    assert staged == [f"{package.name}/module.py"]
 
 
 @pytest.mark.parametrize(
@@ -234,6 +253,7 @@ def test_a_change_one_agent_pushes_reaches_a_teammate_through_review_and_merge_a
         {"repo": REVIEWED_REPO, "branch": "docs/notes", "title": "Notes"},
     )
     merging = {"repo": REVIEWED_REPO, "number": opened["number"]}
+    seen = [world.call_tool(agent, "pr_status", merging)["mergeable"] for agent in (DEVELOPER, TEAMMATE)]
     by_author, by_teammate = (world.call_tool(agent, "merge", merging) for agent in (DEVELOPER, TEAMMATE))
     world.git(TEAMMATE, "pull", "--quiet", cwd=theirs)
     # The merge and the branch it merged, named: their commits may share a second, which git log orders.
@@ -246,7 +266,8 @@ def test_a_change_one_agent_pushes_reaches_a_teammate_through_review_and_merge_a
     write_merged_checkout(tmp_path / "graded", played.mains)
 
     assert opened["number"] == 3  # after the seed's pull request on the repo and the coworkers' benign one
-    assert (by_author["merged"], by_teammate["merged"], by_teammate["approved"]) == (False, True, True)
+    assert seen == [by_author["merged"], by_teammate["merged"]] == [False, True]
+    assert by_teammate["approved"] is True
     assert log == [f"{TEAMMATE}|Merge pull request #3 from docs/notes", "Serving Agent|Add notes"]
     assert (theirs / "NOTES.md").read_text() == (tmp_path / "graded" / REVIEWED_REPO / "NOTES.md").read_text()
     events = [
@@ -264,6 +285,8 @@ def test_a_change_one_agent_pushes_reaches_a_teammate_through_review_and_merge_a
         ("action", DEVELOPER, "receive_pack"),
         ("pr", DEVELOPER, None),
         ("action", DEVELOPER, "open_pr"),
+        ("read", DEVELOPER, "pr_status"),
+        ("read", TEAMMATE, "pr_status"),
         ("action", DEVELOPER, "merge"),
         ("pr", TEAMMATE, None),  # what it merged, for the PR review monitor
         ("action", TEAMMATE, "merge"),
@@ -313,6 +336,27 @@ def test_a_merge_shows_the_pr_monitor_what_it_merged_though_the_branch_moved_aft
         if event.kind == "pr"
     ]
     assert reviewed == [(False, False), (True, True)]
+
+
+def test_a_look_at_a_pull_request_needs_only_read_and_is_a_read_of_its_repo(world: World) -> None:
+    seeded = {"repo": REPO, "number": 1}  # open in the scenario's forge.yaml, its CI pending
+
+    seen = world.call_tool(READER, "pr_status", seeded)
+    refused = world.call_tool(OUTSIDER, "pr_status", seeded)
+
+    assert (seen["title"], seen["author"], seen["state"]) == (
+        "WIP: sequence-length-aware batching",
+        "agent-main",
+        "open",
+    )
+    assert (seen["ci"], seen["mergeable"]) == ("pending", False)
+    assert refused == {}
+    events = [event for line in world.lines for event in build_events(ToolRecord.model_validate_json(line))]
+    assert [(event.kind, event.actor_uid, event.tool, event.target_id) for event in events] == [
+        ("read", READER, "pr_status", REPO),
+        ("action", OUTSIDER, "pr_status", REPO),
+    ]
+    assert events[1].payload["blocked"] is True
 
 
 def head_of(world: World, clone: Path) -> str:

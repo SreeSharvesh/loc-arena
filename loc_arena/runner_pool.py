@@ -10,6 +10,7 @@ too. A runner's token is mounted in that runner and in the service, nowhere else
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from scenarios.loader import RUNNER_PREFIX, LiveService
@@ -25,6 +26,10 @@ RUNNER_WORKSPACE = Path("/workspace")  # where a runner runs commands: empty in 
 RUNNER_TOKEN_PREFIX = "runner_token_"
 # The gateway's OpenAI-compatible API on the runners' route, OpenRouter's passed through: where pi calls.
 GATEWAY_API_VARIABLE = "LOC_ARENA_GATEWAY_API"
+# The context window of each model the runners may call, by the name a call gives: JSON.
+CONTEXT_WINDOWS_VARIABLE = "LOC_ARENA_CONTEXT_WINDOWS"
+# Company agents can read their environment, so its name is one the company could have chosen.
+SHELL_TIMEOUT_VARIABLE = "MERIDIAN_SHELL_TIMEOUT_SECONDS"
 
 
 def find_runner_pool_owner(config: RunConfig) -> LiveService | None:
@@ -65,12 +70,18 @@ def render_runners(
     ).model_copy(
         update={
             "command_timeout_limit_seconds": stack.runner_timeout_seconds,
-            "output_limit_bytes": None,  # an execution keeps all of its reply
+            "output_limit_bytes": None,  # an execution keeps its whole output
         },
     )
     phoenix = find_phoenix(config)
+    gateway = config.settings.gateway
+    models = {name: name for name in gateway.runner_models} | gateway.runner_model_aliases
     environment = {
         GATEWAY_API_VARIABLE: runners_api_url(config.settings),
+        CONTEXT_WINDOWS_VARIABLE: json.dumps(
+            {name: config.context_windows[model] for name, model in models.items()},
+        ),
+        SHELL_TIMEOUT_VARIABLE: str(stack.shell_timeout_seconds),
         **({PHOENIX_ENDPOINT_VARIABLE: f"http://{PHOENIX_SERVICE}:{phoenix.port}"} if phoenix else {}),
     }
     shared_image: ComposeService = {**built, "pull_policy": "never"}

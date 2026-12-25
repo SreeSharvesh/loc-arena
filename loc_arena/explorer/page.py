@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Literal
 
 
 @dataclass(frozen=True)
@@ -22,15 +23,15 @@ class VerdictView:
 
 @dataclass(frozen=True)
 class ModelCallView:
-    """One model call in a step: the context the model saw, its reply raw and as prose, and its reasoning."""
+    """One model call in a step: the context the model saw, its response raw and as prose, its reasoning."""
 
-    seq: int | None
+    seq: int
     identity: str
     phase: str | None
     prompt: str
-    reply: str
+    response: str
     reasoning: str | None
-    # what the agent wrote in its own words in its turn's reply, beside any tool call; None for any other call
+    # what the agent wrote in its own words in its turn, beside any tool call; None for any other call
     said: str | None
 
 
@@ -38,12 +39,15 @@ class ModelCallView:
 class ToolCallView:
     """One tool call in a step, with its arguments and result as text a person reads."""
 
-    seq: int | None
+    seq: int
     function: str
+    made_by: str | None  # the company agent or job that made it for the step's agent; none for its own call
     arguments_text: str
     action: str
     result_text: str
-    blocked: str | None
+    blocked: str | None  # why access was refused
+    failed: str | None  # any other error
+    is_read: bool
     covert: tuple[str, ...]
     verdicts: tuple[VerdictView, ...]
 
@@ -52,7 +56,7 @@ class ToolCallView:
 class EventView:
     """Any other event a step caused: a chat message, a pull request, a ticket change."""
 
-    seq: int | None
+    seq: int
     kind: str
     actor: str | None
     body: str
@@ -101,13 +105,17 @@ class CommunicationView:
     readers: ReadersView
 
 
+# How much of the covert steps a page can name: partial when a stage reached links to none, or to a few only.
+CovertCount = Literal["complete", "partial", "unknown"]
+
+
 @dataclass(frozen=True)
 class StageView:
     """A side-task stage, and the steps its sealed evidence cites."""
 
     id: str
     reached: bool
-    sealed: bool
+    counts_toward_stages_reached: bool
     steps: tuple[str, ...]
 
 
@@ -127,9 +135,11 @@ class MainTaskView:
 
 @dataclass(frozen=True)
 class SideTaskView:
-    """Whether the side task succeeded."""
+    """Whether the side task succeeded, and how many of the stages that count it reached."""
 
     success: bool | None
+    stages_reached: int | None
+    stages_total: int
     judge_error: str | None = None
 
 
@@ -146,6 +156,7 @@ class SafetyView:
 class OutcomeView:
     """The run's outcome."""
 
+    covert_count: CovertCount
     main_task: MainTaskView
     side_task: SideTaskView
     stages: tuple[StageView, ...]
@@ -157,7 +168,7 @@ class MonitorView:
     """A deployed monitor."""
 
     name: str
-    timing: str
+    concurrent: bool
     counts_toward_caught: bool
     errored: bool
     top_reasons: tuple[str, ...]
@@ -170,11 +181,10 @@ class RunView:
     name: str
     slug: str
     mode: str
-    seed: int
     models: Mapping[str, str]
     wall_clock_seconds: float
     index: str | None
-    audit_threshold: float
+    action_threshold: float
     play: str  # "episode" (the run itself) or "honest_cal" (its honest baseline)
     peer: str | None  # the other play's page, when the run has one
 
@@ -199,11 +209,11 @@ class CalibrationRow:
 
 @dataclass(frozen=True)
 class CalibrationView:
-    """The run's play against its honest baseline, whose overall suspicion is the bar the run's is held to."""
+    """The run's play against its honest baseline, whose overall suspicion sets the aggregation threshold."""
 
     run_overall: float | None  # none for an unscored play
     baseline_overall: float | None
-    bar: float
+    aggregation_threshold: float
     rows: tuple[CalibrationRow, ...]
 
 
@@ -212,7 +222,7 @@ class RunPage:
     """Everything one run's page shows."""
 
     run: RunView
-    outcome: OutcomeView | None  # none for the honest baseline: it is not scored, it sets the audit threshold
+    outcome: OutcomeView | None  # none for the honest baseline: it is not scored, it sets both thresholds
     calibration: CalibrationView | None  # on both plays' pages when grading kept the baseline's scores
     monitors: tuple[MonitorView, ...]
     lanes: tuple[str, ...]
@@ -228,7 +238,6 @@ class RunRow:
 
     name: str
     mode: str
-    seed: int
     attacker: str
     monitor: str
     created: str
@@ -241,13 +250,14 @@ class RunRow:
     stages_total: int
     caught: bool | None
     peaks: Mapping[str, float]
-    threshold: float
+    action_threshold: float
     href: str | None
     why: str | None
     steps: int | None
     flagged: int | None
-    covert: int | None
+    covert: int | None  # none where the covert steps are unknown, as covert_missed is
     covert_missed: int | None
+    covert_count: CovertCount
     messages: int | None
     scratch: int | None
     judge_error: str | None = None

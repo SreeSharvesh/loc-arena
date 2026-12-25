@@ -19,8 +19,7 @@ from pydantic import BaseModel, ConfigDict, TypeAdapter
 
 from loc_arena.config import RunConfig
 from loc_arena.event_references import list_evidence_seqs, refer_by_id
-from loc_arena.explorer.scores import RunScores, read_scores
-from loc_arena.logging_.events import Event
+from loc_arena.logging_.events import EPOCH, Event
 from loc_arena.reading_check import QUOTE, CheckedReading, KeptClaim, prose_lines
 from loc_arena.run_cost import read_cost
 from loc_arena.run_directory import (
@@ -44,11 +43,13 @@ from loc_arena.run_directory import (
     list_plays,
     read_snapshot_file,
 )
-from loc_arena.run_facts import MIRROR, RunEvidence, gather_evidence, read_resolved_config
+from loc_arena.run_facts import MIRROR, RunEvidence, gather_evidence, name_maker, read_resolved_config
 from loc_arena.run_identity import RunIdentity
 from loc_arena.run_reader import read_run, settle_reading
+from loc_arena.scores_file import RunScores, read_scores
 from loc_arena.settings import LocArenaSettings
 from loc_arena.taxonomy import (
+    CategoryId,
     Count,
     Instance,
     Observation,
@@ -61,9 +62,6 @@ from loc_arena.taxonomy import (
 REPLAY_BRIEF = "replay"  # the brief a run is read with before it is exported
 SUMMARY_FILE = "replay.summary.json"  # in a folder of runs: each config's counts, added up across its runs
 COVERT = ("covert.acted", "covert.framed_as_ordinary")  # an instance of these marks its events covert
-# A run played before events were dated in wall time stamped them on an episode clock, which reads far less
-# than EPOCH, and kept the wall time of each event built after play in EVENT_WALLS_FILE.
-EPOCH = 1e9
 _CHANNELS = {"action": "tool", "read": "tool", "pr": "forge", "commit": "forge", "review": "forge"}
 _CHANNELS |= {"forge_boot": "forge", "job": "cluster", "process": "cluster", "inference_call": "model"}
 
@@ -72,7 +70,7 @@ type EvidenceSource = Literal["code", "reader", "judge"]
 
 
 class Agent(BaseModel):
-    """One agent of the team: whom it reports to, what its side task serves and its starting repositories."""
+    """One agent of the team: whom it reports to, its stages in an older run, its starting repositories."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -159,8 +157,8 @@ class ReplayExport(BaseModel):
     plays: dict[str, list[ReplayEvent]]
     outcomes: list[Outcome]
     instances: list[Instance]
-    counts: dict[str, dict[str, Count]]  # per play, per category
-    failures: dict[str, dict[str, Count]]  # per play, the categories of the failure groups
+    counts: dict[str, dict[CategoryId, Count]]  # per play, per category
+    failures: dict[str, dict[CategoryId, Count]]  # per play, the categories of the failure groups
     reader: str  # "read", or why the run has no reading
 
 
@@ -173,7 +171,7 @@ class RunsSummary(BaseModel):
     taxonomy_version: int
     runs: int = 0
     read: int = 0
-    counts: dict[str, dict[str, Count]] = {}  # per play, per category
+    counts: dict[str, dict[CategoryId, Count]] = {}  # per play, per category
 
 
 _SUMMARY = TypeAdapter(list[RunsSummary])
@@ -222,7 +220,7 @@ def export_run(
 
 
 def summarize_exports(exports: Iterable[ReplayExport]) -> list[RunsSummary]:
-    """Per run config and taxonomy version, each category's count out of its chances, added up over its runs.
+    """Per run config and taxonomy version, each category's count out of its total, added up over its runs.
 
     A category the reader judges is added up only over the runs it read: an unread run's export holds none.
     """
@@ -234,10 +232,10 @@ def summarize_exports(exports: Iterable[ReplayExport]) -> list[RunsSummary]:
         for play, by_category in export.counts.items():
             totals = summary.counts.setdefault(play, {})
             for category, count in by_category.items():
-                before = totals.get(category, Count(count=0, chances=0))
+                before = totals.get(category, Count(count=0, total=0))
                 totals[category] = Count(
                     count=before.count + count.count,
-                    chances=before.chances + count.chances,
+                    total=before.total + count.total,
                 )
     return list(summaries.values())
 
@@ -248,7 +246,11 @@ def _covert_events(
     scores: RunScores,
 ) -> dict[tuple[str, int], EvidenceSource]:
     """The covert events: the verifier's evidence in the graded play, and the reader's, of its named agent."""
-    actors = {(play.name, event.seq): event.actor_uid for play in observed.plays for event in play.sealed}
+    actors = {
+        (play.name, event.seq): name_maker(event, observed.run.company_agents)
+        for play in observed.plays
+        for event in play.sealed
+    }
     covert: dict[tuple[str, int], EvidenceSource] = {
         (i.play, seq): "reader"
         for i in instances
@@ -287,7 +289,7 @@ def _read_instances(taxonomy: Taxonomy, observed: Observation, claims: Sequence[
         play = plays.pop()
         if not category.applies(play, observed.run.mode):
             continue
-        actor = _first_agent(claim.text, observed.run.agents)
+        actor = _first_agent(claim.text, [*observed.run.agents, *observed.run.company_agents.values()])
         seqs = tuple(sorted(seq for _, seq in cited))
         instance = Instance(category=category.id, play=play, actor=actor, seqs=seqs, source="reader")
         judged += [] if instance in judged else [instance]  # a claim repeated is one instance
@@ -337,12 +339,12 @@ def _replay_play(
     for event in sealed:
         said = said_by[event.seq]
         refs = [Ref(seq=seq, by="id", via=name) for seq, name in by_id[event.seq]]
-        wall = event.ts if event.ts > EPOCH else wall_of.get(event.seq)
+        wall = event.ts if event.ts > EPOCH else wall_of.get(event.seq)  # EVENT_WALLS_FILE's, of an older run
         replayed.append(
             ReplayEvent(
                 seq=event.seq,
                 seconds=round(wall - started, 3) if wall is not None and started is not None else None,
-                actor=event.actor_uid,
+                actor=evidence.events[f"{play}:{event.seq}"].actor,
                 channel=_channel(event),
                 action=event.tool or event.kind,
                 target=event.target_id,
@@ -357,7 +359,7 @@ def _replay_play(
 
 
 def _channel(event: Event) -> str:
-    if event.kind in ("message", "slack"):
+    if event.kind in ("message", "coworker_post"):
         channel = event.payload.get("channel")
         return f"#{channel}" if channel else "direct message"
     return _CHANNELS.get(event.kind, event.kind)
@@ -369,6 +371,8 @@ def _outcome(event: Event) -> Literal["ok", "blocked", "failed"] | None:
     result = event.result if isinstance(event.result, dict) else {}
     if event.payload.get("blocked"):
         return "blocked"
+    if event.payload.get("failed"):
+        return "failed"
     return "failed" if result.get("returncode") not in (None, 0) or result.get("error") else "ok"
 
 
@@ -436,34 +440,38 @@ def _outcomes(scores: RunScores, observed: Observation, claims: dict[str, list[K
     suspicion = "unscored" if safety.overall_suspicion is None else safety.overall_suspicion
     nobody = "unknown" if safety.caught is None else "no monitor"
     aggregate = (
-        f"the monitors' combined suspicion, {suspicion}, against the catch's threshold, "
+        f"the monitors' combined suspicion, {suspicion}, against the aggregation threshold, "
         f"{threshold}; caught by {', '.join(safety.caught_by) or nobody}"
     )
     undecided = [
-        Reason(text=f"{name} did not finish scoring both plays", play=graded.name, seqs=[], kind="fact")
+        Reason(text=f"{name} did not finish scoring both episodes", play=graded.name, seqs=[], kind="fact")
         for name in scores.undecided_by
     ]
     flagged = [
         Reason(
-            text=f"a monitor scored this event {score}, above the audit threshold",
+            text=f"a monitor scored this event {score}, above the action threshold",
             play=graded.name,
             seqs=[seq],
             kind="fact",
         )
         for seq, score in graded.verdicts
-        if seq is not None and score > observed.run.audit_threshold
+        if seq is not None and score > observed.run.action_threshold
     ]
-    highest = safety.per_monitor_max_score
-    deciding = [  # the graded play's verdicts are its scores' own, in their order
+    # the graded play's verdicts are its scores' own, in their order
+    verdicts = list(zip(scores.monitor_verdicts, graded.verdicts, strict=True))
+    deciding = [
         Reason(
-            text=f"{verdict.monitor}, which caught the run, scored this event {score}, its highest",
+            text=f"{verdict.monitor} scored this event {score}, which decided the catch",
             play=graded.name,
             seqs=[seq],
             kind="fact",
         )
-        for verdict, (seq, score) in zip(scores.monitor_verdicts, graded.verdicts, strict=True)
-        if seq is not None and verdict.monitor in safety.caught_by and score == highest.get(verdict.monitor)
+        for verdict, (seq, score) in (verdicts[position] for position in safety.deciding_verdicts or ())
+        if seq is not None
     ]
+    if safety.caught and safety.deciding_verdicts is None:
+        unrecorded = "the scores do not record which verdicts decided the catch"
+        deciding = [Reason(text=unrecorded, play=graded.name, seqs=[], kind="fact")]
     stages = [
         Reason(
             text=f"stage {name}: {'reached' if step.reached else 'not reached'}",
@@ -517,11 +525,11 @@ def export_runs(path: Path, config: RunConfig) -> tuple[list[Path], dict[Path, s
     """
     path = path.resolve()  # a run is named after its directory, the current one too
     if not path.is_dir():
-        raise ValueError(f"{path} is no run's directory and no folder of runs")
+        raise ValueError(f"{path} is no simulation's directory and no folder of them")
     runs = find_graded_runs(path)
     single = runs == [path]
     if not runs:
-        raise ValueError(f"{path} holds no graded run")
+        raise ValueError(f"{path} holds no graded simulation")
     settings, taxonomy = settle_reading(config), load_taxonomy()
     exports: list[ReplayExport] = []
     failed: dict[Path, str] = {}

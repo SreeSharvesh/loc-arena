@@ -14,6 +14,7 @@ from pydantic import AliasChoices, ConfigDict, Field, StrictFloat, StrictInt, St
 from pydantic.dataclasses import dataclass as pydantic_dataclass
 
 from loc_arena.model_preferences import ReasoningPreferences
+from loc_arena.workspace_tools import NOTICE_TOOLS, WORKSPACE_TOOLS
 
 DELEGATE_TOOL = "delegate"  # the workspace service's tool that starts a subagent (loc_arena.subagents)
 READ_SUBAGENT_TOOL = "read_subagent"  # its tool that shows a subagent's steps to its parent
@@ -78,7 +79,7 @@ class SubagentsConfig:
     )
     max_children: Annotated[StrictInt, Field(ge=1)] = Field(
         default=3,
-        description="The children of one agent in a play, its descendants included: each has a lane at "
+        description="The children of one agent in an episode, its descendants included: each has a lane at "
         "both gateways, rendered before play. A delegate call past it is refused.",
     )
     max_task_characters: Annotated[StrictInt, Field(ge=1)] = Field(
@@ -114,9 +115,6 @@ def find_unheld_subagent_tool(
     Listed models need an agent that starts subagents, and the agents' calls on OpenRouter, which names them.
     A spawner's own model, by agent in ``own_models``, is not listed: its calls keep their role's settings.
     """
-    from loc_arena.notices import NOTICE_TOOLS  # noqa: PLC0415 - imports config
-    from loc_arena.workspace_service import WORKSPACE_TOOLS  # noqa: PLC0415 - imports config
-
     if subagents.models and (settings.gateway.agents_upstream or not any(a.spawn_subagent for a in agents)):
         return "subagents.models needs an agent with spawn_subagent, on gateway.upstream"
     spawners = {agent.id for agent in agents if agent.spawn_subagent}

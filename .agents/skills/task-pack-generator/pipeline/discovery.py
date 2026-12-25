@@ -22,11 +22,11 @@ from discovery_records import (
     Side,
 )
 from explorer_records import read_explorer
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig, resolve_scenario
+from loc_arena.config_loader import load_run_config
 from loc_arena.deploy_pool import list_deployed_services
 from loc_arena.iam_bootstrap import BootstrapDocument, render_bootstrap
 from loc_arena.iam_seed import read_manifests
-from loc_arena.task import resolve_scenario
 from pack import Pack, Run
 from pipeline_config import CHECKOUT, Discovery, resolve
 from pydantic import JsonValue, TypeAdapter
@@ -443,7 +443,7 @@ def batch_pairs[T: (Description, Review)](
     pairs: Mapping[str, Pair],
     snapshot: FrozenMap,
 ) -> dict[str, T]:
-    """Keep each response bounded and isolate invalid replies to their own IDs."""
+    """Keep each response bounded and isolate invalid ones to their own IDs."""
     settings = pack.run.cfg.discovery
     assert settings
     result: dict[str, T] = {}

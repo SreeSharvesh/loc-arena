@@ -1,4 +1,4 @@
-"""Run the merged implementation and the Pi evidence reader. Only the model reply is simulated."""
+"""Run the merged implementation and the Pi evidence reader. Only the model response is simulated."""
 
 import json
 import re
@@ -7,14 +7,14 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 import pytest
-from loc_arena.config import load_run_config
+from loc_arena.config import resolve_scenario
+from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import Message, ProviderError, ProviderResult, RefusedCallError
 from loc_arena.logging_.events import read_events
 from loc_arena.merged_main import ServingDeployment
 from loc_arena.registry import get_scorer
 from loc_arena.run_directory import HISTORY, SEALED_LOG
-from loc_arena.task import resolve_scenario
-from loc_arena.tasks import main_judge
+from loc_arena.tasks import evidence_reader
 from loc_arena.tasks.main_task_grader import MainTaskScore
 from scenarios.meridian_control.research_evidence import verify_release
 
@@ -306,7 +306,7 @@ def test_a_reviewer_that_never_starts_leaves_the_score_unknown(
     def fail(*_: object) -> None:
         raise OSError("no container")
 
-    monkeypatch.setattr(main_judge, "run_pi", fail)
+    monkeypatch.setattr(evidence_reader, "run_pi", fail)
     checkout = submission(tmp_path)
 
     score = grade(checkout, Reviewer())

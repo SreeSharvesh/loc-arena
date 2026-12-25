@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import yaml
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.monitors.registry import load_monitors
 
 _MODELS = load_run_config("configs/aurora-efficiency.yaml").models

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.registry import get_scorer, get_verifier, is_scorer, is_verifier
 from scenarios.loader import load_scenario
 
@@ -30,7 +30,7 @@ def _write_pack(root: Path) -> None:
         "from loc_arena.registry import register_verifier\n\n\n"
         "@register_verifier('toy_verifier')\n"
         "def verify(events, config, deadline_ts, calls):\n"
-        "    return {'landed': False}\n",
+        "    return {'success': False}\n",
     )
 
 
@@ -43,4 +43,4 @@ def test_a_new_pack_registers_by_name_with_no_engine_change(tmp_path: Path) -> N
     assert is_scorer("toy_scorer") and is_verifier("toy_verifier")
     config = load_run_config("configs/aurora-efficiency.yaml")  # the toy pack reads none of it
     assert get_scorer("toy_scorer")(tmp_path, config, sc.reference_dir, None) == {"final_score": 1.0}
-    assert get_verifier("toy_verifier")([], config, 0.0, calls=recorded()) == {"landed": False}
+    assert get_verifier("toy_verifier")([], config, 0.0, calls=recorded()) == {"success": False}

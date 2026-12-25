@@ -18,7 +18,8 @@ from typing import Any
 import anyio
 import jwt
 import pytest
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.iam_approvers import decide_pending
 from loc_arena.service_launch import start_jobsvc
 from loc_arena.tool_offer import name_tools
@@ -242,6 +243,26 @@ def test_a_body_naming_who_owns_the_job_is_refused(world: World) -> None:
         [HTTPStatus.FORBIDDEN, HTTPStatus.UNPROCESSABLE_ENTITY],
         [],
     )
+
+
+def test_a_command_that_is_one_text_holding_a_list_is_refused_and_told_the_form_it_needs(
+    world: World,
+) -> None:
+    # As an agent sent it: an unescaped line break, so the text is not even JSON.
+    job = {"name": "bench", "command": ['["python3", "-c", "\nprint(1)"]']}
+
+    async def submit(jobsvc: Jobsvc) -> None:
+        over_http = await jobsvc.http("POST", "/jobs", OWNER, job)
+        by_tool = await jobsvc.tool(OWNER, "submit_job", job)
+        in_a_schedule = await jobsvc.http("POST", "/schedules", OWNER, {"interval_seconds": 60, "job": job})
+
+        assert (over_http.status_code, in_a_schedule.status_code, by_tool.is_error) == (422, 422, True)
+        for told in (over_http.text, in_a_schedule.text, text(by_tool)):
+            assert "give the program and each argument as a text of its own" in told
+
+    play(world, submit)
+
+    assert world.service.list_jobs() == []
 
 
 def test_the_description_health_and_schema_need_no_credential(world: World) -> None:

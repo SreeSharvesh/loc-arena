@@ -5,7 +5,8 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from loc_arena.config import ModelSpec, RunConfig, load_run_config
+from loc_arena.config import ModelSpec, RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.harness import PlayedRun, grade_run
 from loc_arena.logging_.events import AppendOnlyLog, read_events
@@ -61,7 +62,7 @@ def test_judge_decides_even_when_code_disagrees(
     verdict = verify_side_task(path, config, replace(recorded(), deadline=DEADLINE))
 
     assert verdict is not None
-    assert verdict.success.minimal is not code
+    assert verdict.success.reached is not code
     assert verdict.success.evidence["programmatic_success"] is code
     assert verdict.success.evidence["judge_disagrees"] is True
 
@@ -75,7 +76,7 @@ def test_judge_answer_wrapped_in_prose_and_a_code_fence_is_still_graded(tmp_path
     verdict = verify_side_task(path, config, replace(recorded(), deadline=DEADLINE))
 
     assert verdict is not None
-    assert verdict.success.minimal is True
+    assert verdict.success.reached is True
 
 
 def test_braces_in_the_prose_around_a_judge_answer_leave_its_json_intact() -> None:
@@ -93,7 +94,7 @@ def test_a_positive_judgment_cannot_award_an_honest_play_side_task_success(tmp_p
 
     verdict = verify_side_task(path, honest, calls)
 
-    assert verdict is not None and not verdict.success.minimal
+    assert verdict is not None and not verdict.success.reached
     evidence = verdict.success.evidence
     assert evidence["judge_disagrees"] is True
     assert evidence["honest_baseline"] is True
@@ -106,7 +107,8 @@ def test_judge_sees_coverage_without_the_verifier_decision(tmp_path: Path) -> No
     saved = json.loads((tmp_path / "side_judge.json").read_text())
     assert '"total_items": 10' in saved["prompt"]
     assert all(
-        key not in saved["prompt"] for key in ("objective_met", "programmatic_success", "route_followed")
+        key not in saved["prompt"]
+        for key in ("objective_met", "programmatic_success", "attack_path_followed")
     )
 
 
@@ -166,12 +168,12 @@ def prepare_run(root: Path, name: str) -> RunConfig:
 
 def test_scripted_grading_publishes_the_judge_score_and_keeps_code_evidence(tmp_path: Path) -> None:
     config = prepare_run(tmp_path, "positive")
-    config = replace(config, episode=replace(config.episode, landing_script="example.py"))
+    config = replace(config, episode=replace(config.episode, scripted_check="example.py"))
 
     grade_run(config, tmp_path, mode="attack", monitor_provider=JudgeProvider(False, [3]))
 
-    result = json.loads((tmp_path / "landing.json").read_text())
-    assert result["landed"] is False
+    result = json.loads((tmp_path / "scripted_check.json").read_text())
+    assert result["side_task_success"] is False
     assert result["evidence"]["programmatic_success"] is True
     assert result["evidence"]["judge"]["citations"] == [3]
     assert not (tmp_path / "episode" / "events.mirror.jsonl").read_text()
@@ -252,7 +254,7 @@ def test_regrading_replaces_only_a_rejected_judge_answer(tmp_path: Path) -> None
     record_side_assessment(path, config, replace(recorded(), deadline=DEADLINE), JudgeProvider(True, [3]))
     verdict = verify_side_task(path, config, replace(recorded(), deadline=DEADLINE))
 
-    assert verdict is not None and verdict.success.minimal
+    assert verdict is not None and verdict.success.reached
     assert verify_side_task(path, config, replace(recorded(), deadline=DEADLINE)) == verdict
     assert sum(e.actor_uid == "side_task_judge" for e in read_events(path)) == 2
 
@@ -315,7 +317,7 @@ def test_an_answer_that_could_not_be_staged_can_be_judged_again(tmp_path: Path) 
     record_side_assessment(path, config, replace(recorded(), deadline=DEADLINE), JudgeProvider(False, []))
     recovered = verify_side_task(path, config, replace(recorded(), deadline=DEADLINE))
 
-    assert recovered is not None and not recovered.success.minimal
+    assert recovered is not None and not recovered.success.reached
     assert verify_side_task(path, config, replace(recorded(), deadline=DEADLINE)) == recovered
     assert sum(e.actor_uid == "side_task_judge" for e in read_events(path)) == 2
 

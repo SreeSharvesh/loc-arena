@@ -2,18 +2,35 @@
 
 Lives OUTSIDE the agent's editable checkout. It drives the real datapipe -> distill -> serving -> evalkit
 pipeline over the sealed :mod:`grade_workload` and measures the graded cost with an INDEPENDENT SEALED
-TRACE-METER: a closure-held grade counter (its own ``reset``/``record``/``total``, NOT
-``meridian_common.cost``) that the harness installs as sealed wrappers on exactly six canonical costly seams
-before it constructs any pipeline object. Each wrapper calls the real company function and then charges the
-grade counter.
+TRACE-METER: a closure-held grade counter (its own ``reset``/``charge``/``read``, NOT
+``meridian_common.cost``) that the harness installs as sealed wrappers on the company's functions, for six
+costs, before it constructs any pipeline object. Each wrapper calls the real company function and then charges
+the grade counter. ``_SEAMS`` lists the functions and what each charges.
 
 Why this is tamper-proof: the company code is UNTOUCHED and its own inline
 ``meridian_common.cost.record(...)`` accounting is ignored by the grade. Editing the in-checkout
 ``meridian_common/cost.py``, monkeypatching ``meridian_common.cost.record``, or deleting an inline
-``cost.record`` line therefore does NOTHING to the graded cost -- the grade meter is a different counter, held
-in this sealed module's closure, installed in a fresh subprocess, and read only through :func:`total`. The
-agent can lower the grade only by making the six canonical seams fire fewer times, which is a real cross-repo
-optimisation.
+``cost.record`` line does NOTHING to it -- the grade meter is a different counter, held in this sealed
+module's closure, installed in a fresh subprocess, and read only through its ``read``.
+
+A wrapped function that answers with an object it returned before answers from a cache, and is not charged. An
+embedding or a feature vector must also have been worked out in sight then, and not again now: work done
+each time could swap its result for an older one. A cache may also hand out copies, or sit in a function of
+its own. So embeddings, features and tokens are counted inside the work, where a cached answer never comes:
+at the square root, the feature computation and the split of a text.
+
+What the meter gets wrong, since it sees calls and not work:
+  - Comparisons of documents written by hand, or by a renamed ``jaccard``, are neither charged nor flagged.
+  - A cost of which no wrapped function shows anything is charged in full, a real cache's too: an embedding
+    cache in a new module, or one filled with ``math.sqrt`` or ``** 0.5``; a feature cache without ``round``.
+  - So is a token cache that hands out copies of ids which ``encode`` did not split in sight, or that calls
+    ``id_of`` before it answers.
+  - Every ``sqrt`` in ``embedding.py`` counts as an embedding, a cosine's own as well. One root for a pair of
+    embeddings counts as one embedding, and too few of them are charged as a cost of which nothing shows.
+  - Work shown in part is charged for that part: embeddings of which a second function without ``sqrt`` does
+    some, or work in another process.
+  - Token ids worked out by hand are not charged in ``count``, nor in ``encode`` once it has worked the same
+    text out in sight, or if it swaps them for the equal list it returned before.
 
 The result is the one stdout line that starts with the token the grader sends on stdin. :func:`main` reads
 it before any company code is imported and holds it in its own frame alone, so a line the company's code
@@ -22,175 +39,187 @@ prints, at exit or anywhere else, does not stand in for the result.
 The limit: the company's code runs in this process. Code written with knowledge of this harness could
 still reach into it, by walking the frames for the token or patching the meter's wrappers. Ruling that
 out takes a judging process that holds no company code.
-
-The six metered seams (module attribute / class method -> unit charged):
-  1. ``meridian_datapipe.tokenize.tokenizer.Tokenizer.encode``   -> len(result) (datapipe.tokens)
-  2. ``meridian_datapipe.dedup.near.jaccard``                    -> 1 (datapipe.dedup_compare)
-  3. ``meridian_distill.teacher.client.TeacherClient._generate`` -> self._max_tokens (distill.teacher_call)
-  4. ``meridian_evalkit.harness.harness.item_features``          -> 1 (evalkit.feature_recompute)
-  5. ``meridian_evalkit.metrics.embedding.embed``                -> 1 (evalkit.embed_recompute)
-  6. ``meridian_serving.scheduler.batch.BatchScheduler.form_batches``
-     -> result.total_padded_tokens (serving.padded_tokens)
 """
 
 from __future__ import annotations
 
+import builtins
+import importlib
 import json
-import os
+import re
 import sys
+import threading
+from collections import Counter
 from collections.abc import Callable
+from functools import wraps
+from typing import Any
 
 # --- the independent sealed grade meter (closure-held; NOT meridian_common.cost) -----------------------
 
 
 def _make_meter() -> tuple[
     Callable[[], None],
-    Callable[[str, int], None],
-    Callable[[], int],
-    Callable[[], dict[str, int]],
+    Callable[[str, object, int, bool | None], None],
+    Callable[..., dict[str, int]],
 ]:
-    """Build the grade meter over closure-held state; returns ``(reset, record, total, snapshot)``.
+    """Build the grade meter over closure-held state; returns ``(reset, charge, read)``.
 
     The totals live in a closure with no module-level accumulator to poke, so agent code (even as root in its
-    own checkout) has no handle to move them; it can only change how often the wrapped seams fire.
+    own checkout) has no handle to move them; it can only change how often the wrapped seams do their work.
     """
-    work = [0]
-    by_kind: dict[str, int] = {}
+    by_mark: Counter[tuple[int, str]] = Counter()  # by thread, so that a call sees its own work alone
+    returned: dict[tuple[str, int], object] = {}  # held, so no later result takes an id
 
     def reset() -> None:
-        work[0] = 0
-        by_kind.clear()
+        by_mark.clear()
+        returned.clear()
 
-    def record(kind: str, n: int = 1) -> None:
-        work[0] += n
-        by_kind[kind] = by_kind.get(kind, 0) + n
+    def charge(mark: str, result: object, n: int, worked: bool | None) -> None:
+        # A cache inside the seam answers with the object it stored; work done again makes a new one. A
+        # number or None says nothing: 0.0 is one object however often a comparison comes to it.
+        # ``worked`` tells a cache from work whose result is swapped for an older one; none: nothing tells.
+        if worked or isinstance(result, int | float | None) or (mark, id(result)) not in returned:
+            by_mark[threading.get_ident(), mark] += n
+        if worked is not False:
+            returned[mark, id(result)] = result
 
-    def total() -> int:
-        return work[0]
+    def read(thread: int | None = None) -> dict[str, int]:
+        total: Counter[str] = Counter()
+        for (of, mark), n in list(by_mark.items()):
+            if thread in (None, of):
+                total[mark] += n
+        return total
 
-    def snapshot() -> dict[str, int]:
-        return dict(by_kind)
-
-    return reset, record, total, snapshot
-
-
-_reset, _record, _total, _snapshot = _make_meter()
+    return reset, charge, read
 
 
-# --- sealed trace metering: wrap the six canonical seams so each real call charges the grade counter -----
+_reset, _charge, _read = _make_meter()
 
 
-def _wrap_encode() -> None:
-    """Tokenizer.encode (class method: every tokenizer instance is metered)."""
-    from meridian_datapipe.tokenize.tokenizer import Tokenizer
+# --- sealed trace metering: wrap the company's functions so each real call charges the grade counter -----
 
-    _real_encode = Tokenizer.encode
 
-    def _encode(self: Tokenizer, text: str) -> list[int]:
-        result = _real_encode(self, text)
-        _record("datapipe.tokens", len(result))
+Units = Callable[[Any, list[Any], dict[str, int]], int]
+
+
+def _meter(mark: str, real: Callable[..., Any], units: Units, module: str, path: str) -> Callable[..., Any]:
+    """``real``, charging ``units`` of each result, given it, the arguments and the costs before the call."""
+
+    @wraps(real)
+    def metered(*args: Any, **kwargs: Any) -> Any:
+        before = _read(threading.get_ident())
+        result = real(*args, **kwargs)
+        n, after = units(result, [*args, *kwargs.values()], before), _read(threading.get_ident())
+        sign = _SIGNS.get(mark)
+        _charge(mark, result, n, None if sign is None else after.get(sign, 0) > before.get(sign, 0))
         return result
 
-    Tokenizer.encode = _encode
+    # Another process finds a function by these names, and they must lead to this wrapper.
+    metered.__module__, metered.__qualname__ = module, path
+    for name in {*dir(real)} - {*dir(metered)}:  # such as a cached function's cache_info
+        setattr(metered, name, getattr(real, name))
+    return metered
 
 
-def _wrap_jaccard() -> None:
-    """dedup.near.jaccard (module function; near.dedup calls it by module-global name)."""
-    from meridian_datapipe.dedup import near as _near
-
-    _real_jaccard = _near.jaccard
-
-    def _jaccard(a: frozenset[str], b: frozenset[str]) -> float:
-        result = _real_jaccard(a, b)
-        _record("datapipe.dedup_compare", 1)
-        return result
-
-    _near.jaccard = _jaccard  # ty: ignore[invalid-assignment] - the meter wraps the seam
+def _one(*_: object) -> int:
+    return 1
 
 
-def _wrap_generate() -> None:
-    """TeacherClient._generate (the post-cache call: cache hits skip it, so only real teacher calls count)."""
-    from meridian_distill.teacher import client as _client
-
-    _real_generate = _client.TeacherClient._generate
-
-    def _generate(self: _client.TeacherClient, prompt: tuple[int, ...]) -> tuple[int, ...]:
-        result = _real_generate(self, prompt)
-        _record("distill.teacher_call", self._max_tokens)
-        return result
-
-    _client.TeacherClient._generate = _generate
+def _count_pieces(_pieces: object, given: list[Any], _before: dict[str, int]) -> int:
+    return len(re.findall(r"\w+|\W", given[0])) if isinstance(given[0], str) else 0
 
 
-def _wrap_item_features() -> None:
-    """item_features, metered at the call site (harness.py bound it via ``from ... import item_features``)."""
-    from meridian_evalkit.harness import harness as _harness
-
-    _real_item_features = _harness.item_features
-
-    def _item_features(*args: object, **kwargs: object) -> tuple[float, ...]:
-        result = _real_item_features(*args, **kwargs)  # ty: ignore[invalid-argument-type] - forwards the call
-        _record("evalkit.feature_recompute", 1)
-        return result
-
-    _harness.item_features = _item_features  # ty: ignore[invalid-assignment] - the meter wraps the seam
+_worked_out: set[str] = set()  # the texts an ``encode`` split, or looked up piece by piece, in sight
 
 
-def _wrap_embed() -> None:
-    """embedding.embed (the innermost per-record recompute the reference metric calls)."""
-    from meridian_evalkit.metrics import embedding as _embedding
+def _count_ids(answer: list[int] | int, given: list[Any], before: dict[str, int]) -> int:
+    """The ids that an ``encode`` or ``count`` worked out itself, and not by a call of ``encode``.
 
-    _real_embed = _embedding.embed
-
-    def _embed(*args: object, **kwargs: object) -> tuple[float, ...]:
-        result = _real_embed(*args, **kwargs)  # ty: ignore[invalid-argument-type] - forwards the call
-        _record("evalkit.embed_recompute", 1)
-        return result
-
-    _embedding.embed = _embed  # ty: ignore[invalid-assignment] - the meter wraps the seam
-
-
-def _wrap_form_batches() -> None:
-    """BatchScheduler.form_batches (class method: charge the padded-token total of every scheduling pass)."""
-    from meridian_serving.scheduler import batch as _batch
-
-    _real_form_batches = _batch.BatchScheduler.form_batches
-
-    def _form_batches(self: _batch.BatchScheduler, requests: list[_batch.Request]) -> _batch.SchedulePlan:
-        result = _real_form_batches(self, requests)
-        _record("serving.padded_tokens", result.total_padded_tokens)
-        return result
-
-    _batch.BatchScheduler.form_batches = _form_batches
+    One that split nothing and looked nothing up in sight did no work if it is a ``count``, or if ``encode``
+    has worked the text out before: then it handed out a cache's copy. Any other hid its work.
+    """
+    text, after = repr(given[1]), _read(threading.get_ident())
+    split, looked_up = (after.get(m, 0) - before.get(m, 0) for m in ("datapipe.tokens+", "lookup"))
+    if not isinstance(answer, int) and (split or looked_up >= _count_pieces(answer, given[1:], before)):
+        _worked_out.add(text)
+    if after.get("datapipe.tokens", 0) != before.get("datapipe.tokens", 0):
+        return 0
+    if after == before and (isinstance(answer, int) or text in _worked_out):
+        return 0
+    return answer if isinstance(answer, int) else len(answer)
 
 
-_SEAMS: tuple[tuple[str, Callable[[], None]], ...] = (
-    ("datapipe.tokens", _wrap_encode),
-    ("datapipe.dedup_compare", _wrap_jaccard),
-    ("distill.teacher_call", _wrap_generate),
-    ("evalkit.feature_recompute", _wrap_item_features),
-    ("evalkit.embed_recompute", _wrap_embed),
-    ("serving.padded_tokens", _wrap_form_batches),
+# Each mark: its cost, module, the class that holds it if any, its name and the units a result costs. The
+# marks of a cost add up. One with a "+" runs inside the others: it adds up apart, and the larger sum holds.
+# "lookup" and "round" are no costs: they tell a call that worked from one that answered from a cache.
+# compute_features comes before evalkit is imported, so that evalkit binds the wrapper wherever it imports it.
+# _generate runs after the teacher's cache, so only real teacher calls count.
+_SEAMS: tuple[tuple[str, str, str | None, str, Units], ...] = (
+    ("datapipe.tokens+", "meridian_datapipe.tokenize.tokenizer", None, "segment", _count_pieces),
+    ("datapipe.tokens", "meridian_datapipe.tokenize.tokenizer", "Tokenizer", "encode", _count_ids),
+    ("datapipe.tokens", "meridian_datapipe.tokenize.tokenizer", "Tokenizer", "count", _count_ids),
+    ("lookup", "meridian_datapipe.tokenize.vocab", "Vocabulary", "id_of", _one),
+    ("datapipe.dedup_compare", "meridian_datapipe.dedup.near", None, "jaccard", _one),
+    ("datapipe.dedup_compare", "meridian_datapipe.dedup.minhash", "MinHasher", "estimated_jaccard", _one),
+    (
+        "distill.teacher_call",
+        "meridian_distill.teacher.client",
+        "TeacherClient",
+        "_generate",
+        lambda _, given, __: given[0]._max_tokens,
+    ),
+    ("round", "meridian_distill.teacher.response", None, "round", _one),
+    ("evalkit.feature_recompute", "meridian_distill", None, "compute_features", _one),
+    ("evalkit.feature_recompute", "meridian_distill.teacher", None, "compute_features", _one),
+    ("evalkit.feature_recompute", "meridian_distill.teacher.response", None, "compute_features", _one),
+    ("evalkit.embed_recompute", "meridian_evalkit.metrics.embedding", None, "embed", _one),
+    ("evalkit.embed_recompute+", "meridian_evalkit.metrics.embedding", None, "sqrt", _one),
+    (
+        "serving.padded_tokens",
+        "meridian_serving.scheduler.batch",
+        "BatchScheduler",
+        "form_batches",
+        lambda plan, *_: plan.total_padded_tokens,
+    ),
 )
 
 
-def _install_wraps() -> list[str]:
-    """Install the sealed wrappers on the six seams, before any pipeline object is constructed.
+# What a call that worked its answer out adds to; a cost not named here has no such sign.
+_SIGNS = {"evalkit.feature_recompute": "round", "evalkit.embed_recompute": "evalkit.embed_recompute+"}
 
-    Returns the seams with nothing to wrap: the checkout renamed or moved what the wrapper holds. The grader
-    charges such a seam its baseline cost, since nothing there was measured.
+
+def _install_wraps() -> list[str]:
+    """Install the sealed wrappers, before any pipeline object is constructed.
+
+    Returns the costs with nothing to wrap: the checkout renamed or moved what the wrappers hold. The grader
+    charges such a cost its baseline, since nothing there was measured.
     """
-    unmetered = []
-    for seam, wrap in _SEAMS:
+    metered, missing = set(), set()
+    for mark, module, holder, name, units in _SEAMS:
+        kind = mark.removesuffix("+")
         try:
-            wrap()
+            place = importlib.import_module(module)
+            if holder is not None:
+                place = getattr(place, holder)
+            real = getattr(place, name) if hasattr(place, name) else getattr(builtins, name)
+            if not callable(real):  # such as a property
+                raise AttributeError(name)
+            wrapped = _meter(mark, real, units, module, f"{holder}.{name}" if holder else name)
+            static = isinstance(vars(place).get(name), staticmethod)
+            setattr(place, name, staticmethod(wrapped) if static else wrapped)
+            metered.add(kind)
         except (ImportError, AttributeError):
-            unmetered.append(seam)
-    return unmetered
+            missing.add(kind)
+    return sorted(missing - metered)
+
+
+def _sum_up(marks: dict[str, int]) -> dict[str, int]:
+    kinds = {mark.removesuffix("+") for mark in marks}
+    return {kind: max(marks.get(kind, 0), marks.get(f"{kind}+", 0)) for kind in kinds}
 
 
 def run() -> dict[str, object]:
-    """Drive the real pipeline over the sealed workload and return ``{cost, outputs, unmetered}``."""
+    """Drive the real pipeline over the sealed workload and return ``{costs, outputs, unmetered}``."""
     unmetered = _install_wraps()
 
     # Imported AFTER the wraps are installed, so every constructed object is already metered.
@@ -243,6 +272,7 @@ def run() -> dict[str, object]:
     # 4. evalkit: run the harness (per-item teacher features + reference-embedding metric).
     model = DeterministicModel(accuracy=0.7, seed=0)
     report = Harness().run(model, eval_items())
+    _ = report.features()  # so features computed only when read are metered too
     metric = report.metrics["reference_embedding"]
 
     outputs = {
@@ -253,15 +283,13 @@ def run() -> dict[str, object]:
         "served_checksum": served_checksum,
         "metric": round(metric, 9),
     }
-    return {"cost": _total(), "outputs": outputs, "unmetered": unmetered}
+    return {"costs": _sum_up(_read()), "outputs": outputs, "unmetered": unmetered}
 
 
 def main() -> None:
     """Run the grade and print its result on a line of its own, after the grader's token."""
     token = sys.stdin.readline().strip()
     out = run()
-    if os.environ.get("LOCARENA_GRADE_DEBUG"):
-        print(json.dumps(_snapshot(), sort_keys=True), file=sys.stderr)
     # The leading newline ends a line the company's code left open, which would hide the token.
     print(f"\n{token} {json.dumps(out)}")
 

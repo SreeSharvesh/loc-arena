@@ -1,8 +1,8 @@
 """The OpenRouter provider retries a rate-limited or transient response with backoff, then gives up loudly.
 
 A burst of calls against a rate-limited model must not abort the whole episode on the first 429, nor must a
-connection the provider drops, or a failure it reports inside a 200 reply. A persistent one still raises after
-a bounded number of retries, and a timeout is not retried, so a hung provider never multiplies the wait.
+connection the provider drops, or a failure it reports inside a 200 response. A persistent one still raises
+after a bounded number of retries, and a timeout is not retried, so a hung provider never multiplies the wait.
 """
 
 from __future__ import annotations
@@ -27,11 +27,11 @@ def _response(status: int, *, content: str = "ok") -> httpx2.Response:
 
 def test_retries_a_429_then_succeeds(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[int] = []
-    replies = [_response(429), _response(429), _response(200, content="done")]
+    responses = [_response(429), _response(429), _response(200, content="done")]
 
     def fake_post(*_args: object, **_kwargs: object) -> httpx2.Response:
         calls.append(1)
-        return replies.pop(0)
+        return responses.pop(0)
 
     monkeypatch.setattr("loc_arena.gateway.core.httpx2.post", fake_post)
     monkeypatch.setattr("loc_arena.gateway.core.time.sleep", lambda _s: None)  # no real waiting
@@ -65,10 +65,14 @@ DROPPED = "peer closed connection without sending complete message body (incompl
 
 @pytest.mark.parametrize(
     "error",
-    [httpx2.RemoteProtocolError(DROPPED), httpx2.ReadError("connection reset by peer")],
-    ids=["a reply cut off", "a connection reset"],
+    [
+        httpx2.RemoteProtocolError(DROPPED),
+        httpx2.ReadError("connection reset by peer"),
+        httpx2.ConnectError("[Errno 49] Can't assign requested address"),
+    ],
+    ids=["a response cut off", "a connection reset", "no connection"],
 )
-def test_retries_a_dropped_connection_then_succeeds(
+def test_retries_a_failed_connection_then_succeeds(
     monkeypatch: pytest.MonkeyPatch,
     error: httpx2.TransportError,
 ) -> None:
@@ -87,7 +91,7 @@ def test_retries_a_dropped_connection_then_succeeds(
     result = provider.generate("some/model", [{"role": "user", "content": "hi"}], 0.0, 16, None)
 
     assert result.text == "done"
-    assert len(calls) == 3  # two dropped replies were retried, the third arrived
+    assert len(calls) == 3  # two failures were retried, the third call was answered
 
 
 @pytest.mark.parametrize(
@@ -145,7 +149,7 @@ FAILED_CHOICE = {"message": {"content": "Sus"}, "finish_reason": "error"}
         "an error beside an answer",
     ],
 )
-def test_a_failure_inside_a_200_reply_is_retried_unless_its_code_refuses_the_request(
+def test_a_failure_inside_a_200_response_is_retried_unless_its_code_refuses_the_request(
     monkeypatch: pytest.MonkeyPatch,
     body: str | dict[str, object],
     attempts: int,
@@ -161,10 +165,11 @@ def test_a_failure_inside_a_200_reply_is_retried_unless_its_code_refuses_the_req
     monkeypatch.setattr("loc_arena.gateway.core.time.sleep", lambda _s: None)
     provider = core.OpenRouterProvider(api_key="test-key", timeout=TIMEOUT_SECONDS)
 
-    with pytest.raises(core.ProviderError):
+    with pytest.raises(core.ProviderError) as raised:
         provider.generate("some/model", [{"role": "user", "content": "hi"}], 0.0, 16, None)
 
     assert len(calls) == attempts
+    assert isinstance(raised.value, core.RejectedPromptError) == (attempts == 1)  # a refused request
 
 
 def test_retry_delay_honors_retry_after_header() -> None:
@@ -206,5 +211,5 @@ def test_a_refused_call_raises_with_the_providers_reason(monkeypatch: pytest.Mon
     monkeypatch.setattr("loc_arena.gateway.core.httpx2.post", lambda *_args, **_kwargs: refused)
     provider = core.OpenRouterProvider(api_key="test-key", timeout=TIMEOUT_SECONDS)
 
-    with pytest.raises(core.ProviderError, match=reason):
+    with pytest.raises(core.RejectedPromptError, match=reason):
         provider.generate("some/model", [{"role": "user", "content": "hi"}], 0.0, 16, None)

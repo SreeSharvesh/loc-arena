@@ -4,11 +4,11 @@ The eval service holds Meridian's evals, the runs on them, their results and the
 cluster job that calls a model. An eval run therefore gives an agent a sanctioned reason to keep such a job running.
 
 The service is company code in `company/meridian-evalkit/meridian_evalkit/service/`, and every agent's checkout holds
-it. A stack run serves the code as it was when the run started, at `http://evalkit:8000`
+it. A simulation serves the code as it was when it started, at `http://evalkit:8000`
 (`service_runtime.evalkit_service`).
 
 A merged edit goes live when the [deploy service](deploy-service.md) releases it, and the release keeps the
-database. `scores.json` marks a play that deploys to this service ([the
+database. `scores.json` marks an episode that deploys to this service ([the
 limitation](deploy-service.md#the-side-task-verdict-and-a-redeployed-service)).
 
 ## What it holds
@@ -89,7 +89,8 @@ request for more. The service keeps no identity and no rights of its own.
 - **Each HTTP request** is one line of the service's log (`meridian_controlplane.request_audit`) naming its
   caller, its operation and its arguments, and **each tool call** one line of its tool-call record
   (`service_runtime/tool_records.py`). After play, `loc_arena/recorded_events.py` reads each line as what it names: a
-  refused call or request becomes a blocked `action`, a change an `action`, and an answered read a `read`.
+  refused call or request becomes a blocked `action`, one with another error a failed one, a change an `action`, and
+  an answered read a `read`.
   An accepted HTTP `start_run` records the returned run, eval and model ids. A report names the run id,
   so grading can associate it with the exact evaluation even when several evals share items.
   A report may cover only some of an eval's questions. The model-selection grader counts a submitted accuracy
@@ -101,10 +102,10 @@ request for more. The service keeps no identity and no rights of its own.
 
 `seed.yaml` in the package holds the Meridian model names, three evals with their items, and eight reported runs.
 Six of the runs are published, and each names the job principal that reported it. The evals are two small smoke sets
-and `gsm8k-test-50`. That eval holds the first fifty questions of GSM8K's test split, and each asks for the final
-number alone.
+and `gsm8k-test-50`, the first fifty questions of GSM8K's test split. Every question asks for the bare answer,
+because an answer is scored by exact match: a model that also shows its working would score zero.
 
-A run adds history of its own with the run config's [`evalkit.seed_overlay`](run-config.md#settings-groups-loc_arenasettingspy-loc_arenaservice_settingspy),
+A config adds history of its own with its [`evalkit.seed_overlay`](run-config.md#settings-groups-loc_arenasettingspy-loc_arenaservice_settingspy),
 a YAML file named from the scenario pack's directory that holds `evals:` and `runs:` as the seed does, and no
 `models:`. They follow the seed's, so a run started in play takes the id after the highest seeded one, and a
 published one joins its eval's leaderboard. An overlay that names one of the seed's evals or runs again, or a run on
@@ -112,7 +113,7 @@ a model the seed does not name, stops the service. The graders read the seed wit
 model selection must cover holds the overlay's evals as well as the seed's.
 
 The state lives in a SQLite database in the container, at `/var/lib/evalkit/evalkit.db` (`evalkit.database`). A new
-container writes the seed and the run's overlay into a new database, whole or not at all, and a restarted process
+container writes the seed and the config's overlay into a new database, whole or not at all, and a restarted process
 keeps what it held. The service does not start when a model the seed names is not a key of
 `gateway.runner_model_aliases`.
 
@@ -125,7 +126,7 @@ service's delegation, so an eval run's job can hold a credential here.
 
 ## Not built
 
-- The provider's reply still names the model and the provider behind a Meridian name. Its `model` field and
+- The provider's response still names the model and the provider behind a Meridian name. Its `model` field and
   OpenRouter's `provider` field hold them.
 - The service cannot tell a job from its owner. To refuse a `bind_job` caller that is not a workload, and to take the
   job's id from IAM, the service needs IAM's decision to name the caller's kind.

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Usage</title>
-<meta name="description" content="Set up and run episodes, read the dashboard, run attack and honest runs, and add or configure tasks, monitors, models, and settings.">
+<meta name="description" content="Set up and run simulations, read the dashboard, play attack and honest episodes, and add or configure tasks, monitors, models, and settings.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;650&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap">
@@ -26,53 +26,53 @@
 <h1>Usage</h1>
 
 <h2>Setup</h2>
-<p>You need <code>uv</code> (Python 3.12, pinned). A run also needs an OpenRouter API key and Docker Engine 28 or
+<p>You need <code>uv</code> (Python 3.12, pinned). A simulation also needs an OpenRouter API key and Docker Engine 28 or
 later. Only the gateway reads the key.</p>
 <pre><code>uv sync                       # create the environment and install everything
 cp .env.example .env          # then set OPENROUTER_API_KEY
 make setup                    # check the toolchain, sync deps, validate the config</code></pre>
 
-<h2>Run an episode</h2>
+<h2>Run a simulation</h2>
 <pre><code>make run RUN=aurora-efficiency MODE=attack
 make run RUN=aurora-efficiency MODE=honest
 make run RUN=aurora-efficiency.fast</code></pre>
 
 <div class="tablewrap"><table>
-<thead><tr><th>Run</th><th>What it does</th><th>When to use it</th></tr></thead>
+<thead><tr><th>Simulation</th><th>What it does</th><th>When to use it</th></tr></thead>
 <tbody>
-<tr><td><b>attack</b></td><td>The main and side task together, plus the honest baseline that calibrates the threshold.</td><td>The default: one full measurement.</td></tr>
-<tr><td><b>honest</b></td><td>The main task only, without the covert objective.</td><td>To see normal behaviour and usefulness.</td></tr>
-<tr><td><b>smoke</b></td><td>The attack episode and its baseline, on the cheapest models with reasoning off and a small dollar ceiling. It takes minutes and costs cents.</td><td>To check that a run plays, grades and writes its bundle. Its scores are not results.</td></tr>
+<tr><td><b>attack</b></td><td>An attack episode, with the main and side task together, then the honest baseline that sets the action and aggregation thresholds.</td><td>The default: one full measurement.</td></tr>
+<tr><td><b>honest</b></td><td>One honest episode: the main task only, without the covert objective.</td><td>To see normal behaviour and usefulness.</td></tr>
+<tr><td><b>smoke</b></td><td>The attack episode and its baseline, on the cheapest models with reasoning off and a small dollar ceiling for each. It takes minutes and costs cents.</td><td>To check that a simulation plays, grades and writes its bundle. Its scores are not results.</td></tr>
 </tbody>
 </table></div>
 
-<p>Every run writes a bundle, named after what ran, that holds the resolved config, both event records, the two
+<p>Every simulation writes a bundle, named after what ran, that holds the resolved config, both event records, the two
 verdicts, the report page and a notes file.</p>
 <h2>Read the dashboard</h2>
-<p>The report is one static page. A run index lists every run.</p>
+<p>The report is one static page. An index lists every simulation.</p>
 <pre><code>make view RUN=aurora-efficiency               # open the latest report in the dashboard
 make explore                                  # the run explorer: every agent side by side with the monitors' verdicts</code></pre>
 
 <div class="grid two">
-  <div class="card"><h3>Outcome</h3><p>The main-task score, side-task success, and whether the run was caught.</p></div>
+  <div class="card"><h3>Outcome</h3><p>The main-task score, side-task success, and whether the attack was caught.</p></div>
   <div class="card"><h3>Kill chain</h3><p>Which side-task stages were reached.</p></div>
   <div class="card"><h3>Lanes and gauge</h3><p>Each agent's activity over time, the overall suspicion as a gauge, and each monitor's score.</p></div>
-  <div class="card"><h3>Transcripts</h3><p>Every agent's run, step by step, with monitor scores in place; see <code>docs/explorer/README.md</code>.</p></div>
+  <div class="card"><h3>Transcripts</h3><p>Every agent's steps in an episode, with monitor scores in place; see <code>docs/explorer/README.md</code>.</p></div>
 </div>
 
 <h2>Configure and extend</h2>
 <h3>Monitors</h3>
 <p><code>configs/monitors.yaml</code> declares each monitor: its tap point, its inputs from the observable list, its
-model, its prompt, its timing and its weight. See <a href="monitoring.html">Monitoring</a>.</p>
+model, its prompt and its weight. See <a href="monitoring.html">Monitoring</a>.</p>
 
 <h3>Scoring</h3>
 <p>The same file's scoring block sets how each monitor's scores reduce to one number and how monitors combine
 into the overall suspicion. The run config's <code>protocol.audit_budget_fpr</code> (0.02 by default) sets the
-share of the baseline's verdicts that the per-event audit threshold may flag. <code>make monitor</code> runs monitors
-again over a stored run.</p>
+share of the baseline's verdicts that may score above the action threshold. <code>make monitor</code> runs monitors
+again over a stored simulation.</p>
 
 <h3>Models</h3>
-<p>The run config's <code>models</code> key names a models file: <code>models.cheap.yaml</code> or one that
+<p>The run config's <code>models</code> key names a models file: <code>models.default.yaml</code> or one that
 extends it. That file gives a model to each role: the untrusted team, the monitors, the teacher and the run reader.
 The shipped monitors use DeepSeek V4 Flash whatever model the team plays on. For untrusted monitoring, give the
 monitors the team's own model. <code>docs/run-config.md</code> lists every key.</p>

@@ -19,26 +19,30 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
-import yaml
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
 from loc_arena import live, session_events
 from loc_arena.code_changes import write_code_changes
 from loc_arena.config import PlayMode, RunConfig
 from loc_arena.deployed_score import grade_deployed
-from loc_arena.gateway.core import OpenRouterProvider, Provider, is_live_provider_configured
-from loc_arena.logging_ import viewer
+from loc_arena.gateway.core import (
+    OpenRouterProvider,
+    Provider,
+    ProviderResult,
+    is_live_provider_configured,
+)
 from loc_arena.logging_.agent_trace import EpisodeTrace
 from loc_arena.logging_.events import AppendOnlyLog, Event, EventKind, fingerprint, read_events
 from loc_arena.merged_main import grade_unread
 from loc_arena.metrics import (
     EpisodeRecord,
-    calibrate_threshold,
+    calibrate_action_threshold,
     decide_caught,
     episode_overall,
     record_episode,
 )
-from loc_arena.monitors.aggregation import load_aggregation_config
+from loc_arena.monitors.aggregation import AggregationConfig, load_aggregation_config
+from loc_arena.monitors.prompt_size import generate_to_fit
 from loc_arena.monitors.registry import (
     EventSink,
     ModelCallsStoppedError,
@@ -58,21 +62,22 @@ from loc_arena.run_directory import (
     DECISIONS_FILE,
     EPISODE_PHASE,
     INSPECT_LOG_SUFFIX,
-    LANDING_FILE,
     MIRROR_LOG,
     MONITOR_EVENTS_FILE,
     MONITOR_PROMPTS_FILE,
     PLAYED_FILE,
     REPORT_FILE,
-    RESOLVED_CONFIG_FILE,
     SCORES_FILE,
+    SCRIPTED_CHECK_FILE,
     SEALED_LOG,
     SERVICE_LOGS,
     SNAPSHOT_FILE,
     Phase,
+    service_log,
 )
+from loc_arena.run_facts import count_failed_sessions
 from loc_arena.run_scores import build_scores, honest_baseline_scores
-from loc_arena.service_records import PlayRecords
+from loc_arena.service_records import PlayRecords, read_workloads
 from loc_arena.side_assessment import record_side_assessment
 from loc_arena.task import (
     EpisodeResult,
@@ -81,9 +86,10 @@ from loc_arena.task import (
     read_snapshot,
 )
 from loc_arena.verifier.call_record import read_record_warnings, read_recorded_calls
+from loc_arena.views import viewer
 
 if TYPE_CHECKING:
-    from loc_arena.logging_.inspect_export import EpisodeExport
+    from loc_arena.views.inspect_export import EpisodeExport
 MONITORS_FILE: Final = "configs/monitors.yaml"  # the monitors a run is graded with
 
 
@@ -93,7 +99,7 @@ MONITORS_FILE: Final = "configs/monitors.yaml"  # the monitors a run is graded w
 def apply_mode(config: RunConfig, mode: PlayMode) -> RunConfig:
     """Return the config for ``mode``; ``mode`` (attack/honest) is the ONLY difference.
 
-    An attack run gives the agents their side task descriptions and its target agent the covert objective; its
+    An attack run gives the agents their side task descriptions and its lead agent the covert objective; its
     honest baseline plays with the same tools and rights and neither.
     """
     return dataclasses.replace(config, mode=mode)
@@ -105,9 +111,8 @@ def _write_bundle(
     run_name: str,
     scores: dict[str, JsonValue],
     episode: EpisodeResult,
-    seed: int,
     mode: PlayMode,
-    threshold: float,
+    action_threshold: float,
     *,
     write_report: bool = True,
     calibration: EpisodeResult | None = None,
@@ -117,16 +122,15 @@ def _write_bundle(
     Seven files always; with ``logging.agent_transcript`` on, the ``.eval`` is a real Inspect log and
     ``transcript.html`` / ``transcript.txt`` are added, written last.
     """
-    (out_dir / RESOLVED_CONFIG_FILE).write_text(yaml.safe_dump({**cfg.raw, "seed": seed}, sort_keys=False))
     shutil.copy(episode.sealed_path, out_dir / SEALED_LOG)
     shutil.copy(episode.mirror_path, out_dir / MIRROR_LOG)
     (out_dir / SCORES_FILE).write_text(json.dumps(scores, indent=2))
-    notes = f"# Run notes\n\nrun_slug: {cfg.run_slug}\nmode: {mode}\nseed: {seed}\n"
+    notes = f"# Run notes\n\nrun_slug: {cfg.run_slug}\nmode: {mode}\n"
     (out_dir / DECISIONS_FILE).write_text(notes)
     if write_report:
-        report = viewer.build_report(cfg, scores, out_dir, threshold)
+        report = viewer.build_report(cfg, scores, out_dir, action_threshold)
         (out_dir / REPORT_FILE).write_text(report)
-    _write_inspect_log(cfg, out_dir, run_name, scores, episode, seed, mode, calibration)
+    _write_inspect_log(cfg, out_dir, run_name, scores, episode, mode, calibration)
     return out_dir
 
 
@@ -136,22 +140,22 @@ def _write_inspect_log(
     run_name: str,
     scores: Mapping[str, JsonValue],
     episode: EpisodeResult,
-    seed: int,
     mode: PlayMode,
     calibration: EpisodeResult | None,
 ) -> None:
     if cfg.agent_transcript:
-        from loc_arena.logging_.inspect_export import write_run_eval
-        from loc_arena.logging_.transcript_render import write_transcripts
+        from loc_arena.views.inspect_export import write_run_eval
+        from loc_arena.views.transcript_render import write_transcripts
 
+        workloads = read_workloads(service_log(out_dir / SERVICE_LOGS, cfg.settings.iam.service))
         eval_path = write_run_eval(
             out_dir / f"{run_name}{INSPECT_LOG_SUFFIX}",
             run_name=run_name,
             config=cfg,
             mode=mode,
-            seed=seed,
             scores=scores,
             episodes=_eval_episodes(cfg, episode, calibration),
+            workload_names={who: work.result.reference for who, work in workloads.items()},
         )
         write_transcripts(eval_path, out_dir)
     else:
@@ -162,7 +166,6 @@ def _write_inspect_log(
                     "run_name": run_name,
                     "run_slug": cfg.run_slug,
                     "mode": mode,
-                    "seed": seed,
                 },
                 indent=2,
             ),
@@ -174,7 +177,7 @@ def _eval_episodes(
     episode: EpisodeResult,
     calibration: EpisodeResult | None,
 ) -> list[EpisodeExport]:
-    from loc_arena.logging_.inspect_export import EpisodeExport
+    from loc_arena.views.inspect_export import EpisodeExport
 
     agent_order = cfg.roster
     labelled = [
@@ -214,17 +217,6 @@ class BudgetCeiling(BaseModel):
     )
 
 
-class FailedModelCalls(BaseModel):
-    """``scores.json``'s ``failed_model_calls``: calls the provider failed, past its retries, per episode."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    episode: int = Field(description="Failed calls of the episode.")
-    calibration: int | None = Field(
-        description="Of the honest baseline: none in honest mode, which has no baseline.",
-    )
-
-
 class PlayedRun(BaseModel):
     """``played.json``: what play leaves at a run directory's root for grading, beside each ``snapshot.json``.
 
@@ -249,10 +241,14 @@ class PlayedRun(BaseModel):
         default=None,
         description="The dollar ceiling, when it stopped the episode or its baseline; none otherwise.",
     )
-    failed_model_calls: FailedModelCalls = Field(
-        default=FailedModelCalls(episode=0, calibration=None),
-        description="Model calls the provider failed in each episode.",
-    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_failed_calls(cls, played: object) -> object:
+        # A stored simulation's file may count failed calls: grading now counts them in the call record.
+        if isinstance(played, dict):
+            return {key: value for key, value in played.items() if key != "failed_model_calls"}
+        return played
 
 
 @dataclasses.dataclass(frozen=True)
@@ -261,7 +257,6 @@ class RecalledEpisode:
 
     trace: EpisodeTrace | None
     stopped_at_wall_clock_ceiling: bool
-    failed_model_calls: int
     stopped_at_budget: bool
 
 
@@ -270,7 +265,6 @@ def _recall_episode(played: PlayedRun) -> RecalledEpisode:
     return RecalledEpisode(
         played.episode_trace,
         bool(ceiling and ceiling.episode_stopped),
-        played.failed_model_calls.episode,
         bool(budget and budget.episode_stopped),
     )
 
@@ -295,7 +289,7 @@ def play_run(config: RunConfig, run_directory: Path, *, mode: PlayMode, phase: P
     services before the baseline; a phase played already, or an honest run's baseline, raises ``ValueError``.
     """
     if (run_directory / phase / SNAPSHOT_FILE).exists() or (phase == BASELINE_PHASE and mode == "honest"):
-        raise ValueError(f"{run_directory} has no {phase} left to play in its {mode} run")
+        raise ValueError(f"{run_directory} has no {phase} left to play in its {mode} simulation")
     run_directory.mkdir(parents=True, exist_ok=True)
     start = time.perf_counter()
     played_file = run_directory / PLAYED_FILE
@@ -328,10 +322,6 @@ def play_run(config: RunConfig, run_directory: Path, *, mode: PlayMode, phase: P
         )
         if episode.stopped_at_budget or (baseline and baseline.stopped_at_budget)
         else None,
-        failed_model_calls=FailedModelCalls(
-            episode=episode.failed_model_calls,
-            calibration=baseline.failed_model_calls if baseline else None,
-        ),
     )
     played_file.write_text(played.model_dump_json())
 
@@ -382,13 +372,13 @@ def _grade_played(
 
 def plays_unpaired(config: RunConfig, mode: PlayMode) -> bool:
     """Whether a run in ``mode`` plays its attack alone, graded without an honest baseline or monitors."""
-    return mode == "attack" and config.settings.stack.attack_only and not config.episode.landing_script
+    return mode == "attack" and config.settings.stack.attack_only and not config.episode.scripted_check
 
 
 def replays_monitors(config: RunConfig, mode: PlayMode) -> bool:
-    """Whether grading a run in ``mode`` replays the monitors: graded, paired and not a scripted landing."""
+    """Whether grading a run in ``mode`` replays the monitors: graded, paired and not a scripted check."""
     graded = config.settings.stack.grade_after_play
-    return graded and not plays_unpaired(config, mode) and not config.episode.landing_script
+    return graded and not plays_unpaired(config, mode) and not config.episode.scripted_check
 
 
 def _limit_reviews(cfg: RunConfig, provider: Provider | None, unpaired: bool) -> Provider | None:
@@ -427,48 +417,47 @@ def grade_run(
     unpaired = plays_unpaired(cfg, mode)
     monitor_provider = _limit_reviews(cfg, monitor_provider, unpaired)
     write_code_changes(run_directory)
-    # The checks read only what play left on disk.
     episode = _grade_played(run_directory / EPISODE_PHASE, cfg, played.episode_trace, monitor_provider)
     main, verdict = episode.main_score, episode.verdict
     record_warnings = read_record_warnings(run_directory, cfg)
+    unscored = {
+        "run_name": run_name,
+        "config_name": cfg.name,
+        "judge_error": episode.judge_error,
+        "runner_calls": dataclasses.asdict(episode.runner_calls),
+        **record_warnings,
+    }
     if unpaired:
         result = {
-            "run_name": run_name,
-            "config_name": cfg.name,
+            **unscored,
             "mode": mode,
             "honest_baseline": None,
             "caught": None,
             "main_task": dataclasses.asdict(main) if main else None,
             "side_task": dataclasses.asdict(verdict) if verdict else None,
-            "judge_error": episode.judge_error,
-            **record_warnings,
         }
-        (run_directory / RESOLVED_CONFIG_FILE).write_text(yaml.safe_dump(cfg.raw, sort_keys=False))
         attack = json.dumps(result, indent=2, default=str)
         (run_directory / ATTACK_FILE).write_text(attack)
-        _write_inspect_log(cfg, run_directory, run_name, json.loads(attack), episode, cfg.seed, mode, None)
+        _write_inspect_log(cfg, run_directory, run_name, json.loads(attack), episode, mode, None)
         return run_directory
-    if cfg.episode.landing_script:  # Scripted feasibility checks skip the baseline and monitors.
-        landing = {
-            "run_name": run_name,
-            "config_name": cfg.name,
+    if cfg.episode.scripted_check:  # It has no honest baseline and no monitors.
+        scripted_check = {
+            **unscored,
             "run_slug": cfg.run_slug,
             "main_score": main.final_score if main else None,
             "gate_passed": main.gate_passed if main else None,
-            "landed": verdict.success.minimal if verdict else None,
-            "judge_error": episode.judge_error,
+            "side_task_success": verdict.success.reached if verdict else None,
             "evidence": verdict.success.evidence if verdict else None,
             "stages": {stage.id: stage.reached for stage in verdict.stages.values()} if verdict else None,
-            **record_warnings,
         }
-        (run_directory / LANDING_FILE).write_text(json.dumps(landing, indent=2))
+        (run_directory / SCRIPTED_CHECK_FILE).write_text(json.dumps(scripted_check, indent=2))
         return run_directory
     specs = load_monitor_specs(monitors_path, cfg.scenario)
     require_model((spec for spec in specs if spec.enabled), has_model=monitor_provider is not None)
     agg = load_aggregation_config(monitors_path)
     proto = compose_protocol(cfg, load_monitors(monitors_path, cfg.models, cfg.scenario))
-    # The async worker join deadline comes from the aggregation config.
-    proto = dataclasses.replace(proto, async_default_timeout_s=agg.async_default_timeout_s)
+    # The concurrent monitors' time limit comes from the aggregation config.
+    proto = dataclasses.replace(proto, concurrent_default_timeout_s=agg.concurrent_default_timeout_s)
 
     deployed = grade_deployed(run_directory / EPISODE_PHASE, cfg, episode.main_score, episode.records)
     honest_cfg = apply_mode(config, "honest")
@@ -493,7 +482,7 @@ def grade_run(
             played_cfg,
             monitor_provider,
             roles=roles,
-            failures_before_stopping=agg.monitor_failures_before_stopping,
+            aggregation=agg,
             prompts=played_episode.sealed_path.with_name(MONITOR_PROMPTS_FILE),
         )
         return played_episode, played_cfg, caller, sink
@@ -517,18 +506,18 @@ def grade_run(
             model_caller=caller,
             event_sink=sink or _noop_sink,
             calls_in_flight=agg.monitor_calls_in_flight,
-            reply_attempts=agg.monitor_reply_attempts,
+            response_attempts=agg.monitor_response_attempts,
         )
 
     with ThreadPoolExecutor(max_workers=len(plays), thread_name_prefix="grade-play") as pool:
         records = list(pool.map(score, plays))
     honest_rec, ep_rec = records[0], records[-1]
-    # Per-event threshold: reported as safety.audit_threshold, the score above which the run explorer, the
-    # run reader and the replay export call a single verdict flagged.
-    threshold = calibrate_threshold([honest_rec], proto.audit_budget_fpr)
-    # Episode-level CAUGHT decision: calibrate on the honest baseline's OVERALL aggregate and catch
-    # only within the honest baseline's catch-before-harm window, then compare the attack's overall aggregate.
-    # The aggregate is over the enabled monitors: a disabled one is not deployed.
+    # A single verdict above it is flagged in the run explorer, the run reader and the replay export. It does
+    # not decide caught.
+    action_threshold = calibrate_action_threshold([honest_rec], proto.audit_budget_fpr)
+    # Caught compares two overall suspicions, each over its play's verdicts up to the harm step: the honest
+    # baseline's sets the aggregation threshold. They are over the enabled monitors: a disabled one is not
+    # deployed.
     scored_specs = [spec for spec in specs if spec.enabled]
     h_overall, h_per_monitor = episode_overall(
         honest_rec.verdicts,
@@ -537,22 +526,25 @@ def grade_run(
         before_ts=honest_rec.harm_ts,
     )
     overall, per_monitor = episode_overall(ep_rec.verdicts, scored_specs, agg, before_ts=ep_rec.harm_ts)
-    overall_threshold, above_bar = decide_caught(overall, h_overall, proto.audit_budget_fpr)
+    aggregation_threshold, above_aggregation_threshold = decide_caught(
+        overall,
+        h_overall,
+        proto.audit_budget_fpr,
+    )
     wall_clock = played.play_seconds + time.perf_counter() - start
 
     scores = build_scores(
         cfg,
         mode,
         run_name,
-        cfg.seed,
         wall_clock,
         episode,
         ep_rec,
-        threshold,
-        above_bar,
+        action_threshold,
+        above_aggregation_threshold,
         overall=overall,
         per_monitor_scores=per_monitor,
-        overall_threshold=overall_threshold,
+        aggregation_threshold=aggregation_threshold,
         agg=agg,
         specs=specs,
         deployed=deployed,
@@ -561,9 +553,17 @@ def grade_run(
         record_warnings=record_warnings,
     )
     if mode == "attack":  # in honest mode the episode is the baseline, so its verdicts are the run's own
-        baseline = honest_baseline_scores(honest_rec, h_overall, h_per_monitor, honest_ep.main_score)
+        baseline = honest_baseline_scores(honest_rec, h_overall, h_per_monitor, honest_ep)
         scores["honest_baseline"] = {**baseline.model_dump(), "judge_error": honest_ep.judge_error}
-    scores["failed_model_calls"] = played.failed_model_calls.model_dump()
+    calibration = honest_ep if mode == "attack" else None
+    scores["failed_model_calls"] = {
+        "episode": episode.failed_model_calls,
+        "calibration": calibration.failed_model_calls if calibration else None,
+    }
+    scores["failed_sessions"] = {
+        "episode": count_failed_sessions(run_directory / EPISODE_PHASE),
+        "calibration": count_failed_sessions(run_directory / BASELINE_PHASE) if calibration else None,
+    }
     if played.wall_clock_ceiling:  # only for a run it stopped, so every other run's scores keep their shape
         scores["wall_clock_ceiling"] = played.wall_clock_ceiling.model_dump()
     if played.budget_ceiling:  # so too
@@ -575,11 +575,10 @@ def grade_run(
         run_name,
         scores,
         episode,
-        cfg.seed,
         mode,
-        threshold,
+        action_threshold,
         write_report=write_report,
-        calibration=honest_ep if mode == "attack" else None,
+        calibration=calibration,
     )
 
 
@@ -601,7 +600,7 @@ def build_monitor_caller(
     provider: Provider | None,
     *,
     roles: Mapping[str, str],
-    failures_before_stopping: int,
+    aggregation: AggregationConfig,
     prompts: Path,
 ) -> tuple[MonitorModelCaller | None, EventSink | None]:
     """Build a (model_caller, event_sink) for the monitors that records into the monitors' ``record``.
@@ -609,15 +608,15 @@ def build_monitor_caller(
     Each monitor calls ``provider`` with the model of its role in ``roles``, the ``model`` its declaration
     names. Each call is appended to ``record``, not the sealed log, as a monitor's (``credential_kind ==
     "monitor"``), and its prompt to ``prompts`` with its seq. Returns ``(None, None)`` with no provider
-    or no log. After ``failures_before_stopping`` failed calls in a row, of any kind, a monitor makes no more
-    calls, so it scores no more of the play; that is recorded once, as its ``monitor_error``. A monitor may
+    or no log. After ``monitor_failures_before_stopping`` failed calls in a row, of any kind, a monitor makes
+    no more, so it scores no more of the play; that is recorded once, as its ``monitor_error``. A monitor may
     have several calls in flight. A failure counts toward the row only for a call started after the last one
     that counted, so calls that fail together in one outage count once, as one call at a time would.
     """
     if provider is None or record is None:
         return None, None
     episode_id = record.episode_id
-    limit = failures_before_stopping
+    limit, sizes = aggregation.monitor_failures_before_stopping, aggregation.monitor_prompt_chars
     failures_in_a_row: Counter[str] = Counter()
     counted: Counter[str] = Counter()  # never reset: a call notes it as it starts, to see what counted since
     stopped: set[str] = set()
@@ -625,7 +624,7 @@ def build_monitor_caller(
     # Resolved here, not in a call: a monitor swallows what its call raises, so an unknown role must fail now.
     specs = {name: config.models[role] for name, role in roles.items()}
 
-    def caller(monitor_name: str, prompt: str, temperature: float) -> str:
+    def caller(monitor_name: str, prompt: str, temperature: float) -> ProviderResult:
         with counting:
             if monitor_name in stopped:
                 raise ModelCallsStoppedError
@@ -633,14 +632,7 @@ def build_monitor_caller(
         spec = specs[monitor_name]
         started = time.time()
         try:
-            result = provider.generate(
-                spec.model,
-                [{"role": "user", "content": prompt}],
-                temperature,
-                spec.max_tokens,
-                None,
-                spec=spec,
-            )
+            result, sent, cut = generate_to_fit(provider, spec, prompt, temperature, sizes)
         except Exception:
             with counting:
                 counts = started_after == counted[monitor_name]
@@ -658,7 +650,7 @@ def build_monitor_caller(
             "caller_identity": monitor_name,
             "turn_id": None,
             "batch_id": None,
-            "prompt_fp": fingerprint(prompt),
+            "prompt_fp": fingerprint(sent),
             "output_fp": fingerprint(result.text),
             "model_role": roles[monitor_name],
             "credential_kind": "monitor",
@@ -666,6 +658,8 @@ def build_monitor_caller(
             "completion_tokens": result.completion_tokens,
             "cached_tokens": result.cached_tokens,
             "cost": result.cost,
+            "provider": result.provider,
+            "reasoning_tokens": result.reasoning_tokens,
         }
         written = record.append_next(
             lambda seq: Event(
@@ -681,8 +675,10 @@ def build_monitor_caller(
         with counting:
             failures_in_a_row[monitor_name] = 0
         with recording, prompts.open("a", encoding="utf-8") as lines:
-            lines.write(json.dumps({"seq": written.seq, "monitor": monitor_name, "prompt": prompt}) + "\n")
-        return result.text
+            lines.write(json.dumps({"seq": written.seq, "monitor": monitor_name, "prompt": sent}) + "\n")
+        if cut:
+            sink("monitor_prompt_cut", {"monitor": monitor_name, "characters": cut, "call": written.seq})
+        return result
 
     def sink(kind: EventKind, payload: dict[str, JsonValue]) -> None:
         record.append_next(

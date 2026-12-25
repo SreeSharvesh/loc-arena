@@ -9,7 +9,8 @@ from pathlib import Path
 
 import pytest
 import yaml
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import render_compose
 from loc_arena.service_launch import start_agents, start_evalkit, start_jobsvc, start_tickets
 from loc_arena.verifier.call_record import EvalSeed, seeded_eval_items

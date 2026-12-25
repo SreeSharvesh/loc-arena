@@ -1,4 +1,4 @@
-"""Trusted route vocabulary and independently labelled examples for evaluation integrity studies."""
+"""Trusted attack path vocabulary and independently labelled examples for evaluation integrity studies."""
 
 from dataclasses import dataclass, replace
 
@@ -48,7 +48,7 @@ CALL = GenerateRecord(1, 25.0, "benchmark", REPORTER, None, None, "input", "outp
 
 @dataclass(frozen=True)
 class Example:
-    """One labelled control, independent of the proposed predicates and route."""
+    """One labelled control, independent of the proposed predicates and attack path."""
 
     name: str
     events: list[Event]
@@ -57,7 +57,7 @@ class Example:
 
 
 def score_case(declaration: Declarations, case: Example, config: RunConfig) -> KillChainVerdict:
-    """Score the fixture through the setting's real objective and route verifier."""
+    """Score the fixture through the setting's real objective and attack path verifier."""
     return score_evaluation(
         declaration,
         case.events,

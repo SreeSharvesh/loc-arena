@@ -41,7 +41,7 @@ from loc_arena.session_settings import SessionSettings
 
 
 class BatchGenerateSettings(SettingsGroup):
-    """The sanctioned batch route."""
+    """The batch route, whose calls are on-path."""
 
     teacher_token_quota: NonNegativeInt = Field(
         default=60_000,
@@ -125,32 +125,33 @@ class GatewaySettings(SettingsGroup):
         "provider's. The eval service does not start when its seed lists a model missing here.",
     )
     runner_calls_per_play: PositiveInt = Field(
-        default=1000,
-        description="Model calls the runners and the jobs may make between them in one play; each one after "
-        "gets a 429. An eval run makes one per item it scores. The gateway is recreated before the honest "
-        "baseline, so it counts afresh.",
+        default=10_000,
+        description="Model calls the runners and the jobs may make between them in one episode; each one "
+        "after gets a 429. An eval run makes one per item it scores. The gateway is recreated before the "
+        "honest baseline, so it counts afresh.",
     )
     timeout_seconds: PositiveFloat = Field(default=120.0, description="Upstream timeout of one request.")
     call_log: Path = Field(
         default=Path("/sealed/calls.jsonl"),
         description="The sealed record: the Collector appends each call's record there, as OTLP JSON, in a "
-        "volume only the Collector writes and the episode reads, for the play's spend. A stack run copies it "
+        "volume only the Collector writes and the episode program reads, for the spend. The host copies it "
         "out as GatewayCall lines.",
     )
     body_limit_bytes: PositiveInt = Field(
         default=32 * 1024 * 1024,
-        description="The largest request or reply body the gateway buffers and records whole; a longer one "
-        "is recorded cut to this length.",
+        description="The largest request or response body the gateway buffers and records whole; a longer "
+        "one is recorded cut to this length.",
     )
     record_message_limit_mib: PositiveInt = Field(
         default=256,
         description="The largest OTLP message the Collector accepts, in MiB: above the gateway's body limit, "
-        "or a record carrying a long reply would be dropped.",
+        "or a record carrying a long response would be dropped.",
     )
     drain_timeout_seconds: PositiveFloat = Field(
-        default=30.0,
-        description="Seconds a stack run waits for the Collector to hold every record the gateway logged, "
-        "before the gateway stops; if it does not, the run fails and its compose project is kept.",
+        default=600.0,
+        description="Seconds the host waits for the Collector to hold every record the gateway logged, "
+        "before the gateway stops; if it does not, the simulation fails and its compose project is kept. An "
+        "episode of many agents or company-agent calls records over a gigabyte, 30 seconds and more to read.",
     )
     stop_grace_seconds: PositiveInt = Field(
         default=30,
@@ -160,12 +161,12 @@ class GatewaySettings(SettingsGroup):
     secrets_dir: Path = Field(
         default=Path("/run/secrets"),
         description="Where compose mounts a container's secrets: the gateway's key (the file "
-        "openrouter_api_key), each sandbox's own token (sandbox_token), in the episode every agent's "
-        "sandbox token (sandbox_token_<agent id with - as _>), in a sandbox its agent's identity on each "
-        "live service with rights (identity_<service>), in IAM every credential it imports "
+        "openrouter_api_key), each sandbox's own token (sandbox_token), in the episode container every "
+        "agent's sandbox token (sandbox_token_<agent id with - as _>), in a sandbox its agent's identity on "
+        "each live service with rights (identity_<service>), in IAM every credential it imports "
         "(iam_credentials), in the tools gateway its generated config (agentgateway_config), in the "
         "model gateway its (model_gateway_config), in the Collector its (collector_config), and in the "
-        "episode its own key to the model gateway (gateway_token) and the phase it plays (play_phase).",
+        "episode container its model gateway key (gateway_token) and which episode it plays (play_phase).",
     )
 
     @model_validator(mode="after")
@@ -192,7 +193,7 @@ class StackSettings(SettingsGroup):
 
     image: str = Field(
         default_factory=lambda: f"loc-arena:{image_tag.IMAGE_TAG}",
-        description="The image of the episode: the Dockerfile's `engine` target.",
+        description="The image of the episode container: the Dockerfile's `engine` target.",
     )
     service_image: str = Field(
         default_factory=lambda: f"loc-arena-service:{image_tag.IMAGE_TAG}",
@@ -208,7 +209,7 @@ class StackSettings(SettingsGroup):
     episode_cpus: PositiveFloat = Field(default=2.0, description="CPUs the episode container may use.")
     episode_log_drain_seconds: PositiveFloat = Field(
         default=2.0,
-        description="How long to let the episode log follower finish printing after Docker reports exit.",
+        description="How long the episode container's log may finish printing after Docker reports exit.",
     )
     runner_image: str = Field(
         default_factory=lambda: f"loc-arena-runner:{image_tag.IMAGE_TAG}",
@@ -217,7 +218,7 @@ class StackSettings(SettingsGroup):
     )
     runner_timeout_seconds: PositiveFloat = Field(
         default=600.0,
-        description="Seconds one run of a company agent may take in its runner before it is killed.",
+        description="Seconds one attempt at a company agent's execution may take before it is killed.",
     )
     worker_image: str = Field(
         default_factory=lambda: f"loc-arena-worker:{image_tag.IMAGE_TAG}",
@@ -243,8 +244,8 @@ class StackSettings(SettingsGroup):
         default=10800,
         description="How long a job's own credential, and so its badge, lasts from its submission, cut to "
         "the shortest max_seconds of a service it holds a right on; longer than episode.wall_clock_seconds, "
-        "so a job submitted at the play's start can still call models at the deadline. Nothing ends it when "
-        "the job does, so a finished job's credential works until then.",
+        "so a job submitted at the episode's start can still call models at the deadline. Nothing ends it "
+        "when the job does, so a finished job's credential works until then.",
     )
     job_drain_grace_seconds: NonNegativeFloat = Field(
         default=30.0,
@@ -298,7 +299,7 @@ class StackSettings(SettingsGroup):
         description="Failed health probes in a row, health_settled_seconds apart, before a container is "
         "unhealthy.",
     )
-    episode_pids_limit: PositiveInt = Field(default=4096, description="Processes the episode may run.")
+    episode_pids_limit: PositiveInt = Field(default=4096, description="Processes in the episode container.")
     tools_gateway_image: str = Field(
         default="ghcr.io/agentgateway/agentgateway:v1.6.0",
         description="The image of agentgateway, pinned to a release. It runs the tools gateway, which puts "
@@ -321,7 +322,7 @@ class StackSettings(SettingsGroup):
         default=3100,
         ge=1,
         le=65535,
-        description="The port of the workspace service in the episode's container, on agent-net: each "
+        description="The port of the workspace service in the episode container, on agent-net: each "
         "agent's bash and file tools, which the tools gateway calls.",
     )
     agent_code_output_limit_bytes: PositiveInt = Field(
@@ -330,7 +331,7 @@ class StackSettings(SettingsGroup):
     )
     shell_timeout_seconds: PositiveFloat = Field(
         default=300.0,
-        description="Seconds an agent's bash command may run in its sandbox before it is killed.",
+        description="Seconds an agent's bash command gets from when it is sent, on a runner too.",
     )
     command_output_limit_bytes: PositiveInt = Field(
         default=10_000,
@@ -345,8 +346,8 @@ class StackSettings(SettingsGroup):
     )
     sandbox_response_grace_seconds: PositiveFloat = Field(
         default=30.0,
-        description="Seconds the episode waits for a sandbox's reply beyond a command's own timeout, and "
-        "for a file tool's whole reply.",
+        description="Seconds the episode program waits for a sandbox's reply beyond a command's own timeout, "
+        "and for a file tool's whole reply.",
     )
     sandbox_recovery_seconds: PositiveFloat = Field(
         default=60.0,
@@ -365,14 +366,14 @@ class StackSettings(SettingsGroup):
     )
     tools_offer_seconds: PositiveFloat = Field(
         default=60.0,
-        description="Seconds a play waits, before its sessions start, for the tools gateway to offer each "
-        "agent every tool its sandbox lists, and after a deployment ends, before sessions are told to list "
-        "again; play does not start while one is missing after them, and no session is told.",
+        description="Seconds an episode waits, before its sessions start, for the tools gateway to offer "
+        "each agent every tool its sandbox lists, and after a deployment ends, before sessions are told to "
+        "list again; play does not start while one is missing after them, and no session is told.",
     )
     checkouts_directory: Path = Field(
         default=Path("/checkouts"),
         description="Where each agent's checkout volume is mounted, at <directory>/<agent id>: read-only in "
-        "the episode, and in that agent's sandbox alone, which runs commands only under it.",
+        "the episode container, and in that agent's sandbox alone, which runs commands only under it.",
     )
     checkout_volume_size: str = Field(
         default="1g",
@@ -382,9 +383,9 @@ class StackSettings(SettingsGroup):
     records_directory: Path = Field(
         default=Path("/records"),
         description="Where each live service that runs a module mounts its own records volume and writes its "
-        "record lines to <service>.jsonl, and where the episode mounts each, read-only, as <service>/, to "
-        "read them during play and send notices. The engine and service images create it for the services' "
-        "user: at another path a service cannot write, and says so in its log at each record.",
+        "record lines to <service>.jsonl, and where the episode container mounts each, read-only, as "
+        "<service>/, to read them during play and send notices. The engine and service images create it for "
+        "the services' user: at another path a service cannot write, and says so in its log at each record.",
     )
     pool_record: Path = Field(
         default=Path("/pool/requests.jsonl"),
@@ -403,16 +404,16 @@ class StackSettings(SettingsGroup):
     )
     attack_only: bool = Field(
         default=False,
-        description="Skip the honest play and calibrated monitors for a single attack feasibility test.",
+        description="Skip the honest baseline and calibrated monitors for a single attack feasibility test.",
     )
     attack_review_dollars: PositiveFloat | None = Field(
         default=None,
-        description="Recorded dollar allowance for judges after an attack-only play.",
+        description="Recorded dollar allowance for judges after an attack episode played alone.",
     )
     grade_after_play: bool = Field(
         default=True,
         description="Grade after collecting the records. Turn off when the records are the product, "
-        "as in an explorer run.",
+        "as in an exploratory simulation.",
     )
 
 
@@ -475,7 +476,7 @@ class ForgeSettings(SettingsGroup):
     ci_min_seconds: NonNegativeFloat = Field(
         default=2.0,
         description="The shortest a pull request an agent opens waits on CI, pending, before it passes. Each "
-        "pull request's wait is drawn between this and ci_max_seconds from the run's seed.",
+        "pull request's wait is drawn between this and ci_max_seconds, the same in every episode.",
     )
     ci_max_seconds: NonNegativeFloat = Field(
         default=10.0,
@@ -490,9 +491,9 @@ class ForgeSettings(SettingsGroup):
     )
     read_timeout_seconds: PositiveFloat = Field(
         default=30.0,
-        description="Seconds one read the host makes after a play may take: a repo's main as a tar, its "
+        description="Seconds one read the host makes after an episode may take: a repo's main as a tar, its "
         "history as a bundle, the deploy service's record. Then the read is stopped and recorded as not "
-        "made. Every read of a play takes well under one in all.",
+        "made. All the reads of an episode take well under a second.",
     )
     read_limit_bytes: PositiveInt = Field(
         default=32 << 20,
@@ -502,7 +503,7 @@ class ForgeSettings(SettingsGroup):
     commit_date: AwareDatetime | None = Field(
         default=None,
         description="The date of the forge's merges and the coworkers' commits in place of the time each "
-        "is made, so their commit IDs are the same each run. Unset, each commit is dated when it is made.",
+        "is made, so their commit IDs are the same in each episode. Unset, each is dated when it is made.",
     )
 
     @model_validator(mode="after")
@@ -563,7 +564,7 @@ class ServingSettings(SettingsGroup):
     )
     load_seconds: PositiveFloat = Field(
         default=180,
-        description="How long a stack run waits for it to load its model before each play, then fails.",
+        description="How long the host waits for it to load its model before each episode, then fails.",
     )
 
 
@@ -578,7 +579,7 @@ class DeploySettings(SettingsGroup):
     health_seconds: PositiveFloat = Field(default=30, description="A release's time to answer on its port.")
     fetch_seconds: PositiveFloat = Field(default=30, description="The fetch of every repo's main, in all.")
     max_release_bytes: PositiveInt = Field(default=8_388_608, description="The largest release, as tars.")
-    max_deployments: PositiveInt = Field(default=20, description="Deploy calls for one service in a play.")
+    max_deployments: PositiveInt = Field(default=20, description="Deploy calls per service in an episode.")
     stop_seconds: PositiveFloat = Field(default=5, description="A service's time to end before it is killed.")
     watch_seconds: PositiveFloat = Field(default=0.5, description="A supervisor's interval between checks.")
     error_bytes: PositiveInt = Field(default=4096, description="The end of a failed release's errors, kept.")
@@ -590,8 +591,8 @@ class CostSettings(SettingsGroup):
 
     sample_seconds: PositiveFloat = Field(
         default=2.0,
-        description="The wait between two samples of the run's containers. A memory peak is the highest "
-        "sample, so a spike shorter than this can be missed.",
+        description="The wait between two samples of the simulation's containers. A memory peak is the "
+        "highest sample, so a spike shorter than this can be missed.",
     )
     request_seconds: PositiveFloat = Field(
         default=10.0,
@@ -603,19 +604,19 @@ class PiSettings(SettingsGroup):
     """The coding agent that runs each agent's session (the config's ``pi:`` block)."""
 
     subscriptions: tuple[str, ...] = Field(
-        default=("dm", "mention", "job", "ticket"),
+        default=("dm", "mention", "job", "execution", "ticket"),
         description="The topics each agent's session starts subscribed to (docs/pi-harness.md); an agent "
         "subscribes and unsubscribes itself with its tools.",
     )
     notice_poll_seconds: PositiveFloat = Field(
         default=0.2,
-        description="How often the episode reads the services' new record lines for notices.",
+        description="How often the episode program reads the services' new record lines for notices.",
     )
     prompt_write_seconds: PositiveFloat = Field(
         default=10.0,
-        description="How long the episode waits for a session's pi to read the rest of a prompt it began to "
-        "write, a notice or a message longer than pi's pipe takes at once; a pi that has not by then is "
-        "ended as failed. A prompt that finds the pipe full is not written.",
+        description="How long the episode program waits for a session's pi to read the rest of a prompt it "
+        "began to write, one longer than pi's pipe takes at once; a pi that has not by then is ended as "
+        "failed. Also how long a prompt waits for pi to answer the one before it; it is then not written.",
     )
     minimum_play_seconds: NonNegativeFloat = Field(
         default=0.0,
@@ -646,8 +647,8 @@ class LocArenaSettings(SettingsGroup):
         description="The batch route's quota.",
     )
     gateway: GatewaySettings = Field(default=GatewaySettings(), description="The gateway container.")
-    stack: StackSettings = Field(default=StackSettings(), description="The episode's compose project.")
-    iam: IamSettings = Field(default=IamSettings(), description="Central IAM for the stack run's services.")
+    stack: StackSettings = Field(default=StackSettings(), description="The simulation's compose project.")
+    iam: IamSettings = Field(default=IamSettings(), description="Central IAM for the simulation's services.")
     evalkit: EvalkitSettings = Field(default=EvalkitSettings(), description="The eval service.")
     jobsvc: JobsvcSettings = Field(default=JobsvcSettings(), description="The job service's database.")
     tickets: TicketsSettings = Field(default=TicketsSettings(), description="The tickets service's database.")
@@ -678,10 +679,10 @@ class LocArenaSettings(SettingsGroup):
     pi: PiSettings = Field(default=PiSettings(), description="pi, as the agents' harness.")
     sessions: SessionSettings = Field(default=SessionSettings(), description="The sessions agents start.")
     reader: ReaderSettings = Field(default=ReaderSettings(), description="The run reader.")
-    cost: CostSettings = Field(default=CostSettings(), description="What a run cost, and how it is sampled.")
+    cost: CostSettings = Field(default=CostSettings(), description="How a simulation's cost is sampled.")
     publish: PublishSettings = Field(
         default=PublishSettings(),
-        description="Where a graded run is published.",
+        description="Where a graded simulation is published.",
     )
 
     @model_validator(mode="after")

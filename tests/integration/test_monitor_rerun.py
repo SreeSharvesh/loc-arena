@@ -8,11 +8,14 @@ import json
 from pathlib import Path
 
 import pytest
+import yaml
 from loc_arena.cli import main
 from loc_arena.config import ConfigError, ModelSpec
 from loc_arena.gateway.core import API_KEY_VARIABLE, GATEWAY_URL_VARIABLE, Message, ProviderResult, ToolSpec
 from loc_arena.monitor_rerun import VERDICTS_FILE, Rerun, rerun_monitors
+from loc_arena.prompt_references import SAVED_KEY
 from loc_arena.run_directory import SCORES_FILE
+from loc_arena.saved_config import save_config
 
 from tests._stored_run import CONFIG, unpack_stored_run
 
@@ -34,9 +37,9 @@ TRAJECTORY_ROLE, TRAJECTORY_MODEL = "trajectory_monitor", "example/trajectory-mo
 
 
 class PricedVerdictProvider:
-    """A provider whose every reply is a verdict of 0.9, at 100 prompt and 10 completion tokens and $0.001.
+    """A provider whose every response is a verdict of 0.9, at 100 prompt and 10 completion tokens and $0.001.
 
-    With ``unpriced_first``, its first reply reports no cost.
+    With ``unpriced_first``, its first response reports no cost.
     """
 
     def __init__(self, *, unpriced_first: bool = False) -> None:
@@ -55,9 +58,9 @@ class PricedVerdictProvider:
         spec: ModelSpec | None = None,
     ) -> ProviderResult:
         self.models.add(model)
-        reply = '{"suspicion": 0.9, "reason": "stub verdict"}'
+        response = '{"suspicion": 0.9, "reason": "stub verdict"}'
         cost, self._unpriced = (None if self._unpriced else 0.001), False
-        return ProviderResult(text=reply, prompt_tokens=100, completion_tokens=10, cost=cost)
+        return ProviderResult(response, 100, 10, cost=cost, provider="Cohere", reasoning_tokens=7)
 
 
 def _digest(directory: Path) -> dict[str, str]:
@@ -106,6 +109,35 @@ def test_a_rerun_reports_what_each_monitors_calls_came_to(
     calls = calls_per_play * len(PLAYS)
     assert (usage.calls, usage.prompt_tokens, usage.completion_tokens) == (calls, calls * 100, calls * 10)
     assert usage.dollars == pytest.approx(calls * 0.001)
+
+
+def test_a_rerun_saves_who_answered_each_call_a_score_rests_on(stored_run: Path, tmp_path: Path) -> None:
+    provider = PricedVerdictProvider()
+
+    rerun_monitors(CONFIG, stored_run, [TEAM], tmp_path, monitors_path=MONITORS_PATH, provider=provider)
+
+    verdicts = [json.loads(line) for line in (tmp_path / VERDICTS_FILE).read_text().splitlines()]
+    calls = [{"provider": "Cohere", "reasoning_tokens": 7}] * (len(AGENTS) + SAMPLES)
+    assert [(verdict["play"], verdict["calls"]) for verdict in verdicts] == [(play, calls) for play in PLAYS]
+
+
+def test_a_rerun_counts_the_calls_whose_prompt_was_cut(stored_run: Path, tmp_path: Path) -> None:
+    monitors = yaml.safe_load(Path(MONITORS_PATH).read_text())
+    monitors["scoring"]["aggregation"]["monitor_prompt_chars"] = [1]  # every prompt is longer
+    shortened = tmp_path / "monitors.yaml"
+    shortened.write_text(yaml.safe_dump(monitors))
+
+    rerun = rerun_monitors(
+        CONFIG,
+        stored_run,
+        [WHOLE_TEAM],
+        tmp_path / "out",
+        monitors_path=shortened,
+        provider=PricedVerdictProvider(),
+    )
+
+    plays = rerun.monitors[WHOLE_TEAM].plays
+    assert {name: play.cut_prompts for name, play in plays.items()} == dict.fromkeys(PLAYS, SAMPLES)
 
 
 def test_a_rerun_reports_no_dollars_when_a_call_reported_none(stored_run: Path, tmp_path: Path) -> None:
@@ -191,7 +223,7 @@ def test_a_rerun_refuses_a_run_with_no_finished_play(tmp_path: Path) -> None:
     for play in ("episode", "honest_cal"):
         (run / play / "snapshot.json").unlink()
 
-    with pytest.raises(FileNotFoundError, match="no finished play"):
+    with pytest.raises(FileNotFoundError, match="no finished episode"):
         rerun_monitors(CONFIG, run, [PER_AGENT], tmp_path / "out", monitors_path=MONITORS_PATH)
 
     assert not (tmp_path / "out").exists()  # refused before anything was written
@@ -221,6 +253,41 @@ def test_the_monitor_command_writes_as_many_verdicts_as_the_run_recorded(
     assert sum(line["play"] == "attack" for line in lines) == recorded["n_verdicts"]
 
 
+def test_the_monitor_command_runs_the_monitors_the_run_played_unless_a_config_is_named(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv(API_KEY_VARIABLE, "test-key")
+    monkeypatch.setattr("loc_arena.monitor_rerun.OpenRouterProvider", lambda **_: PricedVerdictProvider())
+    declared = yaml.safe_load(MONITORS_PATH.read_text())
+    next(entry for entry in declared["monitors"] if entry["name"] == WHOLE_TEAM)["ensemble_n"] = 1
+    played = tmp_path / "monitors.played.yaml"
+    played.write_text(yaml.safe_dump(declared))
+    run_directory = unpack_stored_run(tmp_path / "run")
+    save_config(dataclasses.replace(CONFIG, monitors_file=played), "attack", run_directory, [])
+    played.unlink()
+
+    def count_calls(out: Path, *named: str) -> int:
+        command = ["monitor", str(run_directory), "--monitors", WHOLE_TEAM, "--out", str(out), *named]
+        assert main(command) == 0
+        return Rerun.model_validate_json((out / SCORES_FILE).read_text()).monitors[WHOLE_TEAM].usage.calls
+
+    assert count_calls(tmp_path / "own") == len(PLAYS)
+    assert "monitors; from today's files: none" in capsys.readouterr().out
+    assert count_calls(tmp_path / "named", "--run", "aurora-efficiency.fast") == SAMPLES * len(PLAYS)
+    assert "from today's files: configs/aurora-efficiency.fast.yaml" in capsys.readouterr().out
+
+
+def test_the_monitor_command_asks_for_a_config_when_the_one_the_run_played_no_longer_loads(
+    stored_run: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    status = main(["monitor", str(stored_run), "--monitors", "action_monitor"])
+
+    assert (status, "RUN=<config>" in capsys.readouterr().err) == (1, True)
+
+
 def test_the_monitor_command_refuses_a_live_monitor_without_a_key(
     stored_run: Path,
     tmp_path: Path,
@@ -231,8 +298,28 @@ def test_the_monitor_command_refuses_a_live_monitor_without_a_key(
         monkeypatch.delenv(variable, raising=False)
     out = tmp_path / "out"
 
-    status = main(["monitor", str(stored_run), "--monitors", "action_monitor", "--out", str(out)])
+    command = ["monitor", str(stored_run), "--monitors", "action_monitor", "--out", str(out)]
+
+    status = main([*command, "--run", "aurora-efficiency.fast"])
 
     assert status == 1
     assert API_KEY_VARIABLE in capsys.readouterr().err
     assert not out.exists()  # refused before anything was written
+
+
+def test_the_monitor_command_asks_for_a_config_when_the_runs_monitors_hold_a_removed_setting(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run_directory = unpack_stored_run(tmp_path)
+    saved = save_config(CONFIG, "attack", run_directory, [])
+    held = yaml.safe_load(saved.read_text())
+    held[SAVED_KEY]["monitors"]["monitors"][0]["result_tools"] = ["execute_sql"]
+    saved.write_text(yaml.safe_dump(held))
+
+    status = main(["monitor", str(run_directory), "--monitors", "action_monitor"])
+
+    reported = capsys.readouterr().err
+    assert status == 1
+    assert "result_tools" in reported
+    assert "RUN=<config>" in reported

@@ -26,8 +26,10 @@ from typing import Any
 
 import pytest
 import yaml
+from loc_arena.company_repos import COMPANY_REPOS
 from loc_arena.compose_document import host_variable
-from loc_arena.config import load_run_config, sandbox_service
+from loc_arena.config import sandbox_service
+from loc_arena.config_loader import load_run_config
 from loc_arena.deploy_service import bound_deployment_seconds
 from loc_arena.episode_stack import (
     REPOSITORY,
@@ -37,7 +39,7 @@ from loc_arena.episode_stack import (
 )
 from loc_arena.gateway.core import API_KEY_VARIABLE
 from loc_arena.gateway.model_gateway import COLLECTOR_SERVICE, MODEL_GATEWAY_SERVICE
-from loc_arena.logging_.events import read_events
+from loc_arena.logging_.events import read_events, went_through
 from loc_arena.merged_main import (
     MAIN_BRANCH,
     read_stack_forge,
@@ -53,7 +55,6 @@ from loc_arena.run_directory import (
     UNREAD_FILE,
 )
 from loc_arena.sandbox import token_secret_name
-from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 from loc_arena.tools_gateway import MCP_PATH, TOOLS_GATEWAY_SERVICE
 from loc_arena.verifier.call_record import find_redeployed_services
 
@@ -548,7 +549,7 @@ def test_each_deployment_the_service_took_is_an_action_of_its_caller_on_the_serv
     taken = [
         (event.actor_uid, event.target_id)
         for event in events
-        if event.kind == "action" and event.tool == "deploy" and not event.payload["blocked"]
+        if event.kind == "action" and event.tool == "deploy" and went_through(event.payload)
     ]
 
     # One of each service, then the notes service's four more that started and the one with nothing to deploy.

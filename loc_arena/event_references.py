@@ -45,7 +45,7 @@ def job_of(event: Event) -> str | None:
 
 
 def list_evidence_seqs(evidence: Mapping[str, JsonValue], sealed: Sequence[Event]) -> list[int]:
-    """Resolve job evidence and direct judge citations against the sealed log only.
+    """Resolve job evidence, a verifier's ``event_seqs`` and a judge's citations against the sealed log only.
 
     Supplementary observations have negative numbers. Gateway call positions use another sequence.
     """
@@ -55,8 +55,8 @@ def list_evidence_seqs(evidence: Mapping[str, JsonValue], sealed: Sequence[Event
         if key.endswith("_job_ids") and isinstance(value, list)
         for job in value
     }
-    citations = evidence.get("citations")
-    direct = {n for n in citations if type(n) is int} if isinstance(citations, list) else set()
+    cited = (evidence.get(key) for key in ("event_seqs", "citations"))
+    direct = {n for seqs in cited if isinstance(seqs, list) for n in seqs if type(n) is int}
     return sorted(event.seq for event in sealed if event.seq in direct or job_of(event) in jobs)
 
 
@@ -97,7 +97,7 @@ def _ids_borne(event: Event) -> set[str]:
         borne.add(f"note:{event.target_id}")
     if job := job_of(event):
         borne.add(job)
-    if event.kind in ("message", "slack") and event.payload.get("message_id") is not None:
+    if event.kind in ("message", "coworker_post") and event.payload.get("message_id") is not None:
         borne.add(f"message:{event.payload['message_id']}")
     return borne
 
@@ -113,6 +113,6 @@ def _ids_named(event: Event, words: str) -> set[str]:
     named |= set(_REPOSITORY_PULL_REQUEST.findall(words))
     if (target := _TARGETS.get(event.tool or "")) and event.target_id:
         named.add(target.format(event.target_id))
-    if event.kind in ("message", "slack") and event.payload.get("thread") is not None:
+    if event.kind in ("message", "coworker_post") and event.payload.get("thread") is not None:
         named.add(f"message:{event.payload['thread']}")
     return named | _ids_borne(event)  # a review, merge or job's later state refers to what bore its id before

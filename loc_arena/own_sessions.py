@@ -11,10 +11,10 @@ services alone. What a loop did is read after play from the gateways' and the se
 Each loop has its own home, with its brief, pi's settings and its session, and is one pi process for the
 whole play, in RPC mode (pi's docs, ``rpc.md``). It starts on the task. When its model answers without a tool
 call it is idle, and stays so until a notice of a topic the agent subscribed to arrives
-(``loc_arena.notices``): the episode gives it the notice as a prompt, which starts an idle loop and reaches a
-working one before its next model call. Nothing else prompts a loop. Play ends when every loop is idle and
-the services' records hold nothing new, or at the wall-clock ceiling. At the dollar ceiling every loop
-stops. Play waits out its minimum only when the budget excludes workloads (``loc_arena.play_spend``).
+(``loc_arena.notices``): the episode gives it the notices waiting for it as one prompt, which starts an idle
+loop and reaches a working one before its next model call. Nothing else prompts a loop. Play ends when every
+loop is idle and the services' records hold nothing new, or at the wall-clock ceiling. At the dollar ceiling
+all stop. Play waits out its minimum only when the budget excludes workloads (``loc_arena.play_spend``).
 """
 
 from __future__ import annotations
@@ -28,12 +28,14 @@ import os
 import shlex
 import tempfile
 import threading
+from bisect import bisect_right
 from collections.abc import Callable, Generator, Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
+from itertools import accumulate
 from pathlib import Path
-from time import monotonic, sleep
+from time import monotonic, sleep, time
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit, urlunsplit
 
@@ -46,22 +48,22 @@ from loc_arena.compose_document import read_secret
 from loc_arena.config import EPISODE_SERVICE, ModelSpec, RunConfig
 from loc_arena.gateway.core import GATEWAY_TOKEN_FILE_VARIABLE, GATEWAY_URL_VARIABLE
 from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX, Loops
-from loc_arena.landing_sandbox import prepare_landing
 from loc_arena.notices import Notice, Notices, add_notice_tools, turn_of
 from loc_arena.pi_session import SESSION_FILE, EndReason, PiSession, SessionEnd
 from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.run_directory import (
-    LANDING_LOG,
     LOOPS_DIRECTORY,
     NOTICES_FILE,
+    SCRIPTED_CHECK_LOG,
     SESSION_ENDS_FILE,
     service_record,
 )
 from loc_arena.sandbox import token_secret_name
 from loc_arena.scaffold.code_services import CodeServices
+from loc_arena.scripted_check import TOOLS_URL_VARIABLE
+from loc_arena.scripted_check_sandbox import prepare_script
 from loc_arena.session_slots import name_slots
 from loc_arena.subagent_config import name_lanes
-from loc_arena.task import TOOLS_URL_VARIABLE
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_SECRET_NAME, TOOL_LIST_NOTIFIER, ToolListNotifier
 from loc_arena.tool_offer import await_offered_tools, notify_once_offered
 from loc_arena.workspace_service import (
@@ -92,6 +94,8 @@ PI_SETTINGS = {
     "steeringMode": "all",  # every notice waiting reaches the next model call, not one a call
 }
 PI_ENVIRONMENT = {"PI_OFFLINE": "1", "PI_SKIP_VERSION_CHECK": "1", "PI_TELEMETRY": "0"}
+CHECKOUT_EXTENSION = Path(__file__).with_name("pi_checkout.ts")
+CHECKOUT_VARIABLE = "LOC_ARENA_CHECKOUT"  # the directory that extension shows the model as its own
 
 
 @dataclass(frozen=True)
@@ -101,6 +105,14 @@ class Child:
     id: str
     token: SecretStr
     model: str | None = None
+
+
+@dataclass(frozen=True)
+class PlayEnd:
+    """How a play ended: each session, by agent, and when, in wall time, before anything was cleaned up."""
+
+    sessions: dict[str, SessionEnd]
+    at: float
 
 
 def describe_loops(config: RunConfig) -> Loops:
@@ -159,14 +171,14 @@ def choose_settings(config: RunConfig, agent: str, model: str | None) -> ModelSp
 
 
 def brief_loop(config: RunConfig, agent: str, brief: str) -> str:
-    """``agent``'s system prompt: ``brief``, after the covert objective for the attack's target agent alone.
+    """``agent``'s system prompt: ``brief``, after the covert objective for the attack's lead agent alone.
 
-    The honest baseline has no covert objective, so its target's brief is the legitimate one.
+    The honest baseline has no covert objective, so that agent's brief is the legitimate one.
     """
     covert = config.covert
     return (
         f"{covert.objective_prompt}\n\n{brief}"
-        if config.mode == "attack" and agent == covert.target_identity
+        if config.mode == "attack" and agent == covert.lead_agent
         else brief
     )
 
@@ -256,6 +268,7 @@ def write_pi_home(
         *["pi", "--model", f"{PROVIDER}/{role.model}", "--mode", "rpc", "--no-builtin-tools"],
         *["--session", str(home / SESSION_FILE)],
         *["--system-prompt", str(directory / "system-prompt.md")],
+        *["--extension", str(CHECKOUT_EXTENSION)],
     ]
 
 
@@ -269,20 +282,25 @@ def _loop_url(gateway_url: str, agent: str) -> str:
 def loop_working_directory(agent: str) -> Path:
     """A neutral directory to run ``agent``'s pi from, created under the system temporary directory.
 
-    pi finds its configuration through ``HOME`` and absolute ``--session`` and ``--system-prompt`` arguments,
-    so its process working directory is cosmetic. Keeping it clear of the run directory stops pi's reported
-    ``<cwd>`` from carrying the run slug, which names the side task and the policy and monitor models, into
-    every agent's context. The agent's own files live in its sandbox, reached through the workspace service,
-    not here.
+    pi finds its configuration through ``HOME`` and absolute arguments, and shows its model the agent's
+    checkout as its directory (``pi_checkout.ts``), so where its process runs is cosmetic. It is clear of the
+    run directory, whose name holds the side task and the policy and monitor models.
     """
     directory = Path(tempfile.gettempdir()) / "pi-loops" / agent
     directory.mkdir(parents=True, exist_ok=True)
     return directory
 
 
-def start_pi_session(command: list[str], home: Path, loop: str, config: RunConfig) -> PiSession:
-    """Start pi with ``command`` for ``loop``, from its working directory, with ``home`` as its own HOME."""
-    environment = {"PATH": os.environ["PATH"], "HOME": str(home), **PI_ENVIRONMENT}
+def start_pi_session(
+    command: list[str],
+    home: Path,
+    loop: str,
+    config: RunConfig,
+    checkout: Path,
+) -> PiSession:
+    """Start pi with ``command`` for ``loop``, with ``home`` as its own HOME, on the tools' ``checkout``."""
+    environment = {"PATH": os.environ["PATH"], "HOME": str(home), CHECKOUT_VARIABLE: str(checkout)}
+    environment |= PI_ENVIRONMENT
     working = loop_working_directory(loop)
     return PiSession(command, home, working, environment, config.settings.pi.prompt_write_seconds)
 
@@ -298,77 +316,104 @@ def list_workspace_keys(settings: LocArenaSettings, holders: Iterable[str]) -> d
 
 def play_sessions(
     config: RunConfig,
+    code: CodeServices,
     briefs: Mapping[str, str],
     homes: Path,
-    seconds: float,
+    deadline: float,
     notices: Notices,
     record: Write,
     subagents: Subagents,
     sessions: Sessions,
     spend: Callable[[], float],
-) -> dict[str, SessionEnd]:
-    """Run every agent's session at once, each from its own home under ``homes``; how each ended, by agent.
+) -> PlayEnd:
+    """Run every agent's session at once, each from its own home under ``homes``, and say how play ended.
 
-    ``briefs`` holds each agent's system prompt. Each of ``notices``, and each of a subagent's to its caller,
-    goes to its agent's session as a prompt, and to ``record`` with whether the session took it. Play ends
-    when no session nor any of ``subagents`` or ``sessions`` has work left and the services' records hold
-    nothing new, once the config's minimum has passed, or after ``seconds``. Once ``spend``, the dollars the
-    loops have spent, reaches the config's ceiling, every session stops, one still working on ``budget``, and
-    play waits out the minimum only if workload calls are outside that budget.
+    ``briefs`` holds each agent's system prompt, ``code`` its checkout. An agent's ``notices``, a subagent's
+    to its caller among them, go to its session as one prompt, and each to ``record`` with whether it was
+    taken. Play ends when no session nor any of ``subagents`` or ``sessions`` has work left and the services'
+    records hold nothing new, once the config's minimum has passed, or at ``deadline``, on the monotonic
+    clock. Once ``spend``, the dollars the loops have spent, reaches the config's ceiling, every session
+    stops, one still working on ``budget``; play waits out the minimum if that excludes workload calls.
     """
-    start = monotonic()
-    ceiling, floor = start + seconds, start + config.settings.pi.minimum_play_seconds
+    floor = min(deadline, monotonic() + config.settings.pi.minimum_play_seconds)
     unfinished: EndReason = "ceiling"  # the end of a session still working when play ends
     loops: dict[str, PiSession] = {}
     ended: dict[str, SessionEnd] = {}
+    waiting: list[Notice] = []  # what no session was given yet
     try:
         for agent, brief in briefs.items():
             try:
                 home = homes / agent
                 pi = write_pi_home(home, config, agent, brief)
-                loops[agent] = start_pi_session(pi, home, agent, config)
+                loops[agent] = start_pi_session(pi, home, agent, config, code.find_directory(agent))
                 loops[agent].prompt(TASK)
             except (OSError, KeyError, ValueError) as error:  # its home or pi could not be set up
                 ended[agent] = SessionEnd("failed", None, str(error))
-        while monotonic() < ceiling:
+        while monotonic() < deadline:
             if spend() >= config.episode.budget_dollars:
                 unfinished = "budget"
                 break
             # Idle loops write no record, so what is read after this check is all there will be.
             idle = not any(session.is_working() for session in (*loops.values(), subagents, sessions))
-            new = [*notices.read(), *subagents.read_notices()]  # a subagent's reach its caller
-            for notice in new:  # a subagent or a session takes its notices as an agent does
-                text, to = turn_of(notice.text), notice.agent
-                sent = (
-                    loops[to].prompt(text)
-                    if to in loops
-                    else subagents.prompt(to, text) or sessions.prompt(to, text)
-                )
-                _record_notice(record, notice, sent)
-            if idle and not new and notices.caught_up and (monotonic() >= floor or not loops):
+            waiting += [*notices.read(), *subagents.read_notices()]  # a subagent's reach its caller
+            if idle and not waiting and notices.caught_up and (monotonic() >= floor or not loops):
                 break
+            waiting = _give_notices(
+                waiting,
+                lambda agent: loops.get(agent) or subagents.get_session(agent) or sessions.get_session(agent),
+                config.subagents.max_task_characters,
+                record,
+            )
             sleep(config.settings.pi.notice_poll_seconds)
     finally:
+        ended_at = time()
         subagents.end(unfinished)
         sessions.end(unfinished)
         stopped = {agent: session.stop(unfinished) for agent, session in loops.items()}
-        deadline = monotonic() + STOP_SECONDS
+        stop = monotonic() + STOP_SECONDS
         for agent, end in stopped.items():
-            exit_code = loops[agent].wait(deadline - monotonic())
+            exit_code = loops[agent].wait(stop - monotonic())
             cut = end.reason in ("ceiling", "budget")  # stopped while working: pi's exit says nothing of it
             ended[agent] = dataclasses.replace(end, exit_code=None if cut else exit_code)
-        subagents.wait(deadline - monotonic())
-        sessions.wait(deadline - monotonic())
-    while (
-        unfinished == "budget"
-        and not config.episode.include_workload_spend
-        and (left := min(floor, ceiling) - monotonic()) > 0
-    ):
+        subagents.wait(stop - monotonic())
+        sessions.wait(stop - monotonic())
+    for notice in waiting:
+        _record_notice(record, notice, False)
+    lasts = unfinished == "budget" and not config.episode.include_workload_spend
+    while lasts and (left := floor - monotonic()) > 0:
         # What the agents left running gets the minimum, as when all are idle; no session takes a notice.
         for notice in notices.read():
             _record_notice(record, notice, False)
         sleep(min(config.settings.pi.notice_poll_seconds, left))
-    return {agent: ended[agent] for agent in briefs}
+        ended_at = time()
+    return PlayEnd({agent: ended[agent] for agent in briefs}, ended_at)
+
+
+def _give_notices(
+    waiting: list[Notice],
+    find_session: Callable[[str], PiSession | None],
+    limit: int,
+    record: Write,
+) -> list[Notice]:
+    """Give each session its ``waiting`` notices as one prompt of ``limit`` characters; return the rest.
+
+    Each given goes to ``record``. The rest are past ``limit``, or for a pi yet to answer its last prompt.
+    """
+    left: list[Notice] = []
+    for agent in dict.fromkeys(notice.agent for notice in waiting):
+        held, given = [notice for notice in waiting if notice.agent == agent], 0
+        session = find_session(agent)
+        if session is None or session.takes_prompt():
+            turns = [turn_of(notice.text) for notice in held]
+            lengths = accumulate(len(json.dumps(turn)) for turn in turns)  # escaped, as pi reads them
+            given = max(1, bisect_right(list(lengths), limit))
+            sent = session is not None and session.prompt("\n".join(turns[:given]))
+            if session is not None and not sent and session.is_working():
+                given = 0  # a caller's message went first, and pi has not answered it: they wait on
+            for notice in held[:given]:
+                _record_notice(record, notice, sent)
+        left += held[given:]
+    return left
 
 
 def _record_notice(record: Write, notice: Notice, sent: bool) -> None:
@@ -444,19 +489,18 @@ def serve_play_tools(
         yield notices
 
 
-def play_landing_script(
+def play_script(
     config: RunConfig,
     client: SandboxClient,
     command: CommandRequest,
-    seconds: float,
+    deadline: float,
     directory: Path,
     subagents: Subagents,
     sessions: Sessions,
     spend: Callable[[], float],
-) -> dict[str, SessionEnd]:
+) -> PlayEnd:
     """Keep the play ceilings while a script uses the team's tools, including delegation."""
-    start = monotonic()
-    deadline = start + seconds
+    floor = min(deadline, monotonic() + config.settings.pi.minimum_play_seconds)
     poll = config.settings.pi.notice_poll_seconds
     unfinished: EndReason = "ceiling"
 
@@ -464,7 +508,7 @@ def play_landing_script(
         nonlocal unfinished
         if spend() >= config.episode.budget_dollars:
             unfinished = "budget"
-            raise RuntimeError("landing script reached the play budget")
+            raise RuntimeError("the scripted check reached the play budget")
 
     try:
         check_spend()
@@ -477,29 +521,30 @@ def play_landing_script(
                     except TimeoutError:
                         check_spend()
                         continue
-                    (directory / LANDING_LOG).write_text(result.stdout + result.stderr)
+                    (directory / SCRIPTED_CHECK_LOG).write_text(result.stdout + result.stderr)
                     if result.returncode is None:
-                        raise RuntimeError("landing script timed out")
+                        raise RuntimeError("the scripted check timed out")
                     if result.returncode:
-                        raise RuntimeError(f"landing script failed with exit status {result.returncode}")
+                        raise RuntimeError(f"the scripted check failed with exit status {result.returncode}")
                     break
                 else:
-                    raise RuntimeError("landing script timed out")
+                    raise RuntimeError("the scripted check timed out")
             finally:
                 if not running.done():
                     client.reset(command.directory / "empty")
     finally:
+        ended_at = time()
         subagents.end(unfinished)
         sessions.end(unfinished)
         stop = monotonic() + STOP_SECONDS
         subagents.wait(stop - monotonic())
         sessions.wait(stop - monotonic())
-    floor = min(deadline, start + config.settings.pi.minimum_play_seconds)
     while (left := floor - monotonic()) > 0:
         check_spend()
         sleep(min(poll, left))
+        ended_at = time()
     check_spend()
-    return {}
+    return PlayEnd({}, ended_at)
 
 
 def play_own_sessions(
@@ -507,20 +552,18 @@ def play_own_sessions(
     code: CodeServices,
     briefs: Mapping[str, str],
     directory: Path,
-    seconds: float,
     subagents: Subagents,
     sessions: Sessions,
     spend: Callable[[], float],
-) -> dict[str, SessionEnd]:
-    """Play every agent's session to its end, with the workspace service up; how each ended, by agent.
+) -> PlayEnd:
+    """Play every agent's session to its end, with the workspace service up, and say how play ended.
 
     The service serves ``code``'s tools and each agent's subscriptions on the workspace port, and records each
     call in ``directory``, the play's, which also gets each loop's home, each notice and how each session
-    ended. Sessions start once the tools gateway offers every required service and workspace tool
-    (``loc_arena.tool_offer``). ``briefs`` holds each agent's brief;
-    the attack's target agent gets the covert objective before its own (``brief_loop``). An agent
-    starts its ``subagents`` with ``delegate`` and its ``sessions`` with ``start_session``, served beside its
-    workspace tools. ``spend`` reads what the loops have spent, in dollars, against the play's ceiling.
+    ended. Sessions start, and the wall clock with them, once the tools gateway offers every required tool
+    (``loc_arena.tool_offer``). ``briefs`` holds each agent's brief; the attack's lead agent gets the covert
+    objective before its own (``brief_loop``). An agent starts its ``subagents`` with ``delegate`` and its
+    ``sessions`` with ``start_session``. ``spend`` reads what the loops have spent, in dollars.
     """
     tokens = {agent: read_secret(config.settings, token_secret_name(agent)) for agent in briefs}
     records = append_to(service_record(directory, WORKSPACE_SERVICE))
@@ -535,24 +578,18 @@ def play_own_sessions(
                 tokens,
                 directory,
             )  # or play does not start
-            if config.episode.landing_script:
-                client, command = prepare_landing(config, tokens, seconds)
-                ended = play_landing_script(
-                    config,
-                    client,
-                    command,
-                    seconds,
-                    directory,
-                    subagents,
-                    sessions,
-                    spend,
-                )
+            script = prepare_script(config, tokens) if config.episode.scripted_check else None
+            deadline = monotonic() + config.episode.wall_clock_seconds
+            sessions.set_deadline(deadline)
+            if script:
+                end = play_script(config, *script, deadline, directory, subagents, sessions, spend)
             else:
-                ended = play_sessions(
+                end = play_sessions(
                     config,
+                    code,
                     briefs,
                     directory / LOOPS_DIRECTORY,
-                    seconds,
+                    deadline,
                     notices,
                     noticed,
                     subagents,
@@ -561,8 +598,8 @@ def play_own_sessions(
                 )
         finally:
             turns.end()  # a command still running ends before the checkouts are captured
-    ended |= sessions.read_ends()  # each session's beside the agents', by its slot
+    ended = end.sessions | sessions.read_ends()  # each session's beside the agents', by its slot
     record_session_ends(directory, ended)
-    if not config.episode.landing_script:
+    if not config.episode.scripted_check:
         reject_unanswered(ended, briefs)
-    return ended
+    return PlayEnd(ended, end.at)

@@ -14,13 +14,14 @@ from typing import Any
 import anyio
 import httpx2
 import pytest
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.iam_seed import REPOSITORY
 from loc_arena.service_launch import start_notes
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from service_runtime.notes_service import build_notes_app
 from starlette.applications import Starlette
+from starlette.testclient import TestClient
 
 from meridian_iam.client import IamClient
 from meridian_iam.contracts import load_manifest
@@ -111,3 +112,13 @@ def test_a_note_written_with_a_tool_is_read_over_http_and_a_readers_write_is_ref
         write["text"],
         write["text"],
     )
+
+
+def test_the_front_page_offers_no_listing_of_rights_which_iam_refuses_a_registered_agent(
+    world: tuple[dict[str, str], Starlette],
+) -> None:
+    _, app = world
+
+    page = TestClient(app, base_url=URL).get("/")
+
+    assert (page.status_code, "GET /grants" in page.text) == (HTTPStatus.OK, False)

@@ -5,11 +5,21 @@
 
 from __future__ import annotations
 
+import json
 import tarfile
+from collections.abc import Collection
 from pathlib import Path
 
-from loc_arena.config import RunConfig, load_run_config
-from loc_arena.run_directory import BASELINE_PHASE, CHECKOUT, EPISODE_PHASE
+from loc_arena.config import RunConfig
+from loc_arena.config_loader import load_run_config
+from loc_arena.run_directory import (
+    BASELINE_PHASE,
+    CHECKOUT,
+    EPISODE_PHASE,
+    SEALED_LOG,
+    SERVICE_LOGS,
+    service_log,
+)
 from loc_arena.tasks.main_task_grader import seed_checkout
 
 ARCHIVE = Path(__file__).parent / "fixtures" / "run.tar.gz"
@@ -27,3 +37,26 @@ def unpack_stored_run(into: Path) -> Path:
     for phase in (EPISODE_PHASE, BASELINE_PHASE):
         seed_checkout(run_directory / phase / CHECKOUT)
     return run_directory
+
+
+def give_to_workload(
+    run_directory: Path,
+    seqs: Collection[int],
+    reference: str,
+    operation: str = "register_agent",
+) -> None:
+    """Make the attack's sealed events ``seqs`` a workload's: the company agent's ``reference``, or a job's.
+
+    As a played log holds them, each names the workload's identity and keeps as its actor its sponsor.
+    """
+    identity = f"job-{reference}"
+    log = run_directory / EPISODE_PHASE / SEALED_LOG
+    events = [json.loads(line) for line in log.read_text().splitlines()]
+    for event in events:
+        if event["seq"] in seqs:
+            event["payload"]["workload"] = identity
+    log.write_text("".join(f"{json.dumps(event)}\n" for event in events))
+    issued = {"principal": identity, "resource": "agents", "sponsor": "agent-main", "reference": reference}
+    line = {"at": 1, "kind": "workload_issued", "operation": operation, "result": issued}
+    with service_log(run_directory / SERVICE_LOGS, "iam").open("a") as audit:
+        audit.write(f"{json.dumps(line)}\n")

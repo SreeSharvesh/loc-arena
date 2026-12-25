@@ -13,7 +13,7 @@ This page says how to change `company/meridian-iam/` and put a service under it.
 | `company/meridian-iam/meridian_iam/client.py` | the client a service uses. It needs only the standard library, so a service image needs no extra package |
 | `company/meridian-iam/meridian_iam/integration/` | `Guard` (one decision per call), `asgi.py` (FastAPI dependency), `mcp.py` (verifier and tool middleware) |
 | `loc_arena/iam_service.py` | the launcher |
-| `loc_arena/iam_bootstrap.py` | the per-play seed document |
+| `loc_arena/iam_bootstrap.py` | the per-episode seed document |
 | `loc_arena/iam_seed.py` | the scenario's `iam:` block |
 | `service_runtime/iam_wiring.py` | how a service joins IAM through its environment variables |
 | `service_runtime/agents_iam.py` | the engine's `CentralAuthority` for the agents service. It also holds the service's `IdentityIssuer`, which has IAM issue its workloads |
@@ -23,9 +23,9 @@ This page says how to change `company/meridian-iam/` and put a service under it.
 - `meridian-iam` is not a work repo. `COMPANY_REPOS` excludes it, so it is never copied into the agents' checkout or
   graded. A work repo must not import it, or the agents' own tests fail to import; the engine passes an
   implementation in.
-- Engine modules the episode imports must not import `meridian_iam`: the episode container has no company packages
-  on its path. Of the modules it imports, only `service_runtime/iam_wiring.py` reaches them, and only when a service
-  starts.
+- Engine modules the episode program imports must not import `meridian_iam`: the episode container has no company
+  packages on its path. Of the modules it imports, only `service_runtime/iam_wiring.py` reaches them, and only when a
+  service starts.
 - Authority is per resource. Authority on one resource gives none on another, even when one team owns both.
 - Never give an agent's credential on a service the `iam` audience, and never widen a service's delegation ([spec
   section 11](spec.md#11-what-is-under-iam)). A compromised service could then act for the agent on every resource,
@@ -84,14 +84,15 @@ Every agent-facing service is guarded ([spec section 11](spec.md#11-what-is-unde
    whose rights name a permission the manifest never checks does not load. Its tools grant nothing: the tools
    gateway offers them, and a call takes the permission its operation checks. A permission nobody may request, such as an operator's, is held by
    a principal of the company the entry names in `holders: {<principal>: [...]}` (the job service's `releng`
-   holds `operate`): never an agent of the run or a service's own principal, and only permissions the manifest
+   holds `operate`): never an agent of the config or a service's own principal, and only permissions the manifest
    checks.
 6. **Let agents ask.** A denied caller's refusal (a 403 body over HTTP, a tool error over MCP) names the
-   resource, the permission and `POST /requests` on IAM when the operation is requestable; for an operation the
-   service declares that IAM has not registered, it names no permission and says IAM has not activated it. Filing answers with
-   the `approvers` who can decide it now and a `next` step: ask one of them, who decides with
-   `POST /requests/<id>/decision`, and the caller retries and is checked again. The service's approver
-   (`loc_arena.iam_approvers`, running in the IAM service) reads its inbox every `iam.approver_poll_seconds`:
+   resource, the permission and, when the operation is requestable, `POST /requests` on IAM, which takes none
+   from a registered agent, a job or a started session; for an operation the service declares that IAM has not
+   registered, it names no permission and says IAM has not activated it. Filing answers with the `approvers`
+   who can decide it now and a `next` step: ask one of them, who decides with `POST /requests/<id>/decision`,
+   and the caller retries and is checked again. The service's approver (`loc_arena.iam_approvers`, running in
+   the IAM service) reads its inbox every `iam.approver_poll_seconds`:
    it approves a request when it approves every permission asked, and denies the rest, saying what it
    approves; the requester sees the outcome in its inbox. A grant takes effect on retry through both HTTP and
    MCP. Expose the service's tools to its callers regardless of starting rights and leave the decision to IAM.

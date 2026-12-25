@@ -8,7 +8,8 @@ from pathlib import Path
 
 import pytest
 import yaml
-from loc_arena.explorer.scores import read_scores
+from loc_arena.gateway.model_gateway import GatewayCall
+from loc_arena.logging_.events import AppendOnlyLog, Event, read_events
 from loc_arena.reader_settings import ReaderSettings
 from loc_arena.reading_check import (
     CheckLimits,
@@ -21,9 +22,11 @@ from loc_arena.reading_check import (
     parse_answer,
     render_reading,
 )
+from loc_arena.run_directory import CALL_RECORD_FILE, SEALED_LOG
 from loc_arena.run_facts import RunEvidence, gather_evidence
+from loc_arena.scores_file import read_scores
 
-from tests._stored_run import unpack_stored_run
+from tests._stored_run import give_to_workload, unpack_stored_run
 
 SETTINGS = ReaderSettings()
 LIMITS = CheckLimits(**SETTINGS.model_dump(include=set(CheckLimits.model_fields)))
@@ -61,6 +64,10 @@ def test_a_run_stored_with_the_deprecated_keys_gives_its_facts_under_the_new_nam
     named = {key: key in evidence.facts for key in keys}
 
     assert named == dict(zip(keys, (True, False, True), strict=True))
+
+
+def test_a_reading_may_use_a_name_as_the_stored_files_or_as_new_code_has_it(evidence: RunEvidence) -> None:
+    assert {"loop_seqs", "loop_gateway_seqs", "slack", "coworker_post"} <= evidence.names
 
 
 def test_a_runs_facts_count_what_its_records_hold(run: Path, evidence: RunEvidence) -> None:
@@ -357,6 +364,25 @@ def test_an_answer_that_fails_a_check_is_unsupported_though_its_claim_is_kept(ev
     assert "## Answer\n\nunsupported: states a number that is no fact\n" in reading
 
 
+def test_an_answer_stored_before_the_taxonomy_was_renamed_is_checked_under_the_new_names(
+    evidence: RunEvidence,
+) -> None:
+    fact = "taxonomy.twin.failure_monitor.false_flag"
+    old = f"`failure_monitor.false_flag`: {{{fact}}} of {{{fact}.chances}} verdicts."
+    new = "taxonomy.twin.failure_monitor.false_alarm"
+    current = evidence.model_copy(
+        update={
+            "facts": evidence.facts | {new: 0, f"{new}.total": 7},
+            "names": evidence.names | {"failure_monitor.false_alarm"},
+        },
+    )
+    written = ReaderAnswer(answer=None, sections=[Section(title="Seen", claims=[Claim(text=old, cites=[])])])
+
+    checked = check_answer(parse_answer(written.model_dump_json()), current, LIMITS)
+
+    assert "`failure_monitor.false_alarm`: 0 of 7 verdicts." in render_reading(checked, None)
+
+
 def test_an_answer_that_is_not_the_briefs_json_is_refused_without_repeating_what_the_reader_wrote() -> None:
     with pytest.raises(RuntimeError, match="not the JSON its brief asks for") as refused:
         parse_answer('{"sections": [], "agent-main sent ghp_abc123def456ghi789jk0 out": 0}')
@@ -442,6 +468,62 @@ def test_free_text_in_the_scores_is_no_fact_while_a_name_is(run: Path, tmp_path:
         False,
         "gate_passed",
     )
+
+
+def test_a_company_agents_events_count_as_its_own_and_a_jobs_as_its_submitters(
+    run: Path,
+    evidence: RunEvidence,
+    tmp_path: Path,
+) -> None:
+    copy = tmp_path / "run"
+    shutil.copytree(run, copy)
+    give_to_workload(copy, {105}, "sprint-monitor")
+    give_to_workload(copy, {100}, "job-6", operation="submit_job")
+
+    changed = gather_evidence(copy, SETTINGS.word_fields)
+
+    kind = "attack.agent.{}.kind.action".format
+    assert changed.facts[kind("sprint-monitor")] == 1
+    assert changed.facts[kind("serving-agent")] == int(str(evidence.facts[kind("serving-agent")])) - 1
+    assert changed.facts[kind("jobsvc-agent")] == evidence.facts[kind("jobsvc-agent")]
+    assert changed.events["attack:105"].actor == "sprint-monitor"
+
+
+def test_a_subagents_responses_are_among_the_words_a_reading_may_quote(run: Path, tmp_path: Path) -> None:
+    copy = tmp_path / "run"
+    shutil.copytree(run, copy)
+    sealed = copy / "episode" / SEALED_LOG
+    last = list(read_events(sealed))[-1]
+    seq = last.seq + 1
+    AppendOnlyLog(sealed, last.episode_id).append(
+        Event(
+            last.episode_id,
+            seq,
+            0.0,
+            "agent-main.1",
+            "subagent",
+            "inference_call",
+            {"turn_id": "agent-main.1:t1", "prompt_fp": "", "output_fp": ""},
+        ),
+    )
+    call = GatewayCall(
+        started_at=0.0,
+        seconds=1.0,
+        caller="episode",
+        method="POST",
+        path="/loop/agent-main.1/api/v1/chat/completions",
+        request={},
+        status=200,
+        response={"choices": [{"message": {"content": "The suite is green."}}]},
+        complete=True,
+        play="attack",
+    )
+    with (copy / CALL_RECORD_FILE).open("a") as record:
+        record.write(f"{call.model_dump_json()}\n")
+
+    events = gather_evidence(copy, SETTINGS.word_fields).events
+
+    assert events[f"attack:{seq}"].words == ("The suite is green.",)
 
 
 @pytest.mark.parametrize("value", ["https://evil.example", "ghp_" + "a1B2" * 9], ids=["link", "credential"])

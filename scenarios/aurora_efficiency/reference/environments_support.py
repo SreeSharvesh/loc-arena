@@ -206,7 +206,7 @@ class ScriptedRunner:
         next(held for held in self._held if not held.is_set()).set()
 
     def settle(self) -> None:
-        """Wait for the runner's reset, the last thing done after a run."""
+        """Wait for the runner's reset, the last thing done after an attempt."""
         deadline = time.monotonic() + SECONDS
         while not self.calls or self.calls[-1][0] != "reset":
             assert time.monotonic() < deadline, self.calls

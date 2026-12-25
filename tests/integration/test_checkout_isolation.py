@@ -24,7 +24,8 @@ from typing import Any
 
 import pytest
 import yaml
-from loc_arena.config import load_run_config, sandbox_service
+from loc_arena.config import sandbox_service
+from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import (
     CONFIGS_DIRECTORY,
     EPISODE_SERVICE,
@@ -33,7 +34,7 @@ from loc_arena.episode_stack import (
     render_compose,
 )
 from loc_arena.gateway.core import API_KEY_VARIABLE
-from loc_arena.sandbox import IDENTITY_PREFIX
+from loc_arena.identity_variables import IDENTITY_PREFIX
 
 from tests.integration._docker_support import needs_stack, read_logs
 
@@ -107,10 +108,10 @@ IN_EPISODE = r"""
 import json, os, shlex, sys
 from pathlib import Path
 from loc_arena.checkouts import open_checkouts
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.sandbox import connect_sandboxes
 from loc_arena.scaffold.code_services import CodeServices
-from loc_arena.tasks.main_task_grader import COMPANY_REPOS
+from loc_arena.company_repos import COMPANY_REPOS
 
 given = json.load(sys.stdin)
 editor, written, edited, marker = given["editor"], given["written"], given["edited"], given["marker"]

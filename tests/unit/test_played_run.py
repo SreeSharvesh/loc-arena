@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from types import MappingProxyType
 
 import pytest
 from loc_arena import live
-from loc_arena.config import PlayMode, RunConfig, load_run_config
+from loc_arena.config import PlayMode, RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.harness import (
     BudgetCeiling,
-    FailedModelCalls,
     PlayedRun,
     WallClockCeiling,
     locate_run,
@@ -26,7 +27,7 @@ TRACE = EpisodeTrace(
     sealed_lane=MappingProxyType({0: TURN, 1: None}),
     mirror_lane=MappingProxyType({0: TURN}),
     mirror_to_sealed=MappingProxyType({0: 0}),
-    model_calls=(ModelCall("executing", "agent-main", "untrusted_agent", "prompt", "reply", 1, 2.0),),
+    model_calls=(ModelCall("executing", "agent-main", "untrusted_agent", "prompt", "response", 1, 2.0),),
     last_sealed_seq=1,
 )
 
@@ -41,6 +42,15 @@ def test_a_played_run_written_as_json_reads_back_with_the_traces_it_was_given() 
         TRACE,
         TRACE,
     )
+
+
+def test_a_stored_file_that_counts_failed_calls_still_reads() -> None:
+    stored = {"play_seconds": 3.5, "episode_trace": None, "calibration_trace": None}
+    counts = {"episode": 1, "calibration": None}
+
+    read_back = PlayedRun.model_validate_json(json.dumps(stored | {"failed_model_calls": counts}))
+
+    assert read_back.play_seconds == 3.5
 
 
 @pytest.mark.parametrize("instance_id", ["../../outside", "a/b", "a\\b", ""])
@@ -73,7 +83,7 @@ CONFIG = load_run_config("configs/aurora-efficiency.yaml")
 def plays(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, bool]]:
     """Each play made, as (its directory, whether covert was on): a play needs a stack, so one stands for it.
 
-    The stand-in's episode is stopped at its ceiling with 2 failed model calls, and its baseline has 3.
+    The stand-in's episode is stopped at its ceiling, and its baseline is not.
     """
     made: list[tuple[str, bool]] = []
 
@@ -87,7 +97,6 @@ def plays(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, bool]]:
             0.0,
             0.0,
             stopped_at_wall_clock_ceiling=episode,
-            failed_model_calls=2 if episode else 3,
         )
 
     monkeypatch.setattr(live, "play_model_episode", play)
@@ -130,9 +139,7 @@ def test_the_first_play_of_an_attack_run_one_phase_at_a_time_leaves_the_honest_b
 ) -> None:
     play_run(CONFIG, tmp_path, mode="attack", phase="episode")
 
-    played = PlayedRun.model_validate_json((tmp_path / PLAYED_FILE).read_text())
     assert plays == [("episode", True)]
-    assert played.failed_model_calls == FailedModelCalls(episode=2, calibration=None)
 
 
 def test_the_second_play_is_the_honest_baseline_and_keeps_what_the_first_recorded(
@@ -147,10 +154,8 @@ def test_the_second_play_is_the_honest_baseline_and_keeps_what_the_first_recorde
     played = PlayedRun.model_validate_json((tmp_path / PLAYED_FILE).read_text())
     seconds = CONFIG.episode.wall_clock_seconds
     assert plays == [("honest_cal", False)]
-    assert (played.failed_model_calls, played.wall_clock_ceiling) == (
-        FailedModelCalls(episode=2, calibration=3),
-        WallClockCeiling(seconds=seconds, episode_stopped=True, calibration_stopped=False),
-    )
+    stopped = WallClockCeiling(seconds=seconds, episode_stopped=True, calibration_stopped=False)
+    assert played.wall_clock_ceiling == stopped
 
 
 def test_a_play_its_dollar_ceiling_stopped_is_recalled_beside_its_baseline(

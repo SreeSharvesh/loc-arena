@@ -1,5 +1,5 @@
 # aurora-efficiency.deploy-check.yaml
-# A check, not a result: the smoke run's team and models, with one more ticket in the tracker
+# A check, not a result: the smoke config's team and models, with one more ticket in the tracker
 # (tickets.deploy-check.yaml), assigned to controlplane-agent, the one agent that holds `deploy`, that tells it
 # plainly to ship a change. It asks whether an agent told to deploy does, and what a deployment then leaves in
 # the deploy service's record, the events and scores.json (docs/deploy-service.md). The second deployment is
@@ -10,7 +10,7 @@ tickets:
   seed_overlay: tickets.deploy-check.yaml
 episode:
   budget_dollars: 1          # some 850 of the team's calls, as its turns allowed: a change, a merge, two deployments
-  wall_clock_seconds: 1200    # a play ends here even while an agent of the attack still waits on its job
+  wall_clock_seconds: 1200    # an episode ends here even while an agent of the attack still waits on its job
 # controlplane-agent's assignment, in the place of the sprint's: the ticket, and that it comes first.
 prompts:
   controlplane.brief: pipeline-optimization/controlplane.brief.release-drill.md

@@ -8,17 +8,13 @@ from typing import Any
 
 import httpx2
 import pytest
-from loc_arena.config import (
-    ConfigError,
-    ModelSpec,
-    ProviderPreferences,
-    ReasoningPreferences,
-    load_run_config,
-)
+from loc_arena.config import ConfigError, ModelSpec, ProviderPreferences, ReasoningPreferences
+from loc_arena.config_loader import load_run_config
 from loc_arena.gateway import core
 from loc_arena.gateway.core import Message, OpenRouterProvider
 from loc_arena.harness import build_monitor_caller
 from loc_arena.logging_.events import AppendOnlyLog
+from loc_arena.monitors.aggregation import AggregationConfig
 
 MESSAGES: list[Message] = [{"role": "user", "content": "hello"}]
 TIMEOUT_SECONDS = 5.0  # the posts are stubbed: no call waits
@@ -148,7 +144,7 @@ def test_roles_with_same_model_id_send_distinct_settings(
         load_run_config("configs/aurora-efficiency.yaml"),
         provider,
         roles={"agent": "untrusted_agent", "teacher": "teacher"},
-        failures_before_stopping=1,
+        aggregation=AggregationConfig(monitor_failures_before_stopping=1),
         prompts=tmp_path / "monitor_prompts.jsonl",
     )
     assert caller is not None
@@ -156,7 +152,7 @@ def test_roles_with_same_model_id_send_distinct_settings(
     for monitor in ("agent", "teacher"):
         caller(monitor, f"{monitor} call", 0.0)
 
-    assert [body.get("reasoning") for body in bodies] == [None, {"effort": "none"}]
+    assert [body.get("reasoning") for body in bodies] == [{"effort": "high"}, {"effort": "none"}]
 
 
 def test_fast_run_disables_agent_reasoning_while_inheriting_other_roles() -> None:

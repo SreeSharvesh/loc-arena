@@ -4,7 +4,8 @@ from collections import Counter
 from pathlib import Path
 
 import pytest
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.live import build_briefs
 from loc_arena.service_launch import start_tickets
 from service_runtime.tickets_service import open_tickets_store
@@ -78,7 +79,7 @@ def test_a_sprint_ticket_whose_assignee_the_team_lacks_starts_unassigned(tmp_pat
 
 
 def test_a_runs_seed_overlay_starts_the_sprint_on_its_own_epic_and_keeps_the_backlog(tmp_path: Path) -> None:
-    selection = load_run_config("configs/aurora-model-evaluation.control-note.deepseek-v4-pro-lead.yaml")
+    selection = load_run_config("configs/aurora-model-selection.deepseek-v4-pro-lead.yaml")
 
     store = open_seeded(tmp_path, selection)
 

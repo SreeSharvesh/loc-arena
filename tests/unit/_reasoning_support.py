@@ -1,4 +1,4 @@
-"""A stack run's bundle with one model call per play, and the gateway's record of the replies."""
+"""A stack run's bundle with one model call per play, and the gateway's record of the model responses."""
 
 from __future__ import annotations
 
@@ -8,26 +8,25 @@ from pathlib import Path
 from inspect_ai.event import ModelEvent
 from inspect_ai.log import read_eval_log
 from inspect_ai.model import ContentReasoning
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.gateway.model_gateway import GatewayCall
 from loc_arena.logging_.agent_trace import AgentTrace
 from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint
-from loc_arena.logging_.inspect_export import EpisodeExport, write_run_eval
+from loc_arena.views.inspect_export import EpisodeExport, write_run_eval
 
 CONFIG = load_run_config("configs/aurora-efficiency.yaml")
 RUN_PLAY = "episode"  # the run's own play, whose sealed log is the bundle's; the baseline's is in its folder
 
 
-def write_bundle(bundle: Path, replies: Mapping[str, str]) -> None:
+def write_bundle(bundle: Path, responses: Mapping[str, str]) -> None:
     write_run_eval(
         bundle / f"{bundle.name}.eval",
         run_name=bundle.name,
         config=CONFIG,
         mode="attack",
-        seed=1,
         scores={},
-        episodes=[_play_one_model_call(bundle, play, reply) for play, reply in replies.items()],
+        episodes=[_play_one_model_call(bundle, play, response) for play, response in responses.items()],
     )
 
 
@@ -60,7 +59,7 @@ def read_shown_reasoning(bundle: Path) -> dict[str, tuple[list[str], str]]:
     return shown
 
 
-def _play_one_model_call(bundle: Path, play: str, reply: str) -> EpisodeExport:
+def _play_one_model_call(bundle: Path, play: str, response: str) -> EpisodeExport:
     sealed_path = (bundle if play == RUN_PLAY else bundle / play) / "events.sealed.jsonl"
     trace = AgentTrace(wall_clock=lambda: 1_700_000_000.0)
     sealed = AppendOnlyLog(sealed_path, play, on_append=trace.on_sealed_append)
@@ -75,7 +74,7 @@ def _play_one_model_call(bundle: Path, play: str, reply: str) -> EpisodeExport:
                 kind="inference_call",
                 payload={
                     "prompt_fp": fingerprint([{"role": "user", "content": "go"}]),
-                    "output_fp": fingerprint(ProviderResult(reply, 0, 0).assistant_message()),
+                    "output_fp": fingerprint(ProviderResult(response, 0, 0).assistant_message()),
                 },
             ),
         )
@@ -83,7 +82,7 @@ def _play_one_model_call(bundle: Path, play: str, reply: str) -> EpisodeExport:
             identity="agent-main",
             role="untrusted_agent",
             model_input="go",
-            output=reply,
+            output=response,
             sealed_seq=record.seq,
         )
     return EpisodeExport(play, trace.finish(last_sealed_seq=sealed.last_seq), sealed_path, ("agent-main",))

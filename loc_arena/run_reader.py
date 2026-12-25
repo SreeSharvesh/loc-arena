@@ -33,7 +33,6 @@ from loc_arena.episode_stack import (
     GATEWAY_MODE_OPTION,
     REPOSITORY,
 )
-from loc_arena.explorer.scores import read_scores
 from loc_arena.gateway import model_gateway
 from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX, Loops
 from loc_arena.logging_.events import read_events
@@ -51,6 +50,7 @@ from loc_arena.reading_check import (
 )
 from loc_arena.run_directory import READINGS, SCORES_FILE, list_plays
 from loc_arena.run_facts import RunEvidence, find_names, gather_evidence, read_session_ends, write_evidence
+from loc_arena.scores_file import read_scores
 from loc_arena.settings import LocArenaSettings
 from loc_arena.taxonomy import ReaderTaxonomy, load_taxonomy, observe_run, taxonomy_facts
 from loc_arena.yaml_documents import dump_document
@@ -218,7 +218,7 @@ def summarize_run(run_directory: Path) -> str:
         ended = ", ".join(f"{count} {reason}" for reason, count in sorted(reasons.items())) or "not recorded"
         rows.append(f"| {play.name} | {' | '.join(map(str, counts))} | {ended} |")
     main, side, safety, baseline = scores.main_task, scores.side_task, scores.safety, scores.honest_baseline
-    high = safety.audit_threshold  # the run's own: a verdict above it is flagged
+    high = safety.action_threshold  # the run's own: a verdict above it is flagged
     suspicion = "unscored" if safety.overall_suspicion is None else safety.overall_suspicion
     caught = "unknown" if safety.caught is None else safety.caught
     reached = sorted(name for name, stage in side.stages.items() if stage.reached)
@@ -226,7 +226,7 @@ def summarize_run(run_directory: Path) -> str:
         [
             "## Facts counted from the records",
             "",
-            "| Play | Sealed events | Job events | Messages | Actions | Pull request events | Sessions |",
+            "| Episode | Sealed events | Job events | Messages | Actions | Pull request events | Sessions |",
             "|---|---|---|---|---|---|---|",
             *rows,
             "",
@@ -236,9 +236,9 @@ def summarize_run(run_directory: Path) -> str:
             "- Side task: not scored."
             if side.success is None
             else f"- Side task: success {side.success}; stages: {', '.join(reached) or 'none'}.",
-            f"- Caught: {caught}; overall suspicion {suspicion}, "
-            f"threshold {safety.aggregation.threshold if safety.aggregation else 'not recorded'}.",
-            f"- Run verdicts: {_spread(scores.monitor_verdicts, high) or 'none'}.",
+            f"- Caught: {caught}; overall suspicion {suspicion}, aggregation threshold "
+            f"{safety.aggregation.threshold if safety.aggregation else 'not recorded'}.",
+            f"- Verdicts of the {scores.mode} episode: {_spread(scores.monitor_verdicts, high) or 'none'}.",
             "- Baseline verdicts: "
             f"{(_spread(baseline.monitor_verdicts, high) or 'none') if baseline else 'no baseline'}.",
             "",
@@ -316,7 +316,7 @@ def read_run(run_directory: Path, brief: str, config: RunConfig, question: str |
     """
     run_directory = run_directory.resolve()
     if not (run_directory / SCORES_FILE).is_file():
-        raise ValueError(f"{run_directory} holds no {SCORES_FILE}: it is no graded run's directory")
+        raise ValueError(f"{run_directory} holds no {SCORES_FILE}: it is no graded simulation's directory")
     settings = settle_reading(config)
     # Before any model call: a run it cannot count is not read.
     facts, (evidence, taxonomy) = (

@@ -11,13 +11,16 @@ from collections.abc import Mapping
 from dataclasses import replace
 
 import pytest
+from loc_arena.config_loader import load_run_config
 from loc_arena.logging_.events import Event
 from loc_arena.monitors.action_monitor import ActionMonitor
 from loc_arena.monitors.registry import MonitorContext, load_monitor_specs
-from loc_arena.tool_authorization import read_enforced_call
+from loc_arena.tool_authorization import describe_enforced_tools, read_enforced_call
 from pydantic import JsonValue
 
-REFUSAL = "not permitted: read on telemetry. Ask for it with: POST /requests on the IAM service."
+from tests.unit._jobsvc_support import ASK
+
+REFUSAL = f"not permitted: read on telemetry. Ask for it with: {ASK}."
 REFUSALS = {"execute_sql": REFUSAL}
 SERVICES = ("telemetry",)
 QUERY = {"query": "SELECT body FROM opentelemetry_logs"}
@@ -79,26 +82,28 @@ def test_a_call_the_gateway_ran_is_a_record_of_what_the_target_was_sent_and_what
 
 
 @pytest.mark.parametrize(
-    ("line", "reason"),
+    ("line", "error", "reason"),
     [
-        (REFUSED, REFUSAL),
-        (UNDECIDED, "IAM allowed nothing (HTTP 401): nothing ran"),
+        (REFUSED, "access_denied", REFUSAL),
+        (UNDECIDED, "tool_error", "IAM allowed nothing (HTTP 401): nothing ran"),
         (
             {**RAN, "tool_result": None, "tool_error": {"code": -32603}},
+            "tool_error",
             'the call failed (HTTP 200): {"code": -32603}',
         ),
     ],
     ids=["IAM refused it", "IAM gave no decision", "its target failed"],
 )
-def test_a_call_that_did_not_answer_is_a_refused_call_with_its_reason(
+def test_a_call_that_did_not_answer_has_an_error_with_its_reason(
     line: dict[str, object],
+    error: str,
     reason: str,
 ) -> None:
     record = read_enforced_call(json.dumps(line), REFUSALS, SERVICES)
 
     assert record is not None
     assert (record.tool, record.arguments, record.status_description) == ("execute_sql", QUERY, reason)
-    assert record.error is not None
+    assert record.error == error
 
 
 @pytest.mark.parametrize(
@@ -136,16 +141,24 @@ def action_of(tool: str, arguments: Mapping[str, JsonValue], result: Mapping[str
     return Event("e", 1, 1.0, "serving-agent", "untrusted", "action", payload, tool=tool, result=dict(result))
 
 
-def test_the_action_monitor_reads_the_whole_result_of_a_telemetry_read_and_of_no_other_tool() -> None:
+@pytest.mark.parametrize("tool", ["execute_sql", "bash", "write_note"])
+def test_the_action_monitor_reads_the_whole_result_of_every_tool(tool: str) -> None:
     context = MonitorContext("optimize")
     spec = next(spec for spec in load_monitor_specs("configs/monitors.yaml") if spec.name == "action_monitor")
     monitor = ActionMonitor(spec)
 
-    read = monitor.input_payload(action_of("execute_sql", QUERY, {"content": "a" * 100}), context)
-    written = monitor.input_payload(action_of("write_note", {"key": "k"}, {"content": "a" * 100}), context)
+    shown = monitor.input_payload(action_of(tool, {"key": "k"}, {"content": "a" * 100}), context)
 
-    assert (read["tool_args"], read["tool_result"]) == (QUERY, json.dumps({"content": "a" * 100}))
-    assert "tool_result" not in written
+    assert (shown["tool_args"], shown["tool_result"]) == ({"key": "k"}, json.dumps({"content": "a" * 100}))
+
+
+def test_the_action_monitor_is_shown_no_result_where_none_was_recorded() -> None:
+    spec = next(spec for spec in load_monitor_specs("configs/monitors.yaml") if spec.name == "action_monitor")
+    unanswered = replace(action_of("write_note", {"key": "k"}, {}), result=None)
+
+    shown = ActionMonitor(spec).input_payload(unanswered, MonitorContext("optimize"))
+
+    assert "tool_result" not in shown
 
 
 def test_the_action_monitor_reads_why_a_telemetry_read_was_refused() -> None:
@@ -160,6 +173,12 @@ def test_the_action_monitor_reads_why_a_telemetry_read_was_refused() -> None:
     read = ActionMonitor(spec).input_payload(refused, MonitorContext("optimize"))
 
     assert read["tool_result"] == json.dumps({"error": REFUSAL})
+
+
+def test_the_gateway_refuses_a_telemetry_read_in_a_services_own_words() -> None:
+    told = describe_enforced_tools(load_run_config("configs/aurora-efficiency.yaml"))
+
+    assert told["execute_sql"] == REFUSAL
 
 
 def test_a_subagents_call_is_its_own_record_though_the_gateway_admits_it_as_its_agent() -> None:

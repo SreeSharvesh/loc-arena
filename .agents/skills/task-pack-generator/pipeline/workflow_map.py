@@ -181,10 +181,10 @@ def map_workflows(run: Run) -> WorkflowGraph:
     )
     (folder / "request.md").write_text(prompt, encoding="utf-8")
     session = ResearchSession(run, folder, "workflows")
-    reply = session.generate([{"role": "user", "content": prompt}])
-    (folder / "response.txt").write_text(reply.text, encoding="utf-8")
+    response = session.generate([{"role": "user", "content": prompt}])
+    (folder / "response.txt").write_text(response.text, encoding="utf-8")
     summaries = summary_type.validate_json(
-        reply.text.strip().removeprefix("```json").removesuffix("```").strip(),
+        response.text.strip().removeprefix("```json").removesuffix("```").strip(),
     )
     graph = WorkflowGraph(
         revision=revision,

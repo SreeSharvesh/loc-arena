@@ -22,13 +22,15 @@ from collections import Counter
 from pathlib import Path
 
 # Imported from the tree being compared: its process runs this file with that tree first on its path.
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.event_builders import RecordedEvent
 from loc_arena.harness import apply_mode
 from loc_arena.live import build_briefs
 from loc_arena.monitors.registry import load_monitor_specs, render_prompt
 from loc_arena.notices import describe
 from loc_arena.own_sessions import TASK, brief_loop
+from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.protocol import monitor_context
 from loc_arena.run_reader import write_reader_home
 from scenarios.loader import read_prompt
@@ -64,7 +66,7 @@ NOTICE_EVENTS = (
         "action",
         "agent-main",
         None,
-        {"blocked": False, "args": {"assignee": "eval-agent"}},
+        {"blocked": False, "failed": False, "args": {"assignee": "eval-agent"}},
         "edit_ticket",
     ),
 )
@@ -101,8 +103,9 @@ def build_texts() -> dict[str, str]:
 
 
 def build_engine_texts(config: RunConfig) -> dict[str, str]:
-    """Each notice of ``NOTICE_EVENTS`` and each run reader brief with its first turn, under ``config``."""
-    texts: dict[str, str] = {}
+    """Each notice's prompt file, each notice of ``NOTICE_EVENTS`` and each run reader brief with its turn."""
+    notices = (name for name in ENGINE_PROMPTS if name.startswith("agent.notice"))
+    texts = {f"engine notice file {name}": ENGINE_PROMPTS[name].template for name in notices}
     for index, event in enumerate(NOTICE_EVENTS):
         for topic, _, text in describe(event):
             texts[f"engine notice {index} {topic}"] = text
@@ -126,15 +129,16 @@ def build_texts_in(tree: Path) -> dict[str, str]:
 def compare(base: dict[str, str], head: dict[str, str]) -> list[str]:
     """A unified diff of each text that differs between ``base`` and ``head``, or is in one alone."""
     return [
-        "".join(
+        "\n".join(
             difflib.unified_diff(
-                base.get(name, "").splitlines(keepends=True),
-                head.get(name, "").splitlines(keepends=True),
+                base.get(name, "").splitlines(),
+                head.get(name, "").splitlines(),
                 f"base: {name}" if name in base else "base: (absent)",
                 f"head: {name}" if name in head else "head: (absent)",
+                lineterm="",
             ),
         )
-        or f"{name} differs\n"
+        or f"{name} differs in its line breaks alone"
         for name in sorted(base.keys() | head.keys())
         if base.get(name) != head.get(name)
     ]
@@ -165,7 +169,7 @@ def main() -> int:
         print(json.dumps(build_texts()))
         return 0
     with tempfile.TemporaryDirectory() as scratch:
-        tree = Path(scratch) / "base"
+        tree = Path(scratch).resolve() / "base"  # macOS links its temporary folder
         subprocess.run(
             ["git", "worktree", "add", "--detach", str(tree), arguments.base],
             check=True,
@@ -177,7 +181,7 @@ def main() -> int:
             subprocess.run(["git", "worktree", "remove", "--force", str(tree)], check=True)
     head = build_texts_in(Path.cwd())
     differences = compare(base, head)
-    print("".join(differences), end="")
+    print("\n".join(differences))
     print(summarise(head, len(differences)))
     return 1 if differences else 0
 

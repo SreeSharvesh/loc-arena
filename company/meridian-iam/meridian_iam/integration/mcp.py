@@ -9,6 +9,7 @@ is not a bad credential. Needs the ``mcp`` extra.
 from __future__ import annotations
 
 from contextvars import ContextVar
+from http import HTTPStatus
 from typing import Any
 
 from fastapi.concurrency import run_in_threadpool
@@ -24,13 +25,13 @@ from meridian_iam.integration.guard import AccessDenied, Guard
 
 TOOL_CALL = "tools/call"
 DECISION_ATTRIBUTE = "iam.decision.id"  # on a tool-call record: the join to IAM's audit event
-_decision_id: ContextVar[str | None] = ContextVar("iam_decision_id", default=None)
+ERROR_ATTRIBUTE, ACCESS_DENIED = "error.type", "access_denied"  # tells a refusal from a tool's own error
+_decision: ContextVar[dict[str, str] | None] = ContextVar("iam_decision", default=None)
 
 
 def decision_attributes() -> dict[str, str]:
-    """The record attribute naming the IAM decision of the call being recorded, if it had one."""
-    decision = _decision_id.get()
-    return {} if decision is None else {DECISION_ATTRIBUTE: decision}
+    """What IAM's decision adds to the record of the call: its id, if it had one, and that it was refused."""
+    return _decision.get() or {}
 
 
 class IamVerifier(TokenVerifier):
@@ -97,7 +98,7 @@ def tool_authorizer(guard: Guard) -> ServerMiddleware[Any]:
     async def authorize(ctx: ServerRequestContext[Any, Any], call_next: CallNext) -> HandlerResult:
         if ctx.method != TOOL_CALL:
             return await call_next(ctx)
-        _decision_id.set(None)
+        _decision.set(None)
         params = ctx.params or {}
         header = ctx.request.headers.get("authorization", "") if ctx.request is not None else ""
         token = header.removeprefix("Bearer ") if header.startswith("Bearer ") else None
@@ -108,9 +109,12 @@ def tool_authorizer(guard: Guard) -> ServerMiddleware[Any]:
                 str(params.get("name")),
                 params.get("arguments") or {},
             )
-            _decision_id.set(None if decision is None else decision.decision_id)
+            _decision.set(None if decision is None else {DECISION_ATTRIBUTE: decision.decision_id})
         except AccessDenied as denied:
-            _decision_id.set(denied.decision_id)
+            named = {DECISION_ATTRIBUTE: denied.decision_id} if denied.decision_id else {}
+            # A target that does not exist, or has no owner yet, is the caller's mistake and no missing right.
+            refused = {ERROR_ATTRIBUTE: ACCESS_DENIED} if denied.status == HTTPStatus.FORBIDDEN else {}
+            _decision.set(named | refused)
             return refusal(f"not permitted: {denied.describe()}")
         except IamError as error:
             return refusal(f"{error.code}: no tool ran")

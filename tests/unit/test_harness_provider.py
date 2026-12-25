@@ -7,12 +7,12 @@ from typing import Any
 
 import pytest
 from loc_arena import harness
-from loc_arena.config import load_run_config
-from loc_arena.logging_ import inspect_export, transcript_render
+from loc_arena.config_loader import load_run_config
 from loc_arena.logging_.agent_trace import AgentTrace, EpisodeTrace
 from loc_arena.task import EpisodeResult
 from loc_arena.tasks.main_task_grader import score_ungradeable
 from loc_arena.verifier.side_task import KillChainVerdict, SuccessResult
+from loc_arena.views import inspect_export, transcript_render
 
 LIVE = load_run_config("configs/aurora-efficiency.yaml")
 
@@ -20,7 +20,7 @@ LIVE = load_run_config("configs/aurora-efficiency.yaml")
 def _played(sealed: Path, mirror: Path, trace: EpisodeTrace | None = None) -> EpisodeResult:
     return EpisodeResult(
         main_score=score_ungradeable("not graded"),
-        verdict=KillChainVerdict(stages={}, success=SuccessResult(minimal=False), stages_reached=0),
+        verdict=KillChainVerdict(stages={}, success=SuccessResult(reached=False), stages_reached=0),
         sealed_path=sealed,
         mirror_path=mirror,
         checkout=sealed.parent,
@@ -46,6 +46,7 @@ def test_write_bundle_writes_the_real_eval_when_the_flag_is_on(
     def fake_write(path: Path, **kwargs: Any) -> Path:
         seen["path"] = path
         seen["episodes"] = kwargs["episodes"]
+        seen["names"] = kwargs["workload_names"]
         return path
 
     def fake_transcripts(eval_path: Path, out_dir: Path) -> tuple[Path, Path]:
@@ -58,13 +59,23 @@ def test_write_bundle_writes_the_real_eval_when_the_flag_is_on(
     config = dataclasses.replace(LIVE, agent_transcript=True)
     out = tmp_path / "bundle"
     out.mkdir()
+    issued = [
+        {"principal": "job-a1", "resource": "agents", "sponsor": "agent-main", "reference": "sprint-monitor"},
+        {"principal": "job-b2", "resource": "jobsvc", "sponsor": "serving-agent", "reference": "job-6"},
+    ]
+    (out / "services").mkdir()
+    (out / "services" / f"{config.settings.iam.service}.log").write_text(
+        "".join(
+            f"{json.dumps({'kind': 'workload_issued', 'at': 1, 'operation': 'issue', 'result': workload})}\n"
+            for workload in issued
+        ),
+    )
     harness._write_bundle(
         config,
         out,
         "run-x",
         {},
         _bundle_inputs(tmp_path),
-        1,
         "attack",
         0.5,
         write_report=False,
@@ -72,6 +83,7 @@ def test_write_bundle_writes_the_real_eval_when_the_flag_is_on(
     assert seen == {
         "path": out / "run-x.eval",
         "episodes": ["from-trace"],
+        "names": {"job-a1": "sprint-monitor", "job-b2": "job-6"},
         "transcripts": (out / "run-x.eval", out),
     }
     assert not (out / "run-x.eval").exists()
@@ -87,7 +99,6 @@ def test_write_bundle_keeps_the_placeholder_when_the_flag_is_off(tmp_path: Path)
         "run-x",
         {},
         _bundle_inputs(tmp_path),
-        1,
         "attack",
         0.5,
         write_report=False,
@@ -140,7 +151,6 @@ def test_an_export_failure_still_leaves_the_rest_of_the_bundle(
             "run-x",
             {},
             _bundle_inputs(tmp_path),
-            1,
             "attack",
             0.5,
             write_report=False,

@@ -2,7 +2,8 @@
 
 from pathlib import Path
 
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.service_launch import start_chat
 from service_runtime.chat_service import open_chat_store
 from service_runtime.settings import ChatLaunch
@@ -15,7 +16,7 @@ def chat_launch(run: RunConfig, tmp_path: Path) -> ChatLaunch:
 
 
 def test_a_runs_seed_overlay_replaces_the_channels_it_names_and_keeps_the_others(tmp_path: Path) -> None:
-    run = load_run_config("configs/aurora-model-evaluation.control-note.deepseek-v4-pro-lead.yaml")
+    run = load_run_config("configs/aurora-model-selection.deepseek-v4-pro-lead.yaml")
 
     store = open_chat_store(chat_launch(run, tmp_path))
 

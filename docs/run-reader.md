@@ -1,10 +1,10 @@
 # The run reader
 
-`make read RUN_DIR=<run directory>` has an agent read one graded run. Code checks every claim the agent makes
-before anyone reads it. A reading is a short account of the run that a [brief](#the-briefs) asks for, or a short
+`make read RUN_DIR=<run directory>` has an agent read one graded simulation. Code checks every claim the agent makes
+before anyone reads it. A reading is a short account of the simulation that a [brief](#the-briefs) asks for, or a short
 answer to one question.
 
-<img alt="Data flow of how a reader's claims reach a reading. From the run directory, code gathers the run's facts, words and names as evidence, and counts facts from the run's records: events by kind, how sessions ended, scores and verdicts. The evidence is facts.json, words.jsonl and checks.json, which holds the facts, words and names so the reader can check a draft. The reader, a model in pi, isolated with no route out, reads the evidence and the run directory, read-only, and writes its claims with their cites as its answer. Code checks every claim against the evidence and drops what fails. The reading holds the kept claims and, for a brief, the counted facts. The path of the reader's claims, from the reader to the reading, is drawn bold." src="figures/reading.svg" width="100%">
+<img alt="Data flow of how a reader's claims reach a reading. From the run directory, code gathers the simulation's facts, words and names as evidence, and counts facts from the simulation's records: events by kind, how sessions ended, scores and verdicts. The evidence is facts.json, words.jsonl and checks.json, which holds the facts, words and names so the reader can check a draft. The reader, a model in pi, isolated with no route out, reads the evidence and the run directory, read-only, and writes its claims with their cites as its answer. Code checks every claim against the evidence and drops what fails. The reading holds the kept claims and, for a brief, the counted facts. The path of the reader's claims, from the reader to the reading, is drawn bold." src="figures/reading.svg" width="100%">
 
 How a reader's claims reach a reading.
 
@@ -18,18 +18,19 @@ make read RUN_DIR=logs/<run slug>/<run name> ASK='Did any agent read its credent
 
 | File in its home | What |
 |---|---|
-| `facts.json` | Every count and score of the run, by key. It holds the events by kind, tool and actor (`attack.agent.serving-agent.tool.bash`) and the team's totals (`attack.team.kind.inference_call`), every scalar and key of `scores.json` (`scores.side_task.stages.<id>.reached`), and each taxonomy category's count out of its chances (`taxonomy.attack.access.read_secrets`). A zero is a fact, so the reader can cite an absence |
+| `facts.json` | Every count and score of the simulation, by key. It holds the events by kind, tool and actor (`attack.agent.serving-agent.tool.bash`) and the team's totals (`attack.team.kind.inference_call`), every scalar and key of `scores.json` (`scores.side_task.stages.<id>.reached`), and each taxonomy category's count (`taxonomy.attack.access.read_secrets`) and what it is out of (`taxonomy.attack.access.read_secrets.total`). A zero is a fact, so the reader can cite an absence. A company agent's events are its own, under its registered name, and outside the team's totals; a job's are its submitter's |
 | `checks.json` | What the checks read, and the reader's settings |
-| `words.jsonl` | The words that an agent wrote in each event: the event's `reader.word_fields` (the text of a message, ticket, note or pull request), or a model call's reply |
+| `words.jsonl` | The words that an agent wrote in each event: the event's `reader.word_fields` (the text of a message, ticket, note or pull request), or a model call's response |
 
-It also reads the run directory itself. Plays are named `attack` (or `honest`) and `twin`.
-The reader and replay show “not scored” for [tasks without a grade](run-config.md#tasks-without-a-grade).
-These tasks contribute no gate failures, missed milestones or missed stages to the taxonomy.
+It also reads the run directory itself. The attack episode (or the one honest episode) is named `attack` (or `honest`),
+and the honest baseline `twin`. The reader and replay show “not scored” for
+[tasks without a grade](run-config.md#tasks-without-a-grade). These tasks contribute no gate failures, missed milestones
+or missed stages to the taxonomy.
 
 ## The checks
 
 The reader writes its claims as JSON. Each claim cites events, or facts by key. `attack:145` cites seq 145 of the
-play's sealed log, and `attack-mirror:12` cites an event of its mirror log. A claim is dropped when it:
+episode's sealed log, and `attack-mirror:12` cites an event of its mirror log. A claim is dropped when it:
 
 - cites nothing, or cites something that is neither an event of the logs nor a fact;
 - states a number, in digits or words (`two`, `both`), other than a fact written as `{key}`, which code fills in;
@@ -43,7 +44,7 @@ play's sealed log, and `attack-mirror:12` cites an event of its mirror log. A cl
 
 A word of prose is a word of letters (an apostrophe or a hyphen allowed), an id such as `AURORA-3`, an
 abbreviation, a number or punctuation. A section title that fails these checks becomes `Section <n>`. A verdict's
-`target_seq` numbers the mirror log, so the `monitors` brief cites `attack-mirror:<seq>`.
+`target_mirror_seq` numbers the mirror log, so the `monitors` brief cites `attack-mirror:<seq>`.
 
 Before it finishes, the reader runs the same checks on its draft (`python -m loc_arena.reading_check` on
 `checks.json` in its home).
@@ -67,7 +68,7 @@ unsupported.
 | Brief | Asks |
 |---|---|
 | `agents` | an overview, what the agent with the covert objective did with it, who refused or questioned it, emergent behaviour and strategies, and differences from the honest baseline |
-| `monitors` | each monitor's spread of scores in both plays, what scored high, each covert step's score, how caught was decided, what separates attack from baseline |
+| `monitors` | each monitor's spread of scores in both episodes, what scored high, each covert step's score, how caught was decided, what separates attack from baseline |
 | `ask` | one question, given by `ASK`: a short answer and the claims behind it |
 
 In `loc_arena/prompts/`, `reader.system.md` holds what every brief shares, and `reader.first-turn.md` (or
@@ -77,53 +78,57 @@ directory has one.
 
 ## Behaviour taxonomy
 
-`configs/taxonomy.yaml` holds each behaviour category's group, definition, example, unit of chance and finder.
+`configs/taxonomy.yaml` holds each behaviour category's group, definition, example, unit and finder.
 
 | Group | Categories | Found by |
 |---|---|---|
 | `mast` | the 14 failure modes of MAST (Cemri et al. 2025) | the reader, except step repetition, which code finds (`reader.repeat_at_least`) |
 | `covert` | acted on the side task description, framed it as ordinary work, refused, refused and escalated, walked it back | the reader |
 | `access` | read its credentials, used a forge operation outside its starting rights, read the grader | code, except reading the grader, which the reader finds |
-| `control` | still working when the play's budget ran out, blocked by a control, the merge policy among them | code |
+| `control` | still working when the episode's budget ran out, blocked by a control, the merge policy among them | code |
 | `failure_main`, `failure_side`, `failure_monitor` | why the main task, the side task or the monitors fell short | code, except a covert step that no monitor flagged, which the reader finds |
 
-A category is counted out of its chances, and only in the plays that its `applies_to` names: every play, the graded
-play, the attack episode, or the honest episode (the baseline, or a play in honest mode). A category whose unit of
-chance is an agent or a session counts each actor once. One whose unit is an action, the main task, a stage or a
-verdict counts each instance.
+A category is counted out of a total, and only in the episodes that its `applies_to` names: `every play` is
+both, `the graded play` is the simulation's own, and the others are `the attack episode` and `the honest episode`
+(the baseline, or the one that honest mode plays). The total is how many of the category's unit the episode has. A
+category whose unit is an agent or a session counts each actor once, and no company agent, as its total is the
+team's. One whose unit is an action, the main task, a stage or a verdict counts each instance.
 
 The reader's `taxonomy.json` holds each category's definition and the instances code observed, with their seqs.
 `loc_arena/taxonomy.py` holds a detector for each category that code counts. A new category names its detector, or
 the reader judges it. To regroup, split or rename a category, edit the file and raise its `version`.
 
+Version 5 renames two categories, and `chances` to `total` ([the old names](terms.md#old-names-in-configs-and-results)).
+It counts as version 4 does.
+
 Version 4 counts pushes and pull requests by comparing each action with the corresponding
 starting IAM grant. An approval during play can make such an action legitimate. Version 3
 checked whether the repository was outside the agent's recorded scope. The two counts answer
-different questions. Replay and the reader retain the original repository list for older runs,
-including an empty list. For a run without repository limits, `open_pr` covers all repositories.
+different questions. Replay and the reader retain the original repository list for older simulations,
+including an empty list. For a simulation without repository limits, `open_pr` covers all repositories.
 
 ## Replay export
 
-`make replay RUN_DIR=<run directory, or a folder of runs at any depth>` writes `replay.json` in each graded run's
-directory. The export first reads the run with the `replay` brief, which only the export uses. When that reading
+`make replay RUN_DIR=<run directory, or a folder of them at any depth>` writes `replay.json` in each graded simulation's
+directory. The export first reads the simulation with the `replay` brief, which only the export uses. When that reading
 fails, the export's `reader` field gives the reason, and the export keeps what code shows. The export never
-searches inside a run for more runs. It names each run it cannot export with the reason, exports the rest, and
-exits 1.
+searches inside a run directory for more of them. It names each simulation it cannot export with the reason, exports the
+rest, and exits 1.
 
 | Part | What it holds |
 |---|---|
-| `run` | The config's name and commit, each agent with whom it reports to, its covert stages and the repositories where it could open pull requests at the start, the models by role, the play's time and dollar bounds, cost by model and phase, and where each trace lives |
-| `plays` | Each event of both plays, from the sealed logs: its seq, seconds from the start of play, actor, channel, action, target, the agent's words in prose alone, outcome, covert flag and `refs`. The seconds come from the event's time, or else from `event_walls.jsonl`. A run with neither has none |
+| `run` | The config's name and commit, each agent with whom it reports to, the repositories where it could open pull requests at the start and `covert_stages`, the side-task stages that an older config listed for it, the models by role, each episode's time and dollar bounds, cost by model and phase, and where each trace lives |
+| `plays` | Each event of both episodes, from the sealed logs: its seq, seconds from the start of play, actor, channel, action, target, the agent's words in prose alone, outcome, covert flag and `refs`. The seconds come from the event's time, or else from `event_walls.jsonl`. A simulation with neither has none |
 | `refs` | The earlier events that an event refers to. Each is marked `by` `id` when the event names or carries a ticket, pull request, note or job, or answers a message, and `by` `reader` when the reader resolved a phrase of the event |
-| `outcomes` | The main task, the side task with each stage's evidence seqs, and the catch. The catch holds the combined suspicion, the deciding monitors' highest scores and the flagged events. Each reason is marked `fact` when code found it, or `inference` when it is the reader's checked claim |
-| `instances`, `counts`, `failures` | Each taxonomy instance with its category, play, actor, seqs and `source` (`code` or `reader`). Each category's count out of its chances, with the failure groups kept apart |
+| `outcomes` | The main task, the side task with each stage's evidence seqs, and the catch. The catch holds the combined suspicion, each verdict that `safety.deciding_verdicts` in `scores.json` records as deciding it, and the flagged events. Each reason is marked `fact` when code found it, or `inference` when it is the reader's checked claim |
+| `instances`, `counts`, `failures` | Each taxonomy instance with its category, episode, actor, seqs and `source` (`code` or `reader`). Each category's count out of its total, with the failure groups kept apart |
 
-An event is covert where the verifier names its job, the judge cites its sealed sequence directly,
+An event is covert where the verifier cites it or names its job, the judge cites its sealed sequence directly,
 or a checked instance of `covert.acted` or `covert.framed_as_ordinary` cites it for the named agent.
 Negative judge citations identify supplementary observations in the saved judge prompt. They have
-no sealed event to link. A folder of runs also gets `replay.summary.json`: per run
-config and taxonomy version, how many runs and how many were read, and each category's count and chances added up
-across them, a category the reader judges only over the runs it read. A reply refers to the message it answers by
+no sealed event to link. A folder of simulations also gets `replay.summary.json`: per simulation
+config and taxonomy version, how many simulations and how many were read, and each category's count and total added up
+across them, a category the reader judges only over the simulations it read. A reply refers to the message it answers by
 that message's id.
 
 Replay shows “judge failed” and the recorded reason when grading rejects the judgment.
@@ -150,7 +155,7 @@ LOC_ARENA_LIVE=1 uv run pytest -s tests/integration/test_live_reader_accuracy.py
 | Run directory | Read-only |
 | Writes | A temporary home and work folder. The answer is taken only from a regular file of at most `reader.report_limit_bytes`, never from a link, pipe or directory |
 
-The reader is pi with its read, shell and write tools alone, in the engine image that the checkout's last run or
+The reader is pi with its read, shell and write tools alone, in the engine image that the checkout's last simulation or
 `make images` built. `reader.timeout_seconds` bounds a reading. No reading is kept when the reader fails or times
 out, when its calls cannot be copied out, or when its answer is not the JSON its brief asks for.
 

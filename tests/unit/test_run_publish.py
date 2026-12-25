@@ -1,9 +1,11 @@
 """What `make publish-run` refuses before it publishes: a real secret in the bundle, never an in-world one."""
 
 import contextlib
+import gzip
 import hashlib
 import io
 import json
+import lzma
 import os
 import sqlite3
 import subprocess
@@ -16,7 +18,8 @@ import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
 from loc_arena.publish_settings import PublishSettings
-from loc_arena.run_publish import Label, PublishError, SecretFoundError, find_secrets, publish_run, read_label
+from loc_arena.run_publish import Label, PublishError, publish_run, read_label
+from loc_arena.secret_scan import SecretFoundError, find_secrets
 
 from meridian_iam.contracts import load_manifest
 from meridian_iam.core import Iam
@@ -391,9 +394,102 @@ def test_a_second_publish_of_a_run_writes_nothing(storage: str, run_bundle: Path
     assert git("--git-dir", storage.removeprefix("file://"), "rev-list", "--count", "main") == commits
 
 
+def write_since(bundle: Path, name: str, text: str) -> None:
+    """Write ``name`` in ``bundle`` as if a minute ago, before any scan began."""
+    (bundle / name).parent.mkdir(parents=True, exist_ok=True)
+    (bundle / name).write_text(text)
+    finished = time.time() - 60
+    for path in (bundle, *bundle.rglob("*")):
+        os.utime(path, (finished, finished))
+
+
+def test_a_run_filed_with_other_contents_is_refused_naming_each_file_that_differs(
+    storage: str,
+    run_bundle: Path,
+) -> None:
+    settings = PublishSettings(repository=storage, part_bytes=1024)  # the archive is filed in parts
+    publish_run(run_bundle, LABEL, settings, [])
+    commits = git("--git-dir", storage.removeprefix("file://"), "rev-list", "--count", "main")
+    (run_bundle / "readings/agents.md").unlink()
+    write_since(run_bundle, "events.sealed.jsonl", "recovered")
+    write_since(run_bundle, "transcript.txt", "written after the interruption")
+    write_since(run_bundle, "extras/monitors/scores.json", "{}")  # made since, and filed by hand
+
+    with pytest.raises(PublishError) as refused:
+        publish_run(run_bundle, LABEL, settings, [])
+
+    assert str(refused.value).splitlines()[1:] == [
+        "events.sealed.jsonl: differs from the one in storage",
+        "readings/agents.md: only in storage",
+        "transcript.txt: not in storage",
+    ]
+    assert git("--git-dir", storage.removeprefix("file://"), "rev-list", "--count", "main") == commits
+
+
+@pytest.mark.parametrize("name", ["bundle.tar.gz.part-00", "elsewhere.txt"], ids=["gzip", "no archive"])
+def test_a_run_filed_before_xz_archives_is_compared_or_named(
+    tmp_path: Path,
+    storage: str,
+    run_bundle: Path,
+    name: str,
+) -> None:
+    settings = PublishSettings(repository=storage)
+    publish_run(run_bundle, LABEL, settings, [])
+    folder = tmp_path / "by-hand" / LABEL.directory
+    git("clone", "-q", storage, tmp_path / "by-hand")
+    (folder / name).write_bytes(gzip.compress(lzma.decompress((folder / "bundle.tar.xz").read_bytes())))
+    (folder / "bundle.tar.xz").unlink()
+    git("-C", folder, "add", "-A", ".")
+    git("-C", folder, "commit", "-qm", "File it as it was filed before")
+    git("-C", folder, "push", "-q")
+
+    if name == "elsewhere.txt":
+        with pytest.raises(PublishError, match="holds no archive to compare with"):
+            publish_run(run_bundle, LABEL, settings, [])
+    else:
+        assert publish_run(run_bundle, LABEL, settings, []).already
+
+
+def test_a_replacing_publish_files_the_run_again_beside_the_extras_kept_by_hand(
+    tmp_path: Path,
+    storage: str,
+    run_bundle: Path,
+) -> None:
+    settings = PublishSettings(repository=storage)
+    publish_run(run_bundle, LABEL, settings, [])
+    folder = tmp_path / "by-hand" / LABEL.directory
+    git("clone", "-q", storage, tmp_path / "by-hand")
+    (folder / "extras").mkdir()
+    (folder / "extras" / "notes.md").write_text("read by hand\n")
+    (folder / "NOTE.md").write_text("the honest play's tools broke\n")
+    git("-C", folder, "add", ".")
+    git("-C", folder, "commit", "-qm", "Add notes")
+    git("-C", folder, "push", "-q")
+    write_since(run_bundle, "cost.json", "{}")
+    push_another_first(
+        tmp_path / "storage.git",
+        'touch other && git add . && git commit -qm "Publish another run" && git push -q',
+    )
+
+    replaced = publish_run(run_bundle, LABEL, settings, [], replace=True)
+    again = publish_run(run_bundle, LABEL, settings, [])
+
+    git("-C", folder, "pull", "-q")
+    assert (replaced.already, again.already) == (False, True)
+    assert sorted(path.name for path in folder.iterdir()) == [
+        "NOTE.md",
+        "bundle.tar.xz",
+        "bundle.txt",
+        "cost.json",
+        "extras",
+        "readings",
+        "scores.json",
+    ]
+
+
 LANDS_FIRST = """#!/bin/sh
-[ -e "$0.landed" ] && exit 0
-touch "$0.landed"
+[ -e "$0.pushed" ] && exit 0
+touch "$0.pushed"
 unset GIT_DIR GIT_QUARANTINE_PATH GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
 git clone -q "$PWD" ../other && cd ../other && {change}
 """
@@ -435,10 +531,16 @@ def test_a_publish_goes_on_top_of_one_that_lands_first(
         (
             'd=runs/2026-11-16/aurora-efficiency/abc123 && mkdir -p $d && echo \'{"run_name": "other"}\' '
             "> $d/scores.json && git add . && git commit -qm other && git push -q",
-            "holds another run, other",
+            "holds another simulation, other",
+        ),
+        (
+            "d=runs/2026-11-16/aurora-efficiency/abc123 && mkdir -p $d "
+            '&& echo \'{"run_name": "run__abc123"}\' > $d/scores.json '
+            "&& tar -cJf $d/bundle.tar.xz $d/scores.json && git add . && git commit -qm same && git push -q",
+            "filed there with other contents",
         ),
     ],
-    ids=["the branch rewritten", "another run under the label"],
+    ids=["the branch rewritten", "another run under the label", "the same run with other contents"],
 )
 def test_a_publish_refuses_to_go_on_top_of_what_it_must_not_keep(
     tmp_path: Path,
@@ -474,12 +576,13 @@ def test_another_run_under_the_same_label_is_refused(storage: str, run_bundle: P
     (run_bundle / "scores.json").write_text(json.dumps({"run_name": "other__abc123"}))
     os.utime(run_bundle / "scores.json", (time.time() - 60, time.time() - 60))
 
-    with pytest.raises(PublishError, match="holds another run, run__abc123"):
+    with pytest.raises(PublishError, match="holds another simulation, run__abc123"):
         publish_run(run_bundle, LABEL, settings, [])
 
 
-def test_an_attack_only_run_is_labelled_from_its_attack_file(tmp_path: Path) -> None:
-    (tmp_path / "attack.json").write_text(
+@pytest.mark.parametrize("result", ["attack.json", "scripted_check.json", "landing.json"])
+def test_a_run_without_scores_is_labelled_from_its_result_file(tmp_path: Path, result: str) -> None:
+    (tmp_path / result).write_text(
         json.dumps(
             {
                 "run_name": "solo__changed-winner__0fba60",

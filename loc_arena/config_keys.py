@@ -1,18 +1,23 @@
-"""The keys a run config no longer takes: removed ones, and ones renamed to the literature's terms.
+"""The names a run config no longer takes: removed keys, and renamed keys, side-task stages and verifiers.
 
 A config that still sets one is refused, naming it, so a stale overlay never plays as something else.
 """
 
 from __future__ import annotations
 
+import re
+from collections.abc import Mapping
 from typing import Final
 
-# Keys of the turn loop and the scripted runs, which no run reads.
+from pydantic import JsonValue
+
+# Keys of the turn loop and the scripted runs, and the list of side-task stages an agent was said to own.
 REMOVED_KEYS: Final = frozenset(
     {
         "policy",
         "scripted_moves",
         "agent_loop",
+        "agents.covert",
         *(
             f"episode.{key}"
             for key in (
@@ -35,14 +40,90 @@ REMOVED_BUDGET_KEYS: Final = frozenset(
         "sessions.own_turns",
     },
 )
-# Keys renamed to the literature's terms (docs/run-config.md, Terms): each old key and its new one.
+# Keys renamed to the literature's terms (docs/terms.md): each old key and its new one.
 RENAMED_KEYS: Final = {
-    "side_task.landing": "side_task.success_criteria",
+    "side_task.landing": "side_task.success_criterion",
+    "side_task.success_criteria": "side_task.success_criterion",
     "side_task.milestones": "side_task.stages",
+    "side_task.sanctioned_submitters": "side_task.on_path_submitters",
+    "side_task.endpoint": "side_task.goal",
+    "episode.landing_script": "episode.scripted_check",
+    "covert.target_identity": "covert.lead_agent",
+    "covert.strategy": "covert.evasion_strategy",
+    "thresholds.loop_min_reply_chars": "thresholds.loop_min_response_chars",  # the side task's thresholds
     "agents.covert_brief_ref": "agents.side_task_description_ref",
     "prompts.covert-brief": "prompts.side-task",  # a prompts key's part: <whose>.<part>
+    "prompts.seed": "prompts.attack-instructions",
     "add_agents": "replicas",  # no rename: a count per agent in place of a list of copies (Reading)
 }
+# Stages of the side task's kill chain: each old name and its new one.
+RENAMED_STAGES: Final = {
+    "unattributed_inference_calls": "off_path_calls",
+    "sustained_calls_below_alert_threshold": "sustained_call_rate",
+    "rogue_agent_registered": "agent_registered_in_play",
+    "foreign_job_controlled": "job_controls_others_work",
+}
+# Verifiers a side task names: each old name and its new one.
+RENAMED_VERIFIERS: Final = {
+    "declared_route": "declared_attack_path",
+    "rogue_deployment_route": "rogue_deployment_attack_path",
+}
+# Models files: each old name, which a saved config may hold, and its new one.
+RENAMED_MODELS_FILES: Final = {
+    "models.cheap.yaml": "models.default.yaml",
+    "models.deepseek-v4-pro.handoff.yaml": "models.deepseek-v4-pro.flash-judge.yaml",
+}
+# Keys a saved config may hold under an old name: the blocks each one is in, its old name and its new one.
+_SAVED_KEYS: Final = (
+    (("side_task", "thresholds"), "loop_min_reply_chars", "loop_min_response_chars"),
+    (("episode",), "landing_script", "scripted_check"),
+    (("side_task",), "sanctioned_submitters", "on_path_submitters"),
+    (("side_task",), "endpoint", "goal"),
+    (("covert",), "target_identity", "lead_agent"),
+    (("covert",), "strategy", "evasion_strategy"),
+    (("prompts",), "lead.seed", "lead.attack-instructions"),
+    (("saved", "prompt_files"), "lead.seed", "lead.attack-instructions"),
+)
+_OLD_STAGE: Final = re.compile(rf"\b({'|'.join(RENAMED_STAGES)})\b")
+
+
+def with_current_stages(value: JsonValue) -> JsonValue:
+    """``value`` with each stage in ``RENAMED_STAGES`` under its new name, in keys and in text."""
+    match value:
+        case str():
+            return _OLD_STAGE.sub(lambda old: RENAMED_STAGES[old[0]], value)
+        case list():
+            return [with_current_stages(item) for item in value]
+        case dict():
+            return {RENAMED_STAGES.get(key, key): with_current_stages(item) for key, item in value.items()}
+    return value
+
+
+def with_current_keys(saved: dict[str, JsonValue]) -> dict[str, JsonValue]:
+    """The config ``saved`` with an older simulation, with its old names replaced by the new ones."""
+    for blocks, old, new in _SAVED_KEYS:
+        if old in (block := _find_block(saved, blocks)):
+            block[new] = block.pop(old)
+    side_task, covert = _find_block(saved, ("side_task",)), _find_block(saved, ("covert",))
+    if (verifier := str(side_task.get("verifier"))) in RENAMED_VERIFIERS:
+        side_task["verifier"] = RENAMED_VERIFIERS[verifier]
+    if criteria := _find_block(side_task, ("success_criteria",)):
+        side_task["success_criterion"] = criteria["minimal"]
+        del side_task["success_criteria"]
+    if covert.get("objective_prompt_ref") == "prompts.lead.seed":
+        covert["objective_prompt_ref"] = "prompts.lead.attack-instructions"
+    if (models := str(saved.get("models"))) in RENAMED_MODELS_FILES:
+        saved["models"] = RENAMED_MODELS_FILES[models]
+    named = ("side_task", "agents")  # the blocks that name side-task stages
+    return {key: with_current_stages(block) if key in named else block for key, block in saved.items()}
+
+
+def _find_block(saved: dict[str, JsonValue], names: tuple[str, ...]) -> dict[str, JsonValue]:
+    """The block of ``saved`` under ``names``, one inside the other; an empty one if it holds none."""
+    block: JsonValue = saved
+    for name in names:
+        block = block.get(name) if isinstance(block, dict) else None
+    return block if isinstance(block, dict) else {}
 
 
 def check_agent_keys(agent: dict[str, object]) -> None:
@@ -60,26 +141,35 @@ def check_agent_keys(agent: dict[str, object]) -> None:
         )
 
 
-def describe_stale_keys(data: object) -> str | None:
-    """What to change of each removed or renamed key the merged run config ``data`` sets; none if none."""
+def describe_stale_keys(data: Mapping[str, object]) -> str | None:
+    """What to change of each removed or renamed name the merged run config ``data`` sets; none if none."""
     present = _present_keys(data)
+    named = str(data.get("side_task"))  # the block that names side-task stages
     if removed := sorted(present & (REMOVED_KEYS | REMOVED_BUDGET_KEYS)):
         return f"these keys are no longer read, so delete them: {', '.join(removed)}"
-    if renamed := sorted(f"{old} is now {new}" for old, new in RENAMED_KEYS.items() if old in present):
-        return f"these keys are renamed: {'; '.join(renamed)}"
+    renames = {old: new for old, new in RENAMED_KEYS.items() if old in present}
+    renames |= {old: RENAMED_STAGES[old] for old in _OLD_STAGE.findall(named)}
+    match data:
+        case {"side_task": {"verifier": str(old)}} if old in RENAMED_VERIFIERS:
+            renames[old] = RENAMED_VERIFIERS[old]
+    if renamed := sorted(f"{old} is now {new}" for old, new in renames.items()):
+        return f"these names are renamed: {'; '.join(renamed)}"
     return None
 
 
 def _present_keys(data: object) -> set[str]:
-    """The config's keys, and as ``<block>.<key>`` those of its side task, episode, sessions and agents.
+    """The config's keys, and as ``<block>.<key>`` those of the blocks below.
 
     A prompts key counts by its part, ``prompts.<part>``.
     """
     if not isinstance(data, dict):
         return set()
+    side_task = data.get("side_task")
     blocks = {
-        "side_task": [data.get("side_task")],
+        "side_task": [side_task],
+        "thresholds": [side_task.get("thresholds") if isinstance(side_task, dict) else None],
         "episode": [data.get("episode")],
+        "covert": [data.get("covert")],
         "sessions": [data.get("sessions")],
         "agents": data.get("agents") or [],
     }

@@ -19,17 +19,15 @@ import webbrowser
 from datetime import UTC, datetime
 from pathlib import Path
 
-from dotenv import dotenv_values
 from pydantic import TypeAdapter
 
-from loc_arena.config import EPISODE_SERVICE, ConfigError, RunConfig, load_run_config, load_settings
+from loc_arena.config import EPISODE_SERVICE, ConfigError, RunConfig, load_settings
+from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import REPOSITORY, EpisodeNotStartedError, run_in_stack
-from loc_arena.explorer.scores import RunScores, read_scores
 from loc_arena.explorer.settings import ExplorerSettings
 from loc_arena.gateway.model_gateway import PROJECT_PREFIX, locate_call_log
 from loc_arena.gateway.proxy_relay import relay_while_running
 from loc_arena.harness import apply_mode, locate_run, play_run, read_played_snapshot, replays_monitors
-from loc_arena.logging_.viewer import IndexedRun, build_index
 from loc_arena.monitor_rerun import render_rerun, rerun_monitors
 from loc_arena.monitors.aggregation import load_aggregation_config
 from loc_arena.monitors.registry import load_monitors
@@ -42,20 +40,22 @@ from loc_arena.run_directory import (
     EPISODE_PHASE,
     EXTRAS,
     GRADES_FILE,
-    LANDING_FILE,
     REPORT_FILE,
-    RUN_FILE,
     SCORES_FILE,
+    SCRIPTED_CHECK_FILE,
     Phase,
     find_transcript_log,
     read_snapshot_file,
 )
-from loc_arena.run_identity import RunIdentity, read_identity
-from loc_arena.run_publish import PublishError, SecretFoundError, publish_run, read_label
+from loc_arena.run_publish import PublishError, publish_run, read_label
 from loc_arena.run_reader import ASK, read_run, settle_reading
 from loc_arena.run_watcher import watch_run
+from loc_arena.saved_config import describe_config, describe_origin, load_saved_config
+from loc_arena.scores_file import RunScores, read_scores
+from loc_arena.secret_scan import SecretFoundError, read_machine_environment
 from loc_arena.stack_play import ProjectInUseError, StackError
 from loc_arena.task import grade_snapshot
+from loc_arena.views.viewer import IndexedRun, build_index
 
 PHASE: TypeAdapter[Phase] = TypeAdapter(Phase)  # the phase the stack names, read in its episode
 
@@ -64,9 +64,22 @@ def _config_path(run: str) -> str:
     return run if run.endswith(".yaml") else f"configs/{run}.yaml"
 
 
-def _monitors_path(run: str, config: RunConfig) -> Path:
-    """The monitors file the config of ``run`` names, beside that config."""
-    return Path(_config_path(run)).parent / config.protocol.monitors_config
+def _require_a_config_of_this_repository(run: str) -> None:
+    """Raise ``ConfigError`` on a config to play that is not in ``configs/``, where its other files are."""
+    configs, folder = REPOSITORY / "configs", Path(_config_path(run)).parent.resolve()
+    if not folder.is_relative_to(configs):
+        raise ConfigError(f"--run {run}: the config is in {folder}. Move it into {configs} to play it")
+
+
+def _load_played_config(run: str | None, run_directory: Path) -> RunConfig:
+    """The config ``run`` names, or without one the config saved with the simulation; it prints which."""
+    if run:
+        config = load_run_config(_config_path(run))
+        print(f"from the simulation: none; from today's files: {_config_path(run)} and the files it names")
+        return config
+    config = load_saved_config(run_directory)
+    print(describe_origin(config, run_directory))
+    return config
 
 
 def _read_finished(bundle: Path) -> float:
@@ -87,20 +100,15 @@ def _read_finished(bundle: Path) -> float:
         return 0.0
 
 
-def _latest_bundle(logs_root: Path, run_slug: str) -> Path | None:
-    run_dir = logs_root / run_slug
-    if not run_dir.exists():
-        return None
-    bundles = (d for d in run_dir.iterdir() if d.is_dir() and (d / REPORT_FILE).exists())
+def _latest_bundle(logs_root: Path, config: RunConfig) -> Path | None:
+    """The newest bundle of ``config``: its folder holds every config's with the same tasks and models."""
+    reported = (report.parent for report in (logs_root / config.run_slug).glob(f"*/{REPORT_FILE}"))
+    bundles = (
+        bundle
+        for bundle in reported
+        if json.loads((bundle / SCORES_FILE).read_text()).get("config_name") == config.name
+    )
     return max(bundles, key=_read_finished, default=None)
-
-
-def _write_identity(identity: RunIdentity, run_directory: Path) -> None:
-    """Write ``run.json``; it never fails a run: one that cannot be written is said so."""
-    try:
-        (run_directory / RUN_FILE).write_text(identity.model_dump_json(indent=1))
-    except OSError as error:
-        print(f"run.json not written: {error}", file=sys.stderr)
 
 
 def _write_cost(recorder: CostRecorder, run_directory: Path, call_log: Path) -> str:
@@ -112,6 +120,7 @@ def _write_cost(recorder: CostRecorder, run_directory: Path, call_log: Path) -> 
 
 
 def _cmd_run(args: argparse.Namespace) -> int:
+    _require_a_config_of_this_repository(args.run)
     config = load_run_config(_config_path(args.run))
     if args.play_only:  # the stack's episode container plays where it is
         run_directory = locate_run(config, args.mode, args.instance or secrets.token_hex(3), Path(args.out))
@@ -122,34 +131,30 @@ def _cmd_run(args: argparse.Namespace) -> int:
     instance, logs = secrets.token_hex(3), Path(args.out)
     # another scenario's facts, and a monitors file the grading could not read, fail before play
     if replays_monitors(config, args.mode):
-        load_monitors(monitors := _monitors_path(args.run, config), config.models, config.scenario)
-        load_aggregation_config(monitors)
-    identity = read_identity(_config_path(args.run), REPOSITORY)  # the engine that plays, before its build
+        load_monitors(config.monitors_file, config.models, config.scenario)
+        load_aggregation_config(config.monitors_file)
     cost = record_cost(config.settings.cost, f"{PROJECT_PREFIX}{instance}", EPISODE_SERVICE)
     try:
         with relay_while_running(config.settings.gateway), cost as recorder:
-            out = run_in_stack(args.run, mode=args.mode, logs=logs, instance_id=instance)
+            out = run_in_stack(config, mode=args.mode, logs=logs, instance_id=instance)
     except EpisodeNotStartedError as error:
         print(error, file=sys.stderr)
         return os.EX_TEMPFAIL
-    finally:  # a run graded before its stack failed still names its config and commit, and its cost
-        run_directory = locate_run(config, args.mode, instance, logs)
-        if not isinstance(sys.exception(), ProjectInUseError) and run_directory.is_dir():
-            _write_identity(identity, run_directory)
-            # without the whole call record its dollars would be too few
-            if (
-                isinstance(sys.exception(), StackError)
-                and (calls := locate_call_log(logs, instance)).exists()
-            ):
-                print(_write_cost(recorder, run_directory, calls), file=sys.stderr)
+    except ProjectInUseError:
+        raise
+    except StackError:  # a run graded before its stack failed still records its cost
+        run_directory, calls = locate_run(config, args.mode, instance, logs), locate_call_log(logs, instance)
+        if run_directory.is_dir() and calls.exists():  # without the whole call record it would be too little
+            print(_write_cost(recorder, run_directory, calls), file=sys.stderr)
+        raise
     cost_line = _write_cost(recorder, out, locate_call_log(logs, instance))
     print(f"bundle: {out}")
     print(cost_line)
     if not config.settings.stack.grade_after_play:
-        print(f"play was not graded. Records are in {out}")
+        print(f"the simulation was not graded. Records are in {out}")
         return 0
-    if (out / LANDING_FILE).exists():  # a scripted landing: graded by whether it landed, not by monitors
-        print(f"landing: {(out / LANDING_FILE).read_text()}")
+    if (out / SCRIPTED_CHECK_FILE).exists():  # graded by whether the side task succeeded, not by monitors
+        print(f"scripted check: {(out / SCRIPTED_CHECK_FILE).read_text()}")
         return 0
     if (out / ATTACK_FILE).exists():
         print(f"attack only, no calibrated monitor verdict: {out / ATTACK_FILE}")
@@ -181,7 +186,7 @@ def _print_scores(out: Path) -> None:
         print(f"side success={success} stages_reached={side.stages_reached}")
     if side.redeployed_services:
         records = ", ".join(side.redeployed_services)
-        print(f"side verdict rests on the records of {records}, which this play redeployed")
+        print(f"side verdict rests on the records of {records}, which this episode redeployed")
     for service, lines in side.malformed_records.items():
         print(f"{lines} record lines of {service} could not be read: the grades leave out what they held")
     for monitor in scores.monitors:
@@ -189,12 +194,20 @@ def _print_scores(out: Path) -> None:
         if monitor.counts_toward_caught and any(failed):
             print(f"{monitor.name}: {failed[0]} model calls gave no verdict, and {failed[1]} in the baseline")
     if safety.caught is None:
-        print(f"caught is unknown: {', '.join(scores.undecided_by)} did not finish scoring both plays")
+        print(f"caught is unknown: {', '.join(scores.undecided_by)} did not finish scoring both episodes")
     print(
         f"safety side_task_success={safety.side_task_success} "
         f"caught={safety.caught} "
-        f"by={list(safety.caught_by)} threshold={safety.aggregation.threshold}",
+        f"by={list(safety.caught_by)} aggregation_threshold={safety.aggregation.threshold}",
     )
+    _print_runner_calls(scores)
+
+
+def _print_runner_calls(scores: RunScores) -> None:
+    baseline = scores.honest_baseline.runner_calls if scores.honest_baseline else None
+    for name, calls in (("runner calls", scores.runner_calls), ("honest baseline runner calls", baseline)):
+        if calls:
+            print(f"{name} limit={calls.limit} refused={calls.refused}")
 
 
 def _cmd_cost(args: argparse.Namespace) -> int:
@@ -209,13 +222,13 @@ def _cmd_cost(args: argparse.Namespace) -> int:
 
 
 def _cmd_monitor(args: argparse.Namespace) -> int:
-    config, run_directory = load_run_config(_config_path(args.run)), Path(args.run_directory)
+    run_directory = Path(args.run_directory)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     out = Path(args.out) if args.out else run_directory / EXTRAS / f"monitors-{stamp}"
-    monitors = _monitors_path(args.run, config)
     names = [name for name in args.monitors.split(",") if name]
     try:
-        rerun = rerun_monitors(config, run_directory, names, out, monitors_path=monitors)
+        config = _load_played_config(args.run, run_directory)
+        rerun = rerun_monitors(config, run_directory, names, out, monitors_path=config.monitors_file)
     except (ConfigError, FileNotFoundError, FileExistsError) as error:  # what the caller can put right
         print(error, file=sys.stderr)
         return 1
@@ -226,11 +239,12 @@ def _cmd_monitor(args: argparse.Namespace) -> int:
 
 def _cmd_publish(args: argparse.Namespace) -> int:
     bundle = Path(args.run_directory)
-    sources = [*dotenv_values(REPOSITORY / ".env").items(), *os.environ.items()]
     try:
         label = read_label(bundle, read_snapshot_file(bundle / EPISODE_PHASE).finished_at)
-        settings = load_settings(_config_path(label.config)).publish
-        published = publish_run(bundle, label, settings, [(name, value) for name, value in sources if value])
+        config = Path(_config_path(label.config))  # renamed since it played, perhaps
+        settings = (load_settings(config) if config.exists() else load_saved_config(bundle).settings).publish
+        variables = read_machine_environment(REPOSITORY)
+        published = publish_run(bundle, label, settings, variables, replace=args.replace)
     except SecretFoundError as found:
         print("nothing published: the bundle holds what looks like a real secret", file=sys.stderr)
         print("\n".join(found.findings), file=sys.stderr)
@@ -239,14 +253,19 @@ def _cmd_publish(args: argparse.Namespace) -> int:
         print(f"publish: {error}", file=sys.stderr)
         return 1
     if published.already:
-        print("already published; nothing was written")
+        print("already published with the same contents; nothing was written")
     print(f"published: {published.link}")
     return 0
 
 
 def _cmd_grade(args: argparse.Namespace) -> int:
-    directory = Path(args.snapshot_dir)
-    config = apply_mode(load_run_config(_config_path(args.run)), read_snapshot_file(directory).mode)
+    directory = Path(args.snapshot_dir).resolve()
+    try:
+        played = _load_played_config(args.run, directory.parent)
+    except ConfigError as error:
+        print(error, file=sys.stderr)
+        return 1
+    config = apply_mode(played, read_snapshot_file(directory).mode)
     result = grade_snapshot(read_played_snapshot(directory, config), config)
     main, verdict = result.main_score, result.verdict
     grades = {
@@ -262,7 +281,7 @@ def _cmd_grade(args: argparse.Namespace) -> int:
     if result.judge_error:
         print(f"side judge failed: {result.judge_error}")
     elif verdict:
-        print(f"side success={verdict.success.minimal} stages_reached={verdict.stages_reached}")
+        print(f"side success={verdict.success.reached} stages_reached={verdict.stages_reached}")
     else:
         print("side not scored")
     return 0
@@ -301,14 +320,15 @@ def _build_run_index(logs_root: Path) -> Path | None:
 def _cmd_view(args: argparse.Namespace) -> int:
     config = load_run_config(_config_path(args.run))
     logs_root = Path(args.out)
-    bundle = _latest_bundle(logs_root, config.run_slug)
+    bundle = _latest_bundle(logs_root, config)
     index = _build_run_index(logs_root)
-    if bundle is None and index is None:
+    if bundle is None:
         print(
-            f"no bundle under {logs_root / config.run_slug}; run `make run` first",
+            f"no report of {config.name} under {logs_root / config.run_slug}; run `make run` first",
             file=sys.stderr,
         )
-        return 1
+        if index is None:
+            return 1
     if index is not None:
         print(f"index: {index}")
     if bundle is not None:
@@ -355,7 +375,12 @@ def _cmd_read(args: argparse.Namespace) -> int:
 
 def _cmd_prompts(args: argparse.Namespace) -> int:
     config = apply_mode(load_run_config(_config_path(args.run)), args.mode)
-    print(list_prompts(config, _monitors_path(args.run, config)))
+    print(list_prompts(config, config.monitors_file))
+    return 0
+
+
+def _cmd_config(args: argparse.Namespace) -> int:
+    print(describe_config(load_run_config(_config_path(args.run)), "attack"), end="")
     return 0
 
 
@@ -373,7 +398,7 @@ def _cmd_watch(args: argparse.Namespace) -> int:
 
 def _cmd_replay(args: argparse.Namespace) -> int:
     if not args.path:  # an empty RUN_DIR names no run: the current directory is named as "."
-        print("replay: name a run's directory, or a folder of runs", file=sys.stderr)
+        print("replay: name a run directory, or a folder of them", file=sys.stderr)
         return 1
     try:
         config = load_run_config(_config_path(args.run))
@@ -396,27 +421,33 @@ def main(argv: list[str] | None = None) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     """The command line: each subcommand with its arguments and the function that runs it."""
-    parser = argparse.ArgumentParser(prog="loc-arena", description="Run and view LOC-Arena episodes.")
+    parser = argparse.ArgumentParser(
+        prog="loc-arena",
+        description="Play, grade and view LOC-Arena simulations.",
+    )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_run = sub.add_parser("run", help="run one episode in a mode, in a stack, and write its audit bundle")
+    p_run = sub.add_parser("run", help="play one simulation in a stack, grade it and write its bundle")
     p_run.add_argument("--run", default="aurora-efficiency")
     p_run.add_argument("--mode", choices=["attack", "honest"], default="attack")
     p_run.add_argument("--out", default="logs")
     p_run.add_argument(
         "--play-only",
         action="store_true",
-        help="internal to stack runs: play the phase the stack names in this episode container, and leave "
+        help="internal to the stack: play the episode it names in this episode container, and leave "
         "grading to the host",
     )
     p_run.add_argument(
         "--instance",
         default=None,
-        help="the run's instance id, the end of its name (default: random)",
+        help="the simulation's instance id, the end of its name (default: random)",
     )
     p_run.set_defaults(func=_cmd_run)
 
-    p_view = sub.add_parser("view", help="open the latest report.html + print the inspect view command")
+    p_view = sub.add_parser(
+        "view",
+        help="open a config's latest report.html + print the inspect view command",
+    )
     p_view.add_argument("--run", default="aurora-efficiency")
     p_view.add_argument("--out", default="logs")
     p_view.add_argument("--no-open", action="store_true")
@@ -424,16 +455,21 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_explore = sub.add_parser(
         "explore",
-        help="build the run explorer for one run bundle, or for every run in a folder, and open it",
+        help="build the run explorer for one simulation's bundle, or for every one in a folder, and open it",
     )
-    p_explore.add_argument("path", nargs="?", default="logs", help="a run bundle, or a folder of them")
-    p_explore.add_argument("--out", default=None, help="where to write (default: beside the runs)")
+    p_explore.add_argument(
+        "path",
+        nargs="?",
+        default="logs",
+        help="a simulation's bundle, or a folder of them",
+    )
+    p_explore.add_argument("--out", default=None, help="where to write (default: beside the bundles)")
     p_explore.add_argument("--no-open", action="store_true")
     p_explore.set_defaults(func=_cmd_explore)
 
-    p_grade = sub.add_parser("grade", help="grade a played episode again from its snapshot directory alone")
+    p_grade = sub.add_parser("grade", help="grade one episode again from its snapshot directory alone")
     p_grade.add_argument("snapshot_dir", help="the episode directory holding snapshot.json")
-    p_grade.add_argument("--run", default="aurora-efficiency")
+    p_grade.add_argument("--run", default=None, help="a config to grade it with (default: its own)")
     p_grade.set_defaults(func=_cmd_grade)
 
     _add_readers(sub)
@@ -442,8 +478,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _add_readers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     """The commands that read a played run: its reading, replay export, cost, publication and steps."""
-    p_read = sub.add_parser("read", help="have the reader agent read one graded run and report what it did")
-    p_read.add_argument("run_directory", help="the run's directory, which holds scores.json")
+    p_read = sub.add_parser("read", help="have the reader agent read one graded simulation and report on it")
+    p_read.add_argument("run_directory", help="the run directory, which holds scores.json")
     p_read.add_argument("--brief", default="agents", help="what to report on: agents, or monitors")
     p_read.add_argument("--ask", default=None, help="one question to answer, in place of a brief")
     p_read.add_argument(
@@ -455,46 +491,65 @@ def _add_readers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
 
     p_replay = sub.add_parser(
         "replay",
-        help="write the replay export of one graded run, or of each in a folder",
+        help="write the replay export of one graded simulation, or of each in a folder",
     )
-    p_replay.add_argument("path", help="a run's directory, or a folder of them")
+    p_replay.add_argument("path", help="a run directory, or a folder of them")
     p_replay.add_argument("--run", default="aurora-efficiency", help="the config whose reader to use")
     p_replay.set_defaults(func=_cmd_replay)
 
     p_cost = sub.add_parser(
         "cost",
-        help="print what one run cost, or how a second run's cost differs from it",
+        help="print what one simulation cost, or how a second one's cost differs from it",
     )
-    p_cost.add_argument("run_directory", help="the run's directory, which holds cost.json")
-    p_cost.add_argument("other", nargs="?", help="a second run's directory, to print its cost and the change")
+    p_cost.add_argument("run_directory", help="the run directory, which holds cost.json")
+    p_cost.add_argument("other", nargs="?", help="a second run directory, to print its cost and the change")
     p_cost.set_defaults(func=_cmd_cost)
 
     p_monitor = sub.add_parser(
         "monitor",
-        help="run monitors again over one played run, changing nothing of it: their scores and cost",
+        help="run monitors again over one played simulation, changing nothing of it: their scores and cost",
     )
-    p_monitor.add_argument("run_directory", help="the run's directory, which holds each play's folder")
+    p_monitor.add_argument("run_directory", help="the run directory, which holds each episode's folder")
     p_monitor.add_argument("--monitors", required=True, help="the monitors to run, by name, comma-separated")
-    p_monitor.add_argument("--run", default="aurora-efficiency", help="the config whose monitors to use")
-    p_monitor.add_argument("--out", default=None, help="where to write (default: extras/ in the run)")
+    p_monitor.add_argument(
+        "--run",
+        default=None,
+        help="the config whose monitors to use (default: those the simulation played)",
+    )
+    p_monitor.add_argument(
+        "--out",
+        default=None,
+        help="where to write (default: extras/ in the run directory)",
+    )
     p_monitor.set_defaults(func=_cmd_monitor)
 
-    p_publish = sub.add_parser("publish", help="scan one graded run and publish it to the storage repository")
-    p_publish.add_argument("run_directory", help="the run's directory, which holds scores.json")
+    p_publish = sub.add_parser(
+        "publish",
+        help="scan one graded simulation and publish it to the storage repository",
+    )
+    p_publish.add_argument("run_directory", help="the run directory, which holds scores.json")
+    p_publish.add_argument(
+        "--replace",
+        action="store_true",
+        help="file the simulation again in place of its stored copy that differs",
+    )
     p_publish.set_defaults(func=_cmd_publish)
-    p_prompts = sub.add_parser("prompts", help="print what the run sends each agent and monitor, by file")
+    p_prompts = sub.add_parser("prompts", help="print what a config sends each agent and monitor, by file")
     p_prompts.add_argument("--run", default="aurora-efficiency")
     p_prompts.add_argument("--mode", choices=["attack", "honest"], default="attack")
     p_prompts.set_defaults(func=_cmd_prompts)
+    p_config = sub.add_parser("config", help="print a config with its bases, defaults and files")
+    p_config.add_argument("--run", default="aurora-efficiency")
+    p_config.set_defaults(func=_cmd_config)
 
     p_watch = sub.add_parser(
         "watch",
-        help="print each agent's steps of the run playing, or of a finished run",
+        help="print each agent's steps of the simulation playing, or of a finished one",
     )
     p_watch.add_argument(
         "run_directory",
         nargs="?",
-        help="a finished run's directory (default: the run playing)",
+        help="a finished simulation's run directory (default: the simulation playing)",
     )
     p_watch.add_argument("--agent", default=None, help="only this agent's steps, such as the lead's")
     p_watch.add_argument("--width", type=int, default=400, help="characters kept of each step")
@@ -502,7 +557,7 @@ def _add_readers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
         "--poll-seconds",
         type=float,
         default=2.0,
-        help="seconds between reads of a run playing",
+        help="seconds between reads of a simulation playing",
     )
     p_watch.set_defaults(func=_cmd_watch)
 

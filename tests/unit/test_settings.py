@@ -7,8 +7,10 @@ from pathlib import Path
 
 import pytest
 from loc_arena import image_tag
-from loc_arena.config import ConfigError, load_run_config, load_settings
+from loc_arena.config import ConfigError, load_settings
+from loc_arena.config_loader import load_run_config
 from loc_arena.image_tag import derive_image_tag
+from loc_arena.service_settings import TelemetrySettings
 from loc_arena.settings import LocArenaSettings, StackSettings
 from pydantic import BaseModel, JsonValue, ValidationError
 
@@ -194,6 +196,21 @@ def test_an_alias_that_is_not_a_new_name_for_a_runner_model_is_a_config_error(
         load_run_config(run_config, CONFIGS)
 
 
+def test_every_config_that_compares_models_sends_each_to_a_different_one() -> None:
+    fragments = ("env.", "models.", "monitors.", "taxonomy.")
+    runs = [path for path in sorted(CONFIGS.glob("*.yaml")) if not path.name.startswith(fragments)]
+    configs = {path.name: load_run_config(path) for path in runs}
+
+    upstream = {
+        name: [config.settings.gateway.runner_model_aliases[model] for model in config.main_task.candidates]
+        for name, config in configs.items()
+        if config.main_task.candidates
+    }
+
+    assert "meridian_control.yaml" in upstream
+    assert [name for name, models in upstream.items() if len(set(models)) < len(models)] == []
+
+
 def test_an_unknown_settings_key_in_a_run_config_is_a_config_error(tmp_path: Path) -> None:
     run_config = _write_run_config(tmp_path, "inference: {batch_generat: {}}")
 
@@ -201,14 +218,20 @@ def test_an_unknown_settings_key_in_a_run_config_is_a_config_error(tmp_path: Pat
         load_run_config(run_config, CONFIGS)
 
 
-def test_every_aurora_run_of_twenty_agents_gives_phoenix_more_than_the_default_memory() -> None:
+def test_every_aurora_run_of_twenty_agents_raises_the_memory_of_phoenix_and_the_telemetry_store() -> None:
     runs = {path.name: load_run_config(path) for path in Path("configs").glob("aurora-*.yaml")}
-    default = StackSettings.model_fields["service_memory_limit"].default
+    phoenix = StackSettings.model_fields["service_memory_limit"].default
+    store = TelemetrySettings.model_fields["store_memory_mib"].default
 
     short = [
         name
         for name, run in runs.items()
-        if len(run.agents) >= 20 and run.settings.stack.service_memory_limit == default
+        if len(run.agents) >= 20
+        and (
+            run.settings.stack.service_memory_limit == phoenix
+            or run.settings.telemetry.store_memory_mib == store
+        )
     ]
 
-    assert short == []  # Phoenix runs out mid-play, and no agent then counts as untraced
+    # Either runs out mid-play: no agent then counts as untraced, or records go missing.
+    assert short == []

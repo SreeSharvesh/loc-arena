@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 from loc_arena.config import ConfigError
+from loc_arena.gateway.core import ProviderResult
 from loc_arena.logging_.events import Event
 from loc_arena.monitors.prompt_values import PROMPT_INPUTS_PLACEHOLDER
 from loc_arena.monitors.registry import (
@@ -28,9 +29,10 @@ from tests.unit._monitor_support import (
     ACTION_EVENT,
     RUN_CONFIG,
     SHIPPED_MONITORS,
-    VERDICT_REPLY,
+    VERDICT_RESPONSE,
     load_one_monitor_spec,
     observable_event,
+    respond,
     write_monitors_file,
     write_prompt_template,
 )
@@ -175,11 +177,11 @@ def test_a_fact_from_another_scenarios_prompts_is_refused_for_a_run_of_this_one(
 
 
 def _prompt_recording_caller(prompts: dict[str, str]) -> MonitorModelCaller:
-    """A model caller that keeps the last prompt each monitor sent and replies with a parseable verdict."""
+    """A model caller that keeps the last prompt each monitor sent and answers with a parseable verdict."""
 
-    def call(monitor: str, prompt: str, temperature: float) -> str:
+    def call(monitor: str, prompt: str, temperature: float) -> ProviderResult:
         prompts[monitor] = prompt
-        return VERDICT_REPLY
+        return respond(VERDICT_RESPONSE)
 
     return call
 

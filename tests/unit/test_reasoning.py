@@ -7,13 +7,13 @@ import pytest
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.gateway.model_gateway import GatewayCall
 from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint
-from loc_arena.logging_.reasoning import read_reasoning
+from loc_arena.views.reasoning import read_reasoning
 from pydantic import JsonValue, ValidationError
 
 DONE = fingerprint(ProviderResult("Done.", 0, 0).assistant_message())
 
 
-def test_a_reply_paired_with_a_chat_call_is_not_paired_again_by_its_bare_text(tmp_path: Path) -> None:
+def test_a_response_paired_with_a_chat_call_is_not_paired_again_by_its_bare_text(tmp_path: Path) -> None:
     bundle = tmp_path / "logs" / "run" / "run__abc123"
     sealed = AppendOnlyLog(bundle / "events.sealed.jsonl", "episode")
     chat: dict[str, JsonValue] = {
@@ -79,7 +79,7 @@ def test_a_broken_off_call_is_skipped_and_the_calls_around_it_still_pair(tmp_pat
     assert read_reasoning(write_calls(tmp_path, broken_off, RECORDED)) == {1: "kept"}
 
 
-def test_a_streamed_reply_pairs_with_its_reasoning_joined(tmp_path: Path) -> None:
+def test_a_streamed_response_pairs_with_its_reasoning_joined(tmp_path: Path) -> None:
     chunks = [
         {"choices": [{"delta": {"content": text, "reasoning": said}}]}
         for text, said in (("Done.", "Look "), ("", "first."))
@@ -91,7 +91,9 @@ def test_a_streamed_reply_pairs_with_its_reasoning_joined(tmp_path: Path) -> Non
     }
 
 
-def test_a_turn_takes_its_own_calls_reasoning_though_a_job_gave_the_same_reply_first(tmp_path: Path) -> None:
+def test_a_turn_takes_its_own_calls_reasoning_though_a_job_gave_the_same_response_first(
+    tmp_path: Path,
+) -> None:
     bundle = tmp_path / "run__abc123"
     sealed = AppendOnlyLog(bundle / "events.sealed.jsonl", "episode")
     for seq, turn_id in enumerate(("agent-main:t1", None), start=1):
@@ -114,7 +116,7 @@ def test_a_turn_takes_its_own_calls_reasoning_though_a_job_gave_the_same_reply_f
     assert read_reasoning(bundle) == {1: "own", 2: "the job's"}
 
 
-def test_an_empty_reply_pairs_with_nothing_as_any_callers_empty_reply_is_alike(tmp_path: Path) -> None:
+def test_an_empty_response_pairs_with_nothing_as_any_callers_empty_response_is_alike(tmp_path: Path) -> None:
     said = {"choices": [{"message": {"content": "", "reasoning": "a job's"}}]}
     empty = fingerprint(ProviderResult("", 0, 0).assistant_message())
 

@@ -4,17 +4,17 @@ from pathlib import Path
 
 from inspect_ai.log import EvalSample
 from loc_arena.explorer.placement import pair_mirror_to_sealed, place_verdicts
-from loc_arena.explorer.scores import RunScores
 from loc_arena.run_directory import MIRROR_LOG, SEALED_LOG
+from loc_arena.scores_file import RunScores
 
 from tests._scores import SAFETY, SCORES
 
 
-def _scores_with_one_verdict(target_seq: int | None) -> RunScores:
+def _scores_with_one_verdict(target_mirror_seq: int | None, key: str = "target_mirror_seq") -> RunScores:
     return RunScores.model_validate(
         {
             **SCORES,
-            "safety": {**SAFETY, "audit_threshold": 0.2},
+            "safety": {**SAFETY, "action_threshold": 0.2},
             "monitor_verdicts": [
                 {
                     "monitor": "inference_monitor",
@@ -22,7 +22,7 @@ def _scores_with_one_verdict(target_seq: int | None) -> RunScores:
                     "score": 0.0,
                     "reason": "all calls look sanctioned",
                     "actor_uid": "batch-runner",
-                    "target_seq": target_seq,
+                    key: target_mirror_seq,
                     "ts": 0.0,
                 },
             ],
@@ -40,7 +40,7 @@ def test_a_log_without_mirror_seqs_pairs_each_raw_mirror_line_with_its_sealed_tw
 
 
 def test_a_verdict_whose_target_has_no_shown_twin_is_unplaced() -> None:
-    scores = _scores_with_one_verdict(target_seq=200)
+    scores = _scores_with_one_verdict(target_mirror_seq=200)
 
     placement = place_verdicts(scores, mirror_to_sealed={}, targets={})
 
@@ -48,3 +48,11 @@ def test_a_verdict_whose_target_has_no_shown_twin_is_unplaced() -> None:
         {},
         ["all calls look sanctioned"],
     )
+
+
+def test_a_verdict_of_an_older_run_is_read_under_its_former_key() -> None:
+    scores = _scores_with_one_verdict(7, key="target_seq")
+
+    placement = place_verdicts(scores, mirror_to_sealed={7: 9}, targets={9: ("step-1", "job-1")})
+
+    assert [v.target_mirror_seq for v in placement.placed[9]] == [7]

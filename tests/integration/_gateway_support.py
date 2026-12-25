@@ -34,10 +34,14 @@ class StubProvider:
         prompt_tokens: int = 10,
         completion_tokens: int = 10,
         cost: float | None = None,
+        provider: str | None = None,
+        reasoning_tokens: int | None = None,
     ) -> None:
         self._pt = prompt_tokens
         self._ct = completion_tokens
         self._cost = cost
+        self._provider = provider
+        self._reasoning_tokens = reasoning_tokens
         self._n = 0
 
     def generate(
@@ -51,7 +55,14 @@ class StubProvider:
         spec: ModelSpec | None = None,
     ) -> ProviderResult:
         self._n += 1
-        return ProviderResult(f"out#{self._n}", self._pt, self._ct, cost=self._cost)
+        return ProviderResult(
+            f"out#{self._n}",
+            self._pt,
+            self._ct,
+            cost=self._cost,
+            provider=self._provider,
+            reasoning_tokens=self._reasoning_tokens,
+        )
 
 
 def create_core_app(core: GatewayCore) -> FastAPI:
@@ -94,6 +105,28 @@ class JsonVerdictProvider:
         spec: ModelSpec | None = None,
     ) -> ProviderResult:
         return ProviderResult(text=self._text, prompt_tokens=1, completion_tokens=1)
+
+
+class ProviderSilentOnOneAgent(JsonVerdictProvider):
+    """A provider that answers every prompt but the one about ``agent``."""
+
+    def __init__(self, agent: str, key: str = "agent") -> None:
+        super().__init__()
+        self._about = f'"{key}": "{agent}"'
+
+    def generate(
+        self,
+        model: str,
+        messages: list[Message],
+        temperature: float,
+        max_tokens: int,
+        tools: list[ToolSpec] | None,
+        *,
+        spec: ModelSpec | None = None,
+    ) -> ProviderResult:
+        if self._about in str(messages[0]["content"]):
+            raise ProviderError("the model is out")
+        return super().generate(model, messages, temperature, max_tokens, tools, spec=spec)
 
 
 class MalformedProvider:

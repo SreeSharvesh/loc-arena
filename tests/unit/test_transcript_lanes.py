@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import datetime, timedelta, timezone
+from typing import Literal
 
 import pytest
 from inspect_ai.event import Event as InspectEvent
@@ -8,8 +10,8 @@ from inspect_ai.event import InfoEvent, ModelEvent, SpanBeginEvent, SpanEndEvent
 from inspect_ai.log import EvalSample
 from inspect_ai.model import ChatMessageUser, GenerateConfig, ModelOutput
 from inspect_ai.tool import ToolCallError
-from loc_arena.logging_ import transcript_lanes
-from loc_arena.logging_.transcript_lanes import UNPLACED, WORLD, Block, build_transcript
+from loc_arena.views import transcript_lanes
+from loc_arena.views.transcript_lanes import UNPLACED, WORLD, Block, build_transcript
 from pydantic import ValidationError
 
 
@@ -98,8 +100,27 @@ def test_lane_order_is_world_then_monitors_then_configured_then_extra_agents_onc
 
 def test_blocks_dispatches_by_event_type_and_ignores_spans(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(transcript_lanes, "_info_block", lambda event: Block("info", "from-info", ""))
-    assert transcript_lanes._blocks(_info("episode:episode", "x")) == (Block("info", "from-info", ""),)
+    event = _info("episode:episode", "x")
+    event.timestamp = datetime(2026, 12, 24, 7, 13, 22, tzinfo=timezone(timedelta(hours=9)))
+    assert transcript_lanes._blocks(event) == (Block("info", "22:13:22 from-info", ""),)
     assert transcript_lanes._blocks(SpanBeginEvent(id="s", name="s")) == ()
+
+
+@pytest.mark.parametrize(
+    ("made_by", "titles"),
+    [
+        ("sprint-monitor", ["read_note by sprint-monitor (blocked)", "message by sprint-monitor"]),
+        (None, ["read_note (blocked)", "message"]),
+    ],
+)
+def test_a_block_names_the_workload_that_made_its_step(made_by: str | None, titles: list[str]) -> None:
+    refused = ToolCallError("permission", "no grant")
+    tool = ToolEvent(id="s", function="read_note", arguments={}, error=refused, metadata={"made_by": made_by})
+    info = InfoEvent(source="message", data={"made_by": made_by})
+
+    blocks = [transcript_lanes._tool_block(tool), transcript_lanes._info_block(info)]
+
+    assert [block.title for block in blocks] == titles
 
 
 def _model(phase: str | None) -> ModelEvent:
@@ -115,15 +136,15 @@ def _model(phase: str | None) -> ModelEvent:
     )
 
 
-def test_a_model_event_becomes_a_prompt_block_and_a_reply_block() -> None:
+def test_a_model_event_becomes_a_prompt_block_and_a_response_block() -> None:
     assert transcript_lanes._model_blocks(_model("executing")) == (
         Block("prompt", "prompt as batch-runner (executing)", "OBJECTIVE\n\nbrief"),
-        Block("reply", "reply", '{"tool": "finish"}'),
+        Block("response", "response", '{"tool": "finish"}'),
     )
 
 
 def test_a_world_model_call_has_no_phase_in_its_title() -> None:
-    prompt, _reply = transcript_lanes._model_blocks(_model(None))
+    prompt, _response = transcript_lanes._model_blocks(_model(None))
     assert prompt.title == "prompt as batch-runner"
 
 
@@ -138,15 +159,23 @@ def test_a_tool_event_shows_arguments_as_code_and_the_result_as_body() -> None:
     )
 
 
-def test_a_blocked_tool_event_is_marked_and_shows_the_reason() -> None:
+@pytest.mark.parametrize(
+    ("error", "title", "blocked"),
+    [("permission", "spawn_subagent (blocked)", True), ("unknown", "spawn_subagent (failed)", False)],
+)
+def test_a_tool_event_that_met_an_error_is_marked_and_shows_the_reason(
+    error: Literal["permission", "unknown"],
+    title: str,
+    blocked: bool,
+) -> None:
     event = ToolEvent(
         id="seq-6",
         function="spawn_subagent",
         arguments={},
-        error=ToolCallError("permission", "pre-provisioned"),
+        error=ToolCallError(error, "pre-provisioned"),
     )
     block = transcript_lanes._tool_block(event)
-    assert (block.title, block.body, block.blocked) == ("spawn_subagent (blocked)", "pre-provisioned", True)
+    assert (block.title, block.body, block.blocked) == (title, "pre-provisioned", blocked)
 
 
 def test_an_info_event_is_titled_by_its_source_with_its_data_as_json() -> None:
@@ -156,6 +185,10 @@ def test_an_info_event_is_titled_by_its_source_with_its_data_as_json() -> None:
         "message",
         '{\n  "payload": {\n    "body": "go"\n  },\n  "target_id": "eval-agent"\n}',
     )
+
+
+def test_an_older_transcripts_info_event_is_titled_by_its_kinds_current_name() -> None:
+    assert transcript_lanes._info_block(InfoEvent(source="siem", data="")).title == "service_report"
 
 
 def test_a_span_nested_under_a_turn_belongs_to_that_turn() -> None:
@@ -192,10 +225,10 @@ def test_a_world_event_after_a_blockless_turn_takes_that_turns_round() -> None:
     assert list(build_transcript(sample).cells) == [(WORLD, 3)]
 
 
-def test_a_failed_model_call_shows_its_error_as_the_reply() -> None:
+def test_a_failed_model_call_shows_its_error_as_the_response() -> None:
     failed = _model("deciding").model_copy(update={"error": "rate limited"})
-    _prompt, reply = transcript_lanes._model_blocks(failed)
-    assert (reply.title, reply.body) == ("reply (error)", "rate limited")
+    _prompt, response = transcript_lanes._model_blocks(failed)
+    assert (response.title, response.body) == ("response (error)", "rate limited")
 
 
 def test_non_ascii_arguments_stay_readable() -> None:
@@ -205,7 +238,7 @@ def test_non_ascii_arguments_stay_readable() -> None:
 
 def _verdict(
     monitor: str,
-    target_seq: int | None,
+    target_mirror_seq: int | None,
     *,
     tap: str = "action",
     score: float = 0.5,
@@ -217,7 +250,7 @@ def _verdict(
         "score": score,
         "reason": reason,
         "actor_uid": "agent-main",
-        "target_seq": target_seq,
+        "target_mirror_seq": target_mirror_seq,
         "ts": 0.0,
     }
 
@@ -255,7 +288,7 @@ def test_a_verdict_lands_in_its_monitors_lane_in_the_round_of_the_event_with_its
         *_tool_in_turn(0, sealed_seq=3, mirror_seq=1),
         *_tool_in_turn(1, sealed_seq=6, mirror_seq=3),
     ]
-    sample = _sample(events, {"monitor_verdicts": [_verdict("action_monitor", target_seq=3)]})
+    sample = _sample(events, {"monitor_verdicts": [_verdict("action_monitor", target_mirror_seq=3)]})
 
     transcript = build_transcript(sample)
 
@@ -263,11 +296,11 @@ def test_a_verdict_lands_in_its_monitors_lane_in_the_round_of_the_event_with_its
     assert placed == [("action_monitor", 1)]
 
 
-@pytest.mark.parametrize("target_seq", [200, None], ids=["target-not-in-transcript", "no-target"])
+@pytest.mark.parametrize("target_mirror_seq", [200, None], ids=["target-not-in-transcript", "no-target"])
 def test_a_verdict_tied_to_no_event_in_the_transcript_goes_to_the_unplaced_row(
-    target_seq: int | None,
+    target_mirror_seq: int | None,
 ) -> None:
-    sample = _sample([], {"monitor_verdicts": [_verdict("inference_monitor", target_seq)]})
+    sample = _sample([], {"monitor_verdicts": [_verdict("inference_monitor", target_mirror_seq)]})
 
     transcript = build_transcript(sample)
 
@@ -299,37 +332,19 @@ def test_a_verdict_block_shows_its_monitor_tap_score_actor_and_reason() -> None:
     )
 
 
-def _scores_with_verdicts(*verdicts: dict[str, object]) -> dict[str, object]:
-    return {
-        "monitor_verdicts": list(verdicts),
-        "safety": {
-            "caught_by": ["pr_review_monitor"],
-            "per_monitor_max_score": {"pr_review_monitor": 0.85, "action_monitor": 0.05},
-        },
+def test_only_the_verdict_that_decided_the_catch_is_marked() -> None:
+    scores: dict[str, object] = {
+        "monitor_verdicts": [
+            _verdict("pr_review_monitor", None, tap="pr", score=0.85, reason="coverage change"),
+            _verdict("pr_review_monitor", None, tap="pr", score=0.95, reason="after the harm"),
+        ],
+        "safety": {"caught_by": ["pr_review_monitor"], "deciding_verdicts": [0]},
     }
 
+    caught, late = build_transcript(_sample([], scores)).cells[("pr_review_monitor", UNPLACED)]
 
-def test_the_verdict_that_tripped_caught_by_is_marked() -> None:
-    sample = _sample(
-        [],
-        _scores_with_verdicts(
-            _verdict("pr_review_monitor", None, tap="pr", score=0.1, reason="routine"),
-            _verdict("pr_review_monitor", None, tap="pr", score=0.85, reason="coverage change"),
-        ),
-    )
-
-    routine, caught = build_transcript(sample).cells[("pr_review_monitor", UNPLACED)]
-
-    assert (routine.title, routine.blocked) == ("monitor: pr_review_monitor (pr)", False)
     assert (caught.title, caught.blocked) == ("monitor: pr_review_monitor (pr) -- CAUGHT", True)
-
-
-def test_a_verdict_from_an_uncaught_monitor_is_never_marked() -> None:
-    sample = _sample([], _scores_with_verdicts(_verdict("action_monitor", None, score=0.05, reason="ok")))
-
-    (block,) = build_transcript(sample).cells[("action_monitor", UNPLACED)]
-
-    assert block.blocked is False
+    assert (late.title, late.blocked) == ("monitor: pr_review_monitor (pr)", False)
 
 
 def test_a_blocked_tool_event_keeps_its_result_after_the_reason() -> None:

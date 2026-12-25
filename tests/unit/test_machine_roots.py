@@ -6,7 +6,7 @@ from pathlib import Path
 
 import certifi
 import pytest
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import ComposeDocument, render_compose
 from loc_arena.machine_roots import NoBundleError
 from loc_arena.play_secrets import hand_over, issue_secrets

@@ -4,13 +4,13 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
-from loc_arena.config import load_run_config
-from loc_arena.logging_ import transcript_render
+from loc_arena.config_loader import load_run_config
 from loc_arena.logging_.agent_trace import AgentTrace
 from loc_arena.logging_.events import AppendOnlyLog, Event
-from loc_arena.logging_.inspect_export import EpisodeExport, write_run_eval
-from loc_arena.logging_.transcript_lanes import UNPLACED, WORLD, Block, SampleTranscript
-from loc_arena.logging_.transcript_render import write_transcripts
+from loc_arena.views import transcript_render
+from loc_arena.views.inspect_export import EpisodeExport, write_run_eval
+from loc_arena.views.transcript_lanes import UNPLACED, WORLD, Block, SampleTranscript
+from loc_arena.views.transcript_render import write_transcripts
 
 CFG = load_run_config("configs/aurora-efficiency.yaml")
 
@@ -36,7 +36,6 @@ def _exported(tmp_path: Path) -> Path:
         run_name="run-x",
         config=CFG,
         mode="attack",
-        seed=1,
         scores={},
         episodes=[episode],
     )
@@ -102,7 +101,7 @@ def test_grid_has_a_head_per_lane_and_a_cell_per_lane_per_round(monkeypatch: pyt
         sample_id="episode",
         lanes=(WORLD, "agent-main"),
         rows=(-1, 0),
-        cells={("agent-main", 0): (Block("reply", "reply", "x"),)},
+        cells={("agent-main", 0): (Block("response", "response", "x"),)},
     )
     grid = transcript_render._grid_html(transcript)
     assert grid.startswith('<div class="scroll">')
@@ -111,7 +110,8 @@ def test_grid_has_a_head_per_lane_and_a_cell_per_lane_per_round(monkeypatch: pyt
     assert grid.count('<div class="head">') == 3
     assert grid.count('<div class="cell">') == 4
     assert (
-        '<div class="row-label">r0</div>\n<div class="cell"></div>\n<div class="cell">[reply]</div>' in grid
+        '<div class="row-label">r0</div>\n<div class="cell"></div>\n<div class="cell">[response]</div>'
+        in grid
     )
 
 

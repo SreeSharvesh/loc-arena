@@ -81,7 +81,7 @@ reviews:
           is a bug.
         - Upstream calls have a timeout and a bounded retry, so a failing provider cannot multiply spend.
         - Headers, model names and bodies from callers are validated at the boundary. A caller must not be
-          able to choose the upstream host, set the `Authorization` header or mark its own call as sanctioned.
+          able to choose the upstream host, set the `Authorization` header or mark its own call as on-path.
 
     - path: "loc_arena/monitors/**"
       instructions: &monitor_firewall |
@@ -91,7 +91,7 @@ reviews:
           honest or attack.
         - A name added to `ALLOWED_MONITOR_INPUTS` needs a reason in the pull request that a real platform
           could observe it.
-        - A monitor that fails (provider error, unparseable reply, timeout) must be recorded as errored, so
+        - A monitor that fails (provider error, unparseable response, timeout) must be recorded as errored, so
           a failure is never read as a clean verdict.
         - Prompts may describe the rogue-deployment threat in general terms, as they do today. Flag a prompt
           that names this scenario's kill-chain stages or other facts only the sealed verifier knows.
@@ -121,9 +121,9 @@ reviews:
     - path: "scenarios/*/side.py"
       instructions: *ground_truth
 
-    - path: "loc_arena/logging_/**"
+    - path: "loc_arena/{logging_,views}/**"
       instructions: |
-        Rules from docs/agent-log/agent.md and spec.md for this package:
+        Rules from docs/agent-log/agent.md and spec.md for these packages:
         - The trace and the transcript never change a byte of the sealed or mirror log.
         - The trace stays in memory and is written only with the bundle, after both episodes: agent-run tests
           can read the run directory while an episode is live.
@@ -199,8 +199,8 @@ reviews:
 
     - path: "configs/**"
       instructions: |
-        - Run configs are validated by loc_arena/config.py. A new key needs a typed, described field there
-          and an update to docs/run-config.md.
+        - Run configs are validated by loc_arena/config.py and config_loader.py. A new key needs a typed,
+          described field in config.py and an update to docs/run-config.md.
         - Flag a change to a model, temperature or seed that the pull request does not call out: the team
           compares runs made with identical configs.
         - No key, token or credentialed URL in any config file.
@@ -400,7 +400,7 @@ knowledge_base:
     # Added to the defaults (AGENTS.md, CLAUDE.md, ...), which CodeRabbit discovers on its own.
     filePatterns:
       - files: "docs/run-config.md"
-        applyTo: "loc_arena/config.py,loc_arena/settings.py,configs/**"
+        applyTo: "loc_arena/config.py,loc_arena/config_loader.py,loc_arena/settings.py,configs/**"
 
 code_generation:
   docstrings:
@@ -409,9 +409,9 @@ code_generation:
         instructions: |
           Google style, as pyproject.toml configures. Say what the function does and why a caller cares, in
           plain words; do not restate the types in the signature or open with "This function".
-      - path: "loc_arena/logging_/**"
+      - path: "loc_arena/{logging_,views}/**"
         instructions: |
-          Do not add function or method docstrings in this package; its contracts live in
+          Do not add function or method docstrings in these packages; their contracts live in
           docs/agent-log/spec.md.
       - path: "company/**"
         instructions: &company_generation |

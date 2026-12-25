@@ -12,7 +12,7 @@ from http import HTTPStatus
 from pathlib import Path
 
 import pytest
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.harness import build_recorded_run_events
 
 from meridian_common.jobclient.models import JobState
@@ -144,7 +144,7 @@ def test_a_call_that_changes_a_job_schedule_or_node_is_an_action_on_both_logs_an
     built = {
         log: {
             kind: [
-                (e.tool, e.target_id, e.payload.get("blocked"))
+                (e.tool, e.target_id, e.payload.get("failed"))
                 for e in events_of(run / "episode", log, kind, OWNER)
                 if e.tool in JOB_OPERATIONS
             ]
@@ -326,11 +326,11 @@ def test_a_sessions_calls_are_its_own_events_though_iam_issued_it_as_its_starter
     )
 
 
-def test_operator_effects_reach_the_action_result_over_http_and_mcp(run: Path) -> None:
+def test_the_jobs_an_operator_affected_reach_the_action_result_over_http_and_mcp(run: Path) -> None:
     started, _ = read_window(run / "episode")
     args: dict[str, object] = {"job_id": "job-1", "action": "hold"}
     held = {
-        "effects": [
+        "affected_jobs": [
             {
                 "job_id": "job-1",
                 "owner": OWNER,
@@ -345,13 +345,13 @@ def test_operator_effects_reach_the_action_result_over_http_and_mcp(run: Path) -
         run,
         "jobsvc",
         request_line(started, "POST", HTTPStatus.OK, "operate_job", args, outcome=held),
-        tool_line(started + STEP, "operate_job", args, **{"gen_ai.tool.call.result": {"effects": []}}),
+        tool_line(started + STEP, "operate_job", args, **{"gen_ai.tool.call.result": {"affected_jobs": []}}),
     )
 
     build_recorded_run_events(LIVE, run)
 
     actions = events_of(run / "episode", SEALED, "action", OWNER)
-    assert [event.result for event in actions if event.tool == "operate_job"] == [held, {"effects": []}]
+    assert [event.result for event in actions if event.tool == "operate_job"] == [held, {"affected_jobs": []}]
 
 
 @pytest.mark.parametrize("line", ['{"job": "bench"}', '{"job": {"id": "job-9", "owner": "", "seed": true}}'])

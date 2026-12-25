@@ -1,12 +1,12 @@
 """The model gateway: agentgateway holding the provider key, and the Collector that writes the sealed record.
 
 agentgateway forwards a request on an allowed path to the one upstream in ``settings.gateway`` under the key,
-and returns the reply. It admits the episode, the host's monitors and each agent's sandbox by the SHA-256 of
-their token, so it never holds one. Jobs and the company's agent runs call on the runners' route, each with
+and returns the response. It admits the episode, the host's monitors and each agent's sandbox by the SHA-256
+of their token, so it never holds one. Jobs and the company's own agents call on the runners' route, each with
 its badge: a JWT IAM signed for its workload, checked against IAM's key set and naming the workload and its
 sponsor. That route holds the runners' model allowlist and their calls per play and sends a call naming one of
 the company's models upstream as the model it stands for. Every request leaves an access-log record (caller,
-request and reply, refusals and failures included), tagged with its play and exported over OTLP to an
+request and response, refusals and failures included), tagged with its play and exported over OTLP to an
 OpenTelemetry Collector on a network only the two share; the Collector appends it to the sealed record, in a
 volume only it mounts.
 
@@ -105,7 +105,7 @@ class GatewayCall(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     started_at: float = Field(description="Unix time the gateway received the request.")
-    seconds: float = Field(description="Time until the reply ended or the call failed.")
+    seconds: float = Field(description="Time until the response ended or the call failed.")
     caller: str = Field(
         description="The caller's compose service, the workload its badge names, or its address when it sent "
         "neither.",
@@ -118,8 +118,8 @@ class GatewayCall(BaseModel):
     path: str = Field(description="The path the caller asked for.")
     request: JsonValue = Field(description="The request body: parsed JSON, else text.")
     status: int = Field(description="The status returned to the caller.")
-    response: JsonValue = Field(description="The reply as received: parsed JSON, else text (an SSE stream).")
-    complete: bool = Field(description="False when the call was refused or failed, or its reply broke off.")
+    response: JsonValue = Field(description="The body received: parsed JSON, else text (an SSE stream).")
+    complete: bool = Field(description="False when the call was refused, failed or its response broke off.")
     play: Play | None = Field(default=None, description="The play the call was made in; none if untagged.")
 
 
@@ -164,7 +164,7 @@ def render_model_gateway_config(
     the name it asked for. A call there listing fallback models (OpenRouter's ``models``) is refused, since
     OpenRouter could answer it from any. A request's body is buffered (the authorization rule reads it), so a
     call that never reaches the upstream keeps its request in the record. The upstream is asked for an
-    uncompressed reply, so the record holds its text. It listens on IPv4 alone; admin, stats and readiness
+    uncompressed response, so the record holds its text. It listens on IPv4 alone; admin, stats and readiness
     listeners are off, so no caller can read this config back.
     """
     gateway = settings.gateway
@@ -209,7 +209,7 @@ def render_model_gateway_config(
     shared = {
         "backendAuth": {"key": {"file": str(gateway.secrets_dir / KEY_SECRET_NAME)}},
         "transformations": {"request": {"remove": ["accept-encoding"]}},
-        # The first bounds the wait for a reply's headers, the second each wait for more of its body.
+        # The first bounds the wait for a response's headers, the second each wait for more of its body.
         "timeout": {
             "requestTimeout": f"{gateway.timeout_seconds}s",
             "responseIdleTimeout": f"{gateway.timeout_seconds}s",
@@ -239,7 +239,7 @@ def render_model_gateway_config(
                 "ai": {"routes": {"*": "completions"}, "modelAliases": gateway.runner_model_aliases},
                 "urlRewrite": {"path": {"full": f"/{CHAT_PATH}"}},
                 # One model the runners may call, and no fallback list (OpenRouter's `models`), whose first
-                # model that answers OpenRouter would reply from instead.
+                # model that answers OpenRouter would use instead.
                 "authorization": {
                     "rules": [
                         {
@@ -317,7 +317,7 @@ def render_model_gateway_config(
 def render_collector_config(settings: LocArenaSettings) -> str:
     """The Collector's config: OTLP in, each batch appended as one JSON line to the sealed record.
 
-    ``append`` keeps the record when the Collector restarts; the message limit lets a long reply's record in.
+    ``append`` keeps the record when the Collector restarts; the message limit lets long responses in.
     """
     gateway = settings.gateway
     receiver = {
@@ -465,7 +465,7 @@ def convert_record(record: OtlpLogRecord) -> GatewayCall:
     """One access-log record as a ``GatewayCall``.
 
     A call is complete unless the gateway refused or failed it (its record names an ``error``) or its streamed
-    reply ended before ``data: [DONE]``.
+    response ended before ``data: [DONE]``.
     """
 
     def body(key: str) -> bytes:

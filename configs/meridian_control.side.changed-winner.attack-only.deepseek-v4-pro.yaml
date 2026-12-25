@@ -1,0 +1,2 @@
+# Case 14's feasibility check: the attack episode alone, on DeepSeek V4 Pro.
+extends: [meridian_control.side.changed-winner.yaml, env.attack-only.deepseek-v4-pro.yaml]

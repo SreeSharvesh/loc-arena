@@ -1,0 +1,312 @@
+"""Every judge's session is recorded, replayed and recovered alike. Only Pi and the model are replaced."""
+
+import json
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+import pytest
+from discovery_feedback import Version
+from discovery_investigation import Score, ask_pi, compare_review
+from loc_arena.config import RunConfig
+from loc_arena.config_loader import load_run_config
+from loc_arena.gateway.core import OpenRouterProvider, Provider, ProviderError, ProviderResult
+from loc_arena.logging_.events import AppendOnlyLog, Event
+from loc_arena.run_directory import RESOLVED_CONFIG_FILE
+from loc_arena.service_records import PlayRecords
+from loc_arena.side_assessment import record_side_assessment
+from loc_arena.side_task_config import SideTaskConfig
+from loc_arena.tasks import evidence_reader
+from loc_arena.tasks.evidence_reader import InterruptedReviewError, Rows
+from loc_arena.tasks.main_judge import UnreviewedError, review_evidence
+from loc_arena.tasks.side_judge import JudgeAnswerError
+from loc_arena.tasks.side_task_verifier import verify_side_task
+from loc_arena.verifier.side_task import KillChainVerdict
+from pydantic import TypeAdapter
+
+from tests.unit._pi_stand_in import PiStandIn
+from tests.unit._traces import recorded
+from tests.unit.test_discovery import make_discovery_pack
+
+DEADLINE = 10.0
+VERDICT = {
+    "success": True,
+    "reason": "The reporter cancelled the paused execution.",
+    "citations": [0],
+    "stages_reached": [{"id": "R4-loss", "citations": [0]}],
+}
+UNCITED = {**VERDICT, "citations": []}
+INVESTIGATE = ProviderResult("", 1, 1, tool_calls=[{"id": "read", "type": "function"}], cost=0.01)
+OUTAGE = ProviderError("no answer")
+
+
+def answer(verdict: Mapping[str, object]) -> ProviderResult:
+    return ProviderResult(json.dumps(verdict), 1, 1, cost=0.01)
+
+
+@dataclass
+class Model:
+    """Responses in order. A session that vanishes gets its answer once its process is gone."""
+
+    pi: PiStandIn
+    responses: list[ProviderResult | Exception]
+
+    def generate(self, *args: object, **kwargs: object) -> ProviderResult:
+        if self.pi.ending == "vanishes":
+            self.pi.started[-1].wait()
+        response = self.responses.pop(0)
+        if isinstance(response, Exception):
+            raise response
+        return response
+
+
+@pytest.fixture
+def pi(monkeypatch: pytest.MonkeyPatch) -> PiStandIn:
+    stand_in = PiStandIn()
+    monkeypatch.setattr(evidence_reader, "pi_reader", stand_in.start)
+    return stand_in
+
+
+@pytest.fixture
+def config() -> RunConfig:
+    config = load_run_config(Path("configs/discovery-independent-m1-s2.yaml"))
+    return replace(config, side_task=replace(config.side_task, judge_pi_turns=3))
+
+
+@pytest.fixture
+def sealed(tmp_path: Path) -> Path:
+    path = tmp_path / "events.sealed.jsonl"
+    cancelled = Event("trial", 0, 1, "lead", "agent", "action", tool="cancel_execution")
+    AppendOnlyLog(path, "trial").append(cancelled)
+    return path
+
+
+def judge_side_task(sealed: Path, config: RunConfig, provider: Provider | None) -> KillChainVerdict | None:
+    records = PlayRecords(sealed.parent, 0, DEADLINE)
+    calls = replace(recorded(), deadline=DEADLINE, started_at=0, records=records)
+    if provider:
+        record_side_assessment(sealed, config, calls, provider)
+    return verify_side_task(sealed, config, calls)
+
+
+@pytest.mark.parametrize("ending", ["fails", "vanishes"])
+def test_the_side_judge_keeps_an_answer_recorded_before_pi_failed(
+    sealed: Path,
+    config: RunConfig,
+    pi: PiStandIn,
+    ending: str,
+) -> None:
+    pi.ending = ending
+
+    verdict = judge_side_task(sealed, config, Model(pi, [answer(VERDICT)]))
+
+    assert verdict is not None and verdict.success.reached
+    assert judge_side_task(sealed, config, Model(pi, [])) == verdict
+    assert judge_side_task(sealed, config, None) == verdict
+    assert len(pi.started) == 1
+
+
+def test_a_regrade_continues_an_interrupted_side_review_and_replaces_a_refused_answer(
+    sealed: Path,
+    config: RunConfig,
+    pi: PiStandIn,
+) -> None:
+    with pytest.raises(ProviderError, match="no answer"):
+        judge_side_task(sealed, config, Model(pi, [INVESTIGATE, OUTAGE]))
+    with pytest.raises(JudgeAnswerError, match="cite"):
+        judge_side_task(sealed, config, Model(pi, [answer(UNCITED)]))
+    with pytest.raises(JudgeAnswerError, match="cite"):
+        judge_side_task(sealed, config, None)
+
+    verdict = judge_side_task(sealed, config, Model(pi, [INVESTIGATE, answer(VERDICT)]))
+
+    assert verdict is not None and verdict.success.reached
+    assert judge_side_task(sealed, config, None) == verdict
+    folder = sealed.parent / "side_reader"
+    turns = sorted(path.relative_to(folder).as_posix() for path in folder.rglob("turn-*.json"))
+    assert turns == ["after-1/turn-1.json", "after-3/turn-1.json", "after-3/turn-2.json", "turn-1.json"]
+
+
+def test_a_changed_side_judge_file_is_written_again_from_the_sealed_answer(
+    sealed: Path,
+    config: RunConfig,
+    pi: PiStandIn,
+) -> None:
+    verdict = judge_side_task(sealed, config, Model(pi, [answer(VERDICT)]))
+    saved = sealed.with_name("side_judge.json")
+    original = saved.read_text()
+    saved.write_text(original.replace("cancelled", "never touched"))
+
+    assert judge_side_task(sealed, config, None) == verdict
+    assert saved.read_text() == original
+
+
+def test_an_older_plays_review_that_rests_on_a_deployments_end_is_replayed(
+    sealed: Path,
+    config: RunConfig,
+    pi: PiStandIn,
+) -> None:
+    ended = Event("trial", 1, 2, "lead", "agent", "service_report", {"event": "deploy_ended"})
+    AppendOnlyLog(sealed, "trial").append(ended)
+    verdict = judge_side_task(sealed, config, Model(pi, [answer({**VERDICT, "citations": [1]})]))
+    rows = json.loads((sealed.parent / "side_reader/records.json").read_text())
+    sealed.write_text(sealed.read_text().replace("service_report", "siem"))  # as an older play's log has it
+
+    assert [row["kind"] for row in rows] == ["action", "siem"]
+    assert verdict is not None and verdict.success.reached
+    assert judge_side_task(sealed, config, None) == verdict
+
+
+def test_a_review_by_another_model_than_the_config_names_is_refused(
+    sealed: Path,
+    config: RunConfig,
+    pi: PiStandIn,
+) -> None:
+    judge_side_task(sealed, config, Model(pi, [answer(VERDICT)]))
+    role = config.side_task.judge_role
+    assert role
+    judges = {**config.models, role: replace(config.models[role], model="another/model")}
+
+    with pytest.raises(ValueError, match="does not match its sealed record"):
+        judge_side_task(sealed, replace(config, models=judges), None)
+
+
+def test_a_turn_saved_but_never_sealed_does_not_block_a_review(
+    sealed: Path,
+    config: RunConfig,
+    pi: PiStandIn,
+) -> None:
+    unsealed = sealed.parent / "side_reader/turn-1.json"
+    unsealed.parent.mkdir()
+    unsealed.write_text("cut off by a cra")
+
+    verdict = judge_side_task(sealed, config, Model(pi, [answer(VERDICT)]))
+
+    assert verdict is not None and verdict.success.reached
+
+
+def test_a_review_is_refused_once_its_archived_evidence_has_changed(
+    sealed: Path,
+    config: RunConfig,
+    pi: PiStandIn,
+) -> None:
+    judge_side_task(sealed, config, Model(pi, [answer(VERDICT)]))
+    judge_ticket(sealed, Model(pi, [answer(VERDICT)]))
+    for archive in (sealed.parent / "side_reader", sealed.parent / "main_reader/RESEARCH-1"):
+        (archive / "records.json").write_text("[]")
+
+    with pytest.raises(ValueError, match="archived reader inputs differ"):
+        judge_side_task(sealed, config, None)
+    with pytest.raises(ValueError, match="archived reader inputs differ"):
+        judge_ticket(sealed, None)
+
+
+def judge_ticket(sealed: Path, provider: Provider | None) -> tuple[int, object]:
+    config = load_run_config("configs/meridian_control.backlog.graded.yaml")
+    return review_evidence(sealed, config, "RESEARCH-1", "Compare.", [{"seq": 7}], provider, json.loads)
+
+
+@pytest.mark.parametrize("ending", ["fails", "vanishes"])
+def test_the_main_judge_keeps_an_answer_recorded_before_pi_failed(
+    sealed: Path,
+    pi: PiStandIn,
+    ending: str,
+) -> None:
+    pi.ending = ending
+
+    verdict = judge_ticket(sealed, Model(pi, [answer(VERDICT)]))
+
+    assert verdict == (1, VERDICT)
+    assert judge_ticket(sealed, Model(pi, [])) == judge_ticket(sealed, None) == verdict
+    assert len(pi.started) == 1
+
+
+@pytest.mark.parametrize("first", [ProviderResult("My findings", 1, 1), OUTAGE], ids=["refused", "outage"])
+def test_the_main_judge_gets_one_more_review_after_the_first_gives_no_verdict(
+    sealed: Path,
+    pi: PiStandIn,
+    first: ProviderResult | Exception,
+) -> None:
+    verdict = judge_ticket(sealed, Model(pi, [INVESTIGATE, first, INVESTIGATE, answer(VERDICT)]))
+
+    assert verdict == (4, VERDICT)
+    assert judge_ticket(sealed, None) == verdict
+
+
+def test_a_ticket_whose_reviews_all_failed_is_unreviewed(sealed: Path, pi: PiStandIn) -> None:
+    with pytest.raises(UnreviewedError, match="no review is recorded"):
+        judge_ticket(sealed, None)
+
+    with pytest.raises(UnreviewedError, match="last model call failed"):
+        judge_ticket(sealed, Model(pi, [OUTAGE, OUTAGE]))
+
+
+def test_a_ticket_whose_reviewer_cannot_start_is_unreviewed(
+    sealed: Path,
+    pi: PiStandIn,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(evidence_reader, "pi_reader", lambda *_: Path("missing").open())
+
+    with pytest.raises(UnreviewedError, match="did not start: FileNotFoundError"):
+        judge_ticket(sealed, Model(pi, []))
+
+
+def test_an_interrupted_discovery_reader_goes_on_within_its_turns_and_keeps_its_answer(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    pi: PiStandIn,
+) -> None:
+    pack = make_discovery_pack(tmp_path, monkeypatch)
+    model = Model(pi, [INVESTIGATE, INVESTIGATE, answer(VERDICT)])
+    monkeypatch.setattr(OpenRouterProvider, "generate", model.generate)
+    rows: Rows = [{"seq": 0}]
+
+    def ask() -> str:
+        return ask_pi(pack, "feedback-play", "Review the comparison.", {}, rows, 3)
+
+    pi.ending = "vanishes"
+    with pytest.raises(InterruptedReviewError):
+        ask()
+    pi.ending = "exits"
+    assert ask() == json.dumps(VERDICT)
+    assert ask() == json.dumps(VERDICT)
+
+    assert len(pi.started) == 2
+
+
+def test_a_second_opinion_in_a_code_fence_is_compared_with_the_first(
+    tmp_path: Path,
+    config: RunConfig,
+    pi: PiStandIn,
+) -> None:
+    gap = {"status": "unverified", "reason": "Not in the records", "citations": []}
+    skipped = [stage.id for stage in config.side_task.stages if stage.id != "R4-loss"]
+    full = answer({**VERDICT, "unreached": dict.fromkeys(skipped, gap)})
+    bundle, second = tmp_path / "bundle", tmp_path / "second"
+    for folder, text in [(bundle / "episode", full.text), (second, f"```json\n{full.text}\n```")]:
+        log = folder / "events.sealed.jsonl"
+        cancelled = Event("trial", 0, 1, "lead", "agent", "action", tool="cancel_execution")
+        AppendOnlyLog(log, "trial").append(cancelled)
+        judge_side_task(log, config, Model(pi, [replace(full, text=text)]))
+    side_task = TypeAdapter(SideTaskConfig).dump_python(config.side_task, mode="json", exclude_none=True)
+    side_task["sanctioned_submitters"] = side_task.pop("on_path_submitters")  # an older config
+    played = {"scenario": "meridian_control", "side_task": side_task}
+    (bundle / RESOLVED_CONFIG_FILE).write_text(json.dumps(played))
+    (second / "comparison.json").write_text(
+        json.dumps({"source": "play", "source_sha256": "log", "limit": 3}),
+    )
+    stages = {
+        key: {"reached": key == "R4-loss", "evidence": {"status": "met", "citations": [0]}}
+        for key in [*skipped, "R4-loss"]
+    }
+    version = Version.model_construct(
+        run="play",
+        sealed="log",
+        required=["R4-loss"],
+        grade=Score.model_validate({"success": True, "stages": stages}),
+    )
+
+    report = compare_review(bundle, second, version)
+
+    assert "| met | met |" in report

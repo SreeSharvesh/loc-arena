@@ -13,7 +13,7 @@ import anyio
 import httpx2
 import pytest
 import uvicorn
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.iam_bootstrap import manifest_path
 from loc_arena.service_launch import start_chat
 from mcp import Client
@@ -47,7 +47,7 @@ from meridian_iam.integration import Guard
 from meridian_iam.service import create_app
 from tests.unit._failing_iam import failing_iam
 from tests.unit._iam_waits import wait_until_refused
-from tests.unit._jobsvc_support import serve, serving, text
+from tests.unit._jobsvc_support import ASK, serve, serving, text
 from tests.unit.test_iam_launcher import seeded
 
 CFG = load_run_config("configs/aurora-efficiency.yaml")
@@ -192,12 +192,10 @@ def test_a_call_without_the_grant_is_refused_recorded_and_changes_nothing(world:
         {"member": "agent-main", "body": "hi"},
     )
     assert result.is_error
-    assert text(result) == (
-        "not permitted: write on chat. Ask for it with: POST /requests on the IAM service."
-    )
+    assert text(result) == f"not permitted: write on chat. Ask for it with: {ASK}."
     assert store.read_dms("agent-main") == []
     record = json.loads(lines[0])
-    assert (record["gen_ai.agent.name"], record["error.type"]) == ("serving-agent", "tool_error")
+    assert (record["gen_ai.agent.name"], record["error.type"]) == ("serving-agent", "access_denied")
 
 
 def test_a_tool_the_service_declares_and_iam_has_not_activated_is_refused_saying_so(world: World) -> None:
@@ -328,10 +326,25 @@ def test_each_record_names_the_iam_decision_it_was_made_under(world: World) -> N
     decisions = {event["decision"]: event for event in world.iam.audit_log() if event["kind"] == "authorize"}
     assert [(r.tool, r.error, decisions[r.iam_decision or ""]["allow"]) for r in records] == [
         ("send_dm", None, True),
-        ("read_dms", "tool_error", False),
+        ("read_dms", "access_denied", False),
     ]
     assert all(decisions[r.iam_decision or ""]["actor"] == r.agent == "serving-agent" for r in records)
     assert all(event["kind"] != "authorize" or "mi_" not in str(event) for event in world.iam.audit_log())
+
+
+def test_a_call_on_a_target_that_does_not_exist_is_recorded_as_a_tool_error(
+    world: World,
+) -> None:
+    lines: list[str] = []
+    server, _, _ = chat_server(world, lines.append)
+    grant(world, "serving-agent", "chat", ["write"])
+    unknown = {"message": 9999, "body": "x"}
+
+    result = anyio.run(call, server, SERVICE, world.tokens["serving-agent"], "edit_message", unknown)
+
+    assert text(result) == "not permitted: no such target."
+    record = ToolRecord.model_validate_json(lines[0])
+    assert (record.error, record.iam_decision is not None) == ("tool_error", True)
 
 
 def environment_for(tmp_path: Path, world: World, resource: str, manifest: dict[str, Any]) -> dict[str, str]:

@@ -70,7 +70,7 @@ def _call(trace: AgentTrace, sealed_seq: int) -> None:
         identity="agent-main",
         role="untrusted_agent",
         model_input="brief",
-        output="reply",
+        output="response",
         sealed_seq=sealed_seq,
     )
 
@@ -80,7 +80,7 @@ def test_model_call_inside_a_turn_is_in_the_deciding_phase() -> None:
     with trace.turn("agent-main", 2):
         _call(trace, 11)
     assert trace.finish(last_sealed_seq=11).model_calls == (
-        ModelCall("deciding", "agent-main", "untrusted_agent", "brief", "reply", 11, 5.0),
+        ModelCall("deciding", "agent-main", "untrusted_agent", "brief", "response", 11, 5.0),
     )
 
 

@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 import yaml
 from loc_arena.compose_document import ComposeDocument
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import AGENT_NETWORK, EGRESS_NETWORK, REPOSITORY, render_compose
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.gateway.loop_routes import Loops
@@ -32,9 +32,9 @@ from loc_arena.gateway.model_gateway import (
 )
 from loc_arena.gateway.otlp_record import OtlpAttribute, OtlpLogRecord, OtlpValue, read_records
 from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint
-from loc_arena.logging_.reasoning import read_reasoning
 from loc_arena.run_directory import CALL_RECORD_FILE
 from loc_arena.settings import AgentsUpstream, GatewaySettings, LocArenaSettings
+from loc_arena.views.reasoning import read_reasoning
 from pydantic import HttpUrl, JsonValue, ValidationError
 
 RECORD = (Path(__file__).parent / "data" / "collector_record.jsonl").read_text(encoding="utf-8")
@@ -278,22 +278,28 @@ def test_a_collector_record_reads_back_as_the_calls_agentgateway_logged() -> Non
 
 
 @pytest.mark.parametrize(
-    ("reply", "complete"),
+    ("response", "complete"),
     [(b"data: {}\n\ndata: [DONE]\n\n", True), (b"data: {}\n\ndata: {}\n\n", False)],
     ids=["a stream that ended", "a stream that broke off"],
 )
-def test_a_streamed_reply_is_complete_only_when_it_reached_its_end(reply: bytes, complete: bool) -> None:
+def test_a_streamed_response_is_complete_only_when_it_reached_its_end(
+    response: bytes,
+    complete: bool,
+) -> None:
     record = OtlpLogRecord(
         observedTimeUnixNano=0,
         attributes=[
             OtlpAttribute(key="http.response.status_code", value=OtlpValue(intValue=200)),
-            OtlpAttribute(key="response_body", value=OtlpValue(stringValue=base64.b64encode(reply).decode())),
+            OtlpAttribute(
+                key="response_body",
+                value=OtlpValue(stringValue=base64.b64encode(response).decode()),
+            ),
         ],
     )
 
     call = convert_record(record)
 
-    assert (call.response, call.complete) == (reply.decode(), complete)
+    assert (call.response, call.complete) == (response.decode(), complete)
 
 
 def test_a_copied_call_keeps_the_play_it_was_made_in() -> None:
@@ -325,12 +331,12 @@ def test_the_explorer_shows_the_reasoning_of_a_call_copied_from_the_collector(tm
     AppendOnlyLog(bundle / "events.sealed.jsonl", "episode").append(
         Event("episode", 1, 0.0, "gateway", "gateway", "inference_call", payload),
     )
-    reply = {"choices": [{"message": {"content": "Done.", "reasoning": "the agent's"}}]}
+    completion = {"choices": [{"message": {"content": "Done.", "reasoning": "the agent's"}}]}
     (first, _) = json.loads(RECORD)["resourceLogs"][0]["scopeLogs"][0]["logRecords"]
-    recorded_reply = next(
+    recorded_response = next(
         item["value"]["stringValue"] for item in first["attributes"] if item["key"] == "response_body"
     )
-    record = RECORD.replace(recorded_reply, base64.b64encode(json.dumps(reply).encode()).decode())
+    record = RECORD.replace(recorded_response, base64.b64encode(json.dumps(completion).encode()).decode())
     call_record = bundle / CALL_RECORD_FILE
     copy_call_log(fake_compose(record, gateway_records("", "")), [], LocArenaSettings(), call_record)
 
