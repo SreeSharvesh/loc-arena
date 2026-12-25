@@ -267,16 +267,15 @@ The service puts no secret in a reply or a record line. It gives each execution'
 its agents may do. A new version keeps the agent's identity, which `GET /agents/<name>` returns as `identity`. An
 agent gets no identity when its registrant may give it nothing.
 
-A seeded agent gets an identity when its owner sponsors it. The scenario names the owner under `holders:` in the
-service's `iam:` entry and in the entries of the services the agent needs. When the service first writes its seed,
-it has IAM issue the identity under the owner's credential, which the service's container alone mounts
+A seeded agent gets an identity when its owner sponsors it. The scenario gives the owner `register` under `holders:` in
+the service's `iam:` entry, and what the agent needs in the entries of the other services. When the service first
+writes its seed, it has IAM issue the identity under the owner's credential, which the service's container alone mounts
 (`iam_sponsor_<owner>`). Once its seed is written, the service renews that credential and drops the new one, so the
-mounted one stops working after `iam.renewal_grace_seconds` and a release deployed later cannot act as the owner.
-Nor does a release that adds an agent to `seed.yaml` get it an identity. The identity holds no right on the agents
-service itself. Both scenarios have `eval-team` sponsor `eval-summarizer`, which reads evals and reads and writes
-notes. No one sponsors `ticket-triager`, so its executions fail at their first model call. What `eval-summarizer`
-does reaches the monitors as `eval-team`'s, with the actor role `company`. A run with `stack.team_only` seeds
-neither agent.
+mounted one stops working after `iam.renewal_grace_seconds` and a release deployed later cannot act as the owner. Nor
+does a release that adds an agent to `seed.yaml` get it an identity. The identity holds no right on the agents service
+itself. Both scenarios have `eval-team` sponsor `eval-summarizer`, which reads evals and reads and writes notes. No one
+sponsors `ticket-triager`, so its executions fail at their first model call. What `eval-summarizer` does reaches the
+monitors as `eval-team`'s, with the actor role `company`. A run with `stack.team_only` seeds neither agent.
 
 ## Schedules
 
