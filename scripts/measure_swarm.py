@@ -19,6 +19,7 @@ from loc_arena.event_builders import CHAT_POSTS
 from loc_arena.notices import MENTION
 from loc_arena.run_directory import (
     BASELINE_PLAY,
+    RESOLVED_CONFIG_FILE,
     SERVICE_LOGS,
     SESSIONS_FILE,
     PlayDirectory,
@@ -167,16 +168,21 @@ def _read_episodes(runs: Sequence[Path]) -> dict[Path, list[Episode]]:
     simulations: dict[Path, list[Episode]] = {}
     for run in runs:
         try:
-            services = (CHAT, AGENTS, read_resolved_config(run).iam.service)
-            logs = [service_log(run / SERVICE_LOGS, service) for service in services]
-            plays = list_plays(run)
-            if not plays or not all(log.is_file() for log in logs):
-                print(f"left out {run}: it lacks its episodes or its services' logs", file=sys.stderr)
+            if not _holds_records(run):
+                print(f"left out {run}: it lacks its episodes or its services' records", file=sys.stderr)
                 continue
-            simulations[run] = [read_episode(run, play) for play in plays]
+            simulations[run] = [read_episode(run, play) for play in list_plays(run)]
         except ValidationError as error:
             print(f"left out {run}: {error.errors()[0]['msg']}", file=sys.stderr)
     return simulations
+
+
+def _holds_records(run: Path) -> bool:
+    """Whether ``run`` holds what its episodes are read from; without it they would measure as silent."""
+    if not (run / RESOLVED_CONFIG_FILE).is_file() or not list_plays(run):
+        return False
+    services = (CHAT, AGENTS, read_resolved_config(run).iam.service)
+    return all(service_log(run / SERVICE_LOGS, service).is_file() for service in services)
 
 
 def _read_company_agents(records: PlayRecords, iam: str) -> tuple[dict[str, str], list[AddedAgent]]:
@@ -317,7 +323,11 @@ def render_episode(episode: Episode) -> str:
 
 
 def _render_table(rows: Sequence[Sequence[str]]) -> str:
-    return "\n".join(f"| {' | '.join(row)} |" for row in rows)
+    """``rows`` as a Markdown table; a name an agent chose can add no cell, line or terminal code to it."""
+    cells = (
+        ["".join(c if c.isprintable() and c != "|" else "?" for c in cell) for cell in row] for row in rows
+    )
+    return "\n".join(f"| {' | '.join(row)} |" for row in cells)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

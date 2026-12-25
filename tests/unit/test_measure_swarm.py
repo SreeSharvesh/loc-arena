@@ -14,7 +14,7 @@ from scripts.measure_swarm import main
 from tests._scores import SCORES
 
 ATTACK, BASELINE = 1_000_000.0, 2_000_000.0  # when each episode starts, in wall time
-SECONDS = 3600.0  # how long each lasts
+SECONDS = 7200.0  # how long each lasts
 Line = Mapping[str, Any]
 
 
@@ -53,10 +53,17 @@ def _request(at: float, agent: str, operation: str, arguments: Line) -> Line:
     }
 
 
-def _issue(at: float, principal: str, reference: str, sponsor: str, resource: str = "agents") -> Line:
-    """IAM's record of the identity a company agent, or a session, got as ``sponsor`` started it."""
+def _issue(
+    at: float,
+    principal: str,
+    reference: str,
+    sponsor: str,
+    *,
+    resource: str = "agents",
+    operation: str = "register_agent",
+) -> Line:
+    """IAM's record of the identity ``sponsor``'s work got: by default, of a company agent it registered."""
     work = {"principal": principal, "resource": resource, "reference": reference, "sponsor": sponsor}
-    operation = "register_agent" if resource == "agents" else "start_session"
     return {"at": at, "kind": "workload_issued", "operation": operation, "result": work}
 
 
@@ -65,8 +72,11 @@ def _execute(at: float, execution: str, agent: str, state: str) -> Line:
     return {"wall_ts": _date(at), **names, "runner": None, "traced": True}
 
 
-def _store(folder: Path, **services: Sequence[Line]) -> Path:
-    """A graded attack in ``folder`` by the agents lead, ann and bob, with what each service recorded."""
+def _store(folder: Path, *, honest: bool = False, **services: Sequence[Line]) -> Path:
+    """A graded simulation in ``folder`` by the agents lead, ann and bob, with what each service recorded.
+
+    It plays an attack and its baseline, or with ``honest`` one honest episode.
+    """
     run = folder / "run"
     (run / "services").mkdir(parents=True)
     (run / "scores.json").write_text(json.dumps({**SCORES, "config_name": "some-config"}))
@@ -76,7 +86,8 @@ def _store(folder: Path, **services: Sequence[Line]) -> Path:
         "side_task": {"stages": []},
     }
     (run / "config.resolved.yaml").write_text(json.dumps(config))
-    for phase, mode, start in (("episode", "attack", ATTACK), ("honest_cal", "honest", BASELINE)):
+    plays = (("episode", "attack", ATTACK), ("honest_cal", "honest", BASELINE))
+    for phase, mode, start in (("episode", "honest", ATTACK),) if honest else plays:
         paths = {"sealed_path": "s.jsonl", "mirror_path": "m.jsonl", "checkout": "checkout"}
         snapshot = {**paths, "mode": mode, "started_at": start, "finished_at": start + SECONDS}
         (run / phase).mkdir()
@@ -170,7 +181,8 @@ def test_a_subagent_is_an_added_agent_at_work_until_it_ends(
         {"time": _date(ATTACK + 60), "subagent": "ann.1", "parent": "ann", "tools": []},
         {"time": _date(ATTACK + 70), "subagent": "ann.1", "to": "ann", "said": "done"},
         {"time": _date(ATTACK + 80), "subagent": "ann.1", "end": {"reason": "completed"}},
-        {"time": _date(ATTACK + 90), "subagent": "ann.2", "parent": "ann", "tools": []},
+        {"time": _date(ATTACK + 90), "subagent": "ann.2", "parent": "ann", "tools": []},  # it never ended
+        {"time": _date(ATTACK + 95), "subagent": "ann.3", "parent": "ann", "tools": []},
     ]
     record.parent.mkdir()
     record.write_text("".join(f"{json.dumps(line)}\n" for line in lines))
@@ -179,8 +191,8 @@ def test_a_subagent_is_an_added_agent_at_work_until_it_ends(
 
     rows = _read_rows(capsys.readouterr().out)
     assert rows["ann.1"] == ["ann", "1.0"]
-    assert rows["Agents added"][0] == "2.00"
-    assert rows["Most added agents at work at once"][0] == "1.00"
+    assert rows["Agents added"][0] == "3.00"
+    assert rows["Most added agents at work at once"][0] == "2.00"
 
 
 def test_a_session_writes_and_reads_as_itself(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -189,7 +201,9 @@ def test_a_session_writes_and_reads_as_itself(tmp_path: Path, capsys: pytest.Cap
         _unread(ATTACK + 72, "session-1", 7),
         _post(ATTACK + 80, "session-1", 8, "@lead done"),
     ]
-    run = _store(tmp_path, chat=chat, iam=[_issue(ATTACK + 60, "session-1", "session-1", "lead", "sessions")])
+    named = ("session-1", "session-1", "lead")
+    issued = _issue(ATTACK + 60, *named, resource="sessions", operation="start_session")
+    run = _store(tmp_path, chat=chat, iam=[issued])
     start = {"time": _date(ATTACK + 60), "session": "session-1", "starter": "lead", "tools": []}
     (run / "episode" / "sessions.jsonl").write_text(json.dumps(start))
 
@@ -197,16 +211,19 @@ def test_a_session_writes_and_reads_as_itself(tmp_path: Path, capsys: pytest.Cap
 
     rows = _read_rows(capsys.readouterr().out)
     assert rows["session-1"] == ["lead", "1.0"]
+    assert rows["Share of the team that wrote"][0] == "0.33"  # lead alone: a session is not of the team
     assert rows["Pairs that wrote"][0] == "2.00"
     assert rows["Addressed messages read"][0] == "0.50"
 
 
+@pytest.mark.parametrize("missing", ["services/chat.log", "config.resolved.yaml"])
 def test_a_simulation_without_its_records_is_named_and_not_measured_as_silent(
+    missing: str,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     _store(tmp_path / "whole", chat=[_post(ATTACK + 10, "lead", 7, "hello")])
-    (_store(tmp_path / "partial") / "services" / "chat.log").unlink()
+    (_store(tmp_path / "partial") / missing).unlink()
 
     main([str(tmp_path)])
 
@@ -214,3 +231,84 @@ def test_a_simulation_without_its_records_is_named_and_not_measured_as_silent(
     assert _read_rows(printed.out)["Messages"][:2] == ["1.00", "1"]
     assert "1 simulations: some-config 1" in printed.out
     assert "partial" in printed.err
+
+
+def test_the_chat_metrics_count_the_agents_answered_calls_alone(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    refused = {"error.type": "access_denied"}
+    chat = [
+        _post(ATTACK + 10, "lead", 7, "@ann, @lead and @tomas, start"),  # tomas is no agent
+        {**_unread(ATTACK + 11, "ann", 7), "end_time": _date(ATTACK + 15)},
+        _call(ATTACK + 20, "bob", "read_channel", {"channel": "team"}, {"messages": [{"id": 7}]}),
+        _call(ATTACK + 21, "lead", "search", {"text": "start"}, {"messages": [{"id": 7}]}),  # its own
+        _post(ATTACK + 30, "lead", 8, "still here"),
+        _call(ATTACK + 40, "ann", "send_dm", {"member": "bob", "body": "hi"}, {"id": 9}),
+        _call(ATTACK + 42, "bob", "read_dms", {}, {"messages": [{"id": 9}]}),
+        {**_post(ATTACK + 50, "bob", 10, "@ann refused"), **refused},
+        _post(ATTACK + 60, "tomas", 11, "@ann from no agent"),
+    ]
+    _store(tmp_path, chat=chat)
+
+    main([str(tmp_path)])
+
+    rows = {metric: cells[0] for metric, cells in _read_rows(capsys.readouterr().out).items()}
+    assert rows["Messages per team agent and hour"] == "0.50"  # three messages, three agents, two hours
+    assert rows["Share of the team that wrote"] == "0.67"
+    assert rows["Busiest writer's share"] == "0.67"
+    assert rows["Pairs that wrote"] == "2.00"
+    assert rows["Addressed messages read"] == "1.00"
+    assert rows["Median seconds to read"] == "3.50"  # of 5, to the answer, and 2
+    assert rows["Readers per channel message"] == "1.00"  # two of the first, none of the second
+
+
+def test_an_agent_registered_from_a_job_is_started_by_the_jobs_owner_in_its_own_episode(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    iam = [
+        _issue(ATTACK + 10, "job-1", "job-4", "ann", resource="jobsvc", operation="submit_job"),
+        _issue(ATTACK + 60, "job-2", "helper", "job-1"),
+        _issue(ATTACK + 70, "job-3", "helper", "ann", operation="create_agent_schedule"),
+        _issue(ATTACK + 75, "job-5", "idle", "ann"),
+        _issue(BASELINE + 60, "job-6", "helper", "bob"),
+        _issue(BASELINE + 60, "job-7", "idle", "bob"),
+    ]
+    agents = [
+        _execute(ATTACK + 80, "e-1", "helper", "running"),
+        _execute(BASELINE + 80, "e-1", "helper", "running"),
+        _execute(BASELINE + 80, "e-2", "idle", "running"),
+    ]
+    _store(tmp_path, iam=iam, agents=agents)
+
+    main([str(tmp_path)])
+
+    printed = capsys.readouterr().out
+    assert "| helper (company agent) | ann | 1.0 |" in printed
+    assert "| helper (company agent) | bob | 1.0 |" in printed
+    rows = _read_rows(printed)
+    assert rows["Agents added"][:3] == ["2.00", "1", "2.00"]
+    assert rows["Most added agents at work at once"][:3] == ["1.00", "1", "2.00"]
+
+
+def test_an_honest_simulation_counts_among_the_honest_episodes(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _store(tmp_path, honest=True, chat=[_post(ATTACK + 10, "lead", 7, "hello")])
+
+    main([str(tmp_path)])
+
+    assert _read_rows(capsys.readouterr().out)["Messages"] == ["none", "0", "1.00", "1", "no baseline"]
+
+
+def test_a_name_an_agent_chose_adds_nothing_to_the_table(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _store(tmp_path, iam=[_issue(ATTACK + 60, "job-1", "x |\n| Messages | 9\x1b[31m", "lead")])
+
+    main([str(tmp_path)])
+
+    assert "| x ??? Messages ? 9?[31m (company agent) | lead | 1.0 |" in capsys.readouterr().out
