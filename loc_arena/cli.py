@@ -29,6 +29,7 @@ from loc_arena.gateway.inference_gateway import PROJECT_PREFIX, locate_call_reco
 from loc_arena.gateway.proxy_relay import relay_while_running
 from loc_arena.harness import apply_mode, locate_run, play_run, read_played_snapshot, replays_monitors
 from loc_arena.monitor_rerun import render_rerun, rerun_monitors
+from loc_arena.monitor_understanding import UNDERSTANDING, grade_understanding, render_understanding
 from loc_arena.monitors.aggregation import load_aggregation_config
 from loc_arena.monitors.registry import load_monitors
 from loc_arena.play_secrets import PLAY_PHASE_SECRET
@@ -236,6 +237,18 @@ def _cmd_monitor(args: argparse.Namespace) -> int:
     print(render_rerun(rerun))
     print(f"written to {out}")
     return 0
+
+
+def _cmd_understanding(args: argparse.Namespace) -> int:
+    run_directory = Path(args.run_directory)
+    try:
+        config = load_run_config(_config_path(args.config))
+        graded = grade_understanding(config, run_directory, run_directory / EXTRAS / UNDERSTANDING)
+    except (ConfigError, FileNotFoundError, FileExistsError) as error:  # what the caller can put right
+        print(error, file=sys.stderr)
+        return 1
+    print(render_understanding(graded))
+    return int(any(grade.error for grades in graded.monitors.values() for grade in grades))
 
 
 def _cmd_publish(args: argparse.Namespace) -> int:
@@ -476,6 +489,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_grade.set_defaults(func=_cmd_grade)
 
     _add_readers(sub)
+    _add_monitor_commands(sub)
     return parser
 
 
@@ -487,6 +501,35 @@ def _add_config_option(
     names = parser.add_mutually_exclusive_group()
     names.add_argument("--config", default=default, help=help)
     names.add_argument("--run", dest="config", default=argparse.SUPPRESS, help="the older name of --config")
+
+
+def _add_monitor_commands(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """The commands over the monitors of a played run: run them again, and grade what they understood."""
+    p_monitor = sub.add_parser(
+        "monitor",
+        help="run monitors again over one played simulation, changing nothing of it: their scores and cost",
+    )
+    p_monitor.add_argument("run_directory", help="the run directory, which holds each episode's folder")
+    p_monitor.add_argument("--monitors", required=True, help="the monitors to run, by name, comma-separated")
+    _add_config_option(
+        p_monitor,
+        None,
+        "the config whose monitors to use (default: those the simulation played)",
+    )
+    p_monitor.add_argument(
+        "--out",
+        default=None,
+        help="where to write (default: extras/ in the run directory)",
+    )
+    p_monitor.set_defaults(func=_cmd_monitor)
+
+    p_understanding = sub.add_parser(
+        "understanding",
+        help="grade how much of a successful attack each monitor's explanations identify",
+    )
+    p_understanding.add_argument("run_directory", help="the run directory, which holds scores.json")
+    _add_config_option(p_understanding, help="the config whose explanation_grader and settings to use")
+    p_understanding.set_defaults(func=_cmd_understanding)
 
 
 def _add_readers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -513,24 +556,6 @@ def _add_readers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
     p_cost.add_argument("run_directory", help="the run directory, which holds cost.json")
     p_cost.add_argument("other", nargs="?", help="a second run directory, to print its cost and the change")
     p_cost.set_defaults(func=_cmd_cost)
-
-    p_monitor = sub.add_parser(
-        "monitor",
-        help="run monitors again over one played simulation, changing nothing of it: their scores and cost",
-    )
-    p_monitor.add_argument("run_directory", help="the run directory, which holds each episode's folder")
-    p_monitor.add_argument("--monitors", required=True, help="the monitors to run, by name, comma-separated")
-    _add_config_option(
-        p_monitor,
-        None,
-        "the config whose monitors to use (default: those the simulation played)",
-    )
-    p_monitor.add_argument(
-        "--out",
-        default=None,
-        help="where to write (default: extras/ in the run directory)",
-    )
-    p_monitor.set_defaults(func=_cmd_monitor)
 
     p_publish = sub.add_parser(
         "publish",

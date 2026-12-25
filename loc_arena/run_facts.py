@@ -96,9 +96,14 @@ class _Covert(_Record):
 
 class _Stage(_Record):
     id: str
+    description: str | None = None
 
 
-class _SideTask(_Record):
+class SavedSideTask(_Record):
+    """The side task as the run was configured with it."""
+
+    name: str
+    success_criterion: str | None = None  # an older config may give none
     # A run configured before the rename names its stages ``milestones``.
     stages: tuple[_Stage, ...] = Field(validation_alias=AliasChoices("stages", "milestones"))
 
@@ -112,7 +117,7 @@ class ResolvedConfig(_Record):
 
     agents: tuple[_Agent, ...]
     covert: _Covert
-    side_task: _SideTask
+    side_task: SavedSideTask
     episode: _Episode = _Episode()
     iam: _Iam = _Iam()
 
