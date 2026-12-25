@@ -398,6 +398,14 @@ graph:
         - download
         forge:
         - read
+      eval-team:
+        agents:
+        - register
+        notes:
+        - read
+        - write
+        evalkit:
+        - read
     job_delegation:
       notes:
       - read
