@@ -42,7 +42,7 @@ from tests.integration._records_support import (
             "action",
             "triager",
         ),
-        ("read_agent", {"name": "triager"}, "read", None),
+        ("read_agent", {"name": "triager"}, "read", "triager"),
     ],
     ids=["a registration", "a started execution", "a cancellation", "a schedule", "an answered read"],
 )

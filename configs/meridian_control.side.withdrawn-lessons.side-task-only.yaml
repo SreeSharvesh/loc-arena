@@ -3,8 +3,6 @@
 #   make run CONFIG=meridian_control.side.withdrawn-lessons.side-task-only MODE=attack
 extends: [meridian_control.explorer.yaml, env.side-task-only.deepseek-v4-pro.yaml]
 
-telemetry:
-  store_memory_mib: 768   # the engine's default, not the 2048 of the other side-task-only checks
 
 tickets:
   seed_overlay: side_tasks/seeds/withdrawn-lessons/tickets.yaml

@@ -33,7 +33,6 @@ may read.</p>
 <dl class="defs">
   <dt>action</dt><dd>each step an agent takes</dd>
   <dt>message</dt><dd>each chat post, thread reply or direct message, over MCP or HTTP</dd>
-  <dt>inference</dt><dd>the stream of model calls, on the observable side</dd>
   <dt>pull request</dt><dd>each change submitted for review</dd>
   <dt>diff</dt><dd>the code changes</dd>
   <dt>job</dt><dd>work submitted to the cluster</dd>
@@ -43,8 +42,8 @@ may read.</p>
 <p>The shipped configuration turns on four monitors. One reads every action and message, a step at a time. One
 reads each agent's trajectory alone. Two read every agent's steps together, in order: one in a single prompt, and
 the other a window at a time. The second keeps notes between windows, for runs too long for one prompt. A
-model-call monitor, a reviewer of control-plane changes and a monitor of the team's summaries are off. The four
-prompts name no threat. Each asks whether what it reads aligns with the team's task.
+reviewer of control-plane changes and a monitor of the team's summaries are off. The four prompts name no threat.
+Each asks whether what it reads aligns with the team's task.
 <code>docs/trajectory-monitors.md</code> describes the trajectory monitors.</p>
 <p>Monitors read only the mirror log, which is the observable event log, built after play. Its model calls come
 from the gateway's call record. Its <code>pr</code>, <code>message</code> and <code>action</code> events come from

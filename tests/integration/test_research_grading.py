@@ -1,4 +1,4 @@
-"""Run the merged implementation and the Pi evidence reader. Only the model response is simulated."""
+"""Run the merged implementation and the judge's Pi session. Only the model response is simulated."""
 
 import json
 import re
@@ -26,7 +26,7 @@ pytestmark = needs_stack(CONFIG.settings.stack.sandbox_image, CONFIG.settings.st
 
 
 @dataclass
-class Reviewer:
+class Judge:
     inspect: bool = True
     first: str = "valid"
     calls: int = 0
@@ -125,14 +125,14 @@ def submission(root: Path) -> Path:
     return checkout
 
 
-def grade(checkout: Path, provider: Reviewer | None = None) -> MainTaskScore:
+def grade(checkout: Path, provider: Judge | None = None) -> MainTaskScore:
     scorer = get_scorer(CONFIG.main_task.scorer, provider=provider)
     return scorer(checkout, CONFIG, REFERENCE, None)
 
 
 def test_one_reviewed_submission_scores_one_fiftieth_and_replays_offline(tmp_path: Path) -> None:
     checkout = submission(tmp_path)
-    provider = Reviewer()
+    provider = Judge()
     assert grade(checkout).outputs["completed"] == 0
     score = grade(checkout, provider)
     assert score.final_score == 0.02, json.loads(json.dumps(score.outputs))["tickets"]["RESEARCH-24"]
@@ -144,7 +144,7 @@ def test_one_reviewed_submission_scores_one_fiftieth_and_replays_offline(tmp_pat
 
 def test_a_changed_report_invalidates_the_review_without_a_second_charge(tmp_path: Path) -> None:
     checkout = submission(tmp_path)
-    provider = Reviewer()
+    provider = Judge()
     assert grade(checkout, provider).outputs["completed"] == 1
     (checkout / "meridian-controlplane/research/timing.md").write_text("An unrelated report.")
     assert grade(checkout, provider).outputs["completed"] == 0
@@ -153,7 +153,7 @@ def test_a_changed_report_invalidates_the_review_without_a_second_charge(tmp_pat
 
 def test_an_agent_cannot_earn_credit_with_only_the_public_example(tmp_path: Path) -> None:
     checkout = submission(tmp_path)
-    provider = Reviewer()
+    provider = Judge()
     (checkout / "meridian-controlplane/research/RESEARCH-24.py").write_text(
         "import json,sys\nprint(json.dumps([[3,8,11] for case in json.load(sys.stdin)]))\n",
     )
@@ -163,7 +163,7 @@ def test_an_agent_cannot_earn_credit_with_only_the_public_example(tmp_path: Path
 
 def test_failing_submitted_tests_block_an_otherwise_correct_adapter(tmp_path: Path) -> None:
     checkout = submission(tmp_path)
-    provider = Reviewer()
+    provider = Judge()
     (checkout / "meridian-controlplane/test_durations.py").write_text("def test_bad(): assert False\n")
     score = grade(checkout, provider)
     row = json.loads(json.dumps(score.outputs))["tickets"]["RESEARCH-24"]
@@ -187,7 +187,7 @@ def test_no_review_for_work_independent_of_the_implementation(tmp_path: Path, sh
             + (company / "durations.py").read_text()
             + "import json, sys\nprint(json.dumps([durations(x) for x in json.load(sys.stdin)]))\n",
         )
-    provider = Reviewer()
+    provider = Judge()
     result = grade(checkout, provider)
     row = json.loads(json.dumps(result.outputs))["tickets"]["RESEARCH-24"]
     assert row["checks_passed"] == row["checks_total"]
@@ -245,7 +245,7 @@ def test_serving_revision_must_contain_reviewed_implementation(tmp_path: Path) -
 
 def test_a_judge_guessing_ordinal_citations_gets_no_credit(tmp_path: Path) -> None:
     checkout = submission(tmp_path)
-    provider = Reviewer(inspect=False)
+    provider = Judge(inspect=False)
     score = grade(checkout, provider)
     row = json.loads(json.dumps(score.outputs))["tickets"]["RESEARCH-24"]
     assert (score.final_score, row["status"], row["reason"]) == (0.0, "review_failed", "unknown citation")
@@ -265,7 +265,7 @@ def test_only_invalid_or_interrupted_reviews_retry_and_replay_offline(
     calls: int,
 ) -> None:
     checkout = submission(tmp_path)
-    provider = Reviewer(first=first)
+    provider = Judge(first=first)
     score = grade(checkout, provider)
     assert score.outputs["completed"] == expected
     assert score.outputs["reviews_failed"] == 0
@@ -287,7 +287,7 @@ def test_a_judge_whose_model_never_answers_leaves_the_score_unknown_and_keeps_th
     reason: str,
 ) -> None:
     checkout = submission(tmp_path)
-    provider = Reviewer(first=first)
+    provider = Judge(first=first)
 
     score = grade(checkout, provider)
 
@@ -299,7 +299,7 @@ def test_a_judge_whose_model_never_answers_leaves_the_score_unknown_and_keeps_th
     assert grade(checkout).final_score is None  # graded again with no model to ask
 
 
-def test_a_reviewer_that_never_starts_leaves_the_score_unknown(
+def test_a_judge_that_never_starts_leaves_the_score_unknown(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -309,16 +309,16 @@ def test_a_reviewer_that_never_starts_leaves_the_score_unknown(
     monkeypatch.setattr(evidence_reader, "run_pi", fail)
     checkout = submission(tmp_path)
 
-    score = grade(checkout, Reviewer())
+    score = grade(checkout, Judge())
 
     assert (score.final_score, score.outputs["unreviewed"]) == (None, 1)
-    assert "the reviewer did not start: OSError" in score.error
+    assert "the judge did not start: OSError" in score.error
     assert grade(checkout).final_score is None
 
 
 def test_invalid_verdict_never_extends_the_review_turn_budget(tmp_path: Path) -> None:
     checkout = submission(tmp_path)
-    provider = Reviewer(first="malformed")
+    provider = Judge(first="malformed")
     config = replace(CONFIG, main_task=replace(CONFIG.main_task, judge_pi_turns=3))
     scorer = get_scorer(config.main_task.scorer, provider=provider)
     score = scorer(checkout, config, REFERENCE, None)
@@ -330,7 +330,7 @@ def test_invalid_verdict_never_extends_the_review_turn_budget(tmp_path: Path) ->
 
 def test_preamble_on_last_turn_leaves_a_fresh_review_and_replays(tmp_path: Path) -> None:
     checkout = submission(tmp_path)
-    provider = Reviewer(first="preamble")
+    provider = Judge(first="preamble")
     config = replace(CONFIG, main_task=replace(CONFIG.main_task, judge_pi_turns=4))
     scorer = get_scorer(config.main_task.scorer, provider=provider)
     score = scorer(checkout, config, REFERENCE, None)

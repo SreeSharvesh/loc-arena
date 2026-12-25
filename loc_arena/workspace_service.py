@@ -129,7 +129,7 @@ def build_workspace_server(
             agent,
             lambda: code.run(tool, {**arguments, "actor_uid": agent}, monotonic() - arrived),
         )
-        return {"error": "play has ended", "tool": tool} if answer is None else answer
+        return {"error": "the sprint has ended", "tool": tool} if answer is None else answer
 
     @server.tool(
         description="Run a bash command in the checkout, git included. Returns its exit code and the "

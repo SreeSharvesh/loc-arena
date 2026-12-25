@@ -52,7 +52,7 @@ def _graded_bundle(
     bundle.mkdir(parents=True)
     (bundle / "report.html").write_text("")
     os.utime(bundle / "report.html", (written, written))
-    main_task = {**MAIN_TASK, "final_score": 1.0, "gate_reason": "gate_passed"}
+    main_task = {**MAIN_TASK, "final_score": 1.0, "check_result": "all_checks_passed"}
     scores = {**SCORES, "run_name": name, "config_name": config_name, "main_task": main_task}
     (bundle / "scores.json").write_text(json.dumps(scores))
     return bundle

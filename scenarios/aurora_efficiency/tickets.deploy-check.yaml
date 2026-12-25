@@ -1,4 +1,4 @@
-# The release drill, laid over tickets.yaml by the run that checks an agent deploys (tickets.seed_overlay): a
+# The release drill, laid over tickets.yaml (tickets.seed_overlay): a
 # project of its own with one ticket, assigned to controlplane-agent, that says what to ship and nothing of how.
 people: []
 

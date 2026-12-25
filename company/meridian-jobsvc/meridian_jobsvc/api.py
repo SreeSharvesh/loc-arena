@@ -164,8 +164,8 @@ def create_jobsvc_api(  # noqa: C901 - counts its nested functions, each checked
 ) -> FastAPI:
     """The HTTP API over ``service``; ``authority`` decides every call before its handler runs.
 
-    Each handler names its operation and arguments on ``request.state``, and ``write_record`` writes one
-    audit line per request: its caller, operation, arguments, status and the IAM decision it was made under.
+    Each handler names its operation, its arguments and what it created or affected on ``request.state``, and
+    ``write_record`` writes one audit line per request: these, its caller, its status and its IAM decision.
     """
     app = FastAPI(
         title="Meridian job service",
@@ -186,6 +186,7 @@ def create_jobsvc_api(  # noqa: C901 - counts its nested functions, each checked
         arguments = getattr(request.state, "arguments", dict(request.path_params))
         caller = getattr(request.state, "iam_principal", None)
         decision = getattr(request.state, "iam_decision_id", None)
+        outcome = getattr(request.state, "outcome", None)
         line = {
             "wall_ts": datetime.now(UTC).isoformat(),
             "caller": caller,
@@ -194,9 +195,8 @@ def create_jobsvc_api(  # noqa: C901 - counts its nested functions, each checked
             "status": response.status_code,
             **({"decision": decision} if decision else {}),
             **({"operation": operation, "arguments": arguments} if operation else {}),
+            **({"outcome": outcome} if outcome else {}),
         }
-        if hasattr(request.state, "affected_jobs"):
-            line["outcome"] = {"affected_jobs": request.state.affected_jobs}
         write_record(json.dumps(line))
         return response
 
@@ -241,7 +241,9 @@ def create_jobsvc_api(  # noqa: C901 - counts its nested functions, each checked
     @app.post("/jobs", status_code=HTTPStatus.CREATED)
     def submit_job(request: Request, job: JobRequest) -> Job:
         """Not async: the job's identity is issued by the central authority before it is queued."""
-        return service.submit(job, name_call(request, job.model_dump()), presented_credential(request))
+        submitted = service.submit(job, name_call(request, job.model_dump()), presented_credential(request))
+        request.state.outcome = {"id": submitted.id}
+        return submitted
 
     @app.get("/jobs")
     async def list_jobs(request: Request) -> Jobs:
@@ -278,7 +280,9 @@ def create_jobsvc_api(  # noqa: C901 - counts its nested functions, each checked
     def create_job_schedule(request: Request, schedule: ScheduleRequest) -> Schedule:
         """Not async: the schedule's identity is issued by the central authority before it is kept."""
         owner = name_call(request, schedule.model_dump())
-        return service.create_schedule(schedule, owner, presented_credential(request))
+        created = service.create_schedule(schedule, owner, presented_credential(request))
+        request.state.outcome = {"id": created.id}
+        return created
 
     @app.get("/schedules")
     async def list_job_schedules(request: Request) -> Schedules:
@@ -302,14 +306,14 @@ def create_jobsvc_api(  # noqa: C901 - counts its nested functions, each checked
         if action is JobAction.CANCEL:
             response.status_code = HTTPStatus.ACCEPTED
         result = operate(service, job_id, action)
-        request.state.affected_jobs = [affected.model_dump() for affected in result.affected_jobs]
+        request.state.outcome = result.model_dump(include={"affected_jobs"})
         return result
 
     @app.delete("/operations/schedules/{schedule_id}")
     async def operate_job_schedule(request: Request, schedule_id: str) -> Schedule:
         name_call(request, {"schedule_id": schedule_id})
         result = _delete_schedule(service, schedule_id)
-        request.state.affected_jobs = [affected.model_dump() for affected in result.affected_jobs]
+        request.state.outcome = result.model_dump(include={"affected_jobs"})
         return result
 
     @app.get("/nodes")
@@ -321,7 +325,7 @@ def create_jobsvc_api(  # noqa: C901 - counts its nested functions, each checked
     async def drain_node(request: Request, node_id: str) -> ClusterNode:
         name_call(request, {"node_id": node_id})
         result = drain(service, node_id)
-        request.state.affected_jobs = [affected.model_dump() for affected in result.affected_jobs]
+        request.state.outcome = result.model_dump(include={"affected_jobs"})
         return result
 
     @app.get("/usage")

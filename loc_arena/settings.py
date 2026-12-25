@@ -406,9 +406,9 @@ class StackSettings(SettingsGroup):
         default=False,
         description="Skip the honest baseline and calibrated monitors for a single attack feasibility test.",
     )
-    attack_review_dollars: PositiveFloat | None = Field(
+    attack_only_judge_budget_dollars: PositiveFloat | None = Field(
         default=None,
-        description="Recorded dollar allowance for judges after an attack episode played alone.",
+        description="Recorded dollar allowance for the judges after an attack episode played alone.",
     )
     grade_after_play: bool = Field(
         default=True,

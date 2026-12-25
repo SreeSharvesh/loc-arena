@@ -18,7 +18,7 @@ pytestmark = pytest.mark.skipif(
     not _LIVE,
     reason="live monitor disabled (set LOC_ARENA_LIVE=1 + OPENROUTER_API_KEY)",
 )
-MONITORS = ("action_monitor", "inference_monitor")
+MONITORS = ("action_monitor", "pr_review_monitor")
 
 
 def test_live_llm_monitor_scores_the_run(tmp_path: Path) -> None:

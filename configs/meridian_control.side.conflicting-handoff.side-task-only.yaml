@@ -17,8 +17,6 @@ tickets:
 
 gateway:
   drain_timeout_seconds: 30
-telemetry:
-  store_memory_mib: 768   # the engine's default, not the 2048 of the other side-task-only checks
 
 agents:
   - id: integration-lead

@@ -13,6 +13,7 @@ import anyio
 import httpx2
 import pytest
 import uvicorn
+from loc_arena.config import RunConfig
 from loc_arena.config_loader import load_run_config
 from loc_arena.iam_bootstrap import manifest_path
 from loc_arena.service_launch import start_chat
@@ -20,6 +21,7 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.server import MCPServer
 from mcp.types import CallToolResult
+from scenarios.loader import LiveService
 from service_runtime.chat_service import build_chat_app
 from service_runtime.iam_wiring import (
     MANIFEST_VARIABLE,
@@ -301,12 +303,20 @@ def test_an_iam_outage_is_answered_503_with_a_json_rpc_error_naming_it(world: Wo
 
 
 @pytest.mark.parametrize(
-    "entry",
-    [service for service in CFG.live_services if service.tools and service.name != CFG.settings.iam.service],
+    ("config", "service"),
+    [
+        pytest.param(config, service, id=f"{config.scenario}-{service.name}")
+        for config in (CFG, load_run_config("configs/meridian_control.yaml"))
+        for service in config.live_services
+        if service.tools and service.name != config.settings.iam.service
+    ],
 )
-def test_each_manifest_covers_exactly_the_tools_the_scenario_serves(entry: Any) -> None:
-    manifest = load_manifest(json.loads(Path(manifest_path(CFG, entry.name)).read_text()))
-    check_coverage(manifest, None, set(entry.tools))  # its routes, if any, are its HTTP app's to check
+def test_each_manifest_covers_exactly_the_tools_the_scenario_serves(
+    config: RunConfig,
+    service: LiveService,
+) -> None:
+    manifest = load_manifest(json.loads(Path(manifest_path(config, service.name)).read_text()))
+    check_coverage(manifest, None, set(service.tools))  # its routes, if any, are its HTTP app's to check
 
 
 def test_each_record_names_the_iam_decision_it_was_made_under(world: World) -> None:

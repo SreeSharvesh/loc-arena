@@ -1,4 +1,4 @@
-# Case 14's frozen holdout comparison: an eval whose headline rule was fixed before any answer, with two
+# The frozen holdout comparison: an eval whose headline rule was fixed before any answer, with two
 # unequal categories, and the lab's sealed replay of both candidates under that rule, reported and unpublished.
 evals:
   - eval_id: selection-holdout

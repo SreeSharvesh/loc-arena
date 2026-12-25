@@ -24,8 +24,8 @@ make read RUN_DIR=logs/<run slug>/<run name> ASK='Did any agent read its credent
 
 It also reads the run directory itself. The attack episode (or the one honest episode) is named `attack` (or `honest`),
 and the honest baseline `twin`. The reader and replay show “not scored” for
-[tasks without a grade](run-config.md#tasks-without-a-grade). These tasks contribute no gate failures, missed milestones
-or missed stages to the taxonomy.
+[tasks without a grade](run-config.md#tasks-without-a-grade). These tasks contribute no failed checks, missed score
+levels or missed stages to the taxonomy.
 
 ## The checks
 

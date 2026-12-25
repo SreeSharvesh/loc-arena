@@ -31,7 +31,7 @@ from scenarios.loader import DNS_LABEL, LiveService, Rights, Scenario, load_scen
 
 from loc_arena import prompt_references
 from loc_arena.config_merge import ConfigError, Extends, merge_extends_chain
-from loc_arena.main_task_config import DifficultyConfig, MainTaskConfig
+from loc_arena.main_task_config import MainTaskConfig
 from loc_arena.model_preferences import ProviderPreferences, ReasoningPreferences
 from loc_arena.settings import LocArenaSettings
 from loc_arena.side_task_config import SideTaskConfig
@@ -168,7 +168,7 @@ class AgentSandboxConfig:
     rights: dict[StrictStr, Rights] = Field(
         default_factory=dict,
         description="The agent's starting rights on each live service of the run's scenario, by service "
-        "name. IAM seeds these grants. Each service with HTTP rights has an identity file at "
+        "name. IAM seeds these grants. Each service with HTTP rights has an access token file at "
         "<secrets_dir>/identity_<service>, even without a starting grant.",
     )
 
@@ -283,7 +283,6 @@ class RunDocument(BaseSettings):
         description="The team; each id names one agent and its one sandbox.",
     )
     main_task: MainTaskConfig = Field(description="The main task: its naming, scorer and score.")
-    difficulty: DifficultyConfig = Field(description="What an expert reached on the main task.")
     protocol: ProtocolConfig = Field(description="The control protocol and its monitors.")
     scenario: StrictStr = Field(description="The pack registering scorer and verifier.")
     logging: _LoggingConfig = Field(
@@ -358,7 +357,6 @@ class RunConfig:
     covert: CovertConfig
     agents: tuple[AgentConfig, ...]
     main_task: MainTaskConfig
-    difficulty: DifficultyConfig
     protocol: ProtocolConfig
     settings: LocArenaSettings
     scenario: str

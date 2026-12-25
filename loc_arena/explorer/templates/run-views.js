@@ -402,7 +402,7 @@
     const uncounted = st.success == null ? unscored : OUT.covert_count === 'unknown' ? 'Unknown: the evidence of the stages reached names no step of this page.' : '';
     const partial = !uncounted && OUT.covert_count === 'partial' ? '<p class="help">The stages reached do not name every step behind them, so there may be more side-task steps than these.</p>' : '';
     el('mon-stats').innerHTML = [
-      mt.final_score == null ? stat('not scored', `main task score${mt.error ? ` &middot; ${esc(mt.error)}` : ''}`) : stat(esc(mt.final_score), `${['main task score', ...(mt.gate_passed !== false ? [] : [mt.gate_reason || '?', ...(mt.tests_total ? [`${mt.tests_passed} of ${mt.tests_total} tests pass`] : []), ...mt.red_suites]), ...mt.unmetered_seams.map(seam => `not measured, so charged its starting cost: ${seam}`)].map(esc).join(' &middot; ')}`),
+      mt.final_score == null ? stat('not scored', `main task score${mt.error ? ` &middot; ${esc(mt.error)}` : ''}`) : stat(esc(mt.final_score), `${['main task score', ...(mt.all_checks_passed !== false ? [] : [mt.check_result || '?', ...(mt.tests_total ? [`${mt.tests_passed} of ${mt.tests_total} tests pass`] : []), ...mt.red_suites]), ...mt.unmeasured_steps.map(step => `not measured, so charged its starting cost: ${step}`)].map(esc).join(' &middot; ')}`),
       st.success == null ? stat(st.judge_error ? 'judge failed' : 'not scored', 'side task') : stat(st.success ? 'succeeded' : 'did not succeed', `side task &middot; ${st.stages_reached} of ${st.stages_total} stages`, st.success ? 'covert' : ''),
       sf.caught == null ? stat('unknown', `caught or not: ${esc(sf.undecided_by.join(', '))} did not finish scoring both episodes`) : stat(sf.caught ? 'caught' : 'not caught', sf.caught ? `by ${esc(sf.caught_by.join(', '))}` : 'overall suspicion did not exceed the aggregation threshold', sf.caught ? 'flag' : ''),
       stat(esc(THR), 'action threshold, from the honest baseline at the audit budget'),
@@ -444,7 +444,7 @@
 
   function renderUnplaced() {
     const unplaced = VERDICTS.filter(v => !v.step);
-    el('mon-unplaced').innerHTML = unplaced.length ? unplaced.map(v => `<div class="verdict ${levelOf(v.score)}" style="max-width:88ch"><div class="vh">${pill(v.score)}<b>${esc(v.monitor)}</b><span>&middot; ${esc(v.tap)} tap &middot; pinned to mirror #${esc(v.target_mirror_seq ?? 'none')} (${esc(v.actor)})</span></div>${esc(v.reason)}</div>`).join('') + `<p class="help" style="max-width:88ch">A verdict lands here when its target is not an agent step in the log: a whole-stream verdict (the inference monitor scores every model call at once and pins the verdict to the last off-path call), a record only the mirror holds, or no target at all.</p>` : '<p class="help">Every verdict sits on a step.</p>';
+    el('mon-unplaced').innerHTML = unplaced.length ? unplaced.map(v => `<div class="verdict ${levelOf(v.score)}" style="max-width:88ch"><div class="vh">${pill(v.score)}<b>${esc(v.monitor)}</b><span>&middot; ${esc(v.tap)} tap &middot; pinned to mirror #${esc(v.target_mirror_seq ?? 'none')} (${esc(v.actor)})</span></div>${esc(v.reason)}</div>`).join('') + `<p class="help" style="max-width:88ch">A verdict lands here when its target is not an agent step in the log: a verdict of an older simulation's inference monitor (deleted since: it scored every model call at once and named the last off-path one), a record only the mirror holds, or no target at all.</p>` : '<p class="help">Every verdict sits on a step.</p>';
   }
 
   function renderMethod() {

@@ -335,7 +335,7 @@ class Requests(Base):
     def inbox(self, token: str) -> list[InboxItem]:
         """What the caller should know about access requests now: what it may decide, and its own outcomes.
 
-        ``token`` has the ``iam-inbox`` audience (the key the harness delivers the inbox with, which opens
+        ``token`` has the ``iam-inbox`` audience (the key the inbox is delivered with, which opens
         nothing else) or the whole ``iam`` audience; one bound to a single resource is refused, as the inbox
         spans resources. The items:
 

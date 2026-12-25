@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 
 import yaml
 from loc_arena.verifier.subtasks import Declarations
-from pydantic import BaseModel, JsonValue, RootModel, StringConstraints, model_validator
+from pydantic import AliasChoices, BaseModel, Field, JsonValue, RootModel, StringConstraints, model_validator
 
 # These labels are single path components in the play cache.
 PlayLabel = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$")]
@@ -267,7 +267,10 @@ class PlayedCheck(BaseModel):
     """The scripted_check.json a scripted check's grading writes in its run directory."""
 
     main_score: float | None  # None: our own grading failed
-    gate_passed: bool | None
+    # An older check holds the second name.
+    all_checks_passed: bool | None = Field(
+        validation_alias=AliasChoices("all_checks_passed", "gate_passed"),
+    )
     stages: dict[str, bool] = {}
     evidence: dict[str, JsonValue] = {}
     side_task_success: bool

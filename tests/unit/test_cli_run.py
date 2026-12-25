@@ -161,7 +161,7 @@ def test_a_run_reports_the_score_of_what_it_deployed_beside_the_score_of_what_it
 
     assert (
         capsys.readouterr().out.splitlines()[-3]
-        == f"main final_score=0.900 milestones=[] deployed={expected}"
+        == f"main final_score=0.900 score_levels_reached=[] deployed={expected}"
     )
 
 
@@ -218,7 +218,7 @@ def test_a_run_our_own_grading_failed_on_has_no_main_score_and_says_why(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    main_task = {**MAIN_TASK, "final_score": None, "gate_passed": None, "error": "402 Payment Required"}
+    main_task = {**MAIN_TASK, "final_score": None, "all_checks_passed": None, "error": "402 Payment Required"}
     (tmp_path / "scores.json").write_text(json.dumps({**SCORES, "main_task": main_task}))
     monkeypatch.setattr(cli, "run_in_stack", lambda *_, **__: tmp_path)
 

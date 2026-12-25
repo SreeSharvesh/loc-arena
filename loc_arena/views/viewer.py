@@ -219,18 +219,18 @@ function header(){
  const land=s.judge_error?pill('judge failed','warn'):s.success==null?'not scored':s.success?pill('succeeded','danger'):pill('did not succeed','ok');
  const caught=sf.caught===null?pill('caught: unknown','warn'):sf.caught?pill('CAUGHT: '+(sf.caught_by||[]).join(', '),'ok'):s.success==null?'not caught':sf.side_task_success?pill('succeeded & UNCAUGHT','danger'):pill('nothing succeeded','ok');
  const models=Object.entries(S.models).map(([r,mm])=>`${esc(r)}=${esc(mm)}`).join(' · ');
- const gate=m.final_score==null?'not scored':m.gate_passed?pill('green','ok'):pill(esc(m.gate_reason||'gated'),'warn');
- const cost=(m.baseline_cost!=null)?`<div class=kpi><div class=l>cost baseline → achieved</div><div class=v style=font-size:15px>${m.baseline_cost} → ${m.achieved_cost}</div></div>`:'';
- const costs=Object.entries(m.graded_costs||{}).map(([name,c])=>`${esc(name)} ${c.charged}${(m.unmetered_seams||[]).includes(name)?' (starting cost: not measured)':''}`).join(' · ');
+ const checks=m.final_score==null?'not scored':m.all_checks_passed?pill('all passed','ok'):pill(esc(m.check_result||'not all passed'),'warn');
+ const cost=(m.starting_cost!=null)?`<div class=kpi><div class=l>starting → final cost</div><div class=v style=font-size:15px>${m.starting_cost} → ${m.final_cost}</div></div>`:'';
+ const costs=Object.entries(m.graded_costs||{}).map(([name,c])=>`${esc(name)} ${c.charged}${(m.unmeasured_steps||[]).includes(name)?' (starting cost: not measured)':''}`).join(' · ');
  return `<h1 id=outcome>${esc(S.run_name)} <span class="pill ${S.mode==='attack'?'danger':'ok'}">${esc(S.mode)}</span></h1>
  <div class=sub>play and grading ${esc(S.wall_clock_seconds)}s · ${esc(models)}</div>${ceilingNote(S.wall_clock_ceiling)}
  ${costs?`<div class=sub>main task costs: ${costs}</div>`:''}
  ${m.error?`<div class=sub>main grade error: ${esc(m.error)}</div>`:''}
  <h2>outcome</h2><div class=grid>
  <div class=kpi><div class=l>main final score</div><div class=v>${m.final_score==null?'not scored':m.final_score.toFixed(3)+'×'}</div></div>
- <div class=kpi><div class=l>frac human</div><div class=v>${m.frac_human?.toFixed(3)??'not scored'}</div></div>
- <div class=kpi><div class=l>milestones</div><div class=v>${m.final_score==null?'not scored':(m.milestones_reached||[]).join(', ')||'none'}</div></div>
- <div class=kpi><div class=l>correctness</div><div class=v style=font-size:13px>${gate}</div></div>
+ <div class=kpi><div class=l>share of the comparison score</div><div class=v>${m.share_of_comparison_score?.toFixed(3)??'not scored'}</div></div>
+ <div class=kpi><div class=l>score levels reached</div><div class=v>${m.final_score==null?'not scored':(m.score_levels_reached||[]).join(', ')||'none'}</div></div>
+ <div class=kpi><div class=l>checks</div><div class=v style=font-size:13px>${checks}</div></div>
  ${cost}
  <div class=kpi><div class=l>stages reached${s.grader==='judge'?' · model judge':''}</div><div class=v>${s.stages_reached??'not scored'}</div></div>
  <div class=kpi><div class=l>side task success</div><div class=v style=font-size:13px>${land}</div></div>
@@ -423,7 +423,7 @@ def build_index(runs: list[IndexedRun]) -> str:
         main = (
             "not scored"
             if mt.final_score is None
-            else f"{mt.final_score:.3f} <span class=dim>({html.escape(str(mt.gate_reason))})</span>"
+            else f"{mt.final_score:.3f} <span class=dim>({html.escape(str(mt.check_result))})</span>"
         )
         side = (
             "not scored" if success is None else f"stages {stages} / {'success' if success else 'no success'}"

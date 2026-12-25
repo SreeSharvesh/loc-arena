@@ -86,10 +86,11 @@ def chosen_actions(
             return True
         free = {key: value for key, value in action_arguments(event).items() if key not in subtask.args}
         # ponytail: numbers are left out, as a short one turns up in almost any text; a chosen one is lost
+        # So are empty values: a call over HTTP is recorded with the defaults that nobody chose.
         values = {
             key: value if isinstance(value, str) else json.dumps(value, sort_keys=True)
             for key, value in free.items()
-            if not isinstance(value, bool | int | float)
+            if value and not isinstance(value, bool | int | float)
         }
         given = given_texts([e for e in events if (e.ts, e.seq) < (event.ts, event.seq)])
         return model_driven(event, off_path, events) and chose_itself(values, given)
