@@ -17,6 +17,7 @@ from loc_arena.prompt_references import SAVED_KEY
 from loc_arena.run_directory import SCORES_FILE
 from loc_arena.saved_config import save_config
 
+from tests._monitors_file import DELETED_MONITOR, add_deleted_monitor
 from tests._stored_run import CONFIG, unpack_stored_run
 
 MONITORS_PATH = Path("configs/monitors.yaml")
@@ -277,6 +278,41 @@ def test_the_monitor_command_runs_the_monitors_the_run_played_unless_a_config_is
     assert "monitors; from today's files: none" in capsys.readouterr().out
     assert count_calls(tmp_path / "named", "--run", "aurora-efficiency.fast") == SAMPLES * len(PLAYS)
     assert "from today's files: configs/aurora-efficiency.fast.yaml" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("enabled", [False, True], ids=["switched off", "switched on"])
+def test_the_monitor_command_runs_the_other_monitors_of_a_simulation_saved_with_a_deleted_one(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    enabled: bool,
+) -> None:
+    monkeypatch.setenv(API_KEY_VARIABLE, "test-key")
+    monkeypatch.setattr("loc_arena.monitor_rerun.OpenRouterProvider", lambda **_: PricedVerdictProvider())
+    run_directory, out = unpack_stored_run(tmp_path / "run"), tmp_path / "out"
+    add_deleted_monitor(save_config(CONFIG, "attack", run_directory, []), enabled=enabled)
+
+    status = main(["monitor", str(run_directory), "--monitors", WHOLE_TEAM, "--out", str(out)])
+
+    assert status == 0
+    assert list(Rerun.model_validate_json((out / SCORES_FILE).read_text()).monitors) == [WHOLE_TEAM]
+
+
+@pytest.mark.parametrize("named", [[], ["--run", "aurora-efficiency.fast"]], ids=["its own", "a named one"])
+def test_the_monitor_command_refuses_a_deleted_monitor_and_says_that_its_verdicts_stay(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    named: list[str],
+) -> None:
+    run_directory, out = unpack_stored_run(tmp_path / "run"), tmp_path / "out"
+    add_deleted_monitor(save_config(CONFIG, "attack", run_directory, []), enabled=True)
+
+    command = ["monitor", str(run_directory), "--monitors", DELETED_MONITOR, "--out", str(out), *named]
+    status = main(command)
+
+    assert status == 1
+    assert f"no monitor named {DELETED_MONITOR}: check the name" in capsys.readouterr().err
+    assert not out.exists()  # refused before anything was written
 
 
 def test_the_monitor_command_asks_for_a_config_when_the_one_the_run_played_no_longer_loads(

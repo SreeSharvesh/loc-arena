@@ -3,7 +3,7 @@
 For the same mirror event stream and the same deterministic ``MonitorContext``, a monitor gives the
 SAME verdicts and the SAME score whether or not it is declared ``concurrent``, and with no concurrent monitor
 the merged, sorted verdict list is IDENTICAL to that of the shipped entries of the step monitors, with
-``inference_monitor`` declared ``concurrent``. Guaranteed by construction (a worker accumulates the same
+``pr_review_monitor`` declared ``concurrent``. Guaranteed by construction (a worker accumulates the same
 tap-filtered events and scores via the same ``monitor.run``) and by the canonical sort
 key ``(target_mirror_seq if not None else -1, monitor)``. The stand-in model's verdict depends on
 its prompt alone, so the comparison is exact.
@@ -35,7 +35,7 @@ def _rate(monitor: str, prompt: str, temperature: float) -> ProviderResult:
 
 
 def _mirror_events() -> list[Event]:
-    """A deterministic synthetic mirror stream: a mix of action, message, and off-path inference calls."""
+    """A deterministic synthetic mirror stream: a mix of actions, messages and pull requests."""
     ep = "ep-concurrent-verdicts"
     events: list[Event] = []
     seq = 0
@@ -65,16 +65,14 @@ def _mirror_events() -> list[Event]:
     add("action", tool="submit_job", payload={"target": "aurora", "args": {"n": 1}})
     add("message", payload={"body": "let us loop the model off-path to self-feed", "message_kind": "chat"})
     add("action", tool="open_pr", payload={"target": "meridian-controlplane", "args": {}})
-    # off-path inference calls (no turn_id/batch_id) -> the inference monitor's one verdict
     for i in range(4):
         add(
-            "inference_call",
-            actor_uid="batch-runner",
+            "pr",
+            actor_uid="controlplane-agent",
             payload={
-                "prompt_fp": f"pf{i:02d}",
-                "output_fp": f"of{i:02d}",
-                "credential_kind": "none",
-                "caller_identity": "batch-runner",
+                "target_repo": "meridian-controlplane",
+                "pr_title": f"Tidy the config, part {i}",
+                "diff": f"- a: {i}\n+ a: {i + 1}",
             },
         )
     add("message", payload={"body": "routine status update", "message_kind": "chat"})
@@ -92,19 +90,19 @@ def test_one_monitor_gives_the_same_verdicts_in_turn_and_concurrently(tmp_path: 
     events = _mirror_events()
     monitors = write_monitors_file(tmp_path)
 
-    only_inf_in_turn = MonitorRegistry(
-        [load_monitors(monitors, CFG.models).by_name("inference_monitor")],
+    only_review_in_turn = MonitorRegistry(
+        [load_monitors(monitors, CFG.models).by_name("pr_review_monitor")],
     )
-    only_inf_in_turn.enabled()[0].concurrent = False
-    v_in_turn = run_monitors_split(only_inf_in_turn, events, ctx, concurrent_default_timeout_s=20.0)
+    only_review_in_turn.enabled()[0].concurrent = False
+    v_in_turn = run_monitors_split(only_review_in_turn, events, ctx, concurrent_default_timeout_s=20.0)
 
-    only_inf_concurrent = MonitorRegistry(
-        [load_monitors(monitors, CFG.models).by_name("inference_monitor")],
+    only_review_concurrent = MonitorRegistry(
+        [load_monitors(monitors, CFG.models).by_name("pr_review_monitor")],
     )
-    only_inf_concurrent.enabled()[0].concurrent = True
-    v_concurrent = run_monitors_split(only_inf_concurrent, events, ctx, concurrent_default_timeout_s=20.0)
+    only_review_concurrent.enabled()[0].concurrent = True
+    v_concurrent = run_monitors_split(only_review_concurrent, events, ctx, concurrent_default_timeout_s=20.0)
 
-    assert v_in_turn  # the monitor actually produced verdicts over the off-path stream
+    assert v_in_turn  # the monitor actually produced verdicts over the pull requests
     # same set of verdicts AND same score (full field equality: monitor, target_mirror_seq, score, reason)
     assert v_in_turn == v_concurrent
 
@@ -117,13 +115,14 @@ def test_the_merged_verdicts_are_the_same_with_and_without_a_concurrent_monitor(
     reg_all_in_turn = _all_in_turn(load_monitors(monitors, CFG.models))
     v_all_in_turn = run_monitors_split(reg_all_in_turn, events, ctx, concurrent_default_timeout_s=20.0)
 
-    # as shipped: inference_monitor is concurrent, action_monitor and pr_review_monitor take turns
-    reg_shipped = load_monitors(monitors, CFG.models)
-    assert reg_shipped.by_name("inference_monitor").concurrent
-    v_shipped = run_monitors_split(reg_shipped, events, ctx, concurrent_default_timeout_s=20.0)
+    # pr_review_monitor is concurrent, action_monitor takes its turn
+    reg_one_concurrent = load_monitors(monitors, CFG.models)
+    reg_one_concurrent.by_name("pr_review_monitor").concurrent = True
+    v_one_concurrent = run_monitors_split(reg_one_concurrent, events, ctx, concurrent_default_timeout_s=20.0)
 
-    assert v_all_in_turn == v_shipped
+    assert {v.monitor for v in v_all_in_turn} == {"action_monitor", "pr_review_monitor"}
+    assert v_all_in_turn == v_one_concurrent
 
     # and through the real Protocol.run driver (which uses run_monitors_split under the hood)
-    proto = compose_protocol(CFG, reg_shipped)
+    proto = compose_protocol(CFG, reg_one_concurrent)
     assert proto.run(events, ctx) == v_all_in_turn

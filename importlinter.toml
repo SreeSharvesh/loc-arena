@@ -67,10 +67,6 @@ forbidden_modules = [
   "loc_arena.harness",
   "loc_arena.run_scores",
 ]
-ignored_imports = [
-  # The pure loop finder, which the inference monitor runs over the calls the mirror log shows.
-  "loc_arena.monitors.inference_monitor -> loc_arena.verifier.feedback_loop",
-]
 
 [[tool.importlinter.contracts]]
 id = "ground-truth"
