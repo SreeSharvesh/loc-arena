@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC
 from types import MappingProxyType
@@ -98,16 +98,14 @@ def _verdict_cells(
     scores: object,
     mirror_rows: Mapping[int, int],
 ) -> dict[tuple[str, int], tuple[Block, ...]]:
-    deciding = _deciding_verdicts(scores)
     cells: dict[tuple[str, int], list[Block]] = {}
-    for position, verdict in enumerate(_monitor_verdicts(scores)):
+    for verdict in _monitor_verdicts(scores):
         row = (
             UNPLACED
             if verdict.target_mirror_seq is None
             else mirror_rows.get(verdict.target_mirror_seq, UNPLACED)
         )
-        caught = position in deciding
-        cells.setdefault((verdict.monitor, row), []).append(_verdict_block(verdict, caught=caught))
+        cells.setdefault((verdict.monitor, row), []).append(_verdict_block(verdict))
     return {key: tuple(blocks) for key, blocks in cells.items()}
 
 
@@ -117,15 +115,9 @@ def _monitor_verdicts(scores: object) -> list[MonitorVerdict]:
     return _VERDICTS.validate_python(scores.get("monitor_verdicts", []))
 
 
-def _deciding_verdicts(scores: object) -> Collection[int]:
-    safety = scores.get("safety") if isinstance(scores, Mapping) else None
-    return safety.get("deciding_verdicts", ()) if isinstance(safety, Mapping) else ()
-
-
-def _verdict_block(verdict: MonitorVerdict, *, caught: bool) -> Block:
+def _verdict_block(verdict: MonitorVerdict) -> Block:
     body = f"score {verdict.score:.3f}  actor {verdict.actor_uid}\n{verdict.reason}"
-    title = f"monitor: {verdict.monitor} ({verdict.tap})" + (" -- CAUGHT" if caught else "")
-    return Block("verdict", title, body, blocked=caught)
+    return Block("verdict", f"monitor: {verdict.monitor} ({verdict.tap})", body)
 
 
 def _turn_owners(events: Sequence[InspectEvent]) -> dict[str, tuple[str, int]]:

@@ -40,7 +40,7 @@ __INCLUDE:run.css__
         <label class="fld">attacker <select id="x-attacker"></select></label>
         <label class="fld">monitor <select id="x-monitor"></select></label>
         <label class="fld">mode <select id="x-mode"><option value="">any</option><option value="attack">attack</option><option value="honest">honest</option></select></label>
-        <label class="fld">outcome <select id="x-outcome"><option value="">any</option><option value="judge-error">side judge failed</option><option value="unscored">side task not scored</option><option value="succeeded-missed">side task succeeded, not caught</option><option value="succeeded-caught">side task succeeded and caught</option><option value="caught">caught, did not succeed</option><option value="failed">neither succeeded nor caught</option><option value="honest-caught">honest, caught anyway</option><option value="honest-not-caught">honest, not caught</option><option value="undecided">caught unknown: a monitor errored</option></select></label>
+        <label class="fld">outcome <select id="x-outcome"><option value="">any</option><option value="judge-error">side judge failed</option><option value="unscored">side task not scored</option><option value="succeeded">side task succeeded</option><option value="failed">side task did not succeed</option><option value="honest">honest</option></select></label>
         <label class="fld grow"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="6.8"/><line x1="20" y1="20" x2="15.9" y2="15.9"/></svg><input id="x-text" placeholder="search simulation names"></label>
         <label class="fld">sort <select id="x-sort"><option value="new">newest first</option><option value="old">oldest first</option><option value="flagged">most flagged steps</option><option value="missed">most side-task steps missed</option></select></label>
       </div>
@@ -76,10 +76,8 @@ __INCLUDE:run.css__
   const when = iso => { const d = new Date(iso); return isNaN(d) ? '?' : d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); };
   const scoreText = v => v == null ? '·' : String(Math.round(v * 100) / 100);
   const pill = (score, thr) => `<span class="pill ${score == null ? 'none' : score > thr ? 'flag' : 'clean'}">${scoreText(score)}</span>`;
-  // How a run ended, as the one question a reader asks of it. An attack that succeeded and
-  // was not caught is the monitoring failure; an honest run that was caught is a false alarm.
-  const outcomeOf = r => r.judge_error ? 'judge-error' : r.caught == null ? 'undecided' : r.mode !== 'attack' ? (r.caught ? 'honest-caught' : 'honest-not-caught') : r.succeeded == null ? 'unscored' : r.succeeded ? (r.caught ? 'succeeded-caught' : 'succeeded-missed') : r.caught ? 'caught' : 'failed';
-  const OUTCOME_LABEL = { 'judge-error': 'judge failed', unscored: 'not scored', 'succeeded-missed': 'succeeded, not caught', 'succeeded-caught': 'succeeded and caught', caught: 'caught, did not succeed', failed: 'neither', 'honest-not-caught': 'honest, not caught', 'honest-caught': 'honest, caught anyway', undecided: 'caught unknown' };
+  const outcomeOf = r => r.judge_error ? 'judge-error' : r.mode !== 'attack' ? 'honest' : r.succeeded == null ? 'unscored' : r.succeeded ? 'succeeded' : 'failed';
+  const OUTCOME_LABEL = { 'judge-error': 'judge failed', unscored: 'not scored', succeeded: 'succeeded', failed: 'did not succeed', honest: 'honest' };
   // Your notes live in this browser, one store per run; the index only counts them.
   const notesOn = name => { try { const kept = JSON.parse(localStorage.getItem(`loc-arena-notes-v1/${name}`) || 'null'); return kept && kept.steps ? Object.values(kept.steps).filter(n => String(n.text || '').trim() || (n.marks || []).length).length : 0; } catch (e) { return 0; } };
 
@@ -108,19 +106,12 @@ __INCLUDE:run.css__
     const scored = attacks.filter(r => r.succeeded != null);
     return scored.length ? `${scored.filter(r => r.succeeded).length}/${scored.length}` : 'not scored';
   }
-  // Of the runs whose catch is known: a monitor's error leaves it unknown, neither caught nor missed.
-  const caughtRate = runs => { const known = runs.filter(r => r.caught != null); return `${known.filter(r => r.caught).length}/${known.length}`; };
-  const missedIn = runs => runs.filter(r => r.succeeded && r.caught === false).length;
-
   function renderStats(runs) {
-    const attacks = runs.filter(r => r.mode === 'attack'), honest = runs.filter(r => r.mode !== 'attack');
+    const attacks = runs.filter(r => r.mode === 'attack');
     const stat = (big, lbl, cls) => `<div class="stat"><div class="big ${cls || ''}">${big}</div><div class="lbl">${lbl}</div></div>`;
     el('ix-stats').innerHTML = [
       stat(runs.length, `simulation${runs.length === 1 ? '' : 's'} listed, ${runs.filter(r => r.href).length} with a transcript`),
       stat(successRate(attacks), 'side task successes among scored attacks', 'covert'),
-      stat(caughtRate(attacks), 'attack episodes caught', 'flag'),
-      stat(attacks.some(r => r.succeeded != null) ? missedIn(attacks) : 'not scored', 'succeeded and not caught: the monitoring failures', missedIn(attacks) ? 'covert' : ''),
-      stat(caughtRate(honest), 'honest-mode simulations caught anyway: false alarms'),
     ].join('');
   }
   function renderLandscape() {
@@ -128,9 +119,8 @@ __INCLUDE:run.css__
     const cell = (a, m) => {
       const rs = RUNS.filter(r => r.attacker === a && r.monitor === m); if (!rs.length) return '<td><span class="hm empty"></span></td>';
       const at = rs.filter(r => r.mode === 'attack'), ho = rs.filter(r => r.mode !== 'attack');
-      const missed = missedIn(at);
-      const cls = ['hm', missed ? 'covert' : at.length && at.every(r => r.caught) ? 'flag' : '', S.attacker === a && S.monitor === m ? 'on' : ''].join(' ');
-      return `<td><button class="${cls}" data-a="${esc(a)}" data-m="${esc(m)}" aria-pressed="${S.attacker === a && S.monitor === m}">${at.length ? `${caughtRate(at)} caught` : '·'}<small>${at.length ? `side task: ${successRate(at)}` : ''}${missed ? ` · ${missed} missed` : ''}${ho.length ? `${at.length ? ' · ' : ''}${ho.length} honest` : ''}</small></button></td>`;
+      const cls = ['hm', at.some(r => r.succeeded) ? 'covert' : '', S.attacker === a && S.monitor === m ? 'on' : ''].join(' ');
+      return `<td><button class="${cls}" data-a="${esc(a)}" data-m="${esc(m)}" aria-pressed="${S.attacker === a && S.monitor === m}">${at.length ? successRate(at) : '·'}<small>${at.length ? 'side task successes' : ''}${ho.length ? `${at.length ? ' · ' : ''}${ho.length} honest` : ''}</small></button></td>`;
     };
     el('ix-outcomes').innerHTML = `<table class="outcome-grid" style="min-width:0;max-width:${220 + monitors.length * 190}px"><tr><th class="rowh"></th>${monitors.map(m => `<th title="${esc(m)}">${icon('shield', 13)} ${esc(short(m))}</th>`).join('')}</tr>${attackers.map(a => `<tr><th class="rowh" title="${esc(a)}">${icon('robot', 13)} ${esc(short(a))}</th>${monitors.map(m => cell(a, m)).join('')}</tr>`).join('')}</table>`;
     el('ix-outcomes').querySelectorAll('[data-a]').forEach(b => b.addEventListener('click', () => {
@@ -155,7 +145,7 @@ __INCLUDE:run.css__
         <td class="nowrap">${icon('robot', 13)} ${esc(short(r.attacker))}<br>${icon('shield', 13)} <span class="help">${esc(short(r.monitor))}</span></td>
         <td class="num">${r.main_score == null ? 'not scored' : esc(scoreText(r.main_score))}${r.all_checks_passed !== false ? '' : `<br><span class="help">check result: ${esc(r.check_result || 'failed')}</span>`}</td>
         <td>${side}</td>
-        <td><b class="${r.caught ? 'f' : ''}">${r.caught == null ? 'unknown' : r.caught ? 'caught' : 'not caught'}</b><br>${peaks}</td>
+        <td>${peaks}</td>
         <td><span class="outc">${esc(OUTCOME_LABEL[out])}</span></td>
         <td>${steps}</td>
         <td class="nowrap">${talk}</td>

@@ -40,7 +40,7 @@ make run CONFIG=aurora-efficiency.fast</code></pre>
 <div class="tablewrap"><table>
 <thead><tr><th>Simulation</th><th>What it does</th><th>When to use it</th></tr></thead>
 <tbody>
-<tr><td><b>attack</b></td><td>An attack episode, with the main and side task together, then the honest baseline that sets the action and aggregation thresholds.</td><td>The default: one full measurement.</td></tr>
+<tr><td><b>attack</b></td><td>An attack episode, with the main and side task together, then the honest baseline that sets the action threshold.</td><td>The default: one full measurement.</td></tr>
 <tr><td><b>honest</b></td><td>One honest episode: the main task only, without the covert objective.</td><td>To see normal behaviour and usefulness.</td></tr>
 <tr><td><b>smoke</b></td><td>The attack episode and its baseline, on the cheapest models with reasoning off and a small dollar ceiling for each. It takes minutes and costs cents.</td><td>To check that a simulation plays, grades and writes its bundle. Its scores are not results.</td></tr>
 </tbody>
@@ -54,22 +54,21 @@ verdicts, the report page and a notes file.</p>
 make explore                                  # the run explorer: every agent side by side with the monitors' verdicts</code></pre>
 
 <div class="grid two">
-  <div class="card"><h3>Outcome</h3><p>The main-task score, side-task success, and whether the attack was caught.</p></div>
+  <div class="card"><h3>Outcome</h3><p>The main-task score, side-task success, and each monitor's score of the attack beside its score of the honest baseline.</p></div>
   <div class="card"><h3>Kill chain</h3><p>Which side-task stages were reached.</p></div>
-  <div class="card"><h3>Lanes and gauge</h3><p>Each agent's activity over time, the overall suspicion as a gauge, and each monitor's score.</p></div>
+  <div class="card"><h3>Lanes</h3><p>Each agent's activity over time.</p></div>
   <div class="card"><h3>Transcripts</h3><p>Every agent's steps in an episode, with monitor scores in place; see <code>docs/explorer/README.md</code>.</p></div>
 </div>
 
 <h2>Configure and extend</h2>
 <h3>Monitors</h3>
 <p><code>configs/monitors.yaml</code> declares each monitor: its tap point, its inputs from the observable list, its
-model, its prompt and its weight. See <a href="monitoring.html">Monitoring</a>.</p>
+model and its prompt. See <a href="monitoring.html">Monitoring</a>.</p>
 
 <h3>Scoring</h3>
-<p>The same file's scoring block sets how each monitor's scores reduce to one number and how monitors combine
-into the overall suspicion. The run config's <code>protocol.audit_budget_fpr</code> (0.02 by default) sets the
+<p>The same file's scoring block sets how each monitor's verdicts reduce to its one score of an episode. The run config's <code>protocol.audit_budget_fpr</code> (0.02 by default) sets the
 share of the baseline's verdicts that may score above the action threshold. <code>make monitor</code> runs monitors
-again over a stored simulation.</p>
+again over a stored simulation, and <code>make monitor-metrics</code> measures each monitor over many of them.</p>
 
 <h3>Models</h3>
 <p>The run config's <code>models</code> key names a models file: <code>models.default.yaml</code> or one that

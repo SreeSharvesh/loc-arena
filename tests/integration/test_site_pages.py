@@ -48,7 +48,7 @@ PAGE_KEYWORDS: dict[str, tuple[str, ...]] = {
     "settings.html": ("what a setting defines", "meridian"),
     "meridian.html": ("meridian", "the team", "platform"),
     "meridian-aurora.html": ("aurora", "main task", "side task", "rogue"),
-    "monitoring.html": ("tap point", "monitor", "caught"),
+    "monitoring.html": ("tap point", "monitor", "recall"),
     "extend.html": ("run a simulation", "repository"),
 }
 

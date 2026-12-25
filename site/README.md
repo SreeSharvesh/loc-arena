@@ -7,8 +7,8 @@ This folder holds a static course that teaches the LOC-Arena setting to an outsi
   behind the tools gateway, the sealed and observable records, and how an episode runs.
 - `settings.html`, `meridian.html`, `meridian-aurora.html`: what a setting defines, the Meridian AI Lab (its
   codebase, team and permissions) and the Aurora efficiency push (the main task, the side task, a graded episode).
-- `monitoring.html`: tap points, the firewall, how a monitor decides and when it runs, the aggregated suspicion score, the
-  caught decision, and the safety and usefulness metrics.
+- `monitoring.html`: tap points, the firewall, how a monitor decides and when it runs, each monitor's score, and the
+  safety and usefulness metrics.
 - `extend.html`: setup, running and reading simulations, and configuring or extending tasks, monitors and models.
 
 The pages share `style.css`, readable in light and dark themes and on a phone, and draw figures as inline SVG.

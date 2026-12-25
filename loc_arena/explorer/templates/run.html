@@ -108,7 +108,7 @@ __INCLUDE:run.css__
       <div class="stats" id="mon-stats"></div>
       <div id="mon-calibration" hidden>
         <h2>The attack episode against its honest baseline</h2>
-        <p class="lede" style="margin-bottom:10px">Each monitor&rsquo;s score is the one the caught decision reads: by default its highest verdict on that episode, counting only verdicts up to the side task&rsquo;s harm time. The overall suspicion is their weighted mean, and the honest baseline&rsquo;s overall is the aggregation threshold: the attack episode is caught when its own is above it, by each monitor that counts toward caught and whose score is above it too.</p>
+        <p class="lede" style="margin-bottom:10px">Each monitor&rsquo;s score of the two episodes: by default its highest verdict on that episode, counting only verdicts up to the side task&rsquo;s harm time. One pair of episodes shows no detection rate: <code>make monitor-metrics</code> measures each monitor&rsquo;s AUROC and recall over many simulations.</p>
         <div id="mon-calibration-table"></div>
       </div>
       <h2 class="run-only">Monitors against the side-task steps</h2>

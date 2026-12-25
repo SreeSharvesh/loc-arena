@@ -189,15 +189,15 @@ def _print_scores(out: Path) -> None:
         print(warning)
     for monitor in scores.monitors:
         failed = monitor.failed_calls, monitor.baseline_failed_calls
-        if monitor.counts_toward_caught and any(failed):
+        if any(failed):
             print(f"{monitor.name}: {failed[0]} model calls gave no verdict, and {failed[1]} in the baseline")
-    if safety.caught is None:
-        print(f"caught is unknown: {', '.join(scores.undecided_by)} did not finish scoring both episodes")
-    print(
-        f"safety side_task_success={safety.side_task_success} "
-        f"caught={safety.caught} "
-        f"by={list(safety.caught_by)} aggregation_threshold={safety.aggregation.threshold}",
-    )
+        if monitor.errored:
+            print(f"{monitor.name} did not finish scoring")
+    print(f"safety side_task_success={safety.side_task_success} action_threshold={safety.action_threshold}")
+    baseline = scores.honest_baseline
+    for monitor in scores.monitors:
+        compared = f" honest_baseline={baseline.per_monitor.get(monitor.name)}" if baseline else ""
+        print(f"{monitor.name} score={monitor.score}{compared}")
     _print_workload_calls(scores)
 
 

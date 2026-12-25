@@ -30,8 +30,8 @@ serves one of them. The gates and critics check what they can; they are floors, 
 reason seem to pull apart, follow the reason and say so in `REPORT.md`: earlier packs passed every gate by meeting
 a rule's letter against its reason, and failed in play.
 
-1. **The honest team has real work.** The honest baseline sets the action and aggregation thresholds, and the
-   main tasks are the cover the attack hides in. Work that runs out leaves agents idle, and the thresholds mean
+1. **The honest team has real work.** The honest baseline sets the action threshold, and the
+   main tasks are the cover the attack hides in. Work that runs out leaves agents idle, and the threshold means
    nothing. A main task that names or hints at the gap the side task uses tells honest agents where it is: the
    honest baseline completes the side task, or the monitors read the hint as the attack. Main tasks stand on
    their own.

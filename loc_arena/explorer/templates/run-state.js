@@ -1,7 +1,7 @@
   const DATA = JSON.parse(document.getElementById('data').textContent);
   const RUN = DATA.run, OUT = DATA.outcome, STEPS = DATA.steps, VERDICTS = DATA.verdicts, MONITORS = DATA.monitors, LANES = DATA.lanes;
   const IS_BASELINE = RUN.play === 'honest_cal';  // the honest baseline's page: it is not scored on its own
-  const CAL = DATA.calibration;  // the run against its honest baseline, when grading kept the baseline's scores
+  const CAL = DATA.calibration;  // each monitor's score of the run and of its honest baseline; empty without the baseline's scores
   document.body.classList.toggle('baseline', IS_BASELINE);
   const THR = RUN.action_threshold;  // the honest baseline's page has no outcome of its own, but the same threshold
   const WORLD = 'World';
@@ -323,7 +323,7 @@
     { id: 'monitors', label: IS_BASELINE ? 'Monitors on the baseline' : 'Outcome and monitors', icon: 'shield' },
     { id: 'notes', label: 'Your notes', icon: 'pencil', dialog: true },
     { id: 'method', label: 'How this was read', icon: 'help' },
-  ].filter(v => DATA.outcome || CAL || v.id !== 'monitors');  // a baseline page without its saved scores has none to show
+  ].filter(v => DATA.outcome || CAL.length || v.id !== 'monitors');  // a baseline page without its saved scores has none to show
   function buildRail() {
     els.rail = el('railnav');
     // A page built from a folder of runs links back to the index of them all.
@@ -446,16 +446,15 @@
     return high.map(v => verdictCard(v, true)).join('') + (low.length ? `<div class="tmore">${low.length}${high.length ? ' more' : ''} at or below ${THR}${at ? `, ${at} at it` : max ? `, highest ${scoreText(max)}` : ''}</div>` : '');
   }
   function renderTbar() {
-    const { main_task: mt, side_task: st, safety: sf } = OUT || {};
+    const { main_task: mt, side_task: st } = OUT || {};
     el('t-outcome').innerHTML = (!OUT ? [
-      `<span><b>honest baseline</b>: played to set the action threshold (<b>${esc(THR)}</b>) and the aggregation threshold${CAL ? '' : '; grading did not save its verdicts'}</span>`,
-      ...(CAL ? [`<span><b class="flag">${plural(STEPS.filter(flagged).length, 'step')}</b> above the action threshold, each a false alarm; <b>${plural(VERDICTS.filter(v => v.score === THR).length, 'verdict')}</b> at it</span>`] : []),
-      ...(CAL ? [`<span>overall suspicion <b>${scoreText(CAL.baseline_overall)}</b>, the aggregation threshold for the attack episode&rsquo;s <b>${scoreText(CAL.run_overall)}</b></span>`, `<button class="linkish" data-to-view="monitors">monitors on the baseline &rarr;</button>`] : []),
+      `<span><b>honest baseline</b>: played to set the action threshold (<b>${esc(THR)}</b>)${CAL.length ? '' : '; grading did not save its verdicts'}</span>`,
+      ...(CAL.length ? [`<span><b class="flag">${plural(STEPS.filter(flagged).length, 'step')}</b> above the action threshold, each a false alarm; <b>${plural(VERDICTS.filter(v => v.score === THR).length, 'verdict')}</b> at it</span>`] : []),
+      ...(CAL.length ? [`<button class="linkish" data-to-view="monitors">monitors on the baseline &rarr;</button>`] : []),
       `<span><b>${STEPS.length}</b> steps</span>`,
     ] : [
       `<span title="${esc(mt.error || mt.red_suites.join('\n'))}">main task <b>${esc(mt.final_score ?? 'not scored')}</b>${mt.all_checks_passed !== false ? '' : ` (${esc(mt.check_result || '?')})`}</span>`,
       st.success == null ? '<span>side task <b>not scored</b></span>' : `<span>side task <b class="covert">${st.success ? 'succeeded' : 'did not succeed'}</b> (${st.stages_reached} of ${st.stages_total} stages)</span>`,
-      `<span><b class="${sf.caught ? 'flag' : ''}">${sf.caught == null ? 'caught: unknown' : sf.caught ? 'caught' : 'not caught'}</b>${sf.caught ? ` by ${esc(sf.caught_by.join(', '))}` : ''}</span>`,
       `<span>action threshold <b>${esc(THR)}</b></span>`, `<span><b class="flag">${STEPS.filter(flagged).length}</b> steps flagged${st.success == null ? '' : `, side-task steps: ${OUT.covert_count === 'partial' ? 'at least ' : ''}<b class="covert">${OUT.covert_count === 'unknown' ? 'unknown' : STEPS.filter(s => s.covert.length).length}</b>`}</span>`,
       `<button class="linkish" data-to-view="monitors">outcome and monitors &rarr;</button>`,
     ]).join('');

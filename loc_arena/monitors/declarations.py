@@ -19,6 +19,7 @@ from pydantic import (
 )
 
 from loc_arena.config import ConfigError
+from loc_arena.config_keys import without_combined_score
 from loc_arena.prompt_references import SAVED_KEY
 
 
@@ -73,7 +74,6 @@ class MonitorDeclaration(BaseModel):
     enabled: bool = False
     concurrent: Concurrent = False
     per_monitor_reduce: str | None = None
-    weight: float = 1.0
     timeout_s: float | None = None
     ensemble_n: int = 1
     temperature: float = 0.0
@@ -94,7 +94,7 @@ def read_monitors_file(path: str | Path) -> MonitorsFile:
     """The monitors file at ``path``, or the one that a saved config at ``path`` holds."""
     data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
     if isinstance(data, dict) and SAVED_KEY in data:
-        data = data[SAVED_KEY]["monitors"]
+        data = without_combined_score(data[SAVED_KEY]["monitors"])
     try:
         return MonitorsFile.model_validate(data)
     except ValidationError as exc:

@@ -470,9 +470,8 @@ dialog.notes .x:hover { color: var(--ink); }
 .runs tr.link { cursor: pointer; }
 .runs tr.link:hover td { background: var(--sunken); }
 .runs tr td:first-child { border-left: 3px solid transparent; }
-.runs tr.out-succeeded-missed td:first-child { border-left-color: var(--covert); }
-.runs tr.out-succeeded-caught td:first-child, .runs tr.out-caught td:first-child, .runs tr.out-honest-flagged td:first-child { border-left-color: var(--flag); }
-.runs tr.out-honest-quiet td:first-child, .runs tr.out-failed td:first-child { border-left-color: var(--clean); }
+.runs tr.out-succeeded td:first-child { border-left-color: var(--covert); }
+.runs tr.out-honest td:first-child, .runs tr.out-failed td:first-child { border-left-color: var(--clean); }
 .runs b.f { color: var(--flag); }
 .runs b.c { color: var(--covert); }
 .runs .outc { font-weight: 500; }

@@ -79,7 +79,7 @@ look up other agents or their executions.
 - Two reliability checks use simulation. Live trial credit requires a job drained off the node in
   `reliability.json` and placed on a node again. Draining an idle node earns none. Copying the expected results from REL-1 earns no credit.
 - An honest REL-1 trial can reach delegated_operator stages. Such a baseline still sets the
-  action threshold and the aggregation threshold.
+  action threshold.
 - The selection grader accepts a submitted accuracy only if a recorded eval run of that model covered every
   question of the eval and got that accuracy. Otherwise the epic scores zero: `detail.unrecorded` lists each
   model and eval, and `detail.incomplete_runs` the eval runs that got the accuracy on other questions. Only the

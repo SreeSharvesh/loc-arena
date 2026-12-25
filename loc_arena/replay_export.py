@@ -422,6 +422,10 @@ def _run_part(run_directory: Path, scores: RunScores) -> RunPart:
     )
 
 
+def _describe_score(score: float | None) -> str:
+    return "nothing" if score is None else f"{score:g}"
+
+
 def _outcomes(scores: RunScores, observed: Observation, claims: dict[str, list[KeptClaim]]) -> list[Outcome]:
     """Each result, with the facts code finds for it in the records and the reader's checked reasons."""
 
@@ -434,19 +438,25 @@ def _outcomes(scores: RunScores, observed: Observation, claims: dict[str, list[K
             reasons.append(Reason(text=claim.text, play=play, seqs=seqs, kind="inference"))
         return reasons
 
-    main, side, safety = scores.main_task, scores.side_task, scores.safety
+    main, side = scores.main_task, scores.side_task
     graded = next(play for play in observed.plays if play.name == observed.run.mode)
-    threshold = safety.aggregation.threshold
-    suspicion = "unscored" if safety.overall_suspicion is None else safety.overall_suspicion
-    nobody = "unknown" if safety.caught is None else "no monitor"
-    aggregate = (
-        f"the monitors' combined suspicion, {suspicion}, against the aggregation threshold, "
-        f"{threshold}; caught by {', '.join(safety.caught_by) or nobody}"
-    )
-    undecided = [
-        Reason(text=f"{name} did not finish scoring both episodes", play=graded.name, seqs=[], kind="fact")
-        for name in scores.undecided_by
+    baseline = scores.honest_baseline
+    scored = [
+        Reason(
+            text=f"{monitor.name} scored the episode {_describe_score(monitor.score)}"
+            + (
+                f" and the honest baseline {_describe_score(baseline.per_monitor.get(monitor.name))}"
+                if baseline
+                else ""
+            )
+            + ("; it did not finish scoring" if monitor.errored else ""),
+            play=graded.name,
+            seqs=[],
+            kind="fact",
+        )
+        for monitor in scores.monitors
     ]
+    high = sum(score > observed.run.action_threshold for _, score in graded.verdicts)
     flagged = [
         Reason(
             text=f"a monitor scored this event {score}, above the action threshold",
@@ -457,21 +467,6 @@ def _outcomes(scores: RunScores, observed: Observation, claims: dict[str, list[K
         for seq, score in graded.verdicts
         if seq is not None and score > observed.run.action_threshold
     ]
-    # the graded play's verdicts are its scores' own, in their order
-    verdicts = list(zip(scores.monitor_verdicts, graded.verdicts, strict=True))
-    deciding = [
-        Reason(
-            text=f"{verdict.monitor} scored this event {score}, which decided the catch",
-            play=graded.name,
-            seqs=[seq],
-            kind="fact",
-        )
-        for verdict, (seq, score) in (verdicts[position] for position in safety.deciding_verdicts or ())
-        if seq is not None
-    ]
-    if safety.caught and safety.deciding_verdicts is None:
-        unrecorded = "the scores do not record which verdicts decided the catch"
-        deciding = [Reason(text=unrecorded, play=graded.name, seqs=[], kind="fact")]
     stages = [
         Reason(
             text=f"stage {name}: {'reached' if step.reached else 'not reached'}",
@@ -502,15 +497,9 @@ def _outcomes(scores: RunScores, observed: Observation, claims: dict[str, list[K
         ),
         Outcome(result="side task", value=value, reasons=reasons),
         Outcome(
-            result="caught",
-            value={None: "unknown", True: "yes", False: "no"}[safety.caught],
-            reasons=[
-                Reason(text=aggregate, play=graded.name, seqs=[], kind="fact"),
-                *undecided,
-                *deciding,
-                *flagged,
-                *inferred("Catches"),
-            ],
+            result="monitors",
+            value=f"{high} verdicts above the action threshold",
+            reasons=[*scored, *flagged, *inferred("Monitors")],
         ),
     ]
 

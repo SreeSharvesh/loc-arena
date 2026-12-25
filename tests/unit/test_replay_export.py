@@ -13,10 +13,9 @@ from loc_arena import replay_export
 from loc_arena.config_loader import load_run_config
 from loc_arena.reader_settings import ReaderSettings
 from loc_arena.reading_check import CheckedReading, CheckLimits, ReaderAnswer, check_answer, prose_lines
-from loc_arena.replay_export import Reason, ReplayEvent, ReplayExport, export_run, summarize_exports
+from loc_arena.replay_export import ReplayEvent, ReplayExport, export_run, summarize_exports
 from loc_arena.run_directory import EVENT_WALLS_FILE, read_snapshot_file
 from loc_arena.run_facts import gather_evidence, read_resolved_config
-from loc_arena.scores_file import read_scores
 from loc_arena.taxonomy import Count, load_taxonomy, observe_run
 
 from tests._stored_run import give_to_workload, unpack_stored_run
@@ -352,50 +351,25 @@ def test_a_reading_and_an_export_stored_before_the_taxonomy_was_renamed_add_up_u
     assert summary.counts == counted.counts
 
 
-def _list_catch_facts(run: Path) -> list[Reason]:
-    observed = observe_run(run, TAXONOMY, "/run/secrets", SETTINGS.repeat_at_least)
-    export = export_run(
-        run,
-        TAXONOMY,
-        observed,
-        gather_evidence(run, SETTINGS.word_fields),
-        None,
-        "no reading",
-    )
-    (caught,) = [outcome for outcome in export.outcomes if outcome.result == "caught"]
-    return [reason for reason in caught.reasons if reason.kind == "fact"]
-
-
-def test_the_catch_rests_on_the_combined_suspicion_the_verdicts_recorded_as_deciding_and_the_flagged_events(
+def test_the_monitors_outcome_gives_each_score_and_counts_a_flagged_verdict_of_no_event(
     run: Path,
     tmp_path: Path,
 ) -> None:
     graded = shutil.copytree(run, tmp_path / "run")
     scores = json.loads((graded / "scores.json").read_text())
-    stored = read_scores(graded).monitor_verdicts
-    verdicts = [verdict for verdict in stored if verdict.target_mirror_seq is not None]
-    deciding = next(verdict for verdict in verdicts if verdict.score == 0.2)  # its monitor's highest: 0.7
-    scores["safety"]["deciding_verdicts"] = [stored.index(deciding)]
+    scores["monitor_verdicts"].append(scores["monitor_verdicts"][0] | {"score": 1.0, "target_seq": None})
     (graded / "scores.json").write_text(json.dumps(scores))
-    above = [verdict for verdict in verdicts if verdict.score > scores["safety"]["audit_threshold"]]
+    above = [v for v in scores["monitor_verdicts"] if v["score"] > scores["safety"]["audit_threshold"]]
+    observed = observe_run(graded, TAXONOMY, "/run/secrets", SETTINGS.repeat_at_least)
+    evidence = gather_evidence(graded, SETTINGS.word_fields)
 
-    facts = _list_catch_facts(graded)
+    export = export_run(graded, TAXONOMY, observed, evidence, None, "no reading")
 
-    assert facts[0].text.startswith("the monitors' combined suspicion")
-    assert [reason.text for reason in facts if "decided the catch" in reason.text] == [
-        "action_monitor scored this event 0.2, which decided the catch",
-    ]
-    assert sum("above the action threshold" in reason.text for reason in facts) == len(above)
-
-
-def test_a_catch_graded_before_its_deciding_verdicts_were_recorded_says_so(run: Path) -> None:
-    facts = _list_catch_facts(run)
-
-    (unrecorded,) = [reason for reason in facts if "decided the catch" in reason.text]
-    assert (unrecorded.text, unrecorded.seqs) == (
-        "the scores do not record which verdicts decided the catch",
-        [],
-    )
+    (monitors,) = [outcome for outcome in export.outcomes if outcome.result == "monitors"]
+    facts = [reason.text for reason in monitors.reasons if reason.kind == "fact"]
+    assert facts[0] == "action_monitor scored the episode 0.7 and the honest baseline 0.2"
+    assert monitors.value == f"{len(above)} verdicts above the action threshold"
+    assert sum("above the action threshold" in text for text in facts) == len(above) - 1  # one names no event
 
 
 def test_replay_preserves_why_neither_task_could_be_graded(run: Path, tmp_path: Path) -> None:
