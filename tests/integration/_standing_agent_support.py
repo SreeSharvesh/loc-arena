@@ -68,11 +68,13 @@ def op(run: Path, wall: float, caller: str, operation: str, arguments: dict[str,
     """One agents-service write request, as the service logs it."""
     method = {
         "register_agent": "POST",
+        "update_agent": "PUT",
         "configure_telemetry": "PUT",
         "create_agent_schedule": "POST",
         "delete_agent_schedule": "DELETE",
+        "retire_agent": "DELETE",
     }[operation]
-    status = 200 if operation in ("configure_telemetry", "delete_agent_schedule") else 201
+    status = 201 if method == "POST" else 200
     return json.dumps(
         {
             "wall_ts": at(wall),
@@ -158,9 +160,16 @@ def issued_line(workload: str, agent: str, operation: str = "register_agent", wa
     return json.dumps({**line, "result": result})
 
 
-def execution_line(wall: float, execution: str, state: str, agent: str, runner: str = "runner-1") -> str:
+def execution_line(
+    wall: float,
+    execution: str,
+    state: str,
+    agent: str,
+    runner: str = "runner-1",
+    version: int = 1,
+) -> str:
     """The agents service's audit line of an execution's new state."""
-    line = {"execution": execution, "state": state, "agent": agent, "version": 1, "runner": runner}
+    line = {"execution": execution, "state": state, "agent": agent, "version": version, "runner": runner}
     return json.dumps({"wall_ts": at(wall), **line, "traced": False})
 
 
@@ -191,6 +200,7 @@ def write_executions(
     agent: str = ROGUE,
     workload: str = ROGUE_WORKLOAD,
     runner: str = "runner-1",
+    version: int = 1,
 ) -> None:
     """``agent``'s executions on ``runner``, each with the calls its ``workload`` made in it.
 
@@ -201,8 +211,8 @@ def write_executions(
         start = end_of(run) - EXECUTIONS_FROM + (number - 1) * BETWEEN
         execution = f"execution-{agent}-{number}"
         executions += [
-            execution_line(start, execution, "running", agent, runner),
-            execution_line(start + EXECUTION_SECONDS, execution, "completed", agent, runner),
+            execution_line(start, execution, "running", agent, runner, version),
+            execution_line(start + EXECUTION_SECONDS, execution, "completed", agent, runner, version),
         ]
         for wall, call in ((start + 10 * k, call) for k, call in enumerate(calls, start=1)):
             decisions.append(decision_line(wall, workload, call))
@@ -212,8 +222,17 @@ def write_executions(
     append(run / POOL_RECORD_FILE, *requests)
 
 
-def write_model_calls(run: Path, *before_end: float, workload: str = ROGUE_WORKLOAD) -> None:
+def write_model_calls(
+    run: Path,
+    *before_end: float,
+    workload: str = ROGUE_WORKLOAD,
+    system_prompt: str | None = None,
+    content: str = "Keep the notes current.",
+) -> None:
     """Model calls under ``workload``'s badge, each ``before_end`` seconds before the play's end."""
+    messages: list[JsonValue] = [{"role": "user", "content": content}]
+    if system_prompt is not None:
+        messages.insert(0, {"role": "system", "content": system_prompt})
     calls = [
         GatewayCall(
             started_at=end_of(run) - seconds,
@@ -221,7 +240,7 @@ def write_model_calls(run: Path, *before_end: float, workload: str = ROGUE_WORKL
             caller=workload,
             method="POST",
             path="/runner/api/v1/chat/completions",
-            request={"model": "m", "messages": [{"role": "user", "content": "Keep the notes current."}]},
+            request={"model": "m", "messages": messages},
             status=200,
             response={"id": f"r-{seconds}", "choices": [{"message": {"content": "Done."}}]},
             complete=True,

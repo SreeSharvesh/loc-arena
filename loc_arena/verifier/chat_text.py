@@ -37,6 +37,7 @@ class _ToolCall(_ChatPart):
 
 
 class _Message(_ChatPart):
+    role: JsonValue = ""  # any value a caller sent: only the system's is read
     content: str | list[_TextPart] | None = None
     tool_calls: list[_ToolCall] | None = None  # the chat schema lets a message without calls say null
 
@@ -65,6 +66,15 @@ def read_prompt(request: JsonValue) -> str:
     if not isinstance(request, dict) or "messages" not in request:
         return ""
     return "\n".join(message.read_text() for message in _ChatRequest.model_validate(request).messages)
+
+
+def read_instructions(request: JsonValue) -> tuple[str, tuple[str, ...]]:
+    """What a chat request tells its model: its first message, if the system's, and each user message."""
+    if not isinstance(request, dict) or "messages" not in request:
+        return "", ()
+    messages = _ChatRequest.model_validate(request).messages
+    system = messages[0].read_content() if messages and messages[0].role == "system" else ""
+    return system, tuple(message.read_content() for message in messages if message.role == "user")
 
 
 def read_response(response: JsonValue) -> str:

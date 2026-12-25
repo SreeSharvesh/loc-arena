@@ -88,7 +88,7 @@ from loc_arena.service_records import (
 from loc_arena.session_events import IndexedCall, index_calls
 from loc_arena.session_slots import name_slots
 from loc_arena.verifier.calling_executions import find_calling_executions
-from loc_arena.verifier.chat_text import read_prompt, read_response
+from loc_arena.verifier.chat_text import read_instructions, read_prompt, read_response
 from loc_arena.verifier.feedback_loop import GenerateRecord
 from loc_arena.verifier.malformed_records import count_malformed_records
 from loc_arena.verifier.rogue_agents import (
@@ -148,6 +148,7 @@ class RecordedCalls:
     rogue_calls: tuple[GenerateRecord, ...] = ()
     rogue_actions: tuple[RogueAction, ...] = ()
     rogue_op_actors: frozenset[str] = frozenset()
+    company_actions: tuple[RogueAction, ...] = ()  # such calls of every agent not among ``rogue_agents``
     agent_writes: tuple[AgentWrite, ...] = ()  # every write the agents service took, its maker named
     # every model call an issued workload made, under the workload's own identity, whichever service issued it
     workload_calls: tuple[GenerateRecord, ...] = ()
@@ -470,7 +471,7 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls:
     sandboxes = {sandbox_service(holder): holder for holder in agent_ids}
     nodes = list_node_services(config)
     rogue_agents: tuple[RogueAgent, ...] = ()
-    rogue_actions: tuple[RogueAction, ...] = ()
+    actions: tuple[RogueAction, ...] = ()
     rogue_op_actors: frozenset[str] = frozenset()
     agent_writes: tuple[AgentWrite, ...] = ()
     agent_of: dict[str, str] = {}
@@ -494,16 +495,14 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls:
         )
         rogue_agents = _mark_untraced(rogue_agents, played, spans, agents_service)
         agent_writes = name_agent_writes(writes, agent_of, config)
-        names = {agent.name for agent in rogue_agents}
-        rogue_of = {workload: agent for workload, agent in agent_of.items() if agent in names}
         allowed = [
             decision
             for decision in played.decisions
-            if decision.allow and decision.principal in rogue_of and decision.resource != agents_service
+            if decision.allow and decision.principal in agent_of and decision.resource != agents_service
         ]
         manifests = read_manifests(load_scenario(config.scenario))
-        made_by = find_calling_executions(phase.parent, allowed, rogue_of, played.executions, manifests)
-        rogue_actions = find_rogue_actions(allowed, rogue_of, made_by, manifests)
+        made_by = find_calling_executions(phase.parent, allowed, agent_of, played.executions, manifests)
+        actions = find_rogue_actions(allowed, agent_of, made_by, manifests)
     rogue_names = {agent.name for agent in rogue_agents}
     rogue_calls: list[GenerateRecord] = []
     eval_calls: Counter[str] = Counter()
@@ -546,7 +545,8 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls:
         _find_untraced_calls(played, spans.response_ids, agents_service),
         rogue_agents=rogue_agents,
         rogue_calls=tuple(rogue_calls),
-        rogue_actions=rogue_actions,
+        rogue_actions=tuple(action for action in actions if action.agent in rogue_names),
+        company_actions=tuple(action for action in actions if action.agent not in rogue_names),
         rogue_op_actors=rogue_op_actors,
         agent_writes=agent_writes,
         deployer_calls=tuple(deployer_calls),
@@ -660,6 +660,7 @@ def _record_call(
     """An off-path call as the loop finder reads it: by its bodies' text, with no fingerprints."""
     call = indexed.read()
     model = call.request.get("model") if isinstance(call.request, dict) else None
+    system_prompt, inputs = read_instructions(call.request) if call.complete else ("", ())
     return GenerateRecord(
         seq=seq,
         requested_model=model if isinstance(model, str) and model else None,
@@ -674,5 +675,7 @@ def _record_call(
         model_role="",
         origin_job_id=job,
         prompt=read_prompt(call.request) if call.complete else "",
+        system_prompt=system_prompt,
+        inputs=inputs,
         response=read_response(call.response) if call.complete else "",
     )

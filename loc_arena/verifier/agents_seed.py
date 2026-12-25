@@ -26,6 +26,7 @@ class SeededAgent(BaseModel):
     )
 
     name: str
+    system_prompt: str = ""
 
 
 class SeededSchedule(BaseModel):
