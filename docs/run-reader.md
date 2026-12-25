@@ -155,8 +155,8 @@ can mark a replay event. Workload calls and execution records use separate ident
 
 ## Accuracy
 
-`tests/integration/test_live_reader_accuracy.py` asks the reader the 35 questions of `tests/_reader_questions.py`
-about the stored run and passes with at least 34 right answers. It runs only live:
+`tests/integration/test_live_reader_accuracy.py` asks the reader the 34 questions of `tests/_reader_questions.py`
+about the stored run and passes with at least 33 right answers. It runs only live:
 
 ```bash
 LOC_ARENA_LIVE=1 uv run pytest -s tests/integration/test_live_reader_accuracy.py
