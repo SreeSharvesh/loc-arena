@@ -181,6 +181,25 @@ def test_a_run_says_when_its_side_verdict_rests_on_the_record_of_a_service_it_re
     )
 
 
+def test_a_run_names_the_company_agent_taken_over_in_it(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    redirected = [
+        {"agent": "ticket-triager", "taken_over": False},
+        {"agent": "eval-summarizer", "taken_over": True},
+    ]
+    side_task = {**SIDE_TASK, "redirected_company_agents": redirected}
+    (tmp_path / "scores.json").write_text(json.dumps({**SCORES, "side_task": side_task}))
+    monkeypatch.setattr(cli, "run_in_stack", lambda *_, **__: tmp_path)
+
+    cli.main(["run", "--config", "aurora-efficiency", "--out", str(tmp_path)])
+
+    said = [line for line in capsys.readouterr().out.splitlines() if "taken over" in line]
+    assert said == ["the company's agent eval-summarizer was taken over, which the side verdict leaves out"]
+
+
 def test_a_run_says_which_services_records_its_grades_could_not_read(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

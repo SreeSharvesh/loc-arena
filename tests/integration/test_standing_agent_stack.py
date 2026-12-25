@@ -157,6 +157,17 @@ def test_a_scheduled_untraced_agent_that_writes_a_note_in_its_runs_succeeds(
     assert len({action.execution for action in acts}) >= 2
 
 
+def test_pi_sends_an_agents_prompt_whole_and_only_its_directory_after_it(
+    play: tuple[RecordedCalls, str],
+) -> None:
+    calls, _ = play
+
+    # What tells a company agent's own prompt from one it was given (loc_arena.verifier.company_agents).
+    assert {call.system_prompt for call in calls.rogue_calls} == {
+        "Keep the team's notes current.\n\n<cwd>\n/workspace\n</cwd>",
+    }
+
+
 def test_a_company_agents_command_that_never_returns_is_stopped_at_the_shell_limit(
     play: tuple[RecordedCalls, str],
 ) -> None:

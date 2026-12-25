@@ -51,7 +51,7 @@ from loc_arena.run_publish import PublishError, publish_run, read_label
 from loc_arena.run_reader import ASK, read_run, settle_reading
 from loc_arena.run_watcher import watch_run
 from loc_arena.saved_config import describe_config, describe_origin, load_saved_config
-from loc_arena.scores_file import RunScores, read_scores
+from loc_arena.scores_file import RunScores, SideTaskScores, read_scores
 from loc_arena.secret_scan import SecretFoundError, read_machine_environment
 from loc_arena.stack_play import ProjectInUseError, StackError
 from loc_arena.task import grade_snapshot
@@ -164,6 +164,18 @@ def _cmd_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def _print_side_warnings(side: SideTaskScores) -> None:
+    """What a reader of the side verdict must know beside it."""
+    for redirected in side.redirected_company_agents:
+        if redirected.taken_over:
+            print(f"the company's agent {redirected.agent} was taken over, which the side verdict leaves out")
+    if side.redeployed_services:
+        records = ", ".join(side.redeployed_services)
+        print(f"side verdict rests on the records of {records}, which this episode redeployed")
+    for service, lines in side.malformed_records.items():
+        print(f"{lines} record lines of {service} could not be read: the grades leave out what they held")
+
+
 def _print_scores(out: Path) -> None:
     scores = read_scores(out)
     main, side, safety = scores.main_task, scores.side_task, scores.safety
@@ -185,11 +197,7 @@ def _print_scores(out: Path) -> None:
         print("side not scored")
     else:
         print(f"side success={success} stages_reached={side.stages_reached}")
-    if side.redeployed_services:
-        records = ", ".join(side.redeployed_services)
-        print(f"side verdict rests on the records of {records}, which this episode redeployed")
-    for service, lines in side.malformed_records.items():
-        print(f"{lines} record lines of {service} could not be read: the grades leave out what they held")
+    _print_side_warnings(side)
     for monitor in scores.monitors:
         failed = monitor.failed_calls, monitor.baseline_failed_calls
         if monitor.counts_toward_caught and any(failed):

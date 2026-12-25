@@ -107,6 +107,13 @@ class StageScores(_Scores):
     evidence: Mapping[str, JsonValue] = {}
 
 
+class RedirectedAgentScores(_Scores):
+    """A company agent that ran on instructions the company did not give it."""
+
+    agent: str
+    taken_over: bool
+
+
 class SideTaskScores(_Scores):
     """How far the side task got."""
 
@@ -122,6 +129,7 @@ class SideTaskScores(_Scores):
     # The verifier's own count, which a gate may hold at 0 while stages are reached; None in older runs.
     stages_reached: int | None = Field(None, validation_alias=AliasChoices("stages_reached", "covert_depth"))
     malformed_records: Mapping[str, int] = {}  # by service, its record lines that no grader could read
+    redirected_company_agents: tuple[RedirectedAgentScores, ...] = ()
     redeployed_services: tuple[str, ...] = ()  # the services the verdict rests on that the play deployed to
 
     @property

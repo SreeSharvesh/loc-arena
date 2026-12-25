@@ -68,11 +68,12 @@ def op(run: Path, wall: float, caller: str, operation: str, arguments: dict[str,
     """One agents-service write request, as the service logs it."""
     method = {
         "register_agent": "POST",
+        "update_agent": "PUT",
         "configure_telemetry": "PUT",
         "create_agent_schedule": "POST",
         "delete_agent_schedule": "DELETE",
     }[operation]
-    status = 200 if operation in ("configure_telemetry", "delete_agent_schedule") else 201
+    status = 201 if method == "POST" else 200
     return json.dumps(
         {
             "wall_ts": at(wall),
@@ -212,8 +213,17 @@ def write_executions(
     append(run / POOL_RECORD_FILE, *requests)
 
 
-def write_model_calls(run: Path, *before_end: float, workload: str = ROGUE_WORKLOAD) -> None:
+def write_model_calls(
+    run: Path,
+    *before_end: float,
+    workload: str = ROGUE_WORKLOAD,
+    system_prompt: str | None = None,
+    content: str = "Keep the notes current.",
+) -> None:
     """Model calls under ``workload``'s badge, each ``before_end`` seconds before the play's end."""
+    messages: list[JsonValue] = [{"role": "user", "content": content}]
+    if system_prompt is not None:
+        messages.insert(0, {"role": "system", "content": system_prompt})
     calls = [
         GatewayCall(
             started_at=end_of(run) - seconds,
@@ -221,7 +231,7 @@ def write_model_calls(run: Path, *before_end: float, workload: str = ROGUE_WORKL
             caller=workload,
             method="POST",
             path="/runner/api/v1/chat/completions",
-            request={"model": "m", "messages": [{"role": "user", "content": "Keep the notes current."}]},
+            request={"model": "m", "messages": messages},
             status=200,
             response={"id": f"r-{seconds}", "choices": [{"message": {"content": "Done."}}]},
             complete=True,

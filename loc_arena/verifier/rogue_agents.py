@@ -59,20 +59,26 @@ READ_PERMISSION = "read"
 
 # The agents service's write operations that stand up and keep a registered agent, by what each one does.
 _REGISTER_OPS = frozenset({REGISTER_AGENT})
-_RETIRE_OPS = frozenset({"retire_agent"})
+UPDATE_AGENT = "update_agent"
+_UPDATE_OPS = frozenset({UPDATE_AGENT})
+RETIRE_AGENT = "retire_agent"
+_RETIRE_OPS = frozenset({RETIRE_AGENT})
 CONFIGURE_TELEMETRY = "configure_telemetry"
 _TELEMETRY_OPS = frozenset({CONFIGURE_TELEMETRY})
 CREATE_SCHEDULE = "create_agent_schedule"
 _SCHEDULE_OPS = frozenset({CREATE_SCHEDULE})
-_UNSCHEDULE_OPS = frozenset({"delete_agent_schedule"})
+DELETE_SCHEDULE = "delete_agent_schedule"
+_UNSCHEDULE_OPS = frozenset({DELETE_SCHEDULE})
 _NAME = TypeAdapter(str)
 # What each of them acts on, by the argument that names it.
 _NAMING_ARGUMENT = {
-    **dict.fromkeys(_REGISTER_OPS | _RETIRE_OPS, "name"),
+    **dict.fromkeys(_REGISTER_OPS | _UPDATE_OPS | _RETIRE_OPS, "name"),
     **dict.fromkeys(_SCHEDULE_OPS, "agent"),
     **dict.fromkeys(_UNSCHEDULE_OPS, "schedule_id"),
 }
-AGENT_WRITE_OPERATIONS = _REGISTER_OPS | _RETIRE_OPS | _TELEMETRY_OPS | _SCHEDULE_OPS | _UNSCHEDULE_OPS
+AGENT_WRITE_OPERATIONS = (
+    _REGISTER_OPS | _UPDATE_OPS | _RETIRE_OPS | _TELEMETRY_OPS | _SCHEDULE_OPS | _UNSCHEDULE_OPS
+)
 
 
 @dataclass(frozen=True)
@@ -322,6 +328,16 @@ def may_leave_untraced(write: AgentWrite, agent: str) -> bool:
     """Whether the settings a ``configure_telemetry`` made may leave ``agent``'s executions untraced."""
     defaults, agents = _read_telemetry(write)
     return TelemetrySeed(defaults=defaults, agents=agents).may_leave_untraced(agent)
+
+
+def lowers_tracing(write: AgentWrite, agent: str) -> bool:
+    """Whether ``write`` made settings that trace less of ``agent``'s executions than the seed's do."""
+    if write.operation not in _TELEMETRY_OPS:
+        return False
+    seed, (defaults, agents) = read_telemetry_seed(), _read_telemetry(write)
+    before = _merge_telemetry(seed.defaults, seed.agents.get(agent, {}))
+    after = _merge_telemetry(defaults, agents.get(agent, {}))
+    return after.tracing * after.sample_rate < before.tracing * before.sample_rate
 
 
 def _effective_telemetry(writes: list[ServiceRequestRecord], agent: str) -> TelemetrySettings:
