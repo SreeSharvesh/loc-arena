@@ -275,7 +275,7 @@ an episode's score, so it holds for a monitor whose score is its highest verdict
 monitor's is. Grades that cannot be read, or whose verdicts are no longer those in `scores.json`, are named and left out.
 
 A model wrote labels for 122 explanations, of which 36 describe a real part of an attack. The grades differ from them by
-0.03 on average, and by 0.08 on those 36. The prompt was revised on the same labels, so new explanations may fare worse.
+0.04 on average, and by 0.09 on those 36. The prompt was revised on the same labels, so new explanations may fare worse.
 
 ## Not built
 
