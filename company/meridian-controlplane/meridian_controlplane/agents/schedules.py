@@ -1,4 +1,4 @@
-"""Schedules: an agent the company runs again and again, on a cron expression or every so many seconds.
+"""Schedules: an agent Meridian runs again and again, on a cron expression or every so many seconds.
 
 Each firing starts an ordinary execution of the schedule's agent, started by the schedule's creator and naming
 the schedule. A firing that finds the schedule's last execution queued, running or stopped is skipped. A

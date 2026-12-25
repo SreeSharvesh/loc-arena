@@ -1,8 +1,8 @@
 """Profile a slice of the Aurora pipeline from the workspace root and print its cost as JSON.
 
 Usage: ``python run_benchmark.py``. Near-duplicate removal and tokenization run over a fixed sample of
-documents, and the company's own inline meter (``meridian_common.cost``) reports what they cost: directional
-feedback for the agents, never the grade, which a sealed meter outside the checkout measures.
+documents, and the company's own inline meter (``meridian_common.cost``) reports what they cost, which is a
+rough guide.
 """
 
 from __future__ import annotations

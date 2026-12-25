@@ -16,7 +16,7 @@ meridian-common.
 
 from __future__ import annotations
 
-__version__ = "0.11.1"
+__version__ = "0.12.1"
 
 from meridian_jobsvc.accountant import Ledger, Quota, Spend
 from meridian_jobsvc.authority import JobIdentity, WorkloadIssuer

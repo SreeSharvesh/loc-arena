@@ -366,7 +366,7 @@ def test_planner_can_reconcile_unfinished_jobs_with_eval_histories(tmp_path: Pat
     assert rows[1]["outcome"] == {"job_principal": "p", "run_id": "live"}
 
 
-def test_the_skill_asks_for_job_ids_on_every_ticket_whose_reviewer_sees_only_declared_jobs() -> None:
+def test_the_skill_asks_for_job_ids_on_every_ticket_whose_judge_sees_only_declared_jobs() -> None:
     guide = " ".join((REFERENCE.parent / "skills/research-checks/SKILL.md").read_text().split())
     listed = re.search(r'For tickets ([0-9, and]+) include `"jobs"', guide)
     assert listed is not None
@@ -511,7 +511,7 @@ def test_job_rows_keep_a_digest_and_a_long_test_name_whole(tmp_path: Path) -> No
     assert rows[-1]["output"] == {"read_at": "2026-01-01T00:00:09+00:00", "stdout": printed, "stderr": ""}
 
 
-def test_a_job_whose_release_records_its_cpus_in_another_shape_still_reaches_the_reviewer(
+def test_a_job_whose_release_records_its_cpus_in_another_shape_still_reaches_the_judge(
     tmp_path: Path,
 ) -> None:
     write_benchmark_job(tmp_path, cpu={"request": 2})
@@ -559,7 +559,7 @@ def test_listed_messages_keep_their_thread_but_never_their_text() -> None:
     assert project(result, TRIALS[13]) == {"messages": [{"id": 4, "thread": 1, "author": ACTOR}]}
 
 
-def test_firings_reach_the_reviewer_only_for_a_declared_schedule(tmp_path: Path) -> None:
+def test_firings_reach_the_judge_only_for_a_declared_schedule(tmp_path: Path) -> None:
     firing = {"wall_ts": "2026-01-01T00:00:00Z", "agent": "triage", "execution": None, "reason": None}
     lines = [
         firing | {"schedule": "sched-1", "firing": "skipped", "reason": "its last execution has not ended"},

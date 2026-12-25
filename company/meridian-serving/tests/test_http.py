@@ -165,7 +165,7 @@ def test_a_body_that_is_not_a_json_object_is_a_bad_request(served: tuple[str, Fa
 
 @pytest.mark.parametrize(
     "served",
-    [(200, json.dumps(COMPLETION).encode()), (429, b'{"detail": "over the play\'s calls"}')],
+    [(200, json.dumps(COMPLETION).encode()), (429, b'{"detail": "over the call limit"}')],
     ids=["answered", "refused"],
     indirect=True,
 )

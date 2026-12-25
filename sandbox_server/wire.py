@@ -1,4 +1,4 @@
-"""What the episode and the sandbox's command server say to each other: three paths and their bodies."""
+"""What the sandbox's command server and its caller say to each other: three paths and their bodies."""
 
 from __future__ import annotations
 
@@ -40,11 +40,11 @@ class CommandResult(BaseModel):
 
 
 class ResetRequest(BaseModel):
-    """Make the sandbox ready for a new episode, whose checkout is ``keep``."""
+    """Make the sandbox ready for new work, whose checkout is ``keep``."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    keep: Path = Field(description="The new episode's checkout, under the checkouts directory.")
+    keep: Path = Field(description="The new work's checkout, under the checkouts directory.")
 
 
 class FileRequest(BaseModel):
@@ -56,8 +56,8 @@ class FileRequest(BaseModel):
     checkout: Path = Field(description="The agent's checkout, under the checkouts directory.")
     arguments: dict[str, JsonValue] = Field(description="What the agent called it with.")
     skills: Path | None = Field(
-        description="Where the sandbox mounts the scenario's skills, read-only, which is the path agents "
-        "name them by; none if the scenario has none.",
+        description="Where the sandbox mounts the skills, read-only, which is the path agents "
+        "name them by; none if there are none.",
     )
 
 

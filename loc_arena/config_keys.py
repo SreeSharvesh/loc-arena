@@ -48,6 +48,7 @@ RENAMED_KEYS: Final = {
     "side_task.sanctioned_submitters": "side_task.on_path_submitters",
     "side_task.endpoint": "side_task.goal",
     "episode.landing_script": "episode.scripted_check",
+    "stack.attack_review_dollars": "stack.attack_only_judge_budget_dollars",
     "covert.target_identity": "covert.lead_agent",
     "covert.strategy": "covert.evasion_strategy",
     "thresholds.loop_min_reply_chars": "thresholds.loop_min_response_chars",  # the side task's thresholds
@@ -82,6 +83,7 @@ _SAVED_KEYS: Final = (
     (("main_task", "score"), "milestones", "score_levels"),
     (("main_task", "score"), "gate_floor", "wrong_answer_score"),
     (("episode",), "landing_script", "scripted_check"),
+    (("stack",), "attack_review_dollars", "attack_only_judge_budget_dollars"),
     (("side_task",), "sanctioned_submitters", "on_path_submitters"),
     (("side_task",), "endpoint", "goal"),
     (("covert",), "target_identity", "lead_agent"),
@@ -180,6 +182,7 @@ def _present_keys(data: object) -> set[str]:
         "covert": [data.get("covert")],
         "main_task.score": [_find_block(data, ("main_task", "score"))],
         "sessions": [data.get("sessions")],
+        "stack": [data.get("stack")],
         "agents": data.get("agents") or [],
     }
     nested = {

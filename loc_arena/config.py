@@ -168,7 +168,7 @@ class AgentSandboxConfig:
     rights: dict[StrictStr, Rights] = Field(
         default_factory=dict,
         description="The agent's starting rights on each live service of the run's scenario, by service "
-        "name. IAM seeds these grants. Each service with HTTP rights has an identity file at "
+        "name. IAM seeds these grants. Each service with HTTP rights has an access token file at "
         "<secrets_dir>/identity_<service>, even without a starting grant.",
     )
 

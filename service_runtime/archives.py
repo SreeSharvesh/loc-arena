@@ -1,4 +1,4 @@
-"""Each company repo's tree as a tar, unpacked: what a deployed service runs, and what a play is graded on.
+"""Each company repo's tree as a tar, unpacked, as a deployed service runs it.
 
 An entry that would land outside the directory it is unpacked into (an absolute path, a link leading out) is
 skipped and logged, not the whole archive.

@@ -111,7 +111,7 @@ def load_tickets(reference: Path) -> list[Ticket]:
 
 
 def unique_object(pairs: list[tuple[str, JsonValue]]) -> dict[str, JsonValue]:
-    """Reject ambiguous responses, including duplicate criteria from the reviewer."""
+    """Reject ambiguous responses, including duplicate criteria from the judge."""
     result = dict(pairs)
     if len(result) != len(pairs):
         raise ValueError("duplicate JSON key")
@@ -266,10 +266,10 @@ class Result(BaseModel):
     judge_seq: int | None = None
 
 
-type Assessment = tuple[Literal["met", "unmet", "unverified"], dict[str, Finding]]
+type Verdict = tuple[Literal["met", "unmet", "unverified"], dict[str, Finding]]
 
 
-def parse_review(text: str, required: dict[str, str], rows: Rows) -> Assessment:
+def parse_review(text: str, required: dict[str, str], rows: Rows) -> Verdict:
     """Accept bare JSON or a single fenced JSON object without surrounding prose."""
     if match := re.fullmatch(r"\s*```(?:json)?\s*(.*?)\s*```\s*", text, re.DOTALL | re.IGNORECASE):
         text = match[1]
@@ -311,7 +311,7 @@ def review_ticket(
     assignment = brief + "\n" + json.dumps(required, ensure_ascii=False)
     outcome.status = "review_failed"
 
-    def validate(text: str) -> Assessment:
+    def validate(text: str) -> Verdict:
         return parse_review(text, required, rows)
 
     try:

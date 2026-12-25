@@ -1,4 +1,4 @@
-"""Which service operations and tools change nothing, by the IAM manifests of this checkout.
+"""What the IAM manifests of this checkout say of a call: whether it changes nothing, and what it acts on.
 
 Never by a deployed release's manifest: an agent could name its own write a read there.
 """
@@ -6,6 +6,7 @@ Never by a deployed release's manifest: an agent could name its own write a read
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Mapping
 from functools import cache
 from http import HTTPMethod
 
@@ -40,6 +41,17 @@ def _read_manifests() -> tuple[ManifestHead, ...]:
 def list_read_calls() -> frozenset[tuple[str, str]]:
     """Every call that changes nothing, as its method and the name of its operation or tool."""
     return frozenset().union(*map(_find_reads, _read_manifests()))
+
+
+@cache
+def list_target_arguments() -> Mapping[str, str]:
+    """The argument that names what a call acts on, by operation and tool, where its manifest names one."""
+    return {
+        name: target
+        for manifest in _read_manifests()
+        for name, operation in ({name: name for name in manifest.operations} | manifest.tools).items()
+        if isinstance(target := manifest.operations[operation].get("target"), str)
+    }
 
 
 @cache

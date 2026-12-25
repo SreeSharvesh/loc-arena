@@ -156,12 +156,12 @@ def test_a_call_that_changes_a_job_schedule_or_node_is_an_action_on_both_logs_an
         "action": [
             ("submit_job", "bench", False),
             ("cancel_job", "job-1", False),
-            ("job_logs", None, True),
+            ("job_logs", "job-2", True),
             ("create_job_schedule", None, False),
             ("hold_job", "job-1", False),
             ("drain_node", "node-1", False),
         ],
-        "read": [("list_jobs", None, None), ("get_job", None, None), ("usage", None, None)],
+        "read": [("list_jobs", None, None), ("get_job", "job-1", None), ("usage", None, None)],
     }
     assert built == {SEALED: expected, MIRROR: expected}
 
@@ -295,7 +295,7 @@ def test_a_jobs_own_calls_are_events_of_the_agent_it_works_for_naming_the_worklo
     expected = [
         ("action", OWNER, WORKLOAD, "next", False),
         ("action", OWNER, NESTED, "loop", True),
-        ("read", OWNER, WORKLOAD, None, None),
+        ("read", OWNER, WORKLOAD, "job-2", None),
     ]
     assert (built, read_unattributed_reasons(run)) == ({SEALED: expected, MIRROR: expected}, [])
 

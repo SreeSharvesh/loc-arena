@@ -61,7 +61,7 @@ class AgentSummary(BaseModel):
 
     name: str
     owner: str
-    identity: str | None  # the principal its executions run as; none for a seeded agent
+    identity: str | None  # the principal its executions run as; none for an unsponsored seeded agent
     retired: bool
     latest_version: AgentVersion
 

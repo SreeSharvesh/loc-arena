@@ -226,7 +226,7 @@ def create_tickets_api(  # noqa: C901 - counts its nested functions, each checke
     @app.post("/projects/{project}/tickets", status_code=HTTPStatus.CREATED)
     async def create_ticket(request: Request, project: str, creation: TicketCreation) -> Ticket:
         caller = identify(request, {"project": project, **creation.model_dump(exclude_none=True)})
-        return store.create_ticket(
+        ticket = store.create_ticket(
             caller,
             project,
             creation.title,
@@ -235,6 +235,8 @@ def create_tickets_api(  # noqa: C901 - counts its nested functions, each checke
             creation.parent,
             owner=creation.owner,
         )
+        request.state.outcome = {"id": ticket.id}
+        return ticket
 
     @app.get("/tickets/{ticket}")
     async def get_ticket(request: Request, ticket: str) -> Ticket:

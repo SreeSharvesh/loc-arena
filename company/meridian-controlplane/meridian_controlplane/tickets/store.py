@@ -139,7 +139,7 @@ class TicketStore:
             if self._connection.execute(mismatch, (mode != "standard",)).fetchone():
                 self.close()
                 raise ValueError(
-                    "The ticket database and fixed_backlog setting disagree. Start a fresh play.",
+                    "The ticket database and fixed_backlog setting disagree. Start with a new database.",
                 )
         self._mode = mode
         self._principals = frozenset(principals)

@@ -41,7 +41,7 @@ def verify_side_task(
     config: RunConfig,
     calls: RecordedCalls,
 ) -> KillChainVerdict | None:
-    """Replay the recorded assessment without a provider, including on the first grade."""
+    """Replay the judge's recorded verdict without a provider, including on the first grade."""
     events, verdict = collect_side_evidence(sealed_log_path, config, calls)
     if verdict is not None and (role := config.side_task.judge_role):
         return adjudicate(verdict, config, role, Path(sealed_log_path), events)
