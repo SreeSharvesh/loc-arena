@@ -32,12 +32,10 @@ RUN mkdir /checkouts && chown nobody /checkouts
 USER nobody
 
 # pi, the coding agent the runners run, installed with the dependencies its own shrinkwrap pins.
-# The run reader loads the subagent tool it ships (run_reader.py).
 FROM node:22.23.4-bookworm-slim AS pi
 RUN --mount=type=secret,id=ca_bundle \
     [ ! -f /run/secrets/ca_bundle ] || export NODE_EXTRA_CA_CERTS=/run/secrets/ca_bundle; \
-    npm install --global --prefix /opt/pi @earendil-works/pi-coding-agent@1.5.2 \
-    && test -f /opt/pi/lib/node_modules/@earendil-works/pi-coding-agent/examples/extensions/subagent/index.ts
+    npm install --global --prefix /opt/pi @earendil-works/pi-coding-agent@1.5.2
 
 # Its command server serves the agents service alone and runs pi in an empty /workspace. pi calls nothing but the
 # gateway: it neither checks for a newer release nor refreshes its model catalog.

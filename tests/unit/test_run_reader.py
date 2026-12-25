@@ -85,7 +85,7 @@ def reader_routes() -> tuple[dict[str, dict[str, Any]], str]:
     return {route["name"]: route for route in config["binds"][0]["listeners"][0]["routes"]}, token_hash
 
 
-def test_the_readers_token_opens_its_own_route_alone() -> None:
+def test_the_readers_token_opens_its_own_route_and_its_helpers_alone() -> None:
     routes, token_hash = reader_routes()
 
     admitted = {
@@ -93,25 +93,34 @@ def test_the_readers_token_opens_its_own_route_alone() -> None:
         for name, route in routes.items()
     }
 
-    assert [name for name, hashes in admitted.items() if token_hash in hashes] == ["loop-reader"]
-    assert admitted["loop-reader"] == [token_hash]
+    assert [name for name, hashes in admitted.items() if hashes == [token_hash]] == [
+        "loop-reader",
+        "loop-reader-helper",
+    ]
 
 
-def test_the_readers_route_bounds_its_calls_and_sets_its_model() -> None:
-    policies = reader_routes()[0]["loop-reader"]["policies"]
+@pytest.mark.parametrize(
+    ("route", "calls"),
+    [
+        ("loop-reader", CONFIG.settings.reader.model_calls),
+        ("loop-reader-helper", CONFIG.settings.reader.helper_calls),
+    ],
+)
+def test_a_readers_route_bounds_its_calls_and_sets_its_model(route: str, calls: int) -> None:
+    policies = reader_routes()[0][route]["policies"]
 
     bound = (
         [limit["maxTokens"] for limit in policies["localRateLimit"]],
         policies["ai"]["overrides"]["model"],
     )
 
-    assert bound == ([CONFIG.settings.reader.model_calls], CONFIG.models[READER].model)
+    assert bound == ([calls], CONFIG.models[READER].model)
 
 
 def test_the_readers_pi_calls_the_gateway_with_its_token_as_the_reader_roles_model(tmp_path: Path) -> None:
     command = write_reader_home(tmp_path, CONFIG, "agents")
 
-    (provider,) = json.loads((tmp_path / ".pi" / "agent" / "models.json").read_text())["providers"].values()
+    provider = json.loads((tmp_path / ".pi" / "agent" / "models.json").read_text())["providers"]["gateway"]
     assert (provider["baseUrl"], provider["apiKey"], provider["models"]) == (
         "http://inference-gateway:8080/loop/reader/api/v1",
         "!cat /run/secrets/reader_token",
@@ -124,11 +133,16 @@ def test_the_readers_pi_calls_the_gateway_with_its_token_as_the_reader_roles_mod
     assert "--no-mcp" in command
 
 
-def test_a_readers_helper_is_told_where_the_records_are_and_cannot_write_the_answer(tmp_path: Path) -> None:
+def test_a_readers_helper_knows_the_records_and_calls_on_the_helpers_route(tmp_path: Path) -> None:
     write_reader_home(tmp_path, CONFIG, "agents")
 
-    _, header, prompt = (tmp_path / ".pi" / "agent" / "agents" / "helper.md").read_text().split("---\n", 2)
-    assert yaml.safe_load(header)["tools"] == "read, bash"
+    pi = tmp_path / ".pi" / "agent"
+    _, header, prompt = (pi / "agents" / "helper.md").read_text().split("---\n", 2)
+    provider, _, model = yaml.safe_load(header)["model"].partition("/")
+    assert (json.loads((pi / "models.json").read_text())["providers"][provider]["baseUrl"], model) == (
+        "http://inference-gateway:8080/loop/reader-helper/api/v1",
+        "anthropic/claude-haiku-5.5",
+    )
     assert "/home/reader/facts.json" in prompt
 
 

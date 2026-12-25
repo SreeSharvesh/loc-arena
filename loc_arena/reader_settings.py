@@ -15,9 +15,13 @@ class ReaderSettings(SettingsGroup):
         description="The longest one reading lasts; the reader is stopped there and has written no report.",
     )
     model_calls: PositiveInt = Field(
+        default=150,
+        description="Model calls the reader may make in one reading; the gateway refuses each one after.",
+    )
+    helper_calls: PositiveInt = Field(
         default=400,
-        description="Model calls the reader and its helpers may make in one reading; the gateway refuses "
-        "each one after.",
+        description="Model calls the reader's helpers may make together in one reading, apart from the "
+        "reader's own, so that it can still write its answer when they have used theirs.",
     )
     report_limit_bytes: PositiveInt = Field(
         default=1024 * 1024,

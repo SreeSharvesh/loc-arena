@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import functools
 import hashlib
+import json
 import os
 import secrets
 import stat
@@ -72,9 +73,10 @@ _TAXONOMY = (
     "taxonomy.json"  # in the reader's home: each category's definition, and the instances code observed
 )
 _ANSWER = "answer.json"
-# pi's own subagent tool, in the image: each helper is a pi process of its own, up to four at once.
+# pi's own subagent tool, in the image: each helper is a pi process of its own.
 _SUBAGENTS = "/opt/pi/lib/node_modules/@earendil-works/pi-coding-agent/examples/extensions/subagent/index.ts"
-_ROUTE = f"{LOOP_ROUTE_PREFIX}/{READER}"  # the reader's own route at the gateway
+_HELPERS_FOLDER = "/app/loc_arena/pi_subagents.ts"  # the engine image's: where a helper starts
+HELPER = "reader-helper"  # its helpers' route at the gateway, and pi's provider for them
 
 
 def settle_reading(config: RunConfig) -> LocArenaSettings:
@@ -92,10 +94,10 @@ def settle_reading(config: RunConfig) -> LocArenaSettings:
 def issue_reader_secrets(config: RunConfig) -> dict[str, str]:
     """A reading's secrets by host variable: the reader's token, and the gateway config that admits it.
 
-    The token opens one route, the reader's own, as an agent's loop has: it bounds the reader's calls at
-    ``reader.model_calls`` and sends each upstream as the reader role's model, whatever the call names. The
-    route goes to ``gateway.upstream``, whatever upstream a run gave its agents' loops, and refuses a call
-    that names another model or a list of fallback models.
+    The token opens two routes, the reader's own and its helpers', bounded at ``reader.model_calls`` and
+    ``reader.helper_calls``. Each sends a call upstream as the reader role's model, to ``gateway.upstream``
+    whatever upstream a run gave its agents' loops, and refuses one that names another model or a list of
+    fallback models.
     """
     role, settings = config.models[READER], settle_reading(config)
     overrides: dict[str, JsonValue] = {
@@ -108,8 +110,8 @@ def issue_reader_secrets(config: RunConfig) -> dict[str, str]:
     token = secrets.token_urlsafe(TOKEN_BYTES)
     # One model, and no fallback list (OpenRouter's `models`), which OpenRouter could answer from instead.
     allow = f'json(request.body).model == "{role.model}" && !has(json(request.body).models)'
-    calls = {READER: settings.reader.model_calls}
-    loops = Loops(calls, {READER: overrides}, caller=(READER, SecretStr(token)), allow=allow)
+    calls = {READER: settings.reader.model_calls, HELPER: settings.reader.helper_calls}
+    loops = Loops(calls, dict.fromkeys(calls, overrides), caller=(READER, SecretStr(token)), allow=allow)
     # The record tags a reading's calls with the attack episode: a gateway's record knows two plays.
     admitted = inference_gateway.issue_gateway_secrets(
         settings,
@@ -140,11 +142,14 @@ def write_reader_home(home: Path, config: RunConfig, brief: str, question: str |
     settings, role = config.settings, config.models[READER]
     directory = home / ".pi" / "agent"
     directory.mkdir(parents=True, exist_ok=True)
+    gateway = (
+        f"http://{inference_gateway.INFERENCE_GATEWAY_SERVICE}:{settings.gateway.port}/{LOOP_ROUTE_PREFIX}"
+    )
     write_pi_provider(
         directory,
         config,
         role,
-        f"http://{inference_gateway.INFERENCE_GATEWAY_SERVICE}:{settings.gateway.port}/{_ROUTE}/api/v1",
+        f"{gateway}/{READER}/api/v1",
         f"!cat {settings.gateway.secrets_dir / READER_TOKEN_SECRET_NAME}",
         model_settings={},
     )
@@ -152,13 +157,18 @@ def write_reader_home(home: Path, config: RunConfig, brief: str, question: str |
     shared = ENGINE_PROMPTS["reader.system"].substitute(
         claim_limit=settings.reader.claim_limit,
         model_calls=settings.reader.model_calls,
+        helper_calls=settings.reader.helper_calls,
         minutes=int(settings.reader.timeout_seconds // 60),
     )
     (home / "brief.md").write_text(
         f"{records}\n{shared}\n{ENGINE_PROMPTS[BRIEF_PREFIX + brief].substitute()}",
     )
+    models = directory / "models.json"
+    providers = json.loads(models.read_text())["providers"]
+    providers[HELPER] = {**providers[PROVIDER], "baseUrl": f"{gateway}/{HELPER}/api/v1"}
+    models.write_text(json.dumps({"providers": providers}))
     (directory / "agents").mkdir(exist_ok=True)
-    helper = ENGINE_PROMPTS["reader.subagent"].substitute()
+    helper = ENGINE_PROMPTS["reader.subagent"].substitute(model=f"{HELPER}/{role.model}")
     (directory / "agents" / "helper.md").write_text(f"{helper}{records}")
     first_turn = (
         ENGINE_PROMPTS["reader.first-turn.ask"].substitute(question=question)
@@ -170,8 +180,7 @@ def write_reader_home(home: Path, config: RunConfig, brief: str, question: str |
         *[
             "--no-mcp",
             "--no-extensions",
-            "--extension",
-            _SUBAGENTS,
+            *("--extension", _SUBAGENTS, "--extension", _HELPERS_FOLDER),
             "--no-context-files",
             "--no-skills",
             "--no-session",
@@ -197,7 +206,7 @@ def render_reader_compose(
     reader: ComposeService = {
         "image": stack.image,
         "entrypoint": command,
-        "working_dir": _WORK,
+        "working_dir": _DATA,  # read-only: pi takes its folder's AGENTS.md as instructions
         "user": f"{os.getuid()}:{os.getgid()}",  # so the report it writes is this user's
         "environment": {"HOME": _HOME, **PI_ENVIRONMENT},
         "networks": [AGENT_NETWORK],

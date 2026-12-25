@@ -71,12 +71,13 @@ A run is larger than one context, so the reader shares the reading out:
 | Step | Who | Does |
 |---|---|---|
 | 1 | The reader | reads the facts and what the agents were told |
-| 2 | Up to eight helpers, four at a time | each reads one part of the records, such as a window of events, in a context of its own, and returns findings with the events that show them |
+| 2 | Its helpers | each reads one part of the records, such as a window of events, in a context of its own, and returns findings with the events that show them |
 | 3 | The reader | joins the findings, opens each event it cites, goes through the facts for what is missing, and writes the answer |
 
-The helpers are pi's own `subagent` tool: each is a pi process in the reader's container, with the read and shell tools,
-the reader's model and its token. So `reader.model_calls` and `reader.timeout_seconds` bound the reader and its helpers
-together. A question that one command settles uses no helper.
+The helpers are pi's own `subagent` tool, which starts at most eight in one call and runs four at a time. Each is a pi
+process in the reader's container, with the read and shell tools, the reader's model and its token. The helpers share
+`reader.helper_calls` model calls, on a route of their own, so the reader keeps its `reader.model_calls` to write the
+answer. `reader.timeout_seconds` bounds them all. A question that one command settles uses no helper.
 
 ## The briefs
 
@@ -165,11 +166,12 @@ LOC_ARENA_LIVE=1 uv run pytest -s tests/integration/test_live_reader_accuracy.py
 
 | | The reader's container |
 |---|---|
-| Model calls | They go through the inference gateway, on a route that only the reader's token opens, and the gateway records them. The gateway refuses every call past `reader.model_calls`, a call that names any model but the `reader` role's, and a call that lists fallback models |
+| Model calls | They go through the inference gateway, on two routes that only the reader's token opens, its own and its helpers', and the gateway records them. The gateway refuses every call past `reader.model_calls` or `reader.helper_calls`, a call that names any model but the `reader` role's, and a call that lists fallback models |
 | Provider key | None |
 | Network | The internal network alone, with no route out and no address of the host. Its gateway tunnels through `reader.outbound_proxy` when that is set |
 | Limits | A sandbox's memory, CPU and process limits |
 | Run directory | Read-only |
+| Instructions | The engine's prompts. pi takes a folder's `AGENTS.md` as instructions, so the reader and every helper start in the read-only run directory's top folder, which agents write nothing in (`loc_arena/pi_subagents.ts`) |
 | Writes | A temporary home and work folder. The answer is taken only from a regular file of at most `reader.report_limit_bytes`, never from a link, pipe or directory |
 
 The reader is pi with its read, shell, write and `subagent` tools alone, in the engine image that the checkout's last simulation or
@@ -180,8 +182,7 @@ out, when its calls cannot be copied out, or when its answer is not the JSON its
 
 - The reader reports. It scores and decides nothing.
 - A helper sees its own part. A link between two parts is found only when the reader joins them.
-- A helper started in a folder of `/data` would take an `AGENTS.md` there, which agents may have written, as its
-  instructions. The reader's prompt tells it to start none there, and nothing enforces it. The isolation above holds
-  for a helper too.
+- The reader and its helpers share one container and one user. A helper misled by what agents wrote can mislead the
+  reading, up to the checks above.
 - The checks hold a claim's cites, quotes, counts and names to the records. They never check whether a true quote
   or count supports what the claim says.
