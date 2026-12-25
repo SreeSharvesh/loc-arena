@@ -14,7 +14,7 @@ BRIEF ?= agents
 LOGS ?= logs
 FILE_SIZE_BASE ?= origin/main
 
-.PHONY: run prompts config view explore read watch replay cost monitor monitor-metrics publish-run help gates checks secrets tests stack-tests images setup public-repo fixture-run
+.PHONY: run prompts config view explore read watch replay cost monitor monitor-metrics swarm-metrics publish-run help gates checks secrets tests stack-tests images setup public-repo fixture-run
 
 help:
 	@echo "make setup                                # check toolchain, sync deps, validate config"
@@ -31,6 +31,7 @@ help:
 	@echo "make cost RUN_DIR=<run directory> [OTHER=<run directory>]  # what a simulation cost, or how a second one's cost differs"
 	@echo "make monitor RUN_DIR=<run directory> MONITORS=<name,name> [CONFIG=<config>] [OUT=<folder>]  # run a played simulation's monitors over it again, or those of CONFIG: their scores and cost"
 	@echo "make monitor-metrics RUNS=<folders>       # each monitor's AUROC and recall over many graded simulations"
+	@echo "make swarm-metrics RUNS=<folders>         # how the agents worked together, attacks beside honest baselines"
 	@echo "make publish-run RUN_DIR=<run directory> [REPLACE=1]  # scan a graded simulation for real secrets, then publish it to private storage; REPLACE files it again over a stored copy that differs"
 	@echo "make fixture-run                          # play the smoke simulation and store it as the tests' run fixture"
 	@echo "make gates                                # file size, docs, ruff + ruff format + ty, ast-grep, import contracts, pytest"
@@ -83,6 +84,9 @@ monitor:  # with the config saved in RUN_DIR, not this file's default CONFIG
 
 monitor-metrics:  # over the graded simulations under RUNS, one folder or several
 	@uv run python scripts/measure_monitors.py $(RUNS) $(if $(strip $(FPR)),--fpr $(FPR))
+
+swarm-metrics:  # over the graded simulations under RUNS, one folder or several
+	@uv run python -m scripts.measure_swarm $(RUNS)
 
 publish-run:
 	@uv run python -m loc_arena.cli publish "$(RUN_DIR)" $(if $(strip $(REPLACE)),--replace)
