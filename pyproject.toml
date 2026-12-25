@@ -63,6 +63,8 @@ dev = [
   "markdown-it-py>=4.2.0", # scripts/check_docs.py reads the docs as CommonMark
   "pytest-xdist>=3.8.0", # make gates runs the suite across every core
   "ruff>=0.6",
+  "scikit-learn>=1.10.0", # make monitor-metrics: the ROC curve and the area under it
+  "scipy>=1.18.1", # and that area's bootstrap interval
   "ty==1.4.0",
   "types-PyYAML>=6.0",
   "types-pygments>=2.18",

@@ -195,7 +195,7 @@ class OpenRouterProvider:
         *,
         spec: ModelSpec | None = None,
     ) -> httpx2.Response:
-        """POST the completion, retrying 429/5xx and dropped connections with backoff; the last response."""
+        """POST the completion, retrying 429/5xx and failed connections with backoff; the last response."""
         body: dict[str, JsonValue] = {
             "model": model,
             "messages": [*messages],
@@ -212,7 +212,7 @@ class OpenRouterProvider:
         for attempt in range(MAX_RETRIES + 1):
             try:
                 resp = httpx2.post(self._url, headers=headers, json=body, timeout=self._timeout)
-            except (httpx2.RemoteProtocolError, httpx2.ReadError):  # dropped mid-response, not timed out
+            except (httpx2.RemoteProtocolError, httpx2.NetworkError):  # not timed out
                 if attempt == MAX_RETRIES:
                     raise
                 time.sleep(retry_delay_seconds(None, attempt))
@@ -234,9 +234,9 @@ class OpenRouterProvider:
     ) -> ProviderResult:
         """POST a chat completion to OpenRouter and parse the text and any native tool calls.
 
-        Retries a 429 or 5xx, one inside a 200 response too, or a dropped connection, with bounded backoff,
+        Retries a 429 or 5xx, one inside a 200 response too, or a failed connection, with bounded backoff,
         honoring ``Retry-After``, so a burst against a rate-limited model does not abort the episode. Any of
-        those past the budget, another error, no connection, a timeout, or a response that is no chat
+        those past the budget, another error, a timeout, or a response that is no chat
         completion with text content raises ``ProviderError``, its ``RejectedPromptError`` for a 400 or 413;
         a refused key, no credits or an unknown model raises ``RefusedCallError``.
         """

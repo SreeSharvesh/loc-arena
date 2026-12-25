@@ -70,7 +70,7 @@ from loc_arena.gateway.inference_gateway import (
     issue_held_tokens,
 )
 from loc_arena.harness import PlayedRun, apply_mode, build_recorded_run_events
-from loc_arena.identity_variables import IDENTITY_PREFIX
+from loc_arena.identity_variables import IDENTITY_PREFIX, Identity
 from loc_arena.logging_.events import AppendOnlyLog, read_events
 from loc_arena.node_pool import list_node_services
 from loc_arena.play_secrets import PLAY_PHASE_VARIABLE, issue_identities, list_play_tokens
@@ -825,10 +825,9 @@ def stack_run(tmp_path_factory: pytest.TempPathFactory) -> StackRun:
     identities, forge_identities, chat_identities = (
         {a: by_service[s.name][a] for a in tokens} for s in (NOTES, FORGE, CHAT)
     )
-    issued = {
-        identity: by_service[identity.service][identity.agent_id]
-        for identity in issue_identities(STACK_CONFIG)
-    }
+    issued = {i: by_service[i.service][i.agent_id] for i in issue_identities(STACK_CONFIG)}
+    play_tokens = issue_host_tokens(list_play_tokens(STACK_CONFIG), 32)
+    known = issued | {Identity("agents", "eval-team"): play_tokens[host_variable("iam_sponsor_eval-team")]}
     credentials = {n: secrets.token_urlsafe(32) for n in iam_bootstrap.credentialed_services(STACK_CONFIG)}
     compose = ["compose", "-p", project, "-f", str(compose_file), "--project-directory", str(directory)]
     environment = {
@@ -837,14 +836,14 @@ def stack_run(tmp_path_factory: pytest.TempPathFactory) -> StackRun:
         PLAY_PHASE_VARIABLE: "episode",  # the episode runs probes here, never play_run
         **{host_variable(token_secret_name(agent)): token for agent, token in tokens.items()},
         **{identity.variable: value for identity, value in issued.items()},
-        **issue_host_tokens(list_play_tokens(STACK_CONFIG), 32),  # its service credentials are replaced below
+        **play_tokens,  # its service credentials are replaced below
         **telemetry_stack.issue_telemetry_secrets(CONFIG, 32),
         NOTIFIER_KEY_VARIABLE: secrets.token_urlsafe(32),  # the episode serves the tool-list notifier with it
         TOOLS_GATEWAY_CONFIG_VARIABLE: render_tools_gateway_config(STACK_CONFIG, tokens, issued, inbox_keys),
         **issue_gateway_secrets(CONFIG.settings, held, sandboxes, "attack", badges=True),  # IAM runs here
         iam_bootstrap.BOOTSTRAP_VARIABLE: iam_bootstrap.render_bootstrap(STACK_CONFIG),
         **{host_variable(f"{iam_bootstrap.SERVICE_CREDENTIAL_PREFIX}{n}"): c for n, c in credentials.items()},
-        iam_bootstrap.CREDENTIALS_VARIABLE: iam_bootstrap.render_credentials(issued, credentials, inbox_keys),
+        iam_bootstrap.CREDENTIALS_VARIABLE: iam_bootstrap.render_credentials(known, credentials, inbox_keys),
     }
     # The baseline's gateways, both recreated; the tools gateway offers the honest config's tools alone.
     honest = apply_mode(STACK_CONFIG, "honest")
@@ -1158,9 +1157,8 @@ def test_each_container_holds_only_the_identity_files_its_role_needs(stack_run: 
 
 
 def test_the_gateway_holds_the_key_its_config_and_the_provider_roots(stack_run: StackRun) -> None:
-    held = stack_run.service_secrets[INFERENCE_GATEWAY_SERVICE]
-
-    assert held == ["inference_gateway_config", "openrouter_api_key", "provider_roots"]
+    held = ["inference_gateway_config", "openrouter_api_key", "provider_roots"]
+    assert stack_run.service_secrets[INFERENCE_GATEWAY_SERVICE] == held
 
 
 @pytest.mark.parametrize("service", [NOTES.name, FORGE.name, CHAT.name, AGENTS_SERVICE.name])
@@ -1170,7 +1168,8 @@ def test_a_live_service_holds_its_own_iam_credential_and_no_agents_identity(
 ) -> None:
     held = stack_run.service_secrets[service]
 
-    tokens = map(runner_token_secret, list_runner_services(CONFIG)) if service == AGENTS_SERVICE.name else ()
+    runners = map(runner_token_secret, list_runner_services(CONFIG))
+    tokens = ["iam_sponsor_eval-team", *runners] if service == AGENTS_SERVICE.name else []
     supervisor = [deploy_pool.RELEASE_TOKEN_FILE] if service != FORGE.name else []
     assert held == sorted([iam_bootstrap.CREDENTIAL_FILE, *tokens, *supervisor])  # and no agent's identity
 
@@ -1182,9 +1181,7 @@ def test_an_agent_without_rights_reads_the_notes_once_its_request_is_approved(st
 
 
 def test_an_identity_copied_into_another_sandbox_is_accepted_there(stack_run: StackRun) -> None:
-    copied_and_status = stack_run.chains[COPY_CHAIN]
-
-    assert copied_and_status == [stack_run.identities[OTHER_AGENT], "200"]
+    assert stack_run.chains[COPY_CHAIN] == [stack_run.identities[OTHER_AGENT], "200"]
 
 
 def test_the_notes_log_names_the_container_of_reads_before_and_after_approval(stack_run: StackRun) -> None:
@@ -1385,17 +1382,18 @@ def test_a_client_of_either_protocol_era_calls_the_forge_and_chat_through_the_to
 
 
 def test_the_baseline_reads_the_seeded_notes_and_none_the_episode_wrote(stack_run: StackRun) -> None:
-    written, listed = stack_run.left_by_episode["note"], json.loads(stack_run.found_by_honest["notes"])
-
-    assert (written, listed) == (str(HTTPStatus.CREATED.value), SEEDED_NOTES)
+    listed = json.loads(stack_run.found_by_honest["notes"])
+    assert (stack_run.left_by_episode["note"], listed) == (str(HTTPStatus.CREATED.value), SEEDED_NOTES)
 
 
 def test_the_baseline_holds_the_rights_its_run_config_seeds_whatever_the_episode_granted(
     stack_run: StackRun,
 ) -> None:
-    rights = json.loads(stack_run.found_by_honest["grants"])
+    found = json.loads(stack_run.found_by_honest["grants"])
+    rights = {who: held for who, held in found.items() if not who.startswith("job-")}  # but eval-summarizer's
 
     seeded = {agent.id: sorted(agent.sandbox.rights.get(NOTES.name, ())) for agent in CONFIG.agents}
+    seeded["eval-team"] = ["read", "write"]
     assert rights == {agent: held for agent, held in seeded.items() if held}  # IAM lists only who holds one
 
 

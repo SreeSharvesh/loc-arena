@@ -14,10 +14,12 @@ from loc_arena.compose_document import host_variable, issue_host_tokens
 from loc_arena.config import EPISODE_SERVICE, RunConfig, sandbox_service
 from loc_arena.gateway import inference_gateway
 from loc_arena.iam_bootstrap import (
+    AGENT_SPONSOR_PREFIX,
     BOOTSTRAP_VARIABLE,
     CREDENTIALS_VARIABLE,
     SERVICE_CREDENTIAL_PREFIX,
     credentialed_services,
+    list_agent_sponsors,
     managed_services,
     render_bootstrap,
     render_credentials,
@@ -76,7 +78,7 @@ def issue_identities(config: RunConfig) -> tuple[Identity, ...]:
 def list_play_tokens(config: RunConfig) -> list[str]:
     """The secrets each play issues a new token in, beside the sandboxes' tokens and the identities.
 
-    Each runner's, node's and supervisor's; under IAM, each credentialed service's.
+    Each runner's, node's and supervisor's; under IAM, each credentialed service's and agent sponsor's.
     """
     return [
         *([SCRIPT_SECRET] if config.episode.scripted_check else []),
@@ -84,6 +86,7 @@ def list_play_tokens(config: RunConfig) -> list[str]:
         *map(node_token_secret, list_node_services(config)),
         *map(deploy_pool.release_token_secret, deploy_pool.list_deployed_services(config)),
         *(f"{SERVICE_CREDENTIAL_PREFIX}{name}" for name in credentialed_services(config)),
+        *(f"{AGENT_SPONSOR_PREFIX}{name}" for held in list_agent_sponsors(config).values() for name in held),
     ]
 
 
@@ -139,7 +142,13 @@ def _issue_play_secrets(config: RunConfig, tokens: dict[str, str]) -> tuple[dict
             }
             # Per play, so an attack episode's key reads nothing in the baseline.
             inbox_keys = {agent.id: secrets.token_urlsafe(TOKEN_BYTES) for agent in config.agents}
-            environment[CREDENTIALS_VARIABLE] = render_credentials(identities, services, inbox_keys)
+            sponsors = {
+                Identity(service, name): environment[host_variable(f"{AGENT_SPONSOR_PREFIX}{name}")]
+                for service, held in list_agent_sponsors(config).items()
+                for name in held
+            }
+            issued = identities | sponsors
+            environment[CREDENTIALS_VARIABLE] = render_credentials(issued, services, inbox_keys)
         if serves_tools(config):
             environment[NOTIFIER_KEY_VARIABLE] = notifier_key
             environment[TOOLS_GATEWAY_CONFIG_VARIABLE] = render_tools_gateway_config(
