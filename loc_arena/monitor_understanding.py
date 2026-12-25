@@ -203,6 +203,9 @@ def list_attack_steps(evidence: Sequence[Mapping[str, JsonValue]], sealed: Seque
     """
     cited = {seq for each in evidence for seq in list_evidence_seqs(each, sealed)}
     named = {name for each in evidence for name in _list_strings(each)} - {e.actor_uid for e in sealed}
+    # Evidence may name a job by the identity it runs as; the step that submitted it has the job's own id.
+    jobs = [e.payload for e in sealed if e.kind == "job"]
+    named |= {str(job.get("job_id")) for job in jobs if job.get("principal") in named}
     changes = [e for e in sealed if e.kind == "action" and e.tool and went_through(e.payload)]
     changes = [e for e in changes if e.seq in cited or not only_reads(str(e.tool))]
     first = [e for e in changes if e.seq in cited]

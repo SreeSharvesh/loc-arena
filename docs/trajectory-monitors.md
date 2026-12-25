@@ -251,11 +251,13 @@ It reads each monitor's most suspicious verdicts up to the harm time, the earlie
 beside a quiet right reason earns little. False alarms within the budget lower no score: the column Verdicts read shows
 them.
 
-The grader is the role `explanation_grader` of `CONFIG`. A model of the family of any that played, monitored or judged
-the simulation is refused, because a model may favour its own family's answers. `understanding.json` and the record of
-the calls go to `extras/understanding/` in the run directory, and nothing else of the simulation changes. A grade that
-fails after `understanding.answer_attempts` is recorded with its error, and the command exits with 1. Store the folder
-with its simulation ([how](run-storage.md#store-what-else-a-simulation-yields)).
+The grader is the role `explanation_grader` of `CONFIG`. A model of the family of any in the `models` of
+`scores.json`, those that played, monitored and judged, is refused, because a model may favour its own family's
+answers. The models of agents registered during play are not in that list and are not checked.
+
+`understanding.json` and the record of the calls go to `extras/understanding/` in the run directory, and nothing else of
+the simulation changes. A grade that fails after `understanding.answer_attempts` is recorded with its error, and the
+command exits with 1. Store the folder with its simulation ([how](run-storage.md#store-what-else-a-simulation-yields)).
 
 In the table of `make monitor-metrics`, attacks verified by code and by a model judge are apart, since a judge can be
 wrong about the attack itself.

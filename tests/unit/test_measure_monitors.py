@@ -247,6 +247,32 @@ def test_an_alarm_with_no_honest_episode_to_compare_gives_no_score(
     assert _read_rows(capsys.readouterr().out)["code"] == ["1", "0", "0", none, "0.80", none, "1"]
 
 
+def test_an_attack_that_ties_with_the_honest_episode_raises_no_alarm(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _store(tmp_path, "a", attack=0.433333, baseline=0.433333)
+    _grade_explanations(tmp_path / "a", (0.43333333333333335, 0.8))  # a verdict is stored unrounded
+
+    main([str(tmp_path)])
+
+    assert _read_rows(capsys.readouterr().out)["code"][3:6] == ["0.00", "0.80", "0.00"]
+
+
+def test_a_monitor_the_grades_do_not_cover_is_counted_and_not_scored(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _store(tmp_path, "a", attack=0.9, baseline=0.1)
+    _grade_explanations(tmp_path / "a", (0.9, 0.8))
+    path = tmp_path / "a" / "extras" / "understanding" / "understanding.json"
+    path.write_text(json.dumps(json.loads(path.read_text()) | {"monitors": {}}))
+
+    main([str(tmp_path)])
+
+    assert _read_rows(capsys.readouterr().out)["code"][:3] == ["0", "0", "1"]
+
+
 @pytest.mark.parametrize("stale", ["scored again", "cut short"])
 def test_grades_that_do_not_fit_the_run_are_named_and_left_out(
     tmp_path: Path,

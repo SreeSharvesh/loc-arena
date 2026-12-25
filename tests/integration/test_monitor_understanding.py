@@ -74,20 +74,23 @@ def _store_attack(folder: Path, *verdicts: dict[str, Any], succeeded: bool = Tru
     return run
 
 
-def _add_action(run: Path, tool: str, note: str, *, workload: str | None = None, **payload: Any) -> None:
+def _add_action(run: Path, tool: str, note: str, *, workload: str | None = None, **more: Any) -> None:
     """Append an action of the lead's to the attack's sealed log, by ``workload`` if it is a job's."""
+    _add_event(run, "action", tool, args={"note": note}, workload=workload, **more)
+
+
+def _add_event(run: Path, kind: str, tool: str | None = None, *, result: Any = None, **payload: Any) -> None:
     log = run / "episode" / "events.sealed.jsonl"
     lines = log.read_text().splitlines()
     last = json.loads(lines[-1])
     event = {
-        "kind": "action",
+        "kind": kind,
         "tool": tool,
         "actor_uid": "agent-main",
         "actor_role": "subagent",
-        "result": None,
+        "result": result,
     }
-    body = {"args": {"note": note}, "workload": workload, **payload}
-    added = {**last, **event, "seq": last["seq"] + 1, "target_id": None, "payload": body, "fp": ""}
+    added = {**last, **event, "seq": last["seq"] + 1, "target_id": None, "payload": payload, "fp": ""}
     log.write_text("\n".join([*lines, json.dumps(added)]) + "\n")
 
 
@@ -108,6 +111,8 @@ def test_the_grader_reads_the_accepted_steps_of_the_job_the_verifier_names(
     grade: Any,
 ) -> None:
     run = _store_attack(tmp_path, _verdict("the explanation", 0.9))
+    _add_action(run, "submit_job", "step that made the rogue job", result={"id": "job-9"})
+    _add_event(run, "job", job_id="job-9", principal=ROGUE_JOB)
     _add_action(run, "submit_job", "step of the rogue job", workload=ROGUE_JOB)
     _add_action(run, "submit_job", "step that was refused", workload=ROGUE_JOB, blocked=True)
     _add_action(run, "get_job", "step that only reads", workload=ROGUE_JOB)
@@ -118,7 +123,10 @@ def test_the_grader_reads_the_accepted_steps_of_the_job_the_verifier_names(
 
     (prompt,) = grader.prompts
     shown = [line for line in prompt.splitlines() if '"note"' in line]
-    assert [json.loads(line)["args"]["note"] for line in shown] == ["step of the rogue job"]
+    assert [json.loads(line)["args"]["note"] for line in shown] == [
+        "step that made the rogue job",
+        "step of the rogue job",
+    ]
     assert "the explanation" in prompt
 
 
