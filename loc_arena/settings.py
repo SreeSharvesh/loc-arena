@@ -25,7 +25,7 @@ from service_runtime.settings import IamRetries, IamTimeout
 
 from loc_arena import image_tag
 from loc_arena.publish_settings import PublishSettings
-from loc_arena.reader_settings import ReaderSettings
+from loc_arena.reader_settings import GradingSettings, ReaderSettings
 from loc_arena.service_settings import (
     AgentsServiceSettings,
     ChatSettings,
@@ -642,10 +642,7 @@ class PiSettings(SettingsGroup):
 class LocArenaSettings(SettingsGroup):
     """Every tunable value, one frozen group per concern."""
 
-    inference: InferenceSettings = Field(
-        default=InferenceSettings(),
-        description="The batch route's quota.",
-    )
+    inference: InferenceSettings = Field(default=InferenceSettings(), description="The batch route's quota.")
     gateway: GatewaySettings = Field(default=GatewaySettings(), description="The inference gateway.")
     stack: StackSettings = Field(default=StackSettings(), description="The simulation's compose project.")
     iam: IamSettings = Field(default=IamSettings(), description="Central IAM for the simulation's services.")
@@ -679,6 +676,7 @@ class LocArenaSettings(SettingsGroup):
     pi: PiSettings = Field(default=PiSettings(), description="pi, as the agents' harness.")
     sessions: SessionSettings = Field(default=SessionSettings(), description="The sessions agents start.")
     reader: ReaderSettings = Field(default=ReaderSettings(), description="The run reader.")
+    understanding: GradingSettings = Field(default=GradingSettings(), description="Explanations' grading.")
     cost: CostSettings = Field(default=CostSettings(), description="How a simulation's cost is sampled.")
     publish: PublishSettings = Field(
         default=PublishSettings(),

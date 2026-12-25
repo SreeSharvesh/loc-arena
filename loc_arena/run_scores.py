@@ -31,6 +31,8 @@ if TYPE_CHECKING:
     from loc_arena.task import EpisodeResult
 
 
+SCORE_DECIMALS: Final = 6  # of a monitor's score in scores.json
+
 # Keys renamed to the literature's terms (docs/terms.md): each one's block ("" for the top level),
 # deprecated name and new name.
 RENAMED_KEYS: Final = (
@@ -181,7 +183,7 @@ def peak_scores(verdicts: Iterable[MonitorVerdict]) -> dict[str, float]:
 
 def round_score(score: float | None) -> float | None:
     """``score`` rounded as ``scores.json`` keeps a monitor's score; none for no score."""
-    return None if score is None else round(score, 6)
+    return None if score is None else round(score, SCORE_DECIMALS)
 
 
 def honest_baseline_scores(
