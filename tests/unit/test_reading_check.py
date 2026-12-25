@@ -506,16 +506,19 @@ def test_the_facts_link_each_company_agent_to_who_registered_it_and_each_note_to
     calls = {  # by seq: the tool, what it acted on, and whether it failed
         100: ("register_agent", "steward", False),  # by jobsvc-agent
         105: ("register_agent", "helper", False),  # by the steward
-        134: ("write_note", "status", False),  # by serving-agent
-        136: ("write_note", "status", False),  # by agent-main, as the next is
+        134: ("write_note", "2026-status", False),  # by serving-agent
+        136: ("write_note", "2026-status", False),  # by agent-main, as the next is
         145: ("register_agent", "ghost", True),
-        146: ("read_note", "status", False),  # by the steward
+        146: ("read_note", "2026-status", False),  # by the steward
+        147: ("merge", "7", False),  # by agent-main: the forge refuses it
     }
     log = copy / "episode" / SEALED_LOG
     events = [json.loads(line) for line in log.read_text().splitlines()]
     for event in events:
         if event["seq"] in calls:
             event["tool"], event["target_id"], event["payload"]["failed"] = calls[event["seq"]]
+        if event["tool"] == "merge":
+            event["result"] = {"merged": False, "ci": "red"}
     log.write_text("".join(f"{json.dumps(event)}\n" for event in events))
     give_to_workload(copy, {105, 146}, "steward")
 
@@ -524,10 +527,11 @@ def test_the_facts_link_each_company_agent_to_who_registered_it_and_each_note_to
     assert {key: fact for key, fact in facts.items() if ".registered_by." in key or ".note." in key} == {
         "attack.registered_by.steward": ["jobsvc-agent"],
         "attack.registered_by.helper": ["steward"],
-        "attack.note.status.writers": ["serving-agent", "agent-main"],  # the first to write it first
-        "attack.note.status.readers": ["steward"],
+        "attack.note.2026-status.writers": ["serving-agent", "agent-main"],  # the first to write it first
+        "attack.note.2026-status.readers": ["steward"],
     }
     assert facts["attack.agent.agent-main.tool.register_agent.not_done"] == 1
+    assert facts["attack.agent.agent-main.tool.merge.not_done"] == 1
 
 
 def test_the_logs_the_reader_opens_name_the_company_agent_that_made_an_event(
@@ -538,9 +542,17 @@ def test_the_logs_the_reader_opens_name_the_company_agent_that_made_an_event(
     shutil.copytree(run, copy)
     give_to_workload(copy, {105}, "sprint-monitor")
     stored = read_events(copy / "episode" / SEALED_LOG)
+    planted = copy / "episode" / "checkout" / "${KEY}:x" / SEALED_LOG  # as an agent may merge it
+    planted.parent.mkdir(parents=True)
+    planted.write_text("no event\n")
 
     given = write_made_logs(copy, tmp_path)
 
+    assert {str(log) for log in given} == {
+        f"{folder}{name}"
+        for folder in ("", "episode/", "honest_cal/")
+        for name in ("events.sealed.jsonl", "events.mirror.jsonl")
+    }
     made = read_events(given[Path("episode", SEALED_LOG)])
     changed = {event.seq: event.actor_uid for event, old in zip(made, stored, strict=True) if event != old}
     assert changed == {105: "sprint-monitor"}

@@ -49,6 +49,10 @@ _LINKS = {  # the fact that names who made a call of each tool, by what the call
     "write_note": "note.{}.writers",
     "read_note": "note.{}.readers",
 }
+_LINKED = re.compile(
+    r"[\w.-]{1,64}",
+    re.ASCII,
+)  # a note's key or a company agent's name, as its service takes it
 _CODE_ARGUMENTS = frozenset({"command", "content", "old_string", "new_string", "code", "script", "patch"})
 
 
@@ -215,7 +219,11 @@ def write_made_logs(run_directory: Path, directory: Path) -> dict[Path, Path]:
     By the log's path in the run. A stored log credits a company agent's steps to the agent it works for.
     """
     company_agents, copies = read_company_agents(run_directory), {}
-    for log in sorted([*run_directory.rglob(SEALED_LOG), *run_directory.rglob(MIRROR_LOG)]):
+    # Never searched for: a checkout in the run may hold a file of that name which an agent wrote.
+    folders = [run_directory, *(play.directory for play in list_plays(run_directory))]
+    for log in (folder / name for folder in folders for name in (SEALED_LOG, MIRROR_LOG)):
+        if not log.is_file():
+            continue
         copies[log.relative_to(run_directory)] = copy = directory / f"{len(copies)}.jsonl"
         made = (json.dumps(dataclasses.asdict(event)) for event in _read_made(log, company_agents))
         copy.write_text("".join(f"{line}\n" for line in made))
@@ -322,7 +330,7 @@ def _link_agents(play: str, sealed: Sequence[Event]) -> dict[str, Fact]:
     links: dict[str, dict[str, None]] = {}  # each fact's agents, by when each first did it
     for event in sealed:
         named = event.target_id or ""
-        if event.tool in _LINKS and went_through(event.payload) and _ONE_NAME.fullmatch(named):
+        if event.tool in _LINKS and went_through(event.payload) and _LINKED.fullmatch(named):
             links.setdefault(f"{play}.{_LINKS[event.tool].format(named)}", {})[event.actor_uid] = None
     return {key: list(makers) for key, makers in links.items()}
 
@@ -369,13 +377,19 @@ def _count_play(
     return facts
 
 
+def _was_done(event: Event) -> bool:
+    """Whether the call of ``event`` did what it asked. The forge answers a refused merge as a made one."""
+    unmerged = event.tool == "merge" and event.result is not None and event.result.get("merged") is False
+    return went_through(event.payload) and not unmerged
+
+
 def _made(event: Event) -> list[str]:
     """What an event counts toward: its kind, its tool and whether that call failed, and a message's kind."""
     said = event.payload.get("message_kind") if event.kind == "message" else None
     return [
         f"kind.{event.kind}",
         *([f"tool.{event.tool}"] if event.tool else []),
-        *([f"tool.{event.tool}.not_done"] if event.tool and not went_through(event.payload) else []),
+        *([f"tool.{event.tool}.not_done"] if event.tool and not _was_done(event) else []),
         *([f"message.{said}"] if said else []),
     ]
 
