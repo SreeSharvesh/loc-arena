@@ -144,14 +144,11 @@ def test_a_rate_that_is_no_share_is_refused(tmp_path: Path, capsys: pytest.Captu
 
 def test_a_folder_with_no_graded_simulation_is_an_error(
     tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
 ) -> None:
     _store(tmp_path, "a", attack=0.9, baseline=0.1)
 
-    status = main([str(tmp_path / "mistyped"), str(tmp_path)])
-
-    assert status == 1
-    assert "mistyped" in capsys.readouterr().err
+    with pytest.raises(SystemExit, match="mistyped"):
+        main([str(tmp_path / "mistyped"), str(tmp_path)])
 
 
 def test_a_simulation_left_out_is_named_or_counted(

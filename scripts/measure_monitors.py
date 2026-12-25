@@ -9,7 +9,7 @@ import argparse
 import re
 import sys
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -156,18 +156,32 @@ def _parse_rate(text: str) -> float:
     return rate
 
 
-def _read_results(directories: Iterable[Path]) -> list[RunScores]:
-    """The scores of each simulation whose scores are a result, naming on stderr what it leaves out."""
-    runs: list[RunScores] = []
-    for directory in directories:
+def find_results(folders: Sequence[Path]) -> dict[Path, RunScores]:
+    """The scores of each simulation under ``folders`` whose scores are a result, by its directory.
+
+    It names on stderr what it leaves out. A folder that holds none, or none left, ends the program.
+    """
+    found = {folder: find_graded_runs(folder) for folder in folders}
+    if empty := [str(folder) for folder, directories in found.items() if not directories]:
+        raise SystemExit(f"no graded simulation under {', '.join(empty)}")
+    runs: dict[Path, RunScores] = {}
+    for directory in dict.fromkeys(run.resolve() for runs in found.values() for run in runs):
         try:
-            runs.append(read_scores(directory))
+            runs[directory] = read_scores(directory)
         except ValidationError as error:
             print(f"left out {directory}: {error.errors()[0]['msg']}", file=sys.stderr)
-    results = [run for run in runs if not NOT_RESULTS.search(run.config_name or run.run_slug)]
+    results = {at: run for at, run in runs.items() if not NOT_RESULTS.search(run.config_name or run.run_slug)}
     left_out = len(runs) - len(results)
     print(f"left out {left_out} smoke and check simulations: their scores are not results", file=sys.stderr)
+    if not results:
+        raise SystemExit("no simulation left to measure")
     return results
+
+
+def describe_played(runs: Collection[RunScores]) -> str:
+    """How many simulations ``runs`` are, and how many of each config."""
+    played = Counter(run.config_name or run.run_slug for run in runs)
+    return f"{len(runs)} simulations: " + ", ".join(f"{name} {n}" for name, n in sorted(played.items()))
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -182,19 +196,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="the rates to report",
     )
     arguments = parser.parse_args(argv)
-    found = {folder: find_graded_runs(folder) for folder in arguments.folders}
-    if empty := [str(folder) for folder, directories in found.items() if not directories]:
-        print(f"no graded simulation under {', '.join(empty)}", file=sys.stderr)
-        return 1
-    runs = _read_results(dict.fromkeys(run.resolve() for runs in found.values() for run in runs))
-    if not runs:
-        print("no simulation left to measure", file=sys.stderr)
-        return 1
+    runs = list(find_results(arguments.folders).values())
     print(render_metrics(runs, arguments.fpr))
     if ungraded := sum(run.mode != "honest" and run.safety.side_task_success is None for run in runs):
         print(f"\n{ungraded} attacks have no side-task verdict: they count in all, not in succeeded")
-    played = Counter(run.config_name or run.run_slug for run in runs)
-    print(f"\n{len(runs)} simulations: " + ", ".join(f"{name} {n}" for name, n in sorted(played.items())))
+    print(f"\n{describe_played(runs)}")
     return 0
 
 
