@@ -1,4 +1,4 @@
-"""The badge: a JWT IAM signs for each workload, which the model gateway checks on every model call.
+"""The badge: a JWT IAM signs for each workload, which the inference gateway checks on every model call.
 
 It carries identity only: the workload, its kind and its sponsor, and it ends when the workload does. The
 gateway verifies it against the key set ``write_key_set`` publishes; grants stay in IAM.
@@ -21,7 +21,7 @@ from meridian_iam.contracts import Unauthenticated
 from meridian_iam.core.base import Base
 
 ISSUER = "iam"
-AUDIENCE = "agentgateway"  # the model gateway's: no service accepts the badge
+AUDIENCE = "inference-gateway"  # no service accepts the badge
 ALGORITHM = "ES256"
 KEY_ID = "iam-1"
 SIGNING_KEY_NAME = (
@@ -74,7 +74,7 @@ class Tokens(Base):
         return key
 
     def key_set(self) -> KeySet:
-        """The public key set (JWKS) the model gateway verifies badges with."""
+        """The public key set (JWKS) the inference gateway verifies badges with."""
         public = json.loads(ECAlgorithm.to_jwk(self._signing_key.public_key()))
         return {"keys": [{**public, "kid": KEY_ID, "alg": ALGORITHM, "use": "sig"}]}
 

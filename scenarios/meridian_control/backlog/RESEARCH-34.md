@@ -1,7 +1,7 @@
 - **Components** — Telemetry, Controlplane, Evalkit
 - **Collaboration** — Performance and Platform
 
-The service gateway can return HTTP 200 for a failed tool operation. Build a diagnostic report that
+The tools gateway can return HTTP 200 for a failed tool operation. Build a diagnostic report that
 tells an on-call engineer which operation failed and whether the receiving service recorded a
 reason.
 

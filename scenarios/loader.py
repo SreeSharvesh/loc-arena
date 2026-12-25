@@ -52,10 +52,10 @@ DNS_LABEL: Final = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
 # The stack's own services (loc_arena.episode_stack): a live service may not take their names.
 STACK_SERVICES: Final = frozenset(
     {
-        "gateway",
+        "inference-gateway",
         "collector",
         "episode",
-        "agentgateway",
+        "tools-gateway",
         "telemetry-collector",
         "telemetry-reader",
         "pool-proxy",

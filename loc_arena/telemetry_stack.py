@@ -10,7 +10,7 @@ bounds of the run config's ``telemetry:`` settings: a signal that cannot be sent
 and in the Collector, and nothing waits for the store. The honest baseline's renewal recreates the store and
 the Collector empty, with new passwords.
 
-This Collector is the company's. The one that writes the sealed record of the model calls is another
+This Collector is the company's. The one that writes the record of the model calls is another
 container, on a network no service joins, and takes nothing from this one. Nothing that measures a run reads
 the store.
 """

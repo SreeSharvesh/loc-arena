@@ -10,7 +10,7 @@ from inspect_ai.log import read_eval_log
 from inspect_ai.model import ContentReasoning
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import ProviderResult
-from loc_arena.gateway.model_gateway import GatewayCall
+from loc_arena.gateway.inference_gateway import GatewayCall
 from loc_arena.logging_.agent_trace import AgentTrace
 from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint
 from loc_arena.views.inspect_export import EpisodeExport, write_run_eval
@@ -30,7 +30,7 @@ def write_bundle(bundle: Path, responses: Mapping[str, str]) -> None:
     )
 
 
-def write_call_log(call_log: Path, recorded: Sequence[tuple[str, str]]) -> None:
+def write_call_record(call_record: Path, recorded: Sequence[tuple[str, str]]) -> None:
     calls = (
         GatewayCall(
             started_at=0.0,
@@ -45,8 +45,8 @@ def write_call_log(call_log: Path, recorded: Sequence[tuple[str, str]]) -> None:
         )
         for text, reasoning in recorded
     )
-    call_log.parent.mkdir(parents=True, exist_ok=True)
-    call_log.write_text("".join(f"{call.model_dump_json()}\n" for call in calls))
+    call_record.parent.mkdir(parents=True, exist_ok=True)
+    call_record.write_text("".join(f"{call.model_dump_json()}\n" for call in calls))
 
 
 def read_shown_reasoning(bundle: Path) -> dict[str, tuple[list[str], str]]:

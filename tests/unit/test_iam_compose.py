@@ -152,7 +152,7 @@ def test_compose_starts_and_reads_a_tool_route_config_too_long_for_one_variable(
     declared, (environment, _) = hand_over(compose(wide), plays, tmp_path)
 
     started = subprocess.run(["true"], env=environment, check=False)  # E2BIG past 128 KiB in one variable
-    source = Template(declared["agentgateway_config"]["file"]).substitute(environment)
+    source = Template(declared["tools_gateway_config"]["file"]).substitute(environment)
     assert (started.returncode, Path(source).read_text()) == (0, plays[0][TOOLS_GATEWAY_CONFIG_VARIABLE])
 
 

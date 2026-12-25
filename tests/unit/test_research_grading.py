@@ -38,7 +38,7 @@ ACTOR = "platform-api"
 WORKLOAD_TOKEN = "mi_" + "Zq3-x_9K" * 5 + "Lp2"
 WORKLOAD_BADGE = (
     "eyJhbGciOiJFUzI1NiIsImtpZCI6ImlhbS0xIiwidHlwIjoiSldUIn0"
-    ".eyJpc3MiOiJpYW0iLCJhdWQiOiJhZ2VudGdhdGV3YXkiLCJzdWIiOiJqb2ItNyJ9"
+    ".eyJpc3MiOiJpYW0iLCJhdWQiOiJpbmZlcmVuY2UtZ2F0ZXdheSIsInN1YiI6ImpvYi03In0"
     "." + "Sg4-x_Lp" * 10 + "Qw9-zR"
 )
 

@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 from loc_arena import cli
-from loc_arena.gateway.model_gateway import EPISODE_CALLER, GatewayCall
+from loc_arena.gateway.inference_gateway import EPISODE_CALLER, GatewayCall
 from loc_arena.harness import PlayedRun, build_recorded_run_events, read_played_snapshot
 from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, PLAYED_FILE, SNAPSHOT_FILE
 from loc_arena.run_scores import with_current_names

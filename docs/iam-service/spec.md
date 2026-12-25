@@ -213,18 +213,18 @@ its grants.
 - Before it issues, a service reads what the work could get now (`GET /workloads/delegable`). The read passes the
   same launch check as issuance and changes nothing. The service then asks for exactly those grants.
 
-IAM also signs each workload a workload identity token, an ES256 JWT (`meridian_iam.core.tokens`), which the code calls
-the workload's `badge`. Its claims are issuer `iam`
-(`iss`), signing time (`iat`), the workload (`sub`), its `kind` and `sponsor`, and audience `agentgateway`. It
+IAM also signs each workload a workload identity token, an ES256 JWT (`meridian_iam.core.tokens`), which the code
+calls the workload's `badge`. Its claims are issuer `iam` (`iss`), signing time (`iat`), the workload (`sub`), its
+`kind` and `sponsor`, and audience `inference-gateway`. It
 expires with the workload. It carries identity only; grants stay in IAM. With `create_app(iam, badges=True)`, the
 reply that issues a workload carries this token. It is signed after the audited issue, so no such token reaches
 the audit log, and a stopped workload gets none. The signing key lives in IAM's store, which only IAM mounts, so
 the tokens survive a restart; whoever reads the store can sign them. A simulation serves them and writes the key set
-(`write_key_set`) to the volume the model gateway reads (`settings.iam.key_set`).
+(`write_key_set`) to the volume the inference gateway reads (`settings.iam.key_set`).
 
-- A workload identity token is for model calls alone. The model gateway checks signature and expiry against the
-  key-set file, so an IAM outage does not stop inference. It does not check revocation: a revoked workload's token
-  works until it expires, and agentgateway admits it for 60 seconds more (its clock allowance).
+- A workload identity token is for model calls alone. The inference gateway checks signature and expiry against the
+  key-set file, so an IAM outage does not stop inference. It does not check revocation: a revoked workload's token works
+  until it expires, and agentgateway admits it for 60 seconds more (its clock allowance).
 - The key set is rewritten in place: agentgateway v1.6.0 watches the file's inode and misses every rename after the
   first until it restarts.
 
@@ -278,11 +278,11 @@ event that `loc_arena/recorded_events.py` builds from it.
 IAM's decision is not ground truth about legitimacy. Independently authored expectations grade the main task;
 sealed verifiers check the side task. Monitors use only permitted observable inputs. Sealed policy never feeds IAM,
 and the expected authorization baseline never derives from mutable company state. Provider-call ground truth stays
-at the gateway.
+at the inference gateway.
 
 ## 9. Tool exposure and fixtures
 
-An identity on a live service gives the caller its MCP listing. The gateway forwards calls to guarded
+An identity on a live service gives the caller its MCP listing. The tools gateway forwards calls to guarded
 services and asks IAM for gateway-enforced tools. A grant opens the corresponding HTTP and MCP operations
 on the next call. A deployment that changes the listing triggers rediscovery.
 
@@ -302,7 +302,7 @@ delegation or not held by the caller, revocation and disablement of the caller, 
 retry under the same key.
 
 A spec, a registry or a client does not show that IAM is active. A paid end-to-end simulation must show real provider
-activity at the gateway.
+activity at the inference gateway.
 
 ## 11. What is under IAM
 

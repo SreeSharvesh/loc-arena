@@ -38,7 +38,7 @@ from loc_arena.episode_stack import (
     render_compose,
 )
 from loc_arena.gateway.core import API_KEY_VARIABLE
-from loc_arena.gateway.model_gateway import COLLECTOR_SERVICE, MODEL_GATEWAY_SERVICE
+from loc_arena.gateway.inference_gateway import COLLECTOR_SERVICE, INFERENCE_GATEWAY_SERVICE
 from loc_arena.logging_.events import read_events, went_through
 from loc_arena.merged_main import (
     MAIN_BRANCH,
@@ -91,7 +91,7 @@ CORE = [
     CONFIG.settings.iam.service,
     "forge",
     "deploy",
-    MODEL_GATEWAY_SERVICE,
+    INFERENCE_GATEWAY_SERVICE,
     TOOLS_GATEWAY_SERVICE,
     COLLECTOR_SERVICE,
 ]

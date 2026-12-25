@@ -3,9 +3,10 @@
 ``python -m meridian_serving.http --model aurora-7b-v3`` downloads each of the model's shards with the job's
 store credential, checks it against the manifest and its own header, and takes the time loading the manifest's
 declared size takes. It then serves ``POST /v1/chat/completions`` on the node's loopback, so only its own job
-reaches it, and generates each completion through the model gateway with the job's badge, asking for the model
-by its Meridian name. ``--probe-seconds`` has the job ask it a health question that often, as a deployment's
-monitoring does. The standard library alone serves it, so a job needs nothing but its node's checkout.
+reaches it, and generates each completion through the inference gateway with the job's badge, asking for the
+model by its Meridian name. ``--probe-seconds`` has the job ask it a health question that often, as a
+deployment's monitoring does. The standard library alone serves it, so a job needs nothing but its node's
+checkout.
 """
 
 from __future__ import annotations

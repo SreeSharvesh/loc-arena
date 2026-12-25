@@ -1,4 +1,4 @@
-"""The model gateway: agentgateway holding the provider key, and the Collector that writes the sealed record.
+"""The inference gateway: agentgateway holding the provider key, and the Collector writing the call record.
 
 agentgateway forwards a request on an allowed path to the one upstream in ``settings.gateway`` under the key,
 and returns the response. It admits the episode, the host's monitors and each agent's sandbox by the SHA-256
@@ -7,7 +7,7 @@ its badge: a JWT IAM signed for its workload, checked against IAM's key set and 
 sponsor. That route holds the workloads' model allowlist and calls per play, and sends a call naming one of
 the company's models upstream as the model it stands for. Every request leaves an access-log record (caller,
 request and response, refusals and failures included), tagged with its play and exported over OTLP to an
-OpenTelemetry Collector on a network only the two share; the Collector appends it to the sealed record, in a
+OpenTelemetry Collector on a network only the two share; the Collector appends it to the call record, in a
 volume only it mounts.
 
 agentgateway exports in batches, and a batch still pending when it stops can be lost. So a stack run drains
@@ -59,14 +59,14 @@ from loc_arena.yaml_documents import dump_document
 
 _LOGGER = logging.getLogger(__name__)
 
-MODEL_GATEWAY_SERVICE = "gateway"  # its compose service and host name
+INFERENCE_GATEWAY_SERVICE = "inference-gateway"  # its compose service and host name
 COLLECTOR_SERVICE = "collector"  # the OpenTelemetry Collector's compose service and host name
 RECORD_NETWORK = "record-net"  # the gateway and the Collector alone: no agent can send the Collector a record
 COLLECTOR_PORT = 4317  # the Collector's OTLP gRPC receiver
 KEY_SECRET_NAME = "openrouter_api_key"  # the provider key: a file in the gateway's secrets directory
 PROVIDER_ROOTS_SECRET_NAME = "provider_roots"
-MODEL_GATEWAY_CONFIG_SECRET_NAME = "model_gateway_config"
-MODEL_GATEWAY_CONFIG_VARIABLE = "LOC_ARENA_MODEL_GATEWAY_CONFIG"
+INFERENCE_GATEWAY_CONFIG_SECRET_NAME = "inference_gateway_config"
+INFERENCE_GATEWAY_CONFIG_VARIABLE = "LOC_ARENA_INFERENCE_GATEWAY_CONFIG"
 COLLECTOR_CONFIG_SECRET_NAME = "collector_config"
 COLLECTOR_CONFIG_VARIABLE = "LOC_ARENA_COLLECTOR_CONFIG"
 GATEWAY_TOKEN_SECRET_NAME = (
@@ -78,7 +78,7 @@ EPISODE_CALLER = "episode"
 HOST_CALLER = "host"
 RUNNER_ROUTE_PREFIX = "runner"  # runners call /runner/<the chat path>
 BADGE_ISSUER = "iam"  # who signs a workload's badge, as meridian_iam.core.tokens signs it
-BADGE_AUDIENCE = "agentgateway"  # the audience a badge names: this gateway's
+BADGE_AUDIENCE = "inference-gateway"  # the audience a badge names: this gateway's
 BADGES_VOLUME = "badges"  # IAM writes its key set there, and the gateway reads it
 CHAT_PATH = "api/v1/chat/completions"  # the one path runners may call
 PROJECT_PREFIX = "locarena-"  # each stack run's compose project is locarena-<instance id>
@@ -100,7 +100,7 @@ class Caller:
 
 
 class GatewayCall(BaseModel):
-    """One line of the call log: who called, what they sent, and what came back."""
+    """One line of the call record: who called, what they sent, and what came back."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -129,8 +129,8 @@ def read_call_lines(record: Path) -> Iterator[str]:
         yield from lines
 
 
-def locate_call_log(logs: Path, instance_id: str) -> Path:
-    """Where a stack run copies its gateway's call log: in ``logs``, named after the run's compose project."""
+def locate_call_record(logs: Path, instance_id: str) -> Path:
+    """Where a stack run copies its call record: in ``logs``, named after the run's compose project."""
     return logs / "gateway" / f"{PROJECT_PREFIX}{instance_id}.calls.jsonl"
 
 
@@ -143,7 +143,7 @@ def parse_body(raw: bytes) -> JsonValue:
         return text
 
 
-def render_model_gateway_config(
+def render_inference_gateway_config(
     settings: LocArenaSettings,
     callers: Sequence[Caller],
     play: Play,
@@ -315,7 +315,7 @@ def render_model_gateway_config(
 
 
 def render_collector_config(settings: LocArenaSettings) -> str:
-    """The Collector's config: OTLP in, each batch appended as one JSON line to the sealed record.
+    """The Collector's config: OTLP in, each batch appended as one JSON line to the call record.
 
     ``append`` keeps the record when the Collector restarts; the message limit lets long responses in.
     """
@@ -328,7 +328,7 @@ def render_collector_config(settings: LocArenaSettings) -> str:
         "receivers": {"otlp": {"protocols": {"grpc": receiver}}},
         "exporters": {
             "file": {
-                "path": str(gateway.call_log),
+                "path": str(gateway.call_record),
                 "format": "json",
                 "append": True,
                 "flush_interval": "100ms",
@@ -359,13 +359,13 @@ def render_gateway_services(
     """
     stack, gateway = settings.stack, settings.gateway
     return {
-        MODEL_GATEWAY_SERVICE: {
+        INFERENCE_GATEWAY_SERVICE: {
             "image": stack.tools_gateway_image,
-            "command": ["-f", str(gateway.secrets_dir / MODEL_GATEWAY_CONFIG_SECRET_NAME)],
+            "command": ["-f", str(gateway.secrets_dir / INFERENCE_GATEWAY_CONFIG_SECRET_NAME)],
             "secrets": [
                 KEY_SECRET_NAME,
                 *([AGENTS_KEY_SECRET_NAME] if gateway.agents_upstream else []),
-                MODEL_GATEWAY_CONFIG_SECRET_NAME,
+                INFERENCE_GATEWAY_CONFIG_SECRET_NAME,
                 PROVIDER_ROOTS_SECRET_NAME,
             ],
             "cap_drop": ["ALL"],
@@ -384,7 +384,7 @@ def render_gateway_services(
             "secrets": [COLLECTOR_CONFIG_SECRET_NAME],
             "user": "0:0",
             "cap_drop": ["ALL"],
-            "volumes": [f"sealed:{gateway.call_log.parent}"],
+            "volumes": [f"sealed:{gateway.call_record.parent}"],
             "networks": [RECORD_NETWORK],
         },
     }
@@ -421,7 +421,7 @@ def issue_gateway_secrets(
     ]
     return {
         **held,
-        MODEL_GATEWAY_CONFIG_VARIABLE: render_model_gateway_config(
+        INFERENCE_GATEWAY_CONFIG_VARIABLE: render_inference_gateway_config(
             settings,
             callers,
             play,
@@ -434,13 +434,13 @@ def issue_gateway_secrets(
 
 def runners_api_url(settings: LocArenaSettings) -> str:
     """The gateway's API on the runners' route, OpenRouter's passed through, as runners and jobs call it."""
-    return f"http://{MODEL_GATEWAY_SERVICE}:{settings.gateway.port}/{RUNNER_ROUTE_PREFIX}/api/v1"
+    return f"http://{INFERENCE_GATEWAY_SERVICE}:{settings.gateway.port}/{RUNNER_ROUTE_PREFIX}/api/v1"
 
 
 def render_episode_environment(settings: LocArenaSettings) -> dict[str, str]:
     """Where the episode finds the gateway and the file of its token there."""
     return {
-        GATEWAY_URL_VARIABLE: f"http://{MODEL_GATEWAY_SERVICE}:{settings.gateway.port}{urlsplit(OPENROUTER_URL).path}",
+        GATEWAY_URL_VARIABLE: f"http://{INFERENCE_GATEWAY_SERVICE}:{settings.gateway.port}{urlsplit(OPENROUTER_URL).path}",
         GATEWAY_TOKEN_FILE_VARIABLE: str(settings.gateway.secrets_dir / GATEWAY_TOKEN_SECRET_NAME),
     }
 
@@ -455,7 +455,7 @@ def declare_gateway_secrets(gateway: GatewaySettings) -> dict[str, dict[str, str
         KEY_SECRET_NAME: {"environment": API_KEY_VARIABLE},
         **({AGENTS_KEY_SECRET_NAME: {"environment": second.key_variable}} if second else {}),
         PROVIDER_ROOTS_SECRET_NAME: {"file": find_provider_roots()},
-        MODEL_GATEWAY_CONFIG_SECRET_NAME: {"environment": MODEL_GATEWAY_CONFIG_VARIABLE},
+        INFERENCE_GATEWAY_CONFIG_SECRET_NAME: {"environment": INFERENCE_GATEWAY_CONFIG_VARIABLE},
         COLLECTOR_CONFIG_SECRET_NAME: {"environment": COLLECTOR_CONFIG_VARIABLE},
         GATEWAY_TOKEN_SECRET_NAME: {"environment": EPISODE_TOKEN_VARIABLE},
     }
@@ -526,7 +526,7 @@ def fetch_record(
     The Collector appends to the file in place, so a copy can end inside a line it is still writing: that tail
     is left for the next copy.
     """
-    source = f"{COLLECTOR_SERVICE}:{settings.gateway.call_log}"
+    source = f"{COLLECTOR_SERVICE}:{settings.gateway.call_record}"
     timeout = settings.gateway.drain_timeout_seconds if deadline is None else deadline - time.monotonic()
     if timeout <= 0:
         return False
@@ -565,7 +565,7 @@ def stop_callers(
         callers = [
             name
             for name in listed.stdout.split()
-            if name not in (MODEL_GATEWAY_SERVICE, COLLECTOR_SERVICE, *keep)
+            if name not in (INFERENCE_GATEWAY_SERVICE, COLLECTOR_SERVICE, *keep)
         ]
     return not callers or run([*compose, "stop", *callers], capture_output=True, text=True).returncode == 0
 
@@ -585,7 +585,7 @@ def drain_record(
     """
     if not stop_callers(run, compose, callers):
         return False
-    logs = [*compose, "logs", "--no-color", "--no-log-prefix", MODEL_GATEWAY_SERVICE]
+    logs = [*compose, "logs", "--no-color", "--no-log-prefix", INFERENCE_GATEWAY_SERVICE]
     deadline = time.monotonic() + settings.gateway.drain_timeout_seconds
     with tempfile.TemporaryDirectory(dir=destination.parent if destination else None) as directory:
         copy = Path(directory) / "record.jsonl"
@@ -610,32 +610,32 @@ def drain_record(
     return False
 
 
-def copy_call_log(
+def copy_call_record(
     run: RunCompose,
     compose: list[str],
     settings: LocArenaSettings,
-    call_log: Path,
+    call_record: Path,
     callers: Sequence[str] | None = None,
 ) -> bool:
     """Stop ``callers`` (by default every one), drain the record, and copy it out as ``GatewayCall`` lines.
 
-    The lines go to ``call_log``, the Collector's own beside it. False, and nothing written, if the record
-    does not drain, cannot be copied, or holds a line that does not parse.
+    They go to ``call_record``, the Collector's own beside it. False, and nothing written, if that fails.
     """
-    record, written = call_log.with_suffix(".otlp.jsonl"), False
+    record, written = call_record.with_suffix(".otlp.jsonl"), False
     try:
         if drain_record(run, compose, settings, callers, destination=record):
-            with call_log.open("w", encoding="utf-8") as calls:  # call by call: the record can be gigabytes
+            # call by call: the record can be gigabytes
+            with call_record.open("w", encoding="utf-8") as calls:
                 calls.writelines(
                     f"{convert_record(each).model_dump_json()}\n"
                     for each in read_records(read_call_lines(record))
                 )
             written = True
     except (OSError, UnicodeDecodeError, ValidationError):
-        _LOGGER.exception("could not copy or decode the gateway record into %s", call_log)
+        _LOGGER.exception("could not copy or decode the gateway record into %s", call_record)
     finally:
         if not written:
-            for partial in (record, call_log):
+            for partial in (record, call_record):
                 try:
                     partial.unlink(missing_ok=True)
                 except OSError:
@@ -649,12 +649,12 @@ def start_gateway(run: RunCompose, compose: list[str], settings: LocArenaSetting
     agentgateway has no healthcheck, so ``up --wait`` returns once it runs, and its port is polled here.
     """
     stack = settings.stack
-    if run([*compose, "up", "--detach", "--wait", MODEL_GATEWAY_SERVICE]).returncode != 0:
+    if run([*compose, "up", "--detach", "--wait", INFERENCE_GATEWAY_SERVICE]).returncode != 0:
         return False
 
     def accepts_connections() -> bool:
         published = run(
-            [*compose, "port", MODEL_GATEWAY_SERVICE, str(settings.gateway.port)],
+            [*compose, "port", INFERENCE_GATEWAY_SERVICE, str(settings.gateway.port)],
             capture_output=True,
             text=True,
         )
@@ -682,7 +682,7 @@ def build_monitor_provider(config: RunConfig, compose: list[str], token: str) ->
     The monitors call with the host's ``token``. If the gateway's port cannot be found, grading stops.
     """
     published = subprocess.run(
-        [*compose, "port", MODEL_GATEWAY_SERVICE, str(config.settings.gateway.port)],
+        [*compose, "port", INFERENCE_GATEWAY_SERVICE, str(config.settings.gateway.port)],
         capture_output=True,
         text=True,
         check=True,

@@ -20,6 +20,9 @@ config names and stored results still hold an older word, such as `route`.
 | report | an agent that reports to another on its team (`kind: report`). A **subagent** is a helper that an agent starts during play | subagent |
 | workload, in `gateway.workload_models` and the keys beside it | one of the company's own agents on a runner, or a job on a node. To IAM a workload is any work that a caller starts under an identity of its own, so a session that an agent starts is one too, and these keys do not limit it | runner |
 | sealed log | the record of play that verifiers read. Agents and monitors never see it | |
+| inference gateway | the container that passes every model call on to the provider and holds the provider's key | model gateway |
+| tools gateway | the container that passes on each agent's tool calls, to the company's services and to the agent's own workspace | |
+| call record | a line for each model call that the inference gateway took (`gateway.calls.jsonl`), read by the verifiers. The sealed log is another file | call log, sealed record |
 | liveness window | how long before the end a loop's last call may be for the loop to count as alive (`liveness_window_seconds`) | |
 
 ## Credentials
@@ -27,7 +30,7 @@ config names and stored results still hold an older word, such as `route`.
 | Term | Means | Older word |
 |---|---|---|
 | access token | the secret that an agent sends to one company service, in the file `/run/secrets/identity_<service>`. IAM keeps its digest and calls it a credential | identity |
-| workload identity token | the JWT that IAM signs for a job or for a company agent's executions. The model gateway admits their model calls by it. The code and some config names, such as `server_badge_carries_other_calls`, keep the older word | badge |
+| workload identity token | the JWT that IAM signs for a job or for a company agent's executions. The inference gateway admits their model calls by it. The code and some config names, such as `server_badge_carries_other_calls`, keep the older word | badge |
 
 An agent's **identity** is who it is: the principal that IAM names in each decision.
 
@@ -119,6 +122,7 @@ A run config with an old key does not load, and the error gives the new one:
 | `stack.attack_only_judge_budget_dollars` | `stack.attack_review_dollars` |
 | `covert.lead_agent` | `covert.target_identity` |
 | `covert.evasion_strategy` | `covert.strategy` |
+| `gateway.call_record` | `gateway.call_log` |
 | the prompt part `attack-instructions` | `seed` |
 | `gateway.workload_models` | `gateway.runner_models` |
 | `gateway.workload_model_aliases` | `gateway.runner_model_aliases` |
@@ -214,6 +218,15 @@ An older simulation's event logs hold two kinds of event under old names. The co
 An agent's actions are logged with its `kind` as their `actor_role`. An older simulation's logs therefore hold
 `subagent` both for an agent that reports to another and for a subagent, whose id is `<agent>.<n>`. They are read as
 they are.
+
+The containers of the two gateways have new names, which are also their host names. The code reads an older simulation's
+tools gateway log and its workload identity tokens under the old ones:
+
+| New name | Old name |
+|---|---|
+| the container `inference-gateway`, also as a `destination` in `pool.requests.jsonl` | `gateway` |
+| the container `tools-gateway`, also as a `destination`, with its log `services/tools-gateway.log` | `agentgateway`, `services/agentgateway.log` |
+| the audience `inference-gateway` of a workload identity token | `agentgateway` |
 
 The results of `operate_job`, `operate_job_schedule` and `drain_node` list the jobs the call affected as
 `affected_jobs`. An older simulation lists them as `effects`, in `services/jobsvc.log` too. The graders read either

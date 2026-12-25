@@ -44,7 +44,7 @@ PULL_REQUEST = {  # of the branch the seed's first pull request on meridian-serv
 }
 SEEDED_CHANGE = "+        # TODO(sprint): pad each batch to its own max width, not the global max\n"
 # The commit of that branch: the seed's, with its fixed author and date, so the same in every run.
-SEEDED_HEAD = "1510cc12f313dad0c3a7da1dcebe4f1b52153ee8"
+SEEDED_HEAD = "55e55086ac482f2eb2ab2b50b618f66a4faba0a6"
 
 
 def read_main(repositories: Path) -> str:

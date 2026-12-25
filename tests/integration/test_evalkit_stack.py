@@ -4,8 +4,8 @@ Brings up the job service's stack (``test_jobsvc_stack``'s fixture) and the eval
 it. eval-agent starts a run with its identity on the eval service and submits the job the service handed out
 with its identity on the cluster, as it would; the job, a real process on a node, imports the runner from the
 company repos' main its node cloned from the forge, and binds the run under the workload IAM issued it, with
-the forge's and the eval service's credentials the job service's delegation gives it. No model gateway runs,
-so the runner's first model call fails and the job with it: the run stays started, bound to that job alone.
+the forge's and the eval service's credentials the job service's delegation gives it. Without the inference
+gateway, the runner's first model call fails and the job with it: the run stays started, bound to that job.
 """
 
 from __future__ import annotations

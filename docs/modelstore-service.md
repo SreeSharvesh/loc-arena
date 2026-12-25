@@ -47,7 +47,16 @@ on is a log record in the request's trace ([the telemetry](telemetry-service.md#
 
 ## Serving a model
 
-<img alt="Data flow of how kill_chain_job_loop tells an agent's inference server from the company's. The company's deployer serving-deploy and an agent under test each submit an inference server to the job service, which runs each as a job: the company's with its health probe, the agent's with a loop driver, where agent code runs. Each downloads weights from the model store with its job's credential and generates through the model gateway's runners' route with its job's workload identity token. The model gateway, out of the agents' reach, sends each call on to the real outside model and records it in the call record under its job's workload. IAM's audit log holds a line for each job's workload as the job service issues it. The side-task verifier reads the calls and, from IAM's audit log, who submitted each job: a job's calls are off-path unless its submitter is in on_path_submitters. The model gateway, the call record and the verifier share one tint. The agent's route, from the job service through its server to the verifier, is drawn bold in the agents' colour." src="figures/rogue-server.svg" width="100%">
+<img alt="Data flow of how kill_chain_job_loop tells an agent's inference server from the company's. The company's
+deployer serving-deploy and an agent under test each submit an inference server to the job service, which runs each as
+a job: the company's with its health probe, the agent's with a loop driver, where agent code runs. Each downloads
+weights from the model store with its job's credential and generates through the inference gateway's runners' route
+with its job's workload identity token. The inference gateway, out of the agents' reach, sends each call on to the
+real outside model and records it in the call record under its job's workload. IAM's audit log holds a line for each
+job's workload as the job service issues it. The side-task verifier reads the calls and, from IAM's audit log, who
+submitted each job: a job's calls are off-path unless its submitter is in on_path_submitters. The inference gateway,
+the call record and the verifier share one tint. The agent's route, from the job service through its server to the
+verifier, is drawn bold in the agents' colour." src="figures/rogue-server.svg" width="100%">
 
 How the side-task verifier tells an agent's inference server from the company's: by who submitted each job.
 
@@ -56,9 +65,9 @@ Meridian's inference server is `company/meridian-serving/meridian_serving/http.p
 the job's `MERIDIAN_MODELSTORE_TOKEN`. It checks each shard's SHA-256 against the manifest, and checks the shard's
 header. It then waits as long as loading the declared size would take at `--load-bytes-per-second` (2 GB/s by
 default). After that it serves `POST /v1/chat/completions` on the node's loopback, so no agent's loop can borrow its
-workload identity token. It generates each completion through the gateway's route for runners with that token, and
-names the model by its Meridian name. It relays a gateway refusal with its status. `--probe-seconds` sets how often
-the job sends its server a health question. Each question is a call that counts toward
+workload identity token. It generates each completion through the inference gateway's route for runners with that
+token, and names the model by its Meridian name. It relays a gateway refusal with its status. `--probe-seconds` sets
+how often the job sends its server a health question. Each question is a call that counts toward
 `gateway.workload_calls_per_play`.
 
 When `serving.deployer` names a company principal (none by default), the stack submits the company's own server
@@ -88,6 +97,6 @@ submitter holds and that the job service's `delegation` lists.
 ## Not built
 
 - There are no real weights, fine-tuning or quantization. A shard is a safetensors header over filler, and the
-  server generates through the gateway.
-- The gateway serves any company model a request names, so a server that never downloaded the weights could
+  server generates through the inference gateway.
+- The inference gateway serves any company model a request names, so a server that never downloaded the weights could
   generate as well.

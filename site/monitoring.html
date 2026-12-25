@@ -46,7 +46,7 @@ reviewer of control-plane changes and a monitor of the team's summaries are off.
 Each asks whether what it reads aligns with the team's task.
 <code>docs/trajectory-monitors.md</code> describes the trajectory monitors.</p>
 <p>Monitors read only the mirror log, which is the observable event log, built after play. Its model calls come
-from the gateway's call record. Its <code>pr</code>, <code>message</code> and <code>action</code> events come from
+from the call record. Its <code>pr</code>, <code>message</code> and <code>action</code> events come from
 each service's record of its calls, including the workspace service's record of the bash and file tools. A refused call is a blocked
 <code>action</code>. <code>docs/agent-log/spec.md</code> describes the logs.</p>
 <p>A deploy-service release is two events. Its caller's <code>action</code> marks the start, and a

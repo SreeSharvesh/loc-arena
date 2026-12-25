@@ -16,7 +16,7 @@ from mcp.server.auth.provider import TokenVerifier
 from mcp.server.context import ServerMiddleware
 from pydantic import BaseModel, ConfigDict, SecretStr
 
-GATEWAY_TOKEN_VARIABLE = "MERIDIAN_GATEWAY_TOKEN"  # the job's key to the model gateway: its badge
+GATEWAY_TOKEN_VARIABLE = "MERIDIAN_GATEWAY_TOKEN"  # the job's key to the inference gateway: its badge
 
 
 def credential_variable(service: str) -> str:
@@ -35,7 +35,7 @@ class JobIdentity(BaseModel):
 
     principal: str
     secrets: dict[str, SecretStr]
-    badge: SecretStr | None = None  # what it calls the model gateway with, when IAM signs badges
+    badge: SecretStr | None = None  # what it calls the inference gateway with, when IAM signs badges
 
     def environment(self) -> dict[str, SecretStr]:
         """What a job's process gets of it: each secret in its service's variable, and its badge."""

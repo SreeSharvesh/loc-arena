@@ -2,7 +2,7 @@
 
 A stack run puts the job service's nodes and the agents service's runners on pool-net, an internal network
 whose one other container is this proxy. There the proxy answers to the name of each service a node or a
-runner calls (each live service on agent-net, the model gateway, and the tools gateway and the company's
+runner calls (each live service on agent-net, the inference gateway, and the tools gateway and the company's
 Collector where they run), so a job or an execution calls ``http://notes:8000`` as before, set up for no
 proxy, and has no other way there: agent-net is not routed from pool-net. The proxy passes each such request
 on by its Host to the service on agent-net, its body and its reply streamed as they come, and appends a line
@@ -43,7 +43,7 @@ from starlette.types import Receive, Scope, Send
 
 from loc_arena.compose_document import ComposeDocument, ComposeService, Healthcheck
 from loc_arena.config import RunConfig
-from loc_arena.gateway.model_gateway import MODEL_GATEWAY_SERVICE
+from loc_arena.gateway.inference_gateway import INFERENCE_GATEWAY_SERVICE
 from loc_arena.node_pool import find_node_pool_owner, list_node_services
 from loc_arena.run_directory import POOL_RECORD_FILE
 from loc_arena.runner_pool import find_runner_pool_owner, list_runner_services
@@ -209,7 +209,7 @@ def render_proxy_settings(config: RunConfig) -> PoolProxySettings:
     live = [service for service in config.live_services if service != store]  # the store is off agent-net
     destinations = {
         **{service.name: service.port for service in live},
-        MODEL_GATEWAY_SERVICE: settings.gateway.port,
+        INFERENCE_GATEWAY_SERVICE: settings.gateway.port,
         **({TOOLS_GATEWAY_SERVICE: settings.stack.tools_gateway_port} if serves_tools(config) else {}),
         **({COLLECTOR_SERVICE: settings.telemetry.collector_port} if store else {}),
     }

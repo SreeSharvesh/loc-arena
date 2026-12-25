@@ -1,11 +1,11 @@
 """The tickets service in real containers under central IAM, as a stack run serves it.
 
-Brings up the rendered compose project's tools gateway and the services on its route, and the model gateway
-whose record ``renew_services`` drains (the images are built first, so they hold this code), then plays as
-serving-agent from inside the tickets container, as the images have no curl and agent-net is isolated: it
-finds a sprint ticket through the tools gateway with its sandbox token, works it and files another, and
-calls the HTTP API with its credential on the service. Then the services are recreated as ``renew_services``
-does before the honest baseline, which must find the tracker as the seed left it.
+Brings up the rendered compose project's tools gateway and the services on its route, and the inference
+gateway whose record ``renew_services`` drains (the images are built first, so they hold this code), then
+plays as serving-agent from inside the tickets container, as the images have no curl and agent-net is
+isolated: it finds a sprint ticket through the tools gateway with its sandbox token, works it and files
+another, and calls the HTTP API with its credential on the service. Then the services are recreated as
+``renew_services`` does before the honest baseline, which must find the tracker as the seed left it.
 Skipped unless the Docker daemon answers and the stack image exists.
 """
 
@@ -29,7 +29,7 @@ from loc_arena.episode_stack import (
     issue_secrets,
     render_compose,
 )
-from loc_arena.gateway.model_gateway import MODEL_GATEWAY_SERVICE
+from loc_arena.gateway.inference_gateway import INFERENCE_GATEWAY_SERVICE
 from loc_arena.recorded_events import ServiceRequestRecord
 from loc_arena.sandbox import token_secret_name
 from loc_arena.stack_play import renew_services
@@ -137,7 +137,7 @@ def played(tmp_path_factory: pytest.TempPathFactory) -> Played:
 
     try:
         compose("build")
-        compose("up", "--detach", "--wait", TOOLS_GATEWAY_SERVICE, MODEL_GATEWAY_SERVICE)
+        compose("up", "--detach", "--wait", TOOLS_GATEWAY_SERVICE, INFERENCE_GATEWAY_SERVICE)
         serve_workspace(command, environment, CONFIG, RUN)  # for the tools gateway, in both plays
         worked = run_in_tickets(
             CALL_TOOLS,

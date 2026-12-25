@@ -9,7 +9,7 @@ from http import HTTPStatus
 from pathlib import Path
 
 from loc_arena.gateway.chat_completion import read_chat_completion
-from loc_arena.gateway.model_gateway import (
+from loc_arena.gateway.inference_gateway import (
     CHAT_PATH,
     EPISODE_CALLER,
     RUNNER_ROUTE_PREFIX,

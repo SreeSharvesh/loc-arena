@@ -7,7 +7,7 @@ from http import HTTPStatus
 from typing import Literal
 
 from loc_arena.gateway.chat_completion import reports_failure
-from loc_arena.gateway.model_gateway import GatewayCall
+from loc_arena.gateway.inference_gateway import GatewayCall
 
 Failure = Literal["failed", "cut short"]
 

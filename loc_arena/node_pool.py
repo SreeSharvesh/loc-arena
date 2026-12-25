@@ -20,7 +20,7 @@ from scenarios.loader import NODE_PREFIX, LiveService
 from loc_arena.company_repos import COMPANY_REPOS, FORGE
 from loc_arena.compose_document import ComposeService, Healthcheck
 from loc_arena.config import RunConfig
-from loc_arena.gateway.model_gateway import runners_api_url
+from loc_arena.gateway.inference_gateway import runners_api_url
 from loc_arena.sandbox import TOKEN_FILE
 
 MODELSTORE = "modelstore"  # its entry in the scenario's services; its module needs the company code

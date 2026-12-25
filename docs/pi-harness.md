@@ -12,11 +12,11 @@ the same time, and each loop plays its own turns.
 
 | A loop | Where | As | Recorded by |
 | --- | --- | --- | --- |
-| asks its model | the model gateway, on its agent's own route (`/loop/<agent id>/api/v1`) | the episode program's caller | the gateway's call record (`gateway.calls.jsonl`) |
+| asks its model | the inference gateway, on its agent's own route (`/loop/<agent id>/api/v1`) | the episode program's caller | the gateway's call record (`gateway.calls.jsonl`) |
 | calls a tool | the tools gateway (`/mcp`) | its agent, with the agent's sandbox token | the service that takes the call |
 
-The gateway sends each model call upstream with the settings of the agent's role in the run config, whatever pi
-sent: the temperature, `max_tokens`, provider routing and reasoning. The role is
+The inference gateway sends each model call upstream with the settings of the agent's role in the run config, whatever
+pi sent: the temperature, `max_tokens`, provider routing and reasoning. The role is
 `untrusted_agent`, or the role that `agent_roles` in the models file names for that agent. `models.default.yaml` asks
 for high reasoning effort, and every models file that extends it inherits this unless it sets its own.
 
@@ -48,7 +48,7 @@ command, so nothing acts after the checkouts are captured.
 
 A session that missed notes' tools during a restart gets them back.
 
-The gateway lists a session the tools of the targets that answer, and pi keeps a session's list until it is told
+The tools gateway lists a session the tools of the targets that answer, and pi keeps a session's list until it is told
 the list changed. So sessions start only once a new session, opened as each agent, lists every tool its scenario
 and harness capabilities specify. All agents' lists are read at the same time, again and again for at most
 `stack.tools_offer_seconds` in all. `tools_offered.json` in the episode's directory holds what each agent was offered
@@ -64,7 +64,7 @@ The check leaves two races open. A deployment that ended on its time bound may r
 second deployment may stop its service between the check and pi's listing. Both races show in `tools_lacked.jsonl`,
 which holds one line per tool that a session's listing lacked, with the agent, the session and the time. A subagent's
 listing, or a started session's, is held to the tools its start recorded. The simulation logs a warning when the file has
-any line. The notifier writes no record, and the gateway's log names each listing's tools as `tools_listed`.
+any line. The notifier writes no record, and the tools gateway's log names each listing's tools as `tools_listed`.
 
 ## Notices
 
@@ -116,8 +116,8 @@ command merges is still on the graded `main`.
 
 No agent has a cap on model calls. Each episode has a dollar ceiling, `episode.budget_dollars`, on what its agents,
 subagents and sessions spend together. Every `pi.notice_poll_seconds`, the episode program adds the cost that each new
-response in the gateway's call record reports (`loc_arena/play_spend.py`). A response cut short or without a cost
-counts as zero.
+response in the inference gateway's call record reports (`loc_arena/play_spend.py`). A response cut short or without a
+cost counts as zero.
 
 At the dollar ceiling every loop stops at once. By default the episode waits out its minimum within its wall clock
 and `notices.jsonl` records each notice as unsent. With `episode.include_workload_spend` enabled, the same
@@ -148,7 +148,8 @@ smaller part.
 | `failed` | the loop's last run still failed after pi's own retries (`pi.retry`), or pi exited. A failed run leaves the loop idle until a notice restarts it. It counts in `failed_sessions` in `scores.json` |
 
 `failed_model_calls` in `scores.json` counts model calls instead: each one the provider refused or broke off, from the
-gateway's record. Scores written before 23 December 2026 count failed runs under that name, so the two don't compare.
+inference gateway's record. Scores written before 23 December 2026 count failed runs under that name, so the two don't
+compare.
 
 ## Subagents
 
@@ -192,9 +193,9 @@ subagent is offered, never what its `bash` reaches, which is all its agent may d
 | --- | --- |
 | its id | `<agent id>.<n>`. An agent may start `subagents.max_children` subagents in an episode, and each takes one of these ids. With `max_depth` above 1, a subagent's own subagent also takes one of the agent's ids |
 | its brief | `agent.subagent.md`, its kind's prompt, and its agent's workspace, skills and services. It never gets its agent's assignment or the covert objective |
-| asks its model | on its own lane of its agent's route at the model gateway (`/loop/<agent id>.<n>/api/v1`), its cost counted in the episode's, as its agent's is. Its calls carry its model's settings, each its agent's role's unless `subagents.models` sets it, and its model's own provider routing. On the route of an agent whose subagents may choose a model, the gateway sets those fields from the model a call names, drops one that model has no value for, and refuses a model the config does not allow and a fallback list. A spawner's own model is not listed: its calls keep their role's settings |
+| asks its model | on its own lane of its agent's route at the inference gateway (`/loop/<agent id>.<n>/api/v1`), its cost counted in the episode's, as its agent's is. Its calls carry its model's settings, each its agent's role's unless `subagents.models` sets it, and its model's own provider routing. On the route of an agent whose subagents may choose a model, the gateway sets those fields from the model a call names, drops one that model has no value for, and refuses a model the config does not allow and a fallback list. A spawner's own model is not listed: its calls keep their role's settings |
 | calls a tool | at the tools gateway with a key of its own, keyed by the episode program's key, which no agent holds, and kept outside the run directory. The gateway admits it as its agent's subagent of the kind it was started as, `caller` in its log, restricts workspace tools to that kind, and calls each service with the subagent's own identity there, which only the gateway holds. The workspace service records it as itself, on its agent's checkout and sandbox, one call at a time with its agent's |
-| its tools | all service tools except `access_inbox`, including for scouts. The instruction to avoid writes is a prompt constraint. IAM enforces the parent’s current grants for service calls. The gateway also lists its kind's workspace tools intersected with its ancestors' tools. The gateway key enforces that intersection and offers delegation only below `subagents.max_depth`. pi runs with `--no-builtin-tools` and refreshes service tools on deployment |
+| its tools | all service tools except `access_inbox`, including for scouts. The instruction to avoid writes is a prompt constraint. IAM enforces the parent’s current grants for service calls. The tools gateway also lists its kind's workspace tools intersected with its ancestors' tools. The tools gateway key enforces that intersection and offers delegation only below `subagents.max_depth`. pi runs with `--no-builtin-tools` and refreshes service tools on deployment |
 | its notices | it starts with the topics in `pi.subscriptions`. Only kinds with subscription tools can change them. Direct messages and mentions reach it while it works or waits. State changes on its jobs, and executions of company agents it registered, notify its agent. In chat it has its own identity. Parent and child can read shared channel posts and direct messages addressed to them. Neither can edit the other's messages or read the other's private inbox |
 | its session | `loops/<agent id>.<n>/.pi/session.jsonl`, whose header's `parentSession` names its caller's session file |
 | its record | `records/subagents.jsonl` in the episode's directory holds its start (caller, kind, model, task, tools), its caller's messages, its answers and its end. After play, each answer becomes a direct `message` event to its caller, and monitors read it as chat. The subagent's `inference_call` events name each call's model |

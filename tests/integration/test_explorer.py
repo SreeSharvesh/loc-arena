@@ -231,7 +231,7 @@ def test_the_baselines_page_shows_the_reasoning_of_the_baselines_own_calls(stack
     assert _list_reasoning(baseline) == [REASONING["twin"]]
 
 
-def test_a_run_without_a_gateway_call_log_shows_no_reasoning(stored_bundle: Path) -> None:
+def test_a_run_without_a_gateway_call_record_shows_no_reasoning(stored_bundle: Path) -> None:
     page = build_run_page(stored_bundle, ExplorerSettings())
 
     assert _list_reasoning(page) == []

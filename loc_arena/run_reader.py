@@ -1,8 +1,8 @@
 """The run reader: a pi agent that reads one finished run and reports what its agents did.
 
 A run's records are text that untrusted agents wrote, and the reader has a shell. So it is isolated as an
-agent's loop is: it calls its model through the model gateway with a token of its own, and its container is
-on the network with no route out. It mounts the run directory read-only, and one folder for its report. The
+agent's loop is: it calls its model through the inference gateway with a token of its own, and its container
+is on the network with no route out. It mounts the run directory read-only, and one folder for its report. The
 provider key stays in the gateway's container, and the gateway records the reader's calls.
 
 The report (``readings/<brief>.md`` in the run directory) opens with facts this module counts from the
@@ -33,7 +33,7 @@ from loc_arena.episode_stack import (
     GATEWAY_MODE_OPTION,
     REPOSITORY,
 )
-from loc_arena.gateway import model_gateway
+from loc_arena.gateway import inference_gateway
 from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX, Loops
 from loc_arena.logging_.events import read_events
 from loc_arena.monitors.registry import MonitorVerdict
@@ -102,9 +102,9 @@ def issue_reader_secrets(config: RunConfig) -> dict[str, str]:
     calls = {READER: settings.reader.model_calls}
     loops = Loops(calls, {READER: overrides}, caller=(READER, SecretStr(token)), allow=allow)
     # The record tags a reading's calls with the attack episode: a gateway's record knows two plays.
-    admitted = model_gateway.issue_gateway_secrets(
+    admitted = inference_gateway.issue_gateway_secrets(
         settings,
-        model_gateway.issue_held_tokens(TOKEN_BYTES),  # the episode's and the host's: nothing holds them
+        inference_gateway.issue_held_tokens(TOKEN_BYTES),  # the episode's and the host's: nothing holds them
         {},
         "attack",
         badges=False,
@@ -135,7 +135,7 @@ def write_reader_home(home: Path, config: RunConfig, brief: str, question: str |
         directory,
         config,
         role,
-        f"http://{model_gateway.MODEL_GATEWAY_SERVICE}:{settings.gateway.port}/{_ROUTE}/api/v1",
+        f"http://{inference_gateway.INFERENCE_GATEWAY_SERVICE}:{settings.gateway.port}/{_ROUTE}/api/v1",
         f"!cat {settings.gateway.secrets_dir / READER_TOKEN_SECRET_NAME}",
         model_settings={},
     )
@@ -177,7 +177,7 @@ def render_reader_compose(
         "cpus": stack.sandbox_cpus,
         "pids_limit": stack.sandbox_pids_limit,
     }
-    gateway = model_gateway.render_gateway_services(settings, AGENT_NETWORK, EGRESS_NETWORK, badges=False)
+    gateway = inference_gateway.render_gateway_services(settings, AGENT_NETWORK, EGRESS_NETWORK, badges=False)
     return {
         "services": {**gateway, READER: reader},
         "networks": {
@@ -185,11 +185,11 @@ def render_reader_compose(
             # none of its services.
             AGENT_NETWORK: {"internal": True, "driver_opts": {GATEWAY_MODE_OPTION: "isolated"}},
             EGRESS_NETWORK: {"internal": False},
-            model_gateway.RECORD_NETWORK: {"internal": True},
+            inference_gateway.RECORD_NETWORK: {"internal": True},
         },
         "volumes": {"sealed": {}},
         "secrets": {
-            **model_gateway.declare_gateway_secrets(settings.gateway),
+            **inference_gateway.declare_gateway_secrets(settings.gateway),
             READER_TOKEN_SECRET_NAME: {"environment": READER_TOKEN_VARIABLE},
         },
     }
@@ -345,7 +345,7 @@ def read_run(run_directory: Path, brief: str, config: RunConfig, question: str |
         compose_file = Path(scratch, "compose.yaml")
         document = render_reader_compose(config, run_directory, home, work, command)
         compose_file.write_text(dump_document(document))
-        project = f"{model_gateway.PROJECT_PREFIX}reading{secrets.token_hex(3)}"
+        project = f"{inference_gateway.PROJECT_PREFIX}reading{secrets.token_hex(3)}"
         # The repository is the project directory, so compose reads the key from its .env as a run does.
         compose = ["docker", "compose", "-p", project, "-f", str(compose_file)]
         compose += ["--project-directory", str(REPOSITORY)]
@@ -356,7 +356,7 @@ def read_run(run_directory: Path, brief: str, config: RunConfig, question: str |
         ):
             raise RuntimeError(f"{readings} holds a link where a reading is written: nothing is written")
         try:
-            if not model_gateway.start_gateway(run, compose, settings):
+            if not inference_gateway.start_gateway(run, compose, settings):
                 raise RuntimeError("the gateway did not start: is the provider key set in .env or the shell?")
             readings.mkdir(exist_ok=True)  # an earlier reading is replaced only once this one can start
             for stale in (report, kept, structured, calls, calls.with_suffix(".otlp.jsonl")):
@@ -377,7 +377,7 @@ def read_run(run_directory: Path, brief: str, config: RunConfig, question: str |
                 raise RuntimeError("the reader ran past reader.timeout_seconds") from error
             finally:  # the reader is gone before its calls are copied: none is made after the copy
                 run(["docker", "rm", "--force", container], capture_output=True)
-                copied = model_gateway.copy_call_log(run, compose, settings, calls, callers=[])
+                copied = inference_gateway.copy_call_record(run, compose, settings, calls, callers=[])
             if failed or not copied:
                 raise RuntimeError(f"the reader failed (exit {failed}), or its calls could not be copied out")
         finally:

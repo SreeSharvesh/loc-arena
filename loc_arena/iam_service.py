@@ -2,11 +2,11 @@
 
 It serves ``meridian_iam`` over one SQLite store in an anonymous volume, and runs each service's approver
 (``loc_arena.iam_approvers``) on the same event loop. A restarted container keeps its grants and requests, a
-recreated one (the honest baseline's) starts empty and seeds itself again. The seed is a
-document the host renders per play (``loc_arena.iam_bootstrap``) and compose mounts as a secret; the
-credentials it imports are the play's own, in a second such document, so agents keep using their files.
-Each audit event is one JSON line on stdout, written after its transaction commits. It signs each workload a
-badge and writes their key set where the model gateway reads it (``settings.iam.key_set``) before it serves.
+recreated one (the honest baseline's) starts empty and seeds itself again. The seed is a document the host
+renders per play (``loc_arena.iam_bootstrap``) and compose mounts as a secret; the credentials it imports are
+the play's own, in a second such document, so agents keep using their files. Each audit event is one JSON line
+on stdout, written after its transaction commits. It signs each workload a badge and writes their key set
+where the inference gateway reads it (``settings.iam.key_set``) before it serves.
 """
 
 from __future__ import annotations
@@ -210,7 +210,7 @@ def main(arguments: list[str]) -> None:
         audit_sink=lambda event: print(json.dumps(event), flush=True),
         renewal_grace_seconds=settings.renewal_grace_seconds,
     )
-    iam.write_key_set(settings.key_set)  # before IAM is healthy, which the model gateway waits for
+    iam.write_key_set(settings.key_set)  # before IAM is healthy, which the inference gateway waits for
     if not iam.bootstrapped():
         issued = read_credentials(secrets_directory)
         seed_iam(iam, document, issued.list_identities(), issued.services, arguments[1], issued.inbox_keys)

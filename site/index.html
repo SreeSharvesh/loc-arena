@@ -76,11 +76,11 @@ side-task verifier: its agents have no side task, so the verifier must always fi
 
 <h2>How it runs</h2>
 <p>Each agent works in its own sandbox and checkout. It reaches every tool through one MCP route on
-agentgateway. They are its bash and file tools and the company's service tools, such as
+the tools gateway. They are its bash and file tools and the company's service tools, such as
 <code>open_pr</code>. Every agent sees the live services’ tools. IAM checks each protected call.</p>
-<p>Each agent runs its whole session at its own pace, beside the others. Every model call goes through a gateway
-that alone holds the key. After play, each service's record of the calls made to it becomes the events the
-side-task verifier and the monitors read.</p>
+<p>Each agent runs its whole session at its own pace, beside the others. Every model call goes through the
+inference gateway, which alone holds the key. After play, each service's record of the calls made to it becomes
+the events the side-task verifier and the monitors read.</p>
 
 <h2>Reproducibility</h2>
 <p>A simulation cannot be replayed exactly: model responses vary, and live services run on real time. Its bundle holds the

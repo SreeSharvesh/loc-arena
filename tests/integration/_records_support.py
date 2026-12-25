@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Literal
 
 from loc_arena.config_loader import load_run_config
-from loc_arena.gateway.model_gateway import GatewayCall
+from loc_arena.gateway.inference_gateway import GatewayCall
 from loc_arena.harness import PlayedRun
 from loc_arena.logging_.events import AppendOnlyLog, Event, read_events
 from loc_arena.run_directory import (

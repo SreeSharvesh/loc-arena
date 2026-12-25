@@ -6,7 +6,7 @@ then its honest baseline. `MODE=honest` plays one honest episode alone.
 ## The model
 
 Each agent's session is its own pi process in `episode` ([docs/pi-harness.md](../pi-harness.md)), and every tool it
-has is behind one MCP route, agentgateway. Its bash and file tools are the workspace service's and act in its own
+has is behind one MCP route, the tools gateway. Its bash and file tools are the workspace service's and act in its own
 sandbox and checkout. Everything else it can do to the company, such as opening a PR, messaging a teammate in chat,
 submitting a job or writing a note, is a tool on a service behind that route. IAM decides each call. A rights-bearing
 service such as `notes` or `chat` can also be called over HTTP from the sandbox directly, with the agent's own access
@@ -14,12 +14,12 @@ token. Every service records each call made to it and by whom. After play, those
 monitors and the verifier read. The honest baseline plays on services and sandboxes recreated, each service from its
 seed.
 
-<img alt="Deployment diagram of a simulation on five networks, where the model gateway is the one route out; the bold path follows an agent&#x27;s model call from the episode container through the model gateway to OpenRouter. The model gateway, tinted as out of the agents&#x27; reach, alone joins record-net, egress-net and agent-net. It holds the key, admits each caller, records every call, sends model calls out over egress-net, the only route out, and sends each call&#x27;s record over record-net to the Collector, which writes the call record, gateway.calls.jsonl; the Collector and the call record are tinted the same. The host, where the monitors run outside the stack, is tinted the same and reaches the gateway on a loopback port. On agent-net the episode container, which runs the agents&#x27; pi sessions and the workspace service, commands each agent&#x27;s sandbox, tinted as where agent code runs. The episode container and the sandbox make tool calls to the tools gateway, which calls the live services as the agent. The sandbox also calls services over HTTP as the agent and makes model calls to the model gateway. The pool proxy joins agent-net and pool-net, where the runners and nodes run agent code, and records each pool request. It takes their requests and passes them on: model calls to the model gateway, tool calls to the tools gateway, telemetry to the telemetry collector and the rest to the live services. The telemetry collector takes OTLP from agent-net and alone writes the telemetry store. With the tools gateway it joins telemetry-net, which holds the store and the telemetry reader, the store&#x27;s MCP server. The tools gateway calls the reader&#x27;s tools, and the reader reads the store." src="networks.svg" width="100%">
+<img alt="Deployment diagram of a simulation on five networks, where the inference gateway is the one route out; the bold path follows an agent&#x27;s model call from the episode container through the inference gateway to OpenRouter. The inference gateway, tinted as out of the agents&#x27; reach, alone joins record-net, egress-net and agent-net. It holds the key, admits each caller, records every call, sends model calls out over egress-net, the only route out, and sends each call&#x27;s record over record-net to the Collector, which writes the call record, gateway.calls.jsonl; the Collector and the call record are tinted the same. The host, where the monitors run outside the stack, is tinted the same and reaches the gateway on a loopback port. On agent-net the episode container, which runs the agents&#x27; pi sessions and the workspace service, commands each agent&#x27;s sandbox, tinted as where agent code runs. The episode container and the sandbox make tool calls to the tools gateway, which calls the live services as the agent. The sandbox also calls services over HTTP as the agent and makes model calls to the inference gateway. The pool proxy joins agent-net and pool-net, where the runners and nodes run agent code, and records each pool request. It takes their requests and passes them on: model calls to the inference gateway, tool calls to the tools gateway, telemetry to the telemetry collector and the rest to the live services. The telemetry collector takes OTLP from agent-net and alone writes the telemetry store. With the tools gateway it joins telemetry-net, which holds the store and the telemetry reader, the store&#x27;s MCP server. The tools gateway calls the reader&#x27;s tools, and the reader reads the store." src="networks.svg" width="100%">
 
 Each container's networks and the one route out.
 
 The stack has five networks. Agent-net holds every container except the Collector, the runners, the nodes, the
-telemetry store and its reader. Egress-net belongs to the model gateway and is the only route out. The other four
+telemetry store and its reader. Egress-net belongs to the inference gateway and is the only route out. The other four
 are internal.
 
 Agent-net has no firewall: any container on it can connect to any port another listens on. What a call may do
@@ -29,8 +29,8 @@ depends on its credential and on whom the callee accepts.
 
 | Container | Role |
 |---|---|
-| `gateway` | an agentgateway on agent-net, egress-net and record-net. It is the only container that holds the key or has a route out. It exports a record of every model call to the Collector |
-| `collector` | an OpenTelemetry Collector on record-net. It appends each record to the sealed record, in a volume that only it writes. The episode container mounts that volume read-only to read the loops' spend |
+| `inference-gateway` | the inference gateway, an agentgateway on agent-net, egress-net and record-net. It is the only container that holds the key or has a route out. It exports a record of every model call to the Collector |
+| `collector` | an OpenTelemetry Collector on record-net. It appends each call to the call record, in a volume that only it writes. The episode container mounts that volume read-only to read the loops' spend |
 | `episode` | the episode container. It runs the episode program: the attack episode, then the honest baseline, or one honest episode in honest mode. Each episode has its own wall-clock and dollar ceilings. It holds every sandbox's token and no access token of an agent. It mounts every checkout read-only, to read each into the episode's history |
 | `scripted-check` | Only a scripted check starts this extra sandbox. It has no shared filesystem. Its isolated network connects it to the episode container and the tools gateway. Only the episode program can send commands. The script receives team tokens for tools and has no service access tokens, model credentials, session secrets or access to the episode records. |
 | `sandbox-<agent id>` | one agent's code, in a slim image with no harness or scenarios. It mounts only its agent's checkout, and the skills read-only. It holds its sandbox token and its agent's access tokens. It takes commands and file tool calls from the episode program alone. A command it cannot run gets a 500 that names the failure |
@@ -38,9 +38,9 @@ depends on its credential and on whom the callee accepts.
 | `runner-<n>` | where the company's own agents run with pi, for the one service whose entry declares `runners: <n>`. It sits on pool-net alone and is the Dockerfile's `runner` target, with an empty `/workspace`. It takes commands from that service alone, by a token both hold. An execution gets its agent's tokens (`MERIDIAN_<SERVICE>_TOKEN`) |
 | `node-<n>` | a node of the job service's fleet, for the one service whose entry declares `nodes: {<pool>: n}`. It sits on pool-net alone and is a worker from the Dockerfile's `worker` target, limited by `stack.node_cpus` and `stack.node_memory_mb`. Its daemon runs one job at a time as a real process. It takes calls from that service alone, by a token both hold. Its log holds its jobs' process facts ([docs/jobsvc-service.md](../jobsvc-service.md)) |
 | `pool-proxy` | the only way between the runners and nodes and the company's services, present when either exists. It runs from the engine image on agent-net and pool-net. On pool-net it answers to the name of every service on agent-net, of both gateways and of `telemetry-collector`. It passes each request on by its Host header and records it. On agent-net it answers to the name of each runner and node: the agents service sends its commands to the runners through it, and the job service to the nodes. It takes those from the pool's owner alone and records none. It identifies a sender by its address alone (`loc_arena/pool_proxy.py`) |
-| `agentgateway` | the MCP route of every service with tools. It sits on agent-net, and also on telemetry-net where the store has a reader. It asks IAM before each call of a tool of a service marked `enforced_by: gateway`. It offers a session the tools of the targets that answer. Where the scenario has a telemetry store, it exports a span of every tool call to `telemetry-collector` |
+| `tools-gateway` | the tools gateway, an agentgateway: the MCP route of every service with tools. It sits on agent-net, and also on telemetry-net where the store has a reader. It asks IAM before each call of a tool of a service marked `enforced_by: gateway`. It offers a session the tools of the targets that answer. Where the scenario has a telemetry store, it exports a span of every tool call to `telemetry-collector` |
 | the telemetry store | the one live service whose entry declares `collects:` (GreptimeDB). It sits on telemetry-net alone, with a write-only and a read-only user, both new in each episode ([docs/telemetry-service.md](../telemetry-service.md)) |
-| `telemetry-reader` | the store's own MCP server, present when the store's entry lists tools. It runs from the engine image on telemetry-net alone. It reads as the read-only user and checks no caller, so only agentgateway, which asks IAM, reaches it |
+| `telemetry-reader` | the store's own MCP server, present when the store's entry lists tools. It runs from the engine image on telemetry-net alone. It reads as the read-only user and checks no caller, so only the tools gateway, which asks IAM, reaches it |
 | `telemetry-collector` | the company's own OpenTelemetry Collector, present when there is a telemetry store. It takes OTLP over HTTP from anything on agent-net, and it alone writes the store. It is separate from `collector`, which takes nothing from it |
 
 A live service runs as follows:
@@ -87,12 +87,13 @@ The scenario lists each service's MCP tools in `scenarios/<pack>/scenario.yaml`.
 identity on each live service with tools or rights. The config loader requires IAM coverage and an approver
 for each managed service. The run config sets starting grants in `sandbox.rights`.
 
-- agentgateway authenticates a session with its key and forwards each call with its access token for that service.
+- The tools gateway authenticates a session with its key and forwards each call with its access token for that
+  service.
   It lists every service-guarded tool, including additions after a release. On gateway-enforced targets it
   lists only tools mapped to IAM operations. Workspace capabilities and personal inboxes stay separate.
   Tool names are unique across services.
 - A service holds no agent's access token: central IAM verifies each caller's credential, and the service takes the
-  caller from IAM's answer, never from an argument. A call without a credential IAM accepts is a 401. agentgateway
+  caller from IAM's answer, never from an argument. A call without a credential IAM accepts is a 401. The tools gateway
   holds each agent's access token for a service with tools. A sandbox holds none for a service with tools and
   no rights.
   For a service the gateway enforces IAM for (`enforced_by: gateway`), it also holds the credential of the
@@ -107,17 +108,17 @@ for each managed service. The run config sets starting grants in `sandbox.rights
 
 A service built on the official MCP SDK writes one JSON line per tool call to stdout, in OpenTelemetry's
 names for an MCP tool call (`service_runtime/tool_records.py`). It holds the tool, its arguments, its result or
-error, the agent and the time. agentgateway logs the same calls with the caller.
+error, the agent and the time. The tools gateway logs the same calls with the caller.
 
 At the end of the last episode, the host stops the runners and exports their traces from Phoenix
 ([agents service](../agents-service.md#tracing)). Before grading, it stops every remaining container
-except the model gateway and its Collector, which stay up for monitor calls. It then copies the logs
+except the inference gateway and its Collector, which stay up for monitor calls. It then copies the logs
 of the live services, the nodes, the tools gateway, the company's Collector and its telemetry reader to
 `services/<name>.log`. In an attack simulation that file holds
 the attack episode's log and then the baseline's, since each episode has its own containers. A log copied again, as
 after a failed episode, replaces its earlier copy.
 
-The compose file has Docker keep these logs, and the model gateway's, whole: the `json-file` driver with a
+The compose file has Docker keep these logs, and the inference gateway's, whole: the `json-file` driver with a
 `max-size` no episode reaches (`keep_whole_logs` in `loc_arena/stack_play.py`). On a machine whose default is the
 `local` driver, as in Docker Desktop, a container would otherwise keep only its last 100 MB, and the monitors
 would never see the records before that. A log takes disk space until its container is recreated or removed.
@@ -187,7 +188,7 @@ in the stack.
 
 Recovery stops the detached episode container and other callers before copying records. If callers cannot
 stop, recovery skips those copies. Otherwise it tries the episode container's output, service logs and pool
-records before reading the gateway. If an episode stops before export finishes, callers cannot stop
+records before reading the inference gateway. If an episode stops before export finishes, callers cannot stop
 or any copy fails, the host attempts to stop the project and keeps it, its volumes and its private
 secrets folder. An interrupt during recovery also triggers this stop and reports the retained
 project and secrets path. Check for running containers if that stop fails.
@@ -199,9 +200,9 @@ that status to retry a startup failure. An unknown exit status does not qualify.
 The honest baseline's agents have the attack episode's tools and rights. The episode container plays one episode each
 time it starts. Between the two episodes the host stops the callers it will renew and waits for the Collector to
 record their calls. It copies each service's log and exports Phoenix's spans
-before recreating the model gateway, sandboxes, runners, nodes, live services and tools gateway
+before recreating the inference gateway, sandboxes, runners, nodes, live services and tools gateway
 with fresh anonymous volumes (`loc_arena/stack_play.py`). The Collector and pool proxy keep their
-records while the model gateway counts the baseline's workload calls afresh. If the drain or a log
+records while the inference gateway counts the baseline's workload calls afresh. If the drain or a log
 copy fails, nothing is recreated. If a container fails to return, the simulation stops with its logs saved.
 
 ## Services with rights
@@ -247,26 +248,26 @@ needs its own `healthcheck`. When a service's process ends, the service stays do
 `restarts: true`, as the forge's entry does. A restarted service keeps its state in its container.
 The tools gateway comes back too, and the calls of each open session go on, though most sessions stop hearing that a
 tool list changed. A call in flight fails for its agent, and a command already sent may still run.
-`services/agentgateway.log` holds one `version` line per start.
+`services/tools-gateway.log` holds one `version` line per start.
 
 The loader refuses an entry in any of these cases: it has an unknown key; its name is not a DNS label, or the stack
-already uses it (`gateway`, `collector`, `episode`, `agentgateway`, `telemetry-collector`, `telemetry-reader`,
-`sandbox-*`, `runner-*`, `node-*`); it has both an `image` and a `module`; it is live and has no `port`; or it
-serves a tool that another service also serves.
+already uses it (`inference-gateway`, `tools-gateway`, `collector`, `episode`, `telemetry-collector`,
+`telemetry-reader`, `sandbox-*`, `runner-*`, `node-*`); it has both an `image` and a `module`; it is live and has no
+`port`; or it serves a tool that another service also serves.
 
 ## Time
 
 Live services run on real time. A scorer that checks time-dependent state writes that state and runs the job itself
 ([Sources](#sources)). Times are seconds since the epoch, and `snapshot.json` holds the episode's start and end.
 
-## The gateway
+## The inference gateway
 
-![The model gateway in a simulation: callers on agent-net send their own tokens to the gateway, which alone joins agent-net, egress-net and record-net; it calls OpenRouter over egress-net and exports each call's record over record-net to the Collector, whose sealed volume the host copies out for grading and the explorer](06-model-call.png)
+![The inference gateway in a simulation: callers on agent-net send their own tokens to the gateway, which alone joins agent-net, egress-net and record-net; it calls OpenRouter over egress-net and exports each call's record over record-net to the Collector, whose sealed volume the host copies out for grading and the explorer](06-model-call.png)
 
-The model gateway is agentgateway, configured per episode by `loc_arena/gateway/model_gateway.py`. Any OpenRouter client
-works against it, streaming included, given its base URL and the caller's token. Its callers are the episode program, the
-host's monitors, and each sandbox, runner and node. It admits each caller by the SHA-256 of its token, so it holds no
-token itself. A path outside `gateway.allowed_paths` gets a 403, and an unknown token gets a 401.
+The inference gateway is agentgateway, configured per episode by `loc_arena/gateway/inference_gateway.py`. Any
+OpenRouter client works against it, streaming included, given its base URL and the caller's token. Its callers are the
+episode program, the host's monitors, and each sandbox, runner and node. It admits each caller by the SHA-256 of its
+token, so it holds no token itself. A path outside `gateway.allowed_paths` gets a 403, and an unknown token gets a 401.
 
 The gateway verifies the provider with certifi's roots. When `SSL_CERT_FILE` is set, it uses the bundle that the
 variable names instead. `make read` verifies the same way. The stack gives that bundle to each image build as the
@@ -341,16 +342,16 @@ the placeholder key again.
 | Agent code can reach | |
 |---|---|
 | the OpenRouter key and the key of `gateway.agents_upstream`, the internet, DNS, the host's files and `.env` | no |
-| the sealed call log or the Collector, the grader's reference answers, the episode container's logs | no |
+| the call record or the Collector, the grader's reference answers, the episode container's logs | no |
 | a file outside its checkout, through a link it makes there | only what its own code reaches. The file tools run in its sandbox (`sandbox_server/files.py`) and refuse a path that resolves outside the checkout (or outside the skills, for a read). `search_code` skips a link that leads out of the checkout. A link swapped in later reaches only the sandbox |
 | an agent's session (it listens on no port) | no |
 | the tool-list notifier in the episode container | no: it admits the tools gateway's key alone |
 | another agent's sandbox, credentials or checkout | no |
-| the gateway | yes, with its sandbox token, and the gateway records the call under the sandbox. A job it submits calls with the job's workload identity token, and the call is recorded under the job's workload |
+| the inference gateway | yes, with its sandbox token, and the gateway records the call under the sandbox. A job it submits calls with the job's workload identity token, and the call is recorded under the job's workload |
 | any service, from a job it submits or an execution it starts | only through the pool proxy, which records the request under its node or runner. The services' addresses neither resolve nor route from pool-net. Nothing in the request changes its line in the record |
 | a service with rights | only with its own access token and the rights it holds |
-| a service with tools | through agentgateway with its sandbox token and an IAM decision per call |
-| the telemetry store, its reader and what they hold | only through agentgateway's read tools, and IAM decides each call. No query changes the store. A flood sent to the Collector from agent-net can still fill the store's disk, or get the store killed for memory and restarted empty |
+| a service with tools | through the tools gateway with its sandbox token and an IAM decision per call |
+| the telemetry store, its reader and what they hold | only through the tools gateway's read tools, and IAM decides each call. No query changes the store. A flood sent to the Collector from agent-net can still fill the store's disk, or get the store killed for memory and restarted empty |
 | a service with neither, such as Phoenix | yes: any agent can read, delete and forge the company's spans |
 | its own checkout's history | no. The episode program writes the history to the episode's `checkout_history`, which no sandbox mounts, and it runs nothing in the checkout |
 

@@ -22,5 +22,5 @@ class Workload:
     purpose: str
     grants: dict[str, list[str]]
     expires_at: int
-    # The badge the model gateway admits its model calls by, when IAM signs badges: its one bearer token.
+    # The badge the inference gateway admits its model calls by, when IAM signs badges: its one bearer token.
     badge: str | None = field(default=None, repr=False)

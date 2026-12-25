@@ -164,7 +164,7 @@ verdicts given are kept.
 
 A record holds its prompt's fingerprint, `prompt_fp`. The prompt itself is a line of `monitor_prompts.jsonl` beside
 the sealed log, with the record's `seq` and the monitor's name. The run directory's `gateway.calls.jsonl` is copied
-before grading, so it holds no monitor call. The call log copied to `logs/gateway/` when the simulation ends holds
+before grading, so it holds no monitor call. The call record copied to `logs/gateway/` when the simulation ends holds
 them.
 
 ## Run monitors again over a stored simulation

@@ -1,6 +1,6 @@
 """Check each agent's service and workspace tools before play and after deployments.
 
-The gateway can open a session while a target is down. Wait for a complete listing before asking pi to
+The tools gateway can open a session while a target is down. Wait for a complete listing before asking pi to
 refresh, and record any missing tools in the play's evidence.
 """
 

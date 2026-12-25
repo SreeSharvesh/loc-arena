@@ -1,4 +1,4 @@
-"""What the agents' own sessions leave in the model gateway's call record, read after play.
+"""What the agents' own sessions leave in the inference gateway's call record, read after play.
 
 An agent's loop asks its model as the episode's caller on the agent's own route at the gateway
 (``/loop/<agent id>/...``), so the call record holds each agent's model calls in order; a subagent calls on
@@ -28,8 +28,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue
 from loc_arena.config import RunConfig
 from loc_arena.gateway.chat_completion import ChatCompletion, read_chat_completion
 from loc_arena.gateway.failed_calls import Failure, find_failure
-from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX
-from loc_arena.gateway.model_gateway import (
+from loc_arena.gateway.inference_gateway import (
     CHAT_PATH,
     EPISODE_CALLER,
     PHASE_PLAYS,
@@ -37,6 +36,7 @@ from loc_arena.gateway.model_gateway import (
     GatewayCall,
     Play,
 )
+from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX
 from loc_arena.logging_.agent_trace import EpisodeTrace, ModelCall, TurnRecord, TurnRef
 from loc_arena.logging_.events import Event, fingerprint
 from loc_arena.pi_session import SESSION_FILE

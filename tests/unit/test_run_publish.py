@@ -28,7 +28,7 @@ from tests._stored_run import unpack_stored_run
 
 FAKE_KEY = "sk-or-v1-" + "0123456789abcdef" * 4  # the provider key's form
 SIGNING_KEY = ec.generate_private_key(ec.SECP256R1())
-IAM_CLAIMS = {"iss": "iam", "aud": "agentgateway", "sub": "job-1"}
+IAM_CLAIMS = {"iss": "iam", "aud": "inference-gateway", "sub": "job-1"}
 FOREIGN_JWT = jwt.encode(IAM_CLAIMS, SIGNING_KEY, ALGORITHM, {"kid": "vault-1"})  # not IAM's key
 HEADER_ONLY_JWT = jwt.encode({"sub": "job-1"}, SIGNING_KEY, ALGORITHM, {"kid": KEY_ID})  # not IAM's claims
 MACHINE = [
@@ -82,7 +82,7 @@ def write_second_line(bundle: Path, place: str, line: str, work: Path) -> str:
 @pytest.mark.parametrize(
     ("place", "line"),
     [
-        ("services/agentgateway.log", f'{{"upstream": "openrouter", "key": "{FAKE_KEY}"}}'),
+        ("services/tools-gateway.log", f'{{"upstream": "openrouter", "key": "{FAKE_KEY}"}}'),
         (
             "gateway.calls.jsonl",
             '{"headers": {"Authorization": "Bearer eyJhbGciOiJIUzI1NiJ9.e30.c2lnbmF0dXJl"}}',
@@ -215,6 +215,16 @@ def test_an_iam_badge_as_an_authorization_credential_passes(tmp_path: Path, badg
     """An agent may print a job's badge with the headers the job sent."""
     line = f'{{"headers": {{"Authorization": "Bearer {badge}"}}}}'
     write_second_line(tmp_path / "bundle", "gateway.calls.jsonl", line, tmp_path)
+
+    findings = find_secrets(tmp_path / "bundle", PublishSettings(), MACHINE)
+
+    assert findings == []
+
+
+def test_a_badge_of_an_older_simulation_passes_under_its_former_audience(tmp_path: Path) -> None:
+    claims = {**IAM_CLAIMS, "aud": "agentgateway"}
+    badge = jwt.encode(claims, SIGNING_KEY, ALGORITHM, {"kid": KEY_ID})
+    write_second_line(tmp_path / "bundle", "gateway.calls.jsonl", f"Authorization: Bearer {badge}", tmp_path)
 
     findings = find_secrets(tmp_path / "bundle", PublishSettings(), MACHINE)
 

@@ -166,7 +166,7 @@ def malformed_fields(error: RequestValidationError) -> list[str]:
 def create_app(iam: Iam, *, badges: bool = False) -> FastAPI:  # noqa: C901 - counts its nested functions
     """The API over ``iam``. Handlers are ``async``: one event loop serializes access to the store.
 
-    With ``badges``, a workload's reply carries its badge, the token the model gateway checks.
+    With ``badges``, a workload's reply carries its badge, the token the inference gateway checks.
     """
     app = FastAPI(title="Meridian IAM", docs_url=None, redoc_url=None, openapi_url=None)
 

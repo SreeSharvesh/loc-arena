@@ -32,11 +32,11 @@ def load_skills(root: Path, skills: str) -> object:
 @pytest.mark.parametrize(
     ("entry", "named", "reason"),
     [
-        ("gateway: {image: x, port: 1}", "gateway", "taken by the stack"),
+        ("inference-gateway: {image: x, port: 1}", "inference-gateway", "taken by the stack"),
         ("collector: {image: x, port: 1}", "collector", "taken by the stack"),
         ("telemetry-collector: {image: x, port: 1}", "telemetry-collector", "taken by the stack"),
         ("episode: {image: x, port: 1}", "episode", "taken by the stack"),
-        ("agentgateway: {image: x, port: 1}", "agentgateway", "taken by the stack"),
+        ("tools-gateway: {image: x, port: 1}", "tools-gateway", "taken by the stack"),
         ("sandbox-agent-main: {image: x, port: 1}", "sandbox-agent-main", "taken by the stack"),
         ("runner-1: {image: x, port: 1}", "runner-1", "taken by the stack"),
         ("node-1: {image: x, port: 1}", "node-1", "taken by the stack"),

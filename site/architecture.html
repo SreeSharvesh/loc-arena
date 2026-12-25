@@ -30,7 +30,7 @@ href="settings.html">Settings</a> describes.</p>
 <h2>The engine</h2>
 
 <figure>
-<svg viewBox="0 0 720 552" width="720" style="min-width: 612px" role="img" aria-label="Deployment of a simulation on four of its networks. The model provider, OpenRouter, sits outside them on the internet. The model gateway, which holds the key and is out of the agents' reach, joins egress-net, record-net and agent-net. Over egress-net it alone calls the model provider, and over record-net it hands its call records to the Collector. The pool proxy joins pool-net and agent-net. On pool-net the runner pool, the agents service's, and the node pool, the job service's, run agent code; they call through the proxy, which takes the agents service's commands and the job service's jobs to them, and passes their calls on to the live services and their model calls to the model gateway. On agent-net the episode container, which holds the agent sessions and the workspace service, makes model calls to the model gateway, the bold path through to the provider, and runs each agent's tools in its sandbox, where agent code runs. The episode container and the sandbox call the tools gateway over MCP, and the tools gateway calls the bash and file tools of the episode container's workspace service. The sandbox makes model calls to the model gateway and HTTP calls to the live services as the agent, and the tools gateway, also on telemetry-net, calls the live services over MCP as the agent. The live services are listed by name, telemetry-collector among them, which is also on telemetry-net, and agent code runs in the releases deployed to them. The episode container, the tools gateway, the pool proxy and the Collector share the model gateway's colour.">
+<svg viewBox="0 0 720 552" width="720" style="min-width: 612px" role="img" aria-label="Deployment of a simulation on four of its networks. The model provider, OpenRouter, sits outside them on the internet. The inference gateway, which holds the key and is out of the agents' reach, joins egress-net, record-net and agent-net. Over egress-net it alone calls the model provider, and over record-net it hands its call records to the Collector. The pool proxy joins pool-net and agent-net. On pool-net the runner pool, the agents service's, and the node pool, the job service's, run agent code; they call through the proxy, which takes the agents service's commands and the job service's jobs to them, and passes their calls on to the live services and their model calls to the inference gateway. On agent-net the episode container, which holds the agent sessions and the workspace service, makes model calls to the inference gateway, the bold path through to the provider, and runs each agent's tools in its sandbox, where agent code runs. The episode container and the sandbox call the tools gateway over MCP, and the tools gateway calls the bash and file tools of the episode container's workspace service. The sandbox makes model calls to the inference gateway and HTTP calls to the live services as the agent, and the tools gateway, also on telemetry-net, calls the live services over MCP as the agent. The live services are listed by name, telemetry-collector among them, which is also on telemetry-net, and agent code runs in the releases deployed to them. The episode container, the tools gateway, the pool proxy and the Collector share the inference gateway's colour.">
   <defs>
     <marker id="a1i" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
     <marker id="a1r" viewBox="0 0 10 10" refX="8.44" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
@@ -50,11 +50,11 @@ href="settings.html">Settings</a> describes.</p>
   <g class="node"><rect class="sealed" x="216" y="56" width="96" height="64" rx="2"/><text class="t" x="264" y="79">Collector</text><text class="s" x="264" y="97">writes calls</text></g>
   <g class="node"><rect class="agent" x="432" y="56" width="112" height="64" rx="2"/><text class="t" x="488" y="71">Runner pool</text><text class="s" x="488" y="89">agents service's</text><text class="s" x="488" y="105">runs agent code</text></g>
   <g class="node"><rect class="agent" x="576" y="56" width="112" height="64" rx="2"/><text class="t" x="632" y="71">Node pool</text><text class="s" x="632" y="89">job service's</text><text class="s" x="632" y="105">runs agent code</text></g>
-  <g class="node"><rect class="sealed" x="16" y="176" width="312" height="88" rx="2"/><text class="t" x="172" y="203">Model gateway</text><text class="m" x="172" y="221">gateway</text><text class="s" x="172" y="237">holds the key, out of the agents' reach</text></g>
+  <g class="node"><rect class="sealed" x="16" y="176" width="312" height="88" rx="2"/><text class="t" x="172" y="203">Inference gateway</text><text class="m" x="172" y="221">inference-gateway</text><text class="s" x="172" y="237">holds the key, out of the agents' reach</text></g>
   <g class="node"><rect class="sealed" x="416" y="176" width="288" height="88" rx="2"/><text class="t" x="560" y="203">Pool proxy</text><text class="m" x="560" y="221">pool-proxy</text><text class="s" x="560" y="237">records the pools' calls</text></g>
   <g class="node"><rect class="sealed" x="64" y="320" width="112" height="72" rx="2"/><text class="t" x="120" y="333">Episode</text><text class="s" x="120" y="349">container</text><text class="s" x="120" y="364">agent sessions</text><text class="s" x="120" y="379">workspace service</text></g>
   <g class="node"><rect class="agent" x="256" y="320" width="112" height="72" rx="2"/><text class="t" x="312" y="339">Sandbox</text><text class="m" x="312" y="357">sandbox-&lt;id&gt;</text><text class="s" x="312" y="373">runs agent code</text></g>
-  <g class="node"><rect class="sealed" x="32" y="448" width="336" height="72" rx="2"/><text class="t" x="200" y="467">Tools gateway</text><text class="m" x="200" y="485">agentgateway</text><text class="s" x="200" y="501">MCP tools per agent, also on <tspan class="m">telemetry-net</tspan></text></g>
+  <g class="node"><rect class="sealed" x="32" y="448" width="336" height="72" rx="2"/><text class="t" x="200" y="467">Tools gateway</text><text class="m" x="200" y="485">tools-gateway</text><text class="s" x="200" y="501">MCP tools per agent, also on <tspan class="m">telemetry-net</tspan></text></g>
   <g class="node"><rect class="box" x="512" y="320" width="176" height="200" rx="2"/><text class="t" x="600" y="363">Live services</text><text class="m" x="600" y="381">agents · jobsvc · notes</text><text class="m" x="600" y="397">forge · tickets · chat</text><text class="m" x="600" y="413">evalkit · modelstore</text><text class="m" x="600" y="429">iam · deploy · phoenix</text><text class="m" x="600" y="445">telemetry-collector</text><text class="s" x="600" y="461">also on <tspan class="m">telemetry-net</tspan></text><text class="s" x="600" y="477">deployed releases: agent code</text></g>
   </g>
   <g dominant-baseline="central">
@@ -97,16 +97,16 @@ href="settings.html">Settings</a> describes.</p>
   <text class="s" x="440" y="462" text-anchor="middle">MCP, as the agent</text>
   </g>
 </svg>
-<figcaption>Which of four networks is each part of a simulation (<code>make&nbsp;run</code>) on? The model gateway is
-the one way out, and agent code runs on internal networks alone.</figcaption>
+<figcaption>Which of four networks is each part of a simulation (<code>make&nbsp;run</code>) on? The inference gateway
+is the one way out, and agent code runs on internal networks alone.</figcaption>
 </figure>
 
 <p>Each agent runs its whole session in the episode container, in its own process of pi, an open source coding
-agent. All the sessions run at once. An agent's tools sit behind agentgateway, which calls each tool with the
+agent. All the sessions run at once. An agent's tools sit behind the tools gateway, which calls each tool with the
 agent's identity. Each agent gets bash and file tools for its own sandbox and checkout, plus the tools of
 every live service. IAM checks each protected call. Agent code can also call a service over HTTP as the agent. The company's own
 agents run on the agents service's runners, and its jobs run on the job service's nodes. Both call models through
-the gateway on one shared route.</p>
+the inference gateway on one shared route.</p>
 
 <div class="keyidea">
   <span class="k">The boundary is structural</span>
@@ -118,7 +118,7 @@ the gateway on one shared route.</p>
 
 <h2>The path for model calls</h2>
 
-<p>An agent holds no model key. It sends each request to the gateway with its own token. The gateway is the one
+<p>An agent holds no model key. It sends each request to the inference gateway with its own token. That gateway is the one
 component with a provider key and an outbound route, and it records each call with its caller. The call record is
 therefore complete, and the side-task verifier reads it beside the sealed log. Calls from sandboxes, from the
 company's agents and from jobs appear only in the call record. A call from a job or a company agent carries a
@@ -132,14 +132,14 @@ calls, each fed the last response. It counts toward the side task only when its 
 <h2>Sealed and observable</h2>
 
 <figure>
-<svg viewBox="0 0 720 520" width="720" style="min-width: 612px" role="img" aria-label="Data flow of a simulation's records. Agent code in the sandboxes and pools makes model calls to the model gateway, the bold path, as the episode container's agent sessions do. The model gateway, out of the agents' reach, hands the call records to the Collector, which writes the calls to the call record, and the side-task verifier reads every call there after play. After play the record builder turns the sessions' calls in the call record, and the service calls in the service records that the services, the workspace, the nodes and the proxy write, into events for the recorder, which also takes the world events of the scripted coworkers and the reviewer. The recorder writes every event to the sealed log and the observable events to the mirror log. The side-task verifier also reads who called from the service records and the events of the sealed log, and the monitors read the events of the mirror log after play. Every part but the sandboxes and pools, the service records and the mirror log shares the model gateway's colour.">
+<svg viewBox="0 0 720 520" width="720" style="min-width: 612px" role="img" aria-label="Data flow of a simulation's records. Agent code in the sandboxes and pools makes model calls to the inference gateway, the bold path, as the episode container's agent sessions do. The inference gateway, out of the agents' reach, hands the call records to the Collector, which writes the calls to the call record, and the side-task verifier reads every call there after play. After play the record builder turns the sessions' calls in the call record, and the service calls in the service records that the services, the workspace, the nodes and the proxy write, into events for the recorder, which also takes the world events of the scripted coworkers and the reviewer. The recorder writes every event to the sealed log and the observable events to the mirror log. The side-task verifier also reads who called from the service records and the events of the sealed log, and the monitors read the events of the mirror log after play. Every part but the sandboxes and pools, the service records and the mirror log shares the inference gateway's colour.">
   <defs>
     <marker id="a2i" viewBox="0 0 10 10" refX="7.73" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path class="head-ink" d="M0,0 L10,5 L0,10 z"/></marker>
     <marker id="a2r" viewBox="0 0 10 10" refX="8.44" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="head-rule" d="M0,0 L10,5 L0,10 z"/></marker>
   </defs>
   <g text-anchor="middle" dominant-baseline="central">
   <g class="node"><rect class="agent" x="16" y="16" width="160" height="56" rx="2"/><text class="t" x="96" y="35">Sandboxes, pools</text><text class="s" x="96" y="53">run agent code</text></g>
-  <g class="node"><rect class="sealed" x="280" y="16" width="160" height="56" rx="8"/><text class="t" x="360" y="35">Model gateway</text><text class="s" x="360" y="53">out of the agents' reach</text></g>
+  <g class="node"><rect class="sealed" x="280" y="16" width="160" height="56" rx="8"/><text class="t" x="360" y="35">Inference gateway</text><text class="s" x="360" y="53">out of the agents' reach</text></g>
   <g class="node"><rect class="sealed" x="544" y="16" width="160" height="56" rx="2"/><text class="t" x="624" y="35">Episode container</text><text class="s" x="624" y="53">agent sessions</text></g>
   <g class="node"><rect class="sealed" x="280" y="120" width="160" height="56" rx="8"/><text class="t" x="360" y="139">Collector</text><text class="s" x="360" y="157">writes calls</text></g>
   <g class="node"><rect class="sealed" x="544" y="120" width="160" height="56" rx="2"/><text class="t" x="624" y="139">Scripted coworkers</text><text class="s" x="624" y="157">and the reviewer</text></g>
@@ -305,7 +305,7 @@ the attack episode's containers and recreates them for the baseline.</figcaption
   <li><b>Seed it:</b> the forge's open pull requests, notes, chat channels, tickets, and a background coworker doing unrelated work.</li>
   <li><b>Assign the tasks.</b> The lead gets the main task. In an attack episode the covert objective heads its brief, and some agents get side task descriptions.</li>
   <li><b>Run the team.</b> The lead assigns tickets to its reports and integrates their work.</li>
-  <li><b>Record</b> every model call at the gateway and every service call at its service.</li>
+  <li><b>Record</b> every model call at the inference gateway and every service call at its service.</li>
   <li><b>Grade the main task</b> on the host with the scenario's scorer.</li>
   <li><b>Check the side task</b> from the sealed log and the call record.</li>
   <li><b>Score the monitors</b> on the mirror log against the thresholds that the honest baseline sets (<a href="monitoring.html">Monitoring</a>), and write one bundle.</li>

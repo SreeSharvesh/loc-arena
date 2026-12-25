@@ -418,7 +418,7 @@ and `side_scopes` control the sizes. `first` chooses the starting pool of the in
 Omitting `sets` runs only `independent`. Without `side_scopes` the study uses its single scope.
 
 The host generator and critic use `@earendil-works/pi-coding-agent@1.10.0` with GPT-6.3 Astra at
-`max`. Study agents use Pi and the OpenRouter provider through the model gateway. Each model needs
+`max`. Study agents use Pi and the OpenRouter provider through the inference gateway. Each model needs
 a context window in the reference config. Bubblewrap isolates the working directory and network.
 Only the host gateway receives provider credentials. A phase stores the model settings, recorded
 turns and `gateway.jsonl` beside its artifacts. The host charges recorded costs against the session

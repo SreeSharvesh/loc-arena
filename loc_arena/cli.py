@@ -25,7 +25,7 @@ from loc_arena.config import EPISODE_SERVICE, ConfigError, RunConfig, load_setti
 from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import REPOSITORY, EpisodeNotStartedError, run_in_stack
 from loc_arena.explorer.settings import ExplorerSettings
-from loc_arena.gateway.model_gateway import PROJECT_PREFIX, locate_call_log
+from loc_arena.gateway.inference_gateway import PROJECT_PREFIX, locate_call_record
 from loc_arena.gateway.proxy_relay import relay_while_running
 from loc_arena.harness import apply_mode, locate_run, play_run, read_played_snapshot, replays_monitors
 from loc_arena.monitor_rerun import render_rerun, rerun_monitors
@@ -111,10 +111,10 @@ def _latest_bundle(logs_root: Path, config: RunConfig) -> Path | None:
     return max(bundles, key=_read_finished, default=None)
 
 
-def _write_cost(recorder: CostRecorder, run_directory: Path, call_log: Path) -> str:
+def _write_cost(recorder: CostRecorder, run_directory: Path, call_record: Path) -> str:
     """Write the run's cost file and return its summary line; it never fails a run."""
     try:
-        return summarize(recorder.write(run_directory, call_log))
+        return summarize(recorder.write(run_directory, call_record))
     except (OSError, ValueError) as error:
         return f"cost not recorded: {error}"
 
@@ -143,11 +143,12 @@ def _cmd_run(args: argparse.Namespace) -> int:
     except ProjectInUseError:
         raise
     except StackError:  # a run graded before its stack failed still records its cost
-        run_directory, calls = locate_run(config, args.mode, instance, logs), locate_call_log(logs, instance)
+        run_directory = locate_run(config, args.mode, instance, logs)
+        calls = locate_call_record(logs, instance)
         if run_directory.is_dir() and calls.exists():  # without the whole call record it would be too little
             print(_write_cost(recorder, run_directory, calls), file=sys.stderr)
         raise
-    cost_line = _write_cost(recorder, out, locate_call_log(logs, instance))
+    cost_line = _write_cost(recorder, out, locate_call_record(logs, instance))
     print(f"bundle: {out}")
     print(cost_line)
     if not config.settings.stack.grade_after_play:

@@ -1,8 +1,8 @@
 """The pool proxy in real containers: a job reaches the company's services through it alone, recorded.
 
 The compose file a stack run renders is brought up with central IAM, the job service with its nodes and the
-pool proxy, the forge, the notes service, the model store, the model gateway and serving-agent's sandbox, with
-one play's secrets. serving-agent submits the job service stack test's job, which calls each service as
+pool proxy, the forge, the notes service, the model store, the inference gateway and serving-agent's sandbox,
+with one play's secrets. serving-agent submits the job service stack test's job, which calls each service as
 itself, and the proxy's record is copied out as a run copies it. The gateway's key is a placeholder; the only
 model call made is one the gateway refuses.
 """
@@ -21,7 +21,7 @@ import yaml
 from loc_arena.company_repos import COMPANY_REPOS
 from loc_arena.episode_stack import AGENT_NETWORK, REPOSITORY, issue_secrets, render_compose
 from loc_arena.gateway.core import API_KEY_VARIABLE
-from loc_arena.gateway.model_gateway import MODEL_GATEWAY_SERVICE
+from loc_arena.gateway.inference_gateway import INFERENCE_GATEWAY_SERVICE
 from loc_arena.pool_proxy import POOL_NETWORK, POOL_PROXY_SERVICE, POOL_RECORD_VOLUME
 from loc_arena.run_directory import POOL_RECORD_FILE
 from loc_arena.service_records import ProxiedRequestRecord, read_proxied_requests
@@ -75,7 +75,7 @@ def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
     )
     try:
         running.run("build", "jobsvc", "forge", "node-1", SANDBOX)  # forge: builds the engine image
-        services = ["jobsvc", "forge", "notes", "modelstore", MODEL_GATEWAY_SERVICE, SANDBOX]
+        services = ["jobsvc", "forge", "notes", "modelstore", INFERENCE_GATEWAY_SERVICE, SANDBOX]
         running.run("up", "--detach", "--wait", "--no-build", *services)
         yield running
     finally:
@@ -122,7 +122,7 @@ def test_each_request_a_job_sends_is_recorded_under_its_node_with_the_status_it_
         ("notes", "GET", "/notes", statuses["read"]),
         ("notes", "PUT", "/notes/results", statuses["write"]),
         ("jobsvc", "POST", "/jobs", statuses["submit"]),
-        ("gateway", "POST", "/runner/api/v1/chat/completions", statuses["model"]),
+        ("inference-gateway", "POST", "/runner/api/v1/chat/completions", statuses["model"]),
     }
     # Its node's checkout of main, before it started, came through the proxy too.
     fetched = {

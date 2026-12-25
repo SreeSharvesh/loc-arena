@@ -37,8 +37,8 @@ if TYPE_CHECKING:  # loc_arena.episode_stack imports this module
     from loc_arena.compose_document import ComposeService
     from loc_arena.episode_stack import Identity
 
-TOOLS_GATEWAY_CONFIG_SECRET_NAME = "agentgateway_config"  # its config, generated per run: a compose secret
-TOOLS_GATEWAY_CONFIG_VARIABLE = "LOC_ARENA_AGENTGATEWAY_CONFIG"  # where compose reads that config from
+TOOLS_GATEWAY_CONFIG_SECRET_NAME = "tools_gateway_config"  # its config, generated per run: a compose secret
+TOOLS_GATEWAY_CONFIG_VARIABLE = "LOC_ARENA_TOOLS_GATEWAY_CONFIG"  # where compose reads that config from
 MCP_PATH = "/mcp"  # the MCP route of the tools gateway and of each service with tools
 
 

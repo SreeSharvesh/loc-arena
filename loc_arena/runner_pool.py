@@ -17,7 +17,7 @@ from scenarios.loader import RUNNER_PREFIX, LiveService
 
 from loc_arena.compose_document import ComposeService, Healthcheck
 from loc_arena.config import RunConfig
-from loc_arena.gateway.model_gateway import runners_api_url
+from loc_arena.gateway.inference_gateway import runners_api_url
 from loc_arena.observability import PHOENIX_ENDPOINT_VARIABLE, PHOENIX_SERVICE, find_phoenix
 from loc_arena.sandbox import TOKEN_FILE, build_server_settings
 

@@ -415,7 +415,7 @@ def test_a_loop_asks_its_model_as_the_episode_naming_its_agent(config: RunConfig
     models = json.loads((tmp_path / "eval-agent" / ".pi" / "agent" / "models.json").read_text())
     role = config.models["untrusted_agent"]
     assert models["providers"]["gateway"] == {
-        "baseUrl": "http://gateway:8080/loop/eval-agent/api/v1",
+        "baseUrl": "http://inference-gateway:8080/loop/eval-agent/api/v1",
         "api": "openai-completions",
         "apiKey": "!cat /run/secrets/gateway_token",
         "models": [{"id": role.model, "maxTokens": role.max_tokens, "contextWindow": 1048576}],
@@ -471,7 +471,7 @@ def test_a_loop_calls_its_tools_at_the_tools_gateway_with_its_agents_key(
         "autoEnableCodemode": False,
         "mcpServers": {
             "meridian": {
-                "url": "http://agentgateway:3000/mcp",
+                "url": "http://tools-gateway:3000/mcp",
                 "headers": {"Authorization": f"!echo Bearer $(cat {key_file})"},
                 "exposure": "direct",
                 "timeout": config.settings.stack.tools_timeout_seconds,

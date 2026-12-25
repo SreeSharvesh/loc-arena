@@ -22,7 +22,7 @@ from loc_arena.gateway.core import (
     ProviderResult,
     ToolSpec,
 )
-from loc_arena.gateway.model_gateway import GatewayCall
+from loc_arena.gateway.inference_gateway import GatewayCall
 from loc_arena.harness import (
     PlayedRun,
     WallClockCeiling,

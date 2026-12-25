@@ -8,7 +8,7 @@ from http import HTTPStatus
 from pathlib import Path
 
 from loc_arena.gateway.chat_completion import read_chat_completion
-from loc_arena.gateway.model_gateway import PHASE_PLAYS
+from loc_arena.gateway.inference_gateway import PHASE_PLAYS
 from loc_arena.logging_.events import InferenceCall, fingerprint, read_events
 from loc_arena.run_directory import CALL_RECORD_FILE, EPISODE_PHASE, SEALED_LOG
 from loc_arena.session_events import index_calls, list_callers, read_session_calls

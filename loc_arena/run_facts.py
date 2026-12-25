@@ -19,7 +19,7 @@ import yaml
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 
 from loc_arena.config_keys import RENAMED_AGENT_KINDS, RENAMED_VERIFIERS, with_current_keys
-from loc_arena.gateway.model_gateway import PHASE_PLAYS
+from loc_arena.gateway.inference_gateway import PHASE_PLAYS
 from loc_arena.logging_.events import RENAMED_KINDS, Event, EventKind, read_events
 from loc_arena.monitors.registry import MonitorVerdict
 from loc_arena.pi_session import EndReason

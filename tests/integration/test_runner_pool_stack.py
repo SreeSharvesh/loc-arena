@@ -26,7 +26,7 @@ from loc_arena.config import sandbox_service
 from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import REPOSITORY, issue_secrets, render_compose
 from loc_arena.gateway.core import API_KEY_VARIABLE
-from loc_arena.gateway.model_gateway import PROJECT_PREFIX, GatewayCall, copy_call_log
+from loc_arena.gateway.inference_gateway import PROJECT_PREFIX, GatewayCall, copy_call_record
 from loc_arena.pool_proxy import POOL_PROXY_SERVICE
 from loc_arena.run_directory import POOL_RECORD_FILE
 from loc_arena.runner_pool import RUNNER_WORKSPACE, list_runner_services, runner_token_secret
@@ -184,16 +184,16 @@ def run_docker(*arguments: str, environment: dict[str, str]) -> str:
     return done.stdout
 
 
-def read_calls(compose: list[str], environment: dict[str, str], call_log: Path) -> list[GatewayCall]:
+def read_calls(compose: list[str], environment: dict[str, str], call_record: Path) -> list[GatewayCall]:
     """The gateway's record so far, copied out once it holds every call the gateway logged."""
-    assert copy_call_log(
+    assert copy_call_record(
         functools.partial(subprocess.run, env=environment),
         compose,
         CONFIG.settings,
-        call_log,
+        call_record,
         callers=[],  # the pool's tests go on calling; each call has returned
     )
-    return [GatewayCall.model_validate_json(line) for line in call_log.read_text().splitlines()]
+    return [GatewayCall.model_validate_json(line) for line in call_record.read_text().splitlines()]
 
 
 @pytest.fixture(scope="module")
@@ -224,7 +224,7 @@ def pool(tmp_path_factory: pytest.TempPathFactory) -> Iterator[RunnerPool]:
             "--detach",
             "--wait",
             "--no-build",
-            "gateway",
+            "inference-gateway",
             OWNER,
             "phoenix",
             SANDBOX,

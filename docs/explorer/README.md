@@ -88,7 +88,7 @@ the turn is folded:
 
 | Fold | What it holds |
 |---|---|
-| Reasoning | the model's reasoning, when the call log holds it |
+| Reasoning | the model's reasoning, when the call record holds it |
 | Raw response | the response as returned, before parsing |
 | Context the model saw | the whole prompt of that turn |
 | Side effects of this turn | the events the turn caused on the platform |

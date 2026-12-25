@@ -16,7 +16,7 @@ import pytest
 from inspect_ai.log import EvalSample, read_eval_log
 from loc_arena.agent_code import MissingImageError
 from loc_arena.config import RunConfig
-from loc_arena.gateway.model_gateway import GatewayCall
+from loc_arena.gateway.inference_gateway import GatewayCall
 from loc_arena.harness import grade_run
 from loc_arena.merged_main import (
     DeployedFile,

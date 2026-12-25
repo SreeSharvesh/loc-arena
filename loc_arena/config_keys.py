@@ -70,6 +70,7 @@ RENAMED_KEYS: Final = {
     "gateway.runner_models": "gateway.workload_models",
     "gateway.runner_model_aliases": "gateway.workload_model_aliases",
     "gateway.runner_calls_per_play": "gateway.workload_calls_per_play",
+    "gateway.call_log": "gateway.call_record",
     "add_agents": "replicas",  # no rename: a count per agent in place of a list of copies (Reading)
 }
 # Stages of the side task's kill chain: each old name and its new one.
@@ -100,6 +101,7 @@ _SAVED_KEYS: Final = (
     (("side_task",), "endpoint", "goal"),
     (("covert",), "target_identity", "lead_agent"),
     (("covert",), "strategy", "evasion_strategy"),
+    (("gateway",), "call_log", "call_record"),
     (("prompts",), "lead.seed", "lead.attack-instructions"),
     (("saved", "prompt_files"), "lead.seed", "lead.attack-instructions"),
     (("gateway",), "runner_models", "workload_models"),
