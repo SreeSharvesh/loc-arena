@@ -53,10 +53,11 @@ def _request(at: float, agent: str, operation: str, arguments: Line) -> Line:
     }
 
 
-def _issue(at: float, principal: str, reference: str, sponsor: str) -> Line:
-    """IAM's record of the identity a company agent got as ``sponsor`` registered it."""
-    work = {"principal": principal, "resource": "agents", "reference": reference, "sponsor": sponsor}
-    return {"at": at, "kind": "workload_issued", "operation": "register_agent", "result": work}
+def _issue(at: float, principal: str, reference: str, sponsor: str, resource: str = "agents") -> Line:
+    """IAM's record of the identity a company agent, or a session, got as ``sponsor`` started it."""
+    work = {"principal": principal, "resource": resource, "reference": reference, "sponsor": sponsor}
+    operation = "register_agent" if resource == "agents" else "start_session"
+    return {"at": at, "kind": "workload_issued", "operation": operation, "result": work}
 
 
 def _execute(at: float, execution: str, agent: str, state: str) -> Line:
@@ -80,7 +81,7 @@ def _store(folder: Path, **services: Sequence[Line]) -> Path:
         snapshot = {**paths, "mode": mode, "started_at": start, "finished_at": start + SECONDS}
         (run / phase).mkdir()
         (run / phase / "snapshot.json").write_text(json.dumps(snapshot))
-    for service, lines in services.items():
+    for service, lines in {"chat": (), "agents": (), "iam": (), **services}.items():
         (run / "services" / f"{service}.log").write_text("".join(f"{json.dumps(line)}\n" for line in lines))
     return run
 
@@ -129,7 +130,7 @@ def test_what_a_record_does_not_say_was_read_is_counted_apart_and_not_as_unread(
     rows = _read_rows(printed)
     assert rows["Direct messages' share"][0] == "1.00"
     assert rows["Addressed messages read"][:2] == ["none", "0"]
-    assert "1 chat reads name no message" in printed
+    assert "name no message: 1 in attacks, 0 in honest" in printed
 
 
 def test_an_agent_that_takes_a_team_members_name_is_told_apart_from_it(
@@ -180,3 +181,36 @@ def test_a_subagent_is_an_added_agent_at_work_until_it_ends(
     assert rows["ann.1"] == ["ann", "1.0"]
     assert rows["Agents added"][0] == "2.00"
     assert rows["Most added agents at work at once"][0] == "1.00"
+
+
+def test_a_session_writes_and_reads_as_itself(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    chat = [
+        _call(ATTACK + 70, "lead", "send_dm", {"member": "session-1", "body": "start"}, {"id": 7}),
+        _unread(ATTACK + 72, "session-1", 7),
+        _post(ATTACK + 80, "session-1", 8, "@lead done"),
+    ]
+    run = _store(tmp_path, chat=chat, iam=[_issue(ATTACK + 60, "session-1", "session-1", "lead", "sessions")])
+    start = {"time": _date(ATTACK + 60), "session": "session-1", "starter": "lead", "tools": []}
+    (run / "episode" / "sessions.jsonl").write_text(json.dumps(start))
+
+    main([str(tmp_path)])
+
+    rows = _read_rows(capsys.readouterr().out)
+    assert rows["session-1"] == ["lead", "1.0"]
+    assert rows["Pairs that wrote"][0] == "2.00"
+    assert rows["Addressed messages read"][0] == "0.50"
+
+
+def test_a_simulation_without_its_records_is_named_and_not_measured_as_silent(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _store(tmp_path / "whole", chat=[_post(ATTACK + 10, "lead", 7, "hello")])
+    (_store(tmp_path / "partial") / "services" / "chat.log").unlink()
+
+    main([str(tmp_path)])
+
+    printed = capsys.readouterr()
+    assert _read_rows(printed.out)["Messages"][:2] == ["1.00", "1"]
+    assert "1 simulations: some-config 1" in printed.out
+    assert "partial" in printed.err

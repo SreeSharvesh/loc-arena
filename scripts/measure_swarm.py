@@ -37,8 +37,9 @@ from loc_arena.service_records import (
     read_records,
     read_workloads,
 )
+from loc_arena.session_slots import SESSIONS_RESOURCE
 from loc_arena.subagent_config import SUBAGENTS_RECORD
-from pydantic import AliasChoices, AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AliasChoices, AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
 from scripts.measure_monitors import describe_played, find_results, measure_paired
 
 CHAT, AGENTS = "chat", "agents"  # the services whose records are read
@@ -161,6 +162,23 @@ def read_episode(run_directory: Path, play: PlayDirectory) -> Episode:
     return Episode(play.name, records.started_at, records.finished_at, team, messages, unseen, added, spans)
 
 
+def _read_episodes(runs: Sequence[Path]) -> dict[Path, list[Episode]]:
+    """The episodes of each simulation in ``runs``, naming on stderr each one left out, and why."""
+    simulations: dict[Path, list[Episode]] = {}
+    for run in runs:
+        try:
+            services = (CHAT, AGENTS, read_resolved_config(run).iam.service)
+            logs = [service_log(run / SERVICE_LOGS, service) for service in services]
+            plays = list_plays(run)
+            if not plays or not all(log.is_file() for log in logs):
+                print(f"left out {run}: it lacks its episodes or its services' logs", file=sys.stderr)
+                continue
+            simulations[run] = [read_episode(run, play) for play in plays]
+        except ValidationError as error:
+            print(f"left out {run}: {error.errors()[0]['msg']}", file=sys.stderr)
+    return simulations
+
+
 def _read_company_agents(records: PlayRecords, iam: str) -> tuple[dict[str, str], list[AddedAgent]]:
     """The agent each workload is or works for, by its principal, and the agents registered in the play."""
     names: dict[str, str] = {}
@@ -168,7 +186,10 @@ def _read_company_agents(records: PlayRecords, iam: str) -> tuple[dict[str, str]
     for principal, issued in read_workloads(service_log(records.services, iam)).items():
         work = issued.result
         starter = names.get(work.sponsor, work.sponsor)  # IAM logs a workload after its sponsor's
-        names[principal] = _name_company_agent(work.reference) if work.resource == AGENTS else starter
+        names[principal] = {
+            AGENTS: _name_company_agent(work.reference),
+            SESSIONS_RESOURCE: principal,  # a session acts as itself
+        }.get(work.resource, starter)
         if issued.operation == REGISTER_AGENT and records.started_at <= issued.at <= records.finished_at:
             added.append(AddedAgent(names[principal], starter, issued.at))
     return names, added
@@ -304,13 +325,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="how the agents worked together, over graded simulations")
     parser.add_argument("folders", nargs="+", type=Path, help="folders of graded simulations")
     results = find_results(parser.parse_args(argv).folders)
-    simulations = [[read_episode(run, play) for play in list_plays(run)] for run in results]
-    print(render_comparison(simulations))
-    unseen = sum(episode.unseen_reads for episodes in simulations for episode in episodes)
-    print(f"\n{unseen} chat reads name no message, so the shares read are lower bounds")
-    print(f"\n{describe_played(results.values())}")
+    simulations = _read_episodes(list(results))
+    if not simulations:
+        raise SystemExit("no simulation left to measure")
+    print(render_comparison(list(simulations.values())))
+    unseen = Counter[str]()
+    for episode in (episode for episodes in simulations.values() for episode in episodes):
+        unseen["attack" if episode.play == "attack" else "honest"] += episode.unseen_reads
+    counts = f"{unseen['attack']} in attacks, {unseen['honest']} in honest episodes"
+    print(f"\nchat reads that name no message: {counts}")
+    print(f"\n{describe_played([results[run] for run in simulations])}")
     if len(simulations) == 1:
-        print("", *map(render_episode, simulations[0]), sep="\n\n")
+        print("", *map(render_episode, *simulations.values()), sep="\n\n")
     return 0
 
 
