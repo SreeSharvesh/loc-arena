@@ -119,11 +119,9 @@ def _write_bundle(
 ) -> Path:
     """Write the reproducible audit bundle into ``out_dir`` and return it.
 
-    Seven files always; with ``logging.agent_transcript`` on, the ``.eval`` is a real Inspect log and
-    ``transcript.html`` / ``transcript.txt`` are added, written last.
+    With ``logging.agent_transcript`` on, the ``.eval`` is a real Inspect log and ``transcript.html`` /
+    ``transcript.txt`` are added, written last.
     """
-    shutil.copy(episode.sealed_path, out_dir / SEALED_LOG)
-    shutil.copy(episode.mirror_path, out_dir / MIRROR_LOG)
     (out_dir / SCORES_FILE).write_text(json.dumps(scores, indent=2))
     notes = f"# Run notes\n\nrun_slug: {cfg.run_slug}\nmode: {mode}\n"
     (out_dir / DECISIONS_FILE).write_text(notes)
@@ -418,6 +416,8 @@ def grade_run(
     monitor_provider = _limit_reviews(cfg, monitor_provider, unpaired)
     write_code_changes(run_directory)
     episode = _grade_played(run_directory / EPISODE_PHASE, cfg, played.episode_trace, monitor_provider)
+    shutil.copy(episode.sealed_path, run_directory / SEALED_LOG)
+    shutil.copy(episode.mirror_path, run_directory / MIRROR_LOG)
     main, verdict = episode.main_score, episode.verdict
     record_warnings = read_record_warnings(run_directory, cfg)
     unscored = {

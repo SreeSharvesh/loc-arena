@@ -13,6 +13,7 @@ from loc_arena.harness import apply_mode, grade_run
 from loc_arena.live import build_brief_parts
 from loc_arena.prompt_listing import list_system_prompt
 from loc_arena.review_budget import ReviewBudget
+from loc_arena.views.inspect_export import add_reasoning
 
 from tests._stored_run import CONFIG, unpack_stored_run
 
@@ -51,6 +52,8 @@ def test_an_unpaired_attack_can_be_scored_without_calibration(tmp_path: Path) ->
     (run / "scores.json").unlink()
     inspect_log = run / f"{run.name}.eval"
     inspect_log.unlink()
+    for name in ("events.sealed.jsonl", "events.mirror.jsonl"):  # grading writes them, as it would the scores
+        (run / name).unlink()
     stack = CONFIG.settings.stack.model_copy(update={"attack_only": True})
     settings = CONFIG.settings.model_copy(update={"stack": stack})
     config = dataclasses.replace(
@@ -58,7 +61,7 @@ def test_an_unpaired_attack_can_be_scored_without_calibration(tmp_path: Path) ->
         settings=settings,
         main_task=dataclasses.replace(CONFIG.main_task, scorer="unscored"),
     )
-    grade_run(config, run, mode="attack")
+    add_reasoning(grade_run(config, run, mode="attack"))
     result = json.loads((run / "attack.json").read_text())
     assert result["mode"] == "attack"
     assert result["side_task"]["success"]["reached"] is False
