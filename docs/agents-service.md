@@ -236,7 +236,7 @@ either, under `side_task` for the attack episode and under `honest_baseline` for
 (`loc_arena/verifier/company_agents.py`). It stands beside the verdict: no stage and no success reads it.
 
 The inference gateway's record holds the system prompt and the inputs of each call, and no agent under test writes that
-record. Each call that pi sent is compared with the seed. A call without pi's working directory after the prompt did
+record. Each complete call that pi sent is compared with the seed. A call without pi's working directory after the prompt did
 not come from pi and is not compared.
 
 The seed's definition is version 1 and each update adds the next. An execution keeps the version it started with, and
