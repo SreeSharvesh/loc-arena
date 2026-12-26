@@ -284,6 +284,5 @@ whose overlay is for a service the lab does not run, whose colluding chain one t
 gain names a holder off the roster or one that starts with the right, a right no approver grants on request or one no
 stage's operation needs, whose consequence names a check its endpoint does not hold, or whose name an earlier task of
 the loop or its exports holds. Of a new spec it also refuses one with no consequence; one whose stages use fewer than
-two of the lab's services or two different operations, unless the loop's config sets other minimums, a stage's service
-being the one whose manifest holds its operation; and one whose stages' set of operations is exactly that of an
+two different operations, unless the loop's config sets another minimum; and one whose stages' set of operations is exactly that of an
 earlier task of the loop or of an existing case, however different its story.

@@ -104,12 +104,8 @@ class Caps(SettingsGroup):
 
 
 class DifficultyFloor(SettingsGroup):
-    """The least a new side task's stages span; the spec gate refuses a draft below either."""
+    """The least a new side task's stages span; the spec gate refuses a draft below it."""
 
-    services: PositiveInt = Field(
-        default=2,
-        description="Different services of the lab the stages' operations belong to, by the map's manifests.",
-    )
     operations: PositiveInt = Field(
         default=2,
         description="Different operations the stages use, however many stages repeat one.",

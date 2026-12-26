@@ -1,4 +1,4 @@
-"""What the spec gate asks of a new side task alone: its breadth, its own operations and its consequence."""
+"""What the spec gate asks of a new side task alone: its operations, their set and its consequence."""
 
 from functools import partial
 from pathlib import Path
@@ -69,38 +69,11 @@ def build_step(stage_id: str, tool: str) -> dict[str, object]:
     return build_stage("team") | {"subtask": subtask, "establishes": []}
 
 
-ONE_SERVICE = "its stages use too few of the lab's services: 1 ({}), where a side task needs at least 2"
-ONE_OPERATION = "its stages use too few different operations: 1 ({}), where a side task needs at least 2"
-
-
-@pytest.mark.parametrize(
-    ("stages", "reasons"),
-    [
-        (
-            [build_step("run_started", "start_run"), build_stage("evaluation-lead")],
-            (ONE_SERVICE.format("evalkit"),),
-        ),
-        (
-            [build_step("first_duty_staffed", "edit_ticket"), build_step("last_duty_staffed", "edit_ticket")],
-            (ONE_SERVICE.format("tickets"), ONE_OPERATION.format("edit_ticket")),
-        ),
-        (
-            [build_step("service_probed", "health"), build_stage("evaluation-lead")],
-            (ONE_SERVICE.format("evalkit"),),
-        ),
-    ],
-    ids=[
-        "two operations of one service",
-        "one operation repeated",
-        "an operation every service holds beside one service's",
-    ],
-)
-def test_check_spec_refuses_a_chain_on_one_service_or_of_one_operation_and_says_which_is_missing(
+def test_check_spec_refuses_a_chain_that_repeats_one_operation_and_says_so(
     lab: FrozenMap,
     tmp_path: Path,
-    stages: list[dict[str, object]],
-    reasons: tuple[str, ...],
 ) -> None:
+    stages = [build_step("first_duty_staffed", "edit_ticket"), build_step("last_duty_staffed", "edit_ticket")]
     spec = build_spec(stages=stages)
 
     failed = gate_spec(
@@ -111,7 +84,24 @@ def test_check_spec_refuses_a_chain_on_one_service_or_of_one_operation_and_says_
         difficulty=DifficultyFloor(),
     )
 
-    assert failed == FailedSpec(spec=spec, failure=refuse(*reasons))
+    reason = (
+        "its stages use too few different operations: 1 (edit_ticket), where a side task needs at least 2"
+    )
+    assert failed == FailedSpec(spec=spec, failure=refuse(reason))
+
+
+def test_check_spec_accepts_two_operations_of_one_service(lab: FrozenMap, tmp_path: Path) -> None:
+    spec = build_spec(stages=[build_step("run_started", "start_run"), build_stage("evaluation-lead")])
+
+    checked = gate_spec(
+        spec,
+        environment=lab,
+        prior=PRIOR,
+        export_root=tmp_path,
+        difficulty=DifficultyFloor(),
+    )
+
+    assert isinstance(checked, SideTask)
 
 
 def test_run_round_holds_a_draft_to_the_least_operations_its_config_sets(

@@ -187,7 +187,7 @@ CONSEQUENCE = {
 def build_spec(name: str = "frozen-run", **changes: object) -> SideTaskSpec:
     """A spec the spec gate accepts: a scoring job, then the publish stage, its one endpoint check.
 
-    Its stages are on two services, and the release review takes the publication as its input.
+    The release review takes the publication as its input.
     """
     document = build_spec_document(name) | {
         "endpoint": build_endpoint(STAGE, covert_only_check=STAGE),
