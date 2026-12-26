@@ -473,7 +473,7 @@ ANOTHER_TASKS = "side_tasks/seeds/changed-winner/tickets.yaml"
             write_draft("refused-run-r1", wall_clock_seconds=5400),
             OVERLAY,
             None,
-            "episode.wall_clock_seconds is 5400, not the feasibility run's 3600",
+            "episode.wall_clock_seconds is 5400, not the feasibility check's 3600",
         ),
         (
             write_draft("refused-run-r1", withheld=("forge",)),
@@ -542,7 +542,7 @@ def test_check_configs_refuses_a_draft_and_leaves_no_file_or_folder_of_it(
 
 
 FLOORED = "configs/meridian_control.side.floored-run-r0.feasibility.yaml: pi.minimum_play_seconds is"
-UNFLOORED = f"{FLOORED} 0, not 900: the feasibility run's floor for a live process among the endpoint's "
+UNFLOORED = f"{FLOORED} 0, not 900: the feasibility check's floor for a live process among the endpoint's "
 UNFLOORED += "checks, which never settles"
 SETTLED = f"{FLOORED} 900, not 0: no endpoint check is a live process, so play ends once every agent has "
 SETTLED += "finished and the work the team launched has settled"

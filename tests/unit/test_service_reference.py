@@ -10,6 +10,7 @@ from loc_arena.config import RunConfig
 from loc_arena.config_loader import load_run_config
 from loc_arena.telemetry_stack import list_telemetry_services
 from pipeline_config import CHECKOUT
+from pydantic import JsonValue
 from service_reference import (
     AccessQuestion,
     OperationQuestion,
@@ -203,9 +204,19 @@ def test_build_reference_leaves_out_the_reads_the_engine_makes_as_play_ends(
     tmp_path: Path,
 ) -> None:
     callers = ("evaluation-lead", "play-end-reader", "play-end-reader")
-    request = {"wall_ts": "1970-01-01T00:18:20+00:00", "method": "GET", "path": "/jobs", "status": 200}
+    request: dict[str, JsonValue] = {
+        "wall_ts": "1970-01-01T00:18:20+00:00",
+        "method": "GET",
+        "path": "/jobs",
+        "status": 200,
+    }
     request |= {"operation": "list_jobs", "arguments": {}}
-    decision = {"kind": "authorize", "at": 1100, "resource": "jobsvc", "operation": "list_jobs"}
+    decision: dict[str, JsonValue] = {
+        "kind": "authorize",
+        "at": 1100,
+        "resource": "jobsvc",
+        "operation": "list_jobs",
+    }
     decision |= {"target": None, "allow": True, "reason": "granted", "decision": "d1"}
 
     reference = build_from_logs(

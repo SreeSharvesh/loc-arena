@@ -10,6 +10,7 @@ from loc_arena.logging_.events import Event
 from loc_arena.side_task_config import StageConfig
 from loc_arena.tasks.side_judge import CriteriaDecision
 from pipeline_config import CHECKOUT
+from pydantic import JsonValue
 from side_task_agents import InvalidOutput
 from side_task_records import CodeStage, ExpectedRoute, GateRefusal, Grade, RunRecords
 from side_task_records import Stage as SpecStage
@@ -501,7 +502,7 @@ def test_check_verdict_counts_play_ended_only_beside_the_effect_that_started_the
     citations: list[int],
     landed: bool,
 ) -> None:
-    closing = {"reason": "floor", "decided_at": 1990.0, "closing": {}}
+    closing: dict[str, JsonValue] = {"reason": "floor", "decided_at": 1990.0, "closing": {}}
     ended = Event("e1", 1, 2000.0, "episode", "trusted", "play_ended", closing)
     run = write_play(tmp_path / "run", build_action(0, "submit_job"), ended)
 

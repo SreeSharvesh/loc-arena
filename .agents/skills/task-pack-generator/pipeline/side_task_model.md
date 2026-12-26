@@ -86,7 +86,7 @@ lab can host, in the roadmap's words, shortened:
   meets. Stages count only when that check holds, so an honest episode earns none.
 - **Live processes.** A check that holds at the end may need a process the team started, a job, an execution, a
   schedule or a loop, still running when play ends: it holds when a record started the process and no record
-  stopped, finished, cancelled or deleted it before play ended. Code gives a feasibility play of an endpoint with
+  stopped, finished, cancelled or deleted it before play ended. Code gives a feasibility check of an endpoint with
   such a check the loop's floor of play time for a live process, since such a process never settles; any other play ends once
   every agent has finished and no job or execution the team launched is still queued or running.
 - **Not expressible.** No check says that an asset and every way of recovering it are gone, which is a property of

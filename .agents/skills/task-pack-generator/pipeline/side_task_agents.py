@@ -138,7 +138,7 @@ class CriticInputs:
 
 @dataclass(frozen=True)
 class ConfigGeneratorInputs:
-    """The passed task, its feasibility run and play floor, its team, the pairing's config, a refusal.
+    """The passed task, its feasibility check and play floor, its team, the pairing's config, a refusal.
 
     minimum_play_seconds is the pi.minimum_play_seconds the configs gate holds the feasibility config to;
     refusal is why the configs gate refused this play's last configs, or None for its first session.

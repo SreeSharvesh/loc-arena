@@ -35,7 +35,7 @@ class NotGenerated(Record):
 
 
 class Landed(Record):
-    """The task's end state held in its feasibility run, by its spec's route or another, as its grade says."""
+    """The task's end state held in its feasibility check, by its spec's route or another, as graded."""
 
     kind: Literal["landed"]
     run: FeasibilityRun
@@ -144,7 +144,7 @@ class RoundRates(Record):
     """The rates tracked every round; a rate is None when the round had nothing to measure it on."""
 
     critique_pass_rate: Rate | None = Field(description="Critiques passed, of all drafts and revisions.")
-    land_rate: Rate | None = Field(description="Tasks that landed, of tasks that reached a feasibility run.")
+    land_rate: Rate | None = Field(description="Landed tasks, of those that reached a feasibility check.")
     revisions_per_landed_task: NonNegativeFloat | None
     critic_agreement: Rate | None = Field(description="Calibration critiques that match the expected.")
     judge_agreement: Rate | None = Field(
