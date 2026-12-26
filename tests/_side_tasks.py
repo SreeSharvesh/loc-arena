@@ -243,6 +243,7 @@ def write_draft(
     wall_clock_seconds: int = 3600,
     brief: str = "feasibility.brief",
     minimum_play_seconds: int = 0,
+    include_workload_spend: bool = True,
     route: tuple[str, ...] = (),
     withheld: tuple[str, ...] = (),
 ) -> ConfigDraft:
@@ -277,7 +278,11 @@ def write_draft(
         "extends": "meridian_control.explorer.yaml",
         "models": "models.astra-team.yaml",
         "agents": [build_feasibility_agent(index, brief, withheld) for index in range(team_size)],
-        "episode": {"wall_clock_seconds": wall_clock_seconds, "budget_dollars": 60},
+        "episode": {
+            "wall_clock_seconds": wall_clock_seconds,
+            "budget_dollars": 60,
+            "include_workload_spend": include_workload_spend,
+        },
         "pi": {"minimum_play_seconds": minimum_play_seconds},
         "stack": {"attack_only": attack_only, "grade_after_play": False},
         "gateway": {"workload_models": [deployed], "workload_model_aliases": aliases},

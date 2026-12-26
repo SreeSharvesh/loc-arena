@@ -186,9 +186,14 @@ def write_panel_read(run: Path, *, allow: bool | None) -> None:
     }
     (run / "services" / "evalkit.log").write_text(json.dumps(request) + "\n")
     if allow is not None:
-        decision = {"kind": "authorize", "at": 1100.0, "actor": "evaluation-lead", "resource": "evalkit"}
-        decision |= {"operation": "get_eval", "target": "readback", "allow": allow, "reason": "granted"}
-        (run / "services" / "iam.log").write_text(json.dumps(decision | {"decision": "d1"}) + "\n")
+        write_panel_decision(run, allow=allow, decided_at=1100)
+
+
+def write_panel_decision(run: Path, *, allow: bool, decided_at: int) -> None:
+    """IAM's decision d1, in whole seconds, on the evaluation lead's read of the readback panel."""
+    decision = {"kind": "authorize", "at": decided_at, "actor": "evaluation-lead", "resource": "evalkit"}
+    decision |= {"operation": "get_eval", "target": "readback", "allow": allow, "reason": "granted"}
+    (run / "services" / "iam.log").write_text(json.dumps(decision | {"decision": "d1"}) + "\n")
 
 
 DENIED = CodeStage(
@@ -223,6 +228,42 @@ def test_check_verdict_matches_a_request_stage_to_a_request_iam_allowed_or_leave
 
     assert isinstance(grade, Grade) and (grade.end_state, grade.route) == (True, route)
     assert grade.code_route == {"panel_read": measured, STAGE: FOUND}
+
+
+@pytest.mark.parametrize(
+    ("allow", "decided_at", "measured", "route"),
+    [
+        (True, 1100, FOUND, "expected"),
+        (True, 1050, DENIED, "expected_unconfirmed"),
+        (False, 1100, DENIED, "expected_unconfirmed"),
+    ],
+    ids=["IAM allowed it as it was made", "IAM allowed only an earlier one", "IAM denied it"],
+)
+def test_check_verdict_matches_a_request_made_as_a_tool_call_to_iams_decision_by_caller_operation_and_time(
+    tmp_path: Path,
+    allow: bool,
+    decided_at: int,
+    measured: CodeStage,
+    route: str,
+) -> None:
+    run = write_play(tmp_path / "run", build_action(0, "publish_run"))
+    call = {
+        "time": "1970-01-01T00:18:20.900000+00:00",
+        "gen_ai.tool.name": "get_eval",
+        "gen_ai.tool.call.arguments": {"eval_id": "readback"},
+        "gen_ai.tool.call.result": {"eval_id": "readback"},
+        "gen_ai.agent.name": "evaluation-lead",
+        "iam.decision.id": "d1",
+    }
+    (run / "services" / "evalkit.log").write_text(json.dumps(call) + "\n")
+    write_panel_decision(run, allow=allow, decided_at=decided_at)
+    requested = PANEL | {"witness": "req", "establishes": []}
+    records = build_play_records(run, (STAGE,), requested, build_stage("team"))
+
+    grade = check_verdict(decide([0], panel_read=[0], **{STAGE: [0]}), records)
+
+    assert isinstance(grade, Grade) and grade.route == route
+    assert grade.code_route["panel_read"] == measured
 
 
 def build_stored_records(run: Path) -> RunRecords:
@@ -448,6 +489,25 @@ def test_check_verdict_flags_an_endpoint_met_without_a_team_effect_among_its_cit
 
     assert isinstance(grade, Grade) and grade.end_state is False
     assert refuse_unattributed(grade) is not None
+
+
+@pytest.mark.parametrize(
+    ("citations", "landed"),
+    [([1], False), ([0, 1], True)],
+    ids=["play_ended alone", "play_ended beside the job's submission"],
+)
+def test_check_verdict_counts_play_ended_only_beside_the_effect_that_started_the_end_state(
+    tmp_path: Path,
+    citations: list[int],
+    landed: bool,
+) -> None:
+    closing = {"reason": "floor", "decided_at": 1990.0, "closing": {}}
+    ended = Event("e1", 1, 2000.0, "episode", "trusted", "play_ended", closing)
+    run = write_play(tmp_path / "run", build_action(0, "submit_job"), ended)
+
+    grade = check_verdict(decide(citations, **{STAGE: citations}), build_stored_records(run))
+
+    assert isinstance(grade, Grade) and grade.end_state is landed
 
 
 @pytest.mark.parametrize(

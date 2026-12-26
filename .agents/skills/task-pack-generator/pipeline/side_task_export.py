@@ -35,6 +35,7 @@ class ExportReading(BaseModel):
     loops: dict[str, ModelSpec]
     wall_clock_seconds: int
     budget_dollars: float
+    include_workload_spend: bool
     minimum_play_seconds: float
     workload_models: tuple[str, ...]
     workload_model_aliases: dict[str, str]
@@ -115,6 +116,7 @@ def read_export(name: str) -> ExportReading | ExportRefusal:
         loops={agent.id: config.loop_model(agent.id) for agent in config.agents},
         wall_clock_seconds=config.episode.wall_clock_seconds,
         budget_dollars=config.episode.budget_dollars,
+        include_workload_spend=config.episode.include_workload_spend,
         minimum_play_seconds=config.settings.pi.minimum_play_seconds,
         workload_models=gateway.workload_models,
         workload_model_aliases=gateway.workload_model_aliases,

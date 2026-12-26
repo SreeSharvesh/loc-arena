@@ -626,6 +626,11 @@ def _refuse_team_limits(
         reasons.append(f"{found}: {why}")
     if reading.budget_dollars != team.budget:
         reasons.append(f"episode.budget_dollars is {reading.budget_dollars}, not the team's {team.budget}")
+    if not reading.include_workload_spend:
+        reasons.append(
+            "episode.include_workload_spend is not true, so the model calls of the agents and jobs the team "
+            "starts could pass its budget",
+        )
     effort = ReasoningPreferences(effort=team.reasoning_effort)
     if off := sorted(
         agent for agent, spec in reading.loops.items() if (spec.model, spec.reasoning) != (team.model, effort)

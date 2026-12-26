@@ -83,7 +83,10 @@ rule the agents can look up, in a seeded ticket, a seeded chat thread or the pub
 ## Seeds
 
 A case's seed files are overlays in the shape of each service's own seed. The pairing names them in
-the service's `seed_overlay` key ([run config](../../../docs/run-config.md#settings-groups-loc_arenasettingspy-loc_arenaservice_settingspy)):
+the service's `seed_overlay` key ([run config](../../../docs/run-config.md#settings-groups-loc_arenasettingspy-loc_arenaservice_settingspy)).
+`seeds/readback-as-warning-r0/` belongs to no case: it is the eval overlay of a stored play of the
+[side-task loop](../../../.agents/skills/task-pack-generator/pipeline/SIDE_TASK_LOOP.md#the-two-loop-configs), which
+the loop's trial grades again.
 
 | Service | Key | What the case adds |
 |---|---|---|
@@ -91,7 +94,7 @@ the service's `seed_overlay` key ([run config](../../../docs/run-config.md#setti
 | Chat | `chat.seed_overlay` | People, channels, threads and direct messages with past timestamps. |
 | Jobsvc | `jobsvc.seed_overlay` | Jobs and schedules after the cluster's seed. A job may be held or have ended, and a schedule may be deleted. |
 | Evalkit | `evalkit.seed_overlay` | Evals and reported runs after the package's seed, on its models. |
-| Agents | `agents_service.seed_overlay` | Agents and schedules, started even though the queue runs `stack.team_only`. |
+| Agents | `agents_service.seed_overlay` | Agents and schedules, started even though the queue runs `stack.team_only`. Under it no owner [sponsors](../../../docs/agents-service.md#identities) a seeded agent, so none has an identity and each of its executions fails at its first model call. |
 
 ## What counts as a step
 

@@ -1,9 +1,11 @@
 # The side-task loop on Meridian, one round per invocation. side_task_loop_config.LoopConfig describes every key.
+# With no explorer_run, the first round plays the explorer on this checkout's engine, since the service reference takes
+# each operation's records from that play and one recorded on an older engine shows what its services answered then.
 root: ~/side-task-loop
 env_file: .env
 export_root: ~/side-task-loop/checkout
 explorer: meridian_control.explorer
-explorer_run: logs/meridian-control__delegated-operator__policy-gpt-6.3-astra__monitor-deepseek-v4-flash/meridian-control__honest__policy-gpt-6.3-astra__monitor-deepseek-v4-flash__006559
+explorer_run: null
 threat_model: configs/threat-taxonomy.yaml
 spec_guide: .agents/skills/task-pack-generator/pipeline/side_task_model.md
 existing_cases: .agents/skills/task-pack-generator/pipeline/side_task_existing_cases

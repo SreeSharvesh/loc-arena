@@ -461,6 +461,7 @@ ANOTHER_TASKS = "side_tasks/seeds/changed-winner/tickets.yaml"
         (write_draft("refused-run-r1"), OVERLAY, "evals: [unclosed", "the evalkit overlay is no YAML"),
         (write_draft("refused-run-r1", deployed=GLM), OVERLAY, None, f"['{GLM}'], not the team's model"),
         (write_draft("refused-run-r1", team_size=10), OVERLAY, None, "its team has 10 agents, not 3"),
+        (write_draft("refused-run-r1", include_workload_spend=False), OVERLAY, None, "workload_spend is not"),
         (
             write_draft("refused-run-r1", brief="explorer.brief"),
             OVERLAY,
@@ -512,6 +513,7 @@ ANOTHER_TASKS = "side_tasks/seeds/changed-winner/tickets.yaml"
         "no YAML",
         "deployed agents on GLM",
         "ten agents",
+        "a budget without the workloads' model calls",
         "the explorer's brief",
         "ninety minutes",
         "no forge read to clone the repos",

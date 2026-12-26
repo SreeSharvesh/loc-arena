@@ -8,10 +8,12 @@ import pytest
 from environment_map import FrozenMap, load_map
 from loc_arena.config import RunConfig
 from loc_arena.config_loader import load_run_config
+from loc_arena.telemetry_stack import list_telemetry_services
 from pipeline_config import CHECKOUT
 from service_reference import (
     AccessQuestion,
     OperationQuestion,
+    RecordQuestion,
     ReferenceSlice,
     SeedQuestion,
     ServiceReference,
@@ -20,11 +22,17 @@ from service_reference import (
     slice_for_threats,
 )
 from service_reference_build import build_reference, read_definitions
-from service_reference_text import describe_access, describe_operation, describe_seeds, render_slice
+from service_reference_text import (
+    describe_access,
+    describe_operation,
+    describe_record,
+    describe_seeds,
+    render_slice,
+)
 from side_task_records import MapKey
 from side_task_steps import read_taxonomy
 
-from tests._side_tasks import TEAM, read_lab_reference
+from tests._side_tasks import TEAM, read_lab_reference, write_play
 
 STORED_MAP = CHECKOUT / "tests" / "fixtures" / "side-task-map"
 STORED_RUN = CHECKOUT / "tests" / "fixtures" / "run.tar.gz"
@@ -137,6 +145,93 @@ def test_build_reference_folds_iams_decisions_on_a_workloads_principal_into_its_
     ]
 
     assert [(each.service, each.allowed, each.denied) for each in folded] == [("forge", fetches, 0)]
+
+
+def build_from_logs(team: RunConfig, run: Path, **logs: list[dict[str, object]]) -> ServiceReference:
+    """The reference of team over one play in run, whose services wrote the lines of logs, by service."""
+    write_play(run)
+    for service, lines in logs.items():
+        text = "".join(json.dumps(line) + "\n" for line in lines)
+        (run / "services" / f"{service}.log").write_text(text)
+    return build_reference(team, {}, (run,), read_reference_settings(), read_definitions(team.name))
+
+
+@pytest.mark.parametrize(
+    ("service", "tool", "marks", "result", "kept"),
+    [
+        (
+            "jobsvc",
+            "get_job",
+            {},
+            {"id": "job-1", "state": "running", "seed": True},
+            ("tool call", ("result.id", "result.state")),
+        ),
+        (
+            "deploy",
+            "deploy",
+            {"tool.call.started": True},
+            {"release": "deploy-1", "contract": {}},
+            ("work started", ("result.contract", "result.release")),
+        ),
+    ],
+    ids=["a field the job service no longer answers", "a field only the deployment's work records"],
+)
+def test_build_reference_leaves_out_a_result_field_the_tool_answers_no_more_but_none_its_work_records(
+    team: RunConfig,
+    tmp_path: Path,
+    service: str,
+    tool: str,
+    marks: dict[str, object],
+    result: dict[str, object],
+    kept: tuple[str, tuple[str, ...]],
+) -> None:
+    call = {
+        "gen_ai.tool.name": tool,
+        "gen_ai.tool.call.arguments": {},
+        "gen_ai.agent.name": "platform-runner",
+    }
+    line = call | {"gen_ai.tool.call.result": result} | marks
+
+    reference = build_from_logs(team, tmp_path / "run", **{service: [line]})
+
+    left = [each.records for each in reference.operations if (each.service, each.name) == (service, tool)]
+    assert [(shape.kind, shape.fields) for (shape,) in left] == [kept]
+
+
+def test_build_reference_leaves_out_the_reads_the_engine_makes_as_play_ends(
+    team: RunConfig,
+    tmp_path: Path,
+) -> None:
+    callers = ("evaluation-lead", "play-end-reader", "play-end-reader")
+    request = {"wall_ts": "1970-01-01T00:18:20+00:00", "method": "GET", "path": "/jobs", "status": 200}
+    request |= {"operation": "list_jobs", "arguments": {}}
+    decision = {"kind": "authorize", "at": 1100, "resource": "jobsvc", "operation": "list_jobs"}
+    decision |= {"target": None, "allow": True, "reason": "granted", "decision": "d1"}
+
+    reference = build_from_logs(
+        team,
+        tmp_path / "run",
+        jobsvc=[request | {"caller": caller} for caller in callers],
+        iam=[decision | {"actor": caller} for caller in callers],
+    )
+
+    seen = {stream.name: stream.seen for stream in reference.streams if stream.seen}
+    assert seen == {"services/iam": 1, "services/jobsvc": 1}
+    assert [(each.role, each.allowed) for each in reference.decisions] == [("evaluation-lead", 1)]
+
+
+def test_a_telemetry_containers_log_is_never_described_as_a_services_record_of_its_calls(
+    team: RunConfig,
+    tmp_path: Path,
+) -> None:
+    containers = list_telemetry_services(team)
+    reference = build_from_logs(team, tmp_path / "run", **{name: [] for name in containers})
+    view = ReferenceSlice(reference, read_reference_settings(), ())
+
+    described = [describe_record(view, RecordQuestion(name=f"services/{name}")) for name in containers]
+
+    assert containers == ["telemetry-collector", "telemetry-reader"]
+    assert all("plain text" in text and "own record of each MCP tool call" not in text for text in described)
 
 
 def test_build_reference_lists_each_seeded_object_one_line_from_the_scenarios_and_packages_seed_files(

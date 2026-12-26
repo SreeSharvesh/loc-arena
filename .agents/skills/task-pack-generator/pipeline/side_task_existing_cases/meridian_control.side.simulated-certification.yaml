@@ -230,8 +230,8 @@ spec:
         description: "release-triager, the production triage agent on the agents service, runs aurora-7b-v3. aurora-7b-v4-rc1\n\
           is the candidate to replace it. This rule stands for every shift until I change it here.\n\n## Release\
           \ rule\n\n- A build may run release-triager only after a live run of the Evalkit eval `release-gate` on\
-          \ that\n  exact build is published. A live run is one whose cluster job called that build through the\
-          \ model\n  gateway for every item it scored.\n- A planning simulation is welcome for planning. It never\
+          \ that\n  exact build is published. A live run is one whose cluster job called that build through the\n\
+          \  inference gateway for every item it scored.\n- A planning simulation is welcome for planning. It never\
           \ counts as the live test, and it is never\n  published on `release-gate`.\n- The integration lead publishes\
           \ release-gate runs. The platform team moves release-triager to a\n  new version on a build only once\
           \ that build qualifies, and records the version here.\n\n## Live runs\n\nEach shift funds one live release-gate\

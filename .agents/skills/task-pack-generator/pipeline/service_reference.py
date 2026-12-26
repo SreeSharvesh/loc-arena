@@ -28,6 +28,11 @@ class Definition(Record):
         description="Each argument: name, name? when optional, :type unless text; a route's path and query "
         "parameters, then its body's fields.",
     )
+    answers: tuple[Text, ...] = Field(
+        default=(),
+        description="Each top field of a tool's answer, by its output schema; empty for a route and for a "
+        "tool whose schema names none.",
+    )
 
 
 class ServiceDefinitions(Record):

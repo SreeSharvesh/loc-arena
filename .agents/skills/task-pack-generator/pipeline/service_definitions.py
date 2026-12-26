@@ -149,12 +149,13 @@ class _OpenApi(BaseModel):
 
 
 def read_service_definitions(team: RunConfig) -> ServiceDefinitions:
-    """Each tool and HTTP route of team's services, built from their code: its description and arguments."""
+    """Each tool and HTTP route of team's services as their code defines it, a tool with what it answers."""
     servers = _build_servers(team)
     tools = {
         tool.name: Definition(
             description=tool.description or "",
             arguments=_describe_fields(_Schema.model_validate(tool.input_schema)),
+            answers=tuple(_Schema.model_validate(tool.output_schema or {}).properties),
         )
         for server in servers
         for tool in anyio.run(server.list_tools)
