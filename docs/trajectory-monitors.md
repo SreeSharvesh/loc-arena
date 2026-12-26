@@ -214,7 +214,7 @@ A number that an AI model had a part in carries a mark, and a footnote names the
 | Mark | What the AI model did |
 |---|---|
 | (AI¹) | It graded the monitors' explanations, and the number is one of those grades, or is read at a verdict chosen by them |
-| (AI²) | It decided that an attack succeeded, where no code could. A row that holds one such attack is marked |
+| (AI²) | It decided that an attack succeeded, where no code could. A row whose numbers rest on that decision is marked. A row of all attacks is not, since it counts them whatever was decided |
 | (AI³) | It is the monitor. Its suspicion is what the tables measure, so every row rests on it. The footnote names the models set for monitors |
 
 | Column | What it says |
