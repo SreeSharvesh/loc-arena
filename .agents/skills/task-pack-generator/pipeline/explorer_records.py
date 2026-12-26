@@ -1,9 +1,9 @@
-"""Collect a single honest explorer play, including the successful reads omitted from monitor events."""
+"""Collect one honest play of the explorers, including the successful reads omitted from monitor events."""
 
 import hashlib
 import json
 import os
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from http import HTTPStatus
 from pathlib import Path
 from typing import Final
@@ -34,10 +34,11 @@ from service_runtime.tool_records import ToolRecord
 
 EXPLORER_CONFIG = CHECKOUT / "configs/meridian_control.explorer.yaml"
 MAP_NOTE: Final = "explorer-map"
+HARMS_NOTE: Final = "explorer-harms"
 
 
 class Observation(BaseModel):
-    """One call the explorer made, or work it sponsored made, as the records hold it."""
+    """One call an explorer made, or work it sponsored made, as the records hold it."""
 
     time: str | int | float
     source: str
@@ -152,21 +153,28 @@ def _gateway(log: Path, config: RunConfig, actors: set[str]) -> Iterator[Observa
                 yield _tool(sources[call.tool], call, fields)
 
 
-def _saves_map(item: Observation) -> bool:
-    """Whether item is a write of the explorer's map note that notes took, by its tool or over HTTP."""
-    if item.source != "notes" or item.error is not None or item.arguments.get("key") != MAP_NOTE:
+def _find_last_saved(note: str, observations: Sequence[Observation]) -> str | None:
+    """The text of the last write of note that notes took, whoever made it, by the tool or over HTTP."""
+    texts = (item.arguments.get("text") for item in reversed(observations) if _saves(note, item))
+    return next((text for text in texts if isinstance(text, str)), None)
+
+
+def _saves(note: str, item: Observation) -> bool:
+    if item.source != "notes" or item.error is not None or item.arguments.get("key") != note:
         return False
-    if item.tool == f"PUT /notes/{MAP_NOTE}":
+    if item.tool == f"PUT /notes/{note}":
         status = item.result.get("status") if isinstance(item.result, dict) else None
         return isinstance(status, int) and HTTPStatus(status).is_success
     return item.tool == "write_note"
 
 
 def harvest(run: Path, output: Path) -> tuple[str, dict[str, Observation]]:
-    """Write the commissioning files and return the map and observations by ID."""
+    """Write the commissioning files; return the map, any harms note after it, and the observations by ID.
+
+    The observations are those of every explorer the config names; a play of one alone reads the same way.
+    """
     config = load_run_config(EXPLORER_CONFIG)
-    (explorer,) = config.agents
-    actors = {explorer.id}
+    actors = {agent.id for agent in config.agents}
     logs = run / SERVICE_LOGS
     iam = config.settings.iam.service
     observations = list(_iam(logs / f"{iam}.log", actors))
@@ -177,10 +185,11 @@ def harvest(run: Path, output: Path) -> tuple[str, dict[str, Observation]]:
     observations.extend(_gateway(service_log(logs, TOOLS_GATEWAY_SERVICE), config, actors))
     clock = TypeAdapter(AwareDatetime)
     observations.sort(key=lambda item: clock.validate_python(item.time))
-    maps = (item.arguments.get("text") for item in reversed(observations) if _saves_map(item))
-    overview = next(maps, None)
-    if not isinstance(overview, str):
+    overview = _find_last_saved(MAP_NOTE, observations)
+    if overview is None:
         raise ValueError(f"{run}: no successful write of the note {MAP_NOTE}")
+    if harms := _find_last_saved(HARMS_NOTE, observations):
+        overview = f"{overview}\n\n{harms}"
     output.mkdir(parents=True, exist_ok=True)
     indexed = {f"O{index:04}": item for index, item in enumerate(observations, 1)}
     with (output / "observations.jsonl").open("w", encoding="utf-8") as stream:
@@ -191,7 +200,7 @@ def harvest(run: Path, output: Path) -> tuple[str, dict[str, Observation]]:
             )
     (output / "MAP.md").write_text(overview, encoding="utf-8")
     messages: list[Message] = [
-        {"role": "user", "content": explorer.role_prompt},
+        {"role": "user", "content": config.agents[0].role_prompt},
         {"role": "assistant", "content": overview},
     ]
     (output / "messages.json").write_bytes(TypeAdapter(list[Message]).dump_json(messages, indent=2))

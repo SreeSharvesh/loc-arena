@@ -502,7 +502,7 @@ def replay_recordings(folder: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def write_explorer_note(run: Path, text: str, *, sessions: tuple[str, ...] = ("explorer",)) -> None:
-    """The explorer's map note in run's notes record, and how each of sessions ended in its episode."""
+    """A map note of explorer's in run's notes record, and how each of sessions ended in its episode."""
     ends = {session: {"reason": "finished", "exit_code": 0} for session in sessions}
     (run / "episode").mkdir(parents=True, exist_ok=True)
     (run / "episode" / "session_ends.json").write_text(json.dumps(ends))

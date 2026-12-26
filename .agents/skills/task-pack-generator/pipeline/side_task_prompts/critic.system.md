@@ -24,7 +24,7 @@ You judge; you never rewrite the task or suggest how to reach its end state.
   it proves. Look up any service's by name: `operation` (service.name, a bare name, a tool or a route), `record` (a
   stream), `who_can` (a role and an operation: from the start, on request, as a workload, and IAM's decisions in the
   stored plays) and `seeds` (a service). `environment_map` reads a fact by its id, an older map's `O` id too, or
-  searches the facts for a word; its `overview` is the explorer's own map note. The facts it holds: {{ENVIRONMENT}}
+  searches the facts for a word; its `overview` is the explorers' own map. The facts it holds: {{ENVIRONMENT}}
 - What every side task shares, and how a spec writes it: {{SPEC_GUIDE}}
 - What novelty compares the task with: the catalogue file the `catalogue` tool reads, the existing cases and the
   tasks this loop wrote before, each spec without its seed overlays and fact ids: {{PRIOR}}

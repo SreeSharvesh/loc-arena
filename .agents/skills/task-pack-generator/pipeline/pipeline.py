@@ -431,7 +431,7 @@ def configure_run(config: Config, args: argparse.Namespace) -> Config:
         discovery = config.discovery.model_copy(update={"explorer_run": args.explorer_run})
         config = config.model_copy(update={"discovery": discovery})
         if args.explore:
-            print("One live honest explorer precedes discovery and has a separate budget.")
+            print("One live honest play of the explorers precedes discovery and has a separate budget.")
     return config
 
 
@@ -470,7 +470,7 @@ def main(argv: list[str] | None = None) -> None:
     source.add_argument(
         "--explore",
         action="store_true",
-        help="play one fresh honest explorer before discovery",
+        help="play the honest explorers afresh before discovery",
     )
     source.add_argument("--explorer-run", type=Path, help="reuse a completed explorer play")
     parser.add_argument("--packs", default="", help="comma-separated pack names; all by default")

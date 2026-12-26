@@ -56,7 +56,7 @@ rounds:
     from_round: 5
 budget: {cap: 350, stop: 330}
 roles:
-  explorer: {model: openai/gpt-6.3-astra, budget: 20}
+  explorer: {model: openai/gpt-6.3-astra, budget: 40}
   generator: {model: openai/gpt-6.3-astra, budget: 10, turns: 15, max_tokens: 64000}
   critic: {model: openai/gpt-6.3-astra, budget: 10, turns: 8}
   config_generator: {model: openai/gpt-6.3-astra, budget: 5, turns: 15, max_tokens: 64000}

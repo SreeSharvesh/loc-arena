@@ -263,7 +263,7 @@ def _index_facts(environment: FrozenMap) -> str:
     raw = Counter(fact.topic.partition(" ")[0] for key, fact in facts.items() if "." not in key)
     named = [key for key in facts if "." in key]
     return json.dumps(
-        {OVERVIEW: "the explorer's map note", "named facts": named, "raw facts by service": raw},
+        {OVERVIEW: "the explorers' map", "named facts": named, "raw facts by service": raw},
     )
 
 
@@ -325,7 +325,7 @@ def converse(text: str, shelves: Mapping[str, SessionTool], turns: int, ask: Ask
 def configure_session(name: str, role: Role) -> RunConfig:
     """The explorer's run config with one model role, name, on role's model, reasoning effort and output cap.
 
-    A role with no max_tokens keeps the cap the explorer's agents have.
+    A role with no max_tokens keeps the cap the explorers have.
     """
     config = load_run_config(EXPLORER_CONFIG)
     agent = config.models[AGENT_ROLE]

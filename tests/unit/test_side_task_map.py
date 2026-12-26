@@ -1,4 +1,4 @@
-"""The side-task loop's map gate: the explorer's play keyed by content, beside the team, with a reference."""
+"""The side-task loop's map gate: the explorers' play keyed by content, beside the team, with a reference."""
 
 import json
 import re
@@ -76,6 +76,20 @@ def test_check_environment_map_builds_the_service_reference_from_the_explorers_p
         ("sealed", "action", 1),
     ]
     assert environment.reference.plays == ("run", "stored")
+
+
+@pytest.mark.parametrize("sessions", [("explorer",), ("explorer", "explorer-b")], ids=["one", "two"])
+def test_check_environment_map_names_as_explorers_those_that_played_whether_one_or_both(
+    tmp_path: Path,
+    team: RunConfig,
+    sessions: tuple[str, ...],
+) -> None:
+    run = write_play(tmp_path / "run", build_action(0, "list_runs"))
+    write_explorer_note(run, "# Lab\n", sessions=sessions)
+
+    environment = check_environment_map(PLAYED, run, team)
+
+    assert environment.reference is not None and environment.reference.explorers == sessions
 
 
 @pytest.mark.parametrize(

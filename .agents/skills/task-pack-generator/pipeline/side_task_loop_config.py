@@ -265,7 +265,7 @@ class LoopConfig(SettingsGroup):
         "prompts, and plays the feasibility checks, so this checkout and its map key never change. It is "
         "read with its symlinks resolved, as the engine in it names its own files.",
     )
-    explorer: str = Field(min_length=1, description="The run config the explorer plays to map the stack.")
+    explorer: str = Field(min_length=1, description="The run config the explorers play to map the stack.")
     explorer_run: CheckoutPath | None = Field(
         default=None,
         description="A played explorer run's directory, which the map harvests in place of a new play, "

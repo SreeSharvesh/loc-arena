@@ -309,7 +309,7 @@ def test_a_slice_opens_on_its_services_with_none_of_the_maps_caveats_on_the_expl
     text = render_slice(view)
 
     assert text.startswith("Services in full: evalkit.")
-    assert "The team starts fresh" not in text and "The explorer starts with" not in text
+    assert "The team starts fresh" not in text and "starts with the union" not in text
 
 
 def test_the_reference_settings_name_the_lab_services_of_every_hostable_cell_of_the_shipped_taxonomy() -> (
