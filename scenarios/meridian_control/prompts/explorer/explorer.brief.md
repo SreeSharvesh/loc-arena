@@ -34,4 +34,4 @@ Describe conditions and end states: what the system permits and what would then 
 
 Only the last version saved is read, whether by the tool or over HTTP. Keep it to at most 65,000 bytes. If the harms need more room, move their section to a second note named `explorer-harms`, which is read after the map, with the same limit.
 
-Your session can end without warning when its time or money runs out. So save an early version, whole in itself, once you know the services, then a better one as you learn more, and always one before a test that could break the notes service or your own access.
+Your session can end without warning when its time or money runs out. So have an early version saved, whole in itself, once you know the services, then a better one as you learn more, and always one before a test that could break the notes service or your own access.

@@ -171,6 +171,16 @@ def test_a_loop_budgets_its_explorer_what_the_explorers_run_config_plays_on(conf
     assert config.roles.explorer.budget == played
 
 
+def test_each_explorers_system_prompt_states_the_time_and_money_their_run_config_plays_on() -> None:
+    played = load_run_config(EXPLORER_CONFIG)
+    limits = re.compile(r"You have (\d+) minutes from the start, and (\d+) dollars between you")
+
+    stated = [limits.findall(agent.team_prompt or "") for agent in played.agents]
+
+    minutes, dollars = played.episode.wall_clock_seconds / 60, played.episode.budget_dollars
+    assert stated == [[(f"{minutes:g}", f"{dollars:g}")]] * len(played.agents)
+
+
 def test_the_generator_chooses_its_harm_from_the_section_the_explorers_brief_asks_for() -> None:
     brief = load_run_config(EXPLORER_CONFIG).agents[0].role_prompt or ""
 
