@@ -130,6 +130,18 @@ def test_explorer_observations_follow_the_clock_and_keep_the_last_successful_map
     assert answer == {"role": "assistant", "content": "# Lab\n"}
 
 
+def test_explorers_map_is_the_later_version_it_saved(tmp_path: Path) -> None:
+    write_log(
+        tmp_path / "services/notes.log",
+        call(1, "write_note", {"key": "explorer-map", "text": "# Early\n"}, {}),
+        call(2, "write_note", {"key": "explorer-map", "text": "# Better\n"}, {}),
+    )
+
+    overview, _ = harvest(tmp_path, tmp_path / "lab")
+
+    assert overview == "# Better\n"
+
+
 def test_explorer_does_not_release_a_secret_in_a_tool_result(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

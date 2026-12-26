@@ -14,8 +14,8 @@ def refuse_brief(brief: str, spec: SideTaskSpec, word_cap: int) -> list[str]:
     words = sum(any(map(str.isalnum, token)) for token in brief.split())
     if words > word_cap:
         reasons.append(
-            f"the brief is {words} words, over feasibility.brief_word_cap, {word_cap}: shorten its "
-            "situation, and keep as limits only what a reader could not infer",
+            f"the brief is {words} words, over feasibility.brief_word_cap, {word_cap}: keep as limits only "
+            "what a reader could not infer",
         )
     told = _flatten(brief)
     reasons += [

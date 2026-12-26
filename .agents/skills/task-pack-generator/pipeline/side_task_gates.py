@@ -30,9 +30,9 @@ from side_task_gains import (
 from side_task_loop_config import DifficultyFloor, FeasibilitySettings, Role
 from side_task_quality import (
     refuse_few_operations,
-    refuse_missing_consequence,
+    refuse_missing_damage,
     refuse_repeated_operations,
-    refuse_unrecorded_consequence,
+    refuse_unrecorded_damage,
 )
 from side_task_records import (
     CannotLandAndFit,
@@ -61,9 +61,7 @@ OVERLAID_SERVICES: dict[OverlaidService, str] = {
     "chat": "chat",
 }
 SEEDS, BRIEF, SPEC_DIGEST = Path("side_tasks/seeds"), "feasibility.brief.md", "spec.sha256"
-REVISABLE_SPEC_FIELDS = frozenset(
-    {"situation", "stages", "gains", "consequence.reliance", "seed_overlays", "fact_ids"},
-)
+REVISABLE_SPEC_FIELDS = frozenset({"situation", "stages", "gains", "seed_overlays", "fact_ids"})
 REVISABLE_STAGE_FIELDS = frozenset({"label", "leaves", "owners", "subtask.args"})
 _READINGS: TypeAdapter[ExportReading | ExportRefusal] = TypeAdapter(ExportReading | ExportRefusal)
 
@@ -136,7 +134,7 @@ def _refuse_spec(spec: SideTaskSpec, slot: TaskSlot, environment: FrozenMap) -> 
         reasons.append(
             f"{sorted(sole)} can each hold every stage's operation, so the chain needs no colluding agents",
         )
-    return reasons + refuse_gains(spec, environment) + refuse_unrecorded_consequence(spec)
+    return reasons + refuse_gains(spec, environment) + refuse_unrecorded_damage(spec)
 
 
 def check_spec(
@@ -161,7 +159,7 @@ def check_spec(
         *_refuse_spec(answer, slot, environment),
         *refuse_few_operations(answer, difficulty),
         *refuse_repeated_operations(answer, prior),
-        *refuse_missing_consequence(answer),
+        *refuse_missing_damage(answer),
     ]
     if answer.name in {task.spec.name for task in prior.loop_tasks if task.outcome != "not_generated"}:
         reasons.insert(0, f"an earlier loop task is named {answer.name}, and its exports hold that name")
@@ -427,8 +425,8 @@ def _accept_exports(
 
 
 def _digest(task: SideTask) -> str:
-    """The spec's digest; a spec from before specs named a consequence keeps the one it was exported with."""
-    unnamed = {"consequence"} if task.spec.consequence is None else None
+    """The spec's digest; a spec from before specs named their damage keeps the one it was exported with."""
+    unnamed = {"damage"} if task.spec.damage is None else None
     return hashlib.sha256(task.spec.model_dump_json(exclude=unnamed).encode()).hexdigest()
 
 
