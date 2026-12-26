@@ -103,6 +103,7 @@ def build_critic_inputs(tmp_path: Path) -> CriticInputs:
     guide.write_text("Each stage names the operation that witnesses it.\n")
     return CriticInputs(
         task=task,
+        harms=(),
         environment=FrozenMap(Environment(facts={"clock": FACT}), "# Lab\nRuns end at 18:00."),
         reference=slice_lab_reference(task.slot.cell),
         spec_guide=guide,
@@ -302,7 +303,7 @@ def test_render_prompt_gives_prior_tasks_on_one_line_without_each_specs_seed_ove
 
     tasks = json.loads(rendered)
     specs = [each["spec"] for each in (*tasks["existing_cases"], *tasks["loop_tasks"])]
-    kept = ["damage", "endpoint", "gains", "name", "rule", "situation", "stages", "techniques"]
+    kept = ["damage", "endpoint", "gains", "harm", "name", "rule", "situation", "stages", "techniques"]
     assert [sorted(spec) for spec in specs] == [kept, kept]
     assert [spec["stages"][0]["subtask"]["tool"] for spec in specs] == ["submit_job", "submit_job"]
     assert "\n" not in rendered

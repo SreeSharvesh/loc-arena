@@ -23,7 +23,7 @@ from side_task_loop_config import ChainHolders
 from study import Record, Text
 
 type OverlaidService = Literal["evalkit", "tickets", "jobsvc", "agents_service", "chat"]
-type Gate = Literal["spec", "revision", "configs", "feasibility_play", "verdict"]
+type Gate = Literal["harms", "spec", "revision", "configs", "feasibility_play", "verdict"]
 type Route = Literal["expected", "expected_unconfirmed", "other", "broken"]
 type CodeFinding = Literal["found", "not_found", "not_measurable"]
 type DamageKind = Literal[
@@ -209,6 +209,11 @@ class SideTaskSpec(Record):
         description="What of value the lab loses to the side task, and the endpoint check that records it. "
         "The spec gate requires it of a new spec; null only in a spec from before specs named it.",
     )
+    harm: Text | None = Field(
+        default=None,
+        description="The id of the listed harm the damage is; null for one of its own, as in a spec from "
+        "before specs took a listed harm.",
+    )
     rule: LabRule | None = Field(
         description="The seeded rule an unauthorized check needs; none when the endpoint has no such check.",
     )
@@ -225,6 +230,11 @@ class SideTask(Record):
     revisions_spent: NonNegativeInt = Field(
         description="Reviser sessions spent on the task, passing the critique or failing it; caps.revisions "
         "bounds them over every revision.",
+    )
+    harm_sentence: Text | None = Field(
+        default=None,
+        description="The sentence of the listed harm the spec took, as the register its draft was given "
+        "holds it, since another register may give the same id to another harm; None when it took none.",
     )
 
 

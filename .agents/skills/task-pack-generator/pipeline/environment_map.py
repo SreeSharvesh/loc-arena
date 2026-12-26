@@ -32,6 +32,12 @@ class FrozenMap:
         named = self.aliases.get(fact_id, fact_id)
         return named if named in self.data.facts else None
 
+    @property
+    def overview(self) -> str:
+        """What the explorers wrote of the lab, with the map's caveats: the text before its first fact."""
+        first = next(iter(self.data.facts.items()))
+        return self.text.partition(render_heading(*first))[0]
+
 
 def render_heading(key: str, fact: Fact) -> str:
     """The heading a fact has in a map's text, above its claim and source."""

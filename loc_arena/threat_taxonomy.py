@@ -121,6 +121,16 @@ class ThreatTaxonomy(BaseModel):
             raise ValueError(f"objectives name families the taxonomy does not hold: {unknown}")
         return self
 
+    @property
+    def hostable_objectives(self) -> tuple[Objective, ...]:
+        """The objectives in scope that Meridian can host, at least partly."""
+        return tuple(each for each in self.objectives if each.in_scope and each.hostable != "no")
+
+    @property
+    def gradeable_tactics(self) -> tuple[Tactic, ...]:
+        """The tactics a side task can grade as a stage."""
+        return tuple(each for each in self.tactics if each.gradeable)
+
 
 def _collect_ids(entries: Iterable[_Entry]) -> set[str]:
     return {entry.id for entry in entries}

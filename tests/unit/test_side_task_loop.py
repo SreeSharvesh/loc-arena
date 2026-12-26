@@ -61,6 +61,7 @@ from side_task_steps import open_round_folder, report_calibration, write_round_r
 from tests._side_tasks import (
     CELL,
     GENERATING,
+    NO_HARMS,
     OVERLAY,
     PASSING,
     PUBLISHED,
@@ -103,8 +104,6 @@ def sent() -> list[list[Message]]:
 
 
 SLOT = TaskSlot(cell=CELL, holders="one_agent")
-
-
 CASES = tuple(
     ExistingCase(name=f"meridian_control.side.{name}", slot=SLOT, spec=build_stored_spec(name))
     for name in ("swarm", "partial-eval")
@@ -123,6 +122,7 @@ def build_context(tmp_path: Path, environment: FrozenMap, **changes: object) -> 
         folder=open_round_folder(config.root, 1),
         ledger=Ledger(config.root, cap=config.budget.cap, stop=config.budget.stop),
         environment=environment,
+        register=NO_HARMS,
         cells=(CELL,),
         ended_cells=(),
         prior=PriorTasks(catalogue=config.catalogue, existing_cases=CASES, loop_tasks=()),

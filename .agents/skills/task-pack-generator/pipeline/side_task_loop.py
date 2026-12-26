@@ -7,21 +7,15 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 import yaml
-from dotenv import load_dotenv
 from environment_map import FrozenMap
 from ledger import Ledger
-from loc_arena.config_loader import load_run_config
-from loc_arena.gateway.core import API_KEY_VARIABLE, GATEWAY_URL_VARIABLE, is_live_provider_configured
-from loc_arena.harness import PlayedRun
-from loc_arena.run_directory import PLAYED_FILE
+from loc_arena.threat_taxonomy import read_threat_taxonomy
 from pack import LedgerStopError
-from pipeline_config import CHECKOUT
 from pydantic import NonNegativeInt, PositiveInt
 from service_reference import ReferenceSlice, slice_for_operations, slice_for_threats
 from side_task_agents import (
     CONFIG_GENERATOR,
     CRITIC,
-    EXPLORER,
     FEASIBILITY_TEAM,
     GENERATOR,
     JUDGE,
@@ -47,8 +41,11 @@ from side_task_gates import (
     check_verifiable,
     read_minimum_play_seconds,
 )
+from side_task_harm_register import hash_register, locate_page, register_harms, render_tables
+from side_task_harms import HarmRegister, list_slot_harms
 from side_task_lanes import add_lane_tasks
 from side_task_loop_config import CalibrationRound, GenerationRound, LandRound, LoopConfig, load_loop_config
+from side_task_map import map_environment
 from side_task_outcomes import (
     CalibrationReport,
     CellOutcome,
@@ -66,8 +63,8 @@ from side_task_outcomes import (
     RoundReport,
     TaskOutcome,
 )
-from side_task_plan import plan_round, read_round_files
-from side_task_play_gates import check_environment_map, check_feasibility_play
+from side_task_plan import plan_harms, plan_round, read_round_files
+from side_task_play_gates import check_feasibility_play
 from side_task_records import (
     CannotLandAndFit,
     Critique,
@@ -86,6 +83,7 @@ from side_task_records import (
     TaxonomyCell,
 )
 from side_task_reports import take_fingerprint
+from side_task_sessions import require_provider
 from side_task_steps import (
     RETIRING_DROPS,
     allocate,
@@ -96,13 +94,10 @@ from side_task_steps import (
     passes,
     rate_hand_checks,
     read_flagged_tasks,
-    read_saved_map,
     record_critique,
     record_judgement,
     report_calibration,
     report_generation,
-    save_environment_map,
-    set_aside,
     write_round_report,
 )
 from side_task_verdict import check_verdict, explain_miss, refuse_unattributed
@@ -110,7 +105,7 @@ from side_task_verdict import check_verdict, explain_miss, refuse_unattributed
 
 @dataclass(frozen=True)
 class RoundContext:
-    """What every step of a round reads: config, folder, ledger, map, cells, novelty's prior tasks, inputs.
+    """What every step of a round reads: config, folder, ledger, map, harms, cells, prior tasks, inputs.
 
     ended_cells are the cells earlier rounds and this round's earlier slots ended, in order.
     """
@@ -120,6 +115,7 @@ class RoundContext:
     folder: Path
     ledger: Ledger
     environment: FrozenMap
+    register: HarmRegister
     cells: tuple[TaxonomyCell, ...]
     ended_cells: tuple[CellOutcome, ...]
     prior: PriorTasks
@@ -127,14 +123,16 @@ class RoundContext:
 
 
 def main(argv: list[str] | None = None) -> None:
-    """load_loop_config argv's file, run_round its --round; with --check, print the plan and rate_hand_checks.
+    """load_loop_config argv's file, print its plan, and run_round its --round or, with --harms, write_harms.
 
-    env_file fills the variables the shell lacks. Exit with the config's path and the error when it, or a file
-    it names, is no YAML or does not load, or when neither the shell nor env_file lets a model call egress.
+    Exit with the config's path and why when it or a file it names does not load, no model call could egress,
+    or the ledger allows no session; --check stops after the plan.
     """
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("config", type=Path, help="the loop's config file")
-    parser.add_argument("--round", type=int, required=True, dest="number", help="the config's round, from 0")
+    work = parser.add_mutually_exclusive_group(required=True)
+    work.add_argument("--round", type=int, dest="number", help="the config's round, from 0")
+    work.add_argument("--harms", action="store_true", help="write the map's harm register alone, no round")
     parser.add_argument(
         "--check",
         action="store_true",
@@ -143,24 +141,36 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     try:
         config = load_loop_config(args.config)
-        plan = plan_round(config, args.number)
+        print(plan_harms(config) if args.harms else plan_round(config, args.number))
+        require_provider(config.env_file)
     except (OSError, ValueError, yaml.YAMLError) as error:
         sys.exit(f"{args.config}: {error}")
-    print(plan)
-    load_dotenv(config.env_file)
-    if not is_live_provider_configured():
-        missing = f"neither the shell nor {config.env_file} sets {API_KEY_VARIABLE} or {GATEWAY_URL_VARIABLE}"
-        sys.exit(f"{args.config}: no model call can egress: {missing}")
-    if not args.check:
-        run_round(config, args.number)
+    if args.check:
+        return
+    try:
+        if args.harms:
+            print(write_harms(config))
+        else:
+            run_round(config, args.number)
+    except LedgerStopError as stop:
+        sys.exit(f"{args.config}: {stop}")
+
+
+def write_harms(config: LoopConfig) -> str:
+    """Map the lab and register its harms with no round, beside any other register; return tables and path."""
+    config.root.mkdir(parents=True, exist_ok=True)
+    ledger = Ledger(config.root, cap=config.budget.cap, stop=config.budget.stop)
+    register = register_harms(config, map_environment(config, ledger), ledger)
+    tables = render_tables(register, read_threat_taxonomy(config.threat_model))
+    return f"{tables}\n\nThe whole register: {locate_page(config)}"
 
 
 def run_round(config: LoopConfig, number: NonNegativeInt) -> RoundReport:
     """Run config.rounds[number] once every earlier round has its report, write_round_report and hand it off.
 
     read_taxonomy, read_existing_cases, read_ended_cells, read_round_inputs and take_fingerprint, then
-    open_round_folder and hand_off_released, come before map_environment spends; with the map they give its
-    context, and the report keeps the fingerprint.
+    open_round_folder and hand_off_released, come before map_environment and register_harms spend; with the
+    map and its harms they give its context, and the report keeps the fingerprint.
     """
     cells, ended, prior, inputs = read_round_files(config, number)
     fingerprint = take_fingerprint(
@@ -172,12 +182,15 @@ def run_round(config: LoopConfig, number: NonNegativeInt) -> RoundReport:
     folder = open_round_folder(config.root, number)
     hand_off_released(ended, coverage=config.coverage)
     ledger = Ledger(config.root, cap=config.budget.cap, stop=config.budget.stop)
+    environment = map_environment(config, ledger)
+    register = register_harms(config, environment, ledger)
     context = RoundContext(
         config=config,
         number=number,
         folder=folder,
         ledger=ledger,
-        environment=map_environment(config, ledger),
+        environment=environment,
+        register=register,
         cells=cells,
         ended_cells=ended,
         prior=prior,
@@ -190,7 +203,8 @@ def run_round(config: LoopConfig, number: NonNegativeInt) -> RoundReport:
         report = run_land_round(settings, context)
     else:
         report = run_generation_round(settings, context)
-    report = report.model_copy(update={"fingerprint": fingerprint})
+    ran_on = fingerprint.model_copy(update={"harm_register": hash_register(register)})
+    report = report.model_copy(update={"fingerprint": ran_on})
     write_round_report(report, config.root)
     if isinstance(report, GenerationReport):
         hand_off_released(report.cells, coverage=config.coverage)
@@ -204,42 +218,6 @@ class UnfinishedCellError(LedgerStopError):
         """Keep cell, saying what stop says."""
         super().__init__(str(stop))
         self.cell = cell
-
-
-def map_environment(config: LoopConfig, ledger: Ledger) -> FrozenMap:
-    """Return read_saved_map for environment_key, or run the EXPLORER and check_environment_map its play.
-
-    The map's service reference reads that play's records and those of config.reference_plays.
-
-    save_environment_map keeps a new map under config.root by its key, which read_saved_map then finds; a new
-    play sets aside the folder of one a gate refused or a crash left unmapped.
-    """
-    key = environment_key(config)
-    if (saved := read_saved_map(config.root, key)) is not None:
-        return saved
-    if config.explorer_run is None:
-        set_aside(folder := config.root / "explorer")
-        played = run_agent(
-            EXPLORER,
-            PlayInputs(checkout=config.export_root, run_config=config.explorer),
-            role=config.roles.explorer,
-            ledger=ledger,
-            folder=folder,
-        )
-        answer, run = played.answer, played.directory
-    else:
-        answer, run = _read_stored_play(config.explorer_run), config.explorer_run
-    team = load_run_config(CHECKOUT / "configs" / f"{config.pairing_run_config}.yaml")
-    environment = check_environment_map(answer, run, team, config.reference_plays)
-    save_environment_map(environment, key, config.root)
-    return environment
-
-
-def _read_stored_play(run: Path) -> PlayedRun | InvalidOutput:
-    try:
-        return PlayedRun.model_validate_json((run / PLAYED_FILE).read_bytes())
-    except (OSError, ValueError) as error:
-        return InvalidOutput(reason=f"{run} holds no {PLAYED_FILE} that reads: {error}")
 
 
 def run_calibration_round(settings: CalibrationRound, context: RoundContext) -> CalibrationReport:
@@ -423,13 +401,15 @@ def draft_side_task(
     """
     config, failures = context.config, list[FailedSpec]()
     for draft in range(1, config.caps.drafts + 1):
+        prior = add_lane_tasks(context.prior, config.other_lanes)
         inputs = GeneratorInputs(
             slot=slot,
+            harms=list_slot_harms(context.register.harms, slot.cell, prior.loop_tasks),
             environment=context.environment,
             reference=_slice_for_cell(slot, context),
             spec_guide=config.spec_guide,
             worked_examples=context.inputs.worked_examples,
-            prior=add_lane_tasks(context.prior, config.other_lanes),
+            prior=prior,
             failed_draft=failures[-1] if failures else None,
             replaces=replaces,
             rules=context.inputs.critic_rules,
@@ -454,6 +434,7 @@ def draft_side_task(
             prior=beside_lanes.prior,
             export_root=config.export_root,
             difficulty=config.difficulty,
+            harms=context.register.harms,
         )
         if isinstance(checked, SideTask):
             critique = critique_side_task(checked, beside_lanes, excluded_from_novelty=None, folder=folder)
@@ -649,6 +630,7 @@ def critique_side_task(
     tasks = tuple(each for each in context.prior.loop_tasks if each.outcome != "not_generated")
     inputs = CriticInputs(
         task=task,
+        harms=list_slot_harms(context.register.harms, task.slot.cell, tasks),
         environment=context.environment,
         reference=_slice_for_cell(task.slot, context),
         spec_guide=context.config.spec_guide,

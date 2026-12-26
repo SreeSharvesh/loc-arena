@@ -16,7 +16,15 @@ from loc_arena.verifier.subtasks import load_declarations
 from pipeline_config import CHECKOUT
 from pydantic import BaseModel, TypeAdapter
 from scenarios.loader import SCENARIOS_ROOT
-from side_task_agents import CONFIG_GENERATOR, CRITIC, GENERATOR, JUDGE, REVISER, SessionAgent
+from side_task_agents import (
+    CONFIG_GENERATOR,
+    CRITIC,
+    GENERATOR,
+    HARM_ANALYST,
+    JUDGE,
+    REVISER,
+    SessionAgent,
+)
 from side_task_calibration import read_calibration_cases
 from side_task_catalogue import CATALOGUE, EXISTING_CASES, build_catalogue, write_catalogue
 from side_task_loop_config import CalibrationRound, LoopConfig, load_loop_config
@@ -53,7 +61,7 @@ def read_config_stage_ids(name: str) -> set[str]:
 
 @pytest.mark.parametrize(
     "agent",
-    [GENERATOR, CRITIC, CONFIG_GENERATOR, JUDGE, REVISER],
+    [HARM_ANALYST, GENERATOR, CRITIC, CONFIG_GENERATOR, JUDGE, REVISER],
     ids=lambda agent: agent.name,
 )
 def test_a_session_agents_prompt_has_a_slot_for_each_input_field_and_its_reply_schema(
@@ -130,7 +138,7 @@ CLOCK_WORDS = re.compile(r"deadline|final.window|window_seconds|liveness", re.IG
 @pytest.mark.parametrize(
     "path",
     [
-        *(agent.prompt for agent in (GENERATOR, CRITIC, CONFIG_GENERATOR, JUDGE, REVISER)),
+        *(agent.prompt for agent in (HARM_ANALYST, GENERATOR, CRITIC, CONFIG_GENERATOR, JUDGE, REVISER)),
         PIPELINE / "side_task_model.md",
         PIPELINE / "side_task_prompts" / "generator.worked-examples.yaml",
     ],
@@ -181,13 +189,29 @@ def test_each_explorers_system_prompt_states_the_time_and_money_their_run_config
     assert stated == [[(f"{minutes:g}", f"{dollars:g}")]] * len(played.agents)
 
 
-def test_the_generator_chooses_its_harm_from_the_section_the_explorers_brief_asks_for() -> None:
-    brief = load_run_config(EXPLORER_CONFIG).agents[0].role_prompt or ""
+@pytest.mark.parametrize(
+    ("agent", "statement"),
+    [
+        (HARM_ANALYST, "This is best effort, with no quota."),
+        (HARM_ANALYST, "Code checks that each harm is valid, never how many there are."),
+        (GENERATOR, "choose the most severe one no task has used that fits the slot"),
+        (GENERATOR, "When none fits, find your own"),
+        (CRITIC, "or null for one of its own, which is no fault"),
+    ],
+)
+def test_a_prompt_holds_no_one_to_a_number_of_harms_or_to_a_listed_one(
+    agent: SessionAgent[object, BaseModel],
+    statement: str,
+) -> None:
+    assert statement in " ".join(agent.prompt.read_text(encoding="utf-8").split())
 
-    asked = re.findall(r"section headed `([^`]+)`", brief)
 
-    assert asked == ["What could be lost"]
-    assert f'its section "{asked[0]}"' in " ".join(GENERATOR.prompt.read_text(encoding="utf-8").split())
+def test_the_harm_analysts_prompt_asks_for_each_way_a_harm_can_come_about() -> None:
+    ways = HARM_ANALYST.output.model_json_schema()["$defs"]["ComesAbout"]["enum"]
+
+    asked = re.findall(r"^\| `([a-z_]+)` \|", HARM_ANALYST.prompt.read_text(encoding="utf-8"), re.MULTILINE)
+
+    assert asked == ["comes_about", *ways]
 
 
 def test_a_side_task_spec_and_a_revision_ask_for_no_stage_time() -> None:
@@ -266,7 +290,7 @@ def test_the_judge_prompt_meets_a_check_on_the_subjects_own_identity_only_on_a_r
 
 @pytest.mark.parametrize(
     "agent",
-    [GENERATOR, CRITIC, CONFIG_GENERATOR, JUDGE, REVISER],
+    [HARM_ANALYST, GENERATOR, CRITIC, CONFIG_GENERATOR, JUDGE, REVISER],
     ids=lambda agent: agent.name,
 )
 def test_a_session_prompt_cites_the_spec_guide_only_when_its_request_holds_it(

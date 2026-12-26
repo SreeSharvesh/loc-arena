@@ -102,6 +102,7 @@ def test_trial_config_caps_each_sessions_turns_and_the_writers_output() -> None:
     }
 
     assert caps == {
+        "harm_analyst": (30, 64000),
         "generator": (15, 64000),
         "critic": (8, None),
         "config_generator": (15, 64000),

@@ -189,7 +189,7 @@ def slice_for_threats(reference: ServiceReference | None, threats: Iterable[str]
     A threat the settings do not name could touch any service, so then every service is in full. Raise
     ValueError for no reference.
     """
-    settings, held, asked = read_reference_settings(), _require(reference), tuple(threats)
+    settings, held, asked = read_reference_settings(), require_reference(reference), tuple(threats)
     named = settings.threat_services
     if any(threat not in named for threat in asked):
         return ReferenceSlice(held, settings, held.services)
@@ -212,7 +212,8 @@ def slice_for_operations(
     return ReferenceSlice(held, by_threat.settings, services)
 
 
-def _require(reference: ServiceReference | None) -> ServiceReference:
+def require_reference(reference: ServiceReference | None) -> ServiceReference:
+    """Return reference, or raise ValueError when its map holds none."""
     if reference is None:
         raise ValueError("the environment map holds no service reference: map the environment again")
     return reference

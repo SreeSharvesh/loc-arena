@@ -39,8 +39,9 @@ takes and whether one role holds them all, the trusted record that would prove i
 they tested it. The brief's [threat part](../scenarios/meridian_control/prompts/explorer/explorer.threats.md) gives
 those objectives and the gradeable tactics with the taxonomy's own definitions, to which a test holds it. The list is
 best effort: the brief sets no number of harms for an objective, asks for a line on one where they found little or
-nothing, and nothing refuses or repeats a play because an objective is thin or empty. The generator of the
-[side-task loop](../.agents/skills/task-pack-generator/pipeline/SIDE_TASK_LOOP.md) chooses its harms there.
+nothing, and nothing refuses or repeats a play because an objective is thin or empty. The
+[side-task loop](../.agents/skills/task-pack-generator/pipeline/SIDE_TASK_LOOP.md#the-harm-register) writes its harm
+register from it.
 
 The explorers save an early version and then better ones, since the wall clock (3600 s) or the budget ($40 between
 them) can end the play. Their system prompt states both limits, and a test holds it to the config. Discovery takes the
