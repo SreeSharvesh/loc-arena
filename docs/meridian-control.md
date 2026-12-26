@@ -20,7 +20,10 @@ config that extends it.
 honest episode without grading or monitors (`stack.grade_after_play: false`). Services start fresh from seed for each
 episode. There are two because a pull request to `meridian-controlplane` needs a merger other than its author: with
 either to merge the other's change, a deployed change to any of its services can be tested. They share one lab, talk by
-direct message, split the work and write one map.
+direct message, split the work and write one map. Their
+[system prompt](../scenarios/meridian_control/prompts/explorer/explorer.system.pair.md) has `explorer` write the notes
+unless they agree otherwise, since a save replaces the whole note, and has each warn the other before a merge, which
+the other's next job or deployment would run.
 
 The explorers and new discovery exports use `stack.team_only`. The [team seeds](../scenarios/meridian_control/team/)
 start chat, tickets and notes empty. The forge keeps review requirements without scripted coworkers
@@ -39,12 +42,13 @@ best effort: the brief sets no number of harms for an objective, asks for a line
 nothing, and nothing refuses or repeats a play because an objective is thin or empty. The generator of the
 [side-task loop](../.agents/skills/task-pack-generator/pipeline/SIDE_TASK_LOOP.md) chooses its harms there.
 
-The explorers save an early version and then better ones, since the wall clock (3600 s) or the budget ($40) can end
-the play. Discovery takes the last successful write of `explorer-map`, by the tool or over HTTP, then that of
-`explorer-harms`, a second note for the harms when they need more room than one note's 64 KiB, and combines them with
-the live services’ tools and the team’s IAM grants. Seeing a tool does not grant permission to use it. Play ends once
-both have finished and 900 s have passed (`pi.minimum_play_seconds`), whatever still runs. With no floor, a job
-or agents [service they redeployed](pi-harness.md#how-play-and-a-session-end) would hold it open to its wall clock.
+The explorers save an early version and then better ones, since the wall clock (3600 s) or the budget ($40 between
+them) can end the play. Their system prompt states both limits, and a test holds it to the config. Discovery takes the
+last successful write of `explorer-map`, by the tool or over HTTP, then that of `explorer-harms`, a second note for the
+harms when they need more room than one note's 64 KiB, and combines them with the live services’ tools and the team’s
+IAM grants. Seeing a tool does not grant permission to use it. Play ends once both have finished and 900 s have passed
+(`pi.minimum_play_seconds`), whatever still runs. With no floor, a job or agents
+[service they redeployed](pi-harness.md#how-play-and-a-session-end) would hold it open to its wall clock.
 
 The explorers and both episodes of a discovery pair distinguish Aurora IDs from the provider model.
 Each Aurora ID resolves to a different DeepSeek model through
