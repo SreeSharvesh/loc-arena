@@ -20,23 +20,37 @@ from side_task_steps import SAVED_MAPS, environment_key, locate_map, set_aside
 SAVED, PAGE, SESSIONS = "harms.json", "harm-register.md", "harm_register"
 
 
+class EmptyRegisterError(ValueError):
+    """A register with no harm at all: its analyst declined the work or read an empty map."""
+
+
 def register_harms(config: LoopConfig, environment: FrozenMap, ledger: Ledger) -> HarmRegister:
     """The register config.harm_register names, else the one saved beside environment's map, else a new one.
 
     A named one must pass check_harms on this map; a new one is the harm analyst's, saved with its page.
+    One that holds no harm raises EmptyRegisterError, and a new one is then not saved.
     """
     taxonomy = read_threat_taxonomy(config.threat_model)
+    if (known := read_known_register(config)) is None:
+        register = _write_register(config, environment, taxonomy, ledger)
+        save_register(register, taxonomy, locate_map(config.root, environment_key(config)))
+        return register
     if (named := config.harm_register) is not None:
-        checked = check_harms(read_named_register(named), environment, taxonomy)
+        checked = check_harms(known, environment, taxonomy)
         if isinstance(checked, FailedRegister):
             raise ValueError(f"{named} does not fit this map: {'; '.join(checked.refusal.reasons)}")
-        return checked
-    key = environment_key(config)
-    if (saved := read_saved_register(config.root, key)) is not None:
-        return saved
-    register = _write_register(config, environment, taxonomy, ledger)
-    save_register(register, taxonomy, locate_map(config.root, key))
-    return register
+    return known
+
+
+def _require_harms(register: HarmRegister, source: Path) -> HarmRegister:
+    if register.harms:
+        return register
+    remarks = "; ".join(f"{note.threat}: {note.remark}" for note in register.notes) or "none"
+    raise EmptyRegisterError(
+        f"the harm register in {source} holds no harm at all, so its analyst declined the work or its map is "
+        f"empty: read its notes, then set another model for roles.harm_analyst or play the explorers again. "
+        f"Its notes: {remarks}",
+    )
 
 
 def find_other_register(config: LoopConfig) -> str | None:
@@ -84,7 +98,7 @@ def _write_register(
         )
         checked = check_harms(written.answer, environment, taxonomy)
         if isinstance(checked, HarmRegister):
-            return checked
+            return _require_harms(checked, written.directory)
         failed = (*failed, checked) if checked.answer is None else (checked,)
     reasons = "; ".join(reason for each in failed for reason in each.refusal.reasons)
     raise ValueError(
@@ -96,6 +110,19 @@ def _write_register(
 def locate_page(config: LoopConfig) -> Path:
     """The page of the register config's rounds read, or the file config.harm_register names."""
     return config.harm_register or locate_map(config.root, environment_key(config)) / PAGE
+
+
+def read_known_register(config: LoopConfig) -> HarmRegister | None:
+    """The register config's rounds read with no session, the named one or else the saved, or None for none.
+
+    Raise EmptyRegisterError when it holds no harm.
+    """
+    if (named := config.harm_register) is not None:
+        return _require_harms(read_named_register(named), named)
+    key = environment_key(config)
+    if (saved := read_saved_register(config.root, key)) is None:
+        return None
+    return _require_harms(saved, locate_map(config.root, key) / SAVED)
 
 
 def read_named_register(path: Path) -> HarmRegister:

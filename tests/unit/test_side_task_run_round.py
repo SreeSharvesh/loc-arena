@@ -37,7 +37,7 @@ from tests._side_tasks import (
 )
 
 SLOT = TaskSlot(cell=CELL, holders="one_agent")
-SHA256_OF_NO_HARMS = "f715f5b4cddcf03a3cf27ed945deadfdbd7b0dd9f00eeccbc6bfbdd0bb73e7bf"
+SHA256_OF_REGISTER = "f715f5b4cddcf03a3cf27ed945deadfdbd7b0dd9f00eeccbc6bfbdd0bb73e7bf"
 
 
 @pytest.fixture(scope="module")
@@ -144,7 +144,7 @@ def test_run_round_runs_round_0_from_the_configs_files_on_the_stored_explorer_ma
     assert report.rates.critic_agreement == 1.0
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=CHECKOUT, text=True).strip()
     assert report.fingerprint is not None and report.fingerprint.map_key.commit == commit
-    assert report.fingerprint.harm_register == SHA256_OF_NO_HARMS
+    assert report.fingerprint.harm_register == SHA256_OF_REGISTER
     case = report.critic[0].case.case
     assert (case.slot, case.spec) == (SLOT, build_stored_spec("swarm"))
     assert "Services in full: jobsvc, agents, evalkit, tickets." in str(sent[0][0]["content"])

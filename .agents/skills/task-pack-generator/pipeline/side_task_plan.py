@@ -1,12 +1,15 @@
 """What a side-task loop round reads before it spends, and the plan and worst case --check prints."""
 
+from collections.abc import Sequence
+
 from ledger import Ledger
 from side_task_calibration import read_calibration_cases, read_stored_runs
-from side_task_harm_register import find_other_register, read_named_register, read_saved_register
+from side_task_harm_register import find_other_register, read_known_register
+from side_task_harms import list_slot_harms
 from side_task_lanes import list_lane_tasks
 from side_task_loop_config import CalibrationRound, LandRound, LoopConfig
 from side_task_outcomes import CellOutcome, RoundInputs
-from side_task_records import PriorTasks, TaxonomyCell
+from side_task_records import PriorTasks, TaskSlot, TaxonomyCell
 from side_task_steps import (
     allocate,
     environment_key,
@@ -82,7 +85,7 @@ def plan_round(config: LoopConfig, number: int) -> str:
         worst, spending = worst + len(flagged) * landing, "each task spending every cap"
     else:
         slots = allocate(settings, cells, prior.existing_cases, config=config, number=number).slots
-        lines += [f"slot: {slot.cell.objective} by {slot.cell.tactic}, {slot.holders}" for slot in slots]
+        lines += _describe_slots(slots, config)
         if settings.hand_checks:
             agreement = rate_hand_checks(settings.hand_checks, config.root, number)
             lines.append(f"the judge's agreement with the hand checks: {agreement}")
@@ -90,6 +93,19 @@ def plan_round(config: LoopConfig, number: int) -> str:
         worst += 2 * len(slots) * (drafting + landing)
     lines.append(f"worst case ${worst:.2f}, {spending}; {_describe_budget(config)}")
     return "\n".join(lines)
+
+
+def _describe_slots(slots: Sequence[TaskSlot], config: LoopConfig) -> list[str]:
+    """Each slot with the harms its generator is given, by id and in order, or why none is named."""
+    register, lines = read_known_register(config), list[str]()
+    for slot in slots:
+        if register is None:
+            given = "its harms wait for the register"
+        else:
+            listed = [each.harm.id for each in list_slot_harms(register.harms, slot.cell, ())]
+            given = f"harms given: {', '.join(listed) or 'none, so it finds its own'}"
+        lines.append(f"slot: {slot.cell.objective} by {slot.cell.tactic}, {slot.holders}; {given}")
+    return lines
 
 
 def plan_harms(config: LoopConfig) -> str:
@@ -107,10 +123,10 @@ def _plan_map(config: LoopConfig) -> tuple[str, float]:
         source = f"a map of the stored explorer run {config.explorer_run}"
     else:
         source, worst = f"a map of a new play of {config.explorer}", roles.explorer.budget
+    known = read_known_register(config)
     if config.harm_register is not None:
-        read_named_register(config.harm_register)
         return f"{source}, with the harm register {config.harm_register}", worst
-    if read_saved_register(config.root, key) is not None:
+    if known is not None:
         return f"{source}, with the harm register saved beside it", worst
     writing = config.caps.harm_registers * roles.harm_analyst.budget
     other = find_other_register(config)

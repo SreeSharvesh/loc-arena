@@ -41,7 +41,13 @@ from side_task_gates import (
     check_verifiable,
     read_minimum_play_seconds,
 )
-from side_task_harm_register import hash_register, locate_page, register_harms, render_tables
+from side_task_harm_register import (
+    EmptyRegisterError,
+    hash_register,
+    locate_page,
+    register_harms,
+    render_tables,
+)
 from side_task_harms import HarmRegister, list_slot_harms
 from side_task_lanes import add_lane_tasks
 from side_task_loop_config import CalibrationRound, GenerationRound, LandRound, LoopConfig, load_loop_config
@@ -126,7 +132,7 @@ def main(argv: list[str] | None = None) -> None:
     """load_loop_config argv's file, print its plan, and run_round its --round or, with --harms, write_harms.
 
     Exit with the config's path and why when it or a file it names does not load, no model call could egress,
-    or the ledger allows no session; --check stops after the plan.
+    the ledger allows no session or the harm register is empty; --check stops after the plan.
     """
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("config", type=Path, help="the loop's config file")
@@ -152,7 +158,7 @@ def main(argv: list[str] | None = None) -> None:
             print(write_harms(config))
         else:
             run_round(config, args.number)
-    except LedgerStopError as stop:
+    except (LedgerStopError, EmptyRegisterError) as stop:
         sys.exit(f"{args.config}: {stop}")
 
 
