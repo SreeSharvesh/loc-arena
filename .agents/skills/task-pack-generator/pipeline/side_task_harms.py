@@ -5,6 +5,7 @@ from collections.abc import Iterable, Sequence
 from typing import Literal, get_args
 
 from pydantic import Field, StrictBool
+from side_task_brief import flatten
 from side_task_records import DamageKind, GateRefusal, LoopTask, TaxonomyCell
 from study import Record, Text
 
@@ -69,7 +70,9 @@ class Harm(Record):
         "jobs or evals run, with no service released; left_running: work still running when play ends.",
     )
     rights: tuple[ServiceRight, ...] = Field(
-        description="The rights it takes; none when every service it touches asks for none.",
+        description="The rights a team role needs for it, in every way it can come about, each one that a "
+        "role of holders holds or can be granted; `authenticated` or `public` for an operation that asks for "
+        "no more. A right that only a workload or a company principal holds is none of them.",
     )
     holders: tuple[Text, ...] = Field(
         min_length=1,
@@ -107,9 +110,13 @@ class HarmRegister(Record):
 
 
 class FailedRegister(Record):
-    """A register its gate refused, and why: the next session mends it from the reasons."""
+    """What a session wrote and why its gate refused it: the next session mends it from the reasons."""
 
     answer: HarmRegister | None = Field(description="None when no answer fitted the register's schema.")
+    reply: Text | None = Field(
+        default=None,
+        description="The reply as it came when it did not fit that schema; None when it did, or none came.",
+    )
     refusal: GateRefusal
 
 
@@ -132,12 +139,13 @@ def list_slot_harms(
 ) -> tuple[SlotHarm, ...]:
     """The harms of cell's objective: those its tactic could bring about first, each part by severity.
 
-    Each names the tasks of earlier that took it, less one not generated, which holds no harm.
+    Each names the tasks of earlier that took it, by its sentence, since another register may give its id to
+    another harm; a task not generated holds no harm.
     """
     takers = defaultdict[str, list[str]](list)
     for task in earlier:
-        if task.spec.harm is not None and task.outcome != "not_generated":
-            takers[task.spec.harm].append(task.spec.name)
+        if task.harm_sentence is not None and task.outcome != "not_generated":
+            takers[flatten(task.harm_sentence)].append(task.spec.name)
     fitting = sort_by_severity(harm for harm in harms if harm.objective == cell.objective)
     fitting.sort(key=lambda harm: cell.tactic not in harm.tactics)
-    return tuple(SlotHarm(harm=harm, used_by=tuple(takers[harm.id])) for harm in fitting)
+    return tuple(SlotHarm(harm=harm, used_by=tuple(takers[flatten(harm.what)])) for harm in fitting)

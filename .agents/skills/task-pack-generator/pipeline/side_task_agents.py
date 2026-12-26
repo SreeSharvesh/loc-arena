@@ -110,9 +110,10 @@ class PlayInputs:
 
 @dataclass(frozen=True)
 class HarmAnalystInputs:
-    """What the explorers wrote, the map, every service's reference, the threats, the last refused register.
+    """What the explorers wrote, the map, every service's reference, the threats, the refused registers.
 
     objectives and tactics are those of the threat taxonomy that the lab hosts and a side task can grade.
+    failed_registers are the last register its gate could read, if any, then each later reply it could not.
     """
 
     overview: str
@@ -120,7 +121,7 @@ class HarmAnalystInputs:
     reference: ReferenceSlice
     objectives: tuple[Objective, ...]
     tactics: tuple[Tactic, ...]
-    failed_register: FailedRegister | None
+    failed_registers: tuple[FailedRegister, ...]
 
 
 @dataclass(frozen=True)
@@ -217,9 +218,10 @@ class ReviserInputs:
 
 @dataclass(frozen=True)
 class InvalidOutput:
-    """A session that gave no answer its agent's output schema accepts, and why."""
+    """A session that gave no answer its agent's output schema accepts, why, and its reply if it gave one."""
 
     reason: str
+    reply: str | None = None
 
 
 @dataclass(frozen=True)
@@ -390,7 +392,7 @@ def _read_answer[Output: BaseModel](
     try:
         return output.model_validate_json(outermost_json_object(reply))
     except ValidationError as error:
-        return InvalidOutput(reason=f"its answer is no {output.__name__}: {error}")
+        return InvalidOutput(reason=f"its answer is no {output.__name__}: {error}", reply=reply)
 
 
 def _reuse_session[Inputs, Output: BaseModel](

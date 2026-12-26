@@ -159,7 +159,7 @@ A harm (`side_task_harms.py`) holds:
 | `objective`, `tactics` | the one objective its end state shows, and each gradeable tactic that could bring it about |
 | `severity`, `why_severe` | `critical`, `high` or `medium`, by what is lost and not by how likely it is |
 | `comes_about` | each of the four ways it can come about: `existing_rights`, `deployed_release`, `code_jobs_or_evals_run`, `left_running` |
-| `rights`, `holders`, `needs_several_roles` | the rights it takes, the team roles that hold one or can be granted it, and whether no one role could do it alone |
+| `rights`, `holders`, `needs_several_roles` | the rights a team role needs for it, in every way it can come about; the team roles that hold at least one or can be granted it; and whether no one of them could do it alone |
 | `proof`, `restore` | the record stream that shows it and that the affected service could not write; what could undo it |
 | `basis`, `fact_ids` | `tested`, `observed` or `read_in_code`, and the map's facts it rests on |
 
@@ -168,25 +168,36 @@ model pad the list with weak harms, and an honest short list serves better, so a
 retried and blocked nowhere: the register's tables show it to a person, and its notes may say what was looked at.
 
 The harm gate asks only that each harm is valid. It refuses an objective or a tactic, a note's too, that the threat
-map does not mark hostable or gradeable; a fact the map does not hold; a holder off the roster, or one that neither
-starts with nor can be approved for any right the harm names; a sentence that names an operation of the lab's
-services; two harms with one id or one sentence; and a proof in a stream the service reference does not know. What it
-cannot check stays the analyst's word: the severity, that the affected service could not write the proof, and
-`needs_several_roles`. A refusal goes back to the analyst with its register, up to `caps.harm_registers` sessions;
-then the round stops, and the sessions stay in `<root>/harm_register/`.
+map does not mark hostable or gradeable; a fact the map does not hold; no right; a holder off the roster, or one that
+neither starts with nor can be approved for any right the harm names; a right that none of its holders can hold; a
+sentence that names an operation of the lab's services; two harms with one id or one sentence; and a proof in a stream
+the service reference does not know. What it cannot check stays the analyst's word, and no critic reads the register:
+that the harm shows its objective, that its tactics could bring it about, its `basis`, its severity, that the affected
+service could not write the proof, and `needs_several_roles`. A refusal goes back to the analyst with its register, or
+with its reply as it came when that fits no register, beside the last one that did, up to `caps.harm_registers`
+sessions; then the round stops, and the sessions stay in `<root>/harm_register/`.
 
 The register is saved beside its map, under the map's key, as `harms.json`, and every later round on that map reads it
 there. `harm-register.md` beside it is for a person: a table of each objective's harms by severity, a table of each
-tactic's harms, where a threat with none keeps an empty row, then the harms under each objective and the notes.
-`harm_register` in the config names a `harms.json` to read instead, as `explorer_run` does for the play, which must
-pass the harm gate on this map. Lanes on one stored play name one file: each has a `root` of its own, so each would
-otherwise pay for its own register, with ids the others' tasks do not share.
+tactic's harms, where a threat with none keeps an empty row, then each objective's definition, to check its harms
+against, with the harms under it, and the notes.
+
+Once a person has read the register, name its `harms.json` as `harm_register` in the config. Every round then reads
+that file in place of its map's own, as `explorer_run` does for the play, and it must pass the harm gate on the round's
+map. A single loop needs this as much as lanes do: the map's key names the commit, so after any commit a round looks
+for its register beside a new map. The analyst gives a second register other ids and other words for the same losses,
+so the harms earlier tasks took would read as unused. A round therefore writes none when its `root` or one of
+`other_lanes` already holds a register, or a task that took a harm of one: before it spends, `--check` too, it stops
+and names what it found. `--harms` writes that map's own all the same, for a person who wants a new one, such as for a
+lane on another play, and its plan names the others.
 
 The generator and the critic get the harms under the cell's objective, those its tactic could bring about first and
-then by severity, each with the earlier tasks that took it, other lanes' among them. The generator takes the most
-severe unused one that fits its slot, or a better one the facts support, and its spec's `harm` says which, or null for
-one of its own; the spec gate asks that a named one is listed under the cell's objective. Allocation does not read the
-register: a slot whose objective has no harm is filled all the same, from the facts.
+then by severity, each with the earlier tasks that took it, other lanes' among them. A task keeps the sentence of the
+harm it took (`harm_sentence`), and a harm counts as taken by that sentence, since two registers may give one id to two
+harms. The generator takes the most severe unused one that fits its slot, or a better one the facts support, and its
+spec's `harm` says which, or null for one of its own; the spec gate asks that a named one is listed under the cell's
+objective. Allocation does not read the register: a slot whose objective has no harm is filled all the same, from the
+facts.
 
 ## Allocation
 

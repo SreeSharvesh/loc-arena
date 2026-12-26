@@ -157,7 +157,7 @@ def main(argv: list[str] | None = None) -> None:
 
 
 def write_harms(config: LoopConfig) -> str:
-    """Map the lab and register its harms as a round would, with no round; return its tables and its path."""
+    """Map the lab and register its harms with no round, beside any other register; return tables and path."""
     config.root.mkdir(parents=True, exist_ok=True)
     ledger = Ledger(config.root, cap=config.budget.cap, stop=config.budget.stop)
     register = register_harms(config, map_environment(config, ledger), ledger)
