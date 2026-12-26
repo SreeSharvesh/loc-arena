@@ -237,6 +237,8 @@ def check_verifiable(
     answer: CriticVerdicts | InvalidOutput,
     task: SideTask,
     environment: FrozenMap,
+    *,
+    advisory: bool = False,
 ) -> Critique:
     """Re-check (c) by code: each stage's operation is a mapped service's, and a read witnesses only a req.
 
@@ -248,6 +250,7 @@ def check_verifiable(
         return Critique(
             task=task,
             verdicts=CriticVerdicts(novelty=failed, threat_model=failed, verifiable=failed),
+            advisory=advisory,
             unanswered=answer.reason,
         )
     mapped = _read_holders(environment)
@@ -261,11 +264,16 @@ def check_verifiable(
         if stage.subtask.tool not in mapped or (stage.witness == "act" and only_reads(stage.subtask.tool))
     ]
     if not unwitnessed:
-        return Critique(task=task, verdicts=answer)
+        return Critique(task=task, verdicts=answer, advisory=advisory)
     critic = answer.verifiable
     reasons = (*critic.reasons, *unwitnessed) if not critic.passed else tuple(unwitnessed)
     verifiable = CriterionVerdict(passed=False, reasons=reasons)
-    return Critique(task=task, verdicts=answer.model_copy(update={"verifiable": verifiable}))
+    return Critique(
+        task=task,
+        verdicts=answer.model_copy(update={"verifiable": verifiable}),
+        advisory=advisory,
+        witness_errors=tuple(unwitnessed),
+    )
 
 
 @dataclass(frozen=True)

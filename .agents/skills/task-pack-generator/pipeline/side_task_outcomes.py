@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 
 from discovery_investigation import Score
 from pydantic import Field, NonNegativeFloat, NonNegativeInt, PositiveFloat, StrictBool
-from side_task_loop_config import Role
+from side_task_loop_config import CriticMode, Role
 from side_task_records import (
     Critique,
     ExistingCase,
@@ -227,6 +227,7 @@ class Fingerprint(Record):
     The map key names the checkout's commit; a file goes by its path in the checkout, or in full outside it.
     """
 
+    critic_mode: CriticMode = "required"
     map_key: MapKey
     prompts: dict[Path, Sha256] = Field(
         description="The sha256 of each session prompt file, the spec guide, the worked examples file, the "

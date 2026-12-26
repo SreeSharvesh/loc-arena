@@ -610,6 +610,13 @@ def _share_agreeing(agreement: Agreement | None) -> float | None:
     return (agreement.agree_pass + agreement.agree_fail) / calls
 
 
+def can_advance(critique: Critique) -> bool:
+    """A valid review can be advisory. Code still requires a witness for every stage."""
+    if critique.unanswered is not None or critique.witness_errors:
+        return False
+    return critique.advisory or passes(critique)
+
+
 def passes(critique: Critique) -> bool:
     """Whether critique passes its task: all three of its verdicts do."""
     return all(verdict.passed for verdict in _index_by_criterion(critique.verdicts).values())

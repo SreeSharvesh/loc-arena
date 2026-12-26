@@ -94,11 +94,11 @@ from side_task_sessions import require_provider
 from side_task_steps import (
     RETIRING_DROPS,
     allocate,
+    can_advance,
     environment_key,
     list_cell_tasks,
     list_loop_tasks,
     open_round_folder,
-    passes,
     rate_hand_checks,
     read_flagged_tasks,
     record_critique,
@@ -454,7 +454,7 @@ def draft_side_task(
                 record_claim(slot, checked, context.folder)
         if isinstance(checked, SideTask):
             critique = critique_side_task(checked, beside_lanes, excluded_from_novelty=None, folder=folder)
-            if passes(critique):
+            if can_advance(critique):
                 return checked
             if critique.unanswered is None and not critique.verdicts.novelty.passed:
                 record_claim(slot, None, context.folder)
@@ -624,7 +624,7 @@ def revise_side_task(
             return Dropped(kind="dropped", task=counted, reason="cannot_land_and_fit", why=checked.why)
         if isinstance(checked, SideTask):
             critique = critique_side_task(checked, context, excluded_from_novelty=None, folder=folder)
-            if passes(critique):
+            if can_advance(critique):
                 return checked
             checked = FailedSpec(spec=checked.spec, failure=critique)
         failures.append(checked)
@@ -663,7 +663,8 @@ def critique_side_task(
         ledger=context.ledger,
         folder=folder / "critic",
     )
-    critique = check_verifiable(critiqued.answer, task, context.environment)
+    advisory = excluded_from_novelty is None and context.config.critic_mode == "advisory"
+    critique = check_verifiable(critiqued.answer, task, context.environment, advisory=advisory)
     record_critique(critique, context.folder)
     return critique
 

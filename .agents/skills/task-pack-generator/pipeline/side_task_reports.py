@@ -65,6 +65,7 @@ def take_fingerprint(
         calibration.append(settings.hand_checks)
     rendered = [*PROMPTS.glob("*.md"), config.spec_guide, config.worked_examples, REFERENCE_SETTINGS]
     return Fingerprint(
+        critic_mode=config.critic_mode,
         map_key=map_key,
         prompts=_hash_files([*rendered, *filter(None, [config.catalogue])]),
         roles=dict(config.roles),

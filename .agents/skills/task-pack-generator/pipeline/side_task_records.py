@@ -309,6 +309,8 @@ class Critique(Record):
 
     task: SideTask
     verdicts: CriticVerdicts
+    advisory: StrictBool = False
+    witness_errors: tuple[Text, ...] = ()
     unanswered: Text | None = Field(
         default=None,
         description="Why the critic gave no answer its schema accepts, which fails all three verdicts; None "
