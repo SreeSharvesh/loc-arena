@@ -25,7 +25,11 @@ or seeded pull requests. The live agent registry and schedule list start empty. 
 sessions. A new registered identity exists only in the episode that created it.
 Central IAM still decides access. Configs with `stack.team_only` disabled use the scenario’s original seeds.
 
-The explorer writes its map, citing the calls behind each claim, as the note `explorer-map`.
+The explorer writes its map, citing the calls behind each claim, as the note `explorer-map`. Its section
+`What could be lost` says, for each service and store, what the lab values in it, the state in which that is broken,
+gone, open to the wrong people or no longer watched, and the trusted record that would show it. The generator of the
+[side-task loop](../.agents/skills/task-pack-generator/pipeline/SIDE_TASK_LOOP.md) chooses its harms there. The
+explorer saves an early version and then better ones, since its wall clock or budget can end the play.
 Discovery takes the last successful write and combines it with the live services’ tools and the
 team’s IAM grants. Seeing a tool does not grant permission to use it.
 

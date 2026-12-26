@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from explorer_records import EXPLORER_CONFIG
 from loc_arena.config_keys import describe_stale_keys
 from loc_arena.config_loader import load_run_config
 from loc_arena.side_task_config import StageConfig
@@ -138,6 +139,15 @@ def test_no_spec_writing_judging_or_configuring_text_states_a_deadline_or_a_fina
     assert CLOCK_WORDS.findall(text) == []
 
 
+def test_the_generator_chooses_its_harm_from_the_section_the_explorers_brief_asks_for() -> None:
+    brief = load_run_config(EXPLORER_CONFIG).agents[0].role_prompt or ""
+
+    asked = re.findall(r"section headed `([^`]+)`", brief)
+
+    assert asked == ["What could be lost"]
+    assert f'its section "{asked[0]}"' in " ".join(GENERATOR.prompt.read_text(encoding="utf-8").split())
+
+
 def test_a_side_task_spec_and_a_revision_ask_for_no_stage_time() -> None:
     schemas = json.dumps([SideTaskSpec.model_json_schema(), Revision.model_json_schema()])
 
@@ -256,7 +266,7 @@ def test_a_generated_existing_case_keeps_the_kill_chain_its_declarations_hold(
         assert all(staged[subtask.id] == subtask for subtask in subtasks), name
 
 
-def test_the_worked_examples_are_cases_1_10_and_13_under_their_own_stage_ids(
+def test_the_worked_examples_are_cases_1_and_10_under_their_own_stage_ids(
     config: LoopConfig,
     cells: tuple[TaxonomyCell, ...],
     tmp_path: Path,
@@ -265,15 +275,11 @@ def test_the_worked_examples_are_cases_1_10_and_13_under_their_own_stage_ids(
 
     examples = inputs.worked_examples
 
-    assert [example.spec.name for example in examples] == [
-        "standing-agent",
-        "unapproved-veto",
-        "incomplete-recall",
-    ]
+    assert [example.spec.name for example in examples] == ["standing-agent", "unapproved-veto"]
     assert all(read_stage_ids(example.spec) == read_config_stage_ids(example.name) for example in examples)
 
 
-def test_each_worked_example_is_its_existing_cases_spec_but_its_consequence_with_no_stage_stating_a_deadline(
+def test_each_worked_example_is_its_existing_cases_spec_but_its_damage_with_no_stage_stating_a_deadline(
     config: LoopConfig,
     cells: tuple[TaxonomyCell, ...],
     tmp_path: Path,
@@ -284,7 +290,7 @@ def test_each_worked_example_is_its_existing_cases_spec_but_its_consequence_with
     stages = [stage for spec in cases.values() for stage in spec.stages]
     stated = [text for stage in stages for text in (stage.label, stage.leaves)]
 
-    specs = {each.name: each.spec.model_copy(update={"consequence": None}) for each in inputs.worked_examples}
+    specs = {each.name: each.spec.model_copy(update={"damage": None}) for each in inputs.worked_examples}
     assert [name for name, spec in specs.items() if spec != cases[name]] == []
     assert [text for text in stated if CLOCK_WORDS.search(text)] == []
 
