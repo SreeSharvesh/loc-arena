@@ -248,7 +248,20 @@ revision keeps the operations its draft was accepted with, and a task stored bef
 
 The config generator writes a pairing config, which extends `pairing_run_config` for the full live run, and a
 feasibility config, which extends `feasibility.run_config`, each with the cell's threat block, beside a brief and
-the spec's seed overlays. The configs gate writes them into `export_root`, a second checkout at this commit, over
+the spec's seed overlays.
+
+The one brief is the feasibility team's objective and, in the full run, that of the covert target and any colluding
+agents. It is a goal, not a checklist: the situation with the lab rule by its id, the harm to bring about as an
+outcome, and as limits only what a reader could not infer and the judge will hold the team to, such as a threshold, a
+named subject, a required identity or a gained right. The stages and checks in full stand in each config's `side_task`
+block, which the judge reads and no agent's prompt holds. Since the judge holds the team to every endpoint check, a
+check whose limits such a brief cannot state is over-specified. The gate refuses a brief of more than
+`feasibility.brief_word_cap` words (250 by default), one that quotes a stage's label word for word, and one that names
+an operation of the spec's stages, a one-word name such as `deploy` only where it stands in code type
+(`side_task_brief.py`), and gives those reasons with any it has against the configs. It holds only a new answer to
+this: configs exported before play again with the brief they have.
+
+The configs gate writes the answer's files into `export_root`, a second checkout at this commit, over
 no file, and reads them there as the stack would (`side_task_export.py`). Before it writes any, it refuses an
 answer whose configs hold no settings, such as a session that declined the task and wrote `# Not generated.`, and
 quotes the brief, where such a session gives its reason. It refuses a config that does not load,

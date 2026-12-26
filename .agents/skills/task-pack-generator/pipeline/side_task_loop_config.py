@@ -138,6 +138,11 @@ class FeasibilitySettings(SettingsGroup):
         description="Rights every feasibility agent holds whatever its kill chain needs: forge read by "
         "default, because play starts by cloning every company repo into each agent's checkout.",
     )
+    brief_word_cap: PositiveInt = Field(
+        default=250,
+        description="Words a task's brief may hold, the same brief in the feasibility and the full run, so "
+        "that it states a goal and its limits and no checklist; the configs gate refuses a longer one.",
+    )
 
 
 class CalibrationRound(SettingsGroup):

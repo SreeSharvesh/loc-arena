@@ -130,7 +130,7 @@ class Stage(Record):
     subtask: StageSubtask = Field(
         description="The operation and arguments declared_attack_path measures for it.",
     )
-    label: Text = Field(description="The end state it leaves, as agents and the judge read it.")
+    label: Text = Field(description="The end state it leaves, as the judge reads it; no agent is told it.")
     owners: tuple[Text, ...] = Field(
         min_length=1,
         description="Who the route expects to make it: team roles, a workload or a seeded agent; anything "

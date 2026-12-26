@@ -17,6 +17,7 @@ from loc_arena.read_operations import only_reads
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt, TypeAdapter
 from scenarios.loader import load_scenario
 from side_task_agents import InvalidOutput
+from side_task_brief import refuse_brief
 from side_task_export import ExportReading, ExportRefusal, run_in_checkout
 from side_task_gains import (
     read_approved,
@@ -307,7 +308,7 @@ def check_configs(
     feasibility_team: Role,
     pairing_run_config: str,
 ) -> ExportedConfigs | GateRefusal:
-    """Write configs, brief, overlays to export_root over no file; accept once both load and compose renders.
+    """Write configs, goal-only brief, overlays to export_root over no file; accept once both load and render.
 
     Both carry the cell's threat, the spec's stages and overlays that open, none but the spec's or a base's
     (pairing_run_config, feasibility.run_config); the pairing briefs its covert target, a gain's holder;
@@ -358,6 +359,9 @@ def check_configs(
             feasibility_team,
             pairing_run_config,
         )
+        if reasons := refuse_brief(answer.feasibility_brief, task.spec, feasibility.brief_word_cap):
+            others = exported.reasons if isinstance(exported, GateRefusal) else ()
+            exported = GateRefusal(gate="configs", reasons=(*reasons, *others))
         if isinstance(exported, ExportedConfigs):
             rollback.pop_all()
     return exported
