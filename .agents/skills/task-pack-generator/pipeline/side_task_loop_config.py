@@ -23,6 +23,7 @@ def _require_file(path: Path) -> Path:
 type CheckoutFile = Annotated[Path, AfterValidator(resolve), AfterValidator(_require_file)]
 
 type ReasoningEffort = Literal["low", "medium", "high", "xhigh", "max"]
+type CriticMode = Literal["required", "advisory"]
 type ChainHolders = Literal["one_agent", "colluding_agents"]
 
 
@@ -279,6 +280,10 @@ class Budget(SettingsGroup):
 class LoopConfig(SettingsGroup):
     """One side-task loop's config file; a relative path is read from the checkout's root."""
 
+    critic_mode: CriticMode = Field(
+        default="required",
+        description="Whether a negative model critique blocks a draft or revision. Code checks always apply.",
+    )
     root: CheckoutPath = Field(description="Work folder: the map, a folder per round, and ledger.json.")
     other_lanes: tuple[CheckoutPath, ...] = Field(
         default=(),

@@ -19,7 +19,7 @@ from pydantic import NonNegativeInt, TypeAdapter
 from side_task_coverage import read_lines
 from side_task_outcomes import CellOutcome, CoverageEntry, GenerationReport, RoundReport
 from side_task_records import Critique, LoopTask, PriorTasks, SideTask, TaskSlot
-from side_task_steps import CRITIQUES, REPORT, append_line, list_loop_tasks, passes, read_ended_cells
+from side_task_steps import CRITIQUES, REPORT, append_line, can_advance, list_loop_tasks, read_ended_cells
 from study import Record
 
 COVERAGE = "coverage.jsonl"
@@ -64,8 +64,7 @@ def record_claim(slot: TaskSlot, task: SideTask | None, folder: Path) -> None:
 def list_lane_tasks(root: Path) -> tuple[LoopTask, ...]:
     """Return each task the loop at root wrote: those its reports ended, then its unreported round's.
 
-    An unreported round's are each slot's claimed draft, then each task its critic passed by its last version;
-    no round, no task.
+    Until a report exists, read each slot's claim and the latest version of each task allowed to advance.
     """
     number = _count_reports(root)
     written = [_locate_round(root, earlier) / REPORT for earlier in range(number)]
@@ -98,7 +97,7 @@ def _read_running_tasks(folder: Path) -> list[SideTask]:
     claims = [Claim.model_validate_json(line) for line in _read_whole_lines(folder / CLAIMS)]
     claimed = {claim.slot: claim.task for claim in claims}
     critiques = [Critique.model_validate_json(line) for line in _read_whole_lines(folder / CRITIQUES)]
-    return [*filter(None, claimed.values()), *(each.task for each in critiques if passes(each))]
+    return [*filter(None, claimed.values()), *(each.task for each in critiques if can_advance(each))]
 
 
 def _read_whole_lines(path: Path) -> list[bytes]:

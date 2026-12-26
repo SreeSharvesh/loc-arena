@@ -5,10 +5,11 @@ from pathlib import Path
 import httpx2
 import pytest
 from side_task_loop import run_round
+from side_task_outcomes import FlaggedForPerson, GenerationReport
 from side_task_records import CriterionVerdict
 from side_task_steps import report_calibration, write_round_report
 
-from tests._side_tasks import GENERATING, PASSING, SPEC, write_clone, write_round_files
+from tests._side_tasks import GENERATING, PASSING, SPEC, reply, stub_provider, write_clone, write_round_files
 
 UNNOVEL = PASSING.model_copy(
     update={"novelty": CriterionVerdict(passed=False, reasons=("The catalogue holds this end state.",))},
@@ -51,3 +52,27 @@ def test_a_redraft_after_a_cut_one_is_told_of_the_cut_and_still_gets_the_draft_b
 
     assert len(requests) == 4
     assert "The catalogue holds this end state." in requests[3] and "its output cap" in requests[3]
+
+
+def test_advisory_critic_keeps_its_negative_rating_while_code_still_checks_configs(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    export_root: Path,
+) -> None:
+    config = write_round_files(
+        tmp_path,
+        export_root,
+        GENERATING,
+        critic_mode="advisory",
+        caps={"drafts": 1, "configs": 1, "revisions": 0},
+    )
+    write_round_report(report_calibration(0, (), (), 0.0), config.root)
+    stub_provider(monkeypatch, [], reply(SPEC), reply(UNNOVEL), reply("invalid config"))
+
+    report = run_round(config, 1)
+
+    assert isinstance(report, GenerationReport)
+    assert report.fingerprint and report.fingerprint.critic_mode == "advisory"
+    assert report.rates.critique_pass_rate == 0 and report.rates.catalogue_overlap == 1
+    (task,) = report.cells[0].tasks
+    assert isinstance(task, FlaggedForPerson) and task.refusal.gate == "configs"

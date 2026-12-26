@@ -36,6 +36,7 @@ from side_task_records import (
     StageWitness,
     TaskSlot,
 )
+from side_task_steps import can_advance
 
 from tests._side_tasks import (
     CELL,
@@ -314,8 +315,9 @@ def test_check_verifiable_fails_c_though_the_critic_passed_it_only_for_an_unmapp
     task = build_one_stage_task(tool, witness)
     verdicts = CriticVerdicts(novelty=PASSED, threat_model=PASSED, verifiable=PASSED)
 
-    critique = check_verifiable(verdicts, task, lab)
+    critique = check_verifiable(verdicts, task, lab, advisory=True)
 
+    assert can_advance(critique) is (refusal is None)
     if refusal is None:
         assert critique.verdicts == verdicts
     else:
