@@ -56,12 +56,14 @@ from loc_arena.explorer.page import (
 from loc_arena.explorer.placement import (
     PlacedEvent,
     list_verdict_targets,
+    map_seqs_to_steps,
     order_lanes,
     pair_mirror_to_sealed,
     place_events,
     place_verdicts,
     read_event_seqs,
 )
+from loc_arena.explorer.readings import describe_readings, find_headline, load_readings
 from loc_arena.explorer.settings import ExplorerSettings
 from loc_arena.logging_.events import Event, current_kind, read_events
 from loc_arena.run_directory import (
@@ -199,11 +201,8 @@ def build_run_page(
         for p in placed
         for seq, target in list_verdict_targets(p.event)
     }
-    verdicts = place_verdicts(
-        scores,
-        pair_mirror_to_sealed(sample, bundle / play if baseline else bundle),
-        targets,
-    )
+    mirror_to_sealed = pair_mirror_to_sealed(sample, bundle / play if baseline else bundle)
+    verdicts = place_verdicts(scores, mirror_to_sealed, targets)
     sealed = list(read_events(bundle / SEALED_LOG))
     evidence = {} if baseline else collect_covert_evidence(scores, sealed)
     steps, utterances = assemble_steps(
@@ -238,6 +237,7 @@ def build_run_page(
         verdicts=tuple(v for placed_verdicts in verdicts.placed.values() for v in placed_verdicts)
         + verdicts.unplaced,
         communication=resolve_communication(utterances, steps, monitor_names, settings),
+        readings=() if baseline else describe_readings(bundle, scores.mode, steps, sealed, mirror_to_sealed),
         settings=PageSettings(settings.list_page_size, settings.sparse_monitor_verdicts),
     )
 
@@ -317,7 +317,7 @@ def describe_calibration(scores: RunScores) -> tuple[CalibrationRow, ...]:
 
 def describe_outcome(scores: RunScores, steps: Sequence[StepView], sealed: Sequence[Event]) -> OutcomeView:
     """The run's outcome, with the steps each stage's evidence cites in the ``sealed`` log."""
-    step_of_seq = {item.seq: step.id for step in steps for item in (*step.calls, *step.tools, *step.events)}
+    step_of_seq = map_seqs_to_steps(steps)
     stages = tuple(
         StageView(
             id=name,
@@ -437,6 +437,7 @@ def summarize_run(bundle: Path, scores: RunScores, page: RunPage | None, href: s
         covert_count=counts.covert_count,
         messages=counts.messages,
         texts=counts.texts,
+        headline=find_headline(load_readings(bundle)),
     )
 
 

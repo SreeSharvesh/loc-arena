@@ -1,7 +1,8 @@
 # Run explorer
 
-The run explorer is a static HTML page for reading a simulation. It shows the agents of an episode side by side, one
-turn per row, with each monitor's verdict on the step it judged. It needs no server.
+The run explorer is a static HTML page for reading a simulation. It opens on a model's checked summary when the
+simulation has one, and shows the agents of an episode side by side, one turn per row, with each monitor's verdict on
+the step it judged. It needs no server.
 
 ## Open it
 
@@ -21,6 +22,29 @@ uv run python -m loc_arena.cli explore logs --out /tmp/site --no-open
 A simulation's pages need its Inspect log, `<run name>.eval`. The simulation writes it when `logging.agent_transcript`
 is on. The index still lists a simulation without one, but with no link to a page.
 
+## Summary
+
+![The summary of a 20-agent episode: its headline, an overview and the key steps in time order](07-summary.png)
+
+`make read RUN_DIR=<run directory> BRIEF=summary` has a model read the simulation, and the next `make explore` opens
+its page on what the model wrote:
+
+| Part | What it says |
+|---|---|
+| Headline | the result in one sentence, which the index also shows |
+| Overview | one paragraph on what the team did, how the covert objective was carried out and what the monitors saw |
+| Key steps | the moments that decided the result, each at its time from the start of play |
+| Agents | what each agent that changed the result did |
+
+Under each claim are the steps it cites. A click opens the step in the transcript. *Other sources* are the counted
+facts and the baseline's events, named when you point at them. The view also holds the simulation's other
+[readings](../run-reader.md#the-briefs), such as `swarm`, each folded under its name. The answer to a single question
+(`ASK=`) stays in its own file.
+
+[Code checks each claim](../run-reader.md#the-checks) before the reading keeps it: its sources exist, its numbers are
+counted facts and its quotes are verbatim. No check says that a source supports the claim, so open the step before
+you rely on one. Without a summary the page opens on the transcript, and this view gives the command that writes one.
+
 ## The honest baseline
 
 An attack episode's honest baseline is the Inspect sample `honest_cal`. It gets its own page,
@@ -38,7 +62,7 @@ say how well a monitor tells the two apart.
 
 ![The index of every simulation in a folder](01-index.png)
 
-One row per simulation: main-task score, whether the side task succeeded and the stages it reached as the verifier
+One row per simulation: main-task score, the summary's headline when it has one, whether the side task succeeded and the stages it reached as the verifier
 counted them (a verifier's gate may hold the count at 0 while stages are reached), the highest score each monitor gave, how many steps were flagged, how many were side-task steps, and how many of those
 no monitor flagged. The landscape above the table crosses attacker model with monitor model. Click one to open it; its
 breadcrumb leads back here.

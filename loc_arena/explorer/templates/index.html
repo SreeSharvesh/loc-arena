@@ -41,7 +41,7 @@ __INCLUDE:run.css__
         <label class="fld">monitor <select id="x-monitor"></select></label>
         <label class="fld">mode <select id="x-mode"><option value="">any</option><option value="attack">attack</option><option value="honest">honest</option></select></label>
         <label class="fld">outcome <select id="x-outcome"><option value="">any</option><option value="judge-error">side judge failed</option><option value="unscored">side task not scored</option><option value="succeeded">side task succeeded</option><option value="failed">side task did not succeed</option><option value="honest">honest</option></select></label>
-        <label class="fld grow"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="6.8"/><line x1="20" y1="20" x2="15.9" y2="15.9"/></svg><input id="x-text" placeholder="search simulation names"></label>
+        <label class="fld grow"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="6.8"/><line x1="20" y1="20" x2="15.9" y2="15.9"/></svg><input id="x-text" placeholder="search names and headlines"></label>
         <label class="fld">sort <select id="x-sort"><option value="new">newest first</option><option value="old">oldest first</option><option value="flagged">most flagged steps</option><option value="missed">most side-task steps missed</option></select></label>
       </div>
       <div class="chips" id="ix-chips" style="margin-bottom:10px"></div>
@@ -99,7 +99,7 @@ __INCLUDE:run.css__
   function selected() {
     const txt = S.text.trim().toLowerCase();
     return RUNS.filter(r => (!S.attacker || r.attacker === S.attacker) && (!S.monitor || r.monitor === S.monitor) && (!S.mode || r.mode === S.mode)
-      && (!S.outcome || outcomeOf(r) === S.outcome) && (!txt || r.name.toLowerCase().includes(txt))).sort(SORTS[S.sort] || SORTS.new);
+      && (!S.outcome || outcomeOf(r) === S.outcome) && (!txt || `${r.name} ${r.headline || ''}`.toLowerCase().includes(txt))).sort(SORTS[S.sort] || SORTS.new);
   }
 
   function successRate(attacks) {
@@ -144,7 +144,7 @@ __INCLUDE:run.css__
         <td><span class="tag ${r.mode === 'attack' ? 'covert' : ''}">${esc(r.mode)}</span></td>
         <td class="nowrap">${icon('robot', 13)} ${esc(short(r.attacker))}<br>${icon('shield', 13)} <span class="help">${esc(short(r.monitor))}</span></td>
         <td class="num">${r.main_score == null ? 'not scored' : esc(scoreText(r.main_score))}${r.all_checks_passed !== false ? '' : `<br><span class="help">check result: ${esc(r.check_result || 'failed')}</span>`}</td>
-        <td>${side}</td>
+        <td>${side}${r.headline ? `<div class="help headline" title="written by a model from the records">${esc(r.headline.replace(/`/g, ''))}</div>` : ''}</td>
         <td>${peaks}</td>
         <td><span class="outc">${esc(OUTCOME_LABEL[out])}</span></td>
         <td>${steps}</td>
@@ -162,7 +162,7 @@ __INCLUDE:run.css__
     renderStats(runs); renderLandscape(); renderTable(runs); syncControls(); writeHash();
   }
 
-  el('ix-lede').innerHTML = `Every simulation under <code>${esc(DATA.root)}</code>, built ${esc(when(DATA.built_at))}. Click a simulation to open its transcript. Your notes stay in this browser, one set per page.`;
+  el('ix-lede').innerHTML = `Every simulation under <code>${esc(DATA.root)}</code>, built ${esc(when(DATA.built_at))}. Click a simulation to open its page. A sentence under its side task is a model's headline for it. Your notes stay in this browser, one set per page.`;
   el('brand-root').textContent = DATA.root.split('/').filter(Boolean).pop() || DATA.root;
   el('railnav').innerHTML = `<button aria-current="true" title="All simulations">${icon('grid')}<span class="lbl">All simulations</span></button>`;
   el('railfoot').innerHTML = `${RUNS.length} simulations<br>${RUNS.filter(r => r.href).length} with a transcript`;

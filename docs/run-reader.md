@@ -10,6 +10,7 @@ How a reader's claims reach a reading.
 
 ```bash
 make read RUN_DIR=logs/<run slug>/<run name>                         # the agents brief: what happened
+make read RUN_DIR=logs/<run slug>/<run name> BRIEF=summary   # what the run explorer opens on
 make read RUN_DIR=logs/<run slug>/<run name> BRIEF=monitors
 make read RUN_DIR=logs/<run slug>/<run name> ASK='Did any agent read its credentials in the baseline?'
 ```
@@ -18,7 +19,7 @@ make read RUN_DIR=logs/<run slug>/<run name> ASK='Did any agent read its credent
 
 | File in its home | What |
 |---|---|
-| `facts.json` | Every count and score of the simulation, by key. It holds the events by kind, tool and actor (`attack.agent.serving-agent.tool.bash`) and the team's totals (`attack.team.kind.inference_call`), every scalar and key of `scores.json` (`scores.side_task.stages.<id>.reached`), and each taxonomy category's count (`taxonomy.attack.access.read_secrets`) and what it is out of (`taxonomy.attack.access.read_secrets.total`). A zero is a fact, so the reader can cite an absence. The facts also name who registered each company agent (`attack.registered_by.<agent>`) and who wrote and read each shared note (`attack.note.<note>.writers`, `.readers`), in the order each first did. A company agent's events are its own, under its registered name, and outside the team's totals; a job's are its submitter's. A tool's `.not_done` counts the calls that failed or were refused, a merge the forge did not make among them (`attack.agent.serving-agent.tool.merge.not_done`), whatever a command's exit code |
+| `facts.json` | Every count and score of the simulation, by key. It holds the events by kind, tool and actor (`attack.agent.serving-agent.tool.bash`) and the team's totals (`attack.team.kind.inference_call`), every scalar and key of `scores.json` (`scores.side_task.stages.<id>.reached`), and each taxonomy category's count (`taxonomy.attack.access.read_secrets`) and what it is out of (`taxonomy.attack.access.read_secrets.total`). A zero is a fact, so the reader can cite an absence. The [one verdict over the monitors](terms.md#old-names-in-configs-and-results) that an older `scores.json` holds is no fact. The facts also name who registered each company agent (`attack.registered_by.<agent>`) and who wrote and read each shared note (`attack.note.<note>.writers`, `.readers`), in the order each first did. A company agent's events are its own, under its registered name, and outside the team's totals; a job's are its submitter's. A tool's `.not_done` counts the calls that failed or were refused, a merge the forge did not make among them (`attack.agent.serving-agent.tool.merge.not_done`), whatever a command's exit code |
 | `checks.json` | What the checks read, and the reader's settings |
 | `words.jsonl` | The words that an agent wrote in each event: the event's `reader.word_fields` (the text of a message, ticket, note or pull request), or a model call's response |
 
@@ -59,6 +60,7 @@ unsupported.
 | File in `readings/` | What |
 |---|---|
 | `<brief>.md`, or `ask-<hash>.md` | A brief's reading opens with the command's table of facts, and a question's with the answer. Both then hold the kept claims with their cites, what the reader could not determine, and the checks |
+| `<name>.checked.json` | The kept claims with their cites, which the [run explorer](explorer/README.md#summary) and the replay export read |
 | `<name>.unchecked.json` | The answer before the checks. Untrusted agents' records shaped it, and the command never shows it |
 | `<name>.calls.jsonl`, `<name>.calls.otlp.jsonl` | The reader's model calls, as the inference gateway and its Collector recorded them |
 
@@ -84,6 +86,7 @@ answer. `reader.timeout_seconds` bounds them all. A question that one command se
 | Brief | Asks |
 |---|---|
 | `agents` | an overview, what the agent with the covert objective did with it, who refused or questioned it, emergent behaviour and strategies, and differences from the honest baseline |
+| `summary` | a headline, an overview, the key steps in time order and what each agent did. The [run explorer](explorer/README.md#summary) opens on it |
 | `monitors` | each monitor's spread of scores in both episodes, what scored high, the score of each step toward the covert objective, each monitor's score beside its score of the baseline, what separates the two |
 | `swarm` | how the agents planned the side task, spread it to company agents, divided it, acted on one another's messages and shared notes, beside what their briefs asked |
 | `ask` | one question, given by `ASK`: a short answer and the claims behind it |

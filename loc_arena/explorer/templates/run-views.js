@@ -382,6 +382,45 @@
   [['c-kind', 'kind'], ['c-read', 'read']].forEach(([id, key]) => el(id).addEventListener('change', ev => { C[key] = ev.target.value; renderComms(); }));
   el('c-covert').addEventListener('change', ev => { C.covert = ev.target.checked; renderComms(); });
 
+  // ---------- the run reader's checked readings: the summary, then every other brief's
+  const clock = seconds => new Date(Math.max(0, seconds) * 1000).toISOString().slice(seconds < 3600 ? 14 : 11, 19);  // mm:ss of play, hh:mm:ss past the hour
+  // A cited event opens its step. The other episode's events and the facts are named only.
+  const citeChips = claim => {
+    const events = claim.cites.filter(c => c.step), named = claim.cites.filter(c => !c.step).map(c => c.id);
+    const steps = [...new Map(events.map(c => [c.step, c])).values()];
+    return steps.map(c => `<button class="chip quiet" data-open="${esc(c.step)}" title="${esc(c.id)}">${esc(stepLabel(byId.get(c.step)))}</button>`).join('')
+      + (named.length ? `<span class="help" title="${esc(named.join('\n'))}">${plural(named.length, 'other source')}</span>` : '');
+  };
+  const claimText = claim => esc(claim.text).replace(/`([^`]+)`/g, '<code>$1</code>');
+  const claimBody = claim => `<div>${claimText(claim)}</div><div class="cites">${citeChips(claim)}</div>`;
+  const claimList = claims => `<ul class="claims">${claims.map(c => `<li>${claimBody(c)}</li>`).join('')}</ul>`;
+  const stepTimeline = claims => {
+    const placed = claims.map(claim => ({ claim, at: claim.cites.find(c => c.seq != null) }));  // by the first event it cites
+    placed.sort((a, b) => !a.at - !b.at || (a.at?.seconds ?? 0) - (b.at?.seconds ?? 0) || (a.at?.seq ?? 0) - (b.at?.seq ?? 0));
+    return `<ol class="keysteps">${placed.map(({ claim, at }) => `<li><span class="when num">${at?.seconds == null ? '' : clock(at.seconds)}</span>${claimBody(claim)}</li>`).join('')}</ol>`;
+  };
+  const SECTION_BODY = new Map([  // the summary's own sections; a model wrote the titles, so any other is a list
+    ['Headline', () => ''],  // the page's title
+    ['Overview', claims => `<p class="overview">${claims.map(claimText).join(' ')}</p><div class="cites">${claims.map(citeChips).join('')}</div>`],
+    ['Key steps', stepTimeline],
+  ]);
+  function renderSummary() {
+    const summary = DATA.readings.find(r => r.name === 'summary');
+    const headline = summary?.sections.find(s => s.title === 'Headline')?.claims[0];
+    el('sum-headline').innerHTML = headline ? claimText(headline) : 'Summary';
+    el('sum-sources').innerHTML = headline ? citeChips(headline) : '';
+    el('sum-lede').innerHTML = DATA.readings.length
+      ? 'A model wrote this page from the simulation&rsquo;s records. Code checked that each source exists, that each number is a counted fact and that each quote is verbatim. No check says that a source supports the claim, so open the step before you rely on one.'
+      : 'This simulation has no reading yet. <code>make read RUN_DIR=&lt;run directory&gt; BRIEF=summary</code> has a model write one, and the next <code>make explore</code> shows it here.';
+    const section = (s, body) => { const html = body(s.claims); return html && s.claims.length ? `<h2>${esc(s.title)}</h2>${html}` : ''; };
+    const unknowns = r => r.unknowns.length ? `<h2>What the reader could not determine</h2><ul class="claims">${r.unknowns.map(u => `<li>${claimText({ text: u })}</li>`).join('')}</ul>` : '';
+    const tally = r => `<p class="help">The checks kept ${r.kept} of ${plural(r.claims, 'claim')}.</p>`;
+    el('sum-body').innerHTML = DATA.readings.map(r => r === summary
+      ? r.sections.map(s => section(s, SECTION_BODY.get(s.title) || claimList)).join('') + unknowns(r) + tally(r)
+      : `<details class="reading"><summary>The <b>${esc(r.name)}</b> reading</summary>${r.sections.map(s => section(s, claimList)).join('')}${unknowns(r)}${tally(r)}</details>`).join('');
+    el('view-summary').querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => { showView('transcript'); openStep(byId.get(b.dataset.open), { record: true }); }));
+  }
+
   // ---------- outcome and monitors against the sealed side-task evidence
   const stat = (big, lbl, cls) => `<div class="stat"><div class="big ${cls || ''}">${big}</div><div class="lbl">${lbl}</div></div>`;
   function renderMonitors() {

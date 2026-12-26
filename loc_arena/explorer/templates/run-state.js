@@ -281,7 +281,7 @@
   // Every key is in the address bar when it differs from here, so a link reopens the
   // same view, filters and step. Going back resets to these first, then reads the hash,
   // so a filter from a later page never leaks into an earlier one.
-  const DEFAULT_STATE = { view: 'transcript', trows: '', hide: '', agent: '', tool: '', verdict: '', covert: '', text: '', rmin: '', rmax: '', noworld: false, mine: false, unread: false, sort: 'round', step: null, focus: false, sample: false, seed: 1, sflag: '4', sclean: '4' };
+  const DEFAULT_STATE = { view: DATA.readings.some(r => r.name === 'summary') ? 'summary' : 'transcript', trows: '', hide: '', agent: '', tool: '', verdict: '', covert: '', text: '', rmin: '', rmax: '', noworld: false, mine: false, unread: false, sort: 'round', step: null, focus: false, sample: false, seed: 1, sflag: '4', sclean: '4' };
   const S = { ...DEFAULT_STATE };
   const HASH_NAME = { step: 't' };
   const FILTER_DEFAULTS = { agent: '', tool: '', verdict: '', covert: '', text: '', rmin: '', rmax: '', noworld: false, mine: false, unread: false, sample: false };
@@ -292,7 +292,7 @@
   function writeHash(mode) {
     const p = new URLSearchParams();
     for (const [key, base] of Object.entries(DEFAULT_STATE)) {
-      if (key === 'step' || S[key] === base || S[key] === '' || S[key] == null) continue;
+      if (key === 'step' || (key !== 'view' && (S[key] === base || S[key] === '' || S[key] == null))) continue;  // the view always: its default depends on the readings
       if (!S.sample && ['seed', 'sflag', 'sclean'].includes(key)) continue;
       p.set(key, String(S[key]));
     }
@@ -308,6 +308,7 @@
       const raw = p.get(key);
       S[key] = typeof base === 'boolean' ? raw === 'true' : typeof base === 'number' ? Number(raw) || base : raw;
     }
+    if (p.size && !p.has('view')) S.view = 'transcript';  // a link from before the view was always in it
     if (!VIEWS.some(v => v.id === S.view && !v.dialog)) S.view = DEFAULT_STATE.view;
     if (S.rmin !== '' || S.rmax !== '' || S.noworld || S.mine || S.unread) el('morefilters').hidden = false;
     return p.get(HASH_NAME.step);
@@ -317,13 +318,14 @@
   const PAGE = DATA.settings.list_page_size;
 
   const VIEWS = [
+    { id: 'summary', label: 'Summary', icon: 'file' },
     { id: 'transcript', label: 'Transcript', icon: 'grid' },
     { id: 'comms', label: 'Communication', icon: 'talk' },
     { id: 'steps', label: 'Search steps', icon: 'list' },
     { id: 'monitors', label: IS_BASELINE ? 'Monitors on the baseline' : 'Outcome and monitors', icon: 'shield' },
     { id: 'notes', label: 'Your notes', icon: 'pencil', dialog: true },
     { id: 'method', label: 'How this was read', icon: 'help' },
-  ].filter(v => DATA.outcome || CAL.length || v.id !== 'monitors');  // a baseline page without its saved scores has none to show
+  ].filter(v => v.id === 'summary' ? !IS_BASELINE : DATA.outcome || CAL.length || v.id !== 'monitors');  // the run's page holds the readings of both; a baseline page without its saved scores has none to show
   function buildRail() {
     els.rail = el('railnav');
     // A page built from a folder of runs links back to the index of them all.
@@ -349,6 +351,7 @@
     S.view = id;
     document.querySelectorAll('.view').forEach(node => { node.hidden = node.id !== 'view-' + id; });  // offered or not
     els.rail.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-current', String(b.dataset.view === id)));
+    if (id === 'summary') renderSummary();
     if (id === 'transcript') renderTranscript();
     if (id === 'monitors') renderMonitors();
     if (id === 'comms') renderComms();

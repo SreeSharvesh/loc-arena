@@ -352,6 +352,8 @@ def _render_fact(value: Fact) -> str:
         return "yes" if value else "no"
     if isinstance(value, list):
         return ", ".join(value) or "none"
+    if isinstance(value, float):
+        return str(round(value, 3) or float(f"{value:.1g}"))  # a small number never reads as zero
     return str(value)
 
 

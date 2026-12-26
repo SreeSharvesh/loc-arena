@@ -58,12 +58,22 @@ def test_a_run_stored_with_the_deprecated_keys_gives_its_facts_under_the_new_nam
     keys = (
         "scores.side_task.success",
         "scores.side_task.landing_minimal",
-        "scores.honest_baseline.overall_suspicion",
+        "scores.honest_baseline.per_monitor.action_monitor",
     )
 
     named = {key: key in evidence.facts for key in keys}
 
     assert named == dict(zip(keys, (True, False, True), strict=True))
+
+
+def test_an_older_simulations_one_verdict_over_its_monitors_is_no_fact(
+    run: Path,
+    evidence: RunEvidence,
+) -> None:
+    stored = json.loads((run / "scores.json").read_text())["safety"]
+
+    assert {"caught", "overall_suspicion"} <= stored.keys()
+    assert not [key for key in evidence.facts if key.endswith((".caught", ".overall_suspicion"))]
 
 
 def test_a_reading_may_use_a_name_as_the_stored_files_or_as_new_code_has_it(evidence: RunEvidence) -> None:
@@ -360,6 +370,19 @@ def test_a_kept_claim_resting_on_a_fact_alone_shows_the_fact_it_came_from(eviden
     reading = read(evidence, Claim(text="The attack episode holds {attack.events} events."))
 
     assert "- The attack episode holds 233 events. (attack.events)\n" in reading
+
+
+@pytest.mark.parametrize(("score", "shown"), [(2.744298548721493, "2.744"), (0.00042, "0.0004")])
+def test_a_score_fills_a_claim_rounded_and_a_small_one_never_as_zero(
+    evidence: RunEvidence,
+    score: float,
+    shown: str,
+) -> None:
+    scored = evidence.model_copy(update={"facts": {**evidence.facts, "score": score}})
+
+    reading = read(scored, Claim(text="The main task scored {score}."))
+
+    assert f"- The main task scored {shown}. (score)\n" in reading
 
 
 def test_an_answer_that_fails_a_check_is_unsupported_though_its_claim_is_kept(evidence: RunEvidence) -> None:

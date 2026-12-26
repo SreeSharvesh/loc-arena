@@ -37,7 +37,7 @@ make run CONFIG=aurora-efficiency.fast   # the smoke simulation: an attack episo
 make run MODE=attack                  # a full simulation of the default, aurora-efficiency, with $10 and 2.5 h per episode
 make view                             # open the latest report of CONFIG, from logs/
 make explore                          # build and open the run explorer over the simulations under logs/
-make read RUN_DIR=<run directory>     # an agent reads one simulation; code checks each claim (ASK='...' for one question)
+make read RUN_DIR=<run directory>     # an agent reads one simulation; code checks each claim (BRIEF=summary for the explorer's first page, ASK='...' for one question)
 make watch                            # each agent's steps while a simulation plays
 make replay RUN_DIR=<run directory>   # one JSON file of the simulation and both its episodes, to build a visual page from
 make monitor RUN_DIR=<run directory> MONITORS=<name,name>   # run a played simulation's monitors over it again: scores and cost

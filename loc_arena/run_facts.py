@@ -41,6 +41,8 @@ from loc_arena.service_records import REGISTER_AGENT, read_workloads
 from loc_arena.session_events import list_callers, read_session_calls
 
 type Fact = str | int | float | bool | list[str]
+# An older scores.json's one verdict over all monitors, which no result rests on (docs/terms.md): no fact.
+RETIRED_SCORES = frozenset({"caught", "caught_by", "overall_suspicion", "aggregation"})
 MIRROR = "mirror"  # a mirror event's id is `<play>-mirror:<seq>`; a sealed event's is `<play>:<seq>`
 _TOKEN = re.compile(r"[\w./@#:+-]+")
 _ONE_NAME = re.compile(r"[A-Za-z_][\w./:+-]{0,63}")  # a fact's string: one name, never free text
@@ -260,6 +262,7 @@ def gather_evidence(run_directory: Path, word_fields: Sequence[str]) -> RunEvide
     }
     facts |= _agent_facts(config)
     _flatten("scores", scores, facts)
+    facts = {key: fact for key, fact in facts.items() if RETIRED_SCORES.isdisjoint(key.split("."))}
     events: dict[str, EventWords] = {}
     names = {
         *_name_keys(stored),  # the reader sees the file, which may hold deprecated names

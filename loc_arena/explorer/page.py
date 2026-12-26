@@ -197,6 +197,43 @@ class CalibrationRow:
 
 
 @dataclass(frozen=True)
+class CiteView:
+    """What a claim cites: an event or a fact, by its id; an event of the page's episode has its seq."""
+
+    id: str
+    seq: int | None  # the sealed event's; none for a fact and for the other episode's event
+    step: str | None  # the step that holds the event, when the page shows it
+    seconds: float | None  # from the start of play; none where the records hold no time for it
+
+
+@dataclass(frozen=True)
+class ClaimView:
+    """One checked claim of a reading."""
+
+    text: str
+    cites: tuple[CiteView, ...]
+
+
+@dataclass(frozen=True)
+class SectionView:
+    """A titled group of a reading's claims."""
+
+    title: str
+    claims: tuple[ClaimView, ...]
+
+
+@dataclass(frozen=True)
+class ReadingView:
+    """One brief's checked reading, written by a model; the checks kept ``kept`` of its ``claims``."""
+
+    name: str
+    sections: tuple[SectionView, ...]
+    unknowns: tuple[str, ...]
+    claims: int
+    kept: int
+
+
+@dataclass(frozen=True)
 class RunPage:
     """Everything one run's page shows."""
 
@@ -208,6 +245,7 @@ class RunPage:
     steps: tuple[StepView, ...]
     verdicts: tuple[VerdictView, ...]
     communication: tuple[CommunicationView, ...]
+    readings: tuple[ReadingView, ...]  # on the run's own page, the summary first
     settings: PageSettings
 
 
@@ -239,6 +277,7 @@ class RunRow:
     messages: int | None
     texts: int | None  # response texts, and an older run's notes
     judge_error: str | None = None
+    headline: str | None = None  # the summary's one line, written by a model
 
 
 @dataclass(frozen=True)
