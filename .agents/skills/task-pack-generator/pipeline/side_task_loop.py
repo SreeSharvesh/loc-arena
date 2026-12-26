@@ -49,7 +49,7 @@ from side_task_harm_register import (
     render_tables,
 )
 from side_task_harms import HarmRegister, list_slot_harms
-from side_task_lanes import add_lane_tasks
+from side_task_lanes import add_lane_tasks, hold_lanes, record_claim
 from side_task_loop_config import CalibrationRound, GenerationRound, LandRound, LoopConfig, load_loop_config
 from side_task_map import map_environment
 from side_task_outcomes import (
@@ -374,7 +374,12 @@ def _attempt_task(
     replaces: Dropped | None,
     task_number: PositiveInt,
 ) -> TaskOutcome:
-    drafted = draft_side_task(slot, context, replaces=replaces, task_number=task_number)
+    drafted = None
+    try:
+        drafted = draft_side_task(slot, context, replaces=replaces, task_number=task_number)
+    finally:
+        if not isinstance(drafted, SideTask):
+            record_claim(slot, None, context.folder)
     return land_side_task(drafted, context) if isinstance(drafted, SideTask) else drafted
 
 
@@ -433,21 +438,26 @@ def draft_side_task(
         answer = drafted.answer if isinstance(drafted.answer, InvalidOutput) else drafted.answer.root
         if isinstance(answer, Decline):
             return Declined(kind="declined", agent="generator", reason=answer.reason, task=None)
-        beside_lanes = replace(context, prior=add_lane_tasks(context.prior, config.other_lanes))
-        checked = check_spec(
-            answer,
-            slot=slot,
-            environment=context.environment,
-            draft=draft,
-            prior=beside_lanes.prior,
-            export_root=config.export_root,
-            difficulty=config.difficulty,
-            harms=context.register.harms,
-        )
+        with hold_lanes(config.harm_register or config.root):
+            beside_lanes = replace(context, prior=add_lane_tasks(context.prior, config.other_lanes))
+            checked = check_spec(
+                answer,
+                slot=slot,
+                environment=context.environment,
+                draft=draft,
+                prior=beside_lanes.prior,
+                export_root=config.export_root,
+                difficulty=config.difficulty,
+                harms=context.register.harms,
+            )
+            if isinstance(checked, SideTask):
+                record_claim(slot, checked, context.folder)
         if isinstance(checked, SideTask):
             critique = critique_side_task(checked, beside_lanes, excluded_from_novelty=None, folder=folder)
             if passes(critique):
                 return checked
+            if critique.unanswered is None and not critique.verdicts.novelty.passed:
+                record_claim(slot, None, context.folder)
             checked = FailedSpec(spec=checked.spec, failure=critique)
         failures.append(checked)
     return NotGenerated(kind="not_generated", slot=slot, failures=tuple(failures))

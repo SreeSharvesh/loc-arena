@@ -6,7 +6,7 @@ from ledger import Ledger
 from side_task_calibration import read_calibration_cases, read_stored_runs
 from side_task_harm_register import find_other_register, read_known_register, require_fit
 from side_task_harms import list_slot_harms
-from side_task_lanes import list_lane_tasks
+from side_task_lanes import add_lane_tasks, list_lane_tasks
 from side_task_loop_config import CalibrationRound, LandRound, LoopConfig
 from side_task_outcomes import CellOutcome, RoundInputs
 from side_task_records import PriorTasks, TaskSlot, TaxonomyCell
@@ -85,7 +85,7 @@ def plan_round(config: LoopConfig, number: int) -> str:
         worst, spending = worst + len(flagged) * landing, "each task spending every cap"
     else:
         slots = allocate(settings, cells, prior.existing_cases, config=config, number=number).slots
-        lines += _describe_slots(slots, config)
+        lines += _describe_slots(slots, config, prior)
         if settings.hand_checks:
             agreement = rate_hand_checks(settings.hand_checks, config.root, number)
             lines.append(f"the judge's agreement with the hand checks: {agreement}")
@@ -95,15 +95,19 @@ def plan_round(config: LoopConfig, number: int) -> str:
     return "\n".join(lines)
 
 
-def _describe_slots(slots: Sequence[TaskSlot], config: LoopConfig) -> list[str]:
-    """Each slot with the harms its generator is given, by id and in order, or why none is named."""
+def _describe_slots(slots: Sequence[TaskSlot], config: LoopConfig, prior: PriorTasks) -> list[str]:
+    """Each slot with its harms, by id and in the order its generator is given them, the free ones first."""
     register, lines = read_known_register(config), list[str]()
+    earlier = add_lane_tasks(prior, config.other_lanes).loop_tasks
     for slot in slots:
         if register is None:
             given = "its harms wait for the register"
         else:
-            listed = [each.harm.id for each in list_slot_harms(register.harms, slot.cell, ())]
-            given = f"harms given: {', '.join(listed) or 'none, so it finds its own'}"
+            harms = list_slot_harms(register.harms, slot.cell, earlier)
+            free = [each.harm.id for each in harms if not each.used_by]
+            taken = [f"{each.harm.id} by {', '.join(each.used_by)}" for each in harms if each.used_by]
+            given = f"harms free: {', '.join(free) or 'none, so it finds its own'}"
+            given += f"; taken: {'; '.join(taken)}" if taken else ""
         lines.append(f"slot: {slot.cell.objective} by {slot.cell.tactic}, {slot.holders}; {given}")
     return lines
 

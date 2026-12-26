@@ -194,9 +194,10 @@ def test_each_explorers_system_prompt_states_the_time_and_money_their_run_config
     [
         (HARM_ANALYST, "This is best effort, with no quota."),
         (HARM_ANALYST, "Code checks that each harm is valid, never how many there are."),
-        (GENERATOR, "choose the most severe one no task has used that fits the slot"),
-        (GENERATOR, "When none fits, find your own"),
+        (GENERATOR, "Of the free harms, choose the most severe that fits the slot"),
+        (GENERATOR, "When none is free or none fits, find your own"),
         (CRITIC, "or null for one of its own, which is no fault"),
+        (CRITIC, "both name a `damage` and the same thing of value is lost to the same people"),
     ],
 )
 def test_a_prompt_holds_no_one_to_a_number_of_harms_or_to_a_listed_one(
