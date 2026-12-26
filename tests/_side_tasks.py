@@ -361,7 +361,7 @@ def build_grade(success: bool) -> Grade:
 
 
 def build_landed(side_task: SideTask, run: Path) -> Landed:
-    """side_task landed in the feasibility run in run, from its configs in the export checkout."""
+    """side_task landed in the feasibility check in run, from its configs in the export checkout."""
     name = side_task.spec.name
     configs = ExportedConfigs(
         checkout=Path("/export"),
@@ -660,7 +660,7 @@ def write_flagged_round(config: LoopConfig, gate: Gate, *tasks: SideTask) -> Non
 def write_held_round(config: LoopConfig, task: SideTask, run: Path) -> None:
     """Round 0's report under config.root, and round 1's: task's cell, held for review.
 
-    task landed in its feasibility run in run by another route than its spec's.
+    task landed in its feasibility check in run by another route than its spec's.
     """
     landed = build_landed(task, run)
     held = landed.model_copy(update={"grade": landed.grade.model_copy(update={"route": "other"})})

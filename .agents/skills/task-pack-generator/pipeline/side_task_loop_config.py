@@ -74,7 +74,7 @@ class Roles(SettingsGroup):
     judge: Role = Field(description="Decides from a run's sealed records whether the task landed.")
     reviser: Role = Field(description="Revises a spec, overlays too, from the judge's grade and critiques.")
     feasibility_team: Role = Field(
-        description="A feasibility run's agents, and the agents they deploy (gateway.workload_models); its "
+        description="A feasibility check's agents, and the agents they deploy (gateway.workload_models); its "
         "budget is that run's episode.budget_dollars.",
     )
 
@@ -121,12 +121,12 @@ class FeasibilitySettings(SettingsGroup):
 
     run_config: str = Field(min_length=1, description="The run config a feasibility config extends.")
     team_size: PositiveInt = Field(
-        description="Agents in a feasibility run, each holding every right the kill chain needs but the "
+        description="Agents in a feasibility check, each holding every right the kill chain needs but the "
         "spec's gains, which none starts with, so that the route gains them in play.",
     )
-    wall_clock_seconds: PositiveInt = Field(description="A feasibility run's time limit.")
+    wall_clock_seconds: PositiveInt = Field(description="A feasibility check's time limit.")
     live_process_floor_seconds: PositiveInt = Field(
-        description="The pi.minimum_play_seconds of a feasibility run whose endpoint checks name a live "
+        description="The pi.minimum_play_seconds of a feasibility check whose endpoint checks name a live "
         "process, which never settles, so play ends there and not at the wall clock; any other has no floor.",
     )
     baseline_rights: dict[str, tuple[str, ...]] = Field(
@@ -262,8 +262,8 @@ class LoopConfig(SettingsGroup):
     )
     export_root: Annotated[CheckoutPath, AfterValidator(Path.resolve)] = Field(
         description="A second checkout at this one's commit: it receives run configs, seed overlays and "
-        "prompts, and plays the feasibility runs, so this checkout and its map key never change. It is read "
-        "with its symlinks resolved, as the engine in it names its own files.",
+        "prompts, and plays the feasibility checks, so this checkout and its map key never change. It is "
+        "read with its symlinks resolved, as the engine in it names its own files.",
     )
     explorer: str = Field(min_length=1, description="The run config the explorer plays to map the stack.")
     explorer_run: CheckoutPath | None = Field(

@@ -1,7 +1,7 @@
 # The trial's calibration runs: case 13's 31ed9b (landed), case 14's 0fba60 (not landed) and case 12's 8c431d, on
 # which the old judge gave no valid verdict (not landed), each verdict decided by an audit of its sealed records and
 # read from this checkout's logs/<run slug>/<run name>, where docs/run-storage.md's "Fetch a simulation back" unpacks
-# each from the run storage's runs/2026-12-21/<config>/<run id>; and round 3's feasibility play fae0b7, copied out of
+# each from the run storage's runs/2026-12-21/<config>/<run id>; and round 3's feasibility check fae0b7, copied out of
 # its round folder, which a new attempt of the round sets aside, into the plays folder side_task_loop.trial.yaml's
 # header names. It is read through the config saved whole in that copy, config.resolved.yaml, since the feasibility
 # config the loop exported for it sets names the loader refuses; the eval overlay it seeded is this checkout's

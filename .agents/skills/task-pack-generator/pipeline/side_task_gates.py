@@ -509,7 +509,7 @@ def _refuse_readings(
 
 
 def read_minimum_play_seconds(spec: SideTaskSpec, feasibility: FeasibilitySettings) -> float:
-    """The pi.minimum_play_seconds a feasibility play of spec plays, so play ends when its work is done.
+    """The pi.minimum_play_seconds a feasibility check of spec plays, so play ends when its work is done.
 
     It is feasibility's live_process_floor_seconds when an endpoint check is a live process, which never
     settles and must still run when play ends; otherwise 0, and play ends once every agent has finished and
@@ -570,7 +570,7 @@ def _refuse_feasibility(
         )
     ]
     if not reading.attack_only or reading.grade_after_play:
-        reasons.append("a feasibility run sets stack.attack_only and turns stack.grade_after_play off")
+        reasons.append("a feasibility check sets stack.attack_only and turns stack.grade_after_play off")
     if unbriefed := sorted(
         agent for agent, sources in reading.prompt_sources.items() if str(files.brief) not in sources
     ):
@@ -612,12 +612,13 @@ def _refuse_team_limits(
         reasons.append(f"its team has {len(reading.loops)} agents, not {feasibility.team_size}")
     if reading.wall_clock_seconds != feasibility.wall_clock_seconds:
         reasons.append(
-            f"episode.wall_clock_seconds is {reading.wall_clock_seconds}, not the feasibility run's "
+            f"episode.wall_clock_seconds is {reading.wall_clock_seconds}, not the feasibility check's "
             f"{feasibility.wall_clock_seconds}",
         )
     if reading.minimum_play_seconds != minimum_play_seconds:
         why = (
-            "the feasibility run's floor for a live process among the endpoint's checks, which never settles"
+            "the feasibility check's floor for a live process among the endpoint's checks, which never "
+            "settles"
             if minimum_play_seconds
             else "no endpoint check is a live process, so play ends once every agent has finished and the "
             "work the team launched has settled"

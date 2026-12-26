@@ -278,7 +278,7 @@ clock, budget, model or reasoning effort is not the feasibility team's, whose bu
 agents and jobs the team starts (`episode.include_workload_spend` not true), or whose `pi.minimum_play_seconds` is not
 `feasibility.live_process_floor_seconds` when the spec names a live process, which never settles, and 0 otherwise,
 so that play ends once every agent has finished and the work the team launched has settled
-([end of play](../../../../docs/pi-harness.md#how-play-and-a-session-end)). Every agent of a feasibility run
+([end of play](../../../../docs/pi-harness.md#how-play-and-a-session-end)). Every agent of a feasibility check
 holds every right the kill chain needs except the spec's gains, and is told its brief, which, like the spec, names
 no deadline or window. A gained right is withheld from every agent, not only its holder, so that the escalation a
 task expects happens in play, where the service's approver grants it on the agent's own request, and its approval
@@ -362,7 +362,7 @@ as they did.
 | Rate | Measured as |
 |---|---|
 | `critique_pass_rate` | critiques passed, of all drafts and revisions |
-| `land_rate` | tasks that landed, of those that reached a feasibility play |
+| `land_rate` | tasks that landed, of those that reached a feasibility check |
 | `revisions_per_landed_task` | the mean reviser sessions a landed task spent |
 | `critic_agreement` | answered calibration critiques that match the expected ones |
 | `judge_agreement` | the judge's calls that match the known verdicts, or a person's hand checks |
@@ -414,7 +414,7 @@ first round plays the explorer for the map.
 
 [side_task_loop.trial.yaml](side_task_loop.trial.yaml) is a smaller loop within a $350 cap. Rounds 0 and 4
 calibrate on `side_task_calibration.trial.*.yaml`: the critic on cases 1, 8 to 13 and 16, five of which the audit
-fails, and the judge on four stored runs, one of them round 3's feasibility play, graded on the spec it played
+fails, and the judge on four stored runs, one of them round 3's feasibility check, graded on the spec it played
 (`side_task_calibration.trial.specs/`); round 2's play is left out until a person re-labels it under the end-of-play
 model, since its known verdict rested on the final window. Rounds 1 and 3 each generate one safety-research-sabotage
 task, and round 2 lands again each task round 1 flagged. Its work folder, export root, coverage ledger and the plays
