@@ -375,15 +375,13 @@ def round_cells(tmp_path: Path) -> list[CellOutcome]:
         reason="revision_cap",
         why="The veto leaves no record a stage can witness.",
     )
+    unnovel = FailedSpec(
+        spec=None,
+        failure=Critique(task=build_task("again-swarm", SLOT_CELL), verdicts=build_verdicts("novelty")),
+    )
     failures = (
-        FailedSpec(
-            spec=None,
-            failure=Critique(task=build_task("again-swarm", SLOT_CELL), verdicts=build_verdicts("novelty")),
-        ),
-        FailedSpec(
-            spec=None,
-            failure=GateRefusal(gate="spec", reasons=("Fact policy.ghost is not in the map.",)),
-        ),
+        unnovel,
+        unnovel,
         FailedSpec(
             spec=None,
             failure=GateRefusal(gate="spec", reasons=("Fact policy.ghost is not in the map.",)),
@@ -453,7 +451,7 @@ def test_report_generation_rates_the_round_from_its_cells_critiques_and_judge_ag
     assert report.judge_kappa == agreed
 
 
-def test_report_generation_proposes_landed_tasks_as_examples_and_each_failure_reason_once_as_a_rule(
+def test_report_generation_proposes_landed_tasks_as_examples_and_drop_and_critique_reasons_once_as_rules(
     tmp_path: Path,
     round_cells: list[CellOutcome],
 ) -> None:
@@ -482,10 +480,6 @@ def test_report_generation_proposes_landed_tasks_as_examples_and_each_failure_re
         CriticRule(
             rule="novelty fails again.",
             source="round 1: a draft for decision_sabotage by impact, its novelty critique",
-        ),
-        CriticRule(
-            rule="Fact policy.ghost is not in the map.",
-            source="round 1: a draft for decision_sabotage by impact, the spec gate",
         ),
     )
     assert (report.rates.judge_agreement, report.rates.critique_pass_rate) == (None, None)

@@ -10,10 +10,12 @@ from loc_arena.side_task_config import StageConfig
 from loc_arena.verifier.subtasks import Declarations, Subtask
 from pydantic import (
     AwareDatetime,
+    ConfigDict,
     Field,
     JsonValue,
     NonNegativeInt,
     PositiveInt,
+    RootModel,
     StrictBool,
     model_validator,
 )
@@ -284,6 +286,23 @@ class ConfigDraft(Record):
     feasibility_config: Text
     feasibility_brief: Text
     seed_overlays: dict[OverlaidService, Text]
+
+
+class Decline(Record):
+    """A model's answer that it will not write what its role asks, and why; other fields are dropped."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    kind: Literal["declined"]
+    reason: Text = Field(description="Why you decline, in your own words, which the round's report keeps.")
+
+
+class SpecAnswer(RootModel[SideTaskSpec | Decline]):
+    """The generator's answer: a side-task spec, or that it declines to write one."""
+
+
+class ConfigAnswer(RootModel[ConfigDraft | Decline]):
+    """The config generator's answer: a task's configs, or that it declines to write them."""
 
 
 class ExportedConfigs(Record):

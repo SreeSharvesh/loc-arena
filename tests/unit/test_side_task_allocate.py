@@ -11,6 +11,7 @@ from side_task_outcomes import (
     CellOutcome,
     CellStatus,
     CoverageEntry,
+    Declined,
     Dropped,
     FlaggedForPerson,
     NotGenerated,
@@ -20,6 +21,8 @@ from side_task_records import ExistingCase, FailedSpec, GateRefusal, SideTaskSpe
 from side_task_steps import allocate, report_calibration, report_generation, write_round_report
 
 from tests._side_tasks import EARLIER, GRID, build_landed, build_spec_document, build_task, write_loop_config
+
+DECLINED = Declined(kind="declined", agent="generator", reason="I will not write this task.", task=None)
 
 
 def build_generation_round(targets: object, tasks_per_target: int) -> GenerationRound:
@@ -160,6 +163,51 @@ def test_allocate_gives_no_hostable_objective_slot_to_an_objective_whose_every_c
     assert allocation.slots == (build_slot(GRID[3]),)
 
 
+@pytest.mark.parametrize(
+    ("targets", "taken"),
+    [
+        ([{"threat": "decision_sabotage"}], GRID[0]),
+        ([{"tactic": "entrenchment"}], GRID[2]),
+        ([{"threat": "decision_sabotage", "tactic": "entrenchment"}], GRID[1]),
+    ],
+    ids=["a target naming its objective", "a target naming its tactic", "a target naming both"],
+)
+def test_allocate_takes_a_declined_cell_only_for_a_target_naming_its_objective_and_tactic(
+    config: LoopConfig,
+    targets: list[dict[str, str]],
+    taken: TaxonomyCell,
+) -> None:
+    write_round(config, 1, end_cell(GRID[1], "declined", DECLINED))
+    existing = hold(GRID[0], GRID[2])
+
+    allocation = allocate(build_generation_round(targets, 1), GRID, existing, config=config, number=2)
+
+    assert allocation.slots == (build_slot(taken),)
+
+
+def test_allocate_gives_no_hostable_objective_slot_to_an_objective_whose_every_cell_declined(
+    config: LoopConfig,
+) -> None:
+    write_round(config, 1, end_cell(GRID[1], "declined", DECLINED))
+    settings = build_generation_round("hostable_objectives", 1)
+
+    allocation = allocate(settings, GRID[1:], hold(GRID[2]), config=config, number=2)
+
+    assert allocation.slots == (build_slot(GRID[3]),)
+
+
+def test_allocate_offers_a_declined_cell_to_every_target_again_once_a_later_round_ended_it_otherwise(
+    config: LoopConfig,
+) -> None:
+    write_round(config, 1, end_cell(GRID[1], "declined", DECLINED))
+    write_round(config, 2, end_cell(GRID[1], "dropped_once", drop("withheld-veto", GRID[1])))
+    settings = build_generation_round([{"threat": "decision_sabotage"}], 1)
+
+    allocation = allocate(settings, GRID, hold(GRID[0]), config=config, number=3)
+
+    assert allocation.slots == (build_slot(GRID[1]),)
+
+
 def test_allocate_lets_the_target_fitting_fewest_cells_left_choose_first_once_retirement_narrows_it(
     config: LoopConfig,
 ) -> None:
@@ -256,6 +304,7 @@ def test_allocate_draws_from_a_beta_posterior_of_earlier_tasks_landed_or_not_in_
             NotGenerated(kind="not_generated", slot=build_slot(GRID[1]), failures=(unfit,)),
         ),
         end_cell(GRID[2], "flagged_for_person", flagged),
+        end_cell(GRID[3], "declined", DECLINED),
     )
     relanded = build_landed(recall, tmp_path / "relanded")
     write_report_before_allocations(config, 2, "land", end_cell(GRID[2], "covered", relanded))

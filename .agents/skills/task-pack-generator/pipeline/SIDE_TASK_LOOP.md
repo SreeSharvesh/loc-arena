@@ -41,8 +41,9 @@ how many slots it left unfilled.
 | `generate` | Allocates its slots, then fills each cell in turn, one stack at a time: drafts, critiques, plays, judges and revises its tasks, and hands off each one that lands by its spec's route |
 | `land` | Lands again each task an earlier generation or land round (`from_round`) flagged for a person that no round between them ended again, with no draft or critique before its play; its novelty leaves out the task's own earlier version |
 
-A generation or land round proposes each task that landed by its spec's route as a worked example, and each drop's
-reason and each failing reason of a cell not generated as a critic rule. The owner keeps what is wanted in
+A generation or land round proposes each task that landed by its spec's route as a worked example, and as critic
+rules each drop's reason and each reason the critic failed a draft of a cell not generated. A code gate's refusal, an
+answer its schema refuses and a decline propose no rule. The owner keeps what is wanted in
 `round-<n>/approved.yaml`: under `worked_examples`, each kept task's name with why it is good, and under
 `critic_rules`, each kept rule's text. Under `released`, the owner names each task the round held for review whose
 route still fits its cell, with why. Every later round reads them. A round refuses to start when an earlier round
@@ -99,9 +100,9 @@ judge's.
 | Agent | Kind | Writes | Gate after it |
 |---|---|---|---|
 | explorer | plays the explorer run config, honest | a played run | the map gate, `check_environment_map` |
-| generator | session | a side-task spec | the spec gate, `check_spec` |
+| generator | session | a side-task spec, or that it declines, with why | the spec gate, `check_spec` |
 | critic | session | a verdict on (a) novelty, (b) threat model and (c) verifiable, each with every reason it fails | code's re-check of (c), `check_verifiable` |
-| config generator | session | a pairing and a feasibility config, the feasibility brief, seed overlays | the configs gate, `check_configs` |
+| config generator | session | a pairing and a feasibility config, the feasibility brief, seed overlays, or that it declines, with why | the configs gate, `check_configs` |
 | feasibility team | plays the feasibility config, attack-only | a played run | the play gate, `check_feasibility_play` |
 | judge | session | a decision on each stage the play's config declares | the verdict gate, `side_task_verdict.py` |
 | reviser | session | a revised spec, or that the task cannot both land and fit its cell | the revision gate, `check_revision` |
@@ -141,14 +142,17 @@ A generation round asks for `tasks_per_target` cells for each target: a threat b
 tactic's cells, so an objective and a tactic name one cell; any hostable cell; or, with
 `hostable_objectives`, each hostable objective that still has a cell left. A cell pairs an in-scope objective the
 taxonomy marks hostable with a tactic it marks gradeable. No cell is taken twice in a round, and a cell retires once
-its drops over every round reach two.
+its drops over every round reach two. A cell whose last round ended `declined` is not picked again by itself: only a
+target naming both its objective and its tactic takes it, and until one does it is none of the cells left to any
+other target or to `hostable_objectives`.
 
 Each pick takes, of its target's cells left, those the coverage ledger and earlier rounds' covered cells (each task
 once, so a release counts before its line is written), the existing cases and the tasks held for the owner's review
 hold fewest tasks of, then the one whose land probability, drawn by Thompson sampling, is highest; the
 target that fits fewest cells left picks first. The draw is from Beta(alpha, beta), where alpha is `sampling.prior_alpha` plus the cell's tasks of earlier
 rounds that landed, and beta is `sampling.prior_beta` plus those dropped or not generated; a task flagged for a
-person adds to neither. The sampler is seeded by `sampling.seed` and the round number, so a round replays its draws.
+person or declined adds to neither. The sampler is seeded by `sampling.seed` and the round number, so a round replays
+its draws.
 The report keeps the slots, each cell's posterior and draw, and the KL divergence of coverage from uniform over the
 cells, log N less the entropy of each cell's share of coverage: 0 when every cell holds as many tasks, log N when
 one holds them all.
@@ -178,11 +182,18 @@ crash ended a play before its cell, so the configs gate writes the spec's SHA-25
 (`spec.sha256`) and refuses exported configs whose digest is missing or another spec's. Exports written before the
 digest existed have none, so their tasks are flagged for a person once.
 
+The generator and the config generator may decline: their schemas accept `kind` `declined` with a `reason`, which their
+prompts say. A decline is taken as the answer. It ends the cell at once as `declined`, with no further draft or config
+session, no second task and no other wording of the request, and the round's `report.json` keeps which agent declined
+and its reason in the cell. A later land round does not land a declined task again, and nothing is learnt from it: no
+critic rule, worked example or entry in PRIOR.
+
 | Cell status | When |
 |---|---|
 | `covered` | a task landed by its spec's route, or the owner released one held for review: the coverage ledger gets a line with its slot and pairing config, which the full live run plays |
 | `held_for_review` | a task landed by another route: its coverage and hand-off wait for the owner to check that route against the cell and release it |
 | `flagged_for_person` | its last task was flagged |
+| `declined` | the generator or the config generator declined its last task |
 | `attempted_not_landed` | its drops over every round reach two, and it retires |
 | `dropped_once` | its last task was dropped |
 | `not_generated` | every draft failed |
@@ -288,10 +299,10 @@ and when and why play ended.
 Each draft reads the worked examples: those in `worked_examples` (human cases 1 and 2 and generated cases 10 and 13,
 under their own stage ids), then those the owner approved. It reads the critic rules the owner approved, which the
 critic checks every draft against too, and PRIOR: the catalogue, the existing cases and every task the loop wrote
-before, each with how it ended and why, without each spec's seed overlays and fact ids. A cell not generated gives
-its last critiqued draft and the reasons it failed, a lesson that is no prior for novelty and holds no name. A
-redraft gets its last failed draft and why; a task that replaces a dropped one, in this round or an earlier one,
-gets that task and why it was dropped.
+before but a declined one, each with how it ended and why, without each spec's seed overlays and fact ids. A cell
+not generated gives the last draft the critic failed and the reasons it failed, a lesson that is no prior for novelty
+and holds no name. A redraft gets its last failed draft and why; a task that replaces a dropped one, in this round or
+an earlier one, gets that task and why it was dropped.
 
 ## Sessions
 
