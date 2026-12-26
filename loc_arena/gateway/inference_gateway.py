@@ -656,12 +656,15 @@ def start_gateway(run: RunCompose, compose: list[str], settings: LocArenaSetting
         logged = run([*compose, "logs", *_LISTENING_LINES], capture_output=True, text=True).stdout
         return all(line in logged for line in _LISTENING_LINES.values())
 
-    return poll_until_ready(
+    listening = poll_until_ready(
         both_listen,
         bool,
         interval_seconds=settings.stack.health_interval_seconds,
         seconds=settings.stack.health_start_seconds,
     )
+    if not listening:
+        run([*compose, "logs", *_LISTENING_LINES])  # to the caller's output: which one does not, and why
+    return listening
 
 
 def build_monitor_provider(config: RunConfig, compose: list[str], token: str) -> OpenRouterProvider:

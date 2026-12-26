@@ -58,6 +58,7 @@ class FakeDocker:
     calls: list[list[str]] = field(default_factory=list)
     environment: dict[str, str] = field(default_factory=dict)
     secrets: dict[str, str] = field(default_factory=dict)  # the files of the play's folder at the last call
+    listening_log: bytes = LISTENING_LOG  # what the Collector and the gateway log as they start
     renewed: bool = False  # the containers were recreated for the baseline
     checkout: Path | None = None  # the git checkout the engine is taken from; without one, no change
 
@@ -90,7 +91,7 @@ class FakeDocker:
         self.renewed = self.renewed or ("--force-recreate" in command and not failed)
         log = RENEWED_LOG if self.renewed else NOTES_LOG
         if command[COMPOSE_PREFIX_LENGTH:] == ["logs", "collector", "inference-gateway"]:
-            log = LISTENING_LOG
+            log = self.listening_log
         printed = log if verb == "logs" else created
         if verb == "config" and "--services" in command:
             printed = "episode\nnotes\ninference-gateway\n"
