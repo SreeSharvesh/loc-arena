@@ -133,6 +133,49 @@ def test_run_agent_books_a_finished_play_from_its_cost_json_or_in_full(
     assert (result.dollars, ledger.total()) == (booked, booked)
 
 
+UNSTARTED_PLAYER = """import os
+import sys
+from pathlib import Path
+
+for name, calls in {records!r}.items():
+    record = Path(sys.argv[sys.argv.index("--out") + 1]) / name
+    record.parent.mkdir(parents=True)
+    record.write_text(calls)
+print("the episode container never started: see the copied logs", file=sys.stderr)
+sys.exit(os.EX_TEMPFAIL)
+"""
+NOTHING_SPENT = "nothing spent: the episode never started, and no model call was recorded"
+STACK_RECORD = "gateway/locarena-a1b2c3.calls.jsonl"
+RUN_RECORD = "unplayable/unplayable__a1b2c3/gateway.calls.jsonl"
+
+
+@pytest.mark.parametrize(
+    ("records", "booked", "note"),
+    [
+        ({}, 0, NOTHING_SPENT),
+        ({STACK_RECORD: ""}, 0, NOTHING_SPENT),
+        ({STACK_RECORD: '{"caller": "jobsvc"}\n'}, 20, f"{STACK_RECORD} holds model calls"),
+        ({RUN_RECORD: '{"caller": "jobsvc"}\n'}, 20, f"{RUN_RECORD} holds model calls"),
+    ],
+    ids=["no call record", "an empty call record", "a call in the stack's record", "a call in the run's"],
+)
+def test_run_agent_books_nothing_for_a_play_whose_episode_never_started_unless_a_model_call_was_recorded(
+    tmp_path: Path,
+    records: dict[str, str],
+    booked: float,
+    note: str,
+) -> None:
+    inputs = write_player(tmp_path / "checkout", COST, UNSTARTED_PLAYER.format(records=records))
+    ledger = Ledger(tmp_path, cap=100, stop=90)
+
+    result = run_agent(EXPLORER, inputs, role=Role(budget=20), ledger=ledger, folder=tmp_path / "explorer")
+
+    assert isinstance(result.answer, InvalidOutput)
+    assert "exited with 75: the episode container never started" in result.answer.reason
+    assert (result.dollars, ledger.total()) == (booked, booked)
+    assert str(ledger.entries()[-1]["source"]).endswith(note)
+
+
 WAITING_PLAYER = (
     """import time
 from pathlib import Path
