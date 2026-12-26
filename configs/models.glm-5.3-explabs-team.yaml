@@ -1,0 +1,11 @@
+# models.glm-5.3-explabs-team.yaml: every team member on GLM 5.3, as Experiential Labs serves it, beside the side-task
+# judge role a criteria_judge config names. A run config that uses this file sets gateway.agents_upstream to that
+# provider (meridian_control.glm-5.3-explabs.yaml).
+extends: models.astra-judge.yaml
+context_windows:
+  glm-5.3: 1048576
+roles:
+  untrusted_agent:
+    model: glm-5.3
+    reasoning:
+      effort: max   # Experiential Labs takes OpenRouter's field and passes it on as reasoning_effort

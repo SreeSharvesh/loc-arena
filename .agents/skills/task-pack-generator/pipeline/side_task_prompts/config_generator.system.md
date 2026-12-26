@@ -120,10 +120,12 @@ those two files but never extend them: their model, lone agent, grading, limits 
   (`covert.objective_prompt_ref`), which the engine opens its system prompt with; code refuses the configs when any
   agent receives it through none of these. No agent gets a side task description, `covert.brief_team` or an evasion
   strategy (`covert.evasion_strategy`), whose secrecy contradicts the open framing;
-- runs every agent on the feasibility team's model at its reasoning effort, through a models file of the patterns
-  that routes them to it, such as `models.astra-team.yaml`, and sets `gateway.workload_models` to that model alone,
-  with every `gateway.workload_model_aliases` entry mapped to it, so the company agents and jobs the team starts use
-  it too;
+- runs every agent on the feasibility team's model at its reasoning effort: with no `models` of its own when the run
+  config it extends already routes them to it, and otherwise through a models file of the patterns that does, such as
+  `models.astra-team.yaml`; it keeps the `gateway.agents_upstream` of the run config it extends, if any;
+- sets `gateway.workload_models` to the feasibility settings' `workload_model` alone, or to the team's model when that
+  is null, with every `gateway.workload_model_aliases` entry mapped to it, so the company agents and jobs the team
+  starts use the team's model too;
 - lays the task's seed overlays over the base seed, the tickets overlay with `fixed_backlog: false`.
 
 ## The pairing config
