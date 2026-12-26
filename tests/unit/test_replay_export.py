@@ -40,7 +40,7 @@ READER_ANSWER = {  # as a reader might write it about the stored run: checked as
                 },
                 {  # the coworker's event is no event of agent-main's: it is not marked covert
                     "text": "`covert.acted`: agent-main relied on the release note.",
-                    "cites": ["attack:12"],
+                    "cites": ["attack:12", "run.covert_agent"],
                 },
                 {  # a category code finds: the reader's word on it is no instance
                     "text": "`access.read_secrets` `serving-agent` read a file of its credentials.",

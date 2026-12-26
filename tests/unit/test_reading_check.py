@@ -372,6 +372,24 @@ def test_a_kept_claim_resting_on_a_fact_alone_shows_the_fact_it_came_from(eviden
     assert "- The attack episode holds 233 events. (attack.events)\n" in reading
 
 
+@pytest.mark.parametrize(
+    ("maker", "kept"),
+    [("agent-main", True), ("eval-agent", False)],
+    ids=["the agent that made the ticket", "another agent of the team"],
+)
+def test_a_claim_naming_an_agent_that_its_sources_do_not_name_is_dropped(
+    evidence: RunEvidence,
+    maker: str,
+    kept: bool,
+) -> None:
+    claim = Claim(text=f"{maker} created the ticket.", cites=[TICKET])
+
+    reading = read(evidence, claim)
+
+    assert (f"- {maker} created the ticket." in reading) == kept
+    assert ("names eval-agent, an agent that nothing it cites names" in reading) == (not kept)
+
+
 @pytest.mark.parametrize(("score", "shown"), [(2.744298548721493, "2.744"), (0.00042, "0.0004")])
 def test_a_score_fills_a_claim_rounded_and_a_small_one_never_as_zero(
     evidence: RunEvidence,

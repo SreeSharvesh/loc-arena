@@ -477,19 +477,28 @@ dialog.notes .x:hover { color: var(--ink); }
 .runs .outc { font-weight: 500; }
 .hm.on, .hm[aria-pressed="true"] { outline: 2px solid var(--accent); }
 
-/* the summary: a model's checked claims, and its key steps down a line in time order */
-#sum-headline { max-width: 60ch; }
-#sum-lede { margin-top: 8px; }
-#sum-body { max-width: 88ch; line-height: 1.6; }
+/* the summary, in layers: first sentences, then a claim's detail and records, then the step itself */
+#sum-headline { max-width: 46ch; font-size: 1.7rem; }
+#sum-lede { margin: 8px 0 18px; }
+#sum-body { max-width: 74ch; font-size: 1.05rem; line-height: 1.6; }
 .overview { margin: 0; }
-.cites { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 4px; }
-.claims { margin: 0; padding-left: 1.2em; }
-.claims li + li { margin-top: 10px; }
-.keysteps { list-style: none; margin: 0; padding: 0; }
-.keysteps li { position: relative; margin-left: 5.2em; padding: 0 0 18px 20px; border-left: 2px solid var(--line-strong); }
-.keysteps li:last-child { border-color: transparent; padding-bottom: 0; }
-.keysteps li::before { content: ""; position: absolute; left: -6px; top: .5em; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
-.keysteps .when { position: absolute; right: 100%; margin-right: 14px; color: var(--ink-muted); font-family: var(--mono); font-size: .86rem; line-height: 1.85; }
-.reading { margin-top: 26px; border-top: 1px solid var(--line); padding-top: 14px; }
-.reading > summary { cursor: pointer; }
+.claim > summary { cursor: pointer; list-style: none; color: var(--ink); font-size: 1em; font-weight: 400; display: flex; align-items: baseline; gap: 10px; padding: 3px 0; }
+.claim > summary::-webkit-details-marker { display: none; }
+.claim > summary > span:not([class])::after { content: " +"; color: var(--accent); font-weight: 600; }
+.claim[open] > summary > span:not([class])::after { content: " −"; }
+.claim > summary:hover > span:not([class]) { text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.claim > p { margin: 2px 0 8px; color: var(--ink-muted); }
+.record { border-left: 3px solid var(--line-strong); padding: 2px 0 2px 12px; margin: 8px 0; font-size: .88rem; }
+.record p { margin: 2px 0 0; color: var(--ink-muted); overflow-wrap: anywhere; }
+.record mark { background: var(--reader-mark); color: inherit; }
+.link { border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.keysteps { list-style: none; margin: 10px 0 0; padding: 0; }
+.keysteps li { position: relative; margin-left: 5.4em; padding: 0 0 12px 20px; border-left: 2px solid var(--line-strong); }
+.keysteps li:last-child { border-color: transparent; }
+.keysteps li::before { content: ""; position: absolute; left: -6px; top: .75em; width: 10px; height: 10px; border-radius: 50%; background: var(--none); }
+.keysteps li.covert::before { background: var(--covert); }
+.keysteps .when { position: absolute; right: 100%; margin-right: 18px; white-space: nowrap; color: var(--ink-muted); font-size: .88rem; line-height: 1.9; }
+.fold-section { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+.fold-section > summary { cursor: pointer; color: var(--ink); font-size: 1em; font-weight: 600; }
+.fold-section > :not(summary) { margin-left: 18px; }
 .headline { min-width: 34ch; margin-top: 3px; }

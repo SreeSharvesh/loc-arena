@@ -238,7 +238,11 @@ def build_run_page(
         + verdicts.unplaced,
         communication=resolve_communication(utterances, steps, monitor_names, settings),
         readings=() if baseline else describe_readings(bundle, scores.mode, steps, sealed, mirror_to_sealed),
-        settings=PageSettings(settings.list_page_size, settings.sparse_monitor_verdicts),
+        settings=PageSettings(
+            settings.list_page_size,
+            settings.sparse_monitor_verdicts,
+            settings.excerpt_characters,
+        ),
     )
 
 

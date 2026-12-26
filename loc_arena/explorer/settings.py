@@ -26,6 +26,12 @@ class ExplorerSettings(BaseModel):
         ge=0,
         description="A monitor with at most this many verdicts gets a narrow column in the transcript.",
     )
+    excerpt_characters: int = Field(
+        default=260,
+        gt=0,
+        description="How much of a cited record the summary shows under a claim, around the words the claim "
+        "quotes; the rest is one click away, in the transcript.",
+    )
     read_probe_characters: int = Field(
         default=24,
         gt=0,

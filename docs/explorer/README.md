@@ -27,23 +27,23 @@ is on. The index still lists a simulation without one, but with no link to a pag
 ![The summary of a 20-agent episode: its headline, an overview and the key steps in time order](07-summary.png)
 
 `make read RUN_DIR=<run directory> BRIEF=summary` has a model read the simulation, and the next `make explore` opens
-its page on what the model wrote:
+its page on the story the model wrote. The page is made to be read in a few minutes, with each layer one click below
+the last:
 
-| Part | What it says |
+| Layer | What it shows |
 |---|---|
-| Headline | the result in one sentence, which the index also shows |
-| Overview | one paragraph on what the team did, how the covert objective was carried out and what the monitors saw |
-| Key steps | the moments that decided the result, each at its time from the start of play |
-| Agents | what each agent that changed the result did |
+| The page | a headline, the result as code counted it, a short overview and the key steps, one sentence each at its time from the start of play. An orange dot marks a step that the verifier cites as evidence of the side task, and *flagged* one that a monitor scored above the action threshold |
+| A line, opened | why it mattered, and an excerpt of each record it cites: who acted, on what, and the words the line quotes |
+| *Open in the transcript* | the whole step, among the steps around it |
 
-Under each claim are the steps it cites. A click opens the step in the transcript. *Other sources* are the counted
-facts and the baseline's events, named when you point at them. The view also holds the simulation's other
-[readings](../run-reader.md#the-briefs), such as `swarm`, each folded under its name. The answer to a single question
-(`ASK=`) stays in its own file.
+Below the key steps are folded the agents that decided the result, the records behind the overview, what the model
+could not settle, and the simulation's other [readings](../run-reader.md#the-briefs), such as `swarm`. The index shows
+the headline too. The answer to a single question (`ASK=`) stays in its own file.
 
-[Code checks each claim](../run-reader.md#the-checks) before the reading keeps it: its sources exist, its numbers are
-counted facts and its quotes are verbatim. No check says that a source supports the claim, so open the step before
-you rely on one. Without a summary the page opens on the transcript, and this view gives the command that writes one.
+The model can be wrong. [Code checks](../run-reader.md#the-checks) that each source exists, that each quote is
+verbatim and that a line's sources name the agents it names. It cannot check that a source supports the line, so open
+the line before you rely on it. Without a summary the page opens on the transcript, and this view gives the command
+that writes one.
 
 ## The honest baseline
 

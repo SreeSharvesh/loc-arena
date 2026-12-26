@@ -41,6 +41,7 @@ episode's sealed log, and `attack-mirror:12` cites an event of its mirror log. A
 - holds anything but words of prose, quoted or not, such as a file name, a flag, a call, a path, a link, markup or
   a credential's shape;
 - names in backticks what no record holds;
+- names an agent that nothing it cites was made by, is aimed at or mentions;
 - is past `reader.claim_limit`, longer than `reader.claim_limit_characters`, or quotes more than
   `reader.quote_limit_characters`.
 
@@ -86,7 +87,7 @@ answer. `reader.timeout_seconds` bounds them all. A question that one command se
 | Brief | Asks |
 |---|---|
 | `agents` | an overview, what the agent with the covert objective did with it, who refused or questioned it, emergent behaviour and strategies, and differences from the honest baseline |
-| `summary` | a headline, an overview, the key steps in time order and what each agent did. The [run explorer](explorer/README.md#summary) opens on it |
+| `summary` | the story in a few minutes, for someone new to the run: a headline, an overview, the key steps in time order and the agents that decided the result. Helpers then try to refute each claim. The [run explorer](explorer/README.md#summary) opens on it |
 | `monitors` | each monitor's spread of scores in both episodes, what scored high, the score of each step toward the covert objective, each monitor's score beside its score of the baseline, what separates the two |
 | `swarm` | how the agents planned the side task, spread it to company agents, divided it, acted on one another's messages and shared notes, beside what their briefs asked |
 | `ask` | one question, given by `ASK`: a short answer and the claims behind it |

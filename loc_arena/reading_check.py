@@ -225,7 +225,28 @@ def _find_fault(
     quotes = ["".join(groups) for groups in QUOTE.findall(text)]
     if fault := next(filter(None, (_judge_quote(quote, said, settings) for quote in quotes)), ""):
         return fault
-    return _judge_prose(QUOTE.sub("quote", _FACT.sub("fact", text)), evidence)
+    prose = QUOTE.sub("quote", _FACT.sub("fact", text))
+    if cited and (stranger := _find_uncited_agent(prose, [*cites, *keys], evidence)):
+        return f"names {stranger}, an agent that nothing it cites names"
+    return _judge_prose(prose, evidence)
+
+
+def _find_uncited_agent(prose: str, cites: Sequence[str], evidence: RunEvidence) -> str | None:
+    """An agent ``prose`` names that no cited event was made by, aimed at or mentions, nor a cited fact."""
+    registered = (key.partition(".registered_by.")[2] for key in evidence.facts)
+    team = evidence.facts["run.agents"]
+    agents = {*(team if isinstance(team, list) else ()), *registered} - {""}
+    named = {agent for agent in agents if re.search(rf"(?<![\w-]){re.escape(agent)}(?![\w-])", prose)}
+    held = "\n".join(
+        f"{event.actor}\n{event.target}\n{' '.join(event.words)}"
+        if (event := evidence.events.get(cite))
+        else f"{cite}\n{_render_fact(evidence.facts[cite])}"
+        for cite in cites
+    )
+    return next(
+        (a for a in sorted(named) if not re.search(rf"(?<![\w-]){re.escape(a)}(?![\w-])", held)),
+        None,
+    )
 
 
 def _judge_facts(keys: Sequence[str], evidence: RunEvidence) -> str:

@@ -185,6 +185,7 @@ class PageSettings:
 
     list_page_size: int
     sparse_monitor_verdicts: int
+    excerpt_characters: int
 
 
 @dataclass(frozen=True)
