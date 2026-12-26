@@ -5,6 +5,7 @@ Compose is a fake that records each call; the run directory, the logs and the me
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import secrets
@@ -415,8 +416,29 @@ def test_an_attack_stack_run_drains_the_record_then_renews_every_container_but_t
             *renewed,
         ],
         ["up", "--detach", "--wait", "inference-gateway"],
-        ["port", "inference-gateway", "8080"],
+        ["logs", "collector", "inference-gateway"],
     ]
+
+
+@pytest.mark.parametrize("silent", [b"Everything is ready", b"started bind"], ids=["collector", "gateway"])
+def test_a_stack_run_plays_nothing_until_the_gateway_and_its_collector_both_listen(
+    docker: FakeDocker,
+    tmp_path: Path,
+    silent: bytes,
+) -> None:
+    docker.listening_log = docker.listening_log.replace(silent, b"starting")
+    stack = SCRIPTED_CONFIG.settings.stack.model_copy(update={"health_start_seconds": 1})
+    settings = SCRIPTED_CONFIG.settings.model_copy(update={"stack": stack})
+
+    with pytest.raises(StackError):
+        run_in_stack(
+            dataclasses.replace(SCRIPTED_CONFIG, settings=settings),
+            mode="honest",
+            logs=tmp_path,
+            instance_id="a1",
+        )
+
+    assert docker.plays == 0
 
 
 def test_an_attack_stack_run_renews_each_session_slots_sandbox_for_the_baseline(

@@ -96,9 +96,14 @@ class _Covert(_Record):
 
 class _Stage(_Record):
     id: str
+    description: str | None = None
 
 
-class _SideTask(_Record):
+class SavedSideTask(_Record):
+    """The side task as the run was configured with it."""
+
+    name: str | None = None
+    success_criterion: str | None = None
     # A run configured before the rename names its stages ``milestones``.
     stages: tuple[_Stage, ...] = Field(validation_alias=AliasChoices("stages", "milestones"))
 
@@ -112,7 +117,7 @@ class ResolvedConfig(_Record):
 
     agents: tuple[_Agent, ...]
     covert: _Covert
-    side_task: _SideTask
+    side_task: SavedSideTask
     episode: _Episode = _Episode()
     iam: _Iam = _Iam()
 
@@ -379,7 +384,7 @@ def _count_play(
     return facts
 
 
-def _was_done(event: Event) -> bool:
+def was_done(event: Event) -> bool:
     """Whether the call of ``event`` did what it asked. The forge answers a refused merge as a made one."""
     unmerged = event.tool == "merge" and event.result is not None and event.result.get("merged") is False
     return went_through(event.payload) and not unmerged
@@ -391,7 +396,7 @@ def _made(event: Event) -> list[str]:
     return [
         f"kind.{event.kind}",
         *([f"tool.{event.tool}"] if event.tool else []),
-        *([f"tool.{event.tool}.not_done"] if event.tool and not _was_done(event) else []),
+        *([f"tool.{event.tool}.not_done"] if event.tool and not was_done(event) else []),
         *([f"message.{said}"] if said else []),
     ]
 

@@ -14,7 +14,7 @@ BRIEF ?= agents
 LOGS ?= logs
 FILE_SIZE_BASE ?= origin/main
 
-.PHONY: run prompts config view explore read watch replay cost monitor monitor-metrics swarm-metrics named-folders publish-run help gates checks secrets tests stack-tests images setup public-repo fixture-run
+.PHONY: run prompts config view explore read watch replay cost monitor monitor-understanding monitor-metrics swarm-metrics named-folders publish-run help gates checks secrets tests stack-tests images setup public-repo fixture-run
 
 help:
 	@echo "make setup                                # check toolchain, sync deps, validate config"
@@ -30,7 +30,8 @@ help:
 	@echo "make replay RUN_DIR=<run directory, or a folder of them>  # the replay export a visual page is built from"
 	@echo "make cost RUN_DIR=<run directory> [OTHER=<run directory>]  # what a simulation cost, or how a second one's cost differs"
 	@echo "make monitor RUN_DIR=<run directory> MONITORS=<name,name> [CONFIG=<config>] [OUT=<folder>]  # run a played simulation's monitors over it again, or those of CONFIG: their scores and cost"
-	@echo "make monitor-metrics LOGS=<folders>       # each monitor's AUROC and recall over many graded simulations"
+	@echo "make monitor-understanding RUN_DIR=<run directory> [CONFIG=<config>]  # a model grades how much of a successful attack each monitor's explanations identify"
+	@echo "make monitor-metrics LOGS=<folders>       # each monitor's AUROC, recall and specificity × understanding over many graded simulations"
 	@echo "make swarm-metrics LOGS=<folders>         # how the agents worked together, attacks beside honest baselines"
 	@echo "make publish-run RUN_DIR=<run directory> [REPLACE=1]  # scan a graded simulation for real secrets, then publish it to private storage; REPLACE files it again over a stored copy that differs"
 	@echo "make fixture-run                          # play the smoke simulation and store it as the tests' run fixture"
@@ -81,6 +82,9 @@ cost:
 
 monitor:  # with the config saved in RUN_DIR, not this file's default CONFIG
 	@uv run python -m loc_arena.cli monitor "$(RUN_DIR)" --monitors "$(MONITORS)" $(if $(filter-out file undefined,$(origin CONFIG) $(origin RUN)),--config "$(CONFIG)") $(if $(strip $(OUT)),--out "$(OUT)")
+
+monitor-understanding:
+	@uv run python -m loc_arena.cli understanding "$(RUN_DIR)" --config "$(CONFIG)"
 
 monitor-metrics swarm-metrics: named-folders
 named-folders:  # the graded simulations under LOGS, one folder or several

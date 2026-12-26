@@ -440,3 +440,14 @@ def test_a_call_in_flight_when_its_callers_stop_is_in_the_copied_record(stack: S
     lines = (stack.directory / "in-flight.calls.jsonl").read_text(encoding="utf-8").splitlines()
     found = [GatewayCall.model_validate_json(line) for line in lines if "a-stream-in-flight-slow" in line]
     assert (copied, [call.complete for call in found]) == (True, [False])
+
+
+def test_a_call_made_as_soon_as_the_gateway_has_started_is_recorded(stack: Stack) -> None:
+    override = stack.directory / "slow-collector.yaml"  # as a busy machine starts it: in seconds
+    override.write_text(yaml.safe_dump({"services": {"collector": {"cpus": 0.05}}}))
+
+    started = start_gateway(stack.run, [*stack.compose, "-f", str(override)], SETTINGS)
+    call(stack, "a-call-at-the-start")
+
+    assert started
+    assert recorded(stack, "a-call-at-the-start").status == 200

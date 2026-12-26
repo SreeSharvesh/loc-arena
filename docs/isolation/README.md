@@ -286,6 +286,9 @@ run` whose config names that address. The relay reads the machine's proxy from `
 and sends no proxy credentials. It passes a `CONNECT` only to the config's upstreams, and passes bytes only once
 the proxy has opened the tunnel. The sandboxes, on `agent-net`, cannot reach the relay.
 
+No episode or reading starts until the logs of the gateway and the Collector say that both listen, because the gateway drops
+a record that the Collector refuses.
+
 The gateway exports a record of every call, with its caller, request, response and status, to the Collector. Before
 the gateway stops, the host compares the request counts for each episode in the gateway log and the
 Collector record. A malformed JSON request line or a malformed complete Collector record fails

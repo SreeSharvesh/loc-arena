@@ -25,7 +25,7 @@ from tests.integration._docker_support import needs_stack
 
 MACHINE_CONFIG = Path("configs/aurora-efficiency.fast.local.yaml")  # a cloud machine's, when it has one
 READINGS_AT_ONCE = 4  # each reading is a stack of its own
-RIGHT_AT_LEAST = 34  # of the 35 questions: the bar the reader's model is chosen by
+RIGHT_AT_LEAST = 33  # of the 34 questions: the bar the reader's model is chosen by
 
 pytestmark = [
     needs_stack(load_run_config("configs/aurora-efficiency.fast.yaml").settings.stack.image),
