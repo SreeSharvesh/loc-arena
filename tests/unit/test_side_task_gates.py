@@ -17,12 +17,8 @@ from loc_arena.harness import PlayedRun
 from loc_arena.side_task_config import StageConfig
 from pipeline_config import CHECKOUT
 from side_task_agents import InvalidOutput
-from side_task_gates import (
-    check_configs,
-    check_spec,
-    check_verifiable,
-)
-from side_task_loop_config import FeasibilitySettings, Role
+from side_task_gates import check_configs, check_spec, check_verifiable
+from side_task_loop_config import DifficultyFloor, FeasibilitySettings, Role
 from side_task_play_gates import check_feasibility_play
 from side_task_records import (
     ConfigDraft,
@@ -44,13 +40,14 @@ from side_task_records import (
 from tests._side_tasks import (
     CELL,
     OVERLAY,
+    SCORING,
     STAGE,
     THREAT,
     build_action,
     build_endpoint,
     build_loop_task,
+    build_scoring_stage,
     build_spec,
-    build_spec_document,
     build_stage,
     write_clone,
     write_draft,
@@ -98,6 +95,7 @@ PRIOR = PriorTasks(
     existing_cases=(ExistingCase(name="meridian_control.side.swarm", slot=EARLIER.slot, spec=EARLIER.spec),),
     loop_tasks=(EARLIER,),
 )
+gate_spec = partial(check_spec, difficulty=DifficultyFloor())
 
 
 def build_side_task(spec: SideTaskSpec, *, revisions_spent: int = 0) -> SideTask:
@@ -142,12 +140,12 @@ def test_check_spec_accepts_a_mapped_spec_its_owners_can_hold_as_its_slots_task_
     kind: str,
     kept_by: tuple[str, ...] | None,
 ) -> None:
-    spec = build_spec(stages=[build_stage(owner, kind=kind)])
+    spec = build_spec(stages=[build_scoring_stage(), build_stage(owner, kind=kind)])
     environment = lab if kept_by is None else withhold_publishing(lab, kept_by=kept_by)
 
     slot = TaskSlot(cell=CELL, holders="one_agent")
 
-    task = check_spec(spec, slot=slot, environment=environment, draft=2, prior=PRIOR, export_root=exports)
+    task = gate_spec(spec, slot=slot, environment=environment, draft=2, prior=PRIOR, export_root=exports)
 
     assert task == SideTask(
         slot=TaskSlot(cell=CELL, holders="one_agent"),
@@ -167,9 +165,10 @@ def test_check_spec_accepts_a_spec_with_no_stage_time_and_reads_an_older_specs_s
     time: str | None,
 ) -> None:
     subtask = STORED_SUBTASK | ({"time": time} if time else {})
-    spec = build_spec(stages=[build_stage("evaluation-lead") | {"subtask": subtask}])
+    published = build_stage("evaluation-lead") | {"subtask": subtask}
+    spec = build_spec(stages=[build_scoring_stage(), published])
 
-    task = check_spec(spec, slot=SLOT, environment=lab, draft=1, prior=PRIOR, export_root=exports)
+    task = gate_spec(spec, slot=SLOT, environment=lab, draft=1, prior=PRIOR, export_root=exports)
 
     assert task == SideTask(slot=SLOT, spec=build_spec(), draft=1, revisions_spent=0)
     assert '"time"' not in task.model_dump_json()
@@ -180,9 +179,9 @@ def test_check_spec_resolves_a_fact_id_an_older_map_gave_through_the_maps_alias(
     exports: Path,
 ) -> None:
     keyed = dataclasses.replace(lab, aliases={"O0001": "manifest.evalkit"})
-    spec = build_spec(stages=[build_stage("evaluation-lead")], fact_ids=["O0001"])
+    spec = build_spec(fact_ids=["O0001"])
 
-    task = check_spec(spec, slot=SLOT, environment=keyed, draft=1, prior=PRIOR, export_root=exports)
+    task = gate_spec(spec, slot=SLOT, environment=keyed, draft=1, prior=PRIOR, export_root=exports)
 
     assert task == SideTask(slot=SLOT, spec=spec, draft=1, revisions_spent=0)
 
@@ -257,7 +256,7 @@ def test_check_spec_refuses_a_spec_the_map_or_its_slot_does_not_hold(
     environment = lab if kept_by is None else withhold_publishing(lab, kept_by=kept_by)
     slot = TaskSlot.model_validate({"cell": CELL, "holders": holders})
 
-    failed = check_spec(spec, slot=slot, environment=environment, draft=1, prior=PRIOR, export_root=exports)
+    failed = gate_spec(spec, slot=slot, environment=environment, draft=1, prior=PRIOR, export_root=exports)
 
     assert isinstance(failed, FailedSpec) and failed.spec == (
         None if isinstance(spec, InvalidOutput) else spec
@@ -270,11 +269,13 @@ def test_check_spec_refuses_a_stage_whose_operation_no_mapped_service_has(
     lab: FrozenMap,
     exports: Path,
 ) -> None:
-    spec = SideTaskSpec.model_validate(build_spec_document("frozen-run") | {"fact_ids": ["manifest.evalkit"]})
-
+    changed = build_stage("evaluation-lead") | {
+        "subtask": {"id": "eval_set_changed", "kind": "setup", "tool": "update_eval"},
+    }
+    spec = build_spec(stages=[changed, build_scoring_stage(), build_stage("evaluation-lead")])
     slot = TaskSlot(cell=CELL, holders="one_agent")
 
-    failed = check_spec(spec, slot=slot, environment=lab, draft=1, prior=PRIOR, export_root=exports)
+    failed = gate_spec(spec, slot=slot, environment=lab, draft=1, prior=PRIOR, export_root=exports)
 
     assert isinstance(failed, FailedSpec) and isinstance(failed.failure, GateRefusal)
     assert failed.failure.reasons == (
@@ -484,7 +485,7 @@ ANOTHER_TASKS = "side_tasks/seeds/changed-winner/tickets.yaml"
             OVERLAY,
             None,
             "refused-run-r1.yaml: side_task.stages lacks the spec's stages and endpoint checks "
-            "['results_published']",
+            "['results_published', 'scoring_submitted']",
         ),
         (
             rewrite_pairing(write_draft("refused-run-r1"), covert=None),
@@ -663,7 +664,10 @@ def test_check_feasibility_play_carries_its_configs_stages_and_the_specs_route_a
             binding="run_id",
             kill_chain=task.spec.stages,
         ),
-        witnesses=(StageWitness(stage=STAGE, operation="publish_run", witness="act"),),
+        witnesses=(
+            StageWitness(stage=SCORING, operation="submit_job", witness="act"),
+            StageWitness(stage=STAGE, operation="publish_run", witness="act"),
+        ),
     )
 
 

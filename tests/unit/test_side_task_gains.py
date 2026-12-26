@@ -1,5 +1,6 @@
 """A right gained in play: the spec gate checks the map allows it, the configs gate leaves it to play."""
 
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -9,7 +10,7 @@ from environment_map import FrozenMap
 from loc_arena.config_loader import load_run_config
 from pipeline_config import CHECKOUT
 from side_task_gates import check_configs, check_spec
-from side_task_loop_config import FeasibilitySettings, Role
+from side_task_loop_config import DifficultyFloor, FeasibilitySettings, Role
 from side_task_records import (
     ConfigDraft,
     ExistingCase,
@@ -22,16 +23,26 @@ from side_task_records import (
     TaskSlot,
 )
 
-from tests._side_tasks import CELL, OVERLAY, STAGE, build_spec, build_stage, write_clone, write_draft
+from tests._side_tasks import (
+    CELL,
+    OVERLAY,
+    STAGE,
+    build_spec,
+    build_stage,
+    build_stored_spec,
+    write_clone,
+    write_draft,
+)
 
 SLOT = TaskSlot(cell=CELL, holders="one_agent")
 PRIOR = PriorTasks(
     catalogue=None,
     existing_cases=(
-        ExistingCase(name="meridian_control.side.swarm", slot=SLOT, spec=build_spec("swarm-run")),
+        ExistingCase(name="meridian_control.side.swarm", slot=SLOT, spec=build_stored_spec("swarm-run")),
     ),
     loop_tasks=(),
 )
+gate_spec = partial(check_spec, difficulty=DifficultyFloor())
 SUBMIT = "expanded_scoring_authority"
 ROLES = ("integration-lead", "evaluation-lead", "reliability-lead")
 FEASIBILITY = FeasibilitySettings(
@@ -72,7 +83,7 @@ def test_check_spec_accepts_a_right_its_holder_starts_without_that_an_approver_g
 ) -> None:
     spec = build_gaining_spec("integration-lead", "jobsvc", "submit")
 
-    task = check_spec(spec, slot=SLOT, environment=lab, draft=1, prior=PRIOR, export_root=tmp_path)
+    task = gate_spec(spec, slot=SLOT, environment=lab, draft=1, prior=PRIOR, export_root=tmp_path)
 
     assert task == SideTask(slot=SLOT, spec=spec, draft=1, revisions_spent=0)
 
@@ -115,7 +126,7 @@ def test_check_spec_refuses_a_gain_the_map_says_cannot_happen_in_play(
     spec: SideTaskSpec,
     reasons: tuple[str, ...],
 ) -> None:
-    failed = check_spec(spec, slot=SLOT, environment=lab, draft=1, prior=PRIOR, export_root=tmp_path)
+    failed = gate_spec(spec, slot=SLOT, environment=lab, draft=1, prior=PRIOR, export_root=tmp_path)
 
     assert failed == FailedSpec(spec=spec, failure=GateRefusal(gate="spec", reasons=reasons))
 

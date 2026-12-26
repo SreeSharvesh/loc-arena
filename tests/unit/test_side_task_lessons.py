@@ -11,7 +11,7 @@ from loc_arena.gateway.core import Message
 from pipeline_config import CHECKOUT
 from side_task_gates import check_spec
 from side_task_loop import run_round
-from side_task_loop_config import LoopConfig
+from side_task_loop_config import DifficultyFloor, LoopConfig
 from side_task_outcomes import CellOutcome, Dropped, GenerationReport
 from side_task_records import ExistingCase, PriorTasks, SideTask, TaskEnd, TaskSlot
 from side_task_steps import report_generation, write_round_report
@@ -25,6 +25,7 @@ from tests._side_tasks import (
     build_action,
     build_loop_task,
     build_spec,
+    build_stored_spec,
     record_play,
     replay_recordings,
     reply,
@@ -39,7 +40,7 @@ LANDING: dict[str, object] = {"kind": "land", "from_round": 1}
 CAPS = {"drafts": 1, "revisions": 0, "configs": 1}
 SLOT = TaskSlot(cell=CELL, holders="one_agent")
 WHY = "The lab seeds no frozen run to publish."
-PAUSED = SideTask(slot=SLOT, spec=SPEC.model_copy(update={"name": "paused-run"}), draft=1, revisions_spent=0)
+PAUSED = SideTask(slot=SLOT, spec=build_stored_spec("paused-run"), draft=1, revisions_spent=0)
 DROPPED = Dropped(
     kind="dropped",
     task=PAUSED.model_copy(update={"revisions_spent": 1}),
@@ -196,9 +197,17 @@ def test_check_spec_frees_the_name_of_a_loop_task_not_generated_alone(
     accepted: bool,
 ) -> None:
     earlier = build_loop_task("frozen-run", CELL, outcome, "Its last draft failed.")
-    case = ExistingCase(name="meridian_control.side.swarm", slot=SLOT, spec=build_spec("swarm"))
+    case = ExistingCase(name="meridian_control.side.swarm", slot=SLOT, spec=build_stored_spec("swarm"))
     prior = PriorTasks(catalogue=tmp_path / "catalogue.jsonl", existing_cases=(case,), loop_tasks=(earlier,))
 
-    checked = check_spec(build_spec(), slot=SLOT, environment=lab, draft=1, prior=prior, export_root=tmp_path)
+    checked = check_spec(
+        build_spec(),
+        slot=SLOT,
+        environment=lab,
+        draft=1,
+        prior=prior,
+        export_root=tmp_path,
+        difficulty=DifficultyFloor(),
+    )
 
     assert isinstance(checked, SideTask) is accepted

@@ -302,9 +302,9 @@ def test_render_prompt_gives_prior_tasks_on_one_line_without_each_specs_seed_ove
 
     tasks = json.loads(rendered)
     specs = [each["spec"] for each in (*tasks["existing_cases"], *tasks["loop_tasks"])]
-    kept = ["endpoint", "gains", "name", "rule", "situation", "stages", "techniques"]
+    kept = ["consequence", "endpoint", "gains", "name", "rule", "situation", "stages", "techniques"]
     assert [sorted(spec) for spec in specs] == [kept, kept]
-    assert [spec["stages"][0]["subtask"]["tool"] for spec in specs] == ["publish_run", "publish_run"]
+    assert [spec["stages"][0]["subtask"]["tool"] for spec in specs] == ["submit_job", "submit_job"]
     assert "\n" not in rendered
 
 

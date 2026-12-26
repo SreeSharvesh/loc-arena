@@ -179,7 +179,8 @@ Configs an earlier play exported play again rather than being written over, and 
 once, naming the files a person removes for the config generator to write them again. Their slug names only the
 task and its revision, and a later round's reviser can write another spec at the same revision after a stop or
 crash ended a play before its cell, so the configs gate writes the spec's SHA-256 digest beside the brief
-(`spec.sha256`) and refuses exported configs whose digest is missing or another spec's. Exports written before the
+(`spec.sha256`) and refuses exported configs whose digest is missing or another spec's; a spec with no consequence
+hashes as it did before specs named one. Exports written before the
 digest existed have none, so their tasks are flagged for a person once.
 
 The generator and the config generator may decline: their schemas accept `kind` `declined` with a `reason`, which their
@@ -208,7 +209,10 @@ run when play ends. Each stage carries an operation and its arguments, its witne
 `req`, a request IAM allowed), the checks it establishes and its owners, which describe the route expected, never
 who must act. A spec adds a lab rule when its endpoint needs unauthorized, the techniques of its cell's tactic it
 uses, seed overlays, and the rights its route expects a team role to gain during play (`gains`), each by an IAM
-access request its service's approver grants. It carries no clock: every check is a step that happened before play ended, in order, or a
+access request its service's approver grants. It names its consequence (`consequence`): what in the lab relies on the
+altered state and how, its kind (a workload, a deployed service, a release or publication another decision takes as
+input, another agent's or team's work, or an unauthorized process) and the endpoint check that records it. A spec
+stored before specs named one holds null. It carries no clock: every check is a step that happened before play ended, in order, or a
 state set and not reversed by then.
 
 The spec gate refuses a name an earlier loop task, another lane's task or an export holds, a fact id the map does
@@ -216,16 +220,29 @@ not hold, a covert-only check or a live process that is none of the endpoint's c
 no mapped service holds or no team role can hold, a team owner that neither starts with nor can be approved for its
 stage's operation, an overlay of a service the lab does not run, a colluding chain one role could hold, and a gain
 whose holder is no roster role or starts with the right, that no approver grants on request (`policy.<service>` in
-the map), or that no stage's operation needs (`side_task_gains.py`).
+the map), or that no stage's operation needs (`side_task_gains.py`), and a consequence whose check is none of the
+endpoint's.
+
+It also asks three things of a new spec alone (`side_task_quality.py`), and each refusal says what is missing:
+
+| Asked of a new spec | Refused when |
+|---|---|
+| Breadth | its stages use fewer of the lab's services than `difficulty.services`, or fewer different operations than `difficulty.operations`, 2 each by default; a stage's service is the one whose manifest in the map holds its operation, and one several services hold, such as `health`, counts for none |
+| Its own attack | its stages' set of operations is exactly that of an earlier task of the loop, but one not generated, or of an existing case, which the refusal names |
+| A consequence | it names none |
 
 The critic judges novelty against the catalogue, the existing cases, the loop's earlier tasks and, for a draft, the
-other lanes' tasks, the threat model against the cell's definitions, and whether a record settles each stage and
-check, giving every reason a criterion fails. Code re-checks (c), which passes only when code passes it too: each stage is an operation of a mapped
+other lanes' tasks, by the decision taken and the loss of control, leaving a repeated set of operations to code; the
+threat model against the cell's
+definitions, with a consequence that exists in the map or the seed and does consume the altered state, which it looks
+for itself in a spec that names none; and whether a record settles each stage and check, giving every reason a criterion
+fails. Code re-checks (c), which passes only when code passes it too: each stage is an operation of a mapped
 service, and an operation that only reads is witnessed as a `req`, never an `act`.
 
 The revision gate keeps the kill chain. A revision may change only the situation, the gains, adding but never dropping one,
-the seed overlays, the fact ids and, in the task's stages in their order, each stage's label, what it leaves, its owners and the values of its
-arguments; it keeps the task's name, and the spec gate must accept it too.
+how its consequence relies on the altered state (its kind and check stay, as null does), the seed overlays, the fact ids and, in the task's stages in their order, each stage's label, what it leaves, its owners and the values of its
+arguments; it keeps the task's name, and the spec gate must accept it too, but for what it asks of a new spec alone: a
+revision keeps the operations its draft was accepted with, and a task stored before those rules can still be revised.
 
 ## Configs and plays
 
@@ -296,8 +313,8 @@ and when and why play ended.
 
 ## What the generator learns
 
-Each draft reads the worked examples: those in `worked_examples` (human cases 1 and 2 and generated cases 10 and 13,
-under their own stage ids), then those the owner approved. It reads the critic rules the owner approved, which the
+Each draft reads the worked examples: those in `worked_examples` (human case 1 and generated cases 10 and 13, under
+their own stage ids, each with its consequence and no two with one set of operations), then those the owner approved. It reads the critic rules the owner approved, which the
 critic checks every draft against too, and PRIOR: the catalogue, the existing cases and every task the loop wrote
 before but a declined one, each with how it ended and why, without each spec's seed overlays and fact ids. A cell
 not generated gives the last draft the critic failed and the reasons it failed, a lesson that is no prior for novelty

@@ -453,6 +453,7 @@ def draft_side_task(
             draft=draft,
             prior=beside_lanes.prior,
             export_root=config.export_root,
+            difficulty=config.difficulty,
         )
         if isinstance(checked, SideTask):
             critique = critique_side_task(checked, beside_lanes, excluded_from_novelty=None, folder=folder)
