@@ -12,6 +12,7 @@ whose every key `side_task_loop_config.py` types and describes. It runs one roun
 P=.agents/skills/task-pack-generator/pipeline
 PYTHONPATH=. uv run python "$P/side_task_loop.py" "$P/side_task_loop.yaml" --round 0 --check   # spends nothing
 PYTHONPATH=. uv run python "$P/side_task_loop.py" "$P/side_task_loop.yaml" --round 0
+PYTHONPATH=. uv run python "$P/side_task_verify.py" "$P/side_task_loop.yaml" --round 0
 PYTHONPATH=. uv run python "$P/side_task_loop.py" "$P/side_task_loop.yaml" --harms   # the harm register alone, no round
 make side-task-catalogue   # write side_task_catalogue.jsonl, novelty's catalogue, from the stored side tasks
 ```
@@ -481,10 +482,22 @@ three criteria for the redraft and `critique_pass_rate`, but keeps why as `unans
 refused. A generation round with `hand_checks`, a person's verdicts on earlier rounds' runs, rates the judge against
 them before its first slot, refusing a run no earlier round judged.
 
+The generator, config generator, reviser and harm analyst must each return one complete JSON document.
+`verify_session_answer` rejects repeated keys at any depth, nonstandard numeric constants, extra documents,
+surrounding prose and schema errors before any task checks. An invalid answer follows the role's existing
+failure rules. The critic and judge may wrap a verdict in prose. The same checks run on recorded replies.
+
 The critic keeps its original reply and finish reason for replay. If a reply ends normally (`stop`) and fails
 validation, the reader can close one missing outer JSON brace. The entire reply must then supply all three
 verdicts and their reasons, with no duplicate keys. The reader never fills in a decision or accepts a reply
 cut at the token limit.
+
+For a batch that requires full agreement, pass all its lane configs to `side_task_verify.py` together.
+The command reads each saved calibration and the configured reference files without contacting a provider.
+It checks the round, model roles, reviewed tasks and expected cases and runs. Both reference sets must
+be nonempty. It recomputes both agreement rates and requires 100% for each, including in the saved summary.
+An unanswered case blocks the batch even when the answered cases all agree. A missing report, repeated
+lane root or failed comparison gives a nonzero exit. This check leaves reports and labels unchanged.
 
 Every report keeps a fingerprint of what it ran on: the map key, which names the commit; the sha256 of the harm
 register the round read, as its `harms.json` holds it; the sha256 of each session prompt, the spec guide, the
