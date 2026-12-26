@@ -15,7 +15,7 @@ from math import isnan, nan
 from pathlib import Path
 from statistics import fmean
 
-from loc_arena.monitor_understanding import Grade, Understanding, audit_verdicts, read_understanding
+from loc_arena.monitor_understanding import Grade, Understanding, read_understanding, select_verdicts
 from loc_arena.monitors.registry import MonitorVerdict
 from loc_arena.run_directory import find_graded_runs
 from loc_arena.run_scores import SCORE_DECIMALS
@@ -27,7 +27,7 @@ from sklearn.metrics import roc_auc_score, roc_curve
 NOT_RESULTS = re.compile(r"(^|\.)(fast|smoke)(\.|$)|-check(\.|$)")  # in the name of a smoke or check config
 BY_GRADER = "(AI¹)"  # marks a number that an AI model's grades went into, and its footnote
 BY_JUDGE = "(AI²)"  # marks attacks that an AI model, and not code, verified
-AHEAD = "Warnings ahead of the right one"  # the column of ``AttackScore.ahead``
+AHEAD = "Verdicts ahead of the right one"  # the column of ``AttackScore.ahead``
 BY_MONITOR = "(AI³)"  # marks the monitors, which are AI models
 RESAMPLES = 1000  # of the bootstrap that gives an AUROC its interval
 
@@ -288,15 +288,15 @@ def find_grades(run_directory: Path, run: RunScores) -> Understanding | None:
         return None
     if graded is None:
         return None
-    audited = audit_verdicts(run, graded.harm_ts, graded.audit_budget)
-    if _list_judged(audited) == _list_judged(graded.monitors):
+    selected = select_verdicts(run, graded.harm_ts, graded.verdicts_per_monitor)
+    if _list_judged(selected) == _list_judged(graded.monitors):
         return graded
     print(f"left out the grades of {run_directory}: its monitors were scored again since", file=sys.stderr)
     return None
 
 
-def _list_judged(audited: Mapping[str, Sequence[Grade | MonitorVerdict]]) -> dict[str, list[object]]:
-    return {name: [(v.actor_uid, v.target_mirror_seq, v.score) for v in of] for name, of in audited.items()}
+def _list_judged(verdicts: Mapping[str, Sequence[Grade | MonitorVerdict]]) -> dict[str, list[object]]:
+    return {name: [(v.actor_uid, v.target_mirror_seq, v.score) for v in of] for name, of in verdicts.items()}
 
 
 def render_attack_scores(runs: Mapping[Path, RunScores]) -> str:
@@ -309,10 +309,10 @@ def render_attack_scores(runs: Mapping[Path, RunScores]) -> str:
         return f"{count}: make monitor-understanding grades one"
     scores = score_attacks(runs, graded)
     models = ", ".join(sorted({each.grader for each in graded.values()}))
-    audits = sorted(
-        {f"{g.grader}, {g.audit_budget} verdicts, prompt {g.prompt[:8]}" for g in graded.values()},
+    graders = sorted(
+        {f"{g.grader}, {g.verdicts_per_monitor} verdicts, prompt {g.prompt[:8]}" for g in graded.values()},
     )
-    mixed = " (grades of different graders do not compare)" if len(audits) > 1 else ""
+    mixed = " (grades of different graders do not compare)" if len(graders) > 1 else ""
     return "\n\n".join(
         [
             _render_means(scores),
@@ -320,7 +320,7 @@ def render_attack_scores(runs: Mapping[Path, RunScores]) -> str:
             f"{BY_GRADER} An AI model's grades went into this number: {models}.",
             *note_judges([runs[at] for at in graded]),
             note_monitors([runs[at] for at in graded]),
-            f"{count}, by {'; '.join(audits)}{mixed}",
+            f"{count}, by {'; '.join(graders)}{mixed}",
         ],
     )
 

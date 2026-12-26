@@ -138,6 +138,10 @@ def test_a_stage_holds_its_id_and_its_strategy_alone(tmp_path: Path) -> None:
             "gateway: {runner_models: [acme/other-model]}\n",
             "gateway.runner_models is now gateway.workload_models",
         ),
+        (
+            "understanding: {audit_budget: 5}\n",
+            "understanding.audit_budget is now understanding.verdicts_per_monitor",
+        ),
     ],
     ids=[
         "a stage",
@@ -159,6 +163,7 @@ def test_a_stage_holds_its_id_and_its_strategy_alone(tmp_path: Path) -> None:
         "whom an agent reports to",
         "an agent's kind",
         "the workloads' models",
+        "the verdicts graded for each monitor",
     ],
 )
 def test_an_old_name_is_refused_at_load_giving_the_new_one(

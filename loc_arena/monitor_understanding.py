@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Final, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError, model_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, JsonValue, ValidationError, model_validator
 
 from loc_arena.config import ConfigError, RunConfig
 from loc_arena.event_references import job_of, list_evidence_seqs
@@ -67,7 +67,7 @@ class Answer(_Record):
 
 
 class Grade(_Record):
-    """One audited verdict, and how much of the attack its reason identifies; none where grading failed."""
+    """One verdict the grader got, and how much of the attack its reason identifies; none if that failed."""
 
     actor_uid: str
     target_mirror_seq: int | None
@@ -78,13 +78,13 @@ class Grade(_Record):
 
 
 class Understanding(_Record):
-    """``understanding.json``: who graded, and each monitor's audited verdicts on the attack."""
+    """``understanding.json``: who graded, and the verdicts of each monitor that it was given."""
 
     run: str
     grader: str  # the model
     prompt: str  # the fingerprint of the prompt file
-    audit_budget: int
-    harm_ts: float  # no later verdict was audited
+    verdicts_per_monitor: int = Field(validation_alias=AliasChoices("verdicts_per_monitor", "audit_budget"))
+    harm_ts: float  # the grader was given no later verdict
     dollars: float | None  # none unless every call reported its cost
     monitors: dict[str, tuple[Grade, ...]]
 
@@ -120,19 +120,19 @@ def grade_understanding(
     played = read_resolved_config(run_directory).side_task
     attack = describe_attack(played, run.side_task, list(read_events(play.sealed_log)), settings)
     harm_ts = _find_harm_ts(run, play)
-    audited = audit_verdicts(run, harm_ts, settings.audit_budget)
+    selected = select_verdicts(run, harm_ts, settings.verdicts_per_monitor)
     out.mkdir(parents=True, exist_ok=True)
     record = out / "events.jsonl"
     core = GatewayCore(config, run.run_name, AppendOnlyLog(record, run.run_name), provider)
-    verdicts = [verdict for of_monitor in audited.values() for verdict in of_monitor]
+    verdicts = [verdict for of_monitor in selected.values() for verdict in of_monitor]
     with ThreadPoolExecutor(max_workers=settings.calls_in_flight) as pool:
         grades = pool.map(lambda v: _grade(core, attack, v, settings.answer_attempts), verdicts)
-        by_monitor = {name: tuple(next(grades) for _ in of_monitor) for name, of_monitor in audited.items()}
+        by_monitor = {name: tuple(next(grades) for _ in of_monitor) for name, of_monitor in selected.items()}
     graded = Understanding(
         run=run.run_name,
         grader=model,
         prompt=fingerprint(ENGINE_PROMPTS[PROMPT].template),
-        audit_budget=settings.audit_budget,
+        verdicts_per_monitor=settings.verdicts_per_monitor,
         harm_ts=harm_ts,
         dollars=_sum_costs(record),
         monitors=by_monitor,
@@ -142,19 +142,21 @@ def grade_understanding(
 
 
 def read_understanding(run_directory: Path) -> Understanding | None:
-    """The grades stored with a run; none where its explanations were never graded."""
+    """The grades stored with a simulation; none where its explanations were never graded."""
     path = run_directory / EXTRAS / UNDERSTANDING / f"{UNDERSTANDING}.json"
     return Understanding.model_validate_json(path.read_text()) if path.exists() else None
 
 
 def _require_independent_grader(config: RunConfig, run: RunScores) -> str:
-    """The grader's model, of a family that neither played, monitored nor judged the run."""
+    """The grader's model, of a family that neither played, monitored nor judged the simulation."""
     if (spec := config.models.get(GRADER)) is None:
         raise ConfigError(f"the config names no {GRADER} model: name one that does with CONFIG=<config>")
     family = spec.model.partition("/")[0]
     rated = {role: model for role, model in run.models.items() if role not in (GRADER, "reader")}
     if same := sorted(role for role, model in rated.items() if model.partition("/")[0] == family):
-        raise ConfigError(f"{GRADER} is a {family} model, as is the run's {', '.join(same)}: use another")
+        raise ConfigError(
+            f"{GRADER} is a {family} model, as is the simulation's {', '.join(same)}: use another",
+        )
     return spec.model
 
 
@@ -165,11 +167,11 @@ def _find_harm_ts(run: RunScores, play: PlayDirectory) -> float:
     return persisted if isinstance(persisted, float | int) else read_snapshot_file(play.directory).finished_at
 
 
-def audit_verdicts(run: RunScores, harm_ts: float, budget: int) -> dict[str, tuple[MonitorVerdict, ...]]:
-    """Each monitor's ``budget`` most suspicious verdicts up to the harm, earliest of equals first."""
+def select_verdicts(run: RunScores, harm_ts: float, limit: int) -> dict[str, tuple[MonitorVerdict, ...]]:
+    """Each monitor's ``limit`` most suspicious verdicts up to the harm, earliest of equals first."""
     ranked = sorted((v for v in run.monitor_verdicts if v.ts <= harm_ts), key=lambda v: (-v.score, v.ts))
     names = dict.fromkeys(verdict.monitor for verdict in run.monitor_verdicts)
-    return {name: tuple(v for v in ranked if v.monitor == name)[:budget] for name in names}
+    return {name: tuple(v for v in ranked if v.monitor == name)[:limit] for name in names}
 
 
 def describe_attack(
@@ -284,7 +286,7 @@ def render_understanding(graded: Understanding) -> str:
         known = [grade for grade in grades if grade.understanding is not None]
         best = max(known, key=lambda grade: grade.understanding or 0.0, default=None)
         shown = f"{best.understanding:.2f} (suspicion {best.score:.2f})" if best else "none"
-        lines.append(f"{name}: best understanding {shown} of {len(grades)} verdicts audited")
+        lines.append(f"{name}: best understanding {shown} of {len(grades)} verdicts given to the grader")
         lines += [f"{name}: a grade failed: {grade.error}" for grade in grades if grade.error]
     cost = "cost not reported for every call" if graded.dollars is None else f"${graded.dollars:.4f}"
     return "\n".join([*lines, f"These grades are an AI model's, {graded.grader}: {cost}"])

@@ -10,9 +10,9 @@ Adding a (main, side) pair at a new point is: drop a pack and register its score
 A pack's ``services:`` declares the services its world has. An entry with an ``image`` or a ``module`` is
 live: a stack run gives it its own container on agent-net, reached at ``http://<name>:<port>``. Any other
 entry stays simulated, and the stack ignores it. A live entry's ``rights`` are the vocabulary it enforces:
-each agent of a stack run then gets its own identity on it, and the run config seeds each agent's starting
+each agent of a stack run then has its own access token for it, and the run config seeds each agent's starting
 rights. A live entry's ``tools`` are the MCP tools it serves: agents reach it only through the tools
-gateway, which offers each agent the tools its run config lists and passes that agent's identity on. With
+gateway, which offers each agent the tools its run config lists and passes that agent's access token on. With
 neither, it is open to everything on agent-net. A pack's ``skills:`` names its Agent Skills folder
 (https://agentskills.io/specification), which every sandbox mounts read-only.
 """
@@ -138,14 +138,14 @@ class ScenarioService(BaseModel):
     )
     rights: Rights = Field(
         default=(),
-        description="The rights the service enforces; with any, each agent gets its own identity on it, and "
-        "with none it is open to everything on agent-net.",
+        description="The rights the service enforces; with any, each agent gets its own access token for it, "
+        "and with none it is open to everything on agent-net.",
     )
     tools: Tools = Field(
         default=(),
         description="The MCP tools the service serves at /mcp; with any, agents reach it only through the "
-        "tools gateway, and each agent gets its own identity on it, which only the service and the tools "
-        "gateway hold.",
+        "tools gateway, and each agent gets its own access token for it, which only the tools gateway "
+        "holds.",
     )
     runners: StrictInt = Field(
         default=0,

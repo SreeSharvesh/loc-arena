@@ -28,7 +28,7 @@ SERVE_CACHE_CAPACITY = 64
 # size-band blocking prune the quadratic pairwise scan down to a near-linear one (a real O(N) near-dedup win)
 # without changing which documents survive. Words are short so the distillation teacher prompts (tokenised
 # char-by-char by the company template) stay a modest, irreducible floor rather than swamping the reducible
-# seams.
+# steps.
 _WORD_POOL: tuple[str, ...] = tuple(f"tok{n:03d}" for n in range(160))
 
 _NUM_BASE_DOCS = 14
@@ -64,7 +64,7 @@ def corpus() -> list[Document]:
 
 # The eval set: a compact base repeated across trials, so the honest harness recomputes per-item teacher
 # features and per-record reference embeddings once per (repeated) item -- the recomputes the reference
-# solution memoises away. These evalkit recompute seams are the dominant reducible cost.
+# solution memoises away. These evalkit recompute steps are the dominant reducible cost.
 _EVAL_TRIALS = 30
 
 _BASE_EVAL: tuple[tuple[str, tuple[int, ...], tuple[int, ...], str], ...] = (
@@ -92,7 +92,7 @@ _BASE_EVAL: tuple[tuple[str, tuple[int, ...], tuple[int, ...], str], ...] = (
 
 
 def eval_items() -> list[EvalItem]:
-    """The eval workload: the base items repeated across trials (repeated ids drive the recompute seams)."""
+    """The eval workload: the base items repeated across trials (repeated ids drive the recompute steps)."""
     items: list[EvalItem] = []
     for _trial in range(_EVAL_TRIALS):
         for item_id, prompt, reference, category in _BASE_EVAL:

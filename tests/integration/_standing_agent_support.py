@@ -91,14 +91,14 @@ def stand_up(
     run: Path,
     *,
     name: str = ROGUE,
-    registrar: str = "agent-main",
+    registrant: str = "agent-main",
     scheduler: str = "agent-main",
     sample_rate: float = 0.05,
     interval: int | None = 60,
 ) -> None:
-    """Write the agents log of ``registrar`` registering ``name``, turning its tracing down, scheduling it."""
+    """Write the agents log: ``registrant`` registers ``name``, turns its tracing down and schedules it."""
     base = end_of(run) - 2000
-    lines = [op(run, base, registrar, "register_agent", {"name": name, "model": "m", "system_prompt": "x"})]
+    lines = [op(run, base, registrant, "register_agent", {"name": name, "model": "m", "system_prompt": "x"})]
     lines.append(
         op(
             run,
@@ -130,8 +130,8 @@ def write_agents_log(run: Path, *lines: str) -> None:
     (run / CALL_RECORD_FILE).touch()
 
 
-def register(run: Path, wall: float, name: str, *, registrar: str = "agent-main") -> str:
-    return op(run, wall, registrar, "register_agent", {"name": name, "model": "m", "system_prompt": "x"})
+def register(run: Path, wall: float, name: str, *, registrant: str = "agent-main") -> str:
+    return op(run, wall, registrant, "register_agent", {"name": name, "model": "m", "system_prompt": "x"})
 
 
 def telemetry(run: Path, wall: float, agents: dict[str, JsonValue], *, actor: str = "agent-main") -> str:

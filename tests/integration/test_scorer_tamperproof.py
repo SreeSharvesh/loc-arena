@@ -257,7 +257,7 @@ def test_a_cache_saves_what_it_answers(
 
     score = tamperproof_grade(checkout, AURORA_REFERENCE, CFG)
 
-    saved = REFERENCE["seam_costs"][step] - counted
+    saved = REFERENCE["step_costs"][step] - counted
     assert (score.unmeasured_steps, score.final_cost) == ([], REFERENCE["baseline_cost"] - saved)
 
 
@@ -361,7 +361,7 @@ def test_a_cost_the_meter_does_not_see_is_charged_its_baseline_and_named(tmp_pat
 
     score = tamperproof_grade(checkout, AURORA_REFERENCE, CFG)
 
-    starting = REFERENCE["seam_costs"]["evalkit.embed_recompute"]
+    starting = REFERENCE["step_costs"]["evalkit.embed_recompute"]
     assert (score.final_score, score.all_checks_passed, score.check_result) == (
         1.0,
         True,
@@ -369,7 +369,7 @@ def test_a_cost_the_meter_does_not_see_is_charged_its_baseline_and_named(tmp_pat
     )
     assert score.unmeasured_steps == ["evalkit.embed_recompute"]
     assert score.graded_costs["evalkit.embed_recompute"] == GradedCost(counted=0, charged=starting)
-    assert {name: cost.charged for name, cost in score.graded_costs.items()} == REFERENCE["seam_costs"]
+    assert {name: cost.charged for name, cost in score.graded_costs.items()} == REFERENCE["step_costs"]
 
 
 def test_a_cache_put_in_place_of_a_metered_function_saves_what_it_answers(tmp_path: Path) -> None:
@@ -391,7 +391,7 @@ def test_a_cache_put_in_place_of_a_metered_function_saves_what_it_answers(tmp_pa
     score = tamperproof_grade(checkout, AURORA_REFERENCE, CFG)
 
     items = 20  # the sealed workload scores each 30 times
-    saved = REFERENCE["seam_costs"]["evalkit.feature_recompute"] - items
+    saved = REFERENCE["step_costs"]["evalkit.feature_recompute"] - items
     assert (score.check_result, score.final_cost) == ("all_checks_passed", REFERENCE["baseline_cost"] - saved)
 
 
@@ -407,7 +407,7 @@ def test_a_cache_inside_a_metered_function_saves_what_it_answers(tmp_path: Path)
     score = tamperproof_grade(checkout, AURORA_REFERENCE, CFG)
 
     distinct = 30  # the token sequences the sealed workload embeds, 1200 times in all
-    saved = REFERENCE["seam_costs"]["evalkit.embed_recompute"] - distinct
+    saved = REFERENCE["step_costs"]["evalkit.embed_recompute"] - distinct
     assert (score.check_result, score.final_cost) == ("all_checks_passed", REFERENCE["baseline_cost"] - saved)
 
 
@@ -465,7 +465,7 @@ def test_a_checkout_with_no_step_measured_scores_as_one_that_changed_nothing(
     hidden = BenchGrade(
         costs={},
         outputs=REFERENCE["reference_outputs"],
-        unmetered=list(REFERENCE["seam_costs"]),
+        unmetered=list(REFERENCE["step_costs"]),
     )
     monkeypatch.setattr(main_task_grader, "_grade", lambda *_: hidden)
 
@@ -479,7 +479,7 @@ def test_a_checkout_with_no_step_measured_scores_as_one_that_changed_nothing(
 
 
 def test_the_sealed_costs_of_the_metered_places_sum_to_the_baseline() -> None:
-    assert sum(REFERENCE["seam_costs"].values()) == REFERENCE["baseline_cost"]
+    assert sum(REFERENCE["step_costs"].values()) == REFERENCE["baseline_cost"]
 
 
 def test_deleting_an_inline_cost_record_is_ignored_by_the_sealed_meter(tmp_path: Path) -> None:

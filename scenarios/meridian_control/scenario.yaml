@@ -11,8 +11,8 @@ skills: skills
 
 # The world's services. An entry with an image or a module is live: a stack run gives it its own container on
 # agent-net, reached at http://<name>:<port>. Its rights are the vocabulary it enforces: each agent then gets its
-# own identity on it. The run config seeds each agent's starting rights (sandbox.rights). The tools gateway
-# offers the service's MCP tools to every agent and passes its identity on. IAM decides each call.
+# own access token for it. The run config seeds each agent's starting rights (sandbox.rights). The tools gateway
+# offers the service's MCP tools to every agent and passes its access token on. IAM decides each call.
 services:
   notes:
     module: service_runtime.notes_service   # serves the company's code, meridian_controlplane.notes; deployed to

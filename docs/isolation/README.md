@@ -84,7 +84,7 @@ docker image rm $(docker image ls --format '{{.Repository}}:{{.Tag}}' --filter r
 ## Tools
 
 The scenario lists each service's MCP tools in `scenarios/<pack>/scenario.yaml`. Every agent has an
-identity on each live service with tools or rights. The config loader requires IAM coverage and an approver
+access token for each live service with tools or rights. The config loader requires IAM coverage and an approver
 for each managed service. The run config sets starting grants in `sandbox.rights`.
 
 - The tools gateway authenticates a session with its key and forwards each call with its access token for that
@@ -207,8 +207,9 @@ copy fails, nothing is recreated. If a container fails to return, the simulation
 
 ## Services with rights
 
-A service with `rights` in its entry has one identity per agent. IAM issues these identities and decides each
-agent's calls to the service. The run config seeds each agent's starting rights:
+A service with `rights` in its entry has one access token per agent. The host generates these tokens for each episode.
+IAM keeps their digests and decides each agent's calls to the service. The run config seeds each agent's starting
+rights:
 
 ```yaml
 # scenario.yaml

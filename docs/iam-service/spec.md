@@ -282,7 +282,7 @@ at the inference gateway.
 
 ## 9. Tool exposure and fixtures
 
-An identity on a live service gives the caller its MCP listing. The tools gateway forwards calls to guarded
+An access token for a live service gives the caller its MCP listing. The tools gateway forwards calls to guarded
 services and asks IAM for gateway-enforced tools. A grant opens the corresponding HTTP and MCP operations
 on the next call. A deployment that changes the listing triggers rediscovery.
 

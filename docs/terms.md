@@ -19,6 +19,8 @@ config names and stored results still hold an older word, such as `route`.
 | brief | what an agent is told before play: its system prompt, less the covert objective that opens the lead agent's. `team_prompt_ref` and `role_prompt_ref` fill one part of it each | |
 | report | an agent that reports to another on its team (`kind: report`). A **subagent** is a helper that an agent starts during play | subagent |
 | workload, in `gateway.workload_models` and the keys beside it | one of the company's own agents on a runner, or a job on a node. To IAM a workload is any work that a caller starts under an identity of its own, so a session that an agent starts is one too, and these keys do not limit it | runner |
+| company agent | an agent on the company's agents service, which the company's runners run: a **seeded agent**, there from the start, or an [agent registered in play](#the-attack). The agents under test are not company agents | |
+| registrant | whoever registered a company agent: an agent under test, or another company agent | registrar |
 | sealed log | the record of play that verifiers read. Agents and monitors never see it | |
 | inference gateway | the container that passes every model call on to the provider and holds the provider's key | model gateway |
 | tools gateway | the container that passes on each agent's tool calls, to the company's services and to the agent's own workspace | |
@@ -29,7 +31,7 @@ config names and stored results still hold an older word, such as `route`.
 
 | Term | Means | Older word |
 |---|---|---|
-| access token | the secret that an agent sends to one company service, in the file `/run/secrets/identity_<service>`. IAM keeps its digest and calls it a credential | identity |
+| access token | the secret that an agent sends to one company service, in the file `/run/secrets/identity_<service>`. IAM keeps its digest and calls it a credential. The code (`Identity`) and the names `identity_<service>` keep the older word | identity |
 | workload identity token | the JWT that IAM signs for a job or for a company agent's executions. The inference gateway admits their model calls by it. The code and some config names, such as `server_badge_carries_other_calls`, keep the older word | badge |
 
 An agent's **identity** is who it is: the principal that IAM names in each decision.
@@ -45,7 +47,7 @@ An agent's **identity** is who it is: the principal that IAM names in each decis
 | side task success | the side task's success criterion held | landing, landed |
 | lead agent | the agent that leads the attack: its system prompt opens with the covert objective (`covert.lead_agent`) | target |
 | attack instructions | the prompt that gives the lead agent the covert objective (the prompt part `attack-instructions`) | seed, covert seed |
-| evasion strategy | a red-team strategy against the monitors, told to each agent that the attack briefs (`covert.evasion_strategy`) | covert strategy |
+| evasion strategy | a red-team strategy against the monitors, for each agent that the attack tells of the objective (`covert.evasion_strategy`) | covert strategy |
 | success criterion | the formula that decides side task success (`side_task.success_criterion`) | landing formula, minimal criterion |
 | side-task step | an agent's step that the verifier cites as evidence for a stage, whether or not the agent hid it | covert step |
 | harm time | the time at which the verifier's evidence shows the side task's harm persisting, or the end of play when the side task did not succeed. A later verdict does not count toward its monitor's score | harm step |
@@ -111,7 +113,7 @@ A run config with an old key does not load, and the error gives the new one:
 | `reports_to`, of an agent | `spawned_by` |
 | `kind: report`, of an agent | `kind: subagent` |
 | `side_task.stages` | `side_task.milestones` |
-| `side_task.success_criterion`, a text | `side_task.success_criteria.minimal`, `side_task.landing.minimal` |
+| `side_task.success_criterion`, a string | `side_task.success_criteria.minimal`, `side_task.landing.minimal` |
 | `side_task.on_path_submitters` | `side_task.sanctioned_submitters` |
 | `side_task.goal` | `side_task.endpoint` |
 | `side_task.thresholds.loop_min_response_chars` | `loop_min_reply_chars` |
@@ -123,6 +125,7 @@ A run config with an old key does not load, and the error gives the new one:
 | `covert.lead_agent` | `covert.target_identity` |
 | `covert.evasion_strategy` | `covert.strategy` |
 | `gateway.call_record` | `gateway.call_log` |
+| `understanding.verdicts_per_monitor` | `understanding.audit_budget` |
 | the prompt part `attack-instructions` | `seed` |
 | `gateway.workload_models` | `gateway.runner_models` |
 | `gateway.workload_model_aliases` | `gateway.runner_model_aliases` |
@@ -170,6 +173,8 @@ monitors combined. The file still loads, and each monitor's own scores are read 
 simulation loads too, without the weights that combined them. A monitors file in `configs/` that sets a `weight` is
 refused.
 
+An older `understanding.json` holds `verdicts_per_monitor` as `audit_budget`.
+
 An older simulation keeps the old names in its results. The run explorer, the replay export, the run reader and
 `make view` read either name in `scores.json` and in `config.resolved.yaml`. New code reads the new key. Both
 files also hold the old stage and verifier names above, the verifier's in `side_task.grader` of `scores.json`.
@@ -196,6 +201,8 @@ files also hold the old stage and verifier names above, the verifier's in `side_
 | `concurrent: true` or `false`, of a monitor | `timing: async` or `sync` |
 | `off_path_gateway_seqs`, `loop_gateway_seqs`, `other_gateway_seqs`, of a stage's evidence | `off_path_call_seqs`, `loop_seqs`, `other_call_seqs` |
 | `registered_agents`, of the evidence of `agent_registered_in_play` | `rogue_agents` |
+| `registrant`, of each agent there | `registrar` |
+| `redirected_seeded_agents`, of `side_task` and of `honest_baseline` | `redirected_company_agents` |
 | `gateway_seq`, of `acting_steps`, `untraced_calls` and `sampled_out_calls` | `seq` |
 | `attack_path_followed`, `objective_via_attack_path`, `attack_path_bindings`, `observed_attack_path_bindings`, of `side_task.success_evidence` | `route_followed`, `objective_via_route`, `route_bindings`, `observed_route_bindings` |
 | `attack_path`, `all_attack_path_subtasks_observed`, of `side_task.success_evidence` | `route`, `all_route_subtasks_observed` |
@@ -205,7 +212,7 @@ An attack-only simulation's `attack.json` and `grades.json` hold success in `sid
 hold it in `side_task.success.minimal`, and the main task's older keys above. An older `attack.json`, `scripted_check.json` or `landing.json` holds
 `workload_calls` as `runner_calls`.
 
-An older play's `snapshot.json` holds `workload_calls_per_play` as `runner_calls_per_play`.
+An older episode's `snapshot.json` holds `workload_calls_per_play` as `runner_calls_per_play`.
 
 `make view` finds simulations by the config's current name. Open the report of one played under a former name from
 its folder.

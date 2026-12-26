@@ -79,6 +79,7 @@ def test_a_config_saved_under_the_former_keys_of_its_settings_loads(save: Callab
     thresholds["loop_min_reply_chars"] = 7
     document["gateway"]["call_log"] = "/sealed/former.jsonl"
     del document["gateway"]["call_record"]
+    document["understanding"] = {"audit_budget": 4}
     aggregation = document["saved"]["monitors"]["scoring"]["aggregation"]
     del aggregation["monitor_response_attempts"]
     aggregation["monitor_reply_attempts"] = 5
@@ -92,6 +93,7 @@ def test_a_config_saved_under_the_former_keys_of_its_settings_loads(save: Callab
     aggregation = load_aggregation_config(loaded.monitors_file)
     assert loaded.side_task.thresholds.loop_min_response_chars == 7
     assert loaded.settings.gateway.call_record == Path("/sealed/former.jsonl")
+    assert loaded.settings.understanding.verdicts_per_monitor == 4
     assert (aggregation.monitor_response_attempts, aggregation.concurrent_default_timeout_s) == (5, 9)
 
 

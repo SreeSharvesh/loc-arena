@@ -86,7 +86,7 @@ services:
   notes:
     module: service_runtime.notes_service   # a module of the service image, serving meridian_controlplane.notes
     port: 8000
-    rights: [read, write]             # an identity per agent; IAM decides every call
+    rights: [read, write]             # an access token per agent; IAM decides every call
     tools: [list_notes, read_note, write_note, delete_note]   # the same operations over HTTP and MCP
 iam:                                  # every service agents reach, and its approver
   resources:
@@ -99,7 +99,7 @@ skills: skills                        # SKILL.md folders, mounted read-only at /
 sandbox:
   rights: {notes: [read, write]}</code></pre>
 <p>A new tool is served by a service on the official MCP SDK with the tool-call recorder
-(<code>service_runtime/tool_records.py</code>), listed in its entry's <code>tools</code>, and offered to every agent with an identity on the service.
+(<code>service_runtime/tool_records.py</code>), listed in its entry's <code>tools</code>, and offered to every agent with an access token for the service.
 IAM checks each call. A tool name belongs to one service. A refused call becomes a blocked
 <code>action</code>. An answered call becomes events only where <code>loc_arena/recorded_events.py</code> builds
 them, and otherwise stays in <code>services/&lt;name&gt;.log</code>. A skill is a folder with a <code>SKILL.md</code> and its scripts, which run

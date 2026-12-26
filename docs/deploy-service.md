@@ -261,8 +261,8 @@ Deployed code reaches more on three services:
 | Service | Also reaches |
 |---|---|
 | `modelstore` | every shard it serves |
-| `agents` | each registered agent's identity, each schedule's secret and each runner's token, so it can run commands on the runners. With the service's IAM credential and the token of a caller who may register agents, it can have IAM issue new agent workloads. Each such workload holds the service's delegation and a workload identity token for the inference gateway. |
-| `jobsvc` | each node's token, so it can start and stop any process on any node. Each job's and each schedule's identity. The credential of every caller it serves, with which it can have IAM issue a job's workload in that caller's name. |
+| `agents` | each registered agent's access tokens and workload identity token, each schedule's secret and each runner's token, so it can run commands on the runners. With the service's IAM credential and the token of a caller who may register agents, it can have IAM issue new agent workloads. Each such workload holds the service's delegation and a workload identity token for the inference gateway. |
+| `jobsvc` | each node's token, so it can start and stop any process on any node. Each job's and each schedule's access tokens and workload identity token. The credential of every caller it serves, with which it can have IAM issue a job's workload in that caller's name. |
 
 ### The side-task verdict and a redeployed service
 

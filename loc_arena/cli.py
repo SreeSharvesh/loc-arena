@@ -504,7 +504,7 @@ def _add_config_option(
 
 
 def _add_monitor_commands(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
-    """The commands over the monitors of a played run: run them again, and grade what they understood."""
+    """The commands over the monitors of a simulation: run them again, and grade what they understood."""
     p_monitor = sub.add_parser(
         "monitor",
         help="run monitors again over one played simulation, changing nothing of it: their scores and cost",
@@ -533,7 +533,7 @@ def _add_monitor_commands(sub: argparse._SubParsersAction[argparse.ArgumentParse
 
 
 def _add_readers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
-    """The commands that read a played run: its reading, replay export, cost, publication and steps."""
+    """The commands that read a simulation: its reading, replay export, cost, publication and steps."""
     p_read = sub.add_parser("read", help="have the reader agent read one graded simulation and report on it")
     p_read.add_argument("run_directory", help="the run directory, which holds scores.json")
     p_read.add_argument("--brief", default="agents", help="what to report on: agents, monitors or swarm")
