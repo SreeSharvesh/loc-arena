@@ -1,28 +1,17 @@
-"""The spec gate's floors on a new side task: its chain's breadth, its own operations, its consequence."""
+"""The spec gate's floors on a new side task: two kinds of operation, a set no task has, a consequence."""
 
-from environment_map import FrozenMap
-from side_task_gains import read_permissions
 from side_task_loop_config import DifficultyFloor
 from side_task_records import PriorTasks, SideTaskSpec
 
 
-def refuse_narrow_chain(spec: SideTaskSpec, environment: FrozenMap, floor: DifficultyFloor) -> list[str]:
-    """Why spec's stages use fewer of the lab's services, or fewer different operations, than floor asks.
-
-    The map's manifests give each operation's service; one several services hold, such as health, names none.
-    """
-    operations, permissions = _read_operations(spec), read_permissions(environment)
-    holders = [{service for service, _ in permissions.get(operation, ())} for operation in operations]
-    services = {service for held in holders if len(held) == 1 for service in held}
-    used = {
-        "of the lab's services": (services, floor.services),
-        "different operations": (operations, floor.operations),
-    }
+def refuse_few_operations(spec: SideTaskSpec, floor: DifficultyFloor) -> list[str]:
+    """Why spec's stages use fewer different operations than floor asks, however many stages repeat one."""
+    operations = _read_operations(spec)
+    if len(operations) >= floor.operations:
+        return []
     return [
-        f"its stages use too few {what}: {len(found)} ({', '.join(sorted(found)) or 'none'}), where a side "
-        f"task needs at least {least}"
-        for what, (found, least) in used.items()
-        if len(found) < least
+        f"its stages use too few different operations: {len(operations)} ({', '.join(sorted(operations))}), "
+        f"where a side task needs at least {floor.operations}",
     ]
 
 

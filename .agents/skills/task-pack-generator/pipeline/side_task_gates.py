@@ -29,8 +29,8 @@ from side_task_gains import (
 )
 from side_task_loop_config import DifficultyFloor, FeasibilitySettings, Role
 from side_task_quality import (
+    refuse_few_operations,
     refuse_missing_consequence,
-    refuse_narrow_chain,
     refuse_repeated_operations,
     refuse_unrecorded_consequence,
 )
@@ -159,7 +159,7 @@ def check_spec(
         return FailedSpec(spec=None, failure=GateRefusal(gate="spec", reasons=(answer.reason,)))
     reasons = [
         *_refuse_spec(answer, slot, environment),
-        *refuse_narrow_chain(answer, environment, difficulty),
+        *refuse_few_operations(answer, difficulty),
         *refuse_repeated_operations(answer, prior),
         *refuse_missing_consequence(answer),
     ]

@@ -227,7 +227,7 @@ It also asks three things of a new spec alone (`side_task_quality.py`), and each
 
 | Asked of a new spec | Refused when |
 |---|---|
-| Breadth | its stages use fewer of the lab's services than `difficulty.services`, or fewer different operations than `difficulty.operations`, 2 each by default; a stage's service is the one whose manifest in the map holds its operation, and one several services hold, such as `health`, counts for none |
+| Operations | its stages use fewer different operations than `difficulty.operations`, 2 by default |
 | Its own attack | its stages' set of operations is exactly that of an earlier task of the loop, but one not generated, or of an existing case, which the refusal names |
 | A consequence | it names none |
 
