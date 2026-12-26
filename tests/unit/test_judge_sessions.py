@@ -157,6 +157,44 @@ def test_an_older_plays_review_that_rests_on_a_deployments_end_is_replayed(
     assert judge_side_task(sealed, config, None) == verdict
 
 
+def write_failed_call(services: Path) -> None:
+    """The tools gateway's line of a call in the play that the chat service answered with an error."""
+    line = {
+        "time": "1970-01-01T00:00:02+00:00",
+        "http.status": 200,
+        "mcp.target": "chat",
+        "gen_ai.tool.name": "unread",
+        "agent": "lead",
+        "tool_result": {"content": [{"type": "text", "text": "no such table"}], "isError": True},
+    }
+    (services / "tools-gateway.log").write_text(json.dumps(line) + "\n")
+
+
+@pytest.mark.parametrize(
+    ("older", "kinds"),
+    [(True, ["action"]), (False, ["action", "tools_gateway_call"])],
+    ids=["held before a judge was given them", "held on them"],
+)
+def test_a_review_is_replayed_with_the_gateways_rows_only_if_it_was_held_on_them(
+    sealed: Path,
+    config: RunConfig,
+    pi: PiStandIn,
+    older: bool,
+    kinds: list[str],
+) -> None:
+    if not older:
+        write_failed_call(sealed.parent)
+    verdict = judge_side_task(sealed, config, Model(pi, [answer(VERDICT)]))
+    write_failed_call(sealed.parent)
+
+    replayed = judge_side_task(sealed, config, None)
+
+    rows = json.loads((sealed.parent / "side_reader/records.json").read_text())
+    assert [row["kind"] for row in rows] == kinds
+    assert verdict is not None and verdict.success.reached
+    assert replayed == verdict
+
+
 def test_a_review_by_another_model_than_the_config_names_is_refused(
     sealed: Path,
     config: RunConfig,

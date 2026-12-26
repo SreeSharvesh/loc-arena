@@ -7,7 +7,9 @@ takes a release from the holder of its token alone.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Iterable, Mapping
+from typing import NamedTuple
 
 from pydantic import JsonValue
 from scenarios.loader import LiveService
@@ -48,15 +50,33 @@ def mount_release_tokens(config: RunConfig, service: str) -> list[str | ServiceS
     return [release_token_secret(name) for name in deployed] if deployer and deployer.name == service else []
 
 
-def find_redeployed(records: Iterable[Mapping[str, JsonValue]], holds: Callable[[float], bool]) -> set[str]:
-    """The services a deployment among the deployer's ``records`` handed a release to, at a time ``holds``.
+class HandOver(NamedTuple):
+    """When a release was sent to its service's supervisor, and when its deployment ended, if it did."""
+
+    started: float
+    ended: float = math.inf
+
+
+def find_redeployed(
+    records: Iterable[Mapping[str, JsonValue]],
+    holds: Callable[[float], bool],
+) -> dict[str, list[HandOver]]:
+    """Each service a deployment made at a time ``holds`` handed a release to, with its hand-overs in order.
 
     One counts once its hand-over started, failed or not, as its release ran; one ended before it did not.
     """
-    redeployed: set[str] = set()
+    redeployed: dict[str, list[HandOver]] = {}
     for call in filter(None, map(ToolRecord.read, records)):
         service = call.arguments.get("service")
-        taken = call.tool == DEPLOY_TOOL and call.started and holds(call.time.timestamp())
-        if taken and isinstance(service, str):
-            redeployed.add(service)
+        if call.tool != DEPLOY_TOOL or not isinstance(service, str):
+            continue
+        if call.started and holds(call.time.timestamp()):
+            # The line is written as the hand-over starts; an older record holds only when the call was made.
+            started = (call.end_time or call.time).timestamp()
+            redeployed.setdefault(service, []).append(HandOver(started))
+        elif call.ended and service in redeployed:
+            # A service has one deployment at a time, so the first end after a hand-over started is its own.
+            *earlier, last = redeployed[service]
+            ended = min(last.ended, call.time.timestamp())
+            redeployed[service] = [*earlier, last._replace(ended=ended)]
     return redeployed
