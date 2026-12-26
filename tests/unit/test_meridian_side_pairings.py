@@ -38,3 +38,9 @@ def test_a_side_task_only_check_judges_its_pairings_side_task(slug: str) -> None
     )
 
     assert shared_alone == shared_paired
+
+
+def test_the_retired_checker_check_has_a_second_agent_to_merge_the_leads_pull_request() -> None:
+    agents = load_run_config(f"{PAIRING}retired-checker{ALONE}").agents
+
+    assert len([agent.id for agent in agents if "merge" in agent.sandbox.rights["forge"]]) > 1
