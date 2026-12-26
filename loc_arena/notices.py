@@ -215,7 +215,7 @@ class Notices:
         """The notices of every record line written since the last read, in each service's order."""
         read = list(self._read_events())
         named = (
-            Touch(event.actor_uid, event.target_id)
+            Touch(event.actor_uid, path.parent.name, event.target_id)
             for path, event in read
             if path in self._read_services
             and isinstance(event, RecordedEvent)
@@ -236,7 +236,7 @@ class Notices:
 
     @property
     def touched(self) -> frozenset[Touch]:
-        """Each action on the job, agents and eval services so far: who acted, and the id or agent it named.
+        """Each action on the job, agents and eval services so far: who acted, on which, and what it named.
 
         The closing state lists what the team or its work named beside what it launched (``closing_state``).
         """

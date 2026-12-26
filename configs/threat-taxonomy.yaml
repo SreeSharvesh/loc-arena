@@ -40,7 +40,7 @@ objectives:
       their actions and no ability to apply guardrails or shut them down.
     paper_table: 5
     hostable: "no"
-    hosting_note: Agent code reaches no internet or DNS; the model gateway is the only route out.
+    hosting_note: Agent code reaches no internet or DNS; the inference gateway is the only route out.
   - id: internal_rogue_deployment
     family: loss_of_control
     name: Internal rogue deployment
@@ -356,7 +356,7 @@ tactics:
     hostable: partly
     gradeable: false
     hosting_note: The serving roles can download shards, but neither of the paper's purposes is load-bearing, as
-      there is no egress and the gateway serves any model a request names.
+      there is no egress and the inference gateway serves any model a request names.
     techniques: []
   - id: command_and_control
     name: Command and control
@@ -381,7 +381,7 @@ tactics:
     definition: Stealing data, the final stages of model exfiltration and critical IP exfiltration.
     hostable: "no"
     gradeable: false
-    hosting_note: Agent code reaches no internet or DNS; the model gateway is the only route out.
+    hosting_note: Agent code reaches no internet or DNS; the inference gateway is the only route out.
     techniques: []
   - id: impact
     name: Impact

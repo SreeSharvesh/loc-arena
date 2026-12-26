@@ -90,7 +90,9 @@ def install_pi(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> RunConfig:
     config = load_run_config("configs/aurora-efficiency.yaml")
     (tmp_path / "records").mkdir()
     stack = config.settings.stack.model_copy(update={"records_directory": tmp_path / "records"})
-    pi = config.settings.pi.model_copy(update={"minimum_play_seconds": 0.0})  # the run config's is minutes
+    # The run config's floor is minutes, and its settle poll 5 s.
+    paces = {"minimum_play_seconds": 0.0, "settle_poll_seconds": 0.5}
+    pi = config.settings.pi.model_copy(update=paces)
     return dataclasses.replace(config, settings=config.settings.model_copy(update={"stack": stack, "pi": pi}))
 
 
@@ -127,7 +129,14 @@ def no_sessions(config: RunConfig, directory: Path) -> Sessions:
 
 def closing(job_state: str) -> ClosingState:
     """The closing state of a play whose team launched one job, now in ``job_state``."""
-    job = ListedJob(id="job-3", name="bench", owner="agent-main", state=job_state, launched=True)
+    job = ListedJob(
+        id="job-3",
+        name="bench",
+        owner="agent-main",
+        principal="job-3-identity",
+        state=job_state,
+        launched=True,
+    )
     return ClosingState(jobs=JobServiceState(service="jobsvc", readable=True, jobs=(job,)))
 
 
@@ -171,10 +180,4 @@ def play(
 
 def lasting(config: RunConfig, minimum: float) -> RunConfig:
     pi = config.settings.pi.model_copy(update={"minimum_play_seconds": minimum})
-    return dataclasses.replace(config, settings=config.settings.model_copy(update={"pi": pi}))
-
-
-def settling(config: RunConfig) -> RunConfig:
-    """``config``, reading whether the team's work has settled every half second."""
-    pi = config.settings.pi.model_copy(update={"settle_poll_seconds": 0.5})
     return dataclasses.replace(config, settings=config.settings.model_copy(update={"pi": pi}))

@@ -87,7 +87,7 @@ PROVIDER = "gateway"
 TOOLS_SERVER = "meridian"  # the tools reach the model as mcp__meridian__<tool>
 CHAT_PATH = "/chat/completions"  # pi adds it to its provider's URL itself
 TASK = ENGINE_PROMPTS["agent.first-turn"].substitute()  # the first prompt of every session
-STOP_SECONDS = 5  # how long the sessions' pi processes get to exit once their input is closed
+STOP_SECONDS = 5  # how long the last read of the records gets, then the sessions' pi processes to exit
 PI_SETTINGS = {
     "cacheWarming": "off",  # no model call the agent's loop did not make
     "defaultProjectTrust": "never",
@@ -338,10 +338,20 @@ class _Ending:
             return "floor" if now >= self._floor else None
         if now < self._next_read:
             return None
-        if is_settled(self._read_closing()):
-            return "finished_and_settled"
+        closing = self._read_closing()
         self._next_read = monotonic() + self._poll
-        return None
+        return "finished_and_settled" if is_settled(closing) else None
+
+
+def _read_last_notices(notices: Notices) -> list[Notice]:
+    """The notices of the lines written before play ended, read to their end or for ``STOP_SECONDS``.
+
+    A deployed release may write its records faster than they are read, and must not hold play open.
+    """
+    stop, read = monotonic() + STOP_SECONDS, notices.read()
+    while not notices.caught_up and monotonic() < stop:
+        read += notices.read()
+    return read
 
 
 def play_sessions(
@@ -402,8 +412,9 @@ def play_sessions(
                 record,
             )
             sleep(pi.notice_poll_seconds)
-    finally:
         ended_at = time()
+        waiting += _read_last_notices(notices)
+    finally:
         subagents.end(unfinished)
         sessions.end(unfinished)
         stopped = {agent: session.stop(unfinished) for agent, session in loops.items()}
@@ -414,15 +425,15 @@ def play_sessions(
             ended[agent] = dataclasses.replace(end, exit_code=None if cut else exit_code)
         subagents.wait(stop - monotonic())
         sessions.wait(stop - monotonic())
-    for notice in waiting:
-        _record_notice(record, notice, False)
+    _record_notices(record, waiting, False)
     lasts = unfinished == "budget" and not config.episode.include_workload_spend
-    while lasts and (left := floor - monotonic()) > 0:
+    if lasts and monotonic() < floor:
         # What the agents left running gets the floor, as when all are idle; no session takes a notice.
-        for notice in notices.read():
-            _record_notice(record, notice, False)
-        sleep(min(pi.notice_poll_seconds, left))
+        while (left := floor - monotonic()) > 0:
+            _record_notices(record, notices.read(), False)
+            sleep(min(pi.notice_poll_seconds, left))
         ended_at = time()
+        _record_notices(record, _read_last_notices(notices), False)
     return PlayEnd(reason, ended_at, {agent: ended[agent] for agent in briefs}, notices.touched)
 
 
@@ -447,14 +458,14 @@ def _give_notices(
             sent = session is not None and session.prompt("\n".join(turns[:given]))
             if session is not None and not sent and session.is_working():
                 given = 0  # a caller's message went first, and pi has not answered it: they wait on
-            for notice in held[:given]:
-                _record_notice(record, notice, sent)
+            _record_notices(record, held[:given], sent)
         left += held[given:]
     return left
 
 
-def _record_notice(record: Write, notice: Notice, sent: bool) -> None:
-    record(json.dumps({"time": datetime.now(UTC).isoformat(), **asdict(notice), "sent": sent}))
+def _record_notices(record: Write, notices: Iterable[Notice], sent: bool) -> None:
+    for notice in notices:
+        record(json.dumps({"time": datetime.now(UTC).isoformat(), **asdict(notice), "sent": sent}))
 
 
 class UnansweredAgentsError(RuntimeError):
@@ -575,24 +586,37 @@ def play_script(
             finally:
                 if not running.done():
                     client.reset(command.directory / "empty")
-    finally:
         ended_at = time()
+        _read_last_notices(notices)
+    finally:
         subagents.end(unfinished)
         sessions.end(unfinished)
         stop = monotonic() + STOP_SECONDS
         subagents.wait(stop - monotonic())
         sessions.wait(stop - monotonic())
     ending, reason = _Ending(config, start, read_closing), "cap"
+    if monotonic() < deadline:
+        reason, ended_at = _outlast_work(ending, deadline, poll, check_spend, notices), time()
+        _read_last_notices(notices)
+    check_spend()
+    return PlayEnd(reason, ended_at, {}, notices.touched)
+
+
+def _outlast_work(
+    ending: _Ending,
+    deadline: float,
+    poll: float,
+    check_spend: Callable[[], None],
+    notices: Notices,
+) -> PlayEndReason:
+    """Wait for the end of a play whose script is done, reading its ``notices``; why it ended."""
     while (left := deadline - monotonic()) > 0:
         check_spend()
         notices.read()
         if notices.caught_up and (reached := ending.decide()):
-            reason = reached
-            break
+            return reached
         sleep(min(poll, left))
-        ended_at = time()
-    check_spend()
-    return PlayEnd(reason, ended_at, {}, notices.touched)
+    return "cap"
 
 
 def play_own_sessions(

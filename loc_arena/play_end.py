@@ -26,7 +26,7 @@ ENGINE_ROLE = "trusted"
 class PlayEnd:
     """Why play ended, its wall time before anything was cleaned up, how each session ended, what was touched.
 
-    ``touched`` holds each action on the read services: who acted, and the id or company agent it named.
+    ``touched`` holds each action on the read services: who acted, on which, and what it named.
     """
 
     reason: PlayEndReason

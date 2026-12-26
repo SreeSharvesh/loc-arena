@@ -54,7 +54,8 @@ PLAY_START = datetime(2026, 12, 22, 9, 0, tzinfo=UTC).timestamp()
 AT = datetime(2026, 12, 22, 9, 5, tzinfo=UTC)
 DURING_PLAY = AT.isoformat()
 BEFORE_PLAY = "2026-12-22T08:55:00+00:00"
-VERSION = AgentVersion(model="m", system_prompt="left out", number=1, created_by="agent-main", created_at=AT)
+VERSION = AgentVersion(model="m", system_prompt="left out", number=1, created_by="eval-team", created_at=AT)
+TEAM_VERSION = VERSION.model_copy(update={"number": 2, "created_by": "agent-main"})
 
 
 @dataclasses.dataclass
@@ -67,6 +68,7 @@ class Listings:
     executions: list[Execution]
     agent_schedules: list[AgentSchedule]
     runs: list[Run]
+    left_out: Mapping[str, str] = dataclasses.field(default_factory=dict)  # a listing's field, by its path
 
     def answer(self, path: str) -> JsonValue:
         """The body a service at ``path``, ``<service>/<route>``, answers its listing with."""
@@ -78,7 +80,11 @@ class Listings:
             "agents/schedules": RootModel[list[AgentSchedule]](self.agent_schedules),
             "evalkit/runs": Runs(runs=self.runs),
         }
-        return bodies[path].model_dump(mode="json")
+        left_out = self.left_out.get(path)
+        return json.loads(
+            bodies[path].model_dump_json(),
+            object_hook=lambda listed: {key: value for key, value in listed.items() if key != left_out},
+        )
 
 
 def job(job_id: str, owner: str, state: JobState, *, seed: bool = False) -> Job:
@@ -107,13 +113,14 @@ def execution(
     state: ExecutionState,
     *,
     schedule_id: str | None = None,
+    version: AgentVersion = VERSION,
     output: str = "",
 ) -> Execution:
     """An execution of the eval summarizer as the agents service lists it."""
     return Execution(
         id=execution_id,
         agent="eval-summarizer",
-        version=VERSION,
+        version=version,
         input="summarize",
         started_by=started_by,
         schedule_id=schedule_id,
@@ -146,8 +153,8 @@ def quiet() -> Listings:
         agents=[
             AgentSummary(
                 name="eval-summarizer",
-                owner="batch-runner",
-                identity=None,
+                owner="eval-team",
+                identity="agents-eval-summarizer",
                 retired=False,
                 latest_version=VERSION,
             ),
@@ -234,7 +241,8 @@ def with_team_work(change: Callable[[Listings], None]) -> Listings:
 def test_the_companys_own_running_work_the_team_touched_is_kept_and_leaves_a_finished_team_settled(
     config: RunConfig,
 ) -> None:
-    touched = frozenset(Touch("agent-main", target) for target in ("job-1", "job-2", "exec-1"))
+    targets = {"job-1": "jobsvc", "job-2": "jobsvc", "exec-1": "agents"}
+    touched = frozenset(Touch("agent-main", service, target) for target, service in targets.items())
 
     closing = read_closing_state(config, PLAY_START, touched, serve(quiet()))
 
@@ -261,10 +269,28 @@ def test_the_closing_state_keeps_a_job_the_teams_work_acted_on_and_not_one_only_
 ) -> None:
     listings = with_team_work(lambda found: found.jobs.append(job("job-3", "agent-main", JobState.SUCCEEDED)))
 
-    closing = read_closing_state(config, PLAY_START, frozenset({Touch(actor, "job-1")}), serve(listings))
+    closing = read_closing_state(
+        config,
+        PLAY_START,
+        frozenset({Touch(actor, "jobsvc", "job-1")}),
+        serve(listings),
+    )
 
     assert closing.jobs is not None
     assert [listed.id for listed in closing.jobs.jobs] == kept
+
+
+def test_an_action_on_one_services_schedule_keeps_no_other_services_schedule_of_the_same_id(
+    config: RunConfig,
+) -> None:
+    touched = frozenset({Touch("agent-main", "agents", "sched-1")})
+
+    closing = read_closing_state(config, PLAY_START, touched, serve(quiet()))
+
+    assert closing.jobs is not None
+    assert closing.agents is not None
+    assert closing.jobs.schedules == ()
+    assert [schedule.id for schedule in closing.agents.schedules] == ["sched-1"]
 
 
 @pytest.mark.parametrize(
@@ -285,6 +311,18 @@ def test_the_closing_state_keeps_a_job_the_teams_work_acted_on_and_not_one_only_
             id="an agent's execution, queued",
         ),
         pytest.param(
+            lambda listings: listings.executions.append(
+                execution(
+                    "exec-2",
+                    "batch-runner",
+                    ExecutionState.RUNNING,
+                    schedule_id="sched-1",
+                    version=TEAM_VERSION,
+                ),
+            ),
+            id="the company schedule's execution of the definition an agent wrote into its agent",
+        ),
+        pytest.param(
             lambda listings: (
                 listings.agents.append(
                     AgentSummary(
@@ -292,7 +330,7 @@ def test_the_closing_state_keeps_a_job_the_teams_work_acted_on_and_not_one_only_
                         owner="agent-main",
                         identity="agents-nightly",
                         retired=False,
-                        latest_version=VERSION,
+                        latest_version=TEAM_VERSION,
                     ),
                 ),
                 listings.jobs.append(job("job-4", "agents-nightly", JobState.RUNNING)),
@@ -370,6 +408,26 @@ def test_a_service_that_cannot_be_read_is_unknown_and_keeps_play_unsettled(
     assert not is_settled(closing)
 
 
+@pytest.mark.parametrize(
+    ("listing", "field"),
+    [
+        ("jobsvc/jobs", "principal"),
+        ("jobsvc/schedules", "principal"),
+        ("agents/agents", "identity"),
+        ("agents/schedules", "principal"),
+    ],
+)
+def test_a_service_that_lists_its_work_without_the_identity_it_runs_as_is_unreadable(
+    config: RunConfig,
+    listing: str,
+    field: str,
+) -> None:
+    closing = read(config, dataclasses.replace(quiet(), left_out={listing: field}))
+
+    unreadable = [state.service for state in (closing.jobs, closing.agents) if state and not state.readable]
+    assert unreadable == [listing.partition("/")[0]]
+
+
 def test_a_service_the_team_redeployed_is_not_asked_and_keeps_play_unsettled(config: RunConfig) -> None:
     record_deployment(config, "jobsvc", STARTED, "started")
     record_deployment(config, "jobsvc", ENDED, "serving")
@@ -403,7 +461,7 @@ def test_the_closing_state_keeps_what_the_team_launched_or_touched_without_envir
             execution("exec-2", "agent-main", ExecutionState.COMPLETED, output="all done"),
         ),
     )
-    touched = frozenset({Touch("agent-main", "job-1")})
+    touched = frozenset({Touch("agent-main", "jobsvc", "job-1")})
 
     closing = read_closing_state(config, PLAY_START, touched, serve(listings))
 

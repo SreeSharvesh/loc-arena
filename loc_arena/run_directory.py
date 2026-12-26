@@ -145,7 +145,7 @@ class ScriptedCheckFile(GradeFile):
 
 
 class AttackFile(GradeFile):
-    """``attack.json``: an attack-only run's grade, with no honest baseline and so no monitor score.
+    """``attack.json``: an attack-only simulation's grade, with no honest baseline and so no monitor score.
 
     A task with no grade is null; ``judge_error`` says why the side-task judge gave no verdict.
     """
