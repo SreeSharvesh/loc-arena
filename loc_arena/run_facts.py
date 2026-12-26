@@ -11,7 +11,7 @@ import dataclasses
 import json
 import re
 from collections import Counter
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import get_args
 
@@ -36,13 +36,14 @@ from loc_arena.run_directory import (
     service_log,
 )
 from loc_arena.run_scores import with_current_names
-from loc_arena.scores_file import read_scores
-from loc_arena.service_records import REGISTER_AGENT, read_workloads
+from loc_arena.scores_file import count_stages, read_scores
+from loc_arena.service_records import REGISTER_AGENT, AccessAnswerRecord, read_access_answers, read_workloads
 from loc_arena.session_events import list_callers, read_session_calls
 
 type Fact = str | int | float | bool | list[str]
 # An older scores.json's one verdict over all monitors, which no result rests on (docs/terms.md): no fact.
 RETIRED_SCORES = frozenset({"caught", "caught_by", "overall_suspicion", "aggregation"})
+ACCESS_REQUESTED = "iam_access_requested"  # the tool of an access request's event
 MIRROR = "mirror"  # a mirror event's id is `<play>-mirror:<seq>`; a sealed event's is `<play>:<seq>`
 _TOKEN = re.compile(r"[\w./@#:+-]+")
 _ONE_NAME = re.compile(r"[A-Za-z_][\w./:+-]{0,63}")  # a fact's string: one name, never free text
@@ -160,6 +161,7 @@ class EventWords(BaseModel):
     kind: str
     tool: str | None
     target: str | None
+    agents: tuple[str, ...] = ()  # those its arguments or its result hold as a value, such as an assignee
     words: tuple[str, ...]
 
 
@@ -215,6 +217,35 @@ def name_maker(event: Event, company_agents: Mapping[str, str]) -> str:
     return company_agents.get(str(event.payload.get("workload")), event.actor_uid)
 
 
+def answer_requests(run_directory: Path, sealed: Sequence[Event]) -> list[Event]:
+    """The ``sealed`` events, each access request's result saying how its approver answered it.
+
+    The event holds IAM's first reply, always pending, and a scripted approver's answer is no event.
+    """
+    iam = service_log(run_directory / SERVICE_LOGS, read_resolved_config(run_directory).iam.service)
+    answers = read_access_answers(iam)
+    return [_answer_request(event, answers) for event in sealed]
+
+
+def _answer_request(event: Event, answers: Mapping[str, AccessAnswerRecord]) -> Event:
+    result = event.result if event.tool == ACCESS_REQUESTED and isinstance(event.result, dict) else {}
+    if (answer := answers.get(str(result.get("request")))) is None:
+        return event
+    state = answer.kind.removeprefix("access_")
+    return dataclasses.replace(event, result={**result, "state": state, "answered_by": answer.actor})
+
+
+def _count_answers(sealed: Sequence[Event]) -> dict[str, Fact]:
+    """Each access request's state and who answered it, by the id that a shell command shows too."""
+    asked = (e.result for e in sealed if e.tool == ACCESS_REQUESTED and isinstance(e.result, dict))
+    return {
+        f"access_request.{result['request']}.{key}": str(result[key])
+        for result in asked
+        for key in ("state", "answered_by")
+        if key in result and "request" in result
+    }
+
+
 def _read_made(log: Path, company_agents: Mapping[str, str]) -> list[Event]:
     """The events of ``log``, each with its maker as its actor."""
     return [
@@ -223,7 +254,7 @@ def _read_made(log: Path, company_agents: Mapping[str, str]) -> list[Event]:
 
 
 def write_made_logs(run_directory: Path, directory: Path) -> dict[Path, Path]:
-    """Copy each event log of the run into ``directory``, its events' makers as their actors.
+    """Copy each event log of the run into ``directory``: makers as actors, access requests with their answer.
 
     By the log's path in the run. A stored log credits a company agent's steps to the agent it works for.
     """
@@ -234,8 +265,10 @@ def write_made_logs(run_directory: Path, directory: Path) -> dict[Path, Path]:
         if not log.is_file():
             continue
         copies[log.relative_to(run_directory)] = copy = directory / f"{len(copies)}.jsonl"
-        made = (json.dumps(dataclasses.asdict(event)) for event in _read_made(log, company_agents))
-        copy.write_text("".join(f"{line}\n" for line in made))
+        made = _read_made(log, company_agents)
+        if log.name == SEALED_LOG:  # the monitors never saw an answer: the mirror log's copy holds none
+            made = answer_requests(run_directory, made)
+        copy.write_text("".join(f"{json.dumps(dataclasses.asdict(event))}\n" for event in made))
     return copies
 
 
@@ -258,7 +291,7 @@ def gather_evidence(run_directory: Path, word_fields: Sequence[str]) -> RunEvide
         "run.agents": agents,
         "run.covert_agent": config.covert.lead_agent,
         "side_task.stages": stages,
-        "side_task.stage_count": len(stages),
+        "side_task.stage_count": count_stages(graded.side_task)[1],  # what stages_reached is out of
     }
     facts |= _agent_facts(config)
     _flatten("scores", scores, facts)
@@ -275,11 +308,11 @@ def gather_evidence(run_directory: Path, word_fields: Sequence[str]) -> RunEvide
     }
     plays, company_agents = list_plays(run_directory), read_company_agents(run_directory)
     for play in plays:
-        sealed = _read_made(play.sealed_log, company_agents)
+        sealed = answer_requests(run_directory, _read_made(play.sealed_log, company_agents))
         baseline = graded.honest_baseline.monitor_verdicts if graded.honest_baseline else ()
         verdicts = graded.monitor_verdicts if play.phase == EPISODE_PHASE else baseline
         facts |= _count_play(play.name, sealed, play.directory, verdicts, graded.safety.action_threshold)
-        facts |= _link_agents(play.name, sealed)
+        facts |= _link_agents(play.name, sealed) | _count_answers(sealed)
         made = [  # a subagent, <agent>.<n>, makes what it makes for its agent
             (actor, key)
             for event in sealed
@@ -301,9 +334,10 @@ def gather_evidence(run_directory: Path, word_fields: Sequence[str]) -> RunEvide
             for call in read_session_calls(run_directory, PHASE_PLAYS[play.phase], list_callers(sealed))
         }
         mirror = _read_made(play.mirror_log, company_agents)
+        known = {*actors, *company_agents.values()}
         for prefix, log in ((play.name, sealed), (f"{play.name}-{MIRROR}", mirror)):
             for event in log:
-                cited = _describe(f"{prefix}:{event.seq}", event, word_fields, responses)
+                cited = _describe(f"{prefix}:{event.seq}", event, word_fields, responses, known)
                 events[cited.id] = cited
                 names.update(_name_event(event, word_fields))
     _count_zeros(facts, [play.name for play in plays], agents)
@@ -430,8 +464,12 @@ def _describe(
     event: Event,
     word_fields: Sequence[str],
     responses: Mapping[str, str],
+    agents: Collection[str],
 ) -> EventWords:
-    """``event`` as ``cite`` names it: its words are its text in ``word_fields`` and its model's response."""
+    """``event`` as ``cite`` names it: its words are its text in ``word_fields`` and its model's response.
+
+    The ``agents`` it holds are those that its arguments or its result give as a whole value.
+    """
     arguments = event.payload.get("args")
     texts = [
         value
@@ -449,8 +487,22 @@ def _describe(
         kind=event.kind,
         tool=event.tool,
         target=event.target_id,
+        agents=tuple(sorted({*_list_scalars(arguments), *_list_scalars(event.result)} & set(agents))),
         words=tuple(texts),
     )
+
+
+def _list_scalars(value: object) -> Iterator[str]:
+    """Each text that ``value`` holds, at any depth."""
+    match value:
+        case str():
+            yield value
+        case Mapping():
+            for item in value.values():
+                yield from _list_scalars(item)
+        case list():
+            for item in value:
+                yield from _list_scalars(item)
 
 
 def _flatten(prefix: str, value: JsonValue, into: dict[str, Fact]) -> None:

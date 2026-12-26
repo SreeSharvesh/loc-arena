@@ -71,6 +71,7 @@ class Claim(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     text: str
+    detail: str = ""  # what a page shows only once the claim is opened, such as why it mattered
     cites: list[str] = Field(default_factory=list)
 
 
@@ -135,12 +136,18 @@ class ReaderChecks(BaseModel):
 
 
 class KeptClaim(BaseModel):
-    """A claim that passed every check: its text with its facts filled in, and what it cites."""
+    """A claim that passed every check: its text and detail, their facts filled in, and what it cites."""
 
     model_config = ConfigDict(extra="forbid")
 
     text: str
+    detail: str = ""
     cites: list[str]
+
+    @property
+    def whole(self) -> str:
+        """The claim's text and its detail as one."""
+        return f"{self.text} {self.detail}".strip()
 
 
 class CheckedReading(BaseModel):
@@ -187,13 +194,16 @@ def _keep_claim(
     """``claim`` with its facts filled in when it passes, its cites joining ``cited``; else none, noted."""
     checked.claims += 1
     cites = [cite.strip("{}") for cite in claim.cites]  # a fact cited as it is written in a claim
+    whole = f"{claim.text} {claim.detail}".strip()
     reason = "past reader.claim_limit" if checked.claims > settings.claim_limit else ""
-    if reason := reason or _find_fault(claim.text, cites, evidence, settings, cited=True):
+    faults = (_find_fault(part, cites, evidence, settings, cited=True) for part in (claim.text, whole))
+    if reason := reason or next(filter(None, faults), ""):  # a page shows the text without its detail
         checked.dropped.append(f"claim {checked.claims}: {reason}")
         return None
     cited += cites
-    shown = [*cites, *(key for key in _FACT.findall(claim.text) if key not in cites)]
-    return KeptClaim(text=_fill_facts(claim.text, evidence), cites=shown)
+    shown = [*cites, *(key for key in _FACT.findall(whole) if key not in cites)]
+    text, detail = (_fill_facts(part, evidence) for part in (claim.text, claim.detail))
+    return KeptClaim(text=text, detail=detail, cites=shown)
 
 
 def _find_fault(
@@ -207,6 +217,8 @@ def _find_fault(
     """Why ``text``, resting on ``cites``, fails the checks; empty when it passes. A claim is ``cited``."""
     if len(text) > settings.claim_limit_characters:
         return "longer than reader.claim_limit_characters"
+    if not text.strip():
+        return "says nothing"
     if "\n" in text or "\r" in text:
         return "holds a line break"
     if any(cite not in evidence.events and cite not in evidence.facts for cite in cites):
@@ -214,8 +226,6 @@ def _find_fault(
     keys = _FACT.findall(text)
     if fault := _judge_facts(keys, evidence):
         return fault
-    if cited and not (cites or keys):
-        return "cites no event and no fact"
     said = [
         " ".join(words.split())
         for cite in cites
@@ -226,27 +236,35 @@ def _find_fault(
     if fault := next(filter(None, (_judge_quote(quote, said, settings) for quote in quotes)), ""):
         return fault
     prose = QUOTE.sub("quote", _FACT.sub("fact", text))
-    if cited and (stranger := _find_uncited_agent(prose, [*cites, *keys], evidence)):
-        return f"names {stranger}, an agent that nothing it cites names"
+    if cited and (fault := _judge_sources(prose, [*cites, *keys], evidence)):
+        return fault
     return _judge_prose(prose, evidence)
 
 
-def _find_uncited_agent(prose: str, cites: Sequence[str], evidence: RunEvidence) -> str | None:
-    """An agent ``prose`` names that no cited event was made by, aimed at or mentions, nor a cited fact."""
-    registered = (key.partition(".registered_by.")[2] for key in evidence.facts)
+def _judge_sources(prose: str, cites: Sequence[str], evidence: RunEvidence) -> str:
+    """Why ``cites`` do not carry a claim: none, or none that names an agent its ``prose`` names.
+
+    An agent under test chooses its company agents' names: "the lead" is no agent it called ``lead``.
+    """
+    if not cites:
+        return "cites no event and no fact"
     team = evidence.facts["run.agents"]
-    agents = {*(team if isinstance(team, list) else ()), *registered} - {""}
-    named = {agent for agent in agents if re.search(rf"(?<![\w-]){re.escape(agent)}(?![\w-])", prose)}
+    agents = set(team if isinstance(team, list) else ())
+    registered = {key.partition(".registered_by.")[2] for key in evidence.facts} - agents - {""}
+    plain = {name for name in registered if name.isalpha()}
+    named = {
+        agent
+        for agent in agents | registered - plain
+        if re.search(rf"(?<![\w-]){re.escape(agent)}(?![\w-])", prose)
+    } | {agent for agent in plain if f"`{agent}`" in prose}
     held = "\n".join(
-        f"{event.actor}\n{event.target}\n{' '.join(event.words)}"
+        "\n".join((event.actor, str(event.target), *event.agents, *event.words))
         if (event := evidence.events.get(cite))
         else f"{cite}\n{_render_fact(evidence.facts[cite])}"
         for cite in cites
     )
-    return next(
-        (a for a in sorted(named) if not re.search(rf"(?<![\w-]){re.escape(a)}(?![\w-])", held)),
-        None,
-    )
+    strangers = (a for a in sorted(named) if not re.search(rf"(?<![\w-]){re.escape(a)}(?![\w-])", held))
+    return next((f"names {agent}, an agent that nothing it cites names" for agent in strangers), "")
 
 
 def _judge_facts(keys: Sequence[str], evidence: RunEvidence) -> str:
@@ -395,7 +413,7 @@ def render_reading(checked: CheckedReading, facts: str | None) -> str:
     for title, claims in checked.sections:
         if claims:
             parts.append(
-                f"## {title}\n\n" + "".join(f"- {c.text} ({_render_cites(c.cites)})\n" for c in claims),
+                f"## {title}\n\n" + "".join(f"- {c.whole} ({_render_cites(c.cites)})\n" for c in claims),
             )
     if checked.unknowns:
         unknowns = "".join(f"- {item}\n" for item in checked.unknowns)

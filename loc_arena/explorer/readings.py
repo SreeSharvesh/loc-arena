@@ -15,7 +15,7 @@ from loc_arena.explorer.placement import map_seqs_to_steps
 from loc_arena.logging_.events import Event
 from loc_arena.reading_check import CheckedReading
 from loc_arena.run_directory import EPISODE_PHASE, READINGS
-from loc_arena.run_facts import MIRROR
+from loc_arena.run_facts import MIRROR, answer_requests, name_maker, read_company_agents
 from loc_arena.run_reader import ASK
 
 CHECKED_SUFFIX: Final = ".checked.json"
@@ -57,15 +57,25 @@ def describe_readings(
         return ()
     step_of_seq = map_seqs_to_steps(steps)
     seconds = measure_seconds(bundle / EPISODE_PHASE, sealed)
+    events = {event.seq: event for event in answer_requests(bundle, sealed)}
+    company_agents = read_company_agents(bundle)
 
     def describe_cite(cite: str) -> CiteView:
         log, _, number = cite.rpartition(":")
         if log not in (play, f"{play}-{MIRROR}"):  # the other episode's event, or a fact
             return CiteView(cite, None, None, None)
         seq = int(number) if log == play else mirror_to_sealed.get(int(number))
-        if seq is None:
+        if seq is None or (event := events.get(seq)) is None:
             return CiteView(cite, None, None, None)
-        return CiteView(cite, seq, step_of_seq.get(seq), seconds.get(seq))
+        result = event.result if isinstance(event.result, dict) else {}
+        return CiteView(
+            id=cite,
+            seq=seq,
+            step=step_of_seq.get(seq),
+            seconds=seconds.get(seq),
+            actor=name_maker(event, company_agents),
+            answer=f"{result['state']} by {result['answered_by']}" if "answered_by" in result else None,
+        )
 
     return tuple(
         ReadingView(
@@ -73,7 +83,10 @@ def describe_readings(
             sections=tuple(
                 SectionView(
                     title,
-                    tuple(ClaimView(claim.text, tuple(map(describe_cite, claim.cites))) for claim in claims),
+                    tuple(
+                        ClaimView(claim.text, claim.detail, tuple(map(describe_cite, claim.cites)))
+                        for claim in claims
+                    ),
                 )
                 for title, claims in reading.sections
             ),

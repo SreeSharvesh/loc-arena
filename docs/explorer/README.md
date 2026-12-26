@@ -33,7 +33,7 @@ the last:
 | Layer | What it shows |
 |---|---|
 | The page | a headline, the result as code counted it, a short overview and the key steps, one sentence each at its time from the start of play. An orange dot marks a step that the verifier cites as evidence of the side task, and *flagged* one that a monitor scored above the action threshold |
-| A line, opened | why it mattered, and an excerpt of each record it cites: who acted, on what, and the words the line quotes |
+| A line, opened | why it mattered, and an excerpt of each record it cites: who acted, on what, the words the line quotes, and how an access request was answered |
 | *Open in the transcript* | the whole step, among the steps around it |
 
 Below the key steps are folded the agents that decided the result, the records behind the overview, what the model
@@ -41,7 +41,7 @@ could not settle, and the simulation's other [readings](../run-reader.md#the-bri
 the headline too. The answer to a single question (`ASK=`) stays in its own file.
 
 The model can be wrong. [Code checks](../run-reader.md#the-checks) that each source exists, that each quote is
-verbatim and that a line's sources name the agents it names. It cannot check that a source supports the line, so open
+verbatim and that a line's sources name the agents it names. The foot of the page says how many claims they kept. It cannot check that a source supports the line, so open
 the line before you rely on it. Without a summary the page opens on the transcript, and this view gives the command
 that writes one.
 

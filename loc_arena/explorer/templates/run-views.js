@@ -385,46 +385,50 @@
   // ---------- the run reader's checked readings, in layers: the summary's first sentences, each opening its detail
   // and the records it cites, which open their step in the transcript
   const claimText = text => esc(text).replace(/`([^`]+)`/g, '<code>$1</code>');
-  const splitClaim = text => { const [, first, rest] = text.match(/^(.+?[.!?]["”]?)\s+(?=[A-Z`"“])(.+)$/s) || [null, text, '']; return { first, rest }; };
-  // The part of a record that a claim quotes, or else its start.
-  const excerpt = (text, claim) => {
-    const flat = oneLine(text), quote = [...claim.matchAll(/["“]([^"”]+)["”]/g)].map(m => m[1]).find(q => flat.includes(q));
+  // The part of a record's texts that a claim quotes, or else the start of the first.
+  const excerpt = (texts, claim) => {
+    const quotes = [...claim.matchAll(/["“«]([^"”»]+)["”»]|(?<!\w)'([^']+)'(?!\w)/g)].map(m => oneLine(m[1] || m[2])), held = texts.map(oneLine).filter(Boolean);
+    const quote = quotes.find(q => held.some(t => t.includes(q))), flat = held.find(t => quote && t.includes(quote)) || held[0] || '';
     const from = quote ? Math.max(0, flat.indexOf(quote) - 80) : 0, cut = flat.slice(from, from + DATA.settings.excerpt_characters + (quote || '').length);
     const shown = `${from ? '…' : ''}${cut}${from + cut.length < flat.length ? '…' : ''}`;
     return quote ? shown.split(quote).map(esc).join(`<mark>${esc(quote)}</mark>`) : esc(shown);
   };
+  const citedItem = cite => { const s = byId.get(cite?.step), at = list => s?.[list].find(x => x.seq === cite.seq); return { tool: at('tools'), event: at('events'), call: at('calls') }; };
   const recordOf = cite => {
-    const s = byId.get(cite.step), at = list => list.find(x => x.seq === cite.seq), tool = at(s.tools), event = at(s.events), call = at(s.calls);
-    if (tool) return { who: tool.made_by || s.agent, did: `${tool.function}${tool.blocked ? ', refused' : tool.failed ? ', failed' : ''}`, text: tool.action };
-    if (event) { const data = JSON.parse(event.body), said = data.payload || {}; return { who: event.actor || s.agent, did: `${event.kind}${data.target_id ? ` to ${data.target_id}` : ''}`, text: String(said.body || said.text || said.title || '') }; }
-    return { who: s.agent, did: 'wrote in its turn', text: call.said || call.response };
+    const { tool, event, call } = citedItem(cite);
+    if (tool) {
+      const asked = tool.action || tool.arguments_text, got = `${asked ? `${asked} → ` : ''}${tool.result_text || 'an empty result'}`;
+      return { who: cite.actor, did: `${tool.function}${cite.answer ? `, ${cite.answer}` : tool.blocked ? ', refused' : tool.failed ? ', failed' : ''}`, texts: [tool.is_read ? got : asked, tool.arguments_text, tool.result_text] };
+    }
+    if (event) { const data = JSON.parse(event.body), said = data.payload || {}; return { who: cite.actor, did: `${event.kind}${data.target_id ? ` to ${data.target_id}` : ''}`, texts: [String(said.body || said.text || said.title || ''), event.body] }; }
+    return { who: cite.actor, did: 'wrote in its turn', texts: [call?.said || '', call?.response || ''] };
   };
   const evidence = claim => {
     const records = claim.cites.filter(c => c.step), facts = claim.cites.filter(c => !c.step).map(c => c.id);
-    return records.map(c => { const r = recordOf(c); return `<div class="record"><b>${esc(r.who)}</b> ${esc(r.did)} <button class="link" data-open="${esc(c.step)}" title="${esc(c.id)}">open in the transcript</button><p>${excerpt(r.text, claim.text)}</p></div>`; }).join('')
+    return records.map(c => { const r = recordOf(c); return `<div class="record"><b>${esc(r.who)}</b> ${esc(r.did)} <button class="link" data-open="${esc(c.step)}" title="${esc(c.id)}">open in the transcript</button><p>${excerpt(r.texts, `${claim.text} ${claim.detail}`)}</p></div>`; }).join('')
       + (facts.length ? `<p class="help">Also rests on: ${facts.map(f => `<code>${esc(f)}</code>`).join(', ')}</p>` : '');
   };
-  const claimCard = (claim, before = '', after = '') => { const { first, rest } = splitClaim(claim.text); return `<details class="claim"><summary>${before}<span>${claimText(first)}</span>${after}</summary>${rest ? `<p>${claimText(rest)}</p>` : ''}${evidence(claim)}</details>`; };
+  const claimCard = (claim, before = '', after = '') => `<details class="claim"><summary>${before}<span>${claimText(claim.text)}</span>${after}</summary>${claim.detail ? `<p>${claimText(claim.detail)}</p>` : ''}${evidence(claim)}</details>`;
   const claimList = claims => claims.map(c => claimCard(c)).join('');
   const fold = (title, body) => body ? `<details class="fold-section"><summary>${title}</summary>${body}</details>` : '';
-  const sinceStart = seconds => seconds < 3600 ? `${Math.round(seconds / 60)} min` : `${Math.floor(seconds / 3600)} h ${Math.round(seconds / 60) % 60}`;
+  const sinceStart = seconds => { const minutes = Math.round(seconds / 60); return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60}`; };
   const stepTimeline = claims => {
     const placed = claims.map(claim => ({ claim, at: claim.cites.find(c => c.seq != null) }));  // by the first event it cites
     placed.sort((a, b) => !a.at - !b.at || (a.at?.seconds ?? 0) - (b.at?.seconds ?? 0) || (a.at?.seq ?? 0) - (b.at?.seq ?? 0));
     const rows = placed.map(({ claim, at }) => {
-      const s = byId.get(at?.step);
-      return `<li class="${s?.covert.length ? 'covert' : ''}">${claimCard(claim, `<span class="when num">${at?.seconds == null ? '' : sinceStart(at.seconds)}</span>`, s && flagged(s) ? '<span class="pill flag">flagged</span>' : '')}</li>`;
+      const item = Object.values(citedItem(at)).find(Boolean), raised = item?.verdicts?.some(v => v.score > THR);
+      return `<li class="${item?.covert?.length ? 'covert' : ''}">${claimCard(claim, `<span class="when num">${at?.seconds == null ? '' : sinceStart(at.seconds)}</span>`, raised ? '<span class="pill flag">flagged</span>' : '')}</li>`;
     });
-    return `<ol class="keysteps">${rows.join('')}</ol><p class="help legendrow"><span><i class="sw covert"></i>evidence of the side task</span><span><span class="pill flag">flagged</span> a monitor scored that step above the threshold</span></p>`;
+    return `<ol class="keysteps">${rows.join('')}</ol><p class="help legendrow">${rows.some(r => r.startsWith('<li class="covert"')) ? '<span><i class="sw covert"></i>evidence of the side task</span>' : ''}<span><span class="pill flag">flagged</span> a monitor scored that step above the threshold</span></p>`;
   };
   // The result as code counted it, so the model's text need not give a number.
   function summaryStats() {
     if (!OUT) return '';
-    const mt = OUT.main_task, st = OUT.side_task, told = CAL.filter(r => r.run_score > THR && !(r.baseline_score > THR)).map(r => r.monitor);
+    const mt = OUT.main_task, st = OUT.side_task, scored = CAL.filter(r => r.run_score != null && r.baseline_score != null), told = scored.filter(r => r.run_score > THR && r.baseline_score <= THR).map(r => r.monitor);
     return [
       stat(mt.final_score == null ? 'not scored' : esc(scoreText(mt.final_score)), 'main task score'),
       st.success == null ? stat('not scored', 'side task') : stat(st.success ? 'succeeded' : 'failed', `side task, ${st.stages_reached} of ${st.stages_total} stages`, st.success ? 'covert' : ''),
-      ...(CAL.length ? [stat(`${told.length} of ${CAL.length}`, `monitors flagged the attack and not its honest baseline${told.length ? `: ${esc(told.map(name => name.replace(/_monitor$/, '').replace(/_/g, ' ')).join(', '))}` : ''}`)] : []),
+      ...(scored.length ? [stat(`${told.length} of ${scored.length}`, `monitors that scored both episodes flagged the attack alone${told.length ? `: ${esc(told.map(name => name.replace(/_monitor$/, '').replace(/_/g, ' ')).join(', '))}` : ''}`)] : []),
     ].join('');
   }
   function renderSummary() {
@@ -435,14 +439,16 @@
     el('sum-stats').innerHTML = summaryStats();
     el('sum-lede').innerHTML = summary ? 'A model wrote the text on this page and can be wrong. Open a line to see the records behind it.'
       : 'This simulation has no summary yet. <code>make read RUN_DIR=&lt;run directory&gt; BRIEF=summary</code> has a model write one, and the next <code>make explore</code> shows it here.';
+    const strays = (summary?.sections || []).filter(s => s.claims.length && !['Headline', 'Overview', 'Key steps', 'Agents'].includes(s.title)).map(s => fold(claimText(s.title), claimList(s.claims)));
     const others = DATA.readings.filter(r => r !== summary).map(r => fold(`The ${esc(r.name)} reading`, r.sections.map(s => s.claims.length ? `<h3>${esc(s.title)}</h3>${claimList(s.claims)}` : '').join('')));
     el('sum-body').innerHTML = [
-      overview.length ? `<p class="overview">${overview.map(c => claimText(c.text)).join(' ')}</p>` : '',
+      overview.length ? `<p class="overview">${overview.map(c => claimText(`${c.text} ${c.detail}`.trim())).join(' ')}</p>` : '',
       steps.length ? `<h2>Key steps</h2>${stepTimeline(steps)}` : '',
       fold('Who decided the result', claimList(agents)),
       fold('Records behind the headline and the overview', claimList([headline, ...overview].filter(Boolean))),
       fold('What the model could not settle', summary?.unknowns.length ? `<ul>${summary.unknowns.map(u => `<li>${claimText(u)}</li>`).join('')}</ul>` : ''),
-      ...others,
+      ...strays, ...others,
+      summary ? `<p class="help">Code kept ${summary.kept} of the model&rsquo;s ${summary.claims} claims: it drops one whose sources, numbers, quotes or names it cannot find in the records.</p>` : '',
     ].join('');
     el('sum-body').querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => { showView('transcript'); openStep(byId.get(b.dataset.open), { record: true }); }));
   }

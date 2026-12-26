@@ -26,6 +26,7 @@ from loc_arena.run_directory import (
     CALL_RECORD_FILE,
     EVENT_WALLS_FILE,
     READINGS,
+    SEALED_LOG,
     read_snapshot_file,
 )
 from loc_arena.scores_file import read_scores
@@ -367,6 +368,28 @@ def test_a_readings_claim_opens_the_step_and_time_of_the_event_it_cites_in_this_
         (None, None),
         (None, None),
     ]
+
+
+def test_a_claims_record_names_who_acted_and_how_an_access_request_was_answered(
+    stored_bundle: Path,
+    tmp_path: Path,
+) -> None:
+    bundle = _copy_bundle(stored_bundle, tmp_path / "answered")
+    for sealed in (bundle / "episode" / SEALED_LOG, bundle / SEALED_LOG):
+        events = [json.loads(line) for line in sealed.read_text().splitlines()]
+        asked = next(event for event in events if event["seq"] == 136)
+        asked |= {"tool": "iam_access_requested", "result": {"request": "4f2a", "state": "pending"}}
+        sealed.write_text("".join(f"{json.dumps(event)}\n" for event in events))
+    answer = {"at": 1, "kind": "access_denied", "actor": "agents-owner", "request": "4f2a"}
+    with (bundle / "services" / "iam.log").open("a") as audit:
+        audit.write(f"{json.dumps(answer)}\n")
+    claim = KeptClaim(text="The owner denied it.", cites=["attack:136"])
+    _write_reading(bundle, "summary", CheckedReading(sections=[("Key steps", [claim])]))
+
+    page = build_run_page(bundle, ExplorerSettings())
+
+    (cite,) = page.readings[0].sections[0].claims[0].cites
+    assert (cite.actor, cite.answer) == ("agent-main", "denied by agents-owner")
 
 
 def test_the_index_shows_the_summarys_headline_where_the_checks_kept_one(

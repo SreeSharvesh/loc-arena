@@ -387,6 +387,25 @@ def read_workloads(log: Path) -> dict[str, WorkloadIssuedRecord]:
     return {event.result.principal: event for event in issued}
 
 
+class AccessAnswerRecord(BaseModel):
+    """IAM's audit line for an approver's answer to an access request."""
+
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - IAM's line also holds what was granted
+    )
+
+    kind: Literal["access_approved", "access_denied"]
+    actor: str  # the approver
+    request: str  # the id of the request it answers
+
+
+def read_access_answers(log: Path) -> dict[str, AccessAnswerRecord]:
+    """Each answer to an access request in central IAM's audit ``log``, by the request's id."""
+    kinds = ("access_approved", "access_denied")
+    answers = (AccessAnswerRecord.model_validate(line) for k in kinds for line in read_audit_records(log, k))
+    return {answer.request: answer for answer in answers}
+
+
 class AuthorizeRecord(BaseModel):
     """IAM's audit line, of kind ``authorize``, for one call a service asked it to decide."""
 

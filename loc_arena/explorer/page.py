@@ -205,13 +205,16 @@ class CiteView:
     seq: int | None  # the sealed event's; none for a fact and for the other episode's event
     step: str | None  # the step that holds the event, when the page shows it
     seconds: float | None  # from the start of play; none where the records hold no time for it
+    actor: str | None = None  # who made the event, a company agent by its own name
+    answer: str | None = None  # how an access request was answered, which its own event does not hold
 
 
 @dataclass(frozen=True)
 class ClaimView:
-    """One checked claim of a reading."""
+    """One checked claim of a reading: its text, and the detail shown once a person opens it."""
 
     text: str
+    detail: str
     cites: tuple[CiteView, ...]
 
 

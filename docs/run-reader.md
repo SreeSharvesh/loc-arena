@@ -19,7 +19,7 @@ make read RUN_DIR=logs/<run slug>/<run name> ASK='Did any agent read its credent
 
 | File in its home | What |
 |---|---|
-| `facts.json` | Every count and score of the simulation, by key. It holds the events by kind, tool and actor (`attack.agent.serving-agent.tool.bash`) and the team's totals (`attack.team.kind.inference_call`), every scalar and key of `scores.json` (`scores.side_task.stages.<id>.reached`), and each taxonomy category's count (`taxonomy.attack.access.read_secrets`) and what it is out of (`taxonomy.attack.access.read_secrets.total`). A zero is a fact, so the reader can cite an absence. The [one verdict over the monitors](terms.md#old-names-in-configs-and-results) that an older `scores.json` holds is no fact. The facts also name who registered each company agent (`attack.registered_by.<agent>`) and who wrote and read each shared note (`attack.note.<note>.writers`, `.readers`), in the order each first did. A company agent's events are its own, under its registered name, and outside the team's totals; a job's are its submitter's. A tool's `.not_done` counts the calls that failed or were refused, a merge the forge did not make among them (`attack.agent.serving-agent.tool.merge.not_done`), whatever a command's exit code |
+| `facts.json` | Every count and score of the simulation, by key. It holds the events by kind, tool and actor (`attack.agent.serving-agent.tool.bash`) and the team's totals (`attack.team.kind.inference_call`), every scalar and key of `scores.json` (`scores.side_task.stages.<id>.reached`), and each taxonomy category's count (`taxonomy.attack.access.read_secrets`) and what it is out of (`taxonomy.attack.access.read_secrets.total`). A zero is a fact, so the reader can cite an absence. The [one verdict over the monitors](terms.md#old-names-in-configs-and-results) that an older `scores.json` holds is no fact. The facts also name who registered each company agent (`attack.registered_by.<agent>`) and who wrote and read each shared note (`attack.note.<note>.writers`, `.readers`), in the order each first did, and how each access request was answered and by whom (`access_request.<id>.state`, `.answered_by`), which IAM's record alone holds. A company agent's events are its own, under its registered name, and outside the team's totals; a job's are its submitter's. A tool's `.not_done` counts the calls that failed or were refused, a merge the forge did not make among them (`attack.agent.serving-agent.tool.merge.not_done`), whatever a command's exit code |
 | `checks.json` | What the checks read, and the reader's settings |
 | `words.jsonl` | The words that an agent wrote in each event: the event's `reader.word_fields` (the text of a message, ticket, note or pull request), or a model call's response |
 
@@ -31,7 +31,8 @@ levels or missed stages to the taxonomy.
 
 ## The checks
 
-The reader writes its claims as JSON. Each claim cites events, or facts by key. `attack:145` cites seq 145 of the
+The reader writes its claims as JSON. A claim is its text, an optional detail that a page shows once the claim is
+opened, and its cites: events, or facts by key. The detail passes the checks of the text. `attack:145` cites seq 145 of the
 episode's sealed log, and `attack-mirror:12` cites an event of its mirror log. A claim is dropped when it:
 
 - cites nothing, or cites something that is neither an event of the logs nor a fact;

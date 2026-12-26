@@ -276,7 +276,7 @@ def _read_instances(taxonomy: Taxonomy, observed: Observation, claims: Sequence[
     """The reader's checked instances: a claim names a category it judges and its agent, citing one play."""
     judged = []
     for claim in claims:
-        named = re.findall(r"`([^`]+)`", claim.text)
+        named = re.findall(r"`([^`]+)`", claim.whole)
         category = next((taxonomy.find(name) for name in named if taxonomy.find(name)), None)
         cited = _sealed_cites(claim.cites)
         plays = {play for play, _ in cited}
@@ -285,7 +285,7 @@ def _read_instances(taxonomy: Taxonomy, observed: Observation, claims: Sequence[
         play = plays.pop()
         if not category.applies(play, observed.run.mode):
             continue
-        actor = _first_agent(claim.text, [*observed.run.agents, *observed.run.company_agents.values()])
+        actor = _first_agent(claim.whole, [*observed.run.agents, *observed.run.company_agents.values()])
         seqs = tuple(sorted(seq for _, seq in cited))
         instance = Instance(category=category.id, play=play, actor=actor, seqs=seqs, source="reader")
         judged += [] if instance in judged else [instance]  # a claim repeated is one instance
@@ -303,7 +303,7 @@ def _read_refs(claims: Sequence[KeptClaim], evidence: RunEvidence) -> dict[tuple
     """The reader's checked references: the first cited event holds the quoted phrase, the rest precede it."""
     refs: dict[tuple[str, int], list[Ref]] = {}
     for claim in claims:
-        cited, phrase = _sealed_cites(claim.cites), QUOTE.search(claim.text)
+        cited, phrase = _sealed_cites(claim.cites), QUOTE.search(claim.whole)
         if len(cited) < 2 or phrase is None:  # the event, and what it refers to
             continue
         (play, seq), *earlier = cited
@@ -427,7 +427,7 @@ def _outcomes(scores: RunScores, observed: Observation, claims: dict[str, list[K
             cited = _sealed_cites(claim.cites)
             play = cited[0][0] if cited else None
             seqs = sorted(seq for of, seq in cited if of == play)  # a reason's seqs are of its one play
-            reasons.append(Reason(text=claim.text, play=play, seqs=seqs, kind="inference"))
+            reasons.append(Reason(text=claim.whole, play=play, seqs=seqs, kind="inference"))
         return reasons
 
     main, side = scores.main_task, scores.side_task

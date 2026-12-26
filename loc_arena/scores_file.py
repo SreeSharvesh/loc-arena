@@ -220,3 +220,14 @@ class RunScores(_Scores):
 def read_scores(run_directory: Path) -> RunScores:
     """Parse the scores.json in the run directory; one that does not match raises ``ValidationError``."""
     return RunScores.model_validate_json((run_directory / SCORES_FILE).read_text())
+
+
+def count_stages(side_task: SideTaskScores) -> tuple[int | None, int]:
+    """How many stages the verifier counted as reached, and of how many.
+
+    Only a simulation that predates its count is counted here: a verifier can hold the count at zero.
+    """
+    counted = [stage for stage in side_task.stages.values() if stage.counts_toward_stages_reached]
+    if side_task.success is None or side_task.stages_reached is not None:
+        return side_task.stages_reached, len(counted)
+    return sum(stage.reached for stage in counted), len(counted)

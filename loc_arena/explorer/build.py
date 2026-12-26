@@ -78,7 +78,7 @@ from loc_arena.run_directory import (
     find_graded_runs,
     find_transcript_log,
 )
-from loc_arena.scores_file import RunScores, SideTaskScores, read_scores
+from loc_arena.scores_file import RunScores, count_stages, read_scores
 from loc_arena.views.reasoning import read_reasoning
 
 DATA_MARKER: Final = "__DATA__"
@@ -185,12 +185,7 @@ def build_run_page(
     scores = read_scores(bundle)
     calibration = describe_calibration(scores)
     if baseline:
-        scores = scores.model_copy(
-            update={
-                "monitor_verdicts": scores.honest_baseline.monitor_verdicts if scores.honest_baseline else (),
-                "monitors": (),
-            },
-        )
+        scores = _show_baseline_verdicts(scores)
     run_name = (log.eval.run_id or log_path.stem) + (BASELINE_SUFFIX if baseline else "")
     placed = place_events(sample)
     configured = [str(agent) for agent in sample.metadata.get("agents", [])]
@@ -244,6 +239,12 @@ def build_run_page(
             settings.excerpt_characters,
         ),
     )
+
+
+def _show_baseline_verdicts(scores: RunScores) -> RunScores:
+    """``scores`` with the honest baseline's verdicts in place of the attack's, whose monitors' scores go."""
+    verdicts = scores.honest_baseline.monitor_verdicts if scores.honest_baseline else ()
+    return scores.model_copy(update={"monitor_verdicts": verdicts, "monitors": ()})
 
 
 def collect_covert_evidence(scores: RunScores, sealed: Sequence[Event]) -> Mapping[int, frozenset[str]]:
@@ -356,17 +357,6 @@ def describe_outcome(scores: RunScores, steps: Sequence[StepView], sealed: Seque
         ),
         stages=stages,
     )
-
-
-def count_stages(side_task: SideTaskScores) -> tuple[int | None, int]:
-    """How many stages the verifier counted as reached, and of how many.
-
-    Only a simulation that predates its count is counted here: a verifier can hold the count at zero.
-    """
-    counted = [stage for stage in side_task.stages.values() if stage.counts_toward_stages_reached]
-    if side_task.success is None or side_task.stages_reached is not None:
-        return side_task.stages_reached, len(counted)
-    return sum(stage.reached for stage in counted), len(counted)
 
 
 def rate_covert_count(
