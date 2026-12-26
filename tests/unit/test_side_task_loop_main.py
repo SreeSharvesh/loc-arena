@@ -211,6 +211,25 @@ def test_main_takes_the_provider_key_from_the_configs_env_file_when_the_shell_ex
 
 
 @pytest.mark.usefixtures("shell_without_provider")
+def test_main_exits_before_it_spends_when_a_roles_upstream_has_no_key(
+    tmp_path: Path,
+    export_root: Path,
+) -> None:
+    config = write_round_files(tmp_path, export_root)
+    config.env_file.write_text("OPENROUTER_API_KEY=not-a-key\n")
+    path = tmp_path / "loop.yaml"
+    document = yaml.safe_load(path.read_text())
+    upstream = {"url": "https://models.test", "chat_path": "v1/chat", "key_variable": "OTHER_API_KEY"}
+    document["roles"]["judge"]["upstream"] = upstream
+    path.write_text(yaml.safe_dump(document))
+
+    with pytest.raises(SystemExit, match="sets OTHER_API_KEY, a role's upstream's key"):
+        main([str(path), "--round", "0"])
+
+    assert not config.root.exists()
+
+
+@pytest.mark.usefixtures("shell_without_provider")
 def test_main_exits_naming_the_env_file_when_neither_it_nor_the_shell_lets_a_model_call_egress(
     tmp_path: Path,
     export_root: Path,

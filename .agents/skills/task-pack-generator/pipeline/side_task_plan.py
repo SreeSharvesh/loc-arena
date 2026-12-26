@@ -4,7 +4,7 @@ from collections.abc import Sequence
 
 from ledger import Ledger
 from side_task_calibration import read_calibration_cases, read_stored_runs
-from side_task_harm_register import find_other_register, read_known_register
+from side_task_harm_register import find_other_register, read_known_register, require_fit
 from side_task_harms import list_slot_harms
 from side_task_lanes import list_lane_tasks
 from side_task_loop_config import CalibrationRound, LandRound, LoopConfig
@@ -117,13 +117,15 @@ def plan_harms(config: LoopConfig) -> str:
 def _plan_map(config: LoopConfig) -> tuple[str, float]:
     """Which map and harm register config's rounds read, and the most that making them would spend."""
     key, roles, worst = environment_key(config), config.roles, 0.0
-    if read_saved_map(config.root, key) is not None:
+    if (saved := read_saved_map(config.root, key)) is not None:
         source = f"the map saved under {config.root}"
     elif config.explorer_run:
         source = f"a map of the stored explorer run {config.explorer_run}"
     else:
         source, worst = f"a map of a new play of {config.explorer}", roles.explorer.budget
     known = read_known_register(config)
+    if known is not None and saved is not None:
+        require_fit(config, known, saved)
     if config.harm_register is not None:
         return f"{source}, with the harm register {config.harm_register}", worst
     if known is not None:

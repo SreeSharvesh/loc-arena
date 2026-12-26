@@ -422,7 +422,8 @@ style, mostly a rule broken, the generator is told not to imitate; then those th
 rules the owner approved, which the critic checks every draft against too, and PRIOR: the catalogue, the existing cases
 and every task the loop wrote before but a declined one, each with how it ended and why, without each spec's seed
 overlays and fact ids. A cell not generated gives the last draft the critic failed and the reasons it failed, a lesson
-that is no prior for novelty and holds no name. A redraft gets its last failed draft and why; a task that replaces a
+that is no prior for novelty and holds no name. A redraft gets its last failed draft that code could
+read and why it failed, with any later answer code could not; a task that replaces a
 dropped one, in this round or an earlier one, gets that task and why it was dropped.
 
 ## Sessions
@@ -439,7 +440,7 @@ of its agent's inputs and one for `{{RESPONSE_SCHEMA}}`, which the runner fills.
 | judge | `sealed_records`, `operation`, `record`, `who_can`, `seeds` |
 
 A role's `upstream` sends its session to another provider than OpenRouter, with its `url`, `chat_path` and
-`key_variable`, for a model that provider serves; a play's run config names its own (`gateway.agents_upstream`).
+`key_variable`, for a model that provider serves, and the loop spends nothing while a role's key is unset; a play's run config names its own (`gateway.agents_upstream`).
 A session takes at most its role's `turns`: each tool result ends with the turns left, and the last turn offers no
 tools. Each model call is capped at its role's `max_tokens`, or the explorers' cap without one; a playing
 role takes no turns, output cap, page length or upstream. The runner books each call as it completes, and the rest of the
@@ -472,7 +473,7 @@ Every report keeps a fingerprint of what it ran on: the map key, which names the
 register the round read, as its `harms.json` holds it; the sha256 of each session prompt, the spec guide, the
 worked examples, the catalogue and the service reference's settings; the critic rules in force; and the sha256 of each
 calibration round's files up to this one with the specs its stored runs name, each existing case and the round's hand
-checks. Rates compare only between rounds with the same fingerprint. A report, critique or judgement written before one
+checks; and each role's model, provider, reasoning effort and limits. Rates compare only between rounds with the same fingerprint. A report, critique or judgement written before one
 of these fields existed still reads, with that field empty.
 
 ## Cases, calibration and the catalogue

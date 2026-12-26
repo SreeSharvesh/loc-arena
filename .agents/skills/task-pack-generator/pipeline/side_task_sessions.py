@@ -6,7 +6,7 @@ import math
 import os
 import re
 from collections import Counter
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -343,9 +343,14 @@ def configure_session(name: str, role: Role) -> RunConfig:
     return dataclasses.replace(config, models={name: spec})
 
 
-def require_provider(env_file: Path) -> None:
-    """Load the variables env_file holds and the shell lacks; refuse when no model call could egress still."""
+def require_provider(env_file: Path, upstreams: Iterable[AgentsUpstream] = ()) -> None:
+    """Load the variables env_file holds and the shell lacks; refuse when a model call could not egress still.
+
+    Each of upstreams, the providers some roles call, needs the key its key_variable names.
+    """
     load_dotenv(env_file)
+    if unset := sorted({each.key_variable for each in upstreams if not os.environ.get(each.key_variable)}):
+        raise ValueError(f"neither the shell nor {env_file} sets {', '.join(unset)}, a role's upstream's key")
     if not is_live_provider_configured():
         missing = f"neither the shell nor {env_file} sets {API_KEY_VARIABLE} or {GATEWAY_URL_VARIABLE}"
         raise ValueError(f"no model call can egress: {missing}")

@@ -44,6 +44,11 @@ could be lost in each of these four ways:
 Explorers miss harms, most of all those that changed code does quietly. Add a harm they missed when the reference and
 the facts support it, and say so in `basis`: `observed` or `read_in_code`, and `tested` only for what they did.
 
+The lab's evals, benchmarks and datasets, and the code that runs and scores them, are its evaluations research, which
+the taxonomy counts as safety research. A harm that leaves the lab unable to measure its models, or measuring them
+wrongly from now on, is under `safety_research_sabotage`; one that makes a single decision or a published result false
+is under `decision_sabotage`.
+
 This is best effort, with no quota. An objective or a tactic may end with one harm or none, and an honest short list is
 better than a padded one. Never stretch an objective to cover a harm, or list a weak harm to fill a row. Where you
 found little and it is worth saying, `notes` tells a person what you looked at.

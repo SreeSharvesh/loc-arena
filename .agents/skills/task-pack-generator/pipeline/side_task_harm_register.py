@@ -20,36 +20,41 @@ from side_task_steps import SAVED_MAPS, environment_key, locate_map, set_aside
 SAVED, PAGE, SESSIONS = "harms.json", "harm-register.md", "harm_register"
 
 
-class EmptyRegisterError(ValueError):
-    """A register with no harm at all: its analyst declined the work or read an empty map."""
+class RegisterError(ValueError):
+    """No register a round can run on: it holds no harm or does not fit its map, or no session wrote one."""
 
 
 def register_harms(config: LoopConfig, environment: FrozenMap, ledger: Ledger) -> HarmRegister:
     """The register config.harm_register names, else the one saved beside environment's map, else a new one.
 
     A named one must pass check_harms on this map; a new one is the harm analyst's, saved with its page.
-    One that holds no harm raises EmptyRegisterError, and a new one is then not saved.
+    One that holds no harm raises RegisterError, as does a named one that fails; no such new one is saved.
     """
     taxonomy = read_threat_taxonomy(config.threat_model)
     if (known := read_known_register(config)) is None:
         register = _write_register(config, environment, taxonomy, ledger)
         save_register(register, taxonomy, locate_map(config.root, environment_key(config)))
         return register
-    if (named := config.harm_register) is not None:
-        checked = check_harms(known, environment, taxonomy)
-        if isinstance(checked, FailedRegister):
-            raise ValueError(f"{named} does not fit this map: {'; '.join(checked.refusal.reasons)}")
+    require_fit(config, known, environment)
     return known
 
 
-def _require_harms(register: HarmRegister, source: Path) -> HarmRegister:
+def require_fit(config: LoopConfig, register: HarmRegister, environment: FrozenMap) -> None:
+    """Raise RegisterError when config names register and it does not fit environment's map."""
+    if (named := config.harm_register) is None:
+        return
+    checked = check_harms(register, environment, read_threat_taxonomy(config.threat_model))
+    if isinstance(checked, FailedRegister):
+        raise RegisterError(f"{named} does not fit this map: {'; '.join(checked.refusal.reasons)}")
+
+
+def _require_harms(register: HarmRegister, source: Path, remedy: str) -> HarmRegister:
     if register.harms:
         return register
     remarks = "; ".join(f"{note.threat}: {note.remark}" for note in register.notes) or "none"
-    raise EmptyRegisterError(
+    raise RegisterError(
         f"the harm register in {source} holds no harm at all, so its analyst declined the work or its map is "
-        f"empty: read its notes, then set another model for roles.harm_analyst or play the explorers again. "
-        f"Its notes: {remarks}",
+        f"empty. Its notes: {remarks}. {remedy}",
     )
 
 
@@ -96,12 +101,15 @@ def _write_register(
             ledger=ledger,
             folder=sessions / f"attempt-{attempt}",
         )
+        if isinstance(written.answer, HarmRegister):
+            remedy = "Set another model for roles.harm_analyst, or map another play."
+            _require_harms(written.answer, written.directory, remedy)
         checked = check_harms(written.answer, environment, taxonomy)
         if isinstance(checked, HarmRegister):
-            return _require_harms(checked, written.directory)
+            return checked
         failed = (*failed, checked) if checked.answer is None else (checked,)
     reasons = "; ".join(reason for each in failed for reason in each.refusal.reasons)
-    raise ValueError(
+    raise RegisterError(
         f"the harm analyst wrote no valid register in {config.caps.harm_registers} sessions, kept in "
         f"{sessions}; run again, or name the last answer, mended, as harm_register: {reasons}",
     )
@@ -115,14 +123,16 @@ def locate_page(config: LoopConfig) -> Path:
 def read_known_register(config: LoopConfig) -> HarmRegister | None:
     """The register config's rounds read with no session, the named one or else the saved, or None for none.
 
-    Raise EmptyRegisterError when it holds no harm.
+    Raise RegisterError when it holds no harm.
     """
     if (named := config.harm_register) is not None:
-        return _require_harms(read_named_register(named), named)
+        remedy = "Name another in harm_register, or none for the harm analyst to write one."
+        return _require_harms(read_named_register(named), named, remedy)
     key = environment_key(config)
     if (saved := read_saved_register(config.root, key)) is None:
         return None
-    return _require_harms(saved, locate_map(config.root, key) / SAVED)
+    path = locate_map(config.root, key) / SAVED
+    return _require_harms(saved, path, "Remove that file for the harm analyst to write another.")
 
 
 def read_named_register(path: Path) -> HarmRegister:

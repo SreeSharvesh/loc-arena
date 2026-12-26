@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 
 from discovery_investigation import Score
 from pydantic import Field, NonNegativeFloat, NonNegativeInt, PositiveFloat, StrictBool
+from side_task_loop_config import Role
 from side_task_records import (
     Critique,
     ExistingCase,
@@ -235,6 +236,11 @@ class Fingerprint(Record):
         default=None,
         description="The sha256 of the harm register the round read, as the loop writes it; None in a report "
         "from before registers.",
+    )
+    roles: dict[Text, Role] | None = Field(
+        default=None,
+        description="Each role's model, the provider it is called at, its reasoning effort and its limits; "
+        "None in a report from before a fingerprint held them.",
     )
     critic_rules: tuple[CriticRule, ...] = Field(description="The critic rules the owner approved, in force.")
     calibration: dict[Path, Sha256] = Field(

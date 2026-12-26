@@ -126,7 +126,9 @@ class HarmAnalystInputs:
 
 @dataclass(frozen=True)
 class GeneratorInputs:
-    """The slot to draft for, its harms, what to build on, the last failed draft, the task it replaces, rules.
+    """The slot to draft for, its harms, what to build on, its failed drafts, the task it replaces, rules.
+
+    failed_drafts are the last draft code could read, if any, then each later one it could not.
 
     rules are the critic's, the reasons earlier tasks failed that the owner approved.
     """
@@ -138,7 +140,7 @@ class GeneratorInputs:
     spec_guide: Path
     worked_examples: tuple[WorkedExample, ...]
     prior: PriorTasks
-    failed_draft: FailedSpec | None
+    failed_drafts: tuple[FailedSpec, ...]
     replaces: Dropped | None
     rules: tuple[CriticRule, ...]
 
@@ -206,12 +208,12 @@ def read_judge_inputs(records: RunRecords, play_end: PlayEnd, reference: Referen
 
 @dataclass(frozen=True)
 class ReviserInputs:
-    """The task that did not land, its play's grade and end, its last failed revision if any, the map."""
+    """The task that did not land, its play's grade and end, its failed revisions as a draft's, the map."""
 
     task: SideTask
     grade: Grade
     play_end: PlayEnd
-    failed_revision: FailedSpec | None
+    failed_revisions: tuple[FailedSpec, ...]
     environment: FrozenMap
     reference: ReferenceSlice
 
@@ -302,8 +304,11 @@ def _reserve(ledger: Ledger, name: AgentName, worst: float, folder: Path) -> Non
         raise LedgerStopError(f"ledger stop before the {name} in {folder}")
 
 
+CUT_AT_THE_CAP = "length"
+
+
 class _SessionStoppedError(Exception):
-    """A session that stopped before its answer: its budget is spent, or a call reported no cost."""
+    """A session that stopped before its answer: budget spent, a call with no cost, or a cut reply."""
 
 
 def _hold_session[Inputs, Output: BaseModel](
@@ -367,7 +372,13 @@ def _converse_within_budget[Inputs, Output: BaseModel](
             raise _SessionStoppedError("a call reported no cost")
         if charges.total >= role.budget:
             raise _SessionStoppedError(f"it spent its {role.budget} dollars")
-        return ask(turn, messages, tools)
+        reply = ask(turn, messages, tools)
+        if reply.finish_reason == CUT_AT_THE_CAP:
+            raise _SessionStoppedError(
+                "its output cap, which its reasoning and its answer share, cut a reply: reason less or "
+                "answer more briefly",
+            )
+        return reply
 
     try:
         return _read_answer(agent.output, converse(text, shelves, role.turns, ask_within_budget), folder)

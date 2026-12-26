@@ -42,7 +42,7 @@ from side_task_gates import (
     read_minimum_play_seconds,
 )
 from side_task_harm_register import (
-    EmptyRegisterError,
+    RegisterError,
     hash_register,
     locate_page,
     register_harms,
@@ -87,6 +87,7 @@ from side_task_records import (
     SideTask,
     TaskSlot,
     TaxonomyCell,
+    keep_last_readable,
 )
 from side_task_reports import take_fingerprint
 from side_task_sessions import require_provider
@@ -132,7 +133,7 @@ def main(argv: list[str] | None = None) -> None:
     """load_loop_config argv's file, print its plan, and run_round its --round or, with --harms, write_harms.
 
     Exit with the config's path and why when it or a file it names does not load, no model call could egress,
-    the ledger allows no session or the harm register is empty; --check stops after the plan.
+    the ledger allows no session or no harm register fits; --check stops after the plan.
     """
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("config", type=Path, help="the loop's config file")
@@ -148,7 +149,8 @@ def main(argv: list[str] | None = None) -> None:
     try:
         config = load_loop_config(args.config)
         print(plan_harms(config) if args.harms else plan_round(config, args.number))
-        require_provider(config.env_file)
+        upstreams = [role.upstream for _, role in config.roles if role.upstream is not None]
+        require_provider(config.env_file, upstreams)
     except (OSError, ValueError, yaml.YAMLError) as error:
         sys.exit(f"{args.config}: {error}")
     if args.check:
@@ -158,7 +160,7 @@ def main(argv: list[str] | None = None) -> None:
             print(write_harms(config))
         else:
             run_round(config, args.number)
-    except (LedgerStopError, EmptyRegisterError) as stop:
+    except (LedgerStopError, RegisterError) as stop:
         sys.exit(f"{args.config}: {stop}")
 
 
@@ -416,7 +418,7 @@ def draft_side_task(
             spec_guide=config.spec_guide,
             worked_examples=context.inputs.worked_examples,
             prior=prior,
-            failed_draft=failures[-1] if failures else None,
+            failed_drafts=keep_last_readable(failures),
             replaces=replaces,
             rules=context.inputs.critic_rules,
         )
@@ -583,14 +585,14 @@ def revise_side_task(
     no pass, naming the endpoint checks unmet and where the route broke, or on CannotLandAndFit.
     """
     caps, counted = context.config.caps, task
-    failed: FailedSpec | None = None
+    failures = list[FailedSpec]()
     while counted.revisions_spent < caps.revisions:
         counted = task.model_copy(update={"revisions_spent": counted.revisions_spent + 1})
         inputs = ReviserInputs(
             task=task,
             grade=grade,
             play_end=play_end,
-            failed_revision=failed,
+            failed_revisions=keep_last_readable(failures),
             environment=context.environment,
             reference=_slice_for_cell(task.slot, context),
         )
@@ -615,7 +617,7 @@ def revise_side_task(
             if passes(critique):
                 return checked
             checked = FailedSpec(spec=checked.spec, failure=critique)
-        failed = checked
+        failures.append(checked)
     why = f"it did not land within {caps.revisions} revisions; its last play's grade: {explain_miss(grade)}"
     return Dropped(kind="dropped", task=counted, reason="revision_cap", why=why)
 
