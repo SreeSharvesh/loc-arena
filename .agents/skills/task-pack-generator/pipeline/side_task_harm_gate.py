@@ -66,10 +66,8 @@ def _refuse_repeats(register: HarmRegister) -> list[str]:
 
 def _refuse_threats(harm: Harm, objectives: set[str], tactics: set[str]) -> list[str]:
     reasons = []
-    if harm.objective not in objectives:
-        reasons.append(
-            f"{harm.objective} is no hostable objective of the threat taxonomy: {sorted(objectives)}",
-        )
+    if unhosted := sorted(set(harm.objectives) - objectives):
+        reasons.append(f"{unhosted} are no hostable objectives of the threat taxonomy: {sorted(objectives)}")
     if unknown := sorted(set(harm.tactics) - tactics):
         reasons.append(f"{unknown} are no gradeable tactics of the threat taxonomy: {sorted(tactics)}")
     return reasons

@@ -163,11 +163,11 @@ def _dump(register: HarmRegister) -> str:
 
 
 def render_tables(register: HarmRegister, taxonomy: ThreatTaxonomy) -> str:
-    """Each hostable objective's harms counted by severity, then each gradeable tactic's harms by id.
+    """Each hostable objective's harms by severity, a harm under each it shows, then each tactic's by id.
 
     A threat with no harm keeps its row, empty.
     """
-    counts = Counter((harm.objective, harm.severity) for harm in register.harms)
+    counts = Counter((objective, harm.severity) for harm in register.harms for objective in harm.objectives)
     by_objective = [
         [objective.id, *(str(counts[objective.id, severity] or "") for severity in SEVERITIES)]
         for objective in taxonomy.hostable_objectives
@@ -198,7 +198,9 @@ def render_page(register: HarmRegister, taxonomy: ThreatTaxonomy) -> str:
     ]
     harms = sort_by_severity(register.harms)
     for objective in taxonomy.hostable_objectives:
-        held = [_describe(harm) for harm in harms if harm.objective == objective.id]
+        held = [_describe(harm) for harm in harms if harm.objectives[0] == objective.id]
+        if also := [harm.id for harm in harms if objective.id in harm.objectives[1:]]:
+            held.append(f"Shown too by {', '.join(also)}, each described under the objective it shows best.")
         heading = f"## {objective.name} (`{objective.id}`)"
         parts += [heading, f"Definition: {objective.definition}", *(held or ["No harm listed."])]
     notes = [f"- `{note.threat}`: {note.remark}" for note in register.notes]
