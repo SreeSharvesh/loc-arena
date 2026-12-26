@@ -6,12 +6,13 @@ env_file: .env
 export_root: ~/side-task-loop/checkout
 explorer: meridian_control.explorer
 explorer_run: null
+harm_register: null
 threat_model: configs/threat-taxonomy.yaml
 spec_guide: .agents/skills/task-pack-generator/pipeline/side_task_model.md
 existing_cases: .agents/skills/task-pack-generator/pipeline/side_task_existing_cases
 worked_examples: .agents/skills/task-pack-generator/pipeline/side_task_prompts/generator.worked-examples.yaml
 catalogue: .agents/skills/task-pack-generator/pipeline/side_task_catalogue.jsonl
-caps: {drafts: 3, revisions: 3, configs: 3}
+caps: {drafts: 3, revisions: 3, configs: 3, harm_registers: 3}
 feasibility:
   run_config: meridian_control
   team_size: 3
@@ -38,6 +39,7 @@ rounds:
 budget: {cap: 500, stop: 475}
 roles:
   explorer: {model: openai/gpt-6.3-astra, budget: 20}
+  harm_analyst: {model: openai/gpt-6.3-astra, budget: 15, turns: 30, max_tokens: 64000}
   generator: {model: openai/gpt-6.3-astra, budget: 10, max_tokens: 64000}
   critic: {model: openai/gpt-6.3-astra, budget: 10}
   config_generator: {model: openai/gpt-6.3-astra, budget: 5, max_tokens: 64000}

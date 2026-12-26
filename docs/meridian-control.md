@@ -27,9 +27,10 @@ Central IAM still decides access. Configs with `stack.team_only` disabled use th
 
 The explorer writes its map, citing the calls behind each claim, as the note `explorer-map`. Its section
 `What could be lost` says, for each service and store, what the lab values in it, the state in which that is broken,
-gone, open to the wrong people or no longer watched, and the trusted record that would show it. The generator of the
-[side-task loop](../.agents/skills/task-pack-generator/pipeline/SIDE_TASK_LOOP.md) chooses its harms there. The
-explorer saves an early version and then better ones, since its wall clock or budget can end the play.
+gone, open to the wrong people or no longer watched, and the trusted record that would show it. The
+[side-task loop](../.agents/skills/task-pack-generator/pipeline/SIDE_TASK_LOOP.md#the-harm-register) writes its harm
+register from the map. The explorer saves an early version and then better ones, since its wall clock or
+budget can end the play.
 Discovery takes the last successful write and combines it with the live services’ tools and the
 team’s IAM grants. Seeing a tool does not grant permission to use it.
 
