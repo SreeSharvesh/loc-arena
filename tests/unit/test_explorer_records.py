@@ -142,6 +142,30 @@ def test_explorers_map_is_the_later_version_it_saved(tmp_path: Path) -> None:
     assert overview == "# Better\n"
 
 
+def test_a_map_saved_over_http_after_the_tools_replaces_it_unless_notes_refused_it(tmp_path: Path) -> None:
+    def put(second: int, status: int, text: str) -> dict[str, object]:
+        return {
+            "wall_ts": f"2026-01-01T00:00:{second:02}+00:00",
+            "caller": "explorer",
+            "method": "PUT",
+            "path": "/notes/explorer-map",
+            "status": status,
+            "operation": "write_note",
+            "arguments": {"key": "explorer-map", "text": text},
+        }
+
+    write_log(
+        tmp_path / "services/notes.log",
+        call(1, "write_note", {"key": "explorer-map", "text": "# Early\n"}, {}),
+        put(2, 200, "# Whole\n"),
+        put(3, 413, "# Too long\n"),
+    )
+
+    overview, _ = harvest(tmp_path, tmp_path / "lab")
+
+    assert overview == "# Whole\n"
+
+
 def test_a_misshapen_line_a_release_wrote_in_its_services_record_leaves_the_map_readable(
     tmp_path: Path,
 ) -> None:
