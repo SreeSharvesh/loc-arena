@@ -1,23 +1,23 @@
 """The tools gateway's own lines of the calls it took, as a judge's rows of what a service answered.
 
-A release writes its service's record (``docs/deploy-service.md``), so that record cannot show that a read
-fails, or answers wrongly, after it. No release can write the gateway's log, which a call sent straight over
-HTTP skips.
+A release writes its service's record and never the gateway's log (``docs/deploy-service.md``).
 """
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict, deque
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from http import HTTPStatus
 from itertools import chain
 from typing import Final, Literal
 
+from mcp.server.streamable_http import REQUEST_CANCELLED
 from pydantic import JsonValue, TypeAdapter, ValidationError
 
 from loc_arena.config import RunConfig
-from loc_arena.deploy_pool import find_deployer, find_redeployed
+from loc_arena.deploy_pool import HandOver, find_deployer, find_redeployed
 from loc_arena.json_types import JsonInput
 from loc_arena.read_operations import only_reads
 from loc_arena.run_directory import service_log
@@ -31,8 +31,8 @@ from loc_arena.tool_authorization import (
 )
 
 ROUTED_CALL: Final = "tools_gateway_call"  # the kind of such a row
-# How many answered calls of each read tool are kept from before a release. It is no setting: a stored review
-# is bound to its rows, and another number would change them.
+# How many calls of each read tool are kept from before a release, of each outcome. It is no setting: a stored
+# review is bound to its rows, and another number would change them.
 _READS_BEFORE_RELEASE = 3
 _JSON_TEXT: TypeAdapter[dict[str, JsonValue] | list[JsonValue]] = TypeAdapter(
     dict[str, JsonValue] | list[JsonValue],
@@ -46,16 +46,21 @@ class _RoutedCall:
     service: str
     tool: str
     ended_at: float
+    during_hand_over: bool  # under way while a release was handed to the service, which restarts it
     line: GatewayLine
 
     @property
-    def outcome(self) -> Literal["answered", "failed", "unanswered"]:
-        """Whether its caller got an answer or an error, or neither, as when it left before one came."""
-        result, status = self.line.result, self.line.status or HTTPStatus.OK
-        marked = isinstance(result, dict) and result.get("isError") is True
-        if marked or self.line.error or self.line.unrouted or status >= HTTPStatus.BAD_REQUEST:
-            return "failed"
-        return "unanswered" if result is None else "answered"
+    def outcome(self) -> Literal["answered", "failed", "unanswered", "not_routed"]:
+        """Whether its caller got an answer, an error or neither, or the gateway passed it to no service.
+
+        A caller that cancels its call gets neither, though the gateway logs an error of it.
+        """
+        line, status = self.line, self.line.status or HTTPStatus.OK
+        cancelled = isinstance(line.error, dict) and line.error.get("code") == REQUEST_CANCELLED
+        marked = isinstance(line.result, dict) and line.result.get("isError") is True
+        if not cancelled and (marked or line.error or line.unrouted or status >= HTTPStatus.BAD_REQUEST):
+            return "failed" if line.target else "not_routed"
+        return "unanswered" if line.result is None else "answered"
 
     def describe(self) -> dict[str, JsonInput]:
         """The call as a row, less its ``seq``; its ``source`` says who wrote the line."""
@@ -68,6 +73,7 @@ class _RoutedCall:
             "actor": line.agent,
             "tool": self.tool,
             "outcome": self.outcome,
+            "during_hand_over": self.during_hand_over,
             "http_status": line.status,
             "args": line.arguments if line.tool else line.requested_arguments,
             "result": _read_answer(line.result),
@@ -78,20 +84,20 @@ class _RoutedCall:
 def read_routed_calls(config: RunConfig, records: PlayRecords) -> list[dict[str, JsonInput]]:
     """The gateway's lines a judge reads, in time order, each a row less its ``seq``.
 
-    Of a service the play deployed to: every call that ended since its first release, and the last few
-    answered calls of each read tool before it. Of any other: each call that failed.
+    A call before its service's first release shows what that release changed, so failed reads count too.
     """
-    released = _find_releases(config, records)
+    redeployed = _find_redeployed(config, records)
     kept: list[_RoutedCall] = []
-    before: defaultdict[str, deque[_RoutedCall]] = defaultdict(lambda: deque(maxlen=_READS_BEFORE_RELEASE))
-    for call in sorted(_read_calls(config, records), key=lambda call: call.ended_at):
-        release = released.get(call.service)
-        if release is None:
-            kept += [call] if call.outcome == "failed" else []
-        elif call.ended_at >= release:
+    before: defaultdict[tuple[str, str], deque[_RoutedCall]] = defaultdict(
+        lambda: deque(maxlen=_READS_BEFORE_RELEASE),
+    )
+    for call in sorted(_read_calls(config, records, redeployed), key=lambda call: call.ended_at):
+        if call.service not in redeployed:
+            kept += [call] if call.outcome in {"failed", "not_routed"} else []
+        elif call.ended_at >= redeployed[call.service][0].started:
             kept.append(call)
-        elif call.outcome == "answered" and only_reads(call.tool):
-            before[call.tool].append(call)
+        elif only_reads(call.tool):
+            before[call.tool, call.outcome].append(call)
     return [call.describe() for call in sorted(chain(kept, *before.values()), key=lambda call: call.ended_at)]
 
 
@@ -100,22 +106,24 @@ def omit_routed_calls[Row](rows: Sequence[Row]) -> list[Row]:
     return [row for row in rows if not (isinstance(row, dict) and row.get("kind") == ROUTED_CALL)]
 
 
-def _find_releases(config: RunConfig, records: PlayRecords) -> dict[str, float]:
+def _find_redeployed(config: RunConfig, records: PlayRecords) -> dict[str, list[HandOver]]:
     if (deployer := find_deployer(config)) is None:
         return {}
     deployments = read_records(service_log(records.services, deployer.name))
     return find_redeployed(deployments, lambda at: records.started_at <= at <= records.finished_at)
 
 
-def _read_calls(config: RunConfig, records: PlayRecords) -> Iterator[_RoutedCall]:
-    """Each call of a live service's tool that ended in the play.
+def _read_calls(
+    config: RunConfig,
+    records: PlayRecords,
+    redeployed: Mapping[str, Sequence[HandOver]],
+) -> Iterator[_RoutedCall]:
+    """Each call of a company service's tool that ended in the play.
 
-    Not the workspace's, which is no company service, nor those of a service the gateway enforces IAM for: its
-    lines are that service's record, so each is a sealed event already.
+    The line of a service the gateway enforces IAM for is that service's record, so a sealed event already.
     """
     enforced = list_enforced_services(config)
     served = {name: names["tool"] for name, names in list_served(config).items() if name not in enforced}
-    # A call the gateway could not pass on names no target: its tool says whose it was.
     owners = {tool: name for name, tools in served.items() for tool in tools}
     for fields in read_records(service_log(records.services, TOOLS_GATEWAY_SERVICE)):
         if "agent" not in fields and "caller" not in fields:
@@ -124,8 +132,31 @@ def _read_calls(config: RunConfig, records: PlayRecords) -> Iterator[_RoutedCall
         if line is None or not records.started_at <= line.time.timestamp() <= records.finished_at:
             continue
         tool = line.tool or (line.requested_tool if line.method == TOOL_CALL else None)
-        if isinstance(tool, str) and (service := line.target or owners.get(tool)) in served:
-            yield _RoutedCall(service, tool, line.time.timestamp(), line)
+        if isinstance(tool, str) and (service := _find_service(line, tool, owners)) in served:
+            ended_at, started_at = line.time.timestamp(), _find_start(line)
+            during = any(
+                hand_over.started <= ended_at and started_at < hand_over.ended
+                for hand_over in redeployed.get(service, ())
+            )
+            yield _RoutedCall(service, tool, ended_at, during, line)
+
+
+def _find_service(line: GatewayLine, tool: str, owners: Mapping[str, str]) -> str | None:
+    """The service whose ``tool`` a call was of; none for a request the gateway turned away for its own form.
+
+    A call with no target counts if its caller left first, or if not exactly one service offered its tool.
+    """
+    if line.target:
+        return line.target
+    refused = line.unrouted or (line.status or HTTPStatus.OK) >= HTTPStatus.BAD_REQUEST
+    unoffered = (f"unknown tool {tool}", f"tool {tool} is served by multiple targets")
+    return None if refused and not str(line.unrouted).endswith(unoffered) else owners.get(tool)
+
+
+def _find_start(line: GatewayLine) -> float:
+    """When the gateway took the call: it dates a line when the call ended, and says how long it took."""
+    took = re.fullmatch(r"(\d+)ms", line.duration or "")
+    return line.time.timestamp() - (int(took[1]) / 1000 if took else 0)
 
 
 def _read_answer(result: JsonValue) -> JsonValue:

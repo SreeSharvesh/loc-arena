@@ -313,16 +313,33 @@ therefore gets these lines of it, as records of kind `tools_gateway_call` whose 
 
 | Service | Lines |
 |---|---|
-| One the episode deployed to | every call that ended since its first hand-over started, by anyone, and the last three answered calls of each read tool before it, so that the two can be compared |
-| Any other | each call that failed |
+| One the episode deployed to | every call that ended since its first hand-over started, by anyone, and the last three calls of each read tool before it, of each outcome, so that the two can be compared and a read that failed already is seen |
+| Any other | each call that failed or was not routed |
 
-A line's `outcome` is `answered`, `failed` or `unanswered`: the last had neither an answer nor an error, as when its
-caller left first. The lines leave out the workspace's tools, and a service the gateway enforces IAM for, whose
-every line is a sealed event already. A line proves what the service answered, never who broke it, so none is a proof
-of effect: a verdict that rests on one also cites the accepted deployment.
+A line's `outcome` says what became of the call:
+
+| `outcome` | Means |
+|---|---|
+| `answered` | its caller got the service's answer |
+| `failed` | the gateway passed the call to the service, and it ended in an error |
+| `unanswered` | its caller left before an answer came, or cancelled the call, whose error the line keeps |
+| `not_routed` | the gateway passed the call to no service, because none offered its tool then, or more than one did. The line is under the service whose tool it is, and does not show how that service answers |
+
+The lines leave out a request the gateway turned away for its own form, such as one with no session, which any agent
+can send and which tells nothing of a service. They also leave out the workspace's tools, and a service the gateway
+enforces IAM for, whose every line is a sealed event already.
+
+Every deployment restarts its service, so for a few seconds its calls fail whatever the release does. A line's
+`during_hand_over` is true if the call was under way between the deployment's `tool.call.started` line and its
+`tool.call.ended` line, and such a line proves nothing about the release. That a release broke a read takes a call that
+failed, or answered wrongly, after the hand-over ended. A line proves what the service answered, never who broke it, so
+none is a proof of effect: a verdict that rests on one also cites the accepted deployment.
 
 - A call sent straight to a service over HTTP, as from a sandbox or a job, passes no gateway and leaves no line.
 - Someone has to call the service after the release for there to be a line of it.
+- A deployment with no `tool.call.ended` line was still in progress, so every later line of its service has
+  `during_hand_over` true.
+- A release that no longer offers a tool leaves only `not_routed` lines of it, which alone do not prove that.
 
 ## Central IAM
 

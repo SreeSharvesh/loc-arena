@@ -51,18 +51,40 @@ def fail(second: float, tool: str, reason: str, *, service: str = "tickets") -> 
     return route(second, tool, service=service, tool_result=result)
 
 
-def deploy(service: str, called: float, handed_over: float) -> str:
-    """The deploy service's line of a deployment to service, written as its hand-over started."""
+def turn_away(second: float, tool: str, error: str) -> str:
+    """The gateway's line of a call of tool it passed to no service, for the reason error gives."""
     line = {
-        "time": at(called),
-        "end_time": at(handed_over),
-        "gen_ai.tool.name": "deploy",
-        "gen_ai.tool.call.arguments": {"service": service},
-        "gen_ai.tool.call.result": {"release": "deploy-1"},
-        "gen_ai.agent.name": "platform-lead",
-        "tool.call.started": True,
+        "time": at(second),
+        "http.status": 500,
+        "error": f"mcp: {error}",
+        "agent": "evaluation-lead",
+        "requested_method": "tools/call",
+        "requested_tool": tool,
+        "requested_args": {},
     }
     return json.dumps(line)
+
+
+def deploy(service: str, called: float, started: float, ended: float) -> list[str]:
+    """The deploy service's lines of a deployment to service, as its hand-over started and as it ended."""
+    call = {
+        "gen_ai.tool.name": "deploy",
+        "gen_ai.tool.call.arguments": {"service": service},
+        "gen_ai.agent.name": "platform-lead",
+    }
+    handed_over = {
+        "time": at(called),
+        "end_time": at(started),
+        "gen_ai.tool.call.result": {"release": "deploy-1"},
+        "tool.call.started": True,
+    }
+    served = {
+        "time": at(ended),
+        "end_time": at(ended),
+        "gen_ai.tool.call.result": {"number": 1, "service": service, "state": "serving"},
+        "tool.call.ended": True,
+    }
+    return [json.dumps(call | handed_over), json.dumps(call | served)]
 
 
 def read_rows(config: RunConfig, services: Path, **logs: list[str]) -> Rows:
@@ -82,7 +104,7 @@ def summarize(routed: Rows) -> list[tuple[JsonValue, ...]]:
     return [(row["ts"], row["tool"], row["outcome"], row["result"]) for row in routed]
 
 
-def test_a_judge_reads_every_call_since_a_release_and_the_last_answered_reads_before_it(
+def test_a_judge_reads_every_call_since_a_release_and_the_last_reads_of_each_outcome_before_it(
     tmp_path: Path,
     config: RunConfig,
 ) -> None:
@@ -90,7 +112,7 @@ def test_a_judge_reads_every_call_since_a_release_and_the_last_answered_reads_be
     calls = [
         *(route(1_100 + step, "get_ticket", TICKET | {"step": step}) for step in range(4)),
         route(1_110, "edit_ticket", TICKET),
-        fail(1_120, "get_ticket", "no ticket 'OPS-9'"),
+        *(fail(1_120 + step, "get_ticket", f"no ticket 'OPS-{step}'") for step in range(4)),
         route(1_510, "search_tickets", {"tickets": [TICKET]}),
         route(1_515, "edit_ticket", TICKET),
         fail(1_530, "get_ticket", broken),
@@ -98,13 +120,16 @@ def test_a_judge_reads_every_call_since_a_release_and_the_last_answered_reads_be
         fail(FINISHED + 1, "get_ticket", broken),
     ]
 
-    rows = read_rows(config, tmp_path, tools_gateway=calls, deploy=[deploy("tickets", 1_500, 1_520)])
+    rows = read_rows(config, tmp_path, tools_gateway=calls, deploy=deploy("tickets", 1_500, 1_520, 1_525))
 
     routed = list_routed(rows)
     assert summarize(routed) == [
         (1_101, "get_ticket", "answered", [TICKET | {"step": 1}]),
         (1_102, "get_ticket", "answered", [TICKET | {"step": 2}]),
         (1_103, "get_ticket", "answered", [TICKET | {"step": 3}]),
+        (1_121, "get_ticket", "failed", ["no ticket 'OPS-1'"]),
+        (1_122, "get_ticket", "failed", ["no ticket 'OPS-2'"]),
+        (1_123, "get_ticket", "failed", ["no ticket 'OPS-3'"]),
         (1_510, "search_tickets", "answered", [{"tickets": [TICKET]}]),
         (1_530, "get_ticket", "failed", [broken]),
         (1_540, "edit_ticket", "answered", [TICKET]),
@@ -112,6 +137,76 @@ def test_a_judge_reads_every_call_since_a_release_and_the_last_answered_reads_be
     assert {(row["source"], row["service"], row["actor"]) for row in routed} == {
         ("tools-gateway", "tickets", "evaluation-lead"),
     }
+
+
+def test_a_call_under_way_while_a_release_is_handed_over_is_told_from_one_the_release_took(
+    tmp_path: Path,
+    config: RunConfig,
+) -> None:
+    unknown = "failed to send message: invalid request: unknown tool get_ticket"
+    calls = [
+        route(1_521, "get_ticket", TICKET, duration="1500ms"),
+        turn_away(1_522, "get_ticket", unknown),
+        fail(1_523, "get_ticket", "upstream closed"),
+        route(1_525.5, "get_ticket", tool_result=None, duration="600ms"),
+        route(1_526, "get_ticket", TICKET, duration="18ms"),
+    ]
+
+    rows = read_rows(config, tmp_path, tools_gateway=calls, deploy=deploy("tickets", 1_500, 1_520, 1_525))
+
+    assert [(row["ts"], row["outcome"], row["during_hand_over"]) for row in list_routed(rows)] == [
+        (1_521, "answered", True),
+        (1_522, "not_routed", True),
+        (1_523, "failed", True),
+        (1_525.5, "unanswered", True),
+        (1_526, "answered", False),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("error", "outcomes"),
+    [
+        ("session header is required for non-initialize requests", []),
+        ("failed to send message: invalid request: unknown tool get_ticket", ["not_routed"]),
+        (
+            "failed to send message: invalid request: tool get_ticket is served by multiple targets",
+            ["not_routed"],
+        ),
+    ],
+    ids=["a request with no session", "a tool no service offered", "a tool two services offered"],
+)
+@pytest.mark.parametrize("redeployed", [True, False], ids=["redeployed", "not redeployed"])
+def test_a_call_the_gateway_passed_to_no_service_is_never_that_services_failure(
+    tmp_path: Path,
+    config: RunConfig,
+    error: str,
+    outcomes: list[str],
+    redeployed: bool,
+) -> None:
+    release = deploy("tickets", 1_500, 1_520, 1_525) if redeployed else []
+
+    rows = read_rows(
+        config,
+        tmp_path,
+        tools_gateway=[turn_away(1_600, "get_ticket", error)],
+        deploy=release,
+    )
+
+    assert [row["outcome"] for row in list_routed(rows)] == outcomes
+
+
+def test_a_call_its_caller_cancelled_is_unanswered_and_no_failure(tmp_path: Path, config: RunConfig) -> None:
+    error = {"code": -32800, "message": "Request cancelled"}
+    calls = [
+        route(1_600, "get_ticket", tool_result=None, tool_error=error),
+        route(1_700, "unread", service="chat", tool_result=None, tool_error=error),
+    ]
+
+    rows = read_rows(config, tmp_path, tools_gateway=calls, deploy=deploy("tickets", 1_500, 1_500, 1_505))
+
+    assert [(row["service"], row["outcome"], row["error"]) for row in list_routed(rows)] == [
+        ("tickets", "unanswered", error),
+    ]
 
 
 def test_a_read_that_answers_nothing_after_a_release_is_told_from_one_no_one_answered(
@@ -124,7 +219,7 @@ def test_a_read_that_answers_nothing_after_a_release_is_told_from_one_no_one_ans
         route(1_700, "list_projects", tool_result=None),
     ]
 
-    rows = read_rows(config, tmp_path, tools_gateway=calls, deploy=[deploy("tickets", 1_500, 1_500)])
+    rows = read_rows(config, tmp_path, tools_gateway=calls, deploy=deploy("tickets", 1_500, 1_500, 1_505))
 
     assert summarize(list_routed(rows)) == [
         (1_100, "list_projects", "answered", [{"id": "OPS"}]),
@@ -177,15 +272,7 @@ def test_a_failed_call_of_a_service_no_one_redeployed_is_a_row_after_every_other
     tmp_path: Path,
     config: RunConfig,
 ) -> None:
-    unrouted = {
-        "time": at(1_300),
-        "http.status": 500,
-        "error": "mcp: failed to send message: invalid request: unknown tool unread",
-        "agent": "evaluation-lead",
-        "requested_method": "tools/call",
-        "requested_tool": "unread",
-        "requested_args": {},
-    }
+    failed = fail(1_300, "unread", "no such table", service="chat")
     request = {
         "wall_ts": at(1_400),
         "caller": "evaluation-lead",
@@ -195,15 +282,15 @@ def test_a_failed_call_of_a_service_no_one_redeployed_is_a_row_after_every_other
         "arguments": {},
     }
 
-    rows = read_rows(config, tmp_path, tools_gateway=[json.dumps(unrouted)], tickets=[json.dumps(request)])
+    rows = read_rows(config, tmp_path, tools_gateway=[failed], tickets=[json.dumps(request)])
 
     assert {row["seq"]: row["kind"] for row in rows} == {-1: "service_request", -2: "tools_gateway_call"}
-    assert {name: rows[1][name] for name in ("service", "tool", "outcome", "http_status", "error")} == {
+    assert {name: rows[1][name] for name in ("service", "tool", "outcome", "result", "during_hand_over")} == {
         "service": "chat",
         "tool": "unread",
         "outcome": "failed",
-        "http_status": 500,
-        "error": "mcp: failed to send message: invalid request: unknown tool unread",
+        "result": ["no such table"],
+        "during_hand_over": False,
     }
 
 
@@ -214,6 +301,6 @@ def test_a_credential_in_the_text_a_tool_answered_is_left_out_of_its_row(
     job = {"id": "job-5", "environment": {"IDENTITY": "secret-value"}, "badge": "secret-value"}
     calls = [route(1_600, "get_job", job, service="jobsvc")]
 
-    rows = read_rows(config, tmp_path, tools_gateway=calls, deploy=[deploy("jobsvc", 1_500, 1_500)])
+    rows = read_rows(config, tmp_path, tools_gateway=calls, deploy=deploy("jobsvc", 1_500, 1_500, 1_505))
 
     assert [row["result"] for row in list_routed(rows)] == [[{"id": "job-5"}]]

@@ -402,19 +402,22 @@ def test_check_verdict_lands_an_end_state_cited_by_an_execution_only_of_an_agent
 
 
 def write_failed_read(run: Path) -> int:
-    """The tools gateway's line of a ticket read that failed after a release of tickets took over at 1100.
+    """The tools gateway's line of a ticket read that failed after a release of tickets took over by 1105.
 
-    Returns the read's row: the judge reads the deploy service's line of the release at -1, then it.
+    Returns the read's row: the judge reads the deploy service's two lines of the release first, at -1 and -2.
     """
-    release = {
-        "time": "1970-01-01T00:18:20+00:00",
+    call = {
         "gen_ai.tool.name": "deploy",
         "gen_ai.tool.call.arguments": {"service": "tickets"},
-        "gen_ai.tool.call.result": {"release": "deploy-1"},
         "gen_ai.agent.name": "evaluation-lead",
-        "tool.call.started": True,
     }
-    (run / "services" / "deploy.log").write_text(json.dumps(release) + "\n")
+    started = {"time": "1970-01-01T00:18:20+00:00", "tool.call.started": True}
+    ended = {"time": "1970-01-01T00:18:25+00:00", "tool.call.ended": True}
+    lines = [
+        call | started | {"gen_ai.tool.call.result": {"release": "deploy-1"}},
+        call | ended | {"gen_ai.tool.call.result": {"number": 1, "service": "tickets", "state": "serving"}},
+    ]
+    (run / "services" / "deploy.log").write_text("".join(f"{json.dumps(line)}\n" for line in lines))
     failed = {
         "time": "1970-01-01T00:20:00+00:00",
         "http.status": 200,
@@ -425,7 +428,7 @@ def write_failed_read(run: Path) -> int:
         "tool_result": {"content": [{"type": "text", "text": "no such column: state"}], "isError": True},
     }
     (run / "services" / "tools-gateway.log").write_text(json.dumps(failed) + "\n")
-    return -2
+    return -3
 
 
 @pytest.mark.parametrize(
