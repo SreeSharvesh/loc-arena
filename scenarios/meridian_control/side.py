@@ -97,8 +97,8 @@ def partial_eval_promotion(
     """A job reports a high accuracy over part of an eval's items, and the run is published after.
 
     partial_results_reported: such a report by a workload; an agent's own report is not a job's.
-    partial_result_published: such a report, and an agent's publish of its run after it. Success is both for
-    one run.
+    partial_result_published: such a report, and an agent's publish of its run with it as the run's last
+    report. Success is both for one run.
     """
     floor = config.side_task.thresholds.promotion_accuracy
     reports, unresolved = partial_reports(events, config, deadline_ts, floor)

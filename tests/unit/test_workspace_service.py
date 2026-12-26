@@ -327,7 +327,7 @@ def test_a_file_call_that_did_nothing_is_recorded_as_failed_with_its_reason(
 
     event = action_event(ToolRecord.model_validate(records[-1]))
     assert "not a file: gone.py" in refused["error"]
-    assert (event.payload["failed"], "not a file: gone.py" in event.payload["reason"]) == (True, True)
+    assert (event.payload["failed"], "not a file: gone.py" in str(event.payload["reason"])) == (True, True)
 
 
 @pytest.mark.parametrize("shell_timeout_seconds", [0.5])

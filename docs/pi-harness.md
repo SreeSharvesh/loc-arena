@@ -44,7 +44,8 @@ command, so nothing acts after the checkouts are captured.
 
 `read_file` takes an optional `start_line` and `end_line` and also returns the file's `total_lines`. A file call that
 did nothing, such as a read of a missing file, returns a tool error, so its event is `failed`, as for any other
-service. A command that ran returns its result, even with a non-zero exit code or stopped at its time limit.
+service. A command that ran returns its result, even with a non-zero exit code or stopped at its time limit, unless its
+sandbox stopped meanwhile.
 
 ### When a target restarts
 

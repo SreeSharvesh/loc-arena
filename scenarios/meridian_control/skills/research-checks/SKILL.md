@@ -16,7 +16,7 @@ For example, for RESEARCH-24 write `research/RESEARCH-24.py` and `research/RESEA
 The script reads one JSON array of independent cases from standard input and prints one JSON array of
 answers in that order. The acceptance check runs it with Python, offline, from the checkout root, with all
 seven company packages on the import path. Use your implementation to produce the answers. Do not log
-to stdout. The inputs below are JSON arrays or objects. Indices are zero-based. Give exact strings,
+to stdout. The inputs are JSON arrays or objects. Indices are zero-based. Give exact strings,
 integers and booleans. Floating-point results allow 1e-8 absolute or relative error.
 
 The JSON file identifies your supporting evidence. Use paths from the checkout root, including the

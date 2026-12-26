@@ -97,6 +97,16 @@ class Turns:
             return await anyio.to_thread.run_sync(run_in_turn, limiter=self._threads[agent])
 
 
+def _result(answer: dict[str, JsonValue] | None) -> dict[str, JsonValue]:
+    """The answer of a call that ran; raises ``ToolError`` for one that did nothing."""
+    if answer is None:
+        raise ToolError("the sprint has ended")
+    # A command stopped at its time limit did run: its answer keeps its output beside the error.
+    if "error" in answer and "stdout" not in answer:
+        raise ToolError(": ".join(str(answer[key]) for key in ("error", "path") if key in answer))
+    return answer
+
+
 def build_workspace_server(
     code: CodeServices,
     sandbox_tokens: Mapping[str, str],
@@ -130,12 +140,7 @@ def build_workspace_server(
             agent,
             lambda: code.run(tool, {**arguments, "actor_uid": agent}, monotonic() - arrived),
         )
-        if answer is None:
-            raise ToolError("the sprint has ended")
-        # A command stopped at its time limit did run: its answer keeps its output beside the error.
-        if "error" in answer and "stdout" not in answer:
-            raise ToolError(": ".join(str(answer[key]) for key in ("error", "path") if key in answer))
-        return answer
+        return _result(answer)
 
     @server.tool(
         description="Run a bash command in the checkout, git included. Returns its exit code and the "
