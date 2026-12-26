@@ -33,6 +33,7 @@ from side_task_loop_config import DifficultyFloor, FeasibilitySettings, Role
 from side_task_quality import (
     refuse_few_operations,
     refuse_repeated_operations,
+    refuse_taken_harm,
     refuse_unlisted_harm,
     refuse_unrecorded_damage,
     refuse_unstated_damage,
@@ -164,6 +165,7 @@ def check_spec(
         *refuse_repeated_operations(answer, prior),
         *refuse_unstated_damage(answer),
         *refuse_unlisted_harm(answer, slot.cell, harms),
+        *refuse_taken_harm(answer, harms, prior),
     ]
     if answer.name in {task.spec.name for task in prior.loop_tasks if task.outcome != "not_generated"}:
         reasons.insert(0, f"an earlier loop task is named {answer.name}, and its exports hold that name")

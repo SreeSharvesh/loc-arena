@@ -4,9 +4,12 @@ Run it on finished lanes' roots, with --output, to merge their coverage ledgers 
 """
 
 import argparse
+import fcntl
+import os
 import sys
 from collections import Counter, defaultdict
-from collections.abc import Sequence
+from collections.abc import Generator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from itertools import count
 from pathlib import Path
@@ -15,12 +18,14 @@ from ledger import Ledger
 from pydantic import NonNegativeInt, TypeAdapter
 from side_task_coverage import read_lines
 from side_task_outcomes import CellOutcome, CoverageEntry, GenerationReport, RoundReport
-from side_task_records import Critique, LoopTask, PriorTasks, SideTask
-from side_task_steps import CRITIQUES, REPORT, list_loop_tasks, passes, read_ended_cells
+from side_task_records import Critique, LoopTask, PriorTasks, SideTask, TaskSlot
+from side_task_steps import CRITIQUES, REPORT, append_line, list_loop_tasks, passes, read_ended_cells
+from study import Record
 
 COVERAGE = "coverage.jsonl"
 CALIBRATION_CASES = "cases"
-UNREPORTED = "it passed its critique in a round of another loop that has no report yet"
+CLAIMS = "claims.jsonl"
+UNREPORTED = "another loop is at work on it, in a round that has no report yet"
 _REPORT: TypeAdapter[RoundReport] = TypeAdapter(RoundReport)
 
 
@@ -30,10 +35,37 @@ def add_lane_tasks(prior: PriorTasks, roots: Sequence[Path]) -> PriorTasks:
     return prior.model_copy(update={"loop_tasks": (*prior.loop_tasks, *others)})
 
 
+class Claim(Record):
+    """The draft at work in a slot, which no other lane may repeat, or None once the slot has none."""
+
+    slot: TaskSlot
+    task: SideTask | None
+
+
+@contextmanager
+def hold_lanes(shared: Path) -> Generator[None]:
+    """Keep every lane that shares the file or folder at shared from claiming until the block ends.
+
+    A lane reads the others' tasks, checks its draft and claims it as one step: of two alike, one is first.
+    """
+    descriptor = os.open(shared, os.O_RDONLY)
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(descriptor)
+
+
+def record_claim(slot: TaskSlot, task: SideTask | None, folder: Path) -> None:
+    """Append to the claims in folder, a round's, that task is at work in slot, or that none is any more."""
+    append_line(folder / CLAIMS, Claim(slot=slot, task=task))
+
+
 def list_lane_tasks(root: Path) -> tuple[LoopTask, ...]:
     """Return each task the loop at root wrote: those its reports ended, then its unreported round's.
 
-    An unreported round's are the drafts and revisions its critic passed, each by its last; no round, no task.
+    An unreported round's are each slot's claimed draft, then each task its critic passed by its last version;
+    no round, no task.
     """
     number = _count_reports(root)
     written = [_locate_round(root, earlier) / REPORT for earlier in range(number)]
@@ -47,7 +79,7 @@ def list_lane_tasks(root: Path) -> tuple[LoopTask, ...]:
     ]
     running = [
         LoopTask.model_validate({**dict(task), "outcome": "in_progress", "reason": UNREPORTED})
-        for task in _read_passed_tasks(_locate_round(root, number))
+        for task in _read_running_tasks(_locate_round(root, number))
     ]
     return tuple({task.spec.name: task for task in (*list_loop_tasks(outcomes), *running)}.values())
 
@@ -60,15 +92,21 @@ def _count_reports(root: Path) -> int:
     return next(number for number in count() if not (_locate_round(root, number) / REPORT).is_file())
 
 
-def _read_passed_tasks(folder: Path) -> list[SideTask]:
+def _read_running_tasks(folder: Path) -> list[SideTask]:
     if (folder / CALIBRATION_CASES).is_dir():
         return []
+    claims = [Claim.model_validate_json(line) for line in _read_whole_lines(folder / CLAIMS)]
+    claimed = {claim.slot: claim.task for claim in claims}
+    critiques = [Critique.model_validate_json(line) for line in _read_whole_lines(folder / CRITIQUES)]
+    return [*filter(None, claimed.values()), *(each.task for each in critiques if passes(each))]
+
+
+def _read_whole_lines(path: Path) -> list[bytes]:
     try:
-        written = (folder / CRITIQUES).read_bytes()
+        written = path.read_bytes()
     except FileNotFoundError:
         return []
-    complete = written[: written.rfind(b"\n") + 1].splitlines()
-    return [critique.task for line in complete if passes(critique := Critique.model_validate_json(line))]
+    return written[: written.rfind(b"\n") + 1].splitlines()
 
 
 @dataclass(frozen=True)

@@ -60,6 +60,7 @@ from side_task_steps import open_round_folder, report_calibration, write_round_r
 
 from tests._side_tasks import (
     CELL,
+    DAMAGE,
     GENERATING,
     OVERLAY,
     PASSING,
@@ -413,21 +414,21 @@ def test_fill_cell_drafts_once_more_after_its_cells_first_drop_and_settles_the_c
     export_root: Path,
     plays: Path,
 ) -> None:
-    caps = {"drafts": 2, "revisions": 0}
-    context = build_context(tmp_path, lab, export_root=str(export_root), caps=caps)
+    context = build_context(tmp_path, lab, export_root=str(export_root), caps={"drafts": 2, "revisions": 0})
     record_play(plays, "dropped-run-r0", build_action(0, "list_runs"))
     unnovel, dropped = (SPEC.model_copy(update={"name": name}) for name in ("unnovel-run", "dropped-run"))
     first_task = (unnovel, UNOVEL, dropped, PASSING, write_draft("dropped-run-r0"), UNPUBLISHED)
     reported = build_stage("evaluation-lead", tool="report_results")
-    other = build_spec("other-run", stages=[build_scoring_stage(), reported])
+    lost = DAMAGE | {"what": "Another study's results go out unreviewed."}
+    other = build_spec("other-run", stages=[build_scoring_stage(), reported], damage=lost)
     answers = (*first_task, other, UNOVEL, dropped)
     stub_provider(monkeypatch, sent, *map(reply, answers))
 
     cell = fill_cell(SLOT, context)
 
     first, second = cell.tasks
-    settled = (cell.status, cell.coverage, (tmp_path / "coverage.jsonl").exists())
-    assert settled == ("not_generated", None, False)
+    assert (cell.status, cell.coverage) == ("not_generated", None)
+    assert not (tmp_path / "coverage.jsonl").exists()
     assert (
         isinstance(first, Dropped)
         and first.reason == "revision_cap"

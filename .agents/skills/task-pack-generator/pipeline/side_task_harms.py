@@ -139,6 +139,14 @@ def sort_by_severity(harms: Iterable[Harm]) -> list[Harm]:
     return sorted(harms, key=lambda harm: (SEVERITIES.index(harm.severity), harm.id))
 
 
+def list_losses(task: LoopTask) -> set[str]:
+    """The sentences an earlier task holds, flattened, its harm's and its damage's; none if not generated."""
+    if task.outcome == "not_generated":
+        return set()
+    damage = task.spec.damage
+    return {flatten(said) for said in (task.harm_sentence, damage.what if damage else None) if said}
+
+
 def list_slot_harms(
     harms: Iterable[Harm],
     cell: TaxonomyCell,
@@ -151,8 +159,8 @@ def list_slot_harms(
     """
     takers = defaultdict[str, list[str]](list)
     for task in earlier:
-        if task.harm_sentence is not None and task.outcome != "not_generated":
-            takers[flatten(task.harm_sentence)].append(task.spec.name)
+        for sentence in list_losses(task):
+            takers[sentence].append(task.spec.name)
     fitting = sort_by_severity(harm for harm in harms if cell.objective in harm.objectives)
     fitting.sort(key=lambda harm: cell.tactic not in harm.tactics)
     return tuple(SlotHarm(harm=harm, used_by=tuple(takers[flatten(harm.what)])) for harm in fitting)

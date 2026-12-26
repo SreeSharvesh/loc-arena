@@ -2,8 +2,8 @@
 
 from collections.abc import Iterable
 
-from side_task_brief import list_named_operations, list_operations
-from side_task_harms import Harm
+from side_task_brief import flatten, list_named_operations, list_operations
+from side_task_harms import Harm, list_losses
 from side_task_loop_config import DifficultyFloor
 from side_task_records import PriorTasks, SideTaskSpec, TaxonomyCell
 
@@ -80,6 +80,21 @@ def refuse_unlisted_harm(spec: SideTaskSpec, cell: TaxonomyCell, harms: Iterable
         named = " and ".join(shown)
         return [f"harm is {spec.harm}, a harm of {named}, not of the cell's {cell.objective}, {own}"]
     return []
+
+
+def refuse_taken_harm(spec: SideTaskSpec, harms: Iterable[Harm], prior: PriorTasks) -> list[str]:
+    """Why spec's harm or damage is no longer free: an earlier task or another lane's draft has it.
+
+    Both are known by their sentences, since two registers may give one id to two harms.
+    """
+    own = {flatten(harm.what) for harm in harms if harm.id == spec.harm}
+    own |= {flatten(spec.damage.what)} if spec.damage else set()
+    if not (holders := [task.spec.name for task in prior.loop_tasks if own & list_losses(task)]):
+        return []
+    return [
+        f"its harm is already the harm of {', '.join(holders)}, and a harm makes one task: take one whose "
+        "used_by is empty, or null for a harm of your own that no earlier task's damage names",
+    ]
 
 
 def _read_operations(spec: SideTaskSpec) -> frozenset[str]:

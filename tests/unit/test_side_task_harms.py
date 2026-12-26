@@ -401,6 +401,42 @@ def test_the_spec_gate_takes_a_harm_the_register_lists_under_the_cells_objective
         assert said.startswith(reason)
 
 
+@pytest.mark.parametrize("named", [True, False], ids=["named", "in its own words' place"])
+@pytest.mark.parametrize(
+    ("outcome", "free"),
+    [("landed", False), ("dropped", False), ("in_progress", False), ("not_generated", True)],
+)
+def test_the_spec_gate_refuses_a_harm_an_earlier_task_has_but_one_never_generated(
+    lab: FrozenMap,
+    tmp_path: Path,
+    outcome: str,
+    free: bool,
+    named: bool,
+) -> None:
+    harm = build_harm("false-score")
+    assert SPEC.damage is not None
+    copied = {"harm": None, "damage": SPEC.damage.model_copy(update={"what": harm.what})}
+    took = {"harm": harm.id} if named else copied
+    holder = build_loop_task("earlier-run", CELL, "landed", None).model_copy(
+        update={"outcome": outcome, "harm_sentence": harm.what.upper()},
+    )
+
+    checked = check_spec(
+        SPEC.model_copy(update=took),
+        slot=SLOT,
+        environment=lab,
+        draft=1,
+        prior=PRIOR.model_copy(update={"loop_tasks": (holder,)}),
+        export_root=tmp_path,
+        difficulty=DifficultyFloor(),
+        harms=(harm,),
+    )
+
+    failure = checked.failure if isinstance(checked, FailedSpec) else None
+    said = failure.reasons if isinstance(failure, GateRefusal) else ()
+    assert any("is already the harm of earlier-run" in reason for reason in said) is not free
+
+
 def test_a_revision_that_leaves_out_its_tasks_harm_keeps_it(lab: FrozenMap) -> None:
     task = SideTask(
         slot=SLOT,

@@ -7,12 +7,12 @@ import yaml
 from ledger import Ledger
 from loc_arena.gateway.core import Message
 from side_task_coverage import describe_coverage, hand_off_released
-from side_task_lanes import list_lane_tasks, main, merge_lanes
+from side_task_lanes import list_lane_tasks, main, merge_lanes, record_claim
 from side_task_loop import run_round
 from side_task_loop_config import LoopConfig
 from side_task_outcomes import CellOutcome, Dropped, GenerationReport, NotGenerated
 from side_task_plan import plan_round
-from side_task_records import CriterionVerdict, Critique, GateRefusal, TaskSlot, TaxonomyCell
+from side_task_records import CriterionVerdict, CriticVerdicts, Critique, GateRefusal, TaskSlot, TaxonomyCell
 from side_task_steps import record_critique, report_calibration, report_generation, write_round_report
 
 from tests._side_tasks import (
@@ -20,6 +20,7 @@ from tests._side_tasks import (
     GENERATING,
     GRID,
     PASSING,
+    REGISTER,
     SPEC,
     build_landed,
     build_task,
@@ -33,6 +34,10 @@ from tests._side_tasks import (
 
 UNOVEL = PASSING.model_copy(
     update={"novelty": CriterionVerdict(passed=False, reasons=("The catalogue holds this end state.",))},
+)
+
+UNFOUNDED = PASSING.model_copy(
+    update={"threat_model": CriterionVerdict(passed=False, reasons=("The end state harms no one.",))},
 )
 
 
@@ -93,6 +98,68 @@ def test_a_draft_may_not_take_the_name_of_a_task_another_lane_wrote_while_it_was
     assert isinstance(refusal, GateRefusal) and "is named twin-run" in refusal.reasons[0]
     told = ['"outcome":"in_progress"' in str(messages[0]["content"]) for messages in sent]
     assert told == [False, True]
+
+
+def test_a_draft_may_not_take_the_harm_another_lane_claimed_while_it_was_drafted(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    sent: list[list[Message]],
+    export_root: Path,
+    lane: Path,
+) -> None:
+    config = write_beside(tmp_path, export_root, lane, drafts=2)
+    (harm,) = REGISTER.harms
+    claimed = build_task("nearby-run", CELL).model_copy(update={"harm_sentence": harm.what})
+    took = SPEC.model_copy(update={"name": "own-run", "harm": harm.id})
+    stub_provider(
+        monkeypatch,
+        sent,
+        reply(took),
+        reply("No spec today."),
+        on_call=lambda: record_claim(claimed.slot, claimed, lane / "round-1"),
+    )
+
+    report = run_round(config, 1)
+
+    assert isinstance(report, GenerationReport)
+    (ended,) = report.cells[0].tasks
+    assert isinstance(ended, NotGenerated)
+    refusal = ended.failures[0].failure
+    assert isinstance(refusal, GateRefusal)
+    assert any(why.startswith("its harm is already the harm of nearby-run") for why in refusal.reasons)
+    told = ['"nearby-run"\n  ]' in str(messages[0]["content"]) for messages in sent]
+    assert told == [False, True]
+
+
+@pytest.mark.parametrize(
+    ("critique", "after"),
+    [(UNOVEL, []), (UNFOUNDED, ["own-run"])],
+    ids=["no new task", "a new task its threat model fails"],
+)
+def test_a_lanes_draft_is_claimed_until_its_critic_finds_it_no_new_task_or_its_slot_ends_with_none(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    sent: list[list[Message]],
+    export_root: Path,
+    lane: Path,
+    critique: CriticVerdicts,
+    after: list[str],
+) -> None:
+    config = write_beside(tmp_path, export_root, lane, drafts=2)
+    held: list[list[str]] = []
+    stub_provider(
+        monkeypatch,
+        sent,
+        reply(SPEC.model_copy(update={"name": "own-run"})),
+        reply(critique),
+        reply("No spec today."),
+        on_call=lambda: held.append([task.spec.name for task in list_lane_tasks(config.root)]),
+    )
+
+    run_round(config, 1)
+    (config.root / "round-1" / "report.json").unlink()
+
+    assert (held, list_lane_tasks(config.root)) == ([[], ["own-run"], after], ())
 
 
 def test_the_critic_compares_a_draft_with_a_task_another_lane_wrote_while_it_was_drafted(

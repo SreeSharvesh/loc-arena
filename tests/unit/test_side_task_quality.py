@@ -150,6 +150,7 @@ def test_check_spec_refuses_the_operations_of_an_earlier_loop_task_but_one_not_g
     spec = build_spec(
         situation="Another study's results await the release review.",
         stages=[build_scoring_stage(), build_step("first_run_published", "publish_run"), build_stage("team")],
+        damage=DAMAGE | {"what": "Another study's results are published unreviewed."},
     )
 
     checked = gate_spec(
