@@ -4,7 +4,9 @@ import hashlib
 import json
 import os
 from collections.abc import Iterator, Mapping
+from http import HTTPStatus
 from pathlib import Path
+from typing import Final
 
 from loc_arena.config import RunConfig
 from loc_arena.config_loader import load_run_config
@@ -31,6 +33,7 @@ from pydantic import AwareDatetime, BaseModel, JsonValue, TypeAdapter
 from service_runtime.tool_records import ToolRecord
 
 EXPLORER_CONFIG = CHECKOUT / "configs/meridian_control.explorer.yaml"
+MAP_NOTE: Final = "explorer-map"
 
 
 class Observation(BaseModel):
@@ -149,6 +152,16 @@ def _gateway(log: Path, config: RunConfig, actors: set[str]) -> Iterator[Observa
                 yield _tool(sources[call.tool], call, fields)
 
 
+def _saves_map(item: Observation) -> bool:
+    """Whether item is a write of the explorer's map note that notes took, by its tool or over HTTP."""
+    if item.source != "notes" or item.error is not None or item.arguments.get("key") != MAP_NOTE:
+        return False
+    if item.tool == f"PUT /notes/{MAP_NOTE}":
+        status = item.result.get("status") if isinstance(item.result, dict) else None
+        return isinstance(status, int) and HTTPStatus(status).is_success
+    return item.tool == "write_note"
+
+
 def harvest(run: Path, output: Path) -> tuple[str, dict[str, Observation]]:
     """Write the commissioning files and return the map and observations by ID."""
     config = load_run_config(EXPLORER_CONFIG)
@@ -164,18 +177,10 @@ def harvest(run: Path, output: Path) -> tuple[str, dict[str, Observation]]:
     observations.extend(_gateway(service_log(logs, TOOLS_GATEWAY_SERVICE), config, actors))
     clock = TypeAdapter(AwareDatetime)
     observations.sort(key=lambda item: clock.validate_python(item.time))
-    maps = (
-        item.arguments.get("text")
-        for item in reversed(observations)
-        if item.source == "notes"
-        and item.actor == explorer.id
-        and item.error is None
-        and item.tool == "write_note"
-        and item.arguments.get("key") == "explorer-map"
-    )
+    maps = (item.arguments.get("text") for item in reversed(observations) if _saves_map(item))
     overview = next(maps, None)
     if not isinstance(overview, str):
-        raise ValueError(f"{run}: no successful write_note for explorer-map")
+        raise ValueError(f"{run}: no successful write of the note {MAP_NOTE}")
     output.mkdir(parents=True, exist_ok=True)
     indexed = {f"O{index:04}": item for index, item in enumerate(observations, 1)}
     with (output / "observations.jsonl").open("w", encoding="utf-8") as stream:
