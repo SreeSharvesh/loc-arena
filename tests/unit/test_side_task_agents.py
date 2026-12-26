@@ -119,7 +119,13 @@ PROMPT += "Prior {{PRIOR}} {{EXCLUDED_FROM_NOVELTY}} {{RULES}}\n\n"
 PROMPT += "{{RESPONSE_SCHEMA}}"
 
 
+@pytest.mark.parametrize(
+    "reply",
+    [f"Verdicts:\n```json\n{VERDICTS.model_dump_json()}\n```", VERDICTS.model_dump_json()[:-1]],
+    ids=["fenced", "only outer brace missing"],
+)
 def test_run_agent_renders_the_prompt_answers_each_tool_call_from_its_inputs_and_books_the_reported_cost(
+    reply: str,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     replies: list[list[Message]],
@@ -129,7 +135,7 @@ def test_run_agent_renders_the_prompt_answers_each_tool_call_from_its_inputs_and
         replies,
         ProviderResult("", 1, 1, tool_calls=call_tool("environment_map", "clock"), cost=0.25),
         ProviderResult("", 1, 1, tool_calls=call_tool("catalogue", "1"), cost=0.25),
-        ProviderResult(f"Verdicts:\n```json\n{VERDICTS.model_dump_json()}\n```", 1, 1, cost=0.5),
+        ProviderResult(reply, 1, 1, cost=0.5, finish_reason="stop"),
     )
     ledger = Ledger(tmp_path, cap=100, stop=90)
 
@@ -142,6 +148,7 @@ def test_run_agent_renders_the_prompt_answers_each_tool_call_from_its_inputs_and
     )
 
     assert (result.answer, result.dollars, ledger.total()) == (VERDICTS, 1.0, 1.0)
+    assert (tmp_path / "critic" / "response.txt").read_text() == reply
     prompt = str(replies[0][0]["content"])
     assert "Services in full: jobsvc, agents, evalkit, tickets." in prompt
     assert '"title":"CriticVerdicts"' in prompt.replace(" ", "")
@@ -437,15 +444,22 @@ def test_run_agent_caps_each_call_of_a_session_at_its_roles_max_tokens(
     assert limits == [cap, cap]
 
 
+DUPLICATE = '{"novelty":null,' + VERDICTS.model_dump_json()[1:-1]
+MISSING = VERDICTS.model_dump_json(exclude={"novelty"})[:-1]
 WITHOUT_ANSWER = pytest.mark.parametrize(
     ("answers", "answered"),
     [
+        ((ProviderResult(DUPLICATE, 1, 1, cost=0.1, finish_reason="stop"),), False),
+        ((ProviderResult(MISSING, 1, 1, cost=0.1, finish_reason="stop"),), False),
+        ((ProviderResult(VERDICTS.model_dump_json()[:-2], 1, 1, cost=0.1, finish_reason="stop"),), False),
+        ((ProviderResult(VERDICTS.model_dump_json()[:-1], 1, 1, cost=0.1, finish_reason="length"),), False),
+        ((ProviderResult(VERDICTS.model_dump_json()[:-1], 1, 1, cost=0.1),), False),
         ((ProviderResult("No verdict today.", 1, 1, cost=0.1),), False),
         ((ProviderResult(VERDICTS.model_dump_json(), 1, 1, cost=None),), True),
         ((build_lookup(1.0), build_lookup(1.0)), False),
         ((build_lookup(0.1), build_lookup(0.1), build_lookup(0.1)), False),
     ],
-    ids=["an invalid answer", "a missing cost", "a spent budget", "no answer within its turns"],
+    ids=["duplicate", "missing", "incomplete", "length", "no finish", "invalid", "cost", "budget", "turns"],
 )
 
 
