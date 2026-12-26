@@ -320,7 +320,7 @@ def _hold_session[Inputs, Output: BaseModel](
     model = TypeAdapter(ModelSpec).dump_json(config.models[agent.name], indent=2)
     if (folder / REQUEST).exists():
         return _reuse_session(agent, text, model, shelves, role, folder)
-    provider = open_provider(config)
+    provider = open_provider(config, role.upstream)
     _reserve(ledger, agent.name, role.budget, folder)
     folder.mkdir(parents=True, exist_ok=True)
     (folder / REQUEST).write_text(text, encoding="utf-8")

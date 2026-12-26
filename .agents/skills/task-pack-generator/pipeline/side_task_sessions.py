@@ -3,6 +3,7 @@
 import dataclasses
 import json
 import math
+import os
 import re
 from collections import Counter
 from collections.abc import Callable, Mapping
@@ -34,6 +35,7 @@ from loc_arena.gateway.core import (
 )
 from loc_arena.logging_.events import AppendOnlyLog, Event, read_events
 from loc_arena.model_preferences import ReasoningPreferences
+from loc_arena.settings import AgentsUpstream
 from loc_arena.tasks.evidence_reader import PiRequest, Turn
 from pipeline_config import CHECKOUT
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, PositiveInt, TypeAdapter, ValidationError
@@ -349,12 +351,18 @@ def require_provider(env_file: Path) -> None:
         raise ValueError(f"no model call can egress: {missing}")
 
 
-def open_provider(config: RunConfig) -> OpenRouterProvider:
-    """The provider client the session's gateway core calls, with the run config's timeout and routing."""
-    return OpenRouterProvider(
-        timeout=config.settings.gateway.timeout_seconds,
-        model_providers=config.model_providers,
-    )
+def open_provider(config: RunConfig, upstream: AgentsUpstream | None = None) -> OpenRouterProvider:
+    """The provider client the session's gateway core calls, with the run config's timeout and routing.
+
+    With an upstream it calls that provider's chat completions under the key its key_variable holds.
+    """
+    timeout = config.settings.gateway.timeout_seconds
+    if upstream is None:
+        return OpenRouterProvider(timeout=timeout, model_providers=config.model_providers)
+    if not (key := os.environ.get(upstream.key_variable)):
+        raise ValueError(f"{upstream.key_variable} is not set, so no call can reach {upstream.url}")
+    url = f"{str(upstream.url).rstrip('/')}/{upstream.chat_path}"
+    return OpenRouterProvider(timeout=timeout, gateway_url=url, gateway_token=key)
 
 
 def open_gateway(

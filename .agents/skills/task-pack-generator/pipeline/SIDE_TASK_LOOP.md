@@ -435,9 +435,11 @@ of its agent's inputs and one for `{{RESPONSE_SCHEMA}}`, which the runner fills.
 | config generator | `config_patterns`, the run configs in `configs/` |
 | judge | `sealed_records`, `operation`, `record`, `who_can`, `seeds` |
 
+A role's `upstream` sends its session to another provider than OpenRouter, with its `url`, `chat_path` and
+`key_variable`, for a model that provider serves; a play's run config names its own (`gateway.agents_upstream`).
 A session takes at most its role's `turns`: each tool result ends with the turns left, and the last turn offers no
 tools. Each model call is capped at its role's `max_tokens`, or the explorers' cap without one; a playing
-role takes no turns, output cap or page length. The runner books each call as it completes, and the rest of the
+role takes no turns, output cap, page length or upstream. The runner books each call as it completes, and the rest of the
 role's budget when the session raised, gave no valid answer or a call reported no cost; a session stops at its
 budget. It reuses a session only for a byte-identical request and model, replaying its sealed turns, which settle
 as they did.

@@ -4,21 +4,23 @@ import dataclasses
 import json
 from pathlib import Path
 
+import httpx2
 import pytest
 from discovery import map_explorer_play
 from discovery_records import Environment
 from environment_map import FrozenMap
-from explorer_records import Observation
+from explorer_records import EXPLORER_CONFIG, Observation
 from ledger import Ledger
 from loc_arena.config import ModelSpec
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.chat_completion import ToolCall
 from loc_arena.gateway.core import Message, OpenRouterProvider, ProviderError, ProviderResult, ToolSpec
+from loc_arena.settings import AgentsUpstream
 from loc_arena.side_task_config import StageConfig
 from loc_arena.tasks.side_judge import CriteriaDecision
 from pack import LedgerStopError
 from pipeline_config import CHECKOUT
-from pydantic import JsonValue, TypeAdapter
+from pydantic import HttpUrl, JsonValue, TypeAdapter
 from side_task_agents import (
     CRITIC,
     JUDGE,
@@ -39,7 +41,7 @@ from side_task_records import (
     RunRecords,
     StageWitness,
 )
-from side_task_sessions import Shelf, open_shelves, render_prompt
+from side_task_sessions import Shelf, open_provider, open_shelves, render_prompt
 
 from tests._side_tasks import (
     FACT,
@@ -366,6 +368,27 @@ def test_run_agent_ends_each_tool_result_with_the_turns_the_session_has_left(
         str(message["content"]).rpartition("\n\n")[2] for message in replies[2] if message["role"] == "tool"
     ]
     assert [notice.partition(".")[0] for notice in told] == ["Turns left: 2", "Turns left: 1"]
+
+
+def test_a_roles_upstream_gets_its_sessions_calls_under_the_key_its_variable_holds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sent: list[tuple[str, str]] = []
+
+    def post(url: str, *, headers: dict[str, str], **_: object) -> httpx2.Response:
+        sent.append((url, headers["Authorization"]))
+        reply = {"choices": [{"message": {"content": "ok"}}], "usage": {"cost": 0.1}}
+        return httpx2.Response(200, json=reply, request=httpx2.Request("POST", url))
+
+    monkeypatch.setattr(httpx2, "post", post)
+    monkeypatch.setenv("SECOND_API_KEY", "second-key")
+    second = HttpUrl("https://models.example")
+    upstream = AgentsUpstream(url=second, chat_path="v1/chat", key_variable="SECOND_API_KEY")
+
+    provider = open_provider(load_run_config(EXPLORER_CONFIG), upstream)
+    provider.generate("a-model", [{"role": "user", "content": "hello"}], 1.0, 100, None)
+
+    assert sent == [("https://models.example/v1/chat", "Bearer second-key")]
 
 
 @pytest.mark.parametrize(

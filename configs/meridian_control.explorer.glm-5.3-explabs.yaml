@@ -1,0 +1,9 @@
+# meridian_control.explorer.glm-5.3-explabs.yaml: meridian_control.explorer.yaml with both explorers on GLM 5.3 at
+# Experiential Labs. The runners and the jobs stay on gateway.upstream. Set EXPLABS_API_KEY beside OPENROUTER_API_KEY.
+extends: meridian_control.explorer.yaml
+models: models.glm-5.3-explabs.yaml
+gateway:
+  agents_upstream:
+    url: https://api.experientiallabs.ai
+    chat_path: v1/chat/completions
+    key_variable: EXPLABS_API_KEY

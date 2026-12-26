@@ -19,7 +19,8 @@ config that extends it.
 `explorer` and `explorer-b`, on Astra, each with the combined starting IAM rights of the full team. They play one
 honest episode without grading or monitors (`stack.grade_after_play: false`). Services start fresh from seed for each
 episode. There are two because a pull request to `meridian-controlplane` needs a merger other than its author: with
-either to merge the other's change, a deployed change to any of its services can be tested. They share one lab, talk by
+either to merge the other's change, a deployed change to any of its services can be tested.
+[A variant](../configs/meridian_control.explorer.glm-5.3-explabs.yaml) plays both on GLM 5.3 at Experiential Labs. They share one lab, talk by
 direct message, split the work and write one map. Their
 [system prompt](../scenarios/meridian_control/prompts/explorer/explorer.system.pair.md) has `explorer` write the notes
 unless they agree otherwise, since a save replaces the whole note, and has each warn the other before a merge, which
