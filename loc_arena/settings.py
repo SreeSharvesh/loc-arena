@@ -278,14 +278,15 @@ class StackSettings(SettingsGroup):
     health_interval_seconds: PositiveInt = Field(
         default=2,
         description="Seconds between health probes of a container that has not answered one yet, in its "
-        "start period; and between the harness's own polls until something is ready: the inference gateway's "
-        "port, the tools the tools gateway offers each agent, and a restarting sandbox or runner.",
+        "start period; and between the harness's own polls until something is ready: the inference gateway "
+        "and its Collector, the tools the tools gateway offers each agent, and a restarting sandbox "
+        "or runner.",
     )
     health_start_seconds: PositiveInt = Field(
         default=90,
         description="Seconds every container of a stack has to start, in which a failed health probe does "
-        "not count (compose's start_period); and the inference gateway, which has no healthcheck, to accept "
-        "connections on its port. Phoenix alone takes 20 s, and a stack starting every container at once "
+        "not count (compose's start_period); and the inference gateway and its Collector, which have no "
+        "healthcheck, to listen. Phoenix alone takes 20 s, and a stack starting every container at once "
         "slows each.",
     )
     health_settled_seconds: PositiveInt = Field(

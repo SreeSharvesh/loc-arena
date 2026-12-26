@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import contextlib
 import io
-import socket
 import subprocess
 import sys
 import tarfile
@@ -18,6 +17,7 @@ from loc_arena.play_secrets import PLAY_SECRETS_VARIABLE
 
 COMPOSE_PREFIX_LENGTH = 8  # docker compose -p <project> -f <file> --project-directory <repository>
 NOTES_LOG = b'{"caller": "agent-main", "status": 200}\n'
+LISTENING_LOG = b"collector-1 | Everything is ready.\ninference-gateway-1 | started bind\n"
 RENEWED_LOG = b'{"caller": "eval-agent", "status": 200}\n'  # that of a container recreated for the baseline
 
 
@@ -58,15 +58,15 @@ class FakeDocker:
     calls: list[list[str]] = field(default_factory=list)
     environment: dict[str, str] = field(default_factory=dict)
     secrets: dict[str, str] = field(default_factory=dict)  # the files of the play's folder at the last call
+    listening_log: bytes = LISTENING_LOG  # what the Collector and the gateway log as they start
     renewed: bool = False  # the containers were recreated for the baseline
     checkout: Path | None = None  # the git checkout the engine is taken from; without one, no change
-    published: str = ""  # where the gateway's port is published: a socket the test listens on
 
     def __call__(
         self,
         command: list[str],
         *,
-        env: dict[str, str] | None = None,  # none on the host's own call, for the gateway's published port
+        env: dict[str, str] | None = None,
         text: bool = False,
         **_: object,
     ) -> subprocess.CompletedProcess[Any]:
@@ -88,10 +88,11 @@ class FakeDocker:
             Path(command[-1]).touch()  # what it copies, empty
         listed = verb == "ps" and (self.episode_created_only or "created" not in command)
         created = "container-id\n" if listed else ""
-        published = self.published if verb == "port" else created
         self.renewed = self.renewed or ("--force-recreate" in command and not failed)
         log = RENEWED_LOG if self.renewed else NOTES_LOG
-        printed = log if verb == "logs" else published
+        if command[COMPOSE_PREFIX_LENGTH:] == ["logs", "collector", "inference-gateway"]:
+            log = self.listening_log
+        printed = log if verb == "logs" else created
         if verb == "config" and "--services" in command:
             printed = "episode\nnotes\ninference-gateway\n"
         archiving = verb == "exec" and "archive" in command  # the forge's git archive of a repo's main
@@ -145,9 +146,8 @@ class FakeDocker:
 
 @contextlib.contextmanager
 def replace_docker(monkeypatch: pytest.MonkeyPatch) -> Generator[FakeDocker]:
-    """Put a ``FakeDocker`` in place of every program the stack runs, while its gateway's port listens."""
-    with socket.create_server(("127.0.0.1", 0)) as gateway:
-        fake = FakeDocker(published=f"127.0.0.1:{gateway.getsockname()[1]}")
-        monkeypatch.setattr(subprocess, "run", fake)
-        monkeypatch.setattr(subprocess, "Popen", start_as(fake))
-        yield fake
+    """Put a ``FakeDocker`` in place of every program the stack runs."""
+    fake = FakeDocker()
+    monkeypatch.setattr(subprocess, "run", fake)
+    monkeypatch.setattr(subprocess, "Popen", start_as(fake))
+    yield fake
