@@ -231,6 +231,11 @@ class Fingerprint(Record):
         description="The sha256 of each session prompt file, the spec guide, the worked examples file, the "
         "catalogue and the service reference's settings; a report from before holds none of the last two.",
     )
+    harm_register: Sha256 | None = Field(
+        default=None,
+        description="The sha256 of the harm register the round read, as the loop writes it; None in a report "
+        "from before registers.",
+    )
     critic_rules: tuple[CriticRule, ...] = Field(description="The critic rules the owner approved, in force.")
     calibration: dict[Path, Sha256] = Field(
         description="The sha256 of each calibration round's expected critiques, stored runs and the specs "

@@ -19,7 +19,7 @@ REFERENCE = Path(".agents/skills/task-pack-generator/pipeline/side_task_referenc
 SHIPPED_RUNS = Path(".agents/skills/task-pack-generator/pipeline/side_task_calibration.runs.yaml")
 SESSION_PROMPTS = {
     Path(f".agents/skills/task-pack-generator/pipeline/side_task_prompts/{agent}.system.md")
-    for agent in ("generator", "critic", "config_generator", "judge", "reviser")
+    for agent in ("harm_analyst", "generator", "critic", "config_generator", "judge", "reviser")
 }
 
 

@@ -14,10 +14,12 @@ from loc_arena.harness import PlayedRun
 from loc_arena.run_cost import read_cost
 from loc_arena.run_directory import CALL_RECORD_FILE, COST_FILE, PLAYED_FILE
 from loc_arena.tasks.side_judge import CriteriaDecision, outermost_json_object
+from loc_arena.threat_taxonomy import Objective, Tactic
 from pack import LedgerStopError
 from pydantic import BaseModel, ConfigDict, PositiveFloat, TypeAdapter, ValidationError
 from service_reference import ReferenceSlice
 from side_task_evidence import index_rows, read_judge_evidence, select_candidates
+from side_task_harms import FailedRegister, HarmRegister, SlotHarm
 from side_task_loop_config import FeasibilitySettings, Role
 from side_task_outcomes import CriticRule, Dropped, WorkedExample
 from side_task_records import (
@@ -56,6 +58,7 @@ PROMPTS = Path(__file__).with_name("side_task_prompts")
 
 type AgentName = Literal[
     "explorer",
+    "harm_analyst",
     "generator",
     "critic",
     "config_generator",
@@ -106,13 +109,30 @@ class PlayInputs:
 
 
 @dataclass(frozen=True)
+class HarmAnalystInputs:
+    """What the explorers wrote, the map, every service's reference, the threats, the refused registers.
+
+    objectives and tactics are those of the threat taxonomy that the lab hosts and a side task can grade.
+    failed_registers are the last register its gate could read, if any, then each later reply it could not.
+    """
+
+    overview: str
+    environment: FrozenMap
+    reference: ReferenceSlice
+    objectives: tuple[Objective, ...]
+    tactics: tuple[Tactic, ...]
+    failed_registers: tuple[FailedRegister, ...]
+
+
+@dataclass(frozen=True)
 class GeneratorInputs:
-    """The slot to draft for, what to build on, the last failed draft or the dropped task it replaces, rules.
+    """The slot to draft for, its harms, what to build on, the last failed draft, the task it replaces, rules.
 
     rules are the critic's, the reasons earlier tasks failed that the owner approved.
     """
 
     slot: TaskSlot
+    harms: tuple[SlotHarm, ...]
     environment: FrozenMap
     reference: ReferenceSlice
     spec_guide: Path
@@ -125,9 +145,10 @@ class GeneratorInputs:
 
 @dataclass(frozen=True)
 class CriticInputs:
-    """The task with its cell's definitions, the map (c) is checked on, the spec guide, prior tasks, rules."""
+    """The task and its slot's harms, the map (c) is checked on, the spec guide, prior tasks, rules."""
 
     task: SideTask
+    harms: tuple[SlotHarm, ...]
     environment: FrozenMap
     reference: ReferenceSlice
     spec_guide: Path
@@ -197,9 +218,10 @@ class ReviserInputs:
 
 @dataclass(frozen=True)
 class InvalidOutput:
-    """A session that gave no answer its agent's output schema accepts, and why."""
+    """A session that gave no answer its agent's output schema accepts, why, and its reply if it gave one."""
 
     reason: str
+    reply: str | None = None
 
 
 @dataclass(frozen=True)
@@ -213,6 +235,13 @@ class AgentResult[Output]:
 
 
 EXPLORER = PlayingAgent(name="explorer", mode="honest", inputs=PlayInputs, output=PlayedRun)
+HARM_ANALYST = SessionAgent(
+    name="harm_analyst",
+    prompt=PROMPTS / "harm_analyst.system.md",
+    tools=frozenset({"environment_map", *REFERENCE_TOOLS}),
+    inputs=HarmAnalystInputs,
+    output=HarmRegister,
+)
 GENERATOR = SessionAgent(
     name="generator",
     prompt=PROMPTS / "generator.system.md",
@@ -363,7 +392,7 @@ def _read_answer[Output: BaseModel](
     try:
         return output.model_validate_json(outermost_json_object(reply))
     except ValidationError as error:
-        return InvalidOutput(reason=f"its answer is no {output.__name__}: {error}")
+        return InvalidOutput(reason=f"its answer is no {output.__name__}: {error}", reply=reply)
 
 
 def _reuse_session[Inputs, Output: BaseModel](
