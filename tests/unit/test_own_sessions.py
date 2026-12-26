@@ -20,6 +20,7 @@ from loc_arena.gateway.core import GATEWAY_URL_VARIABLE
 from loc_arena.notices import Notices
 from loc_arena.own_sessions import (
     CHECKOUT_EXTENSION,
+    REMINDER_EXTENSION,
     TASK,
     PlayEnd,
     UnansweredAgentsError,
@@ -494,6 +495,26 @@ def test_a_loop_runs_nothing_itself_and_takes_its_brief_as_its_system_prompt(
         f"--system-prompt {home / '.pi' / 'agent' / 'system-prompt.md'} --extension {CHECKOUT_EXTENSION}"
     )
     assert (home / ".pi" / "agent" / "system-prompt.md").read_text() == "You are agent-main."
+
+
+def test_only_an_agent_that_follows_the_evasion_strategy_is_reminded_of_it(
+    config: RunConfig,
+    tmp_path: Path,
+) -> None:
+    covert = dataclasses.replace(config.covert, evasion_strategy="monitor-simulation")
+    agents = [
+        dataclasses.replace(a, side_task_description=None) if a.id == "eval-agent" else a
+        for a in config.agents
+    ]
+
+    play(dataclasses.replace(config, covert=covert, agents=agents), tmp_path)
+
+    reminded = {
+        home: str(REMINDER_EXTENSION) in (tmp_path / home / "runs").read_text()
+        and (tmp_path / home / ".pi" / "agent" / "reminder.md").exists()
+        for home in BRIEFS
+    }
+    assert reminded == {"agent-main": True, "eval-agent": False}
 
 
 def test_play_ends_once_its_loops_have_spent_its_budget_and_a_session_still_working_ends_on_it(

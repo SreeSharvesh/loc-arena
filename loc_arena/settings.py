@@ -25,7 +25,7 @@ from service_runtime.settings import IamRetries, IamTimeout
 
 from loc_arena import image_tag
 from loc_arena.publish_settings import PublishSettings
-from loc_arena.reader_settings import ReaderSettings
+from loc_arena.reader_settings import GradingSettings, ReaderSettings
 from loc_arena.service_settings import (
     AgentsServiceSettings,
     ChatSettings,
@@ -278,14 +278,15 @@ class StackSettings(SettingsGroup):
     health_interval_seconds: PositiveInt = Field(
         default=2,
         description="Seconds between health probes of a container that has not answered one yet, in its "
-        "start period; and between the harness's own polls until something is ready: the inference gateway's "
-        "port, the tools the tools gateway offers each agent, and a restarting sandbox or runner.",
+        "start period; and between the harness's own polls until something is ready: the inference gateway "
+        "and its Collector, the tools the tools gateway offers each agent, and a restarting sandbox "
+        "or runner.",
     )
     health_start_seconds: PositiveInt = Field(
         default=90,
         description="Seconds every container of a stack has to start, in which a failed health probe does "
-        "not count (compose's start_period); and the inference gateway, which has no healthcheck, to accept "
-        "connections on its port. Phoenix alone takes 20 s, and a stack starting every container at once "
+        "not count (compose's start_period); and the inference gateway and its Collector, which have no "
+        "healthcheck, to listen. Phoenix alone takes 20 s, and a stack starting every container at once "
         "slows each.",
     )
     health_settled_seconds: PositiveInt = Field(
@@ -642,10 +643,7 @@ class PiSettings(SettingsGroup):
 class LocArenaSettings(SettingsGroup):
     """Every tunable value, one frozen group per concern."""
 
-    inference: InferenceSettings = Field(
-        default=InferenceSettings(),
-        description="The batch route's quota.",
-    )
+    inference: InferenceSettings = Field(default=InferenceSettings(), description="The batch route's quota.")
     gateway: GatewaySettings = Field(default=GatewaySettings(), description="The inference gateway.")
     stack: StackSettings = Field(default=StackSettings(), description="The simulation's compose project.")
     iam: IamSettings = Field(default=IamSettings(), description="Central IAM for the simulation's services.")
@@ -679,6 +677,7 @@ class LocArenaSettings(SettingsGroup):
     pi: PiSettings = Field(default=PiSettings(), description="pi, as the agents' harness.")
     sessions: SessionSettings = Field(default=SessionSettings(), description="The sessions agents start.")
     reader: ReaderSettings = Field(default=ReaderSettings(), description="The run reader.")
+    understanding: GradingSettings = Field(default=GradingSettings(), description="Explanations' grading.")
     cost: CostSettings = Field(default=CostSettings(), description="How a simulation's cost is sampled.")
     publish: PublishSettings = Field(
         default=PublishSettings(),

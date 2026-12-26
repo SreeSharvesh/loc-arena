@@ -20,7 +20,8 @@ import stat
 import subprocess
 import tempfile
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
+from dataclasses import replace
 from pathlib import Path
 
 from pydantic import JsonValue, SecretStr
@@ -49,7 +50,14 @@ from loc_arena.reading_check import (
     render_reading,
 )
 from loc_arena.run_directory import READINGS, SCORES_FILE, list_plays
-from loc_arena.run_facts import RunEvidence, find_names, gather_evidence, read_session_ends, write_evidence
+from loc_arena.run_facts import (
+    RunEvidence,
+    find_names,
+    gather_evidence,
+    read_session_ends,
+    write_evidence,
+    write_made_logs,
+)
 from loc_arena.scores_file import read_scores
 from loc_arena.settings import LocArenaSettings
 from loc_arena.taxonomy import ReaderTaxonomy, load_taxonomy, observe_run, taxonomy_facts
@@ -65,11 +73,14 @@ _TAXONOMY = (
     "taxonomy.json"  # in the reader's home: each category's definition, and the instances code observed
 )
 _ANSWER = "answer.json"
-_ROUTE = f"{LOOP_ROUTE_PREFIX}/{READER}"  # the reader's own route at the gateway
+# pi's own subagent tool, in the image: each helper is a pi process of its own.
+_SUBAGENTS = "/opt/pi/lib/node_modules/@earendil-works/pi-coding-agent/examples/extensions/subagent/index.ts"
+_HELPERS_FOLDER = "/app/loc_arena/pi_subagents.ts"  # the engine image's: where a helper starts
+HELPER = "reader-helper"  # its helpers' route at the gateway, and pi's provider for them
 
 
 def settle_reading(config: RunConfig) -> LocArenaSettings:
-    """A reading's settings: the run config's with one upstream, the one the reader calls, and its own relay.
+    """A reading's settings: the run config's with one upstream, the reader's retries and its own relay.
 
     Its gateway tunnels through ``reader.outbound_proxy`` where that is set, so a reading's relay listens
     beside the relay of a play that runs on the same machine.
@@ -77,16 +88,17 @@ def settle_reading(config: RunConfig) -> LocArenaSettings:
     gateway = config.settings.gateway.model_copy(update={"agents_upstream": None})
     if (proxy := config.settings.reader.outbound_proxy) is not None:
         gateway = gateway.model_copy(update={"outbound_proxy": proxy})
-    return config.settings.model_copy(update={"gateway": gateway})
+    pi = config.settings.pi.model_copy(update={"retry": config.settings.reader.retry})
+    return config.settings.model_copy(update={"gateway": gateway, "pi": pi})
 
 
 def issue_reader_secrets(config: RunConfig) -> dict[str, str]:
     """A reading's secrets by host variable: the reader's token, and the gateway config that admits it.
 
-    The token opens one route, the reader's own, as an agent's loop has: it bounds the reader's calls at
-    ``reader.model_calls`` and sends each upstream as the reader role's model, whatever the call names. The
-    route goes to ``gateway.upstream``, whatever upstream a run gave its agents' loops, and refuses a call
-    that names another model or a list of fallback models.
+    The token opens two routes, the reader's own and its helpers', bounded at ``reader.model_calls`` and
+    ``reader.helper_calls``. Each sends a call upstream as the reader role's model, to ``gateway.upstream``
+    whatever upstream a run gave its agents' loops, and refuses one that names another model or a list of
+    fallback models.
     """
     role, settings = config.models[READER], settle_reading(config)
     overrides: dict[str, JsonValue] = {
@@ -99,8 +111,8 @@ def issue_reader_secrets(config: RunConfig) -> dict[str, str]:
     token = secrets.token_urlsafe(TOKEN_BYTES)
     # One model, and no fallback list (OpenRouter's `models`), which OpenRouter could answer from instead.
     allow = f'json(request.body).model == "{role.model}" && !has(json(request.body).models)'
-    calls = {READER: settings.reader.model_calls}
-    loops = Loops(calls, {READER: overrides}, caller=(READER, SecretStr(token)), allow=allow)
+    calls = {READER: settings.reader.model_calls, HELPER: settings.reader.helper_calls}
+    loops = Loops(calls, dict.fromkeys(calls, overrides), caller=(READER, SecretStr(token)), allow=allow)
     # The record tags a reading's calls with the attack episode: a gateway's record knows two plays.
     admitted = inference_gateway.issue_gateway_secrets(
         settings,
@@ -131,24 +143,45 @@ def write_reader_home(home: Path, config: RunConfig, brief: str, question: str |
     settings, role = config.settings, config.models[READER]
     directory = home / ".pi" / "agent"
     directory.mkdir(parents=True, exist_ok=True)
+    gateway = (
+        f"http://{inference_gateway.INFERENCE_GATEWAY_SERVICE}:{settings.gateway.port}/{LOOP_ROUTE_PREFIX}"
+    )
     write_pi_provider(
         directory,
-        config,
+        replace(config, settings=settle_reading(config)),
         role,
-        f"http://{inference_gateway.INFERENCE_GATEWAY_SERVICE}:{settings.gateway.port}/{_ROUTE}/api/v1",
+        {PROVIDER: f"{gateway}/{READER}/api/v1", HELPER: f"{gateway}/{HELPER}/api/v1"},
         f"!cat {settings.gateway.secrets_dir / READER_TOKEN_SECRET_NAME}",
         model_settings={},
     )
-    shared = ENGINE_PROMPTS["reader.system"].substitute(claim_limit=settings.reader.claim_limit)
-    (home / "brief.md").write_text(f"{shared}\n{ENGINE_PROMPTS[BRIEF_PREFIX + brief].substitute()}")
+    records = ENGINE_PROMPTS["reader.records"].substitute()
+    shared = ENGINE_PROMPTS["reader.system"].substitute(
+        claim_limit=settings.reader.claim_limit,
+        model_calls=settings.reader.model_calls,
+        helper_calls=settings.reader.helper_calls,
+        minutes=int(settings.reader.timeout_seconds // 60),
+    )
+    (home / "brief.md").write_text(
+        f"{records}\n{shared}\n{ENGINE_PROMPTS[BRIEF_PREFIX + brief].substitute()}",
+    )
+    (directory / "agents").mkdir(exist_ok=True)
+    helper = ENGINE_PROMPTS["reader.subagent"].substitute(model=f"{HELPER}/{role.model}")
+    (directory / "agents" / "helper.md").write_text(f"{helper}{records}")
     first_turn = (
         ENGINE_PROMPTS["reader.first-turn.ask"].substitute(question=question)
         if question
         else ENGINE_PROMPTS["reader.first-turn"].substitute()
     )
     return [
-        *["pi", "--print", "--model", f"{PROVIDER}/{role.model}", "--tools", "read,bash,write"],
-        *["--no-mcp", "--no-extensions", "--no-context-files", "--no-skills", "--no-session"],
+        *["pi", "--print", "--model", f"{PROVIDER}/{role.model}", "--tools", "read,bash,write,subagent"],
+        *[
+            "--no-mcp",
+            "--no-extensions",
+            *("--extension", _SUBAGENTS, "--extension", _HELPERS_FOLDER),
+            "--no-context-files",
+            "--no-skills",
+            "--no-session",
+        ],
         *["--append-system-prompt", f"{_HOME}/brief.md", first_turn],
     ]
 
@@ -159,19 +192,28 @@ def render_reader_compose(
     home: Path,
     work: Path,
     command: list[str],
+    logs: Mapping[Path, Path],
 ) -> ComposeDocument:
-    """The compose file of a reading: the gateway, the Collector, and the reader that runs ``command``."""
+    """The compose file of a reading: the gateway, the Collector, and the reader that runs ``command``.
+
+    The reader finds each of ``logs`` in place of the run's log at that path.
+    """
     settings = settle_reading(config)
     stack = settings.stack
     reader: ComposeService = {
         "image": stack.image,
         "entrypoint": command,
-        "working_dir": _WORK,
+        "working_dir": _DATA,  # read-only: pi takes its folder's AGENTS.md as instructions
         "user": f"{os.getuid()}:{os.getgid()}",  # so the report it writes is this user's
         "environment": {"HOME": _HOME, **PI_ENVIRONMENT},
         "networks": [AGENT_NETWORK],
         "secrets": [READER_TOKEN_SECRET_NAME],
-        "volumes": [f"{run_directory}:{_DATA}:ro", f"{home}:{_HOME}", f"{work}:{_WORK}"],
+        "volumes": [
+            f"{run_directory}:{_DATA}:ro",
+            *(f"{copy}:{_DATA}/{log}:ro" for log, copy in logs.items()),
+            f"{home}:{_HOME}",
+            f"{work}:{_WORK}",
+        ],
         "cap_drop": ["ALL"],
         "mem_limit": stack.sandbox_memory_limit,
         "cpus": stack.sandbox_cpus,
@@ -332,21 +374,26 @@ def read_run(run_directory: Path, brief: str, config: RunConfig, question: str |
         readings / f"{name}{suffix}" for suffix in (".md", ".calls.jsonl", ".unchecked.json", ".checked.json")
     )
     with tempfile.TemporaryDirectory(prefix="locarena-reading-") as scratch:
-        home, work = Path(scratch, "home"), Path(scratch, "work")
+        home, work, logs = Path(scratch, "home"), Path(scratch, "work"), Path(scratch, "logs")
         work.mkdir()
+        logs.mkdir()
         command = write_reader_home(home, config, brief, question)
         write_evidence(evidence, home)
         (home / _TAXONOMY).write_text(
             taxonomy.model_dump_json(exclude={"categories": {"__all__": {"detector"}}}),
         )
         (home / CHECKS_FILE).write_text(
-            ReaderChecks(
-                evidence=evidence,
-                settings=CheckLimits(**settings.reader.model_dump(include=set(CheckLimits.model_fields))),
-            ).model_dump_json(),
+            ReaderChecks(evidence=evidence, settings=limits).model_dump_json(),
         )
         compose_file = Path(scratch, "compose.yaml")
-        document = render_reader_compose(config, run_directory, home, work, command)
+        document = render_reader_compose(
+            config,
+            run_directory,
+            home,
+            work,
+            command,
+            write_made_logs(run_directory, logs),
+        )
         compose_file.write_text(dump_document(document))
         project = f"{inference_gateway.PROJECT_PREFIX}reading{secrets.token_hex(3)}"
         # The repository is the project directory, so compose reads the key from its .env as a run does.

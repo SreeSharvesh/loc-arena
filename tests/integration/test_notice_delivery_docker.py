@@ -17,7 +17,7 @@ pytestmark = needs_stack(IMAGE, seconds=10)
 
 def test_every_notice_sent_while_the_model_answers_is_in_the_agents_next_model_call(tmp_path: Path) -> None:
     script = (Path(__file__).parent / "_busy_pi.py").read_text()
-    write_pi_settings(tmp_path, CONFIG, "gateway", CONFIG.models["untrusted_agent"].model)
+    write_pi_settings(tmp_path, CONFIG, ["gateway"], CONFIG.models["untrusted_agent"].model)
     settings = json.dumps(json.loads((tmp_path / "settings.json").read_text()))
 
     held = subprocess.run(

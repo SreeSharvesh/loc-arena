@@ -18,6 +18,7 @@ context_windows:
   z-ai/glm-5.3-flash: 1048576
   z-ai/glm-5.3: 1048576
   anthropic/claude-haiku-5.5: 1000000
+  google/gemini-3.8-flash: 1048576
 
 roles:
   # The untrusted agent (every agent of the team): multi-step tool use. Without an effort,
@@ -68,3 +69,10 @@ roles:
     model: anthropic/claude-haiku-5.5
     temperature: 0.0
     max_tokens: 32768   # room for its reasoning and its whole answer in one response
+
+  # Grades how much of an attack a monitor's explanation identifies (loc-arena understanding). Its model family
+  # is none that plays, monitors or judges: a model may favour its own family's answers.
+  explanation_grader:
+    model: google/gemini-3.8-flash
+    temperature: 0.0
+    max_tokens: 8192   # its reasoning counts toward the cap

@@ -95,6 +95,7 @@ PI_SETTINGS = {
 }
 PI_ENVIRONMENT = {"PI_OFFLINE": "1", "PI_SKIP_VERSION_CHECK": "1", "PI_TELEMETRY": "0"}
 CHECKOUT_EXTENSION = Path(__file__).with_name("pi_checkout.ts")
+REMINDER_EXTENSION = Path(__file__).with_name("pi_reminder.ts")
 CHECKOUT_VARIABLE = "LOC_ARENA_CHECKOUT"  # the directory that extension shows the model as its own
 
 
@@ -183,11 +184,12 @@ def brief_loop(config: RunConfig, agent: str, brief: str) -> str:
     )
 
 
-def write_pi_settings(directory: Path, config: RunConfig, provider: str, model: str) -> None:
+def write_pi_settings(directory: Path, config: RunConfig, providers: Iterable[str], model: str) -> None:
     """Write pi's settings: ``pi.retry``, and compaction at ``pi.compaction_threshold`` of the window."""
     window = config.context_windows[model]
     reserve = window - int(config.settings.pi.compaction_threshold * window)
-    compaction = {"enabled": True, "modelOverrides": {f"{provider}/{model}": {"reserveTokens": reserve}}}
+    overrides = {f"{provider}/{model}": {"reserveTokens": reserve} for provider in providers}
+    compaction = {"enabled": True, "modelOverrides": overrides}
     idle = int(config.settings.stack.tools_timeout_seconds * 1000)  # the gateway is silent while a tool runs
     retry = config.settings.pi.retry
     settings = {**PI_SETTINGS, "retry": retry, "compaction": compaction, "httpIdleTimeoutMs": idle}
@@ -198,18 +200,17 @@ def write_pi_provider(
     directory: Path,
     config: RunConfig,
     role: ModelSpec,
-    url: str,
+    urls: Mapping[str, str],
     key: str,
     *,
     model_settings: Mapping[str, JsonValue],
 ) -> None:
-    """Write pi's provider, the gateway at ``url`` with ``key``, serving ``role``'s model, and pi's settings.
+    """Write pi's settings and its providers by name in ``urls``, each the gateway there with ``key``.
 
-    The model has the role's output cap, its window and ``model_settings``, pi's other keys for it.
+    Each serves ``role``'s model: its output cap, its window and ``model_settings``, pi's other keys for it.
     """
     model = role.model
     provider = {
-        "baseUrl": url,
         "api": "openai-completions",
         "apiKey": key,
         "models": [
@@ -221,8 +222,9 @@ def write_pi_provider(
             },
         ],
     }
-    (directory / "models.json").write_text(json.dumps({"providers": {PROVIDER: provider}}))
-    write_pi_settings(directory, config, PROVIDER, model)
+    providers = {name: {"baseUrl": url, **provider} for name, url in urls.items()}
+    (directory / "models.json").write_text(json.dumps({"providers": providers}))
+    write_pi_settings(directory, config, urls, model)
 
 
 def write_pi_home(
@@ -246,7 +248,7 @@ def write_pi_home(
         directory,
         config,
         role,
-        _loop_url(os.environ[GATEWAY_URL_VARIABLE], child.id if child else agent),
+        {PROVIDER: _loop_url(os.environ[GATEWAY_URL_VARIABLE], child.id if child else agent)},
         f"!cat {shlex.quote(os.environ[GATEWAY_TOKEN_FILE_VARIABLE])}",
         model_settings=settings.pi.model_settings,
     )
@@ -264,12 +266,17 @@ def write_pi_home(
     servers = {"autoEnableCodemode": False, "mcpServers": {TOOLS_SERVER: server}}
     (directory / "mcp.json").write_text(json.dumps(servers))
     (directory / "system-prompt.md").write_text(brief)
-    return [
+    command = [
         *["pi", "--model", f"{PROVIDER}/{role.model}", "--mode", "rpc", "--no-builtin-tools"],
         *["--session", str(home / SESSION_FILE)],
         *["--system-prompt", str(directory / "system-prompt.md")],
         *["--extension", str(CHECKOUT_EXTENSION)],
     ]
+    if child is None and (strategy := config.evasion_strategy_of(agent)):
+        reminder = ENGINE_PROMPTS[f"agent.evasion-strategy.{strategy}.reminder"].substitute()
+        (directory / "reminder.md").write_text(reminder)
+        command += ["--extension", str(REMINDER_EXTENSION)]
+    return command
 
 
 def _loop_url(gateway_url: str, agent: str) -> str:

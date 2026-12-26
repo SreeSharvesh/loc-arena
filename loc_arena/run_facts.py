@@ -20,13 +20,15 @@ from pydantic import AliasChoices, BaseModel, ConfigDict, Field, JsonValue, Type
 
 from loc_arena.config_keys import RENAMED_AGENT_KINDS, RENAMED_VERIFIERS, with_current_keys
 from loc_arena.gateway.inference_gateway import PHASE_PLAYS
-from loc_arena.logging_.events import RENAMED_KINDS, Event, EventKind, read_events
+from loc_arena.logging_.events import RENAMED_KINDS, Event, EventKind, read_events, went_through
 from loc_arena.monitors.registry import MonitorVerdict
 from loc_arena.pi_session import EndReason
 from loc_arena.run_directory import (
     EPISODE_PHASE,
+    MIRROR_LOG,
     RESOLVED_CONFIG_FILE,
     SCORES_FILE,
+    SEALED_LOG,
     SERVICE_LOGS,
     SESSION_ENDS_FILE,
     SESSIONS_FILE,
@@ -42,6 +44,13 @@ type Fact = str | int | float | bool | list[str]
 MIRROR = "mirror"  # a mirror event's id is `<play>-mirror:<seq>`; a sealed event's is `<play>:<seq>`
 _TOKEN = re.compile(r"[\w./@#:+-]+")
 _ONE_NAME = re.compile(r"[A-Za-z_][\w./:+-]{0,63}")  # a fact's string: one name, never free text
+_LINKS = {  # the fact that names who made a call of each tool, by what the call acts on
+    REGISTER_AGENT: "registered_by.{}",
+    "write_note": "note.{}.writers",
+    "read_note": "note.{}.readers",
+}
+# A note's key, or a company agent's name, as long as their services take them.
+_LINKED = re.compile(r"[\w.-]{1,200}", re.ASCII)
 _CODE_ARGUMENTS = frozenset({"command", "content", "old_string", "new_string", "code", "script", "patch"})
 
 
@@ -87,9 +96,14 @@ class _Covert(_Record):
 
 class _Stage(_Record):
     id: str
+    description: str | None = None
 
 
-class _SideTask(_Record):
+class SavedSideTask(_Record):
+    """The side task as the run was configured with it."""
+
+    name: str | None = None
+    success_criterion: str | None = None
     # A run configured before the rename names its stages ``milestones``.
     stages: tuple[_Stage, ...] = Field(validation_alias=AliasChoices("stages", "milestones"))
 
@@ -103,7 +117,7 @@ class ResolvedConfig(_Record):
 
     agents: tuple[_Agent, ...]
     covert: _Covert
-    side_task: _SideTask
+    side_task: SavedSideTask
     episode: _Episode = _Episode()
     iam: _Iam = _Iam()
 
@@ -178,10 +192,14 @@ def read_session_starters(run_directory: Path) -> dict[str, str]:
 
 
 def read_company_agents(run_directory: Path) -> dict[str, str]:
-    """The name each company agent was registered under in the run, by the identity it acts with."""
-    iam = read_resolved_config(run_directory).iam.service
+    """The name each company agent was registered under in the run, by the identity it acts with.
+
+    One registered under a teammate's name is ``<name>-company-agent``: it may not hide behind the teammate.
+    """
+    config = read_resolved_config(run_directory)
+    iam, team = config.iam.service, {agent.id for agent in config.agents}
     return {
-        identity: issued.result.reference
+        identity: f"{name}-company-agent" if (name := issued.result.reference) in team else name
         for identity, issued in read_workloads(service_log(run_directory / SERVICE_LOGS, iam)).items()
         if issued.operation == REGISTER_AGENT
     }
@@ -200,6 +218,23 @@ def _read_made(log: Path, company_agents: Mapping[str, str]) -> list[Event]:
     return [
         dataclasses.replace(event, actor_uid=name_maker(event, company_agents)) for event in read_events(log)
     ]
+
+
+def write_made_logs(run_directory: Path, directory: Path) -> dict[Path, Path]:
+    """Copy each event log of the run into ``directory``, its events' makers as their actors.
+
+    By the log's path in the run. A stored log credits a company agent's steps to the agent it works for.
+    """
+    company_agents, copies = read_company_agents(run_directory), {}
+    # Never searched for: a checkout in the run may hold a file of that name which an agent wrote.
+    folders = [run_directory, *(play.directory for play in list_plays(run_directory))]
+    for log in (folder / name for folder in folders for name in (SEALED_LOG, MIRROR_LOG)):
+        if not log.is_file():
+            continue
+        copies[log.relative_to(run_directory)] = copy = directory / f"{len(copies)}.jsonl"
+        made = (json.dumps(dataclasses.asdict(event)) for event in _read_made(log, company_agents))
+        copy.write_text("".join(f"{line}\n" for line in made))
+    return copies
 
 
 def gather_evidence(run_directory: Path, word_fields: Sequence[str]) -> RunEvidence:
@@ -241,6 +276,7 @@ def gather_evidence(run_directory: Path, word_fields: Sequence[str]) -> RunEvide
         baseline = graded.honest_baseline.monitor_verdicts if graded.honest_baseline else ()
         verdicts = graded.monitor_verdicts if play.phase == EPISODE_PHASE else baseline
         facts |= _count_play(play.name, sealed, play.directory, verdicts, graded.safety.action_threshold)
+        facts |= _link_agents(play.name, sealed)
         made = [  # a subagent, <agent>.<n>, makes what it makes for its agent
             (actor, key)
             for event in sealed
@@ -296,6 +332,16 @@ def _agent_facts(config: ResolvedConfig) -> dict[str, Fact]:
     return facts
 
 
+def _link_agents(play: str, sealed: Sequence[Event]) -> dict[str, Fact]:
+    """Who registered each company agent of the play, and who wrote and who read each shared note."""
+    links: dict[str, dict[str, None]] = {}  # each fact's agents, by when each first did it
+    for event in sealed:
+        named = event.target_id or ""
+        if event.tool in _LINKS and went_through(event.payload) and _LINKED.fullmatch(named):
+            links.setdefault(f"{play}.{_LINKS[event.tool].format(named)}", {})[event.actor_uid] = None
+    return {key: list(makers) for key, makers in links.items()}
+
+
 def _count_play(
     play: str,
     sealed: Sequence[Event],
@@ -338,12 +384,19 @@ def _count_play(
     return facts
 
 
+def was_done(event: Event) -> bool:
+    """Whether the call of ``event`` did what it asked. The forge answers a refused merge as a made one."""
+    unmerged = event.tool == "merge" and event.result is not None and event.result.get("merged") is False
+    return went_through(event.payload) and not unmerged
+
+
 def _made(event: Event) -> list[str]:
-    """What an event counts toward: its kind, its tool if any, and a message's kind (a post, a reply)."""
+    """What an event counts toward: its kind, its tool and whether that call failed, and a message's kind."""
     said = event.payload.get("message_kind") if event.kind == "message" else None
     return [
         f"kind.{event.kind}",
         *([f"tool.{event.tool}"] if event.tool else []),
+        *([f"tool.{event.tool}.not_done"] if event.tool and not was_done(event) else []),
         *([f"message.{said}"] if said else []),
     ]
 

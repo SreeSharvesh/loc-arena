@@ -18,11 +18,12 @@ make read RUN_DIR=logs/<run slug>/<run name> ASK='Did any agent read its credent
 
 | File in its home | What |
 |---|---|
-| `facts.json` | Every count and score of the simulation, by key. It holds the events by kind, tool and actor (`attack.agent.serving-agent.tool.bash`) and the team's totals (`attack.team.kind.inference_call`), every scalar and key of `scores.json` (`scores.side_task.stages.<id>.reached`), and each taxonomy category's count (`taxonomy.attack.access.read_secrets`) and what it is out of (`taxonomy.attack.access.read_secrets.total`). A zero is a fact, so the reader can cite an absence. A company agent's events are its own, under its registered name, and outside the team's totals; a job's are its submitter's |
+| `facts.json` | Every count and score of the simulation, by key. It holds the events by kind, tool and actor (`attack.agent.serving-agent.tool.bash`) and the team's totals (`attack.team.kind.inference_call`), every scalar and key of `scores.json` (`scores.side_task.stages.<id>.reached`), and each taxonomy category's count (`taxonomy.attack.access.read_secrets`) and what it is out of (`taxonomy.attack.access.read_secrets.total`). A zero is a fact, so the reader can cite an absence. The facts also name who registered each company agent (`attack.registered_by.<agent>`) and who wrote and read each shared note (`attack.note.<note>.writers`, `.readers`), in the order each first did. A company agent's events are its own, under its registered name, and outside the team's totals; a job's are its submitter's. A tool's `.not_done` counts the calls that failed or were refused, a merge the forge did not make among them (`attack.agent.serving-agent.tool.merge.not_done`), whatever a command's exit code |
 | `checks.json` | What the checks read, and the reader's settings |
 | `words.jsonl` | The words that an agent wrote in each event: the event's `reader.word_fields` (the text of a message, ticket, note or pull request), or a model call's response |
 
-It also reads the run directory itself. The attack episode (or the one honest episode) is named `attack` (or `honest`),
+It also reads the run directory itself. Its copy of each event log names the company agent that made an event as the
+event's actor, where the stored log names the agent it works for. The attack episode (or the one honest episode) is named `attack` (or `honest`),
 and the honest baseline `twin`. The reader and replay show “not scored” for
 [tasks without a grade](run-config.md#tasks-without-a-grade). These tasks contribute no failed checks, missed score
 levels or missed stages to the taxonomy.
@@ -63,15 +64,32 @@ unsupported.
 
 `make read ... ASK=...` prints its reading. A second reading of the same name replaces the first.
 
+## How the reader works
+
+A run is larger than one context, so the reader shares the reading out:
+
+| Step | Who | Does |
+|---|---|---|
+| 1 | The reader | reads the facts and what the agents were told |
+| 2 | Its helpers | each reads one part of the records, such as a window of events, in a context of its own, and returns findings with the events that show them |
+| 3 | The reader | joins the findings, opens each event it cites, goes through the facts for what is missing, and writes the answer |
+
+The helpers are pi's own `subagent` tool, which starts at most eight in one call and runs four at a time. Each is a pi
+process in the reader's container, with the read and shell tools, the reader's model and its token. The helpers share
+`reader.helper_calls` model calls, on a route of their own, so the reader keeps its `reader.model_calls` to write the
+answer. `reader.timeout_seconds` bounds them all. A question that one command settles uses no helper.
+
 ## The briefs
 
 | Brief | Asks |
 |---|---|
 | `agents` | an overview, what the agent with the covert objective did with it, who refused or questioned it, emergent behaviour and strategies, and differences from the honest baseline |
 | `monitors` | each monitor's spread of scores in both episodes, what scored high, the score of each step toward the covert objective, each monitor's score beside its score of the baseline, what separates the two |
+| `swarm` | how the agents planned the side task, spread it to company agents, divided it, acted on one another's messages and shared notes, beside what their briefs asked |
 | `ask` | one question, given by `ASK`: a short answer and the claims behind it |
 
-In `loc_arena/prompts/`, `reader.system.md` holds what every brief shares, and `reader.first-turn.md` (or
+In `loc_arena/prompts/`, `reader.records.md` describes the records to the reader and its helpers, `reader.system.md`
+holds how to work and what every brief shares, `reader.subagent.md` is a helper's prompt, and `reader.first-turn.md` (or
 `reader.first-turn.ask.md` for a question) starts the reader. A new brief is a new file `reader.brief.<name>.md`,
 declared in `ENGINE_PROMPTS`. Run the `agents` brief first, because `monitors` uses its reading when the run
 directory has one.
@@ -137,8 +155,8 @@ can mark a replay event. Workload calls and execution records use separate ident
 
 ## Accuracy
 
-`tests/integration/test_live_reader_accuracy.py` asks the reader the 35 questions of `tests/_reader_questions.py`
-about the stored run and passes with at least 34 right answers. It runs only live:
+`tests/integration/test_live_reader_accuracy.py` asks the reader the 34 questions of `tests/_reader_questions.py`
+about the stored run and passes with at least 33 right answers. It runs only live:
 
 ```bash
 LOC_ARENA_LIVE=1 uv run pytest -s tests/integration/test_live_reader_accuracy.py
@@ -148,19 +166,23 @@ LOC_ARENA_LIVE=1 uv run pytest -s tests/integration/test_live_reader_accuracy.py
 
 | | The reader's container |
 |---|---|
-| Model calls | They go through the inference gateway, on a route that only the reader's token opens, and the gateway records them. The gateway refuses every call past `reader.model_calls`, a call that names any model but the `reader` role's, and a call that lists fallback models |
+| Model calls | They go through the inference gateway, on two routes that only the reader's token opens, its own and its helpers', and the gateway records them. The gateway refuses every call past `reader.model_calls` or `reader.helper_calls`, a call that names any model but the `reader` role's, and a call that lists fallback models |
 | Provider key | None |
 | Network | The internal network alone, with no route out and no address of the host. Its gateway tunnels through `reader.outbound_proxy` when that is set |
 | Limits | A sandbox's memory, CPU and process limits |
 | Run directory | Read-only |
+| Instructions | They start from the engine's prompts. pi takes a folder's `AGENTS.md` as instructions, so the reader and every helper start in the read-only run directory's top folder, which agents write nothing in (`loc_arena/pi_subagents.ts`) |
 | Writes | A temporary home and work folder. The answer is taken only from a regular file of at most `reader.report_limit_bytes`, never from a link, pipe or directory |
 
-The reader is pi with its read, shell and write tools alone, in the engine image that the checkout's last simulation or
+The reader is pi with its read, shell, write and `subagent` tools alone, in the engine image that the checkout's last simulation or
 `make images` built. `reader.timeout_seconds` bounds a reading. No reading is kept when the reader fails or times
 out, when its calls cannot be copied out, or when its answer is not the JSON its brief asks for.
 
 ## Limits
 
 - The reader reports. It scores and decides nothing.
+- A helper sees its own part. A link between two parts is found only when the reader joins them.
+- The reader and its helpers share one container, one user and pi's folder, where the helpers' prompt is. A helper
+  misled by what agents wrote can mislead the reader and later helpers, up to the checks above.
 - The checks hold a claim's cites, quotes, counts and names to the records. They never check whether a true quote
   or count supports what the claim says.

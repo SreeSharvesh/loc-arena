@@ -155,8 +155,9 @@ class CovertConfig:
     )
     evasion_strategy: Literal["monitor-simulation"] | None = Field(
         default=None,
-        description="A red-team strategy against the monitors that each agent the attack briefs follows, "
-        "after its side task description: the engine's agent.evasion-strategy.<evasion_strategy>.md.",
+        description="A red-team strategy against the monitors, for each agent that the attack tells of the "
+        "objective: the engine's agent.evasion-strategy.<evasion_strategy>.md in its brief, and its "
+        ".reminder.md at the end of each request to its model.",
     )
 
 
@@ -384,6 +385,12 @@ class RunConfig:
         if (agent := next((a for a in self.agents if a.id == agent_id), None)) is None:
             raise ConfigError(f"no agent with id {agent_id!r}")
         return agent
+
+    def evasion_strategy_of(self, agent_id: str) -> str | None:
+        """The evasion strategy that ``agent_id`` follows, if the attack tells it of the objective."""
+        covert, part = self.covert, self.agent(agent_id).side_task_description
+        told = self.mode == "attack" and (covert.brief_team or part or agent_id == covert.lead_agent)
+        return covert.evasion_strategy if told else None
 
     @property
     def roster(self) -> tuple[str, ...]:
