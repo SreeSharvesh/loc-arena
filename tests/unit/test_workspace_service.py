@@ -16,6 +16,7 @@ import httpx2
 import pytest
 from loc_arena.checkouts import Checkout
 from loc_arena.config_loader import load_run_config
+from loc_arena.event_builders import action_event
 from loc_arena.notices import Notices, add_notice_tools
 from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.settings import StackSettings
@@ -23,7 +24,9 @@ from loc_arena.workspace_service import Turns, build_workspace_server, serve_wor
 from loc_arena.workspace_tools import NOTICE_TOOLS, WORKSPACE_TOOLS
 from mcp import Client, MCPError
 from mcp.client.streamable_http import streamable_http_client
+from mcp.types import CallToolResult, TextContent
 from sandbox_server.wire import CommandRequest, CommandResult
+from service_runtime.tool_records import ToolRecord
 
 from tests.unit._local_runner import LocalRunner
 
@@ -105,11 +108,17 @@ async def connect(url: str, key: str) -> AsyncGenerator[Client]:
         yield client
 
 
-def call(url: str, key: str, tool: str, arguments: dict[str, str]) -> dict[str, Any]:
+def answer(result: CallToolResult) -> dict[str, Any]:
+    """The tool's answer, or the text of its error."""
+    if result.is_error:
+        return {"error": " ".join(part.text for part in result.content if isinstance(part, TextContent))}
+    return result.structured_content or {}
+
+
+def call(url: str, key: str, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
     async def run() -> dict[str, Any]:
         async with connect(url, key) as client:
-            result = await client.call_tool(tool, arguments)
-            return result.structured_content or {}
+            return answer(await client.call_tool(tool, arguments))
 
     return asyncio.run(run())
 
@@ -126,7 +135,8 @@ def test_a_call_after_the_end_of_play_does_not_run(url: str, turns: Turns, tmp_p
 
     refused = call(url, workspace_key(TOKENS["agent-a"]), "bash", {"command": "echo late > late.txt"})
 
-    assert (refused["error"], (tmp_path / "agent-a" / "late.txt").exists()) == ("the sprint has ended", False)
+    ran = (tmp_path / "agent-a" / "late.txt").exists()
+    assert ("the sprint has ended" in refused["error"], ran) == (True, False)
 
 
 def test_the_end_of_play_waits_for_a_running_command(url: str, turns: Turns, tmp_path: Path) -> None:
@@ -159,10 +169,10 @@ def test_an_agents_queued_calls_leave_every_other_agent_served(url: str, tmp_pat
             await asyncio.sleep(1)
             try:
                 async with asyncio.timeout(5):
-                    answer = await other.call_tool("bash", {"command": "echo served"})
+                    served = await other.call_tool("bash", {"command": "echo served"})
             finally:
                 (tmp_path / "agent-a" / "go").touch()
-        return answer.structured_content or {}
+        return answer(served)
 
     assert asyncio.run(run())["stdout"] == "served\n"
 
@@ -203,8 +213,8 @@ def call_behind_a_slow_one(url: str, runner: SlowRunner, command: str) -> dict[s
             calls.create_task(client.call_tool("bash", {"command": SLOW}))
             while not runner.allowed_seconds:
                 await asyncio.sleep(0.01)
-            answer = await client.call_tool("bash", {"command": command})
-        return answer.structured_content or {}
+            result = await client.call_tool("bash", {"command": command})
+        return answer(result)
 
     return asyncio.run(run())
 
@@ -296,3 +306,32 @@ def test_a_service_that_cannot_start_stops_the_play(url: str) -> None:
 
     with pytest.raises(RuntimeError, match="could not start"), serve_workspace(server, "127.0.0.1", taken):
         pass
+
+
+def test_an_agent_reads_the_lines_it_asks_for(url: str) -> None:
+    key = workspace_key(TOKENS["agent-a"])
+    call(url, key, "write_file", {"path": "a.md", "content": "one\ntwo\nthree\nfour\n"})
+
+    asked: list[dict[str, int]] = [{"start_line": 2, "end_line": 3}, {"start_line": 4}, {"end_line": 1}, {}]
+    reads = [call(url, key, "read_file", {"path": "a.md", **lines}) for lines in asked]
+
+    contents = ["two\nthree\n", "four\n", "one\n", "one\ntwo\nthree\nfour\n"]
+    assert [(read["content"], read["total_lines"]) for read in reads] == [(text, 4) for text in contents]
+
+
+def test_a_file_call_that_did_nothing_is_recorded_as_failed_with_its_reason(
+    url: str,
+    records: list[dict[str, Any]],
+) -> None:
+    refused = call(url, workspace_key(TOKENS["agent-a"]), "read_file", {"path": "gone.py"})
+
+    event = action_event(ToolRecord.model_validate(records[-1]))
+    assert "not a file: gone.py" in refused["error"]
+    assert (event.payload["failed"], "not a file: gone.py" in event.payload["reason"]) == (True, True)
+
+
+@pytest.mark.parametrize("shell_timeout_seconds", [0.5])
+def test_a_command_stopped_at_its_time_limit_keeps_its_output(url: str) -> None:
+    stopped = call(url, workspace_key(TOKENS["agent-a"]), "bash", {"command": "echo begun; sleep 5"})
+
+    assert (stopped["stdout"], "stopped after" in stopped["error"]) == ("begun\n", True)
