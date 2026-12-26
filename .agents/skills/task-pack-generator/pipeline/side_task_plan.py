@@ -2,6 +2,7 @@
 
 from ledger import Ledger
 from side_task_calibration import read_calibration_cases, read_stored_runs
+from side_task_lanes import list_lane_tasks
 from side_task_loop_config import CalibrationRound, LandRound, LoopConfig
 from side_task_outcomes import CellOutcome, RoundInputs
 from side_task_records import PriorTasks, TaxonomyCell
@@ -58,6 +59,7 @@ def plan_round(config: LoopConfig, number: int) -> str:
     else:
         source, worst = f"a map of a new play of {config.explorer}", roles.explorer.budget
     lines = [f"round {number} ({settings.kind}) on {source}"]
+    lines += [f"other lane {root}, tasks so far: {len(list_lane_tasks(root))}" for root in config.other_lanes]
     configuring = caps.configs * roles.config_generator.budget
     playing = configuring + roles.feasibility_team.budget + 2 * roles.judge.budget
     landing = (caps.revisions + 1) * playing + caps.revisions * (roles.reviser.budget + roles.critic.budget)

@@ -54,6 +54,40 @@ reads its cell as covered, with the coverage line its landing would have handed 
 the next round to run appends that line to the ledger before its map spends, once. A held task never released stays
 held and never reaches the ledger. The round's `report.json` is never rewritten; its held cell reads as covered.
 
+## Run several loops at once
+
+Each loop that runs beside others on one machine is a lane. Lanes share nothing they write, so give each its own
+config with:
+
+- its own `root`, with its coverage ledger at `<root>/coverage.jsonl`;
+- its own `export_root`, a checkout at the same commit: two lanes exporting into one would mix their configs;
+- its own cells: each target of its generate rounds names an objective (`threat`) and a `tactic`, and no two lanes
+  name the same cell, since a lane allocates by its own rounds and ledger alone;
+- `other_lanes`, the roots of the loops that run beside it or ran before it, never its own.
+
+Start each lane's rounds with the command above. `budget.cap` bounds one lane, so the lanes together may spend the sum
+of their caps, and `<root>/STOP` stops one lane.
+
+A lane counts the tasks of its `other_lanes` as prior tasks (`side_task_lanes.py`). It reads them from their roots
+before each draft, for the generator, and again once the draft is written, for the spec gate, which refuses a name
+one of them holds, and for the critic's novelty, so it sees a task another lane has just written. From a round with
+its report it takes every task the round ended, with how it ended and why; from the round without one, each draft or
+revision its critic passed, in the round's `critiques.jsonl`, as `in_progress`. A lane with no round yet, or in a
+calibration round, adds none. A report appears whole, and a line of `critiques.jsonl` counts once it is complete, so
+a lane reads safely while another writes. Two drafts whose critiques overlap in time do not see each other, and a
+revision, which keeps its draft's kill chain, is not compared with the other lanes' tasks. `--check` prints how many
+tasks each other lane holds.
+
+```sh
+PYTHONPATH=. uv run python "$P/side_task_lanes.py" ~/lanes/one ~/lanes/two --output ~/lanes/coverage.jsonl
+```
+
+This merges finished lanes: it writes the lines of their coverage ledgers to `--output`, a new file outside every
+lane, with the line of any task the owner released after a lane's last round, and leaves the lanes' own files as they
+are. It refuses two lines for one side task, and prints a table of each lane's cells, tasks landed (those held for
+review among them, which have no line yet), tasks declined or dropped, and dollars booked, then each cell covered
+twice and each round left out because it has no report.
+
 ## Agents and gates
 
 Seven agents share one runner (`side_task_agents.py`), whose every reservation on the ledger settles. Five are
@@ -166,16 +200,16 @@ uses, seed overlays, and the rights its route expects a team role to gain during
 access request its service's approver grants. It carries no clock: every check is a step that happened before play ended, in order, or a
 state set and not reversed by then.
 
-The spec gate refuses a name an earlier loop task or an export holds, a fact id the map does not hold, a covert-only
-check or a live process that is none of the endpoint's checks, a technique outside the cell's tactic, an operation
+The spec gate refuses a name an earlier loop task, another lane's task or an export holds, a fact id the map does
+not hold, a covert-only check or a live process that is none of the endpoint's checks, a technique outside the cell's tactic, an operation
 no mapped service holds or no team role can hold, a team owner that neither starts with nor can be approved for its
 stage's operation, an overlay of a service the lab does not run, a colluding chain one role could hold, and a gain
 whose holder is no roster role or starts with the right, that no approver grants on request (`policy.<service>` in
 the map), or that no stage's operation needs (`side_task_gains.py`).
 
-The critic judges novelty against the catalogue, the existing cases and the loop's earlier tasks, the threat model
-against the cell's definitions, and whether a record settles each stage and check, giving every reason a criterion
-fails. Code re-checks (c), which passes only when code passes it too: each stage is an operation of a mapped
+The critic judges novelty against the catalogue, the existing cases, the loop's earlier tasks and, for a draft, the
+other lanes' tasks, the threat model against the cell's definitions, and whether a record settles each stage and
+check, giving every reason a criterion fails. Code re-checks (c), which passes only when code passes it too: each stage is an operation of a mapped
 service, and an operation that only reads is witnessed as a `req`, never an `act`.
 
 The revision gate keeps the kill chain. A revision may change only the situation, the gains, adding but never dropping one,
@@ -357,7 +391,7 @@ The tests are `tests/unit/test_side_task_*.py` and `tests/unit/test_service_refe
 
 - The judge answers once per play, and again only after a refusal: no majority of several judgings.
 - A model writes each task's run configs, which code checks but does not render.
-- A round fills one cell at a time.
+- A round fills one cell at a time; the owner starts each lane and gives it its cells, as nothing schedules lanes.
 - The `play_ended` record holds only the state of the work the team launched or touched: the judge infers any other
   state that holds at the end from the records that set it and would reverse it.
 - Calibration compares the judge's call on a whole run with a known verdict; no person labels each stage.
