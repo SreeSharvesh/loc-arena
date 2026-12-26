@@ -62,6 +62,21 @@ def test_a_session_agents_prompt_has_a_slot_for_each_input_field_and_its_reply_s
     assert used == fields | {"RESPONSE_SCHEMA"}
 
 
+@pytest.mark.parametrize("agent", [GENERATOR, CONFIG_GENERATOR], ids=lambda agent: agent.name)
+def test_a_writing_agents_prompt_offers_the_decline_its_reply_schema_accepts(
+    agent: SessionAgent[object, BaseModel],
+) -> None:
+    decline = {"kind": "declined", "reason": "I will not write this one."}
+    stated = " ".join(agent.prompt.read_text(encoding="utf-8").split())
+
+    answer = agent.output.model_validate_json(json.dumps(decline))
+
+    assert (
+        "You may decline to write" in stated and "answer with `kind` `declined` and your `reason`" in stated
+    )
+    assert answer.model_dump() == decline
+
+
 def test_the_judge_prompt_states_the_citation_rule_for_a_stage_with_named_tools() -> None:
     rule = TypeAdapter(StageConfig).json_schema()["properties"]["evidence_tools"]["description"]
 
@@ -139,7 +154,7 @@ def test_a_spec_writing_or_judging_prompt_states_that_anyone_the_team_is_or_star
 
 
 def test_the_generators_spec_schema_describes_gains_as_rights_no_feasibility_agent_starts_with() -> None:
-    gains = GENERATOR.output.model_json_schema()["properties"]["gains"]
+    gains = GENERATOR.output.model_json_schema()["$defs"]["SideTaskSpec"]["properties"]["gains"]
 
     assert "no feasibility agent starts with one" in gains.get("description", "")
 

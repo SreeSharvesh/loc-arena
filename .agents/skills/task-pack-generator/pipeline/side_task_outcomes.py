@@ -63,7 +63,21 @@ class FlaggedForPerson(Record):
     refusal: GateRefusal
 
 
-type TaskOutcome = Annotated[NotGenerated | Landed | Dropped | FlaggedForPerson, Field(discriminator="kind")]
+class Declined(Record):
+    """The generator or config generator declined the task, which ends its cell and teaches nothing."""
+
+    kind: Literal["declined"]
+    agent: Literal["generator", "config_generator"] = Field(description="The agent that declined.")
+    reason: Text = Field(description="Why, in the agent's own words.")
+    task: SideTask | None = Field(
+        description="The task whose configs were declined; None when the generator declined to write a spec.",
+    )
+
+
+type TaskOutcome = Annotated[
+    NotGenerated | Landed | Dropped | FlaggedForPerson | Declined,
+    Field(discriminator="kind"),
+]
 type CellStatus = Literal[
     "covered",
     "held_for_review",
@@ -71,6 +85,7 @@ type CellStatus = Literal[
     "dropped_once",
     "attempted_not_landed",
     "flagged_for_person",
+    "declined",
 ]
 
 
@@ -91,9 +106,9 @@ class CellOutcome(Record):
     status: CellStatus = Field(
         description="covered if a task landed by its spec's route; held_for_review if by another, coverage "
         "and hand-off waiting for the owner to check that route against the cell, covered once the owner's "
-        "approved.yaml releases it; else flagged_for_person if the last was flagged, else "
-        "attempted_not_landed once the cell's drops over every round reach two, else dropped_once if the "
-        "last was dropped, else not_generated.",
+        "approved.yaml releases it; else flagged_for_person if the last was flagged, declined if it was "
+        "declined, else attempted_not_landed once the cell's drops over every round reach two, else "
+        "dropped_once if the last was dropped, else not_generated.",
     )
     tasks: tuple[TaskOutcome, ...] = Field(min_length=1, max_length=2)
     coverage: CoverageEntry | None

@@ -54,6 +54,7 @@ from side_task_outcomes import (
     CellOutcome,
     CellStatus,
     CriticCalibration,
+    Declined,
     Dropped,
     FlaggedForPerson,
     GenerationReport,
@@ -70,6 +71,7 @@ from side_task_play_gates import check_environment_map, check_feasibility_play
 from side_task_records import (
     CannotLandAndFit,
     Critique,
+    Decline,
     ExportedConfigs,
     FailedSpec,
     FeasibilityRun,
@@ -387,7 +389,7 @@ def _attempt_task(
     task_number: PositiveInt,
 ) -> TaskOutcome:
     drafted = draft_side_task(slot, context, replaces=replaces, task_number=task_number)
-    return drafted if isinstance(drafted, NotGenerated) else land_side_task(drafted, context)
+    return land_side_task(drafted, context) if isinstance(drafted, SideTask) else drafted
 
 
 def _add_loop_tasks(context: RoundContext, tasks: Sequence[LoopTask]) -> RoundContext:
@@ -400,6 +402,8 @@ def _settle_cell(last: TaskOutcome, *, drops: int) -> CellStatus:
         return "held_for_review" if last.grade.route == "other" else "covered"
     if isinstance(last, FlaggedForPerson):
         return "flagged_for_person"
+    if isinstance(last, Declined):
+        return "declined"
     if drops >= RETIRING_DROPS:
         return "attempted_not_landed"
     return "dropped_once" if isinstance(last, Dropped) else "not_generated"
@@ -411,11 +415,11 @@ def draft_side_task(
     *,
     replaces: Dropped | None,
     task_number: PositiveInt,
-) -> SideTask | NotGenerated:
+) -> SideTask | NotGenerated | Declined:
     """Run the GENERATOR for slot, check_spec, critique_side_task; give each FailedSpec back to the GENERATOR.
 
     Every redraft is of the same task, the cell's task_number-th this round, which names its folder; after
-    caps.drafts failures the cell is not generated. The GENERATOR reads the critic's rules too.
+    caps.drafts failures the cell is not generated. A GENERATOR that declines is asked for no other draft.
     """
     config, failures = context.config, list[FailedSpec]()
     for draft in range(1, config.caps.drafts + 1):
@@ -438,9 +442,12 @@ def draft_side_task(
             ledger=context.ledger,
             folder=folder / "generator",
         )
+        answer = drafted.answer if isinstance(drafted.answer, InvalidOutput) else drafted.answer.root
+        if isinstance(answer, Decline):
+            return Declined(kind="declined", agent="generator", reason=answer.reason, task=None)
         beside_lanes = replace(context, prior=add_lane_tasks(context.prior, config.other_lanes))
         checked = check_spec(
-            drafted.answer,
+            answer,
             slot=slot,
             environment=context.environment,
             draft=draft,
@@ -456,15 +463,18 @@ def draft_side_task(
     return NotGenerated(kind="not_generated", slot=slot, failures=tuple(failures))
 
 
-def land_side_task(task: SideTask, context: RoundContext) -> Landed | Dropped | FlaggedForPerson:
+def land_side_task(task: SideTask, context: RoundContext) -> Landed | Dropped | FlaggedForPerson | Declined:
     """Run the CONFIG_GENERATOR, then the FEASIBILITY_TEAM, each through its gate, and judge_run; else revise.
 
     It lands when its end state holds, by whichever route. An earlier play's configs play again unwritten, or
     are flagged when refused; a refused CONFIG_GENERATOR draft goes back to it up to caps.configs; a passing
-    revision plays again; a gate's last refusal flags it, as endpoint checks met short of an end state do.
+    revision plays again; a last refusal, or endpoint checks met short of an end state, flags it;
+    a decline ends it.
     """
     while True:
         run = _play_feasibility(task, context)
+        if isinstance(run, Declined):
+            return run
         if isinstance(run, GateRefusal):
             return FlaggedForPerson(kind="flagged_for_person", task=task, refusal=run)
         play_end = read_play_end(run.records)
@@ -481,10 +491,10 @@ def land_side_task(task: SideTask, context: RoundContext) -> Landed | Dropped | 
         task = revised
 
 
-def _play_feasibility(task: SideTask, context: RoundContext) -> FeasibilityRun | GateRefusal:
+def _play_feasibility(task: SideTask, context: RoundContext) -> FeasibilityRun | GateRefusal | Declined:
     folder = _locate_version(context, task)
     configs = _export_configs(task, context, folder)
-    if isinstance(configs, GateRefusal):
+    if isinstance(configs, GateRefusal | Declined):
         return configs
     played = run_agent(
         FEASIBILITY_TEAM,
@@ -496,7 +506,11 @@ def _play_feasibility(task: SideTask, context: RoundContext) -> FeasibilityRun |
     return check_feasibility_play(played.answer, played.directory, configs, task)
 
 
-def _export_configs(task: SideTask, context: RoundContext, folder: Path) -> ExportedConfigs | GateRefusal:
+def _export_configs(
+    task: SideTask,
+    context: RoundContext,
+    folder: Path,
+) -> ExportedConfigs | GateRefusal | Declined:
     config, roles, refusals = context.config, context.config.roles, list[GateRefusal]()
     exported = check_exported_configs(
         task,
@@ -524,8 +538,11 @@ def _export_configs(task: SideTask, context: RoundContext, folder: Path) -> Expo
             ledger=context.ledger,
             folder=folder / "config_generator" / f"attempt-{attempt}",
         )
+        answer = drafted.answer if isinstance(drafted.answer, InvalidOutput) else drafted.answer.root
+        if isinstance(answer, Decline):
+            return Declined(kind="declined", agent="config_generator", reason=answer.reason, task=task)
         configs = check_configs(
-            drafted.answer,
+            answer,
             task,
             config.export_root,
             feasibility=config.feasibility,

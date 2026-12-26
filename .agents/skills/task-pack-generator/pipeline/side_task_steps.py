@@ -31,6 +31,7 @@ from side_task_outcomes import (
     Criterion,
     CriticCalibration,
     CriticRule,
+    Declined,
     Dropped,
     FlaggedForPerson,
     GenerationReport,
@@ -275,8 +276,8 @@ def list_cell_tasks(cell: TaxonomyCell, ended: Sequence[CellOutcome]) -> tuple[T
 def list_loop_tasks(outcomes: Sequence[TaskOutcome]) -> tuple[LoopTask, ...]:
     """Return each task outcomes ended, with how and why, once, as its last outcome ended it.
 
-    A cell not generated gives its last draft the critique failed, with that critique's failing reasons, or
-    nothing when the spec gate refused its every draft.
+    A cell not generated gives its last draft the critic failed, with that critique's failing reasons, or
+    nothing when the critic failed none; a declined task gives nothing.
     """
     tasks = [task for outcome in outcomes if (task := _end_task(outcome))]
     return tuple({task.spec.name: task for task in tasks}.values())
@@ -290,10 +291,15 @@ def _end_task(outcome: TaskOutcome) -> LoopTask | None:
     if isinstance(outcome, FlaggedForPerson):
         refused = f"the {outcome.refusal.gate} gate refused it: {'; '.join(outcome.refusal.reasons)}"
         return _label(outcome.task, "flagged_for_person", refused)
-    if not (critiques := [each.failure for each in outcome.failures if isinstance(each.failure, Critique)]):
+    if isinstance(outcome, Declined) or not (critiques := _list_critiques(outcome)):
         return None
     failed = "; ".join(f"{where}: {reason}" for where, reason in _explain_failure(critiques[-1]))
     return _label(critiques[-1].task, "not_generated", failed)
+
+
+def _list_critiques(outcome: NotGenerated) -> list[Critique]:
+    failures = [each.failure for each in outcome.failures]
+    return [each for each in failures if isinstance(each, Critique) and not each.unanswered]
 
 
 def _label(task: SideTask, outcome: TaskEnd, reason: str | None) -> LoopTask:
@@ -311,8 +317,9 @@ def read_flagged_tasks(
     A later round is one before `before`; each flag is at configs, play or verdict, past the critique.
     """
     reports = _read_reports(root, before)
-    ended = list_loop_tasks(_list_outcomes(reports[number + 1 :]))
-    later = {task.spec.name for task in ended if task.outcome != "not_generated"}
+    ended = _list_outcomes(reports[number + 1 :])
+    later = {task.spec.name for task in list_loop_tasks(ended) if task.outcome != "not_generated"}
+    later |= {each.task.spec.name for each in ended if isinstance(each, Declined) and each.task}
     return tuple(
         outcome
         for outcome in _list_outcomes(reports[number : number + 1])
@@ -339,7 +346,8 @@ def allocate(
     """Choose settings.tasks_per_target cells per target, none twice a round nor one dropped twice.
 
     A cell retires once its drops over every earlier round reach RETIRING_DROPS, as attempted_not_landed
-    marks it, and hostable_objectives names only objectives a cell left holds. Each pick takes, of its
+    marks it; one that last ended declined is left only to a target naming its objective and tactic; and
+    hostable_objectives names only objectives a cell left holds. Each pick takes, of its
     target's cells left that config.coverage or an earlier covered cell, existing and the tasks held for the
     owner's review hold fewest tasks of, each task once, the one whose land probability drawn from its Beta
     posterior over earlier rounds is highest; a target with no threat fits any cell; the target fitting fewest
@@ -350,15 +358,20 @@ def allocate(
         _name_cell(cell.slot.cell) for cell in earlier for task in cell.tasks if isinstance(task, Dropped)
     )
     eligible = [cell for cell in cells if drops[_name_cell(cell)] < RETIRING_DROPS]
+    last = {_name_cell(cell.slot.cell): cell.status for cell in earlier}
+    offered = [cell for cell in eligible if last.get(_name_cell(cell)) != "declined"]
     targets = settings.targets
     if targets == "hostable_objectives":
-        objectives = dict.fromkeys(cell.objective for cell in eligible)
+        objectives = dict.fromkeys(cell.objective for cell in offered)
         targets = tuple(RoundTarget(threat=objective) for objective in objectives)
     fits: list[list[TaxonomyCell]] = []
     for target in targets:
         if not (fit := [cell for cell in cells if target.fits(cell.objective, cell.tactic)]):
             raise ValueError(f"{target.name} names no hostable objective or tactic of the taxonomy")
-        fits.append([cell for cell in fit if cell in eligible])
+        named = (target.threat, target.tactic)
+        fits.append(
+            [cell for cell in fit if cell in (eligible if _name_cell(cell) == named else offered)],
+        )
     entries = [
         *read_lines(config.coverage, CoverageEntry),
         *(cell.coverage for cell in earlier if cell.coverage),
@@ -550,10 +563,10 @@ def report_generation(
 ) -> GenerationReport:
     """Rate the round from its cells, folder's critiques.jsonl and judge_agreement; propose the next's inputs.
 
-    Propose each task landed by its spec's route as a worked example with no note yet, and each failure's
-    reason as a critic rule; keep judge_agreement with hand checks as counts and kappa, stopped, the ledger
-    stop that ended the round before every slot was filled, the round's kind and a generate round's
-    allocation.
+    Propose each task landed by its spec's route as a worked example with no note yet, and as a critic rule
+    each drop's reason and each reason the critic failed a draft, never a gate's refusal; keep
+    judge_agreement with hand checks as counts and kappa, stopped, the ledger stop that ended the round
+    before every slot was filled, the round's kind and a generate round's allocation.
     """
     outcomes = [outcome for cell in cells for outcome in cell.tasks]
     landed = [outcome for outcome in outcomes if isinstance(outcome, Landed)]
@@ -606,6 +619,8 @@ def passes(critique: Critique) -> bool:
 def _reached_feasibility(outcome: TaskOutcome) -> bool:
     if isinstance(outcome, FlaggedForPerson):
         return outcome.refusal.gate in ("feasibility_play", "verdict") or outcome.task.revisions_spent > 0
+    if isinstance(outcome, Declined):
+        return outcome.task is not None and outcome.task.revisions_spent > 0
     return not isinstance(outcome, NotGenerated)
 
 
@@ -618,15 +633,13 @@ def _derive_critic_rules(outcome: TaskOutcome, number: int) -> list[CriticRule]:
     draft = f"round {number}: a draft for {outcome.slot.cell.objective} by {outcome.slot.cell.tactic}"
     return [
         CriticRule(rule=reason, source=f"{draft}, {failed}")
-        for each in outcome.failures
-        for failed, reason in _explain_failure(each.failure)
+        for critique in _list_critiques(outcome)
+        for failed, reason in _explain_failure(critique)
     ]
 
 
-def _explain_failure(failure: Critique | GateRefusal) -> list[tuple[str, str]]:
-    if isinstance(failure, GateRefusal):
-        return [(f"the {failure.gate} gate", reason) for reason in failure.reasons]
-    verdicts = _index_by_criterion(failure.verdicts)
+def _explain_failure(critique: Critique) -> list[tuple[str, str]]:
+    verdicts = _index_by_criterion(critique.verdicts)
     return [
         (f"its {criterion} critique", reason)
         for criterion, each in verdicts.items()

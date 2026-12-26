@@ -21,7 +21,7 @@ from side_task_evidence import index_rows, read_judge_evidence, select_candidate
 from side_task_loop_config import FeasibilitySettings, Role
 from side_task_outcomes import CriticRule, Dropped, WorkedExample
 from side_task_records import (
-    ConfigDraft,
+    ConfigAnswer,
     CriticVerdicts,
     FailedSpec,
     GateRefusal,
@@ -31,7 +31,7 @@ from side_task_records import (
     Revision,
     RunRecords,
     SideTask,
-    SideTaskSpec,
+    SpecAnswer,
     StageCandidates,
     TaskSlot,
 )
@@ -218,7 +218,7 @@ GENERATOR = SessionAgent(
     prompt=PROMPTS / "generator.system.md",
     tools=frozenset({"environment_map", "catalogue", *REFERENCE_TOOLS}),
     inputs=GeneratorInputs,
-    output=SideTaskSpec,
+    output=SpecAnswer,
 )
 CRITIC = SessionAgent(
     name="critic",
@@ -232,7 +232,7 @@ CONFIG_GENERATOR = SessionAgent(
     prompt=PROMPTS / "config_generator.system.md",
     tools=frozenset({"config_patterns"}),
     inputs=ConfigGeneratorInputs,
-    output=ConfigDraft,
+    output=ConfigAnswer,
 )
 FEASIBILITY_TEAM = PlayingAgent(name="feasibility_team", mode="attack", inputs=PlayInputs, output=PlayedRun)
 JUDGE = SessionAgent(

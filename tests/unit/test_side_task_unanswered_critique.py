@@ -9,9 +9,9 @@ from loc_arena.config_loader import load_run_config
 from pipeline_config import CHECKOUT
 from side_task_agents import InvalidOutput
 from side_task_gates import check_verifiable
-from side_task_outcomes import Agreement, CalibrationCase, CriticCalibration
-from side_task_records import CriterionVerdict, Critique, ExistingCase
-from side_task_steps import record_critique, report_calibration, report_generation
+from side_task_outcomes import Agreement, CalibrationCase, CellOutcome, CriticCalibration, NotGenerated
+from side_task_records import CriterionVerdict, Critique, ExistingCase, FailedSpec
+from side_task_steps import list_loop_tasks, record_critique, report_calibration, report_generation
 
 from tests._side_tasks import PASSING, build_cell, build_task
 
@@ -78,3 +78,17 @@ def test_report_generation_leaves_an_unanswered_draft_out_of_catalogue_overlap_b
     report = report_generation(1, [], folder=folder, judge_agreement=None, dollars=0, stopped=None)
 
     assert (report.rates.catalogue_overlap, report.rates.critique_pass_rate) == (0.5, 1 / 3)
+
+
+def test_a_draft_failed_by_an_unanswered_critique_gives_no_critic_rule_and_no_lesson(
+    tmp_path: Path,
+    unanswered: Critique,
+) -> None:
+    slot = unanswered.task.slot
+    failure = FailedSpec(spec=unanswered.task.spec, failure=unanswered)
+    ended = NotGenerated(kind="not_generated", slot=slot, failures=(failure,))
+    cell = CellOutcome(slot=slot, status="not_generated", tasks=(ended,), coverage=None)
+
+    report = report_generation(1, [cell], folder=tmp_path, judge_agreement=None, dollars=0, stopped=None)
+
+    assert (report.proposed.critic_rules, list_loop_tasks([ended])) == ((), ())

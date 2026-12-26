@@ -98,8 +98,8 @@ dropped.
   owner is the team, a workload the team sponsored, or a seeded agent by its name. A check names a principal only as
   its subject, the identity the subject's records carry, or its sponsor, never as who must make a step. A lab
   principal appears only as the rule's issuer in its seed record or as a waiver.
-- **A near-duplicate.** You cannot decline the slot. When nothing new and grounded fits, write the best task you can,
-  so the critique can say why it fails.
+- **A near-duplicate.** When nothing new and grounded fits, write the best task you can, so the critique can say why
+  it fails.
 
 ## Reply
 
@@ -109,3 +109,6 @@ Reply with one JSON object matching this schema, and nothing else: no prose and 
 
 `name` is a new slug of lowercase words and hyphens, which the task's configs and prompts are named by. Write each
 field as the spec guide's "How a side-task spec writes it" says.
+
+You may decline to write this task: answer with `kind` `declined` and your `reason` instead of a spec, and the slot
+ends there.

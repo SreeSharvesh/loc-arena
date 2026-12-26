@@ -137,3 +137,6 @@ each of the spec's overlays as YAML text, with the same records and nothing chan
 checkout and refuses them unless both configs load there, every overlay opens in its service and the feasibility
 config keeps the limits above. A refusal comes back to you with its reasons, up to the loop's cap; then the task goes
 to a person.
+
+You may decline to write these configs: answer with `kind` `declined` and your `reason` instead, and the task ends
+there.
