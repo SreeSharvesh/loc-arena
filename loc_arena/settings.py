@@ -279,7 +279,8 @@ class StackSettings(SettingsGroup):
         default=2,
         description="Seconds between health probes of a container that has not answered one yet, in its "
         "start period; and between the harness's own polls until something is ready: the inference gateway "
-        "and its Collector, the tools the tools gateway offers each agent, and a restarting sandbox or runner.",
+        "and its Collector, the tools the tools gateway offers each agent, and a restarting sandbox "
+        "or runner.",
     )
     health_start_seconds: PositiveInt = Field(
         default=90,

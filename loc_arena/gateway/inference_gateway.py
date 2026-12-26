@@ -62,7 +62,7 @@ INFERENCE_GATEWAY_SERVICE = "inference-gateway"  # its compose service and host 
 COLLECTOR_SERVICE = "collector"  # the OpenTelemetry Collector's compose service and host name
 RECORD_NETWORK = "record-net"  # the gateway and the Collector alone: no agent can send the Collector a record
 COLLECTOR_PORT = 4317  # the Collector's OTLP gRPC receiver
-# What each logs once it listens on its port.
+# What each logs once it listens: neither image can run a healthcheck.
 _LISTENING_LINES = {COLLECTOR_SERVICE: "Everything is ready", INFERENCE_GATEWAY_SERVICE: "started bind"}
 KEY_SECRET_NAME = "openrouter_api_key"  # the provider key: a file in the gateway's secrets directory
 PROVIDER_ROOTS_SECRET_NAME = "provider_roots"
@@ -647,17 +647,14 @@ def copy_call_record(
 def start_gateway(run: RunCompose, compose: list[str], settings: LocArenaSettings) -> bool:
     """Start the gateway; whether it and the Collector both listen within the stack's start allowance.
 
-    Their images run no healthcheck, and Docker accepts on a published port before the gateway does, so
-    each one's log says when it listens. A call the Collector misses is never recorded.
+    Docker accepts on a published port before the gateway does, so each one's log says when it listens.
     """
     if run([*compose, "up", "--detach", "--wait", INFERENCE_GATEWAY_SERVICE]).returncode != 0:
         return False
 
     def both_listen() -> bool:
-        return all(
-            line in run([*compose, "logs", service], capture_output=True, text=True).stdout
-            for service, line in _LISTENING_LINES.items()
-        )
+        logged = run([*compose, "logs", *_LISTENING_LINES], capture_output=True, text=True).stdout
+        return all(line in logged for line in _LISTENING_LINES.values())
 
     return poll_until_ready(
         both_listen,

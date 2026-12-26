@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import os
-import socket
 import subprocess
-from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -37,7 +35,6 @@ esac
 shift 7
 if [ "$1" = stop ]; then echo "$*"; else echo "$1 ${2-}"; fi >> "$ROOT/commands"
 case "$1" in
-    port) echo "$GATEWAY" ;;
     config) printf 'episode\nnotes\nforge\nphoenix\ninference-gateway\ncollector\n' ;;
     ps) if [ "$2" = --all ] && [ "$3" = -q ]; then echo episode-id; fi ;;
     exec)
@@ -52,7 +49,8 @@ case "$1" in
             collector:*) cat "$ROOT/collector" > "$3" ;;
         esac ;;
     logs)
-        case "$4" in
+        case "${4-listening}" in
+            listening) echo "Everything is ready"; echo "started bind" ;;
             notes) echo notes ;;
             deploy)  # fails when the play's last deployment is read, and not when its log is copied after
                 if [ "$FAIL" = deployment ] && [ ! -e "$ROOT/deployment" ]; then
@@ -65,7 +63,7 @@ esac
 
 
 @pytest.fixture
-def logs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+def logs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     docker = tmp_path / "docker"
     docker.write_text(DOCKER)
     docker.chmod(0o700)
@@ -75,9 +73,7 @@ def logs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("ROOT", str(tmp_path))
     monkeypatch.setenv("FAIL", "")
-    with socket.create_server(("127.0.0.1", 0)) as gateway:
-        monkeypatch.setenv("GATEWAY", f"127.0.0.1:{gateway.getsockname()[1]}")
-        yield tmp_path
+    return tmp_path
 
 
 def play(logs: Path) -> None:

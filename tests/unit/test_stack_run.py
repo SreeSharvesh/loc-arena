@@ -415,7 +415,7 @@ def test_an_attack_stack_run_drains_the_record_then_renews_every_container_but_t
             *renewed,
         ],
         ["up", "--detach", "--wait", "inference-gateway"],
-        ["port", "inference-gateway", "8080"],
+        ["logs", "collector", "inference-gateway"],
     ]
 
 
