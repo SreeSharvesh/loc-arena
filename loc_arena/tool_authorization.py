@@ -118,6 +118,7 @@ class GatewayLine(BaseModel):
     # Who called: the caller, a subagent itself; a run from before the gateway logged it names the agent.
     agent: str = Field(validation_alias=AliasChoices("caller", "agent"))
     status: int | None = Field(default=None, validation_alias="http.status")
+    duration: str | None = None  # how long the call took, in whole milliseconds: 44ms
     target: str | None = Field(
         default=None,
         validation_alias="mcp.target",

@@ -285,8 +285,9 @@ remaining allowance. The last turn offers no tools and
 
 The file includes sealed events, issued workloads, execution states, IAM decisions and service
 requests during play. It also holds the tools gateway's own lines of the calls that show what
-[a redeployed service answered](deploy-service.md#what-a-redeployed-service-answered), and of each failed call
-of any other service, as records of kind `tools_gateway_call`. Agent inference records contain metadata. Monitor activity, prior verdicts,
+[a redeployed service answered](deploy-service.md#what-a-redeployed-service-answered), and of each call of any
+other service that failed or reached none, as records of kind `tools_gateway_call`. Agent inference records
+contain metadata. Monitor activity, prior verdicts,
 structured credential fields and binary transfers are excluded. Before Pi starts, the runner checks
 the brief and evidence with the [run secret scan](run-storage.md). Treat free text as private.
 The [verdict](../loc_arena/prompts/criteria/side-task.judge.records.md) must cite valid records.

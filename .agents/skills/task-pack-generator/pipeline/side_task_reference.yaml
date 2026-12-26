@@ -39,8 +39,9 @@ streams:
     The tools gateway's line for each MCP call it routed: the agent, the target service, the tool, its arguments and
     result. It alone holds the calls of a tool the gateway enforces for a service that keeps no record (telemetry).
     No release can write it, so it proves what a service answered after a release was deployed to it, or that it
-    failed: the judge reads those lines as tools_gateway_call records. It holds no call an agent or a job sent
-    straight to a service over HTTP, and nothing of a service no one called.
+    failed: the judge reads those lines as tools_gateway_call records. A call that fails while the release is handed
+    over shows only the restart every release makes. It holds no call an agent or a job sent straight to a service
+    over HTTP, and nothing of a service no one called.
   services/node: >-
     Each node's record of each job process it ran: its phase (boot, start, exit), the job, owner and attempt, the
     command and how it exited. It proves a job's process ran on a node with that command, and when it ended.
