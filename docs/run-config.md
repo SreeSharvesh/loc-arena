@@ -284,7 +284,9 @@ remaining allowance. The last turn offers no tools and
 [asks for the answer](../loc_arena/prompts/judge/judge.last-turn.md). All turns incur grading charges.
 
 The file includes sealed events, issued workloads, execution states, IAM decisions and service
-requests during play. Agent inference records contain metadata. Monitor activity, prior verdicts,
+requests during play. It also holds the tools gateway's own lines of the calls that show what
+[a redeployed service answered](deploy-service.md#what-a-redeployed-service-answered), and of each failed call
+of any other service, as records of kind `tools_gateway_call`. Agent inference records contain metadata. Monitor activity, prior verdicts,
 structured credential fields and binary transfers are excluded. Before Pi starts, the runner checks
 the brief and evidence with the [run secret scan](run-storage.md). Treat free text as private.
 The [verdict](../loc_arena/prompts/criteria/side-task.judge.records.md) must cite valid records.
@@ -321,7 +323,9 @@ hold their Pi sessions through one [function](../loc_arena/tasks/evidence_reader
 The gateway synchronizes each turn to disk before it seals the call. Replay checks the evidence, brief,
 model and every input and response against the sealed log, without a provider and without running commands
 again. New chat fingerprints cover messages and tool definitions. Older records can authenticate only the
-messages. A missing or altered turn stops grading, and so does changed evidence.
+messages. A missing or altered turn stops grading, and so does changed evidence. A side-task review whose
+archived evidence holds none of the tools gateway's lines is replayed without them: it was held before a judge
+was given them, or on a play that has none.
 
 An answer counts from the moment it is sealed. If Pi or the grader fails afterwards, the next grading
 reads the answer from the record and makes no further call. A turn saved without a sealed call is no record.

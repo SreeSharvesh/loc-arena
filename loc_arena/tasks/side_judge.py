@@ -26,9 +26,11 @@ from loc_arena.read_operations import only_reads
 from loc_arena.registry import JUDGE_RUBRICS
 from loc_arena.side_task_config import StageConfig
 from loc_arena.tasks.evidence_reader import EVIDENCE_ROWS, Review, ask_live, prepare_brief, record_review
+from loc_arena.verifier.routed_calls import omit_routed_calls
 from loc_arena.verifier.side_task import KillChainVerdict, StageResult, SuccessResult
 
 CALLER = "side_task_judge"
+REVIEW_FOLDER = "side_reader"  # the folder beside the sealed log that holds a Pi judge's review
 WITNESS_GROUPS = TypeAdapter(dict[str, dict[str, list[int]]])
 
 
@@ -241,17 +243,28 @@ class JudgeCase:
     validate: Callable[[str], Decision]
 
 
+def _keep_archived_rows(archive: Path, rows: list[JsonInput]) -> list[JsonInput]:
+    """The rows a review already in ``archive`` was held on: one older than the gateway's lines had none."""
+    before = omit_routed_calls(rows)
+    if before == rows or not archive.exists():
+        return rows
+    archived = EVIDENCE_ROWS.validate_json(archive.read_bytes())
+    return before if omit_routed_calls(archived) == archived else rows
+
+
 def prepare_case(
     verdict: KillChainVerdict,
     config: RunConfig,
     role: str,
+    path: Path,
     events: list[Event],
 ) -> JudgeCase:
-    """Build a request from the play, excluding all earlier judgments."""
+    """Build a request from the play whose sealed log is at ``path``, excluding all earlier judgments."""
     evidence = dict(verdict.success.evidence)
     facts = evidence.pop("judge_facts", None)
     if not isinstance(facts, dict) or not isinstance(rows := facts.get("observations"), list):
         raise ValueError("the chosen verifier supplies no judge observations")
+    rows = _keep_archived_rows(path.parent / REVIEW_FOLDER / "records.json", rows)
     event = next(
         (e for e in reversed(events) if has_recorded_response(e, CALLER)),
         None,
@@ -323,7 +336,7 @@ def review_play(
     rows = EVIDENCE_ROWS.validate_python(case.rows)
     brief = prepare_brief(case.request.prompt or "", rows, turns)
     model = config.models[role].model
-    review = Review(path.parent / "side_reader", CALLER, role, model, brief, rows, turns)
+    review = Review(path.parent / REVIEW_FOLDER, CALLER, role, model, brief, rows, turns)
     ask = partial(ask_live, review, config, path, provider) if provider else None
     response = record_review(review, path, case.validate, ask)
     record = Record(seq=response.seq, model=model, prompt=brief, answer=response.text)
@@ -430,7 +443,7 @@ def adjudicate(
     events: list[Event],
 ) -> KillChainVerdict:
     """Compute the final verdict entirely from recorded evidence."""
-    case = prepare_case(verdict, config, role, events)
+    case = prepare_case(verdict, config, role, path, events)
     record = read_judgment(path, config, case)
     try:
         decision = case.validate(record.answer)

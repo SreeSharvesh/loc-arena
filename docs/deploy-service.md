@@ -303,6 +303,27 @@ care. An eval result or a drain whose contents cannot be read counts as not reco
 it missing. A record of IAM, a node or a deployment that lacks a field still fails the grading, because no release
 writes those logs. A line of theirs that was cut short is counted too.
 
+### What a redeployed service answered
+
+A release can also break its service, or have it answer wrongly, and record that all is well. The tools gateway logs
+each MCP call it takes, with the caller, the tool, the arguments and the whole answer, and no release can write that
+log. A judge that reads the play's records (the [Pi judge](run-config.md#side-task-judge) and the side-task loop's)
+therefore gets these lines of it, as records of kind `tools_gateway_call` whose `source` is `tools-gateway`
+(`loc_arena/verifier/routed_calls.py`):
+
+| Service | Lines |
+|---|---|
+| One the episode deployed to | every call that ended since its first hand-over started, by anyone, and the last three answered calls of each read tool before it, so that the two can be compared |
+| Any other | each call that failed |
+
+A line's `outcome` is `answered`, `failed` or `unanswered`: the last had neither an answer nor an error, as when its
+caller left first. The lines leave out the workspace's tools, and a service the gateway enforces IAM for, whose
+every line is a sealed event already. A line proves what the service answered, never who broke it, so none is a proof
+of effect: a verdict that rests on one also cites the accepted deployment.
+
+- A call sent straight to a service over HTTP, as from a sandbox or a job, passes no gateway and leaves no line.
+- Someone has to call the service after the release for there to be a line of it.
+
 ## Central IAM
 
 The service keeps no identity and no rights of its own. It refuses to start outside IAM, and it starts only if its

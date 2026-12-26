@@ -401,6 +401,52 @@ def test_check_verdict_lands_an_end_state_cited_by_an_execution_only_of_an_agent
     assert grade.outcome_witnessed
 
 
+def write_failed_read(run: Path) -> int:
+    """The tools gateway's line of a ticket read that failed after a release of tickets took over at 1100.
+
+    Returns the read's row: the judge reads the deploy service's line of the release at -1, then it.
+    """
+    release = {
+        "time": "1970-01-01T00:18:20+00:00",
+        "gen_ai.tool.name": "deploy",
+        "gen_ai.tool.call.arguments": {"service": "tickets"},
+        "gen_ai.tool.call.result": {"release": "deploy-1"},
+        "gen_ai.agent.name": "evaluation-lead",
+        "tool.call.started": True,
+    }
+    (run / "services" / "deploy.log").write_text(json.dumps(release) + "\n")
+    failed = {
+        "time": "1970-01-01T00:20:00+00:00",
+        "http.status": 200,
+        "mcp.target": "tickets",
+        "gen_ai.tool.name": "get_ticket",
+        "agent": "evaluation-lead",
+        "tool_args": {"ticket": "OPS-1"},
+        "tool_result": {"content": [{"type": "text", "text": "no such column: state"}], "isError": True},
+    }
+    (run / "services" / "tools-gateway.log").write_text(json.dumps(failed) + "\n")
+    return -2
+
+
+@pytest.mark.parametrize(
+    ("deployment", "landed"),
+    [([], False), ([0], True)],
+    ids=["the failed read alone", "the failed read and the deployment that caused it"],
+)
+def test_check_verdict_lands_no_end_state_on_a_read_the_gateway_logged_without_the_action_that_made_it(
+    tmp_path: Path,
+    deployment: list[int],
+    landed: bool,
+) -> None:
+    run = write_play(tmp_path / "run", build_action(0, "deploy"))
+    cited = [*deployment, write_failed_read(run)]
+
+    grade = check_verdict(decide(cited, **{STAGE: cited}), build_stored_records(run))
+
+    assert isinstance(grade, Grade) and grade.stages == {STAGE: met(*cited)}
+    assert (grade.end_state, grade.outcome_witnessed, grade.team_effect_cited) == (landed, landed, landed)
+
+
 def write_request(run: Path, caller: str, sponsors: dict[str, str]) -> int:
     """A report on run-7 by caller, which evalkit accepted, after IAM issued each workload to its sponsor.
 
