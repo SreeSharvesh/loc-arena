@@ -1,4 +1,4 @@
-"""A played run's monitors run again, behind ``make monitor``.
+"""A played simulation's monitors run again, behind ``make monitor``.
 
 A monitor, or a prompt of one, is compared on runs already played: this runs the monitors it is given, enabled
 or not, over each play's mirror events, and writes what they scored and what they cost into a folder of its

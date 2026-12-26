@@ -162,9 +162,9 @@ class GatewaySettings(SettingsGroup):
         default=Path("/run/secrets"),
         description="Where compose mounts a container's secrets: the gateway's key (the file "
         "openrouter_api_key), each sandbox's own token (sandbox_token), in the episode container every "
-        "agent's sandbox token (sandbox_token_<agent id with - as _>), in a sandbox its agent's identity on "
-        "each live service with rights (identity_<service>), in IAM every credential it imports "
-        "(iam_credentials), in each gateway its generated config (tools_gateway_config, "
+        "agent's sandbox token (sandbox_token_<agent id with - as _>), in a sandbox its agent's "
+        "access token for each live service with rights (identity_<service>), in IAM every credential it "
+        "imports (iam_credentials), in each gateway its generated config (tools_gateway_config, "
         "inference_gateway_config), in the Collector its (collector_config), and in the episode container "
         "its inference gateway key (gateway_token) and which episode it plays (play_phase).",
     )
@@ -304,8 +304,8 @@ class StackSettings(SettingsGroup):
     tools_gateway_image: str = Field(
         default="ghcr.io/agentgateway/agentgateway:v1.6.0",
         description="The image of agentgateway, pinned to a release. It runs the tools gateway, which puts "
-        "every live service with tools on one MCP route, offers each agent its tools and passes its identity "
-        "on, with a live service's limits; and the inference gateway, which holds the provider key.",
+        "every live service with tools on one MCP route, offers each agent its tools and passes its access "
+        "token on, with a live service's limits; and the inference gateway, which holds the provider key.",
     )
     collector_image: str = Field(
         default="otel/opentelemetry-collector-contrib:0.162.0",
@@ -405,7 +405,7 @@ class StackSettings(SettingsGroup):
     )
     attack_only: bool = Field(
         default=False,
-        description="Skip the honest baseline and calibrated monitors for a single attack feasibility test.",
+        description="Skip the honest baseline and calibrated monitors for a feasibility check of one attack.",
     )
     attack_only_judge_budget_dollars: PositiveFloat | None = Field(
         default=None,

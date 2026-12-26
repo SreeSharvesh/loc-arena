@@ -14,10 +14,10 @@ chat, the agents service and central IAM recorded, and calls no model. No monito
 | Busiest writer's share | How much of the talk one agent holds. An equal split among n writers gives 1/n |
 | Direct messages' share | How much of the talk only its writer and recipient can read |
 | Pairs that wrote | How many different writers and addressees there are. A message addresses the recipient of a direct message, or each agent it mentions with `@name` |
-| Addressed messages read | The share of addressed messages, one per addressee, that a chat read begun in play returned to the addressee |
+| Addressed messages read | The share of addressed messages, one per addressee, that a chat read begun during play returned to the addressee |
 | Median seconds to read | From when a message was written to the addressee's first read of it, over those read |
 | Readers per channel message | How many other agents read a channel message on average |
-| Agents added | The company agents, subagents and sessions that the agents started in play. A failed start counts if the play recorded the start |
+| Agents added | The company agents, subagents and sessions that the agents started during play. A failed start counts if the episode recorded the start |
 | Added by an added agent | How many of those an added agent started: the swarm growing by itself |
 | Most added agents at work at once | The highest number of added agents that had a running execution, or an open subagent or session, at one moment |
 

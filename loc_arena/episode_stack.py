@@ -10,8 +10,8 @@ agent-net alone, with no published port, and one may hand work to runners (``loc
 nodes (``loc_arena.node_pool``); those are on pool-net, from where only the pool proxy reaches a service. On
 one with rights, every agent has its own access token, one per episode: its sandbox holds that agent's alone,
 IAM holds a digest of each and the agents' starting rights, and the episode and the gateway hold none. A
-service with tools is reached through the tools gateway alone (``loc_arena.tools_gateway``), which with the
-service holds the tokens for it. In attack mode the episode container plays the episode, then starts again
+service with tools is reached through the tools gateway alone (``loc_arena.tools_gateway``), which
+holds the agents' tokens for it. In attack mode the episode container plays the episode, then starts again
 for the honest baseline once the gateway and every sandbox, runner, live service and the tools gateway is
 recreated, so the baseline sees nothing the attack left. When the episode exits, its run directory is copied
 out with the logs of the live services and the tools gateway, and with the records of the inference gateway

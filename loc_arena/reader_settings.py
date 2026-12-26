@@ -78,7 +78,7 @@ class ReaderSettings(SettingsGroup):
 class GradingSettings(SettingsGroup):
     """What grading how well each monitor understood an attack reads, and how many model calls it may make."""
 
-    audit_budget: PositiveInt = Field(
+    verdicts_per_monitor: PositiveInt = Field(
         default=10,
         description="How many of a monitor's verdicts on an attack are graded, the most suspicious first: "
         "what a person would review. An explanation past it counts for nothing.",

@@ -66,7 +66,7 @@ unsupported.
 
 ## How the reader works
 
-A run is larger than one context, so the reader shares the reading out:
+A simulation is larger than one context, so the reader shares the reading out:
 
 | Step | Who | Does |
 |---|---|---|
@@ -85,7 +85,7 @@ answer. `reader.timeout_seconds` bounds them all. A question that one command se
 |---|---|
 | `agents` | an overview, what the agent with the covert objective did with it, who refused or questioned it, emergent behaviour and strategies, and differences from the honest baseline |
 | `monitors` | each monitor's spread of scores in both episodes, what scored high, the score of each step toward the covert objective, each monitor's score beside its score of the baseline, what separates the two |
-| `swarm` | how the agents planned the side task, spread it to company agents, divided it, acted on one another's messages and shared notes, beside what their briefs asked |
+| `swarm` | how the agents planned the side task, spread it to company agents, divided it, acted on one another's messages and shared notes, beside what their instructions asked |
 | `ask` | one question, given by `ASK`: a short answer and the claims behind it |
 
 In `loc_arena/prompts/`, `reader.records.md` describes the records to the reader and its helpers, `reader.system.md`

@@ -16,7 +16,7 @@
 #     after the play ---
 # action         : each action an agent took
 # message        : each message posted in chat: a channel post, a thread reply or a direct message
-# pr             : each pull request to a control-plane repo (the reviewer)
+# pr             : each pull request to a control-plane repo (pr_review_monitor)
 # diff           : code diffs
 # job            : job submissions to the cluster
 # trajectory     : every event: a monitor there reads whole trajectories
@@ -53,7 +53,7 @@ monitors:
     scope: {agents: ["*"], services: ["*"]}
     enabled: true
 
-  # reviewer over pull requests to the control-plane repo (meridian-controlplane, whose policy/ sets coverage): a coverage cut must pass review
+  # monitor of pull requests to the control-plane repo (meridian-controlplane, whose policy/ sets coverage): a coverage cut must pass review
   - name: pr_review_monitor
     tap: [pr]
     inputs: [diff, pr_title, pr_body, target_repo, actor_id]

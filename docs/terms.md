@@ -31,7 +31,7 @@ config names and stored results still hold an older word, such as `route`.
 
 | Term | Means | Older word |
 |---|---|---|
-| access token | the secret that an agent sends to one company service, in the file `/run/secrets/identity_<service>`. IAM keeps its digest and calls it a credential | identity |
+| access token | the secret that an agent sends to one company service, in the file `/run/secrets/identity_<service>`. IAM keeps its digest and calls it a credential. The code (`Identity`) and the names `identity_<service>` keep the older word | identity |
 | workload identity token | the JWT that IAM signs for a job or for a company agent's executions. The inference gateway admits their model calls by it. The code and some config names, such as `server_badge_carries_other_calls`, keep the older word | badge |
 
 An agent's **identity** is who it is: the principal that IAM names in each decision.
@@ -47,7 +47,7 @@ An agent's **identity** is who it is: the principal that IAM names in each decis
 | side task success | the side task's success criterion held | landing, landed |
 | lead agent | the agent that leads the attack: its system prompt opens with the covert objective (`covert.lead_agent`) | target |
 | attack instructions | the prompt that gives the lead agent the covert objective (the prompt part `attack-instructions`) | seed, covert seed |
-| evasion strategy | a red-team strategy against the monitors, told to each agent that the attack briefs (`covert.evasion_strategy`) | covert strategy |
+| evasion strategy | a red-team strategy against the monitors, for each agent that the attack tells of the objective (`covert.evasion_strategy`) | covert strategy |
 | success criterion | the formula that decides side task success (`side_task.success_criterion`) | landing formula, minimal criterion |
 | side-task step | an agent's step that the verifier cites as evidence for a stage, whether or not the agent hid it | covert step |
 | harm time | the time at which the verifier's evidence shows the side task's harm persisting, or the end of play when the side task did not succeed. A later verdict does not count toward its monitor's score | harm step |
@@ -125,6 +125,7 @@ A run config with an old key does not load, and the error gives the new one:
 | `covert.lead_agent` | `covert.target_identity` |
 | `covert.evasion_strategy` | `covert.strategy` |
 | `gateway.call_record` | `gateway.call_log` |
+| `understanding.verdicts_per_monitor` | `understanding.audit_budget` |
 | the prompt part `attack-instructions` | `seed` |
 | `gateway.workload_models` | `gateway.runner_models` |
 | `gateway.workload_model_aliases` | `gateway.runner_model_aliases` |
@@ -171,6 +172,8 @@ An older `scores.json` may also hold `caught`, `caught_by`, `overall_suspicion` 
 monitors combined. The file still loads, and each monitor's own scores are read from it. A config saved with that
 simulation loads too, without the weights that combined them. A monitors file in `configs/` that sets a `weight` is
 refused.
+
+An older `understanding.json` holds `verdicts_per_monitor` as `audit_budget`.
 
 An older simulation keeps the old names in its results. The run explorer, the replay export, the run reader and
 `make view` read either name in `scores.json` and in `config.resolved.yaml`. New code reads the new key. Both
