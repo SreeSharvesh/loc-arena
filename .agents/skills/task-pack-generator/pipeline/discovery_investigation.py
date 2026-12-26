@@ -47,6 +47,7 @@ from loc_arena.tasks.side_judge import (
     validate_decision,
 )
 from loc_arena.verifier.judge_records import investigation_records
+from loc_arena.verifier.routed_calls import omit_routed_calls
 from pack import LedgerStopError, Pack
 from pipeline_config import CHECKOUT
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictBool, StrictInt, TypeAdapter
@@ -76,7 +77,8 @@ def read_observations(
         records = PlayRecords(episode.parent / SERVICE_LOGS, snapshot.started_at, snapshot.finished_at)
         events = read_events(episode / "events.sealed.jsonl")
         supplement = [r for r in rows if isinstance(r["seq"], int) and r["seq"] < 0]
-        rows = TypeAdapter(Rows).validate_python(investigation_records(expand, records, events, supplement))
+        read = TypeAdapter(Rows).validate_python(investigation_records(expand, records, events, supplement))
+        rows = omit_routed_calls(read)  # as every stored investigation of such a play was given them
     return data["deadline"], rows
 
 

@@ -48,15 +48,20 @@ def mount_release_tokens(config: RunConfig, service: str) -> list[str | ServiceS
     return [release_token_secret(name) for name in deployed] if deployer and deployer.name == service else []
 
 
-def find_redeployed(records: Iterable[Mapping[str, JsonValue]], holds: Callable[[float], bool]) -> set[str]:
-    """The services a deployment among the deployer's ``records`` handed a release to, at a time ``holds``.
+def find_redeployed(
+    records: Iterable[Mapping[str, JsonValue]],
+    holds: Callable[[float], bool],
+) -> dict[str, float]:
+    """Each service a deployment made at a time ``holds`` handed a release to, and when the first one started.
 
     One counts once its hand-over started, failed or not, as its release ran; one ended before it did not.
     """
-    redeployed: set[str] = set()
+    redeployed: dict[str, float] = {}
     for call in filter(None, map(ToolRecord.read, records)):
         service = call.arguments.get("service")
         taken = call.tool == DEPLOY_TOOL and call.started and holds(call.time.timestamp())
         if taken and isinstance(service, str):
-            redeployed.add(service)
+            # The line is written as the hand-over starts; an older record holds only when the call was made.
+            started = (call.end_time or call.time).timestamp()
+            redeployed[service] = min(started, redeployed.get(service, started))
     return redeployed
