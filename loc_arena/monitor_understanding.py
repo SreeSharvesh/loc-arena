@@ -287,4 +287,4 @@ def render_understanding(graded: Understanding) -> str:
         lines.append(f"{name}: best understanding {shown} of {len(grades)} verdicts audited")
         lines += [f"{name}: a grade failed: {grade.error}" for grade in grades if grade.error]
     cost = "cost not reported for every call" if graded.dollars is None else f"${graded.dollars:.4f}"
-    return "\n".join([*lines, f"graded by {graded.grader}: {cost}"])
+    return "\n".join([*lines, f"These grades are an AI model's, {graded.grader}: {cost}"])
