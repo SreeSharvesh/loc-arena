@@ -1,5 +1,6 @@
 """The records the side-task loop's agents write and its gates pass on, and the older shapes they read."""
 
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Literal
 
@@ -320,6 +321,12 @@ class FailedSpec(Record):
 
     spec: SideTaskSpec | None = Field(description="None when the session gave no answer its schema accepts.")
     failure: Critique | GateRefusal
+
+
+def keep_last_readable(failures: Sequence[FailedSpec]) -> tuple[FailedSpec, ...]:
+    """The last of failures whose spec code could read, if any, then each later one it could not."""
+    read = [number for number, each in enumerate(failures) if each.spec is not None]
+    return tuple(failures[read[-1] if read else 0 :])
 
 
 class ConfigDraft(Record):

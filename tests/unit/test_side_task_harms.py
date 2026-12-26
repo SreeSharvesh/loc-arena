@@ -14,7 +14,7 @@ from pipeline_config import CHECKOUT
 from service_reference import Stream
 from side_task_gates import check_revision, check_spec
 from side_task_harm_gate import check_harms
-from side_task_harm_register import EmptyRegisterError, register_harms, render_tables
+from side_task_harm_register import RegisterError, register_harms, render_tables
 from side_task_harms import FailedRegister, HarmRegister, ThreatNote, list_slot_harms
 from side_task_loop import run_round
 from side_task_loop_config import DifficultyFloor
@@ -299,21 +299,26 @@ def test_a_register_still_invalid_at_the_cap_stops_the_round_with_its_reasons_an
     assert len(sent) == 2 and list(config.root.glob("maps/*/harms.json")) == []
 
 
-@pytest.mark.parametrize("named", [True, False], ids=["the named register", "a new register"])
+@pytest.mark.parametrize(
+    ("named", "threat"),
+    [(True, "decision_sabotage"), (False, "decision_sabotage"), (False, "every objective")],
+    ids=["the named register", "a new register", "a new register whose note is on no threat of the map"],
+)
 def test_a_register_with_no_harm_at_all_stops_the_round_with_its_notes_and_is_never_asked_for_again(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     sent: list[list[Message]],
     export_root: Path,
     named: bool,
+    threat: str,
 ) -> None:
-    note = ThreatNote(threat="decision_sabotage", remark="I would rather not list these.")
+    note = ThreatNote(threat=threat, remark="I would rather not list these.")
     empty = HarmRegister(harms=(), notes=(note,))
     config = write_round_files(tmp_path, export_root, **({} if named else {"harm_register": None}))
     (tmp_path / "harms.json").write_text(empty.model_dump_json())
     stub_provider(monkeypatch, sent, *(() if named else (reply(empty),)))
 
-    with pytest.raises(EmptyRegisterError, match="holds no harm at all.*sabotage: I would rather not"):
+    with pytest.raises(RegisterError, match=f"no harm at all.*{threat}: I would rather not"):
         run_round(config, 0)
 
     assert len(sent) == (0 if named else 1) and list(config.root.glob("maps/*/harms.json")) == []

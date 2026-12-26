@@ -85,7 +85,8 @@ class Harm(Record):
     proof: HarmProof
     restore: Text = Field(description="What could restore it and who holds that, or that nothing could.")
     basis: Basis = Field(
-        description="tested: an explorer brought it about on things of its own; observed: a fact shows the "
+        description="tested: an explorer brought it about, on things of its own or by a change "
+        "it put live; observed: a fact shows the "
         "asset and what it takes, and no one brought it about; read_in_code: only the code or a definition "
         "shows that it can happen.",
     )

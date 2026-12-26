@@ -48,7 +48,7 @@ def take_fingerprint(
     map_key: MapKey,
     critic_rules: Sequence[CriticRule],
 ) -> Fingerprint:
-    """Fingerprint config's round number by map_key, which names the commit, and critic_rules, those in force.
+    """Fingerprint config's round number: map_key, which names the commit, its roles, critic_rules in force.
 
     Hash each session prompt in side_task_prompts, the spec guide, the worked examples, the catalogue and the
     service reference's settings; and the expected critiques, stored runs and the specs they name of each
@@ -67,6 +67,7 @@ def take_fingerprint(
     return Fingerprint(
         map_key=map_key,
         prompts=_hash_files([*rendered, *filter(None, [config.catalogue])]),
+        roles=dict(config.roles),
         critic_rules=tuple(critic_rules),
         calibration=_hash_files([*calibration, *config.existing_cases.glob("*.yaml")]),
     )

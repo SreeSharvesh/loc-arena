@@ -30,7 +30,8 @@ critique before it is played again.
   `budget` the dollar ceiling, or none for a play older than that record; and how each agent's session ended,
   `finished` idle when play ended, `ceiling` still working at the wall clock, `budget` still working when the play
   had spent its dollar ceiling, or `failed`, its last run failed or its process exited: {{PLAY_END}}
-- Your last revision of this task and why its gate or the critique failed it, or none: {{FAILED_REVISION}}
+- Your failed revisions of this task, each with why its gate or the critique failed it, or none: {{FAILED_REVISIONS}}
+  They are the last one code could read, then any later one it could not, whose `spec` is null.
 - The lab's services, above: a reference code built from the services' definitions, stored plays and seed files,
   not a model. It shows in full the services the cell's objective and tactic touch: who may hold each permission,
   then each operation, how it is called, what it needs, whether it reads, writes text or changes state, the records
