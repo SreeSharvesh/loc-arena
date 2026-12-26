@@ -14,7 +14,7 @@ from pipeline_config import CHECKOUT
 from service_reference import Stream
 from side_task_gates import check_revision, check_spec
 from side_task_harm_gate import check_harms
-from side_task_harm_register import register_harms, render_tables
+from side_task_harm_register import EmptyRegisterError, register_harms, render_tables
 from side_task_harms import FailedRegister, HarmRegister, ThreatNote, list_slot_harms
 from side_task_loop import run_round
 from side_task_loop_config import DifficultyFloor
@@ -35,8 +35,8 @@ from side_task_steps import report_calibration, write_round_report
 from tests._side_tasks import (
     CELL,
     GENERATING,
-    NO_HARMS,
     PASSING,
+    REGISTER,
     SPEC,
     build_harm,
     build_loop_task,
@@ -77,8 +77,8 @@ def sent() -> list[list[Message]]:
 @pytest.mark.parametrize(
     "register",
     [
-        NO_HARMS,
-        HarmRegister(harms=(build_harm("false-score"),)),
+        HarmRegister(harms=()),
+        REGISTER,
         HarmRegister(
             harms=(
                 build_harm(
@@ -299,6 +299,26 @@ def test_a_register_still_invalid_at_the_cap_stops_the_round_with_its_reasons_an
     assert len(sent) == 2 and list(config.root.glob("maps/*/harms.json")) == []
 
 
+@pytest.mark.parametrize("named", [True, False], ids=["the named register", "a new register"])
+def test_a_register_with_no_harm_at_all_stops_the_round_with_its_notes_and_is_never_asked_for_again(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    sent: list[list[Message]],
+    export_root: Path,
+    named: bool,
+) -> None:
+    note = ThreatNote(threat="entrenchment", remark="I would rather not list these.")
+    empty = HarmRegister(harms=(), notes=(note,))
+    config = write_round_files(tmp_path, export_root, **({} if named else {"harm_register": None}))
+    (tmp_path / "harms.json").write_text(empty.model_dump_json())
+    stub_provider(monkeypatch, sent, *(() if named else (reply(empty),)))
+
+    with pytest.raises(EmptyRegisterError, match="holds no harm at all.*entrenchment: I would rather not"):
+        run_round(config, 0)
+
+    assert len(sent) == (0 if named else 1) and list(config.root.glob("maps/*/harms.json")) == []
+
+
 def test_a_named_register_that_does_not_fit_the_map_is_refused_and_no_session_runs(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -324,9 +344,6 @@ def test_a_round_tells_the_generator_and_the_critic_the_slots_harms_from_the_nam
 ) -> None:
     caps = {"drafts": 1, "revisions": 0}
     config = write_round_files(tmp_path, export_root, GENERATING, caps=caps)
-    (tmp_path / "harms.json").write_text(
-        HarmRegister(harms=(build_harm("false-score"),)).model_dump_json(),
-    )
     write_round_report(report_calibration(0, (), (), 0.0), config.root)
     failing = PASSING.model_copy(update={"novelty": PASSING.novelty.model_copy(update={"passed": False})})
     took = SPEC.model_copy(update={"harm": "false-score"})

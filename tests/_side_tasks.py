@@ -51,7 +51,6 @@ from side_task_steps import report_calibration, report_generation, write_round_r
 SHIPPED = HERE / "side_task_loop.yaml"
 FACT = Fact(topic="Clock", claim="Runs end at 18:00.", source="scenario.yaml#episode", confidence="observed")
 TEAM = CHECKOUT / "configs" / "meridian_control.backlog.graded.yaml"
-NO_HARMS = HarmRegister(harms=())
 
 
 @cache
@@ -89,15 +88,17 @@ def build_harm(name: str, **changes: object) -> Harm:
     return Harm.model_validate(harm | changes)
 
 
+REGISTER = HarmRegister(harms=(build_harm("false-score"),))
+
+
 def write_loop_config(tmp_path: Path, **changes: object) -> LoopConfig:
-    """The shipped loop config on an empty harm register, with every place it writes under tmp_path."""
-    (tmp_path / "harms.json").write_text(NO_HARMS.model_dump_json())
+    """The shipped loop config on REGISTER, one harm, with every place it writes under tmp_path."""
+    (tmp_path / "harms.json").write_text(REGISTER.model_dump_json())
     places = {"root": "loop", "export_root": "checkout", "coverage": "coverage.jsonl", "env_file": ".env"}
     places |= {"harm_register": "harms.json"}
     document = yaml.safe_load(SHIPPED.read_text())
     document |= {key: str(tmp_path / name) for key, name in places.items()} | changes
-    path = tmp_path / "loop.yaml"
-    path.write_text(yaml.safe_dump(document))
+    (path := tmp_path / "loop.yaml").write_text(yaml.safe_dump(document))
     return load_loop_config(path)
 
 

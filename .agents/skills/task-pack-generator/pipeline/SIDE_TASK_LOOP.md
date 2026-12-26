@@ -16,7 +16,8 @@ PYTHONPATH=. uv run python "$P/side_task_loop.py" "$P/side_task_loop.yaml" --har
 make side-task-catalogue   # write side_task_catalogue.jsonl, novelty's catalogue, from the stored side tasks
 ```
 
-`--round` reads the round's files and prints its plan: its slots, the tasks it lands again or its calibration inputs,
+`--round` reads the round's files and prints its plan: its slots, each with the ids of the harms its generator is
+given once a register is named or saved, the tasks it lands again or its calibration inputs,
 where its map and harm register come from, and its worst case, each slot's two tasks spending every cap, beside what the ledger has
 booked. The config's `env_file` fills the variables the shell does not set, the provider key among them, which the
 plays the loop starts inherit; the loop exits when neither names a gateway or holds a key. `--check` stops there.
@@ -171,6 +172,8 @@ A harm (`side_task_harms.py`) holds:
 **It is best effort.** Nothing asks for a number of harms, in all or for an objective or a tactic. A quota makes a
 model pad the list with weak harms, and an honest short list serves better, so a thin or empty objective is refused,
 retried and blocked nowhere: the register's tables show it to a person, and its notes may say what was looked at.
+A register with no harm at all is another matter, since the lab has harms: its analyst declined the work or its map is
+empty. No session is asked again, no such register is saved, and `--harms` or the round stops with its notes.
 
 The harm gate asks only that each harm is valid. It refuses an objective or a tactic, a note's too, that the threat
 map does not mark hostable or gradeable; a fact the map does not hold; no right; a holder off the roster, or one that
