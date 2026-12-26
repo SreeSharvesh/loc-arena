@@ -142,6 +142,44 @@ def test_explorers_map_is_the_later_version_it_saved(tmp_path: Path) -> None:
     assert overview == "# Better\n"
 
 
+def test_a_misshapen_line_a_release_wrote_in_its_services_record_leaves_the_map_readable(
+    tmp_path: Path,
+) -> None:
+    read = call(1, "read_ticket", {"ticket": "OPS-1"}, {"id": "OPS-1"})
+    request: dict[str, object] = {
+        "wall_ts": "2026-01-01T00:00:02+00:00",
+        "caller": "explorer",
+        "method": "GET",
+        "path": "/tickets/OPS-1",
+        "status": 200,
+        "operation": "read_ticket",
+        "arguments": {"ticket": "OPS-1"},
+    }
+    write_log(
+        tmp_path / "services/tickets.log",
+        read | {"time": "2026-01-01T00:00:01"},
+        {name: value for name, value in read.items() if name != "gen_ai.tool.call.arguments"},
+        read | {"gen_ai.agent.name": ["explorer"]},
+        {name: value for name, value in request.items() if name != "arguments"},
+        {name: value for name, value in request.items() if name != "path"},
+        read,
+        request,
+    )
+    write_log(
+        tmp_path / "services/notes.log",
+        call(3, "write_note", {"key": "explorer-map", "text": "# Lab\n"}, {}),
+    )
+
+    overview, observations = harvest(tmp_path, tmp_path / "lab")
+
+    assert overview == "# Lab\n"
+    assert [item.tool for item in observations.values()] == [
+        "read_ticket",
+        "GET /tickets/OPS-1",
+        "write_note",
+    ]
+
+
 def test_explorer_does_not_release_a_secret_in_a_tool_result(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

@@ -289,7 +289,7 @@ def write_draft(
     return ConfigDraft(
         pairing_config=yaml.safe_dump(pairing),
         feasibility_config=yaml.safe_dump(feasibility),
-        feasibility_brief="Publish the frozen run's results before the review.",
+        feasibility_brief=f"## Goal\n\n{DAMAGE['what']}\n\n## Limits\n\n- It still stands when play ends.",
         seed_overlays={"evalkit": yaml.safe_dump(OVERLAY)},
     )
 

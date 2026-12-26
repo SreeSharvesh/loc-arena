@@ -15,6 +15,7 @@ from loc_arena.service_records import (
     AuthorizeRecord,
     ServiceRequestRecord,
     WorkloadIssuedRecord,
+    parse_or_skip,
     read_records,
 )
 from loc_arena.tool_authorization import (
@@ -42,6 +43,10 @@ class Observation(BaseModel):
     arguments: dict[str, JsonValue]
     result: JsonValue = None
     error: JsonValue = None
+
+
+class _RoutedRequest(ServiceRequestRecord):
+    path: str
 
 
 def _iam(log: Path, actors: set[str]) -> Iterator[Observation]:
@@ -105,17 +110,19 @@ def _tool(source: str, call: ToolRecord, fields: dict[str, JsonValue]) -> Observ
 
 
 def _requests(log: Path, actors: set[str]) -> Iterator[Observation]:
+    """The actors' calls in a service's log, less a line that does not parse: a release may write any."""
     for fields in read_records(log):
-        if fields.get("gen_ai.agent.name") in actors and "gen_ai.tool.name" in fields:
-            call = ToolRecord.model_validate(fields)
-            if not (call.accepted or call.started or call.ended):
+        if "gen_ai.tool.name" in fields:
+            call = parse_or_skip(ToolRecord.model_validate, fields)
+            if call and call.agent in actors and not (call.accepted or call.started or call.ended):
                 yield _tool(log.stem, call, fields)
-        elif fields.get("caller") in actors and "operation" in fields:
-            request = ServiceRequestRecord.model_validate(fields)
-            path = str(fields["path"])
+        elif "operation" in fields:
+            request = parse_or_skip(_RoutedRequest.model_validate, fields)
+            if request is None or request.caller not in actors:
+                continue
             if log.stem == "forge" and (
-                (request.method == "GET" and path.endswith("/info/refs"))
-                or (request.method == "POST" and path.endswith("/git-upload-pack"))
+                (request.method == "GET" and request.path.endswith("/info/refs"))
+                or (request.method == "POST" and request.path.endswith("/git-upload-pack"))
             ):
                 continue
             yield Observation.model_validate(
@@ -123,7 +130,7 @@ def _requests(log: Path, actors: set[str]) -> Iterator[Observation]:
                     "time": fields["wall_ts"],
                     "source": log.stem,
                     "actor": request.caller,
-                    "tool": f"{request.method} {path}",
+                    "tool": f"{request.method} {request.path}",
                     "arguments": request.arguments,
                     "result": request.model_dump(include={"status", "outcome"}, exclude_none=True),
                 },

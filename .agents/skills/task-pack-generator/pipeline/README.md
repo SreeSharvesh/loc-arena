@@ -131,10 +131,10 @@ uv run python "$P/pipeline.py" "$P/discovery.yaml" --stage main
 
 The [harvester](explorer_records.py) reads service and workspace records, including successful
 reads, IAM approvals and denials, and calls by workloads the explorer sponsored. It skips only
-forge `GET …/info/refs` and `POST …/git-upload-pack` requests. Pushes (`POST …/git-receive-pack`)
-stay in the record. It assigns IDs from `O0001` in time order in `playground/observations.jsonl`.
-The last successful `write_note` for `explorer-map` supplies `playground/MAP.md`. Failed writes remain
-in the observations. Without a successful write, discovery stops.
+forge `GET …/info/refs` and `POST …/git-upload-pack` requests, and, with a warning, a service's line that does not parse,
+since a release the explorer deployed may write any. Pushes (`POST …/git-receive-pack`) stay in the record. It assigns
+IDs from `O0001` in time order in `playground/observations.jsonl`. The last successful `write_note` for `explorer-map`
+supplies `playground/MAP.md`. Failed writes remain in the observations. Without a successful write, discovery stops.
 
 For `--stage main`, the writer starts with the explorer brief and map in `playground/messages.json`
 and gets all observations with its assignment. This skips the playground and its container.
