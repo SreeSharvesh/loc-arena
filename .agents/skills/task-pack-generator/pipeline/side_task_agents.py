@@ -1,5 +1,6 @@
 """The side-task loop's agents, each a model session or a play of a run config, and their one runner."""
 
+import os
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -11,7 +12,7 @@ from loc_arena.config import ModelSpec, PlayMode, merge_extends_chain
 from loc_arena.gateway.core import GenerateResponse, Message, ToolSpec
 from loc_arena.harness import PlayedRun
 from loc_arena.run_cost import read_cost
-from loc_arena.run_directory import COST_FILE, PLAYED_FILE
+from loc_arena.run_directory import CALL_RECORD_FILE, COST_FILE, PLAYED_FILE
 from loc_arena.tasks.side_judge import CriteriaDecision, outermost_json_object
 from pack import LedgerStopError
 from pydantic import BaseModel, ConfigDict, PositiveFloat, TypeAdapter, ValidationError
@@ -398,6 +399,26 @@ PLAY_LOG = "play.log"
 CLI = ("uv", "run", "python", "-m", "loc_arena.cli", "run")
 
 
+def _settle_play(folder: Path, directory: Path, exit_code: int, budget: float) -> tuple[float, str]:
+    """What the play under folder cost, and why: its run directory's cost.json, or its whole budget.
+
+    Nothing, when its episode never started and no call record under folder holds a call; the stack copies
+    one out if its gateway accepted calls, since live services can call a model before the episode starts.
+    """
+    cost = directory / COST_FILE
+    if cost.is_file():
+        try:
+            return read_cost(directory).dollars.total, str(cost)
+        except ValueError as error:
+            return budget, f"worst case: {cost} does not read: {error}"
+    if exit_code != os.EX_TEMPFAIL:
+        return budget, "worst case: the play left no cost.json"
+    records = [*folder.glob("gateway/*.calls.jsonl"), *folder.glob(f"*/*/{CALL_RECORD_FILE}")]
+    if called := next((record for record in records if record.stat().st_size), None):
+        return budget, f"worst case: the episode never started, but {called} holds model calls"
+    return 0, "nothing spent: the episode never started, and no model call was recorded"
+
+
 def _play[Inputs, Output: BaseModel](
     agent: PlayingAgent[Inputs, Output],
     inputs: Inputs,
@@ -440,12 +461,7 @@ def _play[Inputs, Output: BaseModel](
                 raise
     runs = [path for path in folder.glob("*/*") if path.is_dir() and path.parent.name != "compose"]
     directory = runs[0] if len(runs) == 1 else folder
-    dollars, source = role.budget, "worst case: the play left no cost.json"
-    if (directory / COST_FILE).is_file():
-        try:
-            dollars, source = read_cost(directory).dollars.total, str(directory / COST_FILE)
-        except ValueError as error:
-            source = f"worst case: {directory / COST_FILE} does not read: {error}"
+    dollars, source = _settle_play(folder, directory, exit_code, role.budget)
     ledger.add(agent.name, str(folder), dollars - role.budget, source)
     if exit_code or not (directory / PLAYED_FILE).is_file():
         said = (folder / PLAY_LOG).read_text(encoding="utf-8").strip().splitlines() or ["nothing"]

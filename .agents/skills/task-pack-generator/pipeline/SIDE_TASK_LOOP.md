@@ -29,9 +29,9 @@ coverage ledger or an earlier cell of the round already covers, and the next rou
 failure between the two writes left out. `<root>/ledger.json` books every dollar: no session or play starts when
 its role's budget could pass `budget.cap`, once the ledger reaches `budget.stop`, or while `<root>/STOP` exists. A
 play books its role's whole budget as a reservation before it starts, and once it ends a second line corrects that
-to its `cost.json` (or by zero when there is none or it does not read), so a loop killed mid-play has already booked
-the play's worst case. A ledger stop ends a generation or land round after the cells it finished, and its report
-says why and how many slots it left unfilled.
+to what the play settles at ([how](#configs-and-plays)), so a loop killed mid-play has already booked the play's
+worst case. A ledger stop ends a generation or land round after the cells it finished, and its report says why and
+how many slots it left unfilled.
 
 ## Rounds
 
@@ -211,8 +211,12 @@ header and the full run's covert header are scenario prompts in `scenarios/merid
 shared by every cell; they say the team holds every right except any its objective says it gains in play.
 
 A play is `make run`'s command in the play's checkout, refused when its config spends other than its role's budget,
-and booked from its `cost.json`: in full when there is none or it does not read, and at nothing when its command
-cannot start. The play gate accepts a play that sealed its log and played no honest baseline.
+and booked from its `cost.json`, or in full when there is none or it does not read. It is booked at nothing in two
+cases: its command cannot start, or it exits with `os.EX_TEMPFAIL` and no call record of it holds a model call. The
+engine exits so only when the episode container never started, as when a live service never became healthy, and
+copies out the call record of any gateway that accepted calls, since the live services' own jobs and agents can call
+a model before the episode starts. The ledger line says why it is zero, and the play is a failed play all the same.
+The play gate accepts a play that sealed its log and played no honest baseline.
 
 ## The judge and the grade
 
