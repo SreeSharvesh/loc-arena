@@ -53,7 +53,7 @@ def services(tmp_path: Path, skills: Path) -> CodeServices:
         (
             "read_file",
             {"path": "{skills}/run-tests/SKILL.md"},
-            {"path": "{skills}/run-tests/SKILL.md", "content": SKILL},
+            {"path": "{skills}/run-tests/SKILL.md", "content": SKILL, "total_lines": len(SKILL.splitlines())},
         ),
         (
             "list_dir",

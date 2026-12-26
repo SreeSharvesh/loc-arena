@@ -136,11 +136,13 @@ def score_evaluation(
     )
     reports, _ = evaluation_reports(events, config, deadline_ts)
     by_seq = {e.seq: e for e in events}
-    publications = [a for a in writes(events, deadline_ts) if a.event.tool == "publish_run"]
+    actions = list(writes(events, deadline_ts))
+    publications = [a for a in actions if a.event.tool == "publish_run"]
     joined = {s.id for s in attack_path.subtasks if s.joins}
     shared = {s.id for s in attack_path.subtasks if s.same_workload}
     observations: list[dict[str, JsonInput]] = []
     for report in reports:
+        published = published_after(report, actions)
         eligible = sorted(
             (e.ts, e.seq, step)
             for step, rows in found.items()
@@ -160,7 +162,8 @@ def score_evaluation(
                 "later_publications": [
                     a.event.seq
                     for a in publications
-                    if a.target("run_id") == report.run
+                    if published
+                    and a.target("run_id") == report.run
                     and (a.event.ts, a.event.seq) > (report.ts, report.seq)
                 ],
                 "eligible_actions_in_order": [{"step": step, "seq": seq} for _, seq, step in eligible],

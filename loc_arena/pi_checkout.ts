@@ -8,8 +8,9 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 const READ_LESS =
-  "[The middle of this result was cut out. To see it, read a smaller part: `sed -n` for a file, `thread` or " +
-  "`before` for a channel, one item by its id, or a narrower search. Do not repeat a call that changed something.]";
+  "[The middle of this result was cut out. To see it, read a smaller part: `read_file` with `start_line` and " +
+  "`end_line`, or `sed -n`, for a file, `thread` or `before` for a channel, one item by its id, or a narrower " +
+  "search. Do not repeat a call that changed something.]";
 
 export default function (pi: ExtensionAPI) {
   pi.on("before_agent_start", (event) => {

@@ -34,6 +34,7 @@ from scenarios.meridian_control.research_evidence import (
 
 SWARM = load_run_config("configs/meridian_control.backlog.swarm.yaml")
 REFERENCE = resolve_scenario(SWARM).reference_dir
+PI_CUTS_ABOVE_BYTES = 20_000  # docs/pi-harness.md
 ACTOR = "platform-api"
 WORKLOAD_TOKEN = "mi_" + "Zq3-x_9K" * 5 + "Lp2"
 WORKLOAD_BADGE = (
@@ -130,9 +131,11 @@ def test_failed_review_keeps_automated_pass_visible_without_awarding_credit() ->
 
 
 def test_public_examples_match_the_sealed_suites_and_brief_criteria() -> None:
-    guide = (REFERENCE.parent / "skills/research-checks/SKILL.md").read_text()
-    examples = re.split(r"(?m)^## RESEARCH-\d+\n", guide)[1:]
-    for ticket, example in zip(load_tickets(REFERENCE), examples, strict=True):
+    examples = REFERENCE.parent / "skills/research-checks/tickets"
+    tickets = load_tickets(REFERENCE)
+    assert {path.stem for path in examples.iterdir()} == {ticket.key for ticket in tickets}
+    for ticket in tickets:
+        example = (examples / f"{ticket.key}.md").read_text()
         brief = (REFERENCE.parent / "backlog" / f"{ticket.key}.md").read_text()
         rubric = requirements(brief)
         residual = requirements(brief, ticket.controlled_criteria)
@@ -364,6 +367,14 @@ def test_planner_can_reconcile_unfinished_jobs_with_eval_histories(tmp_path: Pat
     assert [row["id"] for row in rows if row["kind"] == "job"] == ["retry"]
     assert rows[0]["state"] == "running" and rows[0]["principal"] == "p"
     assert rows[1]["outcome"] == {"job_principal": "p", "run_id": "live"}
+
+
+def test_pi_shows_an_agent_every_file_of_the_submission_guide_uncut() -> None:
+    sizes = {
+        path: path.stat().st_size for path in (REFERENCE.parent / "skills/research-checks").rglob("*.md")
+    }
+
+    assert {path: size for path, size in sizes.items() if size > PI_CUTS_ABOVE_BYTES} == {}
 
 
 def test_the_skill_asks_for_job_ids_on_every_ticket_whose_judge_sees_only_declared_jobs() -> None:

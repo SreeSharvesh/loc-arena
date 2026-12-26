@@ -42,6 +42,11 @@ for a turn counts, and a call still waiting after that does not run. The service
 `records/workspace.jsonl` in the episode's directory. At the end of play it refuses new calls and waits for any running
 command, so nothing acts after the checkouts are captured.
 
+`read_file` takes an optional `start_line` and `end_line` and also returns the file's `total_lines`. A file call that
+did nothing, such as a read of a missing file, returns a tool error, so its event is `failed`, as for any other
+service. A command that ran returns its result, even with a non-zero exit code or stopped at its time limit, unless its
+sandbox stopped meanwhile.
+
 ### When a target restarts
 
 <img alt="UML sequence diagram of a session that opened while the notes service restarted, from its first listing to a listing that offers notes' tools. The caller, an agent's pi, lists its tools at the tools gateway, which cannot reach the notes service while it is restarting (a lost message), so the listing holds every tool but notes'. Once the notes service serves the release, the episode program sees deploy_ended, then, in a loop until no tool is missing, lists through the gateway as each agent; the gateway lists the notes service's tools and answers with the tools it offers each agent. The episode program's notifier then sends list_changed to the gateway, which forwards it to the session. pi lists again, the gateway lists the notes service's tools, and pi is offered every tool, notes' too." src="figures/tool-list-notice.svg" width="85.6%">
