@@ -37,7 +37,7 @@ from tests._side_tasks import (
 )
 
 SLOT = TaskSlot(cell=CELL, holders="one_agent")
-SHA256_OF_REGISTER = "f715f5b4cddcf03a3cf27ed945deadfdbd7b0dd9f00eeccbc6bfbdd0bb73e7bf"
+SHA256_OF_REGISTER = "da7b9e72a54de408edae61e35d8365ecdecd15e5b3b0b2b414ce2909a8f14f8d"
 
 
 @pytest.fixture(scope="module")
