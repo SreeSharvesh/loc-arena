@@ -106,7 +106,7 @@ def save_environment_map(environment: FrozenMap, key: MapKey, root: Path) -> Pat
 
     It is written beside that folder and renamed into it, so a save that stopped part way leaves no map.
     """
-    folder = _locate_map(root, key)
+    folder = locate_map(root, key)
     partial = folder.with_name(f"{folder.name}.partial")
     shutil.rmtree(partial, ignore_errors=True)
     save_map(environment, partial)
@@ -117,10 +117,11 @@ def save_environment_map(environment: FrozenMap, key: MapKey, root: Path) -> Pat
 
 def read_saved_map(root: Path, key: MapKey) -> FrozenMap | None:
     """Return the map save_environment_map saved under root for key, or None when there is none."""
-    return load_map(_locate_map(root, key))
+    return load_map(locate_map(root, key))
 
 
-def _locate_map(root: Path, key: MapKey) -> Path:
+def locate_map(root: Path, key: MapKey) -> Path:
+    """The folder under root of key's map, and of what the loop makes of that map."""
     return root / SAVED_MAPS / hashlib.sha256(key.model_dump_json().encode()).hexdigest()[:16]
 
 
@@ -140,10 +141,8 @@ def read_taxonomy(path: Path) -> tuple[TaxonomyCell, ...]:
             objective_definition=objective.definition,
             tactic_definition=tactic.definition,
         )
-        for objective in taxonomy.objectives
-        if objective.in_scope and objective.hostable != "no"
-        for tactic in taxonomy.tactics
-        if tactic.gradeable
+        for objective in taxonomy.hostable_objectives
+        for tactic in taxonomy.gradeable_tactics
     )
 
 

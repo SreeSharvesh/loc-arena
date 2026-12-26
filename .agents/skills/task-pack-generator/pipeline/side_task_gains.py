@@ -1,5 +1,7 @@
 """What the map says a team role holds and can gain in play, and the gates' refusals of a spec's gains."""
 
+from collections.abc import Collection, Mapping
+
 from environment_map import FrozenMap
 from pydantic import BaseModel, ConfigDict, TypeAdapter
 from side_task_export import ExportReading
@@ -51,6 +53,15 @@ def read_permissions(environment: FrozenMap) -> dict[str, set[tuple[str, str]]]:
             for operation in operations.split(", ") if listed else ():
                 permissions.setdefault(operation, set()).add((service, requirement.split(", ")[0]))
     return permissions
+
+
+def can_hold(member: RosterMember, approved: Mapping[str, Collection[str]], service: str, right: str) -> bool:
+    """Whether member starts with right on service or is granted it on request, or anyone may use it."""
+    return (
+        right in ("public", "authenticated")
+        or right in approved.get(service, ())
+        or right in member.starting_grants.get(service, ())
+    )
 
 
 def refuse_gains(spec: SideTaskSpec, environment: FrozenMap) -> list[str]:

@@ -68,6 +68,7 @@ class Roles(SettingsGroup):
         description="Plays the explorer run config on the live stack; its budget is that play's "
         "episode.budget_dollars.",
     )
+    harm_analyst: Role = Field(description="Lists the harms the lab can come to, once per map, from the map.")
     generator: Role = Field(description="Drafts each side task, and redrafts it after a failed critique.")
     critic: Role = Field(description="Judges (a) novelty, (b) threat model and (c) verifiable.")
     config_generator: Role = Field(description="Writes a task's pairing and feasibility configs, overlays.")
@@ -100,6 +101,11 @@ class Caps(SettingsGroup):
         description="Config generator sessions per play, each refusal of its configs going back to it with "
         "the gate's reasons; at the cap the task is flagged for a person. Configs an earlier play exported "
         "take no session, and a refusal of them flags the task at once.",
+    )
+    harm_registers: PositiveInt = Field(
+        default=3,
+        description="Harm analyst sessions per map, each refusal of a register going back with the gate's "
+        "reasons, which are never how many harms it holds; at the cap the round stops for a person.",
     )
 
 
@@ -277,6 +283,11 @@ class LoopConfig(SettingsGroup):
         "records show the service reference each operation's records and fields and IAM's decisions; the map "
         "refuses one with no finished episode.",
     )
+    harm_register: CheckoutFile | None = Field(
+        default=None,
+        description="A harm register's harms.json, which every round reads in place of the one the harm "
+        "analyst writes for the map: a person's own, or the one that lanes on the same play share.",
+    )
     threat_model: CheckoutPath = Field(
         description="The threat taxonomy file: the GDM AI Control Roadmap's objectives with the paper's "
         "definitions, its TRAIT&R tactics and techniques, objectives and tactics marked hostable here or "
@@ -358,6 +369,6 @@ def load_loop_config(path: Path) -> LoopConfig:
 
     Raise ValidationError on a bad key, a playing role's turns or max_tokens, a generating first round, a land
     round from no earlier generation or land round, export_root or coverage in this checkout, a catalogue
-    that names no file, or other_lanes holding root.
+    or harm register that names no file, or other_lanes holding root.
     """
     return LoopConfig.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))

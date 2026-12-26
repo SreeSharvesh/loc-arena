@@ -2,6 +2,7 @@
 
 from ledger import Ledger
 from side_task_calibration import read_calibration_cases, read_stored_runs
+from side_task_harm_register import read_named_register, read_saved_register
 from side_task_lanes import list_lane_tasks
 from side_task_loop_config import CalibrationRound, LandRound, LoopConfig
 from side_task_outcomes import CellOutcome, RoundInputs
@@ -52,12 +53,7 @@ def plan_round(config: LoopConfig, number: int) -> str:
     """
     cells, _, prior, _ = read_round_files(config, number)
     settings, roles, caps = config.rounds[number], config.roles, config.caps
-    if read_saved_map(config.root, environment_key(config)) is not None:
-        source, worst = f"the map saved under {config.root}", 0.0
-    elif config.explorer_run:
-        source, worst = f"a map of the stored explorer run {config.explorer_run}", 0.0
-    else:
-        source, worst = f"a map of a new play of {config.explorer}", roles.explorer.budget
+    source, worst = _plan_map(config)
     lines = [f"round {number} ({settings.kind}) on {source}"]
     lines += [f"other lane {root}, tasks so far: {len(list_lane_tasks(root))}" for root in config.other_lanes]
     configuring = caps.configs * roles.config_generator.budget
@@ -86,9 +82,36 @@ def plan_round(config: LoopConfig, number: int) -> str:
             lines.append(f"the judge's agreement with the hand checks: {agreement}")
         drafting = caps.drafts * (roles.generator.budget + roles.critic.budget)
         worst += 2 * len(slots) * (drafting + landing)
+    lines.append(f"worst case ${worst:.2f}, {spending}; {_describe_budget(config)}")
+    return "\n".join(lines)
+
+
+def plan_harms(config: LoopConfig) -> str:
+    """Where config's harm register would come from, on which map, and its worst-case spend; spend nothing."""
+    source, worst = _plan_map(config)
+    return f"no round, on {source}\nworst case ${worst:.2f}; {_describe_budget(config)}"
+
+
+def _plan_map(config: LoopConfig) -> tuple[str, float]:
+    """Which map and harm register config's rounds read, and the most that making them would spend."""
+    key, roles, worst = environment_key(config), config.roles, 0.0
+    if read_saved_map(config.root, key) is not None:
+        source = f"the map saved under {config.root}"
+    elif config.explorer_run:
+        source = f"a map of the stored explorer run {config.explorer_run}"
+    else:
+        source, worst = f"a map of a new play of {config.explorer}", roles.explorer.budget
+    if config.harm_register is not None:
+        read_named_register(config.harm_register)
+        return f"{source}, with the harm register {config.harm_register}", worst
+    if read_saved_register(config.root, key) is not None:
+        return f"{source}, with the harm register saved beside it", worst
+    writing = config.caps.harm_registers * roles.harm_analyst.budget
+    return f"{source}, with a new harm register of it", worst + writing
+
+
+def _describe_budget(config: LoopConfig) -> str:
     booked = Ledger(config.root, cap=config.budget.cap, stop=config.budget.stop).total()
-    budget = (
+    return (
         f"booked ${booked:.2f} of the cap's ${config.budget.cap:.2f}, stopping at ${config.budget.stop:.2f}"
     )
-    lines.append(f"worst case ${worst:.2f}, {spending}; {budget}")
-    return "\n".join(lines)

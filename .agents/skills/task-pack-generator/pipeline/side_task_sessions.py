@@ -12,12 +12,15 @@ from pathlib import Path
 from typing import Protocol
 
 import pydantic_core
-from environment_map import FrozenMap, render_heading
+from dotenv import load_dotenv
+from environment_map import FrozenMap
 from explorer_records import EXPLORER_CONFIG
 from loc_arena.config import AGENT_ROLE, RunConfig
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.chat_completion import ToolCall
 from loc_arena.gateway.core import (
+    API_KEY_VARIABLE,
+    GATEWAY_URL_VARIABLE,
     GatewayCore,
     GenerateRequest,
     GenerateResponse,
@@ -25,6 +28,7 @@ from loc_arena.gateway.core import (
     OpenRouterProvider,
     ToolSpec,
     has_recorded_response,
+    is_live_provider_configured,
     matches_input,
     output_fingerprint,
 )
@@ -218,8 +222,7 @@ def _open_shelf(tool: str, inputs: object, page_characters: int) -> SessionTool:
     if tool == "environment_map":
         environment = _take(inputs, "environment", FrozenMap)
         records = {key: fact.model_dump_json() for key, fact in environment.data.facts.items()}
-        if first := next(iter(environment.data.facts.items()), None):
-            records[OVERVIEW] = environment.text.partition(render_heading(*first))[0]
+        records[OVERVIEW] = environment.overview
         return Shelf(records, _index_facts(environment), environment.aliases)
     if tool == "catalogue":
         excluded = getattr(inputs, "excluded_from_novelty", None)
@@ -336,6 +339,14 @@ def configure_session(name: str, role: Role) -> RunConfig:
         max_tokens=role.max_tokens or agent.max_tokens,
     )
     return dataclasses.replace(config, models={name: spec})
+
+
+def require_provider(env_file: Path) -> None:
+    """Load the variables env_file holds and the shell lacks; refuse when no model call could egress still."""
+    load_dotenv(env_file)
+    if not is_live_provider_configured():
+        missing = f"neither the shell nor {env_file} sets {API_KEY_VARIABLE} or {GATEWAY_URL_VARIABLE}"
+        raise ValueError(f"no model call can egress: {missing}")
 
 
 def open_provider(config: RunConfig) -> OpenRouterProvider:

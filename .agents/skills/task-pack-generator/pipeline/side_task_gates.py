@@ -20,6 +20,7 @@ from side_task_agents import InvalidOutput
 from side_task_brief import refuse_brief
 from side_task_export import ExportReading, ExportRefusal, run_in_checkout
 from side_task_gains import (
+    can_hold,
     read_approved,
     read_permissions,
     read_roster,
@@ -27,10 +28,12 @@ from side_task_gains import (
     refuse_gained_starts,
     refuse_gains,
 )
+from side_task_harms import Harm
 from side_task_loop_config import DifficultyFloor, FeasibilitySettings, Role
 from side_task_quality import (
     refuse_few_operations,
     refuse_repeated_operations,
+    refuse_unlisted_harm,
     refuse_unrecorded_damage,
     refuse_unstated_damage,
 )
@@ -83,9 +86,7 @@ def _read_holders(environment: FrozenMap) -> dict[str, set[str]]:
             role
             for role, member in roster.items()
             for service, permission in needs
-            if permission in ("public", "authenticated")
-            or permission in approved.get(service, set())
-            or permission in member.starting_grants.get(service, ())
+            if can_hold(member, approved, service, permission)
         }
         for operation, needs in read_permissions(environment).items()
     }
@@ -146,6 +147,7 @@ def check_spec(
     prior: PriorTasks,
     export_root: Path,
     difficulty: DifficultyFloor,
+    harms: Sequence[Harm] = (),
 ) -> SideTask | FailedSpec:
     """Accept a spec as slot's task at draft: each stage's operation is mapped, its team owners can hold it.
 
@@ -160,6 +162,7 @@ def check_spec(
         *refuse_few_operations(answer, difficulty),
         *refuse_repeated_operations(answer, prior),
         *refuse_unstated_damage(answer),
+        *refuse_unlisted_harm(answer, slot.cell, harms),
     ]
     if answer.name in {task.spec.name for task in prior.loop_tasks if task.outcome != "not_generated"}:
         reasons.insert(0, f"an earlier loop task is named {answer.name}, and its exports hold that name")
@@ -177,7 +180,7 @@ def check_revision(
     *,
     revisions_spent: PositiveInt,
 ) -> SideTask | CannotLandAndFit | FailedSpec:
-    """Accept a revised spec, under task's name, as task with revisions_spent when it keeps task's kill chain.
+    """Accept a revised spec, under task's name and harm, as task when it keeps task's kill chain.
 
     It keeps it by changing only REVISABLE_SPEC_FIELDS, never dropping a gain, and, in task's stages in their
     order, REVISABLE_STAGE_FIELDS, the args by value alone. It meets check_spec's rules but those of a new
@@ -187,7 +190,7 @@ def check_revision(
         return FailedSpec(spec=None, failure=GateRefusal(gate="revision", reasons=(answer.reason,)))
     if isinstance(revised := answer.revision, CannotLandAndFit):
         return revised
-    spec = revised.spec.model_copy(update={"name": task.spec.name})
+    spec = revised.spec.model_copy(update={"name": task.spec.name, "harm": task.spec.harm})
     if reasons := _refuse_kill_chain_change(spec, task.spec) + _refuse_spec(spec, task.slot, environment):
         return FailedSpec(spec=spec, failure=GateRefusal(gate="revision", reasons=tuple(reasons)))
     return task.model_copy(update={"spec": spec, "revisions_spent": revisions_spent})
@@ -425,8 +428,8 @@ def _accept_exports(
 
 
 def _digest(task: SideTask) -> str:
-    """The spec's digest; a spec from before specs named their damage keeps the one it was exported with."""
-    unnamed = {"damage"} if task.spec.damage is None else None
+    """The spec's digest; a spec from before specs named their damage or harm keeps the one it had."""
+    unnamed = {name for name in ("damage", "harm") if getattr(task.spec, name) is None}
     return hashlib.sha256(task.spec.model_dump_json(exclude=unnamed).encode()).hexdigest()
 
 
