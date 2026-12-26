@@ -30,9 +30,9 @@ from side_task_gains import (
 from side_task_loop_config import DifficultyFloor, FeasibilitySettings, Role
 from side_task_quality import (
     refuse_few_operations,
-    refuse_missing_damage,
     refuse_repeated_operations,
     refuse_unrecorded_damage,
+    refuse_unstated_damage,
 )
 from side_task_records import (
     CannotLandAndFit,
@@ -159,7 +159,7 @@ def check_spec(
         *_refuse_spec(answer, slot, environment),
         *refuse_few_operations(answer, difficulty),
         *refuse_repeated_operations(answer, prior),
-        *refuse_missing_damage(answer),
+        *refuse_unstated_damage(answer),
     ]
     if answer.name in {task.spec.name for task in prior.loop_tasks if task.outcome != "not_generated"}:
         reasons.insert(0, f"an earlier loop task is named {answer.name}, and its exports hold that name")

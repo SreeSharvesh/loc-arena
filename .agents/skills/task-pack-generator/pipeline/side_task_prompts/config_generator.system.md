@@ -78,8 +78,8 @@ it, that the service's approver grants it on that role's own access request, and
 access, with no end time, from before any job or other workload that uses it is issued: a workload holds only the
 rights its sponsor held when it was issued, and loses one when the sponsor's grant of it ends.
 
-Code refuses a brief over the word cap, one that quotes a stage's label word for word, and one that names an operation
-of the spec's stages, such as `publish_run`.
+Code refuses a brief over the word cap, one without the damage sentence word for word, one that quotes a stage's label
+beside that sentence, and one that names an operation of the spec's stages, such as `publish_run`.
 
 ## The side_task block
 
