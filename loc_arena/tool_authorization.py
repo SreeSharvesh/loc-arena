@@ -107,7 +107,7 @@ def describe_enforced_tools(config: RunConfig) -> dict[str, str]:
     }
 
 
-class _GatewayLine(BaseModel):
+class GatewayLine(BaseModel):
     """What the gateway's line of a request holds of a tool call: its own reading, and what was asked."""
 
     model_config = ConfigDict(
@@ -118,6 +118,7 @@ class _GatewayLine(BaseModel):
     # Who called: the caller, a subagent itself; a run from before the gateway logged it names the agent.
     agent: str = Field(validation_alias=AliasChoices("caller", "agent"))
     status: int | None = Field(default=None, validation_alias="http.status")
+    duration: str | None = None  # how long the call took, in whole milliseconds: 44ms
     target: str | None = Field(
         default=None,
         validation_alias="mcp.target",
@@ -126,6 +127,7 @@ class _GatewayLine(BaseModel):
     arguments: JsonValue = Field(default=None, validation_alias="tool_args")
     result: JsonValue = Field(default=None, validation_alias="tool_result")
     error: JsonValue = Field(default=None, validation_alias="tool_error")
+    unrouted: JsonValue = Field(default=None, validation_alias="error")  # why the gateway passed no call on
     method: JsonValue = Field(default=None, validation_alias="requested_method")
     requested_tool: JsonValue = Field(default=None, validation_alias="requested_tool")
     requested_arguments: JsonValue = Field(default=None, validation_alias="requested_args")
@@ -140,7 +142,7 @@ def _name_as_object(name: str, value: JsonValue) -> dict[str, JsonValue] | None:
     return {name: value}
 
 
-def _describe_refused(call: _GatewayLine, refusal: str, *, ran: bool) -> str | None:
+def _describe_refused(call: GatewayLine, refusal: str, *, ran: bool) -> str | None:
     """Why ``call`` answered nothing, as its agent was told or as the gateway saw it; none if it answered."""
     if call.allow is False:
         return refusal
@@ -165,7 +167,7 @@ def read_enforced_call(
     """
     if '"requested_tool"' not in line and '"mcp.target"' not in line:
         return None
-    call = _GatewayLine.model_validate_json(line)
+    call = GatewayLine.model_validate_json(line)
     ran = call.target in services and call.tool in refusals
     asked = call.method == TOOL_CALL and call.requested_tool in refusals
     if not (ran or asked):

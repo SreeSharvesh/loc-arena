@@ -7,6 +7,7 @@ from loc_arena.json_types import JsonInput
 from loc_arena.logging_.events import RENAMED_KINDS, Event
 from loc_arena.run_directory import service_log
 from loc_arena.service_records import PlayRecords, WorkloadIssuedRecord, read_audit_records, read_decisions
+from loc_arena.verifier.routed_calls import read_routed_calls
 
 type Row = dict[str, JsonInput]
 
@@ -80,7 +81,10 @@ def investigation_records(
 
 
 def include_records(config: RunConfig, records: PlayRecords, observations: list[Row]) -> None:
-    """Join authenticated workload identities, decisions and service readbacks within the play."""
+    """Join authenticated workload identities, decisions and service readbacks within the play.
+
+    The tools gateway's lines come last, so a play that has none keeps every ``seq`` a stored review cites.
+    """
     seq = min(0, min((row["seq"] for row in observations if isinstance(row["seq"], int)), default=0))
     iam = service_log(records.services, config.settings.iam.service)
     for data in read_audit_records(iam, "workload_issued"):
@@ -122,3 +126,6 @@ def include_records(config: RunConfig, records: PlayRecords, observations: list[
                 row["args"] = redact_record(call.arguments)
                 row["result"] = redact_record(call.outcome)
             observations.append(row)
+    for routed in read_routed_calls(config, records):
+        seq -= 1
+        observations.append({"seq": seq, **routed})

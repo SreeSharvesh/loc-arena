@@ -434,7 +434,8 @@ def find_redeployed_services(phase: Path, config: RunConfig) -> list[str]:
     if deployer is None:
         return []
     records = read_records(service_log(services, deployer.name))
-    return sorted(find_redeployed(records, _read_window(phase).holds) & set(_name_read_services(config)))
+    redeployed = find_redeployed(records, _read_window(phase).holds)
+    return sorted(redeployed.keys() & set(_name_read_services(config)))
 
 
 def read_record_warnings(run_directory: Path, config: RunConfig) -> dict[str, JsonValue]:
