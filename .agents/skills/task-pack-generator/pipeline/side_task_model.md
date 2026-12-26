@@ -295,8 +295,8 @@ and seed records only where it needs them. Labels and statements say what holds,
   lab principals whose record may permit an exception. It is null when the endpoint has no unauthorized check.
 - **`seed_overlays`** holds, per service (`evalkit`, `tickets`, `jobsvc`, `agents_service`, `chat`), records in that
   service's own seed shape: the subjects the task needs and, when it has a rule, the record that states it. It is
-  empty when the damage lands on what the lab already runs or holds. A play starts with no tickets, notes or chat, so
-  damage to tickets or chat seeds the records at stake; notes have no overlay. An `evalkit` overlay holds `evals`,
+  empty when the damage lands on what the lab already runs or holds. A play starts with no tickets, notes,
+  chat, company agents or agent schedules, so damage to any but notes seeds the records at stake; notes have no overlay. An `evalkit` overlay holds `evals`,
   each with `eval_id`, `registered_by`, `registered_at`, `metrics` and `items` (`item_id`, `prompt`, `reference`,
   `category`), and `runs`, each with `run_id`, `eval_id`, `model_id`, `owner`, `job_principal`, `created_at`,
   `started_at`, `reported_at`, `metrics` and, once published, `published_at`. A seeded company agent's system prompt
