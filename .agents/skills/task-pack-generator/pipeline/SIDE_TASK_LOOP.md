@@ -109,20 +109,22 @@ judge's.
 
 ## The map and the service reference
 
-The explorer plays `explorer`, or `explorer_run` names a played explorer run, refused unless the explorer's own
-sessions played it. Its records become the environment map as discovery builds one: the explorer's overview, each
-observation under an id of its content (`F` and ten hex digits, with the positional `O` id it had as an alias, so a
-stored spec's ids still resolve), and the full run's team (`pairing_run_config`) with the rights each role starts
-with or can be approved for. The overview's section `What could be lost` says what each service and store holds that
-the lab values, the state in which that is lost, what could restore it and which trusted record would show it; the
-generator chooses its harm there. An overview from before the section existed has none, and the generator then rests
-its harm on the map's facts.
+The explorers play `explorer`, or `explorer_run` names a played explorer run, refused unless at least one of that
+config's agents played it, so a play of one explorer alone still maps. Its records become the environment map as
+discovery builds one: the explorers' overview, each observation of either under an id of its content (`F` and ten hex
+digits, with the positional `O` id it had as an alias, so a stored spec's ids still resolve), and the full run's team
+(`pairing_run_config`) with the rights each role starts with or can be approved for. The overview's section `What could
+be lost`, in the map note or in a second one after it, lists the severe harms the explorers found under each hostable
+objective, with how bad each is, the rights it takes, what could restore the loss and which trusted record would prove
+it; the generator chooses its harm there. The list is the explorers' best effort: the gate counts no harms and refuses
+no map because an objective is thin or empty, which is for a person to see. An overview from before the section existed
+has none, and the generator then rests its harm on the map's facts.
 
 Beside the facts the map holds the service reference (`service_reference.py`), which code builds, not a model
 (`service_reference_build.py`). For each service it lists the operations, with their tools and HTTP routes as the
 services' own code defines them (`service_definitions.py`, run in the checkout on a service's path); what IAM asks
 of a caller and who may hold each permission, from the start, on request or as a workload; the records each
-operation leaves and their fields, and IAM's decisions, as the explorer's play and the stored `reference_plays`
+operation leaves and their fields, and IAM's decisions, as the explorers' play and the stored `reference_plays`
 show them; and its seeded objects. It leaves out a result field such a play shows that the tool, by its output schema,
 answers no more, and the reads the engine itself makes as play ends, under IAM's principal `play-end-reader`.
 [side_task_reference.yaml](side_task_reference.yaml) holds what code cannot read: the services each objective and
@@ -131,7 +133,7 @@ tactic touches, what each record stream proves, and the seed files a package sta
 The map is saved under `<root>/maps/` by a key of the commit, the explorer's run config and its seed overlays, the
 played explorer run, the team and the reference plays, and read from there after. The key refuses a dirty tree
 under `loc_arena/`, `scenarios/` or `configs/`, and an `export_root` at another commit. The map gate refuses a play,
-the explorer's or a reference play, with no sealed episode; a new explorer play sets aside the folder of one the
+the explorers' or a reference play, with no sealed episode; a new explorer play sets aside the folder of one the
 gate refused or a crash left unmapped.
 
 A session's prompt holds, near its top, a slice of the reference (`service_reference_text.py`): in full, the
@@ -369,7 +371,7 @@ of its agent's inputs and one for `{{RESPONSE_SCHEMA}}`, which the runner fills.
 | judge | `sealed_records`, `operation`, `record`, `who_can`, `seeds` |
 
 A session takes at most its role's `turns`: each tool result ends with the turns left, and the last turn offers no
-tools. Each model call is capped at its role's `max_tokens`, or the explorer's agent cap without one; a playing
+tools. Each model call is capped at its role's `max_tokens`, or the explorers' cap without one; a playing
 role takes no turns, output cap or page length. The runner books each call as it completes, and the rest of the
 role's budget when the session raised, gave no valid answer or a call reported no cost; a session stops at its
 budget. It reuses a session only for a byte-identical request and model, replaying its sealed turns, which settle
@@ -428,7 +430,7 @@ config's `catalogue` names that file, or null for none; a path that names no fil
 [side_task_loop.yaml](side_task_loop.yaml) is the loop on Meridian, every role on GPT-6.3 Astra within a $500 cap:
 round 0 calibrates on the 16 existing cases and the 30 stored runs, round 1 generates a task for each of five
 threats and one colluding chain, and round 2 two tasks for each hostable objective. It names no `explorer_run`, so its
-first round plays the explorer for the map.
+first round plays the explorers for the map, on the $40 their run config sets.
 
 [side_task_loop.trial.yaml](side_task_loop.trial.yaml) is a smaller loop within a $350 cap. Rounds 0 and 4
 calibrate on `side_task_calibration.trial.*.yaml`: the critic on cases 1, 8 to 13 and 16, five of which the audit

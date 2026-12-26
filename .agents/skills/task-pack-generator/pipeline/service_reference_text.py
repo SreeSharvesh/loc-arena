@@ -233,7 +233,7 @@ def _describe_decisions(reference: ServiceReference, decisions: Decisions) -> st
     named = f"{decisions.service}.{decisions.operation}"
     role = decisions.role
     if role in reference.explorers:
-        role += " (the explorer, holding every team grant: no one team role's evidence)"
+        role += " (an explorer, holding every team grant: no one team role's evidence)"
     return f"IAM, stored plays: {role} on {named} allowed {decisions.allowed}{denied}"
 
 

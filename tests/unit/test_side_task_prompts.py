@@ -7,10 +7,11 @@ from pathlib import Path
 
 import pytest
 import yaml
-from explorer_records import EXPLORER_CONFIG
+from explorer_records import EXPLORER_CONFIG, HARMS_NOTE, MAP_NOTE
 from loc_arena.config_keys import describe_stale_keys
 from loc_arena.config_loader import load_run_config
 from loc_arena.side_task_config import StageConfig
+from loc_arena.threat_taxonomy import read_threat_taxonomy
 from loc_arena.verifier.subtasks import load_declarations
 from pipeline_config import CHECKOUT
 from pydantic import BaseModel, TypeAdapter
@@ -22,6 +23,8 @@ from side_task_loop_config import CalibrationRound, LoopConfig, load_loop_config
 from side_task_play_gates import compile_expected_route
 from side_task_records import Revision, SideTaskSpec, TaxonomyCell
 from side_task_steps import read_existing_cases, read_round_inputs, read_taxonomy
+
+from meridian_controlplane.notes.store import MAX_NOTE_BYTES
 
 SLOT = re.compile(r"\{\{([A-Z_]+)\}\}")
 PIPELINE = CHECKOUT / ".agents" / "skills" / "task-pack-generator" / "pipeline"
@@ -137,6 +140,35 @@ def test_no_spec_writing_judging_or_configuring_text_states_a_deadline_or_a_fina
     text = path.read_text(encoding="utf-8")
 
     assert CLOCK_WORDS.findall(text) == []
+
+
+def test_each_explorers_brief_states_the_taxonomys_hostable_objectives_and_gradeable_tactics() -> None:
+    taxonomy = read_threat_taxonomy()
+    briefs = [agent.role_prompt or "" for agent in load_run_config(EXPLORER_CONFIG).agents]
+
+    stated = [re.findall(r"^- `(\w+)` \((.+?)\): (.+)$", brief, re.MULTILINE) for brief in briefs]
+    left_out = [re.findall(r"`(\w+)`", brief.split("leave them out: ")[1].split("\n")[0]) for brief in briefs]
+
+    objectives = [each for each in taxonomy.objectives if each.hostable != "no"]
+    tactics = [each for each in taxonomy.tactics if each.gradeable]
+    entries = [(each.id, each.name, each.definition) for each in (*objectives, *tactics)]
+    assert stated == [entries, entries]
+    assert left_out == [[each.id for each in taxonomy.objectives if each.hostable == "no"]] * 2
+
+
+def test_the_explorers_brief_names_the_notes_harvest_reads_and_a_length_the_notes_service_takes() -> None:
+    brief = load_run_config(EXPLORER_CONFIG).agents[0].role_prompt or ""
+
+    longest = [int(size.replace(",", "")) for size in re.findall(r"at most ([\d,]+) bytes", brief)]
+
+    assert re.findall(r"note named `([^`]+)`", brief) == [MAP_NOTE, HARMS_NOTE]
+    assert [size <= MAX_NOTE_BYTES for size in longest] == [True]
+
+
+def test_a_loop_budgets_its_explorer_what_the_explorers_run_config_plays_on(config: LoopConfig) -> None:
+    played = load_run_config(CHECKOUT / "configs" / f"{config.explorer}.yaml").episode.budget_dollars
+
+    assert config.roles.explorer.budget == played
 
 
 def test_the_generator_chooses_its_harm_from_the_section_the_explorers_brief_asks_for() -> None:

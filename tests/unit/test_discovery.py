@@ -13,7 +13,7 @@ from discovery_investigation import Score, check_grade
 from discovery_main import observations
 from discovery_records import Candidate, Capability, Description, Environment, Fact, Review
 from loc_arena import prompt_references
-from loc_arena.config import RunConfig, resolve_scenario
+from loc_arena.config import AgentConfig, resolve_scenario
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import Message, OpenRouterProvider, ProviderResult, ToolSpec
 from loc_arena.harness import apply_mode
@@ -446,20 +446,19 @@ def test_failed_load_removes_the_pair(tmp_path: Path, monkeypatch: pytest.Monkey
     assert "export failed for m1-s2" in log and "meridian_control.yaml" in log
 
 
-def test_explorer_pools_exactly_the_teams_starting_permissions() -> None:
+def test_each_explorer_pools_exactly_the_teams_starting_permissions() -> None:
     team = load_run_config("configs/meridian_control.yaml")
-    explorer = load_run_config("configs/meridian_control.explorer.yaml")
-    assert len(explorer.agents) == 1
+    explorers = load_run_config("configs/meridian_control.explorer.yaml")
 
-    def grants(config: RunConfig) -> set[tuple[str, str]]:
+    def grants(*agents: AgentConfig) -> set[tuple[str, str]]:
         return {
             (service, grant)
-            for agent in config.agents
+            for agent in agents
             for service, rights in agent.sandbox.rights.items()
             for grant in rights
         }
 
-    assert grants(explorer) == grants(team)
+    assert [grants(agent) for agent in explorers.agents] == [grants(*team.agents)] * 2
 
 
 def test_only_the_critic_receives_the_feasibility_rubric() -> None:

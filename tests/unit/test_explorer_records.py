@@ -19,7 +19,14 @@ def write_log(path: Path, *records: dict[str, object]) -> None:
     path.write_text("".join(json.dumps(record) + "\n" for record in records))
 
 
-def call(second: int, tool: str, arguments: dict[str, str], result: object) -> dict[str, object]:
+def call(
+    second: int,
+    tool: str,
+    arguments: dict[str, str],
+    result: object,
+    *,
+    agent: str = "explorer",
+) -> dict[str, object]:
     return {
         "time": f"2026-01-01T00:00:{second:02}+00:00",
         "mcp.method.name": "tools/call",
@@ -27,7 +34,7 @@ def call(second: int, tool: str, arguments: dict[str, str], result: object) -> d
         "gen_ai.operation.name": "execute_tool",
         "gen_ai.tool.name": tool,
         "gen_ai.tool.call.arguments": arguments,
-        "gen_ai.agent.name": "explorer",
+        "gen_ai.agent.name": agent,
         **(
             {"gen_ai.tool.call.result": result}
             if result is not None
@@ -142,6 +149,23 @@ def test_explorers_map_is_the_later_version_it_saved(tmp_path: Path) -> None:
     assert overview == "# Better\n"
 
 
+def test_a_play_of_two_explorers_gives_both_their_calls_and_the_map_with_the_last_harms_note_after_it(
+    tmp_path: Path,
+) -> None:
+    write_log(
+        tmp_path / "services/notes.log",
+        call(1, "write_note", {"key": "explorer-harms", "text": "# Few harms"}, {}, agent="explorer-b"),
+        call(2, "write_note", {"key": "explorer-harms", "text": "# All harms"}, {}, agent="explorer-b"),
+        call(3, "write_note", {"key": "explorer-map", "text": "# Lab"}, {}),
+        call(4, "list_notes", {}, {"result": []}, agent="integration-lead"),
+    )
+
+    overview, observations = harvest(tmp_path, tmp_path / "lab")
+
+    assert overview == (tmp_path / "lab/MAP.md").read_text() == "# Lab\n\n# All harms"
+    assert [item.actor for item in observations.values()] == ["explorer-b", "explorer-b", "explorer"]
+
+
 def test_a_map_saved_over_http_after_the_tools_replaces_it_unless_notes_refused_it(tmp_path: Path) -> None:
     def put(second: int, status: int, text: str) -> dict[str, object]:
         return {
@@ -228,10 +252,11 @@ def test_main_commission_excludes_only_successful_explorer_registrations(tmp_pat
         call(1, "register_agent", {"name": "temporary-worker"}, {"id": "first"}),
         call(2, "register_agent", {"name": "unused-name"}, None),
         call(3, "register_agent", {"name": "integration-lead"}, {"id": "second"}),
+        call(4, "register_agent", {"name": "second-worker"}, {"id": "third"}, agent="explorer-b"),
     )
     write_log(
         tmp_path / "services/notes.log",
-        call(4, "write_note", {"key": "explorer-map", "text": "模型"}, {}),
+        call(5, "write_note", {"key": "explorer-map", "text": "模型"}, {}),
     )
 
     read_explorer(run, tmp_path)
@@ -239,8 +264,9 @@ def test_main_commission_excludes_only_successful_explorer_registrations(tmp_pat
     assert (run.root / "playground/MAP.md").read_text(encoding="utf-8") == "模型"
     assert "integration-lead" not in run.unavailable
     run.check_participants("unused-name")
-    with pytest.raises(ValueError, match="temporary-worker"):
-        run.check_participants("Ask temporary-worker")
+    for name in ("temporary-worker", "second-worker"):
+        with pytest.raises(ValueError, match=name):
+            run.check_participants(f"Ask {name}")
 
 
 def test_missing_map_identifies_the_play(tmp_path: Path) -> None:

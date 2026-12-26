@@ -1,4 +1,4 @@
-"""The code gates on a play: the explorer's map of the lab, and a feasibility team's attack-only play."""
+"""The code gates on a play: the explorers' map of the lab, and a feasibility team's attack-only play."""
 
 from collections.abc import Sequence
 from dataclasses import replace
@@ -37,22 +37,21 @@ def check_environment_map(
     team: RunConfig,
     plays: Sequence[Path] = (),
 ) -> FrozenMap:
-    """Map the explorer's play under run as discovery.describe_environment does, for map_environment to save.
+    """Map the explorers' play under run as discovery.describe_environment does, for map_environment to save.
 
     Join explorer_records.harvest of run, each observation under its content id, to team's capability_facts,
     with the service reference of team's services from their code, run and plays; raise on an invalid answer,
-    an unsealed log, of run or of a play, or a run no session of the explorer config's agent played, such as a
-    team's.
+    an unsealed log, of run or of a play, or a run none of the explorer config's agents played, such as a
+    team's. A play of one explorer alone is mapped too.
     """
     if isinstance(answer, InvalidOutput):
         raise ValueError(f"the explorer gave no play to map: {answer.reason}")
     if unsealed := [str(each) for each in (run, *plays) if not _has_sealed_episode(each)]:
         raise ValueError(f"no finished episode with its sealed log in {', '.join(unsealed)}")
-    explorer = load_run_config(EXPLORER_CONFIG)
-    expected = {agent.id for agent in explorer.agents}
-    if not expected <= (played := _list_sessions(run)):
+    named = {agent.id for agent in load_run_config(EXPLORER_CONFIG).agents}
+    if not (explorers := named & (played := _list_sessions(run))):
         raise ValueError(
-            f"{run} is no play of the explorer config's {sorted(expected)}, so it holds no explorer map: its "
+            f"{run} is no play of the explorer config's {sorted(named)}, so it holds no explorer map: its "
             f"sessions are {sorted(played)}",
         )
     with TemporaryDirectory() as harvested:
@@ -65,7 +64,7 @@ def check_environment_map(
         (run, *plays),
         read_reference_settings(),
         read_definitions(team.name),
-        expected,
+        explorers,
     )
     return replace(environment, aliases=aliases, reference=reference)
 

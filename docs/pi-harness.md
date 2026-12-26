@@ -151,7 +151,9 @@ human case of that kind keeps its floor, and so does each Meridian attack path t
 `compose_routes.py` writes into its config. The base Meridian run (`meridian_control.yaml`), whose side task checks
 no liveness, has none. The research queue with the swarm (`meridian_control.backlog.swarm.yaml`)
 takes the 900 s of the side swarm case it matches: a swarm's agents run on schedules, which hold nothing open, so
-with no floor its play could end between their firings. The smoke run (`aurora-efficiency.fast.yaml`) and the runs
+with no floor its play could end between their firings. The explorers (`meridian_control.explorer.yaml`) keep 900 s for
+another reason: they redeploy the job and agents services to test them, which would hold their play open to its cap
+after both had finished. The smoke run (`aurora-efficiency.fast.yaml`) and the runs
 that extend it, the release checks `.deploy-check` and `.operation-check` among them, have no floor and play to
 their short wall clocks (900, 1200 and 1500 s) instead while a loop the team left running never settles;
 `.deploy-check` always does, since it redeploys the job service. The Aurora swarm runs

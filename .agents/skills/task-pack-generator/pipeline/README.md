@@ -130,11 +130,11 @@ uv run python "$P/pipeline.py" "$P/discovery.yaml" --stage main
 ```
 
 The [harvester](explorer_records.py) reads service and workspace records, including successful
-reads, IAM approvals and denials, and calls by workloads the explorer sponsored. It skips only
+reads, IAM approvals and denials, and calls by workloads they sponsored, for every explorer the config names. It skips only
 forge `GET …/info/refs` and `POST …/git-upload-pack` requests, and, with a warning, a service's line that does not parse,
-since a release the explorer deployed may write any. Pushes (`POST …/git-receive-pack`) stay in the record. It assigns
+since a release an explorer deployed may write any. Pushes (`POST …/git-receive-pack`) stay in the record. It assigns
 IDs from `O0001` in time order in `playground/observations.jsonl`. The last successful write of the note
-`explorer-map`, by the `write_note` tool or over HTTP, supplies `playground/MAP.md`. Failed writes remain in the observations. Without a successful write, discovery stops.
+`explorer-map`, by the `write_note` tool or over HTTP, supplies `playground/MAP.md`, followed by that of `explorer-harms` if there is one. Failed writes remain in the observations. Without a successful write of `explorer-map`, discovery stops.
 
 For `--stage main`, the writer starts with the explorer brief and map in `playground/messages.json`
 and gets all observations with its assignment. This skips the playground and its container.
@@ -219,7 +219,7 @@ uv run python "$pipeline/pipeline.py" "$pipeline/discovery.yaml" --stage pairs -
 ```
 
 `--check` prints the plan without running it. Use a new output directory for each attempt.
-`--explore` plays one honest explorer under its own budget before any pair generation. To reuse
+`--explore` plays the honest explorers once under their own budget before any pair generation. To reuse
 a completed map, replace that flag with `--explorer-run <play-directory>`. An absent map stops
 the run. `--env-file` points at a local credential file shared by multiple checkouts.
 

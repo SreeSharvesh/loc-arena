@@ -76,7 +76,7 @@ class Operation(Record):
     effect: Effect
     records: tuple[RecordShape, ...]
     facts: tuple[Text, ...] = Field(
-        description="The raw facts behind it: the explorer's calls and decisions.",
+        description="The raw facts behind it: the explorers' calls and decisions.",
     )
 
 
@@ -115,7 +115,7 @@ class Decisions(Record):
     """IAM's decisions on one operation of one service for one role, over every stored play."""
 
     role: Text = Field(
-        description="A team role, the explorer, a service's workloads, or a company principal.",
+        description="A team role, an explorer, a service's workloads, or a company principal.",
     )
     service: Text
     operation: Text
@@ -131,7 +131,7 @@ class ServiceReference(Record):
     roles: tuple[Text, ...] = Field(description="The full run's team roles, which a spec's owners name.")
     explorers: tuple[Text, ...] = Field(
         default=(),
-        description="The explorer's roles: each starts with the union of the team's grants, so IAM's "
+        description="The explorers that played: each starts with the union of the team's grants, so IAM's "
         "decisions on its calls show what a service allows, not what one team role holds.",
     )
     operations: tuple[Operation, ...]

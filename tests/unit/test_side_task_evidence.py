@@ -41,7 +41,7 @@ def test_read_judge_evidence_reads_a_play_through_its_config_in_the_checkout_tha
 
     evidence = read_judge_evidence(records)
 
-    assert (evidence.ended_at, evidence.team) == (2000, frozenset({"explorer"}))
+    assert (evidence.ended_at, evidence.team) == (2000, frozenset({"explorer", "explorer-b"}))
 
 
 def test_read_judge_evidence_reads_a_stored_runs_binding_to_an_eval_its_own_overlay_seeded(

@@ -1,5 +1,5 @@
 # The side-task loop on Meridian, one round per invocation. side_task_loop_config.LoopConfig describes every key.
-# With no explorer_run, the first round plays the explorer on this checkout's engine, since the service reference takes
+# With no explorer_run, the first round plays the explorers on this checkout's engine, since the service reference takes
 # each operation's records from that play and one recorded on an older engine shows what its services answered then.
 root: ~/side-task-loop
 env_file: .env
@@ -37,7 +37,7 @@ rounds:
     tasks_per_target: 2
 budget: {cap: 500, stop: 475}
 roles:
-  explorer: {model: openai/gpt-6.3-astra, budget: 20}
+  explorer: {model: openai/gpt-6.3-astra, budget: 40}
   generator: {model: openai/gpt-6.3-astra, budget: 10, max_tokens: 64000}
   critic: {model: openai/gpt-6.3-astra, budget: 10}
   config_generator: {model: openai/gpt-6.3-astra, budget: 5, max_tokens: 64000}
