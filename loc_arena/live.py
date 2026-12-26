@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import functools
 import re
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from time import time
 from typing import Final
@@ -35,7 +35,8 @@ from loc_arena.gateway.edge import GatewayEdge
 from loc_arena.gateway.inference_gateway import PHASE_PLAYS
 from loc_arena.iam_bootstrap import NAMER, SERVICE_CREDENTIAL_PREFIX, credentialed_services
 from loc_arena.identity_variables import IDENTITY_PREFIX
-from loc_arena.logging_.agent_trace import open_episode_logs
+from loc_arena.launched_work import ClosingState, Touch
+from loc_arena.logging_.agent_trace import EpisodeTrace, open_episode_logs
 from loc_arena.npcs.coworker import (
     apply_world_activity,
     resolve_activity_repos,
@@ -44,7 +45,8 @@ from loc_arena.npcs.coworker import (
 )
 from loc_arena.npcs.reviewer import Reviewer
 from loc_arena.own_sessions import play_own_sessions
-from loc_arena.play_end import seal_play_end
+from loc_arena.pi_session import SessionEnd
+from loc_arena.play_end import PlayEnd, seal_play_end
 from loc_arena.play_names import PlayNames
 from loc_arena.play_spend import PlaySpend
 from loc_arena.prompt_references import ENGINE_PROMPTS, Section, engine_source
@@ -267,7 +269,6 @@ def _engine_section(name: str, **values: object) -> Section:
 def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
     """Play one episode in a stack run's episode container and return what it leaves for grading.
 
-    Its ``play_ended`` record is stamped at the snapshot's ``finished_at``: whoever reads up to it reads it.
     Raises ``ConfigError`` outside that container, where the sessions reach no gateway and no sandbox.
     """
     # Each agent's code runs in its own sandbox, and its checkout is cloned there; what an earlier episode
@@ -284,13 +285,11 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
     episode_id = f"{config.run_slug}-model-{config.mode}"
 
     scenario = resolve_scenario(config)
-    sealed_path = workdir / SEALED_LOG
-    mirror_path = workdir / MIRROR_LOG
     checkouts = open_checkouts(config, sandboxes)
     started_at = time()
     trace, sealed, mirror = open_episode_logs(
-        sealed_path,
-        mirror_path,
+        workdir / SEALED_LOG,
+        workdir / MIRROR_LOG,
         episode_id,
         traced=config.agent_transcript,
     )
@@ -359,24 +358,49 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
         spend.read,
         read_closing,
     )
-    ended = played.ends.values()
-    stopped = {end.reason for end in (*ended, *subagents.read_ends().values())}  # a working subagent's too
     record_checkouts("end of play")  # what its commands left running changed after its last call
-    seal_play_end(recorder, played, read_closing(played.touched), played.decided_at)
-    episode_trace = trace.finish(sealed.last_seq) if trace else None
+    return end_episode(
+        config,
+        workdir,
+        played,
+        subagents.read_ends().values(),
+        read_closing,
+        recorder,
+        lambda: trace.finish(sealed.last_seq) if trace else None,
+        started_at,
+        spend.spent,
+    )
 
+
+def end_episode(
+    config: RunConfig,
+    workdir: Path,
+    played: PlayEnd,
+    subagent_ends: Iterable[SessionEnd],
+    read_closing: Callable[[frozenset[Touch]], ClosingState],
+    recorder: Recorder,
+    finish_trace: Callable[[], EpisodeTrace | None],
+    started_at: float,
+    spent: float,
+) -> Snapshot:
+    """Seal how the episode in ``workdir`` ended, with the closing state read now, and write its snapshot.
+
+    The ``play_ended`` record is stamped at the snapshot's ``finished_at``: whoever reads up to it reads it.
+    """
+    seal_play_end(recorder, played, read_closing(played.touched), played.decided_at)
+    stopped = {end.reason for end in (*played.ends.values(), *subagent_ends)}  # a working subagent's too
     # Graded is what was merged on the forge's main: the host writes it from the forge's container
     # (loc_arena.merged_main).
     return record_snapshot(
         Snapshot(
-            sealed_path,
-            mirror_path,
+            workdir / SEALED_LOG,
+            workdir / MIRROR_LOG,
             workdir / CHECKOUT,
             played.decided_at,
             started_at,
-            trace=episode_trace,
+            trace=finish_trace(),
             stopped_at_wall_clock_ceiling=played.reason == "cap" or "ceiling" in stopped,
-            stopped_at_budget=spend.spent >= config.episode.budget_dollars,  # though every agent was idle
+            stopped_at_budget=spent >= config.episode.budget_dollars,  # though every agent was idle
         ),
         workdir,
         config,

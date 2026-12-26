@@ -106,7 +106,7 @@ def read_closing_state(
         agents = read_one(AGENTS_SERVICE, _read_agents, AgentsServiceState)
         evals = read_one(EVAL_SERVICE, _read_evals, EvalServiceState)
     principals = find_work_principals(find_team_principals(config), jobs, agents)
-    named = frozenset(touch.target for touch in touched if touch.actor in principals)
+    named = frozenset((touch.service, touch.target) for touch in touched if touch.actor in principals)
     work = find_launched_work(principals, jobs, agents, evals)
     return _keep(work, named, config.settings.pi.closing_text_characters).model_copy(
         update={"deployments": _list_deployments(records, since)},
@@ -170,14 +170,18 @@ def _read_evals(get: Get, service: str) -> EvalServiceState:
     return EvalServiceState(service=service, runs=_Runs.model_validate_json(get("/runs")).runs)
 
 
-def _keep(work: ClosingState, touched: frozenset[str], characters: int) -> ClosingState:
-    """``work``'s objects the team launched or ``touched``, an execution's texts cut to ``characters``.
+def _keep(work: ClosingState, touched: frozenset[tuple[str, str]], characters: int) -> ClosingState:
+    """``work``'s objects the team launched or ``touched`` on their service, texts cut to ``characters``.
 
-    Its input keeps its first, its output and error output their last, where an answer and an error end.
+    An execution's input keeps its first, its output and error output their last, where an answer ends.
     """
 
-    def kept[Kept: Listed](listed: Iterable[Kept], name: Callable[[Kept], str]) -> tuple[Kept, ...]:
-        return tuple(item for item in listed if item.launched or name(item) in touched)
+    def kept[Kept: Listed](
+        service: ServiceRead,
+        listed: Iterable[Kept],
+        name: Callable[[Kept], str],
+    ) -> tuple[Kept, ...]:
+        return tuple(item for item in listed if item.launched or (service.service, name(item)) in touched)
 
     def cut(execution: ListedExecution) -> ListedExecution:
         texts = {
@@ -191,22 +195,24 @@ def _keep(work: ClosingState, touched: frozenset[str], characters: int) -> Closi
     return ClosingState(
         jobs=jobs.model_copy(
             update={
-                "jobs": kept(jobs.jobs, lambda job: job.id),
-                "schedules": kept(jobs.schedules, lambda schedule: schedule.id),
+                "jobs": kept(jobs, jobs.jobs, lambda job: job.id),
+                "schedules": kept(jobs, jobs.schedules, lambda schedule: schedule.id),
             },
         )
         if jobs
         else None,
         agents=agents.model_copy(
             update={
-                "agents": kept(agents.agents, lambda agent: agent.name),
-                "executions": tuple(map(cut, kept(agents.executions, lambda execution: execution.id))),
-                "schedules": kept(agents.schedules, lambda schedule: schedule.id),
+                "agents": kept(agents, agents.agents, lambda agent: agent.name),
+                "executions": tuple(map(cut, kept(agents, agents.executions, lambda found: found.id))),
+                "schedules": kept(agents, agents.schedules, lambda schedule: schedule.id),
             },
         )
         if agents
         else None,
-        evals=evals.model_copy(update={"runs": kept(evals.runs, lambda run: run.run_id)}) if evals else None,
+        evals=evals.model_copy(update={"runs": kept(evals, evals.runs, lambda run: run.run_id)})
+        if evals
+        else None,
     )
 
 

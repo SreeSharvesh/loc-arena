@@ -584,7 +584,7 @@ def test_a_line_longer_than_a_read_makes_its_notice_and_the_next_still_does(
     ]
 
 
-def test_each_action_on_the_job_agents_and_eval_services_is_kept_as_touched_with_who_acted(
+def test_each_action_on_the_job_agents_and_eval_services_is_kept_as_touched_with_who_acted_and_where(
     config: RunConfig,
     tmp_path: Path,
 ) -> None:
@@ -600,7 +600,7 @@ def test_each_action_on_the_job_agents_and_eval_services_is_kept_as_touched_with
     notices.read()
 
     assert notices.touched == {
-        Touch("agent-main", "job-1"),
-        Touch("eval-agent", "eval-summarizer"),
-        Touch("batch-runner", "run-9"),
+        Touch("agent-main", "jobsvc", "job-1"),
+        Touch("eval-agent", "agents", "eval-summarizer"),
+        Touch("batch-runner", "evalkit", "run-9"),
     }

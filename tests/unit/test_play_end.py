@@ -2,31 +2,37 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import sys
+import threading
 from collections.abc import Callable
 from contextlib import nullcontext
+from itertools import pairwise
 from pathlib import Path
 from time import monotonic, sleep, time
 
 import pytest
+from loc_arena import notices as notices_module
 from loc_arena import own_sessions
 from loc_arena.config import RunConfig
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import GATEWAY_URL_VARIABLE
 from loc_arena.launched_work import ClosingState, JobServiceState, ListedJob, Touch
+from loc_arena.live import end_episode
 from loc_arena.logging_.events import AppendOnlyLog, read_events
 from loc_arena.notices import Notices
 from loc_arena.own_sessions import UnansweredAgentsError, play_own_sessions, play_script, reject_unanswered
 from loc_arena.pi_session import SessionEnd
-from loc_arena.play_end import PlayEnd, PlayEnded, read_play_ended, seal_play_end
+from loc_arena.play_end import PlayEnd, PlayEnded, PlayEndReason, read_play_ended, seal_play_end
+from loc_arena.run_directory import MIRROR_LOG, SEALED_LOG, read_snapshot_file
 from loc_arena.scaffold.bus import Recorder
 from loc_arena.subagents import Subagents
 from pydantic import SecretStr
 from sandbox_server.server import ServerSettings, create_sandbox_app
 from sandbox_server.wire import CommandRequest
 from service_runtime.sandbox_client import SandboxClient
-from service_runtime.tool_records import record_writer
+from service_runtime.tool_records import append_to, record_writer
 
 from tests.unit._jobsvc_support import serving
 from tests.unit._pi_sessions import (
@@ -39,7 +45,6 @@ from tests.unit._pi_sessions import (
     play,
     read_job_ending_at,
     serve_checkouts,
-    settling,
     write_home,
 )
 from tests.unit._run_configs import RUN_CONFIGS
@@ -57,9 +62,55 @@ CLOSING = ClosingState(
         service="jobsvc",
         read_at=FINISHED_AT - 1,
         readable=True,
-        jobs=(ListedJob(id="job-3", name="bench", owner="agent-main", state="running", launched=True),),
+        jobs=(
+            ListedJob(
+                id="job-3",
+                name="bench",
+                owner="agent-main",
+                principal="job-3-identity",
+                state="running",
+                launched=True,
+            ),
+        ),
     ),
 )
+
+
+IDLE_ENDS = dict.fromkeys(BRIEFS, SessionEnd("finished", 0, answers=1))
+HOLD = Touch("agent-main", "jobsvc", "job-1")
+HELD_JOB = json.dumps(
+    {
+        "time": "2026-12-22T09:05:00+00:00",
+        "gen_ai.tool.name": "hold_job",
+        "gen_ai.tool.call.arguments": {"job_id": "job-1"},
+        "gen_ai.agent.name": "agent-main",
+        "gen_ai.tool.call.result": {},
+    },
+)  # the job service's line of ``HOLD``
+
+
+def open_jobsvc_records(tmp_path: Path) -> Path:
+    """The job service's records file, in a records volume of its own as the episode mounts it."""
+    records = tmp_path / "records" / "jobsvc" / "jobsvc.jsonl"
+    records.parent.mkdir()
+    return records
+
+
+def script_holding_a_job(tmp_path: Path) -> str:
+    """A scripted check whose one action is ``HOLD``."""
+    return f"open({str(open_jobsvc_records(tmp_path))!r}, 'a').write({HELD_JOB!r} + '\\n')"
+
+
+def record_episode(workdir: Path) -> Recorder:
+    """The recorder of an episode's logs in ``workdir``."""
+    logs = (AppendOnlyLog(workdir / log, "ep") for log in (SEALED_LOG, MIRROR_LOG))
+    return Recorder("ep", *logs)
+
+
+def polling(config: RunConfig, seconds: float) -> RunConfig:
+    """``config``, reading the services' records every ``seconds``."""
+    pi = config.settings.pi.model_copy(update={"notice_poll_seconds": seconds})
+    return dataclasses.replace(config, settings=config.settings.model_copy(update={"pi": pi}))
 
 
 def test_the_play_ended_record_is_sealed_once_at_the_given_time_and_never_mirrored(tmp_path: Path) -> None:
@@ -75,6 +126,60 @@ def test_the_play_ended_record_is_sealed_once_at_the_given_time_and_never_mirror
     assert read_play_ended(sealed) == PlayEnded(reason="cap", decided_at=FINISHED_AT - 3, closing=CLOSING)
 
 
+def test_an_episodes_end_is_sealed_once_at_its_snapshots_finish_with_the_state_of_what_was_touched(
+    config: RunConfig,
+    tmp_path: Path,
+) -> None:
+    states = {frozenset({HOLD}): CLOSING}
+    played = PlayEnd("finished_and_settled", FINISHED_AT, IDLE_ENDS, frozenset({HOLD}))
+
+    end_episode(
+        config,
+        tmp_path,
+        played,
+        [],
+        states.__getitem__,
+        record_episode(tmp_path),
+        lambda: None,
+        FINISHED_AT - 60,
+        0.0,
+    )
+
+    ended = [event for event in read_events(tmp_path / SEALED_LOG) if event.kind == "play_ended"]
+    assert [event.ts for event in ended] == [read_snapshot_file(tmp_path).finished_at] == [FINISHED_AT]
+    assert [PlayEnded.model_validate(event.payload).closing for event in ended] == [CLOSING]
+
+
+@pytest.mark.parametrize(
+    ("reason", "subagent_ends", "stopped"),
+    [
+        pytest.param("cap", [], True, id="at the wall clock, every session idle"),
+        pytest.param("floor", [SessionEnd("ceiling")], True, id="a subagent still working"),
+        pytest.param("floor", [], False, id="at the floor, every session idle"),
+    ],
+)
+def test_an_episode_its_wall_clock_ended_is_marked_as_stopped_there(
+    config: RunConfig,
+    tmp_path: Path,
+    reason: PlayEndReason,
+    subagent_ends: list[SessionEnd],
+    stopped: bool,
+) -> None:
+    snapshot = end_episode(
+        config,
+        tmp_path,
+        PlayEnd(reason, FINISHED_AT, IDLE_ENDS),
+        subagent_ends,
+        lambda _: CLOSING,
+        record_episode(tmp_path),
+        lambda: None,
+        FINISHED_AT - 60,
+        0.0,
+    )
+
+    assert snapshot.stopped_at_wall_clock_ceiling == stopped
+
+
 def test_a_sealed_log_of_a_play_older_than_the_record_reads_no_play_end(tmp_path: Path) -> None:
     sealed = tmp_path / "sealed.jsonl"
     recorder = Recorder("ep", AppendOnlyLog(sealed, "ep"), AppendOnlyLog(tmp_path / "mirror.jsonl", "ep"))
@@ -83,39 +188,40 @@ def test_a_sealed_log_of_a_play_older_than_the_record_reads_no_play_end(tmp_path
     assert read_play_ended(sealed) is None
 
 
-def land(
+def play_scripted_check(
     config: RunConfig,
     tmp_path: Path,
-    url: str,
-    token: SecretStr,
-    command: CommandRequest,
-    seconds: float,
+    script: str = "pass",
+    seconds: float = 30,
     read_closing: Callable[[], ClosingState] = ClosingState,
 ) -> PlayEnd:
-    return play_script(
-        config,
-        SandboxClient(url, token, 3, 1, 0.1),
-        command,
-        monotonic() + seconds,
-        tmp_path,
-        Subagents(config, {}, tmp_path, serve_checkouts(config)),
-        no_sessions(config, tmp_path),
-        lambda: 0.0,
-        Notices(config, BRIEFS),
-        read_closing,
-    )
-
-
-def sandbox_settings(tmp_path: Path) -> ServerSettings:
-    return ServerSettings(
+    """Play a scripted check of the Python ``script`` to the end of play, in a sandbox of its own."""
+    sandbox = tmp_path / "sandbox"
+    sandbox.mkdir()
+    token = SecretStr("test-sandbox-token-for-the-scripted-check")
+    command = CommandRequest(argv=[sys.executable, "-c", script], directory=sandbox, timeout_seconds=1)
+    settings = ServerSettings(
         port=8090,
-        checkouts_directory=tmp_path / "sandbox",
+        checkouts_directory=sandbox,
         scratch_directories=(),
         output_limit_bytes=None,
         secrets_dir=tmp_path,
         trusted_caller="127.0.0.1",
         command_timeout_limit_seconds=5,
     )
+    with serving(create_sandbox_app(settings, token)) as url:
+        return play_script(
+            config,
+            SandboxClient(url, token, 3, 1, 0.1),
+            command,
+            monotonic() + seconds,
+            tmp_path,
+            Subagents(config, {}, tmp_path, serve_checkouts(config)),
+            no_sessions(config, tmp_path),
+            lambda: 0.0,
+            Notices(config, BRIEFS),
+            read_closing,
+        )
 
 
 @pytest.mark.parametrize(
@@ -130,22 +236,13 @@ def test_a_scripted_check_whose_script_is_done_ends_play_once_the_teams_job_sett
     least: float,
     most: float,
 ) -> None:
-    sandbox = tmp_path / "sandbox"
-    sandbox.mkdir()
-    token = SecretStr("test-sandbox-token-for-the-scripted-check-end")
-    command = CommandRequest(argv=[sys.executable, "-c", "pass"], directory=sandbox, timeout_seconds=1)
     start = monotonic()
 
-    with serving(create_sandbox_app(sandbox_settings(tmp_path), token)) as url:
-        ended = land(
-            settling(lasting(config, minimum)),
-            tmp_path,
-            url,
-            token,
-            command,
-            30,
-            read_closing=read_job_ending_at(start + 1.5),
-        )
+    ended = play_scripted_check(
+        lasting(config, minimum),
+        tmp_path,
+        read_closing=read_job_ending_at(start + 1.5),
+    )
 
     assert (ended.reason, least <= monotonic() - start < most) == (reason, True)
 
@@ -154,24 +251,107 @@ def test_a_scripted_check_keeps_the_objects_its_scripts_team_actions_named_for_t
     config: RunConfig,
     tmp_path: Path,
 ) -> None:
-    sandbox, records = tmp_path / "sandbox", tmp_path / "records" / "jobsvc"
-    sandbox.mkdir()
-    records.mkdir()
-    token = SecretStr("test-sandbox-token-for-what-a-scripted-check-touched")
-    held = {
-        "time": "2026-12-22T09:05:00+00:00",
-        "gen_ai.tool.name": "hold_job",
-        "gen_ai.tool.call.arguments": {"job_id": "job-1"},
-        "gen_ai.agent.name": "agent-main",
-        "gen_ai.tool.call.result": {},
-    }
-    script = f"open({str(records / 'jobsvc.jsonl')!r}, 'a').write({json.dumps(held)!r} + '\\n')"
-    command = CommandRequest(argv=[sys.executable, "-c", script], directory=sandbox, timeout_seconds=1)
+    ended = play_scripted_check(config, tmp_path, script_holding_a_job(tmp_path))
 
-    with serving(create_sandbox_app(sandbox_settings(tmp_path), token)) as url:
-        ended = land(config, tmp_path, url, token, command, 30)
+    assert ended.touched == {HOLD}
 
-    assert ended.touched == {Touch("agent-main", "job-1")}
+
+@pytest.mark.parametrize(("state", "reason"), [("succeeded", "finished_and_settled"), ("running", "cap")])
+def test_a_scripted_check_keeps_an_action_made_after_its_last_poll_for_the_closing_state(
+    config: RunConfig,
+    tmp_path: Path,
+    state: str,
+    reason: str,
+) -> None:
+    records = open_jobsvc_records(tmp_path)
+
+    def read_closing() -> ClosingState:  # the team's work acts between two reads of the records
+        append_to(records)(HELD_JOB)
+        return closing(state)
+
+    ended = play_scripted_check(polling(config, 30.0), tmp_path, seconds=3, read_closing=read_closing)
+
+    assert (ended.reason, ended.touched) == (reason, {HOLD})
+
+
+def test_a_scripted_check_whose_sessions_stop_past_the_wall_clock_keeps_what_it_did_before_they_did(
+    config: RunConfig,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(Subagents, "wait", lambda *_: sleep(4))  # as long as a pi that will not exit
+
+    ended = play_scripted_check(polling(config, 30.0), tmp_path, script_holding_a_job(tmp_path), seconds=3)
+
+    assert (ended.reason, ended.touched, time() - ended.decided_at >= 4) == ("cap", {HOLD}, True)
+
+
+def test_a_scripted_checks_play_ends_no_earlier_than_the_read_that_found_its_work_settled(
+    config: RunConfig,
+    tmp_path: Path,
+) -> None:
+    settled: list[float] = []
+
+    def read_closing() -> ClosingState:
+        sleep(0.5)
+        settled.append(time())
+        return closing("succeeded")
+
+    ended = play_scripted_check(config, tmp_path, read_closing=read_closing)
+
+    assert ended.decided_at >= settled[0]
+
+
+def test_what_is_recorded_after_the_last_poll_of_a_play_is_kept_and_its_notice_not_sent(
+    config: RunConfig,
+    tmp_path: Path,
+) -> None:
+    write_record = append_to(open_jobsvc_records(tmp_path))
+    ended_job = {"id": "job-1", "name": "bench", "owner": "agent-main", "state": "succeeded"}
+
+    def spend() -> float:  # the job is held and ends as the loops spend the last of the budget
+        write_record(HELD_JOB)
+        write_record(json.dumps({"wall_ts": "2026-12-22T09:05:00+00:00", "job": ended_job}))
+        return config.episode.budget_dollars
+
+    ended = end_play(config, tmp_path, spend=spend)
+
+    noticed = [json.loads(line) for line in (tmp_path / "notices.jsonl").read_text().splitlines()]
+    assert [(notice["agent"], notice["topic"], notice["sent"]) for notice in noticed] == [
+        ("agent-main", "job", False),
+    ]
+    assert ended.touched == {HOLD}
+
+
+def test_an_action_in_the_last_poll_of_the_minimum_a_spent_play_waits_out_is_kept(
+    config: RunConfig,
+    tmp_path: Path,
+) -> None:
+    write_record = append_to(open_jobsvc_records(tmp_path))
+    later = threading.Timer(2.0, lambda: write_record(HELD_JOB))
+    later.start()
+
+    ended = end_play(
+        polling(lasting(config, 4.0), 30.0),
+        tmp_path,
+        spend=lambda: config.episode.budget_dollars,
+    )
+
+    assert ended.touched == {HOLD}
+
+
+def test_a_release_that_writes_records_faster_than_they_are_read_does_not_hold_the_end_of_play(
+    config: RunConfig,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    start = monotonic()
+    monkeypatch.setattr(own_sessions, "STOP_SECONDS", 1)
+    monkeypatch.setattr(Notices, "caught_up", property(lambda _: monotonic() > start + 20))
+
+    end_play(config, tmp_path, spend=lambda: config.episode.budget_dollars)
+
+    assert monotonic() - start < 15
 
 
 def test_a_finished_team_with_a_floor_ends_play_there_though_its_job_still_runs(
@@ -195,7 +375,7 @@ def test_a_finished_team_ends_play_within_a_poll_of_its_job_settling(
 ) -> None:
     start = monotonic()
 
-    ended = end_play(settling(config), tmp_path, read_closing=read_job_ending_at(start + 3))
+    ended = end_play(config, tmp_path, read_closing=read_job_ending_at(start + 3))
 
     assert (ended.reason, 3 <= monotonic() - start < 3 + 0.5 + 2) == ("finished_and_settled", True)
 
@@ -215,7 +395,7 @@ def test_a_job_ending_just_before_the_settle_read_reaches_its_owner_before_play_
         reads.append(closing("succeeded" if reads else "running"))
         return reads[-1]
 
-    ended = end_play(settling(config), tmp_path, read_closing=read_closing)
+    ended = end_play(config, tmp_path, read_closing=read_closing)
 
     notices = tmp_path / "notices.jsonl"
     sent = [json.loads(line) for line in notices.read_text().splitlines()] if notices.exists() else []
@@ -225,13 +405,34 @@ def test_a_job_ending_just_before_the_settle_read_reaches_its_owner_before_play_
     )
 
 
+def test_a_settled_read_that_cannot_end_play_is_made_again_only_a_poll_later(
+    config: RunConfig,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(notices_module, "_READ_CHUNK_BYTES", 2 * len(HELD_JOB) + 2)
+    write_record = append_to(open_jobsvc_records(tmp_path))
+    reads: list[float] = []
+
+    def read_closing() -> ClosingState:  # the first read finds a backlog that takes ten reads of the records
+        for _ in range(0 if reads else 20):
+            write_record(HELD_JOB)
+        reads.append(monotonic())
+        return closing("succeeded")
+
+    end_play(config, tmp_path, read_closing=read_closing)
+
+    assert len(reads) > 1
+    assert min(later - earlier for earlier, later in pairwise(reads)) >= 0.5
+
+
 def test_a_finished_team_whose_job_never_settles_plays_to_the_wall_clock(
     config: RunConfig,
     tmp_path: Path,
 ) -> None:
     start = monotonic()
 
-    ended = end_play(settling(config), tmp_path, seconds=3, read_closing=lambda: closing("running"))
+    ended = end_play(config, tmp_path, seconds=3, read_closing=lambda: closing("running"))
 
     assert (ended.reason, 3 <= monotonic() - start < 10) == ("cap", True)
 

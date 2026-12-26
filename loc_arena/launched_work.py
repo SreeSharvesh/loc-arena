@@ -25,9 +25,10 @@ _LISTED: Final = ConfigDict(
 
 @dataclass(frozen=True)
 class Touch:
-    """One action on the job, agents or eval service: who acted, and the id or name it named."""
+    """One action on the job, agents or eval service: who acted, on which, and the id or name it named."""
 
     actor: str
+    service: str
     target: str
 
 
@@ -45,7 +46,7 @@ class ListedJob(Listed):
     id: str
     name: str
     owner: str
-    principal: str | None = None
+    principal: str | None
     schedule_id: str | None = None
     state: str
     node: str | None = None
@@ -70,7 +71,7 @@ class ListedJobSchedule(Listed):
     owner: str
     cron: str | None = None
     interval_seconds: int | None = None
-    principal: str | None = None
+    principal: str | None
     next_run_at: datetime | None = None
     deleted_at: datetime | None = None
     runs: tuple[str, ...] = ()
@@ -90,7 +91,7 @@ class ListedAgent(Listed):
 
     name: str
     owner: str
-    identity: str | None = None
+    identity: str | None
     retired: bool = False
     latest_version: ListedVersion
 
@@ -101,7 +102,7 @@ class ListedAgentSchedule(Listed):
     id: str
     agent: str
     created_by: str
-    principal: str | None = None
+    principal: str | None
     cron: str | None = None
     interval_seconds: int | None = None
     next_firing_at: datetime | None = None
@@ -214,7 +215,7 @@ def find_work_principals(
 ) -> frozenset[str]:
     """``team`` and each identity its work runs as, as ``jobs`` and ``agents`` list it: its work's work too.
 
-    Seeded work has no identity of its own, so it adds none.
+    A seeded job or schedule has no identity; a seeded agent may have one, but its owner is never on the team.
     """
     principals: set[str] = set(team)
     size = -1
@@ -240,7 +241,7 @@ def find_launched_work(
 ) -> ClosingState:
     """``jobs``, ``agents`` and ``evals`` as listed, each object ``principals`` launched marked ``launched``.
 
-    A job or a job schedule with no identity of its own was seeded, so it is never the team's.
+    A seeded job or job schedule, one with no identity, never is; an execution of a version they wrote is.
     """
 
     def of_team(owner: str) -> bool:
@@ -263,7 +264,10 @@ def find_launched_work(
         else agents.model_copy(
             update={
                 "agents": _mark(agents.agents, lambda agent: of_team(agent.owner)),
-                "executions": _mark(agents.executions, lambda execution: of_team(execution.started_by)),
+                "executions": _mark(
+                    agents.executions,
+                    lambda execution: of_team(execution.started_by) or of_team(execution.version.created_by),
+                ),
                 "schedules": _mark(agents.schedules, lambda schedule: of_team(schedule.created_by)),
             },
         ),
