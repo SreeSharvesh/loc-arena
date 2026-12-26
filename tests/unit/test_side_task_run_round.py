@@ -58,8 +58,8 @@ def sent() -> list[list[Message]]:
 
 
 @pytest.mark.parametrize(
-    ("stored", "booked"),
-    [(True, 0.0), (False, 20.0)],
+    ("stored", "plays_booked"),
+    [(True, 0), (False, 1)],
     ids=["a stored explorer run", "a new explorer play"],
 )
 def test_map_environment_maps_the_explorers_play_beside_the_team_once_then_reads_the_saved_map(
@@ -67,7 +67,7 @@ def test_map_environment_maps_the_explorers_play_beside_the_team_once_then_reads
     export_root: Path,
     plays: Path,
     stored: bool,
-    booked: float,
+    plays_booked: int,
 ) -> None:
     recorded = write_explorer_run(plays / "meridian_control.explorer" / "explorer__a1b2c3")
     config = write_loop_config(
@@ -90,7 +90,7 @@ def test_map_environment_maps_the_explorers_play_beside_the_team_once_then_reads
     assert len(json.loads(first.data.facts["team.roster"].claim)) == 25
     assert ((again.text, again.data, again.sources, again.aliases, again.reference), ledger.total()) == (
         (first.text, first.data, first.sources, first.aliases, first.reference),
-        booked,
+        plays_booked * config.roles.explorer.budget,
     )
 
 
@@ -112,7 +112,7 @@ def test_map_environment_plays_the_explorer_again_after_its_gate_refused_a_play_
 
     environment = map_environment(config, ledger)
 
-    assert environment.text.startswith("# Lab\n") and ledger.total() == 40.0
+    assert environment.text.startswith("# Lab\n") and ledger.total() == 2 * config.roles.explorer.budget
     kept = sorted(run.name for run in config.root.glob("explorer*/meridian_control.explorer/*"))
     assert kept == ["explorer__a1b2c3", "team__a1b2c3"]
 

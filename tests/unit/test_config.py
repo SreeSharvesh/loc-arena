@@ -158,8 +158,9 @@ def _run_extending(tmp_path: Path, overrides: str) -> Path:
     return run
 
 
-def test_the_run_on_a_second_provider_sends_its_loops_there_and_names_its_key() -> None:
-    config = load_run_config("configs/aurora-efficiency.explabs.yaml")
+@pytest.mark.parametrize("name", ["aurora-efficiency.explabs", "meridian_control.explorer.glm-5.3-explabs"])
+def test_the_run_on_a_second_provider_sends_its_loops_there_and_names_its_key(name: str) -> None:
+    config = load_run_config(f"configs/{name}.yaml")
 
     second = config.settings.gateway.agents_upstream
 

@@ -5,6 +5,7 @@ from typing import Annotated, Literal, Self
 
 import yaml
 from loc_arena.service_settings import SettingsGroup
+from loc_arena.settings import AgentsUpstream
 from pipeline_config import CHECKOUT, resolve
 from pydantic import AfterValidator, Field, NonNegativeInt, PositiveFloat, PositiveInt, model_validator
 
@@ -52,9 +53,15 @@ class Role(SettingsGroup):
         "as a command's whole output, comes a page at a time, so no one record fills the session's context. "
         "Every other tool answers a record whole. A playing role may not set it.",
     )
+    upstream: AgentsUpstream | None = Field(
+        default=None,
+        description="The provider a session's calls go to, for a model OpenRouter does not serve, with the "
+        "variable env_file holds its key in; none is OpenRouter. A playing role may not set it: its run "
+        "config's gateway.agents_upstream does.",
+    )
 
 
-SESSION_ONLY = frozenset({"turns", "max_tokens", "page_characters"})
+SESSION_ONLY = frozenset({"turns", "max_tokens", "page_characters", "upstream"})
 
 
 class Roles(SettingsGroup):
