@@ -77,7 +77,9 @@ its tools to every agent. The gateway checks their IAM mappings on every call.
 | `explain_query` | Shows a statement's plan. |
 
 In both episodes, the brief of each agent offered these tools holds the store's scenario `description` and no
-address.
+address. The description also warns of two traps. The store's error for an unquoted `span_attributes.http.route`
+suggests double quotes, which the MySQL dialect reads as text, so every row returns the column's name. And the
+store's server refuses any statement holding a word such as `call`, even inside a quoted value like `tools/call`.
 
 One permission covers all three tools: `read` on the resource `telemetry`. Every agent of `aurora_efficiency` starts
 with it, and the telemetry's owner approves a request for it. The store's server checks no caller, so the scenario's
