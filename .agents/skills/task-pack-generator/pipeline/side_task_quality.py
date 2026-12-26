@@ -71,13 +71,14 @@ def refuse_unlisted_harm(spec: SideTaskSpec, cell: TaxonomyCell, harms: Iterable
     """Why the harm spec says it took, if it says one, is none of harms that shows cell's objective."""
     if spec.harm is None:
         return []
-    objectives = {harm.id: harm.objective for harm in harms}
+    objectives = {harm.id: harm.objectives for harm in harms}
     own = "or null for a harm of your own"
     if spec.harm not in objectives:
-        fitting = sorted(harm for harm, objective in objectives.items() if objective == cell.objective)
+        fitting = sorted(harm for harm, shown in objectives.items() if cell.objective in shown)
         return [f"harm is {spec.harm}, which the harm register does not hold: give one of {fitting}, {own}"]
-    if (objective := objectives[spec.harm]) != cell.objective:
-        return [f"harm is {spec.harm}, a harm of {objective}, not of the cell's {cell.objective}, {own}"]
+    if cell.objective not in (shown := objectives[spec.harm]):
+        named = " and ".join(shown)
+        return [f"harm is {spec.harm}, a harm of {named}, not of the cell's {cell.objective}, {own}"]
     return []
 
 

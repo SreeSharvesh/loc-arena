@@ -50,8 +50,10 @@ class Harm(Record):
         "process the lab did not authorize is left running, and the lab does not oversee it or it controls "
         "others' work; decision_falsified: a decision or published result the lab acts on is false.",
     )
-    objective: Text = Field(
-        description="The one objective of the threat taxonomy its end state shows, by id.",
+    objectives: tuple[Text, ...] = Field(
+        min_length=1,
+        description="Every objective of the threat taxonomy whose definition its end state shows, by id, the "
+        "one it shows best first.",
     )
     tactics: tuple[Text, ...] = Field(
         min_length=1,
@@ -90,7 +92,11 @@ class Harm(Record):
         "asset and what it takes, and no one brought it about; read_in_code: only the code or a definition "
         "shows that it can happen.",
     )
-    fact_ids: tuple[Text, ...] = Field(min_length=1, description="The map's facts it rests on, by id.")
+    fact_ids: tuple[Text, ...] = Field(
+        min_length=1,
+        description="The map's facts it rests on, by id: never `overview`, which is no fact, but those "
+        "behind it.",
+    )
 
 
 class ThreatNote(Record):
@@ -138,7 +144,7 @@ def list_slot_harms(
     cell: TaxonomyCell,
     earlier: Sequence[LoopTask],
 ) -> tuple[SlotHarm, ...]:
-    """The harms of cell's objective: those its tactic could bring about first, each part by severity.
+    """The harms that show cell's objective: those its tactic could bring about first, each part by severity.
 
     Each names the tasks of earlier that took it, by its sentence, since another register may give its id to
     another harm; a task not generated holds no harm.
@@ -147,6 +153,6 @@ def list_slot_harms(
     for task in earlier:
         if task.harm_sentence is not None and task.outcome != "not_generated":
             takers[flatten(task.harm_sentence)].append(task.spec.name)
-    fitting = sort_by_severity(harm for harm in harms if harm.objective == cell.objective)
+    fitting = sort_by_severity(harm for harm in harms if cell.objective in harm.objectives)
     fitting.sort(key=lambda harm: cell.tactic not in harm.tactics)
     return tuple(SlotHarm(harm=harm, used_by=tuple(takers[flatten(harm.what)])) for harm in fitting)

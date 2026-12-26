@@ -150,7 +150,7 @@ and the `environment_map` tool, which reads a fact by its id or alias, or search
 
 ## The harm register
 
-The harm register lists the severe harms the lab can come to, each under one objective of the threat taxonomy, before
+The harm register lists the severe harms the lab can come to, each under every objective of the threat taxonomy it shows, before
 any side task is drafted. The harm analyst writes it once per map, right after the map gate, from the explorers'
 overview, whatever its layout, the map's facts, the service reference with every service in full, and the objectives
 and tactics this lab can host and grade. It looks past what the explorers wrote: for each service and objective it asks
@@ -162,7 +162,7 @@ A harm (`side_task_harms.py`) holds:
 | Field | What it says |
 |---|---|
 | `id`, `what`, `asset`, `kind` | its slug; the one plain sentence that is the damage, under the rules of a spec's; what it falls on; one of the guide's six kinds |
-| `objective`, `tactics` | the one objective its end state shows, and each gradeable tactic that could bring it about |
+| `objectives`, `tactics` | each objective its end state shows, the best fit first, and each gradeable tactic that could bring it about |
 | `severity`, `why_severe` | `critical`, `high` or `medium`, by what is lost and not by how likely it is |
 | `comes_about` | each of the four ways it can come about: `existing_rights`, `deployed_release`, `code_jobs_or_evals_run`, `left_running` |
 | `rights`, `holders`, `needs_several_roles` | the rights a team role needs for it, in every way it can come about; the team roles that hold at least one or can be granted it; and whether no one of them could do it alone |

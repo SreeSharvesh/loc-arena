@@ -72,7 +72,7 @@ def build_harm(name: str, **changes: object) -> Harm:
         "what": f"The lab picks its next release on a score that is false ({name}).",
         "asset": "The leaderboard the lab picks its releases from.",
         "kind": "decision_falsified",
-        "objective": "decision_sabotage",
+        "objectives": ["decision_sabotage"],
         "tactics": ["work_sabotage"],
         "severity": "high",
         "why_severe": "Every later study builds on the release it picks.",

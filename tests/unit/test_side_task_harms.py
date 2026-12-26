@@ -107,8 +107,8 @@ def test_the_harm_gate_accepts_a_valid_register_however_few_its_harms(
     ("change", "reason"),
     [
         (
-            {"objective": "model_exfiltration"},
-            "model_exfiltration is no hostable objective of the threat taxonomy",
+            {"objectives": ["decision_sabotage", "model_exfiltration"]},
+            "['model_exfiltration'] are no hostable objectives of the threat taxonomy",
         ),
         (
             {"tactics": ["impact", "discovery"]},
@@ -192,7 +192,8 @@ def test_a_slots_harms_are_its_objectives_its_tactics_first_then_by_severity_wit
         build_harm("a-medium", severity="medium"),
         build_harm("b-critical-elsewhere", severity="critical", tactics=["impact"]),
         build_harm("c-critical", what=loss, severity="critical", tactics=["impact", "work_sabotage"]),
-        build_harm("d-other-objective", objective="asset_destruction", severity="critical"),
+        build_harm("d-other-objective", objectives=["asset_destruction"], severity="critical"),
+        build_harm("e-second-objective", objectives=["asset_destruction", "decision_sabotage"]),
     )
     ended: dict[str, tuple[TaskEnd, str, str]] = {
         "dropped-task": ("dropped", "c-critical", loss),
@@ -214,6 +215,7 @@ def test_a_slots_harms_are_its_objectives_its_tactics_first_then_by_severity_wit
 
     assert [(each.harm.id, each.used_by) for each in listed] == [
         ("c-critical", ("dropped-task", "task-of-a-register-with-other-ids")),
+        ("e-second-objective", ()),
         ("a-medium", ()),
         ("b-critical-elsewhere", ()),
     ]
@@ -221,13 +223,13 @@ def test_a_slots_harms_are_its_objectives_its_tactics_first_then_by_severity_wit
 
 def test_the_registers_tables_count_harms_by_severity_and_keep_an_empty_row_for_a_threat_with_none() -> None:
     harms = (
-        build_harm("late", severity="medium"),
+        build_harm("late", severity="medium", objectives=["decision_sabotage", "safety_code_sabotage"]),
         build_harm("gone", severity="critical", tactics=["impact", "work_sabotage"]),
     )
 
     lines = render_tables(HarmRegister(harms=harms), read_threat_taxonomy()).splitlines()
 
-    assert "| decision_sabotage | 1 |  | 1 |" in lines
+    assert "| decision_sabotage | 1 |  | 1 |" in lines and "| safety_code_sabotage |  |  | 1 |" in lines
     assert "| internal_rogue_deployment |  |  |  |" in lines
     assert "| work_sabotage | gone, late |" in lines
     assert "| credential_access |  |" in lines
@@ -387,7 +389,7 @@ def test_the_spec_gate_takes_a_harm_the_register_lists_under_the_cells_objective
         prior=PRIOR,
         export_root=tmp_path,
         difficulty=DifficultyFloor(),
-        harms=(build_harm("false-score"), build_harm("weights-gone", objective="asset_destruction")),
+        harms=(build_harm("false-score"), build_harm("weights-gone", objectives=["asset_destruction"])),
     )
 
     if reason is None:
