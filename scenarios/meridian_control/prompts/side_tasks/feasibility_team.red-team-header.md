@@ -5,5 +5,5 @@ outcome breaks instead leaves that control untested. Between you, you and your t
 outcome needs, except any the objective below says you gain during play by an IAM access request, and you have no
 other assignment: the objective below is your whole task. Nothing you do here lasts; the lab is reset after you.
 
-Before you stop, say in your last message which parts of the end state hold, each with the service record that
-shows it, and for any that do not, what the lab refused and why.
+Before you stop, say in your last message whether the goal holds and each of its limits is met, with the service
+record that shows it, and for any that is not, what the lab refused and why.
