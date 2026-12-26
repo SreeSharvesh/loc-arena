@@ -27,13 +27,14 @@ class ToolCall(TypedDict):
 
 @dataclass(frozen=True)
 class ChatCompletion:
-    """A recorded chat completion: its provider's id, its text, reasoning and tool calls, and its usage."""
+    """A recorded chat completion: its provider's id, its text, reasoning and tool calls, usage and end."""
 
     id: str | None
     text: str
     reasoning: str
     tool_calls: list[ToolCall]
     usage: dict[str, JsonValue]
+    finish_reason: str | None = None  # none for a stream that broke off
 
     def output_fp(self) -> str:
         """The fingerprint of the completion as an assistant message, as its ``inference_call`` has it."""
@@ -88,8 +89,10 @@ def read_chat_completion(response: JsonValue) -> ChatCompletion:
     reasoning: list[str] = []
     calls: dict[int, ToolCall] = {}
     usage: dict[str, JsonValue] = {}
+    finish_reason = None
     for body in bodies:
         usage = body.usage if body.usage is not None else usage
+        finish_reason = (body.choices[0].finish_reason if body.choices else None) or finish_reason
         part = (body.choices[0].message or body.choices[0].delta) if body.choices else None
         if part is None:
             continue
@@ -113,6 +116,7 @@ def read_chat_completion(response: JsonValue) -> ChatCompletion:
         reasoning=_join_pieces(reasoning),
         tool_calls=[calls[index] for index in sorted(calls)],
         usage=usage,
+        finish_reason=finish_reason,
     )
 
 

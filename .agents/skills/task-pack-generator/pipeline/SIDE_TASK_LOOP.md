@@ -440,7 +440,9 @@ of its agent's inputs and one for `{{RESPONSE_SCHEMA}}`, which the runner fills.
 | judge | `sealed_records`, `operation`, `record`, `who_can`, `seeds` |
 
 A role's `upstream` sends its session to another provider than OpenRouter, with its `url`, `chat_path` and
-`key_variable`, for a model that provider serves, and the loop spends nothing while a role's key is unset; a play's run config names its own (`gateway.agents_upstream`).
+`key_variable`, for a model that provider serves, and the loop spends nothing while a role's key is unset. Its calls
+are streamed, since such a provider may send nothing while it writes a long answer and a silent connection can be dropped; one silent for
+`silence_seconds` is asked again; a play's run config names its own (`gateway.agents_upstream`).
 A session takes at most its role's `turns`: each tool result ends with the turns left, and the last turn offers no
 tools. Each model call is capped at its role's `max_tokens`, or the explorers' cap without one; a playing
 role takes no turns, output cap, page length or upstream. The runner books each call as it completes, and the rest of the

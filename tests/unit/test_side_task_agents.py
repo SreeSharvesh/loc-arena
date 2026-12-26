@@ -15,7 +15,6 @@ from loc_arena.config import ModelSpec
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.chat_completion import ToolCall
 from loc_arena.gateway.core import Message, OpenRouterProvider, ProviderError, ProviderResult, ToolSpec
-from loc_arena.settings import AgentsUpstream
 from loc_arena.side_task_config import StageConfig
 from loc_arena.tasks.side_judge import CriteriaDecision
 from pack import LedgerStopError
@@ -32,7 +31,7 @@ from side_task_agents import (
     run_agent,
 )
 from side_task_evidence import read_play_end
-from side_task_loop_config import Role
+from side_task_loop_config import Role, RoleUpstream
 from side_task_records import (
     CriterionVerdict,
     CriticVerdicts,
@@ -383,7 +382,7 @@ def test_a_roles_upstream_gets_its_sessions_calls_under_the_key_its_variable_hol
     monkeypatch.setattr(httpx2, "post", post)
     monkeypatch.setenv("SECOND_API_KEY", "second-key")
     second = HttpUrl("https://models.example")
-    upstream = AgentsUpstream(url=second, chat_path="v1/chat", key_variable="SECOND_API_KEY")
+    upstream = RoleUpstream(url=second, chat_path="v1/chat", key_variable="SECOND_API_KEY")
 
     provider = open_provider(load_run_config(EXPLORER_CONFIG), upstream)
     provider.generate("a-model", [{"role": "user", "content": "hello"}], 1.0, 100, None)

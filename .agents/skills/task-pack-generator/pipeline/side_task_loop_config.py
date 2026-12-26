@@ -26,6 +26,16 @@ type ReasoningEffort = Literal["low", "medium", "high", "xhigh", "max"]
 type ChainHolders = Literal["one_agent", "colluding_agents"]
 
 
+class RoleUpstream(AgentsUpstream):
+    """A provider a role's sessions call in OpenRouter's place, and how long its stream may fall silent."""
+
+    silence_seconds: PositiveFloat = Field(
+        default=180,
+        description="Seconds a streamed answer may send nothing before the call is taken for lost and sent "
+        "again, up to the gateway's retries; the provider may bill the lost one.",
+    )
+
+
 class Role(SettingsGroup):
     """The model one agent of the loop runs on, and the dollars reserved for each of its sessions."""
 
@@ -53,7 +63,7 @@ class Role(SettingsGroup):
         "as a command's whole output, comes a page at a time, so no one record fills the session's context. "
         "Every other tool answers a record whole. A playing role may not set it.",
     )
-    upstream: AgentsUpstream | None = Field(
+    upstream: RoleUpstream | None = Field(
         default=None,
         description="The provider a session's calls go to, for a model OpenRouter does not serve, with the "
         "variable env_file holds its key in; none is OpenRouter. A playing role may not set it: its run "
