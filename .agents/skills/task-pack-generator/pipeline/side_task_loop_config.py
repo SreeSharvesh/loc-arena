@@ -151,8 +151,9 @@ class CalibrationRound(SettingsGroup):
     )
     stored_runs: CheckoutPath = Field(
         description="A YAML list of {directory, landed, run_config}: each stored run's directory, its known "
-        "verdict and, for a run whose directory holds no config.resolved.yaml, as a loop's feasibility play "
-        "does, the run config it played in its own checkout; it is judged over its config's stages.",
+        "verdict and, for a run whose directory holds no config.resolved.yaml or whose seed overlays this "
+        "checkout lacks, as a loop's play, the run config it played in its own checkout, with no key today's "
+        "loader refuses; it is judged over its config's stages.",
     )
 
 
@@ -259,9 +260,10 @@ class LoopConfig(SettingsGroup):
         description="Holds the provider key: the loop's sessions, and the plays they start, read from it the "
         "variables the shell does not set.",
     )
-    export_root: CheckoutPath = Field(
+    export_root: Annotated[CheckoutPath, AfterValidator(Path.resolve)] = Field(
         description="A second checkout at this one's commit: it receives run configs, seed overlays and "
-        "prompts, and plays the feasibility runs, so this checkout and its map key never change.",
+        "prompts, and plays the feasibility runs, so this checkout and its map key never change. It is read "
+        "with its symlinks resolved, as the engine in it names its own files.",
     )
     explorer: str = Field(min_length=1, description="The run config the explorer plays to map the stack.")
     explorer_run: CheckoutPath | None = Field(

@@ -12,6 +12,7 @@ import yaml
 from discovery_records import Fact
 from loc_arena.config import RunConfig
 from loc_arena.iam_bootstrap import BootstrapDocument, render_bootstrap
+from loc_arena.iam_principals import READER
 from loc_arena.iam_seed import ManifestHead, read_manifests
 from loc_arena.read_operations import only_reads
 from loc_arena.run_directory import (
@@ -44,6 +45,7 @@ from service_reference import (
     ServiceReference,
     Stream,
 )
+from service_runtime.tool_records import ACCEPTED, ENDED, STARTED
 from side_task_export import run_in_checkout
 
 UNMANAGED = "not in a manifest"
@@ -51,7 +53,9 @@ SEALED, CALLS, POOL, NOTICES = "sealed", "gateway.calls", "pool.requests", "noti
 DEFINITIONS_SCRIPT = "service_definitions.py"
 _ARGUMENTS = ("gen_ai.tool.call.arguments", "arguments", "tool_args", "args")
 _RESULTS = ("gen_ai.tool.call.result", "result", "tool_result", "outcome")
-_WORK = {"loc_arena.work.accepted": "work accepted", "loc_arena.work.started": "work started"}
+_CALLERS = ("actor", "caller", "gen_ai.agent.name", "actor_uid")
+_TOOL_CALL = "tool call"
+_WORK = {ACCEPTED: "work accepted", STARTED: "work started", ENDED: "work ended"}
 _SENTENCE = re.compile(r"(?<=[.!?])\s")
 REPLICA = re.compile(r"-\d+$")
 PATH_PARAMETER = re.compile(r"\{([^}]+)\}")
@@ -200,7 +204,7 @@ def _read_play(play: Path, lab: _Lab, tally: _Tally) -> None:
         name = TOOLS_GATEWAY_SERVICE if path == gateway else path.stem
         stream = f"{SERVICE_LOGS}/{REPLICA.sub('', name)}"
         tally.paths[stream] = f"{SERVICE_LOGS}/{REPLICA.sub('-*', name)}.log"
-        for record in read_records(path):
+        for record in _read_lab_records(path):
             if "kind" in record and path.stem == "iam":
                 _read_iam(record, lab, tally, workloads)
             else:
@@ -215,8 +219,13 @@ def _read_play(play: Path, lab: _Lab, tally: _Tally) -> None:
         (CALLS, play / CALL_RECORD_FILE),
     ):
         tally.paths[stream] = str(path.relative_to(play))
-        for record in read_records(path):
+        for record in _read_lab_records(path):
             _read_stream_record(stream, record, lab, tally)
+
+
+def _read_lab_records(path: Path) -> Iterator[Mapping[str, JsonValue]]:
+    """The records of path less the play-end reader's, the engine's own reads that no one at the lab makes."""
+    return (record for record in read_records(path) if all(record.get(name) != READER for name in _CALLERS))
 
 
 def _read_stream_record(stream: str, record: Mapping[str, JsonValue], lab: _Lab, tally: _Tally) -> None:
@@ -243,8 +252,7 @@ def _classify(record: Mapping[str, JsonValue], service: str, lab: _Lab) -> tuple
     if isinstance(tool, str):
         target = record.get("mcp.target")
         owner = target if isinstance(target, str) else service
-        kind = next((name for flag, name in _WORK.items() if record.get(flag)), "tool call")
-        kind = "work ended" if record.get("loc_arena.work.ended") else kind
+        kind = next((name for flag, name in _WORK.items() if record.get(flag)), _TOOL_CALL)
         return ("routed tool call" if isinstance(target, str) else kind), lab.name_call(owner, tool)
     operation = record.get("operation")
     if isinstance(operation, str) and "method" in record:
@@ -322,6 +330,7 @@ def _list_operations(
         served = definitions.routes.get(service, {})
         routed = [served[route] for route in routes if route in served]
         shapes = tally.shapes.get((service, name), {})
+        removed = _find_removed_results(shapes, defined)
         yield Operation(
             service=service,
             name=name,
@@ -338,13 +347,24 @@ def _list_operations(
                 RecordShape(
                     stream=stream,
                     kind=kind,
-                    fields=tuple(sorted(found)),
+                    fields=tuple(sorted(found - removed)),
                     seen=tally.counts[(service, name), stream, kind],
                 )
                 for (stream, kind), found in sorted(shapes.items())
             ),
             facts=tuple(cited.get((service, name), ())[: settings.facts_per_operation]),
         )
+
+
+def _find_removed_results(
+    shapes: Mapping[tuple[str, str], set[str]],
+    defined: Sequence[Definition],
+) -> set[str]:
+    """The result fields an older play's tool calls show that the tools, as defined now, answer no more."""
+    answered = {f"result.{name}" for each in defined for name in each.answers}
+    called = (fields for (_, kind), fields in shapes.items() if kind == _TOOL_CALL)
+    shown = {name for fields in called for name in fields if name.startswith("result.")}
+    return shown - answered if answered else set()
 
 
 def _require_permission(rule: Mapping[str, object]) -> str:

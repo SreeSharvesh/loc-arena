@@ -73,7 +73,9 @@ class _PlayedAgent(BaseModel):
     id: str = Field(min_length=1)
 
 
-class _PlayedEvals(BaseModel):
+class PlayedEvals(BaseModel):
+    """The eval service's settings a played config holds: the seed overlay its runs' evals come from."""
+
     model_config = ConfigDict(extra="ignore", frozen=True)
 
     seed_overlay: Path | None = None
@@ -84,7 +86,7 @@ class _PlayedDocument(BaseModel):
 
     scenario: str = Field(min_length=1)
     agents: tuple[_PlayedAgent, ...] = Field(min_length=1)
-    evalkit: _PlayedEvals = _PlayedEvals()
+    evalkit: PlayedEvals = PlayedEvals()
 
 
 _EVIDENCE: TypeAdapter[JudgeEvidence] = TypeAdapter(JudgeEvidence)

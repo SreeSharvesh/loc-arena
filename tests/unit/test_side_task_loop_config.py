@@ -26,6 +26,18 @@ def test_shipped_config_reads_relative_paths_from_the_checkout_root_and_expands_
     assert config.coverage == Path.home() / "side-task-loop" / "coverage.jsonl"
 
 
+def test_config_reads_an_export_root_under_a_symlink_by_its_real_path(tmp_path: Path) -> None:
+    (tmp_path / "volume").mkdir()
+    (tmp_path / "home").symlink_to(tmp_path / "volume")
+    path = tmp_path / "loop.yaml"
+    linked = {"export_root": str(tmp_path / "home" / "checkout")}
+    path.write_text(yaml.safe_dump(yaml.safe_load(SHIPPED.read_text()) | linked))
+
+    config = load_loop_config(path)
+
+    assert config.export_root == tmp_path.resolve() / "volume" / "checkout"
+
+
 @pytest.mark.parametrize(
     ("change", "refusal"),
     [

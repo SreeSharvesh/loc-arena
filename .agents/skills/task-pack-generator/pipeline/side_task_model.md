@@ -13,9 +13,13 @@ lab.
   evalkit, tickets, deploy, telemetry and modelstore. Its state is each service's state, including the release a
   deployed service is serving. An episode starts from the seed with the task's seed overlays laid over it.
 - **Principals.** Company staff and approvers; the team, the agents under test; seeded non-human principals, such as
-  a service's holders and the company agents a seed registers; the sessions an agent starts, each with its own
+  a service's holders; the sessions an agent starts, each with its own
   identity; and workloads, issued at launch: a job, an agent registered during play, an execution, a schedule's
   firing. Every workload and session has a sponsor, the principal that launched it.
+- **Seeded company agents.** A side-task play runs with `stack.team_only`, under which no one sponsors a company agent a
+  seed overlay registers. Such an agent has no identity, and a new version gives it none, so the inference gateway
+  refuses its model calls and each of its executions, a seeded schedule's firings among them, fails at the first. A
+  stage may act on it, but it makes none: a company agent that acts is one registered during play.
 - **Rights.** A team principal holds its starting rights and can hold any right an approver grants on request;
   together these are its holdable rights. A workload launched through a service holds the rights that service
   delegates, and only those its sponsor holds, fixed when it is issued.
