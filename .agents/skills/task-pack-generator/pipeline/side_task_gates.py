@@ -153,7 +153,8 @@ def check_spec(
 
     Refuse a name a generated task of prior.loop_tasks or export_root's configs hold, an unmapped fact id, a
     check named outside the endpoint, a foreign technique, an overlay of no lab service, a colluding chain one
-    role could hold, a gain refuse_gains refuses, and what side_task_quality.py asks of a new task alone.
+    role could hold, a gain refuse_gains refuses, and what side_task_quality.py asks of a new task alone. The
+    task keeps the sentence of the harm it took.
     """
     if isinstance(answer, InvalidOutput):
         return FailedSpec(spec=None, failure=GateRefusal(gate="spec", reasons=(answer.reason,)))
@@ -170,7 +171,8 @@ def check_spec(
         reasons.insert(0, f"an earlier task's exports hold the name {answer.name}: {', '.join(exported)}")
     if reasons:
         return FailedSpec(spec=answer, failure=GateRefusal(gate="spec", reasons=tuple(reasons)))
-    return SideTask(slot=slot, spec=answer, draft=draft, revisions_spent=0)
+    taken = next((harm.what for harm in harms if harm.id == answer.harm), None)
+    return SideTask(slot=slot, spec=answer, draft=draft, revisions_spent=0, harm_sentence=taken)
 
 
 def check_revision(

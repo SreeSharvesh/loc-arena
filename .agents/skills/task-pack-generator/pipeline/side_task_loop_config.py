@@ -286,7 +286,8 @@ class LoopConfig(SettingsGroup):
     harm_register: CheckoutFile | None = Field(
         default=None,
         description="A harm register's harms.json, which every round reads in place of the one the harm "
-        "analyst writes for the map: a person's own, or the one that lanes on the same play share.",
+        "analyst writes for the map: the one a person has read, which a loop keeps once its commit moves and "
+        "lanes on the same play share, or a person's own.",
     )
     threat_model: CheckoutPath = Field(
         description="The threat taxonomy file: the GDM AI Control Roadmap's objectives with the paper's "

@@ -231,6 +231,11 @@ class SideTask(Record):
         description="Reviser sessions spent on the task, passing the critique or failing it; caps.revisions "
         "bounds them over every revision.",
     )
+    harm_sentence: Text | None = Field(
+        default=None,
+        description="The sentence of the listed harm the spec took, as the register its draft was given "
+        "holds it, since another register may give the same id to another harm; None when it took none.",
+    )
 
 
 class LoopTask(SideTask):

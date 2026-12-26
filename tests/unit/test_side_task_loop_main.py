@@ -95,6 +95,50 @@ def test_main_with_harms_writes_the_register_of_a_stored_play_with_no_round_and_
     assert str(page) in printed and list(config.root.glob("round-*")) == []
 
 
+@pytest.mark.parametrize("place", ["loop", "lane"])
+def test_a_round_that_would_write_a_second_register_exits_naming_the_first_and_harms_writes_it(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    sent: list[list[Message]],
+    export_root: Path,
+    place: str,
+) -> None:
+    lanes = [str(tmp_path / "lane")]
+    config = write_round_files(tmp_path, export_root, harm_register=None, other_lanes=lanes)
+    first = tmp_path / place / "maps" / "an-earlier-commits" / "harms.json"
+    first.parent.mkdir(parents=True)
+    first.write_text(HarmRegister(harms=(build_harm("false-score"),)).model_dump_json())
+    stub_provider(monkeypatch, sent, reply(HarmRegister(harms=(build_harm("lost-run"),))))
+
+    with pytest.raises(SystemExit) as exited:
+        main([str(tmp_path / "loop.yaml"), "--round", "0"])
+    spent = len(sent)
+    main([str(tmp_path / "loop.yaml"), "--harms"])
+
+    assert f"one is saved at {first}: name in harm_register" in str(exited.value.code) and spent == 0
+    assert f"with a new harm register of it, though one is saved at {first}\n" in capsys.readouterr().out
+    assert len(list(config.root.glob("maps/*/harms.json"))) == (2 if place == "loop" else 1)
+
+
+def test_a_round_that_would_write_a_register_after_a_task_took_a_harm_of_another_exits_naming_the_task(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    sent: list[list[Message]],
+    export_root: Path,
+) -> None:
+    config = write_round_files(tmp_path, export_root, GENERATING, GENERATING, harm_register=None)
+    task = build_task("frozen-run", CELL)
+    took = task.model_copy(update={"spec": task.spec.model_copy(update={"harm": "false-score"})})
+    write_flagged_round(config, "verdict", took)
+    stub_provider(monkeypatch, sent)
+
+    with pytest.raises(SystemExit) as exited:
+        main([str(tmp_path / "loop.yaml"), "--round", "2", "--check"])
+
+    assert f"the task frozen-run in {config.root} took a harm of one" in str(exited.value.code) and sent == []
+
+
 @pytest.mark.parametrize(
     ("budget", "why"),
     [(None, "budget\n  Field required"), ({"cap": 14, "stop": 14}, "ledger stop before the harm_analyst")],

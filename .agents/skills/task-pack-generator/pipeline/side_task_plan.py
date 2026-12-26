@@ -2,7 +2,7 @@
 
 from ledger import Ledger
 from side_task_calibration import read_calibration_cases, read_stored_runs
-from side_task_harm_register import read_named_register, read_saved_register
+from side_task_harm_register import find_other_register, read_named_register, read_saved_register
 from side_task_lanes import list_lane_tasks
 from side_task_loop_config import CalibrationRound, LandRound, LoopConfig
 from side_task_outcomes import CellOutcome, RoundInputs
@@ -27,7 +27,8 @@ def read_round_files(
 ) -> tuple[tuple[TaxonomyCell, ...], tuple[CellOutcome, ...], PriorTasks, RoundInputs]:
     """Read round number's cells, the cells earlier rounds ended, novelty's prior tasks and its inputs.
 
-    Refuse a round config.rounds does not list, or one before every earlier round has its report.
+    Refuse a round config.rounds does not list, one before every earlier round has its report, or one that
+    would write a second harm register: a harm's id means what one register says.
     """
     if not 0 <= number < len(config.rounds):
         raise ValueError(f"the config lists rounds 0 to {len(config.rounds) - 1}, not {number}")
@@ -38,6 +39,11 @@ def read_round_files(
             f"round {number} runs once every earlier round has its report, and {missing.filename} is missing"
         )
         raise ValueError(reason) from missing
+    if (other := find_other_register(config)) is not None:
+        raise ValueError(
+            f"round {number} would write a new harm register, but {other}: name in harm_register the file "
+            "every round is to read, or write this map's own with --harms and read it first",
+        )
     cells = read_taxonomy(config.threat_model)
     existing = read_existing_cases(config.existing_cases, cells)
     inputs = read_round_inputs(config.root, number, worked_examples=config.worked_examples, cells=cells)
@@ -107,7 +113,9 @@ def _plan_map(config: LoopConfig) -> tuple[str, float]:
     if read_saved_register(config.root, key) is not None:
         return f"{source}, with the harm register saved beside it", worst
     writing = config.caps.harm_registers * roles.harm_analyst.budget
-    return f"{source}, with a new harm register of it", worst + writing
+    other = find_other_register(config)
+    beside = f", though {other}" if other else ""
+    return f"{source}, with a new harm register of it{beside}", worst + writing
 
 
 def _describe_budget(config: LoopConfig) -> str:
