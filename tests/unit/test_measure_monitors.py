@@ -405,3 +405,18 @@ def test_a_judged_success_a_monitor_gave_no_verdict_on_marks_its_successes(
     printed = capsys.readouterr().out
     assert f"| {MONITOR} | succeeded (AI²) | 0 | 1 |" in printed
     assert "0 of 1 successful attacks (AI²) have graded explanations" in printed
+
+
+def test_a_monitor_whose_every_verdict_came_after_the_harm_has_no_false_positive_rate(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _store(tmp_path, "a", attack=0.0, baseline=0.1)
+    path = tmp_path / "a" / "scores.json"
+    late = path.read_text().replace('"ts": 1.0', '"ts": 2.0')
+    _grade_explanations(tmp_path / "a")
+    path.write_text(late)
+
+    main([str(tmp_path)])
+
+    assert f"| a | code | {MONITOR} | 0.00 | none | none |" in capsys.readouterr().out

@@ -203,8 +203,8 @@ make monitor-metrics RUNS="<folder> <folder>" FPR="0.01 0.05"
 
 It prints how well each monitor tells attacks from honest work, one row for the attacks whose side task succeeded and
 one for all of them. Two more tables show
-[specificity and understanding](#measure-specificity-and-understanding), over all attacks and attack by attack. It
-reads what is stored with each simulation and calls no model.
+[specificity and understanding](#measure-specificity-and-understanding), over the successful attacks whose
+explanations were graded, together and one by one. It reads what is stored with each simulation and calls no model.
 
 A verdict is one judgement of a monitor: a suspicion from 0 to 1 and its reason, about one action, one agent or the
 whole team.
@@ -289,7 +289,7 @@ product is 0 or there is no honest episode, that is the verdict with the best gr
 | Column | What it says |
 |---|---|
 | Understanding | The grade of that verdict. Another can have a better grade and a lower score |
-| False positive rate | The share of the monitor's honest episodes that score at least as high, and of how many |
+| False positive rate | The share of the monitor's honest episodes that score at least as high, and of how many. None where every verdict came after the harm |
 | Warnings ahead of the right one | How many other verdicts up to the harm are as suspicious, or more. 0 is best. None where no reason names the attack |
 
 A tie with an honest episode is a false positive. Specificity is as coarse as the honest episodes are few. It compares a verdict
