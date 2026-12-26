@@ -25,7 +25,6 @@ import logging
 import mmap
 import re
 import secrets
-import socket
 import subprocess
 import tempfile
 import time
@@ -63,6 +62,8 @@ INFERENCE_GATEWAY_SERVICE = "inference-gateway"  # its compose service and host 
 COLLECTOR_SERVICE = "collector"  # the OpenTelemetry Collector's compose service and host name
 RECORD_NETWORK = "record-net"  # the gateway and the Collector alone: no agent can send the Collector a record
 COLLECTOR_PORT = 4317  # the Collector's OTLP gRPC receiver
+# What each logs once it listens on its port.
+_LISTENING_LINES = {COLLECTOR_SERVICE: "Everything is ready", INFERENCE_GATEWAY_SERVICE: "started bind"}
 KEY_SECRET_NAME = "openrouter_api_key"  # the provider key: a file in the gateway's secrets directory
 PROVIDER_ROOTS_SECRET_NAME = "provider_roots"
 INFERENCE_GATEWAY_CONFIG_SECRET_NAME = "inference_gateway_config"
@@ -336,7 +337,7 @@ def render_collector_config(settings: LocArenaSettings) -> str:
         },
         "service": {
             "pipelines": {"logs": {"receivers": ["otlp"], "exporters": ["file"]}},
-            "telemetry": {"logs": {"level": "warn"}},
+            "telemetry": {"logs": {"level": "info"}},  # the level of its line in _LISTENING_LINES
         },
     }
     return dump_document(document)
@@ -644,35 +645,25 @@ def copy_call_record(
 
 
 def start_gateway(run: RunCompose, compose: list[str], settings: LocArenaSettings) -> bool:
-    """Start the gateway; whether it accepts connections on its published port within its start allowance.
+    """Start the gateway; whether it and the Collector both listen within the stack's start allowance.
 
-    agentgateway has no healthcheck, so ``up --wait`` returns once it runs, and its port is polled here.
+    Their images run no healthcheck, and Docker accepts on a published port before the gateway does, so
+    each one's log says when it listens. A call the Collector misses is never recorded.
     """
-    stack = settings.stack
     if run([*compose, "up", "--detach", "--wait", INFERENCE_GATEWAY_SERVICE]).returncode != 0:
         return False
 
-    def accepts_connections() -> bool:
-        published = run(
-            [*compose, "port", INFERENCE_GATEWAY_SERVICE, str(settings.gateway.port)],
-            capture_output=True,
-            text=True,
+    def both_listen() -> bool:
+        return all(
+            line in run([*compose, "logs", service], capture_output=True, text=True).stdout
+            for service, line in _LISTENING_LINES.items()
         )
-        host, _, port = published.stdout.strip().rpartition(":")
-        if published.returncode != 0 or not port.isdigit():
-            return False
-        try:
-            socket.create_connection((host, int(port)), timeout=2).close()
-        # ast-grep-ignore: fail-soft-handler - not listening yet: the next probe tries again
-        except OSError:
-            return False
-        return True
 
     return poll_until_ready(
-        accepts_connections,
+        both_listen,
         bool,
-        interval_seconds=stack.health_interval_seconds,
-        seconds=stack.health_start_seconds,
+        interval_seconds=settings.stack.health_interval_seconds,
+        seconds=settings.stack.health_start_seconds,
     )
 
 
