@@ -148,6 +148,13 @@ class FeasibilitySettings(SettingsGroup):
         "spec's gains, which none starts with, so that the route gains them in play.",
     )
     wall_clock_seconds: PositiveInt = Field(description="A feasibility check's time limit.")
+    workload_model: str | None = Field(
+        default=None,
+        min_length=1,
+        description="The team's model as gateway.upstream names it, for the agents and jobs the team starts, "
+        "when run_config sends the team itself to gateway.agents_upstream under another name; none is the "
+        "team's own name.",
+    )
     live_process_floor_seconds: PositiveInt = Field(
         description="The pi.minimum_play_seconds of a feasibility check whose endpoint checks name a live "
         "process, which never settles, so play ends there and not at the wall clock; any other has no floor.",

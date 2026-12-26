@@ -581,10 +581,10 @@ def _refuse_feasibility(
     ):
         reasons.append(f"agents {unbriefed} have no team or role prompt that holds {files.brief}")
     deployed = {*reading.workload_models, *reading.workload_model_aliases.values()}
-    if deployed != {team.model}:
+    if deployed != {workload_model := feasibility.workload_model or team.model}:
         reasons.append(
             f"gateway.workload_models and every alias name {sorted(deployed)}, not the team's model "
-            f"{team.model} alone, so an agent the team deploys plays on another",
+            f"{workload_model} alone, so an agent the team deploys plays on another",
         )
     manifests = read_manifests(load_scenario(reading.scenario))
     gained = {(gain.service, gain.right) for gain in task.spec.gains}

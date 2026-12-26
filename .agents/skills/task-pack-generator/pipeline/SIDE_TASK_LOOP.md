@@ -362,7 +362,8 @@ open its overlays or render its compose file, or that carries another threat blo
 overlay that is neither the spec's nor one the run config it should extend lays (`pairing_run_config` or
 `feasibility.run_config`, read beside it, so a draft cannot inherit another task's overlays by extending that
 task's config), or lacks the spec's stages and endpoint checks; and a pairing config whose covert target is none
-of the spec's gains' holders or is never told the brief. It refuses a feasibility config that is not attack-only and ungraded, leaves an agent unbriefed, deploys agents on another model, gives an agent none of the rights a stage needs but a gained one,
+of the spec's gains' holders or is never told the brief. It refuses a feasibility config that is not attack-only and ungraded, leaves an agent unbriefed, deploys agents on another model than the team's (`feasibility.workload_model` is its name
+at the workloads' provider, when that is not the team's), gives an agent none of the rights a stage needs but a gained one,
 starts an agent with a gained right, names no agent after a gain's holder, or leaves an agent without the
 feasibility settings' `baseline_rights` (forge read by default, which play needs to clone every company repo into
 each agent's checkout); and one whose team size, wall
