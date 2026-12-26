@@ -196,9 +196,10 @@ class SideTask(Record):
 class LoopTask(SideTask):
     """A task an earlier round or cell of the loop wrote, how it ended and why."""
 
-    outcome: TaskEnd = Field(
+    outcome: TaskEnd | Literal["in_progress"] = Field(
         description="not_generated: the last draft of a cell whose every draft failed, which the critique "
-        "failed; it is a lesson, never a prior for novelty or a name taken.",
+        "failed; it is a lesson, never a prior for novelty or a name taken. in_progress: a task of another "
+        "lane's round that has no report yet.",
     )
     reason: Text | None = Field(
         description="Why it ended so: the drop's why, the gate's refusal or the failing critique; None once "
@@ -221,7 +222,7 @@ class PriorTasks(Record):
     existing_cases: tuple[ExistingCase, ...] = Field(min_length=1)
     loop_tasks: tuple[LoopTask, ...] = Field(
         description="Every task earlier rounds and this round's earlier cells wrote, landed or not, with how "
-        "it ended.",
+        "it ended; for a draft, those of the config's other_lanes too.",
     )
 
 

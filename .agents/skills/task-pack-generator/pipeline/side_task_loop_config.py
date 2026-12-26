@@ -235,6 +235,11 @@ class LoopConfig(SettingsGroup):
     """One side-task loop's config file; a relative path is read from the checkout's root."""
 
     root: CheckoutPath = Field(description="Work folder: the map, a folder per round, and ledger.json.")
+    other_lanes: tuple[CheckoutPath, ...] = Field(
+        default=(),
+        description="The roots of the loops that run beside this one or ran before it, whose tasks each "
+        "draft is compared with and may not share a name with; one with no round yet holds none.",
+    )
     env_file: CheckoutPath = Field(
         default=CHECKOUT / ".env",
         description="Holds the provider key: the loop's sessions, and the plays they start, read from it the "
@@ -305,6 +310,12 @@ class LoopConfig(SettingsGroup):
     roles: Roles
 
     @model_validator(mode="after")
+    def _refuse_its_own_root_as_another_lane(self) -> Self:
+        if self.root.resolve() in {lane.resolve() for lane in self.other_lanes}:
+            raise ValueError(f"other_lanes holds this loop's own root, {self.root}")
+        return self
+
+    @model_validator(mode="after")
     def _calibrate_first_and_write_outside(self) -> Self:
         if self.rounds[0].kind != "calibrate":
             raise ValueError("the first round calibrates the critic and the judge")
@@ -326,7 +337,7 @@ def load_loop_config(path: Path) -> LoopConfig:
     """Read a side-task loop config file into a LoopConfig.
 
     Raise ValidationError on a bad key, a playing role's turns or max_tokens, a generating first round, a land
-    round from no earlier generation or land round, export_root or coverage in this checkout, or a catalogue
-    that names no file.
+    round from no earlier generation or land round, export_root or coverage in this checkout, a catalogue
+    that names no file, or other_lanes holding root.
     """
     return LoopConfig.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))

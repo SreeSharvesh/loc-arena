@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from math import log
 from pathlib import Path
 from statistics import fmean
+from tempfile import TemporaryDirectory
 from typing import Literal, get_args
 
 import yaml
@@ -655,9 +656,10 @@ def set_aside(folder: Path) -> None:
 
 
 def write_round_report(report: RoundReport, root: Path) -> Path:
-    """Write report as round-<number>/report.json under root, never over an earlier one; return its path."""
+    """Write report whole as round-<number>/report.json under root, never over another; return its path."""
     path = _locate_round(root, report.number) / REPORT
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("x", encoding="utf-8") as file:
-        file.write(report.model_dump_json(indent=1))
+    with TemporaryDirectory(dir=path.parent) as directory:
+        (pending := Path(directory) / REPORT).write_text(report.model_dump_json(indent=1), encoding="utf-8")
+        path.hardlink_to(pending)
     return path

@@ -47,6 +47,7 @@ from side_task_gates import (
     check_verifiable,
     read_minimum_play_seconds,
 )
+from side_task_lanes import add_lane_tasks
 from side_task_loop_config import CalibrationRound, GenerationRound, LandRound, LoopConfig, load_loop_config
 from side_task_outcomes import (
     CalibrationReport,
@@ -424,7 +425,7 @@ def draft_side_task(
             reference=_slice_for_cell(slot, context),
             spec_guide=config.spec_guide,
             worked_examples=context.inputs.worked_examples,
-            prior=context.prior,
+            prior=add_lane_tasks(context.prior, config.other_lanes),
             failed_draft=failures[-1] if failures else None,
             replaces=replaces,
             rules=context.inputs.critic_rules,
@@ -437,16 +438,17 @@ def draft_side_task(
             ledger=context.ledger,
             folder=folder / "generator",
         )
+        beside_lanes = replace(context, prior=add_lane_tasks(context.prior, config.other_lanes))
         checked = check_spec(
             drafted.answer,
             slot=slot,
             environment=context.environment,
             draft=draft,
-            prior=context.prior,
+            prior=beside_lanes.prior,
             export_root=config.export_root,
         )
         if isinstance(checked, SideTask):
-            critique = critique_side_task(checked, context, excluded_from_novelty=None, folder=folder)
+            critique = critique_side_task(checked, beside_lanes, excluded_from_novelty=None, folder=folder)
             if passes(critique):
                 return checked
             checked = FailedSpec(spec=checked.spec, failure=critique)

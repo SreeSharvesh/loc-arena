@@ -34,6 +34,10 @@ def test_shipped_config_reads_relative_paths_from_the_checkout_root_and_expands_
         ({"export_root": "checkout"}, "export_root must"),
         ({"export_root": str(CHECKOUT / "out"), "coverage": "coverage.jsonl"}, "export_root and coverage"),
         ({"stop_after": 2}, "stop_after"),
+        (
+            {"root": "~/lanes/one", "other_lanes": ["~/lanes/two", "~/lanes/one"]},
+            "other_lanes holds this loop's own root",
+        ),
         ({"catalogue": "no-such-catalogue.jsonl"}, "no-such-catalogue.jsonl names no file"),
         (
             set_role("explorer", max_tokens=64000),
