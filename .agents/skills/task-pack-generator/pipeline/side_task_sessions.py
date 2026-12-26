@@ -33,9 +33,9 @@ from loc_arena.gateway.core import (
     matches_input,
     output_fingerprint,
 )
+from loc_arena.gateway.streaming_provider import StreamingProvider
 from loc_arena.logging_.events import AppendOnlyLog, Event, read_events
 from loc_arena.model_preferences import ReasoningPreferences
-from loc_arena.settings import AgentsUpstream
 from loc_arena.tasks.evidence_reader import PiRequest, Turn
 from pipeline_config import CHECKOUT
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, PositiveInt, TypeAdapter, ValidationError
@@ -54,7 +54,7 @@ from service_reference_text import (
     render_slice,
 )
 from side_task_evidence import index_rows, read_judge_evidence
-from side_task_loop_config import Role
+from side_task_loop_config import Role, RoleUpstream
 from side_task_records import PriorTasks, RunRecords
 
 SLOT = re.compile(r"\{\{([A-Z_]+)\}\}")
@@ -343,7 +343,7 @@ def configure_session(name: str, role: Role) -> RunConfig:
     return dataclasses.replace(config, models={name: spec})
 
 
-def require_provider(env_file: Path, upstreams: Iterable[AgentsUpstream] = ()) -> None:
+def require_provider(env_file: Path, upstreams: Iterable[RoleUpstream] = ()) -> None:
     """Load the variables env_file holds and the shell lacks; refuse when a model call could not egress still.
 
     Each of upstreams, the providers some roles call, needs the key its key_variable names.
@@ -356,18 +356,18 @@ def require_provider(env_file: Path, upstreams: Iterable[AgentsUpstream] = ()) -
         raise ValueError(f"no model call can egress: {missing}")
 
 
-def open_provider(config: RunConfig, upstream: AgentsUpstream | None = None) -> OpenRouterProvider:
+def open_provider(config: RunConfig, upstream: RoleUpstream | None = None) -> OpenRouterProvider:
     """The provider client the session's gateway core calls, with the run config's timeout and routing.
 
-    With an upstream it calls that provider's chat completions under the key its key_variable holds.
+    With an upstream it streams that provider's chat completions under the key its key_variable holds.
     """
-    timeout = config.settings.gateway.timeout_seconds
     if upstream is None:
+        timeout = config.settings.gateway.timeout_seconds
         return OpenRouterProvider(timeout=timeout, model_providers=config.model_providers)
     if not (key := os.environ.get(upstream.key_variable)):
         raise ValueError(f"{upstream.key_variable} is not set, so no call can reach {upstream.url}")
     url = f"{str(upstream.url).rstrip('/')}/{upstream.chat_path}"
-    return OpenRouterProvider(timeout=timeout, gateway_url=url, gateway_token=key)
+    return StreamingProvider(timeout=upstream.silence_seconds, gateway_url=url, gateway_token=key)
 
 
 def open_gateway(

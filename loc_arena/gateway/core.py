@@ -186,6 +186,10 @@ class OpenRouterProvider:
             self._url, self._key = OPENROUTER_URL, key
         self._timeout = timeout
 
+    def _send(self, headers: dict[str, str], body: dict[str, JsonValue]) -> httpx2.Response:
+        """POST the completion once; a provider that must be asked another way overrides this."""
+        return httpx2.post(self._url, headers=headers, json=body, timeout=self._timeout)
+
     def _post_with_retries(
         self,
         model: str,
@@ -212,7 +216,7 @@ class OpenRouterProvider:
         headers = {"Authorization": f"Bearer {self._key}", "Content-Type": "application/json"}
         for attempt in range(MAX_RETRIES + 1):
             try:
-                resp = httpx2.post(self._url, headers=headers, json=body, timeout=self._timeout)
+                resp = self._send(headers, body)
             except (httpx2.RemoteProtocolError, httpx2.NetworkError):  # not timed out
                 if attempt == MAX_RETRIES:
                     raise
