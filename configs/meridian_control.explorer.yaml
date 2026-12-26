@@ -14,7 +14,7 @@ stack:
 
 gateway:
   drain_timeout_seconds: 30
-  timeout_seconds: 900   # one answer at full reasoning can take minutes, and not every provider sends bytes meanwhile
+  timeout_seconds: 1200   # one answer at full reasoning can take minutes, and not every provider sends bytes meanwhile
 
 episode:
   wall_clock_seconds: 3600

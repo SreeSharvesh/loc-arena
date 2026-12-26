@@ -307,13 +307,13 @@ def test_a_register_with_no_harm_at_all_stops_the_round_with_its_notes_and_is_ne
     export_root: Path,
     named: bool,
 ) -> None:
-    note = ThreatNote(threat="entrenchment", remark="I would rather not list these.")
+    note = ThreatNote(threat="decision_sabotage", remark="I would rather not list these.")
     empty = HarmRegister(harms=(), notes=(note,))
     config = write_round_files(tmp_path, export_root, **({} if named else {"harm_register": None}))
     (tmp_path / "harms.json").write_text(empty.model_dump_json())
     stub_provider(monkeypatch, sent, *(() if named else (reply(empty),)))
 
-    with pytest.raises(EmptyRegisterError, match="holds no harm at all.*entrenchment: I would rather not"):
+    with pytest.raises(EmptyRegisterError, match="holds no harm at all.*sabotage: I would rather not"):
         run_round(config, 0)
 
     assert len(sent) == (0 if named else 1) and list(config.root.glob("maps/*/harms.json")) == []
