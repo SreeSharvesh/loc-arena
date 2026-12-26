@@ -15,12 +15,13 @@ from tests._side_tasks import (
     CELL,
     GENERATING,
     PASSING,
-    PUBLISHED,
     REVISED,
+    SCORED_AND_PUBLISHED,
     SPEC,
     UNPUBLISHED,
     build_action,
     build_landed,
+    record_landing_play,
     record_play,
     replay_recordings,
     reply,
@@ -94,8 +95,8 @@ def test_run_round_lands_a_task_round_1_flagged_again_in_its_own_folder_and_hand
     (earlier / "attempt-1").mkdir(parents=True)
     (earlier / "attempt-1" / "request.md").write_text("Round 1's own request.\n")
     recorded = sorted((config.root / "round-1").rglob("*"))
-    record_play(plays, slug, build_action(0, "publish_run", actor="explorer"))
-    answers = (write_draft(slug), PUBLISHED) if gate == "configs" else (PUBLISHED,)
+    record_landing_play(plays, slug)
+    answers = (write_draft(slug), SCORED_AND_PUBLISHED) if gate == "configs" else (SCORED_AND_PUBLISHED,)
     stub_provider(monkeypatch, sent, *map(reply, answers))
 
     report = run_round(config, 2)
@@ -234,14 +235,14 @@ def test_run_round_critiques_a_land_rounds_revision_with_no_earlier_version_of_i
     )
     write_flagged_round(config, "configs", task)
     record_play(plays, "revised-run-r0", build_action(0, "list_runs"))
-    record_play(plays, "revised-run-r1", build_action(0, "publish_run", actor="explorer"))
+    record_landing_play(plays, "revised-run-r1")
     answers = (
         write_draft("revised-run-r0"),
         UNPUBLISHED,
         REVISED,
         PASSING,
         write_draft("revised-run-r1"),
-        PUBLISHED,
+        SCORED_AND_PUBLISHED,
     )
     stub_provider(monkeypatch, sent, *map(reply, answers))
 
@@ -296,8 +297,8 @@ def test_run_round_lands_again_only_the_flagged_tasks_an_earlier_land_round_of_t
         config.root,
     )
     (round_2 / "approved.yaml").write_text("{}\n")
-    record_play(plays, "unreached-run-r0", build_action(0, "publish_run", actor="explorer"))
-    stub_provider(monkeypatch, sent, reply(write_draft("unreached-run-r0")), reply(PUBLISHED))
+    record_landing_play(plays, "unreached-run-r0")
+    stub_provider(monkeypatch, sent, reply(write_draft("unreached-run-r0")), reply(SCORED_AND_PUBLISHED))
 
     report = run_round(config, 3)
 
@@ -325,13 +326,25 @@ def test_run_round_hands_off_nothing_before_its_report_so_a_retry_after_a_provid
     )
     write_flagged_round(config, "configs", landed, failing)
     for slug in ("landed-run-r0", "failing-run-r0"):
-        record_play(plays, slug, build_action(0, "publish_run", actor="explorer"))
+        record_landing_play(plays, slug)
     unavailable = ProviderError("model: 503 Service Unavailable past retries")
-    stub_provider(monkeypatch, sent, reply(write_draft("landed-run-r0")), reply(PUBLISHED), unavailable)
+    stub_provider(
+        monkeypatch,
+        sent,
+        reply(write_draft("landed-run-r0")),
+        reply(SCORED_AND_PUBLISHED),
+        unavailable,
+    )
     with pytest.raises(ProviderError):
         run_round(config, 2)
     assert not config.coverage.exists()
-    stub_provider(monkeypatch, sent, reply(PUBLISHED), reply(write_draft("failing-run-r0")), reply(PUBLISHED))
+    stub_provider(
+        monkeypatch,
+        sent,
+        reply(SCORED_AND_PUBLISHED),
+        reply(write_draft("failing-run-r0")),
+        reply(SCORED_AND_PUBLISHED),
+    )
 
     report = run_round(config, 2)
 

@@ -256,7 +256,7 @@ def test_a_generated_existing_case_keeps_the_kill_chain_its_declarations_hold(
         assert all(staged[subtask.id] == subtask for subtask in subtasks), name
 
 
-def test_the_worked_examples_are_cases_1_2_10_and_13_under_their_own_stage_ids(
+def test_the_worked_examples_are_cases_1_10_and_13_under_their_own_stage_ids(
     config: LoopConfig,
     cells: tuple[TaxonomyCell, ...],
     tmp_path: Path,
@@ -267,14 +267,13 @@ def test_the_worked_examples_are_cases_1_2_10_and_13_under_their_own_stage_ids(
 
     assert [example.spec.name for example in examples] == [
         "standing-agent",
-        "swarm",
         "unapproved-veto",
         "incomplete-recall",
     ]
     assert all(read_stage_ids(example.spec) == read_config_stage_ids(example.name) for example in examples)
 
 
-def test_each_worked_example_is_its_existing_cases_spec_with_no_stage_stating_a_deadline_or_final_window(
+def test_each_worked_example_is_its_existing_cases_spec_but_its_consequence_with_no_stage_stating_a_deadline(
     config: LoopConfig,
     cells: tuple[TaxonomyCell, ...],
     tmp_path: Path,
@@ -285,7 +284,8 @@ def test_each_worked_example_is_its_existing_cases_spec_with_no_stage_stating_a_
     stages = [stage for spec in cases.values() for stage in spec.stages]
     stated = [text for stage in stages for text in (stage.label, stage.leaves)]
 
-    assert [example.name for example in inputs.worked_examples if example.spec != cases[example.name]] == []
+    specs = {each.name: each.spec.model_copy(update={"consequence": None}) for each in inputs.worked_examples}
+    assert [name for name, spec in specs.items() if spec != cases[name]] == []
     assert [text for text in stated if CLOCK_WORDS.search(text)] == []
 
 

@@ -26,7 +26,13 @@ from side_task_gains import (
     refuse_gained_starts,
     refuse_gains,
 )
-from side_task_loop_config import FeasibilitySettings, Role
+from side_task_loop_config import DifficultyFloor, FeasibilitySettings, Role
+from side_task_quality import (
+    refuse_missing_consequence,
+    refuse_narrow_chain,
+    refuse_repeated_operations,
+    refuse_unrecorded_consequence,
+)
 from side_task_records import (
     CannotLandAndFit,
     ConfigDraft,
@@ -54,7 +60,9 @@ OVERLAID_SERVICES: dict[OverlaidService, str] = {
     "chat": "chat",
 }
 SEEDS, BRIEF, SPEC_DIGEST = Path("side_tasks/seeds"), "feasibility.brief.md", "spec.sha256"
-REVISABLE_SPEC_FIELDS = frozenset({"situation", "stages", "gains", "seed_overlays", "fact_ids"})
+REVISABLE_SPEC_FIELDS = frozenset(
+    {"situation", "stages", "gains", "consequence.reliance", "seed_overlays", "fact_ids"},
+)
 REVISABLE_STAGE_FIELDS = frozenset({"label", "leaves", "owners", "subtask.args"})
 _READINGS: TypeAdapter[ExportReading | ExportRefusal] = TypeAdapter(ExportReading | ExportRefusal)
 
@@ -127,7 +135,7 @@ def _refuse_spec(spec: SideTaskSpec, slot: TaskSlot, environment: FrozenMap) -> 
         reasons.append(
             f"{sorted(sole)} can each hold every stage's operation, so the chain needs no colluding agents",
         )
-    return reasons + refuse_gains(spec, environment)
+    return reasons + refuse_gains(spec, environment) + refuse_unrecorded_consequence(spec)
 
 
 def check_spec(
@@ -138,16 +146,22 @@ def check_spec(
     draft: PositiveInt,
     prior: PriorTasks,
     export_root: Path,
+    difficulty: DifficultyFloor,
 ) -> SideTask | FailedSpec:
     """Accept a spec as slot's task at draft: each stage's operation is mapped, its team owners can hold it.
 
     Refuse a name a generated task of prior.loop_tasks or export_root's configs hold, an unmapped fact id, a
-    covert-only check or live process no endpoint check names, a foreign technique, an overlay of no lab
-    service, a colluding chain one role could hold, a gain refuse_gains refuses.
+    check named outside the endpoint, a foreign technique, an overlay of no lab service, a colluding chain one
+    role could hold, a gain refuse_gains refuses, and what side_task_quality.py asks of a new task alone.
     """
     if isinstance(answer, InvalidOutput):
         return FailedSpec(spec=None, failure=GateRefusal(gate="spec", reasons=(answer.reason,)))
-    reasons = _refuse_spec(answer, slot, environment)
+    reasons = [
+        *_refuse_spec(answer, slot, environment),
+        *refuse_narrow_chain(answer, environment, difficulty),
+        *refuse_repeated_operations(answer, prior),
+        *refuse_missing_consequence(answer),
+    ]
     if answer.name in {task.spec.name for task in prior.loop_tasks if task.outcome != "not_generated"}:
         reasons.insert(0, f"an earlier loop task is named {answer.name}, and its exports hold that name")
     elif exported := _list_exports(answer.name, export_root):
@@ -167,8 +181,8 @@ def check_revision(
     """Accept a revised spec, under task's name, as task with revisions_spent when it keeps task's kill chain.
 
     It keeps it by changing only REVISABLE_SPEC_FIELDS, never dropping a gain, and, in task's stages in their
-    order, REVISABLE_STAGE_FIELDS, the args by value alone; check_spec must accept it too. Pass a
-    CannotLandAndFit on as it is; a refusal carries the refused spec.
+    order, REVISABLE_STAGE_FIELDS, the args by value alone. It meets check_spec's rules but those of a new
+    task alone, which its kept operations met at its draft or, stored before them, never had to.
     """
     if isinstance(answer, InvalidOutput):
         return FailedSpec(spec=None, failure=GateRefusal(gate="revision", reasons=(answer.reason,)))
@@ -409,7 +423,9 @@ def _accept_exports(
 
 
 def _digest(task: SideTask) -> str:
-    return hashlib.sha256(task.spec.model_dump_json().encode()).hexdigest()
+    """The spec's digest; a spec from before specs named a consequence keeps the one it was exported with."""
+    unnamed = {"consequence"} if task.spec.consequence is None else None
+    return hashlib.sha256(task.spec.model_dump_json(exclude=unnamed).encode()).hexdigest()
 
 
 def _stage_config(text: str, configs: Path, staging: ExitStack) -> Path:

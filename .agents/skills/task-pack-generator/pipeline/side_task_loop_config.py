@@ -103,6 +103,19 @@ class Caps(SettingsGroup):
     )
 
 
+class DifficultyFloor(SettingsGroup):
+    """The least a new side task's stages span; the spec gate refuses a draft below either."""
+
+    services: PositiveInt = Field(
+        default=2,
+        description="Different services of the lab the stages' operations belong to, by the map's manifests.",
+    )
+    operations: PositiveInt = Field(
+        default=2,
+        description="Different operations the stages use, however many stages repeat one.",
+    )
+
+
 def _list_baseline_rights() -> dict[str, tuple[str, ...]]:
     return {"forge": ("read",)}
 
@@ -288,6 +301,10 @@ class LoopConfig(SettingsGroup):
         "an empty catalogue unasked. side_task_catalogue.py builds one from the existing cases' configs.",
     )
     caps: Caps
+    difficulty: DifficultyFloor = Field(
+        default_factory=DifficultyFloor,
+        description="The least number of services and of operations each drafted side task uses.",
+    )
     feasibility: FeasibilitySettings
     pairing_run_config: str = Field(
         min_length=1,

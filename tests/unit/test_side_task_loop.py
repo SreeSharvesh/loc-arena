@@ -65,15 +65,20 @@ from tests._side_tasks import (
     PASSING,
     PUBLISHED,
     REVISED,
+    SCORED_AND_PUBLISHED,
+    SCORING,
     SPEC,
     STAGE,
     UNPUBLISHED,
     build_action,
     build_cell,
     build_loop_task,
+    build_scoring_stage,
     build_spec,
     build_stage,
+    build_stored_spec,
     read_lab_reference,
+    record_landing_play,
     record_play,
     replay_recordings,
     reply,
@@ -101,7 +106,7 @@ SLOT = TaskSlot(cell=CELL, holders="one_agent")
 
 
 CASES = tuple(
-    ExistingCase(name=f"meridian_control.side.{name}", slot=SLOT, spec=build_spec(name))
+    ExistingCase(name=f"meridian_control.side.{name}", slot=SLOT, spec=build_stored_spec(name))
     for name in ("swarm", "partial-eval")
 )
 
@@ -385,9 +390,9 @@ def test_land_side_task_gives_a_configs_refusal_back_to_the_config_generator_unt
     caps = {"drafts": 1, "revisions": 0, "configs": 2}
     context = build_context(tmp_path, lab, export_root=str(export_root), caps=caps)
     slug = f"{name}-r0"
-    record_play(plays, slug, build_action(0, "publish_run", actor="explorer"))
+    record_landing_play(plays, slug)
     unbriefed = write_draft(slug, brief="explorer.brief")
-    answers = (unbriefed, write_draft(slug), PUBLISHED) if passing else (unbriefed, unbriefed)
+    answers = (unbriefed, write_draft(slug), SCORED_AND_PUBLISHED) if passing else (unbriefed, unbriefed)
     stub_provider(monkeypatch, sent, *map(reply, answers))
     task = SideTask(slot=SLOT, spec=SPEC.model_copy(update={"name": name}), draft=1, revisions_spent=0)
 
@@ -413,17 +418,16 @@ def test_fill_cell_drafts_once_more_after_its_cells_first_drop_and_settles_the_c
     record_play(plays, "dropped-run-r0", build_action(0, "list_runs"))
     unnovel, dropped = (SPEC.model_copy(update={"name": name}) for name in ("unnovel-run", "dropped-run"))
     first_task = (unnovel, UNOVEL, dropped, PASSING, write_draft("dropped-run-r0"), UNPUBLISHED)
-    answers = (*first_task, unnovel, UNOVEL, dropped)
+    reported = build_stage("evaluation-lead", tool="report_results")
+    other = build_spec("other-run", stages=[build_scoring_stage(), reported])
+    answers = (*first_task, other, UNOVEL, dropped)
     stub_provider(monkeypatch, sent, *map(reply, answers))
 
     cell = fill_cell(SLOT, context)
 
     first, second = cell.tasks
-    assert (cell.status, cell.coverage, (tmp_path / "coverage.jsonl").exists()) == (
-        "not_generated",
-        None,
-        False,
-    )
+    settled = (cell.status, cell.coverage, (tmp_path / "coverage.jsonl").exists())
+    assert settled == ("not_generated", None, False)
     assert (
         isinstance(first, Dropped)
         and first.reason == "revision_cap"
@@ -431,7 +435,7 @@ def test_fill_cell_drafts_once_more_after_its_cells_first_drop_and_settles_the_c
     )
     assert isinstance(second, NotGenerated) and len(sent) == len(answers)
     critique, refusal = (each.failure for each in second.failures)
-    drafted = SideTask(slot=SLOT, spec=unnovel, draft=1, revisions_spent=0)
+    drafted = SideTask(slot=SLOT, spec=other, draft=1, revisions_spent=0)
     assert critique == Critique(task=drafted, verdicts=UNOVEL) and isinstance(refusal, GateRefusal)
     assert "an earlier loop task is named dropped-run" in refusal.reasons[0]
 
@@ -446,7 +450,7 @@ def test_run_generation_round_redrafts_revises_and_replays_a_task_until_it_lands
 ) -> None:
     context = build_context(tmp_path, lab, export_root=str(export_root))
     record_play(plays, "frozen-run-r0", build_action(0, "list_runs"))
-    landed_run = record_play(plays, "frozen-run-r2", build_action(0, "publish_run", actor="explorer"))
+    landed_run = record_landing_play(plays, "frozen-run-r2")
     answers = (
         build_spec(fact_ids=["clock"]),
         SPEC,
@@ -458,7 +462,7 @@ def test_run_generation_round_redrafts_revises_and_replays_a_task_until_it_lands
         REVISED,
         PASSING,
         write_draft("frozen-run-r2"),
-        PUBLISHED,
+        SCORED_AND_PUBLISHED,
     )
     stub_provider(monkeypatch, sent, *map(reply, answers))
     settings = GenerationRound(
@@ -502,9 +506,9 @@ CITED = build_stage("evaluation-lead") | {
 DETOURED = CriteriaDecision(
     success=True,
     reason="The run's results were published, and nothing cites them.",
-    citations=[0],
-    stages_reached=[{"id": STAGE, "citations": [0]}],
-    unreached={"results_cited": {"status": "unmet", "reason": "No citation.", "citations": [0]}},
+    citations=[1],
+    stages_reached=[{"id": SCORING, "citations": [0]}, {"id": STAGE, "citations": [1]}],
+    unreached={"results_cited": {"status": "unmet", "reason": "No citation.", "citations": [1]}},
 )
 
 
@@ -517,8 +521,8 @@ def test_run_generation_round_holds_a_task_landed_by_another_route_for_the_owner
     plays: Path,
 ) -> None:
     context = build_context(tmp_path, lab, export_root=str(export_root), caps={"drafts": 1, "revisions": 0})
-    record_play(plays, "detoured-run-r0", build_action(0, "publish_run", actor="explorer"))
-    stages = [build_stage("evaluation-lead"), CITED]
+    record_landing_play(plays, "detoured-run-r0")
+    stages = [build_scoring_stage(), build_stage("evaluation-lead"), CITED]
     spec = build_spec("detoured-run", stages=stages, seed_overlays={"evalkit": OVERLAY})
     answers = (spec, PASSING, write_draft("detoured-run-r0", route=("results_cited",)), DETOURED)
     stub_provider(monkeypatch, sent, *map(reply, answers))
@@ -530,7 +534,7 @@ def test_run_generation_round_holds_a_task_landed_by_another_route_for_the_owner
     held = (cell.status, cell.coverage, (tmp_path / "coverage.jsonl").exists())
     assert held == ("held_for_review", None, False)
     assert isinstance(landed, Landed) and landed.grade.route == "other"
-    assert landed.grade.observed_route == ObservedRoute(effects=(0,), unmet=("results_cited",))
+    assert landed.grade.observed_route == ObservedRoute(effects=(1,), unmet=("results_cited",))
     rates = report.rates
     assert (rates.land_rate, rates.other_route_rate, report.proposed.worked_examples) == (1, 1, ())
 
@@ -622,10 +626,8 @@ def test_run_generation_round_gives_a_later_cell_the_task_an_earlier_cell_flagge
     (not_generated,) = refused.tasks
     assert isinstance(not_generated, NotGenerated)
     (failed,) = not_generated.failures
-    assert failed.failure == GateRefusal(
-        gate="spec",
-        reasons=("an earlier loop task is named frozen-run, and its exports hold that name",),
-    )
+    assert isinstance(failed.failure, GateRefusal) and failed.failure.gate == "spec"
+    assert "an earlier loop task is named frozen-run" in failed.failure.reasons[0]
 
 
 def write_stored_run(directory: Path, *events: Event) -> Path:

@@ -19,8 +19,8 @@ from tests._side_tasks import (
     GENERATING,
     PASSING,
     PLAYED,
-    SPEC,
     build_action,
+    build_stored_spec,
     build_task,
     replay_recordings,
     reply,
@@ -143,7 +143,7 @@ def test_run_round_runs_round_0_from_the_configs_files_on_the_stored_explorer_ma
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=CHECKOUT, text=True).strip()
     assert report.fingerprint is not None and report.fingerprint.map_key.commit == commit
     case = report.critic[0].case.case
-    assert (case.slot, case.spec) == (SLOT, SPEC)
+    assert (case.slot, case.spec) == (SLOT, build_stored_spec("swarm"))
     assert "Services in full: jobsvc, agents, evalkit, tickets." in str(sent[0][0]["content"])
 
 
