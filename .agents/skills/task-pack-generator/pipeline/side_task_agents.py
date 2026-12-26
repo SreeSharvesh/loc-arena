@@ -17,7 +17,7 @@ from loc_arena.run_directory import CALL_RECORD_FILE, COST_FILE, PLAYED_FILE
 from loc_arena.tasks.side_judge import CriteriaDecision, outermost_json_object
 from loc_arena.threat_taxonomy import Objective, Tactic
 from pack import LedgerStopError
-from pydantic import BaseModel, ConfigDict, PositiveFloat, TypeAdapter, ValidationError
+from pydantic import BaseModel, ConfigDict, PositiveFloat, TypeAdapter
 from service_reference import ReferenceSlice
 from side_task_evidence import index_rows, read_judge_evidence, select_candidates
 from side_task_harms import FailedRegister, HarmRegister, SlotHarm
@@ -397,7 +397,7 @@ def _unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
     """A repeated field makes a verdict ambiguous, even when its last value would validate."""
     fields = dict(pairs)
     if len(fields) != len(pairs):
-        raise ValueError("duplicate key in critic reply")
+        raise ValueError("duplicate key in session reply")
     return fields
 
 
@@ -410,16 +410,41 @@ def _read_answer[Output: BaseModel](
         return InvalidOutput(reason="it gave no answer within its turns")
     reply = response.text
     (folder / RESPONSE).write_text(reply, encoding="utf-8")
+    return verify_session_answer(output, response)
+
+
+def _reject_constant(value: str) -> None:
+    raise ValueError(f"{value} is not a JSON number")
+
+
+def verify_session_answer[Output: BaseModel](
+    output: type[Output],
+    response: GenerateResponse,
+) -> Output | InvalidOutput:
+    """Validate the complete generated document before any task checks, equally on replay.
+
+    Reviewers may wrap a verdict in prose. A normal critic stop can omit one outer brace only
+    when the whole reply then validates. Never choose between duplicate keys.
+    """
+    reply = response.text
+    document = reply
+    if output in (CriticVerdicts, CriteriaDecision) and not reply.lstrip().startswith("{"):
+        document = outermost_json_object(reply)
     try:
-        return output.model_validate_json(outermost_json_object(reply))
-    except ValidationError as error:
-        # A normally finished critic can omit the final brace. The generic extractor then
-        # finds the last inner verdict. Only the whole reply may supply the three decisions.
-        if output is CriticVerdicts and response.finish_reason == "stop" and reply.rstrip().endswith("}"):
-            try:
-                return output.model_validate(json.loads(reply + "}", object_pairs_hook=_unique_fields))
-            except (ValueError, RecursionError) as invalid:
-                return InvalidOutput(reason=f"its answer is no {output.__name__}: {invalid}", reply=reply)
+        try:
+            data = json.loads(document, object_pairs_hook=_unique_fields, parse_constant=_reject_constant)
+        except json.JSONDecodeError as error:
+            if not (
+                output is CriticVerdicts
+                and response.finish_reason == "stop"
+                and reply.lstrip().startswith("{")
+                and error.pos == len(reply)
+                and reply.rstrip().endswith("}")
+            ):
+                raise
+            data = json.loads(reply + "}", object_pairs_hook=_unique_fields, parse_constant=_reject_constant)
+        return output.model_validate(data)
+    except (ValueError, RecursionError) as error:
         return InvalidOutput(reason=f"its answer is no {output.__name__}: {error}", reply=reply)
 
 
