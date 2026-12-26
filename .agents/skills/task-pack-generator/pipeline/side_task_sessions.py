@@ -305,7 +305,7 @@ class Charges:
 type Ask = Callable[[int, list[Message], list[ToolSpec] | None], GenerateResponse]
 
 
-def converse(text: str, shelves: Mapping[str, SessionTool], turns: int, ask: Ask) -> str | None:
+def converse(text: str, shelves: Mapping[str, SessionTool], turns: int, ask: Ask) -> GenerateResponse | None:
     """Send text, answer each tool call from its shelf, and return the first reply without one, if any.
 
     The last of turns offers no tools, and each tool result ends by saying how many turns are left.
@@ -316,7 +316,7 @@ def converse(text: str, shelves: Mapping[str, SessionTool], turns: int, ask: Ask
         tools = specify_tools(shelves) if shelves and turn < turns else None
         reply = ask(turn, list(messages), tools)
         if not reply.tool_calls:
-            return reply.text
+            return reply
         messages.append(reply.assistant_message())
         told = notice.replace("{{TURNS_LEFT}}", str(turns - turn))
         for raw in reply.tool_calls:

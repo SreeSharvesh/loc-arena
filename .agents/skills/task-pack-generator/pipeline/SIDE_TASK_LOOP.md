@@ -481,6 +481,11 @@ three criteria for the redraft and `critique_pass_rate`, but keeps why as `unans
 refused. A generation round with `hand_checks`, a person's verdicts on earlier rounds' runs, rates the judge against
 them before its first slot, refusing a run no earlier round judged.
 
+The critic keeps its original reply and finish reason for replay. If a reply ends normally (`stop`) and fails
+validation, the reader can close one missing outer JSON brace. The entire reply must then supply all three
+verdicts and their reasons, with no duplicate keys. The reader never fills in a decision or accepts a reply
+cut at the token limit.
+
 Every report keeps a fingerprint of what it ran on: the map key, which names the commit; the sha256 of the harm
 register the round read, as its `harms.json` holds it; the sha256 of each session prompt, the spec guide, the
 worked examples, the catalogue and the service reference's settings; the critic rules in force; and the sha256 of each

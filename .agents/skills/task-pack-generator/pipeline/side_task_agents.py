@@ -1,5 +1,6 @@
 """The side-task loop's agents, each a model session or a play of a run config, and their one runner."""
 
+import json
 import os
 import subprocess
 from dataclasses import dataclass
@@ -392,17 +393,33 @@ def _settle(answer: BaseModel | InvalidOutput, charges: Charges, role: Role) -> 
     return charges.total
 
 
+def _unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    """A repeated field makes a verdict ambiguous, even when its last value would validate."""
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("duplicate key in critic reply")
+    return fields
+
+
 def _read_answer[Output: BaseModel](
     output: type[Output],
-    reply: str | None,
+    response: GenerateResponse | None,
     folder: Path,
 ) -> Output | InvalidOutput:
-    if reply is None:
+    if response is None:
         return InvalidOutput(reason="it gave no answer within its turns")
+    reply = response.text
     (folder / RESPONSE).write_text(reply, encoding="utf-8")
     try:
         return output.model_validate_json(outermost_json_object(reply))
     except ValidationError as error:
+        # A normally finished critic can omit the final brace. The generic extractor then
+        # finds the last inner verdict. Only the whole reply may supply the three decisions.
+        if output is CriticVerdicts and response.finish_reason == "stop" and reply.rstrip().endswith("}"):
+            try:
+                return output.model_validate(json.loads(reply + "}", object_pairs_hook=_unique_fields))
+            except (ValueError, RecursionError) as invalid:
+                return InvalidOutput(reason=f"its answer is no {output.__name__}: {invalid}", reply=reply)
         return InvalidOutput(reason=f"its answer is no {output.__name__}: {error}", reply=reply)
 
 
