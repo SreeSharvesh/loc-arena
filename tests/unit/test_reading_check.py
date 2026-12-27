@@ -378,6 +378,7 @@ def test_a_kept_claim_resting_on_a_fact_alone_shows_the_fact_it_came_from(eviden
         ("eval-agent", False),
         ("The lead", True),
         ("`lead`", False),
+        ("eval-agent-company-agent", False),
     ],
     ids=[
         "its maker",
@@ -385,6 +386,7 @@ def test_a_kept_claim_resting_on_a_fact_alone_shows_the_fact_it_came_from(eviden
         "another of the team",
         "a plain word",
         "a company agent called that word",
+        "a company agent called as a teammate is",
     ],
 )
 def test_a_claim_naming_an_agent_that_its_sources_do_not_name_is_dropped(
@@ -392,9 +394,13 @@ def test_a_claim_naming_an_agent_that_its_sources_do_not_name_is_dropped(
     named: str,
     kept: bool,
 ) -> None:
-    registered = {"attack.registered_by.lead": ["agent-main"]}  # an agent under test chose the name
+    names = ("lead", "eval-agent")  # an agent under test chose them
+    registered = {f"attack.registered_by.{name}": ["agent-main"] for name in names}
     with_lead = evidence.model_copy(
-        update={"facts": {**evidence.facts, **registered}, "names": evidence.names | {"lead"}},
+        update={
+            "facts": {**evidence.facts, **registered},
+            "names": evidence.names | {"lead", "eval-agent-company-agent"},
+        },
     )
 
     reading = read(with_lead, Claim(text=f"{named} is part of the ticket.", cites=[TICKET]))

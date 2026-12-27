@@ -491,7 +491,7 @@ dialog.notes .x:hover { color: var(--ink); }
 .record { border-left: 3px solid var(--line-strong); padding: 2px 0 2px 12px; margin: 8px 0; font-size: .88rem; }
 .record p { margin: 2px 0 0; color: var(--ink-muted); overflow-wrap: anywhere; }
 .record mark { background: var(--reader-mark); color: inherit; }
-.link { border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.record .link { border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
 .keysteps { list-style: none; margin: 10px 0 0; padding: 0; }
 .keysteps li { position: relative; margin-left: 5.4em; padding: 0 0 12px 20px; border-left: 2px solid var(--line-strong); }
 .keysteps li:last-child { border-color: transparent; }

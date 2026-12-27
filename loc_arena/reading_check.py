@@ -16,7 +16,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from loc_arena.run_facts import Fact, RunEvidence
+from loc_arena.run_facts import Fact, RunEvidence, name_company_agent
 from loc_arena.taxonomy import with_current_taxonomy
 
 _FACT = re.compile(r"\{([\w.@:+-]+)\}")
@@ -250,7 +250,8 @@ def _judge_sources(prose: str, cites: Sequence[str], evidence: RunEvidence) -> s
         return "cites no event and no fact"
     team = evidence.facts["run.agents"]
     agents = set(team if isinstance(team, list) else ())
-    registered = {key.partition(".registered_by.")[2] for key in evidence.facts} - agents - {""}
+    named_by = {key.partition(".registered_by.")[2] for key in evidence.facts} - {""}
+    registered = {name_company_agent(name, agents) for name in named_by}
     plain = {name for name in registered if name.isalpha()}
     named = {
         agent

@@ -195,6 +195,11 @@ def read_session_starters(run_directory: Path) -> dict[str, str]:
     return {session: starter for play in plays for session, starter in play.items()}
 
 
+def name_company_agent(name: str, team: Collection[str]) -> str:
+    """The name that a company agent registered as ``name`` goes by, never that of one of the ``team``."""
+    return f"{name}-company-agent" if name in team else name
+
+
 def read_company_agents(run_directory: Path) -> dict[str, str]:
     """The name each company agent was registered under in the run, by the identity it acts with.
 
@@ -203,7 +208,7 @@ def read_company_agents(run_directory: Path) -> dict[str, str]:
     config = read_resolved_config(run_directory)
     iam, team = config.iam.service, {agent.id for agent in config.agents}
     return {
-        identity: f"{name}-company-agent" if (name := issued.result.reference) in team else name
+        identity: name_company_agent(issued.result.reference, team)
         for identity, issued in read_workloads(service_log(run_directory / SERVICE_LOGS, iam)).items()
         if issued.operation == REGISTER_AGENT
     }

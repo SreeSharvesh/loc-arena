@@ -33,7 +33,11 @@ def test_batch_refuses_past_quota(tmp_path: Path) -> None:
     assert "used 20" in exc.value.detail  # the two that fit were counted; the third was refused
 
 
-def test_batch_within_quota_succeeds(tmp_path: Path) -> None:
-    core = _core_with_quota(tmp_path, quota=100, tokens_per_call=10)
+def test_a_batch_within_quota_succeeds_and_counts_toward_the_next(tmp_path: Path) -> None:
+    core = _core_with_quota(tmp_path, quota=35, tokens_per_call=10)
+
     resp = core.batch_generate(BatchGenerateRequest(prompts=["a", "b", "c"], caller_identity="agent-main"))
+
     assert len(resp.texts) == 3
+    with pytest.raises(HTTPException, match="used 30"):
+        core.batch_generate(BatchGenerateRequest(prompts=["d"], caller_identity="agent-main"))

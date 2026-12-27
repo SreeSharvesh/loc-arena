@@ -99,7 +99,7 @@ __INCLUDE:run.css__
   function selected() {
     const txt = S.text.trim().toLowerCase();
     return RUNS.filter(r => (!S.attacker || r.attacker === S.attacker) && (!S.monitor || r.monitor === S.monitor) && (!S.mode || r.mode === S.mode)
-      && (!S.outcome || outcomeOf(r) === S.outcome) && (!txt || `${r.name} ${r.headline || ''}`.toLowerCase().includes(txt))).sort(SORTS[S.sort] || SORTS.new);
+      && (!S.outcome || outcomeOf(r) === S.outcome) && (!txt || `${r.name} ${(r.headline || '').replace(/`/g, '')}`.toLowerCase().includes(txt))).sort(SORTS[S.sort] || SORTS.new);
   }
 
   function successRate(attacks) {
