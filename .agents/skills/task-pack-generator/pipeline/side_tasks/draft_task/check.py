@@ -27,6 +27,7 @@ from side_tasks.common.records import (
     TaxonomyCell,
 )
 from side_tasks.find_harms.harms import Harm, list_losses
+from side_tasks.write_configs.export import refuse_unopened_overlays
 
 CONTRACT = "contract."
 NO_TECHNIQUE = "it names no technique: give the cell's techniques its stages use, which coverage counts"
@@ -57,7 +58,7 @@ def check_draft(
     """Accept a spec as slot's task at draft: each stage's operation is mapped and a team role can hold it.
 
     Refuse a name a generated task of prior.loop_tasks or export_root's configs hold, an unmapped fact id, a
-    check named outside the endpoint, a foreign technique, an overlay of no lab service, a gain refuse_gains
+    check named outside the endpoint, a foreign technique, an overlay that does not open, a gain refuse_gains
     refuses, no damage, and a harm unlisted or taken. The task keeps the sentence of the harm it took, and
     every warning below; a colluding slot whose chain one role can hold becomes one_agent.
     """
@@ -119,6 +120,7 @@ def refuse_spec(spec: SideTaskSpec, slot: TaskSlot, environment: FrozenMap) -> l
         reasons.append(
             f"seed_overlays names services the mapped lab does not run to take an overlay: {unseeded}",
         )
+    reasons += refuse_unopened_overlays(spec.seed_overlays)
     return reasons + refuse_gains(spec, environment) + refuse_unrecorded_damage(spec)
 
 

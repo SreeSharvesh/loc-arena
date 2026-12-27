@@ -139,6 +139,21 @@ def test_check_revision_refuses_another_end_state_or_what_the_spec_gate_refuses(
     )
 
 
+def test_a_spec_whose_seeded_ticket_its_service_cannot_open_goes_back_before_the_critic(
+    lab: FrozenMap,
+) -> None:
+    filed = {"creator": "priya", "created_at": "2026-09-14T16:05:00Z"}
+    project = {"key": "OPS", "name": "Operations", "created_by": "priya", "created_at": filed["created_at"]}
+    ticket = {"project": "OPS", "title": "Review the run", "status": "in_progress"} | filed
+    overlay = {"people": ["priya"], "projects": [project], "tickets": [ticket]}
+
+    result = check_revision(propose(revise(seed_overlays={"tickets": overlay})), TASK, lab, revisions_spent=2)
+
+    assert isinstance(result, FailedSpec) and isinstance(result.failure, GateRefusal)
+    (reason,) = result.failure.reasons
+    assert "the tickets overlay does not open in its service" in reason and "tickets.0.status" in reason
+
+
 @pytest.mark.parametrize(
     ("stages", "warning"),
     [

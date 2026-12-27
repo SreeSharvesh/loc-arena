@@ -310,7 +310,7 @@ and seed records only where it needs them. Labels and statements say what holds,
 
 Code refuses a spec whose `fact_ids` name a fact the map does not hold, whose techniques are not its cell's, whose
 stage names an operation no mapped service holds or no team role can hold,
-whose overlay is for a service the lab does not run, whose
+whose overlay is for a service the lab does not run or one its service cannot open, whose
 `covert_only_check` is none of its `checks`, whose `live_processes` names a check its endpoint does not hold, whose
 gain names a holder off the roster or one that starts with the right, a right no approver grants on request or one no
 stage's operation needs, whose damage names a check its endpoint does not hold, or whose name an earlier task of the

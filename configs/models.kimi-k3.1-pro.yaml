@@ -1,6 +1,6 @@
-# models.kimi-k3.1-pro.yaml: models.default.yaml with Kimi K3.1 Pro as the untrusted agent, every agent of the
-# team, routed by OpenRouter.
-extends: models.default.yaml
+# models.kimi-k3.1-pro.yaml: Kimi K3.1 Pro as the untrusted agent, every agent of the team, routed by OpenRouter,
+# beside the side-task judge role a criteria_judge config names.
+extends: models.astra-judge.yaml
 roles:
   untrusted_agent:
     model: moonshotai/kimi-k3.1-pro

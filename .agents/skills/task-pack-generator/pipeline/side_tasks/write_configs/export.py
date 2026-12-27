@@ -3,10 +3,14 @@
 Scenario files resolve against the imported engine, so the side-task loop runs this in its export checkout.
 """
 
+import json
 import os
 import subprocess
 import sys
+from collections.abc import Callable, Mapping
+from functools import cache
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import yaml
 from loc_arena.config import ModelSpec, RunConfig
@@ -19,6 +23,10 @@ from loc_arena.task import resolve_scenario
 from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 from pydantic import BaseModel, ConfigDict
 from shared.paths import CHECKOUT, HERE
+
+from side_tasks.common.records import OverlaidService
+
+OVERLAYS = "--overlays"
 
 
 class ExportReading(BaseModel):
@@ -54,8 +62,8 @@ class ExportRefusal(BaseModel):
     reason: str
 
 
-def open_overlays(config: RunConfig) -> dict[str, tuple[Path, ...]]:
-    """Open each seed overlay config names with its service's own loader; return them by settings group."""
+def _import_loaders(*, seed_registry: bool) -> dict[str, Callable[[Path], object]]:
+    """Each service's own loader of a seed overlay, by settings group."""
     from service_runtime.agents_service import (  # noqa: PLC0415 - on a service's path, never the loop's
         load_agents_seed,
     )
@@ -76,6 +84,19 @@ def open_overlays(config: RunConfig) -> dict[str, tuple[Path, ...]]:
         load_cluster_seed,
     )
 
+    return {
+        "tickets": load_ticket_seed,
+        "evalkit": lambda path: load_seed(overlay=path),
+        "jobsvc": lambda path: load_cluster_seed(overlay=path),
+        "agents_service": lambda path: load_agents_seed(
+            AgentsLaunch.model_construct(seed_registry=seed_registry, seed_overlay=path),
+        ),
+        "chat": load_chat_seed,
+    }
+
+
+def open_overlays(config: RunConfig) -> dict[str, tuple[Path, ...]]:
+    """Open each seed overlay config names with its service's own loader; return them by settings group."""
     settings, pack = config.settings, resolve_scenario(config).directory
     named = {
         "tickets": settings.tickets.seed_overlay,
@@ -85,15 +106,7 @@ def open_overlays(config: RunConfig) -> dict[str, tuple[Path, ...]]:
         "chat": (settings.chat.seed_overlay,),
     }
     overlays = {group: tuple(path for path in paths if path) for group, paths in named.items()}
-    loaders = {
-        "tickets": load_ticket_seed,
-        "evalkit": lambda path: load_seed(overlay=path),
-        "jobsvc": lambda path: load_cluster_seed(overlay=path),
-        "agents_service": lambda path: load_agents_seed(
-            AgentsLaunch.model_construct(seed_registry=not settings.stack.team_only, seed_overlay=path),
-        ),
-        "chat": load_chat_seed,
-    }
+    loaders = _import_loaders(seed_registry=not settings.stack.team_only)
     for group, paths in overlays.items():
         for path in paths:
             if not (pack / path).is_dir():
@@ -168,8 +181,35 @@ def run_in_checkout(checkout: Path, script: str, *arguments: str) -> str:
     return result.stdout
 
 
+def refuse_unopened_overlays(overlays: Mapping[OverlaidService, object]) -> list[str]:
+    """Why each of a spec's seed overlays does not open in its service, by the services' own loaders."""
+    return list(_open_records(json.dumps(overlays, sort_keys=True))) if overlays else []
+
+
+@cache  # a redraft often keeps its overlays, and each opening starts a Python
+def _open_records(overlays: str) -> tuple[str, ...]:
+    with TemporaryDirectory() as folder:
+        for group, records in json.loads(overlays).items():
+            (Path(folder) / f"{group}.yaml").write_text(yaml.safe_dump(records), encoding="utf-8")
+        printed = run_in_checkout(CHECKOUT, "side_tasks/write_configs/export.py", OVERLAYS, folder)
+    return tuple(json.loads(line) for line in printed.splitlines())
+
+
+def _print_unopened(folder: Path) -> None:
+    loaders = _import_loaders(seed_registry=True)
+    for path in sorted(folder.iterdir()):
+        try:
+            loaders[path.stem](path)
+        except (ValueError, OSError, yaml.YAMLError) as error:
+            reason = f"the {path.stem} overlay does not open in its service: {type(error).__name__}: {error}"
+            print(json.dumps(reason))
+
+
 def main(names: list[str]) -> None:
-    """Print each named config's reading or refusal as one JSON line."""
+    """Print each named config's reading or refusal as one JSON line, or why a folder's overlays fail."""
+    if names[:1] == [OVERLAYS]:
+        _print_unopened(Path(names[1]))
+        return
     for name in names:
         print(read_export(name).model_dump_json())
 
