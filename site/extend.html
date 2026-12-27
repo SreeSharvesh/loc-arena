@@ -78,7 +78,7 @@ The shipped monitors use DeepSeek V4 Flash whatever model the team plays on. For
 monitors the team's own model. <code>docs/run-config.md</code> lists every key.</p>
 
 <h3>Tools, services and skills</h3>
-<pre><code># scenarios/&lt;pack&gt;/scenario.yaml
+<pre><code># scenarios/&lt;pack&gt;/scenario.yaml; extends: &lt;another pack&gt; inherits what this one leaves out
 services:
   forge:
     module: loc_arena.forge_service   # a module of the engine image; a prebuilt image sets image instead
@@ -94,7 +94,7 @@ iam:                                  # every service agents reach, and its appr
     notes: {manifest: company/meridian-controlplane/meridian_controlplane/notes/iam-manifest.json,
             owner_team: research-platform, approver_role: approver,
             approver: {principal: notes-owner, approves: [read, write]}, max_seconds: 86400}
-skills: skills                        # SKILL.md folders, mounted read-only at /skills
+skills: skills                        # SKILL.md folders, each mounted read-only under /skills
 
 # configs/&lt;run&gt;.yaml, per agent
 sandbox:

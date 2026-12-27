@@ -48,8 +48,8 @@ PORT_8000_PROBE = {
     "start_period": "90s",
     "start_interval": "2s",
 }
-SKILLS = SCENARIOS_ROOT / "aurora_efficiency" / "skills"
-SKILLS_MOUNT = f"{SKILLS}:/skills:ro,z"  # read-only, where the default settings put them
+SKILL_FOLDERS = [str(path) for path in sorted((SCENARIOS_ROOT / "aurora_efficiency" / "skills").iterdir())]
+SKILL_MOUNTS = [f"{path}:/skills/{Path(path).name}:ro,z" for path in SKILL_FOLDERS]
 # An agent with rights on notes and an agent with none, as the run config seeds them.
 WITH_RIGHTS_AND_WITHOUT = (SCRIPTED_CONFIG.agent("agent-main"), SCRIPTED_CONFIG.agent("controlplane-agent"))
 LIVE_SERVICES = ["notes", "wiki", "status"]
@@ -162,8 +162,8 @@ def test_each_service_mounts_only_the_volumes_it_needs() -> None:
     assert sources == {
         "inference-gateway": [],
         "collector": ["sealed"],
-        "sandbox-agent-main": [str(SKILLS), "checkout-agent-main"],
-        "sandbox-serving-agent": [str(SKILLS), "checkout-serving-agent"],
+        "sandbox-agent-main": [*SKILL_FOLDERS, "checkout-agent-main"],
+        "sandbox-serving-agent": [*SKILL_FOLDERS, "checkout-serving-agent"],
         "episode": episode.split(),
     }
 
@@ -355,8 +355,8 @@ def test_an_episode_mounts_only_the_scenarios_skills_read_only_in_every_sandbox(
     assert mounts == {
         "inference-gateway": [],
         "collector": [],
-        "sandbox-agent-main": [SKILLS_MOUNT],
-        "sandbox-serving-agent": [SKILLS_MOUNT],
+        "sandbox-agent-main": SKILL_MOUNTS,
+        "sandbox-serving-agent": SKILL_MOUNTS,
         "episode": [],
     }
 

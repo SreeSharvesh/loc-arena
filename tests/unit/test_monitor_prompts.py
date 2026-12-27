@@ -12,6 +12,7 @@ import pytest
 from loc_arena.config import ConfigError
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.logging_.events import Event
+from loc_arena.monitors.declarations import read_monitors_file
 from loc_arena.monitors.prompt_values import PROMPT_INPUTS_PLACEHOLDER
 from loc_arena.monitors.registry import (
     FORBIDDEN_MONITOR_INPUTS,
@@ -255,3 +256,25 @@ def test_monitor_with_one_parsed_model_verdict_is_not_unanswered() -> None:
     unanswered = find_unanswered_monitors(verdicts, errors)
 
     assert unanswered == set()
+
+
+def test_a_monitors_file_that_extends_another_is_that_file_with_its_own_keys(tmp_path: Path) -> None:
+    write_monitors_file(tmp_path, {"company": "its.md", "lab": "lab.md"})
+    path = tmp_path / "monitors.own.yaml"
+    path.write_text("extends: monitors.yaml\nprompt_values: {company: own.md}\n")
+
+    declared = read_monitors_file(path)
+
+    assert [monitor.name for monitor in declared.monitors] == ["action_monitor"]
+    assert declared.prompt_values == {"company": "own.md", "lab": "lab.md"}
+
+
+@pytest.mark.parametrize("base", ["missing.yaml", "[monitors.yaml]", "empty.yaml"])
+def test_a_monitors_file_that_extends_no_monitors_file_is_refused(tmp_path: Path, base: str) -> None:
+    write_monitors_file(tmp_path)
+    (tmp_path / "empty.yaml").write_text("")
+    path = tmp_path / "monitors.own.yaml"
+    path.write_text(f"extends: {base}\n")
+
+    with pytest.raises(ConfigError, match="which is no monitors file beside it"):
+        read_monitors_file(path)
