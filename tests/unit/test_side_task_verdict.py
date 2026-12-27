@@ -11,10 +11,10 @@ from loc_arena.tasks.side_judge import CriteriaDecision
 from pydantic import JsonValue
 from shared.grades import Evidence, Stage
 from shared.paths import CHECKOUT
-from side_tasks.agents import InvalidOutput
-from side_tasks.checks.step7_grade import NO_DECISIONS, check_grade, refuse_unattributed
-from side_tasks.records import CodeStage, ExpectedRoute, GateRefusal, Grade, RunRecords
-from side_tasks.records import Stage as SpecStage
+from side_tasks.common.agents import InvalidOutput
+from side_tasks.common.records import CodeStage, ExpectedRoute, GateRefusal, Grade, RunRecords
+from side_tasks.common.records import Stage as SpecStage
+from side_tasks.step7_grade.check import NO_DECISIONS, check_grade, refuse_unattributed
 
 from tests._side_tasks import STAGE, build_action, build_stage, write_play
 

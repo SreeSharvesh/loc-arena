@@ -6,8 +6,8 @@ import pytest
 import yaml
 from loc_arena.gateway.core import Message
 from side_task_loop import main
-from side_tasks.harms import HarmRegister
-from side_tasks.steps import report_calibration, write_round_report
+from side_tasks.common.round_files import report_calibration, write_round_report
+from side_tasks.step2_harms.harms import HarmRegister
 
 from tests._side_tasks import (
     CELL,

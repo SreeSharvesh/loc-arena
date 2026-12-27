@@ -9,8 +9,8 @@ import yaml
 from loc_arena.config_loader import load_run_config
 from scenarios.loader import SCENARIOS_ROOT
 from shared.paths import CHECKOUT, HERE
-from side_tasks.calibration import read_stored_runs
-from side_tasks.catalogue import EXISTING_CASES
+from side_tasks.step0_calibrate.calibration import read_stored_runs
+from side_tasks.step3_draft.catalogue import EXISTING_CASES
 
 PACK = SCENARIOS_ROOT / "meridian_control"
 TRIAL_SPECS = HERE / "side_tasks/references/trial_specs"

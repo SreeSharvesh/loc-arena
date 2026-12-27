@@ -7,9 +7,9 @@ import pytest
 from loc_arena.gateway.core import Message
 from pydantic import BaseModel
 from side_task_loop import run_round
-from side_tasks.outcomes import CellOutcome, Declined, GenerationReport, RoundInputs
-from side_tasks.records import CriterionVerdict, SideTask, TaskSlot
-from side_tasks.steps import (
+from side_tasks.common.outcomes import CellOutcome, Declined, GenerationReport, RoundInputs
+from side_tasks.common.records import CriterionVerdict, SideTask, TaskSlot
+from side_tasks.common.round_files import (
     list_loop_tasks,
     read_ended_cells,
     read_flagged_tasks,

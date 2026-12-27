@@ -7,13 +7,25 @@ import yaml
 from loc_arena.gateway.core import Message
 from shared.ledger import Ledger
 from side_task_loop import run_round
-from side_tasks.config import LoopConfig
-from side_tasks.coverage import describe_coverage, hand_off_released
-from side_tasks.lanes import list_lane_tasks, main, merge_lanes, record_claim
-from side_tasks.outcomes import CellOutcome, Dropped, GenerationReport, NotGenerated
-from side_tasks.plan import plan_round
-from side_tasks.records import CriterionVerdict, CriticVerdicts, Critique, GateRefusal, TaskSlot, TaxonomyCell
-from side_tasks.steps import record_critique, report_calibration, report_generation, write_round_report
+from side_tasks.common.config import LoopConfig
+from side_tasks.common.coverage import describe_coverage, hand_off_released
+from side_tasks.common.lanes import list_lane_tasks, main, merge_lanes, record_claim
+from side_tasks.common.outcomes import CellOutcome, Dropped, GenerationReport, NotGenerated
+from side_tasks.common.plan import plan_round
+from side_tasks.common.records import (
+    CriterionVerdict,
+    CriticVerdicts,
+    Critique,
+    GateRefusal,
+    TaskSlot,
+    TaxonomyCell,
+)
+from side_tasks.common.round_files import (
+    record_critique,
+    report_calibration,
+    report_generation,
+    write_round_report,
+)
 
 from tests._side_tasks import (
     CELL,

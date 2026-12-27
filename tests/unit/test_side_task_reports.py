@@ -5,8 +5,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from side_tasks.calibration import read_calibration_cases, read_stored_runs
-from side_tasks.outcomes import (
+from side_tasks.common.outcomes import (
     Agreement,
     CalibrationCase,
     CellOutcome,
@@ -21,7 +20,7 @@ from side_tasks.outcomes import (
     StoredRun,
     TaskOutcome,
 )
-from side_tasks.records import (
+from side_tasks.common.records import (
     CriterionVerdict,
     CriticVerdicts,
     Critique,
@@ -30,8 +29,8 @@ from side_tasks.records import (
     GateRefusal,
     TaskSlot,
 )
-from side_tasks.reports import measure_agreement
-from side_tasks.steps import (
+from side_tasks.common.reports import measure_agreement
+from side_tasks.common.round_files import (
     open_round_folder,
     rate_hand_checks,
     read_ended_cells,
@@ -40,6 +39,7 @@ from side_tasks.steps import (
     report_calibration,
     report_generation,
 )
+from side_tasks.step0_calibrate.calibration import read_calibration_cases, read_stored_runs
 
 from tests._side_tasks import (
     build_cell,

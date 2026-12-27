@@ -3,9 +3,9 @@
 from pathlib import Path
 
 import yaml
-from side_tasks.outcomes import CriticRule
-from side_tasks.records import MapKey
-from side_tasks.reports import take_fingerprint
+from side_tasks.common.outcomes import CriticRule
+from side_tasks.common.records import MapKey
+from side_tasks.common.reports import take_fingerprint
 
 from tests._side_tasks import write_loop_config
 
@@ -16,10 +16,17 @@ SHA256_OF = {
     b"hello\n": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
 }
 REFERENCE = Path(".agents/skills/task-pack-generator/pipeline/shared/service_reference.yaml")
-SHIPPED_RUNS = Path(".agents/skills/task-pack-generator/pipeline/side_tasks/configs/calibration.runs.yaml")
+SHIPPED_RUNS = REFERENCE.parents[1] / "side_tasks/step0_calibrate/calibration.runs.yaml"
 SESSION_PROMPTS = {
-    Path(f".agents/skills/task-pack-generator/pipeline/side_tasks/prompts/{agent}.system.md")
-    for agent in ("harm_analyst", "generator", "critic", "config_generator", "judge", "reviser")
+    Path(f".agents/skills/task-pack-generator/pipeline/side_tasks/{prompt}.system.md")
+    for prompt in (
+        "step2_harms/harm_analyst",
+        "step3_draft/generator",
+        "step4_critique/critic",
+        "step5_configs/config_generator",
+        "step7_grade/judge",
+        "step8_revision/reviser",
+    )
 }
 
 

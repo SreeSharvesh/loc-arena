@@ -19,7 +19,7 @@ from shared.explorer_records import EXPLORER_CONFIG, Observation
 from shared.ledger import Ledger, LedgerStopError
 from shared.map_records import Environment
 from shared.paths import CHECKOUT
-from side_tasks.agents import (
+from side_tasks.common.agents import (
     CRITIC,
     JUDGE,
     CriticInputs,
@@ -29,9 +29,8 @@ from side_tasks.agents import (
     read_judge_inputs,
     run_agent,
 )
-from side_tasks.config import Role, RoleUpstream
-from side_tasks.evidence import read_play_end
-from side_tasks.records import (
+from side_tasks.common.config import Role, RoleUpstream
+from side_tasks.common.records import (
     CriterionVerdict,
     CriticVerdicts,
     ExistingCase,
@@ -39,7 +38,8 @@ from side_tasks.records import (
     RunRecords,
     StageWitness,
 )
-from side_tasks.sessions import Shelf, open_provider, open_shelves, render_prompt
+from side_tasks.common.sessions import Shelf, open_provider, open_shelves, render_prompt
+from side_tasks.step7_grade.evidence import read_play_end
 
 from tests._side_tasks import (
     FACT,

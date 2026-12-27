@@ -29,9 +29,9 @@ from shared.service_reference_text import (
     describe_seeds,
     render_slice,
 )
-from side_tasks.records import MapKey
-from side_tasks.service_reference_build import build_reference, read_definitions
-from side_tasks.steps import read_taxonomy
+from side_tasks.common.records import MapKey
+from side_tasks.common.round_files import read_taxonomy
+from side_tasks.step1_map.service_reference_build import build_reference, read_definitions
 
 from tests._side_tasks import TEAM, read_lab_reference, write_play
 

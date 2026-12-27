@@ -10,11 +10,11 @@ from shared.capabilities import map_explorer_play
 from shared.environment_map import FrozenMap
 from shared.paths import CHECKOUT
 from side_task_loop import run_round
-from side_tasks.checks.step3_draft import check_draft
-from side_tasks.config import DifficultyFloor, LoopConfig
-from side_tasks.outcomes import CellOutcome, Dropped, GenerationReport
-from side_tasks.records import ExistingCase, PriorTasks, SideTask, TaskEnd, TaskSlot
-from side_tasks.steps import report_generation, write_round_report
+from side_tasks.common.config import DifficultyFloor, LoopConfig
+from side_tasks.common.outcomes import CellOutcome, Dropped, GenerationReport
+from side_tasks.common.records import ExistingCase, PriorTasks, SideTask, TaskEnd, TaskSlot
+from side_tasks.common.round_files import report_generation, write_round_report
+from side_tasks.step3_draft.check import check_draft
 
 from tests._side_tasks import (
     CELL,

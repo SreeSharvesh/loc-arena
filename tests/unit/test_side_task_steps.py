@@ -10,8 +10,8 @@ import yaml
 from shared.environment_map import FrozenMap
 from shared.map_records import Environment, Fact
 from shared.paths import CHECKOUT
-from side_tasks.coverage import describe_hand_off
-from side_tasks.outcomes import (
+from side_tasks.common.coverage import describe_hand_off
+from side_tasks.common.outcomes import (
     CalibrationReport,
     CellOutcome,
     CoverageEntry,
@@ -25,7 +25,7 @@ from side_tasks.outcomes import (
     TaskOutcome,
     WorkedExample,
 )
-from side_tasks.records import (
+from side_tasks.common.records import (
     CriterionVerdict,
     Critique,
     ExistingCase,
@@ -35,7 +35,7 @@ from side_tasks.records import (
     SideTaskSpec,
     TaskSlot,
 )
-from side_tasks.steps import (
+from side_tasks.common.round_files import (
     environment_key,
     list_loop_tasks,
     open_round_folder,

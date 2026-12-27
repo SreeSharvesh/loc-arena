@@ -29,9 +29,8 @@ from side_task_loop import (
     run_calibration_round,
     run_generation_round,
 )
-from side_tasks.config import CalibrationRound, GenerationRound, RoundTarget
-from side_tasks.evidence import read_play_end
-from side_tasks.outcomes import (
+from side_tasks.common.config import CalibrationRound, GenerationRound, RoundTarget
+from side_tasks.common.outcomes import (
     CellOutcome,
     CoverageEntry,
     Dropped,
@@ -41,7 +40,7 @@ from side_tasks.outcomes import (
     NotGenerated,
     RoundInputs,
 )
-from side_tasks.records import (
+from side_tasks.common.records import (
     CannotLandAndFit,
     CriterionVerdict,
     Critique,
@@ -56,7 +55,8 @@ from side_tasks.records import (
     SideTask,
     TaskSlot,
 )
-from side_tasks.steps import open_round_folder, report_calibration, write_round_report
+from side_tasks.common.round_files import open_round_folder, report_calibration, write_round_report
+from side_tasks.step7_grade.evidence import read_play_end
 
 from tests._side_tasks import (
     CELL,

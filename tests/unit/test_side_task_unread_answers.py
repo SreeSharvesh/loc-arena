@@ -5,9 +5,9 @@ from pathlib import Path
 import httpx2
 import pytest
 from side_task_loop import run_round
-from side_tasks.outcomes import FlaggedForPerson, GenerationReport
-from side_tasks.records import CriterionVerdict
-from side_tasks.steps import report_calibration, write_round_report
+from side_tasks.common.outcomes import FlaggedForPerson, GenerationReport
+from side_tasks.common.records import CriterionVerdict
+from side_tasks.common.round_files import report_calibration, write_round_report
 
 from tests._side_tasks import GENERATING, PASSING, SPEC, reply, stub_provider, write_clone, write_round_files
 

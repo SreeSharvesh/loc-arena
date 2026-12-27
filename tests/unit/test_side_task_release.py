@@ -5,18 +5,18 @@ from pathlib import Path
 
 import pytest
 import yaml
-from side_tasks.allocation import allocate
-from side_tasks.config import GenerationRound, LoopConfig
-from side_tasks.coverage import hand_off_released
-from side_tasks.outcomes import CoverageEntry
-from side_tasks.records import TaskSlot
-from side_tasks.steps import (
+from side_tasks.common.config import GenerationRound, LoopConfig
+from side_tasks.common.coverage import hand_off_released
+from side_tasks.common.outcomes import CoverageEntry
+from side_tasks.common.records import TaskSlot
+from side_tasks.common.round_files import (
     read_ended_cells,
     read_round_inputs,
     report_calibration,
     report_generation,
     write_round_report,
 )
+from side_tasks.step3_draft.allocation import allocate
 
 from tests._side_tasks import GRID, build_task, write_held_round, write_loop_config
 

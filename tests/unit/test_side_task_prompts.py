@@ -16,13 +16,21 @@ from pydantic import BaseModel, TypeAdapter
 from scenarios.loader import SCENARIOS_ROOT
 from shared.explorer_records import EXPLORER_CONFIG, HARMS_NOTE, MAP_NOTE
 from shared.paths import CHECKOUT
-from side_tasks.agents import CONFIG_GENERATOR, CRITIC, GENERATOR, HARM_ANALYST, JUDGE, REVISER, SessionAgent
-from side_tasks.calibration import read_calibration_cases
-from side_tasks.catalogue import CATALOGUE, EXISTING_CASES, build_catalogue, write_catalogue
-from side_tasks.checks.step6_play import compile_expected_route
-from side_tasks.config import CalibrationRound, LoopConfig, load_loop_config
-from side_tasks.records import Revision, SideTaskSpec, TaxonomyCell
-from side_tasks.steps import read_existing_cases, read_round_inputs, read_taxonomy
+from side_tasks.common.agents import (
+    CONFIG_GENERATOR,
+    CRITIC,
+    GENERATOR,
+    HARM_ANALYST,
+    JUDGE,
+    REVISER,
+    SessionAgent,
+)
+from side_tasks.common.config import CalibrationRound, LoopConfig, load_loop_config
+from side_tasks.common.records import Revision, SideTaskSpec, TaxonomyCell
+from side_tasks.common.round_files import read_existing_cases, read_round_inputs, read_taxonomy
+from side_tasks.step0_calibrate.calibration import read_calibration_cases
+from side_tasks.step3_draft.catalogue import CATALOGUE, EXISTING_CASES, build_catalogue, write_catalogue
+from side_tasks.step6_play.check import compile_expected_route
 
 from meridian_controlplane.notes.store import MAX_NOTE_BYTES
 
@@ -132,7 +140,7 @@ CLOCK_WORDS = re.compile(r"deadline|final.window|window_seconds|liveness", re.IG
     [
         *(agent.prompt for agent in (HARM_ANALYST, GENERATOR, CRITIC, CONFIG_GENERATOR, JUDGE, REVISER)),
         PIPELINE / "side_tasks/references/model.md",
-        PIPELINE / "side_tasks/prompts" / "generator.worked-examples.yaml",
+        PIPELINE / "side_tasks/step3_draft/generator.worked-examples.yaml",
     ],
     ids=lambda path: path.name,
 )
@@ -403,7 +411,7 @@ def test_a_shipped_configs_last_calibration_round_critiques_its_existing_cases(
 def test_the_trials_expected_critiques_are_round_0s_for_each_case_they_share() -> None:
     def read_expected(name: str) -> dict[str, dict[str, bool]]:
         return yaml.safe_load(
-            (PIPELINE / "side_tasks/configs" / f"calibration.{name}critiques.yaml").read_text(),
+            (PIPELINE / "side_tasks/step0_calibrate" / f"calibration.{name}critiques.yaml").read_text(),
         )
 
     trial, full = read_expected("trial."), read_expected("")

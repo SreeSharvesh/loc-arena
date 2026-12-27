@@ -10,11 +10,11 @@ from loc_arena.live import build_briefs, build_session_briefs, build_subagent_br
 from loc_arena.own_sessions import brief_loop
 from scenarios.loader import SCENARIOS_ROOT
 from shared.paths import CHECKOUT, HERE
-from side_tasks.agents import CONFIG_GENERATOR, REVISER
-from side_tasks.brief import refuse_brief
-from side_tasks.checks.step5_configs import check_configs, check_exported_configs
-from side_tasks.config import FeasibilitySettings, Role
-from side_tasks.records import ExportedConfigs, GateRefusal, SideTask, SideTaskSpec, TaskSlot
+from side_tasks.common.agents import CONFIG_GENERATOR, REVISER
+from side_tasks.common.brief import refuse_brief
+from side_tasks.common.config import FeasibilitySettings, Role
+from side_tasks.common.records import ExportedConfigs, GateRefusal, SideTask, SideTaskSpec, TaskSlot
+from side_tasks.step5_configs.check import check_configs, check_exported_configs
 
 from tests._side_tasks import CELL, DAMAGE, OVERLAY, build_spec, build_stage, write_clone, write_draft
 

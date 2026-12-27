@@ -6,10 +6,10 @@ import pytest
 from loc_arena.gateway.core import Message, ProviderError
 from shared.ledger import Ledger
 from side_task_loop import run_round
-from side_tasks.checks.step5_configs import check_configs, check_exported_configs
-from side_tasks.outcomes import CellOutcome, CoverageEntry, FlaggedForPerson, GenerationReport, Landed
-from side_tasks.records import Gate, GateRefusal, SideTask, TaskSlot
-from side_tasks.steps import report_generation, write_round_report
+from side_tasks.common.outcomes import CellOutcome, CoverageEntry, FlaggedForPerson, GenerationReport, Landed
+from side_tasks.common.records import Gate, GateRefusal, SideTask, TaskSlot
+from side_tasks.common.round_files import report_generation, write_round_report
+from side_tasks.step5_configs.check import check_configs, check_exported_configs
 
 from tests._side_tasks import (
     CELL,

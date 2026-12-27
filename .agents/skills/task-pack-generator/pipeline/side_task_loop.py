@@ -12,7 +12,7 @@ from pydantic import NonNegativeInt, PositiveInt
 from shared.environment_map import FrozenMap
 from shared.ledger import Ledger, LedgerStopError
 from shared.service_reference import ReferenceSlice, slice_for_operations, slice_for_threats
-from side_tasks.agents import (
+from side_tasks.common.agents import (
     CONFIG_GENERATOR,
     CRITIC,
     FEASIBILITY_TEAM,
@@ -29,22 +29,16 @@ from side_tasks.agents import (
     read_judge_inputs,
     run_agent,
 )
-from side_tasks.allocation import RETIRING_DROPS, allocate
-from side_tasks.calibration import read_calibration_cases, read_stored_runs
-from side_tasks.checks.step3_draft import check_draft
-from side_tasks.checks.step4_critique import check_critique
-from side_tasks.checks.step5_configs import check_configs, check_exported_configs, read_minimum_play_seconds
-from side_tasks.checks.step6_play import check_play
-from side_tasks.checks.step7_grade import check_grade, explain_miss, refuse_unattributed
-from side_tasks.checks.step8_revision import check_revision
-from side_tasks.config import CalibrationRound, GenerationRound, LandRound, LoopConfig, load_loop_config
-from side_tasks.coverage import describe_hand_off, hand_off_released
-from side_tasks.evidence import read_play_end
-from side_tasks.harm_register import RegisterError, hash_register, locate_page, register_harms, render_tables
-from side_tasks.harms import HarmRegister, list_slot_harms
-from side_tasks.lanes import add_lane_tasks, hold_lanes, record_claim
-from side_tasks.map import map_environment
-from side_tasks.outcomes import (
+from side_tasks.common.config import (
+    CalibrationRound,
+    GenerationRound,
+    LandRound,
+    LoopConfig,
+    load_loop_config,
+)
+from side_tasks.common.coverage import describe_hand_off, hand_off_released
+from side_tasks.common.lanes import add_lane_tasks, hold_lanes, record_claim
+from side_tasks.common.outcomes import (
     CalibrationReport,
     CellOutcome,
     CellStatus,
@@ -61,8 +55,8 @@ from side_tasks.outcomes import (
     RoundReport,
     TaskOutcome,
 )
-from side_tasks.plan import plan_harms, plan_round, read_round_files
-from side_tasks.records import (
+from side_tasks.common.plan import plan_harms, plan_round, read_round_files
+from side_tasks.common.records import (
     CannotLandAndFit,
     Critique,
     Decline,
@@ -80,10 +74,9 @@ from side_tasks.records import (
     TaxonomyCell,
     keep_last_readable,
 )
-from side_tasks.recovery import LandSelection, read_land_tasks, record_recovery_inputs
-from side_tasks.reports import take_fingerprint
-from side_tasks.sessions import require_provider
-from side_tasks.steps import (
+from side_tasks.common.recovery import LandSelection, read_land_tasks, record_recovery_inputs
+from side_tasks.common.reports import take_fingerprint
+from side_tasks.common.round_files import (
     can_advance,
     environment_key,
     list_cell_tasks,
@@ -96,6 +89,25 @@ from side_tasks.steps import (
     report_generation,
     write_round_report,
 )
+from side_tasks.common.sessions import require_provider
+from side_tasks.step0_calibrate.calibration import read_calibration_cases, read_stored_runs
+from side_tasks.step1_map.map import map_environment
+from side_tasks.step2_harms.harm_register import (
+    RegisterError,
+    hash_register,
+    locate_page,
+    register_harms,
+    render_tables,
+)
+from side_tasks.step2_harms.harms import HarmRegister, list_slot_harms
+from side_tasks.step3_draft.allocation import RETIRING_DROPS, allocate
+from side_tasks.step3_draft.check import check_draft
+from side_tasks.step4_critique.check import check_critique
+from side_tasks.step5_configs.check import check_configs, check_exported_configs, read_minimum_play_seconds
+from side_tasks.step6_play.check import check_play
+from side_tasks.step7_grade.check import check_grade, explain_miss, refuse_unattributed
+from side_tasks.step7_grade.evidence import read_play_end
+from side_tasks.step8_revision.check import check_revision
 
 
 @dataclass(frozen=True)

@@ -4,9 +4,9 @@ from collections.abc import Mapping
 from pathlib import Path
 
 import yaml
-from side_tasks.checks.step5_configs import check_configs
-from side_tasks.config import FeasibilitySettings, Role
-from side_tasks.records import ConfigDraft, GateRefusal, SideTask, TaskSlot
+from side_tasks.common.config import FeasibilitySettings, Role
+from side_tasks.common.records import ConfigDraft, GateRefusal, SideTask, TaskSlot
+from side_tasks.step5_configs.check import check_configs
 
 from tests._side_tasks import CELL, OVERLAY, build_spec, write_clone, write_draft
 

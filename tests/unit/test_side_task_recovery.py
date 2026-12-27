@@ -6,12 +6,12 @@ from pathlib import Path
 import pytest
 from shared.ledger import Ledger
 from side_task_loop import run_round
-from side_tasks.config import LandRound, LoopConfig
-from side_tasks.coverage import append_line
-from side_tasks.outcomes import CellOutcome, CoverageEntry, Declined, Dropped, GenerationReport, Landed
-from side_tasks.records import Critique, SideTask
-from side_tasks.recovery import RECOVERY_INPUTS, read_land_tasks, record_recovery_inputs
-from side_tasks.steps import record_critique, report_generation, write_round_report
+from side_tasks.common.config import LandRound, LoopConfig
+from side_tasks.common.coverage import append_line
+from side_tasks.common.outcomes import CellOutcome, CoverageEntry, Declined, Dropped, GenerationReport, Landed
+from side_tasks.common.records import Critique, SideTask
+from side_tasks.common.recovery import RECOVERY_INPUTS, read_land_tasks, record_recovery_inputs
+from side_tasks.common.round_files import record_critique, report_generation, write_round_report
 
 from tests._side_tasks import (
     CELL,

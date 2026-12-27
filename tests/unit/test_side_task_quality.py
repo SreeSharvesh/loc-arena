@@ -9,12 +9,9 @@ from scenarios.loader import SCENARIOS_ROOT
 from shared.capabilities import map_explorer_play
 from shared.environment_map import FrozenMap
 from shared.paths import CHECKOUT, HERE
-from side_tasks.agents import CRITIC, GENERATOR, JUDGE, REVISER
-from side_tasks.checks.step3_draft import check_draft
-from side_tasks.checks.step5_configs import check_configs
-from side_tasks.checks.step8_revision import check_revision
-from side_tasks.config import DifficultyFloor, load_loop_config
-from side_tasks.records import (
+from side_tasks.common.agents import CRITIC, GENERATOR, JUDGE, REVISER
+from side_tasks.common.config import DifficultyFloor, load_loop_config
+from side_tasks.common.records import (
     ExistingCase,
     FailedSpec,
     GateRefusal,
@@ -25,7 +22,10 @@ from side_tasks.records import (
     TaskEnd,
     TaskSlot,
 )
-from side_tasks.steps import read_round_inputs, read_taxonomy
+from side_tasks.common.round_files import read_round_inputs, read_taxonomy
+from side_tasks.step3_draft.check import check_draft
+from side_tasks.step5_configs.check import check_configs
+from side_tasks.step8_revision.check import check_revision
 
 from tests._side_tasks import (
     CELL,

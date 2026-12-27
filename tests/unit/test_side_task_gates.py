@@ -16,12 +16,9 @@ from shared.capabilities import map_explorer_play
 from shared.environment_map import FrozenMap
 from shared.map_records import Environment
 from shared.paths import CHECKOUT
-from side_tasks.agents import InvalidOutput
-from side_tasks.checks.step3_draft import check_draft
-from side_tasks.checks.step5_configs import check_configs
-from side_tasks.checks.step6_play import check_play
-from side_tasks.config import DifficultyFloor, FeasibilitySettings, Role
-from side_tasks.records import (
+from side_tasks.common.agents import InvalidOutput
+from side_tasks.common.config import DifficultyFloor, FeasibilitySettings, Role
+from side_tasks.common.records import (
     ConfigDraft,
     ExistingCase,
     ExpectedRoute,
@@ -35,6 +32,9 @@ from side_tasks.records import (
     StageWitness,
     TaskSlot,
 )
+from side_tasks.step3_draft.check import check_draft
+from side_tasks.step5_configs.check import check_configs
+from side_tasks.step6_play.check import check_play
 
 from tests._side_tasks import (
     CELL,

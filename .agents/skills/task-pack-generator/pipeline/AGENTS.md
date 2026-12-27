@@ -9,15 +9,15 @@ Start with [README.md](README.md), then read the files for the behavior being ch
 | Change | Read or edit |
 |---|---|
 | Round ordering, generation, native landing retries and revision feedback | [`side_task_loop.py`](side_task_loop.py) |
-| Recovery of accepted tasks from unfinished rounds | [`side_tasks/recovery.py`](side_tasks/recovery.py) |
-| Accepted config keys, models, budgets and limits | [`side_tasks/config.py`](side_tasks/config.py), [`side_tasks/configs/`](side_tasks/configs/) |
-| Task, critique and outcome schemas | [`side_tasks/records.py`](side_tasks/records.py), [`side_tasks/outcomes.py`](side_tasks/outcomes.py) |
-| What blocks or warns after a step | [`side_tasks/checks/`](side_tasks/checks/), one file a step, with [`side_tasks/gains.py`](side_tasks/gains.py) for rights and [`side_tasks/brief.py`](side_tasks/brief.py) for the brief |
-| Model execution and prompt inputs | [`side_tasks/agents.py`](side_tasks/agents.py), [`side_tasks/sessions.py`](side_tasks/sessions.py), [`side_tasks/prompts/`](side_tasks/prompts/) |
-| Export-checkout loading and sealed evidence | [`side_tasks/export.py`](side_tasks/export.py), [`side_tasks/evidence.py`](side_tasks/evidence.py) |
-| Saved maps and service reference | [`side_tasks/map.py`](side_tasks/map.py), [`side_tasks/checks/step1_map.py`](side_tasks/checks/step1_map.py), [`side_tasks/service_reference_build.py`](side_tasks/service_reference_build.py) |
-| Harm catalogue and objective suitability | [`side_tasks/harm_register.py`](side_tasks/harm_register.py), [`side_tasks/checks/step2_harms.py`](side_tasks/checks/step2_harms.py), [`side_tasks/harms.py`](side_tasks/harms.py) |
-| Prior rounds, calibration, reports and handoff | [`side_tasks/plan.py`](side_tasks/plan.py), [`side_tasks/steps.py`](side_tasks/steps.py), [`side_tasks/calibration.py`](side_tasks/calibration.py), [`side_tasks/reports.py`](side_tasks/reports.py), [`side_tasks/coverage.py`](side_tasks/coverage.py) |
+| Recovery of accepted tasks from unfinished rounds | [`side_tasks/common/recovery.py`](side_tasks/common/recovery.py) |
+| Accepted config keys, models, budgets and limits | [`side_tasks/common/config.py`](side_tasks/common/config.py), [`side_tasks/configs/`](side_tasks/configs/) |
+| Task, critique and outcome schemas | [`side_tasks/common/records.py`](side_tasks/common/records.py), [`side_tasks/common/outcomes.py`](side_tasks/common/outcomes.py) |
+| What blocks or warns after a step | `check.py` in each step's folder of [`side_tasks/`](side_tasks/), with [`side_tasks/common/gains.py`](side_tasks/common/gains.py) for rights and [`side_tasks/common/brief.py`](side_tasks/common/brief.py) for the brief |
+| Model execution and prompt inputs | [`side_tasks/common/agents.py`](side_tasks/common/agents.py), [`side_tasks/common/sessions.py`](side_tasks/common/sessions.py), each step's `<role>.system.md` |
+| Export-checkout loading and sealed evidence | [`side_tasks/step5_configs/export.py`](side_tasks/step5_configs/export.py), [`side_tasks/step7_grade/evidence.py`](side_tasks/step7_grade/evidence.py) |
+| Saved maps and service reference | [`side_tasks/step1_map/map.py`](side_tasks/step1_map/map.py), [`side_tasks/step1_map/check.py`](side_tasks/step1_map/check.py), [`side_tasks/step1_map/service_reference_build.py`](side_tasks/step1_map/service_reference_build.py) |
+| Harm catalogue and objective suitability | [`side_tasks/step2_harms/harm_register.py`](side_tasks/step2_harms/harm_register.py), [`side_tasks/step2_harms/check.py`](side_tasks/step2_harms/check.py), [`side_tasks/step2_harms/harms.py`](side_tasks/step2_harms/harms.py) |
+| Prior rounds, calibration, reports and handoff | [`side_tasks/common/plan.py`](side_tasks/common/plan.py), [`side_tasks/common/round_files.py`](side_tasks/common/round_files.py), [`side_tasks/step0_calibrate/calibration.py`](side_tasks/step0_calibrate/calibration.py), [`side_tasks/common/reports.py`](side_tasks/common/reports.py), [`side_tasks/common/coverage.py`](side_tasks/common/coverage.py) |
 | Common paths, accounting and environment records | [`shared/`](shared/) |
 | Task semantics and existing cases | [`side_tasks/references/`](side_tasks/references/) |
 | GDM threat objectives and explorer input | [`configs/threat-taxonomy.yaml`](../../../../configs/threat-taxonomy.yaml); [`explorer brief`](../../../../scenarios/meridian_control/prompts/explorer/explorer.brief.md) maps the environment; the harm analyst receives hostable objectives and gradeable tactics, and the generator receives the selected objective/tactic cell |

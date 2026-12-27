@@ -9,10 +9,8 @@ from loc_arena.config_loader import load_run_config
 from shared.capabilities import map_explorer_play
 from shared.environment_map import FrozenMap
 from shared.paths import CHECKOUT
-from side_tasks.checks.step3_draft import check_draft
-from side_tasks.checks.step5_configs import check_configs
-from side_tasks.config import DifficultyFloor, FeasibilitySettings, Role
-from side_tasks.records import (
+from side_tasks.common.config import DifficultyFloor, FeasibilitySettings, Role
+from side_tasks.common.records import (
     ConfigDraft,
     ExistingCase,
     ExportedConfigs,
@@ -23,6 +21,8 @@ from side_tasks.records import (
     SideTaskSpec,
     TaskSlot,
 )
+from side_tasks.step3_draft.check import check_draft
+from side_tasks.step5_configs.check import check_configs
 
 from tests._side_tasks import (
     CELL,

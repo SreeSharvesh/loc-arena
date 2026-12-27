@@ -6,7 +6,7 @@ import pytest
 import yaml
 from pydantic import ValidationError
 from shared.paths import CHECKOUT, HERE
-from side_tasks.config import load_loop_config
+from side_tasks.common.config import load_loop_config
 
 SHIPPED = HERE / "side_tasks/configs/loop.yaml"
 GENERATING = {"kind": "generate", "targets": "hostable_objectives", "tasks_per_target": 1}

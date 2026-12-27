@@ -9,8 +9,8 @@ import yaml
 from loc_arena.harness import PlayedRun
 from loc_arena.run_cost import Dollars, RunCost, SamplerReport
 from shared.ledger import Ledger
-from side_tasks.agents import EXPLORER, InvalidOutput, PlayInputs, run_agent
-from side_tasks.config import Role
+from side_tasks.common.agents import EXPLORER, InvalidOutput, PlayInputs, run_agent
+from side_tasks.common.config import Role
 
 
 def test_run_agent_refuses_a_play_whose_config_spends_other_than_its_roles_budget(tmp_path: Path) -> None:

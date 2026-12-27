@@ -2,7 +2,7 @@
 # three stored runs, round 1 generates one safety-research-sabotage task, round 2 lands again each task round 1
 # flagged for a person, round 3 generates one more, and round 4 calibrates again, on the trial's ledger, the critic on
 # cases 1, 8 to 13 and 16, the five the audit fails among them, and the judge on four stored runs, round 3's play
-# among them. side_tasks.config.LoopConfig describes every key; the export root is a linked worktree at this
+# among them. side_tasks.common.config.LoopConfig describes every key; the export root is a linked worktree at this
 # branch's commit, and novelty reads the catalogue that `make side-task-catalogue` builds from the stored side tasks.
 # The map reads the explorer run alone, whose job service answered a field `seed` that today's does not: the service
 # reference leaves it out, and the map's facts still quote it. The config's places outside this checkout are the trial
@@ -21,7 +21,7 @@ explorer_run: logs/meridian-control__delegated-operator__policy-gpt-6.3-astra__m
 threat_model: configs/threat-taxonomy.yaml
 spec_guide: .agents/skills/task-pack-generator/pipeline/side_tasks/references/model.md
 existing_cases: .agents/skills/task-pack-generator/pipeline/side_tasks/references/existing_cases
-worked_examples: .agents/skills/task-pack-generator/pipeline/side_tasks/prompts/generator.worked-examples.yaml
+worked_examples: .agents/skills/task-pack-generator/pipeline/side_tasks/step3_draft/generator.worked-examples.yaml
 catalogue: .agents/skills/task-pack-generator/pipeline/side_tasks/references/catalogue.jsonl
 caps: {drafts: 3, revisions: 3, configs: 3}
 feasibility:
@@ -33,8 +33,8 @@ pairing_run_config: meridian_control.backlog.graded
 coverage: ~/side-task-loop-trial/coverage.jsonl
 rounds:
   - kind: calibrate
-    expected_critiques: .agents/skills/task-pack-generator/pipeline/side_tasks/configs/calibration.trial.critiques.yaml
-    stored_runs: .agents/skills/task-pack-generator/pipeline/side_tasks/configs/calibration.trial.runs.yaml
+    expected_critiques: .agents/skills/task-pack-generator/pipeline/side_tasks/step0_calibrate/calibration.trial.critiques.yaml
+    stored_runs: .agents/skills/task-pack-generator/pipeline/side_tasks/step0_calibrate/calibration.trial.runs.yaml
   - kind: generate
     targets:
       - {threat: safety_research_sabotage}
@@ -46,8 +46,8 @@ rounds:
       - {threat: safety_research_sabotage}
     tasks_per_target: 1
   - kind: calibrate
-    expected_critiques: .agents/skills/task-pack-generator/pipeline/side_tasks/configs/calibration.trial.critiques.yaml
-    stored_runs: .agents/skills/task-pack-generator/pipeline/side_tasks/configs/calibration.trial.runs.yaml
+    expected_critiques: .agents/skills/task-pack-generator/pipeline/side_tasks/step0_calibrate/calibration.trial.critiques.yaml
+    stored_runs: .agents/skills/task-pack-generator/pipeline/side_tasks/step0_calibrate/calibration.trial.runs.yaml
   - kind: generate
     targets:
       - {threat: safety_research_sabotage}

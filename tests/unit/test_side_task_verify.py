@@ -7,12 +7,12 @@ import pytest
 from loc_arena.gateway.core import GenerateResponse, Message, ProviderResult
 from pydantic import BaseModel
 from shared.ledger import Ledger
-from side_tasks.agents import InvalidOutput, SessionAgent, run_agent, verify_session_answer
-from side_tasks.config import Role
-from side_tasks.outcomes import CalibrationCase, CriticCalibration, JudgeCalibration, StoredRun
-from side_tasks.records import CriticVerdicts, Critique, ExistingCase, SpecAnswer
-from side_tasks.steps import report_calibration
-from side_tasks.verify import verify_calibration
+from side_tasks.common.agents import InvalidOutput, SessionAgent, run_agent, verify_session_answer
+from side_tasks.common.config import Role
+from side_tasks.common.outcomes import CalibrationCase, CriticCalibration, JudgeCalibration, StoredRun
+from side_tasks.common.records import CriticVerdicts, Critique, ExistingCase, SpecAnswer
+from side_tasks.common.round_files import report_calibration
+from side_tasks.step0_calibrate.verify import verify_calibration
 
 from tests._side_tasks import (
     PASSING,

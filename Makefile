@@ -100,7 +100,7 @@ fixture-run:
 	@uv run python scripts/record_run_fixture.py
 
 side-task-catalogue:
-	@PYTHONPATH=.:.agents/skills/task-pack-generator/pipeline uv run python -m side_tasks.catalogue
+	@PYTHONPATH=.:.agents/skills/task-pack-generator/pipeline uv run python -m side_tasks.step3_draft.catalogue
 
 public-repo:
 	@uv run python scripts/make_public.py

@@ -13,14 +13,8 @@ from shared.ledger import Ledger
 from shared.paths import CHECKOUT
 from shared.service_reference import Stream
 from side_task_loop import run_round
-from side_tasks.checks.step2_harms import check_harms
-from side_tasks.checks.step3_draft import check_draft
-from side_tasks.checks.step8_revision import check_revision
-from side_tasks.config import DifficultyFloor
-from side_tasks.harm_register import RegisterError, register_harms, render_tables
-from side_tasks.harms import FailedRegister, HarmRegister, ThreatNote, list_slot_harms
-from side_tasks.map import map_environment
-from side_tasks.records import (
+from side_tasks.common.config import DifficultyFloor
+from side_tasks.common.records import (
     ExistingCase,
     FailedSpec,
     GateRefusal,
@@ -31,7 +25,13 @@ from side_tasks.records import (
     TaskEnd,
     TaskSlot,
 )
-from side_tasks.steps import report_calibration, write_round_report
+from side_tasks.common.round_files import report_calibration, write_round_report
+from side_tasks.step1_map.map import map_environment
+from side_tasks.step2_harms.check import check_harms
+from side_tasks.step2_harms.harm_register import RegisterError, register_harms, render_tables
+from side_tasks.step2_harms.harms import FailedRegister, HarmRegister, ThreatNote, list_slot_harms
+from side_tasks.step3_draft.check import check_draft
+from side_tasks.step8_revision.check import check_revision
 
 from tests._side_tasks import (
     CELL,

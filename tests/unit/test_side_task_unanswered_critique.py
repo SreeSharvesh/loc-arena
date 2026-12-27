@@ -7,10 +7,15 @@ from loc_arena.config_loader import load_run_config
 from shared.capabilities import map_explorer_play
 from shared.environment_map import FrozenMap
 from shared.paths import CHECKOUT
-from side_tasks.agents import InvalidOutput
-from side_tasks.checks.step4_critique import check_critique
-from side_tasks.outcomes import Agreement, CalibrationCase, CellOutcome, CriticCalibration, NotGenerated
-from side_tasks.records import (
+from side_tasks.common.agents import InvalidOutput
+from side_tasks.common.outcomes import (
+    Agreement,
+    CalibrationCase,
+    CellOutcome,
+    CriticCalibration,
+    NotGenerated,
+)
+from side_tasks.common.records import (
     NOVELTY_UNCHECKED,
     CriterionVerdict,
     CriticVerdicts,
@@ -22,13 +27,14 @@ from side_tasks.records import (
     SideTaskSpec,
     TaskSlot,
 )
-from side_tasks.steps import (
+from side_tasks.common.round_files import (
     can_advance,
     list_loop_tasks,
     record_critique,
     report_calibration,
     report_generation,
 )
+from side_tasks.step4_critique.check import check_critique
 
 from tests._side_tasks import CELL, PASSING, STAGE, build_cell, build_loop_task, build_spec, build_task
 

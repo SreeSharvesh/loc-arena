@@ -27,11 +27,10 @@ from shared.service_reference import (
     read_reference_settings,
     slice_for_threats,
 )
-from side_tasks import agents as side_task_agents
-from side_tasks.config import ASTRA, ChainHolders, LoopConfig, load_loop_config
-from side_tasks.harms import Harm, HarmRegister
-from side_tasks.outcomes import CellOutcome, CoverageEntry, FlaggedForPerson, Landed
-from side_tasks.records import (
+from side_tasks.common import agents as side_task_agents
+from side_tasks.common.config import ASTRA, ChainHolders, LoopConfig, load_loop_config
+from side_tasks.common.outcomes import CellOutcome, CoverageEntry, FlaggedForPerson, Landed
+from side_tasks.common.records import (
     ConfigDraft,
     CriterionVerdict,
     CriticVerdicts,
@@ -50,8 +49,9 @@ from side_tasks.records import (
     TaskSlot,
     TaxonomyCell,
 )
-from side_tasks.service_reference_build import build_reference, read_definitions
-from side_tasks.steps import report_calibration, report_generation, write_round_report
+from side_tasks.common.round_files import report_calibration, report_generation, write_round_report
+from side_tasks.step1_map.service_reference_build import build_reference, read_definitions
+from side_tasks.step2_harms.harms import Harm, HarmRegister
 
 SHIPPED = HERE / "side_tasks/configs/loop.yaml"
 FACT = Fact(topic="Clock", claim="Runs end at 18:00.", source="scenario.yaml#episode", confidence="observed")

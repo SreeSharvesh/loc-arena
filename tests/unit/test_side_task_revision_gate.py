@@ -5,8 +5,7 @@ from loc_arena.config_loader import load_run_config
 from shared.capabilities import map_explorer_play
 from shared.environment_map import FrozenMap
 from shared.paths import CHECKOUT
-from side_tasks.checks.step8_revision import check_revision
-from side_tasks.records import (
+from side_tasks.common.records import (
     CannotLandAndFit,
     FailedSpec,
     GateRefusal,
@@ -15,6 +14,7 @@ from side_tasks.records import (
     SideTaskSpec,
     TaskSlot,
 )
+from side_tasks.step8_revision.check import check_revision
 
 from tests._side_tasks import CELL, OVERLAY, STAGE, build_endpoint, build_spec, build_stage
 

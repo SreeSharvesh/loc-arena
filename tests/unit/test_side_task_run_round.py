@@ -11,9 +11,9 @@ from loc_arena.gateway.core import Message
 from shared.ledger import Ledger
 from shared.paths import CHECKOUT
 from side_task_loop import run_round
-from side_tasks.map import map_environment
-from side_tasks.outcomes import CalibrationReport, CoverageEntry
-from side_tasks.records import TaskSlot
+from side_tasks.common.outcomes import CalibrationReport, CoverageEntry
+from side_tasks.common.records import TaskSlot
+from side_tasks.step1_map.map import map_environment
 
 from tests._side_tasks import (
     CELL,
