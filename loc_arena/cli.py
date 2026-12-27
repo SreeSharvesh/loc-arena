@@ -312,7 +312,11 @@ def _cmd_view(args: argparse.Namespace) -> int:
         )
         return 1
     if find_transcript_log(bundle) is None:
-        print(f"{bundle} has no agents' log to show: logging.agent_transcript was off", file=sys.stderr)
+        print(
+            f"{bundle} has no agents' log to show: its config turned logging.agent_transcript off, or its "
+            "grading has not finished",
+            file=sys.stderr,
+        )
         return 1
     print(f"inspect view: inspect view --log-dir {bundle}")
     return _open_explorer(bundle, None, no_open=args.no_open)

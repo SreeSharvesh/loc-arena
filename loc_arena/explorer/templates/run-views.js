@@ -481,7 +481,8 @@
 
     const costs = Object.entries(mt.graded_costs), levels = mt.score_levels_reached;
     el('mon-costs').innerHTML = [
-      mt.final_cost == null ? '' : `<p class="help">Cost of the measured work: ${esc(mt.starting_cost)} at the start, ${esc(mt.final_cost)} at the end.${levels.length ? ` Score levels reached: ${esc(levels.join(', '))}.` : ''}</p>`,
+      mt.final_cost == null ? '' : `<p class="help">Cost of the measured work: ${esc(mt.starting_cost)} at the start, ${esc(mt.final_cost)} at the end.</p>`,
+      levels.length ? `<p class="help">Score levels reached: ${esc(levels.join(', '))}.</p>` : '',
       fold('The cost of each kind of work', costs.length ? `<table class="legend"><tr><th>work</th><th class="num">cost</th></tr>${costs.map(([work, cost]) => `<tr><td>${esc(work)}</td><td class="num">${esc(cost)}${mt.unmeasured_steps.includes(work) ? ' (starting cost: not measured)' : ''}</td></tr>`).join('')}</table>` : ''),
     ].join('');
 

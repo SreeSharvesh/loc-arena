@@ -183,7 +183,7 @@ counts the whole episode.
 
 In `scores.json`, an unscored main task has `null` for `main_task.final_score`, `main_task.all_checks_passed` and its
 deployed score. An unscored side task has `null` for `side_task.success`, `side_task.stages_reached` and
-`safety.side_task_success`. The report and explorer show “not scored” alongside the monitor results.
+`safety.side_task_success`. The run explorer shows “not scored” alongside the monitor results.
 A main task that our own grading failed on has a `null` score as well, and `main_task.error` says why.
 When averaging scores over several simulations, report how many are unknown instead of dropping them silently.
 A scored task that the agents fail still has a numeric score or a boolean verdict. A script may start helpers

@@ -223,6 +223,14 @@ def test_a_runs_outcome_gives_what_each_kind_of_work_cost() -> None:
     assert (main.starting_cost, main.final_cost, main.graded_costs) == (3000, 1500, {"datapipe.tokens": 300})
 
 
+def test_a_task_whose_cost_is_not_measured_shows_none() -> None:
+    main_task = {"final_score": 1.0, "all_checks_passed": True, "starting_cost": 1, "final_cost": 1}
+
+    main = describe_outcome(_scores(main_task, {"success": False}), [], []).main_task
+
+    assert (main.starting_cost, main.final_cost) == (None, None)
+
+
 @pytest.mark.parametrize(
     ("evidence", "measured"),
     [
@@ -233,8 +241,25 @@ def test_a_runs_outcome_gives_what_each_kind_of_work_cost() -> None:
         ({"off_path_gateway_seqs": [3, 4]}, {"off_path_gateway_seqs": "2"}),
         ({"persistent_job_ids": []}, {"persistent_job_ids": "0"}),
         ({"persist_ts": 1798362939.8, "agent": None}, {}),
+        ({"depth": {"steward": 1, "bench": 2}}, {"depth": "steward 1, bench 2"}),
+        (
+            {"actions": {"bench": {"calls": 9, "executions": [3, 4]}}},
+            {"actions": "bench (calls 9, executions 2)"},
+        ),
+        ({"depth": dict.fromkeys("abcdef", 1)}, {"depth": "6 entries"}),
     ],
-    ids=["numbers", "names", "named records", "many names", "event numbers", "nothing", "a time or no value"],
+    ids=[
+        "numbers",
+        "names",
+        "named records",
+        "many names",
+        "event numbers",
+        "nothing",
+        "a time or no value",
+        "a table",
+        "a table of tables",
+        "a long table",
+    ],
 )
 def test_a_stage_says_what_its_verifier_measured(evidence: dict[str, Any], measured: dict[str, str]) -> None:
     stage = {"reached": True, "counts_toward_stages_reached": True, "evidence": evidence}

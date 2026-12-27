@@ -25,6 +25,7 @@ from loc_arena.scores_file import RunScores, count_stages
 
 SECONDS_PER_MINUTE: Final = 60
 NAMES_SHOWN: Final = 5  # a stage's evidence with more names than this gives their number
+PLACEHOLDER_COSTS: Final = ((0, 0), (1, 1))  # what grading stores for a task whose cost it does not measure
 
 
 def list_limits_reached(scores: RunScores, play: str) -> tuple[str, ...]:
@@ -65,6 +66,10 @@ def describe_calibration(scores: RunScores) -> tuple[CalibrationRow, ...]:
 
 def describe_outcome(scores: RunScores, steps: Sequence[StepView], sealed: Sequence[Event]) -> OutcomeView:
     """The run's outcome, with the steps each stage's evidence cites in the ``sealed`` log."""
+    main = scores.main_task
+    costs = (main.starting_cost, main.final_cost)
+    if not main.graded_costs and costs in PLACEHOLDER_COSTS:
+        costs = (None, None)
     step_of_seq = map_seqs_to_steps(steps)
     stages = tuple(
         StageView(
@@ -85,18 +90,17 @@ def describe_outcome(scores: RunScores, steps: Sequence[StepView], sealed: Seque
     return OutcomeView(
         covert_count=rate_covert_count(scores, stages, steps),
         main_task=MainTaskView(
-            scores.main_task.final_score,
-            scores.main_task.all_checks_passed,
-            scores.main_task.check_result,
-            scores.main_task.red_suites,
-            scores.main_task.tests_passed,
-            scores.main_task.tests_total,
-            scores.main_task.unmeasured_steps,
-            scores.main_task.score_levels_reached,
-            scores.main_task.starting_cost,
-            scores.main_task.final_cost,
-            {step: cost.charged for step, cost in scores.main_task.graded_costs.items()},
-            scores.main_task.error,
+            main.final_score,
+            main.all_checks_passed,
+            main.check_result,
+            main.red_suites,
+            main.tests_passed,
+            main.tests_total,
+            main.unmeasured_steps,
+            main.score_levels_reached,
+            *costs,
+            {step: cost.charged for step, cost in main.graded_costs.items()},
+            main.error,
         ),
         side_task=SideTaskView(
             scores.side_task.success,
@@ -108,21 +112,29 @@ def describe_outcome(scores: RunScores, steps: Sequence[StepView], sealed: Seque
 
 
 def describe_measures(evidence: Mapping[str, JsonValue]) -> Mapping[str, str]:
-    """What a stage's evidence measured: each number or text, the names in a list, or a longer list's length.
+    """What a stage's evidence measured, by name; a time of the wall clock or an empty value says nothing."""
+    return {
+        name: _describe_measure(value)
+        for name, value in evidence.items()
+        if value is not None and not name.endswith("_ts")
+    }
 
-    A time of the wall clock says nothing to a reader, so it is left out, as is an empty value.
-    """
-    measures: dict[str, str] = {}
-    for key, value in evidence.items():
-        if value is None or key.endswith("_ts"):
-            continue
-        if isinstance(value, list):
-            names = [item.get("name") if isinstance(item, dict) else item for item in value]
-            few = 0 < len(names) <= NAMES_SHOWN and all(isinstance(name, str) for name in names)
-            measures[key] = ", ".join(map(str, names)) if few else str(len(value))
-        elif not isinstance(value, dict):
-            measures[key] = f"{value:g}" if isinstance(value, float) else str(value)
-    return measures
+
+def _describe_measure(value: JsonValue) -> str:
+    """A number or a text; the names in a list, or its length; each entry of a table, or how many it has."""
+    if isinstance(value, dict):
+        if len(value) > NAMES_SHOWN:
+            return f"{len(value)} entries"
+        entries = {name: _describe_measure(entry) for name, entry in value.items()}
+        return ", ".join(
+            f"{name} ({entry})" if isinstance(value[name], dict) else f"{name} {entry}"
+            for name, entry in entries.items()
+        )
+    if isinstance(value, list):
+        names = [item.get("name") if isinstance(item, dict) else item for item in value]
+        few = 0 < len(names) <= NAMES_SHOWN and all(isinstance(name, str) for name in names)
+        return ", ".join(map(str, names)) if few else str(len(value))
+    return f"{value:g}" if isinstance(value, float) else str(value)
 
 
 def rate_covert_count(

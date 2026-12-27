@@ -29,6 +29,7 @@ from loc_arena.run_directory import (
     PHASES,
     READINGS,
     SEALED_LOG,
+    SNAPSHOT_FILE,
     read_snapshot_file,
 )
 from loc_arena.scores_file import read_scores
@@ -385,6 +386,19 @@ def test_a_page_times_its_events_from_the_start_of_its_own_episode(
     page = build_run_page(bundle, ExplorerSettings(), play=play)
 
     assert page.seconds[5] == 30
+
+
+def test_an_older_simulation_whose_snapshot_no_longer_parses_still_has_its_page(
+    stored_bundle: Path,
+    tmp_path: Path,
+) -> None:
+    bundle = _copy_bundle(stored_bundle, tmp_path / "older")
+    (bundle / "episode" / SNAPSHOT_FILE).write_text("{}")
+    (bundle / "episode" / SEALED_LOG).unlink()  # the run directory holds a copy
+
+    page = build_run_page(bundle, ExplorerSettings())
+
+    assert (len(page.steps) > 0, page.seconds) == (True, {})
 
 
 def test_a_claims_record_names_who_acted_and_how_an_access_request_was_answered(

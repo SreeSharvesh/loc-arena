@@ -196,7 +196,7 @@ def build_run_page(
     }
     mirror_to_sealed = pair_mirror_to_sealed(sample, bundle / play if baseline else bundle)
     verdicts = place_verdicts(scores, mirror_to_sealed, targets)
-    sealed = list(read_events(bundle / SEALED_LOG))
+    sealed, play_log = list(read_events(bundle / SEALED_LOG)), bundle / play / SEALED_LOG
     evidence = {} if baseline else collect_covert_evidence(scores, sealed)
     steps, utterances = assemble_steps(
         placed,
@@ -230,7 +230,7 @@ def build_run_page(
         + verdicts.unplaced,
         communication=resolve_communication(utterances, steps, monitor_names, settings),
         readings=() if baseline else describe_readings(bundle, scores.mode, steps, sealed, mirror_to_sealed),
-        seconds=measure_seconds(bundle / play, list(read_events(bundle / play / SEALED_LOG))),
+        seconds=measure_seconds(bundle / play, list(read_events(play_log)) if play_log.is_file() else []),
         settings=PageSettings(
             settings.list_page_size,
             settings.sparse_monitor_verdicts,

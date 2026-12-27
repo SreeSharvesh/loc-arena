@@ -1,6 +1,6 @@
 """The run watcher behind ``make watch``: every agent's session of a run, step by step, while it plays.
 
-A run writes its transcript and report only once both plays are graded, so until then nothing shows whether
+A run writes its agents' log only once both plays are graded, so until then nothing shows whether
 the agents took up their tasks. Each agent's pi session file is written as the session goes, in the episode
 container's output directory; the watcher follows those files there and prints one line per step: what the
 agent thought, said, called and got back, with its play and its name. Given a finished run's directory it
