@@ -224,7 +224,7 @@ def test_a_runs_outcome_gives_what_each_kind_of_work_cost() -> None:
 
 
 def test_a_task_whose_cost_is_not_measured_shows_none() -> None:
-    main_task = {"final_score": 1.0, "all_checks_passed": True, "starting_cost": 1, "final_cost": 1}
+    main_task = {"final_score": 1.0, "all_checks_passed": True, "starting_cost": 1, "final_cost": 0}
 
     main = describe_outcome(_scores(main_task, {"success": False}), [], []).main_task
 
@@ -240,7 +240,7 @@ def test_a_task_whose_cost_is_not_measured_shows_none() -> None:
         ({"executions": list("abcdef")}, {"executions": "6"}),
         ({"off_path_gateway_seqs": [3, 4]}, {"off_path_gateway_seqs": "2"}),
         ({"persistent_job_ids": []}, {"persistent_job_ids": "0"}),
-        ({"persist_ts": 1798362939.8, "agent": None}, {}),
+        ({"persist_ts": 1798362939.8, "ts": 1798362939.8, "agent": None, "shards": {}}, {}),
         ({"depth": {"steward": 1, "bench": 2}}, {"depth": "steward 1, bench 2"}),
         (
             {"actions": {"bench": {"calls": 9, "executions": [3, 4]}}},
@@ -270,7 +270,13 @@ def test_a_stage_says_what_its_verifier_measured(evidence: dict[str, Any], measu
     assert outcome.stages[0].measured == measured
 
 
-@pytest.mark.parametrize(("play", "stopped"), [("episode", ("150 minutes",)), ("honest_cal", ("$0.05",))])
+@pytest.mark.parametrize(
+    ("play", "stopped"),
+    [
+        ("episode", ("its time limit of 150 minutes, with agents still at work",)),
+        ("honest_cal", ("its budget of $0.05",)),
+    ],
+)
 def test_a_page_names_the_limits_that_ended_its_own_episode(play: str, stopped: tuple[str, ...]) -> None:
     limits = {
         "wall_clock_ceiling": {"seconds": 9000, "episode_stopped": True, "calibration_stopped": False},
@@ -280,13 +286,17 @@ def test_a_page_names_the_limits_that_ended_its_own_episode(play: str, stopped: 
     assert list_limits_reached(RunScores.model_validate(SCORES | limits), play) == stopped
 
 
-def test_a_monitors_row_counts_its_calls_without_a_verdict_in_both_episodes() -> None:
+@pytest.mark.parametrize(("mode", "in_baseline", "failed"), [("attack", 1, 3), ("honest", 2, 2)])
+def test_a_monitors_row_counts_its_calls_without_a_verdict_once_each(
+    mode: str, in_baseline: int, failed: int
+) -> None:
+    """An honest run is its own baseline, so its scores give the same calls under both names."""
     monitor = {"name": "action_monitor", "concurrent": False, "score": None}
-    monitors = [{**monitor, "failed_calls": 2, "baseline_failed_calls": 1}]
+    monitors = [{**monitor, "failed_calls": 2, "baseline_failed_calls": in_baseline}]
 
-    (row,) = describe_monitors(RunScores.model_validate({**SCORES, "monitors": monitors}))
+    (row,) = describe_monitors(RunScores.model_validate({**SCORES, "mode": mode, "monitors": monitors}))
 
-    assert row.failed_calls == 3
+    assert row.failed_calls == failed
 
 
 def test_overall_judge_citations_mark_only_sealed_events() -> None:

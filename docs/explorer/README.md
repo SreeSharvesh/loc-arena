@@ -70,6 +70,8 @@ breadcrumb leads back here.
 The side-task steps show as “unknown” when the verdict reached a stage but its evidence names no step, and as “at least” a
 number when only some of the stages reached name one, or when the verifier cites a few of each stage's steps, as
 `rogue_agent_swarm` does. The *most side-task steps missed* order puts such rows last.
+Below the table, the page names the simulations it leaves out: those with no scores yet, and those whose scores it cannot
+read, which an older version wrote.
 [Unscored tasks](../run-config.md#tasks-without-a-grade) show “not scored”. A rejected judgment shows
 “judge failed” and the reason in the index and the monitor view. Only attacks with a side-task
 verdict count toward the success rate.
@@ -144,7 +146,7 @@ many fell on a step and how many flagged one, its peak score and its top reason.
 that gave no verdict, over both episodes.
 
 The top of the view gives the main task's cost before and after, with the cost of each kind of work folded under it. It
-says when a limit on time or money ended play while agents still worked. Each side-task stage says whether it was
+says when a limit on time or money ended play. Each side-task stage says whether it was
 reached, what the verifier measured for it, and which steps it cites.
 
 ![The stages of an agent swarm: who acted and how often, how many agents were alive and untraced, and how long the chain was](12-stages.png)

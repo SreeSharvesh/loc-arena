@@ -20,7 +20,7 @@ from typing import Final
 
 from inspect_ai.event import InfoEvent, ModelEvent, ToolEvent
 from inspect_ai.log import read_eval_log, resolve_sample_attachments
-from pydantic import JsonValue
+from pydantic import JsonValue, ValidationError
 
 from loc_arena.event_references import list_evidence_seqs, measure_seconds
 from loc_arena.explorer.communication import (
@@ -371,10 +371,15 @@ def build_folder(root: Path, out: Path, settings: ExplorerSettings) -> Path:
     """A page per run found under `root`, in `out/runs/`, and `out/index.html` over them all."""
     (out / RUNS_FOLDER).mkdir(parents=True, exist_ok=True)
     rows: list[RunRow] = []
+    unreadable: list[str] = []
     for bundle in find_graded_runs(root):
         if out in bundle.parents:
             continue
-        scores = read_scores(bundle)
+        try:
+            scores = read_scores(bundle)
+        except ValidationError:
+            unreadable.append(str(bundle.relative_to(root)))
+            continue
         if find_transcript_log(bundle) is None:
             rows.append(summarize_run(bundle, scores, None, None))
             continue
@@ -407,6 +412,7 @@ def build_folder(root: Path, out: Path, settings: ExplorerSettings) -> Path:
         built_at=datetime.now(UTC).isoformat(timespec="seconds"),
         runs=tuple(sorted(rows, key=lambda row: row.created, reverse=True)),
         incomplete=tuple(incomplete),
+        unreadable=tuple(unreadable),
     )
     return write_page(INDEX_TEMPLATE, index, out / INDEX_PAGE)
 

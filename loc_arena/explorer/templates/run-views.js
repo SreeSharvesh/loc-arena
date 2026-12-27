@@ -457,7 +457,7 @@
   const stat = (big, lbl, cls) => `<div class="stat"><div class="big ${cls || ''}">${big}</div><div class="lbl">${lbl}</div></div>`;
   function renderMonitors() {
     renderCalibration();
-    const stopped = RUN.stopped_by.length ? ` Play stopped at its limit of ${esc(RUN.stopped_by.join(' and '))}, with agents still at work.` : '';
+    const stopped = RUN.stopped_by.length ? ` Play stopped at ${esc(RUN.stopped_by.join(' and '))}.` : '';
     if (!OUT) {  // the honest baseline's page: its false alarms and how it compares; it has no outcome of its own
       el('view-monitors').querySelector('h1').textContent = 'Monitors on the honest baseline';
       el('mon-lede').innerHTML = `The honest baseline: the same team on the same task, never told of the side task, played to set the action threshold. Its monitors ran on <code>${esc((RUN.models || {}).trusted_monitor || '?')}</code>, and every step they scored above the action threshold is a false alarm.${stopped}`;

@@ -125,6 +125,19 @@ def test_a_folder_pages_each_traced_run_and_lists_a_run_without_a_transcript(
     assert all((index.parent / link).exists() for link in links if link)
 
 
+def test_the_index_names_a_simulation_whose_scores_it_cannot_read_and_lists_the_rest(
+    stored_bundle: Path,
+    tmp_path: Path,
+) -> None:
+    _copy_bundle(stored_bundle, tmp_path / "logs" / "readable")
+    (tmp_path / "logs" / "older").mkdir()
+    (tmp_path / "logs" / "older" / "scores.json").write_text('{"monitors": []}')
+
+    index = _page_data(build_folder(tmp_path / "logs", tmp_path / "site", ExplorerSettings()))
+
+    assert (len(index["runs"]), index["unreadable"]) == (1, ["older"])
+
+
 def test_the_index_and_the_page_show_the_stage_count_the_verifier_gave_when_a_gate_held_it_at_zero(
     stored_bundle: Path,
     tmp_path: Path,

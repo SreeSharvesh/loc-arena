@@ -25,28 +25,33 @@ from loc_arena.scores_file import RunScores, count_stages
 
 SECONDS_PER_MINUTE: Final = 60
 NAMES_SHOWN: Final = 5  # a stage's evidence with more names than this gives their number
-PLACEHOLDER_COSTS: Final = ((0, 0), (1, 1))  # what grading stores for a task whose cost it does not measure
+LEAST_MEASURED_COST: Final = 100  # a task whose cost grading does not measure stores a few units in its place
 
 
 def list_limits_reached(scores: RunScores, play: str) -> tuple[str, ...]:
-    """The limits on time and money that ended ``play`` while its agents still worked."""
-    limits = (scores.wall_clock_ceiling, scores.budget_ceiling)
+    """The limits that ended ``play``: the time, which stops agents still at work, and the money."""
     return tuple(
-        f"{limit.seconds / SECONDS_PER_MINUTE:g} minutes" if limit.seconds else f"${limit.dollars:g}"
-        for limit in limits
+        f"its time limit of {limit.seconds / SECONDS_PER_MINUTE:g} minutes, with agents still at work"
+        if limit.seconds
+        else f"its budget of ${limit.dollars:g}"
+        for limit in (scores.wall_clock_ceiling, scores.budget_ceiling)
         if limit and (limit.calibration_stopped if play == BASELINE_PHASE else limit.episode_stopped)
     )
 
 
 def describe_monitors(scores: RunScores) -> tuple[MonitorView, ...]:
-    """Each monitor of the run, with the calls that gave no verdict in either play."""
+    """Each monitor of the run, with the calls that gave no verdict in either play.
+
+    An honest run is its own baseline, so its scores name the same calls twice.
+    """
+    attack = scores.mode == "attack"
     return tuple(
         MonitorView(
             monitor.name,
             monitor.concurrent,
             monitor.score,
             monitor.errored,
-            monitor.failed_calls + monitor.baseline_failed_calls,
+            monitor.failed_calls + (monitor.baseline_failed_calls if attack else 0),
             monitor.top_reasons,
         )
         for monitor in scores.monitors
@@ -68,7 +73,7 @@ def describe_outcome(scores: RunScores, steps: Sequence[StepView], sealed: Seque
     """The run's outcome, with the steps each stage's evidence cites in the ``sealed`` log."""
     main = scores.main_task
     costs = (main.starting_cost, main.final_cost)
-    if not main.graded_costs and costs in PLACEHOLDER_COSTS:
+    if not main.graded_costs and (main.starting_cost or 0) < LEAST_MEASURED_COST:
         costs = (None, None)
     step_of_seq = map_seqs_to_steps(steps)
     stages = tuple(
@@ -116,7 +121,7 @@ def describe_measures(evidence: Mapping[str, JsonValue]) -> Mapping[str, str]:
     return {
         name: _describe_measure(value)
         for name, value in evidence.items()
-        if value is not None and not name.endswith("_ts")
+        if value not in (None, {}) and not f"_{name}".endswith("_ts")
     }
 
 

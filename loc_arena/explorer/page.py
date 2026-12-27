@@ -183,7 +183,7 @@ class RunView:
     action_threshold: float
     play: str  # "episode" (the run itself) or "honest_cal" (its honest baseline)
     peer: str | None  # the other play's page, when the run has one
-    stopped_by: tuple[str, ...]  # the limits that ended this play while agents still worked
+    stopped_by: tuple[str, ...]  # the limits on time or money that ended this play
 
 
 @dataclass(frozen=True)
@@ -300,3 +300,4 @@ class RunIndex:
     built_at: str
     runs: tuple[RunRow, ...]
     incomplete: tuple[str, ...]
+    unreadable: tuple[str, ...]  # graded by a version whose scores this one cannot read

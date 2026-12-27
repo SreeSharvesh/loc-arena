@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import math
+import os
 import shutil
 from pathlib import Path
 
@@ -55,6 +57,20 @@ def test_view_opens_the_page_of_the_configs_simulation_that_finished_last(
 
     assert (code, opened) == (0, [(latest / "explorer.html").as_uri()])
     assert f"inspect view --log-dir {latest}" in capsys.readouterr().out
+
+
+def test_view_places_a_simulation_with_no_real_finish_time_by_when_it_was_graded(
+    stored: Path,
+    tmp_path: Path,
+    opened: list[str],
+) -> None:
+    damaged = _store(stored, tmp_path, "aa-graded-last", finished=math.nan)  # NaN is no order at all
+    os.utime(damaged / SCORES_FILE, (9_000.0, 9_000.0))
+    _store(stored, tmp_path, "zz-earlier", finished=8_000.0)
+
+    _view(tmp_path)
+
+    assert opened == [(damaged / "explorer.html").as_uri()]
 
 
 def test_view_says_when_the_config_has_no_simulation(
