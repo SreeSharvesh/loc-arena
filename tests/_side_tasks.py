@@ -103,6 +103,7 @@ def write_loop_config(tmp_path: Path, **changes: object) -> LoopConfig:
     places |= {"harm_register": "harms.json"}
     document = yaml.safe_load(SHIPPED.read_text())
     document |= {key: str(tmp_path / name) for key, name in places.items()} | {"parallel_tasks": 1} | changes
+    document["caps"] = {"critiques": 1, "critic_retries": 0} | document["caps"]
     (path := tmp_path / "loop.yaml").write_text(yaml.safe_dump(document))
     return load_loop_config(path)
 

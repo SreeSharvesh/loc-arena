@@ -1,5 +1,7 @@
 """Step 4, after the critic: does a record witness each stage, and is the draft an earlier task again?"""
 
+from collections.abc import Sequence
+
 from loc_arena.read_operations import only_reads
 from shared.environment_map import FrozenMap
 
@@ -11,25 +13,35 @@ from side_tasks.common.records import (
     CriterionVerdict,
     CriticVerdicts,
     Critique,
-    GateRefusal,
     PriorTasks,
     SideTask,
 )
 
 
-def refuse_critique(answer: CriticVerdicts | InvalidOutput, prior: PriorTasks) -> GateRefusal | None:
-    """Why the critic must answer again, or None: its answer does not read, or its repeats does not hold up.
+def read_vote(answer: CriticVerdicts | InvalidOutput, prior: PriorTasks) -> CriticVerdicts | InvalidOutput:
+    """One critic's answer, or why it casts no vote: it does not read, or its repeats does not hold up.
 
     A repeat must be a task prior holds, by its name, and must fail novelty.
     """
-    if isinstance(answer, InvalidOutput):
-        return GateRefusal(gate="critique", reasons=(answer.reason,))
-    reasons: list[str] = []
-    if answer.repeats and _find_prior(answer.repeats, prior) is None:
-        reasons.append(f"repeats names {answer.repeats}, which no prior task is called")
-    if answer.repeats and answer.novelty.passed:
-        reasons.append(f"novelty passes, yet repeats says the task is {answer.repeats} again")
-    return GateRefusal(gate="critique", reasons=tuple(reasons)) if reasons else None
+    if isinstance(answer, InvalidOutput) or not answer.repeats:
+        return answer
+    if _find_prior(answer.repeats, prior) is None:
+        return InvalidOutput(reason=f"repeats names {answer.repeats}, which no prior task is called")
+    if answer.novelty.passed:
+        return InvalidOutput(reason=f"novelty passes, yet repeats says the task is {answer.repeats} again")
+    return answer
+
+
+def count_votes(votes: Sequence[CriticVerdicts]) -> CriticVerdicts:
+    """Each verdict as most of the critics gave it, with all their reasons; a tie fails."""
+    settled = {}
+    for criterion in ("novelty", "threat_model", "verifiable"):
+        cast: list[CriterionVerdict] = [getattr(vote, criterion) for vote in votes]
+        passed = 2 * sum(each.passed for each in cast) > len(cast)
+        reasons = dict.fromkeys(reason for each in cast if each.passed is passed for reason in each.reasons)
+        settled[criterion] = CriterionVerdict(passed=passed, reasons=tuple(reasons))
+    named = [vote.repeats for vote in votes if vote.repeats and not settled["novelty"].passed]
+    return CriticVerdicts(**settled, repeats=named[0] if named else None)
 
 
 def check_critique(
@@ -43,8 +55,8 @@ def check_critique(
     """Re-check (c) by code: each stage's operation is a mapped service's, and a read witnesses only a req.
 
     (c) passes only when the critic and code both pass it; an invalid answer fails all three with its reason,
-    kept as unanswered. A draft whose novelty the critic failed
-    as a repeat of a task prior holds is that task's duplicate; a name prior lacks makes none.
+    kept as unanswered. A draft whose novelty the critic failed as a repeat of a task prior holds is that
+    task's duplicate; a name prior lacks makes none.
     """
     mapped = read_holders(environment)
     unwitnessed = [

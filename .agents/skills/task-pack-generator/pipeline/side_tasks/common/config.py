@@ -116,8 +116,13 @@ class Caps(SettingsGroup):
     )
     critiques: PositiveInt = Field(
         default=3,
-        description="Critic sessions per draft, revision or calibration case, each answer the critique check "
-        "refuses going back with its reasons; at the cap the task is blocked as unanswered.",
+        description="Critics that vote on a draft, revision or calibration case, each in its own session. "
+        "Each verdict is what most of them give; a tie fails.",
+    )
+    critic_retries: NonNegativeInt = Field(
+        default=3,
+        description="Critic answers a task may have refused by code, each replaced by a new critic's; one "
+        "more blocks the task as unanswered.",
     )
     configs: PositiveInt = Field(
         default=3,

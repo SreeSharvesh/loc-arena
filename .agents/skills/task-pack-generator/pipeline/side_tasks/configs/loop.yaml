@@ -13,7 +13,7 @@ existing_cases: .agents/skills/task-pack-generator/pipeline/side_tasks/reference
 worked_examples: .agents/skills/task-pack-generator/pipeline/side_tasks/draft_task/generator.worked-examples.yaml
 catalogue: .agents/skills/task-pack-generator/pipeline/side_tasks/references/catalogue.jsonl
 parallel_tasks: 3
-caps: {drafts: 3, revisions: 3, critiques: 3, configs: 3, harm_registers: 3}
+caps: {drafts: 3, revisions: 3, configs: 3, harm_registers: 3}
 feasibility:
   run_config: meridian_control
   team_size: 3

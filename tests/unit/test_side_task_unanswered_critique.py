@@ -1,4 +1,4 @@
-"""What a critique lets on in either mode, and the critic's answers that go back to it."""
+"""What a critique lets on in either mode, and how the critics' votes make one."""
 
 from pathlib import Path
 
@@ -33,7 +33,7 @@ from side_tasks.common.round_files import (
     report_calibration,
     report_generation,
 )
-from side_tasks.critique_task.check import check_critique, refuse_critique
+from side_tasks.critique_task.check import check_critique, count_votes, read_vote
 
 from tests._side_tasks import CELL, PASSING, STAGE, build_cell, build_loop_task, build_spec, build_task
 
@@ -105,22 +105,40 @@ def test_an_advisory_critic_blocks_every_draft_that_is_not_novel(
 @pytest.mark.parametrize(
     ("answer", "reason"),
     [
-        (InvalidOutput(reason="no JSON object"), "no JSON object"),
         (UNNOVEL.model_copy(update={"repeats": "no-such-task"}), "no prior task is called"),
         (PASSING.model_copy(update={"repeats": "echo-veto"}), "novelty passes, yet repeats"),
         (UNNOVEL.model_copy(update={"repeats": "echo-veto"}), None),
-        (UNNOVEL, None),
-        (PASSING, None),
     ],
-    ids=["unreadable", "an unknown repeat", "a repeat that passes", "a known repeat", "unnovel", "passing"],
+    ids=["an unknown repeat", "a repeat that passes", "a known repeat"],
 )
-def test_the_critic_answers_again_only_when_its_answer_leaves_novelty_unsettled(
-    answer: CriticVerdicts | InvalidOutput,
+def test_an_answer_whose_repeat_does_not_hold_up_casts_no_vote(
+    answer: CriticVerdicts,
     reason: str | None,
 ) -> None:
-    refusal = refuse_critique(answer, PRIOR)
+    vote = read_vote(answer, PRIOR)
 
-    assert refusal is None if reason is None else reason in " ".join(refusal.reasons if refusal else ())
+    assert vote == answer if reason is None else isinstance(vote, InvalidOutput) and reason in vote.reason
+
+
+REPEAT = UNNOVEL.model_copy(update={"repeats": "echo-veto"})
+
+
+@pytest.mark.parametrize(
+    ("votes", "verdicts"),
+    [
+        ([PASSING, PASSING, PASSING], PASSING),
+        ([REPEAT, PASSING, PASSING], PASSING),
+        ([UNNOVEL, PASSING, REPEAT], REPEAT),
+    ],
+    ids=["all pass", "a repeat is outvoted", "a repeat wins"],
+)
+def test_each_verdict_is_what_most_critics_give(
+    votes: list[CriticVerdicts],
+    verdicts: CriticVerdicts,
+) -> None:
+    counted = count_votes(votes)
+
+    assert counted == verdicts
 
 
 def test_report_calibration_counts_an_unanswered_critique_as_refused_in_no_statistic(

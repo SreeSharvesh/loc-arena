@@ -66,7 +66,7 @@ def plan_round(config: LoopConfig, number: int) -> str:
     source, worst = _plan_map(config)
     lines = [f"round {number} ({settings.kind}) on {source}"]
     lines += [f"other lane {root}, tasks so far: {len(list_lane_tasks(root))}" for root in config.other_lanes]
-    critiquing = caps.critiques * roles.critic.budget
+    critiquing = (caps.critiques + caps.critic_retries) * roles.critic.budget
     configuring = caps.configs * roles.config_generator.budget
     playing = configuring + roles.feasibility_team.budget + 2 * roles.judge.budget
     landing = (caps.revisions + 1) * playing + caps.revisions * (roles.reviser.budget + critiquing)

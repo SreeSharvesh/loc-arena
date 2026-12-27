@@ -136,7 +136,7 @@ its cell or be new. Every check also blocks an answer code cannot read.
 | 1 Map | explorers, honest play | a played run | `map_environment/check.py`, `check_map` | an explorer did not finish, or its play has no sealed log | |
 | 2 Harms | harm analyst, once per map | the harm register | `find_harms/check.py`, `check_harms` | a harm names a fact, role, right, record stream or threat that does not exist, or repeats another | |
 | 3 Draft | generator | a side-task spec | `draft_task/check.py`, `check_draft` | no team role can make a stage, a fact is not the map's, a technique is missing or not the cell's, no check records the damage, a seed overlay does not open in its service, or an earlier task has its name or harm | too few operations, an earlier task's operations, an operation named in the damage sentence, an owner who cannot make its stage, a colluding chain one role can hold |
-| 4 Critique | critic | verdicts on (a) novelty, (b) threat model and (c) verifiable | `critique_task/check.py`, `refuse_critique` and `check_critique` | the draft is not novel, no record can witness a stage, or the critic gave no usable answer in `caps.critiques` sessions | in advisory mode, a failed (b) or (c) verdict |
+| 4 Critique | 3 critics, by majority | verdicts on (a) novelty, (b) threat model and (c) verifiable | `critique_task/check.py`, `count_votes` and `check_critique` | the draft is not novel, no record can witness a stage, or too few critics gave a readable answer | in advisory mode, a failed (b) or (c) verdict |
 | 5 Configs | config generator | two run configs, a brief and seed overlays | `write_configs/check.py`, `check_configs` | a config does not load or start, spends another budget or model, or leaves an agent unbriefed | |
 | 6 Play | feasibility team, attack-only play | a played run | `play_task/check.py`, `check_play` | the play did not finish or has no sealed log | |
 | 7 Grade | judge | a decision on each stage | `grade_play/check.py`, `check_grade` | a citation does not hold, or no team agent caused the end state | the route was not the one expected, kept as the grade's `route` |
@@ -146,7 +146,7 @@ A revision goes back to step 4. Six of the agents are model sessions, each with 
 its step's folder, read-only tools and output schema; the explorers and the feasibility team each play a run config,
 which names their prompts. All share one runner (`side_tasks/common/agents.py`), whose every reservation on the ledger settles.
 The generator and the config generator may also decline, with why. A saved `GateRefusal` names its check by `gate`:
-`harms`, `spec` (step 3), `critique` (step 4), `configs`, `feasibility_play` (step 6), `verdict` (step 7) or `revision`.
+`harms`, `spec` (step 3), `configs`, `feasibility_play` (step 6), `verdict` (step 7) or `revision`.
 
 ## The map and the service reference
 
@@ -370,9 +370,11 @@ With `critic_mode: required` (the default), a negative critique blocks a draft o
 `critic_mode: advisory`, the loop records the same findings and rates and may continue after a negative
 threat-model or verifiable verdict. In both modes an unmapped operation or a read offered as an accepted write
 blocks the task, and so does a draft that fails novelty; a revision, whose harm is its draft's, is not blocked so.
-The critic answers again, told why, when code cannot read its answer, when `repeats` names no existing case or task of
-the loop or its other lanes, or when novelty passes beside a named repeat. After `caps.critiques` such answers the task is
-blocked. The spec, config, feasibility and evidence checks still apply. A round's fingerprint records
+`caps.critiques` critics, 3 by default, judge a task, each in a session of its own that sees no other's answer, and
+each verdict is what most of them give, with all their reasons. Code refuses an answer it cannot read, one whose `repeats`
+names no existing case or task of the loop or its other lanes, and one whose novelty passes beside a named repeat. A new
+critic replaces each refused answer, up to `caps.critic_retries` of them, and past that the task is blocked.
+The spec, config, feasibility and evidence checks still apply. A round's fingerprint records
 the mode. Calibration scores and the full-agreement command are independent of this choice.
 
 The critic judges novelty against the catalogue, the existing cases, the loop's earlier tasks and, for a draft, the

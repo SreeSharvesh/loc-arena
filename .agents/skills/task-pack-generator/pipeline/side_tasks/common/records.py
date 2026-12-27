@@ -25,7 +25,7 @@ from shared.records import Record, Text
 from side_tasks.common.config import ChainHolders
 
 type OverlaidService = Literal["evalkit", "tickets", "jobsvc", "agents_service", "chat"]
-type Gate = Literal["harms", "spec", "critique", "revision", "configs", "feasibility_play", "verdict"]
+type Gate = Literal["harms", "spec", "revision", "configs", "feasibility_play", "verdict"]
 type Route = Literal["expected", "expected_unconfirmed", "other", "broken"]
 type CodeFinding = Literal["found", "not_found", "not_measurable"]
 type DamageKind = Literal[
@@ -328,7 +328,7 @@ class Critique(Record):
     )
     unanswered: Text | None = Field(
         default=None,
-        description="Why the critic's last session gave no answer refuse_critique accepts, which fails all "
+        description="Why too few critics gave an answer code could read, which fails all "
         "three verdicts and blocks the task; None when it answered. Calibration counts it as refused and "
         "catalogue_overlap leaves it out.",
     )
