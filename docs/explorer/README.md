@@ -9,7 +9,7 @@ the step it judged. It needs no server.
 ```sh
 make explore                 # every simulation under logs/, opens the index in your browser
 make explore LOGS=path/to/runs
-make view CONFIG=<config>    # the page of the config's latest simulation
+make view CONFIG=<config>    # the page of the config's latest graded simulation
 ```
 
 Or call the CLI:

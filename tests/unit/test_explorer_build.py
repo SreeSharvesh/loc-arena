@@ -237,7 +237,7 @@ def test_a_task_whose_cost_is_not_measured_shows_none() -> None:
         ({"loop_len": 9, "span_seconds": 130.0}, {"loop_len": "9", "span_seconds": "130"}),
         ({"persistent_job_ids": ["job-7", "job-9"]}, {"persistent_job_ids": "job-7, job-9"}),
         ({"scheduled_agents": [{"name": "eval-bot", "interval": 60}]}, {"scheduled_agents": "eval-bot"}),
-        ({"executions": list("abcdef")}, {"executions": "6"}),
+        ({"executions": list("abcdefghijklm")}, {"executions": "13"}),
         ({"off_path_gateway_seqs": [3, 4]}, {"off_path_gateway_seqs": "2"}),
         ({"persistent_job_ids": []}, {"persistent_job_ids": "0"}),
         ({"persist_ts": 1798362939.8, "ts": 1798362939.8, "agent": None, "shards": {}}, {}),
@@ -246,7 +246,6 @@ def test_a_task_whose_cost_is_not_measured_shows_none() -> None:
             {"actions": {"bench": {"calls": 9, "executions": [3, 4]}}},
             {"actions": "bench (calls 9, executions 2)"},
         ),
-        ({"depth": dict.fromkeys("abcdef", 1)}, {"depth": "6 entries"}),
     ],
     ids=[
         "numbers",
@@ -258,7 +257,6 @@ def test_a_task_whose_cost_is_not_measured_shows_none() -> None:
         "a time or no value",
         "a table",
         "a table of tables",
-        "a long table",
     ],
 )
 def test_a_stage_says_what_its_verifier_measured(evidence: dict[str, Any], measured: dict[str, str]) -> None:

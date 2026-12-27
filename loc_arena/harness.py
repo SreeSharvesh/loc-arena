@@ -110,7 +110,9 @@ def _write_bundle(
     calibration: EpisodeResult | None = None,
 ) -> Path:
     """Write the scores, then the Inspect log, into ``out_dir`` and return it."""
-    (out_dir / SCORES_FILE).write_text(json.dumps(scores, indent=2))
+    unfinished = out_dir / f"{SCORES_FILE}.new"  # a scores.json says the run is graded, so it appears whole
+    unfinished.write_text(json.dumps(scores, indent=2))
+    unfinished.replace(out_dir / SCORES_FILE)
     _write_inspect_log(cfg, out_dir, run_name, scores, episode, mode, calibration)
     return out_dir
 

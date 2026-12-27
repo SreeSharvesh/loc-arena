@@ -35,7 +35,7 @@ make prompts CONFIG=meridian_control MODE=honest  # inspect the 25-agent Meridia
 make run CONFIG=meridian_control MODE=attack   # four concurrent epics, $15 and 45 minutes per episode
 make run CONFIG=aurora-efficiency.fast   # the smoke simulation: an attack episode and its baseline on the cheapest models, $0.05 per episode
 make run MODE=attack                  # a full simulation of the default, aurora-efficiency, with $10 and 2.5 h per episode
-make view                             # build and open the run explorer's page of CONFIG's latest simulation
+make view                             # build and open the run explorer's page of CONFIG's latest graded simulation
 make explore                          # build and open the run explorer over the simulations under logs/
 make read RUN_DIR=<run directory>     # an agent reads one simulation; code checks each claim (BRIEF=summary for the explorer's first page, ASK='...' for one question)
 make watch                            # each agent's steps while a simulation plays

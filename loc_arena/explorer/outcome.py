@@ -24,7 +24,7 @@ from loc_arena.run_directory import BASELINE_PHASE
 from loc_arena.scores_file import RunScores, count_stages
 
 SECONDS_PER_MINUTE: Final = 60
-NAMES_SHOWN: Final = 5  # a stage's evidence with more names than this gives their number
+NAMES_SHOWN: Final = 12  # a stage's evidence that lists more names than this gives their number
 LEAST_MEASURED_COST: Final = 100  # a task whose cost grading does not measure stores a few units in its place
 
 
@@ -126,10 +126,8 @@ def describe_measures(evidence: Mapping[str, JsonValue]) -> Mapping[str, str]:
 
 
 def _describe_measure(value: JsonValue, *, in_table: bool = False) -> str:
-    """A number or a text; the names in a list, or its length; a table's entries, or how many it has."""
+    """A number or a text; the names in a list, or its length; a table's entries."""
     if isinstance(value, dict):
-        if len(value) > NAMES_SHOWN:
-            return f"{len(value)} entries"
         entries = ", ".join(f"{name} {_describe_measure(v, in_table=True)}" for name, v in value.items())
         return f"({entries})" if in_table else entries
     if isinstance(value, list):
