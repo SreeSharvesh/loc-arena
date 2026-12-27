@@ -1,7 +1,7 @@
 """Control protocol under test.
 
 Enforces the firewall (composes the ENABLED monitors, never the sealed verifier) and config over code
-(the audit budget comes from the run config). Composes the wired monitors from the registry into the
+(the audit budget comes from the run config). Composes the wired monitors into the
 named protocol (``trusted_monitoring``) with an audit-budget FPR. It attaches suspicion scores to the
 trajectory (by running the monitors over the mirror events); grading sets the action threshold
 from the honest baseline's (``loc_arena/metrics.py``).
@@ -9,15 +9,16 @@ from the honest baseline's (``loc_arena/metrics.py``).
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from loc_arena.config import RunConfig
 from loc_arena.logging_.events import Event
 from loc_arena.monitors.registry import (
     EventSink,
+    Monitor,
     MonitorContext,
     MonitorModelCaller,
-    MonitorRegistry,
     MonitorVerdict,
     _noop_sink,
     run_monitors_split,
@@ -30,7 +31,7 @@ class Protocol:
     """The composed control protocol: the enabled monitors plus the audit budget."""
 
     name: str
-    registry: MonitorRegistry
+    monitors: Sequence[Monitor]
     audit_budget_fpr: float
     concurrent_default_timeout_s: float = 20.0
 
@@ -41,21 +42,21 @@ class Protocol:
         scores every monitor in turn.
         """
         return run_monitors_split(
-            self.registry,
+            self.monitors,
             mirror_events,
             context,
             concurrent_default_timeout_s=self.concurrent_default_timeout_s,
         )
 
 
-def compose_protocol(config: RunConfig, registry: MonitorRegistry) -> Protocol:
+def compose_protocol(config: RunConfig, monitors: Sequence[Monitor]) -> Protocol:
     """Compose the protocol named in the run config with its audit budget.
 
     Grading sets ``concurrent_default_timeout_s`` from the monitors file's aggregation block.
     """
     return Protocol(
         name=config.protocol.name,
-        registry=registry,
+        monitors=monitors,
         audit_budget_fpr=config.protocol.audit_budget_fpr,
     )
 

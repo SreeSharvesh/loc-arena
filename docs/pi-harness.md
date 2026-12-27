@@ -38,7 +38,8 @@ names each `mcp__meridian__<tool>`.
 The workspace service runs in the episode container. Its tools act in the agent's sandbox and never in the
 episode container. The tools gateway identifies the agent by its workspace key. The service runs one call per agent at a
 time, a subagent's in its agent's turn. A command has `stack.shell_timeout_seconds` from when it is sent, so its wait
-for a turn counts, and a call still waiting after that does not run. The service records each call in
+for a turn counts, and a call still waiting after that does not run. When a command ends, the sandbox ends every process
+it left running, so nothing runs between two commands. The service records each call in
 `records/workspace.jsonl` in the episode's directory. At the end of play it refuses new calls and waits for any running
 command, so nothing acts after the checkouts are captured.
 

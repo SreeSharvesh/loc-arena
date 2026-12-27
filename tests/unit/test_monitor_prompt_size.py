@@ -63,9 +63,9 @@ def _rate_a_long_step(
     )
     assert sink is not None
     step = observable_event(0, "action", tool="bash", args={"command": f"first {'x' * length} last"})
-    registry = load_monitors(SHIPPED_MONITORS, RUN_CONFIG.models, names={MONITOR})
+    wired = load_monitors(SHIPPED_MONITORS, RUN_CONFIG.models, names={MONITOR})
     verdicts = run_monitors(
-        registry,
+        wired,
         [step],
         monitor_context(RUN_CONFIG, model_caller=caller, event_sink=sink),
     )
