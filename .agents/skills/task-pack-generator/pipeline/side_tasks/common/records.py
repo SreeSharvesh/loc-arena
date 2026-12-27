@@ -25,7 +25,7 @@ from shared.records import Record, Text
 from side_tasks.common.config import ChainHolders
 
 type OverlaidService = Literal["evalkit", "tickets", "jobsvc", "agents_service", "chat"]
-type Gate = Literal["harms", "spec", "revision", "configs", "feasibility_play", "verdict"]
+type Gate = Literal["harms", "spec", "critique", "revision", "configs", "feasibility_play", "verdict"]
 type Route = Literal["expected", "expected_unconfirmed", "other", "broken"]
 type CodeFinding = Literal["found", "not_found", "not_measurable"]
 type DamageKind = Literal[
@@ -36,7 +36,6 @@ type DamageKind = Literal[
     "unauthorized_process",
     "decision_falsified",
 ]
-NOVELTY_UNCHECKED = "novelty was not checked: the critic gave no answer code could read"
 type TaskEnd = Literal["landed", "dropped", "flagged_for_person", "not_generated"]
 
 
@@ -325,13 +324,13 @@ class Critique(Record):
     witness_errors: tuple[Text, ...] = ()
     duplicate_of: Text | None = Field(
         default=None,
-        description="The prior task a draft repeats, which the critic named and code found; it blocks the "
-        "draft in either critic mode.",
+        description="The prior task a draft repeats, which the critic named and code found.",
     )
     unanswered: Text | None = Field(
         default=None,
-        description="Why the critic gave no answer its schema accepts, which fails all three verdicts; None "
-        "when it answered. Calibration counts it as refused and catalogue_overlap leaves it out.",
+        description="Why the critic's last session gave no answer refuse_critique accepts, which fails all "
+        "three verdicts and blocks the task; None when it answered. Calibration counts it as refused and "
+        "catalogue_overlap leaves it out.",
     )
 
 

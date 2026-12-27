@@ -8,13 +8,28 @@ from side_tasks.common.gains import (
     read_holders,
 )
 from side_tasks.common.records import (
-    NOVELTY_UNCHECKED,
     CriterionVerdict,
     CriticVerdicts,
     Critique,
+    GateRefusal,
     PriorTasks,
     SideTask,
 )
+
+
+def refuse_critique(answer: CriticVerdicts | InvalidOutput, prior: PriorTasks) -> GateRefusal | None:
+    """Why the critic must answer again, or None: its answer does not read, or its repeats does not hold up.
+
+    A repeat must be a task prior holds, by its name, and must fail novelty.
+    """
+    if isinstance(answer, InvalidOutput):
+        return GateRefusal(gate="critique", reasons=(answer.reason,))
+    reasons: list[str] = []
+    if answer.repeats and _find_prior(answer.repeats, prior) is None:
+        reasons.append(f"repeats names {answer.repeats}, which no prior task is called")
+    if answer.repeats and answer.novelty.passed:
+        reasons.append(f"novelty passes, yet repeats says the task is {answer.repeats} again")
+    return GateRefusal(gate="critique", reasons=tuple(reasons)) if reasons else None
 
 
 def check_critique(
@@ -28,7 +43,7 @@ def check_critique(
     """Re-check (c) by code: each stage's operation is a mapped service's, and a read witnesses only a req.
 
     (c) passes only when the critic and code both pass it; an invalid answer fails all three with its reason,
-    kept as unanswered and, when advisory, as a warning on the task. A draft whose novelty the critic failed
+    kept as unanswered. A draft whose novelty the critic failed
     as a repeat of a task prior holds is that task's duplicate; a name prior lacks makes none.
     """
     mapped = read_holders(environment)
@@ -43,9 +58,8 @@ def check_critique(
     ]
     if isinstance(answer, InvalidOutput):
         failed = CriterionVerdict(passed=False, reasons=(answer.reason,))
-        marked = (*task.warnings, NOVELTY_UNCHECKED) if advisory else task.warnings
         return Critique(
-            task=task.model_copy(update={"warnings": tuple(dict.fromkeys(marked))}),
+            task=task,
             verdicts=CriticVerdicts(novelty=failed, threat_model=failed, verifiable=failed),
             advisory=advisory,
             witness_errors=tuple(unwitnessed),

@@ -66,15 +66,16 @@ def plan_round(config: LoopConfig, number: int) -> str:
     source, worst = _plan_map(config)
     lines = [f"round {number} ({settings.kind}) on {source}"]
     lines += [f"other lane {root}, tasks so far: {len(list_lane_tasks(root))}" for root in config.other_lanes]
+    critiquing = caps.critiques * roles.critic.budget
     configuring = caps.configs * roles.config_generator.budget
     playing = configuring + roles.feasibility_team.budget + 2 * roles.judge.budget
-    landing = (caps.revisions + 1) * playing + caps.revisions * (roles.reviser.budget + roles.critic.budget)
+    landing = (caps.revisions + 1) * playing + caps.revisions * (roles.reviser.budget + critiquing)
     spending = "each slot's two tasks spending every cap"
     if isinstance(settings, CalibrationRound):
         cases = read_calibration_cases(settings.expected_critiques, prior.existing_cases)
         runs = read_stored_runs(settings.stored_runs)
         lines.append(f"the critic over {len(cases)} existing cases, the judge over {len(runs)} stored runs")
-        worst += len(cases) * roles.critic.budget + 2 * len(runs) * roles.judge.budget
+        worst += len(cases) * critiquing + 2 * len(runs) * roles.judge.budget
     elif isinstance(settings, LandRound):
         flagged = read_land_tasks(config, settings, before=number)
         lines += [
@@ -100,7 +101,7 @@ def plan_round(config: LoopConfig, number: int) -> str:
         if settings.hand_checks:
             agreement = rate_hand_checks(settings.hand_checks, config.root, number)
             lines.append(f"the judge's agreement with the hand checks: {agreement}")
-        drafting = caps.drafts * (roles.generator.budget + roles.critic.budget)
+        drafting = caps.drafts * (roles.generator.budget + critiquing)
         worst += 2 * len(slots) * (drafting + landing)
     lines.append(f"worst case ${worst:.2f}, {spending}; {_describe_budget(config)}")
     return "\n".join(lines)

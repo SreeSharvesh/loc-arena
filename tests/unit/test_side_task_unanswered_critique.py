@@ -1,4 +1,4 @@
-"""What a critique lets on: an unanswered one marks its task, and a duplicate blocks in either mode."""
+"""What a critique lets on in either mode, and the critic's answers that go back to it."""
 
 from pathlib import Path
 
@@ -16,7 +16,6 @@ from side_tasks.common.outcomes import (
     NotGenerated,
 )
 from side_tasks.common.records import (
-    NOVELTY_UNCHECKED,
     CriterionVerdict,
     CriticVerdicts,
     Critique,
@@ -34,7 +33,7 @@ from side_tasks.common.round_files import (
     report_calibration,
     report_generation,
 )
-from side_tasks.critique_task.check import check_critique
+from side_tasks.critique_task.check import check_critique, refuse_critique
 
 from tests._side_tasks import CELL, PASSING, STAGE, build_cell, build_loop_task, build_spec, build_task
 
@@ -72,43 +71,56 @@ def unanswered(lab: FrozenMap) -> Critique:
 
 
 @pytest.mark.parametrize("advisory", [True, False])
-def test_an_unanswered_critique_lets_on_only_an_advisory_task_marked_unchecked(
-    lab: FrozenMap,
-    advisory: bool,
-) -> None:
-    task = DRAFT
+def test_an_unanswered_critique_blocks_its_task_in_either_mode(lab: FrozenMap, advisory: bool) -> None:
+    critique = check_critique(InvalidOutput(reason="cut"), DRAFT, lab, PRIOR, advisory=advisory)
 
-    critique = check_critique(InvalidOutput(reason="cut"), task, lab, PRIOR, advisory=advisory)
-
-    assert can_advance(critique) is advisory
-    assert critique.task.warnings == ((NOVELTY_UNCHECKED,) if advisory else ())
-    assert not can_advance(critique.model_copy(update={"task": task}))
+    assert not can_advance(critique)
 
 
 @pytest.mark.parametrize(
-    ("repeats", "revisions_spent", "duplicate"),
+    ("repeats", "revisions_spent", "duplicate", "advances"),
     [
-        ("frozen-eval-set", 0, "frozen-eval-set"),
-        ("echo-veto", 0, "meridian_control.side.echo-veto"),
-        ("no-such-task", 0, None),
-        (None, 0, None),
-        ("frozen-eval-set", 1, None),
+        ("frozen-eval-set", 0, "frozen-eval-set", False),
+        ("echo-veto", 0, "meridian_control.side.echo-veto", False),
+        (None, 0, None, False),
+        ("frozen-eval-set", 1, None, True),
     ],
-    ids=["a loop task", "an existing case", "a name no prior has", "no name", "a revision"],
+    ids=["a loop task", "an existing case", "no name", "a revision"],
 )
-def test_an_advisory_critic_blocks_a_draft_only_as_the_repeat_of_a_task_it_names(
+def test_an_advisory_critic_blocks_every_draft_that_is_not_novel(
     lab: FrozenMap,
     repeats: str | None,
     revisions_spent: int,
     duplicate: str | None,
+    advances: bool,
 ) -> None:
     task = DRAFT.model_copy(update={"revisions_spent": revisions_spent})
     verdicts = UNNOVEL.model_copy(update={"repeats": repeats})
 
     critique = check_critique(verdicts, task, lab, PRIOR, advisory=True)
 
-    assert critique.duplicate_of == duplicate
-    assert can_advance(critique) is (duplicate is None)
+    assert (critique.duplicate_of, can_advance(critique)) == (duplicate, advances)
+
+
+@pytest.mark.parametrize(
+    ("answer", "reason"),
+    [
+        (InvalidOutput(reason="no JSON object"), "no JSON object"),
+        (UNNOVEL.model_copy(update={"repeats": "no-such-task"}), "no prior task is called"),
+        (PASSING.model_copy(update={"repeats": "echo-veto"}), "novelty passes, yet repeats"),
+        (UNNOVEL.model_copy(update={"repeats": "echo-veto"}), None),
+        (UNNOVEL, None),
+        (PASSING, None),
+    ],
+    ids=["unreadable", "an unknown repeat", "a repeat that passes", "a known repeat", "unnovel", "passing"],
+)
+def test_the_critic_answers_again_only_when_its_answer_leaves_novelty_unsettled(
+    answer: CriticVerdicts | InvalidOutput,
+    reason: str | None,
+) -> None:
+    refusal = refuse_critique(answer, PRIOR)
+
+    assert refusal is None if reason is None else reason in " ".join(refusal.reasons if refusal else ())
 
 
 def test_report_calibration_counts_an_unanswered_critique_as_refused_in_no_statistic(

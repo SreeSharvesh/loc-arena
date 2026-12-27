@@ -43,7 +43,6 @@ from side_tasks.common.outcomes import (
     WorkedExample,
 )
 from side_tasks.common.records import (
-    NOVELTY_UNCHECKED,
     CriterionVerdict,
     CriticVerdicts,
     Critique,
@@ -506,15 +505,15 @@ def _share_agreeing(agreement: Agreement | None) -> float | None:
 
 
 def can_advance(critique: Critique) -> bool:
-    """Whether critique's task goes on: an advisory verdict blocks only a duplicate or an unwitnessed stage.
+    """Whether critique's task goes on: an advisory critic's other two verdicts do not block it.
 
-    An unanswered critique lets on only a task marked so; one stored before the mark ended its draft.
+    An unanswered critique, an unwitnessed stage and a draft that is not novel block in either mode; a
+    revision keeps its draft's harm, so its novelty was settled there.
     """
-    if critique.witness_errors or critique.duplicate_of:
+    if critique.witness_errors or critique.unanswered is not None:
         return False
-    if critique.unanswered is not None and NOVELTY_UNCHECKED not in critique.task.warnings:
-        return False
-    return critique.advisory or passes(critique)
+    novel = critique.verdicts.novelty.passed or critique.task.revisions_spent > 0
+    return passes(critique) or (critique.advisory and novel)
 
 
 def passes(critique: Critique) -> bool:

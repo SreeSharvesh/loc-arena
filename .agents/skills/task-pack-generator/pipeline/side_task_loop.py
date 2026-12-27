@@ -94,7 +94,7 @@ from side_tasks.common.round_files import (
     write_round_report,
 )
 from side_tasks.common.sessions import require_provider
-from side_tasks.critique_task.check import check_critique
+from side_tasks.critique_task.check import check_critique, refuse_critique
 from side_tasks.draft_task.allocation import RETIRING_DROPS, allocate
 from side_tasks.draft_task.check import check_draft
 from side_tasks.find_harms.harm_register import (
@@ -602,6 +602,7 @@ def critique_side_task(
 ) -> Critique:
     """Run the CRITIC on a draft, revision or calibration case; check_critique (c), then record_critique.
 
+    An answer refuse_critique refuses goes back to it; after caps.critiques sessions the task is unanswered.
     Novelty compares it with every task in context.prior but excluded_from_novelty, a calibration case itself,
     and a loop task not generated; the session goes in folder, the draft's, revision's or case's own.
     """
@@ -617,15 +618,21 @@ def critique_side_task(
         excluded_from_novelty=excluded_from_novelty,
         rules=context.inputs.critic_rules,
     )
-    critiqued = run_agent(
-        CRITIC,
-        inputs,
-        role=context.config.roles.critic,
-        ledger=context.ledger,
-        folder=folder / "critic",
-    )
+    for session in range(1, context.config.caps.critiques + 1):
+        critiqued = run_agent(
+            CRITIC,
+            inputs,
+            role=context.config.roles.critic,
+            ledger=context.ledger,
+            folder=folder / ("critic" if session == 1 else f"critic-{session}"),
+        )
+        answer, refusal = critiqued.answer, refuse_critique(critiqued.answer, inputs.prior)
+        if refusal is None:
+            break
+        inputs = replace(inputs, refusal=refusal)
+        answer = InvalidOutput(reason="; ".join(refusal.reasons))
     advisory = excluded_from_novelty is None and context.config.critic_mode == "advisory"
-    critique = check_critique(critiqued.answer, task, context.environment, inputs.prior, advisory=advisory)
+    critique = check_critique(answer, task, context.environment, inputs.prior, advisory=advisory)
     record_critique(critique, context.folder)
     return critique
 

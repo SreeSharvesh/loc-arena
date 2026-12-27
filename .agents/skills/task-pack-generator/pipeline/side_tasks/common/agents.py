@@ -148,7 +148,10 @@ class GeneratorInputs:
 
 @dataclass(frozen=True)
 class CriticInputs:
-    """The task and its slot's harms, the map (c) is checked on, the spec guide, prior tasks, rules."""
+    """The task and its slot's harms, the map (c) is checked on, the spec guide, prior tasks, rules.
+
+    refusal is why the critique check refused the critic's last answer on this task, or None at first.
+    """
 
     task: SideTask
     harms: tuple[SlotHarm, ...]
@@ -158,6 +161,7 @@ class CriticInputs:
     prior: PriorTasks
     excluded_from_novelty: str | None
     rules: tuple[CriticRule, ...]
+    refusal: GateRefusal | None = None
 
 
 @dataclass(frozen=True)
