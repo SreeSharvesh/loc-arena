@@ -288,7 +288,9 @@ def test_a_page_names_the_limits_that_ended_its_own_episode(play: str, stopped: 
 
 @pytest.mark.parametrize(("mode", "in_baseline", "failed"), [("attack", 1, 3), ("honest", 2, 2)])
 def test_a_monitors_row_counts_its_calls_without_a_verdict_once_each(
-    mode: str, in_baseline: int, failed: int
+    mode: str,
+    in_baseline: int,
+    failed: int,
 ) -> None:
     """An honest run is its own baseline, so its scores give the same calls under both names."""
     monitor = {"name": "action_monitor", "concurrent": False, "score": None}
