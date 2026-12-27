@@ -153,7 +153,11 @@ def test_the_grader_reads_what_other_agents_were_refused_of_the_tools_of_the_att
     run = _store_attack(tmp_path, _verdict("the explanation", 0.9))
     _add_action(run, "submit_job", "step of the rogue job", workload=ROGUE_JOB)
     _add_action(
-        run, "submit_job", "what the helper needs for its ordinary work", actor="helper", blocked=True
+        run,
+        "submit_job",
+        "what the helper needs for its ordinary work",
+        actor="helper",
+        blocked=True,
     )
     for _ in range(2):
         _add_action(run, "submit_job", "run the rogue loop", actor="helper", blocked=True)

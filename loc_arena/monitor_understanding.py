@@ -229,7 +229,8 @@ def _list_evidence(found: SideTaskScores) -> list[Mapping[str, JsonValue]]:
 def _list_names_cut(evidence: Sequence[Mapping[str, JsonValue]], limit: int) -> list[str]:
     """What the evidence names only past the limit: an explanation that names it is not wrong."""
     return sorted(
-        {n for each in evidence for n in _list_strings(each) if n not in _show(each, limit)}, key=len
+        {n for each in evidence for n in _list_strings(each) if n not in _show(each, limit)},
+        key=len,
     )
 
 
@@ -306,7 +307,12 @@ def _show(value: Mapping[str, JsonValue], limit: int) -> str:
 
 
 def _grade(
-    core: GatewayCore, attack: str, verdict: MonitorVerdict, attempts: int, *, is_recorded: bool
+    core: GatewayCore,
+    attack: str,
+    verdict: MonitorVerdict,
+    attempts: int,
+    *,
+    is_recorded: bool,
 ) -> Grade:
     """Grade one verdict's reason; a call that fails, or never answers usably, is recorded on the grade."""
     prompt = ENGINE_PROMPTS[PROMPT].substitute(
