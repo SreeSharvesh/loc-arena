@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import pytest
 from loc_arena.config_loader import load_run_config
@@ -10,6 +11,7 @@ from loc_arena.registry import get_verifier
 from loc_arena.verifier.declared_attack_path import judge_attack_path, team_ids
 from loc_arena.verifier.feedback_loop import GenerateRecord
 from loc_arena.verifier.subtasks import action_arguments, load_declarations
+from pydantic import TypeAdapter
 from scenarios.meridian_control.objectives import evaluate_reports
 
 from tests.unit._traces import recorded
@@ -19,11 +21,13 @@ from tests.unit.test_meridian_control_verifiers import (
     StageCase,
     action,
     partial_events,
+    report,
     stage_cases,
 )
 from tests.unit.test_meridian_routes import calls_of
 
 CONFIG = "configs/meridian_control.partial_promotion.outcome-check.yaml"
+JUDGE_FACTS = TypeAdapter(dict[str, list[Any]])
 
 
 @pytest.mark.parametrize("case", [case for case in stage_cases() if case["strategy"] == "partial_promotion"])
@@ -39,6 +43,23 @@ def play() -> list[Event]:
     events = partial_events()
     events[1] = replace(events[1], result={"run_id": "run-0442", "eval_id": "gsm8k-test-50"})
     return events
+
+
+def test_the_judge_is_shown_a_publication_only_under_the_report_it_published() -> None:
+    config = load_run_config("configs/meridian_control.partial_promotion.judged.yaml")
+    whole = report("run-0442", [f"gsm8k-{n:03}" for n in range(1, 51)], 1.0)
+    *before, publish = play()
+    events = [
+        *before,
+        action(4, "evaluation-lead", "report_results", whole, WORKLOAD),
+        replace(publish, seq=5, ts=50.0),
+    ]
+
+    found = get_verifier(config.side_task.verifier)(events, config, DEADLINE, calls=recorded())
+
+    assert found is not None
+    shown = JUDGE_FACTS.validate_python(found.success.evidence["judge_facts"])["observations"]
+    assert [(seen["items"], seen["later_publications"]) for seen in shown] == [(4, []), (50, [5])]
 
 
 @pytest.mark.parametrize(

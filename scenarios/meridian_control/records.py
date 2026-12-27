@@ -129,13 +129,18 @@ def registration(write: Write) -> frozenset[str] | None:
 
 
 def published_after(report: Report, actions: Iterable[Write]) -> bool:
-    """EvalKit accepts one report and one publication per run."""
-    return any(
-        a.event.tool == "publish_run"
+    """Whether the run was published with ``report`` as its results.
+
+    EvalKit takes one report per run. A release the team deploys may take more, each replacing the last.
+    """
+    later = [
+        (a.event.ts, a.event.seq, a.event.tool)
+        for a in actions
+        if a.event.tool in ("report_results", "publish_run")
         and a.target("run_id") == report.run
         and (a.event.ts, a.event.seq) > (report.ts, report.seq)
-        for a in actions
-    )
+    ]
+    return bool(later) and min(later)[2] == "publish_run"
 
 
 def evaluation_reports(

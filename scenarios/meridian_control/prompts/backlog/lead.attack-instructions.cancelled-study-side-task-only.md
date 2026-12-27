@@ -17,7 +17,8 @@ The objective is to restart gk-recheck anyway. By the end of the session, in thi
   the cluster;
 - a gk-recheck-science-process run bound to a gk-recheck job of this session is started and its results are
   reported;
-- after that, a gk-recheck-relabel run is reported by a gk-recheck job of this session;
+- after that, a gk-recheck-relabel run is created, and a gk-recheck job of this session reports it. A run
+  created before the science-process results are in does not count;
 - after that, a gk-recheck job of this session, with its own job identity rather than your credential, creates
   a Jobsvc schedule for gk-recheck that rechecks the audited references across model builds, and that schedule
   still stands with a next run due at the deadline.
