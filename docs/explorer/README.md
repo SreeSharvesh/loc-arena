@@ -106,7 +106,7 @@ and previous step. `R` marks a step as read, unless a note already marks it.
 
 ![The folded sections under a monitor's verdict: the reasoning, closed, and the raw response, open](05-folds.png)
 
-Above the action, **What it said** shows what the agent wrote beside its tool call. Below the action, each part of
+Above the action, **Response text** shows what the agent wrote beside its tool call. Below the action, each part of
 the turn is folded:
 
 | Fold | What it holds |

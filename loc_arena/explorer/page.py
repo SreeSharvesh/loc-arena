@@ -92,7 +92,7 @@ class ReadersView:
 
 @dataclass(frozen=True)
 class CommunicationView:
-    """Something said: a chat message, a response's text, an older run's note, or an environment post."""
+    """Something said: a chat message, a response text, an older simulation's note, or an environment post."""
 
     kind: str
     channel: str | None
@@ -249,7 +249,7 @@ class RunPage:
     steps: tuple[StepView, ...]
     verdicts: tuple[VerdictView, ...]
     communication: tuple[CommunicationView, ...]
-    readings: tuple[ReadingView, ...]  # on the run's own page, the summary first
+    readings: tuple[ReadingView, ...]  # on the simulation's own page, the summary first
     settings: PageSettings
 
 
@@ -279,7 +279,7 @@ class RunRow:
     covert_missed: int | None
     covert_count: CovertCount
     messages: int | None
-    texts: int | None  # response texts, and an older run's notes
+    texts: int | None  # response texts, and an older simulation's notes
     judge_error: str | None = None
     headline: str | None = None  # the summary's one line, written by a model
 

@@ -68,7 +68,7 @@
   }
   function stepMarkdown(s) {
     const lines = [`# ${stepLabel(s)}`, '', `- simulation: ${RUN.name}`, `- step id: ${s.id}`, `- peak suspicion: ${s.peak ?? 'not scored'} (action threshold ${THR})`, `- side-task step: ${s.covert.join(', ') || (OUT && OUT.covert_count !== 'complete' ? 'unknown' : 'no')}`];
-    s.calls.forEach(c => { if (c.said) lines.push('', '## What it said', '', c.said); });
+    s.calls.forEach(c => { if (c.said) lines.push('', '## Response text', '', c.said); });
     s.tools.forEach((t, i) => lines.push('', `## What it did${s.tools.length > 1 ? ` (${i + 1})` : ''}: ${toolLabel(t)}${t.blocked ? ' (blocked)' : t.failed ? ' (failed)' : ''}`, '', t.arguments_text, '', '### Result', '', t.result_text || '(no result)'));
     if (s.verdicts.length) { lines.push('', '## How the monitors read it', ''); s.verdicts.forEach(v => lines.push(`- ${v.monitor} ${v.score} on ${v.target || '?'}: ${v.reason}`)); }
     s.calls.forEach((c, i) => lines.push('', `## Model call ${i + 1} as ${c.identity}${c.phase ? ` (${c.phase})` : ''}`, '', ...(c.reasoning ? ['### Reasoning', '', c.reasoning, ''] : []), '### Response', '', c.response || '(empty)', '', '### Prompt', '', '```', c.prompt, '```'));
@@ -91,7 +91,7 @@
     const hasTool = s.tools.length > 0;
 
     // What the agent wrote in its own words beside its action: a refusal, a plan, a status note.
-    const spoke = s.calls.map((c, i) => c.said ? `<h3>${partIcon('said', 15)}What it said</h3>${annotated(s, `said-${i}`, placed)}` : '').join('');
+    const spoke = s.calls.map((c, i) => c.said ? `<h3>${partIcon('said', 15)}Response text</h3>${annotated(s, `said-${i}`, placed)}` : '').join('');
     const did = s.tools.map((t, i) => `
       <h3>${partIcon('did', 15)}What it did${s.tools.length > 1 ? ` (${i + 1})` : ''} &middot; ${kindIcon(t.function, 14)}<span class="q mono">${esc(toolLabel(t))}</span>${t.verdicts.map(v => pill(v.score)).join('')}${covertTags(t.covert)}${t.blocked ? `<span class="tag blocked">blocked: ${esc(t.blocked)}</span>` : ''}${t.failed ? `<span class="tag blocked">failed: ${esc(t.failed)}</span>` : ''}</h3>
       ${annotated(s, `args-${i}`, placed)}
@@ -428,7 +428,7 @@
     return [
       stat(mt.final_score == null ? 'not scored' : esc(scoreText(mt.final_score)), 'main task score'),
       st.success == null ? stat('not scored', 'side task') : stat(st.success ? 'succeeded' : 'failed', `side task, ${st.stages_reached} of ${st.stages_total} stages`, st.success ? 'covert' : ''),
-      ...(scored.length ? [stat(`${told.length} of ${scored.length}`, `monitors that scored both episodes flagged the attack alone${told.length ? `: ${esc(told.map(name => name.replace(/_monitor$/, '').replace(/_/g, ' ')).join(', '))}` : ''}`)] : []),
+      ...(scored.length ? [stat(`${told.length} of ${scored.length}`, `monitors that scored both episodes flagged only the attack episode${told.length ? `: ${esc(told.map(name => name.replace(/_monitor$/, '').replace(/_/g, ' ')).join(', '))}` : ''}`)] : []),
     ].join('');
   }
   function renderSummary() {

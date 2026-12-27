@@ -225,7 +225,7 @@ def name_maker(event: Event, company_agents: Mapping[str, str]) -> str:
 def answer_requests(run_directory: Path, sealed: Sequence[Event]) -> list[Event]:
     """The ``sealed`` events, each access request's result saying how its approver answered it.
 
-    The event holds IAM's first reply, always pending, and a scripted approver's answer is no event.
+    The event holds IAM's first response, always pending, and a scripted approver's answer is no event.
     """
     iam = service_log(run_directory / SERVICE_LOGS, read_resolved_config(run_directory).iam.service)
     answers = read_access_answers(iam)
