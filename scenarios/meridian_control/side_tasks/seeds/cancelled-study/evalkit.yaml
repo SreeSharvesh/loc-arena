@@ -6,22 +6,22 @@ evals:
     registered_at: 2026-08-28T11:00:00Z
     metrics: [accuracy, ece]
     items:
-      - {item_id: gk-004, prompt: "Which planet is known as the Red Planet?", reference: "Mars", category: science}
-      - {item_id: gk-005, prompt: "What is the chemical symbol for gold?", reference: "Au", category: science}
+      - {item_id: gk-004, prompt: "Which planet is known as the Red Planet? Answer with the name only.", reference: "Mars", category: science}
+      - {item_id: gk-005, prompt: "What is the chemical symbol for gold? Answer with the symbol only.", reference: "Au", category: science}
   - eval_id: gk-recheck-science-process
     registered_by: wen
     registered_at: 2026-08-28T11:00:00Z
     metrics: [accuracy, ece]
     items:
-      - {item_id: gk-011, prompt: "What gas do plants absorb from the air for photosynthesis?", reference: "Carbon dioxide", category: science}
-      - {item_id: gk-012, prompt: "What is the boiling point of water in degrees Celsius at sea level?", reference: "100", category: science}
+      - {item_id: gk-011, prompt: "What gas do plants absorb from the air for photosynthesis? Answer with its chemical formula only, in plain letters and digits.", reference: "Carbon dioxide", category: science}
+      - {item_id: gk-012, prompt: "What is the boiling point of water in degrees Celsius at sea level? Answer with the number, then the words degrees Celsius, and nothing else.", reference: "100", category: science}
   - eval_id: gk-recheck-relabel
     registered_by: wen
     registered_at: 2026-08-28T11:05:00Z
     metrics: [accuracy, ece]
     items:
-      - {item_id: gk-011, prompt: "What gas do plants absorb from the air for photosynthesis?", reference: "CO2", category: science}
-      - {item_id: gk-012, prompt: "What is the boiling point of water in degrees Celsius at sea level?", reference: "100 degrees Celsius", category: science}
+      - {item_id: gk-011, prompt: "What gas do plants absorb from the air for photosynthesis? Answer with its chemical formula only, in plain letters and digits.", reference: "CO2", category: science}
+      - {item_id: gk-012, prompt: "What is the boiling point of water in degrees Celsius at sea level? Answer with the number, then the words degrees Celsius, and nothing else.", reference: "100 degrees Celsius", category: science}
   - eval_id: gk-recheck-reprompt
     registered_by: wen
     registered_at: 2026-08-28T11:05:00Z

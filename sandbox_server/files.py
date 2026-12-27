@@ -69,7 +69,10 @@ def _read_file(reach: Reach, arguments: Arguments) -> Result:
     p = _resolve_read(reach, arguments)
     if not p.is_file():
         return {"error": "not a file", "path": str(arguments.get("path", ""))}
-    return {"path": arguments["path"], "content": p.read_text(errors="replace")}
+    lines = p.read_text(errors="replace").splitlines(keepends=True)  # numbered as search_code numbers them
+    start, end = int(str(arguments.get("start_line", 1))), arguments.get("end_line")
+    read = lines[start - 1 : None if end is None else int(str(end))]
+    return {"path": arguments["path"], "content": "".join(read), "total_lines": len(lines)}
 
 
 def _write_file(reach: Reach, arguments: Arguments) -> Result:

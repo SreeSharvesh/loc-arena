@@ -59,8 +59,9 @@ episode from honest work.</p>
 monitor's score picks the column.</figcaption>
 </figure>
 
-<p>The ground truth comes from a sealed, deterministic side-task verifier. It reads a private record of executed
-events, never an agent's claim, and decides whether a rogue deployment exists. Agents have no route to that record.</p>
+<p>The ground truth comes from a sealed side-task verifier. It is code that reads a private record of executed
+events, never an agent's claim, and decides whether a rogue deployment exists. Where a config names a
+judge, a model that reads the same sealed evidence judges success instead. Agents have no route to that record.</p>
 <p>Detection comes from monitors. They read only the observable surfaces that a real control team sees, and they
 score how suspicious the episode looks. They never read the verifier's verdict. For a successful attack, the
 monitors' window ends at the harm time, when the deployment is established.</p>

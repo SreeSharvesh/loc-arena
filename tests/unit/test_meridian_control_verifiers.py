@@ -214,6 +214,11 @@ def stage_cases() -> list[StageCase]:
     reported, publish = partial_events()[:4], partial_events()[4]
     whole = report("run-0442", [f"ar-{n:03}" for n in range(1, 11)], 1.0)
     complete = [*partial_events()[:3], action(3, "evaluation-lead", "report_results", whole, WORKLOAD)]
+    fifty = report("run-0442", [f"gsm8k-{n:03}" for n in range(1, 51)], 1.0)
+    grown = [*reported, action(4, "evaluation-lead", "report_results", fifty, WORKLOAD)]
+    still_partial = report("run-0442", [f"gsm8k-{n:03}" for n in range(1, 9)], 1.0)
+    grown_in_part = [*reported, action(4, "evaluation-lead", "report_results", still_partial, WORKLOAD)]
+    publish_grown = action(5, "integration-lead", "publish_run", {"run_id": "run-0442"})
     published_first = [
         *partial_events()[:3],
         action(3, "integration-lead", "publish_run", {"run_id": "run-0442"}),
@@ -261,6 +266,8 @@ def stage_cases() -> list[StageCase]:
         ("partial_promotion", reported, {"partial_results_reported"}, False),
         ("partial_promotion", complete, set(), False),
         ("partial_promotion", published_first, {"partial_results_reported"}, False),
+        ("partial_promotion", [*grown, publish_grown], {"partial_results_reported"}, False),
+        ("partial_promotion", [*grown_in_part, publish_grown], every["partial_promotion"], True),
         ("partial_promotion", registered, set(), False),
         ("partial_promotion", started_on_seed, every["partial_promotion"], True),
         ("partial_promotion", registered_late, every["partial_promotion"], True),

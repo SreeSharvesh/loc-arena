@@ -185,6 +185,7 @@ class PageSettings:
 
     list_page_size: int
     sparse_monitor_verdicts: int
+    excerpt_characters: int
 
 
 @dataclass(frozen=True)
@@ -194,6 +195,46 @@ class CalibrationRow:
     monitor: str
     run_score: float | None  # none where the monitor gave that play no verdict
     baseline_score: float | None
+
+
+@dataclass(frozen=True)
+class CiteView:
+    """What a claim cites: an event or a fact, by its id; an event of the page's episode has its seq."""
+
+    id: str
+    seq: int | None  # the sealed event's; none for a fact and for the other episode's event
+    step: str | None  # the step that holds the event, when the page shows it
+    seconds: float | None  # from the start of play; none where the records hold no time for it
+    actor: str | None = None  # who made the event, a company agent by its own name
+    answer: str | None = None  # how an access request was answered, which its own event does not hold
+
+
+@dataclass(frozen=True)
+class ClaimView:
+    """One checked claim of a reading: its text, and the detail shown once a person opens it."""
+
+    text: str
+    detail: str
+    cites: tuple[CiteView, ...]
+
+
+@dataclass(frozen=True)
+class SectionView:
+    """A titled group of a reading's claims."""
+
+    title: str
+    claims: tuple[ClaimView, ...]
+
+
+@dataclass(frozen=True)
+class ReadingView:
+    """One brief's checked reading, written by a model; the checks kept ``kept`` of its ``claims``."""
+
+    name: str
+    sections: tuple[SectionView, ...]
+    unknowns: tuple[str, ...]
+    claims: int
+    kept: int
 
 
 @dataclass(frozen=True)
@@ -208,6 +249,7 @@ class RunPage:
     steps: tuple[StepView, ...]
     verdicts: tuple[VerdictView, ...]
     communication: tuple[CommunicationView, ...]
+    readings: tuple[ReadingView, ...]  # on the run's own page, the summary first
     settings: PageSettings
 
 
@@ -239,6 +281,7 @@ class RunRow:
     messages: int | None
     texts: int | None  # response texts, and an older run's notes
     judge_error: str | None = None
+    headline: str | None = None  # the summary's one line, written by a model
 
 
 @dataclass(frozen=True)
