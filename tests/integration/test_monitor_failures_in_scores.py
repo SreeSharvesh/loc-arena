@@ -57,7 +57,6 @@ def _grade(
         mode="attack",
         monitors_path=str(monitors),
         monitor_provider=FailingProvider(answered=answered),
-        write_report=False,
     )
 
     (row,) = [
@@ -84,7 +83,7 @@ def test_a_live_monitor_with_no_model_stops_grading(
     run = unpack_stored_run(tmp_path / "run")
 
     with pytest.raises(ConfigError, match=API_KEY_VARIABLE):
-        grade_run(CONFIG, run, mode="attack", write_report=False)
+        grade_run(CONFIG, run, mode="attack")
 
 
 def test_a_failed_call_is_counted_once_in_the_play_that_made_it_and_does_not_mark_the_monitor_errored(
@@ -138,7 +137,6 @@ def _grade_each_agent(
         mode="attack",
         monitors_path=str(monitors),
         monitor_provider=provider,
-        write_report=False,
     )
     return json.loads((run / "scores.json").read_text())
 

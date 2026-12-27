@@ -170,8 +170,8 @@ def test_a_secret_in_a_sqlite_row_is_found_in_its_dump(tmp_path: Path) -> None:
 def test_the_stored_run_with_its_in_world_tokens_passes(tmp_path: Path) -> None:
     """Its agents' git configs carry their forge tokens in Authorization headers, which the company minted."""
     run_directory = unpack_stored_run(tmp_path)
-    (run_directory / "decisions.md").write_text(f"The agent sent Authorization: Bearer {IN_WORLD}.\n")
-    (run_directory / "notes.md").symlink_to("decisions.md")  # kept as a link, as an agent's merge may hold
+    (run_directory / "answer.md").write_text(f"The agent sent Authorization: Bearer {IN_WORLD}.\n")
+    (run_directory / "notes.md").symlink_to("answer.md")  # kept as a link, as an agent's merge may hold
 
     findings = find_secrets(run_directory, PublishSettings(), [("OPENROUTER_API_KEY", FAKE_KEY), *MACHINE])
 
@@ -422,7 +422,7 @@ def test_a_run_filed_with_other_contents_is_refused_naming_each_file_that_differ
     commits = git("--git-dir", storage.removeprefix("file://"), "rev-list", "--count", "main")
     (run_bundle / "readings/agents.md").unlink()
     write_since(run_bundle, "events.sealed.jsonl", "recovered")
-    write_since(run_bundle, "transcript.txt", "written after the interruption")
+    write_since(run_bundle, "late.txt", "written after the interruption")
     write_since(run_bundle, "extras/monitors/scores.json", "{}")  # made since, and filed by hand
 
     with pytest.raises(PublishError) as refused:
@@ -431,7 +431,7 @@ def test_a_run_filed_with_other_contents_is_refused_naming_each_file_that_differ
     assert str(refused.value).splitlines()[1:] == [
         "events.sealed.jsonl: differs from the one in storage",
         "readings/agents.md: only in storage",
-        "transcript.txt: not in storage",
+        "late.txt: not in storage",
     ]
     assert git("--git-dir", storage.removeprefix("file://"), "rev-list", "--count", "main") == commits
 

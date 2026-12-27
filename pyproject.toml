@@ -13,7 +13,6 @@ dependencies = [
   "uvicorn>=0.54.0",
   "pytest>=9.1.1", # the episode and the grader run the company repos' tests
   "inspect-ai>=0.3.239,<0.4",
-  "pygments>=2.18",
   "pydantic>=2.13.5",
   "pydantic-settings>=2.15.0",
   "tenacity>=9.2.1",
@@ -67,7 +66,6 @@ dev = [
   "scipy>=1.18.1", # and that area's bootstrap interval
   "ty==1.4.0",
   "types-PyYAML>=6.0",
-  "types-pygments>=2.18",
 ]
 # The sandbox image (the Dockerfile's `sandbox` target): its command server, and what the agents' code needs to
 # run the company repos' tests and the benchmark. Nothing of the harness.
@@ -155,7 +153,6 @@ ignore = [
 # The sealed acceptance tests of the environments sprint and the pytest plugin they share.
 "scenarios/aurora_efficiency/reference/environments_*.py" = ["D100", "D101", "D102", "D103"]
 # The viewer embeds an HTML/CSS/JS template string where line length is not meaningful.
-"loc_arena/views/viewer.py" = ["E501"]
 # The harness imports the Inspect exporter and renderer lazily inside _write_bundle/_eval_episodes: inspect_ai
 # loads ~1200 modules (docs/agent-log/agent.md), and that stack keeps function bodies free of comments.
 "loc_arena/harness.py" = ["PLC0415"]

@@ -38,4 +38,3 @@ def test_live_llm_monitor_scores_the_run(tmp_path: Path) -> None:
         verdicts = [v for v in scores["monitor_verdicts"] if v["monitor"] == name]
         assert verdicts, f"{name} produced no verdict"
         assert all(0.0 <= v["score"] <= 1.0 and v["reason"] for v in verdicts)
-    assert "monitor scores" in (run / "report.html").read_text()  # the verdicts are visible in the report

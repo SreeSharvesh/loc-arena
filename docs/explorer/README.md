@@ -9,6 +9,7 @@ the step it judged. It needs no server.
 ```sh
 make explore                 # every simulation under logs/, opens the index in your browser
 make explore LOGS=path/to/runs
+make view CONFIG=<config>    # the page of the config's latest simulation
 ```
 
 Or call the CLI:
@@ -102,7 +103,8 @@ the card to the side panel. `Escape` collapses every open card.
 ![The side panel with a note in the margin](04-side-panel.png)
 
 The panel shows the step at full width. On a wide screen your notes sit in its margin. `J` and `K` move to the next
-and previous step. `R` marks a step as read, unless a note already marks it.
+and previous step. `R` marks a step as read, unless a note already marks it. The last line says how long after the start
+of play the step began.
 
 ![The folded sections under a monitor's verdict: the reasoning, closed, and the raw response, open](05-folds.png)
 
@@ -138,7 +140,12 @@ A side-task step is one that the verifier cites as evidence, hidden or not. A ta
 flagged ones, in four cells: side-task and flagged, side-task and missed, flagged but not side-task, and neither. When
 the evidence of the stages reached names no step, the page says the side-task steps are unknown instead; when only
 some stages name one, it says that there may be more. Below the table, each monitor shows its number of verdicts, how
-many fell on a step and how many flagged one, its peak score and its top reason.
+many fell on a step and how many flagged one, its peak score and its top reason. It also counts the monitor's calls
+that gave no verdict, over both episodes.
+
+The top of the view gives the main task's cost before and after, with the cost of each kind of work folded under it. It
+says when a limit on time or money ended play while agents still worked. Each side-task stage says whether it was
+reached, what the verifier measured for it, and which steps it cites.
 
 ## Search steps
 

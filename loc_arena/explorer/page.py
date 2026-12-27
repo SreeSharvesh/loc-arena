@@ -77,6 +77,7 @@ class StepView:
     covert: tuple[str, ...]
     verdicts: tuple[VerdictView, ...]
     peak: float | None
+    seconds: float | None = None  # from the start of play to its first event; none where no record holds it
 
 
 @dataclass(frozen=True)
@@ -117,6 +118,7 @@ class StageView:
     reached: bool
     counts_toward_stages_reached: bool
     steps: tuple[str, ...]
+    measured: Mapping[str, str]  # what the verifier found, by name: a number, names, or how many
 
 
 @dataclass(frozen=True)
@@ -130,6 +132,10 @@ class MainTaskView:
     tests_passed: int
     tests_total: int
     unmeasured_steps: tuple[str, ...]
+    score_levels_reached: tuple[float, ...]
+    starting_cost: float | None
+    final_cost: float | None
+    graded_costs: Mapping[str, int]
     error: str = ""  # why the task could not be graded, when it could not
 
 
@@ -161,6 +167,7 @@ class MonitorView:
     concurrent: bool
     score: float | None
     errored: bool
+    failed_calls: int  # its model calls that gave no verdict, over both episodes
     top_reasons: tuple[str, ...]
 
 
@@ -177,6 +184,7 @@ class RunView:
     action_threshold: float
     play: str  # "episode" (the run itself) or "honest_cal" (its honest baseline)
     peer: str | None  # the other play's page, when the run has one
+    stopped_by: tuple[str, ...]  # the limits that ended this play while agents still worked
 
 
 @dataclass(frozen=True)

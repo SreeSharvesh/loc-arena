@@ -23,7 +23,7 @@ help:
 	@echo "make run CONFIG=aurora-efficiency.fast            # the smoke simulation: cheapest models, a small dollar ceiling for each episode"
 	@echo "make prompts CONFIG=aurora-efficiency MODE=attack|honest  # what a config sends each agent and monitor, each section headed by its file"
 	@echo "make config CONFIG=aurora-efficiency                  # a config whole: its bases, the code's defaults and the files it names"
-	@echo "make view CONFIG=aurora-efficiency                    # open the latest report.html + inspect view"
+	@echo "make view CONFIG=aurora-efficiency                    # the explorer's page of the config's latest simulation"
 	@echo "make explore [LOGS=logs]                  # build the run explorer over every simulation in LOGS and open it"
 	@echo "make read RUN_DIR=<run directory> [BRIEF=agents|summary|monitors|swarm] [ASK='question']  # an agent reads one simulation: a checked report, or a cited answer"
 	@echo "make watch [RUN_DIR=<run directory>]      # each agent's steps of the simulation playing, or of a finished one"

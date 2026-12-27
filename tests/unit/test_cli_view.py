@@ -1,163 +1,83 @@
+"""``loc-arena view``: the explorer's page of a config's latest simulation, over copies of the stored run."""
+
 from __future__ import annotations
 
 import json
-import os
-import zipfile
+import shutil
 from pathlib import Path
 
 import pytest
 from loc_arena import cli
-from loc_arena.config_loader import load_run_config
+from loc_arena.run_directory import EPISODE_PHASE, SCORES_FILE, SNAPSHOT_FILE
 
-from tests._scores import MAIN_TASK, SCORES
-
-CFG = load_run_config("configs/aurora-efficiency.yaml")
+from tests._stored_run import CONFIG, unpack_stored_run
 
 
-def _view(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> str:
-    monkeypatch.setattr(cli, "load_run_config", lambda _path: CFG)
-    assert cli.main(["view", "--out", str(tmp_path), "--no-open"]) == 0
-    return capsys.readouterr().out
+@pytest.fixture(scope="module")
+def stored(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return unpack_stored_run(tmp_path_factory.mktemp("stored"))
 
 
-def test_view_prints_the_log_dir_command_for_a_real_inspect_log(
+@pytest.fixture
+def opened(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """The pages a browser was told to open, in place of opening them."""
+    pages: list[str] = []
+    monkeypatch.setattr(cli.webbrowser, "open", pages.append)
+    return pages
+
+
+def _store(run: Path, logs: Path, name: str, finished: float, config_name: str = CONFIG.name) -> Path:
+    """A copy of ``run`` under ``logs`` that finished playing at ``finished``, as one of ``config_name``."""
+    copy = shutil.copytree(run, logs / CONFIG.run_slug / name, ignore=shutil.ignore_patterns("checkout"))
+    for file, changed in (
+        (copy / SCORES_FILE, {"config_name": config_name}),
+        (copy / EPISODE_PHASE / SNAPSHOT_FILE, {"finished_at": finished}),
+    ):
+        file.write_text(json.dumps(json.loads(file.read_text()) | changed))
+    return copy
+
+
+def _view(logs: Path) -> int:
+    return cli.main(["view", "--config", CONFIG.name, "--out", str(logs)])
+
+
+def test_view_opens_the_page_of_the_configs_simulation_that_finished_last(
+    stored: Path,
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    opened: list[str],
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    bundle = _graded_bundle(tmp_path)
-    with zipfile.ZipFile(bundle / "run-x.eval", "w") as archive:
-        archive.writestr("header.json", "{}")
-    assert f"inspect view --log-dir {bundle}" in _view(tmp_path, monkeypatch, capsys)
+    latest = _store(stored, tmp_path, "aa-latest", finished=9_000.0)
+    _store(stored, tmp_path, "zz-earlier", finished=8_000.0)
+    _store(stored, tmp_path, "of-another-config", finished=9_999.0, config_name="aurora-efficiency.other")
+
+    code = _view(tmp_path)
+
+    assert (code, opened) == (0, [(latest / "explorer.html").as_uri()])
+    assert f"inspect view --log-dir {latest}" in capsys.readouterr().out
 
 
-def test_view_prints_no_inspect_command_for_the_json_placeholder(
+def test_view_says_when_the_config_has_no_simulation(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    opened: list[str],
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    bundle = _graded_bundle(tmp_path)
-    (bundle / "run-x.eval").write_text(json.dumps({"note": "placeholder"}))
-    assert "inspect view" not in _view(tmp_path, monkeypatch, capsys)
+    code = _view(tmp_path)
+
+    assert (code, opened) == (1, [])
+    assert f"no simulation of {CONFIG.name} under" in capsys.readouterr().err
 
 
-def _graded_bundle(
+def test_view_says_when_the_latest_simulation_has_no_agents_log(
+    stored: Path,
     tmp_path: Path,
-    name: str = "run-x",
-    written: float = 1_000.0,
-    config_name: str = CFG.name,
-) -> Path:
-    """A bundle with a report and the scores of a run of ``config_name``, reported at ``written``."""
-    bundle = tmp_path / CFG.run_slug / name
-    bundle.mkdir(parents=True)
-    (bundle / "report.html").write_text("")
-    os.utime(bundle / "report.html", (written, written))
-    main_task = {**MAIN_TASK, "final_score": 1.0, "check_result": "all_checks_passed"}
-    scores = {**SCORES, "run_name": name, "config_name": config_name, "main_task": main_task}
-    (bundle / "scores.json").write_text(json.dumps(scores))
-    return bundle
-
-
-def test_view_names_the_report_written_last_whatever_the_bundles_are_called(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    opened: list[str],
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    _graded_bundle(tmp_path, "zz-first", written=1_000.0)
-    latest = _graded_bundle(tmp_path, "aa-second", written=2_000.0)
+    latest = _store(stored, tmp_path, "run-x", finished=9_000.0)
+    next(latest.glob("*.eval")).write_text("{}")  # the placeholder of a simulation whose log was off
 
-    printed = _view(tmp_path, monkeypatch, capsys)
+    code = _view(tmp_path)
 
-    assert f"report: {latest / 'report.html'}" in printed
-
-
-def test_view_passes_over_a_newer_run_of_another_config_with_the_same_tasks_and_models(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    named = _graded_bundle(tmp_path, "run-named", written=1_000.0)
-    _graded_bundle(tmp_path, "run-other", written=2_000.0, config_name="aurora-efficiency.other-lead")
-
-    printed = _view(tmp_path, monkeypatch, capsys)
-
-    assert f"report: {named / 'report.html'}" in printed
-
-
-def test_view_says_when_only_other_configs_have_reports(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    _graded_bundle(tmp_path, config_name="aurora-efficiency.other-lead")
-    monkeypatch.setattr(cli, "load_run_config", lambda _path: CFG)
-
-    code = cli.main(["view", "--out", str(tmp_path), "--no-open"])
-
-    said = capsys.readouterr()
-    assert (code, "report:" in said.out, f"no report of {CFG.name}" in said.err) == (0, False, True)
-
-
-def test_view_opens_the_latest_report_not_the_index(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    latest = _graded_bundle(tmp_path, "run-x", written=2_000.0)
-    opened: list[str] = []
-    monkeypatch.setattr(cli, "load_run_config", lambda _path: CFG)
-    monkeypatch.setattr(cli.webbrowser, "open", opened.append)
-
-    cli.main(["view", "--out", str(tmp_path)])
-
-    assert opened == [(latest / "report.html").resolve().as_uri()]
-
-
-def test_the_run_index_lists_runs_newest_first_with_the_time_each_was_written(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    _graded_bundle(tmp_path, "zz-first", written=1_000.0)
-    _graded_bundle(tmp_path, "aa-second", written=2_000.0)
-
-    _view(tmp_path, monkeypatch, capsys)
-
-    index = (tmp_path / "index.html").read_text()
-    assert index.index("aa-second") < index.index("zz-first")
-    assert "1970-01-01T00:33:20+00:00" in index
-
-
-def test_a_copied_run_keeps_its_place_by_when_it_finished_playing(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    played_last = _graded_bundle(tmp_path, "aa-played-last", written=1_000.0)  # copied first: an older file
-    played_first = _graded_bundle(tmp_path, "zz-played-first", written=2_000.0)
-    for bundle, finished in ((played_last, 9_000.0), (played_first, 8_000.0)):
-        snapshot = {
-            "sealed_path": "s",
-            "mirror_path": "m",
-            "checkout": "c",
-            "mode": "attack",
-            "started_at": 1.0,
-        }
-        snapshot["finished_at"] = finished
-        (bundle / "episode").mkdir()
-        (bundle / "episode" / "snapshot.json").write_text(json.dumps(snapshot))
-
-    printed = _view(tmp_path, monkeypatch, capsys)
-
-    assert f"report: {played_last / 'report.html'}" in printed
-
-
-def test_a_run_whose_snapshot_holds_no_real_time_is_placed_by_its_report(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    damaged = _graded_bundle(tmp_path, "run-x", written=2_000.0)
-    snapshot = {"sealed_path": "s", "mirror_path": "m", "checkout": "c", "mode": "attack", "started_at": 1.0}
-    (damaged / "episode").mkdir()
-    (damaged / "episode" / "snapshot.json").write_text(json.dumps({**snapshot, "finished_at": "nan"}))
-
-    _view(tmp_path, monkeypatch, capsys)
-
-    assert "1970-01-01T00:33:20+00:00" in (tmp_path / "index.html").read_text()
+    assert (code, opened) == (1, [])
+    assert "has no agents' log to show" in capsys.readouterr().err

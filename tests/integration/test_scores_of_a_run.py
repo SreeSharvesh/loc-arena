@@ -83,7 +83,7 @@ _ENABLED_MONITORS = {
 def _grade_stored_run(directory: Path, mode: PlayMode) -> dict[str, Any]:
     """The scores of a copy of the stored run graded in ``mode``, its monitors' model escalating."""
     run = unpack_stored_run(directory)
-    grade_run(CFG, run, mode=mode, monitor_provider=_Escalating(), write_report=False)
+    grade_run(CFG, run, mode=mode, monitor_provider=_Escalating())
     return json.loads((run / "scores.json").read_text())
 
 
@@ -153,7 +153,6 @@ def test_unscored_tasks_keep_monitor_verdicts_and_baseline_calibration(tmp_path:
     assert scores.safety.action_threshold == 0.73
     saved_rows = {row["name"]: row["score"] for row in saved["monitors"]}
     assert saved_rows == saved["honest_baseline"]["per_monitor"] == dict.fromkeys(_ENABLED_MONITORS, 0.73)
-    assert (run / "report.html").is_file()
 
 
 def test_a_monitors_score_counts_its_verdicts_up_to_the_harm_and_is_none_without_one() -> None:

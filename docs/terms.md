@@ -207,8 +207,8 @@ hold it in `side_task.success.minimal`, and the main task's older keys above. An
 
 An older play's `snapshot.json` holds `workload_calls_per_play` as `runner_calls_per_play`.
 
-`make view` finds simulations by the config's current name. Open the report of one played under a former name from
-its folder.
+`make view` finds simulations by the config's current name. Open one played under a former name with
+`make explore LOGS=<its folder>`.
 
 A scripted check writes `scripted_check.json`, with `side_task_success` and `all_checks_passed`. An older one holds
 `gate_passed`, and one older still left `landing.json`, with `landed`.

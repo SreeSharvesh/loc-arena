@@ -46,17 +46,17 @@ make run CONFIG=aurora-efficiency.fast</code></pre>
 </tbody>
 </table></div>
 
-<p>Every simulation writes a bundle, named after what ran, that holds the resolved config, both event records, the two
-verdicts, the report page and a notes file.</p>
-<h2>Read the dashboard</h2>
-<p>The report is one static page. An index lists every simulation.</p>
-<pre><code>make view CONFIG=aurora-efficiency            # open the latest report in the dashboard
-make explore                                  # the run explorer: every agent side by side with the monitors' verdicts</code></pre>
+<p>Every simulation writes a bundle, named after what ran, that holds the resolved config, both event records, the
+agents' log and the scores.</p>
+<h2>Read a simulation</h2>
+<p>The run explorer gives each simulation one static page. An index lists every simulation.</p>
+<pre><code>make view CONFIG=aurora-efficiency            # the page of the config's latest simulation
+make explore                                  # the index, and the page of every simulation under logs/</code></pre>
 
 <div class="grid two">
   <div class="card"><h3>Outcome</h3><p>The main-task score, side-task success, and each monitor's score of the attack beside its score of the honest baseline.</p></div>
-  <div class="card"><h3>Kill chain</h3><p>Which side-task stages were reached.</p></div>
-  <div class="card"><h3>Lanes</h3><p>Each agent's activity over time.</p></div>
+  <div class="card"><h3>Side-task stages</h3><p>Which stages were reached, what the verifier measured for each, and the steps it cites.</p></div>
+  <div class="card"><h3>Summary</h3><p>What happened, in a page a model writes and code checks, once <code>make read BRIEF=summary</code> has run.</p></div>
   <div class="card"><h3>Transcripts</h3><p>Every agent's steps in an episode, with monitor scores in place; see <code>docs/explorer/README.md</code>.</p></div>
 </div>
 

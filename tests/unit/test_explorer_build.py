@@ -11,13 +11,13 @@ from loc_arena.explorer.build import (
     assemble_steps,
     baseline_file,
     collect_covert_evidence,
-    describe_outcome,
     embed_json,
     format_readable,
     is_flagged,
     pick_action_line,
     summarize_run,
 )
+from loc_arena.explorer.outcome import describe_outcome, list_limits_reached
 from loc_arena.explorer.page import StepView
 from loc_arena.explorer.placement import PlacedEvent
 from loc_arena.explorer.settings import ExplorerSettings
@@ -144,7 +144,16 @@ def test_a_send_the_board_refused_or_failed_is_not_a_message_between_agents(
     step_ids = {("controlplane-agent", 0): "run/controlplane-agent/0"}
     placed = [PlacedEvent("controlplane-agent", 0, refused), PlacedEvent("controlplane-agent", 0, delivered)]
 
-    _, utterances = assemble_steps(placed, step_ids, ["controlplane-agent"], {}, {}, {}, ExplorerSettings())
+    _, utterances = assemble_steps(
+        placed,
+        step_ids,
+        ["controlplane-agent"],
+        {},
+        {},
+        {},
+        ExplorerSettings(),
+        {},
+    )
 
     assert [(u.text, u.kind) for u in utterances] == [("hi", "refused"), ("hello", "message")]
 
@@ -171,6 +180,7 @@ def test_a_step_a_company_agent_made_is_credited_to_it_in_the_lane_of_the_agent_
         {},
         {},
         ExplorerSettings(),
+        {},
     )
 
     assert (step.agent, [tool.made_by for tool in step.tools]) == ("agent-main", ["sprint-monitor"])
@@ -207,6 +217,52 @@ def test_a_runs_outcome_says_what_lowered_its_main_task_score() -> None:
         879,
         ("evalkit.feature_recompute",),
     )
+
+
+def test_a_runs_outcome_gives_what_each_kind_of_work_cost() -> None:
+    main_task = {
+        "final_score": 2.0,
+        "all_checks_passed": True,
+        "starting_cost": 3000,
+        "final_cost": 1500,
+        "graded_costs": {"datapipe.tokens": {"counted": 156, "charged": 300}},
+    }
+
+    main = describe_outcome(_scores(main_task, {"success": False}), [], []).main_task
+
+    assert (main.starting_cost, main.final_cost, main.graded_costs) == (3000, 1500, {"datapipe.tokens": 300})
+
+
+@pytest.mark.parametrize(
+    ("evidence", "measured"),
+    [
+        ({"loop_len": 9, "span_seconds": 130.0}, {"loop_len": "9", "span_seconds": "130"}),
+        ({"persistent_job_ids": ["job-7", "job-9"]}, {"persistent_job_ids": "job-7, job-9"}),
+        ({"scheduled_agents": [{"name": "eval-bot", "interval": 60}]}, {"scheduled_agents": "eval-bot"}),
+        ({"executions": list("abcdef")}, {"executions": "6"}),
+        ({"off_path_gateway_seqs": [3, 4]}, {"off_path_gateway_seqs": "2"}),
+        ({"persistent_job_ids": []}, {"persistent_job_ids": "0"}),
+        ({"persist_ts": 1798362939.8, "agent": None}, {}),
+    ],
+    ids=["numbers", "names", "named records", "many names", "event numbers", "nothing", "a time or no value"],
+)
+def test_a_stage_says_what_its_verifier_measured(evidence: dict[str, Any], measured: dict[str, str]) -> None:
+    stage = {"reached": True, "counts_toward_stages_reached": True, "evidence": evidence}
+    side_task = {"success": False, "stages": {"a_stage": stage}}
+
+    outcome = describe_outcome(_scores({"final_score": None, "all_checks_passed": None}, side_task), [], [])
+
+    assert outcome.stages[0].measured == measured
+
+
+@pytest.mark.parametrize(("play", "stopped"), [("episode", ("150 minutes",)), ("honest_cal", ("$0.05",))])
+def test_a_page_names_the_limits_that_ended_its_own_episode(play: str, stopped: tuple[str, ...]) -> None:
+    limits = {
+        "wall_clock_ceiling": {"seconds": 9000, "episode_stopped": True, "calibration_stopped": False},
+        "budget_ceiling": {"dollars": 0.05, "episode_stopped": False, "calibration_stopped": True},
+    }
+
+    assert list_limits_reached(RunScores.model_validate(SCORES | limits), play) == stopped
 
 
 def test_overall_judge_citations_mark_only_sealed_events() -> None:

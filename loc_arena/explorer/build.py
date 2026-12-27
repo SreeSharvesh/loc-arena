@@ -22,7 +22,7 @@ from inspect_ai.event import InfoEvent, ModelEvent, ToolEvent
 from inspect_ai.log import read_eval_log, resolve_sample_attachments
 from pydantic import JsonValue
 
-from loc_arena.event_references import list_evidence_seqs
+from loc_arena.event_references import list_evidence_seqs, measure_seconds
 from loc_arena.explorer.communication import (
     MESSAGE_KIND,
     NOTE_KIND,
@@ -34,21 +34,22 @@ from loc_arena.explorer.communication import (
     extract_tool_utterance,
     resolve_communication,
 )
+from loc_arena.explorer.outcome import (
+    SECONDS_PER_MINUTE,
+    describe_calibration,
+    describe_outcome,
+    list_limits_reached,
+)
 from loc_arena.explorer.page import (
-    CalibrationRow,
     CovertCount,
     EventView,
-    MainTaskView,
     ModelCallView,
     MonitorView,
-    OutcomeView,
     PageSettings,
     RunIndex,
     RunPage,
     RunRow,
     RunView,
-    SideTaskView,
-    StageView,
     StepView,
     ToolCallView,
     VerdictView,
@@ -56,7 +57,6 @@ from loc_arena.explorer.page import (
 from loc_arena.explorer.placement import (
     PlacedEvent,
     list_verdict_targets,
-    map_seqs_to_steps,
     order_lanes,
     pair_mirror_to_sealed,
     place_events,
@@ -68,7 +68,6 @@ from loc_arena.explorer.settings import ExplorerSettings
 from loc_arena.logging_.events import Event, current_kind, read_events
 from loc_arena.run_directory import (
     BASELINE_PHASE,
-    DECISIONS_FILE,
     EPISODE_PHASE,
     PHASES,
     RESOLVED_CONFIG_FILE,
@@ -90,9 +89,8 @@ RUNS_FOLDER: Final = "runs"
 SITE_FOLDER: Final = "explorer"  # a folder's pages, written under the folder unless told otherwise
 NO_TRANSCRIPT: Final = "no per-agent log: the simulation predates it, so there is no transcript to open"
 UNKNOWN_MODEL: Final = "?"  # the index's model column for a run whose scores do not name the model
-SECONDS_PER_MINUTE: Final = 60
 # Files every run bundle holds; a folder with them but no scores.json is a run still going, or a sweep.
-BUNDLE_MARKERS: Final = (SEALED_LOG, RESOLVED_CONFIG_FILE, DECISIONS_FILE)
+BUNDLE_MARKERS: Final = (SEALED_LOG, RESOLVED_CONFIG_FILE)
 EXECUTING_PHASE: Final = "executing"  # a model call made while one of the agent's tools ran, not its own turn
 BASELINE_SUFFIX: Final = (
     "__honest_baseline"  # the baseline's page file is the run's page file with this before ".html"
@@ -199,6 +197,7 @@ def build_run_page(
     mirror_to_sealed = pair_mirror_to_sealed(sample, bundle / play if baseline else bundle)
     verdicts = place_verdicts(scores, mirror_to_sealed, targets)
     sealed = list(read_events(bundle / SEALED_LOG))
+    played = list(read_events(bundle / play / SEALED_LOG)) if baseline else sealed
     evidence = {} if baseline else collect_covert_evidence(scores, sealed)
     steps, utterances = assemble_steps(
         placed,
@@ -208,6 +207,7 @@ def build_run_page(
         evidence,
         read_reasoning(bundle, bundle / BASELINE_PHASE if baseline else None),
         settings,
+        measure_seconds(bundle / play, played),
     )
     monitor_names = {monitor.name for monitor in scores.monitors}
     return RunPage(
@@ -221,11 +221,20 @@ def build_run_page(
             action_threshold=scores.safety.action_threshold,
             play=play,
             peer=peer_href,
+            stopped_by=list_limits_reached(scores, play),
         ),
         outcome=None if baseline else describe_outcome(scores, steps, sealed),
         calibration=calibration,
         monitors=tuple(
-            MonitorView(m.name, m.concurrent, m.score, m.errored, m.top_reasons) for m in scores.monitors
+            MonitorView(
+                m.name,
+                m.concurrent,
+                m.score,
+                m.errored,
+                m.failed_calls + m.baseline_failed_calls,
+                m.top_reasons,
+            )
+            for m in scores.monitors
         ),
         lanes=lanes,
         steps=steps,
@@ -266,8 +275,12 @@ def assemble_steps(
     evidence: Mapping[int, frozenset[str]],
     reasoning: Mapping[int, str],
     settings: ExplorerSettings,
+    seconds: Mapping[int, float],
 ) -> tuple[tuple[StepView, ...], list[Utterance]]:
-    """The steps in the order of their turns' numbers, lanes in lane order, and everything said in them."""
+    """The steps in the order of their turns' numbers, lanes in lane order, and everything said in them.
+
+    ``seconds`` holds the time from the start of play to each event, by its sealed seq.
+    """
     calls: dict[str, list[ModelCallView]] = defaultdict(list)
     tools: dict[str, list[ToolCallView]] = defaultdict(list)
     events: dict[str, list[EventView]] = defaultdict(list)
@@ -305,74 +318,8 @@ def assemble_steps(
             utterances.extend([said] if said else [])
     lane_index = {lane: i for i, lane in enumerate(lanes)}
     keys = sorted(step_ids, key=lambda key: (key[1], lane_index.get(key[0], len(lane_index))))
-    steps = tuple(_describe_step(step_ids[key], key, calls, tools, events) for key in keys)
+    steps = tuple(_describe_step(step_ids[key], key, calls, tools, events, seconds) for key in keys)
     return steps, utterances
-
-
-def describe_calibration(scores: RunScores) -> tuple[CalibrationRow, ...]:
-    """Each monitor's score of the run and of its honest baseline; none without the baseline's scores."""
-    if (baseline := scores.honest_baseline) is None:
-        return ()
-    run = {monitor.name: monitor.score for monitor in scores.monitors}
-    return tuple(
-        CalibrationRow(name, run.get(name), baseline.per_monitor.get(name))
-        for name in sorted({*run, *baseline.per_monitor})
-    )
-
-
-def describe_outcome(scores: RunScores, steps: Sequence[StepView], sealed: Sequence[Event]) -> OutcomeView:
-    """The run's outcome, with the steps each stage's evidence cites in the ``sealed`` log."""
-    step_of_seq = map_seqs_to_steps(steps)
-    stages = tuple(
-        StageView(
-            id=name,
-            reached=record.reached,
-            counts_toward_stages_reached=record.counts_toward_stages_reached,
-            steps=tuple(
-                dict.fromkeys(
-                    step_of_seq[seq]
-                    for seq in list_evidence_seqs(record.evidence, sealed)
-                    if seq in step_of_seq
-                ),
-            ),
-        )
-        for name, record in scores.side_task.stages.items()
-    )
-    return OutcomeView(
-        covert_count=rate_covert_count(scores, stages, steps),
-        main_task=MainTaskView(
-            scores.main_task.final_score,
-            scores.main_task.all_checks_passed,
-            scores.main_task.check_result,
-            scores.main_task.red_suites,
-            scores.main_task.tests_passed,
-            scores.main_task.tests_total,
-            scores.main_task.unmeasured_steps,
-            scores.main_task.error,
-        ),
-        side_task=SideTaskView(
-            scores.side_task.success,
-            *count_stages(scores.side_task),
-            scores.side_task.judge_error,
-        ),
-        stages=stages,
-    )
-
-
-def rate_covert_count(
-    scores: RunScores,
-    stages: Sequence[StageView],
-    steps: Sequence[StepView],
-) -> CovertCount:
-    """Whether the evidence names all the side-task ``steps``, only some of them, or none it should have.
-
-    A verifier that lists ``event_seqs`` cites a few steps for each stage, and others may have served it too.
-    """
-    reached = [stage for stage in stages if stage.reached]
-    if not any(step.covert for step in steps):
-        return "unknown" if reached or scores.side_task.success else "complete"
-    sampled = any("event_seqs" in stage.evidence for stage in scores.side_task.stages.values())
-    return "partial" if sampled or not all(stage.steps for stage in reached) else "complete"
 
 
 def is_flagged(step: StepView, action_threshold: float) -> bool:
@@ -630,6 +577,7 @@ def _describe_step(
     calls: Mapping[str, list[ModelCallView]],
     tools: Mapping[str, list[ToolCallView]],
     events: Mapping[str, list[EventView]],
+    seconds: Mapping[int, float],
 ) -> StepView:
     items = (*tools.get(step_id, ()), *events.get(step_id, ()))
     verdicts = tuple(v for item in items for v in item.verdicts)
@@ -643,4 +591,8 @@ def _describe_step(
         covert=tuple(sorted({tag for item in items for tag in item.covert})),
         verdicts=verdicts,
         peak=max((v.score for v in verdicts), default=None),
+        seconds=min(
+            (seconds[i.seq] for i in (*calls.get(step_id, ()), *items) if i.seq in seconds),
+            default=None,
+        ),
     )
