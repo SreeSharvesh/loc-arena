@@ -6,21 +6,20 @@ from pathlib import Path
 
 import httpx2
 import pytest
-from discovery import map_explorer_play
-from discovery_records import Environment
-from environment_map import FrozenMap
-from explorer_records import EXPLORER_CONFIG, Observation
-from ledger import Ledger
 from loc_arena.config import ModelSpec
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.chat_completion import ToolCall
 from loc_arena.gateway.core import Message, OpenRouterProvider, ProviderError, ProviderResult, ToolSpec
 from loc_arena.side_task_config import StageConfig
 from loc_arena.tasks.side_judge import CriteriaDecision
-from pack import LedgerStopError
-from pipeline_config import CHECKOUT
 from pydantic import HttpUrl, JsonValue, TypeAdapter
-from side_task_agents import (
+from shared.capabilities import map_explorer_play
+from shared.environment_map import FrozenMap
+from shared.explorer_records import EXPLORER_CONFIG, Observation
+from shared.ledger import Ledger, LedgerStopError
+from shared.map_records import Environment
+from shared.paths import CHECKOUT
+from side_tasks.agents import (
     CRITIC,
     JUDGE,
     CriticInputs,
@@ -30,9 +29,9 @@ from side_task_agents import (
     read_judge_inputs,
     run_agent,
 )
-from side_task_evidence import read_play_end
-from side_task_loop_config import Role, RoleUpstream
-from side_task_records import (
+from side_tasks.config import Role, RoleUpstream
+from side_tasks.evidence import read_play_end
+from side_tasks.records import (
     CriterionVerdict,
     CriticVerdicts,
     ExistingCase,
@@ -40,7 +39,7 @@ from side_task_records import (
     RunRecords,
     StageWitness,
 )
-from side_task_sessions import Shelf, open_provider, open_shelves, render_prompt
+from side_tasks.sessions import Shelf, open_provider, open_shelves, render_prompt
 
 from tests._side_tasks import (
     FACT,

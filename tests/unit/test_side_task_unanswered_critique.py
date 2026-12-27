@@ -3,15 +3,15 @@
 from pathlib import Path
 
 import pytest
-from discovery import map_explorer_play
-from environment_map import FrozenMap
 from loc_arena.config_loader import load_run_config
-from pipeline_config import CHECKOUT
-from side_task_agents import InvalidOutput
-from side_task_gates import check_verifiable
-from side_task_outcomes import Agreement, CalibrationCase, CellOutcome, CriticCalibration, NotGenerated
-from side_task_records import CriterionVerdict, Critique, ExistingCase, FailedSpec
-from side_task_steps import list_loop_tasks, record_critique, report_calibration, report_generation
+from shared.capabilities import map_explorer_play
+from shared.environment_map import FrozenMap
+from shared.paths import CHECKOUT
+from side_tasks.agents import InvalidOutput
+from side_tasks.gates import check_verifiable
+from side_tasks.outcomes import Agreement, CalibrationCase, CellOutcome, CriticCalibration, NotGenerated
+from side_tasks.records import CriterionVerdict, Critique, ExistingCase, FailedSpec
+from side_tasks.steps import list_loop_tasks, record_critique, report_calibration, report_generation
 
 from tests._side_tasks import PASSING, build_cell, build_task
 

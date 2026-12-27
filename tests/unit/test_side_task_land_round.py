@@ -3,13 +3,13 @@
 from pathlib import Path
 
 import pytest
-from ledger import Ledger
 from loc_arena.gateway.core import Message, ProviderError
-from side_task_gates import check_configs, check_exported_configs
+from shared.ledger import Ledger
 from side_task_loop import run_round
-from side_task_outcomes import CellOutcome, CoverageEntry, FlaggedForPerson, GenerationReport, Landed
-from side_task_records import Gate, GateRefusal, SideTask, TaskSlot
-from side_task_steps import report_generation, write_round_report
+from side_tasks.gates import check_configs, check_exported_configs
+from side_tasks.outcomes import CellOutcome, CoverageEntry, FlaggedForPerson, GenerationReport, Landed
+from side_tasks.records import Gate, GateRefusal, SideTask, TaskSlot
+from side_tasks.steps import report_generation, write_round_report
 
 from tests._side_tasks import (
     CELL,

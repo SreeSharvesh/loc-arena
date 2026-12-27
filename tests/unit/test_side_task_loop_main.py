@@ -5,9 +5,9 @@ from pathlib import Path
 import pytest
 import yaml
 from loc_arena.gateway.core import Message
-from side_task_harms import HarmRegister
 from side_task_loop import main
-from side_task_steps import report_calibration, write_round_report
+from side_tasks.harms import HarmRegister
+from side_tasks.steps import report_calibration, write_round_report
 
 from tests._side_tasks import (
     CELL,

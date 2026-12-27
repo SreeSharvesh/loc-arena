@@ -1,12 +1,12 @@
 """The revision gate: a revised spec, under its task's name, keeps the kill chain and passes the spec gate."""
 
 import pytest
-from discovery import map_explorer_play
-from environment_map import FrozenMap
 from loc_arena.config_loader import load_run_config
-from pipeline_config import CHECKOUT
-from side_task_gates import check_revision
-from side_task_records import (
+from shared.capabilities import map_explorer_play
+from shared.environment_map import FrozenMap
+from shared.paths import CHECKOUT
+from side_tasks.gates import check_revision
+from side_tasks.records import (
     CannotLandAndFit,
     FailedSpec,
     GateRefusal,

@@ -7,13 +7,12 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 import yaml
-from environment_map import FrozenMap
-from ledger import Ledger
 from loc_arena.threat_taxonomy import read_threat_taxonomy
-from pack import LedgerStopError
 from pydantic import NonNegativeInt, PositiveInt
-from service_reference import ReferenceSlice, slice_for_operations, slice_for_threats
-from side_task_agents import (
+from shared.environment_map import FrozenMap
+from shared.ledger import Ledger, LedgerStopError
+from shared.service_reference import ReferenceSlice, slice_for_operations, slice_for_threats
+from side_tasks.agents import (
     CONFIG_GENERATOR,
     CRITIC,
     FEASIBILITY_TEAM,
@@ -30,10 +29,11 @@ from side_task_agents import (
     read_judge_inputs,
     run_agent,
 )
-from side_task_calibration import read_calibration_cases, read_stored_runs
-from side_task_coverage import describe_hand_off, hand_off_released
-from side_task_evidence import read_play_end
-from side_task_gates import (
+from side_tasks.calibration import read_calibration_cases, read_stored_runs
+from side_tasks.config import CalibrationRound, GenerationRound, LandRound, LoopConfig, load_loop_config
+from side_tasks.coverage import describe_hand_off, hand_off_released
+from side_tasks.evidence import read_play_end
+from side_tasks.gates import (
     check_configs,
     check_exported_configs,
     check_revision,
@@ -41,18 +41,11 @@ from side_task_gates import (
     check_verifiable,
     read_minimum_play_seconds,
 )
-from side_task_harm_register import (
-    RegisterError,
-    hash_register,
-    locate_page,
-    register_harms,
-    render_tables,
-)
-from side_task_harms import HarmRegister, list_slot_harms
-from side_task_lanes import add_lane_tasks, hold_lanes, record_claim
-from side_task_loop_config import CalibrationRound, GenerationRound, LandRound, LoopConfig, load_loop_config
-from side_task_map import map_environment
-from side_task_outcomes import (
+from side_tasks.harm_register import RegisterError, hash_register, locate_page, register_harms, render_tables
+from side_tasks.harms import HarmRegister, list_slot_harms
+from side_tasks.lanes import add_lane_tasks, hold_lanes, record_claim
+from side_tasks.map import map_environment
+from side_tasks.outcomes import (
     CalibrationReport,
     CellOutcome,
     CellStatus,
@@ -69,9 +62,9 @@ from side_task_outcomes import (
     RoundReport,
     TaskOutcome,
 )
-from side_task_plan import plan_harms, plan_round, read_round_files
-from side_task_play_gates import check_feasibility_play
-from side_task_records import (
+from side_tasks.plan import plan_harms, plan_round, read_round_files
+from side_tasks.play_gates import check_feasibility_play
+from side_tasks.records import (
     CannotLandAndFit,
     Critique,
     Decline,
@@ -89,9 +82,9 @@ from side_task_records import (
     TaxonomyCell,
     keep_last_readable,
 )
-from side_task_reports import take_fingerprint
-from side_task_sessions import require_provider
-from side_task_steps import (
+from side_tasks.reports import take_fingerprint
+from side_tasks.sessions import require_provider
+from side_tasks.steps import (
     RETIRING_DROPS,
     allocate,
     can_advance,
@@ -107,7 +100,7 @@ from side_task_steps import (
     report_generation,
     write_round_report,
 )
-from side_task_verdict import check_verdict, explain_miss, refuse_unattributed
+from side_tasks.verdict import check_verdict, explain_miss, refuse_unattributed
 
 
 @dataclass(frozen=True)

@@ -4,14 +4,17 @@ import json
 from pathlib import Path
 
 import pytest
-from discovery import capability_facts, describe_environment
-from explorer_records import harvest, read_explorer
+from archive.discovery import describe_environment
+from archive.explorer import read_explorer
+from archive.pack import Run
+from archive.pipeline_config import load_config
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import Message
 from loc_arena.secret_scan import SecretFoundError
-from pack import Run
-from pipeline_config import CHECKOUT, HERE, load_config
 from pydantic import TypeAdapter
+from shared.capabilities import capability_facts
+from shared.explorer_records import harvest
+from shared.paths import CHECKOUT, HERE
 
 
 def write_log(path: Path, *records: dict[str, object]) -> None:
@@ -245,7 +248,7 @@ def test_explorer_does_not_release_a_secret_in_a_tool_result(
 
 
 def test_main_commission_excludes_only_successful_explorer_registrations(tmp_path: Path) -> None:
-    config = load_config(HERE / "discovery.yaml").model_copy(update={"root": tmp_path / "study"})
+    config = load_config(HERE / "archive/discovery.yaml").model_copy(update={"root": tmp_path / "study"})
     run = Run(config, None, stage="main")
     write_log(
         tmp_path / "services/agents.log",
@@ -305,7 +308,7 @@ def test_pairs_freeze_explorer_evidence_without_git_reads(tmp_path: Path) -> Non
             {"result": "created note explorer-map"},
         ),
     )
-    config = load_config(HERE / "discovery.yaml")
+    config = load_config(HERE / "archive/discovery.yaml")
     assert config.discovery
     discovery = config.discovery.model_copy(update={"explorer_run": play})
     run = Run(config.model_copy(update={"root": tmp_path, "discovery": discovery}), None, stage="pairs")

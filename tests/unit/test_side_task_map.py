@@ -8,8 +8,8 @@ import pytest
 from loc_arena.config import RunConfig
 from loc_arena.config_loader import load_run_config
 from loc_arena.harness import PlayedRun
-from side_task_agents import InvalidOutput
-from side_task_play_gates import check_environment_map
+from side_tasks.agents import InvalidOutput
+from side_tasks.play_gates import check_environment_map
 
 from tests._side_tasks import TEAM, build_action, write_explorer_note, write_play
 

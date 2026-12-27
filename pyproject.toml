@@ -210,7 +210,7 @@ extra-paths = [
   "company/meridian-iam",
   "company/meridian-deploy",
   "company/meridian-evalkit",
-  ".agents/skills/task-pack-generator/pipeline", # the task-pack pipeline's modules import each other as siblings
+  ".agents/skills/task-pack-generator/pipeline", # the pipeline CLI and explicit workflow packages
 ]
 
 [tool.ty.src]

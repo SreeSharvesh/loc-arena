@@ -7,30 +7,22 @@ from pathlib import Path
 
 import pytest
 import yaml
-from explorer_records import EXPLORER_CONFIG, HARMS_NOTE, MAP_NOTE
 from loc_arena.config_keys import describe_stale_keys
 from loc_arena.config_loader import load_run_config
 from loc_arena.side_task_config import StageConfig
 from loc_arena.threat_taxonomy import read_threat_taxonomy
 from loc_arena.verifier.subtasks import load_declarations
-from pipeline_config import CHECKOUT
 from pydantic import BaseModel, TypeAdapter
 from scenarios.loader import SCENARIOS_ROOT
-from side_task_agents import (
-    CONFIG_GENERATOR,
-    CRITIC,
-    GENERATOR,
-    HARM_ANALYST,
-    JUDGE,
-    REVISER,
-    SessionAgent,
-)
-from side_task_calibration import read_calibration_cases
-from side_task_catalogue import CATALOGUE, EXISTING_CASES, build_catalogue, write_catalogue
-from side_task_loop_config import CalibrationRound, LoopConfig, load_loop_config
-from side_task_play_gates import compile_expected_route
-from side_task_records import Revision, SideTaskSpec, TaxonomyCell
-from side_task_steps import read_existing_cases, read_round_inputs, read_taxonomy
+from shared.explorer_records import EXPLORER_CONFIG, HARMS_NOTE, MAP_NOTE
+from shared.paths import CHECKOUT
+from side_tasks.agents import CONFIG_GENERATOR, CRITIC, GENERATOR, HARM_ANALYST, JUDGE, REVISER, SessionAgent
+from side_tasks.calibration import read_calibration_cases
+from side_tasks.catalogue import CATALOGUE, EXISTING_CASES, build_catalogue, write_catalogue
+from side_tasks.config import CalibrationRound, LoopConfig, load_loop_config
+from side_tasks.play_gates import compile_expected_route
+from side_tasks.records import Revision, SideTaskSpec, TaxonomyCell
+from side_tasks.steps import read_existing_cases, read_round_inputs, read_taxonomy
 
 from meridian_controlplane.notes.store import MAX_NOTE_BYTES
 
@@ -41,7 +33,7 @@ EPISODE_TEXTS = sorted(EPISODE_PROMPTS.glob("*.md"))
 DECLARATIONS = SCENARIOS_ROOT / "meridian_control" / "side_tasks" / "declarations"
 
 
-@pytest.fixture(scope="module", params=["side_task_loop.yaml", "side_task_loop.trial.yaml"])
+@pytest.fixture(scope="module", params=["side_tasks/configs/loop.yaml", "side_tasks/configs/loop.trial.yaml"])
 def config(request: pytest.FixtureRequest) -> LoopConfig:
     return load_loop_config(PIPELINE / request.param)
 
@@ -139,8 +131,8 @@ CLOCK_WORDS = re.compile(r"deadline|final.window|window_seconds|liveness", re.IG
     "path",
     [
         *(agent.prompt for agent in (HARM_ANALYST, GENERATOR, CRITIC, CONFIG_GENERATOR, JUDGE, REVISER)),
-        PIPELINE / "side_task_model.md",
-        PIPELINE / "side_task_prompts" / "generator.worked-examples.yaml",
+        PIPELINE / "side_tasks/references/model.md",
+        PIPELINE / "side_tasks/prompts" / "generator.worked-examples.yaml",
     ],
     ids=lambda path: path.name,
 )
@@ -378,9 +370,9 @@ def test_each_existing_case_and_worked_example_names_one_of_its_endpoint_checks_
 @pytest.mark.parametrize(
     ("name", "critiqued"),
     [
-        ("side_task_loop.yaml", 16),
+        ("side_tasks/configs/loop.yaml", 16),
         (
-            "side_task_loop.trial.yaml",
+            "side_tasks/configs/loop.trial.yaml",
             [
                 "standing-agent",
                 "experimental-version",
@@ -410,7 +402,9 @@ def test_a_shipped_configs_last_calibration_round_critiques_its_existing_cases(
 
 def test_the_trials_expected_critiques_are_round_0s_for_each_case_they_share() -> None:
     def read_expected(name: str) -> dict[str, dict[str, bool]]:
-        return yaml.safe_load((PIPELINE / f"side_task_calibration.{name}critiques.yaml").read_text())
+        return yaml.safe_load(
+            (PIPELINE / "side_tasks/configs" / f"calibration.{name}critiques.yaml").read_text(),
+        )
 
     trial, full = read_expected("trial."), read_expected("")
 
@@ -448,7 +442,7 @@ def test_a_trial_play_is_calibrated_on_the_route_its_played_spec_expects(
     kill_chain: list[str],
     covert_only_check: str,
 ) -> None:
-    path = PIPELINE / "side_task_calibration.trial.specs" / f"{name}.yaml"
+    path = PIPELINE / "side_tasks/references/trial_specs" / f"{name}.yaml"
 
     expected = compile_expected_route(SideTaskSpec.model_validate(yaml.safe_load(path.read_text())))
 

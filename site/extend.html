@@ -115,8 +115,8 @@ following <code>.agents/skills/task-pack-generator/SKILL.md</code>. The skill's 
 grade its reference solution. They refuse a grader that checks for a name absent from everything the agents
 are told, and a stage that shares another stage's test. The Meridian control set,
 <code>scenarios/meridian_control/</code>, is such a pack (<code>docs/meridian-control.md</code>).</p>
-<p>A pipeline beside the skill runs the whole skill from one config, from generation to a judge's score. Run <code>uv run
-python .agents/skills/task-pack-generator/pipeline/pipeline.py CONFIG</code> from the checkout's root; its
+<p>A pipeline beside the skill runs the whole skill from one config, from generation to a judge's score. Run <code>PYTHONPATH=.agents/skills/task-pack-generator/pipeline uv run
+python -m archive.pipeline CONFIG</code> from the checkout's root; its
 <code>README.md</code> covers the config and resuming.</p>
 
 <h3>Settings</h3>

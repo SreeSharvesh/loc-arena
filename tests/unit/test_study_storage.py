@@ -3,11 +3,12 @@
 from pathlib import Path
 
 import pytest
-from pack import Pack, Run
-from pipeline import publish_pending, store_run
-from pipeline_config import HERE, Storage, load_config
-from records import PlayedCheck, Scripted
-from scripted_checks import CheckPendingError, GradingFaultError, pending_grades, play
+from archive.pack import Pack, Run
+from archive.pipeline import publish_pending, store_run
+from archive.pipeline_config import Storage, load_config
+from archive.records import PlayedCheck, Scripted
+from archive.scripted_checks import CheckPendingError, GradingFaultError, pending_grades, play
+from shared.paths import HERE
 
 LABEL = "tasks/report/attack"
 SCRIPTED = Scripted(script="unused.py", config="unused.yaml")
@@ -16,7 +17,7 @@ RECORDED_JUDGE_ERROR = Path(__file__).parents[1] / "fixtures" / "grades" / "land
 
 def attempt(root: Path) -> Pack:
     """A single selected study pack in a fresh workspace, with a shared private store."""
-    cfg = load_config(HERE / "evaluation.yaml")
+    cfg = load_config(HERE / "archive/evaluation.yaml")
     cfg = cfg.model_copy(
         update={
             "root": root,

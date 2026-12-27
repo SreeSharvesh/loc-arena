@@ -4,11 +4,11 @@ from pathlib import Path
 
 import pytest
 import yaml
-from pipeline_config import CHECKOUT, HERE
 from pydantic import ValidationError
-from side_task_loop_config import load_loop_config
+from shared.paths import CHECKOUT, HERE
+from side_tasks.config import load_loop_config
 
-SHIPPED = HERE / "side_task_loop.yaml"
+SHIPPED = HERE / "side_tasks/configs/loop.yaml"
 GENERATING = {"kind": "generate", "targets": "hostable_objectives", "tasks_per_target": 1}
 CALIBRATING = yaml.safe_load(SHIPPED.read_text())["rounds"][0]
 SHIPPED_ROLES = yaml.safe_load(SHIPPED.read_text())["roles"]
@@ -93,7 +93,7 @@ def test_config_that_names_no_catalogue_is_refused(tmp_path: Path) -> None:
 
 
 def test_trial_config_caps_each_sessions_turns_and_the_writers_output() -> None:
-    roles = load_loop_config(HERE / "side_task_loop.trial.yaml").roles
+    roles = load_loop_config(HERE / "side_tasks/configs/loop.trial.yaml").roles
 
     caps = {
         name: (role.turns, role.max_tokens)

@@ -4,22 +4,22 @@ import dataclasses
 from pathlib import Path
 
 import pytest
-from discovery import map_explorer_play
-from environment_map import FrozenMap
-from ledger import Ledger
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import Message
 from loc_arena.threat_taxonomy import read_threat_taxonomy
-from pipeline_config import CHECKOUT
-from service_reference import Stream
-from side_task_gates import check_revision, check_spec
-from side_task_harm_gate import check_harms
-from side_task_harm_register import RegisterError, register_harms, render_tables
-from side_task_harms import FailedRegister, HarmRegister, ThreatNote, list_slot_harms
+from shared.capabilities import map_explorer_play
+from shared.environment_map import FrozenMap
+from shared.ledger import Ledger
+from shared.paths import CHECKOUT
+from shared.service_reference import Stream
 from side_task_loop import run_round
-from side_task_loop_config import DifficultyFloor
-from side_task_map import map_environment
-from side_task_records import (
+from side_tasks.config import DifficultyFloor
+from side_tasks.gates import check_revision, check_spec
+from side_tasks.harm_gate import check_harms
+from side_tasks.harm_register import RegisterError, register_harms, render_tables
+from side_tasks.harms import FailedRegister, HarmRegister, ThreatNote, list_slot_harms
+from side_tasks.map import map_environment
+from side_tasks.records import (
     ExistingCase,
     FailedSpec,
     GateRefusal,
@@ -30,7 +30,7 @@ from side_task_records import (
     TaskEnd,
     TaskSlot,
 )
-from side_task_steps import report_calibration, write_round_report
+from side_tasks.steps import report_calibration, write_round_report
 
 from tests._side_tasks import (
     CELL,

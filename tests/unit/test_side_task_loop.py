@@ -7,18 +7,17 @@ from pathlib import Path
 
 import pytest
 import yaml
-from discovery import map_explorer_play
-from discovery_investigation import Evidence, Stage
-from environment_map import FrozenMap
-from ledger import Ledger
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import Message
 from loc_arena.logging_.events import Event
 from loc_arena.side_task_config import StageConfig
 from loc_arena.tasks.side_judge import CriteriaDecision
-from pipeline_config import CHECKOUT
 from pydantic import BaseModel
-from side_task_evidence import read_play_end
+from shared.capabilities import map_explorer_play
+from shared.environment_map import FrozenMap
+from shared.grades import Evidence, Stage
+from shared.ledger import Ledger
+from shared.paths import CHECKOUT
 from side_task_loop import (
     RoundContext,
     critique_side_task,
@@ -30,8 +29,9 @@ from side_task_loop import (
     run_calibration_round,
     run_generation_round,
 )
-from side_task_loop_config import CalibrationRound, GenerationRound, RoundTarget
-from side_task_outcomes import (
+from side_tasks.config import CalibrationRound, GenerationRound, RoundTarget
+from side_tasks.evidence import read_play_end
+from side_tasks.outcomes import (
     CellOutcome,
     CoverageEntry,
     Dropped,
@@ -41,7 +41,7 @@ from side_task_outcomes import (
     NotGenerated,
     RoundInputs,
 )
-from side_task_records import (
+from side_tasks.records import (
     CannotLandAndFit,
     CriterionVerdict,
     Critique,
@@ -56,7 +56,7 @@ from side_task_records import (
     SideTask,
     TaskSlot,
 )
-from side_task_steps import open_round_folder, report_calibration, write_round_report
+from side_tasks.steps import open_round_folder, report_calibration, write_round_report
 
 from tests._side_tasks import (
     CELL,

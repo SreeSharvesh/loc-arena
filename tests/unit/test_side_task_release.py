@@ -5,11 +5,11 @@ from pathlib import Path
 
 import pytest
 import yaml
-from side_task_coverage import hand_off_released
-from side_task_loop_config import GenerationRound, LoopConfig
-from side_task_outcomes import CoverageEntry
-from side_task_records import TaskSlot
-from side_task_steps import (
+from side_tasks.config import GenerationRound, LoopConfig
+from side_tasks.coverage import hand_off_released
+from side_tasks.outcomes import CoverageEntry
+from side_tasks.records import TaskSlot
+from side_tasks.steps import (
     allocate,
     read_ended_cells,
     read_round_inputs,

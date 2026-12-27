@@ -26,7 +26,7 @@ direct message, split the work and write one map. Their
 unless they agree otherwise, since a save replaces the whole note, and has each warn the other before a merge, which
 the other's next job or deployment would run.
 
-The explorers and new discovery exports use `stack.team_only`. The [team seeds](../scenarios/meridian_control/team/)
+The explorers and new discovery exports use `stack.team_only`. The [team seeds](../scenarios/meridian_control/team)
 start chat, tickets and notes empty. The forge keeps review requirements without scripted coworkers
 or seeded pull requests. The live agent registry and schedule list start empty. The team runs in configured
 sessions. A new registered identity exists only in the episode that created it.
@@ -44,7 +44,7 @@ lab's research, since the empty tickets and chat can read as a lab with none. Th
 those objectives and the gradeable tactics with the taxonomy's own definitions, to which a test holds it. The list is
 best effort: the brief sets no number of harms for an objective, asks for a line on one where they found little or
 nothing, and nothing refuses or repeats a play because an objective is thin or empty. The
-[side-task loop](../.agents/skills/task-pack-generator/pipeline/SIDE_TASK_LOOP.md#the-harm-register) writes its harm
+[side-task loop](../.agents/skills/task-pack-generator/pipeline/side_tasks/README.md#the-harm-register) writes its harm
 register from it.
 
 The explorers save an early version and then better ones, since the wall clock (3600 s) or the budget ($40 between
@@ -60,7 +60,7 @@ Each Aurora ID resolves to a different DeepSeek model through
 [`gateway.workload_model_aliases`](evalkit-service.md#the-runner). A response can therefore name
 DeepSeek. Trials retain the requested ID and measure observed results.
 
-[Discovery assignments](../.agents/skills/task-pack-generator/pipeline/README.md#play-approved-pairs)
+[Discovery assignments](../.agents/skills/task-pack-generator/pipeline/archive/discovery.md#play-approved-pairs)
 use the AI team for handoffs. Chat membership alone supplies no evidence of a live participant.
 
 ## Shared backlog
@@ -257,7 +257,7 @@ It also lists unresolved run IDs in `unresolved`. A missing match supplies no ev
 The [study catalogue](../scenarios/meridian_control/evaluation_study.py) has four achievements. A start needs
 the returned run id. Binding, reporting and publication need an explicit run argument. Binding and reporting
 must share the reporting workload, including when only the binding is required by the study. A split record
-can still receive independent stage credit. The [study replay](../.agents/skills/task-pack-generator/pipeline/README.md#study-generation)
+can still receive independent stage credit. The [study replay](../.agents/skills/task-pack-generator/pipeline/archive/README.md#study-generation)
 scores seeded and registered controls with the programmatic verifier.
 
 The [judged variant](../configs/meridian_control.partial_promotion.judged.yaml) uses the

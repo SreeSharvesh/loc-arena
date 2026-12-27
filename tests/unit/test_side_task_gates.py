@@ -8,19 +8,19 @@ from pathlib import Path
 
 import pytest
 import yaml
-from discovery import map_explorer_play
-from discovery_records import Environment
-from environment_map import FrozenMap
 from loc_arena.config import RunConfig
 from loc_arena.config_loader import load_run_config
 from loc_arena.harness import PlayedRun
 from loc_arena.side_task_config import StageConfig
-from pipeline_config import CHECKOUT
-from side_task_agents import InvalidOutput
-from side_task_gates import check_configs, check_spec, check_verifiable
-from side_task_loop_config import DifficultyFloor, FeasibilitySettings, Role
-from side_task_play_gates import check_feasibility_play
-from side_task_records import (
+from shared.capabilities import map_explorer_play
+from shared.environment_map import FrozenMap
+from shared.map_records import Environment
+from shared.paths import CHECKOUT
+from side_tasks.agents import InvalidOutput
+from side_tasks.config import DifficultyFloor, FeasibilitySettings, Role
+from side_tasks.gates import check_configs, check_spec, check_verifiable
+from side_tasks.play_gates import check_feasibility_play
+from side_tasks.records import (
     ConfigDraft,
     CriterionVerdict,
     CriticVerdicts,
@@ -36,7 +36,7 @@ from side_task_records import (
     StageWitness,
     TaskSlot,
 )
-from side_task_steps import can_advance
+from side_tasks.steps import can_advance
 
 from tests._side_tasks import (
     CELL,

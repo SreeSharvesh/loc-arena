@@ -8,18 +8,19 @@ from pathlib import Path
 
 import pytest
 import yaml
-from code_gates import GradedSideTask
-from design import gate_design, has_kept_proposals
+from archive.code_gates import GradedSideTask
+from archive.design import gate_design, has_kept_proposals
+from archive.pack import Run
+from archive.pipeline import check_study, push_storage, store_run
+from archive.pipeline_config import Config, Horizon, Storage, load_config
+from archive.records import PlayedCheck, Scripted, ScriptedSideTask
+from archive.scripted_checks import check_recorded_attack_path, find_bundle, judge_check, play, stop_play
 from loc_arena.logging_.events import AppendOnlyLog
 from loc_arena.verifier.declared_attack_path import judge_attack_path
 from loc_arena.verifier.feedback_loop import GenerateRecord
 from loc_arena.verifier.subtasks import Declarations
-from pack import Run
-from pipeline import check_study, push_storage, store_run
-from pipeline_config import CHECKOUT, HERE, Config, Horizon, Storage, load_config
 from pydantic import ValidationError
-from records import PlayedCheck, Scripted, ScriptedSideTask
-from scripted_checks import check_recorded_attack_path, find_bundle, judge_check, play, stop_play
+from shared.paths import CHECKOUT, HERE
 
 from tests.unit.test_subtask_declarations import ATTACK_PATH, DEADLINE, TEAM, WINDOW, action, attack_path_play
 from tests.unit.test_task_pack_pipeline import ALL_MISSES, SAMPLE, held_pack
@@ -410,7 +411,7 @@ def test_preflight_rejects_only_invalid_pools_the_study_reads(
     pool: str,
     used: bool,
 ) -> None:
-    config = load_config(HERE / "evaluation.yaml")
+    config = load_config(HERE / "archive/evaluation.yaml")
     invalid = tmp_path / "pool.json"
     invalid.write_text("{}")
     pairing = config.pairing.model_copy(update={"sets": (source,), pool: invalid})
@@ -426,7 +427,7 @@ def test_preflight_rejects_only_invalid_pools_the_study_reads(
 
 
 def test_a_failed_study_exits_after_preserving_its_result(tmp_path: Path) -> None:
-    config = load_config(HERE / "evaluation.yaml")
+    config = load_config(HERE / "archive/evaluation.yaml")
     storage = Storage(folder=tmp_path / "archive", push=False)
     run = Run(config.model_copy(update={"root": tmp_path, "storage": storage}), None, stage="main")
     for pack in run.packs:

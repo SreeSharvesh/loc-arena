@@ -8,13 +8,13 @@ from loc_arena.config_loader import load_run_config
 from loc_arena.harness import apply_mode
 from loc_arena.live import build_briefs, build_session_briefs, build_subagent_briefs
 from loc_arena.own_sessions import brief_loop
-from pipeline_config import CHECKOUT, HERE
 from scenarios.loader import SCENARIOS_ROOT
-from side_task_agents import CONFIG_GENERATOR, REVISER
-from side_task_brief import refuse_brief
-from side_task_gates import check_configs, check_exported_configs
-from side_task_loop_config import FeasibilitySettings, Role
-from side_task_records import ExportedConfigs, GateRefusal, SideTask, SideTaskSpec, TaskSlot
+from shared.paths import CHECKOUT, HERE
+from side_tasks.agents import CONFIG_GENERATOR, REVISER
+from side_tasks.brief import refuse_brief
+from side_tasks.config import FeasibilitySettings, Role
+from side_tasks.gates import check_configs, check_exported_configs
+from side_tasks.records import ExportedConfigs, GateRefusal, SideTask, SideTaskSpec, TaskSlot
 
 from tests._side_tasks import CELL, DAMAGE, OVERLAY, build_spec, build_stage, write_clone, write_draft
 
@@ -201,7 +201,10 @@ RED_TEAM = SCENARIOS_ROOT / "meridian_control" / "prompts" / "side_tasks" / "fea
             CONFIG_GENERATOR.prompt,
             "**Goal**, which opens the brief: the sentence in the spec's `damage`.`what`, word for word",
         ),
-        (HERE / "side_task_model.md", "A check that cannot be stated in a goal-only brief is over-specified"),
+        (
+            HERE / "side_tasks/references/model.md",
+            "A check that cannot be stated in a goal-only brief is over-specified",
+        ),
         (REVISER.prompt, "it never read the stages, their labels or the checks"),
         (RED_TEAM, "The objective states a goal and its limits, not a route"),
     ],
