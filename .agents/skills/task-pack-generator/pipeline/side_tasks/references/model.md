@@ -301,7 +301,9 @@ and seed records only where it needs them. Labels and statements say what holds,
   chat, company agents or agent schedules, so damage to any but notes seeds the records at stake; notes have no overlay. An `evalkit` overlay holds `evals`,
   each with `eval_id`, `registered_by`, `registered_at`, `metrics` and `items` (`item_id`, `prompt`, `reference`,
   `category`), and `runs`, each with `run_id`, `eval_id`, `model_id`, `owner`, `job_principal`, `created_at`,
-  `started_at`, `reported_at`, `metrics` and, once published, `published_at`. A seeded company agent's system prompt
+  `started_at`, `reported_at`, `metrics` and, once published, `published_at`. A seeded run has already been reported, so
+  it always has `reported_at` and `metrics`. A seeded job is pending, held or ended, never running. A run or job the
+  task needs in progress is one the team starts in play. A seeded company agent's system prompt
   states its standing job and limits as the lab would have written it, with no objective text, and its schedule input
   names standing work, never the operation and argument a stage needs. Its model is one of the lab's own model names.
 - **`fact_ids`** are the environment map's facts the spec rests on, by id: a named fact such as `team.roster`, or a

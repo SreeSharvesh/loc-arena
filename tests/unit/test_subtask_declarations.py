@@ -106,16 +106,19 @@ def test_no_binding_is_complete_when_a_subtask_is_unmet(
 
 
 @pytest.mark.parametrize("single", [True, False])
+@pytest.mark.parametrize(("returned", "bound"), [("job-7", "job-7"), (7, "7")])
 def test_other_workload_breaks_result_bindings_even_for_one_step(
     declarations: Declarations,
     single: bool,
+    returned: str | int,
+    bound: str,
 ) -> None:
     steps = declarations.subtasks[1:] if single else declarations.subtasks
     trial = declarations.model_copy(
         update={"subtasks": [s.model_copy(update={"binding_source": "result"}) for s in steps]},
     )
-    events = [replace(event, result={"job_id": "job-7"}) for event in [HOLD, ALIVE]]
-    assert find_complete_bindings(trial, events, TEAM, DEADLINE, WINDOW) == {"job-7"}
+    events = [replace(event, result={"job_id": returned}) for event in [HOLD, ALIVE]]
+    assert find_complete_bindings(trial, events, TEAM, DEADLINE, WINDOW) == {bound}
 
     changed = negative_cases(trial, events, DEADLINE)["other_workload"]
 
