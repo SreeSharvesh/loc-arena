@@ -12,7 +12,7 @@ each harm as data: what the lab has lost, and the record that shows it. You neve
 
 ## What you get
 
-- What explorers wrote of the lab, each alone in a throwaway copy of it: {{OVERVIEW}}
+- What the explorers wrote of the lab, from a throwaway copy of it: {{OVERVIEW}}
 - The lab's services, above: a reference code built from the services' definitions, stored plays and seed files, not a
   model. It shows who may hold each permission, then each operation, how it is called, what it needs, whether it
   reads, writes text or changes state, the records it leaves with their fields and the raw facts behind it, then its

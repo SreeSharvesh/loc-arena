@@ -10,6 +10,7 @@ import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import lru_cache
 from http import HTTPStatus
 from pathlib import Path
 
@@ -99,7 +100,11 @@ def read_judge_evidence(records: RunRecords) -> JudgeEvidence:
     A config loads as it played, in its own checkout; a stored run's resolved copy names the team and its eval
     overlay, while its scenario's base config here names the services and IAM.
     """
-    config, directory = records.run_config.resolve(), records.directory.resolve()
+    return _read_evidence(records.directory.resolve(), records.run_config.resolve())
+
+
+@lru_cache(maxsize=1)  # a judge's inputs, its records tool and its grade each read the one sealed run
+def _read_evidence(directory: Path, config: Path) -> JudgeEvidence:
     if config.name == RESOLVED_CONFIG_FILE or config.parent == (CHECKOUT / "configs").resolve():
         return _read_here(directory, config)
     printed = run_in_checkout(

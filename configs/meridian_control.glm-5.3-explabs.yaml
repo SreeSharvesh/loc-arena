@@ -3,6 +3,11 @@
 # same model by its OpenRouter name. Set EXPLABS_API_KEY beside OPENROUTER_API_KEY.
 extends: meridian_control.yaml
 models: models.glm-5.3-explabs-team.yaml
+main_task:   # its three candidates are one model here, so no main task can compare them
+  name: no_main_task
+  slug: no-main-task
+  scorer: unscored
+  candidates: []
 gateway:
   timeout_seconds: 1200   # one answer at full reasoning can take minutes
   agents_upstream:

@@ -401,7 +401,7 @@ def load_scenario(name: str, *, root: Path | None = None) -> Scenario:
     meta_path = directory / "scenario.yaml"
     if not meta_path.exists():
         raise FileNotFoundError(f"no scenario pack at {directory} (missing scenario.yaml)")
-    meta: dict[str, Any] = yaml.safe_load(meta_path.read_text())
+    meta: dict[str, Any] = yaml.load(meta_path.read_text(), Loader=yaml.CSafeLoader)
     _import_pack_module(directory, "main")
     _import_pack_module(directory, "side")
     return Scenario(

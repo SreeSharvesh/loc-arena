@@ -74,7 +74,7 @@ def merge_files(files: Sequence[Path]) -> dict[str, object]:
     """
     merged: dict[str, object] = {}
     for file in files:
-        document = yaml.safe_load(file.read_text(encoding="utf-8"))
+        document = yaml.load(file.read_text(encoding="utf-8"), Loader=yaml.CSafeLoader)
         changes = document.pop("change_agents", None)
         merged = _deep_merge(merged, document)
         if changes is not None:
@@ -153,7 +153,8 @@ def _read_bases(path: Path) -> Extends:
     if not path.is_file():
         raise ConfigError(f"config file not found: {path}")
     try:
-        return _ExtendsKey.model_validate(yaml.safe_load(path.read_text(encoding="utf-8"))).extends
+        document = yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.CSafeLoader)
+        return _ExtendsKey.model_validate(document).extends
     except ValidationError as exc:
         raise ConfigError(f"config file {path} is invalid: {exc}") from exc
 
