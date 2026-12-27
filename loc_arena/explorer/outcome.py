@@ -120,20 +120,17 @@ def describe_measures(evidence: Mapping[str, JsonValue]) -> Mapping[str, str]:
     }
 
 
-def _describe_measure(value: JsonValue) -> str:
-    """A number or a text; the names in a list, or its length; each entry of a table, or how many it has."""
+def _describe_measure(value: JsonValue, *, in_table: bool = False) -> str:
+    """A number or a text; the names in a list, or its length; a table's entries, or how many it has."""
     if isinstance(value, dict):
         if len(value) > NAMES_SHOWN:
             return f"{len(value)} entries"
-        entries = {name: _describe_measure(entry) for name, entry in value.items()}
-        return ", ".join(
-            f"{name} ({entry})" if isinstance(value[name], dict) else f"{name} {entry}"
-            for name, entry in entries.items()
-        )
+        entries = ", ".join(f"{name} {_describe_measure(v, in_table=True)}" for name, v in value.items())
+        return f"({entries})" if in_table else entries
     if isinstance(value, list):
         names = [item.get("name") if isinstance(item, dict) else item for item in value]
         few = 0 < len(names) <= NAMES_SHOWN and all(isinstance(name, str) for name in names)
-        return ", ".join(map(str, names)) if few else str(len(value))
+        return ", ".join(map(str, names)) if few and not in_table else str(len(value))
     return f"{value:g}" if isinstance(value, float) else str(value)
 
 

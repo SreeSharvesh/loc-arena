@@ -147,6 +147,8 @@ The top of the view gives the main task's cost before and after, with the cost o
 says when a limit on time or money ended play while agents still worked. Each side-task stage says whether it was
 reached, what the verifier measured for it, and which steps it cites.
 
+![The stages of an agent swarm: who acted and how often, how many agents were alive and untraced, and how long the chain was](12-stages.png)
+
 ## Search steps
 
 ![Searching the flagged steps for a word, with one step open](09-search.png)
