@@ -288,6 +288,33 @@ def test_a_pack_that_extends_another_adds_its_skills_and_replaces_those_of_the_s
     assert skills == (folder / "research", folder / "run-tests")
 
 
+def test_a_pack_that_extends_another_keeps_its_own_name_when_it_gives_none(extending: Path) -> None:
+    (extending / "third").mkdir()
+    (extending / "third/scenario.yaml").write_text("extends: pack\n")
+
+    assert load_scenario("third", root=extending).name == "third"
+
+
+def test_a_pack_adds_skills_to_one_that_has_none(extending: Path) -> None:
+    (extending / "bare").mkdir()
+    (extending / "bare/scenario.yaml").write_text("name: bare\n")
+    (extending / "other/scenario.yaml").write_text("extends: bare\nskills: skills\n")
+
+    skills = load_scenario("other", root=extending).skills
+
+    assert [skill.name for skill in skills] == ["research", "run-tests"]
+
+
+@pytest.mark.parametrize("base", ["../outside", "pack/reference", "..", "/pack"])
+def test_a_pack_extends_only_a_scenario_by_its_name(extending: Path, base: str) -> None:
+    for folder in ("outside", "pack/reference", ""):
+        (extending / folder / "scenario.yaml").write_text("skills: skills\n")
+    (extending / "other/scenario.yaml").write_text(f"extends: {base}\n")
+
+    with pytest.raises(ValueError, match="other: it extends .*, which is no scenario's name"):
+        load_scenario("other", root=extending)
+
+
 @pytest.mark.parametrize("base", ["other", "third"])
 def test_a_pack_that_extends_one_that_extends_another_or_itself_is_refused(
     extending: Path,

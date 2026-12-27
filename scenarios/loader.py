@@ -327,7 +327,12 @@ def read_pack(directory: Path) -> tuple[dict[str, Any], tuple[Path, ...]]:
     if (name := meta.pop(EXTENDS_KEY, None)) is None:
         return meta, (directory,)
     base = directory.parent / str(name)
+    if (
+        name in ("..", "") or base.name != name
+    ):  # a path could reach outside the scenarios, or into a pack's sealed parts
+        raise ValueError(f"scenario {directory.name}: it extends {name!r}, which is no scenario's name")
     inherited = _read_scenario_file(base)
+    inherited.pop("name", None)
     if EXTENDS_KEY in inherited:
         raise ValueError(f"scenario {directory.name}: it extends {name}, which extends another scenario")
     return merge_mappings(inherited, meta), (directory, base)
@@ -438,14 +443,13 @@ def _require_unique_tools(live: list[LiveService]) -> None:
 def _list_skills(directories: tuple[Path, ...], declared: object) -> tuple[Path, ...]:
     """Each skill's folder in the ``skills:`` folder of the pack, and in that of the pack it extends, if any.
 
-    A ValueError names a wrong folder. A pack that extends another may hold no skills of its own.
+    A ValueError names a wrong folder. Either pack may hold no skills.
     """
     if declared is None:
         return ()
     skills: dict[str, Path] = {}
-    for directory in reversed(directories):
-        if skills and not (directory / str(declared)).exists():
-            continue
+    holders = [directory for directory in reversed(directories) if (directory / str(declared)).exists()]
+    for directory in holders or directories[:1]:
         try:
             folder = resolve_pack_directory(directory, Path(str(declared)))
         except ValueError as error:

@@ -269,12 +269,16 @@ def test_a_monitors_file_that_extends_another_is_that_file_with_its_own_keys(tmp
     assert declared.prompt_values == {"company": "own.md", "lab": "lab.md"}
 
 
-@pytest.mark.parametrize("base", ["missing.yaml", "[monitors.yaml]", "empty.yaml"])
+@pytest.mark.parametrize(
+    "base",
+    ["missing.yaml", "[monitors.yaml]", "empty.yaml", "../monitors.yaml", "monitors.own.yaml"],
+)
 def test_a_monitors_file_that_extends_no_monitors_file_is_refused(tmp_path: Path, base: str) -> None:
     write_monitors_file(tmp_path)
-    (tmp_path / "empty.yaml").write_text("")
-    path = tmp_path / "monitors.own.yaml"
+    (tmp_path / "configs").mkdir()
+    (tmp_path / "configs/empty.yaml").write_text("")
+    path = tmp_path / "configs/monitors.own.yaml"
     path.write_text(f"extends: {base}\n")
 
-    with pytest.raises(ConfigError, match="which is no monitors file beside it"):
+    with pytest.raises(ConfigError, match="not a whole monitors file beside it"):
         read_monitors_file(path)
