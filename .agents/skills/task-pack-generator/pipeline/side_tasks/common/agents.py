@@ -16,7 +16,7 @@ from loc_arena.tasks.side_judge import CriteriaDecision, outermost_json_object
 from loc_arena.threat_taxonomy import Objective, Tactic
 from pydantic import BaseModel, ConfigDict, PositiveFloat, TypeAdapter
 from shared.environment_map import FrozenMap
-from shared.ledger import Ledger, LedgerStopError
+from shared.ledger import Ledger
 from shared.service_reference import ReferenceSlice
 
 from side_tasks.common.config import FeasibilitySettings, Role
@@ -300,11 +300,6 @@ def run_agent[Inputs, Output: BaseModel](
     return _hold_session(agent, inputs, role=role, ledger=ledger, folder=folder)
 
 
-def _reserve(ledger: Ledger, name: AgentName, worst: float, folder: Path) -> None:
-    if not ledger.allows(worst):
-        raise LedgerStopError(f"ledger stop before the {name} in {folder}")
-
-
 CUT_AT_THE_CAP = "length"
 
 
@@ -327,32 +322,36 @@ def _hold_session[Inputs, Output: BaseModel](
     if (folder / REQUEST).exists():
         return _reuse_session(agent, text, model, shelves, role, folder)
     provider = open_provider(config, role.upstream)
-    _reserve(ledger, agent.name, role.budget, folder)
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / REQUEST).write_text(text, encoding="utf-8")
-    (folder / MODEL).write_bytes(model)
-    charges = Charges()
-    ask = ask_live(open_gateway(config, agent.name, folder, charges, provider), agent.name, folder)
+    with ledger.hold(role.budget, f"the {agent.name} in {folder}"):
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / REQUEST).write_text(text, encoding="utf-8")
+        (folder / MODEL).write_bytes(model)
+        charges = Charges()
+        ask = ask_live(open_gateway(config, agent.name, folder, charges, provider), agent.name, folder)
 
-    def ask_and_book(turn: int, messages: list[Message], tools: list[ToolSpec] | None) -> GenerateResponse:
-        booked = charges.total
+        def ask_and_book(
+            turn: int,
+            messages: list[Message],
+            tools: list[ToolSpec] | None,
+        ) -> GenerateResponse:
+            booked = charges.total
+            try:
+                return ask(turn, messages, tools)
+            finally:
+                if charges.total > booked:
+                    ledger.add(agent.name, str(folder), charges.total - booked, f"GatewayCore, {role.model}")
+
         try:
-            return ask(turn, messages, tools)
-        finally:
-            if charges.total > booked:
-                ledger.add(agent.name, str(folder), charges.total - booked, f"GatewayCore, {role.model}")
-
-    try:
-        answer = _converse_within_budget(agent, text, shelves, role, charges, ask_and_book, folder)
-    except BaseException as error:
-        worst = max(role.budget, charges.total) - charges.total
-        ledger.add(agent.name, str(folder), worst, f"worst case: it raised {type(error).__name__}")
-        raise
-    dollars = _settle(answer, charges, role)
-    if dollars > charges.total:
-        worst = "worst case: no valid answer, or a call reported no cost"
-        ledger.add(agent.name, str(folder), dollars - charges.total, worst)
-    return AgentResult(agent=agent.name, answer=answer, dollars=dollars, directory=folder)
+            answer = _converse_within_budget(agent, text, shelves, role, charges, ask_and_book, folder)
+        except BaseException as error:
+            worst = max(role.budget, charges.total) - charges.total
+            ledger.add(agent.name, str(folder), worst, f"worst case: it raised {type(error).__name__}")
+            raise
+        dollars = _settle(answer, charges, role)
+        if dollars > charges.total:
+            worst = "worst case: no valid answer, or a call reported no cost"
+            ledger.add(agent.name, str(folder), dollars - charges.total, worst)
+        return AgentResult(agent=agent.name, answer=answer, dollars=dollars, directory=folder)
 
 
 def _converse_within_budget[Inputs, Output: BaseModel](
@@ -531,11 +530,11 @@ def _play[Inputs, Output: BaseModel](
     if budget != role.budget:
         refused = InvalidOutput(reason=f"{config} plays on {budget} dollars, not its role's {role.budget}")
         return AgentResult(agent=agent.name, answer=refused, dollars=0, directory=folder)
-    _reserve(ledger, agent.name, role.budget, folder)
+    with ledger.hold(role.budget, f"the {agent.name} in {folder}"):
+        ledger.add(agent.name, str(folder), role.budget, "reserved: settled when the play ends")
     folder.mkdir(parents=True, exist_ok=True)
     command = [*CLI, "--config", inputs.run_config, "--mode", agent.mode, "--out", str(folder.resolve())]
     with (folder / PLAY_LOG).open("x", encoding="utf-8") as log:
-        ledger.add(agent.name, str(folder), role.budget, "reserved: settled when the play ends")
         try:
             play = subprocess.Popen(command, cwd=inputs.checkout, stdout=log, stderr=log)
         except OSError as error:

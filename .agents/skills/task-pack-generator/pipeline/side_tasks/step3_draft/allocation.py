@@ -62,9 +62,10 @@ def allocate(
         *read_lines(config.coverage, CoverageEntry),
         *(cell.coverage for cell in earlier if cell.coverage),
     ]
+    landed = {entry.pairing for entry in entries}
     held = [
         *{entry.side_task: (entry.slot.cell, entry.techniques) for entry in entries}.values(),
-        *((case.slot.cell, case.spec.techniques) for case in existing),
+        *((case.slot.cell, case.spec.techniques) for case in existing if case.name not in landed),
         *(
             (cell.slot.cell, task.run.task.spec.techniques)
             for cell in earlier

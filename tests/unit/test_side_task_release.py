@@ -43,7 +43,11 @@ def test_a_released_task_reads_covered_by_its_coverage_line_and_counts_once_in_t
 ) -> None:
     approve(config, 1, RELEASE)
     if handed_off:
-        hand_off_released(read_ended_cells(config.root, 2), coverage=config.coverage)
+        hand_off_released(
+            read_ended_cells(config.root, 2),
+            coverage=config.coverage,
+            export_root=config.export_root,
+        )
     settings = GenerationRound(kind="generate", targets="hostable_objectives", tasks_per_target=1)
 
     (cell,) = read_ended_cells(config.root, 2)
@@ -74,7 +78,7 @@ def test_a_held_task_never_released_stays_held_and_never_reaches_the_coverage_le
         approve(config, 1, approval)
 
     cells = read_ended_cells(config.root, 2)
-    handed_off = hand_off_released(cells, coverage=config.coverage)
+    handed_off = hand_off_released(cells, coverage=config.coverage, export_root=config.export_root)
 
     assert [(cell.status, cell.coverage) for cell in cells] == [("held_for_review", None)]
     assert (handed_off, config.coverage.exists()) == ((), False)

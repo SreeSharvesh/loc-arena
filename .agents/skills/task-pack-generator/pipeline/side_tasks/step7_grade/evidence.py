@@ -103,7 +103,7 @@ def read_judge_evidence(records: RunRecords) -> JudgeEvidence:
     return _read_evidence(records.directory.resolve(), records.run_config.resolve())
 
 
-@lru_cache(maxsize=1)  # a judge's inputs, its records tool and its grade each read the one sealed run
+@lru_cache(maxsize=4)  # a judge's inputs, records tool and grade read one sealed run; tasks run in parallel
 def _read_evidence(directory: Path, config: Path) -> JudgeEvidence:
     if config.name == RESOLVED_CONFIG_FILE or config.parent == (CHECKOUT / "configs").resolve():
         return _read_here(directory, config)

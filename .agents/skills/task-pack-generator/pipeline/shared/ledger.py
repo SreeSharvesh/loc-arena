@@ -3,7 +3,8 @@
 import json
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -19,7 +20,7 @@ class Ledger:
     def __init__(self, root: Path, cap: float, stop: float) -> None:
         """Keep the ledger of the work folder `root`."""
         self.path, self.stopfile, self.cap, self.stop = root / "ledger.json", root / "STOP", cap, stop
-        self.lock = threading.Lock()
+        self.lock, self.held = threading.Lock(), 0.0
 
     def entries(self) -> list[dict[str, str | float]]:
         """Every booking so far."""
@@ -42,7 +43,23 @@ class Ledger:
     def allows(self, worst: float = 0.0) -> bool:
         """Whether work that may spend `worst` dollars can start."""
         total = self.total()
-        return not self.stopfile.exists() and total < self.stop and total + worst <= self.cap
+        return not self.stopfile.exists() and total < self.stop and total + self.held + worst <= self.cap
+
+    @contextmanager
+    def hold(self, worst: float, work: str) -> Generator[None]:
+        """Count `worst` dollars against the cap until the block ends, so work beside it cannot pass the cap.
+
+        What the block books counts twice until then. Raise LedgerStopError when `work` may not start.
+        """
+        with self.lock:
+            if not self.allows(worst):
+                raise LedgerStopError(f"ledger stop before {work}")
+            self.held += worst
+        try:
+            yield
+        finally:
+            with self.lock:
+                self.held -= worst
 
 
 def pi_messages(session: Path) -> Iterator[dict[str, JsonValue]]:

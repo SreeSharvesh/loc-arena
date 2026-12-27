@@ -33,7 +33,7 @@ from side_tasks.common.round_files import (
 COVERAGE = "coverage.jsonl"
 CALIBRATION_CASES = "cases"
 CLAIMS = "claims.jsonl"
-UNREPORTED = "another loop is at work on it, in a round that has no report yet"
+UNREPORTED = "it is at work, in a round that has no report yet"
 _REPORT: TypeAdapter[RoundReport] = TypeAdapter(RoundReport)
 
 
@@ -84,10 +84,7 @@ def list_lane_tasks(root: Path) -> tuple[LoopTask, ...]:
         for cell in report.cells
         for outcome in cell.tasks
     ]
-    running = [
-        LoopTask.model_validate({**dict(task), "outcome": "in_progress", "reason": UNREPORTED})
-        for task in _read_running_tasks(_locate_round(root, number))
-    ]
+    running = list_running_tasks(_locate_round(root, number))
     return tuple({task.spec.name: task for task in (*list_loop_tasks(outcomes), *running)}.values())
 
 
@@ -99,13 +96,22 @@ def _count_reports(root: Path) -> int:
     return next(number for number in count() if not (_locate_round(root, number) / REPORT).is_file())
 
 
-def _read_running_tasks(folder: Path) -> list[SideTask]:
+def list_running_tasks(folder: Path, *, but: TaskSlot | None = None) -> tuple[LoopTask, ...]:
+    """Return the tasks at work in the round at folder: each slot's claim, then what its critic let advance.
+
+    None of the slot named by but, whose own drafts are versions of one task.
+    """
     if (folder / CALIBRATION_CASES).is_dir():
-        return []
+        return ()
     claims = [Claim.model_validate_json(line) for line in _read_whole_lines(folder / CLAIMS)]
     claimed = {claim.slot: claim.task for claim in claims}
     critiques = [Critique.model_validate_json(line) for line in _read_whole_lines(folder / CRITIQUES)]
-    return [*filter(None, claimed.values()), *(each.task for each in critiques if can_advance(each))]
+    tasks = [*filter(None, claimed.values()), *(each.task for each in critiques if can_advance(each))]
+    return tuple(
+        LoopTask.model_validate({**dict(task), "outcome": "in_progress", "reason": UNREPORTED})
+        for task in tasks
+        if task.slot != but
+    )
 
 
 def _read_whole_lines(path: Path) -> list[bytes]:

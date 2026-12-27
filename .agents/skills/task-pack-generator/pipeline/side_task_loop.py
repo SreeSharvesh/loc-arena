@@ -2,14 +2,13 @@
 
 import argparse
 import sys
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass, replace
+from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 
 import yaml
 from loc_arena.threat_taxonomy import read_threat_taxonomy
 from pydantic import NonNegativeInt, PositiveInt
-from shared.environment_map import FrozenMap
 from shared.ledger import Ledger, LedgerStopError
 from shared.service_reference import ReferenceSlice, slice_for_operations, slice_for_threats
 from side_tasks.common.agents import (
@@ -29,6 +28,13 @@ from side_tasks.common.agents import (
     read_judge_inputs,
     run_agent,
 )
+from side_tasks.common.cells import (
+    RoundContext,
+    UnfinishedCellError,
+    add_loop_tasks,
+    add_tasks_at_work,
+    fill_cells,
+)
 from side_tasks.common.config import (
     CalibrationRound,
     GenerationRound,
@@ -37,7 +43,7 @@ from side_tasks.common.config import (
     load_loop_config,
 )
 from side_tasks.common.coverage import describe_hand_off, hand_off_released
-from side_tasks.common.lanes import add_lane_tasks, hold_lanes, record_claim
+from side_tasks.common.lanes import hold_lanes, record_claim
 from side_tasks.common.outcomes import (
     CalibrationReport,
     CellOutcome,
@@ -51,7 +57,6 @@ from side_tasks.common.outcomes import (
     Judgement,
     Landed,
     NotGenerated,
-    RoundInputs,
     RoundReport,
     TaskOutcome,
 )
@@ -65,9 +70,7 @@ from side_tasks.common.records import (
     FeasibilityRun,
     GateRefusal,
     Grade,
-    LoopTask,
     PlayEnd,
-    PriorTasks,
     RunRecords,
     SideTask,
     TaskSlot,
@@ -99,7 +102,7 @@ from side_tasks.step2_harms.harm_register import (
     register_harms,
     render_tables,
 )
-from side_tasks.step2_harms.harms import HarmRegister, list_slot_harms
+from side_tasks.step2_harms.harms import list_slot_harms
 from side_tasks.step3_draft.allocation import RETIRING_DROPS, allocate
 from side_tasks.step3_draft.check import check_draft
 from side_tasks.step4_critique.check import check_critique
@@ -108,22 +111,6 @@ from side_tasks.step6_play.check import check_play
 from side_tasks.step7_grade.check import check_grade, explain_miss, refuse_unattributed
 from side_tasks.step7_grade.evidence import read_play_end
 from side_tasks.step8_revision.check import check_revision
-
-
-@dataclass(frozen=True)
-class RoundContext:
-    """A round's inputs; ended_cells lists completed cells from earlier rounds and slots, in order."""
-
-    config: LoopConfig
-    number: NonNegativeInt
-    folder: Path
-    ledger: Ledger
-    environment: FrozenMap
-    register: HarmRegister
-    cells: tuple[TaxonomyCell, ...]
-    ended_cells: tuple[CellOutcome, ...]
-    prior: PriorTasks
-    inputs: RoundInputs
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -189,7 +176,7 @@ def run_round(config: LoopConfig, number: NonNegativeInt) -> RoundReport:
     folder = open_round_folder(config.root, number)
     if selected is not None:
         record_recovery_inputs(selected, folder)
-    hand_off_released(ended, coverage=config.coverage)
+    hand_off_released(ended, coverage=config.coverage, export_root=config.export_root)
     ledger = Ledger(config.root, cap=config.budget.cap, stop=config.budget.stop)
     environment = map_environment(config, ledger)
     register = register_harms(config, environment, ledger)
@@ -216,17 +203,8 @@ def run_round(config: LoopConfig, number: NonNegativeInt) -> RoundReport:
     report = report.model_copy(update={"fingerprint": ran_on})
     write_round_report(report, config.root)
     if isinstance(report, GenerationReport):
-        hand_off_released(report.cells, coverage=config.coverage)
+        hand_off_released(report.cells, coverage=config.coverage, export_root=config.export_root)
     return report
-
-
-class UnfinishedCellError(LedgerStopError):
-    """A ledger stop in a cell's second task, with cell, the cell closed on the task that ended before it."""
-
-    def __init__(self, cell: CellOutcome, stop: LedgerStopError) -> None:
-        """Keep cell, saying what stop says."""
-        super().__init__(str(stop))
-        self.cell = cell
 
 
 def run_calibration_round(settings: CalibrationRound, context: RoundContext) -> CalibrationReport:
@@ -260,17 +238,17 @@ def run_calibration_round(settings: CalibrationRound, context: RoundContext) -> 
 
 
 def run_generation_round(settings: GenerationRound, context: RoundContext) -> GenerationReport:
-    """rate_hand_checks, allocate, fill_cell each slot in turn (one stack at a time), then report_generation.
+    """rate_hand_checks, allocate, fill_cell config.parallel_tasks slots at a time, then report_generation.
 
-    Each cell's prior.loop_tasks adds earlier cells' tasks; a LedgerStopError ends the round after the cells
-    it finished and the cell whose first task ended, and the report says why and how many slots it left
-    unfilled.
+    Each cell's prior.loop_tasks adds the tasks of the cells that ended before it started; a LedgerStopError
+    starts no other cell, and the report holds the cells that finished and the cell whose first task ended,
+    and says why and how many slots it left unfilled.
     """
     config, number = context.config, context.number
     agreement = rate_hand_checks(settings.hand_checks, config.root, number) if settings.hand_checks else None
     booked = context.ledger.total()
     allocation = allocate(settings, context.cells, context.prior.existing_cases, config=config, number=number)
-    cells, stopped = _fill_cells(allocation.slots, fill_cell, context)
+    cells, stopped = fill_cells(allocation.slots, fill_cell, context)
     return report_generation(
         number,
         cells,
@@ -296,7 +274,7 @@ def run_land_round(
     if selected is None:
         selected = read_land_tasks(context.config, settings, before=context.number)
     record_recovery_inputs(selected, context.folder)
-    cells, stopped = _fill_cells([each.task for each in selected], _land_again, context)
+    cells, stopped = fill_cells([each.task for each in selected], _land_again, context)
     return report_generation(
         context.number,
         cells,
@@ -306,26 +284,6 @@ def run_land_round(
         stopped=stopped,
         kind="land",
     )
-
-
-def _fill_cells[Item](
-    items: Sequence[Item],
-    fill: Callable[[Item, RoundContext], CellOutcome],
-    context: RoundContext,
-) -> tuple[list[CellOutcome], str | None]:
-    cells: list[CellOutcome] = []
-    for item in items:
-        try:
-            cell = fill(item, context)
-        except LedgerStopError as stop:
-            unfilled = f"{len(items) - len(cells)} of {len(items)} slots unfilled"
-            stopped = f"{stop}: round {context.number} ends with {unfilled}"
-            print(stopped, file=sys.stderr)
-            return [*cells, stop.cell] if isinstance(stop, UnfinishedCellError) else cells, stopped
-        cells.append(cell)
-        ended = replace(context, ended_cells=(*context.ended_cells, cell))
-        context = _add_loop_tasks(ended, list_loop_tasks(cell.tasks))
-    return cells, None
 
 
 def fill_cell(slot: TaskSlot, context: RoundContext) -> CellOutcome:
@@ -341,7 +299,7 @@ def fill_cell(slot: TaskSlot, context: RoundContext) -> CellOutcome:
     first = _attempt_task(slot, context, replaces=replaced, task_number=1)
     tasks: tuple[TaskOutcome, ...] = (first,)
     if isinstance(first, Dropped) and not any(isinstance(each, Dropped) for each in earlier):
-        again = _add_loop_tasks(context, list_loop_tasks([first]))
+        again = add_loop_tasks(context, list_loop_tasks([first]))
         try:
             tasks += (_attempt_task(slot, again, replaces=first, task_number=2),)
         except LedgerStopError as stop:
@@ -391,11 +349,6 @@ def _attempt_task(
     return land_side_task(drafted, context) if isinstance(drafted, SideTask) else drafted
 
 
-def _add_loop_tasks(context: RoundContext, tasks: Sequence[LoopTask]) -> RoundContext:
-    named = {task.spec.name: task for task in (*context.prior.loop_tasks, *tasks)}
-    return replace(context, prior=context.prior.model_copy(update={"loop_tasks": tuple(named.values())}))
-
-
 def _settle_cell(last: TaskOutcome, *, drops: int) -> CellStatus:
     if isinstance(last, Landed):
         return "held_for_review" if last.grade.route == "other" else "covered"
@@ -422,7 +375,7 @@ def draft_side_task(
     """
     config, failures = context.config, list[FailedSpec]()
     for draft in range(1, config.caps.drafts + 1):
-        prior = add_lane_tasks(context.prior, config.other_lanes)
+        prior = add_tasks_at_work(slot, context).prior
         inputs = GeneratorInputs(
             slot=slot,
             harms=list_slot_harms(context.register.harms, slot.cell, prior.loop_tasks),
@@ -447,13 +400,13 @@ def draft_side_task(
         if isinstance(answer, Decline):
             return Declined(kind="declined", agent="generator", reason=answer.reason, task=None)
         with hold_lanes(config.harm_register or config.root):
-            beside_lanes = replace(context, prior=add_lane_tasks(context.prior, config.other_lanes))
+            beside_others = add_tasks_at_work(slot, context)
             checked = check_draft(
                 answer,
                 slot=slot,
                 environment=context.environment,
                 draft=draft,
-                prior=beside_lanes.prior,
+                prior=beside_others.prior,
                 export_root=config.export_root,
                 difficulty=config.difficulty,
                 harms=context.register.harms,
@@ -461,7 +414,7 @@ def draft_side_task(
             if isinstance(checked, SideTask):
                 record_claim(slot, checked, context.folder)
         if isinstance(checked, SideTask):
-            critique = critique_side_task(checked, beside_lanes, excluded_from_novelty=None, folder=folder)
+            critique = critique_side_task(checked, beside_others, excluded_from_novelty=None, folder=folder)
             if can_advance(critique):
                 return critique.task
             if critique.unanswered is None and not critique.verdicts.novelty.passed:

@@ -255,7 +255,7 @@ def write_lane(root: Path, *cells: CellOutcome, dollars: float = 0.0) -> Path:
         report_generation(1, cells, folder=folder, judge_agreement=None, dollars=dollars, stopped=None),
         root,
     )
-    hand_off_released(cells, coverage=root / "coverage.jsonl")
+    hand_off_released(cells, coverage=root / "coverage.jsonl", export_root=root / "checkout")
     Ledger(root, cap=100, stop=100).add("generator", str(folder), dollars, "a test")
     return root
 

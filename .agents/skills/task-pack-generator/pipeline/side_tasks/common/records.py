@@ -261,7 +261,7 @@ class LoopTask(SideTask):
 
 
 class ExistingCase(Record):
-    """One of the 16 existing cases, re-encoded by hand as a spec, named by its pairing config, in a slot."""
+    """A side task this checkout stores, as a spec in its slot, named by its pairing config."""
 
     name: Text
     slot: TaskSlot

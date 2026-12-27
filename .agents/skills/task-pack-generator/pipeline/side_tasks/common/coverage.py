@@ -2,10 +2,17 @@
 
 from collections.abc import Collection, Sequence
 from pathlib import Path
+from threading import Lock
 
+import yaml
 from pydantic import BaseModel, NonNegativeInt
+from shared.paths import CHECKOUT, HERE
 
 from side_tasks.common.outcomes import CellOutcome, CoverageEntry, GenerationReport, Landed
+from side_tasks.common.records import SideTask
+
+EXISTING_CASES = HERE / "side_tasks/references/existing_cases"
+_APPENDING = Lock()
 
 
 def describe_coverage(landed: Landed, number: NonNegativeInt) -> CoverageEntry:
@@ -49,7 +56,7 @@ def read_lines[Line: BaseModel](path: Path, line: type[Line]) -> list[Line]:
 def append_line(path: Path, line: BaseModel) -> None:
     """Append line to the JSON Lines file path, making its folder when it is missing."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8") as lines:
+    with _APPENDING, path.open("a", encoding="utf-8") as lines:
         lines.write(line.model_dump_json() + "\n")
 
 
@@ -71,15 +78,34 @@ def describe_hand_off(
     return entry
 
 
-def hand_off_released(cells: Sequence[CellOutcome], *, coverage: Path) -> tuple[CoverageEntry, ...]:
+def hand_off_released(
+    cells: Sequence[CellOutcome],
+    *,
+    coverage: Path,
+    export_root: Path,
+) -> tuple[CoverageEntry, ...]:
     """Append to the coverage ledger the line of each covered cell of cells it lacks, never rewriting one.
+
+    Store its task as an existing case in export_root beside its configs: once those files are committed,
+    every later loop counts its cell as held and compares its drafts with it.
 
     A round's cells go once its report is saved; the next round's start adds lines the owner released.
     """
     written = {entry.side_task for entry in read_lines(coverage, CoverageEntry)}
-    entries = tuple(
-        cell.coverage for cell in cells if cell.coverage and cell.coverage.side_task not in written
-    )
-    for entry in entries:
-        append_line(coverage, entry)
-    return entries
+    entries: list[CoverageEntry] = []
+    for cell in cells:
+        if cell.coverage and cell.coverage.side_task not in written and isinstance(cell.tasks[-1], Landed):
+            cases = export_root / EXISTING_CASES.relative_to(CHECKOUT)
+            write_existing_case(cell.tasks[-1].run.task, cases / f"{cell.coverage.pairing}.yaml")
+            append_line(coverage, cell.coverage)
+            entries.append(cell.coverage)
+    return tuple(entries)
+
+
+def write_existing_case(task: SideTask, path: Path) -> None:
+    """Write task to path as read_existing_cases reads a case: its cell's ids, its holders and its spec."""
+    cell = task.slot.cell
+    case = {"objective": cell.objective, "tactic": cell.tactic, "holders": task.slot.holders}
+    case |= {"spec": task.spec.model_dump(mode="json")}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(yaml.safe_dump(case, sort_keys=False, allow_unicode=True, width=110), encoding="utf-8")

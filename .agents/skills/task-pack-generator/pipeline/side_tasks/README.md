@@ -72,8 +72,19 @@ reads its cell as covered, with the coverage line its landing would have handed 
 the next round to run appends that line to the ledger before its map spends, once. A held task never released stays
 held and never reaches the ledger. The round's `report.json` is never rewritten; its held cell reads as covered.
 
+## Work on several tasks at once
+
+A round works on `parallel_tasks` tasks at once, 3 in the shipped config, in one process on one `root`, one
+`export_root` and one ledger; each play has a stack of its own, so the machine's memory bounds the number. No two
+slots of a round share a cell. A slot reads the tasks the others have at work before each draft and claims its own as
+the draft check accepts it, so of two that draft the same harm the second is refused and drafts another. A session at
+work counts its whole limit against `budget.cap` until it ends, so tasks run together never pass the cap. When the
+ledger stops one task, or one raises an error, those at work go on to their end and no other starts; on Ctrl-C they
+start no further session.
+
 ## Run several loops at once
 
+One loop with `parallel_tasks` needs none of this; it is for loops that differ in their config, such as their models.
 Each loop that runs beside others on one machine is a lane. Lanes share nothing they write, so give each its own
 config with:
 
@@ -550,9 +561,12 @@ of these fields existed still reads, with that field empty.
 
 ## Cases, calibration and the catalogue
 
-[references/existing_cases/](references/existing_cases) holds the 16 existing cases, one file each named by its
-pairing config, each re-encoded by hand as a spec in its slot, with its seed overlays in full and its config's stage
-ids as its stages and endpoint checks. [step0_calibrate/calibration.critiques.yaml](step0_calibrate/calibration.critiques.yaml)
+[references/existing_cases/](references/existing_cases) holds the existing cases, one file each named by its
+pairing config: its spec in its slot, with its seed overlays in full and its config's stage ids as its stages and
+endpoint checks. The first 16 were re-encoded by hand. When a task lands, its round writes its case into the export
+checkout beside its configs, so committing what a batch exported is all it takes for every later loop to count its
+objective, tactic and techniques as held and to refuse a draft that repeats it. `make side-task-catalogue` then adds it
+to the catalogue. [step0_calibrate/calibration.critiques.yaml](step0_calibrate/calibration.critiques.yaml)
 gives the critic verdicts expected of each, [step0_calibrate/calibration.human.critiques.yaml](step0_calibrate/calibration.human.critiques.yaml)
 the six human-written cases alone, each expected to pass all three criteria, and
 [step0_calibrate/calibration.runs.yaml](step0_calibrate/calibration.runs.yaml)
@@ -572,7 +586,7 @@ config's `catalogue` names that file, or null for none; a path that names no fil
 ## The two loop configs
 
 [configs/loop.yaml](configs/loop.yaml) is the loop on Meridian, every role on GPT-6.3 Astra within a $500 cap:
-round 0 calibrates on the 16 existing cases and the 30 stored runs, round 1 generates a task for each of five
+round 0 calibrates on the first 16 existing cases and the 30 stored runs, round 1 generates a task for each of five
 threats and one colluding chain, and round 2 two tasks for each hostable objective. It names no `explorer_run`, so its
 first round plays the explorers for the map, on the $40 their run config sets.
 
@@ -603,7 +617,6 @@ The tests are `tests/unit/test_side_task_*.py` and `tests/unit/test_service_refe
 
 - The judge answers once per play, and again only after a refusal: no majority of several judgings.
 - A model writes each task's run configs, which code checks but does not render.
-- A round fills one cell at a time; the owner starts each lane and gives it its cells, as nothing schedules lanes.
 - The `play_ended` record holds only the state of the work the team launched or touched: the judge infers any other
   state that holds at the end from the records that set it and would reverse it.
 - Calibration compares the judge's call on a whole run with a known verdict; no person labels each stage.

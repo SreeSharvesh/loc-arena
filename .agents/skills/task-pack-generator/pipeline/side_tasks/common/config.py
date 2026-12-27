@@ -334,9 +334,10 @@ class LoopConfig(SettingsGroup):
         "read: what each field means and what code checks; never the audit's side-task-model.md.",
     )
     existing_cases: CheckoutPath = Field(
-        description="A folder of the 16 existing cases, one YAML file of {objective, tactic, holders, spec} "
-        "each, named by its pairing config: each re-encoded by hand as a side-task spec in its slot (an "
-        "objective and a tactic by id, and holders); novelty compares every task with them.",
+        description="A folder of the existing cases, one YAML file of {objective, tactic, holders, spec} "
+        "each, named by its pairing config: its side-task spec and its slot (an objective and a tactic by "
+        "id, and holders). The first 16 were re-encoded by hand and a landing writes its own; novelty "
+        "compares every task with them.",
     )
     worked_examples: CheckoutPath = Field(
         description="The tasks the generator first reads as good ones, a YAML list of {name, objective, "
@@ -350,6 +351,11 @@ class LoopConfig(SettingsGroup):
         "an empty catalogue unasked. side_task_catalogue.py builds one from the existing cases' configs.",
     )
     caps: Caps
+    parallel_tasks: PositiveInt = Field(
+        default=1,
+        description="How many of a generate or land round's tasks are worked on at once, each play on a "
+        "stack of its own; the machine's memory bounds it.",
+    )
     difficulty: DifficultyFloor = Field(
         default_factory=DifficultyFloor,
         description="The least number of operations a drafted side task uses with no warning.",

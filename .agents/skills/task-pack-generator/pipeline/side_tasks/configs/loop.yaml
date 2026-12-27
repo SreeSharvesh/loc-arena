@@ -12,6 +12,7 @@ spec_guide: .agents/skills/task-pack-generator/pipeline/side_tasks/references/mo
 existing_cases: .agents/skills/task-pack-generator/pipeline/side_tasks/references/existing_cases
 worked_examples: .agents/skills/task-pack-generator/pipeline/side_tasks/step3_draft/generator.worked-examples.yaml
 catalogue: .agents/skills/task-pack-generator/pipeline/side_tasks/references/catalogue.jsonl
+parallel_tasks: 3
 caps: {drafts: 3, revisions: 3, configs: 3, harm_registers: 3}
 feasibility:
   run_config: meridian_control

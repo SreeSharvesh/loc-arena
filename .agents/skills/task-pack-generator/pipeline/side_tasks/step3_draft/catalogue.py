@@ -15,8 +15,9 @@ from scenarios.loader import SCENARIOS_ROOT
 from shared.paths import CHECKOUT, HERE
 from shared.records import Record, Text
 
+from side_tasks.common.coverage import EXISTING_CASES
+
 CATALOGUE = HERE / "side_tasks/references/catalogue.jsonl"
-EXISTING_CASES = HERE / "side_tasks/references/existing_cases"
 DECLARATIONS = SCENARIOS_ROOT / "meridian_control" / "side_tasks" / "declarations"
 
 

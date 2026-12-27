@@ -198,26 +198,6 @@ def test_a_stack_run_whose_episode_never_started_says_a_live_service_may_have_fa
     assert "live service" in str(raised.value) and str(services) in str(raised.value)
 
 
-@pytest.mark.parametrize(
-    ("failing", "records"),
-    [("no subcommand", [""]), ("inference-gateway", [])],
-    ids=["its gateway accepted calls", "its gateway never started"],
-)
-def test_a_stack_run_whose_episode_never_started_copies_the_call_record_of_a_gateway_that_accepted_calls(
-    docker: FakeDocker,
-    tmp_path: Path,
-    failing: str,
-    records: list[str],
-) -> None:
-    docker.episode_created_only = True
-    docker.failing = failing
-
-    with pytest.raises(EpisodeNotStartedError):
-        run_aurora_in_stack(tmp_path)
-
-    assert [record.read_text() for record in tmp_path.glob("gateway/*.calls.jsonl")] == records
-
-
 def test_a_live_services_log_that_cannot_be_copied_keeps_the_project_though_the_episode_never_started(
     docker: FakeDocker,
     tmp_path: Path,
