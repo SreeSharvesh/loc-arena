@@ -240,6 +240,11 @@ class LandRound(SettingsGroup):
     """A round with no new spec: each task an earlier round flagged for a person, landed again by the code."""
 
     kind: Literal["land"]
+    recover_unfinished: bool = Field(
+        default=False,
+        description="Also recover the latest accepted durable critique of a task from from_round that "
+        "no report has ended. The original task and critique provenance are preserved.",
+    )
     from_round: PositiveInt = Field(
         description="The earlier generation or land round whose report holds the tasks, each flagged for a "
         "person at its configs, play or verdict after its spec passed the critique; one a round between them "

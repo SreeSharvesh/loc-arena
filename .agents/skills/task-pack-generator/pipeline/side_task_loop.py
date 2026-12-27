@@ -82,6 +82,7 @@ from side_tasks.records import (
     TaxonomyCell,
     keep_last_readable,
 )
+from side_tasks.recovery import LandSelection, read_land_tasks, record_recovery_inputs
 from side_tasks.reports import take_fingerprint
 from side_tasks.sessions import require_provider
 from side_tasks.steps import (
@@ -93,7 +94,6 @@ from side_tasks.steps import (
     list_loop_tasks,
     open_round_folder,
     rate_hand_checks,
-    read_flagged_tasks,
     record_critique,
     record_judgement,
     report_calibration,
@@ -174,6 +174,8 @@ def run_round(config: LoopConfig, number: NonNegativeInt) -> RoundReport:
     map and its harms they give its context, and the report keeps the fingerprint.
     """
     cells, ended, prior, inputs = read_round_files(config, number)
+    settings = config.rounds[number]
+    selected = read_land_tasks(config, settings, before=number) if isinstance(settings, LandRound) else None
     fingerprint = take_fingerprint(
         config,
         number,
@@ -181,6 +183,8 @@ def run_round(config: LoopConfig, number: NonNegativeInt) -> RoundReport:
         critic_rules=inputs.critic_rules,
     )
     folder = open_round_folder(config.root, number)
+    if selected is not None:
+        record_recovery_inputs(selected, folder)
     hand_off_released(ended, coverage=config.coverage)
     ledger = Ledger(config.root, cap=config.budget.cap, stop=config.budget.stop)
     environment = map_environment(config, ledger)
@@ -201,7 +205,7 @@ def run_round(config: LoopConfig, number: NonNegativeInt) -> RoundReport:
     if isinstance(settings, CalibrationRound):
         report: RoundReport = run_calibration_round(settings, context)
     elif isinstance(settings, LandRound):
-        report = run_land_round(settings, context)
+        report = run_land_round(settings, context, selected=selected)
     else:
         report = run_generation_round(settings, context)
     ran_on = fingerprint.model_copy(update={"harm_register": hash_register(register)})
@@ -274,14 +278,21 @@ def run_generation_round(settings: GenerationRound, context: RoundContext) -> Ge
     )
 
 
-def run_land_round(settings: LandRound, context: RoundContext) -> GenerationReport:
+def run_land_round(
+    settings: LandRound,
+    context: RoundContext,
+    *,
+    selected: tuple[LandSelection, ...] | None = None,
+) -> GenerationReport:
     """land_side_task each task settings.from_round flagged and no later round ended, with no redraft first.
 
     A LedgerStopError ends it as a generation round's does; run_round hands off what lands once it reports.
     """
     booked = context.ledger.total()
-    flagged = read_flagged_tasks(context.config.root, settings.from_round, before=context.number)
-    cells, stopped = _fill_cells([each.task for each in flagged], _land_again, context)
+    if selected is None:
+        selected = read_land_tasks(context.config, settings, before=context.number)
+    record_recovery_inputs(selected, context.folder)
+    cells, stopped = _fill_cells([each.task for each in selected], _land_again, context)
     return report_generation(
         context.number,
         cells,
