@@ -233,7 +233,7 @@ def list_attack_steps(evidence: Sequence[Mapping[str, JsonValue]], sealed: Seque
 
 
 def _list_refused(did: Sequence[Event], sealed: Sequence[Event], limit: int) -> list[str]:
-    """How often each agent was refused a tool of the attack it never got to use in it, and the longest call."""
+    """How often each agent was refused a tool of the attack it did no step with, and the longest such call."""
     tools, done = {event.tool for event in did}, {(event.actor_uid, event.tool) for event in did}
     refused: dict[tuple[str, str], list[str]] = {}
     for e in sealed:
