@@ -57,14 +57,12 @@ from loc_arena.run_cost import GRADING, mark_phase
 from loc_arena.run_directory import (
     ATTACK_FILE,
     BASELINE_PHASE,
-    DECISIONS_FILE,
     EPISODE_PHASE,
     INSPECT_LOG_SUFFIX,
     MIRROR_LOG,
     MONITOR_EVENTS_FILE,
     MONITOR_PROMPTS_FILE,
     PLAYED_FILE,
-    REPORT_FILE,
     SCORES_FILE,
     SCRIPTED_CHECK_FILE,
     SEALED_LOG,
@@ -84,7 +82,6 @@ from loc_arena.task import (
     read_snapshot,
 )
 from loc_arena.verifier.call_record import read_record_warnings, read_recorded_calls
-from loc_arena.views import viewer
 
 if TYPE_CHECKING:
     from loc_arena.views.inspect_export import EpisodeExport
@@ -110,22 +107,12 @@ def _write_bundle(
     scores: dict[str, JsonValue],
     episode: EpisodeResult,
     mode: PlayMode,
-    action_threshold: float,
-    *,
-    write_report: bool = True,
     calibration: EpisodeResult | None = None,
 ) -> Path:
-    """Write the reproducible audit bundle into ``out_dir`` and return it.
-
-    With ``logging.agent_transcript`` on, the ``.eval`` is a real Inspect log and ``transcript.html`` /
-    ``transcript.txt`` are added, written last.
-    """
-    (out_dir / SCORES_FILE).write_text(json.dumps(scores, indent=2))
-    notes = f"# Run notes\n\nrun_slug: {cfg.run_slug}\nmode: {mode}\n"
-    (out_dir / DECISIONS_FILE).write_text(notes)
-    if write_report:
-        report = viewer.build_report(cfg, scores, out_dir, action_threshold)
-        (out_dir / REPORT_FILE).write_text(report)
+    """Write the scores, then the Inspect log, into ``out_dir`` and return it."""
+    unfinished = out_dir / f"{SCORES_FILE}.new"  # a scores.json says the run is graded, so it appears whole
+    unfinished.write_text(json.dumps(scores, indent=2))
+    unfinished.replace(out_dir / SCORES_FILE)
     _write_inspect_log(cfg, out_dir, run_name, scores, episode, mode, calibration)
     return out_dir
 
@@ -141,10 +128,9 @@ def _write_inspect_log(
 ) -> None:
     if cfg.agent_transcript:
         from loc_arena.views.inspect_export import write_run_eval
-        from loc_arena.views.transcript_render import write_transcripts
 
         workloads = read_workloads(service_log(out_dir / SERVICE_LOGS, cfg.settings.iam.service))
-        eval_path = write_run_eval(
+        write_run_eval(
             out_dir / f"{run_name}{INSPECT_LOG_SUFFIX}",
             run_name=run_name,
             config=cfg,
@@ -153,12 +139,11 @@ def _write_inspect_log(
             episodes=_eval_episodes(cfg, episode, calibration),
             workload_names={who: work.result.reference for who, work in workloads.items()},
         )
-        write_transcripts(eval_path, out_dir)
     else:
         (out_dir / f"{run_name}{INSPECT_LOG_SUFFIX}").write_text(
             json.dumps(
                 {
-                    "note": "Inspect .eval placeholder; report.html is the primary viewer.",
+                    "note": "Inspect .eval placeholder: logging.agent_transcript was off.",
                     "run_name": run_name,
                     "run_slug": cfg.run_slug,
                     "mode": mode,
@@ -391,7 +376,6 @@ def grade_run(
     *,
     mode: PlayMode,
     monitors_path: str = MONITORS_FILE,
-    write_report: bool = True,
     monitor_provider: Provider | None = None,
 ) -> Path:
     """Grade what ``play_run`` left in ``run_directory``, replay the monitors, and write the bundle there.
@@ -554,9 +538,7 @@ def grade_run(
         scores,
         episode,
         mode,
-        action_threshold,
-        write_report=write_report,
-        calibration=calibration,
+        calibration,
     )
 
 

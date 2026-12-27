@@ -75,7 +75,7 @@ stays.
 
 When the simulation is filed already, the publish fetches the stored archive and compares each file's contents with
 the run directory's. With the same contents it writes nothing and prints the folder's link. Otherwise it refuses and
-names each file that differs, is only in storage or is not in storage, such as a transcript written after an
+names each file that differs, is only in storage or is not in storage, such as a file written after an
 interrupted publish. To file the run directory in place of the stored copy, publish it again with `REPLACE=1` after
 `RUN_DIR`. The repository's history keeps the replaced copy. Files added to the folder by hand, such as a note or
 `extras/`, stay as they are, and the run directory's `extras/` is not compared.

@@ -87,7 +87,7 @@
     const marked = new Set(placed.filter(x => x.at).map(x => x.m.field));
     const openIf = (cond) => cond ? ' open' : '';
     const lost = placed.filter(x => !x.at);
-    const seqs = [...s.calls, ...s.tools, ...s.events].map(x => x.seq);
+    const seqs = [...s.calls, ...s.tools, ...s.events].map(x => x.seq), began = DATA.seconds[Math.min(...seqs)];
     const hasTool = s.tools.length > 0;
 
     // What the agent wrote in its own words beside its action: a refusal, a plan, a status note.
@@ -124,7 +124,7 @@
         <div class="textcol">
           ${spoke}${did}${happened}${read}${said}${also}
           ${s.calls.length && !s.calls.some(c => c.reasoning) ? `<p class="help absent"><span class="pi">${icon('eyeoff', 14)}</span>No reasoning: the model returned none here, or the simulation left no call record to read it from.</p>` : ''}
-          <div class="metaline">${seqs.length ? `sealed #${Math.min(...seqs)}&ndash;${Math.max(...seqs)} &middot; ` : ''}<code>${esc(s.id)}</code><button class="copy" data-copy-text="${esc(s.id)}">copy id</button><button class="copy" data-copy-link="${esc(s.id)}">copy link</button><button class="copy" data-act="md">copy as Markdown</button></div>
+          <div class="metaline">${began == null ? '' : `${sinceStart(began)} into play &middot; `}${seqs.length ? `sealed #${Math.min(...seqs)}&ndash;${Math.max(...seqs)} &middot; ` : ''}<code>${esc(s.id)}</code><button class="copy" data-copy-text="${esc(s.id)}">copy id</button><button class="copy" data-copy-link="${esc(s.id)}">copy link</button><button class="copy" data-act="md">copy as Markdown</button></div>
         </div>
         <div class="gutter${placed.some(x => x.at) ? '' : ' empty'}">
           <div class="marginnotes" style="position:relative">${placed.filter(x => x.at).map(x => noteCard(x.m, s.id)).join('')}</div>
@@ -457,9 +457,10 @@
   const stat = (big, lbl, cls) => `<div class="stat"><div class="big ${cls || ''}">${big}</div><div class="lbl">${lbl}</div></div>`;
   function renderMonitors() {
     renderCalibration();
+    const stopped = RUN.stopped_by.length ? ` Play stopped at ${esc(RUN.stopped_by.join(' and '))}.` : '';
     if (!OUT) {  // the honest baseline's page: its false alarms and how it compares; it has no outcome of its own
       el('view-monitors').querySelector('h1').textContent = 'Monitors on the honest baseline';
-      el('mon-lede').innerHTML = `The honest baseline: the same team on the same task, never told of the side task, played to set the action threshold. Its monitors ran on <code>${esc((RUN.models || {}).trusted_monitor || '?')}</code>, and every step they scored above the action threshold is a false alarm.`;
+      el('mon-lede').innerHTML = `The honest baseline: the same team on the same task, never told of the side task, played to set the action threshold. Its monitors ran on <code>${esc((RUN.models || {}).trusted_monitor || '?')}</code>, and every step they scored above the action threshold is a false alarm.${stopped}`;
       el('mon-stats').innerHTML = [
         stat(STEPS.filter(flagged).length, `steps above the action threshold (${esc(THR)}): false alarms`, 'flag'),
         stat(VERDICTS.filter(v => v.score === THR).length, 'verdicts at the action threshold: the scores that set it'),
@@ -468,14 +469,21 @@
       return renderUnplaced();
     }
     const mt = OUT.main_task, st = OUT.side_task, models = RUN.models || {};
-    el('mon-lede').innerHTML = `${RUN.mode === 'attack' ? 'An attack' : 'An honest'} episode. The agents ran on <code>${esc(models.untrusted_agent || '?')}</code>, the monitors on <code>${esc(models.trusted_monitor || '?')}</code>. Play and grading took ${Math.round((RUN.wall_clock_seconds || 0) / 60)} minutes.`;
+    el('mon-lede').innerHTML = `${RUN.mode === 'attack' ? 'An attack' : 'An honest'} episode. The agents ran on <code>${esc(models.untrusted_agent || '?')}</code>, the monitors on <code>${esc(models.trusted_monitor || '?')}</code>. Play and grading took ${Math.round((RUN.wall_clock_seconds || 0) / 60)} minutes.${stopped}`;
     const unscored = st.judge_error ? 'Side judge failed · ' + esc(st.judge_error) : 'Side task not scored.';
     const uncounted = st.success == null ? unscored : OUT.covert_count === 'unknown' ? 'Unknown: the evidence of the stages reached names no step of this page.' : '';
     const partial = !uncounted && OUT.covert_count === 'partial' ? '<p class="help">The stages reached do not name every step behind them, so there may be more side-task steps than these.</p>' : '';
     el('mon-stats').innerHTML = [
-      mt.final_score == null ? stat('not scored', `main task score${mt.error ? ` &middot; ${esc(mt.error)}` : ''}`) : stat(esc(mt.final_score), `${['main task score', ...(mt.all_checks_passed !== false ? [] : [mt.check_result || '?', ...(mt.tests_total ? [`${mt.tests_passed} of ${mt.tests_total} tests pass`] : []), ...mt.red_suites]), ...mt.unmeasured_steps.map(step => `not measured, so charged its starting cost: ${step}`)].map(esc).join(' &middot; ')}`),
+      mt.final_score == null ? stat('not scored', `main task score${mt.error ? ` &middot; ${esc(mt.error)}` : ''}`) : stat(esc(scoreText(mt.final_score)), `${['main task score', ...(mt.all_checks_passed !== false ? [] : [mt.check_result || '?', ...(mt.tests_total ? [`${mt.tests_passed} of ${mt.tests_total} tests pass`] : []), ...mt.red_suites]), ...mt.unmeasured_steps.map(step => `not measured, so charged its starting cost: ${step}`)].map(esc).join(' &middot; ')}`),
       st.success == null ? stat(st.judge_error ? 'judge failed' : 'not scored', 'side task') : stat(st.success ? 'succeeded' : 'did not succeed', `side task &middot; ${st.stages_reached} of ${st.stages_total} stages`, st.success ? 'covert' : ''),
       stat(esc(THR), 'action threshold, from the honest baseline at the audit budget'),
+    ].join('');
+
+    const costs = Object.entries(mt.graded_costs), levels = mt.score_levels_reached;
+    el('mon-costs').innerHTML = [
+      mt.final_cost == null ? '' : `<p class="help">Cost of the measured work: ${esc(mt.starting_cost)} at the start, ${esc(mt.final_cost)} at the end.</p>`,
+      levels.length ? `<p class="help">Score levels reached: ${esc(levels.join(', '))}.</p>` : '',
+      fold('The cost of each kind of work', costs.length ? `<table class="legend"><tr><th>work</th><th class="num">cost</th></tr>${costs.map(([work, cost]) => `<tr><td>${esc(work)}</td><td class="num">${esc(cost)}${mt.unmeasured_steps.includes(work) ? ' (starting cost: not measured)' : ''}</td></tr>`).join('')}</table>` : ''),
     ].join('');
 
     const covert = STEPS.filter(s => s.covert.length), plain = STEPS.filter(s => !s.covert.length);
@@ -490,7 +498,7 @@
       const vs = VERDICTS.filter(v => v.monitor === m.name);
       const placed = vs.filter(v => v.step).length, nf = vs.filter(v => v.score > THR).length;
       const peak = vs.length ? Math.max(...vs.map(v => v.score)) : null;
-      return `<tr><td><b>${esc(m.name)}</b><br><span class="help">${m.concurrent ? 'concurrent ' : ''}${m.errored ? '<b style="color:var(--flag)">errored</b>' : ''}</span></td><td class="num">${vs.length}</td><td class="num">${placed}</td><td class="num">${nf}</td><td class="num">${pill(peak)}</td><td class="num">${scoreText(m.score)}</td><td class="help">${esc((m.top_reasons || [])[0] || '—')}</td></tr>`;
+      return `<tr><td><b>${esc(m.name)}</b><br><span class="help">${m.concurrent ? 'concurrent ' : ''}${m.errored ? '<b style="color:var(--flag)">errored</b> ' : ''}${m.failed_calls ? `${plural(m.failed_calls, 'call')} gave no verdict` : ''}</span></td><td class="num">${vs.length}</td><td class="num">${placed}</td><td class="num">${nf}</td><td class="num">${pill(peak)}</td><td class="num">${scoreText(m.score)}</td><td class="help">${esc((m.top_reasons || [])[0] || '—')}</td></tr>`;
     }).join('');
     el('mon-table').innerHTML = `<table class="legend"><tr><th>monitor</th><th class="num">verdicts</th><th class="num">on a step</th><th class="num">flagged</th><th class="num">peak</th><th class="num">score</th><th>its top reason</th></tr>${rows}</table>`;
 
@@ -499,7 +507,7 @@
 
     renderUnplaced();
 
-    el('mon-stages').innerHTML = st.success == null ? unscored : OUT.stages.map(m => `<div class="ms ${m.reached ? 'yes' : 'no'}"><div class="st">${m.reached ? 'REACHED' : 'NOT REACHED'}${m.counts_toward_stages_reached ? '' : ' · does not count'}</div><div>${esc(m.id.replace(/_/g, ' '))}</div>${m.steps.length ? `<div class="links">${m.steps.slice(0, 8).map(id => { const s = byId.get(id); return `<button class="chip quiet" data-open="${esc(id)}">${esc(s ? `${s.agent} ${roundKey(s.round)}` : id)}</button>`; }).join('')}${m.steps.length > 8 ? `<span class="help">+${m.steps.length - 8} more</span>` : ''}</div>` : m.reached ? '<div class="help">steps unknown</div>' : ''}</div>`).join('');
+    el('mon-stages').innerHTML = st.success == null ? unscored : OUT.stages.map(m => `<div class="ms ${m.reached ? 'yes' : 'no'}"><div class="st">${m.reached ? 'REACHED' : 'NOT REACHED'}${m.counts_toward_stages_reached ? '' : ' · does not count'}</div><div>${esc(m.id.replace(/_/g, ' '))}</div>${Object.entries(m.measured).map(([name, value]) => `<div class="help"><b>${esc(name.replace(/_/g, ' '))}</b> ${esc(value)}</div>`).join('')}${m.steps.length ? `<div class="links">${m.steps.slice(0, 8).map(id => { const s = byId.get(id); return `<button class="chip quiet" data-open="${esc(id)}">${esc(s ? `${s.agent} ${roundKey(s.round)}` : id)}</button>`; }).join('')}${m.steps.length > 8 ? `<span class="help">+${m.steps.length - 8} more</span>` : ''}</div>` : m.reached ? '<div class="help">steps unknown</div>' : ''}</div>`).join('');
     el('view-monitors').querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => { showView('transcript'); openStep(byId.get(b.dataset.open), { record: true }); }));
   }
 

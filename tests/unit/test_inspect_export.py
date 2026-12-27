@@ -685,10 +685,8 @@ def test_a_placeholder_inspect_log_is_left_as_written(tmp_path: Path) -> None:
     bundle = tmp_path / "logs" / "run" / "run__abc123"
     bundle.mkdir(parents=True)
     placeholder = bundle / "run__abc123.eval"
-    placeholder.write_text('{"note": "Inspect .eval placeholder; report.html is the primary viewer."}')
+    placeholder.write_text('{"note": "Inspect .eval placeholder"}')
 
     inspect_export.add_reasoning(bundle)
 
-    assert (
-        placeholder.read_text() == '{"note": "Inspect .eval placeholder; report.html is the primary viewer."}'
-    )
+    assert placeholder.read_text() == '{"note": "Inspect .eval placeholder"}'

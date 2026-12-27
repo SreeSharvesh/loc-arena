@@ -122,7 +122,7 @@ the folders above.
 | `subagents` | the subagents that an agent with `spawn_subagent` starts ([pi harness](pi-harness.md#subagents)). The default kind, `general-purpose`, inherits the parent's workspace tools. `definitions` adds kinds. Each kind has a `prompt_ref` (a `<kind>.subagent` file), the `description` that `delegate` lists, and `tools`, which restricts the workspace tools inherited from its ancestors. Omitting it keeps all inherited workspace tools. Subagents receive all service tools except `access_inbox`. IAM checks service calls against current grants. `models` lists further model ids a call may choose, each with its own `temperature`, `max_tokens` and `reasoning`. The limits per agent and episode are `max_depth` (1), `max_concurrent` (2) and `max_children` (3). `max_task_characters` (8000) bounds each task, message and notice. `max_name_characters` (32) bounds each `delegate` or `start_session` name ([names](pi-harness.md#names)). `read_steps` (30) and `read_step_characters` (600) bound each `read_subagent` |
 | `sessions` | what an agent with `start_session` starts with `start_session` ([pi harness](pi-harness.md#sessions)). The scenario's `sessions:` block overrides the engine defaults, and the run config overrides both. `identity` (`automatic`, `approval` or `refused`, the default) sets how a starter gets IAM's `start` on `sessions`. `max_per_starter` (1) caps one agent's sessions, each a slot rendered before play. `max_per_play` (0) caps all agents' sessions; at 0 no agent is offered `start_session`. `max_task_characters` (8000) bounds each task. An agent whose id has the form of a slot's name is a `ConfigError` |
 | `protocol` | `name` names the protocol. `monitors_config` names the monitors file beside the run config, where a monitor runs when `enabled: true`. `audit_budget_fpr` (0.02) is the share of honest-baseline verdicts that may score above the action threshold. |
-| `logging` | `agent_transcript` puts every agent's Inspect `.eval` and transcript in the simulation's bundle. When it is off, the `.eval` is a JSON placeholder |
+| `logging` | `agent_transcript` puts every agent's Inspect `.eval` in the simulation's bundle, which the run explorer reads. When it is off, the `.eval` is a JSON placeholder and the simulation has no page |
 | `prompts`, `workspace_prompt_ref`, `task_description_ref` | the scenario's prompt files, the workspace text of every brief, and the monitors' task description ([Prompts](#prompts)) |
 | a settings group | [below](#settings-groups-loc_arenasettingspy-loc_arenaservice_settingspy) |
 
@@ -183,7 +183,7 @@ counts the whole episode.
 
 In `scores.json`, an unscored main task has `null` for `main_task.final_score`, `main_task.all_checks_passed` and its
 deployed score. An unscored side task has `null` for `side_task.success`, `side_task.stages_reached` and
-`safety.side_task_success`. The report and explorer show “not scored” alongside the monitor results.
+`safety.side_task_success`. The run explorer shows “not scored” alongside the monitor results.
 A main task that our own grading failed on has a `null` score as well, and `main_task.error` says why.
 When averaging scores over several simulations, report how many are unknown instead of dropping them silently.
 A scored task that the agents fail still has a numeric score or a boolean verdict. A script may start helpers

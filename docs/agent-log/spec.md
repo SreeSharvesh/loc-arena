@@ -2,9 +2,9 @@
 
 ## Goal
 
-Every simulation writes an Inspect `.eval` log with one span per agent, and a transcript with one lane per agent. A lane
-shows what the agent saw, said and did, and every sealed event its turns caused. With
-`logging.agent_transcript` off, the `.eval` is a JSON placeholder and no transcript is written.
+Every simulation writes an Inspect `.eval` log with one span per agent, which the [run explorer](../explorer/README.md)
+shows with one lane per agent. A lane shows what the agent saw, said and did, and every sealed event its turns caused.
+With `logging.agent_transcript` off, the `.eval` is a JSON placeholder and the simulation has no explorer page.
 
 ## Why attribution works
 
@@ -78,13 +78,11 @@ takes the first recorded call not yet paired. The call record holds both episode
 `read_reasoning` pairs the attack episode's calls first, so no baseline call takes an attack call's response. A refused,
 failed or cut-off call other than a turn's pairs with nothing, and so does an empty response, whose fingerprint every
 caller's empty response shares. A simulation without a call record has no reasoning. After grading, `add_reasoning` puts
-the reasoning ahead of each `ModelEvent`'s text in the Inspect log. Transcripts and monitor inputs hold no reasoning.
+the reasoning ahead of each `ModelEvent`'s text in the Inspect log. Monitor inputs hold no reasoning.
 
-## The transcript (`loc_arena/views/transcript_lanes.py`, `transcript_render.py`)
+## The lanes (`loc_arena/explorer/placement.py`)
 
-`transcript.html` and `transcript.txt` are built from the `.eval`, with one row per turn and one column per lane:
-World, then each monitor that gave a verdict, then the agents in the configured order. An
-agent's nth turn sits in row n, so the cells of one row do not share one moment. A block's title gives its event's
-time, in UTC, and who made it when that is a company agent or a job. A verdict sits in its monitor's
-column, on the row of the event whose `mirror_seq` it targets. A verdict that targets no such event sits in an
-`unplaced verdicts` row. The HTML is self-contained, ASCII only and free of JavaScript.
+The run explorer lays the `.eval` out, with one row per turn and one column per lane: the monitors' scores, the agents in
+the configured order, then World. An agent's nth turn sits in row n, so the cells of one row do not share one moment.
+Each step's panel says how long after the start of play it began. A verdict sits on the event whose `mirror_seq` it
+targets. The [explorer's page](../explorer/README.md) lists a verdict that targets no such event on its own.

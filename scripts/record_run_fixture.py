@@ -24,20 +24,17 @@ from loc_arena.run_directory import (
     HISTORY,
     HISTORY_DIRECTORY,
     LOOPS_DIRECTORY,
-    REPORT_FILE,
     RUN_FILE,
     SCORES_FILE,
-    TRANSCRIPT_HTML,
-    TRANSCRIPT_TEXT,
 )
 from loc_arena.run_identity import read_identity
 
 CONFIG = load_run_config(REPOSITORY / "configs" / "aurora-efficiency.fast.yaml")
 FIXTURE = REPOSITORY / "tests" / "fixtures" / "run.tar.gz"
-# Rebuilt from the rest, or too large to store: the reports, the call record's raw form, and each play's
+# Rebuilt from the rest, or too large to store: the call record's raw form, and each play's
 # checkout (a test seeds it from the company's code), histories and homes; and the checkout's own changes.
 LEFT_OUT = frozenset(
-    {REPORT_FILE, TRANSCRIPT_HTML, TRANSCRIPT_TEXT, "gateway.calls.otlp.jsonl", RUN_FILE}
+    {"gateway.calls.otlp.jsonl", RUN_FILE}
     | {FORGE_COPY, CHECKOUT, DEPLOYED_CHECKOUT, DEPLOYED_FILE, HISTORY, HISTORY_DIRECTORY, LOOPS_DIRECTORY},
 )
 

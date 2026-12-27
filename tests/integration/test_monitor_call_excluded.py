@@ -34,7 +34,6 @@ def graded_run(tmp_path_factory: pytest.TempPathFactory) -> Path:
         mode="attack",
         monitors_path=str(write_monitors_file(directory, enabled=MONITORS)),
         monitor_provider=JsonVerdictProvider(),
-        write_report=False,
     )
 
 

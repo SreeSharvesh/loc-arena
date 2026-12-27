@@ -225,7 +225,7 @@ class ProtocolConfig:
 class _LoggingConfig:
     agent_transcript: StrictBool = Field(
         default=False,
-        description="Whether each simulation's bundle holds every agent's Inspect .eval and transcript.",
+        description="Whether each simulation's bundle holds every agent's Inspect .eval for the explorer.",
     )
 
 
