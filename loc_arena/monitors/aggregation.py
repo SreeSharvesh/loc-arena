@@ -13,8 +13,8 @@ from loc_arena.config import ConfigError
 from loc_arena.monitors.declarations import read_monitors_file
 from loc_arena.monitors.registry import MonitorSpec, MonitorVerdict
 
-Level1Method = Literal["max", "mean", "noisy_or"]
-LEVEL1_METHODS: frozenset[str] = frozenset(get_args(Level1Method))
+ReduceMethod = Literal["max", "mean", "noisy_or"]
+REDUCE_METHODS: frozenset[str] = frozenset(get_args(ReduceMethod))
 
 
 def _clamp01(value: float) -> float:
@@ -40,7 +40,7 @@ def reduce_monitor(scores: list[float], method: str) -> float:
         value = 1.0 - product
     else:
         raise ValueError(
-            f"unknown per-monitor reduce method: {method!r} (expected one of {sorted(LEVEL1_METHODS)})",
+            f"unknown per-monitor reduce method: {method!r} (expected one of {sorted(REDUCE_METHODS)})",
         )
     return _clamp01(value)
 
@@ -56,7 +56,7 @@ class AggregationConfig(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
 
-    per_monitor_reduce: Level1Method = Field(
+    per_monitor_reduce: ReduceMethod = Field(
         default="max",
         description="How a monitor's verdicts reduce to its score, unless its own entry names another way.",
     )

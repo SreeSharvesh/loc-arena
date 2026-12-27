@@ -1,6 +1,6 @@
 """The tools gateway: agentgateway, putting every live service with tools on one MCP route.
 
-Its config is generated per run from the scenario and harness capabilities and reaches it as a compose secret.
+Its config is generated per episode from the scenario and harness capabilities. It is a compose secret.
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ if TYPE_CHECKING:  # loc_arena.episode_stack imports this module
     from loc_arena.compose_document import ComposeService
     from loc_arena.episode_stack import Identity
 
-TOOLS_GATEWAY_CONFIG_SECRET_NAME = "tools_gateway_config"  # its config, generated per run: a compose secret
+TOOLS_GATEWAY_CONFIG_SECRET_NAME = "tools_gateway_config"  # its config, one per episode: a compose secret
 TOOLS_GATEWAY_CONFIG_VARIABLE = "LOC_ARENA_TOOLS_GATEWAY_CONFIG"  # where compose reads that config from
 MCP_PATH = "/mcp"  # the MCP route of the tools gateway and of each service with tools
 

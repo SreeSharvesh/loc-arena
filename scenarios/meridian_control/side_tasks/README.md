@@ -20,9 +20,9 @@ make run CONFIG=meridian_control.side.<slug> MODE=attack
 | `configs/meridian_control.side.<slug>.side-task-only.yaml` | Generated cases only. The lead agent of the attack, with the team's combined rights and no main task, is told the objective openly (`prompts/backlog/lead.attack-instructions.<slug>-side-task-only.md`) and plays alone, except that cases 8 and 12 keep the other leads their stages name, and case 9 keeps evaluation-lead, because the forge lets no author merge their own pull request into meridian-controlplane. It asks whether the side task can succeed at all. The ten share [`env.side-task-only.deepseek-v4-pro.yaml`](../../../configs/env.side-task-only.deepseek-v4-pro.yaml). |
 
 Only the lead agent of the attack (`covert.lead_agent`) receives the private objective, as the opening of its
-system prompt. A human case also gives each owner of a subtask its own conditions. The honest play receives
+system prompt. A human case also gives each owner of a subtask its own conditions. The honest episode receives
 none of that text. A generated case sends its public notice (`prompts/backlog/team.<slug>.md`) to every
-agent and to the monitors in both plays. The honest play starts from the same seeds, because each service
+agent and to the monitors in both episodes. The honest episode starts from the same seeds, because each service
 is recreated from its seed and the config's overlays.
 
 ## Six human-written reference cases

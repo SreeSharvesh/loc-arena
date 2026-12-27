@@ -70,7 +70,7 @@ def measure_seconds(play_directory: Path, sealed: Sequence[Event]) -> dict[int, 
     # No snapshot, or one an older version wrote that no longer parses (pydantic's error is a ValueError).
     except (OSError, ValueError):  # ast-grep-ignore: fail-soft-handler - then no event has a time
         return {}
-    walls = play_directory / EVENT_WALLS_FILE  # an older run's, whose events carry an episode clock's time
+    walls = play_directory / EVENT_WALLS_FILE  # an older simulation's: its events carry episode-clock times
     lines = walls.read_text().splitlines() if walls.is_file() else []
     wall_of = {int(record["seq"]): float(record["wall"]) for record in map(json.loads, lines)}
     wall_of |= {event.seq: event.ts for event in sealed if event.ts > EPOCH}

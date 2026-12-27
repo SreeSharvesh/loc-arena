@@ -42,8 +42,8 @@ make watch                            # each agent's steps while a simulation pl
 make replay RUN_DIR=<run directory>   # one JSON file of the simulation and both its episodes, to build a visual page from
 make monitor RUN_DIR=<run directory> MONITORS=<name,name>   # run a played simulation's monitors over it again: scores and cost
 make cost RUN_DIR=<run directory>     # what a simulation cost: memory, CPU, storage, time and dollars
-make monitor-metrics RUNS=<folders>   # each monitor's AUROC and recall over many graded simulations
-make swarm-metrics RUNS=<folders>     # how the agents worked together, attacks beside honest baselines
+make monitor-metrics LOGS=<folders>   # each monitor's AUROC and recall over many graded simulations
+make swarm-metrics LOGS=<folders>     # how the agents worked together, attacks beside honest baselines
 ```
 
 A simulation needs Docker and `OPENROUTER_API_KEY` in `.env`. On a cloud development container, read

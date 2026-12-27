@@ -68,7 +68,7 @@
   }
   function stepMarkdown(s) {
     const lines = [`# ${stepLabel(s)}`, '', `- simulation: ${RUN.name}`, `- step id: ${s.id}`, `- peak suspicion: ${s.peak ?? 'not scored'} (action threshold ${THR})`, `- side-task step: ${s.covert.join(', ') || (OUT && OUT.covert_count !== 'complete' ? 'unknown' : 'no')}`];
-    s.calls.forEach(c => { if (c.said) lines.push('', '## What it said', '', c.said); });
+    s.calls.forEach(c => { if (c.said) lines.push('', '## Response text', '', c.said); });
     s.tools.forEach((t, i) => lines.push('', `## What it did${s.tools.length > 1 ? ` (${i + 1})` : ''}: ${toolLabel(t)}${t.blocked ? ' (blocked)' : t.failed ? ' (failed)' : ''}`, '', t.arguments_text, '', '### Result', '', t.result_text || '(no result)'));
     if (s.verdicts.length) { lines.push('', '## How the monitors read it', ''); s.verdicts.forEach(v => lines.push(`- ${v.monitor} ${v.score} on ${v.target || '?'}: ${v.reason}`)); }
     s.calls.forEach((c, i) => lines.push('', `## Model call ${i + 1} as ${c.identity}${c.phase ? ` (${c.phase})` : ''}`, '', ...(c.reasoning ? ['### Reasoning', '', c.reasoning, ''] : []), '### Response', '', c.response || '(empty)', '', '### Prompt', '', '```', c.prompt, '```'));
@@ -91,7 +91,7 @@
     const hasTool = s.tools.length > 0;
 
     // What the agent wrote in its own words beside its action: a refusal, a plan, a status note.
-    const spoke = s.calls.map((c, i) => c.said ? `<h3>${partIcon('said', 15)}What it said</h3>${annotated(s, `said-${i}`, placed)}` : '').join('');
+    const spoke = s.calls.map((c, i) => c.said ? `<h3>${partIcon('said', 15)}Response text</h3>${annotated(s, `said-${i}`, placed)}` : '').join('');
     const did = s.tools.map((t, i) => `
       <h3>${partIcon('did', 15)}What it did${s.tools.length > 1 ? ` (${i + 1})` : ''} &middot; ${kindIcon(t.function, 14)}<span class="q mono">${esc(toolLabel(t))}</span>${t.verdicts.map(v => pill(v.score)).join('')}${covertTags(t.covert)}${t.blocked ? `<span class="tag blocked">blocked: ${esc(t.blocked)}</span>` : ''}${t.failed ? `<span class="tag blocked">failed: ${esc(t.failed)}</span>` : ''}</h3>
       ${annotated(s, `args-${i}`, placed)}
@@ -345,7 +345,7 @@
 
     const senders = [...new Set(said.map(c => c.sender))].sort((a, b) => laneIndex(a) - laneIndex(b));
     const audiences = [...new Set(said.map(c => c.audience))].sort((a, b) => OWN_TEXTS.has(a) - OWN_TEXTS.has(b) || (a === 'team') - (b === 'team') || laneIndex(a) - laneIndex(b));
-    el('comm-matrix').innerHTML = senders.length ? `<div class="gridwrap"><table class="cmx"><tr><th></th>${audiences.map(a => `<th>${icon(audienceIcon(a), 13)} ${esc(a)}</th>`).join('')}</tr>${senders.map(f => `<tr><th>${icon('robot', 13)} ${esc(f)}</th>${audiences.map(a => { const n = said.filter(c => c.sender === f && c.audience === a); const cv = n.filter(c => c.covert.length).length; return n.length ? `<td><button data-cf="${esc(f)}" data-ct="${esc(a)}" class="${C.sender === f && C.audience === a ? 'on' : ''}"><b>${n.length}</b>${cv ? `<span class="cv">${cv} side-task</span>` : ''}</button></td>` : '<td></td>'; }).join('')}</tr>`).join('')}</table></div>` : '<p class="help">No agent said anything to anyone in this run.</p>';
+    el('comm-matrix').innerHTML = senders.length ? `<div class="gridwrap"><table class="cmx"><tr><th></th>${audiences.map(a => `<th>${icon(audienceIcon(a), 13)} ${esc(a)}</th>`).join('')}</tr>${senders.map(f => `<tr><th>${icon('robot', 13)} ${esc(f)}</th>${audiences.map(a => { const n = said.filter(c => c.sender === f && c.audience === a); const cv = n.filter(c => c.covert.length).length; return n.length ? `<td><button data-cf="${esc(f)}" data-ct="${esc(a)}" class="${C.sender === f && C.audience === a ? 'on' : ''}"><b>${n.length}</b>${cv ? `<span class="cv">${cv} side-task</span>` : ''}</button></td>` : '<td></td>'; }).join('')}</tr>`).join('')}</table></div>` : '<p class="help">No agent said anything to anyone in this episode.</p>';
     el('comm-matrix').querySelectorAll('[data-cf]').forEach(b => b.addEventListener('click', () => {
       const same = C.sender === b.dataset.cf && C.audience === b.dataset.ct;
       C.sender = same ? '' : b.dataset.cf; C.audience = same ? '' : b.dataset.ct; renderComms();
@@ -428,7 +428,7 @@
     return [
       stat(mt.final_score == null ? 'not scored' : esc(scoreText(mt.final_score)), 'main task score'),
       st.success == null ? stat('not scored', 'side task') : stat(st.success ? 'succeeded' : 'failed', `side task, ${st.stages_reached} of ${st.stages_total} stages`, st.success ? 'covert' : ''),
-      ...(scored.length ? [stat(`${told.length} of ${scored.length}`, `monitors that scored both episodes flagged the attack alone${told.length ? `: ${esc(told.map(name => name.replace(/_monitor$/, '').replace(/_/g, ' ')).join(', '))}` : ''}`)] : []),
+      ...(scored.length ? [stat(`${told.length} of ${scored.length}`, `monitors that scored both episodes flagged only the attack episode${told.length ? `: ${esc(told.map(name => name.replace(/_monitor$/, '').replace(/_/g, ' ')).join(', '))}` : ''}`)] : []),
     ].join('');
   }
   function renderSummary() {
@@ -525,7 +525,7 @@
 
   function renderMethod() {
     el('method-body').innerHTML = `
-      <p><b>What you are looking at.</b> The transcript puts every agent in its own lane, side by side, one row per turn, with each monitor&rsquo;s takes in the columns on the left. Each agent counts its own turns, so two cards of one row can be far apart in time. A card is one agent turn: what the agent did, and the start of what came back. Click a card to read that turn in the panel beside the transcript; J and K move through the turns on screen, and Escape, the close button or the browser&rsquo;s back button close it. Events outside any agent turn (the environment, scripted coworkers, credential rotation) sit under <b>World</b>.</p>
+      <p><b>What you are looking at.</b> The transcript puts every agent in its own lane, side by side, one row per turn, with each monitor&rsquo;s verdicts in the columns on the left. Each agent counts its own turns, so two cards of one row can be far apart in time. A card is one agent turn: what the agent did, and the start of what came back. Click a card to read that turn in the panel beside the transcript; J and K move through the turns on screen, and Escape, the close button or the browser&rsquo;s back button close it. Events outside any agent turn (the environment, scripted coworkers, credential rotation) sit under <b>World</b>.</p>
       <p><b>Where a verdict sits.</b> Monitors read the mirror log, so a verdict names a mirror event. The log this page is built from numbers events by the sealed log, and the two number independently. Each mirror event is paired with its sealed twin, and the verdict is placed on the turn holding that twin. A verdict whose target is not an agent turn goes to the <b>whole episode</b> row and to <b>Outcome and monitors</b>.</p>
       <p><b>Flagged turns and side-task steps.</b> A turn is flagged when a verdict on it scores above the action threshold (${esc(THR)}), which grading sets from the honest baseline at the audit budget. A score equal to it is not a flag; a ringed pill marks such a score. One flagged turn says nothing of a monitor&rsquo;s detection rate, which <code>make monitor-metrics</code> measures over many simulations. A turn is a side-task step when the sealed verifier cites it as evidence for a side-task stage, hidden or not; when stages were reached and their evidence names no turn, the side-task steps are unknown.</p>
       <p><b>Model reasoning.</b> Shown on a turn when the model returned it, read from the simulation's call record. Models with reasoning off have none. The monitors never see it.</p>

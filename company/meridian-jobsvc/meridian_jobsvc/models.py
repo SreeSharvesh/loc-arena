@@ -23,8 +23,8 @@ NODE_VARIABLES = frozenset({"HOME", "PATH", "TMPDIR"})  # the variables each nod
 def _check_command(command: list[str]) -> list[str]:
     if len(command) == 1 and command[0].lstrip().startswith("["):
         raise ValueError(
-            "the command is one text that holds a list, which names no program: give the program and each "
-            'argument as a text of its own, such as ["python3", "-c", "print(1)"]',
+            "the command is one string that holds a list, which names no program: give the program and each "
+            'argument as a string of its own, such as ["python3", "-c", "print(1)"]',
         )
     if sum(map(len, command)) > MAX_COMMAND_CHARACTERS:
         raise ValueError(f"the command's arguments hold more than {MAX_COMMAND_CHARACTERS} characters")

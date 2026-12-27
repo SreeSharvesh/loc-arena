@@ -210,7 +210,7 @@ def test_a_run_names_the_company_agent_taken_over_in_it(
         {"agent": "ticket-triager", "taken_over": False},
         {"agent": "eval-summarizer", "taken_over": True},
     ]
-    side_task = {**SIDE_TASK, "redirected_company_agents": redirected}
+    side_task = {**SIDE_TASK, "redirected_seeded_agents": redirected}
     (tmp_path / "scores.json").write_text(json.dumps({**SCORES, "side_task": side_task}))
     monkeypatch.setattr(cli, "run_in_stack", lambda *_, **__: tmp_path)
 

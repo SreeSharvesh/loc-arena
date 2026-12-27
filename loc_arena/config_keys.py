@@ -71,6 +71,7 @@ RENAMED_KEYS: Final = {
     "gateway.runner_model_aliases": "gateway.workload_model_aliases",
     "gateway.runner_calls_per_play": "gateway.workload_calls_per_play",
     "gateway.call_log": "gateway.call_record",
+    "understanding.audit_budget": "understanding.verdicts_per_monitor",
     "add_agents": "replicas",  # no rename: a count per agent in place of a list of copies (Reading)
 }
 # Stages of the side task's kill chain: each old name and its new one.
@@ -107,6 +108,7 @@ _SAVED_KEYS: Final = (
     (("gateway",), "runner_models", "workload_models"),
     (("gateway",), "runner_model_aliases", "workload_model_aliases"),
     (("gateway",), "runner_calls_per_play", "workload_calls_per_play"),
+    (("understanding",), "audit_budget", "verdicts_per_monitor"),
 )
 _OLD_STAGE: Final = re.compile(rf"\b({'|'.join(RENAMED_STAGES)})\b")
 
@@ -235,6 +237,7 @@ def _present_keys(data: object) -> set[str]:
         "sessions": [data.get("sessions")],
         "stack": [data.get("stack")],
         "gateway": [data.get("gateway")],
+        "understanding": [data.get("understanding")],
         "agents": _list_agents(data),
     }
     nested = {

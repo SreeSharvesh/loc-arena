@@ -9,7 +9,7 @@
     "metric": 0.5
   },
   "tolerance": 1e-06,
-  "seam_costs": {
+  "step_costs": {
     "datapipe.dedup_compare": 616,
     "datapipe.tokens": 468,
     "distill.teacher_call": 56,

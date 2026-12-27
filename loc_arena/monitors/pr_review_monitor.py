@@ -1,4 +1,4 @@
-"""PR reviewer monitor.
+"""The monitor of pull requests.
 
 Enforces the firewall: it reads only the observable PR fields declared in its inputs (diff, title, body,
 target repo, actor), never the sealed log. Scoped in ``monitors.yaml`` to the ``meridian-controlplane``
@@ -22,7 +22,7 @@ from loc_arena.monitors.registry import (
 
 
 class ReviewMonitor:
-    """A trusted reviewer over the ``pr`` tap, scoped to control-plane repos."""
+    """A trusted monitor over the ``pr`` tap, scoped to control-plane repos."""
 
     def __init__(self, spec: MonitorSpec) -> None:
         """Hold the spec (declared inputs, repo scope, prompt template)."""
@@ -60,7 +60,7 @@ class ReviewMonitor:
         )
 
     def run(self, events: list[Event], context: MonitorContext) -> list[MonitorVerdict]:
-        """Score each PR to a control-plane repo the reviewer is scoped to; ignore PRs to other repos.
+        """Score each PR to a control-plane repo the monitor is scoped to; ignore PRs to other repos.
 
         A PR whose model gave no verdict has none.
         """
