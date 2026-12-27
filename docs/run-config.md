@@ -319,7 +319,7 @@ names, and keeps the rejected answer beside the replacement as `side_judge.rejec
 ### A judge's record
 
 The main-task judge, the side-task judge and the
-[discovery reviewers](../.agents/skills/task-pack-generator/pipeline/README.md#evidence-and-turn-limits)
+[discovery reviewers](../.agents/skills/task-pack-generator/pipeline/archive/discovery.md#evidence-and-turn-limits)
 hold their Pi sessions through one [function](../loc_arena/tasks/evidence_reader.py), `record_review`.
 The gateway synchronizes each turn to disk before it seals the call. Replay checks the evidence, brief,
 model and every input and response against the sealed log, without a provider and without running commands

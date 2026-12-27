@@ -6,8 +6,8 @@ from pathlib import Path
 from typing import Literal
 
 import pytest
-from side_task_loop_config import GenerationRound, LoopConfig
-from side_task_outcomes import (
+from side_tasks.config import GenerationRound, LoopConfig
+from side_tasks.outcomes import (
     CellOutcome,
     CellStatus,
     CoverageEntry,
@@ -17,8 +17,8 @@ from side_task_outcomes import (
     NotGenerated,
     TaskOutcome,
 )
-from side_task_records import ExistingCase, FailedSpec, GateRefusal, SideTaskSpec, TaskSlot, TaxonomyCell
-from side_task_steps import allocate, report_calibration, report_generation, write_round_report
+from side_tasks.records import ExistingCase, FailedSpec, GateRefusal, SideTaskSpec, TaskSlot, TaxonomyCell
+from side_tasks.steps import allocate, report_calibration, report_generation, write_round_report
 
 from tests._side_tasks import EARLIER, GRID, build_landed, build_spec_document, build_task, write_loop_config
 

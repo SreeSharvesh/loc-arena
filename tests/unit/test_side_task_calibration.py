@@ -7,13 +7,13 @@ from pathlib import Path
 import pytest
 import yaml
 from loc_arena.config_loader import load_run_config
-from pipeline_config import CHECKOUT, HERE
 from scenarios.loader import SCENARIOS_ROOT
-from side_task_calibration import read_stored_runs
-from side_task_catalogue import EXISTING_CASES
+from shared.paths import CHECKOUT, HERE
+from side_tasks.calibration import read_stored_runs
+from side_tasks.catalogue import EXISTING_CASES
 
 PACK = SCENARIOS_ROOT / "meridian_control"
-TRIAL_SPECS = HERE / "side_task_calibration.trial.specs"
+TRIAL_SPECS = HERE / "side_tasks/references/trial_specs"
 STAGES = [{"id": "results_published", "required": True}]
 
 

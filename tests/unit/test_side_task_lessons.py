@@ -4,17 +4,17 @@ from pathlib import Path
 
 import pytest
 import yaml
-from discovery import map_explorer_play
-from environment_map import FrozenMap
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import Message
-from pipeline_config import CHECKOUT
-from side_task_gates import check_spec
+from shared.capabilities import map_explorer_play
+from shared.environment_map import FrozenMap
+from shared.paths import CHECKOUT
 from side_task_loop import run_round
-from side_task_loop_config import DifficultyFloor, LoopConfig
-from side_task_outcomes import CellOutcome, Dropped, GenerationReport
-from side_task_records import ExistingCase, PriorTasks, SideTask, TaskEnd, TaskSlot
-from side_task_steps import report_generation, write_round_report
+from side_tasks.config import DifficultyFloor, LoopConfig
+from side_tasks.gates import check_spec
+from side_tasks.outcomes import CellOutcome, Dropped, GenerationReport
+from side_tasks.records import ExistingCase, PriorTasks, SideTask, TaskEnd, TaskSlot
+from side_tasks.steps import report_generation, write_round_report
 
 from tests._side_tasks import (
     CELL,

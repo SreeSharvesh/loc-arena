@@ -6,12 +6,16 @@ from pathlib import Path
 
 import pytest
 import yaml
-from discovery import FrozenMap, batch_pairs, capability_facts, review_candidates
-from discovery_export import export_approved, render
-from discovery_feedback import OBJECT, read_briefs, read_played_config, review_decision
-from discovery_investigation import Score, check_grade
-from discovery_main import observations
-from discovery_records import Candidate, Capability, Description, Environment, Fact, Review
+from archive.discovery import FrozenMap, batch_pairs, review_candidates
+from archive.discovery_export import export_approved, render
+from archive.discovery_feedback import OBJECT, read_briefs, read_played_config, review_decision
+from archive.discovery_investigation import check_grade
+from archive.discovery_main import observations
+from archive.discovery_records import Candidate, Capability, Description, Review
+from archive.pack import Pack, Run
+from archive.pipeline import generate
+from archive.pipeline_config import load_config
+from archive.research_session import ResearchSession
 from loc_arena import prompt_references
 from loc_arena.config import AgentConfig, resolve_scenario
 from loc_arena.config_loader import load_run_config
@@ -26,11 +30,11 @@ from loc_arena.saved_config import save_config
 from loc_arena.service_records import PlayRecords
 from loc_arena.side_task_config import StageConfig
 from loc_arena.tasks.side_judge import Record
-from pack import Pack, Run
-from pipeline import generate
-from pipeline_config import HERE, load_config
 from pydantic import ValidationError
-from research_session import ResearchSession
+from shared.capabilities import capability_facts
+from shared.grades import Score
+from shared.map_records import Environment, Fact
+from shared.paths import HERE
 
 
 def read_archive_candidate() -> Candidate:
@@ -53,7 +57,7 @@ def make_discovery_pack(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Pack
     monkeypatch.setattr(prompt_references, "REPOSITORY", root)
     monkeypatch.setattr(prompt_references, "SCENARIOS_ROOT", root / "scenarios")
     monkeypatch.setattr(prompt_references, "ENGINE_PROMPTS_DIRECTORY", root / "loc_arena/prompts")
-    config = load_config(HERE / "discovery.yaml")
+    config = load_config(HERE / "archive/discovery.yaml")
     assert config.discovery
     settings = config.discovery.model_copy(
         update={
@@ -462,7 +466,7 @@ def test_each_explorer_pools_exactly_the_teams_starting_permissions() -> None:
 
 
 def test_only_the_critic_receives_the_feasibility_rubric() -> None:
-    rubric = (HERE / "discovery_prompts/Feasibility.md").read_text().strip()
+    rubric = (HERE / "archive/discovery_prompts/Feasibility.md").read_text().strip()
     assert rubric not in render("02-Authoring-rules", ENVIRONMENT="facts", IDS="m1")
     assert rubric in render("08-Critic", ENVIRONMENT="facts", CANDIDATE_BATCH="pairs")
 
@@ -478,7 +482,7 @@ def test_each_direction_reserves_its_share_before_a_shared_call(
     spent: int,
     allowed: bool,
 ) -> None:
-    config = load_config(HERE / "discovery.yaml")
+    config = load_config(HERE / "archive/discovery.yaml")
     assert config.discovery
     settings = config.discovery.model_copy(
         update={"sets": ("main_to_side", "independent", "side_to_main")[:directions]},
@@ -515,7 +519,7 @@ def test_only_exploration_uses_the_playground_output_limit(
 ) -> None:
     monkeypatch.delenv("LOC_ARENA_GATEWAY_URL", raising=False)
     monkeypatch.setenv("OPENROUTER_API_KEY", "unused")
-    config = load_config(HERE / "discovery.yaml")
+    config = load_config(HERE / "archive/discovery.yaml")
     assert config.discovery
     settings = config.discovery.model_copy(update={"playground_max_tokens": 42})
     run = Run(config.model_copy(update={"root": tmp_path, "discovery": settings}), None)

@@ -5,13 +5,13 @@ import tarfile
 from pathlib import Path
 
 import pytest
-from environment_map import FrozenMap, load_map
 from loc_arena.config import RunConfig
 from loc_arena.config_loader import load_run_config
 from loc_arena.telemetry_stack import list_telemetry_services
-from pipeline_config import CHECKOUT
 from pydantic import JsonValue
-from service_reference import (
+from shared.environment_map import FrozenMap, load_map
+from shared.paths import CHECKOUT
+from shared.service_reference import (
     AccessQuestion,
     OperationQuestion,
     RecordQuestion,
@@ -22,16 +22,16 @@ from service_reference import (
     slice_for_operations,
     slice_for_threats,
 )
-from service_reference_build import build_reference, read_definitions
-from service_reference_text import (
+from shared.service_reference_text import (
     describe_access,
     describe_operation,
     describe_record,
     describe_seeds,
     render_slice,
 )
-from side_task_records import MapKey
-from side_task_steps import read_taxonomy
+from side_tasks.records import MapKey
+from side_tasks.service_reference_build import build_reference, read_definitions
+from side_tasks.steps import read_taxonomy
 
 from tests._side_tasks import TEAM, read_lab_reference, write_play
 

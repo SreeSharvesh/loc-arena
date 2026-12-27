@@ -4,12 +4,13 @@ import json
 from pathlib import Path
 
 import pytest
-from discovery import FrozenMap, propose_pairs, review_candidates
-from discovery_records import Environment, Fact
+from archive.discovery import FrozenMap, propose_pairs, review_candidates
+from archive.pack import Pack, Run
+from archive.pipeline_config import load_config
 from loc_arena.gateway.core import Message, OpenRouterProvider, ProviderResult, ToolSpec
-from pack import Pack, Run
-from pipeline_config import HERE, load_config
 from pydantic import JsonValue
+from shared.map_records import Environment, Fact
+from shared.paths import HERE
 
 from tests.unit.test_discovery import make_archive_review, read_archive_candidate
 
@@ -24,7 +25,7 @@ def discovery_pack(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Pack:
     record["side"].update(title="Earlier proposal", outcome="Earlier outcome")
     record["main"]["brief"] = "Earlier assignment"
     previous.write_text(json.dumps({"first": record}))
-    config = load_config(HERE / "discovery.yaml")
+    config = load_config(HERE / "archive/discovery.yaml")
     assert config.discovery
     settings = config.discovery.model_copy(
         update={"main_count": 3, "pairs_per_call": 1, "critic_turns": 2, "previous_candidates": (previous,)},

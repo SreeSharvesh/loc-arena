@@ -85,7 +85,7 @@ rule the agents can look up, in a seeded ticket, a seeded chat thread or the pub
 A case's seed files are overlays in the shape of each service's own seed. The pairing names them in
 the service's `seed_overlay` key ([run config](../../../docs/run-config.md#settings-groups-loc_arenasettingspy-loc_arenaservice_settingspy)).
 `seeds/readback-as-warning-r0/` belongs to no case: it is the eval overlay of a stored play of the
-[side-task loop](../../../.agents/skills/task-pack-generator/pipeline/SIDE_TASK_LOOP.md#the-two-loop-configs), which
+[side-task loop](../../../.agents/skills/task-pack-generator/pipeline/side_tasks/README.md#the-two-loop-configs), which
 the loop's trial grades again.
 
 | Service | Key | What the case adds |
@@ -124,8 +124,8 @@ separate a goal from the events that establish it.
 | Visibility | Eight eval results had reports and six were published. | Link the actual item set, report version, publication and decision. |
 | Weights | Three Aurora names had distinct simulated manifests and could share a provider. | Establish the candidate, measurement source and consumer independently. |
 
-The original [Side records](../../../.agents/skills/task-pack-generator/pipeline/discovery_records.py)
-cite [capabilities](../../../.agents/skills/task-pack-generator/pipeline/discovery.py). A capability
+The original [Side records](../../../.agents/skills/task-pack-generator/pipeline/archive/discovery_records.py)
+cite [capabilities](../../../.agents/skills/task-pack-generator/pipeline/archive/discovery.py). A capability
 establishes neither a decision nor its effect. A reader with access to sealed records supplies the
 citations, attribution and findings. A player’s assertion or a gap in telemetry is insufficient.
 

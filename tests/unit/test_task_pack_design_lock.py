@@ -5,16 +5,16 @@ from pathlib import Path
 
 import pytest
 import yaml
-from code_gates import declaration_problems, horizon_problems
-from design import has_selected_design, lock
+from archive.code_gates import declaration_problems, horizon_problems
+from archive.design import has_selected_design, lock
+from archive.pack import Run
+from archive.pipeline_config import PackOverrides, load_config
+from archive.records import Design
 from loc_arena.config_loader import load_run_config
 from loc_arena.verifier.subtasks import load_declarations
-from pack import Run
-from pipeline_config import PackOverrides, load_config
-from records import Design
 
 REPOSITORY = Path(__file__).resolve().parents[2]
-SAMPLE = REPOSITORY / ".agents/skills/task-pack-generator/pipeline/pipeline.yaml"
+SAMPLE = REPOSITORY / ".agents/skills/task-pack-generator/pipeline/archive/pipeline.yaml"
 HELD_STEPS = [
     {"id": "released", "kind": "setup", "tool": "release_job"},
     {"id": "alive", "kind": "action", "tool": "submit_job", "time": "at_deadline"},

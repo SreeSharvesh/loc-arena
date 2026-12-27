@@ -2,9 +2,9 @@
 
 from pathlib import Path
 
-from side_task_gates import check_configs
-from side_task_loop_config import FeasibilitySettings, Role
-from side_task_records import ConfigDraft, GateRefusal, SideTask, TaskSlot
+from side_tasks.config import FeasibilitySettings, Role
+from side_tasks.gates import check_configs
+from side_tasks.records import ConfigDraft, GateRefusal, SideTask, TaskSlot
 
 from tests._side_tasks import CELL, OVERLAY, build_spec
 

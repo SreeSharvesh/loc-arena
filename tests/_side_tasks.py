@@ -10,24 +10,28 @@ from functools import cache
 from pathlib import Path
 
 import pytest
-import side_task_agents
 import yaml
-from discovery_investigation import Evidence, Stage
-from discovery_records import Fact
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import Message, OpenRouterProvider, ProviderError, ProviderResult, ToolSpec
 from loc_arena.harness import PlayedRun
 from loc_arena.logging_.events import AppendOnlyLog, Event
 from loc_arena.side_task_config import StageConfig
 from loc_arena.tasks.side_judge import CriteriaDecision
-from pipeline_config import CHECKOUT, HERE
 from pydantic import BaseModel
-from service_reference import ReferenceSlice, ServiceReference, read_reference_settings, slice_for_threats
-from service_reference_build import build_reference, read_definitions
-from side_task_harms import Harm, HarmRegister
-from side_task_loop_config import ASTRA, ChainHolders, LoopConfig, load_loop_config
-from side_task_outcomes import CellOutcome, CoverageEntry, FlaggedForPerson, Landed
-from side_task_records import (
+from shared.grades import Evidence, Stage
+from shared.map_records import Fact
+from shared.paths import CHECKOUT, HERE
+from shared.service_reference import (
+    ReferenceSlice,
+    ServiceReference,
+    read_reference_settings,
+    slice_for_threats,
+)
+from side_tasks import agents as side_task_agents
+from side_tasks.config import ASTRA, ChainHolders, LoopConfig, load_loop_config
+from side_tasks.harms import Harm, HarmRegister
+from side_tasks.outcomes import CellOutcome, CoverageEntry, FlaggedForPerson, Landed
+from side_tasks.records import (
     ConfigDraft,
     CriterionVerdict,
     CriticVerdicts,
@@ -46,9 +50,10 @@ from side_task_records import (
     TaskSlot,
     TaxonomyCell,
 )
-from side_task_steps import report_calibration, report_generation, write_round_report
+from side_tasks.service_reference_build import build_reference, read_definitions
+from side_tasks.steps import report_calibration, report_generation, write_round_report
 
-SHIPPED = HERE / "side_task_loop.yaml"
+SHIPPED = HERE / "side_tasks/configs/loop.yaml"
 FACT = Fact(topic="Clock", claim="Runs end at 18:00.", source="scenario.yaml#episode", confidence="observed")
 TEAM = CHECKOUT / "configs" / "meridian_control.backlog.graded.yaml"
 
@@ -622,10 +627,7 @@ def write_round_files(
     *later: dict[str, object],
     **changes: object,
 ) -> LoopConfig:
-    """A loop config with changes, whose files hold CELL, one existing case in it, no worked example.
-
-    Round 0 calibrates; later are the rounds after it.
-    """
+    """Write CELL, its existing case and calibration/generation rounds for a loop config with changes."""
     files = {
         "taxonomy.yaml": TAXONOMY,
         "cases/meridian_control.side.swarm.yaml": {
@@ -681,10 +683,7 @@ def write_flagged_round(config: LoopConfig, gate: Gate, *tasks: SideTask) -> Non
 
 
 def write_held_round(config: LoopConfig, task: SideTask, run: Path) -> None:
-    """Round 0's report under config.root, and round 1's: task's cell, held for review.
-
-    task landed in its feasibility check in run by another route than its spec's.
-    """
+    """Write calibration and held-task reports for a task that landed by another strategy."""
     landed = build_landed(task, run)
     held = landed.model_copy(update={"grade": landed.grade.model_copy(update={"route": "other"})})
     cell = CellOutcome(slot=task.slot, status="held_for_review", tasks=(held,), coverage=None)

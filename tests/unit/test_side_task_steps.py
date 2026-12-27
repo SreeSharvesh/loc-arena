@@ -7,11 +7,11 @@ from typing import Literal
 
 import pytest
 import yaml
-from discovery_records import Environment, Fact
-from environment_map import FrozenMap
-from pipeline_config import CHECKOUT
-from side_task_coverage import describe_hand_off
-from side_task_outcomes import (
+from shared.environment_map import FrozenMap
+from shared.map_records import Environment, Fact
+from shared.paths import CHECKOUT
+from side_tasks.coverage import describe_hand_off
+from side_tasks.outcomes import (
     CalibrationReport,
     CellOutcome,
     CoverageEntry,
@@ -25,7 +25,7 @@ from side_task_outcomes import (
     TaskOutcome,
     WorkedExample,
 )
-from side_task_records import (
+from side_tasks.records import (
     CriterionVerdict,
     Critique,
     ExistingCase,
@@ -35,7 +35,7 @@ from side_task_records import (
     SideTaskSpec,
     TaskSlot,
 )
-from side_task_steps import (
+from side_tasks.steps import (
     environment_key,
     list_loop_tasks,
     open_round_folder,

@@ -4,11 +4,11 @@ from pathlib import Path
 
 import pytest
 from loc_arena.gateway.core import GenerateResponse
-from side_task_agents import InvalidOutput, verify_session_answer
-from side_task_outcomes import CalibrationCase, CriticCalibration, JudgeCalibration, StoredRun
-from side_task_records import Critique, ExistingCase, SpecAnswer
-from side_task_steps import report_calibration
-from side_task_verify import verify_calibration
+from side_tasks.agents import InvalidOutput, verify_session_answer
+from side_tasks.outcomes import CalibrationCase, CriticCalibration, JudgeCalibration, StoredRun
+from side_tasks.records import Critique, ExistingCase, SpecAnswer
+from side_tasks.steps import report_calibration
+from side_tasks.verify import verify_calibration
 
 from tests._side_tasks import PASSING, SPEC, build_cell, build_grade, build_run_records, build_task
 

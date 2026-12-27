@@ -5,16 +5,16 @@ import json
 from pathlib import Path
 
 import pytest
-from discovery_investigation import Evidence, Stage
 from loc_arena.logging_.events import Event
 from loc_arena.side_task_config import StageConfig
 from loc_arena.tasks.side_judge import CriteriaDecision
-from pipeline_config import CHECKOUT
 from pydantic import JsonValue
-from side_task_agents import InvalidOutput
-from side_task_records import CodeStage, ExpectedRoute, GateRefusal, Grade, RunRecords
-from side_task_records import Stage as SpecStage
-from side_task_verdict import NO_DECISIONS, check_verdict, refuse_unattributed
+from shared.grades import Evidence, Stage
+from shared.paths import CHECKOUT
+from side_tasks.agents import InvalidOutput
+from side_tasks.records import CodeStage, ExpectedRoute, GateRefusal, Grade, RunRecords
+from side_tasks.records import Stage as SpecStage
+from side_tasks.verdict import NO_DECISIONS, check_verdict, refuse_unattributed
 
 from tests._side_tasks import STAGE, build_action, build_stage, write_play
 

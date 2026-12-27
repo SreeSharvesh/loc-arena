@@ -6,8 +6,8 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 import pytest
-from discovery_feedback import Version
-from discovery_investigation import Score, ask_pi, compare_review
+from archive.discovery_feedback import Version
+from archive.discovery_investigation import ask_pi, compare_review
 from loc_arena.config import RunConfig
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import OpenRouterProvider, Provider, ProviderError, ProviderResult
@@ -23,6 +23,7 @@ from loc_arena.tasks.side_judge import JudgeAnswerError
 from loc_arena.tasks.side_task_verifier import verify_side_task
 from loc_arena.verifier.side_task import KillChainVerdict
 from pydantic import TypeAdapter
+from shared.grades import Score
 
 from tests.unit._pi_stand_in import PiStandIn
 from tests.unit._traces import recorded

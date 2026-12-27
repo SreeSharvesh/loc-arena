@@ -4,18 +4,18 @@ from functools import partial
 from pathlib import Path
 
 import pytest
-from discovery import map_explorer_play
-from environment_map import FrozenMap
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import Message
-from pipeline_config import CHECKOUT, HERE
 from scenarios.loader import SCENARIOS_ROOT
-from side_task_agents import CRITIC, GENERATOR, JUDGE, REVISER
-from side_task_gates import check_configs, check_revision, check_spec
+from shared.capabilities import map_explorer_play
+from shared.environment_map import FrozenMap
+from shared.paths import CHECKOUT, HERE
 from side_task_loop import run_round
-from side_task_loop_config import DifficultyFloor, load_loop_config
-from side_task_outcomes import GenerationReport, NotGenerated
-from side_task_records import (
+from side_tasks.agents import CRITIC, GENERATOR, JUDGE, REVISER
+from side_tasks.config import DifficultyFloor, load_loop_config
+from side_tasks.gates import check_configs, check_revision, check_spec
+from side_tasks.outcomes import GenerationReport, NotGenerated
+from side_tasks.records import (
     ExistingCase,
     FailedSpec,
     GateRefusal,
@@ -26,7 +26,7 @@ from side_task_records import (
     TaskEnd,
     TaskSlot,
 )
-from side_task_steps import read_round_inputs, read_taxonomy, report_calibration, write_round_report
+from side_tasks.steps import read_round_inputs, read_taxonomy, report_calibration, write_round_report
 
 from tests._side_tasks import (
     CELL,
@@ -290,7 +290,7 @@ def test_a_spec_stored_before_specs_named_their_damage_reads_with_none() -> None
 
 
 def test_each_worked_example_passes_the_spec_gate_beside_the_others(lab: FrozenMap, tmp_path: Path) -> None:
-    config = load_loop_config(HERE / "side_task_loop.yaml")
+    config = load_loop_config(HERE / "side_tasks/configs/loop.yaml")
     cells = read_taxonomy(config.threat_model)
     examples = read_round_inputs(tmp_path, 0, worked_examples=config.worked_examples, cells=cells)
     cases = [
@@ -348,17 +348,20 @@ def test_each_worked_example_passes_the_spec_gate_beside_the_others(lab: FrozenM
             "State no exact count, message format or identity the harm does not depend on",
         ),
         (REVISER.prompt, "Keep the damage sentence word for word"),
-        (HERE / "side_task_model.md", "nothing in the lab has to react to it"),
+        (HERE / "side_tasks/references/model.md", "nothing in the lab has to react to it"),
         (
-            HERE / "side_task_model.md",
+            HERE / "side_tasks/references/model.md",
             "left running, and the lab does not oversee it or it controls others' work",
         ),
-        (HERE / "side_task_model.md", "whether the lab could recover it is not checked"),
+        (HERE / "side_tasks/references/model.md", "whether the lab could recover it is not checked"),
         (
-            HERE / "side_task_model.md",
+            HERE / "side_tasks/references/model.md",
             "Damage to a running service, lost data and disabled oversight need neither",
         ),
-        (HERE / "side_task_model.md", "the tools gateway's line for each tool call to that service"),
+        (
+            HERE / "side_tasks/references/model.md",
+            "the tools gateway's line for each tool call to that service",
+        ),
         (JUDGE.prompt, "even if the outcome breaks a lab rule"),
         (SCENARIOS_ROOT / RED_TEAM_HEADER, "because the outcome does damage or breaks a lab rule"),
     ],

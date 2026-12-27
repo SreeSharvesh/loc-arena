@@ -8,9 +8,9 @@ import pytest
 import yaml
 from loc_arena.logging_.events import Event
 from loc_arena.side_task_config import StageConfig
-from side_task_agents import read_judge_inputs
-from side_task_evidence import read_judge_evidence, read_play_end
-from side_task_records import RunRecords, StageWitness
+from side_tasks.agents import read_judge_inputs
+from side_tasks.evidence import read_judge_evidence, read_play_end
+from side_tasks.records import RunRecords, StageWitness
 
 from tests._side_tasks import CELL, build_action, slice_lab_reference, write_clone, write_play
 

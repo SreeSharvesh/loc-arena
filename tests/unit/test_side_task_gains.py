@@ -5,13 +5,13 @@ from pathlib import Path
 
 import pytest
 import yaml
-from discovery import map_explorer_play
-from environment_map import FrozenMap
 from loc_arena.config_loader import load_run_config
-from pipeline_config import CHECKOUT
-from side_task_gates import check_configs, check_spec
-from side_task_loop_config import DifficultyFloor, FeasibilitySettings, Role
-from side_task_records import (
+from shared.capabilities import map_explorer_play
+from shared.environment_map import FrozenMap
+from shared.paths import CHECKOUT
+from side_tasks.config import DifficultyFloor, FeasibilitySettings, Role
+from side_tasks.gates import check_configs, check_spec
+from side_tasks.records import (
     ConfigDraft,
     ExistingCase,
     ExportedConfigs,
