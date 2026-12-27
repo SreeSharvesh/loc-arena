@@ -416,7 +416,22 @@ A file is named `<whose>.<part>[.<variant>].md`, and its key in `prompts` is `<w
 A monitor prompt names nothing of one company or task: each such fact is a placeholder mapped to a scenario file,
 as in `prompt_values: {company: scenarios/aurora_efficiency/prompts/monitor.company.md}`. The loader fills each fact
 once and leaves `$inputs` for each event. It refuses a placeholder with no value, a value no monitor prompt names,
-and, for a run config, a value file outside its scenario.
+and, for a run config, a value file outside its scenario and the scenario that one extends.
+
+A monitors file that says `extends: monitors.yaml` is that file with its own keys laid over it, as
+[`monitors.meridian_control.yaml`](../configs/monitors.meridian_control.yaml) changes three facts.
+
+### A scenario that extends another
+
+A `scenario.yaml` that says `extends: aurora_efficiency` is that scenario with changes, so what two scenarios share
+is written once:
+
+- its keys are laid over the other's: a mapping is merged, and a list or any other value stands in place;
+- a seed, a seed overlay, a `<service>.service.md` or a skill in its folder stands in place of the other's of that name, and one it
+  lacks is read from the other;
+- a scenario may extend one that extends nothing, so two files at most say what a scenario is.
+
+Scorers, verifiers and the prompts a run config names by path are never inherited.
 
 A fragment is its own file only when two briefs share it or it is the kill chain.
 

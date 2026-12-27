@@ -46,7 +46,8 @@ def make_discovery_pack(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Pack
         shutil.copytree(folder, root / folder)
     team = load_run_config("configs/meridian_control.yaml")
     seed = load_seed(resolve_scenario(team))
-    for file in ["scenarios/meridian_control/scenario.yaml", *(r.manifest for r in seed.resources.values())]:
+    packs = [f"scenarios/{name}/scenario.yaml" for name in ("meridian_control", "aurora_efficiency")]
+    for file in [*packs, *(resource.manifest for resource in seed.resources.values())]:
         (root / file).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(file, root / file)
     # The loader resolves prompt files from its checkout, independently of the config path.

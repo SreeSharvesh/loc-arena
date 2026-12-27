@@ -78,7 +78,7 @@ def _common(config: RunConfig, service: LiveService) -> Common:
 def _seed(config: RunConfig, service: LiveService, key: str) -> tuple[Path, dict[Path, Path]]:
     """Where the service finds the scenario's seed file ``key`` names, and that file of this host by it."""
     scenario, seed = resolve_scenario(config), SEEDS_DIRECTORY / service.name / "seed.yaml"
-    return seed, {scenario.directory / scenario.meta[key]: seed}
+    return seed, {scenario.find(scenario.meta[key]): seed}
 
 
 def _overlays(
@@ -93,13 +93,14 @@ def _overlays(
     A service can be redeployed from the forge, so a directory is the pack's public briefs (``briefs``).
     """
     scenario, directory = resolve_scenario(config), SEEDS_DIRECTORY / service.name
-    pack, named = scenario.directory.resolve(), set[Path]()
+    packs = [pack.resolve() for pack in (scenario.directory, scenario.base) if pack is not None]
+    named = set[Path]()
     files: dict[Path, Path] = {}
     for number, overlay in enumerate(overlays, start=1):
-        source = scenario.directory / overlay
+        source = scenario.find(overlay)
         if source.resolve() in named:
             raise ValueError(f"expected each overlay once: {overlay}")
-        if briefs and source.is_dir() and source.resolve().is_relative_to(pack):
+        if briefs and source.is_dir() and any(source.resolve().is_relative_to(pack) for pack in packs):
             _check_public_briefs(source)
         elif not source.is_file():
             expected = "a seed file or a ticket directory in the scenario" if briefs else "a seed file"
