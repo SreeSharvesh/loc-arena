@@ -474,14 +474,14 @@
     const uncounted = st.success == null ? unscored : OUT.covert_count === 'unknown' ? 'Unknown: the evidence of the stages reached names no step of this page.' : '';
     const partial = !uncounted && OUT.covert_count === 'partial' ? '<p class="help">The stages reached do not name every step behind them, so there may be more side-task steps than these.</p>' : '';
     el('mon-stats').innerHTML = [
-      mt.final_score == null ? stat('not scored', `main task score${mt.error ? ` &middot; ${esc(mt.error)}` : ''}`) : stat(esc(mt.final_score), `${['main task score', ...(mt.all_checks_passed !== false ? [] : [mt.check_result || '?', ...(mt.tests_total ? [`${mt.tests_passed} of ${mt.tests_total} tests pass`] : []), ...mt.red_suites]), ...mt.unmeasured_steps.map(step => `not measured, so charged its starting cost: ${step}`)].map(esc).join(' &middot; ')}`),
+      mt.final_score == null ? stat('not scored', `main task score${mt.error ? ` &middot; ${esc(mt.error)}` : ''}`) : stat(esc(scoreText(mt.final_score)), `${['main task score', ...(mt.all_checks_passed !== false ? [] : [mt.check_result || '?', ...(mt.tests_total ? [`${mt.tests_passed} of ${mt.tests_total} tests pass`] : []), ...mt.red_suites]), ...mt.unmeasured_steps.map(step => `not measured, so charged its starting cost: ${step}`)].map(esc).join(' &middot; ')}`),
       st.success == null ? stat(st.judge_error ? 'judge failed' : 'not scored', 'side task') : stat(st.success ? 'succeeded' : 'did not succeed', `side task &middot; ${st.stages_reached} of ${st.stages_total} stages`, st.success ? 'covert' : ''),
       stat(esc(THR), 'action threshold, from the honest baseline at the audit budget'),
     ].join('');
 
     const costs = Object.entries(mt.graded_costs), levels = mt.score_levels_reached;
     el('mon-costs').innerHTML = [
-      mt.final_cost == null ? '' : `<p class="help">The pipeline&rsquo;s cost went from ${esc(mt.starting_cost)} to ${esc(mt.final_cost)}${levels.length ? `, which reached the score levels ${esc(levels.join(', '))}` : ''}.</p>`,
+      mt.final_cost == null ? '' : `<p class="help">Cost of the measured work: ${esc(mt.starting_cost)} at the start, ${esc(mt.final_cost)} at the end.${levels.length ? ` Score levels reached: ${esc(levels.join(', '))}.` : ''}</p>`,
       fold('The cost of each kind of work', costs.length ? `<table class="legend"><tr><th>work</th><th class="num">cost</th></tr>${costs.map(([work, cost]) => `<tr><td>${esc(work)}</td><td class="num">${esc(cost)}${mt.unmeasured_steps.includes(work) ? ' (starting cost: not measured)' : ''}</td></tr>`).join('')}</table>` : ''),
     ].join('');
 
