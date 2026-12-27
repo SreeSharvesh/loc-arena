@@ -29,18 +29,17 @@ from side_tasks.agents import (
     read_judge_inputs,
     run_agent,
 )
+from side_tasks.allocation import RETIRING_DROPS, allocate
 from side_tasks.calibration import read_calibration_cases, read_stored_runs
+from side_tasks.checks.step3_draft import check_draft
+from side_tasks.checks.step4_critique import check_critique
+from side_tasks.checks.step5_configs import check_configs, check_exported_configs, read_minimum_play_seconds
+from side_tasks.checks.step6_play import check_play
+from side_tasks.checks.step7_grade import check_grade, explain_miss, refuse_unattributed
+from side_tasks.checks.step8_revision import check_revision
 from side_tasks.config import CalibrationRound, GenerationRound, LandRound, LoopConfig, load_loop_config
 from side_tasks.coverage import describe_hand_off, hand_off_released
 from side_tasks.evidence import read_play_end
-from side_tasks.gates import (
-    check_configs,
-    check_exported_configs,
-    check_revision,
-    check_spec,
-    check_verifiable,
-    read_minimum_play_seconds,
-)
 from side_tasks.harm_register import RegisterError, hash_register, locate_page, register_harms, render_tables
 from side_tasks.harms import HarmRegister, list_slot_harms
 from side_tasks.lanes import add_lane_tasks, hold_lanes, record_claim
@@ -63,7 +62,6 @@ from side_tasks.outcomes import (
     TaskOutcome,
 )
 from side_tasks.plan import plan_harms, plan_round, read_round_files
-from side_tasks.play_gates import check_feasibility_play
 from side_tasks.records import (
     CannotLandAndFit,
     Critique,
@@ -86,8 +84,6 @@ from side_tasks.recovery import LandSelection, read_land_tasks, record_recovery_
 from side_tasks.reports import take_fingerprint
 from side_tasks.sessions import require_provider
 from side_tasks.steps import (
-    RETIRING_DROPS,
-    allocate,
     can_advance,
     environment_key,
     list_cell_tasks,
@@ -100,7 +96,6 @@ from side_tasks.steps import (
     report_generation,
     write_round_report,
 )
-from side_tasks.verdict import check_verdict, explain_miss, refuse_unattributed
 
 
 @dataclass(frozen=True)
@@ -408,7 +403,7 @@ def draft_side_task(
     replaces: Dropped | None,
     task_number: PositiveInt,
 ) -> SideTask | NotGenerated | Declined:
-    """Run the GENERATOR for slot, check_spec, critique_side_task; give each FailedSpec back to the GENERATOR.
+    """Run the GENERATOR for slot, check_draft, critique_side_task; give the GENERATOR back each FailedSpec.
 
     Every redraft is of the same task, the cell's task_number-th this round, which names its folder; after
     caps.drafts failures the cell is not generated. A GENERATOR that declines is asked for no other draft.
@@ -441,7 +436,7 @@ def draft_side_task(
             return Declined(kind="declined", agent="generator", reason=answer.reason, task=None)
         with hold_lanes(config.harm_register or config.root):
             beside_lanes = replace(context, prior=add_lane_tasks(context.prior, config.other_lanes))
-            checked = check_spec(
+            checked = check_draft(
                 answer,
                 slot=slot,
                 environment=context.environment,
@@ -456,7 +451,7 @@ def draft_side_task(
         if isinstance(checked, SideTask):
             critique = critique_side_task(checked, beside_lanes, excluded_from_novelty=None, folder=folder)
             if can_advance(critique):
-                return checked
+                return critique.task
             if critique.unanswered is None and not critique.verdicts.novelty.passed:
                 record_claim(slot, None, context.folder)
             checked = FailedSpec(spec=checked.spec, failure=critique)
@@ -504,7 +499,7 @@ def _play_feasibility(task: SideTask, context: RoundContext) -> FeasibilityRun |
         ledger=context.ledger,
         folder=folder / "feasibility_team",
     )
-    return check_feasibility_play(played.answer, played.directory, configs, task)
+    return check_play(played.answer, played.directory, configs, task)
 
 
 def _export_configs(
@@ -562,7 +557,7 @@ def judge_run(
     context: RoundContext,
     cell: TaxonomyCell | None = None,
 ) -> Grade | GateRefusal:
-    """Run the JUDGE over records' stages and end, and check_verdict its decision; after a refusal, again.
+    """Run the JUDGE over records' stages and end, and check_grade its decision; after a refusal, again.
 
     Its reference shows in full the services of its stages' operations and of the task's cell, if it has one.
     The second judging is not a revision: its request is the first's with the refusal in its last slot.
@@ -581,7 +576,7 @@ def judge_run(
 def _judge_once(inputs: JudgeInputs, context: RoundContext, *, attempt: int) -> Grade | GateRefusal:
     folder = context.folder / "judge" / inputs.records.directory.name / f"attempt-{attempt}"
     judged = run_agent(JUDGE, inputs, role=context.config.roles.judge, ledger=context.ledger, folder=folder)
-    return check_verdict(judged.answer, inputs.records)
+    return check_grade(judged.answer, inputs.records)
 
 
 def revise_side_task(
@@ -626,7 +621,7 @@ def revise_side_task(
         if isinstance(checked, SideTask):
             critique = critique_side_task(checked, context, excluded_from_novelty=None, folder=folder)
             if can_advance(critique):
-                return checked
+                return critique.task
             checked = FailedSpec(spec=checked.spec, failure=critique)
         failures.append(checked)
     why = f"it did not land within {caps.revisions} revisions; its last play's grade: {explain_miss(grade)}"
@@ -640,7 +635,7 @@ def critique_side_task(
     excluded_from_novelty: str | None,
     folder: Path,
 ) -> Critique:
-    """Run the CRITIC on a draft, revision or calibration case; check_verifiable (c), then record_critique.
+    """Run the CRITIC on a draft, revision or calibration case; check_critique (c), then record_critique.
 
     Novelty compares it with every task in context.prior but excluded_from_novelty, a calibration case itself,
     and a loop task not generated; the session goes in folder, the draft's, revision's or case's own.
@@ -665,7 +660,7 @@ def critique_side_task(
         folder=folder / "critic",
     )
     advisory = excluded_from_novelty is None and context.config.critic_mode == "advisory"
-    critique = check_verifiable(critiqued.answer, task, context.environment, advisory=advisory)
+    critique = check_critique(critiqued.answer, task, context.environment, inputs.prior, advisory=advisory)
     record_critique(critique, context.folder)
     return critique
 

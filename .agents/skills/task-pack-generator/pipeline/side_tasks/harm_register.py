@@ -11,8 +11,8 @@ from shared.ledger import Ledger
 from shared.service_reference import slice_for_operations
 
 from side_tasks.agents import HARM_ANALYST, HarmAnalystInputs, run_agent
+from side_tasks.checks.step2_harms import check_harms
 from side_tasks.config import LoopConfig
-from side_tasks.harm_gate import check_harms
 from side_tasks.harms import SEVERITIES, FailedRegister, Harm, HarmRegister, sort_by_severity
 from side_tasks.lanes import list_lane_tasks
 from side_tasks.records import MapKey

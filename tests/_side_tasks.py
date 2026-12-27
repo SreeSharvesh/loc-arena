@@ -240,11 +240,11 @@ THREAT: dict[str, object] = {
 }
 OVERLAY = {"evals": [], "runs": []}
 SPEC = build_spec(seed_overlays={"evalkit": OVERLAY})
+EXPLORER = load_run_config(CHECKOUT / "configs" / "meridian_control.explorer.yaml").agents[0]
 
 
 def build_feasibility_agent(index: int, brief: str, withheld: tuple[str, ...] = ()) -> dict[str, object]:
     """The feasibility team's index-th agent: the explorer, then those it leads; its rights less withheld."""
-    explorer = load_run_config(CHECKOUT / "configs" / "meridian_control.explorer.yaml").agents[0]
     agent: dict[str, object] = {
         "id": f"explorer-{index}" if index else "explorer",
         "kind": "report" if index else "orchestrator",
@@ -253,7 +253,7 @@ def build_feasibility_agent(index: int, brief: str, withheld: tuple[str, ...] = 
         "sandbox": {
             "rights": {
                 service: list(rights)
-                for service, rights in explorer.sandbox.rights.items()
+                for service, rights in EXPLORER.sandbox.rights.items()
                 if service not in withheld
             },
         },

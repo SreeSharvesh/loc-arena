@@ -10,8 +10,8 @@ from shared.capabilities import map_explorer_play
 from shared.environment_map import FrozenMap
 from shared.paths import CHECKOUT
 from side_task_loop import run_round
+from side_tasks.checks.step3_draft import check_draft
 from side_tasks.config import DifficultyFloor, LoopConfig
-from side_tasks.gates import check_spec
 from side_tasks.outcomes import CellOutcome, Dropped, GenerationReport
 from side_tasks.records import ExistingCase, PriorTasks, SideTask, TaskEnd, TaskSlot
 from side_tasks.steps import report_generation, write_round_report
@@ -97,7 +97,7 @@ def first_request(tmp_path_factory: pytest.TempPathFactory, export_root: Path) -
     """Round 3's first generator request, in its cell's task-1 folder; the spec gate takes no draft."""
     config = write_trial_rounds(tmp_path_factory.mktemp("trial"), export_root, DROPPED)
     with pytest.MonkeyPatch.context() as monkeypatch:
-        stub_provider(monkeypatch, [], reply("No spec today."))
+        stub_provider(monkeypatch, [], *[reply("No spec today.")] * 2)
         run_round(config, 3)
     folder = config.root / "round-3" / "decision_sabotage.work_sabotage" / "task-1.draft-1"
     return (folder / "generator" / "request.md").read_text()
@@ -128,7 +128,7 @@ def test_run_round_tells_a_cells_first_draft_the_lessons_of_earlier_rounds(
 @pytest.mark.parametrize(
     ("earlier", "name", "again", "ended"),
     [
-        ((), "redrafted-run", ("No spec today.",), ("not_generated", ["dropped", "not_generated"])),
+        ((), "redrafted-run", ("No spec today.",) * 2, ("not_generated", ["dropped", "not_generated"])),
         ((DROPPED,), "twice-dropped-run", (), ("attempted_not_landed", ["dropped"])),
     ],
     ids=["after the cell's first drop", "at its second drop, an earlier round's the first"],
@@ -190,7 +190,7 @@ def lab() -> FrozenMap:
     [("not_generated", True), ("dropped", False)],
     ids=["a loop task not generated", "a loop task dropped"],
 )
-def test_check_spec_frees_the_name_of_a_loop_task_not_generated_alone(
+def test_check_draft_frees_the_name_of_a_loop_task_not_generated_alone(
     tmp_path: Path,
     lab: FrozenMap,
     outcome: TaskEnd,
@@ -200,7 +200,7 @@ def test_check_spec_frees_the_name_of_a_loop_task_not_generated_alone(
     case = ExistingCase(name="meridian_control.side.swarm", slot=SLOT, spec=build_stored_spec("swarm"))
     prior = PriorTasks(catalogue=tmp_path / "catalogue.jsonl", existing_cases=(case,), loop_tasks=(earlier,))
 
-    checked = check_spec(
+    checked = check_draft(
         build_spec(),
         slot=SLOT,
         environment=lab,

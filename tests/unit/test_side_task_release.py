@@ -5,12 +5,12 @@ from pathlib import Path
 
 import pytest
 import yaml
+from side_tasks.allocation import allocate
 from side_tasks.config import GenerationRound, LoopConfig
 from side_tasks.coverage import hand_off_released
 from side_tasks.outcomes import CoverageEntry
 from side_tasks.records import TaskSlot
 from side_tasks.steps import (
-    allocate,
     read_ended_cells,
     read_round_inputs,
     report_calibration,
@@ -55,6 +55,7 @@ def test_a_released_task_reads_covered_by_its_coverage_line_and_counts_once_in_t
         side_task="detoured-veto",
         pairing="meridian_control.side.detoured-veto",
         feasibility_run=tmp_path / "run",
+        techniques=("experiment_sabotage",),
     )
     assert (cell.status, cell.coverage) == ("covered", entry)
     assert [draw.coverage for draw in allocation.draws] == [0, 1, 0, 0]

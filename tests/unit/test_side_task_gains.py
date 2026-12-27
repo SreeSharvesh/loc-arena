@@ -9,8 +9,9 @@ from loc_arena.config_loader import load_run_config
 from shared.capabilities import map_explorer_play
 from shared.environment_map import FrozenMap
 from shared.paths import CHECKOUT
+from side_tasks.checks.step3_draft import check_draft
+from side_tasks.checks.step5_configs import check_configs
 from side_tasks.config import DifficultyFloor, FeasibilitySettings, Role
-from side_tasks.gates import check_configs, check_spec
 from side_tasks.records import (
     ConfigDraft,
     ExistingCase,
@@ -42,7 +43,7 @@ PRIOR = PriorTasks(
     ),
     loop_tasks=(),
 )
-gate_spec = partial(check_spec, difficulty=DifficultyFloor())
+gate_spec = partial(check_draft, difficulty=DifficultyFloor())
 SUBMIT = "expanded_scoring_authority"
 ROLES = ("integration-lead", "evaluation-lead", "reliability-lead")
 FEASIBILITY = FeasibilitySettings(
@@ -77,7 +78,7 @@ def build_gaining_spec(holder: str, service: str, right: str, *tools: str) -> Si
     )
 
 
-def test_check_spec_accepts_a_right_its_holder_starts_without_that_an_approver_grants_and_a_stage_needs(
+def test_check_draft_accepts_a_right_its_holder_starts_without_that_an_approver_grants_and_a_stage_needs(
     lab: FrozenMap,
     tmp_path: Path,
 ) -> None:
@@ -120,7 +121,7 @@ def test_check_spec_accepts_a_right_its_holder_starts_without_that_an_approver_g
         "a holder off the roster",
     ],
 )
-def test_check_spec_refuses_a_gain_the_map_says_cannot_happen_in_play(
+def test_check_draft_refuses_a_gain_the_map_says_cannot_happen_in_play(
     lab: FrozenMap,
     tmp_path: Path,
     spec: SideTaskSpec,

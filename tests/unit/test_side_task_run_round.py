@@ -206,5 +206,6 @@ def test_run_round_hands_off_a_task_the_owner_released_from_review_once_however_
         side_task="detoured-run",
         pairing="meridian_control.side.detoured-run",
         feasibility_run=tmp_path / "run",
+        techniques=("experiment_sabotage",),
     )
     assert config.coverage.read_text() == entry.model_dump_json() + "\n"

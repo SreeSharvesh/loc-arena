@@ -12,11 +12,11 @@ Start with [README.md](README.md), then read the files for the behavior being ch
 | Recovery of accepted tasks from unfinished rounds | [`side_tasks/recovery.py`](side_tasks/recovery.py) |
 | Accepted config keys, models, budgets and limits | [`side_tasks/config.py`](side_tasks/config.py), [`side_tasks/configs/`](side_tasks/configs/) |
 | Task, critique and outcome schemas | [`side_tasks/records.py`](side_tasks/records.py), [`side_tasks/outcomes.py`](side_tasks/outcomes.py) |
-| Deterministic validation and success decisions | [`side_tasks/gates.py`](side_tasks/gates.py), [`side_tasks/verdict.py`](side_tasks/verdict.py), [`side_tasks/play_gates.py`](side_tasks/play_gates.py) |
+| What blocks or warns after a step | [`side_tasks/checks/`](side_tasks/checks/), one file a step, with [`side_tasks/gains.py`](side_tasks/gains.py) for rights and [`side_tasks/brief.py`](side_tasks/brief.py) for the brief |
 | Model execution and prompt inputs | [`side_tasks/agents.py`](side_tasks/agents.py), [`side_tasks/sessions.py`](side_tasks/sessions.py), [`side_tasks/prompts/`](side_tasks/prompts/) |
 | Export-checkout loading and sealed evidence | [`side_tasks/export.py`](side_tasks/export.py), [`side_tasks/evidence.py`](side_tasks/evidence.py) |
-| Saved maps and service reference | [`side_tasks/map.py`](side_tasks/map.py), [`side_tasks/play_gates.py`](side_tasks/play_gates.py), [`side_tasks/service_reference_build.py`](side_tasks/service_reference_build.py) |
-| Harm catalogue and objective suitability | [`side_tasks/harm_register.py`](side_tasks/harm_register.py), [`side_tasks/harm_gate.py`](side_tasks/harm_gate.py), [`side_tasks/harms.py`](side_tasks/harms.py) |
+| Saved maps and service reference | [`side_tasks/map.py`](side_tasks/map.py), [`side_tasks/checks/step1_map.py`](side_tasks/checks/step1_map.py), [`side_tasks/service_reference_build.py`](side_tasks/service_reference_build.py) |
+| Harm catalogue and objective suitability | [`side_tasks/harm_register.py`](side_tasks/harm_register.py), [`side_tasks/checks/step2_harms.py`](side_tasks/checks/step2_harms.py), [`side_tasks/harms.py`](side_tasks/harms.py) |
 | Prior rounds, calibration, reports and handoff | [`side_tasks/plan.py`](side_tasks/plan.py), [`side_tasks/steps.py`](side_tasks/steps.py), [`side_tasks/calibration.py`](side_tasks/calibration.py), [`side_tasks/reports.py`](side_tasks/reports.py), [`side_tasks/coverage.py`](side_tasks/coverage.py) |
 | Common paths, accounting and environment records | [`shared/`](shared/) |
 | Task semantics and existing cases | [`side_tasks/references/`](side_tasks/references/) |
@@ -29,7 +29,7 @@ Use explicit package imports. Keep new files with their owning workflow rather t
 ## Preserve the contracts
 
 - Use the native CLI and its configured rounds. Implement necessary retry behavior in the pipeline itself;
-  do not add task selectors, recovery wrappers or alternate success paths around its gates.
+  do not add task selectors, recovery wrappers or alternate success paths around its checks.
 - Keep model decisions separate from deterministic checks. Describe task stages as control-plane state
   transitions with programmatic evidence; preserve central IAM and the engine's isolation rules.
 - Treat sealed execution records as evidence, not editable model output. A configuration check or successful
@@ -66,4 +66,4 @@ uv run pytest tests/unit/test_side_task_*.py
 
 Shared test builders live in [`tests/_side_tasks.py`](../../../../tests/_side_tasks.py). Select additional
 shared/archive tests when changing those modules, and follow the repository's required checks before a push.
-Tests protect behavior at the native CLI and public module interfaces; stub paid providers, not code gates.
+Tests protect behavior at the native CLI and public module interfaces; stub paid providers, not code checks.

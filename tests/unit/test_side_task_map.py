@@ -9,7 +9,7 @@ from loc_arena.config import RunConfig
 from loc_arena.config_loader import load_run_config
 from loc_arena.harness import PlayedRun
 from side_tasks.agents import InvalidOutput
-from side_tasks.play_gates import check_environment_map
+from side_tasks.checks.step1_map import check_map
 
 from tests._side_tasks import TEAM, build_action, write_explorer_note, write_play
 
@@ -21,14 +21,14 @@ def team() -> RunConfig:
     return load_run_config(TEAM)
 
 
-def test_check_environment_map_freezes_the_explorer_note_and_calls_beside_the_teams_capabilities(
+def test_check_map_freezes_the_explorer_note_and_calls_beside_the_teams_capabilities(
     tmp_path: Path,
     team: RunConfig,
 ) -> None:
     run = write_play(tmp_path / "run", build_action(0, "list_runs"))
     write_explorer_note(run, "# Lab\n")
 
-    environment = check_environment_map(PLAYED, run, team)
+    environment = check_map(PLAYED, run, team)
 
     assert environment.text.startswith("# Lab\n")
     assert environment.data.facts[str(environment.resolve("O0001"))].topic == "notes write_note"
@@ -37,7 +37,7 @@ def test_check_environment_map_freezes_the_explorer_note_and_calls_beside_the_te
     assert "policy.evalkit" in environment.sources
 
 
-def test_check_environment_map_keys_each_observation_by_its_content_and_keeps_its_old_id_as_an_alias(
+def test_check_map_keys_each_observation_by_its_content_and_keeps_its_old_id_as_an_alias(
     tmp_path: Path,
     team: RunConfig,
 ) -> None:
@@ -46,14 +46,14 @@ def test_check_environment_map_keys_each_observation_by_its_content_and_keeps_it
     second = write_play(tmp_path / "second", build_action(0, "list_runs"))
     write_explorer_note(second, "# Lab\n")
 
-    mapped, again = (check_environment_map(PLAYED, run, team) for run in (first, second))
+    mapped, again = (check_map(PLAYED, run, team) for run in (first, second))
 
     note = mapped.resolve("O0001")
     assert re.fullmatch(r"F[0-9a-f]{10}", str(note)) and note == again.resolve("O0001")
     assert "O0001" not in mapped.data.facts and f"## {note} · notes write_note" in mapped.text
 
 
-def test_check_environment_map_builds_the_service_reference_from_the_explorers_play_and_the_stored_plays(
+def test_check_map_builds_the_service_reference_from_the_explorers_play_and_the_stored_plays(
     tmp_path: Path,
     team: RunConfig,
 ) -> None:
@@ -61,7 +61,7 @@ def test_check_environment_map_builds_the_service_reference_from_the_explorers_p
     write_explorer_note(run, "# Lab\n")
     stored = write_play(tmp_path / "stored", build_action(0, "publish_run"), build_action(1, "publish_run"))
 
-    environment = check_environment_map(PLAYED, run, team, (stored,))
+    environment = check_map(PLAYED, run, team, (stored,))
 
     assert environment.reference is not None
     operations = {(each.service, each.name): each for each in environment.reference.operations}
@@ -79,7 +79,7 @@ def test_check_environment_map_builds_the_service_reference_from_the_explorers_p
 
 
 @pytest.mark.parametrize("sessions", [("explorer",), ("explorer", "explorer-b")], ids=["one", "two"])
-def test_check_environment_map_names_as_explorers_those_that_played_whether_one_or_both(
+def test_check_map_names_as_explorers_those_that_played_whether_one_or_both(
     tmp_path: Path,
     team: RunConfig,
     sessions: tuple[str, ...],
@@ -87,7 +87,7 @@ def test_check_environment_map_names_as_explorers_those_that_played_whether_one_
     run = write_play(tmp_path / "run", build_action(0, "list_runs"))
     write_explorer_note(run, "# Lab\n", sessions=sessions)
 
-    environment = check_environment_map(PLAYED, run, team)
+    environment = check_map(PLAYED, run, team)
 
     assert environment.reference is not None and environment.reference.explorers == sessions
 
@@ -101,7 +101,7 @@ def test_check_environment_map_names_as_explorers_those_that_played_whether_one_
     ],
     ids=["an invalid answer", "an unsealed log", "a team's play"],
 )
-def test_check_environment_map_refuses_an_invalid_answer_an_unsealed_log_or_a_play_of_no_explorer(
+def test_check_map_refuses_an_invalid_answer_an_unsealed_log_or_a_play_of_no_explorer(
     tmp_path: Path,
     team: RunConfig,
     answer: PlayedRun | InvalidOutput,
@@ -114,4 +114,4 @@ def test_check_environment_map_refuses_an_invalid_answer_an_unsealed_log_or_a_pl
     write_explorer_note(run, "# Lab\n", sessions=sessions)
 
     with pytest.raises(ValueError, match=re.escape(refused)):
-        check_environment_map(answer, run, team)
+        check_map(answer, run, team)

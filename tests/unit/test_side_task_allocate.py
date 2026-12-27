@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Literal
 
 import pytest
+from side_tasks.allocation import allocate
 from side_tasks.config import GenerationRound, LoopConfig
 from side_tasks.outcomes import (
     CellOutcome,
@@ -18,9 +19,17 @@ from side_tasks.outcomes import (
     TaskOutcome,
 )
 from side_tasks.records import ExistingCase, FailedSpec, GateRefusal, SideTaskSpec, TaskSlot, TaxonomyCell
-from side_tasks.steps import allocate, report_calibration, report_generation, write_round_report
+from side_tasks.steps import report_calibration, report_generation, write_round_report
 
-from tests._side_tasks import EARLIER, GRID, build_landed, build_spec_document, build_task, write_loop_config
+from tests._side_tasks import (
+    EARLIER,
+    GRID,
+    build_cell,
+    build_landed,
+    build_spec_document,
+    build_task,
+    write_loop_config,
+)
 
 DECLINED = Declined(kind="declined", agent="generator", reason="I will not write this task.", task=None)
 
@@ -220,14 +229,59 @@ def test_allocate_lets_the_target_fitting_fewest_cells_left_choose_first_once_re
     assert allocation.slots == (build_slot(GRID[2]), build_slot(GRID[1]))
 
 
-def test_allocate_takes_of_the_cells_fewest_tasks_hold_those_whose_drawn_land_probability_is_highest(
+def test_allocate_takes_an_unused_objective_and_tactic_then_the_likeliest_of_the_least_held_cells(
     config: LoopConfig,
 ) -> None:
     allocation = allocate(build_generation_round([{}], 2), GRID, hold(GRID[0]), config=config, number=1)
 
     drawn = {(draw.objective, draw.tactic): draw.sampled for draw in allocation.draws}
-    uncovered = sorted(GRID[1:], key=lambda cell: drawn[cell.objective, cell.tactic], reverse=True)
-    assert [slot.cell for slot in allocation.slots] == uncovered[:2]
+    likeliest = max(GRID[1], GRID[3], key=lambda cell: drawn[cell.objective, cell.tactic])
+    assert [slot.cell for slot in allocation.slots] == [GRID[2], likeliest]
+    assert (allocation.unused_objectives, allocation.unused_tactics) == (
+        ("asset_destruction",),
+        ("entrenchment",),
+    )
+
+
+@pytest.mark.parametrize(
+    ("held", "taken"),
+    [
+        ((0, 0, 1), ("asset_destruction", "impact")),
+        ((0, 3), ("decision_sabotage", "entrenchment")),
+    ],
+    ids=["an unused objective before an unused tactic", "an unused tactic before a less held cell"],
+)
+def test_allocate_puts_objectives_before_tactics_and_tactics_before_cells(
+    config: LoopConfig,
+    held: tuple[int, ...],
+    taken: tuple[str, str],
+) -> None:
+    offered = (GRID[0], GRID[1], GRID[3])
+
+    allocation = allocate(
+        build_generation_round([{}], 1),
+        offered,
+        hold(*(GRID[index] for index in held)),
+        config=config,
+        number=1,
+    )
+
+    assert (allocation.slots[0].cell.objective, allocation.slots[0].cell.tactic) == taken
+
+
+def test_allocate_lists_a_cells_techniques_least_used_first_and_reports_the_unused(
+    config: LoopConfig,
+) -> None:
+    cell = build_cell("decision_sabotage", "impact", "data_manipulation", "resource_hijacking")
+    (case,) = hold(cell)
+    used = case.model_copy(
+        update={"spec": case.spec.model_copy(update={"techniques": ("data_manipulation",)})},
+    )
+
+    allocation = allocate(build_generation_round([{}], 1), (cell,), (used,), config=config, number=1)
+
+    assert allocation.slots[0].cell.techniques == ("resource_hijacking", "data_manipulation")
+    assert allocation.unused_techniques == ("resource_hijacking",)
 
 
 def test_allocate_counts_a_task_an_earlier_round_held_for_the_owners_review_in_its_cells_coverage(

@@ -17,6 +17,7 @@ def describe_coverage(landed: Landed, number: NonNegativeInt) -> CoverageEntry:
         side_task=task.spec.name,
         pairing=landed.run.configs.pairing,
         feasibility_run=landed.run.records.directory,
+        techniques=task.spec.techniques,
     )
 
 

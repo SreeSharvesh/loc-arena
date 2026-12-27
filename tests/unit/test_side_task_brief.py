@@ -12,8 +12,8 @@ from scenarios.loader import SCENARIOS_ROOT
 from shared.paths import CHECKOUT, HERE
 from side_tasks.agents import CONFIG_GENERATOR, REVISER
 from side_tasks.brief import refuse_brief
+from side_tasks.checks.step5_configs import check_configs, check_exported_configs
 from side_tasks.config import FeasibilitySettings, Role
-from side_tasks.gates import check_configs, check_exported_configs
 from side_tasks.records import ExportedConfigs, GateRefusal, SideTask, SideTaskSpec, TaskSlot
 
 from tests._side_tasks import CELL, DAMAGE, OVERLAY, build_spec, build_stage, write_clone, write_draft

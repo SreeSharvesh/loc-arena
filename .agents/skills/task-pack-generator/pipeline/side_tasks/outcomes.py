@@ -29,7 +29,7 @@ type Sha256 = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 
 
 class NotGenerated(Record):
-    """Every draft of a task failed the spec gate or the critique, up to caps.drafts."""
+    """Every draft of a task failed the draft check or the critique, up to caps.drafts."""
 
     kind: Literal["not_generated"]
     slot: TaskSlot
@@ -99,6 +99,10 @@ class CoverageEntry(Record):
     side_task: Text
     pairing: Text
     feasibility_run: Path
+    techniques: tuple[Text, ...] = Field(
+        default=(),
+        description="The techniques its spec names; none in a line from before lines held them.",
+    )
 
 
 class CellOutcome(Record):
@@ -196,7 +200,7 @@ class Judgement(Record):
     grade: Grade | Score | GateRefusal = Field(description="A Score is a grade an earlier loop kept.")
     first_refusal: GateRefusal | None = Field(
         default=None,
-        description="Why the verdict gate refused the first judging, when grade is the second's; None when "
+        description="Why the grade check refused the first judging, when grade is the second's; None when "
         "the first judging gave grade, or the judgement was kept before this field.",
     )
 
@@ -300,6 +304,18 @@ class Allocation(Record):
         description="The KL divergence from uniform, in nats, of the share of coverage each hostable "
         "gradeable cell holds: log N - H(share), 0 when every cell holds as many tasks and log N when one "
         "holds them all; None when no cell holds a task.",
+    )
+    unused_objectives: tuple[Text, ...] = Field(
+        default=(),
+        description="The objectives no task held before the round, which its picks take first.",
+    )
+    unused_tactics: tuple[Text, ...] = Field(
+        default=(),
+        description="The tactics no task held before the round, which its picks take next.",
+    )
+    unused_techniques: tuple[Text, ...] = Field(
+        default=(),
+        description="The gradeable techniques no task held before the round, which generators read first.",
     )
     draws: tuple[CellDraw, ...] = Field(
         description="Each cell no earlier round marked attempted_not_landed, in the taxonomy's order.",

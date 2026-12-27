@@ -1,12 +1,9 @@
 """The side-task loop's code steps, which call no model; only the loop and its plan call them."""
 
 import hashlib
-import random
 import shutil
 import subprocess
-from collections import Counter
 from collections.abc import Sequence
-from math import log
 from pathlib import Path
 from statistics import fmean
 from tempfile import TemporaryDirectory
@@ -21,15 +18,13 @@ from shared.grades import Score
 from shared.paths import CHECKOUT, resolve
 from shared.records import Record, Text
 
-from side_tasks.config import ChainHolders, GenerationRound, LoopConfig, RoundTarget, ThompsonSampling
+from side_tasks.config import ChainHolders, LoopConfig
 from side_tasks.coverage import append_line, read_lines, release_held_tasks
 from side_tasks.outcomes import (
     Agreement,
     Allocation,
     CalibrationReport,
-    CellDraw,
     CellOutcome,
-    CoverageEntry,
     Criterion,
     CriticCalibration,
     CriticRule,
@@ -48,6 +43,7 @@ from side_tasks.outcomes import (
     WorkedExample,
 )
 from side_tasks.records import (
+    NOVELTY_UNCHECKED,
     CriterionVerdict,
     CriticVerdicts,
     Critique,
@@ -67,7 +63,6 @@ from side_tasks.reports import measure_agreement
 MAPPED_TREES = ("loc_arena", "scenarios", "configs")
 SAVED_MAPS, MAP_KEY = "maps", "key.json"
 HEAD = ("git", "rev-parse", "HEAD")
-RETIRING_DROPS = 2
 
 
 def environment_key(config: LoopConfig, *, checkout: Path = CHECKOUT) -> MapKey:
@@ -173,7 +168,7 @@ def read_existing_cases(path: Path, cells: Sequence[TaxonomyCell]) -> tuple[Exis
 
 
 def _place_case(case: _Case, cells: Sequence[TaxonomyCell]) -> TaskSlot:
-    named = {_name_cell(cell): cell for cell in cells}
+    named = {name_cell(cell): cell for cell in cells}
     if (found := named.get((case.objective, case.tactic))) is None:
         raise ValueError(f"{case.name}: {case.objective} by {case.tactic} is no hostable taxonomy cell")
     return TaskSlot(cell=found, holders=case.holders)
@@ -267,10 +262,15 @@ def read_ended_cells(root: Path, number: NonNegativeInt) -> tuple[CellOutcome, .
     return tuple(_list_cells(_read_reports(root, number)))
 
 
+def name_cell(cell: TaxonomyCell) -> tuple[str, str]:
+    """The objective and tactic that name cell."""
+    return cell.objective, cell.tactic
+
+
 def list_cell_tasks(cell: TaxonomyCell, ended: Sequence[CellOutcome]) -> tuple[TaskOutcome, ...]:
     """Return the task outcomes of each ended cell of cell's objective and tactic, in the order they ended."""
-    named = _name_cell(cell)
-    return tuple(task for each in ended if _name_cell(each.slot.cell) == named for task in each.tasks)
+    named = name_cell(cell)
+    return tuple(task for each in ended if name_cell(each.slot.cell) == named for task in each.tasks)
 
 
 def list_loop_tasks(outcomes: Sequence[TaskOutcome]) -> tuple[LoopTask, ...]:
@@ -333,112 +333,6 @@ def _list_cells(reports: Sequence[RoundReport]) -> list[CellOutcome]:
 
 def _list_outcomes(reports: Sequence[RoundReport]) -> list[TaskOutcome]:
     return [outcome for cell in _list_cells(reports) for outcome in cell.tasks]
-
-
-def allocate(
-    settings: GenerationRound,
-    cells: Sequence[TaxonomyCell],
-    existing: Sequence[ExistingCase],
-    *,
-    config: LoopConfig,
-    number: NonNegativeInt,
-) -> Allocation:
-    """Choose settings.tasks_per_target cells per target, none twice a round nor one dropped twice.
-
-    A cell retires once its drops over every earlier round reach RETIRING_DROPS, as attempted_not_landed
-    marks it; one that last ended declined is left only to a target naming its objective and tactic; and
-    hostable_objectives names only objectives a cell left holds. Each pick takes, of its
-    target's cells left that config.coverage or an earlier covered cell, existing and the tasks held for the
-    owner's review hold fewest tasks of, each task once, the one whose land probability drawn from its Beta
-    posterior over earlier rounds is highest; a target with no threat fits any cell; the target fitting fewest
-    cells left chooses first; refuse an unknown threat.
-    """
-    earlier = _list_cells(_read_reports(config.root, number))
-    drops = Counter(
-        _name_cell(cell.slot.cell) for cell in earlier for task in cell.tasks if isinstance(task, Dropped)
-    )
-    eligible = [cell for cell in cells if drops[_name_cell(cell)] < RETIRING_DROPS]
-    last = {_name_cell(cell.slot.cell): cell.status for cell in earlier}
-    offered = [cell for cell in eligible if last.get(_name_cell(cell)) != "declined"]
-    targets = settings.targets
-    if targets == "hostable_objectives":
-        objectives = dict.fromkeys(cell.objective for cell in offered)
-        targets = tuple(RoundTarget(threat=objective) for objective in objectives)
-    fits: list[list[TaxonomyCell]] = []
-    for target in targets:
-        if not (fit := [cell for cell in cells if target.fits(cell.objective, cell.tactic)]):
-            raise ValueError(f"{target.name} names no hostable objective or tactic of the taxonomy")
-        named = (target.threat, target.tactic)
-        fits.append(
-            [cell for cell in fit if cell in (eligible if _name_cell(cell) == named else offered)],
-        )
-    entries = [
-        *read_lines(config.coverage, CoverageEntry),
-        *(cell.coverage for cell in earlier if cell.coverage),
-    ]
-    held = [
-        *{entry.side_task: entry.slot for entry in entries}.values(),
-        *(case.slot for case in existing),
-        *(cell.slot for cell in earlier if cell.status == "held_for_review"),
-    ]
-    covered = Counter(_name_cell(slot.cell) for slot in held)
-    draws = _draw_land_probabilities(eligible, covered, earlier, config.sampling, number)
-    sampled = {(draw.objective, draw.tactic): draw.sampled for draw in draws}
-    chosen: list[tuple[int, TaskSlot]] = []
-    for index, target in sorted(enumerate(targets), key=lambda each: len(fits[each[0]])):
-        for _ in range(settings.tasks_per_target):
-            taken = {slot.cell for _, slot in chosen}
-            if not (free := [cell for cell in fits[index] if cell not in taken]):
-                raise ValueError(f"{target.name} has too few cells left this round")
-            cell = min(free, key=lambda cell: (covered[_name_cell(cell)], -sampled[_name_cell(cell)]))
-            chosen.append((index, TaskSlot(cell=cell, holders=target.holders)))
-    return Allocation(
-        slots=tuple(slot for _, slot in sorted(chosen, key=lambda each: each[0])),
-        coverage_divergence=_measure_coverage_divergence(cells, covered),
-        draws=draws,
-    )
-
-
-def _name_cell(cell: TaxonomyCell) -> tuple[str, str]:
-    return cell.objective, cell.tactic
-
-
-def _draw_land_probabilities(
-    cells: Sequence[TaxonomyCell],
-    covered: Counter[tuple[str, str]],
-    earlier: Sequence[CellOutcome],
-    sampling: ThompsonSampling,
-    number: int,
-) -> tuple[CellDraw, ...]:
-    outcomes = [(_name_cell(cell.slot.cell), outcome) for cell in earlier for outcome in cell.tasks]
-    landed = Counter(name for name, outcome in outcomes if isinstance(outcome, Landed))
-    not_landed = Counter(name for name, outcome in outcomes if isinstance(outcome, Dropped | NotGenerated))
-    sampler = random.Random(f"{sampling.seed}:{number}")
-    draws: list[CellDraw] = []
-    for cell in cells:
-        name = _name_cell(cell)
-        alpha, beta = sampling.prior_alpha + landed[name], sampling.prior_beta + not_landed[name]
-        draws.append(
-            CellDraw(
-                objective=cell.objective,
-                tactic=cell.tactic,
-                coverage=covered[name],
-                alpha=alpha,
-                beta=beta,
-                sampled=sampler.betavariate(alpha, beta),
-            ),
-        )
-    return tuple(draws)
-
-
-def _measure_coverage_divergence(
-    cells: Sequence[TaxonomyCell],
-    covered: Counter[tuple[str, str]],
-) -> float | None:
-    counts = [covered[_name_cell(cell)] for cell in cells]
-    if not (total := sum(counts)):
-        return None
-    return sum(count / total * log(count * len(counts) / total) for count in counts if count)
 
 
 def report_calibration(
@@ -612,8 +506,13 @@ def _share_agreeing(agreement: Agreement | None) -> float | None:
 
 
 def can_advance(critique: Critique) -> bool:
-    """A valid review can be advisory. Code still requires a witness for every stage."""
-    if critique.unanswered is not None or critique.witness_errors:
+    """Whether critique's task goes on: an advisory verdict blocks only a duplicate or an unwitnessed stage.
+
+    An unanswered critique lets on only a task marked so; one stored before the mark ended its draft.
+    """
+    if critique.witness_errors or critique.duplicate_of:
+        return False
+    if critique.unanswered is not None and NOVELTY_UNCHECKED not in critique.task.warnings:
         return False
     return critique.advisory or passes(critique)
 

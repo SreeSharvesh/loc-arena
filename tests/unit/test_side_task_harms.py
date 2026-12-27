@@ -13,9 +13,10 @@ from shared.ledger import Ledger
 from shared.paths import CHECKOUT
 from shared.service_reference import Stream
 from side_task_loop import run_round
+from side_tasks.checks.step2_harms import check_harms
+from side_tasks.checks.step3_draft import check_draft
+from side_tasks.checks.step8_revision import check_revision
 from side_tasks.config import DifficultyFloor
-from side_tasks.gates import check_revision, check_spec
-from side_tasks.harm_gate import check_harms
 from side_tasks.harm_register import RegisterError, register_harms, render_tables
 from side_tasks.harms import FailedRegister, HarmRegister, ThreatNote, list_slot_harms
 from side_tasks.map import map_environment
@@ -119,7 +120,6 @@ def test_the_harm_gate_accepts_a_valid_register_however_few_its_harms(
             {"proof": {"stream": "services/crm", "shows": "It."}},
             "its proof is in services/crm, no record stream",
         ),
-        ({"what": "Anyone may call publish_run."}, "its sentence names publish_run, an operation of the lab"),
         ({"holders": ["evaluation-lead", "releng"]}, "its holders ['releng'] are no team roles"),
         (
             {"rights": [DEPLOY], "holders": ["datapipe-engineer", "platform-runner"]},
@@ -144,7 +144,6 @@ def test_the_harm_gate_accepts_a_valid_register_however_few_its_harms(
         "tactic",
         "fact",
         "proof",
-        "sentence",
         "stranger",
         "holder without any of its rights",
         "right none of its holders can hold",
@@ -276,11 +275,11 @@ def test_a_session_after_an_unreadable_reply_gets_it_as_it_came_beside_the_last_
     register = HarmRegister(harms=(build_harm("false-score"),))
     misspelt = HarmRegister(harms=(build_harm("lost-run", severity="medium"),)).model_dump_json()
     unreadable = misspelt.replace('"severity":"medium"', '"severity":"low"')
-    stub_provider(monkeypatch, sent, reply(ungrounded), reply(unreadable), reply(register))
+    stub_provider(monkeypatch, sent, reply(ungrounded), *[reply(unreadable)] * 2, reply(register))
 
     register_harms(config, environment, ledger)
 
-    last = str(sent[2][0]["content"])
+    last = str(sent[3][0]["content"])
     assert "facts the map does not hold: ['O9999']" in last and '"id": "false-score"' in last
     assert "harms.0.severity" in last and r"\"id\":\"lost-run\"" in last
 
@@ -293,12 +292,12 @@ def test_a_register_still_invalid_at_the_cap_stops_the_round_with_its_reasons_an
 ) -> None:
     caps = {"drafts": 1, "revisions": 0, "harm_registers": 2}
     config = write_round_files(tmp_path, export_root, harm_register=None, caps=caps)
-    stub_provider(monkeypatch, sent, reply("I found nothing."), reply("I found nothing."))
+    stub_provider(monkeypatch, sent, *[reply("I found nothing.")] * 4)
 
     with pytest.raises(ValueError, match="no valid register in 2 sessions.*its answer is no HarmRegister"):
         run_round(config, 0)
 
-    assert len(sent) == 2 and list(config.root.glob("maps/*/harms.json")) == []
+    assert len(sent) == 4 and list(config.root.glob("maps/*/harms.json")) == []
 
 
 @pytest.mark.parametrize(
@@ -381,7 +380,7 @@ def test_the_spec_gate_takes_a_harm_the_register_lists_under_the_cells_objective
     harm: str | None,
     reason: str | None,
 ) -> None:
-    checked = check_spec(
+    checked = check_draft(
         SPEC.model_copy(update={"harm": harm}),
         slot=SLOT,
         environment=lab,
@@ -421,7 +420,7 @@ def test_the_spec_gate_refuses_a_harm_an_earlier_task_has_but_one_never_generate
         update={"outcome": outcome, "harm_sentence": harm.what.upper()},
     )
 
-    checked = check_spec(
+    checked = check_draft(
         SPEC.model_copy(update=took),
         slot=SLOT,
         environment=lab,

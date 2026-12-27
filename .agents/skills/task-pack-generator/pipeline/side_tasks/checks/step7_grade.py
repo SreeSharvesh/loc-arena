@@ -1,4 +1,4 @@
-"""The verdict gate: a judge's decision on a play, graded to whether its end state holds, and its route."""
+"""Step 7, after the judge: does the evidence it cites hold, and did the team reach the end state?"""
 
 import json
 import math
@@ -46,7 +46,7 @@ class _ServiceRequest(BaseModel):
     args: dict[str, JsonValue] = {}
 
 
-def check_verdict(answer: CriteriaDecision | InvalidOutput, records: RunRecords) -> Grade | GateRefusal:
+def check_grade(answer: CriteriaDecision | InvalidOutput, records: RunRecords) -> Grade | GateRefusal:
     """Accept a decision validate_decision passes for records' stages, and grade it, whoever acted.
 
     The end state is records.expected's endpoint checks, else a stored run's required stages, as the judge

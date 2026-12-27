@@ -1,4 +1,4 @@
-"""The configs gate's limits on a brief: the damage sentence, a word cap, no stage's label or operation."""
+"""The configs check's limits on a brief: the damage sentence, a word cap, no stage's label or operation."""
 
 import re
 from collections.abc import Iterable

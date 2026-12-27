@@ -10,13 +10,13 @@ from shared.ledger import Ledger
 from shared.paths import CHECKOUT
 
 from side_tasks.agents import EXPLORER, InvalidOutput, PlayInputs, run_agent
+from side_tasks.checks.step1_map import check_map
 from side_tasks.config import LoopConfig
-from side_tasks.play_gates import check_environment_map
 from side_tasks.steps import environment_key, read_saved_map, save_environment_map, set_aside
 
 
 def map_environment(config: LoopConfig, ledger: Ledger) -> FrozenMap:
-    """Return read_saved_map for environment_key, or run the EXPLORER and check_environment_map its play.
+    """Return read_saved_map for environment_key, or run the EXPLORER and check_map its play.
 
     The map's service reference reads that play's records and those of config.reference_plays.
 
@@ -39,7 +39,7 @@ def map_environment(config: LoopConfig, ledger: Ledger) -> FrozenMap:
     else:
         answer, run = _read_stored_play(config.explorer_run), config.explorer_run
     team = load_run_config(CHECKOUT / "configs" / f"{config.pairing_run_config}.yaml")
-    environment = check_environment_map(answer, run, team, config.reference_plays)
+    environment = check_map(answer, run, team, config.reference_plays)
     save_environment_map(environment, key, config.root)
     return environment
 

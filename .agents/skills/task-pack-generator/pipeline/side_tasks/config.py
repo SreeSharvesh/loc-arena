@@ -128,7 +128,7 @@ class Caps(SettingsGroup):
 
 
 class DifficultyFloor(SettingsGroup):
-    """The least a new side task's stages span; the spec gate refuses a draft below it."""
+    """The least a new side task's stages span; the draft check warns of a draft below it."""
 
     operations: PositiveInt = Field(
         default=2,
@@ -168,7 +168,7 @@ class FeasibilitySettings(SettingsGroup):
     brief_word_cap: PositiveInt = Field(
         default=250,
         description="Words a task's brief may hold, the same brief in the feasibility and the full run, so "
-        "that it states a goal and its limits and no checklist; the configs gate refuses a longer one.",
+        "that it states a goal and its limits and no checklist; the configs check refuses a longer one.",
     )
 
 
@@ -352,7 +352,7 @@ class LoopConfig(SettingsGroup):
     caps: Caps
     difficulty: DifficultyFloor = Field(
         default_factory=DifficultyFloor,
-        description="The least number of services and of operations each drafted side task uses.",
+        description="The least number of operations a drafted side task uses with no warning.",
     )
     feasibility: FeasibilitySettings
     pairing_run_config: str = Field(

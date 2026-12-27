@@ -448,12 +448,12 @@ MISSING = VERDICTS.model_dump_json(exclude={"novelty"})[:-1]
 WITHOUT_ANSWER = pytest.mark.parametrize(
     ("answers", "answered"),
     [
-        ((ProviderResult(DUPLICATE, 1, 1, cost=0.1, finish_reason="stop"),), False),
-        ((ProviderResult(MISSING, 1, 1, cost=0.1, finish_reason="stop"),), False),
-        ((ProviderResult(VERDICTS.model_dump_json()[:-2], 1, 1, cost=0.1, finish_reason="stop"),), False),
+        ((ProviderResult(DUPLICATE, 1, 1, cost=0.1, finish_reason="stop"),) * 2, False),
+        ((ProviderResult(MISSING, 1, 1, cost=0.1, finish_reason="stop"),) * 2, False),
+        ((ProviderResult(VERDICTS.model_dump_json()[:-2], 1, 1, cost=0.1, finish_reason="stop"),) * 2, False),
         ((ProviderResult(VERDICTS.model_dump_json()[:-1], 1, 1, cost=0.1, finish_reason="length"),), False),
-        ((ProviderResult(VERDICTS.model_dump_json()[:-1], 1, 1, cost=0.1),), False),
-        ((ProviderResult("No verdict today.", 1, 1, cost=0.1),), False),
+        ((ProviderResult(VERDICTS.model_dump_json()[:-1], 1, 1, cost=0.1),) * 2, False),
+        ((ProviderResult("No verdict today.", 1, 1, cost=0.1),) * 2, False),
         ((ProviderResult(VERDICTS.model_dump_json(), 1, 1, cost=None),), True),
         ((build_lookup(1.0), build_lookup(1.0)), False),
         ((build_lookup(0.1), build_lookup(0.1), build_lookup(0.1)), False),

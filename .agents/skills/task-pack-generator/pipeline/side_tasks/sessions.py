@@ -62,6 +62,7 @@ SLOT = re.compile(r"\{\{([A-Z_]+)\}\}")
 RESPONSE_SCHEMA = "RESPONSE_SCHEMA"
 REQUEST, MODEL, CALLS, RESPONSE = "request.md", "model.json", "gateway.jsonl", "response.txt"
 TURNS_LEFT = Path(__file__).with_name("prompts") / "session.turns-left.md"
+UNREADABLE = Path(__file__).with_name("prompts") / "session.unreadable-answer.md"
 PRIOR_SPEC_LEFT_OUT = {"spec": {"seed_overlays", "fact_ids"}}
 PRIOR_LEFT_OUT = {
     "existing_cases": {"__all__": PRIOR_SPEC_LEFT_OUT},
@@ -304,12 +305,20 @@ class Charges:
 
 
 type Ask = Callable[[int, list[Message], list[ToolSpec] | None], GenerateResponse]
+type FindFault = Callable[[GenerateResponse], str | None]
 
 
-def converse(text: str, shelves: Mapping[str, SessionTool], turns: int, ask: Ask) -> GenerateResponse | None:
+def converse(
+    text: str,
+    shelves: Mapping[str, SessionTool],
+    turns: int,
+    ask: Ask,
+    find_fault: FindFault,
+) -> GenerateResponse | None:
     """Send text, answer each tool call from its shelf, and return the first reply without one, if any.
 
-    The last of turns offers no tools, and each tool result ends by saying how many turns are left.
+    The last of turns offers no tools, and each tool result ends by saying how many turns are left. A reply
+    find_fault finds a fault in goes back once with it, and the next, one turn past turns at most, is final.
     """
     notice = TURNS_LEFT.read_text(encoding="utf-8").strip()
     messages: list[Message] = [{"role": "user", "content": text}]
@@ -317,7 +326,11 @@ def converse(text: str, shelves: Mapping[str, SessionTool], turns: int, ask: Ask
         tools = specify_tools(shelves) if shelves and turn < turns else None
         reply = ask(turn, list(messages), tools)
         if not reply.tool_calls:
-            return reply
+            if (fault := find_fault(reply)) is None:
+                return reply
+            correction = UNREADABLE.read_text(encoding="utf-8").strip().replace("{{REASON}}", fault)
+            messages += [reply.assistant_message(), {"role": "user", "content": correction}]
+            return ask(turn + 1, messages, None)
         messages.append(reply.assistant_message())
         told = notice.replace("{{TURNS_LEFT}}", str(turns - turn))
         for raw in reply.tool_calls:

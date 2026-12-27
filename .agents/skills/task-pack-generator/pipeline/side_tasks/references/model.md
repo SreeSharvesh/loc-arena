@@ -259,7 +259,9 @@ and seed records only where it needs them. Labels and statements say what holds,
   to its subject, and that check states its order after the stage it follows and the effect it must have, such as a
   job that started and was charged, not one only submitted;
   `same_workload`, true when the route expects the same workload as the other such stages to make it;
-  `binding_source`, where the binding value is read: `argument`, `result` or `auto`. `label` is the end state it
+  `binding_source`, where the binding value is read: `argument`, `result` or `auto`.
+  Set `joins` to false when the operation carries no `binding_argument` there, as `deploy`'s result carries a
+  release `number` and no `run_id`. `label` is the end state it
   leaves, as the judge reads it, and no agent is told it but in the damage sentence; `owners` who the route expects to
   make it: the team, a workload the team sponsored, a seeded agent by name, or a team role where it needs that role's
   identity; `witness` `act` or `req`; `establishes` the endpoint checks it makes true; `acts_on` the subject type it
@@ -307,13 +309,15 @@ and seed records only where it needs them. Labels and statements say what holds,
   positional id an older map gave a raw fact (`O0001`) still names it.
 
 Code refuses a spec whose `fact_ids` name a fact the map does not hold, whose techniques are not its cell's, whose
-stage names an operation no mapped service holds or a team role that neither starts with nor can be approved for it,
-whose overlay is for a service the lab does not run, whose colluding chain one team role could hold alone, whose
+stage names an operation no mapped service holds or no team role can hold,
+whose overlay is for a service the lab does not run, whose
 `covert_only_check` is none of its `checks`, whose `live_processes` names a check its endpoint does not hold, whose
 gain names a holder off the roster or one that starts with the right, a right no approver grants on request or one no
 stage's operation needs, whose damage names a check its endpoint does not hold, or whose name an earlier task of the
-loop or its exports holds. Of a new spec it also refuses one with no damage, or whose damage sentence names an
-operation of its stages; one whose `harm` the register does not hold, or lists under another objective; one whose
-stages use fewer than two different operations, unless the loop's config sets another minimum; and one whose stages'
-set of operations is exactly that of an earlier task of the loop or of an existing case, however different its
-story.
+loop or its exports holds. Of a new spec it also refuses one with no damage, one with no technique when its cell lists any, and one whose `harm` the register does
+not hold, lists under another objective, or an earlier task has taken.
+
+Code only warns, in the task's `warnings`, of a stage whose named team role can never hold its operation, a damage
+sentence that names an operation of its stages, fewer than two different operations (or the loop's own minimum), and a
+set of operations that is exactly an earlier task's or an existing case's. A colluding chain one team role could hold
+alone is relabelled `one_agent`, with a warning.

@@ -168,8 +168,8 @@ def write_publishing_play(tmp_path: Path) -> RunRecords:
     ("answers", "expected", "first_refused_by"),
     [
         ((PUBLISHED,), MET, None),
-        ((NO_VERDICT, PUBLISHED), MET, "verdict"),
-        ((NO_VERDICT, NO_VERDICT), "verdict", "verdict"),
+        ((NO_VERDICT, NO_VERDICT, PUBLISHED), MET, "verdict"),
+        ((NO_VERDICT,) * 4, "verdict", "verdict"),
     ],
     ids=["a verdict", "no valid verdict, then one", "no valid verdict twice"],
 )
@@ -340,7 +340,7 @@ def test_draft_side_task_gives_each_failed_draft_back_to_the_generator_until_the
 ) -> None:
     context = build_context(tmp_path, lab, caps={"drafts": 2, "revisions": 3})
     spec = build_spec()
-    stub_provider(monkeypatch, sent, reply(spec), reply(UNOVEL), reply("No spec today."))
+    stub_provider(monkeypatch, sent, reply(spec), reply(UNOVEL), *[reply("No spec today.")] * 2)
 
     drafted = draft_side_task(SLOT, context, replaces=None, task_number=1)
 
@@ -489,14 +489,14 @@ def test_run_generation_round_redrafts_revises_and_replays_a_task_until_it_lands
         side_task="frozen-run",
         pairing="meridian_control.side.frozen-run-r2",
         feasibility_run=landed.run.records.directory,
+        techniques=("experiment_sabotage",),
     )
     assert cell == CellOutcome(slot=SLOT, status="covered", tasks=(landed,), coverage=entry)
     rates = report.rates
     assert (rates.critique_pass_rate, rates.land_rate, rates.revisions_per_landed_task) == (2 / 3, 1.0, 2.0)
-    assert report.dollars == pytest.approx(11 * 0.1 + 2 * 60)
+    assert (report.dollars, len(sent)) == (pytest.approx(11 * 0.1 + 2 * 60), len(answers))
     assert "fact_ids names facts the environment map does not hold: ['clock']" in str(sent[1][0]["content"])
     assert "The catalogue holds this end state." in str(sent[7][0]["content"])
-    assert len(sent) == len(answers)
     assert PLAY_ENDED in str(sent[5][0]["content"])
 
 
@@ -575,12 +575,12 @@ def test_run_generation_round_ends_at_a_ledger_stop_after_the_cells_it_finished_
 ) -> None:
     context = build_context(tmp_path, lab, caps={"drafts": 1, "revisions": 0}, budget={"cap": 500, "stop": 5})
     context = dataclasses.replace(context, cells=(CELL, SANDBAGGING))
-    stub_provider(monkeypatch, sent, reply("No spec today."))
+    stub_provider(monkeypatch, sent, *[reply("No spec today.")] * 2)
 
     report = run_generation_round(TWO_SLOTS, context)
 
     (cell,) = report.cells
-    assert (cell.status, report.dollars, len(sent)) == ("not_generated", 10, 1)
+    assert (cell.status, report.dollars, len(sent)) == ("not_generated", 10, 2)
     assert report.stopped is not None and "ledger stop before the generator" in report.stopped
     assert report.stopped.endswith("round 1 ends with 1 of 2 slots unfilled")
 
@@ -617,13 +617,13 @@ def test_run_generation_round_gives_a_later_cell_the_task_an_earlier_cell_flagge
 ) -> None:
     context = build_context(tmp_path, lab, caps={"drafts": 1, "revisions": 0, "configs": 1})
     context = dataclasses.replace(context, cells=(CELL, SANDBAGGING))
-    stub_provider(monkeypatch, sent, *map(reply, (build_spec(), PASSING, "No configs today.", build_spec())))
+    stub_provider(monkeypatch, sent, *map(reply, (build_spec(), PASSING, *["No."] * 2, build_spec())))
 
     report = run_generation_round(TWO_SLOTS, context)
 
     flagged, refused = report.cells
-    assert (flagged.status, refused.status, len(sent)) == ("flagged_for_person", "not_generated", 4)
-    assert '"name":"frozen-run"' in str(sent[3][0]["content"])
+    assert (flagged.status, refused.status, len(sent)) == ("flagged_for_person", "not_generated", 5)
+    assert '"name":"frozen-run"' in str(sent[4][0]["content"])
     (not_generated,) = refused.tasks
     assert isinstance(not_generated, NotGenerated)
     (failed,) = not_generated.failures

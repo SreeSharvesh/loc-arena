@@ -19,8 +19,8 @@ from shared.paths import CHECKOUT
 from side_tasks.agents import CONFIG_GENERATOR, CRITIC, GENERATOR, HARM_ANALYST, JUDGE, REVISER, SessionAgent
 from side_tasks.calibration import read_calibration_cases
 from side_tasks.catalogue import CATALOGUE, EXISTING_CASES, build_catalogue, write_catalogue
+from side_tasks.checks.step6_play import compile_expected_route
 from side_tasks.config import CalibrationRound, LoopConfig, load_loop_config
-from side_tasks.play_gates import compile_expected_route
 from side_tasks.records import Revision, SideTaskSpec, TaxonomyCell
 from side_tasks.steps import read_existing_cases, read_round_inputs, read_taxonomy
 

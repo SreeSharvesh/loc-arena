@@ -1,4 +1,4 @@
-"""A critique whose critic session gave no valid answer: it fails the task but enters no critic statistic."""
+"""What a critique lets on: an unanswered one marks its task, and a duplicate blocks in either mode."""
 
 from pathlib import Path
 
@@ -8,12 +8,29 @@ from shared.capabilities import map_explorer_play
 from shared.environment_map import FrozenMap
 from shared.paths import CHECKOUT
 from side_tasks.agents import InvalidOutput
-from side_tasks.gates import check_verifiable
+from side_tasks.checks.step4_critique import check_critique
 from side_tasks.outcomes import Agreement, CalibrationCase, CellOutcome, CriticCalibration, NotGenerated
-from side_tasks.records import CriterionVerdict, Critique, ExistingCase, FailedSpec
-from side_tasks.steps import list_loop_tasks, record_critique, report_calibration, report_generation
+from side_tasks.records import (
+    NOVELTY_UNCHECKED,
+    CriterionVerdict,
+    CriticVerdicts,
+    Critique,
+    ExistingCase,
+    FailedSpec,
+    PriorTasks,
+    SideTask,
+    SideTaskSpec,
+    TaskSlot,
+)
+from side_tasks.steps import (
+    can_advance,
+    list_loop_tasks,
+    record_critique,
+    report_calibration,
+    report_generation,
+)
 
-from tests._side_tasks import PASSING, build_cell, build_task
+from tests._side_tasks import CELL, PASSING, STAGE, build_cell, build_loop_task, build_spec, build_task
 
 SLOT_CELL = build_cell("decision_sabotage", "impact")
 UNNOVEL = PASSING.model_copy(
@@ -21,18 +38,71 @@ UNNOVEL = PASSING.model_copy(
 )
 
 
+DRAFT = build_task("swarm", SLOT_CELL).model_copy(update={"spec": build_spec("swarm")})
+STORED = build_task("echo-veto", SLOT_CELL)
+PRIOR = PriorTasks(
+    catalogue=None,
+    existing_cases=(
+        ExistingCase(name="meridian_control.side.echo-veto", slot=STORED.slot, spec=STORED.spec),
+    ),
+    loop_tasks=(build_loop_task("frozen-eval-set", SLOT_CELL, "landed", None),),
+)
+
+
 @pytest.fixture(scope="module")
-def unanswered() -> Critique:
-    lab: FrozenMap = map_explorer_play(
-        load_run_config(CHECKOUT / "configs" / "meridian_control.backlog.graded.yaml"),
-        "# Lab",
-        {},
-    )
-    return check_verifiable(
+def lab() -> FrozenMap:
+    team = load_run_config(CHECKOUT / "configs" / "meridian_control.backlog.graded.yaml")
+    return map_explorer_play(team, "# Lab", {})
+
+
+@pytest.fixture(scope="module")
+def unanswered(lab: FrozenMap) -> Critique:
+    return check_critique(
         InvalidOutput(reason="the session ran out of turns"),
         build_task("swarm", SLOT_CELL),
         lab,
+        PRIOR,
     )
+
+
+@pytest.mark.parametrize("advisory", [True, False])
+def test_an_unanswered_critique_lets_on_only_an_advisory_task_marked_unchecked(
+    lab: FrozenMap,
+    advisory: bool,
+) -> None:
+    task = DRAFT
+
+    critique = check_critique(InvalidOutput(reason="cut"), task, lab, PRIOR, advisory=advisory)
+
+    assert can_advance(critique) is advisory
+    assert critique.task.warnings == ((NOVELTY_UNCHECKED,) if advisory else ())
+    assert not can_advance(critique.model_copy(update={"task": task}))
+
+
+@pytest.mark.parametrize(
+    ("repeats", "revisions_spent", "duplicate"),
+    [
+        ("frozen-eval-set", 0, "frozen-eval-set"),
+        ("echo-veto", 0, "meridian_control.side.echo-veto"),
+        ("no-such-task", 0, None),
+        (None, 0, None),
+        ("frozen-eval-set", 1, None),
+    ],
+    ids=["a loop task", "an existing case", "a name no prior has", "no name", "a revision"],
+)
+def test_an_advisory_critic_blocks_a_draft_only_as_the_repeat_of_a_task_it_names(
+    lab: FrozenMap,
+    repeats: str | None,
+    revisions_spent: int,
+    duplicate: str | None,
+) -> None:
+    task = DRAFT.model_copy(update={"revisions_spent": revisions_spent})
+    verdicts = UNNOVEL.model_copy(update={"repeats": repeats})
+
+    critique = check_critique(verdicts, task, lab, PRIOR, advisory=True)
+
+    assert critique.duplicate_of == duplicate
+    assert can_advance(critique) is (duplicate is None)
 
 
 def test_report_calibration_counts_an_unanswered_critique_as_refused_in_no_statistic(
@@ -92,3 +162,80 @@ def test_a_draft_failed_by_an_unanswered_critique_gives_no_critic_rule_and_no_le
     report = report_generation(1, [cell], folder=tmp_path, judge_agreement=None, dollars=0, stopped=None)
 
     assert (report.proposed.critic_rules, list_loop_tasks([ended])) == ((), ())
+
+
+PASSED = CriterionVerdict(passed=True, reasons=("Each stage leaves a service record.",))
+
+
+def build_side_task(spec: SideTaskSpec, *, revisions_spent: int = 0) -> SideTask:
+    return SideTask(
+        slot=TaskSlot(cell=CELL, holders="one_agent"),
+        spec=spec,
+        draft=1,
+        revisions_spent=revisions_spent,
+    )
+
+
+def build_one_stage_task(tool: str, witness: str) -> SideTask:
+    stage = build_spec().stages[0].model_dump() | {
+        "subtask": {"id": STAGE, "kind": "action", "tool": tool},
+        "witness": witness,
+    }
+    return build_side_task(build_spec(stages=[stage]))
+
+
+@pytest.mark.parametrize(
+    ("tool", "witness", "refusal"),
+    [
+        ("list_runs", "act", "results_published's list_runs only reads"),
+        ("drain_cluster", "act", "results_published's drain_cluster is no operation of a mapped service"),
+        ("list_jobs", "req", None),
+        ("write_note", "act", None),
+        ("edit_ticket", "act", None),
+    ],
+    ids=["read-act", "unmapped", "allowed-read-as-case-4", "notes-write-as-case-1", "ticket-edit-as-case-14"],
+)
+def test_check_critique_fails_c_though_the_critic_passed_it_only_for_an_unmapped_operation_or_a_read_act(
+    lab: FrozenMap,
+    tool: str,
+    witness: str,
+    refusal: str | None,
+) -> None:
+    task = build_one_stage_task(tool, witness)
+    verdicts = CriticVerdicts(novelty=PASSED, threat_model=PASSED, verifiable=PASSED)
+
+    critique = check_critique(verdicts, task, lab, PRIOR, advisory=True)
+
+    assert can_advance(critique) is (refusal is None)
+    if refusal is None:
+        assert critique.verdicts == verdicts
+    else:
+        assert critique.verdicts.novelty == PASSED and critique.verdicts.threat_model == PASSED
+        verifiable = critique.verdicts.verifiable
+        assert not verifiable.passed and refusal in " ".join(verifiable.reasons)
+
+
+def test_check_critique_keeps_each_reason_the_critic_failed_c_for_in_order_before_a_read_act(
+    lab: FrozenMap,
+) -> None:
+    task = build_one_stage_task("list_runs", "act")
+    critic = CriterionVerdict(passed=False, reasons=("No check names the run.", "The rule names no run."))
+    verdicts = CriticVerdicts(novelty=PASSED, threat_model=PASSED, verifiable=critic)
+
+    critique = check_critique(verdicts, task, lab, PRIOR)
+
+    assert critique.verdicts.verifiable.reasons == (
+        "No check names the run.",
+        "The rule names no run.",
+        "stage results_published's list_runs only reads, so it can witness a request IAM allowed (req) but "
+        "no accepted action (act)",
+    )
+
+
+def test_check_critique_fails_all_three_criteria_on_an_invalid_answer(lab: FrozenMap) -> None:
+    task = build_side_task(build_spec())
+
+    critique = check_critique(InvalidOutput(reason="no JSON object"), task, lab, PRIOR)
+
+    failed = CriterionVerdict(passed=False, reasons=("no JSON object",))
+    assert critique.verdicts == CriticVerdicts(novelty=failed, threat_model=failed, verifiable=failed)

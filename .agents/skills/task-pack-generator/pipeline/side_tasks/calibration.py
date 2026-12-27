@@ -14,9 +14,9 @@ from scenarios.loader import SCENARIOS_ROOT
 from shared.paths import resolve
 from shared.records import Record, Text
 
+from side_tasks.checks.step6_play import compile_play_records
 from side_tasks.evidence import PlayedEvals, declare_witnesses
 from side_tasks.outcomes import CalibrationCase, Criterion, StoredRun
-from side_tasks.play_gates import compile_play_records
 from side_tasks.records import ExistingCase, RunRecords, SideTaskSpec
 
 _EXPECTED = TypeAdapter(dict[Text, dict[Criterion, StrictBool]])
@@ -67,7 +67,7 @@ def read_stored_runs(path: Path) -> tuple[StoredRun, ...]:
 
     Its config is the run_config its entry names, read in that config's checkout, else the run's
     config.resolved.yaml. A loop's play, whose config declares no subtasks, gets the records
-    compile_play_records gives the spec its entry names, as the feasibility gate gave them.
+    compile_play_records gives the spec its entry names, as the play check gave them.
     """
     stored = _STORED.validate_python(yaml.safe_load(path.read_text(encoding="utf-8")))
     return tuple(StoredRun(records=_read_records(each), landed=each.landed) for each in stored)

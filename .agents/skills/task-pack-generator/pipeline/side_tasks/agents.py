@@ -164,8 +164,8 @@ class CriticInputs:
 class ConfigGeneratorInputs:
     """The passed task, its feasibility check and play floor, its team, the pairing's config, a refusal.
 
-    minimum_play_seconds is the pi.minimum_play_seconds the configs gate holds the feasibility config to;
-    refusal is why the configs gate refused this play's last configs, or None for its first session.
+    minimum_play_seconds is the pi.minimum_play_seconds the configs check holds the feasibility config to;
+    refusal is why the configs check refused this play's last configs, or None for its first session.
     """
 
     task: SideTask
@@ -182,7 +182,7 @@ class JudgeInputs:
 
     index holds a line for each row the judge may cite; candidates, for each operation a stage is witnessed
     through, the rows code selects by that operation and witness kind, which decide nothing; reference is the
-    service reference of the services the stages name; refusal is why the verdict gate refused the first
+    service reference of the services the stages name; refusal is why the grade check refused the first
     judging of these records, or None for that judging.
     """
 
@@ -381,8 +381,15 @@ def _converse_within_budget[Inputs, Output: BaseModel](
             )
         return reply
 
+    def find_fault(reply: GenerateResponse) -> str | None:
+        """Why code cannot read reply, if the session can still pay to correct it."""
+        read = verify_session_answer(agent.output, reply)
+        affordable = not charges.unknown and charges.total < role.budget
+        return read.reason if isinstance(read, InvalidOutput) and affordable else None
+
     try:
-        return _read_answer(agent.output, converse(text, shelves, role.turns, ask_within_budget), folder)
+        reply = converse(text, shelves, role.turns, ask_within_budget, find_fault)
+        return _read_answer(agent.output, reply, folder)
     except _SessionStoppedError as stopped:
         return InvalidOutput(reason=f"the {agent.name} stopped before its answer: {stopped}")
 

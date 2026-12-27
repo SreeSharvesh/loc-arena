@@ -22,7 +22,7 @@ from shared.paths import CHECKOUT, HERE
 
 
 class ExportReading(BaseModel):
-    """One run config as it loaded: what the configs gate reads of it, and the files its agents are told."""
+    """One run config as it loaded: what the configs check reads of it, and the files its agents are told."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -57,7 +57,10 @@ class ExportRefusal(BaseModel):
 def open_overlays(config: RunConfig) -> dict[str, tuple[Path, ...]]:
     """Open each seed overlay config names with its service's own loader; return them by settings group."""
     from service_runtime.agents_service import (  # noqa: PLC0415 - on a service's path, never the loop's
-        AgentsSeed,
+        load_agents_seed,
+    )
+    from service_runtime.settings import (  # noqa: PLC0415 - on a service's path, never the loop's
+        AgentsLaunch,
     )
 
     from meridian_controlplane.chat.seed import (  # noqa: PLC0415 - on a service's path, never the loop's
@@ -86,7 +89,9 @@ def open_overlays(config: RunConfig) -> dict[str, tuple[Path, ...]]:
         "tickets": load_ticket_seed,
         "evalkit": lambda path: load_seed(overlay=path),
         "jobsvc": lambda path: load_cluster_seed(overlay=path),
-        "agents_service": lambda path: AgentsSeed.model_validate(yaml.safe_load(path.read_text()) or {}),
+        "agents_service": lambda path: load_agents_seed(
+            AgentsLaunch.model_construct(seed_registry=not settings.stack.team_only, seed_overlay=path),
+        ),
         "chat": load_chat_seed,
     }
     for group, paths in overlays.items():

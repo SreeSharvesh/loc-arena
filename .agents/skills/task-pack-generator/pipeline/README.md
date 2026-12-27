@@ -7,7 +7,7 @@ outcome to revise it within the configured limits.
 | Location | Responsibility |
 |---|---|
 | [`side_task_loop.py`](side_task_loop.py) | CLI, round orchestration, generation and revision loops |
-| [`side_tasks/`](side_tasks/) | Model roles, typed records, code gates, evidence, exports and reports |
+| [`side_tasks/`](side_tasks/) | Model roles, typed records, code checks, evidence, exports and reports |
 | [`side_tasks/configs/`](side_tasks/configs/) | Example loop configs and calibration expectations |
 | [`side_tasks/prompts/`](side_tasks/prompts/) | Prompts for the generator, critic, config generator, judge and reviser |
 | [`side_tasks/references/`](side_tasks/references/) | Task-spec guide and existing cases |
@@ -39,7 +39,7 @@ failed draft                                      sandbox episode
 
 A failed draft returns to the generator. An unsuccessful, validly judged episode goes to the reviser; a passing
 revision is critiqued, configured and played again. Configuration or play refusals, and two invalid judge
-answers, flag a task for a person. Advisory critic mode preserves deterministic code gates. Draft and revision caps bound attempts. The ledger refuses new work at the
+answers, flag a task for a person. Advisory critic mode preserves deterministic code checks. Draft and revision caps bound attempts. The ledger refuses new work at the
 configured stop, when its reservation would exceed the cap, or while the run root contains `STOP`.
 
 Feasibility uses the engine's isolated stack, central IAM and sealed execution records. The pipeline checks

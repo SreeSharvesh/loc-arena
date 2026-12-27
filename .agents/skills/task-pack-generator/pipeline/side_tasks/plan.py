@@ -4,6 +4,7 @@ from collections.abc import Sequence
 
 from shared.ledger import Ledger
 
+from side_tasks.allocation import allocate
 from side_tasks.calibration import read_calibration_cases, read_stored_runs
 from side_tasks.config import CalibrationRound, LandRound, LoopConfig
 from side_tasks.harm_register import find_other_register, read_known_register, require_fit
@@ -13,7 +14,6 @@ from side_tasks.outcomes import CellOutcome, RoundInputs
 from side_tasks.records import PriorTasks, TaskSlot, TaxonomyCell
 from side_tasks.recovery import read_land_tasks
 from side_tasks.steps import (
-    allocate,
     environment_key,
     list_loop_tasks,
     rate_hand_checks,
@@ -89,7 +89,13 @@ def plan_round(config: LoopConfig, number: int) -> str:
         ]
         worst, spending = worst + len(flagged) * landing, "each task spending every cap"
     else:
-        slots = allocate(settings, cells, prior.existing_cases, config=config, number=number).slots
+        allocation = allocate(settings, cells, prior.existing_cases, config=config, number=number)
+        slots = allocation.slots
+        lines += [
+            f"no task yet: objectives {', '.join(allocation.unused_objectives) or 'none'}; "
+            f"tactics {', '.join(allocation.unused_tactics) or 'none'}; "
+            f"techniques {', '.join(allocation.unused_techniques) or 'none'}",
+        ]
         lines += _describe_slots(slots, config, prior)
         if settings.hand_checks:
             agreement = rate_hand_checks(settings.hand_checks, config.root, number)

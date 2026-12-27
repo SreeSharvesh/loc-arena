@@ -1,4 +1,4 @@
-"""What the map says a team role holds and can gain in play, and the gates' refusals of a spec's gains."""
+"""What the map says a team role holds and can gain in play, and the checks' refusals of a spec's gains."""
 
 from collections.abc import Collection, Mapping
 
@@ -63,6 +63,20 @@ def can_hold(member: RosterMember, approved: Mapping[str, Collection[str]], serv
         or right in approved.get(service, ())
         or right in member.starting_grants.get(service, ())
     )
+
+
+def read_holders(environment: FrozenMap) -> dict[str, set[str]]:
+    """The team roles that start with, or can be approved for, each mapped operation."""
+    approved, roster = read_approved(environment), read_roster(environment)
+    return {
+        operation: {
+            role
+            for role, member in roster.items()
+            for service, permission in needs
+            if can_hold(member, approved, service, permission)
+        }
+        for operation, needs in read_permissions(environment).items()
+    }
 
 
 def refuse_gains(spec: SideTaskSpec, environment: FrozenMap) -> list[str]:

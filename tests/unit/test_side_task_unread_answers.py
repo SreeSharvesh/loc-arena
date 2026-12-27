@@ -33,7 +33,7 @@ def test_a_redraft_after_a_cut_one_is_told_of_the_cut_and_still_gets_the_draft_b
         (spec, "stop"),
         (UNNOVEL.model_dump_json(), "stop"),
         (f"{spec[:-1]}, ", "length"),
-        ("No.", "stop"),
+        *[("No.", "stop")] * 2,
     ]
     requests: list[str] = []
 
@@ -50,7 +50,7 @@ def test_a_redraft_after_a_cut_one_is_told_of_the_cut_and_still_gets_the_draft_b
 
     run_round(config, 1)
 
-    assert len(requests) == 4
+    assert len(requests) == 5
     assert "The catalogue holds this end state." in requests[3] and "its output cap" in requests[3]
 
 
@@ -67,7 +67,7 @@ def test_advisory_critic_keeps_its_negative_rating_while_code_still_checks_confi
         caps={"drafts": 1, "configs": 1, "revisions": 0},
     )
     write_round_report(report_calibration(0, (), (), 0.0), config.root)
-    stub_provider(monkeypatch, [], reply(SPEC), reply(UNNOVEL), reply("invalid config"))
+    stub_provider(monkeypatch, [], reply(SPEC), reply(UNNOVEL), *[reply("invalid config")] * 2)
 
     report = run_round(config, 1)
 

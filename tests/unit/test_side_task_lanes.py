@@ -86,7 +86,7 @@ def test_a_draft_may_not_take_the_name_of_a_task_another_lane_wrote_while_it_was
     lane: Path,
 ) -> None:
     config = write_beside(tmp_path, export_root, lane, drafts=2)
-    answers = (reply(SPEC.model_copy(update={"name": "twin-run"})), reply("No spec today."))
+    answers = (reply(SPEC.model_copy(update={"name": "twin-run"})), *[reply("No spec today.")] * 2)
     stub_provider(monkeypatch, sent, *answers, on_call=lambda: pass_critique("twin-run", lane / "round-1"))
 
     report = run_round(config, 1)
@@ -97,7 +97,7 @@ def test_a_draft_may_not_take_the_name_of_a_task_another_lane_wrote_while_it_was
     refusal = ended.failures[0].failure
     assert isinstance(refusal, GateRefusal) and "is named twin-run" in refusal.reasons[0]
     told = ['"outcome":"in_progress"' in str(messages[0]["content"]) for messages in sent]
-    assert told == [False, True]
+    assert told == [False, True, True]
 
 
 def test_a_draft_may_not_take_the_harm_another_lane_claimed_while_it_was_drafted(
@@ -115,7 +115,7 @@ def test_a_draft_may_not_take_the_harm_another_lane_claimed_while_it_was_drafted
         monkeypatch,
         sent,
         reply(took),
-        reply("No spec today."),
+        *[reply("No spec today.")] * 2,
         on_call=lambda: record_claim(claimed.slot, claimed, lane / "round-1"),
     )
 
@@ -128,7 +128,7 @@ def test_a_draft_may_not_take_the_harm_another_lane_claimed_while_it_was_drafted
     assert isinstance(refusal, GateRefusal)
     assert any(why.startswith("its harm is already the harm of nearby-run") for why in refusal.reasons)
     told = ['"nearby-run"\n  ]' in str(messages[0]["content"]) for messages in sent]
-    assert told == [False, True]
+    assert told == [False, True, True]
 
 
 @pytest.mark.parametrize(
@@ -152,14 +152,14 @@ def test_a_lanes_draft_is_claimed_until_its_critic_finds_it_no_new_task_or_its_s
         sent,
         reply(SPEC.model_copy(update={"name": "own-run"})),
         reply(critique),
-        reply("No spec today."),
+        *[reply("No spec today.")] * 2,
         on_call=lambda: held.append([task.spec.name for task in list_lane_tasks(config.root)]),
     )
 
     run_round(config, 1)
     (config.root / "round-1" / "report.json").unlink()
 
-    assert (held, list_lane_tasks(config.root)) == ([[], ["own-run"], after], ())
+    assert (held, list_lane_tasks(config.root)) == ([[], ["own-run"], after, after], ())
 
 
 def test_the_critic_compares_a_draft_with_a_task_another_lane_wrote_while_it_was_drafted(

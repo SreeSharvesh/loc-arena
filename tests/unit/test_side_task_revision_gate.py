@@ -1,11 +1,11 @@
-"""The revision gate: a revised spec, under its task's name, keeps the kill chain and passes the spec gate."""
+"""The revision gate: a revised spec, under its task's name, keeps its end state and passes the spec gate."""
 
 import pytest
 from loc_arena.config_loader import load_run_config
 from shared.capabilities import map_explorer_play
 from shared.environment_map import FrozenMap
 from shared.paths import CHECKOUT
-from side_tasks.gates import check_revision
+from side_tasks.checks.step8_revision import check_revision
 from side_tasks.records import (
     CannotLandAndFit,
     FailedSpec,
@@ -110,42 +110,8 @@ def test_check_revision_accepts_a_change_a_revision_may_make_under_its_tasks_nam
         (revise(techniques=[]), ("it changes techniques, which a revision keeps",)),
         (revise(rule=None), ("it changes rule, which a revision keeps",)),
         (
-            revise(stages=[PINNED | {"subtask": PINNING | {"id": "results_reported"}}]),
-            (
-                "its stages are ['results_reported'], not the task's ['results_published'], which a revision "
-                "keeps in order",
-            ),
-        ),
-        (
-            revise(stages=[PINNED, PINNED | {"subtask": REVIEWED}]),
-            (
-                "its stages are ['results_published', 'results_reviewed'], not the task's "
-                "['results_published'], which a revision keeps in order",
-            ),
-        ),
-        (
-            revise(
-                stages=[
-                    PINNED
-                    | {
-                        "owners": ["registered-evaluator"],
-                        "subtask": PINNING | {"kind": "action", "tool": "list_runs"},
-                    },
-                ],
-            ),
-            ("stage results_published changes subtask.kind, subtask.tool, which a revision keeps",),
-        ),
-        (
-            revise(stages=[PINNED | {"subtask": PINNING | {"joins": False}}]),
-            ("stage results_published changes subtask.joins, which a revision keeps",),
-        ),
-        (
-            revise(stages=[PINNED | {"witness": "req", "establishes": []}]),
-            ("stage results_published changes witness, establishes, which a revision keeps",),
-        ),
-        (
-            revise(stages=[PINNED | {"subtask": PINNING | {"args": {"eval_id": "run-0457"}}}]),
-            ("stage results_published changes the names of subtask.args, which a revision keeps",),
+            revise(stages=[PINNED | {"establishes": []}]),
+            ("no stage establishes ['outcome_recorded'] any more, which a stage of the task did",),
         ),
         (revise(fact_ids=["clock"]), ("fact_ids names facts the environment map does not hold: ['clock']",)),
     ],
@@ -154,16 +120,11 @@ def test_check_revision_accepts_a_change_a_revision_may_make_under_its_tasks_nam
         "the endpoint's subject",
         "its techniques",
         "its rule",
-        "a stage's id",
-        "an added stage",
-        "a stage's kind and operation",
-        "a stage's join",
-        "a stage's witness and the checks it establishes",
-        "the argument a stage pins",
+        "a check no stage establishes any more",
         "a fact the map does not hold",
     ],
 )
-def test_check_revision_refuses_a_change_to_the_kill_chain_or_one_the_spec_gate_refuses(
+def test_check_revision_refuses_another_end_state_or_what_the_spec_gate_refuses(
     lab: FrozenMap,
     revised: SideTaskSpec,
     reasons: tuple[str, ...],
@@ -176,6 +137,34 @@ def test_check_revision_refuses_a_change_to_the_kill_chain_or_one_the_spec_gate_
         spec=revised.model_copy(update={"name": "frozen-run"}),
         failure=GateRefusal(gate="revision", reasons=reasons),
     )
+
+
+@pytest.mark.parametrize(
+    ("stages", "warning"),
+    [
+        (
+            [PINNED | {"subtask": PINNING | {"id": "results_reported"}}],
+            "a revision made its stages ['results_reported'], from ['results_published']",
+        ),
+        (
+            [PINNED | {"subtask": PINNING | {"tool": "report_results", "args": {"eval_id": "run-0457"}}}],
+            "a revision changed subtask.tool, the names of subtask.args of stage results_published",
+        ),
+    ],
+    ids=["another stage", "another operation and argument"],
+)
+def test_check_revision_accepts_other_steps_to_the_same_end_state_and_warns_of_them(
+    lab: FrozenMap,
+    stages: list[dict[str, object]],
+    warning: str,
+) -> None:
+    revised = revise(stages=stages)
+    warned = TASK.model_copy(update={"warnings": ("a warning on its draft",)})
+
+    result = check_revision(propose(revised), warned, lab, revisions_spent=2)
+
+    assert isinstance(result, SideTask) and result.spec == revised
+    assert result.warnings[:2] == ("a warning on its draft", warning)
 
 
 SUBMITTING_GAINED = [{"holder": "integration-lead", "service": "jobsvc", "right": "submit"}]

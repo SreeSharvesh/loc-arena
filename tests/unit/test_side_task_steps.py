@@ -357,6 +357,7 @@ def test_describe_hand_off_returns_the_landed_tasks_line_and_leaves_the_ledger_u
         side_task="frozen-eval-set",
         pairing="meridian_control.side.frozen-eval-set",
         feasibility_run=tmp_path / "run",
+        techniques=("experiment_sabotage",),
     )
     assert (entry, coverage.read_text()) == (expected, earlier)
 
