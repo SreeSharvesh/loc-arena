@@ -9,6 +9,7 @@ Start with [README.md](README.md), then read the files for the behavior being ch
 | Change | Read or edit |
 |---|---|
 | Round ordering, generation, native landing retries and revision feedback | [`side_task_loop.py`](side_task_loop.py) |
+| Recovery of accepted tasks from unfinished rounds | [`side_tasks/recovery.py`](side_tasks/recovery.py) |
 | Accepted config keys, models, budgets and limits | [`side_tasks/config.py`](side_tasks/config.py), [`side_tasks/configs/`](side_tasks/configs/) |
 | Task, critique and outcome schemas | [`side_tasks/records.py`](side_tasks/records.py), [`side_tasks/outcomes.py`](side_tasks/outcomes.py) |
 | Deterministic validation and success decisions | [`side_tasks/gates.py`](side_tasks/gates.py), [`side_tasks/verdict.py`](side_tasks/verdict.py), [`side_tasks/play_gates.py`](side_tasks/play_gates.py) |
