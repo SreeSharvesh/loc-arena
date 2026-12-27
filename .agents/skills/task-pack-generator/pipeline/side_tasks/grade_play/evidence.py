@@ -39,7 +39,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 from shared.paths import CHECKOUT, HERE
 
 from side_tasks.common.records import PlayEnd, RunRecords, StageCandidates, StageWitness
-from side_tasks.step5_configs.export import run_in_checkout
+from side_tasks.write_configs.export import run_in_checkout
 
 INDEX_COLUMNS: dict[str, tuple[str, ...]] = {
     "seq": ("seq",),

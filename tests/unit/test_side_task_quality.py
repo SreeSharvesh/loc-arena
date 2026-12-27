@@ -23,9 +23,9 @@ from side_tasks.common.records import (
     TaskSlot,
 )
 from side_tasks.common.round_files import read_round_inputs, read_taxonomy
-from side_tasks.step3_draft.check import check_draft
-from side_tasks.step5_configs.check import check_configs
-from side_tasks.step8_revision.check import check_revision
+from side_tasks.draft_task.check import check_draft
+from side_tasks.revise_task.check import check_revision
+from side_tasks.write_configs.check import check_configs
 
 from tests._side_tasks import (
     CELL,

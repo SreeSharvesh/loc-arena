@@ -7,7 +7,7 @@ outcome to revise it within the configured limits.
 | Location | Responsibility |
 |---|---|
 | [`side_task_loop.py`](side_task_loop.py) | CLI, round orchestration, generation and revision loops |
-| [`side_tasks/`](side_tasks/) | One folder per step, `step0_calibrate/` to `step8_revision/`: its code check (`check.py`), its agent's prompt and the code only it owns |
+| [`side_tasks/`](side_tasks/) | One folder per step, in the order [its README](side_tasks/README.md#the-steps-and-their-checks) gives: its code check (`check.py`), its agent's prompt and the code only it owns |
 | [`side_tasks/common/`](side_tasks/common/) | What every step uses: the config, typed records, model sessions, round files, coverage and reports |
 | [`side_tasks/configs/`](side_tasks/configs/) | Example loop configs |
 | [`side_tasks/references/`](side_tasks/references/) | Task-spec guide and existing cases |

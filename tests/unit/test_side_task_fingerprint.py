@@ -16,16 +16,16 @@ SHA256_OF = {
     b"hello\n": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
 }
 REFERENCE = Path(".agents/skills/task-pack-generator/pipeline/shared/service_reference.yaml")
-SHIPPED_RUNS = REFERENCE.parents[1] / "side_tasks/step0_calibrate/calibration.runs.yaml"
+SHIPPED_RUNS = REFERENCE.parents[1] / "side_tasks/calibrate/calibration.runs.yaml"
 SESSION_PROMPTS = {
     Path(f".agents/skills/task-pack-generator/pipeline/side_tasks/{prompt}.system.md")
     for prompt in (
-        "step2_harms/harm_analyst",
-        "step3_draft/generator",
-        "step4_critique/critic",
-        "step5_configs/config_generator",
-        "step7_grade/judge",
-        "step8_revision/reviser",
+        "find_harms/harm_analyst",
+        "draft_task/generator",
+        "critique_task/critic",
+        "write_configs/config_generator",
+        "grade_play/judge",
+        "revise_task/reviser",
     )
 }
 

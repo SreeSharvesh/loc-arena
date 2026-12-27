@@ -34,7 +34,7 @@ from side_tasks.common.round_files import (
     report_calibration,
     report_generation,
 )
-from side_tasks.step4_critique.check import check_critique
+from side_tasks.critique_task.check import check_critique
 
 from tests._side_tasks import CELL, PASSING, STAGE, build_cell, build_loop_task, build_spec, build_task
 

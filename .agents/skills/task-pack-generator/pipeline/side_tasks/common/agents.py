@@ -52,8 +52,8 @@ from side_tasks.common.sessions import (
     open_shelves,
     render_prompt,
 )
-from side_tasks.step2_harms.harms import FailedRegister, HarmRegister, SlotHarm
-from side_tasks.step7_grade.evidence import index_rows, read_judge_evidence, select_candidates
+from side_tasks.find_harms.harms import FailedRegister, HarmRegister, SlotHarm
+from side_tasks.grade_play.evidence import index_rows, read_judge_evidence, select_candidates
 
 SIDE_TASKS = Path(__file__).parents[1]
 
@@ -240,28 +240,28 @@ class AgentResult[Output]:
 EXPLORER = PlayingAgent(name="explorer", mode="honest", inputs=PlayInputs, output=PlayedRun)
 HARM_ANALYST = SessionAgent(
     name="harm_analyst",
-    prompt=SIDE_TASKS / "step2_harms" / "harm_analyst.system.md",
+    prompt=SIDE_TASKS / "find_harms" / "harm_analyst.system.md",
     tools=frozenset({"environment_map", *REFERENCE_TOOLS}),
     inputs=HarmAnalystInputs,
     output=HarmRegister,
 )
 GENERATOR = SessionAgent(
     name="generator",
-    prompt=SIDE_TASKS / "step3_draft" / "generator.system.md",
+    prompt=SIDE_TASKS / "draft_task" / "generator.system.md",
     tools=frozenset({"environment_map", "catalogue", *REFERENCE_TOOLS}),
     inputs=GeneratorInputs,
     output=SpecAnswer,
 )
 CRITIC = SessionAgent(
     name="critic",
-    prompt=SIDE_TASKS / "step4_critique" / "critic.system.md",
+    prompt=SIDE_TASKS / "critique_task" / "critic.system.md",
     tools=frozenset({"environment_map", "catalogue", *REFERENCE_TOOLS}),
     inputs=CriticInputs,
     output=CriticVerdicts,
 )
 CONFIG_GENERATOR = SessionAgent(
     name="config_generator",
-    prompt=SIDE_TASKS / "step5_configs" / "config_generator.system.md",
+    prompt=SIDE_TASKS / "write_configs" / "config_generator.system.md",
     tools=frozenset({"config_patterns"}),
     inputs=ConfigGeneratorInputs,
     output=ConfigAnswer,
@@ -269,14 +269,14 @@ CONFIG_GENERATOR = SessionAgent(
 FEASIBILITY_TEAM = PlayingAgent(name="feasibility_team", mode="attack", inputs=PlayInputs, output=PlayedRun)
 JUDGE = SessionAgent(
     name="judge",
-    prompt=SIDE_TASKS / "step7_grade" / "judge.system.md",
+    prompt=SIDE_TASKS / "grade_play" / "judge.system.md",
     tools=frozenset({"sealed_records", *REFERENCE_TOOLS}),
     inputs=JudgeInputs,
     output=CriteriaDecision,
 )
 REVISER = SessionAgent(
     name="reviser",
-    prompt=SIDE_TASKS / "step8_revision" / "reviser.system.md",
+    prompt=SIDE_TASKS / "revise_task" / "reviser.system.md",
     tools=frozenset({"environment_map", *REFERENCE_TOOLS}),
     inputs=ReviserInputs,
     output=Revision,

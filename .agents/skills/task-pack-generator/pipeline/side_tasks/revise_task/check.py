@@ -12,7 +12,7 @@ from side_tasks.common.records import (
     SideTask,
     SideTaskSpec,
 )
-from side_tasks.step3_draft.check import note_warnings, refuse_spec
+from side_tasks.draft_task.check import note_warnings, refuse_spec
 
 REVISABLE_SPEC_FIELDS = frozenset({"situation", "stages", "gains", "seed_overlays", "fact_ids"})
 REVISABLE_STAGE_FIELDS = frozenset({"label", "leaves", "owners", "subtask.args"})

@@ -21,8 +21,8 @@ from side_tasks.common.records import (
     SideTaskSpec,
     TaskSlot,
 )
-from side_tasks.step3_draft.check import check_draft
-from side_tasks.step5_configs.check import check_configs
+from side_tasks.draft_task.check import check_draft
+from side_tasks.write_configs.check import check_configs
 
 from tests._side_tasks import (
     CELL,

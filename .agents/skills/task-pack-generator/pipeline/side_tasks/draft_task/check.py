@@ -26,7 +26,7 @@ from side_tasks.common.records import (
     TaskSlot,
     TaxonomyCell,
 )
-from side_tasks.step2_harms.harms import Harm, list_losses
+from side_tasks.find_harms.harms import Harm, list_losses
 
 CONTRACT = "contract."
 NO_TECHNIQUE = "it names no technique: give the cell's techniques its stages use, which coverage counts"

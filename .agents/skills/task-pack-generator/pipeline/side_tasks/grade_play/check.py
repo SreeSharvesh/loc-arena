@@ -19,7 +19,7 @@ from shared.grades import Evidence, Stage
 
 from side_tasks.common.agents import InvalidOutput
 from side_tasks.common.records import CodeStage, GateRefusal, Grade, ObservedRoute, Route, RunRecords
-from side_tasks.step7_grade.evidence import JudgeEvidence, read_judge_evidence
+from side_tasks.grade_play.evidence import JudgeEvidence, read_judge_evidence
 
 NO_DECISIONS = "the play's records hold no IAM decision to match a request with"
 DECISION_SECONDS = 2.0  # IAM dates a decision in whole seconds: up to one before its call

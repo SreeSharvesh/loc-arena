@@ -12,7 +12,7 @@ from shared.paths import CHECKOUT
 from side_tasks.common.agents import EXPLORER, InvalidOutput, PlayInputs, run_agent
 from side_tasks.common.config import LoopConfig
 from side_tasks.common.round_files import environment_key, read_saved_map, save_environment_map, set_aside
-from side_tasks.step1_map.check import check_map
+from side_tasks.map_environment.check import check_map
 
 
 def map_environment(config: LoopConfig, ledger: Ledger) -> FrozenMap:

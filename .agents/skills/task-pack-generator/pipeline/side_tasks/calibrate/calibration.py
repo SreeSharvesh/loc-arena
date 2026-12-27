@@ -16,8 +16,8 @@ from shared.records import Record, Text
 
 from side_tasks.common.outcomes import CalibrationCase, Criterion, StoredRun
 from side_tasks.common.records import ExistingCase, RunRecords, SideTaskSpec
-from side_tasks.step6_play.check import compile_play_records
-from side_tasks.step7_grade.evidence import PlayedEvals, declare_witnesses
+from side_tasks.grade_play.evidence import PlayedEvals, declare_witnesses
+from side_tasks.play_task.check import compile_play_records
 
 _EXPECTED = TypeAdapter(dict[Text, dict[Criterion, StrictBool]])
 

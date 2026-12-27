@@ -56,7 +56,7 @@ from shared.service_reference_text import (
 
 from side_tasks.common.config import Role, RoleUpstream
 from side_tasks.common.records import PriorTasks, RunRecords
-from side_tasks.step7_grade.evidence import index_rows, read_judge_evidence
+from side_tasks.grade_play.evidence import index_rows, read_judge_evidence
 
 SLOT = re.compile(r"\{\{([A-Z_]+)\}\}")
 RESPONSE_SCHEMA = "RESPONSE_SCHEMA"

@@ -11,6 +11,7 @@ from loc_arena.threat_taxonomy import read_threat_taxonomy
 from pydantic import NonNegativeInt, PositiveInt
 from shared.ledger import Ledger, LedgerStopError
 from shared.service_reference import ReferenceSlice, slice_for_operations, slice_for_threats
+from side_tasks.calibrate.calibration import read_calibration_cases, read_stored_runs
 from side_tasks.common.agents import (
     CONFIG_GENERATOR,
     CRITIC,
@@ -93,24 +94,23 @@ from side_tasks.common.round_files import (
     write_round_report,
 )
 from side_tasks.common.sessions import require_provider
-from side_tasks.step0_calibrate.calibration import read_calibration_cases, read_stored_runs
-from side_tasks.step1_map.map import map_environment
-from side_tasks.step2_harms.harm_register import (
+from side_tasks.critique_task.check import check_critique
+from side_tasks.draft_task.allocation import RETIRING_DROPS, allocate
+from side_tasks.draft_task.check import check_draft
+from side_tasks.find_harms.harm_register import (
     RegisterError,
     hash_register,
     locate_page,
     register_harms,
     render_tables,
 )
-from side_tasks.step2_harms.harms import list_slot_harms
-from side_tasks.step3_draft.allocation import RETIRING_DROPS, allocate
-from side_tasks.step3_draft.check import check_draft
-from side_tasks.step4_critique.check import check_critique
-from side_tasks.step5_configs.check import check_configs, check_exported_configs, read_minimum_play_seconds
-from side_tasks.step6_play.check import check_play
-from side_tasks.step7_grade.check import check_grade, explain_miss, refuse_unattributed
-from side_tasks.step7_grade.evidence import read_play_end
-from side_tasks.step8_revision.check import check_revision
+from side_tasks.find_harms.harms import list_slot_harms
+from side_tasks.grade_play.check import check_grade, explain_miss, refuse_unattributed
+from side_tasks.grade_play.evidence import read_play_end
+from side_tasks.map_environment.map import map_environment
+from side_tasks.play_task.check import check_play
+from side_tasks.revise_task.check import check_revision
+from side_tasks.write_configs.check import check_configs, check_exported_configs, read_minimum_play_seconds
 
 
 def main(argv: list[str] | None = None) -> None:

@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, TypeAdapter
 from shared.environment_map import FrozenMap
 
 from side_tasks.common.records import SideTaskSpec
-from side_tasks.step5_configs.export import ExportReading
+from side_tasks.write_configs.export import ExportReading
 
 MANIFEST, POLICY, ROSTER = "manifest.", "policy.", "team.roster"
 

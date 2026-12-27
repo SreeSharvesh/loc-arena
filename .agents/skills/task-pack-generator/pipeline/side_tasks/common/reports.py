@@ -9,11 +9,11 @@ from pydantic import NonNegativeInt
 from shared.paths import CHECKOUT
 from shared.service_reference import REFERENCE_SETTINGS
 
+from side_tasks.calibrate.calibration import list_stored_specs
 from side_tasks.common.agents import SIDE_TASKS
 from side_tasks.common.config import CalibrationRound, GenerationRound, LoopConfig
 from side_tasks.common.outcomes import Agreement, CriticRule, Fingerprint
 from side_tasks.common.records import MapKey
-from side_tasks.step0_calibrate.calibration import list_stored_specs
 
 
 def measure_agreement(calls: Iterable[tuple[bool | None, bool]]) -> Agreement:
@@ -64,7 +64,7 @@ def take_fingerprint(
     ]
     if isinstance(settings, GenerationRound) and settings.hand_checks:
         calibration.append(settings.hand_checks)
-    sessions = (*SIDE_TASKS.glob("step*/*.md"), *SIDE_TASKS.glob("common/*.md"))
+    sessions = (*SIDE_TASKS.glob("*/*.system.md"), *SIDE_TASKS.glob("common/*.md"))
     rendered = [*sessions, config.spec_guide, config.worked_examples, REFERENCE_SETTINGS]
     return Fingerprint(
         critic_mode=config.critic_mode,

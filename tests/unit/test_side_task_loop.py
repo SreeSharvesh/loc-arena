@@ -56,7 +56,7 @@ from side_tasks.common.records import (
     TaskSlot,
 )
 from side_tasks.common.round_files import open_round_folder, report_calibration, write_round_report
-from side_tasks.step7_grade.evidence import read_play_end
+from side_tasks.grade_play.evidence import read_play_end
 
 from tests._side_tasks import (
     CELL,

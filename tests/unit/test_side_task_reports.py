@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from side_tasks.calibrate.calibration import read_calibration_cases, read_stored_runs
 from side_tasks.common.outcomes import (
     Agreement,
     CalibrationCase,
@@ -39,7 +40,6 @@ from side_tasks.common.round_files import (
     report_calibration,
     report_generation,
 )
-from side_tasks.step0_calibrate.calibration import read_calibration_cases, read_stored_runs
 
 from tests._side_tasks import (
     build_cell,

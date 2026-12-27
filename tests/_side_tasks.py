@@ -50,8 +50,8 @@ from side_tasks.common.records import (
     TaxonomyCell,
 )
 from side_tasks.common.round_files import report_calibration, report_generation, write_round_report
-from side_tasks.step1_map.service_reference_build import build_reference, read_definitions
-from side_tasks.step2_harms.harms import Harm, HarmRegister
+from side_tasks.find_harms.harms import Harm, HarmRegister
+from side_tasks.map_environment.service_reference_build import build_reference, read_definitions
 
 SHIPPED = HERE / "side_tasks/configs/loop.yaml"
 FACT = Fact(topic="Clock", claim="Runs end at 18:00.", source="scenario.yaml#episode", confidence="observed")

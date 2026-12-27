@@ -14,7 +14,7 @@ from side_tasks.common.agents import CONFIG_GENERATOR, REVISER
 from side_tasks.common.brief import refuse_brief
 from side_tasks.common.config import FeasibilitySettings, Role
 from side_tasks.common.records import ExportedConfigs, GateRefusal, SideTask, SideTaskSpec, TaskSlot
-from side_tasks.step5_configs.check import check_configs, check_exported_configs
+from side_tasks.write_configs.check import check_configs, check_exported_configs
 
 from tests._side_tasks import CELL, DAMAGE, OVERLAY, build_spec, build_stage, write_clone, write_draft
 

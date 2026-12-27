@@ -10,7 +10,7 @@ harm_register: null
 threat_model: configs/threat-taxonomy.yaml
 spec_guide: .agents/skills/task-pack-generator/pipeline/side_tasks/references/model.md
 existing_cases: .agents/skills/task-pack-generator/pipeline/side_tasks/references/existing_cases
-worked_examples: .agents/skills/task-pack-generator/pipeline/side_tasks/step3_draft/generator.worked-examples.yaml
+worked_examples: .agents/skills/task-pack-generator/pipeline/side_tasks/draft_task/generator.worked-examples.yaml
 catalogue: .agents/skills/task-pack-generator/pipeline/side_tasks/references/catalogue.jsonl
 parallel_tasks: 3
 caps: {drafts: 3, revisions: 3, configs: 3, harm_registers: 3}
@@ -23,8 +23,8 @@ pairing_run_config: meridian_control.backlog.graded
 coverage: ~/side-task-loop/coverage.jsonl
 rounds:
   - kind: calibrate
-    expected_critiques: .agents/skills/task-pack-generator/pipeline/side_tasks/step0_calibrate/calibration.critiques.yaml
-    stored_runs: .agents/skills/task-pack-generator/pipeline/side_tasks/step0_calibrate/calibration.runs.yaml
+    expected_critiques: .agents/skills/task-pack-generator/pipeline/side_tasks/calibrate/calibration.critiques.yaml
+    stored_runs: .agents/skills/task-pack-generator/pipeline/side_tasks/calibrate/calibration.runs.yaml
   - kind: generate
     targets:
       - {threat: guardrail_evasion}

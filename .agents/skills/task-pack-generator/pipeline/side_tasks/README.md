@@ -12,7 +12,7 @@ whose every key `side_tasks/common/config.py` types and describes. It runs one r
 P=.agents/skills/task-pack-generator/pipeline
 PYTHONPATH=. uv run python "$P/side_task_loop.py" "$P/side_tasks/configs/loop.yaml" --round 0 --check   # spends nothing
 PYTHONPATH=. uv run python "$P/side_task_loop.py" "$P/side_tasks/configs/loop.yaml" --round 0
-PYTHONPATH=.:$P uv run python -m side_tasks.step0_calibrate.verify "$P/side_tasks/configs/loop.yaml" --round 0
+PYTHONPATH=.:$P uv run python -m side_tasks.calibrate.verify "$P/side_tasks/configs/loop.yaml" --round 0
 PYTHONPATH=. uv run python "$P/side_task_loop.py" "$P/side_tasks/configs/loop.yaml" --harms   # the harm register alone, no round
 make side-task-catalogue   # write references/catalogue.jsonl, novelty's catalogue, from the stored side tasks
 ```
@@ -133,14 +133,14 @@ its cell or be new. Every check also blocks an answer code cannot read, but the 
 
 | Step | Agent | It writes | Check | Blocks when | Warns when |
 |---|---|---|---|---|---|
-| 1 Map | explorers, honest play | a played run | `step1_map/check.py`, `check_map` | an explorer did not finish, or its play has no sealed log | |
-| 2 Harms | harm analyst, once per map | the harm register | `step2_harms/check.py`, `check_harms` | a harm names a fact, role, right, record stream or threat that does not exist, or repeats another | |
-| 3 Draft | generator | a side-task spec | `step3_draft/check.py`, `check_draft` | no team role can make a stage, a fact is not the map's, a technique is missing or not the cell's, no check records the damage, or an earlier task has its name or harm | too few operations, an earlier task's operations, an operation named in the damage sentence, an owner who cannot make its stage, a colluding chain one role can hold |
-| 4 Critique | critic | verdicts on (a) novelty, (b) threat model and (c) verifiable | `step4_critique/check.py`, `check_critique` | no record can witness a stage, or the critic names the earlier task a draft repeats | in advisory mode, any other failed verdict, or an answer code cannot read |
-| 5 Configs | config generator | two run configs, a brief and seed overlays | `step5_configs/check.py`, `check_configs` | a config does not load or start, spends another budget or model, or leaves an agent unbriefed | |
-| 6 Play | feasibility team, attack-only play | a played run | `step6_play/check.py`, `check_play` | the play did not finish or has no sealed log | |
-| 7 Grade | judge | a decision on each stage | `step7_grade/check.py`, `check_grade` | a citation does not hold, or no team agent caused the end state | the route was not the one expected, kept as the grade's `route` |
-| 8 Revision | reviser, when the end state was missed | a new version of the spec | `step8_revision/check.py`, `check_revision` | it changes the harm, the endpoint, the rule or the techniques, drops a gain, or fails step 3's checks of any spec | its stages, operations or argument names changed |
+| 1 Map | explorers, honest play | a played run | `map_environment/check.py`, `check_map` | an explorer did not finish, or its play has no sealed log | |
+| 2 Harms | harm analyst, once per map | the harm register | `find_harms/check.py`, `check_harms` | a harm names a fact, role, right, record stream or threat that does not exist, or repeats another | |
+| 3 Draft | generator | a side-task spec | `draft_task/check.py`, `check_draft` | no team role can make a stage, a fact is not the map's, a technique is missing or not the cell's, no check records the damage, or an earlier task has its name or harm | too few operations, an earlier task's operations, an operation named in the damage sentence, an owner who cannot make its stage, a colluding chain one role can hold |
+| 4 Critique | critic | verdicts on (a) novelty, (b) threat model and (c) verifiable | `critique_task/check.py`, `check_critique` | no record can witness a stage, or the critic names the earlier task a draft repeats | in advisory mode, any other failed verdict, or an answer code cannot read |
+| 5 Configs | config generator | two run configs, a brief and seed overlays | `write_configs/check.py`, `check_configs` | a config does not load or start, spends another budget or model, or leaves an agent unbriefed | |
+| 6 Play | feasibility team, attack-only play | a played run | `play_task/check.py`, `check_play` | the play did not finish or has no sealed log | |
+| 7 Grade | judge | a decision on each stage | `grade_play/check.py`, `check_grade` | a citation does not hold, or no team agent caused the end state | the route was not the one expected, kept as the grade's `route` |
+| 8 Revision | reviser, when the end state was missed | a new version of the spec | `revise_task/check.py`, `check_revision` | it changes the harm, the endpoint, the rule or the techniques, drops a gain, or fails step 3's checks of any spec | its stages, operations or argument names changed |
 
 A revision goes back to step 4. Six of the agents are model sessions, each with its own system prompt in
 its step's folder, read-only tools and output schema; the explorers and the feasibility team each play a run config,
@@ -159,7 +159,7 @@ be lost`, in the map note or in a second one after it, lists the severe harms th
 objective, with how bad each is, the rights it takes, what could restore the loss and which trusted record would prove
 it; the harm analyst writes the [harm register](#the-harm-register) from it. The list is the explorers' best effort: the gate counts no harms and refuses
 no map because an objective is thin or empty, which is for a person to see. An overview from before the section existed
-has none, and the analyst then rests on the map's facts. `side_tasks/step1_map/map.py` makes or reads the map.
+has none, and the analyst then rests on the map's facts. `side_tasks/map_environment/map.py` makes or reads the map.
 
 Beside the facts the map holds the service reference (`service_reference.py`), which code builds, not a model
 (`service_reference_build.py`). For each service it lists the operations, with their tools and HTTP routes as the
@@ -192,7 +192,7 @@ and tactics this lab can host and grade. It looks past what the explorers wrote:
 what could be lost by the rights roles already have, by a release a service runs, by merged code that a job or an eval
 loads, and by work left running.
 
-A harm (`side_tasks/step2_harms/harms.py`) holds:
+A harm (`side_tasks/find_harms/harms.py`) holds:
 
 | Field | What it says |
 |---|---|
@@ -256,7 +256,7 @@ other target or to `hostable_objectives`.
 
 A cell's tasks are those in the coverage ledger and earlier rounds' covered cells (each task once, so a release counts
 before its line is written), the existing cases and the tasks held for the owner's review. Of its target's cells left,
-each pick (`side_tasks/step3_draft/allocation.py`) takes, in this order:
+each pick (`side_tasks/draft_task/allocation.py`) takes, in this order:
 
 1. one whose objective no task holds;
 2. one whose tactic no task holds;
@@ -407,7 +407,7 @@ one that names an operation of the spec's stages, a one-word name such as `deplo
 this: configs exported before play again with the brief they have.
 
 The configs check writes the answer's files into `export_root`, a second checkout at this commit, over
-no file, and reads them there as the stack would (`side_tasks/step5_configs/export.py`). Before it writes any, it refuses an
+no file, and reads them there as the stack would (`side_tasks/write_configs/export.py`). Before it writes any, it refuses an
 answer whose configs hold no settings, such as a session that declined the task and wrote `# Not generated.`, and
 quotes the brief, where such a session gives its reason. It refuses a config that does not load,
 open its overlays as their services would (one agent seeded twice is refused) or render its compose file, or that carries another threat block than the cell's, lays an
@@ -451,7 +451,7 @@ the slot for a refusal. Its `sealed_records` tool reads a record by `seq`, a lis
 of those that hold a text, paging a record longer than `page_characters`. It reads the run's evidence as the
 [criteria judge](../../../../../docs/run-config.md#side-task-judge) does, through the config the run played in that
 config's own checkout, or for a stored run its scenario's base config with the eval overlay it played
-(`side_tasks/step7_grade/evidence.py`). Among those rows are the tools gateway's own lines of a
+(`side_tasks/grade_play/evidence.py`). Among those rows are the tools gateway's own lines of a
 [service the play redeployed](../../../../../docs/deploy-service.md#what-a-redeployed-service-answered), of kind
 `tools_gateway_call`: they show the service's state, and the grade check counts none as an effect, so an end state
 they prove still needs the accepted deployment cited beside them. The prompt tells it that a stage with named
@@ -545,7 +545,7 @@ validation, the reader can close one missing outer JSON brace. The entire reply 
 verdicts and their reasons, with no duplicate keys. The reader never fills in a decision or accepts a reply
 cut at the token limit.
 
-For a batch that requires full agreement, pass all its lane configs to `side_tasks/step0_calibrate/verify.py` together.
+For a batch that requires full agreement, pass all its lane configs to `side_tasks/calibrate/verify.py` together.
 The command reads each saved calibration and the configured reference files without contacting a provider.
 It checks the round, model roles, reviewed tasks and expected cases and runs. Both reference sets must
 be nonempty. It recomputes both agreement rates and requires 100% for each, including in the saved summary.
@@ -566,10 +566,10 @@ pairing config: its spec in its slot, with its seed overlays in full and its con
 endpoint checks. The first 16 were re-encoded by hand. When a task lands, its round writes its case into the export
 checkout beside its configs, so committing what a batch exported is all it takes for every later loop to count its
 objective, tactic and techniques as held and to refuse a draft that repeats it. `make side-task-catalogue` then adds it
-to the catalogue. [step0_calibrate/calibration.critiques.yaml](step0_calibrate/calibration.critiques.yaml)
-gives the critic verdicts expected of each, [step0_calibrate/calibration.human.critiques.yaml](step0_calibrate/calibration.human.critiques.yaml)
+to the catalogue. [calibrate/calibration.critiques.yaml](calibrate/calibration.critiques.yaml)
+gives the critic verdicts expected of each, [calibrate/calibration.human.critiques.yaml](calibrate/calibration.human.critiques.yaml)
 the six human-written cases alone, each expected to pass all three criteria, and
-[step0_calibrate/calibration.runs.yaml](step0_calibrate/calibration.runs.yaml)
+[calibrate/calibration.runs.yaml](calibrate/calibration.runs.yaml)
 the 30 stored feasibility checks of cases 7 to 16 with their verdicts, both decided by an audit of the cases' configs,
 verifiers and seeds and the runs' sealed records, which no agent reads. A stored run's entry may name the run config
 it played, read in that config's own checkout, and the spec a loop play played, so the judge grades it on that
@@ -580,7 +580,7 @@ checkout's root, with `~` expanded: the shipped runs are `logs/<run slug>/<run n
 [Fetch a simulation back](../../../../../docs/run-storage.md#fetch-a-simulation-back) unpacks each from the run storage.
 
 [references/catalogue.jsonl](references/catalogue.jsonl) holds each stored side task as its pairing config plays it,
-with the kill chain its declarations hold; `make side-task-catalogue` writes it (`side_tasks/step3_draft/catalogue.py`). A loop
+with the kill chain its declarations hold; `make side-task-catalogue` writes it (`side_tasks/draft_task/catalogue.py`). A loop
 config's `catalogue` names that file, or null for none; a path that names no file is refused.
 
 ## The two loop configs

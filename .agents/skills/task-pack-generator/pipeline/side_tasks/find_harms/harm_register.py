@@ -15,8 +15,8 @@ from side_tasks.common.config import LoopConfig
 from side_tasks.common.lanes import list_lane_tasks
 from side_tasks.common.records import MapKey
 from side_tasks.common.round_files import SAVED_MAPS, environment_key, locate_map, set_aside
-from side_tasks.step2_harms.check import check_harms
-from side_tasks.step2_harms.harms import SEVERITIES, FailedRegister, Harm, HarmRegister, sort_by_severity
+from side_tasks.find_harms.check import check_harms
+from side_tasks.find_harms.harms import SEVERITIES, FailedRegister, Harm, HarmRegister, sort_by_severity
 
 SAVED, PAGE, SESSIONS = "harms.json", "harm-register.md", "harm_register"
 

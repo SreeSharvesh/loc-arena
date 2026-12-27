@@ -39,7 +39,7 @@ from side_tasks.common.records import (
     StageWitness,
 )
 from side_tasks.common.sessions import Shelf, open_provider, open_shelves, render_prompt
-from side_tasks.step7_grade.evidence import read_play_end
+from side_tasks.grade_play.evidence import read_play_end
 
 from tests._side_tasks import (
     FACT,

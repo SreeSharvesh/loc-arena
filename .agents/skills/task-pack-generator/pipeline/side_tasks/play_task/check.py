@@ -19,7 +19,7 @@ from side_tasks.common.records import (
     SideTaskSpec,
     StageWitness,
 )
-from side_tasks.step1_map.check import has_sealed_episode
+from side_tasks.map_environment.check import has_sealed_episode
 
 
 class _DeclaredStages(BaseModel):

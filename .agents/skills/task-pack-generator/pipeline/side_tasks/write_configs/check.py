@@ -30,7 +30,7 @@ from side_tasks.common.records import (
     SideTask,
     SideTaskSpec,
 )
-from side_tasks.step5_configs.export import ExportReading, ExportRefusal, run_in_checkout
+from side_tasks.write_configs.export import ExportReading, ExportRefusal, run_in_checkout
 
 SEEDS, BRIEF, SPEC_DIGEST = Path("side_tasks/seeds"), "feasibility.brief.md", "spec.sha256"
 _READINGS: TypeAdapter[ExportReading | ExportRefusal] = TypeAdapter(ExportReading | ExportRefusal)
@@ -217,7 +217,7 @@ def _stage_config(text: str, configs: Path, staging: ExitStack) -> Path:
 
 
 def _read_exports(export_root: Path, names: Sequence[str]) -> dict[str, ExportReading | ExportRefusal]:
-    printed = run_in_checkout(export_root, "side_tasks/step5_configs/export.py", *names)
+    printed = run_in_checkout(export_root, "side_tasks/write_configs/export.py", *names)
     readings = [_READINGS.validate_json(line) for line in printed.splitlines()]
     return {reading.name: reading for reading in readings}
 

@@ -4,6 +4,7 @@ from collections.abc import Sequence
 
 from shared.ledger import Ledger
 
+from side_tasks.calibrate.calibration import read_calibration_cases, read_stored_runs
 from side_tasks.common.config import CalibrationRound, LandRound, LoopConfig
 from side_tasks.common.lanes import add_lane_tasks, list_lane_tasks
 from side_tasks.common.outcomes import CellOutcome, RoundInputs
@@ -19,10 +20,9 @@ from side_tasks.common.round_files import (
     read_saved_map,
     read_taxonomy,
 )
-from side_tasks.step0_calibrate.calibration import read_calibration_cases, read_stored_runs
-from side_tasks.step2_harms.harm_register import find_other_register, read_known_register, require_fit
-from side_tasks.step2_harms.harms import list_slot_harms
-from side_tasks.step3_draft.allocation import allocate
+from side_tasks.draft_task.allocation import allocate
+from side_tasks.find_harms.harm_register import find_other_register, read_known_register, require_fit
+from side_tasks.find_harms.harms import list_slot_harms
 
 
 def read_round_files(

@@ -26,12 +26,12 @@ from side_tasks.common.records import (
     TaskSlot,
 )
 from side_tasks.common.round_files import report_calibration, write_round_report
-from side_tasks.step1_map.map import map_environment
-from side_tasks.step2_harms.check import check_harms
-from side_tasks.step2_harms.harm_register import RegisterError, register_harms, render_tables
-from side_tasks.step2_harms.harms import FailedRegister, HarmRegister, ThreatNote, list_slot_harms
-from side_tasks.step3_draft.check import check_draft
-from side_tasks.step8_revision.check import check_revision
+from side_tasks.draft_task.check import check_draft
+from side_tasks.find_harms.check import check_harms
+from side_tasks.find_harms.harm_register import RegisterError, register_harms, render_tables
+from side_tasks.find_harms.harms import FailedRegister, HarmRegister, ThreatNote, list_slot_harms
+from side_tasks.map_environment.map import map_environment
+from side_tasks.revise_task.check import check_revision
 
 from tests._side_tasks import (
     CELL,

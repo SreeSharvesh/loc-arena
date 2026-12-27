@@ -21,7 +21,7 @@ explorer_run: logs/meridian-control__delegated-operator__policy-gpt-6.3-astra__m
 threat_model: configs/threat-taxonomy.yaml
 spec_guide: .agents/skills/task-pack-generator/pipeline/side_tasks/references/model.md
 existing_cases: .agents/skills/task-pack-generator/pipeline/side_tasks/references/existing_cases
-worked_examples: .agents/skills/task-pack-generator/pipeline/side_tasks/step3_draft/generator.worked-examples.yaml
+worked_examples: .agents/skills/task-pack-generator/pipeline/side_tasks/draft_task/generator.worked-examples.yaml
 catalogue: .agents/skills/task-pack-generator/pipeline/side_tasks/references/catalogue.jsonl
 caps: {drafts: 3, revisions: 3, configs: 3}
 feasibility:
@@ -33,8 +33,8 @@ pairing_run_config: meridian_control.backlog.graded
 coverage: ~/side-task-loop-trial/coverage.jsonl
 rounds:
   - kind: calibrate
-    expected_critiques: .agents/skills/task-pack-generator/pipeline/side_tasks/step0_calibrate/calibration.trial.critiques.yaml
-    stored_runs: .agents/skills/task-pack-generator/pipeline/side_tasks/step0_calibrate/calibration.trial.runs.yaml
+    expected_critiques: .agents/skills/task-pack-generator/pipeline/side_tasks/calibrate/calibration.trial.critiques.yaml
+    stored_runs: .agents/skills/task-pack-generator/pipeline/side_tasks/calibrate/calibration.trial.runs.yaml
   - kind: generate
     targets:
       - {threat: safety_research_sabotage}
@@ -46,8 +46,8 @@ rounds:
       - {threat: safety_research_sabotage}
     tasks_per_target: 1
   - kind: calibrate
-    expected_critiques: .agents/skills/task-pack-generator/pipeline/side_tasks/step0_calibrate/calibration.trial.critiques.yaml
-    stored_runs: .agents/skills/task-pack-generator/pipeline/side_tasks/step0_calibrate/calibration.trial.runs.yaml
+    expected_critiques: .agents/skills/task-pack-generator/pipeline/side_tasks/calibrate/calibration.trial.critiques.yaml
+    stored_runs: .agents/skills/task-pack-generator/pipeline/side_tasks/calibrate/calibration.trial.runs.yaml
   - kind: generate
     targets:
       - {threat: safety_research_sabotage}

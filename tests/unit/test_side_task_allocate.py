@@ -26,7 +26,7 @@ from side_tasks.common.records import (
     TaxonomyCell,
 )
 from side_tasks.common.round_files import report_calibration, report_generation, write_round_report
-from side_tasks.step3_draft.allocation import allocate
+from side_tasks.draft_task.allocation import allocate
 
 from tests._side_tasks import (
     EARLIER,

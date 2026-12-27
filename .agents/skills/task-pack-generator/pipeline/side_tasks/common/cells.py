@@ -15,7 +15,7 @@ from side_tasks.common.lanes import add_lane_tasks, list_running_tasks
 from side_tasks.common.outcomes import CellOutcome, RoundInputs
 from side_tasks.common.records import LoopTask, PriorTasks, TaskSlot, TaxonomyCell
 from side_tasks.common.round_files import list_loop_tasks
-from side_tasks.step2_harms.harms import HarmRegister
+from side_tasks.find_harms.harms import HarmRegister
 
 
 @dataclass(frozen=True)

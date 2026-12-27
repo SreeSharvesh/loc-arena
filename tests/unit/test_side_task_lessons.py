@@ -14,7 +14,7 @@ from side_tasks.common.config import DifficultyFloor, LoopConfig
 from side_tasks.common.outcomes import CellOutcome, Dropped, GenerationReport
 from side_tasks.common.records import ExistingCase, PriorTasks, SideTask, TaskEnd, TaskSlot
 from side_tasks.common.round_files import report_generation, write_round_report
-from side_tasks.step3_draft.check import check_draft
+from side_tasks.draft_task.check import check_draft
 
 from tests._side_tasks import (
     CELL,

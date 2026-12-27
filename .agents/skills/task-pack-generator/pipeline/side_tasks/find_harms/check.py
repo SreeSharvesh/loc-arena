@@ -10,7 +10,7 @@ from side_tasks.common.agents import InvalidOutput
 from side_tasks.common.brief import flatten
 from side_tasks.common.gains import can_hold, read_approved, read_permissions, read_roster
 from side_tasks.common.records import GateRefusal
-from side_tasks.step2_harms.harms import FailedRegister, Harm, HarmRegister
+from side_tasks.find_harms.harms import FailedRegister, Harm, HarmRegister
 
 
 def check_harms(

@@ -47,11 +47,11 @@ from shared.service_reference import (
     Stream,
 )
 
-from side_tasks.step5_configs.export import run_in_checkout
+from side_tasks.write_configs.export import run_in_checkout
 
 UNMANAGED = "not in a manifest"
 SEALED, CALLS, POOL, NOTICES = "sealed", "gateway.calls", "pool.requests", "notices"
-DEFINITIONS_SCRIPT = "side_tasks/step1_map/service_definitions.py"
+DEFINITIONS_SCRIPT = "side_tasks/map_environment/service_definitions.py"
 _ARGUMENTS = ("gen_ai.tool.call.arguments", "arguments", "tool_args", "args")
 _RESULTS = ("gen_ai.tool.call.result", "result", "tool_result", "outcome")
 _CALLERS = ("actor", "caller", "gen_ai.agent.name", "actor_uid")

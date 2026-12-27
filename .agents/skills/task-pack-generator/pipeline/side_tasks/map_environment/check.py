@@ -16,7 +16,7 @@ from shared.explorer_records import EXPLORER_CONFIG, harvest, key_by_content
 from shared.service_reference import read_reference_settings
 
 from side_tasks.common.agents import InvalidOutput
-from side_tasks.step1_map.service_reference_build import build_reference, read_definitions
+from side_tasks.map_environment.service_reference_build import build_reference, read_definitions
 
 _SESSION_ENDS: TypeAdapter[dict[str, JsonValue]] = TypeAdapter(dict[str, JsonValue])
 
