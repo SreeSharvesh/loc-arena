@@ -15,7 +15,7 @@ from re import Match
 from string import Template
 from typing import Final
 
-from scenarios.loader import PROMPTS_DIRECTORY, SCENARIOS_ROOT, parse_prompt
+from scenarios.loader import PROMPTS_DIRECTORY, SCENARIOS_ROOT, parse_prompt, read_pack
 
 from loc_arena.config import ConfigError
 
@@ -91,8 +91,9 @@ def load_prompt_template(
 
 
 def _is_of(scenario: str, path: Path) -> bool:
-    """Whether ``path`` resolves into ``scenario``'s prompts folder."""
-    return path.resolve().is_relative_to((SCENARIOS_ROOT / scenario / PROMPTS_DIRECTORY).resolve())
+    """Whether ``path`` resolves into the prompts folder of ``scenario``, or of the scenario it extends."""
+    _, directories = read_pack(SCENARIOS_ROOT / scenario)
+    return any(path.resolve().is_relative_to((pack / PROMPTS_DIRECTORY).resolve()) for pack in directories)
 
 
 def _placed(match: Match[str]) -> str:

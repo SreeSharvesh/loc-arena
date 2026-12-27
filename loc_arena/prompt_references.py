@@ -22,7 +22,6 @@ from pathlib import Path
 from string import Template
 from typing import Final
 
-import yaml
 from pydantic import ConfigDict
 from pydantic.dataclasses import dataclass
 from scenarios.loader import (
@@ -32,6 +31,8 @@ from scenarios.loader import (
     load_scenario,
     read_prompt,
 )
+
+from loc_arena.config_merge import read_monitors_document
 
 REPOSITORY: Final = SCENARIOS_ROOT.parent
 ENGINE_PROMPTS_DIRECTORY: Final = Path(__file__).parent / PROMPTS_DIRECTORY
@@ -190,7 +191,7 @@ def _monitor_value_files(run_file: Path, document: Mapping[str, object]) -> set[
     monitors = protocol.get("monitors_config") if isinstance(protocol, Mapping) else None
     if not isinstance(monitors, str) or not (path := run_file.parent / monitors).is_file():
         return set()
-    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    data = read_monitors_document(path)
     values = data.get("prompt_values") if isinstance(data, dict) else None
     if not isinstance(values, dict):
         return set()

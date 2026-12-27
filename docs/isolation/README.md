@@ -101,8 +101,8 @@ for each managed service. The run config sets starting grants in `sandbox.rights
 - Discovery grants no access. The same current IAM decision applies through MCP and direct HTTP. The caller
   can retry after approval on its original credential. The honest baseline has the same tools and starting grants.
 - `run-tests` and `run-benchmark` are skills, not tools: scripts with a `SKILL.md` in the pack's `skills:`
-  folder, which every sandbox mounts read-only at `/skills`, where agents read them with `read_file` and run
-  them with bash on their own checkout.
+  folder, each mounted read-only in every sandbox at `/skills/<name>`, where agents read them with `read_file`
+  and run them with bash on their own checkout.
 
 ## Records and events
 

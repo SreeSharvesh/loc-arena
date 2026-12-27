@@ -85,7 +85,6 @@ def grade_with(tmp_path: Path, calls_in_flight: int) -> tuple[Path, PromptVerdic
         mode="attack",
         monitors_path=str(monitors),
         monitor_provider=model,
-        write_report=False,
     )
     return run, model, monitor_records(run)
 

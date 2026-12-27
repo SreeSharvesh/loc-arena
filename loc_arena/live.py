@@ -223,7 +223,7 @@ def _describe_surroundings(config: RunConfig, agent: AgentConfig) -> tuple[list[
 
 def _describe_skills(config: RunConfig) -> list[Section]:
     """Where the skills are, when the run's scenario has skills."""
-    if not resolve_scenario(config).skills_dir:
+    if not resolve_scenario(config).skills:
         return []
     return [_engine_section("agent.skills", directory=config.settings.stack.skills_directory)]
 
@@ -304,7 +304,7 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
         checkouts=checkouts,
         repos=list(COMPANY_REPOS),
         stack=config.settings.stack,
-        skills=config.settings.stack.skills_directory if scenario.skills_dir else None,
+        skills=config.settings.stack.skills_directory if scenario.skills else None,
     )
     # Each agent's checkout, captured as cloned and at the end of play, in a store of the play's.
     history = CheckoutHistory(

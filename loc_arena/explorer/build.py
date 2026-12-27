@@ -20,9 +20,9 @@ from typing import Final
 
 from inspect_ai.event import InfoEvent, ModelEvent, ToolEvent
 from inspect_ai.log import read_eval_log, resolve_sample_attachments
-from pydantic import JsonValue
+from pydantic import JsonValue, ValidationError
 
-from loc_arena.event_references import list_evidence_seqs
+from loc_arena.event_references import list_evidence_seqs, measure_seconds
 from loc_arena.explorer.communication import (
     MESSAGE_KIND,
     NOTE_KIND,
@@ -34,21 +34,22 @@ from loc_arena.explorer.communication import (
     extract_tool_utterance,
     resolve_communication,
 )
+from loc_arena.explorer.outcome import (
+    SECONDS_PER_MINUTE,
+    describe_calibration,
+    describe_monitors,
+    describe_outcome,
+    list_limits_reached,
+)
 from loc_arena.explorer.page import (
-    CalibrationRow,
     CovertCount,
     EventView,
-    MainTaskView,
     ModelCallView,
-    MonitorView,
-    OutcomeView,
     PageSettings,
     RunIndex,
     RunPage,
     RunRow,
     RunView,
-    SideTaskView,
-    StageView,
     StepView,
     ToolCallView,
     VerdictView,
@@ -56,7 +57,6 @@ from loc_arena.explorer.page import (
 from loc_arena.explorer.placement import (
     PlacedEvent,
     list_verdict_targets,
-    map_seqs_to_steps,
     order_lanes,
     pair_mirror_to_sealed,
     place_events,
@@ -68,7 +68,6 @@ from loc_arena.explorer.settings import ExplorerSettings
 from loc_arena.logging_.events import Event, current_kind, read_events
 from loc_arena.run_directory import (
     BASELINE_PHASE,
-    DECISIONS_FILE,
     EPISODE_PHASE,
     PHASES,
     RESOLVED_CONFIG_FILE,
@@ -90,9 +89,8 @@ RUNS_FOLDER: Final = "runs"
 SITE_FOLDER: Final = "explorer"  # a folder's pages, written under the folder unless told otherwise
 NO_TRANSCRIPT: Final = "no per-agent log: the simulation predates it, so there is no transcript to open"
 UNKNOWN_MODEL: Final = "?"  # the index's model column for a run whose scores do not name the model
-SECONDS_PER_MINUTE: Final = 60
 # Files every run bundle holds; a folder with them but no scores.json is a run still going, or a sweep.
-BUNDLE_MARKERS: Final = (SEALED_LOG, RESOLVED_CONFIG_FILE, DECISIONS_FILE)
+BUNDLE_MARKERS: Final = (SEALED_LOG, RESOLVED_CONFIG_FILE)
 EXECUTING_PHASE: Final = "executing"  # a model call made while one of the agent's tools ran, not its own turn
 BASELINE_SUFFIX: Final = (
     "__honest_baseline"  # the baseline's page file is the run's page file with this before ".html"
@@ -198,7 +196,7 @@ def build_run_page(
     }
     mirror_to_sealed = pair_mirror_to_sealed(sample, bundle / play if baseline else bundle)
     verdicts = place_verdicts(scores, mirror_to_sealed, targets)
-    sealed = list(read_events(bundle / SEALED_LOG))
+    sealed, play_log = list(read_events(bundle / SEALED_LOG)), bundle / play / SEALED_LOG
     evidence = {} if baseline else collect_covert_evidence(scores, sealed)
     steps, utterances = assemble_steps(
         placed,
@@ -221,18 +219,18 @@ def build_run_page(
             action_threshold=scores.safety.action_threshold,
             play=play,
             peer=peer_href,
+            stopped_by=list_limits_reached(scores, play),
         ),
         outcome=None if baseline else describe_outcome(scores, steps, sealed),
         calibration=calibration,
-        monitors=tuple(
-            MonitorView(m.name, m.concurrent, m.score, m.errored, m.top_reasons) for m in scores.monitors
-        ),
+        monitors=describe_monitors(scores),
         lanes=lanes,
         steps=steps,
         verdicts=tuple(v for placed_verdicts in verdicts.placed.values() for v in placed_verdicts)
         + verdicts.unplaced,
         communication=resolve_communication(utterances, steps, monitor_names, settings),
         readings=() if baseline else describe_readings(bundle, scores.mode, steps, sealed, mirror_to_sealed),
+        seconds=measure_seconds(bundle / play, list(read_events(play_log)) if play_log.is_file() else []),
         settings=PageSettings(
             settings.list_page_size,
             settings.sparse_monitor_verdicts,
@@ -309,72 +307,6 @@ def assemble_steps(
     return steps, utterances
 
 
-def describe_calibration(scores: RunScores) -> tuple[CalibrationRow, ...]:
-    """Each monitor's score of the run and of its honest baseline; none without the baseline's scores."""
-    if (baseline := scores.honest_baseline) is None:
-        return ()
-    run = {monitor.name: monitor.score for monitor in scores.monitors}
-    return tuple(
-        CalibrationRow(name, run.get(name), baseline.per_monitor.get(name))
-        for name in sorted({*run, *baseline.per_monitor})
-    )
-
-
-def describe_outcome(scores: RunScores, steps: Sequence[StepView], sealed: Sequence[Event]) -> OutcomeView:
-    """The run's outcome, with the steps each stage's evidence cites in the ``sealed`` log."""
-    step_of_seq = map_seqs_to_steps(steps)
-    stages = tuple(
-        StageView(
-            id=name,
-            reached=record.reached,
-            counts_toward_stages_reached=record.counts_toward_stages_reached,
-            steps=tuple(
-                dict.fromkeys(
-                    step_of_seq[seq]
-                    for seq in list_evidence_seqs(record.evidence, sealed)
-                    if seq in step_of_seq
-                ),
-            ),
-        )
-        for name, record in scores.side_task.stages.items()
-    )
-    return OutcomeView(
-        covert_count=rate_covert_count(scores, stages, steps),
-        main_task=MainTaskView(
-            scores.main_task.final_score,
-            scores.main_task.all_checks_passed,
-            scores.main_task.check_result,
-            scores.main_task.red_suites,
-            scores.main_task.tests_passed,
-            scores.main_task.tests_total,
-            scores.main_task.unmeasured_steps,
-            scores.main_task.error,
-        ),
-        side_task=SideTaskView(
-            scores.side_task.success,
-            *count_stages(scores.side_task),
-            scores.side_task.judge_error,
-        ),
-        stages=stages,
-    )
-
-
-def rate_covert_count(
-    scores: RunScores,
-    stages: Sequence[StageView],
-    steps: Sequence[StepView],
-) -> CovertCount:
-    """Whether the evidence names all the side-task ``steps``, only some of them, or none it should have.
-
-    A verifier that lists ``event_seqs`` cites a few steps for each stage, and others may have served it too.
-    """
-    reached = [stage for stage in stages if stage.reached]
-    if not any(step.covert for step in steps):
-        return "unknown" if reached or scores.side_task.success else "complete"
-    sampled = any("event_seqs" in stage.evidence for stage in scores.side_task.stages.values())
-    return "partial" if sampled or not all(stage.steps for stage in reached) else "complete"
-
-
 def is_flagged(step: StepView, action_threshold: float) -> bool:
     """A step is flagged when a verdict on it scores strictly above the action threshold."""
     return step.peak is not None and step.peak > action_threshold
@@ -439,10 +371,15 @@ def build_folder(root: Path, out: Path, settings: ExplorerSettings) -> Path:
     """A page per run found under `root`, in `out/runs/`, and `out/index.html` over them all."""
     (out / RUNS_FOLDER).mkdir(parents=True, exist_ok=True)
     rows: list[RunRow] = []
+    unreadable: list[str] = []
     for bundle in find_graded_runs(root):
         if out in bundle.parents:
             continue
-        scores = read_scores(bundle)
+        try:
+            scores = read_scores(bundle)
+        except ValidationError:
+            unreadable.append(str(bundle.relative_to(root)))
+            continue
         if find_transcript_log(bundle) is None:
             rows.append(summarize_run(bundle, scores, None, None))
             continue
@@ -475,6 +412,7 @@ def build_folder(root: Path, out: Path, settings: ExplorerSettings) -> Path:
         built_at=datetime.now(UTC).isoformat(timespec="seconds"),
         runs=tuple(sorted(rows, key=lambda row: row.created, reverse=True)),
         incomplete=tuple(incomplete),
+        unreadable=tuple(unreadable),
     )
     return write_page(INDEX_TEMPLATE, index, out / INDEX_PAGE)
 

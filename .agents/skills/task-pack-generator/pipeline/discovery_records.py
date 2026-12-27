@@ -2,7 +2,9 @@
 
 from typing import Annotated, Literal
 
+from pipeline_config import CHECKOUT
 from pydantic import Field, StrictBool, model_validator
+from scenarios.loader import read_pack
 from study import Record, Text
 
 type Items = Annotated[list[Text], Field(min_length=1)]
@@ -15,6 +17,12 @@ class Fact(Record):
     claim: Text
     source: Text
     confidence: Literal["observed", "inferred", "unknown"]
+
+
+def cite_scenario(name: str) -> str:
+    """The files that declare a scenario, as a fact cites them: its own, over that of the one it extends."""
+    _, directories = read_pack(CHECKOUT / "scenarios" / name)
+    return " over ".join(f"scenarios/{directory.name}/scenario.yaml" for directory in directories)
 
 
 class Environment(Record):

@@ -198,7 +198,7 @@ class EvalSeed(BaseModel):
 def eval_seed_overlay(config: RunConfig) -> Path | None:
     """The run's eval seed overlay, resolved against its scenario pack as the service launcher resolves it."""
     overlay = config.settings.evalkit.seed_overlay
-    return None if overlay is None else load_scenario(config.scenario).directory / overlay
+    return None if overlay is None else load_scenario(config.scenario).find(overlay)
 
 
 @dataclass(frozen=True)

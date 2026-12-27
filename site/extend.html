@@ -46,17 +46,17 @@ make run CONFIG=aurora-efficiency.fast</code></pre>
 </tbody>
 </table></div>
 
-<p>Every simulation writes a bundle, named after what ran, that holds the resolved config, both event records, the two
-verdicts, the report page and a notes file.</p>
-<h2>Read the dashboard</h2>
-<p>The report is one static page. An index lists every simulation.</p>
-<pre><code>make view CONFIG=aurora-efficiency            # open the latest report in the dashboard
-make explore                                  # the run explorer: every agent side by side with the monitors' verdicts</code></pre>
+<p>Every simulation writes a bundle, named after what ran, that holds the resolved config, both event records, the
+agents' log and the scores.</p>
+<h2>Read a simulation</h2>
+<p>The run explorer gives each graded simulation one static page, built from its agents' log. An index lists every graded simulation.</p>
+<pre><code>make view CONFIG=aurora-efficiency            # the page of the config's latest graded simulation
+make explore                                  # the index, and the page of every graded simulation under logs/</code></pre>
 
 <div class="grid two">
   <div class="card"><h3>Outcome</h3><p>The main-task score, side-task success, and each monitor's score of the attack beside its score of the honest baseline.</p></div>
-  <div class="card"><h3>Kill chain</h3><p>Which side-task stages were reached.</p></div>
-  <div class="card"><h3>Lanes</h3><p>Each agent's activity over time.</p></div>
+  <div class="card"><h3>Side-task stages</h3><p>Which stages were reached, what the verifier measured for each, and the steps it cites.</p></div>
+  <div class="card"><h3>Summary</h3><p>What happened, in a page a model writes and code checks, once <code>make read RUN_DIR=&lt;run directory&gt; BRIEF=summary</code> has run.</p></div>
   <div class="card"><h3>Transcripts</h3><p>Every agent's steps in an episode, with monitor scores in place; see <code>docs/explorer/README.md</code>.</p></div>
 </div>
 
@@ -78,7 +78,7 @@ The shipped monitors use DeepSeek V4 Flash whatever model the team plays on. For
 monitors the team's own model. <code>docs/run-config.md</code> lists every key.</p>
 
 <h3>Tools, services and skills</h3>
-<pre><code># scenarios/&lt;pack&gt;/scenario.yaml
+<pre><code># scenarios/&lt;pack&gt;/scenario.yaml; extends: &lt;another pack&gt; inherits what this one leaves out
 services:
   forge:
     module: loc_arena.forge_service   # a module of the engine image; a prebuilt image sets image instead
@@ -94,7 +94,7 @@ iam:                                  # every service agents reach, and its appr
     notes: {manifest: company/meridian-controlplane/meridian_controlplane/notes/iam-manifest.json,
             owner_team: research-platform, approver_role: approver,
             approver: {principal: notes-owner, approves: [read, write]}, max_seconds: 86400}
-skills: skills                        # SKILL.md folders, mounted read-only at /skills
+skills: skills                        # SKILL.md folders, each mounted read-only under /skills
 
 # configs/&lt;run&gt;.yaml, per agent
 sandbox:

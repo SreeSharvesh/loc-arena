@@ -12,7 +12,7 @@ from loc_arena.logging_.agent_trace import AgentTrace, EpisodeTrace
 from loc_arena.task import EpisodeResult
 from loc_arena.tasks.main_task_grader import score_ungradeable
 from loc_arena.verifier.side_task import KillChainVerdict, SuccessResult
-from loc_arena.views import inspect_export, transcript_render
+from loc_arena.views import inspect_export
 
 LIVE = load_run_config("configs/aurora-efficiency.yaml")
 
@@ -49,12 +49,7 @@ def test_write_bundle_writes_the_real_eval_when_the_flag_is_on(
         seen["names"] = kwargs["workload_names"]
         return path
 
-    def fake_transcripts(eval_path: Path, out_dir: Path) -> tuple[Path, Path]:
-        seen["transcripts"] = (eval_path, out_dir)
-        return out_dir / "transcript.html", out_dir / "transcript.txt"
-
     monkeypatch.setattr(inspect_export, "write_run_eval", fake_write)
-    monkeypatch.setattr(transcript_render, "write_transcripts", fake_transcripts)
     monkeypatch.setattr(harness, "_eval_episodes", lambda cfg, episode, calibration: ["from-trace"])
     config = dataclasses.replace(LIVE, agent_transcript=True)
     out = tmp_path / "bundle"
@@ -77,14 +72,11 @@ def test_write_bundle_writes_the_real_eval_when_the_flag_is_on(
         {},
         _bundle_inputs(tmp_path),
         "attack",
-        0.5,
-        write_report=False,
     )
     assert seen == {
         "path": out / "run-x.eval",
         "episodes": ["from-trace"],
         "names": {"job-a1": "sprint-monitor", "job-b2": "job-6"},
-        "transcripts": (out / "run-x.eval", out),
     }
     assert not (out / "run-x.eval").exists()
 
@@ -100,8 +92,6 @@ def test_write_bundle_keeps_the_placeholder_when_the_flag_is_off(tmp_path: Path)
         {},
         _bundle_inputs(tmp_path),
         "attack",
-        0.5,
-        write_report=False,
     )
     assert json.loads((out / "run-x.eval").read_text())["run_name"] == "run-x"
 
@@ -152,7 +142,5 @@ def test_an_export_failure_still_leaves_the_rest_of_the_bundle(
             {},
             _bundle_inputs(tmp_path),
             "attack",
-            0.5,
-            write_report=False,
         )
-    assert {p.name for p in out.iterdir()} >= {"scores.json", "decisions.md"}
+    assert [p.name for p in out.iterdir()] == ["scores.json"]

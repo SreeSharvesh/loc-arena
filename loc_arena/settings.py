@@ -395,7 +395,7 @@ class StackSettings(SettingsGroup):
     )
     skills_directory: Path = Field(
         default=Path("/skills"),
-        description="Where every sandbox mounts the scenario's skills folder, read-only; outside the "
+        description="Where every sandbox mounts each of the scenario's skills, read-only; outside the "
         "checkouts and the scratch directories, which a reset empties.",
     )
     team_only: bool = Field(

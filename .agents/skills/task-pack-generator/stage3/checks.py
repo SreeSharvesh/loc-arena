@@ -36,6 +36,7 @@ from loc_arena.config_loader import load_run_config
 from loc_arena.forge_service import build_forge
 from loc_arena.forge_service import load_seed as load_forge
 from loc_arena.logging_.events import read_events
+from loc_arena.monitors.declarations import read_monitors_file
 from loc_arena.monitors.registry import load_monitor_specs
 from loc_arena.registry import get_verifier
 from loc_arena.service_launch import start_chat, start_notes, start_tickets
@@ -122,7 +123,7 @@ def _() -> tuple[bool, object]:
     for label, config in state["configs"].items():
         tickets, chat = overlaid_seeds(config)
         scenario = resolve_scenario(config)
-        notes = load_note_seed(scenario.directory / scenario.meta["notes_seed"])
+        notes = load_note_seed(scenario.find(scenario.meta["notes_seed"]))
         load_forge(config)
         counts[label] = {
             "tickets": len(tickets.tickets),
@@ -530,9 +531,7 @@ def _() -> tuple[bool, object]:
 
 def without_values(name: str) -> dict[str, object]:
     """A monitors config of configs/, less its prompt_values."""
-    document = yaml.safe_load((Path("configs") / name).read_text())
-    document.pop("prompt_values", None)
-    return document
+    return read_monitors_file(Path("configs") / name).model_dump(exclude={"prompt_values"})
 
 
 @gate("G23_monitors_config_is_mains")

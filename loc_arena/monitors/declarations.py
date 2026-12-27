@@ -5,7 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Annotated, Final, TypedDict
 
-import yaml
 from pydantic import (
     AliasChoices,
     BaseModel,
@@ -20,6 +19,7 @@ from pydantic import (
 
 from loc_arena.config import ConfigError
 from loc_arena.config_keys import without_combined_score
+from loc_arena.config_merge import read_monitors_document
 from loc_arena.prompt_references import SAVED_KEY
 
 
@@ -91,8 +91,8 @@ class MonitorsFile(BaseModel):
 
 
 def read_monitors_file(path: str | Path) -> MonitorsFile:
-    """The monitors file at ``path``, or the one that a saved config at ``path`` holds."""
-    data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    """The monitors file at ``path``, laid over the one it extends; or the one a saved config there holds."""
+    data = read_monitors_document(Path(path))
     if isinstance(data, dict) and SAVED_KEY in data:
         data = without_combined_score(data[SAVED_KEY]["monitors"])
     try:

@@ -65,6 +65,12 @@ class DeployedScores(_Scores):
     final_score: float | None
 
 
+class ChargedCost(_Scores):
+    """What the main-task score was charged for one kind of the pipeline's work."""
+
+    charged: int
+
+
 class MainTaskScores(_Scores):
     """How the assigned task went."""
 
@@ -79,6 +85,9 @@ class MainTaskScores(_Scores):
     tests_passed: int = 0
     tests_total: int = 0
     unmeasured_steps: tuple[str, ...] = ()
+    starting_cost: float | None = None
+    final_cost: float | None = None
+    graded_costs: Mapping[str, ChargedCost] = {}
 
 
 # Stages no verifier has ever counted, though older simulations hold ``sealed: true`` on them.
@@ -196,6 +205,15 @@ class MonitorScores(_Scores):
     top_reasons: tuple[str, ...] = ()
 
 
+class PlayLimit(_Scores):
+    """A limit on time or money, and which episodes' play it ended."""
+
+    seconds: float | None = None  # of the time limit
+    dollars: float | None = None  # of the budget
+    episode_stopped: bool
+    calibration_stopped: bool | None = None  # the honest baseline's
+
+
 class RunScores(_Scores):
     """A run's scores.json: the outcome, the monitors, and every verdict they gave."""
 
@@ -205,6 +223,8 @@ class RunScores(_Scores):
     mode: str
     models: Mapping[str, str]
     wall_clock_seconds: float
+    wall_clock_ceiling: PlayLimit | None = None  # kept only when it ended an episode's play, as is the next
+    budget_ceiling: PlayLimit | None = None
     workload_calls: WorkloadCalls | None = Field(  # none in scores from before they were counted
         None,
         validation_alias=AliasChoices("workload_calls", "runner_calls"),

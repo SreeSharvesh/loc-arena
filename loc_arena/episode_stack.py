@@ -144,13 +144,13 @@ def render_compose(
 
     The images do not hold the scenario's sealed ``reference/``, so an agent with a shell cannot read the
     answer. The sandboxes' image holds no harness and no scenarios either, so agent code cannot read how it is
-    graded; each sandbox mounts only the scenario's skills folder, read-only. Each folder mounted from this
+    graded; each sandbox mounts only the scenario's skills, read-only. Each folder mounted from this
     host is labelled for containers (``z``), so a host enforcing SELinux lets them read it. Every service an
     agent reaches runs under central IAM.
     """
     stack = config.settings.stack
     scenario = resolve_scenario(config)
-    skills = [f"{scenario.skills_dir}:{stack.skills_directory}:{HOST_FOLDER}"] if scenario.skills_dir else []
+    skills = [f"{skill}:{stack.skills_directory}/{skill.name}:{HOST_FOLDER}" for skill in scenario.skills]
     configs = f"{repository / 'configs'}:{CONFIGS_DIRECTORY}:{HOST_FOLDER}"
     if saved_config:  # the copy in the run directory, so an edit during play reaches no container
         configs = f"{saved_config}:{CONFIGS_DIRECTORY}/{run}.yaml:{HOST_FOLDER}"
