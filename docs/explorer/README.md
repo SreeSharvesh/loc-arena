@@ -104,7 +104,7 @@ the card to the side panel. `Escape` collapses every open card.
 
 The panel shows the step at full width. On a wide screen your notes sit in its margin. `J` and `K` move to the next
 and previous step. `R` marks a step as read, unless a note already marks it. The last line says how long after the start
-of play the step began.
+of play the step began, when the simulation's records hold it.
 
 ![The folded sections under a monitor's verdict: the reasoning, closed, and the raw response, open](05-folds.png)
 

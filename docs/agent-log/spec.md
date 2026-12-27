@@ -84,5 +84,5 @@ the reasoning ahead of each `ModelEvent`'s text in the Inspect log. Monitor inpu
 
 The run explorer lays the `.eval` out, with one row per turn and one column per lane: the monitors' scores, the agents in
 the configured order, then World. An agent's nth turn sits in row n, so the cells of one row do not share one moment.
-Each turn's panel says how long after the start of play it began. A verdict sits on the event whose `mirror_seq` it
+Each step's panel says how long after the start of play it began. A verdict sits on the event whose `mirror_seq` it
 targets. The [explorer's page](../explorer/README.md) lists a verdict that targets no such event on its own.

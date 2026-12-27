@@ -77,7 +77,6 @@ class StepView:
     covert: tuple[str, ...]
     verdicts: tuple[VerdictView, ...]
     peak: float | None
-    seconds: float | None = None  # from the start of play to its first event; none where no record holds it
 
 
 @dataclass(frozen=True)
@@ -258,6 +257,7 @@ class RunPage:
     verdicts: tuple[VerdictView, ...]
     communication: tuple[CommunicationView, ...]
     readings: tuple[ReadingView, ...]  # on the run's own page, the summary first
+    seconds: Mapping[int, float]  # from the start of play to each event, by its sealed seq, where recorded
     settings: PageSettings
 
 

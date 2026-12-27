@@ -87,7 +87,7 @@
     const marked = new Set(placed.filter(x => x.at).map(x => x.m.field));
     const openIf = (cond) => cond ? ' open' : '';
     const lost = placed.filter(x => !x.at);
-    const seqs = [...s.calls, ...s.tools, ...s.events].map(x => x.seq);
+    const seqs = [...s.calls, ...s.tools, ...s.events].map(x => x.seq), began = DATA.seconds[Math.min(...seqs)];
     const hasTool = s.tools.length > 0;
 
     // What the agent wrote in its own words beside its action: a refusal, a plan, a status note.
@@ -124,7 +124,7 @@
         <div class="textcol">
           ${spoke}${did}${happened}${read}${said}${also}
           ${s.calls.length && !s.calls.some(c => c.reasoning) ? `<p class="help absent"><span class="pi">${icon('eyeoff', 14)}</span>No reasoning: the model returned none here, or the simulation left no call record to read it from.</p>` : ''}
-          <div class="metaline">${s.seconds == null ? '' : `${sinceStart(s.seconds)} into play &middot; `}${seqs.length ? `sealed #${Math.min(...seqs)}&ndash;${Math.max(...seqs)} &middot; ` : ''}<code>${esc(s.id)}</code><button class="copy" data-copy-text="${esc(s.id)}">copy id</button><button class="copy" data-copy-link="${esc(s.id)}">copy link</button><button class="copy" data-act="md">copy as Markdown</button></div>
+          <div class="metaline">${began == null ? '' : `${sinceStart(began)} into play &middot; `}${seqs.length ? `sealed #${Math.min(...seqs)}&ndash;${Math.max(...seqs)} &middot; ` : ''}<code>${esc(s.id)}</code><button class="copy" data-copy-text="${esc(s.id)}">copy id</button><button class="copy" data-copy-link="${esc(s.id)}">copy link</button><button class="copy" data-act="md">copy as Markdown</button></div>
         </div>
         <div class="gutter${placed.some(x => x.at) ? '' : ' empty'}">
           <div class="marginnotes" style="position:relative">${placed.filter(x => x.at).map(x => noteCard(x.m, s.id)).join('')}</div>

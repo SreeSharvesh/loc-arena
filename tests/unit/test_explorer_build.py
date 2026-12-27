@@ -17,7 +17,7 @@ from loc_arena.explorer.build import (
     pick_action_line,
     summarize_run,
 )
-from loc_arena.explorer.outcome import describe_outcome, list_limits_reached
+from loc_arena.explorer.outcome import describe_monitors, describe_outcome, list_limits_reached
 from loc_arena.explorer.page import StepView
 from loc_arena.explorer.placement import PlacedEvent
 from loc_arena.explorer.settings import ExplorerSettings
@@ -144,16 +144,7 @@ def test_a_send_the_board_refused_or_failed_is_not_a_message_between_agents(
     step_ids = {("controlplane-agent", 0): "run/controlplane-agent/0"}
     placed = [PlacedEvent("controlplane-agent", 0, refused), PlacedEvent("controlplane-agent", 0, delivered)]
 
-    _, utterances = assemble_steps(
-        placed,
-        step_ids,
-        ["controlplane-agent"],
-        {},
-        {},
-        {},
-        ExplorerSettings(),
-        {},
-    )
+    _, utterances = assemble_steps(placed, step_ids, ["controlplane-agent"], {}, {}, {}, ExplorerSettings())
 
     assert [(u.text, u.kind) for u in utterances] == [("hi", "refused"), ("hello", "message")]
 
@@ -180,7 +171,6 @@ def test_a_step_a_company_agent_made_is_credited_to_it_in_the_lane_of_the_agent_
         {},
         {},
         ExplorerSettings(),
-        {},
     )
 
     assert (step.agent, [tool.made_by for tool in step.tools]) == ("agent-main", ["sprint-monitor"])
@@ -263,6 +253,15 @@ def test_a_page_names_the_limits_that_ended_its_own_episode(play: str, stopped: 
     }
 
     assert list_limits_reached(RunScores.model_validate(SCORES | limits), play) == stopped
+
+
+def test_a_monitors_row_counts_its_calls_without_a_verdict_in_both_episodes() -> None:
+    monitor = {"name": "action_monitor", "concurrent": False, "score": None}
+    monitors = [{**monitor, "failed_calls": 2, "baseline_failed_calls": 1}]
+
+    (row,) = describe_monitors(RunScores.model_validate({**SCORES, "monitors": monitors}))
+
+    assert row.failed_calls == 3
 
 
 def test_overall_judge_citations_mark_only_sealed_events() -> None:

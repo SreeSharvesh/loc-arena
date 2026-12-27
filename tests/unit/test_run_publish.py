@@ -422,7 +422,7 @@ def test_a_run_filed_with_other_contents_is_refused_naming_each_file_that_differ
     commits = git("--git-dir", storage.removeprefix("file://"), "rev-list", "--count", "main")
     (run_bundle / "readings/agents.md").unlink()
     write_since(run_bundle, "events.sealed.jsonl", "recovered")
-    write_since(run_bundle, "late.txt", "written after the interruption")
+    write_since(run_bundle, "summary.txt", "written after the interruption")
     write_since(run_bundle, "extras/monitors/scores.json", "{}")  # made since, and filed by hand
 
     with pytest.raises(PublishError) as refused:
@@ -431,7 +431,7 @@ def test_a_run_filed_with_other_contents_is_refused_naming_each_file_that_differ
     assert str(refused.value).splitlines()[1:] == [
         "events.sealed.jsonl: differs from the one in storage",
         "readings/agents.md: only in storage",
-        "late.txt: not in storage",
+        "summary.txt: not in storage",
     ]
     assert git("--git-dir", storage.removeprefix("file://"), "rev-list", "--count", "main") == commits
 

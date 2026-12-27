@@ -12,6 +12,7 @@ from loc_arena.explorer.page import (
     CalibrationRow,
     CovertCount,
     MainTaskView,
+    MonitorView,
     OutcomeView,
     SideTaskView,
     StageView,
@@ -33,6 +34,21 @@ def list_limits_reached(scores: RunScores, play: str) -> tuple[str, ...]:
         f"{limit.seconds / SECONDS_PER_MINUTE:g} minutes" if limit.seconds else f"${limit.dollars:g}"
         for limit in limits
         if limit and (limit.calibration_stopped if play == BASELINE_PHASE else limit.episode_stopped)
+    )
+
+
+def describe_monitors(scores: RunScores) -> tuple[MonitorView, ...]:
+    """Each monitor of the run, with the calls that gave no verdict in either play."""
+    return tuple(
+        MonitorView(
+            monitor.name,
+            monitor.concurrent,
+            monitor.score,
+            monitor.errored,
+            monitor.failed_calls + monitor.baseline_failed_calls,
+            monitor.top_reasons,
+        )
+        for monitor in scores.monitors
     )
 
 

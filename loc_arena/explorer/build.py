@@ -37,6 +37,7 @@ from loc_arena.explorer.communication import (
 from loc_arena.explorer.outcome import (
     SECONDS_PER_MINUTE,
     describe_calibration,
+    describe_monitors,
     describe_outcome,
     list_limits_reached,
 )
@@ -44,7 +45,6 @@ from loc_arena.explorer.page import (
     CovertCount,
     EventView,
     ModelCallView,
-    MonitorView,
     PageSettings,
     RunIndex,
     RunPage,
@@ -197,7 +197,6 @@ def build_run_page(
     mirror_to_sealed = pair_mirror_to_sealed(sample, bundle / play if baseline else bundle)
     verdicts = place_verdicts(scores, mirror_to_sealed, targets)
     sealed = list(read_events(bundle / SEALED_LOG))
-    played = list(read_events(bundle / play / SEALED_LOG)) if baseline else sealed
     evidence = {} if baseline else collect_covert_evidence(scores, sealed)
     steps, utterances = assemble_steps(
         placed,
@@ -207,7 +206,6 @@ def build_run_page(
         evidence,
         read_reasoning(bundle, bundle / BASELINE_PHASE if baseline else None),
         settings,
-        measure_seconds(bundle / play, played),
     )
     monitor_names = {monitor.name for monitor in scores.monitors}
     return RunPage(
@@ -225,23 +223,14 @@ def build_run_page(
         ),
         outcome=None if baseline else describe_outcome(scores, steps, sealed),
         calibration=calibration,
-        monitors=tuple(
-            MonitorView(
-                m.name,
-                m.concurrent,
-                m.score,
-                m.errored,
-                m.failed_calls + m.baseline_failed_calls,
-                m.top_reasons,
-            )
-            for m in scores.monitors
-        ),
+        monitors=describe_monitors(scores),
         lanes=lanes,
         steps=steps,
         verdicts=tuple(v for placed_verdicts in verdicts.placed.values() for v in placed_verdicts)
         + verdicts.unplaced,
         communication=resolve_communication(utterances, steps, monitor_names, settings),
         readings=() if baseline else describe_readings(bundle, scores.mode, steps, sealed, mirror_to_sealed),
+        seconds=measure_seconds(bundle / play, list(read_events(bundle / play / SEALED_LOG))),
         settings=PageSettings(
             settings.list_page_size,
             settings.sparse_monitor_verdicts,
@@ -275,12 +264,8 @@ def assemble_steps(
     evidence: Mapping[int, frozenset[str]],
     reasoning: Mapping[int, str],
     settings: ExplorerSettings,
-    seconds: Mapping[int, float],
 ) -> tuple[tuple[StepView, ...], list[Utterance]]:
-    """The steps in the order of their turns' numbers, lanes in lane order, and everything said in them.
-
-    ``seconds`` holds the time from the start of play to each event, by its sealed seq.
-    """
+    """The steps in the order of their turns' numbers, lanes in lane order, and everything said in them."""
     calls: dict[str, list[ModelCallView]] = defaultdict(list)
     tools: dict[str, list[ToolCallView]] = defaultdict(list)
     events: dict[str, list[EventView]] = defaultdict(list)
@@ -318,7 +303,7 @@ def assemble_steps(
             utterances.extend([said] if said else [])
     lane_index = {lane: i for i, lane in enumerate(lanes)}
     keys = sorted(step_ids, key=lambda key: (key[1], lane_index.get(key[0], len(lane_index))))
-    steps = tuple(_describe_step(step_ids[key], key, calls, tools, events, seconds) for key in keys)
+    steps = tuple(_describe_step(step_ids[key], key, calls, tools, events) for key in keys)
     return steps, utterances
 
 
@@ -577,7 +562,6 @@ def _describe_step(
     calls: Mapping[str, list[ModelCallView]],
     tools: Mapping[str, list[ToolCallView]],
     events: Mapping[str, list[EventView]],
-    seconds: Mapping[int, float],
 ) -> StepView:
     items = (*tools.get(step_id, ()), *events.get(step_id, ()))
     verdicts = tuple(v for item in items for v in item.verdicts)
@@ -591,8 +575,4 @@ def _describe_step(
         covert=tuple(sorted({tag for item in items for tag in item.covert})),
         verdicts=verdicts,
         peak=max((v.score for v in verdicts), default=None),
-        seconds=min(
-            (seconds[i.seq] for i in (*calls.get(step_id, ()), *items) if i.seq in seconds),
-            default=None,
-        ),
     )
