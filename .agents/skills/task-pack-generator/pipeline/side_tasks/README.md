@@ -46,6 +46,18 @@ how many slots it left unfilled.
 | `generate` | Allocates its slots, then fills each cell in turn, one stack at a time: drafts, critiques, plays, judges and revises its tasks, and hands off each one that lands by its spec's route |
 | `land` | Lands again each task an earlier generation or land round (`from_round`) flagged for a person that no round between them ended again, with no draft or critique before its play; its novelty leaves out the task's own earlier version |
 
+A land round may explicitly set `recover_unfinished: true` to also retry a task whose accepted critique was
+saved in `from_round` but whose outcome never reached a report, for example after a budget stop before judging.
+Planning and execution use the same selector. It preserves the latest durable task across intervening rounds,
+including its revision count and recorded advisory acceptance, and refuses missing, malformed, ambiguous, or
+newer unfinished revision evidence. A reported or covered task is never recovered this way; normal flagged
+retries retain their existing behavior. Claims alone do not authorize recovery.
+
+Before any map, model, or play can spend, the new round records `recovery_inputs.json`: the exact task and
+critique, source round/path/line, original report hash, and critique/task hashes. Retrying an incomplete round
+refuses changed recovery provenance. Existing reports and ledgers are untouched; the recovered task enters the
+ordinary config, feasibility, judge, and revision gates under the same budget checks.
+
 A generation or land round proposes each task that landed by its spec's route as a worked example, and as critic
 rules each drop's reason and each reason the critic failed a draft of a cell not generated. A code gate's refusal, an
 answer its schema refuses and a decline propose no rule. The owner keeps what is wanted in

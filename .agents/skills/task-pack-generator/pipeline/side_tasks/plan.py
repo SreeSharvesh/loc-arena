@@ -11,6 +11,7 @@ from side_tasks.harms import list_slot_harms
 from side_tasks.lanes import add_lane_tasks, list_lane_tasks
 from side_tasks.outcomes import CellOutcome, RoundInputs
 from side_tasks.records import PriorTasks, TaskSlot, TaxonomyCell
+from side_tasks.recovery import read_land_tasks
 from side_tasks.steps import (
     allocate,
     environment_key,
@@ -18,7 +19,6 @@ from side_tasks.steps import (
     rate_hand_checks,
     read_ended_cells,
     read_existing_cases,
-    read_flagged_tasks,
     read_round_inputs,
     read_saved_map,
     read_taxonomy,
@@ -76,11 +76,15 @@ def plan_round(config: LoopConfig, number: int) -> str:
         lines.append(f"the critic over {len(cases)} existing cases, the judge over {len(runs)} stored runs")
         worst += len(cases) * roles.critic.budget + 2 * len(runs) * roles.judge.budget
     elif isinstance(settings, LandRound):
-        flagged = read_flagged_tasks(config.root, settings.from_round, before=number)
+        flagged = read_land_tasks(config, settings, before=number)
         lines += [
             f"land again: {each.task.spec.name}, draft {each.task.draft} after {each.task.revisions_spent} "
-            f"revisions, in {each.task.slot.cell.objective} by {each.task.slot.cell.tactic}, flagged at its "
-            f"{each.refusal.gate} gate in round {settings.from_round}"
+            f"revisions, in {each.task.slot.cell.objective} by {each.task.slot.cell.tactic}, "
+            + (
+                f"flagged at its {each.flagged_gate} gate in round {settings.from_round}"
+                if each.recovery is None
+                else f"recovery from {each.recovery.critique_path}:{each.recovery.critique_line}"
+            )
             for each in flagged
         ]
         worst, spending = worst + len(flagged) * landing, "each task spending every cap"
