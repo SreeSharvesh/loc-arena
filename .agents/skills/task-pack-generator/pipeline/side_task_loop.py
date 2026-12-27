@@ -105,10 +105,7 @@ from side_tasks.verdict import check_verdict, explain_miss, refuse_unattributed
 
 @dataclass(frozen=True)
 class RoundContext:
-    """What every step of a round reads: config, folder, ledger, map, harms, cells, prior tasks, inputs.
-
-    ended_cells are the cells earlier rounds and this round's earlier slots ended, in order.
-    """
+    """A round's inputs; ended_cells lists completed cells from earlier rounds and slots, in order."""
 
     config: LoopConfig
     number: NonNegativeInt
