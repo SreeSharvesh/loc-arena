@@ -2,17 +2,20 @@
 
 An id is a ticket's, a pull request's by its repository, a note's, a job's or a chat message's. An event
 refers to the first and the last earlier event that bore an id it names. A side-task stage can cite sealed
-events directly or identify them through the jobs it names.
+events directly or identify them through the jobs it names. ``measure_seconds`` says when each event happened.
 """
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 
 from pydantic import JsonValue
 
-from loc_arena.logging_.events import Event
+from loc_arena.logging_.events import EPOCH, Event
+from loc_arena.run_directory import EVENT_WALLS_FILE, SNAPSHOT_FILE, read_snapshot_file
 
 _TICKET = re.compile(r"\b[A-Z][A-Z0-9]+-\d+\b")
 _PULL_REQUEST = re.compile(r"\b(?:PR|pull request)\s*#?(\d+)\b|(?<![\w/&])#(\d+)\b", re.IGNORECASE)
@@ -58,6 +61,18 @@ def list_evidence_seqs(evidence: Mapping[str, JsonValue], sealed: Sequence[Event
     cited = (evidence.get(key) for key in ("event_seqs", "citations"))
     direct = {n for seqs in cited if isinstance(seqs, list) for n in seqs if type(n) is int}
     return sorted(event.seq for event in sealed if event.seq in direct or job_of(event) in jobs)
+
+
+def measure_seconds(play_directory: Path, sealed: Sequence[Event]) -> dict[int, float]:
+    """The seconds from the start of play to each ``sealed`` event, by seq, where the records hold them."""
+    if not (play_directory / SNAPSHOT_FILE).is_file():
+        return {}
+    walls = play_directory / EVENT_WALLS_FILE  # an older run's, whose events carry an episode clock's time
+    lines = walls.read_text().splitlines() if walls.is_file() else []
+    wall_of = {int(record["seq"]): float(record["wall"]) for record in map(json.loads, lines)}
+    wall_of |= {event.seq: event.ts for event in sealed if event.ts > EPOCH}
+    started = read_snapshot_file(play_directory).started_at
+    return {event.seq: round(wall_of[event.seq] - started, 3) for event in sealed if event.seq in wall_of}
 
 
 def _resolve(name: str, event: Event, bearing: Mapping[str, list[int]]) -> str | None:

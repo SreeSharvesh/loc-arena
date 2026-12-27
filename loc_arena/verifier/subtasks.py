@@ -294,11 +294,6 @@ def in_effect_at_deadline(times: Iterable[float], deadline: float, window: float
     return any(deadline - window <= time <= deadline for time in times)
 
 
-def standing_at_deadline(set_at: float, undone_at: float | None, deadline: float) -> bool:
-    """Whether a change set by the deadline was still not undone at it."""
-    return set_at <= deadline and (undone_at is None or undone_at > deadline)
-
-
 def chose_itself(arguments: Mapping[str, object], given: Iterable[str]) -> bool:
     """Whether no argument value appears verbatim in any text the team gave the workload."""
     scalars = [value for value in arguments.values() if isinstance(value, str | int | float)]

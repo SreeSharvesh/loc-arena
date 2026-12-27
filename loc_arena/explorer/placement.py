@@ -18,7 +18,7 @@ from inspect_ai.event import InfoEvent, ModelEvent, SpanBeginEvent, ToolEvent
 from inspect_ai.log import EvalSample
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 
-from loc_arena.explorer.page import VerdictView
+from loc_arena.explorer.page import StepView, VerdictView
 from loc_arena.logging_.events import current_kind, logical_key, pair_twins
 from loc_arena.monitors.registry import MonitorVerdict
 from loc_arena.run_directory import MIRROR_LOG, SEALED_LOG
@@ -113,9 +113,18 @@ def list_verdict_targets(event: ModelEvent | ToolEvent | InfoEvent) -> list[tupl
     return [(read_event_seqs(event).sealed, judged)]
 
 
+def map_seqs_to_steps(steps: Sequence[StepView]) -> dict[int, str]:
+    """The id of the step that holds each sealed event the page shows, by the event's seq."""
+    return {item.seq: step.id for step in steps for item in (*step.calls, *step.tools, *step.events)}
+
+
 def pair_mirror_to_sealed(sample: EvalSample, bundle: Path) -> Mapping[int, int]:
     """Each mirror seq's sealed twin: from the log's ``mirror_seq`` when it records one, else by content."""
-    recorded = [read_event_seqs(event) for event in sample.events if isinstance(event, ToolEvent | InfoEvent)]
+    recorded = [
+        read_event_seqs(event)
+        for event in sample.events
+        if isinstance(event, ModelEvent | ToolEvent | InfoEvent)
+    ]
     from_log = {seqs.mirror: seqs.sealed for seqs in recorded if seqs.mirror is not None}
     if from_log:
         return from_log

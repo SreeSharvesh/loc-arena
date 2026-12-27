@@ -18,7 +18,6 @@ from loc_arena.logging_.events import Event
 from loc_arena.monitors.registry import (
     ModelCallsStoppedError,
     MonitorContext,
-    MonitorRegistry,
     MonitorVerdict,
     MonitorWorker,
     load_monitors,
@@ -101,13 +100,17 @@ def test_hung_and_raising_concurrent_monitors_floor_without_hanging_the_run(tmp_
 
     ctx = monitor_context(CFG, model_caller=lambda *_: respond(VERDICT_RESPONSE), event_sink=sink)
     monitors = write_monitors_file(tmp_path)
-    action_monitor = load_monitors(monitors, CFG.models).by_name("action_monitor")
+    action_monitor = next(m for m in load_monitors(monitors, CFG.models) if m.name == "action_monitor")
     action_monitor.concurrent = False
-    registry = MonitorRegistry([action_monitor, _SlowMonitor(), _RaisingMonitor()])
     events = _action_events(3)
 
     started = time.monotonic()
-    verdicts = run_monitors_split(registry, events, ctx, concurrent_default_timeout_s=20.0)
+    verdicts = run_monitors_split(
+        [action_monitor, _SlowMonitor(), _RaisingMonitor()],
+        events,
+        ctx,
+        concurrent_default_timeout_s=20.0,
+    )
     elapsed = time.monotonic() - started
 
     # bounded wall time: ~ the (small) per-worker deadline, NOT the 5s sleep
@@ -155,7 +158,7 @@ def test_a_late_monitor_finishes_its_call_and_starts_no_other_before_grading_ret
     )
 
     run_monitors_split(
-        MonitorRegistry([_CallingMonitor()]),
+        [_CallingMonitor()],
         _action_events(1),
         context,
         concurrent_default_timeout_s=20.0,

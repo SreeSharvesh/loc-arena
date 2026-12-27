@@ -273,8 +273,8 @@ def test_a_config_saved_with_a_deleted_monitor_switched_off_still_grades(save: C
 
     loaded = load_saved_config(run_directory)
 
-    wired = load_monitors(loaded.monitors_file, loaded.models, loaded.scenario).enabled()
-    todays = load_monitors(played.monitors_file, played.models, played.scenario).enabled()
+    wired = load_monitors(loaded.monitors_file, loaded.models, loaded.scenario)
+    todays = load_monitors(played.monitors_file, played.models, played.scenario)
     assert DELETED_MONITOR in {spec.name for spec in load_monitor_specs(loaded.monitors_file)}
     assert [monitor.name for monitor in wired] == [monitor.name for monitor in todays]
 

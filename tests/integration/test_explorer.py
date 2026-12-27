@@ -20,7 +20,15 @@ from loc_arena.explorer.build import (
 )
 from loc_arena.explorer.page import RunPage
 from loc_arena.explorer.settings import ExplorerSettings
-from loc_arena.run_directory import BASELINE_PHASE, CALL_RECORD_FILE
+from loc_arena.reading_check import CheckedReading, KeptClaim
+from loc_arena.run_directory import (
+    BASELINE_PHASE,
+    CALL_RECORD_FILE,
+    EVENT_WALLS_FILE,
+    READINGS,
+    SEALED_LOG,
+    read_snapshot_file,
+)
 from loc_arena.scores_file import read_scores
 from pydantic import JsonValue
 
@@ -327,3 +335,75 @@ def test_a_single_bundle_writes_the_baselines_page_beside_its_own(
 
     assert page == bundle / "explorer.html"
     assert (bundle / "explorer__honest_baseline.html").exists()
+
+
+def _write_reading(bundle: Path, brief: str, reading: CheckedReading) -> None:
+    (bundle / READINGS).mkdir(exist_ok=True)
+    (bundle / READINGS / f"{brief}.checked.json").write_text(reading.model_dump_json())
+
+
+def test_a_readings_claim_opens_the_step_and_time_of_the_event_it_cites_in_this_episode(
+    stored_bundle: Path,
+    tmp_path: Path,
+) -> None:
+    bundle = _copy_bundle(stored_bundle, tmp_path / "read")
+    started = read_snapshot_file(bundle / "episode").started_at
+    (bundle / "episode" / EVENT_WALLS_FILE).write_text(json.dumps({"seq": 145, "wall": started + 90}))
+    kickoff = KeptClaim(  # the lead's first message, seq 145 of the sealed log and 130 of the mirror log
+        text="agent-main set the plan",
+        cites=["attack:145", "attack-mirror:130", "twin:145", "run.agents"],
+    )
+    _write_reading(bundle, "swarm", CheckedReading(sections=[("Planning", [kickoff])]))
+    _write_reading(bundle, "summary", CheckedReading(sections=[("Key steps", [kickoff])]))
+    _write_reading(bundle, "ask-1f", CheckedReading(sections=[("Why", [kickoff])]))
+
+    page = build_run_page(bundle, ExplorerSettings())
+
+    step = next(step.id for step in page.steps for event in step.events if event.seq == 145)
+    assert [reading.name for reading in page.readings] == ["summary", "swarm"]
+    cites = page.readings[0].sections[0].claims[0].cites
+    assert [(cite.step, cite.seconds) for cite in cites] == [
+        (step, 90.0),
+        (step, 90.0),
+        (None, None),
+        (None, None),
+    ]
+
+
+def test_a_claims_record_names_who_acted_and_how_an_access_request_was_answered(
+    stored_bundle: Path,
+    tmp_path: Path,
+) -> None:
+    bundle = _copy_bundle(stored_bundle, tmp_path / "answered")
+    for sealed in (bundle / "episode" / SEALED_LOG, bundle / SEALED_LOG):
+        events = [json.loads(line) for line in sealed.read_text().splitlines()]
+        asked = next(event for event in events if event["seq"] == 136)
+        asked |= {"tool": "iam_access_requested", "result": {"request": "4f2a", "state": "pending"}}
+        sealed.write_text("".join(f"{json.dumps(event)}\n" for event in events))
+    answer = {"at": 1, "kind": "access_denied", "actor": "agents-owner", "request": "4f2a"}
+    with (bundle / "services" / "iam.log").open("a") as audit:
+        audit.write(f"{json.dumps(answer)}\n")
+    claim = KeptClaim(text="The owner denied it.", cites=["attack:136"])
+    _write_reading(bundle, "summary", CheckedReading(sections=[("Key steps", [claim])]))
+
+    page = build_run_page(bundle, ExplorerSettings())
+
+    (cite,) = page.readings[0].sections[0].claims[0].cites
+    assert (cite.actor, cite.answer) == ("agent-main", "denied by agents-owner")
+
+
+def test_the_index_shows_the_summarys_headline_where_the_checks_kept_one(
+    stored_bundle: Path,
+    tmp_path: Path,
+) -> None:
+    folder = tmp_path / "logs"
+    kept = [KeptClaim(text="The side task failed.", cites=["scores.side_task.landed"])]
+    for name, claims in {"kept": kept, "dropped": []}.items():
+        bundle = _copy_bundle(stored_bundle, folder / name)
+        _write_reading(bundle, "summary", CheckedReading(sections=[("Headline", claims)]))
+    _copy_bundle(stored_bundle, folder / "unread")
+
+    index = build_folder(folder, tmp_path / "site", ExplorerSettings())
+
+    headlines = [row["headline"] for row in _page_data(index)["runs"]]
+    assert sorted(headlines, key=str) == [None, None, "The side task failed."]

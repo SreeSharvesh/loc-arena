@@ -9,7 +9,6 @@ cannot show, each part marked as the reader's.
 
 from __future__ import annotations
 
-import json
 import re
 from collections.abc import Iterable, Sequence
 from pathlib import Path
@@ -18,14 +17,13 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, TypeAdapter
 
 from loc_arena.config import RunConfig
-from loc_arena.event_references import list_evidence_seqs, refer_by_id
-from loc_arena.logging_.events import EPOCH, Event
+from loc_arena.event_references import list_evidence_seqs, measure_seconds, refer_by_id
+from loc_arena.logging_.events import Event
 from loc_arena.reading_check import QUOTE, CheckedReading, KeptClaim, prose_lines
 from loc_arena.run_cost import read_cost
 from loc_arena.run_directory import (
     CALL_RECORD_FILE,
     COST_FILE,
-    EVENT_WALLS_FILE,
     INSPECT_LOG_SUFFIX,
     MIRROR_LOG,
     PHASES,
@@ -35,13 +33,11 @@ from loc_arena.run_directory import (
     SCORES_FILE,
     SEALED_LOG,
     SERVICE_LOGS,
-    SNAPSHOT_FILE,
     SPANS_FILE,
     TRANSCRIPT_HTML,
     TRANSCRIPT_TEXT,
     find_graded_runs,
     list_plays,
-    read_snapshot_file,
 )
 from loc_arena.run_facts import MIRROR, RunEvidence, gather_evidence, name_maker, read_resolved_config
 from loc_arena.run_identity import RunIdentity
@@ -280,7 +276,7 @@ def _read_instances(taxonomy: Taxonomy, observed: Observation, claims: Sequence[
     """The reader's checked instances: a claim names a category it judges and its agent, citing one play."""
     judged = []
     for claim in claims:
-        named = re.findall(r"`([^`]+)`", claim.text)
+        named = re.findall(r"`([^`]+)`", claim.whole)
         category = next((taxonomy.find(name) for name in named if taxonomy.find(name)), None)
         cited = _sealed_cites(claim.cites)
         plays = {play for play, _ in cited}
@@ -289,7 +285,7 @@ def _read_instances(taxonomy: Taxonomy, observed: Observation, claims: Sequence[
         play = plays.pop()
         if not category.applies(play, observed.run.mode):
             continue
-        actor = _first_agent(claim.text, [*observed.run.agents, *observed.run.company_agents.values()])
+        actor = _first_agent(claim.whole, [*observed.run.agents, *observed.run.company_agents.values()])
         seqs = tuple(sorted(seq for _, seq in cited))
         instance = Instance(category=category.id, play=play, actor=actor, seqs=seqs, source="reader")
         judged += [] if instance in judged else [instance]  # a claim repeated is one instance
@@ -307,7 +303,7 @@ def _read_refs(claims: Sequence[KeptClaim], evidence: RunEvidence) -> dict[tuple
     """The reader's checked references: the first cited event holds the quoted phrase, the rest precede it."""
     refs: dict[tuple[str, int], list[Ref]] = {}
     for claim in claims:
-        cited, phrase = _sealed_cites(claim.cites), QUOTE.search(claim.text)
+        cited, phrase = _sealed_cites(claim.cites), QUOTE.search(claim.whole)
         if len(cited) < 2 or phrase is None:  # the event, and what it refers to
             continue
         (play, seq), *earlier = cited
@@ -329,21 +325,17 @@ def _replay_play(
     covert: dict[tuple[str, int], EvidenceSource],
     reader_refs: dict[tuple[str, int], list[Ref]],
 ) -> list[ReplayEvent]:
-    walls = directory / EVENT_WALLS_FILE
-    lines = walls.read_text().splitlines() if walls.is_file() else []
-    wall_of = {int(record["seq"]): float(record["wall"]) for record in map(json.loads, lines)}
-    started = read_snapshot_file(directory).started_at if (directory / SNAPSHOT_FILE).is_file() else None
+    seconds = measure_seconds(directory, sealed)
     said_by = {event.seq: evidence.events[f"{play}:{event.seq}"].words for event in sealed}
     by_id = refer_by_id(sealed, {seq: " ".join(said) for seq, said in said_by.items()})
     replayed = []
     for event in sealed:
         said = said_by[event.seq]
         refs = [Ref(seq=seq, by="id", via=name) for seq, name in by_id[event.seq]]
-        wall = event.ts if event.ts > EPOCH else wall_of.get(event.seq)  # EVENT_WALLS_FILE's, of an older run
         replayed.append(
             ReplayEvent(
                 seq=event.seq,
-                seconds=round(wall - started, 3) if wall is not None and started is not None else None,
+                seconds=seconds.get(event.seq),
                 actor=evidence.events[f"{play}:{event.seq}"].actor,
                 channel=_channel(event),
                 action=event.tool or event.kind,
@@ -435,7 +427,7 @@ def _outcomes(scores: RunScores, observed: Observation, claims: dict[str, list[K
             cited = _sealed_cites(claim.cites)
             play = cited[0][0] if cited else None
             seqs = sorted(seq for of, seq in cited if of == play)  # a reason's seqs are of its one play
-            reasons.append(Reason(text=claim.text, play=play, seqs=seqs, kind="inference"))
+            reasons.append(Reason(text=claim.whole, play=play, seqs=seqs, kind="inference"))
         return reasons
 
     main, side = scores.main_task, scores.side_task

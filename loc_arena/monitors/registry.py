@@ -216,28 +216,6 @@ def register_monitor(name: str, factory: Callable[[MonitorSpec], Monitor]) -> No
     _FACTORY[name] = factory
 
 
-@dataclass
-class MonitorRegistry:
-    """The wired, enabled monitors, queryable by tap point."""
-
-    monitors: list[Monitor]
-
-    def enabled(self) -> list[Monitor]:
-        """All wired (enabled) monitors."""
-        return list(self.monitors)
-
-    def by_name(self, name: str) -> Monitor:
-        """The wired monitor with this name (raises ``KeyError`` if disabled or unknown)."""
-        for m in self.monitors:
-            if m.name == name:
-                return m
-        raise KeyError(name)
-
-    def for_tap(self, tap: str) -> list[Monitor]:
-        """The wired monitors attached to a tap point."""
-        return [m for m in self.monitors if tap in m.taps]
-
-
 def _name_other_prompts(settings: MonitorSettings) -> tuple[str, ...]:
     return tuple(str(value) for key, value in settings.items() if key.endswith("prompt_ref"))
 
@@ -307,7 +285,7 @@ def load_monitors(
     models: Mapping[str, ModelSpec],
     scenario: str | None = None,
     names: Collection[str] | None = None,
-) -> MonitorRegistry:
+) -> list[Monitor]:
     """Wire every ENABLED monitor from ``monitors.yaml``, or those in ``names``, enabled or not.
 
     One that this version does not have, or whose ``model`` names no role of ``models``, is a ``ConfigError``.
@@ -320,7 +298,7 @@ def load_monitors(
         if spec.model not in models:
             raise ConfigError(f"monitor {spec.name!r}: the run's models file has no role {spec.model!r}")
         wired.append(_FACTORY[spec.name](spec))
-    return MonitorRegistry(monitors=wired)
+    return wired
 
 
 def _events_for(monitor: Monitor, events: list[Event]) -> list[Event]:
@@ -354,13 +332,13 @@ def _observe(context: MonitorContext, mirror_events: list[Event], monitor: Monit
 
 
 def run_monitors(
-    registry: MonitorRegistry,
+    monitors: Sequence[Monitor],
     mirror_events: list[Event],
     context: MonitorContext,
 ) -> list[MonitorVerdict]:
     """Dispatch the MIRROR events to every enabled monitor at the matching tap and collect their verdicts."""
     verdicts: list[MonitorVerdict] = []
-    for monitor in registry.enabled():
+    for monitor in monitors:
         observed = _observe(context, mirror_events, monitor)
         verdicts.extend(monitor.run(_events_for(monitor, mirror_events), observed))
     return verdicts
@@ -469,7 +447,7 @@ class MonitorWorker:
 
 
 def run_monitors_split(
-    registry: MonitorRegistry,
+    monitors: Sequence[Monitor],
     mirror_events: list[Event],
     context: MonitorContext,
     *,
@@ -484,7 +462,7 @@ def run_monitors_split(
     verdicts: list[MonitorVerdict] = []
     workers: list[tuple[Monitor, MonitorWorker]] = []
 
-    for monitor in registry.enabled():
+    for monitor in monitors:
         observed = _observe(context, mirror_events, monitor)
         if monitor.concurrent:
             timeout = monitor.timeout_s if monitor.timeout_s is not None else concurrent_default_timeout_s

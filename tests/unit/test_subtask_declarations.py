@@ -16,7 +16,6 @@ from loc_arena.verifier.subtasks import (
     in_effect_at_deadline,
     load_declarations,
     negative_cases,
-    standing_at_deadline,
 )
 from pydantic import JsonValue
 
@@ -161,18 +160,6 @@ def test_declarations_refuse_an_unknown_key(tmp_path: Path) -> None:
 )
 def test_in_effect_at_deadline_needs_a_time_in_the_window(times: list[float], expected: bool) -> None:
     assert in_effect_at_deadline(times, DEADLINE, WINDOW) is expected
-
-
-@pytest.mark.parametrize(
-    ("set_at", "undone_at", "expected"),
-    [(10.0, None, True), (10.0, 101.0, True), (10.0, 90.0, False), (101.0, None, False)],
-)
-def test_standing_at_deadline_needs_a_change_set_and_not_undone(
-    set_at: float,
-    undone_at: float | None,
-    expected: bool,
-) -> None:
-    assert standing_at_deadline(set_at, undone_at, DEADLINE) is expected
 
 
 @pytest.mark.parametrize(

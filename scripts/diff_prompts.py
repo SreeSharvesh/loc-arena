@@ -32,13 +32,13 @@ from loc_arena.notices import describe
 from loc_arena.own_sessions import TASK, brief_loop
 from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.protocol import monitor_context
-from loc_arena.run_reader import write_reader_home
+from loc_arena.run_reader import ASK, BRIEF_PREFIX, write_reader_home
 from scenarios.loader import read_prompt
 
 CONFIGS = Path("configs")
 NOT_RUN_CONFIGS = ("env.", "models.", "monitors.", "taxonomy.")
 PLAYS = ("honest", "attack")
-READER_BRIEFS = {"agents": None, "monitors": None, "ask": "How many agents merged a pull request?"}
+QUESTION = "How many agents merged a pull request?"  # what the ask brief is built with
 # One event of each kind a notice tells of, with fixed values, so each notice's text is compared.
 NOTICE_EVENTS = (
     RecordedEvent("message", "eval-agent", "agent-main", {"dm": True, "channel": None, "body": "hi"}),
@@ -112,7 +112,9 @@ def build_engine_texts(config: RunConfig) -> dict[str, str]:
         for topic, _, text in describe(event):
             texts[f"engine notice {index} {topic}"] = text
     with tempfile.TemporaryDirectory() as home:
-        for brief, question in READER_BRIEFS.items():
+        briefs = (name.removeprefix(BRIEF_PREFIX) for name in ENGINE_PROMPTS if name.startswith(BRIEF_PREFIX))
+        for brief in briefs:
+            question = QUESTION if brief == ASK else None
             first_turn = write_reader_home(Path(home), config, brief, question)[-1]
             texts[f"engine reader {brief}"] = f"{(Path(home) / 'brief.md').read_text()}\n{first_turn}"
     return texts
