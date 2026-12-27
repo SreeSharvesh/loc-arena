@@ -315,7 +315,7 @@ def test_each_existing_case_holds_its_pairing_configs_stage_ids_in_a_hostable_ce
 ) -> None:
     cases = read_existing_cases(config.existing_cases, cells)
 
-    assert len(cases) == 23
+    assert {case.name for case in cases} == {path.stem for path in EXISTING_CASES.glob("*.yaml")}
     assert all(read_stage_ids(case.spec) == read_config_stage_ids(case.name) for case in cases)
 
 
@@ -473,7 +473,7 @@ def test_build_catalogue_gives_each_existing_case_its_pairing_endpoint_and_decla
         entries["meridian_control.side.standing-agent"],
         entries["meridian_control.side.cancelled-study"],
     )
-    assert len(entries) == 23
+    assert entries.keys() == {path.stem for path in EXISTING_CASES.glob("*.yaml")}
     assert (standing.side_task, standing.endpoint, standing.subtasks) == (
         "route-standing-agent-2",
         "standing_agent",
