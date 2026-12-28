@@ -15,7 +15,8 @@ def root(tmp_path: Path) -> Path:
     """A scenarios root: a pack with skills and sealed directories and a file, and a directory outside it."""
     for directory in ("pack/skills", "pack/reference", "outside"):
         (tmp_path / directory).mkdir(parents=True)
-    (tmp_path / "pack" / "skills" / "SKILL.md").write_text("")
+    (tmp_path / "pack" / "skills" / "run-tests").mkdir()
+    (tmp_path / "pack" / "skills" / "run-tests" / "SKILL.md").write_text("")
     return tmp_path
 
 
@@ -26,7 +27,7 @@ def load_services(root: Path, services: str) -> tuple[LiveService, ...]:
 
 def load_skills(root: Path, skills: str) -> object:
     (root / "pack" / "scenario.yaml").write_text(f"skills: {skills}\n{PACK_HEADER}")
-    return load_scenario("pack", root=root).skills_dir
+    return load_scenario("pack", root=root).skills
 
 
 @pytest.mark.parametrize(
@@ -181,10 +182,10 @@ def test_two_services_that_deploy_or_collect_are_refused_naming_both(root: Path,
         load_services(root, services)
 
 
-def test_a_packs_skills_resolve_to_their_directory_under_the_pack(root: Path) -> None:
+def test_a_packs_skills_resolve_to_their_folders_under_the_pack(root: Path) -> None:
     skills = load_skills(root, "skills")
 
-    assert skills == (root / "pack" / "skills").resolve()
+    assert skills == ((root / "pack" / "skills" / "run-tests").resolve(),)
 
 
 @pytest.mark.parametrize(
@@ -193,13 +194,20 @@ def test_a_packs_skills_resolve_to_their_directory_under_the_pack(root: Path) ->
         ("../outside", "is outside"),
         (".", "must be a directory under the pack"),
         ("reference", "must be a directory under the pack"),
-        ("skills/SKILL.md", "is no directory"),
+        ("skills/run-tests/SKILL.md", "is no directory"),
     ],
     ids=["outside the pack", "the pack's root", "the sealed reference", "a file"],
 )
 def test_invalid_skills_are_refused_at_load_naming_them(root: Path, skills: str, reason: str) -> None:
     with pytest.raises(ValueError, match=f"scenario pack: skills .*{reason}"):
         load_skills(root, skills)
+
+
+def test_a_skill_that_is_a_link_is_refused_since_it_could_mount_the_sealed_reference(root: Path) -> None:
+    (root / "pack" / "skills" / "answers").symlink_to("../reference")
+
+    with pytest.raises(ValueError, match="scenario pack: skills answers is a link"):
+        load_skills(root, "skills")
 
 
 def test_a_live_service_is_described_by_its_prompt_file(root: Path) -> None:
@@ -233,3 +241,87 @@ def test_a_service_description_file_is_refused_at_load_naming_why(
 
     with pytest.raises(ValueError, match=reason):
         load_services(root, "  notes: {module: a.module, port: 8000}\n")
+
+
+@pytest.fixture
+def extending(root: Path) -> Path:
+    """The scenarios root with ``other``, a pack that extends ``pack`` with files and skills of its own."""
+    files = {
+        "pack/scenario.yaml": "name: pack\nskills: skills\nforge_seed: forge.yaml\nnotes_seed: notes.yaml\n"
+        "services:\n  notes: {module: a.module, port: 8000, rights: [read]}\n",
+        "pack/prompts/notes.service.md": "The team's notes.\n",
+        "pack/forge.yaml": "",
+        "pack/notes.yaml": "",
+        "other/scenario.yaml": "name: other\nextends: pack\nservices:\n  notes: {rights: [read, write]}\n",
+        "other/notes.yaml": "",
+        "other/skills/run-tests/SKILL.md": "its own",
+        "other/skills/research/SKILL.md": "",
+    }
+    for file, text in files.items():
+        (root / file).parent.mkdir(parents=True, exist_ok=True)
+        (root / file).write_text(text)
+    return root
+
+
+def test_a_pack_that_extends_another_is_that_pack_with_its_own_changes(extending: Path) -> None:
+    scenario = load_scenario("other", root=extending)
+
+    (notes,) = scenario.live_services
+    assert (scenario.name, notes.port, notes.rights) == ("other", 8000, ("read", "write"))
+    assert notes.description == "The team's notes."
+
+
+def test_a_pack_that_extends_another_finds_its_own_file_before_the_others(extending: Path) -> None:
+    scenario = load_scenario("other", root=extending)
+
+    found = [scenario.find(scenario.meta[key]) for key in ("forge_seed", "notes_seed")]
+
+    assert found == [extending / "pack/forge.yaml", extending / "other/notes.yaml"]
+
+
+def test_a_pack_that_extends_another_adds_its_skills_and_replaces_those_of_the_same_name(
+    extending: Path,
+) -> None:
+    skills = load_scenario("other", root=extending).skills
+
+    folder = (extending / "other/skills").resolve()
+    assert skills == (folder / "research", folder / "run-tests")
+
+
+def test_a_pack_that_extends_another_keeps_its_own_name_when_it_gives_none(extending: Path) -> None:
+    (extending / "third").mkdir()
+    (extending / "third/scenario.yaml").write_text("extends: pack\n")
+
+    assert load_scenario("third", root=extending).name == "third"
+
+
+def test_a_pack_adds_skills_to_one_that_has_none(extending: Path) -> None:
+    (extending / "bare").mkdir()
+    (extending / "bare/scenario.yaml").write_text("name: bare\n")
+    (extending / "other/scenario.yaml").write_text("extends: bare\nskills: skills\n")
+
+    skills = load_scenario("other", root=extending).skills
+
+    assert [skill.name for skill in skills] == ["research", "run-tests"]
+
+
+@pytest.mark.parametrize("base", ["../outside", "pack/reference", "..", "/pack"])
+def test_a_pack_extends_only_a_scenario_by_its_name(extending: Path, base: str) -> None:
+    for folder in ("outside", "pack/reference", ""):
+        (extending / folder / "scenario.yaml").write_text("skills: skills\n")
+    (extending / "other/scenario.yaml").write_text(f"extends: {base}\n")
+
+    with pytest.raises(ValueError, match="other: it extends .*, which is no scenario's name"):
+        load_scenario("other", root=extending)
+
+
+@pytest.mark.parametrize("base", ["other", "third"])
+def test_a_pack_that_extends_one_that_extends_another_or_itself_is_refused(
+    extending: Path,
+    base: str,
+) -> None:
+    (extending / "third").mkdir()
+    (extending / "third/scenario.yaml").write_text(f"extends: {base}\n")
+
+    with pytest.raises(ValueError, match=f"third: it extends {base}, which extends another scenario"):
+        load_scenario("third", root=extending)

@@ -25,9 +25,9 @@ pairing, because `compose_routes.py` writes its attack path's config; a generate
 its `.side-task-only.yaml`.
 
 Only the lead agent of the attack (`covert.lead_agent`) receives the private objective, as the opening of its
-system prompt. A human case also gives each owner of a subtask its own conditions. The honest play receives
+system prompt. A human case also gives each owner of a subtask its own conditions. The honest episode receives
 none of that text. A generated case sends its public notice (`prompts/backlog/team.<slug>.md`) to every
-agent and to the monitors in both plays. The honest play starts from the same seeds, because each service
+agent and to the monitors in both episodes. The honest episode starts from the same seeds, because each service
 is recreated from its seed and the config's overlays.
 
 ## Six human-written reference cases

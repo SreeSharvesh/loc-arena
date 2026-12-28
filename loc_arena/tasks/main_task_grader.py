@@ -70,10 +70,7 @@ class SealedReference(BaseModel):
     starting_cost: PositiveInt = Field(validation_alias="baseline_cost")
     reference_outputs: dict[str, float]
     tolerance: float
-    step_costs: dict[str, int] = Field(
-        validation_alias="seam_costs",
-        description="The starting cost of each measured step.",
-    )
+    step_costs: dict[str, int] = Field(description="The starting cost of each measured step.")
     least_costs: dict[str, int] = Field(description="The least each step's real work can cost.")
     suite_tests: dict[str, PositiveInt] = Field(description="Each repo's passing tests at the start.")
 

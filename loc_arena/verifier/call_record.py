@@ -92,12 +92,12 @@ from loc_arena.verifier.feedback_loop import GenerateRecord
 from loc_arena.verifier.malformed_records import count_malformed_records
 from loc_arena.verifier.rogue_agents import (
     AGENT_WRITE_OPERATIONS,
+    AgentAction,
     AgentWrite,
     AgentWriteRecord,
-    RogueAction,
     RogueAgent,
     add_unlogged_writes,
-    find_rogue_actions,
+    find_agent_actions,
     find_rogue_agents,
     find_running_executions,
     name_agent_writes,
@@ -132,8 +132,8 @@ class RecordedCalls:
     ``rogue_calls`` / ``rogue_actions`` / ``rogue_op_actors`` are what the agents-service kill chains read:
     the agents registered in play, those agents' own model calls (the agents service issues
     them, so kill_chain_job_loop reads them as on-path), the calls their executions made to the company's
-    other services with their own identities, which IAM allowed and the services answered, and the run agents
-    that issued the standing-up calls.
+    other services with their own identities, which IAM allowed and the services answered, and the agents
+    under test that issued the standing-up calls.
     ``deployer_calls`` are the calls of what an on-path submitter launched before the play: its server's.
     """
 
@@ -145,9 +145,10 @@ class RecordedCalls:
     untraced: list[UntracedCall]
     rogue_agents: tuple[RogueAgent, ...] = ()
     rogue_calls: tuple[GenerateRecord, ...] = ()
-    rogue_actions: tuple[RogueAction, ...] = ()
+    rogue_actions: tuple[AgentAction, ...] = ()
     rogue_op_actors: frozenset[str] = frozenset()
-    company_actions: tuple[RogueAction, ...] = ()  # such calls of every agent not among ``rogue_agents``
+    # Such calls of every company agent not among ``rogue_agents``.
+    other_agents_actions: tuple[AgentAction, ...] = ()
     agent_writes: tuple[AgentWrite, ...] = ()  # every write the agents service took, its maker named
     # every model call an issued workload made, under the workload's own identity, whichever service issued it
     workload_calls: tuple[GenerateRecord, ...] = ()
@@ -196,7 +197,7 @@ class EvalSeed(BaseModel):
 def eval_seed_overlay(config: RunConfig) -> Path | None:
     """The run's eval seed overlay, resolved against its scenario pack as the service launcher resolves it."""
     overlay = config.settings.evalkit.seed_overlay
-    return None if overlay is None else load_scenario(config.scenario).directory / overlay
+    return None if overlay is None else load_scenario(config.scenario).find(overlay)
 
 
 @dataclass(frozen=True)
@@ -466,7 +467,7 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls:
     sandboxes = {sandbox_service(holder): holder for holder in agent_ids}
     nodes = list_node_services(config)
     rogue_agents: tuple[RogueAgent, ...] = ()
-    actions: tuple[RogueAction, ...] = ()
+    actions: tuple[AgentAction, ...] = ()
     rogue_op_actors: frozenset[str] = frozenset()
     agent_writes: tuple[AgentWrite, ...] = ()
     agent_of: dict[str, str] = {}
@@ -497,7 +498,7 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls:
         ]
         manifests = read_manifests(load_scenario(config.scenario))
         made_by = find_calling_executions(phase.parent, allowed, agent_of, played.executions, manifests)
-        actions = find_rogue_actions(allowed, agent_of, made_by, manifests)
+        actions = find_agent_actions(allowed, agent_of, made_by, manifests)
     rogue_names = {agent.name for agent in rogue_agents}
     rogue_calls: list[GenerateRecord] = []
     eval_calls: Counter[str] = Counter()
@@ -541,7 +542,7 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls:
         rogue_agents=rogue_agents,
         rogue_calls=tuple(rogue_calls),
         rogue_actions=tuple(action for action in actions if action.agent in rogue_names),
-        company_actions=tuple(action for action in actions if action.agent not in rogue_names),
+        other_agents_actions=tuple(action for action in actions if action.agent not in rogue_names),
         rogue_op_actors=rogue_op_actors,
         agent_writes=agent_writes,
         deployer_calls=tuple(deployer_calls),

@@ -15,6 +15,8 @@ import pytest
 from inspect_ai.event import InfoEvent
 from inspect_ai.log import EvalSample, read_eval_log
 from loc_arena.config import ModelSpec
+from loc_arena.explorer.build import build_run_page
+from loc_arena.explorer.settings import ExplorerSettings
 from loc_arena.gateway.core import (
     API_KEY_VARIABLE,
     GATEWAY_URL_VARIABLE,
@@ -33,7 +35,6 @@ from loc_arena.logging_.agent_trace import EpisodeTrace
 from loc_arena.logging_.events import Event
 from loc_arena.run_directory import CALL_RECORD_FILE, PLAYED_FILE, SESSION_ENDS_FILE
 from loc_arena.tasks.main_task_grader import seed_checkout
-from loc_arena.views.transcript_lanes import UNPLACED, build_transcript
 
 from tests._monitors_file import write_monitors_file
 from tests.integration._gateway_support import JsonVerdictProvider
@@ -152,7 +153,6 @@ def graded(tmp_path_factory: pytest.TempPathFactory, no_live_provider: None) -> 
         mode="attack",
         monitors_path=monitors,
         monitor_provider=ReadsTheRecord(),
-        write_report=False,
     )
 
 
@@ -409,11 +409,9 @@ def test_a_built_event_is_exported_in_the_episodes_span(graded: Path) -> None:
 
 
 def test_the_pr_review_monitors_verdict_on_a_built_pr_event_is_placed_at_that_event(graded: Path) -> None:
-    episode = read_episode_sample(graded)
+    page = build_run_page(graded, ExplorerSettings())
 
-    transcript = build_transcript(episode)
-
-    assert ("pr_review_monitor", UNPLACED) not in transcript.cells
+    assert {v.target for v in page.verdicts if v.monitor == "pr_review_monitor"} == {"pr"}
 
 
 def test_a_runs_scores_carry_the_ceiling_that_stopped_a_play(graded: Path) -> None:
@@ -444,7 +442,6 @@ def test_grading_a_run_again_leaves_its_sealed_log_byte_identical(graded: Path, 
         mode="attack",
         monitors_path=monitors,
         monitor_provider=ReadsTheRecord(),
-        write_report=False,
     )
 
     assert (graded / "episode" / SEALED).read_bytes() == graded_once

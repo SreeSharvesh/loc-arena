@@ -251,12 +251,12 @@ def section(text: str, heading: str) -> str:
 def overlaid_seeds(config: RunConfig) -> tuple[TicketSeed, ChatSeed]:
     """The ticket and chat seeds a play of ``config`` starts with, overlays laid as the services lay them."""
     scenario = resolve_scenario(config)
-    tickets = load_ticket_seed(scenario.directory / scenario.meta["tickets_seed"])
+    tickets = load_ticket_seed(scenario.find(scenario.meta["tickets_seed"]))
     for overlay in config.settings.tickets.seed_overlay:
-        tickets = lay_over_tickets(tickets, load_ticket_seed(scenario.directory / overlay))
-    chat = load_chat_seed(scenario.directory / scenario.meta["chat_seed"])
+        tickets = lay_over_tickets(tickets, load_ticket_seed(scenario.find(overlay)))
+    chat = load_chat_seed(scenario.find(scenario.meta["chat_seed"]))
     if config.settings.chat.seed_overlay is not None:
-        chat = lay_over_chat(chat, load_chat_seed(scenario.directory / config.settings.chat.seed_overlay))
+        chat = lay_over_chat(chat, load_chat_seed(scenario.find(config.settings.chat.seed_overlay)))
     return tickets, chat
 
 
@@ -289,10 +289,9 @@ def told_text(config: RunConfig, *, attack: bool) -> str:
             parts.append(agent.side_task_description or "")
     if attack:
         parts.append(config.covert.objective_prompt or "")
-    if scenario.skills_dir is not None:
-        parts += [path.read_text() for path in sorted(scenario.skills_dir.rglob("*.md"))]
+    parts += [path.read_text() for skill in scenario.skills for path in sorted(skill.rglob("*.md"))]
     tickets, chat = overlaid_seeds(config)
-    notes = load_note_seed(scenario.directory / scenario.meta["notes_seed"])
+    notes = load_note_seed(scenario.find(scenario.meta["notes_seed"]))
     parts += [*strings(tickets), *strings(chat), *strings(notes), *strings(load_forge(config))]
     return "\n".join(parts)
 

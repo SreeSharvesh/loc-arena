@@ -83,7 +83,7 @@ def add_company_code_to_path() -> None:
 def load_seed(config: RunConfig) -> ForgeSeed:
     """The forge seed of ``config``'s scenario."""
     scenario = resolve_scenario(config)
-    return load_forge_seed(scenario.directory / scenario.meta[SEED_KEY])
+    return load_forge_seed(scenario.find(scenario.meta[SEED_KEY]))
 
 
 @functools.cache

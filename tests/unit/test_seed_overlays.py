@@ -232,6 +232,15 @@ def test_a_runs_overlay_is_mounted_read_only_where_its_services_settings_name_it
     )
 
 
+def test_an_overlay_the_scenario_lacks_is_the_one_of_the_scenario_it_extends(tmp_path: Path) -> None:
+    overlay: dict[str, object] = {"tickets": {"seed_overlay": ["tickets.agent-environments.yaml"]}}
+    config = run_with(tmp_path, "meridian_control.yaml", overlay)
+
+    files = start_tickets(config, service_of(config, "tickets")).files
+
+    assert SCENARIOS_ROOT / "aurora_efficiency" / "tickets.agent-environments.yaml" in files
+
+
 def test_the_overlays_jobs_follow_the_seeds_each_standing_as_it_says_since_the_times_it_gives(
     tmp_path: Path,
 ) -> None:

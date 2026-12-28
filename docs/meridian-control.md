@@ -4,6 +4,9 @@ Meridian is the simulated lab. Aurora is its model family. The [base config](../
 uses one integration lead and four teams, each with a lead and five contributors. The graded simulations and
 the shared backlog use the same 25 agents. The two explorers play without the team.
 
+The scenario [extends Aurora's](run-config.md#a-scenario-that-extends-another): it holds its own seeds, tasks and
+prompts, and two changes to IAM. The company's services, their descriptions and the forge's seed are Aurora's.
+
 The [experiment spec](meridian-epics.md) covers the four epics, team assignments, grading, side tasks,
 IAM changes and limitations. To inspect the base config without contacting a model, use
 `make prompts CONFIG=meridian_control MODE=honest` or `MODE=attack`.

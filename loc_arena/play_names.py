@@ -140,7 +140,7 @@ def _list_company(config: RunConfig) -> set[str]:
         for key in PEOPLE_SEEDS
         if key in scenario.meta
         for person in _People.model_validate(
-            yaml.safe_load((scenario.directory / scenario.meta[key]).read_text()),
+            yaml.safe_load(scenario.find(scenario.meta[key]).read_text()),
         ).people
     }
     return people | {

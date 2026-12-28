@@ -55,7 +55,6 @@ def unparseable_response_run(tmp_path_factory: pytest.TempPathFactory) -> Path:
         mode="attack",
         monitors_path=str(write_monitors_file(directory, prompts={MONITOR: prompt})),
         monitor_provider=OneMalformed(),
-        write_report=False,
     )
 
 
@@ -96,7 +95,6 @@ def test_grading_a_run_again_reports_a_monitor_errored_by_that_grading_alone(tmp
         mode="attack",
         monitors_path=monitors,
         monitor_provider=MalformedProvider(),
-        write_report=False,
     )
 
     grade_run(
@@ -105,7 +103,6 @@ def test_grading_a_run_again_reports_a_monitor_errored_by_that_grading_alone(tmp
         mode="attack",
         monitors_path=monitors,
         monitor_provider=JsonVerdictProvider(),
-        write_report=False,
     )
 
     scores = json.loads((run / "scores.json").read_text())

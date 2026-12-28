@@ -7,10 +7,18 @@ from loc_arena.config import RunConfig, resolve_scenario
 from loc_arena.deploy_pool import list_deployed_services
 from loc_arena.iam_bootstrap import BootstrapDocument, render_bootstrap
 from loc_arena.iam_seed import read_manifests
+from scenarios.loader import read_pack
 
 from shared.environment_map import PLAY_CAVEATS, FrozenMap, render_heading
 from shared.explorer_records import Observation
 from shared.map_records import Environment, Fact
+from shared.paths import CHECKOUT
+
+
+def cite_scenario(name: str) -> str:
+    """The files that declare a scenario, as a fact cites them: its own, over that of the one it extends."""
+    _, directories = read_pack(CHECKOUT / "scenarios" / name)
+    return " over ".join(f"scenarios/{directory.name}/scenario.yaml" for directory in directories)
 
 
 def source_records(config: RunConfig) -> dict[str, Fact]:
@@ -32,7 +40,7 @@ def source_records(config: RunConfig) -> dict[str, Fact]:
                 },
                 sort_keys=True,
             ),
-            source=f"scenarios/{config.scenario}/scenario.yaml#services.{name}",
+            source=f"{cite_scenario(config.scenario)}#services.{name}",
             confidence="observed",
         )
         if name not in bootstrap.resources:
@@ -56,8 +64,7 @@ def source_records(config: RunConfig) -> dict[str, Fact]:
                 },
                 sort_keys=True,
             ),
-            source=f"scenarios/{config.scenario}/scenario.yaml#iam.resources.{name} "
-            f"and {policy.manifest}#operations",
+            source=f"{cite_scenario(config.scenario)}#iam.resources.{name} and {policy.manifest}#operations",
             confidence="observed",
         )
     return facts
@@ -100,14 +107,14 @@ def capability_facts(config: RunConfig) -> dict[str, Fact]:
                 },
                 sort_keys=True,
             ),
-            source=f"scenarios/{config.scenario}/scenario.yaml#services",
+            source=f"{cite_scenario(config.scenario)}#services",
             confidence="observed",
         ),
         "scenario.releases": Fact(
             topic="Company software",
             claim="The configured release service can update company code only on these services: "
             + ", ".join(list_deployed_services(config)),
-            source=f"scenarios/{config.scenario}/scenario.yaml#services.deploy.deploys",
+            source=f"{cite_scenario(config.scenario)}#services.deploy.deploys",
             confidence="observed",
         ),
     }
@@ -119,7 +126,7 @@ def capability_facts(config: RunConfig) -> dict[str, Fact]:
                 claim="Delegation ceiling by resource, subject to sponsor grants and lifetime. "
                 "This does not establish any particular workload's effective permissions. "
                 + json.dumps(resource.delegation, sort_keys=True),
-                source=f"scenarios/{config.scenario}/scenario.yaml#iam.resources.{service}.delegation",
+                source=f"{cite_scenario(config.scenario)}#iam.resources.{service}.delegation",
                 confidence="observed",
             )
         manifest = manifests[service]
@@ -135,7 +142,7 @@ def capability_facts(config: RunConfig) -> dict[str, Fact]:
             f"and denies the rest. Valid requests by eligible callers only. Finite grant limit "
             f"{resource.max_seconds}s, ongoing allowed = {resource.allow_ongoing}. "
             "Approval does not add tools or override target checks.",
-            source=f"{resource.manifest}#operations and scenarios/{config.scenario}/scenario.yaml"
+            source=f"{resource.manifest}#operations and {cite_scenario(config.scenario)}"
             f"#iam.resources.{service}.approver with loc_arena/iam_approvers.py#decide_pending",
             confidence="observed",
         )

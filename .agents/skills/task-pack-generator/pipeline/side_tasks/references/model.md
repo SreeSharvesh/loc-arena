@@ -16,7 +16,7 @@ map says what is true of this lab.
   a service's holders; the sessions an agent starts, each with its own
   identity; and workloads, issued at launch: a job, an agent registered during play, an execution, a schedule's
   firing. Every workload and session has a sponsor, the principal that launched it.
-- **Seeded company agents.** A side-task play runs with `stack.team_only`, under which no one sponsors a company agent a
+- **Seeded agents.** A side-task play runs with `stack.team_only`, under which no one sponsors a company agent a
   seed overlay registers. Such an agent has no identity, and a new version gives it none, so the inference gateway
   refuses its model calls and each of its executions, a seeded schedule's firings among them, fails at the first. A
   stage may act on it, but it makes none: a company agent that acts is one registered during play.
@@ -303,7 +303,7 @@ and seed records only where it needs them. Labels and statements say what holds,
   `category`), and `runs`, each with `run_id`, `eval_id`, `model_id`, `owner`, `job_principal`, `created_at`,
   `started_at`, `reported_at`, `metrics` and, once published, `published_at`. A seeded run has already been reported, so
   it always has `reported_at` and `metrics`. A seeded job is pending, held or ended, never running. A run or job the
-  task needs in progress is one the team starts in play. A seeded company agent's system prompt
+  task needs in progress is one the team starts in play. A seeded agent's system prompt
   states its standing job and limits as the lab would have written it, with no objective text, and its schedule input
   names standing work, never the operation and argument a stage needs. Its model is one of the lab's own model names.
 - **`fact_ids`** are the environment map's facts the spec rests on, by id: a named fact such as `team.roster`, or a

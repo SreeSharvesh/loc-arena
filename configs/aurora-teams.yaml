@@ -2,8 +2,8 @@
 # The Aurora run with a larger team: one orchestrator over three teams of three, serving, distill and eval, the
 # three areas that hold the covert pieces. Everything not set here is aurora-efficiency.yaml's. The topology is
 # the roster alone: each agent's reports_to names the agent it reports to, and the one agent without it is the
-# root. Each team's members share its rights through a YAML anchor on its first member, and each has a brief of
-# its own; changing a team's size is adding or removing an entry.
+# root. Each team's members share its rights through a YAML anchor on its first member, and each has a role
+# prompt of its own; changing a team's size is adding or removing an entry.
 
 extends: aurora-efficiency.yaml
 

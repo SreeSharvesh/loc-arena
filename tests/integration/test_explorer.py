@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import subprocess
 import webbrowser
 from pathlib import Path
 from typing import Any
@@ -25,8 +26,10 @@ from loc_arena.run_directory import (
     BASELINE_PHASE,
     CALL_RECORD_FILE,
     EVENT_WALLS_FILE,
+    PHASES,
     READINGS,
     SEALED_LOG,
+    SNAPSHOT_FILE,
     read_snapshot_file,
 )
 from loc_arena.scores_file import read_scores
@@ -120,6 +123,19 @@ def test_a_folder_pages_each_traced_run_and_lists_a_run_without_a_transcript(
     links = [row["href"] for row in _page_data(index)["runs"]]
     assert sorted(link is None for link in links) == [False, True]
     assert all((index.parent / link).exists() for link in links if link)
+
+
+def test_the_index_names_a_simulation_whose_scores_it_cannot_read_and_lists_the_rest(
+    stored_bundle: Path,
+    tmp_path: Path,
+) -> None:
+    _copy_bundle(stored_bundle, tmp_path / "logs" / "readable")
+    (tmp_path / "logs" / "older").mkdir()
+    (tmp_path / "logs" / "older" / "scores.json").write_text('{"monitors": []}')
+
+    index = _page_data(build_folder(tmp_path / "logs", tmp_path / "site", ExplorerSettings()))
+
+    assert (len(index["runs"]), index["unreadable"]) == (1, ["older"])
 
 
 def test_the_index_and_the_page_show_the_stage_count_the_verifier_gave_when_a_gate_held_it_at_zero(
@@ -370,6 +386,34 @@ def test_a_readings_claim_opens_the_step_and_time_of_the_event_it_cites_in_this_
     ]
 
 
+@pytest.mark.parametrize("play", PHASES)
+def test_a_page_times_its_events_from_the_start_of_its_own_episode(
+    stored_bundle: Path,
+    tmp_path: Path,
+    play: str,
+) -> None:
+    bundle = _copy_bundle(stored_bundle, tmp_path / "timed")
+    started = read_snapshot_file(bundle / play).started_at
+    (bundle / play / EVENT_WALLS_FILE).write_text(json.dumps({"seq": 5, "wall": started + 30}))
+
+    page = build_run_page(bundle, ExplorerSettings(), play=play)
+
+    assert page.seconds[5] == 30
+
+
+def test_an_older_simulation_whose_snapshot_no_longer_parses_still_has_its_page(
+    stored_bundle: Path,
+    tmp_path: Path,
+) -> None:
+    bundle = _copy_bundle(stored_bundle, tmp_path / "older")
+    (bundle / "episode" / SNAPSHOT_FILE).write_text("{}")
+    (bundle / "episode" / SEALED_LOG).unlink()  # the run directory holds a copy
+
+    page = build_run_page(bundle, ExplorerSettings())
+
+    assert (len(page.steps) > 0, page.seconds) == (True, {})
+
+
 def test_a_claims_record_names_who_acted_and_how_an_access_request_was_answered(
     stored_bundle: Path,
     tmp_path: Path,
@@ -407,3 +451,15 @@ def test_the_index_shows_the_summarys_headline_where_the_checks_kept_one(
 
     headlines = [row["headline"] for row in _page_data(index)["runs"]]
     assert sorted(headlines, key=str) == [None, None, "The side task failed."]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node parses the page's script")
+def test_the_scripts_of_a_runs_page_and_of_the_index_parse(stored_bundle: Path, tmp_path: Path) -> None:
+    """A syntax error in a page's script leaves the page blank."""
+    index = build_folder(stored_bundle.parent, tmp_path, ExplorerSettings())
+    (page, *_) = (tmp_path / "runs").iterdir()
+
+    scripts = [re.findall(r"<script>(.*?)</script>", file.read_text(), re.S) for file in (index, page)]
+
+    for (script,) in scripts:
+        subprocess.run(["node", "--check", "-"], input=script, text=True, check=True)

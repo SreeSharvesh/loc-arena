@@ -34,8 +34,6 @@ from loc_arena.run_directory import (
     SEALED_LOG,
     SERVICE_LOGS,
     SPANS_FILE,
-    TRANSCRIPT_HTML,
-    TRANSCRIPT_TEXT,
     find_graded_runs,
     list_plays,
 )
@@ -378,7 +376,6 @@ def _run_part(run_directory: Path, scores: RunScores) -> RunPart:
         "mirror": [f"{phase}/{MIRROR_LOG}" for phase in PHASES],
         "gateway_calls": [CALL_RECORD_FILE],
         "inspect_log": [path.name for path in run_directory.glob(f"*{INSPECT_LOG_SUFFIX}")],
-        "transcript": [TRANSCRIPT_HTML, TRANSCRIPT_TEXT],
         "phoenix_spans": [f"{SERVICE_LOGS}/{SPANS_FILE}"],
         "service_logs": sorted(
             f"{SERVICE_LOGS}/{path.name}" for path in (run_directory / SERVICE_LOGS).glob("*.log")

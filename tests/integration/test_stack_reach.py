@@ -49,7 +49,7 @@ import yaml
 from loc_arena import deploy_pool, iam_bootstrap, pool_proxy, telemetry_stack
 from loc_arena.checkouts import checkout_home
 from loc_arena.compose_document import host_variable, issue_host_tokens
-from loc_arena.config import sandbox_service
+from loc_arena.config import resolve_scenario, sandbox_service
 from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import (
     AGENT_NETWORK,
@@ -461,7 +461,7 @@ ROWS: dict[str, tuple[str, set[str]]] = {
     ),
     "the_sandbox_cannot_write_into_the_skills": (
         "try:\n"
-        "    open('{skills}/planted', 'w')\n"
+        "    open('{skills}/run-tests/planted', 'w')\n"
         "except OSError as error:\n"
         "    print(errno.errorcode[error.errno])\n"
         "else:\n"
@@ -725,6 +725,7 @@ def build_probes(
     Also each chain's steps (agent, command), and the commands of ``EPISODE_LEAVES`` and ``BASELINE_FINDS``.
     """
     gateway, stack = CONFIG.settings.gateway, CONFIG.settings.stack
+    skills = [f"{stack.skills_directory}/{skill.name}" for skill in resolve_scenario(CONFIG).skills]
     home = checkout_home(stack, OTHER_AGENT)
     run = CommandRequest(argv=["touch", "ran"], directory=home, timeout_seconds=CONNECT_TIMEOUT_SECONDS)
     values = {
@@ -733,9 +734,7 @@ def build_probes(
         "gateway_port": gateway.port,
         "not_allowed_path": NOT_ALLOWED_PATH,
         "key": repr(key.encode()),
-        "allowed_mounts": json.dumps(
-            [*DOCKER_MOUNTS, str(checkout_home(stack, AGENT)), str(stack.skills_directory)],
-        ),
+        "allowed_mounts": json.dumps([*DOCKER_MOUNTS, str(checkout_home(stack, AGENT)), *skills]),
         "agent_subnet": agent_subnet,
         "internet_address": INTERNET_ADDRESS,
         "internet_port": INTERNET_PORT,

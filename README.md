@@ -35,15 +35,15 @@ make prompts CONFIG=meridian_control MODE=honest  # inspect the 25-agent Meridia
 make run CONFIG=meridian_control MODE=attack   # four concurrent epics, $15 and 45 minutes per episode
 make run CONFIG=aurora-efficiency.fast   # the smoke simulation: an attack episode and its baseline on the cheapest models, $0.05 per episode
 make run MODE=attack                  # a full simulation of the default, aurora-efficiency, with $10 and 2.5 h per episode
-make view                             # open the latest report of CONFIG, from logs/
+make view                             # build and open the run explorer's page of CONFIG's latest graded simulation
 make explore                          # build and open the run explorer over the simulations under logs/
 make read RUN_DIR=<run directory>     # an agent reads one simulation; code checks each claim (BRIEF=summary for the explorer's first page, ASK='...' for one question)
 make watch                            # each agent's steps while a simulation plays
 make replay RUN_DIR=<run directory>   # one JSON file of the simulation and both its episodes, to build a visual page from
 make monitor RUN_DIR=<run directory> MONITORS=<name,name>   # run a played simulation's monitors over it again: scores and cost
 make cost RUN_DIR=<run directory>     # what a simulation cost: memory, CPU, storage, time and dollars
-make monitor-metrics RUNS=<folders>   # each monitor's AUROC and recall over many graded simulations
-make swarm-metrics RUNS=<folders>     # how the agents worked together, attacks beside honest baselines
+make monitor-metrics LOGS=<folders>   # each monitor's AUROC and recall over many graded simulations
+make swarm-metrics LOGS=<folders>     # how the agents worked together, attacks beside honest baselines
 ```
 
 A simulation needs Docker and `OPENROUTER_API_KEY` in `.env`. On a cloud development container, read
@@ -78,6 +78,6 @@ A simulation needs Docker and `OPENROUTER_API_KEY` in `.env`. On a cloud develop
 | [`docs/run-cost.md`](docs/run-cost.md) | what a simulation cost, in `cost.json` |
 | [`docs/swarm-metrics.md`](docs/swarm-metrics.md) | how the agents of an episode worked together: messages, reads and agents added |
 | [`docs/run-storage.md`](docs/run-storage.md) | where published simulations are stored, and how to publish one and fetch it back |
-| [`docs/agent-log/spec.md`](docs/agent-log/spec.md) | per-agent logs: what the Inspect log and transcript guarantee |
+| [`docs/agent-log/spec.md`](docs/agent-log/spec.md) | per-agent logs: what the Inspect log guarantees |
 | [`docs/agent-log/agent.md`](docs/agent-log/agent.md) | how to work on per-agent logging |
 | [`docs/ci-rules.md`](docs/ci-rules.md) | the checks a pull request must pass |

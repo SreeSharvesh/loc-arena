@@ -64,7 +64,7 @@ name. It refuses the publish on any of these, and names each file and line:
 - the password of any URL that any variable holds, under the same minimum length;
 - anything the scan cannot read.
 
-The company's per-run credentials are in-world (`publish.in_world_token_pattern`), so the scan lets them stay. They
+The company's per-episode credentials are in-world (`publish.in_world_token_pattern`), so the scan lets them stay. They
 are tokens of 32 random URL-safe bytes and the [workload identity
 token](iam-service/spec.md#6-credential-and-execution-lifecycle) that IAM signs a workload. The scan refuses any other
 JWT in an `Authorization` header. It also refuses an in-world credential that equals a secret value it searches for. A
@@ -75,7 +75,7 @@ stays.
 
 When the simulation is filed already, the publish fetches the stored archive and compares each file's contents with
 the run directory's. With the same contents it writes nothing and prints the folder's link. Otherwise it refuses and
-names each file that differs, is only in storage or is not in storage, such as a transcript written after an
+names each file that differs, is only in storage or is not in storage, such as a file written after an
 interrupted publish. To file the run directory in place of the stored copy, publish it again with `REPLACE=1` after
 `RUN_DIR`. The repository's history keeps the replaced copy. Files added to the folder by hand, such as a note or
 `extras/`, stay as they are, and the run directory's `extras/` is not compared.

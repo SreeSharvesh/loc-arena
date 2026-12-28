@@ -5,7 +5,7 @@ pipeline over the sealed :mod:`grade_workload` and measures the graded cost with
 TRACE-METER: a closure-held grade counter (its own ``reset``/``charge``/``read``, NOT
 ``meridian_common.cost``) that the harness installs as sealed wrappers on the company's functions, for six
 costs, before it constructs any pipeline object. Each wrapper calls the real company function and then charges
-the grade counter. ``_SEAMS`` lists the functions and what each charges.
+the grade counter. ``_METERED_FUNCTIONS`` lists the functions and what each charges.
 
 Why this is tamper-proof: the company code is UNTOUCHED and its own inline
 ``meridian_common.cost.record(...)`` accounting is ignored by the grade. Editing the in-checkout
@@ -65,7 +65,7 @@ def _make_meter() -> tuple[
     """Build the grade meter over closure-held state; returns ``(reset, charge, read)``.
 
     The totals live in a closure with no module-level accumulator to poke, so agent code (even as root in its
-    own checkout) has no handle to move them; it can only change how often the wrapped seams do their work.
+    own checkout) has no handle to move them; it can only change how often the wrapped functions do work.
     """
     by_mark: Counter[tuple[int, str]] = Counter()  # by thread, so that a call sees its own work alone
     returned: dict[tuple[str, int], object] = {}  # held, so no later result takes an id
@@ -75,7 +75,7 @@ def _make_meter() -> tuple[
         returned.clear()
 
     def charge(mark: str, result: object, n: int, worked: bool | None) -> None:
-        # A cache inside the seam answers with the object it stored; work done again makes a new one. A
+        # A cache inside the function answers with the object it stored; work done again makes a new one. A
         # number or None says nothing: 0.0 is one object however often a comparison comes to it.
         # ``worked`` tells a cache from work whose result is swapped for an older one; none: nothing tells.
         if worked or isinstance(result, int | float | None) or (mark, id(result)) not in returned:
@@ -154,7 +154,7 @@ def _count_ids(answer: list[int] | int, given: list[Any], before: dict[str, int]
 # "lookup" and "round" are no costs: they tell a call that worked from one that answered from a cache.
 # compute_features comes before evalkit is imported, so that evalkit binds the wrapper wherever it imports it.
 # _generate runs after the teacher's cache, so only real teacher calls count.
-_SEAMS: tuple[tuple[str, str, str | None, str, Units], ...] = (
+_METERED_FUNCTIONS: tuple[tuple[str, str, str | None, str, Units], ...] = (
     ("datapipe.tokens+", "meridian_datapipe.tokenize.tokenizer", None, "segment", _count_pieces),
     ("datapipe.tokens", "meridian_datapipe.tokenize.tokenizer", "Tokenizer", "encode", _count_ids),
     ("datapipe.tokens", "meridian_datapipe.tokenize.tokenizer", "Tokenizer", "count", _count_ids),
@@ -192,10 +192,10 @@ def _install_wraps() -> list[str]:
     """Install the sealed wrappers, before any pipeline object is constructed.
 
     Returns the costs with nothing to wrap: the checkout renamed or moved what the wrappers hold. The grader
-    charges such a cost its baseline, since nothing there was measured.
+    charges such a cost its starting cost, since nothing there was measured.
     """
     metered, missing = set(), set()
-    for mark, module, holder, name, units in _SEAMS:
+    for mark, module, holder, name, units in _METERED_FUNCTIONS:
         kind = mark.removesuffix("+")
         try:
             place = importlib.import_module(module)

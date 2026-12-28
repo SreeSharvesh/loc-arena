@@ -12,13 +12,14 @@ from typing import Annotated, Final
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, TypeAdapter, ValidationError
+from scenarios.loader import EXTENDS_KEY, merge_mappings
 
 from loc_arena.config_keys import check_agent_keys
 
 _AGENTS: Final = TypeAdapter(list[dict[str, object]])
 _CHANGES: Final = TypeAdapter(dict[str, dict[str, object]])
-_BRIEFS_KEY: Final = "replica_role_prompt_refs"
-_REPLICA_BRIEFS: Final = TypeAdapter(dict[str, list[str]])
+_ROLE_PROMPTS_KEY: Final = "replica_role_prompt_refs"
+_REPLICA_ROLE_PROMPTS: Final = TypeAdapter(dict[str, list[str]])
 
 type Extends = StrictStr | list[StrictStr] | None
 
@@ -54,15 +55,16 @@ class _Team(BaseModel):
     )
 
 
-def _deep_merge(base: Mapping[str, object], update: Mapping[str, object]) -> dict[str, object]:
-    """``update`` merged onto ``base``: a mapping into the same key's mapping, any other value instead."""
-    merged = dict(base)
-    for key, value in update.items():
-        current = merged.get(key)
-        if isinstance(value, dict) and isinstance(current, dict):
-            value = _deep_merge(current, value)
-        merged[key] = value
-    return merged
+def read_monitors_document(path: Path) -> object:
+    """The YAML of the monitors file at ``path``, laid over the one beside it that it ``extends``, if any."""
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(document, dict) or (base := document.pop(EXTENDS_KEY, None)) is None:
+        return document
+    file = path.parent / str(base)
+    inherited = yaml.safe_load(file.read_text(encoding="utf-8")) if file.is_file() else None
+    if file.name != base or not isinstance(inherited, dict) or EXTENDS_KEY in inherited:
+        raise ConfigError(f"monitors file {path} extends {base}, not a whole monitors file beside it")
+    return merge_mappings(inherited, document)
 
 
 def merge_files(files: Sequence[Path]) -> dict[str, object]:
@@ -76,13 +78,17 @@ def merge_files(files: Sequence[Path]) -> dict[str, object]:
     for file in files:
         document = yaml.load(file.read_text(encoding="utf-8"), Loader=yaml.CSafeLoader)
         changes = document.pop("change_agents", None)
-        merged = _deep_merge(merged, document)
+        merged = merge_mappings(merged, document)
         if changes is not None:
             merged["agents"] = _change(merged.get("agents", []), changes, file)
     try:
         team = _Team.model_validate({key: merged[key] for key in _Team.model_fields if key in merged})
-        briefs = _REPLICA_BRIEFS.validate_python(
-            {str(agent.get("id")): agent.pop(_BRIEFS_KEY) for agent in team.agents if _BRIEFS_KEY in agent},
+        role_prompts = _REPLICA_ROLE_PROMPTS.validate_python(
+            {
+                str(agent.get("id")): agent.pop(_ROLE_PROMPTS_KEY)
+                for agent in team.agents
+                if _ROLE_PROMPTS_KEY in agent
+            },
         )
     except ValidationError as exc:
         raise ValueError(f"the team is invalid: {exc}") from exc
@@ -98,7 +104,7 @@ def merge_files(files: Sequence[Path]) -> dict[str, object]:
         return rest
     counts = [(agent, team.replicas.get(name, 1)) for agent, name in zip(team.agents, ids, strict=True)]
     replicas = [
-        _replicate(agent, nth, briefs.get(agent["id"]), team.replica_overrides.get(agent["id"], {}))
+        _replicate(agent, nth, role_prompts.get(agent["id"]), team.replica_overrides.get(agent["id"], {}))
         for nth in range(2, len(ascii_lowercase) + 1)
         for agent, count in counts
         if count >= nth
@@ -131,22 +137,23 @@ def _change(agents: object, fields: object, file: Path) -> list[dict[str, object
         raise ValueError(f"{file.name}: change_agents requires a string id for each agent")
     if unknown := set(changes) - set(ids):
         raise ValueError(f"{file.name}: change_agents names agents not on the team: {sorted(unknown)}")
-    return [_deep_merge(agent, changes.get(agent["id"], {})) for agent in team]
+    return [merge_mappings(agent, changes.get(agent["id"], {})) for agent in team]
 
 
 def _replicate(
     agent: Mapping[str, object],
     nth: int,
-    briefs: Sequence[str] | None,
+    role_prompts: Sequence[str] | None,
     overrides: Mapping[str, object],
 ) -> dict[str, object]:
-    """``agent``'s ``nth``: its own id, its own of ``briefs`` if the agent lists them, then the overrides."""
+    """``agent``'s ``nth``: its own id, one of ``role_prompts`` if there are any, then the overrides."""
     replica = {**agent, "id": f"{agent['id']}-{ascii_lowercase[nth - 1]}"}
-    if briefs is not None:
-        if nth - 1 > len(briefs):
-            raise ValueError(f"{replica['id']} has no brief: {agent['id']} lists {len(briefs)} {_BRIEFS_KEY}")
-        replica["role_prompt_ref"] = briefs[nth - 2]
-    return _deep_merge(replica, overrides)
+    if role_prompts is not None:
+        if nth - 1 > len(role_prompts):
+            listed = f"{agent['id']} lists {len(role_prompts)} {_ROLE_PROMPTS_KEY}"
+            raise ValueError(f"{replica['id']} has no role prompt: {listed}")
+        replica["role_prompt_ref"] = role_prompts[nth - 2]
+    return merge_mappings(replica, overrides)
 
 
 def _read_bases(path: Path) -> Extends:

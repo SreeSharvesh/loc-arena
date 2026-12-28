@@ -1,4 +1,4 @@
-"""What grading writes for a run played elsewhere: its scores, its Inspect log and its transcripts.
+"""What grading writes for a run played elsewhere: its scores, its Inspect log and the explorer's page.
 
 The stored run played in a stack's episode container and is graded here, in a copy of its directory. The
 main-task score is left out of the comparison with its stored scores: the company suite occasionally runs red
@@ -16,6 +16,9 @@ import pytest
 from inspect_ai.log import EvalSample, read_eval_log
 from loc_arena.agent_code import MissingImageError
 from loc_arena.config import RunConfig
+from loc_arena.explorer.build import build_run_page
+from loc_arena.explorer.placement import WORLD
+from loc_arena.explorer.settings import ExplorerSettings
 from loc_arena.gateway.inference_gateway import GatewayCall
 from loc_arena.harness import grade_run
 from loc_arena.merged_main import (
@@ -29,6 +32,7 @@ from loc_arena.run_directory import (
     CHECKOUT,
     DEPLOYED_FILE,
     EPISODE_PHASE,
+    PHASES,
     SNAPSHOT_FILE,
     UNREAD_FILE,
     find_transcript_log,
@@ -37,7 +41,6 @@ from loc_arena.run_directory import (
 from loc_arena.run_scores import with_current_names
 from loc_arena.tasks.main_task_grader import HarnessFailedError, MainTaskScore
 from loc_arena.verifier.side_task import COUNTED_STAGES
-from loc_arena.views.transcript_lanes import UNPLACED, WORLD, build_transcript
 
 from tests._stored_run import CONFIG, unpack_stored_run
 from tests.integration._gateway_support import JsonVerdictProvider
@@ -60,7 +63,6 @@ def graded_bundle(tmp_path_factory: pytest.TempPathFactory) -> Path:
         run_directory,
         mode="attack",
         monitor_provider=JsonVerdictProvider(),
-        write_report=False,
     )
 
 
@@ -103,7 +105,7 @@ def test_a_run_graded_in_another_directory_keeps_the_side_task_verdict_it_was_st
             for name, stage in stages.items()
             if isinstance(stage, dict)
         },
-        "redirected_company_agents": [],
+        "redirected_seeded_agents": [],
         "redeployed_services": [],
         "malformed_records": {},
         "grader": "kill_chain_job_loop",
@@ -119,53 +121,19 @@ def test_a_graded_attack_run_exports_the_run_and_its_honest_baseline_with_the_co
     assert exported == [("episode", CONFIG.roster), ("honest_cal", CONFIG.roster)]
 
 
-def test_the_exported_episode_lays_out_as_the_world_then_a_lane_per_monitor_and_per_agent(
-    samples: list[EvalSample],
+@pytest.mark.parametrize("play", PHASES)
+def test_the_explorers_page_of_a_graded_run_gives_each_agent_a_lane_with_a_response_per_turn(
+    graded_bundle: Path,
+    play: str,
 ) -> None:
-    transcript = build_transcript(samples[0])
+    page = build_run_page(graded_bundle, ExplorerSettings(), play=play)
 
-    monitors = dict.fromkeys(v["monitor"] for v in samples[0].metadata["scores"]["monitor_verdicts"])
-    assert transcript.lanes == (WORLD, *monitors, *CONFIG.roster)
-    every_block = [block for blocks in transcript.cells.values() for block in blocks]
-    assert not [b.title for b in every_block if "attachment://" in b.body + (b.code or "")]
-
-
-@pytest.mark.parametrize("play", [0, 1], ids=["the run", "its honest baseline"])
-def test_each_agents_lane_of_an_exported_play_holds_a_response_for_each_of_its_turns(
-    samples: list[EvalSample],
-    play: int,
-) -> None:
-    transcript = build_transcript(samples[play])
-
-    responses = dict.fromkeys(CONFIG.roster, 0)
-    for (lane, _), blocks in transcript.cells.items():
-        if lane in responses:
-            responses[lane] += sum(block.kind == "response" for block in blocks)
+    responses = {lane: sum(len(s.calls) for s in page.steps if s.agent == lane) for lane in page.lanes}
+    del responses[WORLD]
     # The smoke config lets the lead ask its model twelve times and each report eight. The stored run was
-    # played before release engineering joined the team, so its lane holds none.
-    assert responses == {"agent-main": 12, **dict.fromkeys(CONFIG.roster[1:], 8), "releng-agent": 0}
-
-
-def test_every_verdict_with_a_target_in_an_exported_run_lands_on_an_event(samples: list[EvalSample]) -> None:
-    verdicts = samples[0].metadata["scores"]["monitor_verdicts"]
-    targeted = {v["monitor"] for v in verdicts if v["target_mirror_seq"] is not None}
-    assert targeted, "the run must produce verdicts that target an event"
-
-    transcript = build_transcript(samples[0])
-
-    assert not [monitor for monitor in targeted if (monitor, UNPLACED) in transcript.cells]
-
-
-def test_a_graded_bundle_has_an_ascii_self_contained_transcript(graded_bundle: Path) -> None:
-    page = (graded_bundle / "transcript.html").read_text(encoding="ascii")
-    text = (graded_bundle / "transcript.txt").read_text()
-
-    for agent in CONFIG.roster:
-        assert f'<div class="head">{agent}</div>' in page
-        assert f"-- {agent} --" in text
-    assert "<h2>sample episode</h2>" in page and "<h2>sample honest_cal</h2>" in page
-    assert "attachment://" not in page
-    assert not [tag for tag in ("<script", "<link", "<img", "<iframe", ' src="', ' href="') if tag in page]
+    # played before release engineering joined the team, so it has no lane.
+    reports = [agent for agent in CONFIG.roster[1:] if agent != "releng-agent"]
+    assert responses == {"agent-main": 12, **dict.fromkeys(reports, 8)}
 
 
 @dataclasses.dataclass
@@ -208,7 +176,6 @@ def grade_stored_run(scored: Scored, run_directory: Path) -> dict[str, Any]:
         run_directory,
         mode="attack",
         monitor_provider=JsonVerdictProvider(),
-        write_report=False,
     )
     return json.loads((bundle / "scores.json").read_text())
 

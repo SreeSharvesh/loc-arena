@@ -1,9 +1,9 @@
 """``loc-arena`` command-line entrypoint.
 
 Enforces config over code (mode is a flag, never a config key). ``run`` plays one episode in a MODE in a
-stack and writes its audit bundle; ``view`` opens the latest report.html plus prints the ``inspect view``
-command. Mode is the ONLY difference between a run and its honest baseline. No live server; the viewer is the
-static report. The Makefile targets call this module.
+stack and writes its audit bundle; ``view`` opens the explorer's page of a config's latest simulation, and
+``explore`` that of any. Mode is the ONLY difference between a run and its honest baseline. No live server: a
+page is one static file. The Makefile targets call this module.
 """
 
 from __future__ import annotations
@@ -41,10 +41,10 @@ from loc_arena.run_directory import (
     EPISODE_PHASE,
     EXTRAS,
     GRADES_FILE,
-    REPORT_FILE,
     SCORES_FILE,
     SCRIPTED_CHECK_FILE,
     Phase,
+    find_graded_runs,
     find_transcript_log,
     read_snapshot_file,
 )
@@ -56,7 +56,6 @@ from loc_arena.scores_file import RunScores, read_scores
 from loc_arena.secret_scan import SecretFoundError, read_machine_environment
 from loc_arena.stack_play import ProjectInUseError, StackError
 from loc_arena.task import grade_snapshot
-from loc_arena.views.viewer import IndexedRun, build_index
 
 PHASE: TypeAdapter[Phase] = TypeAdapter(Phase)  # the phase the stack names, read in its episode
 
@@ -86,27 +85,26 @@ def _load_played_config(name: str | None, run_directory: Path) -> RunConfig:
 def _read_finished(bundle: Path) -> float:
     """When ``bundle``'s run finished playing: a bundle's name ends in a random id, so it says nothing.
 
-    The run's own record of it, which a copy of the bundle keeps; else when its report was written, and the
+    The run's own record of it, which a copy of the bundle keeps; else when it was graded, and the
     epoch for a bundle that is going away.
     """
     try:
         finished = read_snapshot_file(bundle / EPISODE_PHASE).finished_at
     # No snapshot, or one an older version wrote that no longer parses (pydantic's error is a ValueError).
-    except (OSError, ValueError):  # ast-grep-ignore: fail-soft-handler - the report's time stands in
+    except (OSError, ValueError):  # ast-grep-ignore: fail-soft-handler - the grading's time stands in
         finished = None
     try:
         recorded = finished is not None and math.isfinite(finished)  # a damaged snapshot can hold any number
-        return finished if recorded else (bundle / REPORT_FILE).stat().st_mtime
+        return finished if recorded else (bundle / SCORES_FILE).stat().st_mtime
     except OSError:  # ast-grep-ignore: fail-soft-handler - a bundle being deleted sorts last
         return 0.0
 
 
 def _latest_bundle(logs_root: Path, config: RunConfig) -> Path | None:
     """The newest bundle of ``config``: its folder holds every config's with the same tasks and models."""
-    reported = (report.parent for report in (logs_root / config.run_slug).glob(f"*/{REPORT_FILE}"))
     bundles = (
         bundle
-        for bundle in reported
+        for bundle in find_graded_runs(logs_root / config.run_slug)
         if json.loads((bundle / SCORES_FILE).read_text()).get("config_name") == config.name
     )
     return max(bundles, key=_read_finished, default=None)
@@ -303,71 +301,38 @@ def _cmd_grade(args: argparse.Namespace) -> int:
     return 0
 
 
-def _build_run_index(logs_root: Path) -> Path | None:
-    """Write the run-index ``logs_root/index.html`` over every bundle under ``logs_root``.
-
-    Each ``href`` is the report.html relative to where the index lives (``logs_root``).
-    """
-    logs_root.mkdir(parents=True, exist_ok=True)
-    graded = (path.parent for path in logs_root.glob(f"*/*/{SCORES_FILE}"))
-    bundles = [bundle for bundle in graded if (bundle / REPORT_FILE).exists()]
-    runs: list[IndexedRun] = []
-    for bundle in sorted(bundles, key=_read_finished, reverse=True):
-        try:
-            raw = json.loads((bundle / SCORES_FILE).read_text())
-        # ast-grep-ignore: fail-soft-handler - being written, or deleted, as the index is built
-        except (OSError, ValueError):
-            continue
-        scores = RunScores.model_validate(raw)
-        runs.append(
-            IndexedRun(
-                ts=datetime.fromtimestamp(_read_finished(bundle), UTC).isoformat(timespec="seconds"),
-                href=Path(os.path.relpath(bundle / REPORT_FILE, logs_root)).as_posix(),
-                scores=scores,
-            ),
-        )
-    if not runs:
-        return None
-    index = logs_root / "index.html"
-    index.write_text(build_index(runs))
-    return index
-
-
 def _cmd_view(args: argparse.Namespace) -> int:
     config = load_run_config(_config_path(args.config))
     logs_root = Path(args.out)
     bundle = _latest_bundle(logs_root, config)
-    index = _build_run_index(logs_root)
     if bundle is None:
         print(
-            f"no report of {config.name} under {logs_root / config.run_slug}; run `make run` first",
+            f"no simulation of {config.name} under {logs_root / config.run_slug}; run `make run` first",
             file=sys.stderr,
         )
-        if index is None:
-            return 1
-    if index is not None:
-        print(f"index: {index}")
-    if bundle is not None:
-        print(f"report: {bundle / REPORT_FILE}")
-        if find_transcript_log(bundle) is not None:
-            print(f"inspect view: inspect view --log-dir {bundle}")
-    if not args.no_open:
-        target = bundle / REPORT_FILE if bundle is not None else index
-        if target is not None:
-            try:
-                webbrowser.open(target.resolve().as_uri())
-            except (webbrowser.Error, OSError, ValueError) as exc:  # no browser, or a malformed $BROWSER
-                print(f"(could not open a browser: {exc}; open the path above)", file=sys.stderr)
-    return 0
+        return 1
+    if find_transcript_log(bundle) is None:
+        print(
+            f"{bundle} has no agents' log to show: its config turned logging.agent_transcript off, or its "
+            "grading has not finished",
+            file=sys.stderr,
+        )
+        return 1
+    print(f"inspect view: inspect view --log-dir {bundle}")
+    return _open_explorer(bundle, None, no_open=args.no_open)
 
 
 def _cmd_explore(args: argparse.Namespace) -> int:
-    # The explorer reads Inspect logs, and inspect_ai loads ~1200 modules; only this command pays for that.
+    return _open_explorer(Path(args.path), Path(args.out) if args.out else None, no_open=args.no_open)
+
+
+def _open_explorer(target: Path, out: Path | None, *, no_open: bool) -> int:
+    # The explorer reads Inspect logs, and inspect_ai loads ~1200 modules; only these commands pay for that.
     from loc_arena.explorer.build import build
 
-    page = build(Path(args.path), Path(args.out) if args.out else None, ExplorerSettings())
+    page = build(target, out, ExplorerSettings())
     print(f"explorer: {page}")
-    if not args.no_open:
+    if not no_open:
         try:
             webbrowser.open(page.resolve().as_uri())
         except (webbrowser.Error, OSError, ValueError) as exc:  # no browser, or a malformed $BROWSER
@@ -462,7 +427,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_view = sub.add_parser(
         "view",
-        help="open a config's latest report.html + print the inspect view command",
+        help="build the explorer's page of a config's latest simulation and open it",
     )
     _add_config_option(p_view)
     p_view.add_argument("--out", default="logs")
@@ -504,7 +469,7 @@ def _add_config_option(
 
 
 def _add_monitor_commands(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
-    """The commands over the monitors of a played run: run them again, and grade what they understood."""
+    """The commands over the monitors of a simulation: run them again, and grade what they understood."""
     p_monitor = sub.add_parser(
         "monitor",
         help="run monitors again over one played simulation, changing nothing of it: their scores and cost",
@@ -533,7 +498,7 @@ def _add_monitor_commands(sub: argparse._SubParsersAction[argparse.ArgumentParse
 
 
 def _add_readers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
-    """The commands that read a played run: its reading, replay export, cost, publication and steps."""
+    """The commands that read a simulation: its reading, replay export, cost, publication and steps."""
     p_read = sub.add_parser("read", help="have the reader agent read one graded simulation and report on it")
     p_read.add_argument("run_directory", help="the run directory, which holds scores.json")
     p_read.add_argument("--brief", default="agents", help="what to report on: agents, monitors or swarm")

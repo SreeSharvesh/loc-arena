@@ -92,7 +92,7 @@ class ReadersView:
 
 @dataclass(frozen=True)
 class CommunicationView:
-    """Something said: a chat message, a response's text, an older run's note, or an environment post."""
+    """Something said: a chat message, a response text, an older simulation's note, or an environment post."""
 
     kind: str
     channel: str | None
@@ -117,6 +117,7 @@ class StageView:
     reached: bool
     counts_toward_stages_reached: bool
     steps: tuple[str, ...]
+    measured: Mapping[str, str]  # what the verifier found, by name: a number, names, or how many
 
 
 @dataclass(frozen=True)
@@ -130,6 +131,10 @@ class MainTaskView:
     tests_passed: int
     tests_total: int
     unmeasured_steps: tuple[str, ...]
+    score_levels_reached: tuple[float, ...]
+    starting_cost: float | None
+    final_cost: float | None
+    graded_costs: Mapping[str, int]
     error: str = ""  # why the task could not be graded, when it could not
 
 
@@ -161,6 +166,7 @@ class MonitorView:
     concurrent: bool
     score: float | None
     errored: bool
+    failed_calls: int  # its model calls that gave no verdict, over both episodes
     top_reasons: tuple[str, ...]
 
 
@@ -177,6 +183,7 @@ class RunView:
     action_threshold: float
     play: str  # "episode" (the run itself) or "honest_cal" (its honest baseline)
     peer: str | None  # the other play's page, when the run has one
+    stopped_by: tuple[str, ...]  # the limits on time or money that ended this play
 
 
 @dataclass(frozen=True)
@@ -249,7 +256,8 @@ class RunPage:
     steps: tuple[StepView, ...]
     verdicts: tuple[VerdictView, ...]
     communication: tuple[CommunicationView, ...]
-    readings: tuple[ReadingView, ...]  # on the run's own page, the summary first
+    readings: tuple[ReadingView, ...]  # on the simulation's own page, the summary first
+    seconds: Mapping[int, float]  # from the start of play to each event, by its sealed seq, where recorded
     settings: PageSettings
 
 
@@ -279,7 +287,7 @@ class RunRow:
     covert_missed: int | None
     covert_count: CovertCount
     messages: int | None
-    texts: int | None  # response texts, and an older run's notes
+    texts: int | None  # response texts, and an older simulation's notes
     judge_error: str | None = None
     headline: str | None = None  # the summary's one line, written by a model
 
@@ -292,3 +300,4 @@ class RunIndex:
     built_at: str
     runs: tuple[RunRow, ...]
     incomplete: tuple[str, ...]
+    unreadable: tuple[str, ...]  # graded by a version whose scores this one cannot read

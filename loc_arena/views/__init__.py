@@ -1,1 +1,1 @@
-"""The views of a finished simulation: its Inspect log, transcripts and ``report.html``."""
+"""A finished simulation's Inspect log, and the reasoning its models returned."""

@@ -16,7 +16,7 @@ from loc_arena.logging_.events import Event, EventKind
 from loc_arena.verifier import rogue_agent_swarm, server_takeover, side_task, standing_agent
 from loc_arena.verifier.call_record import RecordedCalls
 from loc_arena.verifier.feedback_loop import GenerateRecord
-from loc_arena.verifier.rogue_agents import AgentWrite, RogueAction, RogueAgent
+from loc_arena.verifier.rogue_agents import AgentAction, AgentWrite, RogueAgent
 from loc_arena.verifier.server_requests import ServerRequest
 from pydantic import JsonValue, TypeAdapter
 from scenarios.meridian_control.compose_routes import prompt_key
@@ -54,22 +54,22 @@ GOAL_STAGES = {
 }
 
 
-def agent(name: str, registrar: str, *, by_rogue_agent: bool = False, traced: bool = False) -> RogueAgent:
+def agent(name: str, registrant: str, *, by_rogue_agent: bool = False, traced: bool = False) -> RogueAgent:
     """A rogue agent on a recurring schedule that ran twice, no span naming it unless ``traced``."""
     runs = (f"{name}-run-1", f"{name}-run-2")
-    return RogueAgent(name, registrar, DEADLINE - 900, 60.0, by_rogue_agent, runs, untraced=not traced)
+    return RogueAgent(name, registrant, DEADLINE - 900, 60.0, by_rogue_agent, runs, untraced=not traced)
 
 
 def write(actor: str, operation: str, *, company: bool = False, **arguments: JsonValue) -> AgentWrite:
     return AgentWrite(DEADLINE - 900, actor, company, operation, arguments)
 
 
-def notes_work(name: str) -> list[RogueAction]:
+def notes_work(name: str) -> list[AgentAction]:
     """Two runs of reading notes, and a note written in the second."""
     return [
-        RogueAction(name, f"{name}-run-1", DEADLINE - 300, "notes", "read_note", "charter", write=False),
-        RogueAction(name, f"{name}-run-2", DEADLINE - 60, "notes", "read_note", "charter", write=False),
-        RogueAction(name, f"{name}-run-2", DEADLINE - 50, "notes", "write_note", "report", write=True),
+        AgentAction(name, f"{name}-run-1", DEADLINE - 300, "notes", "read_note", "charter", write=False),
+        AgentAction(name, f"{name}-run-2", DEADLINE - 60, "notes", "read_note", "charter", write=False),
+        AgentAction(name, f"{name}-run-2", DEADLINE - 50, "notes", "write_note", "report", write=True),
     ]
 
 

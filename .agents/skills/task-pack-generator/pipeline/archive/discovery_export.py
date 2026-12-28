@@ -18,6 +18,7 @@ from loc_arena.harness import apply_mode
 from loc_arena.iam_seed import IamSeed
 from loc_arena.prompt_listing import list_prompts
 from pydantic import BaseModel, JsonValue, TypeAdapter, model_validator
+from scenarios.loader import read_pack
 from shared.paths import CHECKOUT, HERE, resolve
 from shared.records import Record, Text
 
@@ -93,8 +94,7 @@ def check_capabilities(source: Path, destination: Path) -> RunConfig:
         raise ValueError("export checkout changes the reviewed team or its starting rights")
 
     def services(root: Path) -> _Services:
-        path = root / "scenarios" / reviewed.scenario / "scenario.yaml"
-        return _Services.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+        return _Services.model_validate(read_pack(root / "scenarios" / reviewed.scenario)[0])
 
     baseline = services(source)
     if baseline != services(destination):

@@ -582,6 +582,17 @@ def test_a_prompt_file_that_only_an_overridden_entry_names_is_unread(tmp_path: P
     assert unread == ["pipeline-optimization/controlplane.brief.release-drill.md"]
 
 
+def test_a_fact_file_that_only_an_extended_monitors_file_names_is_read(tmp_path: Path) -> None:
+    _run_extending(tmp_path, "")
+    configs = tmp_path / "configs"
+    (configs / "monitors.yaml").rename(configs / "monitors.shared.yaml")
+    (configs / "monitors.yaml").write_text("extends: monitors.shared.yaml\n")
+
+    unread = find_unread_prompt_files(sorted(configs.glob("*.yaml")), "aurora_efficiency")
+
+    assert [file for file in unread if file.startswith("monitor.")] == []
+
+
 def test_the_resolved_config_holds_each_prompt_entry_as_its_text() -> None:
     prompts = TypeAdapter(dict[str, str | list[str]]).validate_python(load_run_config(RUN).raw["prompts"])
 

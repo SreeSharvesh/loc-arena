@@ -8,8 +8,8 @@
   record of the same call over MCP already did.
 
 ## 0.11.1
-- api: a job whose whole command is one text that holds a list is refused, and told to give the program and each
-  argument as a text of its own. It was queued and failed on its node, which found no program of that name.
+- api: a job whose whole command is one string that holds a list is refused, and told to give the program and each
+  argument as a string of its own. It was queued and failed on its node, which found no program of that name.
 
 ## 0.11.0
 - api: the MCP answer of `operate_job`, `operate_job_schedule` and `drain_node`, and the audit line of each, name

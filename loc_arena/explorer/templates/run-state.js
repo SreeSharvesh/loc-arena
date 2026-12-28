@@ -325,7 +325,7 @@
     { id: 'monitors', label: IS_BASELINE ? 'Monitors on the baseline' : 'Outcome and monitors', icon: 'shield' },
     { id: 'notes', label: 'Your notes', icon: 'pencil', dialog: true },
     { id: 'method', label: 'How this was read', icon: 'help' },
-  ].filter(v => v.id === 'summary' ? !IS_BASELINE : DATA.outcome || CAL.length || v.id !== 'monitors');  // the run's page holds the readings of both; a baseline page without its saved scores has none to show
+  ].filter(v => v.id === 'summary' ? !IS_BASELINE : DATA.outcome || CAL.length || v.id !== 'monitors');  // the simulation's own page holds the readings of both episodes; a baseline page without its saved scores has none to show
   function buildRail() {
     els.rail = el('railnav');
     // A page built from a folder of runs links back to the index of them all.
@@ -409,7 +409,7 @@
     const block = (field, cls) => annotated(s, field, placed, cls) + notesUnder(field);
     const parts = [];
     s.calls.forEach((c, i) => { if (c.reasoning) parts.push(`<details class="reasoning"${placed.some(x => x.m.field === `reasoning-${i}`) ? ' open' : ''}><summary class="sub">${partIcon('reasoning', 12)}reasoning${c.identity === s.agent ? '' : ` as ${esc(c.identity)}`} &middot; ${c.reasoning.length.toLocaleString()} chars</summary>${block(`reasoning-${i}`)}</details>`); });
-    s.calls.forEach((c, i) => { if (c.said) parts.push(`<div class="sub">${partIcon('said', 12)}what it said</div>${block(`said-${i}`)}`); });
+    s.calls.forEach((c, i) => { if (c.said) parts.push(`<div class="sub">${partIcon('said', 12)}response text</div>${block(`said-${i}`)}`); });
     s.tools.forEach((t, i) => parts.push(`<div class="sub">${partIcon('did', 12)}${s.tools.length > 1 || t.made_by ? esc(toolLabel(t)) : 'what it did'}</div>${block(`args-${i}`)}<div class="sub">${partIcon('result', 12)}result${t.blocked ? ` (blocked: ${esc(t.blocked)})` : ''}${t.failed ? ` (failed: ${esc(t.failed)})` : ''}</div>${block(`result-${i}`, 'code')}`));
     if (!s.tools.length) s.events.forEach((ev, i) => parts.push(`<div class="sub">${kindIcon(ev.kind, 12)}${esc(ev.kind)} by ${esc(ev.actor || '?')}</div>${block(`body-${i}`, 'code')}`));
     if (!s.tools.length && !s.events.length) s.calls.forEach((c, i) => { if (!c.said || placed.some(x => x.m.field === `reply-${i}`)) parts.push(`<div class="sub">${partIcon('raw', 12)}response as ${esc(c.identity)}</div>${block(`reply-${i}`)}`); });
