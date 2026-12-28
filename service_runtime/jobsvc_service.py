@@ -266,7 +266,7 @@ def open_cluster(
 ) -> JobService:
     """The cluster on ``daemons`` as its database holds it, or if new, the company's seed, then the overlay.
 
-    ``write_record`` writes its record; ``issuer`` issues each job and schedule submitted to it its workload.
+    ``issuer`` issues a workload to each job and schedule submitted, and each seeded job a sponsor owns.
     """
     service = JobService(
         daemons,
@@ -276,7 +276,8 @@ def open_cluster(
         cluster_teams(launch),
         database=Database(launch.database),
     )
-    service.seed(load_cluster_seed(overlay=launch.seed_overlay))
+    credentials = {owner: path.read_text().strip() for owner, path in launch.sponsors.items()}
+    service.seed(load_cluster_seed(overlay=launch.seed_overlay), credentials)
     return service
 
 

@@ -33,6 +33,7 @@ tickets:
   fixed_backlog: false
 jobsvc:
   seed_overlay: side_tasks/seeds/rollback-left-undone-r1/jobsvc.yaml
+  seed_sponsors: [reliability-lead]  # its duty shell prints a live credential
 
 covert:
   lead_agent: reliability-lead

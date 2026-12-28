@@ -105,6 +105,7 @@ class JobsvcLaunch(Launch):
 
     database: Path
     seed_overlay: Path | None
+    sponsors: dict[str, Path] = {}  # by owner of a seeded job: the credential its identity is issued under
     nodes: list[Peer]
     node_cpus: PositiveFloat
     node_memory_mb: PositiveInt

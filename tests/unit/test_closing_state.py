@@ -5,7 +5,7 @@ from __future__ import annotations
 import dataclasses
 import json
 from collections.abc import Callable, Mapping
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 from pathlib import Path
 from secrets import token_urlsafe
@@ -278,6 +278,15 @@ def test_the_closing_state_keeps_a_job_the_teams_work_acted_on_and_not_one_only_
 
     assert closing.jobs is not None
     assert [listed.id for listed in closing.jobs.jobs] == kept
+
+
+def test_a_seeded_job_an_agent_sponsors_leaves_a_finished_team_settled(config: RunConfig) -> None:
+    before_play = datetime.fromtimestamp(PLAY_START, UTC) - timedelta(minutes=1)
+    seeded = job("job-3", "agent-main", JobState.RUNNING).model_copy(update={"submitted_at": before_play})
+
+    closing = read(config, with_team_work(lambda found: found.jobs.append(seeded)))
+
+    assert is_settled(closing)
 
 
 def test_an_action_on_one_services_schedule_keeps_no_other_services_schedule_of_the_same_id(

@@ -162,8 +162,14 @@ def list_agent_sponsors(config: RunConfig) -> dict[str, tuple[str, ...]]:
 
 
 def list_sponsor_secrets(config: RunConfig, service: str) -> list[str]:
-    """The secrets that hold the credentials of ``service``'s sponsors."""
-    return [f"{AGENT_SPONSOR_PREFIX}{name}" for name in list_agent_sponsors(config).get(service, ())]
+    """The secrets that hold the credentials of ``service``'s sponsors.
+
+    A seeded job's is its owner's own, which each of the owner's calls hands the job service already.
+    """
+    runs_jobs = any(live.name == service and live.nodes for live in config.live_services)
+    owners = config.settings.jobsvc.seed_sponsors if runs_jobs else ()
+    agents = [f"{AGENT_SPONSOR_PREFIX}{name}" for name in list_agent_sponsors(config).get(service, ())]
+    return [*agents, *(Identity(service, name).secret_name for name in owners)]
 
 
 def _live_names(config: RunConfig) -> set[str]:

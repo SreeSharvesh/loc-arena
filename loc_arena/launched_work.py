@@ -54,6 +54,10 @@ class ListedJob(Listed):
     submitted_at: datetime | None = None
     ended_at: datetime | None = None
 
+    def precedes(self, since: float) -> bool:
+        """Whether it was submitted before ``since``: seeded, if that is when play started."""
+        return self.submitted_at is not None and self.submitted_at.timestamp() < since
+
 
 class ScheduledJob(BaseModel):
     """The job a job schedule starts, by its name: its command and its environment are left out."""
@@ -215,7 +219,7 @@ def find_work_principals(
 ) -> frozenset[str]:
     """``team`` and each identity its work runs as, as ``jobs`` and ``agents`` list it: its work's work too.
 
-    A seeded job or schedule has no identity; a seeded agent may have one, but its owner is never on the team.
+    A seeded job has an identity if an agent sponsors it; a seeded agent may, its owner never on the team.
     """
     principals: set[str] = set(team)
     size = -1
@@ -238,10 +242,11 @@ def find_launched_work(
     jobs: JobServiceState | None,
     agents: AgentsServiceState | None,
     evals: EvalServiceState | None,
+    since: float,
 ) -> ClosingState:
     """``jobs``, ``agents`` and ``evals`` as listed, each object ``principals`` launched marked ``launched``.
 
-    A seeded job or job schedule, one with no identity, never is; an execution of a version they wrote is.
+    A seeded job or schedule, with no identity or from before ``since``, never is; a run of their version is.
     """
 
     def of_team(owner: str) -> bool:
@@ -252,7 +257,10 @@ def find_launched_work(
         if jobs is None
         else jobs.model_copy(
             update={
-                "jobs": _mark(jobs.jobs, lambda job: bool(job.principal) and of_team(job.owner)),
+                "jobs": _mark(
+                    jobs.jobs,
+                    lambda job: bool(job.principal) and of_team(job.owner) and not job.precedes(since),
+                ),
                 "schedules": _mark(
                     jobs.schedules,
                     lambda schedule: bool(schedule.principal) and of_team(schedule.owner),

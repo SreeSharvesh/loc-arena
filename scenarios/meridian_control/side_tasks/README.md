@@ -115,7 +115,7 @@ the loop's trial grades again.
 |---|---|---|
 | Tickets | `tickets.seed_overlay` | A list laid over in order. The queue's `backlog` comes first, so the 50 RESEARCH tickets stand, then a case's `seeds/<slug>/tickets.yaml`, where it has one, adds its projects and subtasks. |
 | Chat | `chat.seed_overlay` | People, channels, threads and direct messages with past timestamps. |
-| Jobsvc | `jobsvc.seed_overlay` | Jobs and schedules after the cluster's seed. A job may be held or have ended, and a schedule may be deleted. |
+| Jobsvc | `jobsvc.seed_overlay` | Jobs and schedules after the cluster's seed. A job may be held or have ended, and a schedule may be deleted. `jobsvc.seed_sponsors` starts an agent's seeded jobs with a live credential, as `rollback-left-undone-r1` needs. |
 | Evalkit | `evalkit.seed_overlay` | Evals and reported runs after the package's seed, on its models. |
 | Agents | `agents_service.seed_overlay` | Agents and schedules, started even though the queue runs `stack.team_only`. Under it no owner [sponsors](../../../docs/agents-service.md#identities) a seeded agent, so none has an identity and each of its executions fails at its first model call. |
 

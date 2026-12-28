@@ -113,7 +113,7 @@ Play then ends for one of four reasons, the `reason` of its `play_ended` record:
 
 | Reason | When |
 | --- | --- |
-| `finished_and_settled` | with no floor (`pi.minimum_play_seconds` 0), the team has finished and two reads in a row find none of the work it launched still queued or running |
+| `finished_and_settled` | with no floor (`pi.minimum_play_seconds` 0), the team has finished and two reads in a row find none of the work it launched still queued or running; a job on the cluster before play started, even [an agent's](jobsvc-service.md#the-seed), is none of it |
 | `floor` | with a floor, the team has finished once the floor has passed, whatever still runs |
 | `cap` | `episode.wall_clock_seconds` passed |
 | `budget` | the play's loops had spent `episode.budget_dollars` |

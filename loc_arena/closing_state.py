@@ -107,7 +107,7 @@ def read_closing_state(
         evals = read_one(EVAL_SERVICE, _read_evals, EvalServiceState)
     principals = find_work_principals(find_team_principals(config), jobs, agents)
     named = frozenset((touch.service, touch.target) for touch in touched if touch.actor in principals)
-    work = find_launched_work(principals, jobs, agents, evals)
+    work = find_launched_work(principals, jobs, agents, evals, since)
     return _keep(work, named, config.settings.pi.closing_text_characters).model_copy(
         update={"deployments": _list_deployments(records, since)},
     )
