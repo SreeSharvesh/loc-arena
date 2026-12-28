@@ -50,6 +50,7 @@ class ExportReading(BaseModel):
     key_routes: dict[str, JsonValue]
     stage_ids: tuple[str, ...]
     overlays: dict[str, tuple[Path, ...]]
+    seed_sponsors: tuple[str, ...]
     prompt_sources: dict[str, tuple[str, ...]]
     covert_target: str | None = None
 
@@ -142,6 +143,7 @@ def read_export(name: str) -> ExportReading | ExportRefusal:
         key_routes=gateway.model_dump(mode="json", include={"upstream", "agents_upstream", "outbound_proxy"}),
         stage_ids=tuple(stage.id for stage in config.side_task.stages),
         overlays=overlays,
+        seed_sponsors=config.settings.jobsvc.seed_sponsors,
         prompt_sources={
             agent.id: tuple(
                 source
