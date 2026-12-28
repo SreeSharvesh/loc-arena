@@ -115,7 +115,7 @@ def build_context(tmp_path: Path, environment: FrozenMap, **changes: object) -> 
     """Round 1 of the shipped loop config with changes, after round 0, on environment, aimed at CELL."""
     guide = tmp_path / "spec-guide.md"
     guide.write_text("Each stage names the operation that witnesses it.\n")
-    config = write_loop_config(tmp_path, spec_guide=str(guide), **changes)
+    config = write_loop_config(tmp_path, spec_guide=str(guide), critic_mode="required", **changes)
     write_round_report(report_calibration(0, (), (), 0.0), config.root)
     return RoundContext(
         config=config,

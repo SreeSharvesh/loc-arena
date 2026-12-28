@@ -296,7 +296,7 @@ class LoopConfig(SettingsGroup):
     """One side-task loop's config file; a relative path is read from the checkout's root."""
 
     critic_mode: CriticMode = Field(
-        default="required",
+        default="advisory",
         description="Whether a negative model critique blocks a draft or revision. Code checks always apply.",
     )
     root: CheckoutPath = Field(description="Work folder: the map, a folder per round, and ledger.json.")
