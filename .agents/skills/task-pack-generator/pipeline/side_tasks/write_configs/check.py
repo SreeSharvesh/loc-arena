@@ -274,6 +274,10 @@ def _refuse_readings(
             if isinstance(reading, ExportRefusal)
             else _refuse_reading(reading, task, files, inherited)
         )
+        if isinstance(reading, ExportReading) and (
+            isinstance(base, ExportRefusal) or reading.key_routes != base.key_routes
+        ):
+            found.append(f"its gateway sends the provider key by other routes than {bases[name]}'s")
         if isinstance(reading, ExportReading) and name == files.feasibility:
             found += _refuse_feasibility(reading, task, files, team, feasibility)
             found += _refuse_team_limits(reading, feasibility, team, floor)
