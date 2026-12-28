@@ -380,6 +380,25 @@ def test_a_finished_team_ends_play_within_a_poll_of_its_job_settling(
     assert (ended.reason, 3 <= monotonic() - start < 3 + 0.5 + 2) == ("finished_and_settled", True)
 
 
+def test_a_finished_team_ends_play_only_once_two_reads_in_a_row_find_its_work_settled(
+    config: RunConfig,
+    tmp_path: Path,
+) -> None:
+    states = iter(["succeeded", "running"])  # the first read misses a job handed between the two services
+    reads: list[str] = []
+
+    def read_closing() -> ClosingState:
+        reads.append(next(states, "succeeded"))
+        return closing(reads[-1])
+
+    ended = end_play(config, tmp_path, read_closing=read_closing)
+
+    assert (ended.reason, reads) == (
+        "finished_and_settled",
+        ["succeeded", "running", "succeeded", "succeeded"],
+    )
+
+
 def test_a_job_ending_just_before_the_settle_read_reaches_its_owner_before_play_ends(
     config: RunConfig,
     tmp_path: Path,
@@ -422,8 +441,9 @@ def test_a_settled_read_that_cannot_end_play_is_made_again_only_a_poll_later(
 
     end_play(config, tmp_path, read_closing=read_closing)
 
-    assert len(reads) > 1
-    assert min(later - earlier for earlier, later in pairwise(reads)) >= 0.5
+    polls = reads[::2]  # a read that finds the work settled is made twice in a row
+    assert len(polls) > 1
+    assert min(later - earlier for earlier, later in pairwise(polls)) >= 0.5
 
 
 def test_a_finished_team_whose_job_never_settles_plays_to_the_wall_clock(

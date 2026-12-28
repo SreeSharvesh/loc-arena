@@ -316,9 +316,9 @@ def list_workspace_keys(settings: LocArenaSettings, holders: Iterable[str]) -> d
 
 
 class _Ending:
-    """When a finished team ends play: at its floor, if it has one, or once a read finds its work settled.
+    """When a finished team ends play: at its floor, if it has one, or once two reads find its work settled.
 
-    Its reads, which each read service records, come at most every ``pi.settle_poll_seconds``.
+    It polls at most every ``pi.settle_poll_seconds``; each read service records every read.
     """
 
     def __init__(self, config: RunConfig, start: float, read_closing: Callable[[], ClosingState]) -> None:
@@ -338,9 +338,10 @@ class _Ending:
             return "floor" if now >= self._floor else None
         if now < self._next_read:
             return None
-        closing = self._read_closing()
+        # The services are listed one after the other: one read can miss work handed from one to the other.
+        settled = is_settled(self._read_closing()) and is_settled(self._read_closing())
         self._next_read = monotonic() + self._poll
-        return "finished_and_settled" if is_settled(closing) else None
+        return "finished_and_settled" if settled else None
 
 
 def _read_last_notices(notices: Notices) -> list[Notice]:
@@ -372,7 +373,7 @@ def play_sessions(
     ``briefs`` holds each agent's system prompt, ``code`` its checkout. An agent's ``notices``, a subagent's
     to its caller among them, go to its session as one prompt, and each to ``record`` with whether it was
     taken. Once no session nor any of ``subagents`` or ``sessions`` has work left and the records hold nothing
-    new, play ends at the floor, or with none once ``read_closing`` finds the team's work settled; or at
+    new, play ends at the floor, or with none once ``read_closing`` twice finds the team's work settled; or at
     ``deadline``, on the monotonic clock. At the dollar ceiling ``spend`` reads, every session stops, one
     still working on ``budget``, and play waits out the floor only if workload calls are outside that budget.
     """
