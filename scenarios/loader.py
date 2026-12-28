@@ -315,7 +315,7 @@ def _read_scenario_file(directory: Path) -> dict[str, Any]:
     path = directory / "scenario.yaml"
     if not path.exists():
         raise FileNotFoundError(f"no scenario pack at {directory} (missing scenario.yaml)")
-    return yaml.safe_load(path.read_text())
+    return yaml.load(path.read_text(), Loader=yaml.CSafeLoader)
 
 
 def read_pack(directory: Path) -> tuple[dict[str, Any], tuple[Path, ...]]:

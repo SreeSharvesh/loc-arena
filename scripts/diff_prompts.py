@@ -36,7 +36,7 @@ from loc_arena.run_reader import ASK, BRIEF_PREFIX, write_reader_home
 from scenarios.loader import read_prompt
 
 CONFIGS = Path("configs")
-NOT_RUN_CONFIGS = ("env.", "models.", "monitors.", "taxonomy.")
+NOT_RUN_CONFIGS = ("env.", "models.", "monitors.", "taxonomy.", "threat-taxonomy.")
 PLAYS = ("honest", "attack")
 QUESTION = "How many agents merged a pull request?"  # what the ask brief is built with
 # One event of each kind a notice tells of, with fixed values, so each notice's text is compared.

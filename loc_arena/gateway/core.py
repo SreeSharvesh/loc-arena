@@ -118,6 +118,7 @@ class ProviderResult:
     cost: float | None = None
     provider: str | None = None  # the company that ran the model; none: not reported
     reasoning_tokens: int | None = None  # of the completion tokens; none: not reported, which is not 0
+    finish_reason: str | None = None  # as the provider says it: length, when the output cap cut the reply
 
     def assistant_message(self) -> Message:
         """The completion as an assistant message a caller can append to its history."""
@@ -185,6 +186,10 @@ class OpenRouterProvider:
             self._url, self._key = OPENROUTER_URL, key
         self._timeout = timeout
 
+    def _send(self, headers: dict[str, str], body: dict[str, JsonValue]) -> httpx2.Response:
+        """POST the completion once; a provider that must be asked another way overrides this."""
+        return httpx2.post(self._url, headers=headers, json=body, timeout=self._timeout)
+
     def _post_with_retries(
         self,
         model: str,
@@ -211,7 +216,7 @@ class OpenRouterProvider:
         headers = {"Authorization": f"Bearer {self._key}", "Content-Type": "application/json"}
         for attempt in range(MAX_RETRIES + 1):
             try:
-                resp = httpx2.post(self._url, headers=headers, json=body, timeout=self._timeout)
+                resp = self._send(headers, body)
             except (httpx2.RemoteProtocolError, httpx2.NetworkError):  # not timed out
                 if attempt == MAX_RETRIES:
                     raise
@@ -275,6 +280,7 @@ class OpenRouterProvider:
             cost=usage.cost,
             provider=completion.provider,
             reasoning_tokens=completion_details.reasoning_tokens,
+            finish_reason=choice.finish_reason,
         )
 
 
@@ -341,6 +347,7 @@ class GenerateResponse(BaseModel):
     text: str
     seq: int
     tool_calls: list[dict[str, JsonValue]] | None = None
+    finish_reason: str | None = None
 
     def assistant_message(self) -> Message:
         """Return the assistant turn for a continued discussion."""
@@ -500,9 +507,18 @@ class GatewayCore:
         model_input = req.chat_messages()
         result = None
 
+        def respond(seq: int) -> GenerateResponse:
+            assert result is not None
+            return GenerateResponse(
+                text=result.text,
+                seq=seq,
+                tool_calls=result.tool_calls,
+                finish_reason=result.finish_reason,
+            )
+
         def stage(seq: int) -> None:
-            assert result is not None and before_seal is not None
-            before_seal(GenerateResponse(text=result.text, seq=seq, tool_calls=result.tool_calls))
+            assert before_seal is not None
+            before_seal(respond(seq))
 
         try:
             result = self._call_provider(spec, model_input, req.tools)
@@ -524,7 +540,7 @@ class GatewayCore:
                 failure="provider_failed" if result is None else None,
                 stage=stage if before_seal is not None and result is not None else None,
             )
-        return GenerateResponse(text=result.text, seq=seq, tool_calls=result.tool_calls)
+        return respond(seq)
 
     def batch_generate(self, req: BatchGenerateRequest) -> BatchGenerateResponse:
         """Serve a stateless batch call under the teacher token quota; one sealed record per prompt."""

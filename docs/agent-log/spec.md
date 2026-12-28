@@ -13,8 +13,8 @@ With `logging.agent_transcript` off, the `.eval` is a JSON placeholder and the s
 How a sealed event reaches its agent's lane.
 
 An agent's turn is one model call of its session and what the session did until its next call
-(`session_events.build_turns`). During play the episode program appends only World events: the coworkers', the reviewer's
-and the checkout captures. Agents' events are built from the records after play.
+(`session_events.build_turns`). During play the episode program appends only World events: the coworkers', the reviewer's,
+the checkout captures and, last, the `play_ended` record. Agents' events are built from the records after play.
 
 ## Invariants
 

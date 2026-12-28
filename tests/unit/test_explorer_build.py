@@ -271,7 +271,7 @@ def test_a_stage_says_what_its_verifier_measured(evidence: dict[str, Any], measu
 @pytest.mark.parametrize(
     ("play", "stopped"),
     [
-        ("episode", ("its time limit of 150 minutes, with agents still at work",)),
+        ("episode", ("its time limit of 150 minutes, with agents or work they launched still running",)),
         ("honest_cal", ("its budget of $0.05",)),
     ],
 )

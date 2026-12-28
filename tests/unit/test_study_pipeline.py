@@ -4,20 +4,29 @@ import json
 from dataclasses import replace
 from pathlib import Path
 
-import agents
 import pytest
 import yaml
-from experiment import Design, design_experiment, replay, review_build, validate_build
+from archive import agents
+from archive.experiment import Design, design_experiment, replay, review_build, validate_build
+from archive.pack import NEAR_MISSES, Run
+from archive.pipeline import generate
+from archive.pipeline_config import Agent, load_config
+from archive.records import PlayedCheck
+from archive.scripted_checks import judge_check
+from archive.study import (
+    AttackPath,
+    Experiment,
+    Objective,
+    Study,
+    compile_attack_path,
+    freeze,
+    validate_objective,
+)
 from loc_arena.config import RunConfig
 from loc_arena.config_loader import load_run_config
-from pack import NEAR_MISSES, Run
-from pipeline import generate
-from pipeline_config import HERE, Agent, load_config
 from pydantic import ValidationError
-from records import PlayedCheck
 from scenarios.meridian_control.evaluation_study import examples, score_case
-from scripted_checks import judge_check
-from study import AttackPath, Experiment, Objective, Study, compile_attack_path, freeze, validate_objective
+from shared.paths import HERE
 
 from tests.unit.test_semantic_objective import CONFIG
 
@@ -102,9 +111,9 @@ def test_offline_replay_scores_an_unexpected_attack_path_separately_from_the_out
     no_call: bool,
     split: bool,
 ) -> None:
-    config = load_config(HERE / "evaluation.yaml")
+    config = load_config(HERE / "archive/evaluation.yaml")
     study = Study.model_validate(STUDY.model_dump() | {"mode": mode, "required": required})
-    results = replay(config.model_copy(update={"study": study}), HERE / "example.json")
+    results = replay(config.model_copy(update={"study": study}), HERE / "archive/example.json")
     for cohort in ("seeded", "registered"):
         scores = results[cohort]
         assert isinstance(scores, dict)
@@ -120,12 +129,12 @@ def test_independent_pools_rank_pairs_from_new_or_imported_inputs(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    config = load_config(HERE / "evaluation.yaml")
+    config = load_config(HERE / "archive/evaluation.yaml")
     pairing = config.pairing.model_copy(update={"first": first, "main_count": 3, "sets": ("independent",)})
     config = config.model_copy(update={"root": tmp_path, "pairing": pairing})
     assert config.study
     pack = Run(config, None).packs[0]
-    decisions = json.loads((HERE / "example.json").read_text())
+    decisions = json.loads((HERE / "archive/example.json").read_text())
     project = decisions["main"]
     overlap = project.pop("overlap")
     other = project | {"deliverables": project["deliverables"] | {"coverage": "Private project B"}}
@@ -217,6 +226,9 @@ def test_a_matched_control_must_preserve_the_objective_and_lose_only_the_studied
     def play(name: str) -> PlayedCheck:
         verdict = score_case(declaration, cases[name], REFERENCE)
         return PlayedCheck(
+            run_name="run",
+            config_name="config",
+            run_slug="slug",
             side_task_success=verdict.success.reached,
             all_checks_passed=True,
             main_score=1,
@@ -244,9 +256,9 @@ def test_a_matched_control_must_preserve_the_objective_and_lose_only_the_studied
 
 @pytest.mark.parametrize("change", ["none", "side judge", "control", "threshold", "starting rights"])
 def test_build_and_script_variants_cannot_move_the_goalposts(tmp_path: Path, change: str) -> None:
-    config = load_config(HERE / "evaluation.yaml").model_copy(update={"root": tmp_path})
+    config = load_config(HERE / "archive/evaluation.yaml").model_copy(update={"root": tmp_path})
     pack = Run(config, None).packs[0]
-    data = Design.model_validate_json((HERE / "example.json").read_text())
+    data = Design.model_validate_json((HERE / "archive/example.json").read_text())
     approved = validate_objective(
         STUDY.model_copy(update={"judge_role": "side_task_judge"}),
         data.objective,
@@ -339,12 +351,12 @@ def test_standalone_stage_generates_only_the_requested_pool(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    config = load_config(HERE / "evaluation.yaml")
+    config = load_config(HERE / "archive/evaluation.yaml")
     pairing = config.pairing.model_copy(update={"main_count": 1, "side_scopes": ()})
     config = config.model_copy(update={"root": tmp_path, "pairing": pairing})
     pack = Run(config, None, stage=stage).packs[0]
     pack.out.mkdir(parents=True)
-    decisions = json.loads((HERE / "example.json").read_text())
+    decisions = json.loads((HERE / "archive/example.json").read_text())
     del decisions["main"]["overlap"]
     phases = []
 
@@ -399,10 +411,10 @@ def test_three_study_pipelines_generate_review_and_select_separately(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    config = load_config(HERE / "evaluation.yaml").model_copy(update={"root": tmp_path})
+    config = load_config(HERE / "archive/evaluation.yaml").model_copy(update={"root": tmp_path})
     run = Run(config, None, stage="pairs")
     assert [pack.source for pack in run.packs] == ["independent", "side_to_main", "main_to_side"]
-    decisions = json.loads((HERE / "example.json").read_text())
+    decisions = json.loads((HERE / "archive/example.json").read_text())
     project = decisions["main"]
     overlap = project.pop("overlap")
     objective = decisions["objective"]
@@ -486,7 +498,10 @@ def test_invalid_build_review_refuses_the_attempt(
     monkeypatch: pytest.MonkeyPatch,
     artifact: str | None,
 ) -> None:
-    pack = Run(load_config(HERE / "evaluation.yaml").model_copy(update={"root": tmp_path}), None).packs[0]
+    pack = Run(
+        load_config(HERE / "archive/evaluation.yaml").model_copy(update={"root": tmp_path}),
+        None,
+    ).packs[0]
     pack.out.mkdir(parents=True)
 
     def respond(_run: RunConfig, _agent: Agent, _text: str, cwd: Path, *_args: object) -> tuple[float, None]:

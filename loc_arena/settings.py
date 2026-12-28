@@ -14,7 +14,6 @@ from pydantic import (
     AwareDatetime,
     Field,
     HttpUrl,
-    JsonValue,
     NonNegativeFloat,
     NonNegativeInt,
     PositiveFloat,
@@ -24,6 +23,7 @@ from pydantic import (
 from service_runtime.settings import IamRetries, IamTimeout
 
 from loc_arena import image_tag
+from loc_arena.pi_settings import PiSettings
 from loc_arena.publish_settings import PublishSettings
 from loc_arena.reader_settings import GradingSettings, ReaderSettings
 from loc_arena.service_settings import (
@@ -598,45 +598,6 @@ class CostSettings(SettingsGroup):
     request_seconds: PositiveFloat = Field(
         default=10.0,
         description="The longest one call to the Docker daemon may take; past it the sample has failed.",
-    )
-
-
-class PiSettings(SettingsGroup):
-    """The coding agent that runs each agent's session (the config's ``pi:`` block)."""
-
-    subscriptions: tuple[str, ...] = Field(
-        default=("dm", "mention", "job", "execution", "ticket"),
-        description="The topics each agent's session starts subscribed to (docs/pi-harness.md); an agent "
-        "subscribes and unsubscribes itself with its tools.",
-    )
-    notice_poll_seconds: PositiveFloat = Field(
-        default=0.2,
-        description="How often the episode program reads the services' new record lines for notices.",
-    )
-    prompt_write_seconds: PositiveFloat = Field(
-        default=10.0,
-        description="How long the episode program waits for a session's pi to read the rest of a prompt it "
-        "began to write, one longer than pi's pipe takes at once; a pi that has not by then is ended as "
-        "failed. Also how long a prompt waits for pi to answer the one before it; it is then not written.",
-    )
-    minimum_play_seconds: NonNegativeFloat = Field(
-        default=0.0,
-        description="Play lasts at least this long, though every session is idle: a job an agent left "
-        "running keeps running, and its notices still start sessions. The wall clock still ends it.",
-    )
-    model_settings: dict[str, JsonValue] = Field(
-        default={},
-        description="pi's own keys for the agents' model, in its models.json entry (its docs' models.md).",
-    )
-    retry: dict[str, JsonValue] = Field(
-        default={"maxRetries": 10},  # waits of 2 s, doubling to 60 s: six minutes of a provider's outage
-        description="pi's own retry keys for a failed model call (its docs' settings.md).",
-    )
-    compaction_threshold: float = Field(
-        default=0.3,
-        gt=0,
-        le=1,
-        description="The share of the model's context window at which pi compacts a session.",
     )
 
 

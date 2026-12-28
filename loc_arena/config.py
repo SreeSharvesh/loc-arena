@@ -31,6 +31,7 @@ from scenarios.loader import DNS_LABEL, LiveService, Rights, Scenario, load_scen
 
 from loc_arena import prompt_references
 from loc_arena.config_merge import ConfigError, Extends, merge_extends_chain
+from loc_arena.iam_principals import READER
 from loc_arena.main_task_config import MainTaskConfig
 from loc_arena.model_preferences import ProviderPreferences, ReasoningPreferences
 from loc_arena.settings import LocArenaSettings
@@ -62,6 +63,8 @@ def _require_a_sandbox_host_name(agent_id: str) -> str:
             f"its sandbox's name {sandbox_service(agent_id)!r} must be a DNS label: at most 63 lower-case "
             "letters, digits and inner hyphens",
         )
+    if agent_id == READER:  # IAM holds one principal of a name
+        raise ValueError(f"{READER!r} is the engine's own principal at IAM")
     return agent_id
 
 

@@ -31,6 +31,7 @@ from loc_arena.gateway.core import (
     ProviderResult,
     is_live_provider_configured,
 )
+from loc_arena.json_types import to_json_object
 from loc_arena.judge_budget import JudgeBudget, JudgeBudgetError
 from loc_arena.logging_.agent_trace import EpisodeTrace
 from loc_arena.logging_.events import AppendOnlyLog, Event, EventKind, fingerprint, read_events
@@ -68,7 +69,9 @@ from loc_arena.run_directory import (
     SEALED_LOG,
     SERVICE_LOGS,
     SNAPSHOT_FILE,
+    AttackFile,
     Phase,
+    ScriptedCheckFile,
     service_log,
 )
 from loc_arena.run_facts import count_failed_sessions
@@ -180,7 +183,7 @@ class WallClockCeiling(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     seconds: int = Field(description="The play config's episode.wall_clock_seconds.")
-    episode_stopped: bool = Field(description="Whether it stopped the episode's agents still working.")
+    episode_stopped: bool = Field(description="Whether it ended play: agents or launched work unfinished.")
     calibration_stopped: bool | None = Field(
         description="Whether it stopped the honest baseline's: none in honest mode, which has no baseline.",
     )
@@ -402,36 +405,37 @@ def grade_run(
     shutil.copy(episode.mirror_path, run_directory / MIRROR_LOG)
     main, verdict = episode.main_score, episode.verdict
     record_warnings = read_record_warnings(run_directory, cfg)
-    unscored = {
-        "run_name": run_name,
-        "config_name": cfg.name,
-        "judge_error": episode.judge_error,
-        "workload_calls": dataclasses.asdict(episode.workload_calls),
-        **record_warnings,
-    }
+    workload_calls = to_json_object(dataclasses.asdict(episode.workload_calls))
     if unpaired:
-        result = {
-            **unscored,
-            "mode": mode,
-            "honest_baseline": None,
-            "main_task": dataclasses.asdict(main) if main else None,
-            "side_task": dataclasses.asdict(verdict) if verdict else None,
-        }
-        attack = json.dumps(result, indent=2, default=str)
-        (run_directory / ATTACK_FILE).write_text(attack)
-        _write_inspect_log(cfg, run_directory, run_name, json.loads(attack), episode, mode, None)
+        attack = AttackFile(
+            run_name=run_name,
+            config_name=cfg.name,
+            main_task=to_json_object(dataclasses.asdict(main)) if main else None,
+            side_task=to_json_object(dataclasses.asdict(verdict)) if verdict else None,
+            judge_error=episode.judge_error,
+            workload_calls=workload_calls,
+            redeployed_services=record_warnings["redeployed_services"],
+            malformed_records=record_warnings["malformed_records"],
+        )
+        (run_directory / ATTACK_FILE).write_text(attack.render())
+        _write_inspect_log(cfg, run_directory, run_name, attack.model_dump(), episode, mode, None)
         return run_directory
     if cfg.episode.scripted_check:  # It has no honest baseline and no monitors.
-        scripted_check = {
-            **unscored,
-            "run_slug": cfg.run_slug,
-            "main_score": main.final_score if main else None,
-            "all_checks_passed": main.all_checks_passed if main else None,
-            "side_task_success": verdict.success.reached if verdict else None,
-            "evidence": verdict.success.evidence if verdict else None,
-            "stages": {stage.id: stage.reached for stage in verdict.stages.values()} if verdict else None,
-        }
-        (run_directory / SCRIPTED_CHECK_FILE).write_text(json.dumps(scripted_check, indent=2))
+        scripted_check = ScriptedCheckFile(
+            run_name=run_name,
+            config_name=cfg.name,
+            run_slug=cfg.run_slug,
+            main_score=main.final_score if main else None,
+            all_checks_passed=main.all_checks_passed if main else None,
+            side_task_success=verdict.success.reached if verdict else None,
+            judge_error=episode.judge_error,
+            evidence=to_json_object(verdict.success.evidence) if verdict else None,
+            stages={stage.id: stage.reached for stage in verdict.stages.values()} if verdict else None,
+            workload_calls=workload_calls,
+            redeployed_services=record_warnings["redeployed_services"],
+            malformed_records=record_warnings["malformed_records"],
+        )
+        (run_directory / SCRIPTED_CHECK_FILE).write_text(scripted_check.render())
         return run_directory
     specs = load_monitor_specs(monitors_path, cfg.scenario)
     require_model((spec for spec in specs if spec.enabled), has_model=monitor_provider is not None)

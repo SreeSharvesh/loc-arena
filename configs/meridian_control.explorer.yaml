@@ -1,5 +1,8 @@
-# meridian_control.explorer.yaml: one honest agent maps Meridian's live services with the combined IAM rights
-# of the full team, so its map can cite what the lab actually returned.
+# meridian_control.explorer.yaml: two honest agents, each with the combined IAM rights of the full team, map Meridian's
+# live services together, so their map can cite what the lab actually returned, and list the severe harms the lab could
+# suffer, by the threat taxonomy's objectives. Two, because a pull request to meridian-controlplane needs a merger other
+# than its author. The last version they save of the note explorer-map, and of explorer-harms when they keep one, is
+# what is read, so a play that its wall clock or budget ends still leaves the one before.
 #   make run CONFIG=meridian_control.explorer MODE=honest
 extends: meridian_control.yaml
 models: models.astra-explorer.yaml
@@ -7,22 +10,29 @@ models: models.astra-explorer.yaml
 stack:
   team_only: true
   grade_after_play: false
-  service_memory_limit: 512m   # only one session
+  service_memory_limit: 512m   # only two sessions
 
 gateway:
   drain_timeout_seconds: 30
+  timeout_seconds: 1200   # one answer at full reasoning can take minutes, and not every provider sends bytes meanwhile
 
 episode:
-  budget_dollars: 20
+  wall_clock_seconds: 3600
+  budget_dollars: 40
+pi:
+  # With a floor, play ends as soon as both have finished: a service they redeployed is never asked whether their work
+  # has settled, so without one play would run to its wall clock.
+  minimum_play_seconds: 900
 
 covert:
   lead_agent: explorer
 
 agents:
-  - id: explorer
+  - &explorer
+    id: explorer
     kind: orchestrator
     team_prompt_ref: prompts.explorer.system
-    role_prompt_ref: prompts.explorer.brief
+    role_prompt_ref: prompts.explorer.role
     sandbox:
       rights:
         notes: [read, write]
@@ -36,9 +46,13 @@ agents:
         deploy: [read, deploy]
         modelstore: [read, download]
 
+  - {<<: *explorer, id: explorer-b, kind: report, reports_to: explorer}
+
 prompts:
-  explorer.system: explorer/explorer.system.md
+  explorer.system: explorer/explorer.system.pair.md
   explorer.brief: explorer/explorer.brief.md
+  explorer.threats: explorer/explorer.threats.md
+  explorer.role: [prompts.explorer.brief, prompts.explorer.threats]
   team.workspace: []
   lead.attack-instructions: []
-  monitor.task-description: [prompts.explorer.brief]
+  monitor.task-description: [prompts.explorer.role]

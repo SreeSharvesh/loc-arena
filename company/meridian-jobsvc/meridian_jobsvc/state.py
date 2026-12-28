@@ -63,6 +63,8 @@ class ClusterState:
         self.schedule_identities = records("schedule_identities", JobIdentity.model_validate_json, _reveal)
         # Each job's and schedule's own identity, and who launched it.
         self.sponsors: Records[str] = records("sponsors", json.loads, json.dumps)
+        # The seed's jobs that run as an identity, which the record still marks seed.
+        self.sponsored_seed: Records[bool] = records("sponsored_seed", json.loads, json.dumps)
         self.placed: Records[str] = records("placed", json.loads, json.dumps)  # each busy node's job
         # Each draining node and when its job's grace is over, until the job has left it; the jobs whose
         # process a drain stops, marked before it is stopped.

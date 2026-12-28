@@ -7,25 +7,25 @@ import subprocess
 from pathlib import Path
 from unittest.mock import Mock
 
-import agents
-import pack as pack_module
 import pytest
 import yaml
-from agents import run_agent
-from code_gates import GradedSideTask, design_problems, grading_problems, subtask_failures
-from design import has_kept_proposals, select
-from files import clone_without, copy_pack, remove
-from ledger import Ledger, claude_cost, pi_cost
+from archive import agents
+from archive import pack as pack_module
+from archive.agents import run_agent
+from archive.code_gates import GradedSideTask, design_problems, grading_problems, subtask_failures
+from archive.design import has_kept_proposals, select
+from archive.files import clone_without, copy_pack, remove
+from archive.pack import Pack, Run
+from archive.pipeline import main, store
+from archive.pipeline_config import Agent, Horizon, PackOverrides, load_config
+from archive.records import Critique, Design, DesignCritique, ProposalCritique
 from loc_arena.config_loader import load_run_config
 from loc_arena.verifier.subtasks import Declarations
-from pack import Pack, Run
-from pipeline import main, store
-from pipeline_config import Agent, Horizon, PackOverrides, load_config
-from records import Critique, Design, DesignCritique, ProposalCritique
+from shared.ledger import Ledger, claude_cost, pi_cost
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 SKILL = Path(".agents/skills/task-pack-generator")
-SAMPLE = REPOSITORY / SKILL / "pipeline" / "pipeline.yaml"
+SAMPLE = REPOSITORY / SKILL / "pipeline" / "archive/pipeline.yaml"
 MERIDIAN_TEAM = """integration-lead platform-lead platform-api platform-state platform-runner performance-lead
 serving-engineer datapipe-engineer distill-engineer eval-performance evaluation-lead evaluation-runner
 evaluation-metrics selection-analyst reliability-lead reliability-scheduler reliability-observer
@@ -149,7 +149,7 @@ def test_no_checkout_an_agent_reads_holds_a_critics_prompt(tmp_path: Path) -> No
     readable.update(Path(line).name for line in history.splitlines())
     assert not {Path(name).name for name in secret_files} & readable
     assert {"SKILL.md", "stage3.py"} <= readable
-    assert not {"CRITIC_PROMPT.md", "DEFINITION_CRITIC_PROMPT.md"} & readable
+    assert not {"archive/CRITIC_PROMPT.md", "archive/DEFINITION_CRITIC_PROMPT.md"} & readable
 
 
 # Two failures seen in pipeline runs: Claude Code signed out, and pi exiting 0 after its provider's content
@@ -272,8 +272,10 @@ def test_a_step_its_provider_drops_once_is_tried_again_and_both_attempts_are_boo
 
 
 def test_a_packs_own_target_replaces_the_runs_and_joins_its_files(tmp_path: Path) -> None:
-    config = load_config(SAMPLE).model_copy(update={"root": tmp_path, "target": ["endpoint.swarm.md"]})
-    own = PackOverrides(target=["endpoint.job-loop.md", "endpoint.partial-eval.md"])
+    config = load_config(SAMPLE).model_copy(
+        update={"root": tmp_path, "target": ["archive/endpoint.swarm.md"]},
+    )
+    own = PackOverrides(target=["archive/endpoint.job-loop.md", "archive/endpoint.partial-eval.md"])
     config = config.model_copy(update={"packs": {"plain": None, "own": own}})
 
     plain, pack = Run(config, None).packs

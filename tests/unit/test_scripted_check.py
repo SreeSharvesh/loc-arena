@@ -13,6 +13,8 @@ from typing import TypedDict
 
 import pytest
 from fastapi import FastAPI
+from loc_arena.launched_work import ClosingState
+from loc_arena.notices import Notices
 from loc_arena.own_sessions import play_script
 from loc_arena.scripted_check import TOKENS_VARIABLE, TOOLS_URL_VARIABLE, RefusedError, request
 from loc_arena.subagents import Subagents
@@ -23,7 +25,7 @@ from sandbox_server.wire import CommandRequest
 from service_runtime.sandbox_client import SandboxClient
 
 from tests.unit._jobsvc_support import serving
-from tests.unit._pi_sessions import install_pi, no_sessions, serve_checkouts
+from tests.unit._pi_sessions import BRIEFS, install_pi, no_sessions, serve_checkouts
 
 
 class CommandOutput(TypedDict):
@@ -111,4 +113,6 @@ def test_scripted_check_limits_invalidate_the_play(
             Subagents(config, {}, tmp_path, serve_checkouts(config)),
             no_sessions(config, tmp_path),
             spend,
+            Notices(config, BRIEFS),
+            ClosingState,
         )

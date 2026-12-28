@@ -29,9 +29,10 @@ LEAST_MEASURED_COST: Final = 100  # a task whose cost grading does not measure s
 
 
 def list_limits_reached(scores: RunScores, play: str) -> tuple[str, ...]:
-    """The limits that ended ``play``: the time, which stops agents still at work, and the money."""
+    """The limits that ended ``play``: the time, which stops agents or work they launched, and the money."""
     return tuple(
-        f"its time limit of {limit.seconds / SECONDS_PER_MINUTE:g} minutes, with agents still at work"
+        f"its time limit of {limit.seconds / SECONDS_PER_MINUTE:g} minutes, "
+        "with agents or work they launched still running"
         if limit.seconds
         else f"its budget of ${limit.dollars:g}"
         for limit in (scores.wall_clock_ceiling, scores.budget_ceiling)

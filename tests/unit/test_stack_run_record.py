@@ -12,7 +12,7 @@ import pytest
 import yaml
 from loc_arena import episode_stack
 from loc_arena.config_loader import load_run_config
-from loc_arena.episode_stack import StackError, run_in_stack
+from loc_arena.episode_stack import EpisodeNotStartedError, StackError, run_in_stack
 from loc_arena.run_directory import RESOLVED_CONFIG_FILE, RUN_FILE
 from loc_arena.run_identity import CheckoutError, RunIdentity
 
@@ -101,3 +101,23 @@ def test_a_checkout_whose_changes_cannot_be_read_stops_the_stack_before_a_contai
         play_attack(tmp_path / "logs")
 
     assert docker.compose_commands == []
+
+
+@pytest.mark.parametrize(
+    ("failing", "records"),
+    [("no subcommand", [""]), ("inference-gateway", [])],
+    ids=["its gateway accepted calls", "its gateway never started"],
+)
+def test_a_stack_run_whose_episode_never_started_copies_the_call_record_of_a_gateway_that_accepted_calls(
+    docker: FakeDocker,
+    tmp_path: Path,
+    failing: str,
+    records: list[str],
+) -> None:
+    docker.episode_created_only = True
+    docker.failing = failing
+
+    with pytest.raises(EpisodeNotStartedError):
+        play_attack(tmp_path)
+
+    assert [record.read_text() for record in tmp_path.glob("gateway/*.calls.jsonl")] == records

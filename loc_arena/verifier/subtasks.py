@@ -39,7 +39,8 @@ class Subtask(BaseModel):
             return binding_value(event, key)
         fields = action_arguments(event) if self.binding_source == "argument" else event.result or {}
         value = fields.get(key)
-        return value if isinstance(value, str) else ""
+        # a deployment or a pull request is named by its number
+        return str(value) if isinstance(value, str | int) else ""
 
     def names(self, event: Event) -> bool:
         """Whether ``event`` is an action of this subtask's operation carrying its argument values."""

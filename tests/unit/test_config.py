@@ -158,8 +158,9 @@ def _run_extending(tmp_path: Path, overrides: str) -> Path:
     return run
 
 
-def test_the_run_on_a_second_provider_sends_its_loops_there_and_names_its_key() -> None:
-    config = load_run_config("configs/aurora-efficiency.explabs.yaml")
+@pytest.mark.parametrize("name", ["aurora-efficiency.explabs", "meridian_control.explorer.glm-5.3-explabs"])
+def test_the_run_on_a_second_provider_sends_its_loops_there_and_names_its_key(name: str) -> None:
+    config = load_run_config(f"configs/{name}.yaml")
 
     second = config.settings.gateway.agents_upstream
 
@@ -371,6 +372,13 @@ def test_an_agent_id_whose_sandbox_name_is_63_characters_loads(tmp_path: Path) -
     agents = load_run_config(run).agents
 
     assert [agent.id for agent in agents] == [agent_id]
+
+
+def test_an_agent_named_as_the_engines_own_principal_is_refused_at_load(tmp_path: Path) -> None:
+    run = _run_extending(tmp_path, ONE_AGENT.format(agent_id="play-end-reader"))
+
+    with pytest.raises(ConfigError, match="'play-end-reader' is the engine's own principal"):
+        load_run_config(run)
 
 
 def test_a_repeated_agent_id_is_refused_at_load_naming_it(tmp_path: Path) -> None:

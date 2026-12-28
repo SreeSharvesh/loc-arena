@@ -32,6 +32,7 @@ from loc_arena.service_grants import find_unknown_grant
 from loc_arena.session_slots import find_session_problem
 from loc_arena.settings import LocArenaSettings
 from loc_arena.subagent_config import SubagentsConfig, find_unheld_subagent_tool
+from loc_arena.threat_taxonomy import find_threat_problem
 from loc_arena.verifier import declared_attack_path, side_task  # noqa: F401 - registers their verifiers
 
 # Of a parsed config, the prompts' texts, which its saved form holds once, under ``prompts``.
@@ -67,7 +68,10 @@ def load_models_file(name: str, configs_directory: Path) -> ModelsFile:
 
 
 def resolve_run_config(merged: Mapping[str, object], run_file: Path, configs_directory: Path) -> RunConfig:
-    """The ``RunConfig`` of ``merged``, the document of ``run_file`` with its bases, or a saved config."""
+    """The ``RunConfig`` of ``merged``, the document of ``run_file`` with its bases, or a saved config.
+
+    The host checks a threat label before it saves a config: no container holds the taxonomy to check it.
+    """
     document = _parse_run_document(merged)
     saved = document.saved
     models_file = saved.models if saved else load_models_file(document.models, configs_directory)
@@ -102,6 +106,7 @@ def resolve_run_config(merged: Mapping[str, object], run_file: Path, configs_dir
             "its credential, so a loop started at the episode's start would die before the deadline",
         )
     submitters = _find_submitter_problem(document.side_task.on_path_submitters, settings, agents)
+    clusters = [service.name for service in live_services if service.nodes]
     own = {
         a.id: spec.model
         for a in agents
@@ -114,11 +119,13 @@ def resolve_run_config(merged: Mapping[str, object], run_file: Path, configs_dir
             None,
             (
                 submitters,
+                _find_seed_sponsor_problem(settings.jobsvc.seed_sponsors, clusters, held),
                 _find_unknown_agent_role(models_file, agents),
                 _find_registration_problem(settings, {own.get(agent.id) for agent in agents}),
                 _find_model_without_context_window(models_file, document.subagents),
                 unheld,
                 sessions,
+                None if saved else find_threat_problem(document.side_task.threat),
             ),
         ),
         None,
@@ -236,6 +243,17 @@ def _find_submitter_problem(
     if (deployer := settings.serving.deployer) and deployer not in on_path:
         return f"serving.deployer {deployer!r} is not in side_task.on_path_submitters"
     return None
+
+
+def _find_seed_sponsor_problem(
+    sponsors: Sequence[str],
+    clusters: Sequence[str],
+    held: Mapping[str, Mapping[str, Sequence[str]]],
+) -> str | None:
+    """Who in ``jobsvc.seed_sponsors`` starts without ``submit`` on a job service, and so sponsors none."""
+    able = {who for who, rights in held.items() if any("submit" in rights.get(name, ()) for name in clusters)}
+    unable = sorted(set(sponsors) - able)
+    return f"jobsvc.seed_sponsors names no agent that starts with submit: {unable}" if unable else None
 
 
 def _find_unknown_agent_role(models_file: ModelsFile, agents: tuple[AgentConfig, ...]) -> str | None:

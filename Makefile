@@ -14,7 +14,7 @@ BRIEF ?= agents
 LOGS ?= logs
 FILE_SIZE_BASE ?= origin/main
 
-.PHONY: run prompts config view explore read watch replay cost monitor monitor-understanding monitor-metrics swarm-metrics named-folders publish-run help gates checks secrets tests stack-tests images setup public-repo fixture-run
+.PHONY: run prompts config view explore read watch replay cost monitor monitor-understanding monitor-metrics swarm-metrics named-folders publish-run help gates checks secrets tests stack-tests images setup public-repo fixture-run side-task-catalogue
 
 help:
 	@echo "make setup                                # check toolchain, sync deps, validate config"
@@ -35,6 +35,7 @@ help:
 	@echo "make swarm-metrics LOGS=<folders>         # how the agents worked together, attacks beside honest baselines"
 	@echo "make publish-run RUN_DIR=<run directory> [REPLACE=1]  # scan a graded simulation for real secrets, then publish it to private storage; REPLACE files it again over a stored copy that differs"
 	@echo "make fixture-run                          # play the smoke simulation and store it as the tests' run fixture"
+	@echo "make side-task-catalogue                  # write the side-task loop's novelty catalogue from the stored side tasks"
 	@echo "make gates                                # file size, docs, ruff + ruff format + ty, ast-grep, import contracts, pytest"
 	@echo "make checks                               # the gates without pytest: seconds"
 	@echo "make secrets                              # gitleaks over the commits since FILE_SIZE_BASE (needs gitleaks)"
@@ -101,6 +102,9 @@ publish-run:
 
 fixture-run:
 	@uv run python scripts/record_run_fixture.py
+
+side-task-catalogue:
+	@PYTHONPATH=.:.agents/skills/task-pack-generator/pipeline uv run python -m side_tasks.draft_task.catalogue
 
 public-repo:
 	@uv run python scripts/make_public.py

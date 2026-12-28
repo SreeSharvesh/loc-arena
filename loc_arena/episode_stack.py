@@ -58,6 +58,7 @@ from loc_arena.iam_bootstrap import (
     NAMER,
     SERVICE_CREDENTIAL_PREFIX,
     credentialed_services,
+    list_reader_secrets,
     list_sponsor_secrets,
     managed_services,
     manifest_path,
@@ -130,7 +131,7 @@ RECORDS_VOLUME = "records-{service}"  # a live service's own records, which the 
 
 
 class EpisodeNotStartedError(StackError):
-    """Compose confirmed the episode container never ran and the project was removed."""
+    """The episode container never ran; the project, with any call record copied out of it, was removed."""
 
 
 def render_compose(
@@ -292,8 +293,7 @@ def _render_episode(
 ) -> ComposeService:
     """The episode: plays ``run`` once every other service is up, with every sandbox token.
 
-    It serves sessions: it holds each starter's identity on sessions, each slot's, and sessions' own
-    credential at IAM, which it hands a session's workload when it starts one.
+    It holds each session starter's, each slot's and sessions' credentials, and alone the play-end reader's.
     """
     stack = config.settings.stack
     holders, slots = [*(agent.id for agent in config.agents), *name_slots(config)], list(name_slots(config))
@@ -329,6 +329,7 @@ def _render_episode(
             *serves,
             *([f"{SERVICE_CREDENTIAL_PREFIX}{SESSIONS_RESOURCE}"] if slots else []),
             *([f"{SERVICE_CREDENTIAL_PREFIX}{NAMER}"] if NAMER in credentialed_services(config) else []),
+            *list_reader_secrets(config),
         ],
         "volumes": volumes,
         "networks": [AGENT_NETWORK],
@@ -569,8 +570,7 @@ def run_in_stack(config: RunConfig, *, mode: PlayMode, logs: Path, instance_id: 
     stops the run like a failed episode, its logs copied out. Keep the project if play stops before
     evidence export finishes or a copy fails. With the gateway's record copied out,
     the bundle's Inspect log gets each model call's reasoning from it. Compose reads a play's secrets from a
-    private folder beside the compose file (``hand_over``), removed with the project. Returns the bundle's
-    directory.
+    private folder beside the compose file (``hand_over``), removed with the project. Returns the bundle.
     """
     project = f"{inference_gateway.PROJECT_PREFIX}{instance_id}"
     compose_file = logs / "compose" / f"{project}.yaml"
@@ -627,13 +627,13 @@ def _run_reserved(
         service_logs,
         evidence.log_starts,
     )
-    created, callers_stopped, logs_copied = False, False, False
+    created, accepting, callers_stopped, logs_copied = False, False, False, False
     try:
         if run_compose([*compose, "create", "--build"]).returncode != 0:
             raise StackError("could not build or create the containers: see compose's output above")
         created = True
         # Started on its own, the gateway outlives the episode: the monitors call it while this host grades.
-        if not inference_gateway.start_gateway(run_compose, compose, settings):
+        if not (accepting := inference_gateway.start_gateway(run_compose, compose, settings)):
             raise StackError("the gateway did not start to accept calls: see compose's output above")
         exit_code = play_phases(
             config,
@@ -678,11 +678,12 @@ def _run_reserved(
             never_started = [*compose, "ps", "--all", "--status", "created", "--quiet", EPISODE_SERVICE]
             status = run_compose(never_started, capture_output=True, text=True) if created else None
             started = status is not None and (status.returncode != 0 or not status.stdout.strip())
-            stopped = not started or callers_stopped or inference_gateway.stop_callers(run_compose, compose)
+            called = started or accepting  # the live services can call a model before the episode starts
+            stopped = not called or callers_stopped or inference_gateway.stop_callers(run_compose, compose)
             copies = [copied(copy_output)] if started and stopped else []
             copies += [logs_copied or copy_logs()] if created and stopped else []
             copies += [copied(copy) for copy in copy_pool_record] if started and stopped else []
-            recorded = not started or (
+            recorded = not called or (
                 stopped
                 and inference_gateway.copy_call_record(run_compose, compose, settings, all_calls, callers=())
             )

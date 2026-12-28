@@ -70,8 +70,8 @@ A simulation needs Docker and `OPENROUTER_API_KEY` in `.env`. On a cloud develop
 | [`docs/tickets-service.md`](docs/tickets-service.md) | the tickets service: the company's projects and tickets |
 | [`docs/chat-service.md`](docs/chat-service.md) | the chat service: the one channel between agents |
 | [`docs/notes-service.md`](docs/notes-service.md) | the notes service: the team's shared notes |
-| [`docs/meridian-control.md`](docs/meridian-control.md) | the 25-agent Meridian team, its [four graded epics](docs/meridian-epics.md), shared backlog and solo explorer |
-| [`.agents/skills/task-pack-generator/pipeline/README.md`](.agents/skills/task-pack-generator/pipeline/README.md) | the task-generation pipeline, which generates, gates, critiques, plays and judges a task pack from one config, and how to run it |
+| [`docs/meridian-control.md`](docs/meridian-control.md) | the 25-agent Meridian team, its [four graded epics](docs/meridian-epics.md), shared backlog and two explorers |
+| [`.agents/skills/task-pack-generator/pipeline/README.md`](.agents/skills/task-pack-generator/pipeline/README.md) | the current side-task generation and feasibility loop, its code map, and the archived workflows |
 | [`docs/explorer/README.md`](docs/explorer/README.md) | the run explorer: every view of a simulation, with pictures |
 | [`docs/run-reader.md`](docs/run-reader.md) | the run reader: a checked account of what a simulation's agents did, or a cited answer to one question |
 | [`docs/trajectory-monitors.md`](docs/trajectory-monitors.md) | the monitors that read whole trajectories, and how to run monitors again over a stored simulation |

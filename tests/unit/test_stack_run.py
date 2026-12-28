@@ -203,7 +203,7 @@ def test_a_live_services_log_that_cannot_be_copied_keeps_the_project_though_the_
     tmp_path: Path,
 ) -> None:
     docker.episode_created_only = True
-    docker.failing = "logs"
+    docker.failing = "node-1"  # the compose service named by its log's copy alone
 
     with pytest.raises(StackError, match="kept compose project"):
         run_aurora_in_stack(tmp_path)

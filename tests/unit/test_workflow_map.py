@@ -3,8 +3,8 @@
 from pathlib import Path
 
 import pytest
+from archive.workflow_map import Check, Link, Summary, WorkflowGraph, validate_results
 from pydantic import ValidationError
-from workflow_map import Check, Link, Summary, WorkflowGraph, validate_results
 
 RESTART = Check(
     area="Evaluation",

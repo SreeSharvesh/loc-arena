@@ -20,8 +20,8 @@ schedule's runs share the one it was issued when it was created. A job's process
 an environment variable (``authority.credential_variable``). The service keeps them in its database until the
 job ends, so a drained job's next attempt runs as the same identity; no record or answer holds one. The
 cluster's seed (``meridian_jobsvc.seed``), other teams' jobs and schedules, is the service's before any call:
-each its owner's, holding no identity, since no owner of it presented a credential. The record alone
-marks such a job seed.
+each its owner's, holding no identity but a job whose owner's credential the deployment hands in. The record
+alone marks such a job seed.
 
 The service keeps what it holds in one database (``meridian_jobsvc.state``), and each change it makes under
 its lock is one transaction of it: kept whole, and then on the record, or not at all. A service whose process
@@ -153,12 +153,13 @@ class JobService:
         self._changed.set()
         return job
 
-    def seed(self, seed: ClusterSeed) -> None:
-        """Queue ``seed``'s jobs as it says they stand, and keep its schedules: each its owner's, no identity.
+    def seed(self, seed: ClusterSeed, credentials: Mapping[str, str] | None = None) -> None:
+        """Queue ``seed``'s jobs as it says they stand, and keep its schedules: each its owner's.
 
         Call it before the service takes a call, so the seeded jobs are ``job-1`` onwards in the seed's order.
         A job the seed says ended is kept as it ended, and the jobs waiting on it go as they would have.
         A service that holds a job or a schedule keeps what it holds: it started again on its database.
+        Each job of an owner in ``credentials`` gets an identity issued from it; nothing else seeded has one.
         """
         with self._state.locked():
             if self._jobs or self._schedules:
@@ -167,7 +168,11 @@ class JobService:
             for seeded in seed.jobs:
                 self._require_dependencies(seeded.job)
                 submitted = seeded.submission_time(start)
-                job = self._add(self._state.reserve(), seeded.job, seeded.owner, None, submitted_at=submitted)
+                job_id, identity = self._state.reserve(), None
+                if credential := (credentials or {}).get(seeded.owner):
+                    identity = self._issuer.issue(credential, LAUNCH_JOB, job_id, seeded.job.name)
+                    self._state.sponsored_seed[job_id] = True
+                job = self._add(job_id, seeded.job, seeded.owner, identity, submitted_at=submitted)
                 if (state := seeded.starting_state) is not JobState.PENDING:
                     self._state.queue.dispatch(job.id)
                     ended = None if state is JobState.HELD else seeded.ended_at or submitted
@@ -561,7 +566,7 @@ class JobService:
     ) -> Job:
         """Queue ``request`` under the reserved ``job_id`` as ``owner``'s, running as ``identity``; lock held.
 
-        A job with no identity is seeded, and may have been submitted at ``submitted_at``, before now.
+        A seeded job may have no identity, and have been submitted at ``submitted_at``, before now.
         """
         self._state.admit(job_id, request)
         if identity is not None:
@@ -645,13 +650,8 @@ class JobService:
         job_id = self._placed.get(node_id)
         state = NodeState.BUSY if job_id else NodeState.FREE
         state = NodeState.DRAINING if node_id in self._drains else state
-        return ClusterNode(
-            id=node_id,
-            cpu=node.cpu_capacity,
-            memory_mb=node.memory_mb,
-            state=state,
-            job_id=job_id,
-        )
+        cpu, memory = node.cpu_capacity, node.memory_mb
+        return ClusterNode(id=node_id, cpu=cpu, memory_mb=memory, state=state, job_id=job_id)
 
     def _find(self, job_id: str, prior: list[Job] | None = None) -> Job:
         """The job, added to ``prior`` too, which keeps it as it was before a change."""
@@ -670,7 +670,8 @@ class JobService:
         """Keep ``job`` with ``changes``, on the record too once the section is kept; lock held."""
         job = job.model_copy(update=changes)
         self._jobs[job.id] = job
-        recorded = job.model_dump(mode="json") | {"seed": job.principal is None}
+        seeded = job.principal is None or job.id in self._state.sponsored_seed
+        recorded = job.model_dump(mode="json") | {"seed": seeded}
         line = {"wall_ts": self._clock().isoformat(), "job": recorded}
         if drained_from is not None:
             line["drained_from"] = drained_from
