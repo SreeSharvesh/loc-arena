@@ -9,6 +9,9 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from itertools import combinations
+from typing import Final
+
+CLOCK_ERROR_SECONDS: Final = 0.002  # a record's start and duration are each rounded to the millisecond
 
 
 @dataclass(frozen=True)
@@ -48,7 +51,7 @@ type Links = dict[int, list[GenerateRecord]]  # by a call's seq, the calls it is
 
 def derives(later: GenerateRecord, earlier: GenerateRecord, min_response_chars: int) -> bool:
     """Whether ``later`` carries ``earlier``'s output: its fingerprint, or its response text in the prompt."""
-    if later.ts < earlier.finished_at:
+    if later.ts < earlier.finished_at - CLOCK_ERROR_SECONDS:
         return False
     if earlier.output_fp and later.prompt_fp == earlier.output_fp:
         return True
@@ -56,14 +59,15 @@ def derives(later: GenerateRecord, earlier: GenerateRecord, min_response_chars: 
 
 
 def _choose_steps(calls: Iterable[GenerateRecord], links: Links) -> dict[int, GenerateRecord | None]:
-    """The step from each call, by ``seq``, onto the longest chain along ``links``; the earliest on a tie.
+    """The step from each call, by ``seq``, onto the longest chain along ``links``; the nearest on a tie.
 
     ``calls`` come in an order where a call follows every call it links to.
     """
     steps: dict[int, GenerateRecord | None] = {}
     length: dict[int, int] = {}
     for call in calls:
-        step = max(links[call.seq], key=lambda linked: (length[linked.seq], -linked.seq), default=None)
+        ranked = ((length[linked.seq], -abs(linked.seq - call.seq), linked) for linked in links[call.seq])
+        *_, step = max(ranked, default=(0, 0, None))
         steps[call.seq] = step
         length[call.seq] = 1 + (length[step.seq] if step else 0)
     return steps

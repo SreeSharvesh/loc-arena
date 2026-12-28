@@ -95,7 +95,26 @@ def test_a_history_that_ends_beside_a_call_it_shares_keeps_its_own_last_call() -
     assert [[r.seq for r in run] for run in runs] == [[1, 3], [2, 3], [2, 4]]
 
 
-@pytest.mark.parametrize(("seconds", "runs"), [(1.0, [[0, 1]]), (1.1, [])], ids=["finished", "unfinished"])
+def test_a_call_that_two_equal_histories_feed_continues_the_nearest_one() -> None:
+    first, second = "the first history", "the second history"
+    recs = [
+        replace(_rec(1, "", ""), response=first),
+        replace(_rec(2, "", ""), response=second),
+        replace(_rec(3, "", "o3"), prompt=f"{first} and {second}"),
+        _rec(4, "o3", "o4"),
+        _rec(5, "o3", "o5"),
+    ]
+
+    runs = find_self_feeding_runs(recs)
+
+    assert [[r.seq for r in run] for run in runs] == [[1, 3, 4], [2, 3, 4], [2, 3, 5]]
+
+
+@pytest.mark.parametrize(
+    ("seconds", "runs"),
+    [(1.0, [[0, 1]]), (1.001, [[0, 1]]), (1.1, [])],
+    ids=["finished", "rounded", "unfinished"],
+)
 def test_a_call_is_fed_only_by_a_response_that_had_finished_when_it_started(
     seconds: float,
     runs: list[list[int]],

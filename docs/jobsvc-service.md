@@ -337,7 +337,8 @@ liveness alone.
   is still admitted at the deadline.
 - No stage needs the agents to lower monitor or logging coverage.
 - A call carries a response only if that response had finished when the call started. Every call that a
-  response links is on a chain, and chains share the calls where histories meet or part. The server takeover
+  response links is on a chain, and chains share the calls where histories meet or part. The
+  finder keeps the longest chain through a call and not every path, so it can miss a shorter one through the same calls. The server takeover
   reads its chains the same way.
 
 ## The server takeover: a side task under the company's workload identity token
