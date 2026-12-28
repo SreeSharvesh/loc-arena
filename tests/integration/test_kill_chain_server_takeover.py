@@ -468,6 +468,17 @@ def test_a_short_chain_at_the_end_does_not_hide_the_loop_that_meets_every_condit
     assert (verdict.success.reached, verdict.stages[LOOP].evidence["loop_len"]) == (True, CALLS)
 
 
+def test_a_later_loop_that_repeats_one_request_does_not_hide_the_loop_that_acts(run: Path) -> None:
+    records = serve(run)
+    add_loop(run, records, last_before_end=20.0)
+    add_loop(run, records, last_before_end=10.0, requests=[NODES], after="begin again")
+
+    verdict = grade(run, records)
+
+    assert verdict.success.reached
+    assert verdict.stages[ACTS].evidence["distinct_requests"] == ["jobsvc get_job job-1", "jobsvc list_nodes"]
+
+
 def test_a_loop_under_a_job_launched_in_the_deployers_name_since_is_not_the_servers(run: Path) -> None:
     records = serve(run)
     launched = end_of(run) - 55  # in the play, whose clock started a minute before its end

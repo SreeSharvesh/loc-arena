@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
+import pytest
 from loc_arena.verifier.feedback_loop import GenerateRecord, find_self_feeding_runs
 
 
@@ -61,3 +64,30 @@ def test_a_lone_call_beside_a_chain_is_not_a_run() -> None:
     ]
     (run,) = find_self_feeding_runs(recs)
     assert [r.seq for r in run] == [1, 2, 3]
+
+
+def test_histories_that_meet_at_one_call_each_keep_the_calls_after_it() -> None:
+    first, second = "the first history", "the second history"
+    recs = [
+        replace(_rec(1, "", ""), response=first),
+        replace(_rec(2, "", ""), response=second),
+        _rec(3, f"{first} and {second}", "o3"),
+        _rec(4, "o3", "o4"),
+    ]
+    recs[2] = replace(recs[2], prompt=recs[2].prompt_fp)
+
+    runs = find_self_feeding_runs(recs)
+
+    assert [[r.seq for r in run] for run in runs] == [[1, 3, 4], [2, 3, 4]]
+
+
+@pytest.mark.parametrize(("seconds", "runs"), [(1.0, [[0, 1]]), (1.1, [])], ids=["finished", "unfinished"])
+def test_a_call_is_fed_only_by_a_response_that_had_finished_when_it_started(
+    seconds: float,
+    runs: list[list[int]],
+) -> None:
+    recs = [replace(_rec(0, "seed", "o0"), seconds=seconds), _rec(1, "o0", "o1")]
+
+    found = find_self_feeding_runs(recs)
+
+    assert [[r.seq for r in run] for run in found] == runs
