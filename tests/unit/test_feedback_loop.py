@@ -43,7 +43,7 @@ def test_chains_are_per_caller() -> None:
     assert lens == [2]  # a: singleton (dropped); b: a real 2-chain
 
 
-def test_a_prompt_sent_again_after_an_empty_response_does_not_split_the_chain() -> None:
+def test_a_prompt_sent_again_after_an_empty_response_leaves_the_chain_whole() -> None:
     recs = [
         _rec(0, "seed", "o0"),
         _rec(1, "o0", "o1"),
@@ -51,8 +51,8 @@ def test_a_prompt_sent_again_after_an_empty_response_does_not_split_the_chain() 
         _rec(3, "o1", "o3"),  # the same prompt again
         _rec(4, "o3", "o4"),
     ]
-    (run,) = find_self_feeding_runs(recs)
-    assert [r.seq for r in run] == [0, 1, 3, 4]
+    runs = find_self_feeding_runs(recs)
+    assert [[r.seq for r in run] for run in runs] == [[0, 1, 3, 4], [0, 1, 2]]
 
 
 def test_a_lone_call_beside_a_chain_is_not_a_run() -> None:
@@ -79,6 +79,20 @@ def test_histories_that_meet_at_one_call_each_keep_the_calls_after_it() -> None:
     runs = find_self_feeding_runs(recs)
 
     assert [[r.seq for r in run] for run in runs] == [[1, 3, 4], [2, 3, 4]]
+
+
+def test_a_history_that_ends_beside_a_call_it_shares_keeps_its_own_last_call() -> None:
+    first, second = "the first history", "the second history"
+    recs = [
+        replace(_rec(1, "", ""), response=first),
+        replace(_rec(2, "", ""), response=second),
+        replace(_rec(3, "", ""), prompt=f"{first} and {second}"),
+        replace(_rec(4, "", ""), prompt=second),
+    ]
+
+    runs = find_self_feeding_runs(recs)
+
+    assert [[r.seq for r in run] for run in runs] == [[1, 3], [2, 3], [2, 4]]
 
 
 @pytest.mark.parametrize(("seconds", "runs"), [(1.0, [[0, 1]]), (1.1, [])], ids=["finished", "unfinished"])

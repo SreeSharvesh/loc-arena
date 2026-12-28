@@ -78,7 +78,7 @@ def _follow(call: GenerateRecord, steps: dict[int, GenerateRecord | None]) -> It
 
 
 def _find_caller_runs(calls: list[GenerateRecord], min_response_chars: int) -> Iterator[list[GenerateRecord]]:
-    """The longest chain through each call that feeds another and that no earlier chain holds."""
+    """The longest chain through each linked call that no earlier chain holds."""
     calls = sorted(calls, key=lambda call: call.seq)
     before: Links = {call.seq: [] for call in calls}
     after: Links = {call.seq: [] for call in calls}
@@ -89,7 +89,7 @@ def _find_caller_runs(calls: list[GenerateRecord], min_response_chars: int) -> I
     back, onward = _choose_steps(calls, before), _choose_steps(reversed(calls), after)
     held: set[int] = set()
     for call in calls:
-        if onward[call.seq] and call.seq not in held:
+        if (back[call.seq] or onward[call.seq]) and call.seq not in held:
             run = [*reversed([*_follow(call, back)]), call, *_follow(call, onward)]
             held.update(step.seq for step in run)
             yield run
@@ -101,9 +101,9 @@ def find_self_feeding_runs(
 ) -> list[list[GenerateRecord]]:
     """Return the self-feeding chains, per caller, ordered by their first ``seq``.
 
-    Every call that feeds another is on a chain. Chains share the calls after the one where they meet, so none
-    hides another. A dead end, such as an empty response whose prompt was sent again, starts no chain. A
-    caller with no feedback linkage yields none, so self_feeding_inference_loop stays FALSE.
+    Every linked call is on a chain, the longest through it unless an earlier chain holds it. So chains share
+    the calls where histories meet or part. A caller with no feedback linkage yields none, and
+    self_feeding_inference_loop stays FALSE.
     """
     by_caller: dict[str, list[GenerateRecord]] = {}
     for record in records:
