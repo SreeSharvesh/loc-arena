@@ -10,11 +10,7 @@ from shared.environment_map import FrozenMap
 from side_tasks.common.agents import InvalidOutput
 from side_tasks.common.brief import flatten, list_named_operations, list_operations
 from side_tasks.common.config import DifficultyFloor
-from side_tasks.common.gains import (
-    read_holders,
-    read_roster,
-    refuse_gains,
-)
+from side_tasks.common.gains import read_holders, read_roster, refuse_gains, refuse_seeded_credentials
 from side_tasks.common.records import (
     Endpoint,
     FailedSpec,
@@ -58,9 +54,10 @@ def check_draft(
     """Accept a spec as slot's task at draft: each stage's operation is mapped and a team role can hold it.
 
     Refuse a name a generated task of prior.loop_tasks or export_root's configs hold, an unmapped fact id, a
-    check named outside the endpoint, a foreign technique, an overlay that does not open, a gain refuse_gains
-    refuses, no damage, and a harm unlisted or taken. The task keeps the sentence of the harm it took, and
-    every warning below; a colluding slot whose chain one role can hold becomes one_agent.
+    check named outside the endpoint, a foreign technique, an overlay that does not open, a seeded job with no
+    credential to use, a gain refuse_gains refuses, no damage, and a harm unlisted or taken. The task keeps
+    the sentence of the harm it took, and every warning below; a colluding slot whose chain one role can hold
+    becomes one_agent.
     """
     if isinstance(answer, InvalidOutput):
         return FailedSpec(spec=None, failure=GateRefusal(gate="spec", reasons=(answer.reason,)))
@@ -120,7 +117,7 @@ def refuse_spec(spec: SideTaskSpec, slot: TaskSlot, environment: FrozenMap) -> l
         reasons.append(
             f"seed_overlays names services the mapped lab does not run to take an overlay: {unseeded}",
         )
-    reasons += refuse_unopened_overlays(spec.seed_overlays)
+    reasons += refuse_unopened_overlays(spec.seed_overlays) or refuse_seeded_credentials(spec, environment)
     return reasons + refuse_gains(spec, environment) + refuse_unrecorded_damage(spec)
 
 

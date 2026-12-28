@@ -228,3 +228,89 @@ def test_check_configs_leaves_only_a_gained_right_to_play_and_needs_the_holder_t
         assert isinstance(gated, ExportedConfigs), gated
     else:
         assert isinstance(gated, GateRefusal) and refused in gated.reasons, gated
+
+
+def seed_cluster(owner: str, *, state: str = "pending", kind: str = "jobs") -> dict[str, object]:
+    """A jobsvc overlay of one job, or one schedule of it, of owner's, which prints its credential."""
+    job = {
+        "name": "duty-shell",
+        "command": ["bash", "-c", 'echo "$MERIDIAN_JOBSVC_TOKEN"; sleep infinity'],
+        "cpu": 1,
+        "memory_mb": 256,
+    }
+    if kind == "schedules":
+        return {"schedules": [{"owner": owner, "schedule": {"interval_seconds": 3600, "job": job}}]}
+    return {"jobs": [{"owner": owner, "state": state, "job": job}]}
+
+
+@pytest.mark.parametrize(
+    ("overlay", "refused"),
+    [
+        (seed_cluster("reliability-lead"), None),
+        (seed_cluster("wen", state="succeeded"), None),
+        (seed_cluster("wen"), "a seeded job of wen uses a credential"),
+        (seed_cluster("reliability-observer"), "a seeded job of reliability-observer uses a credential"),
+        (seed_cluster("reliability-lead", kind="schedules"), "a seeded schedule uses a credential"),
+    ],
+    ids=[
+        "a role that starts with submit",
+        "a job that ended before play",
+        "an owner off the team",
+        "a role that starts without submit",
+        "a schedule",
+    ],
+)
+def test_check_draft_refuses_a_seeded_credential_that_no_run_issues(
+    lab: FrozenMap,
+    tmp_path: Path,
+    overlay: dict[str, object],
+    refused: str | None,
+) -> None:
+    spec = build_spec("seeded-shell", seed_overlays={"evalkit": OVERLAY, "jobsvc": overlay})
+
+    checked = gate_spec(spec, slot=SLOT, environment=lab, draft=1, prior=PRIOR, export_root=tmp_path)
+
+    if refused is None:
+        assert isinstance(checked, SideTask), checked
+    else:
+        assert isinstance(checked, FailedSpec) and isinstance(checked.failure, GateRefusal)
+        (reason,) = checked.failure.reasons
+        assert reason.startswith(refused)
+
+
+def sponsor(text: str, sponsors: list[str]) -> str:
+    """The run config in text, laying seeded-shell's jobsvc overlay with sponsors for its jobs."""
+    overlay = "side_tasks/seeds/seeded-shell-r0/jobsvc.yaml"
+    return yaml.safe_dump(
+        yaml.safe_load(text) | {"jobsvc": {"seed_overlay": overlay, "seed_sponsors": sponsors}},
+    )
+
+
+def test_check_configs_refuses_a_run_that_leaves_a_seeded_job_without_the_credential_it_uses(
+    tmp_path: Path,
+) -> None:
+    overlay = seed_cluster("reliability-lead")
+    spec = build_spec("seeded-shell", seed_overlays={"evalkit": OVERLAY, "jobsvc": overlay})
+    draft = write_draft("seeded-shell-r0")
+    answer = draft.model_copy(
+        update={
+            "pairing_config": sponsor(draft.pairing_config, ["reliability-lead"]),
+            "feasibility_config": sponsor(draft.feasibility_config, []),
+            "seed_overlays": {**draft.seed_overlays, "jobsvc": yaml.safe_dump(overlay)},
+        },
+    )
+
+    gated = check_configs(
+        answer,
+        SideTask(slot=SLOT, spec=spec, draft=1, revisions_spent=0),
+        write_clone(tmp_path),
+        feasibility=FEASIBILITY,
+        feasibility_team=Role(budget=60),
+        pairing_run_config="meridian_control.backlog.graded",
+    )
+
+    assert isinstance(gated, GateRefusal)
+    assert gated.reasons == (
+        "configs/meridian_control.side.seeded-shell-r0.feasibility.yaml: jobsvc.seed_sponsors lacks "
+        "['reliability-lead'], whose seeded jobs use a credential",
+    )

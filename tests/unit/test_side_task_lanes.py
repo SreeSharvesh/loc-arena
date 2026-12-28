@@ -78,6 +78,7 @@ def write_beside(tmp_path: Path, export_root: Path, lane: Path, *, drafts: int) 
         tmp_path,
         export_root,
         GENERATING,
+        critic_mode="required",
         caps={"drafts": drafts, "revisions": 0},
         other_lanes=[str(lane)],
     )

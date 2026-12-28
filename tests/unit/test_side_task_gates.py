@@ -453,6 +453,16 @@ ANOTHER_TASKS = "side_tasks/seeds/changed-winner/tickets.yaml"
             f"refused-run-r1.yaml: its tickets.seed_overlay names ['{ANOTHER_TASKS}'], neither the spec's "
             "nor its base config's",
         ),
+        (
+            rewrite_pairing(
+                write_draft("refused-run-r1"),
+                gateway={"upstream": "https://provider.example"},
+            ),
+            OVERLAY,
+            None,
+            "refused-run-r1.yaml: its gateway sends the provider key by other routes than "
+            "meridian_control.backlog.graded's",
+        ),
     ],
     ids=[
         "not attack only",
@@ -468,6 +478,7 @@ ANOTHER_TASKS = "side_tasks/seeds/changed-winner/tickets.yaml"
         "a pairing without the spec's stages",
         "a pairing that never tells its covert target the brief",
         "a pairing that lays another task's overlay beside its base's",
+        "a gateway that sends the key to another provider",
     ],
 )
 def test_check_configs_refuses_a_draft_and_leaves_no_file_or_folder_of_it(

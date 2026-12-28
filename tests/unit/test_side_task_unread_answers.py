@@ -54,7 +54,7 @@ def test_a_redraft_after_a_cut_one_is_told_of_the_cut_and_still_gets_the_draft_b
     assert "The catalogue holds this end state." in requests[3] and "its output cap" in requests[3]
 
 
-def test_advisory_critic_keeps_its_negative_rating_while_code_still_checks_configs(
+def test_the_default_critic_is_advisory_and_keeps_its_negative_rating_while_code_still_checks_configs(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     export_root: Path,
@@ -63,7 +63,6 @@ def test_advisory_critic_keeps_its_negative_rating_while_code_still_checks_confi
         tmp_path,
         export_root,
         GENERATING,
-        critic_mode="advisory",
         caps={"drafts": 1, "configs": 1, "revisions": 0},
     )
     write_round_report(report_calibration(0, (), (), 0.0), config.root)

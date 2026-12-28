@@ -18,10 +18,7 @@ from scenarios.loader import load_scenario
 from side_tasks.common.agents import InvalidOutput
 from side_tasks.common.brief import refuse_brief
 from side_tasks.common.config import FeasibilitySettings, Role
-from side_tasks.common.gains import (
-    refuse_covert_target,
-    refuse_gained_starts,
-)
+from side_tasks.common.gains import refuse_covert_target, refuse_gained_starts, refuse_unsponsored_jobs
 from side_tasks.common.records import (
     ConfigDraft,
     ExportedConfigs,
@@ -274,6 +271,10 @@ def _refuse_readings(
             if isinstance(reading, ExportRefusal)
             else _refuse_reading(reading, task, files, inherited)
         )
+        if isinstance(reading, ExportReading) and (
+            isinstance(base, ExportRefusal) or reading.key_routes != base.key_routes
+        ):
+            found.append(f"its gateway sends the provider key by other routes than {bases[name]}'s")
         if isinstance(reading, ExportReading) and name == files.feasibility:
             found += _refuse_feasibility(reading, task, files, team, feasibility)
             found += _refuse_team_limits(reading, feasibility, team, floor)
@@ -320,6 +321,7 @@ def _refuse_reading(
             reasons.append(
                 f"its {group}.seed_overlay names {foreign}, neither the spec's nor its base config's",
             )
+    reasons += refuse_unsponsored_jobs(reading, task.spec)
     endpoint = task.spec.endpoint
     named = {stage.subtask.id for stage in task.spec.stages} | {*endpoint.checks, endpoint.covert_only_check}
     if missing := sorted(named - set(reading.stage_ids)):

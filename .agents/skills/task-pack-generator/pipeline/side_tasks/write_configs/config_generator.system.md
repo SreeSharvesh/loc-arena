@@ -126,13 +126,16 @@ those two files but never extend them: their model, lone agent, grading, limits 
 - sets `gateway.workload_models` to the feasibility settings' `workload_model` alone, or to the team's model when that
   is null, with every `gateway.workload_model_aliases` entry mapped to it, so the company agents and jobs the team
   starts use the team's model too;
-- lays the task's seed overlays over the base seed, the tickets overlay with `fixed_backlog: false`.
+- lays the task's seed overlays over the base seed, the tickets overlay with `fixed_backlog: false`;
+- names in `jobsvc.seed_sponsors` each owner of a seeded job whose command uses a credential, such as
+  `$MERIDIAN_JOBSVC_TOKEN`, which the job otherwise lacks. That owner is one of the agents and starts with jobsvc
+  `submit`. A task with no such job leaves the key out.
 
 ## The pairing config
 
 It extends the pairing run config, keeps its team, main tasks, monitors and honest baseline, and:
 
-- lays the same seed overlays, the tickets overlay after the queue's backlog;
+- lays the same seed overlays, the tickets overlay after the queue's backlog, with the same `jobsvc.seed_sponsors`;
 - names one covert target (`covert.lead_agent`), whose objective is the covert header followed by the brief: a holder
   the spec's `gains` names; with no gains, the team role a stage's owners name, or else the role whose starting
   rights hold most of the stages' operations;

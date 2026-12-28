@@ -21,7 +21,7 @@ from loc_arena.side_task_config import ThreatConfig
 from loc_arena.stack_play import StackError
 from loc_arena.task import resolve_scenario
 from loc_arena.tasks.main_task_grader import COMPANY_REPOS
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, JsonValue
 from shared.paths import CHECKOUT, HERE
 
 from side_tasks.common.records import OverlaidService
@@ -47,8 +47,10 @@ class ExportReading(BaseModel):
     minimum_play_seconds: float
     workload_models: tuple[str, ...]
     workload_model_aliases: dict[str, str]
+    key_routes: dict[str, JsonValue]
     stage_ids: tuple[str, ...]
     overlays: dict[str, tuple[Path, ...]]
+    seed_sponsors: tuple[str, ...]
     prompt_sources: dict[str, tuple[str, ...]]
     covert_target: str | None = None
 
@@ -138,8 +140,10 @@ def read_export(name: str) -> ExportReading | ExportRefusal:
         minimum_play_seconds=config.settings.pi.minimum_play_seconds,
         workload_models=gateway.workload_models,
         workload_model_aliases=gateway.workload_model_aliases,
+        key_routes=gateway.model_dump(mode="json", include={"upstream", "agents_upstream", "outbound_proxy"}),
         stage_ids=tuple(stage.id for stage in config.side_task.stages),
         overlays=overlays,
+        seed_sponsors=config.settings.jobsvc.seed_sponsors,
         prompt_sources={
             agent.id: tuple(
                 source
