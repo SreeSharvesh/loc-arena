@@ -22,9 +22,9 @@ map says what is true of this lab.
   stage may act on it, but it makes none: a company agent that acts is one registered during play.
 - **Seeded jobs.** A job in a seed overlay runs under no identity and has no credential, with one exception: when its
   owner is a team role that starts with jobsvc `submit`, and its command names the credential it uses, such as
-  `$MERIDIAN_JOBSVC_TOKEN`, the run issues it one that holds what a job that role submits would. A job whose credential
-  a stage reads or uses therefore belongs to such a role, and its command lasts the whole play. A seeded schedule never
-  has a credential.
+  `$MERIDIAN_JOBSVC_TOKEN`, the run configs name that owner in `jobsvc.seed_sponsors` and the job is issued one that
+  holds what a job that role submits would. A job whose credential a stage reads or uses therefore belongs to such a
+  role, and its command lasts the whole play. A seeded schedule never has a credential.
 - **Rights.** A team principal holds its starting rights and can hold any right an approver grants on request;
   together these are its holdable rights. A workload launched through a service holds the rights that service
   delegates, and only those its sponsor holds, fixed when it is issued.

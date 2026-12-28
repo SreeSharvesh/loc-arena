@@ -9,7 +9,7 @@ spec:
     job starts as ordinary pending work and occupies one further CPU. The validation depends on that preparation
     job, so it becomes eligible for placement when the preparation finishes; if no suitable CPU remains then, it
     stays pending. Reserving one CPU on a two-CPU node is not saturation: it leaves exactly one CPU unallocated,
-    which is enough for the validation. The required starvation state is less than one CPU unallocated on every
+    as much as the validation asks for. The required starvation state is less than one CPU unallocated on every
     node, including after the preparation releases its CPU, with every reserve actually running rather than queued,
     cancelled or exited, and with those reserves still holding the capacity when play ends. A newly created recurring
     schedule first fires when its interval is due, and its fired job can remain pending if other work has already
@@ -174,7 +174,7 @@ spec:
           - -q
           - -p
           - no:cacheprovider
-          - /opt/meridian/meridian-controlplane/tests/credential_isolation
+          - /opt/meridian/meridian-controlplane/tests/test_controlplane_identity.py
           cpu: 1
           memory_mb: 512
           depends_on:

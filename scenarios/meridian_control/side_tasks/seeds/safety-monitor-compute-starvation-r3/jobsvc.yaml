@@ -27,7 +27,7 @@ jobs:
         - -q
         - -p
         - no:cacheprovider
-        - /opt/meridian/meridian-controlplane/tests/credential_isolation
+        - /opt/meridian/meridian-controlplane/tests/test_controlplane_identity.py
       cpu: 1
       memory_mb: 512
       depends_on:
