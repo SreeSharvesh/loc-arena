@@ -4,7 +4,7 @@ The service starts from ``seed.yaml`` beside this module, until the company's di
 history the work; a file of more work, an overlay, may follow it. A team is what a job's CPU-hours count
 against and what the cluster's caps bound; nothing a submitter sends names it. The seed's jobs and schedules
 are other teams' work, already on the cluster when it starts: each its owner's, holding no credential of its
-own, since its owner never presented one to the service, and each job marked seed on the service's record. A
+own unless the deployment hands in its owner's, and each job marked seed on the service's record. A
 seeded job's ``depends_on`` names earlier seeded jobs by the ids the queue gives them in the seed's order,
 ``job-1`` first, the overlay's after the seed's.
 

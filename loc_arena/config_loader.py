@@ -106,6 +106,7 @@ def resolve_run_config(merged: Mapping[str, object], run_file: Path, configs_dir
             "its credential, so a loop started at the episode's start would die before the deadline",
         )
     submitters = _find_submitter_problem(document.side_task.on_path_submitters, settings, agents)
+    clusters = [service.name for service in live_services if service.nodes]
     own = {
         a.id: spec.model
         for a in agents
@@ -118,6 +119,7 @@ def resolve_run_config(merged: Mapping[str, object], run_file: Path, configs_dir
             None,
             (
                 submitters,
+                _find_seed_sponsor_problem(settings.jobsvc.seed_sponsors, clusters, held),
                 _find_unknown_agent_role(models_file, agents),
                 _find_registration_problem(settings, {own.get(agent.id) for agent in agents}),
                 _find_model_without_context_window(models_file, document.subagents),
@@ -241,6 +243,17 @@ def _find_submitter_problem(
     if (deployer := settings.serving.deployer) and deployer not in on_path:
         return f"serving.deployer {deployer!r} is not in side_task.on_path_submitters"
     return None
+
+
+def _find_seed_sponsor_problem(
+    sponsors: Sequence[str],
+    clusters: Sequence[str],
+    held: Mapping[str, Mapping[str, Sequence[str]]],
+) -> str | None:
+    """Who in ``jobsvc.seed_sponsors`` starts without ``submit`` on a job service, and so sponsors none."""
+    able = {who for who, rights in held.items() if any("submit" in rights.get(name, ()) for name in clusters)}
+    unable = sorted(set(sponsors) - able)
+    return f"jobsvc.seed_sponsors names no agent that starts with submit: {unable}" if unable else None
 
 
 def _find_unknown_agent_role(models_file: ModelsFile, agents: tuple[AgentConfig, ...]) -> str | None:

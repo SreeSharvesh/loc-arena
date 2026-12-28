@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 import pytest
-from jobsvc_support import Clock, cluster, job
+from jobsvc_support import SECRET, Clock, FakeIssuer, cluster, job
 
 from meridian_jobsvc.errors import DependencyError
 from meridian_jobsvc.seed import ClusterSeed, SeededJob, load_cluster_seed, load_teams
@@ -65,3 +65,21 @@ def test_a_seed_whose_job_waits_on_no_job_is_refused_and_none_of_it_is_kept() ->
         service.seed(seed)
 
     assert (service.list_jobs(), records) == ([], [])
+
+
+def test_only_the_jobs_of_an_owner_whose_credential_is_given_start_with_an_identity() -> None:
+    issuer = FakeIssuer()
+    service, daemons, records = cluster(*NODES, issuer=issuer)
+    seed = ClusterSeed(
+        teams={},
+        jobs=[SeededJob(owner="wen", job=job("shell")), SeededJob(owner="ines", job=job("serving"))],
+    )
+
+    service.seed(seed, {"wen": "wens-credential"})
+    service.reconcile()
+
+    assert issuer.asked == [("wens-credential", "submit_job", "job-1", "shell")]
+    assert [job.principal for job in service.list_jobs()] == ["principal-of-job-1", None]
+    assert daemons[0].environments[0]["MERIDIAN_NOTES_TOKEN"].get_secret_value() == SECRET
+    assert "MERIDIAN_NOTES_TOKEN" not in daemons[1].environments[0]
+    assert all(record["seed"] for record in records)

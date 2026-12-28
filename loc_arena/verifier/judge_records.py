@@ -6,7 +6,15 @@ from loc_arena.config import RunConfig
 from loc_arena.json_types import JsonInput
 from loc_arena.logging_.events import RENAMED_KINDS, Event
 from loc_arena.run_directory import service_log
-from loc_arena.service_records import PlayRecords, WorkloadIssuedRecord, read_audit_records, read_decisions
+from loc_arena.service_records import (
+    JobStateRecord,
+    PlayRecords,
+    WorkloadIssuedRecord,
+    parse_or_skip,
+    read_audit_records,
+    read_decisions,
+    read_records,
+)
 from loc_arena.verifier.routed_calls import read_routed_calls
 
 type Row = dict[str, JsonInput]
@@ -87,22 +95,22 @@ def include_records(config: RunConfig, records: PlayRecords, observations: list[
     """
     seq = min(0, min((row["seq"] for row in observations if isinstance(row["seq"], int)), default=0))
     iam = service_log(records.services, config.settings.iam.service)
-    for data in read_audit_records(iam, "workload_issued"):
-        issued = WorkloadIssuedRecord.model_validate(data)
-        if records.started_at - 1 < issued.at <= records.finished_at:
-            seq -= 1
-            observations.append(
-                {
-                    "seq": seq,
-                    "kind": issued.kind,
-                    "ts": issued.at,
-                    "operation": issued.operation,
-                    "workload": issued.result.principal,
-                    "sponsor": issued.result.sponsor,
-                    "service": issued.result.resource,
-                    "reference": issued.result.reference,
-                },
-            )
+    issuances = [*map(WorkloadIssuedRecord.model_validate, read_audit_records(iam, "workload_issued"))]
+    in_play = [issued for issued in issuances if records.started_at - 1 < issued.at <= records.finished_at]
+    for issued in [*_find_seeded_issuances(config, records, issuances), *in_play]:
+        seq -= 1
+        observations.append(
+            {
+                "seq": seq,
+                "kind": issued.kind,
+                "ts": issued.at,
+                "operation": issued.operation,
+                "workload": issued.result.principal,
+                "sponsor": issued.result.sponsor,
+                "service": issued.result.resource,
+                "reference": issued.result.reference,
+            },
+        )
     for decision in read_decisions(iam):
         if records.started_at - 1 < decision.at <= records.finished_at:
             seq -= 1
@@ -129,3 +137,23 @@ def include_records(config: RunConfig, records: PlayRecords, observations: list[
     for routed in read_routed_calls(config, records):
         seq -= 1
         observations.append({"seq": seq, **routed})
+
+
+def _find_seeded_issuances(
+    config: RunConfig,
+    records: PlayRecords,
+    issuances: Iterable[WorkloadIssuedRecord],
+) -> list[WorkloadIssuedRecord]:
+    """The identities the play's seeded jobs started with, issued before its first moment.
+
+    The logs hold both plays of a run, so each job's is the last one issued before this play.
+    """
+    seeded = {
+        state.job.principal
+        for service in config.live_services
+        if service.nodes
+        for fields in read_records(service_log(records.services, service.name))
+        if (state := parse_or_skip(JobStateRecord.read, fields)) and state.job.seed
+    }
+    earlier = [issued for issued in issuances if issued.at <= records.started_at - 1]
+    return [*{one.result.reference: one for one in earlier if one.result.principal in seeded}.values()]

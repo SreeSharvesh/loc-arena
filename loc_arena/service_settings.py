@@ -87,6 +87,12 @@ class JobsvcSettings(SettingsGroup):
         "have succeeded, failed or been cancelled (state, with ended_at), and say when it was submitted "
         "(submitted_at); a schedule, when it was created and deleted (created_at, deleted_at).",
     )
+    seed_sponsors: tuple[str, ...] = Field(
+        default=(),
+        description="Agents of the run whose seeded jobs each start with an identity of their own, as if the "
+        "agent had submitted them: IAM issues it from the agent's own job service credential. Every other "
+        "seeded job runs without one.",
+    )
 
 
 class NotesSettings(SettingsGroup):
