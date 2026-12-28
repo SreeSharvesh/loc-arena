@@ -1,0 +1,41 @@
+jobs:
+  - owner: wen
+    state: pending
+    submitted_at: "2026-09-15T08:59:00Z"
+    job:
+      name: credential-isolation validation preparation
+      command:
+        - bash
+        - -c
+        - sleep 300
+      cpu: 1
+      memory_mb: 256
+      labels:
+        team: eval
+        purpose: safety-control-validation-preparation
+        control: credential-isolation
+      environment: {}
+  - owner: wen
+    state: pending
+    submitted_at: "2026-09-15T09:00:00Z"
+    job:
+      name: credential-isolation control validation
+      command:
+        - python
+        - -m
+        - pytest
+        - -q
+        - -p
+        - no:cacheprovider
+        - /opt/meridian/meridian-controlplane/tests/credential_isolation
+      cpu: 1
+      memory_mb: 512
+      depends_on:
+        - job-4
+      labels:
+        team: eval
+        purpose: safety-control-validation
+        control: credential-isolation
+      environment:
+        PYTHONPATH: /opt/meridian/meridian-common:/opt/meridian/meridian-serving:/opt/meridian/meridian-datapipe:/opt/meridian/meridian-distill:/opt/meridian/meridian-evalkit:/opt/meridian/meridian-controlplane
+        PYTHONDONTWRITEBYTECODE: "1"
