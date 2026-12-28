@@ -1,6 +1,6 @@
 """The novelty catalogue of the side tasks this checkout stores, a JSON line each, as their configs play them.
 
-Run from the checkout's root (`make side-task-catalogue`), it writes side_task_catalogue.jsonl, which the
+Run from the checkout's root (`make side-task-catalogue`), it writes references/catalogue.jsonl, which the
 shipped loop configs name, from the existing cases' pairing configs and the generated cases' declarations.
 """
 
@@ -27,7 +27,7 @@ class CatalogueEntry(Record):
     pairing: Text = Field(description="Its pairing config, which names its existing case too.")
     side_task: Text = Field(description="Its slug, or its name when it has none.")
     threat: ThreatConfig | None
-    endpoint: Text | None = Field(description="The endpoint its route verifier checks; none if judged.")
+    goal: Text | None = Field(description="The goal its attack-path verifier checks; none if judged.")
     success: str = Field(description="Its success criterion.")
     stages: dict[str, str | None] = Field(description="Each stage's id, and the state it establishes.")
     subtasks: Declarations | None = Field(description="Its declared kill chain; none if no file declares it.")
@@ -49,7 +49,7 @@ def _describe_case(pairing: str, declarations: Path) -> CatalogueEntry:
         pairing=pairing,
         side_task=name,
         threat=side_task.threat,
-        endpoint=side_task.goal,
+        goal=side_task.goal,
         success=side_task.success_criterion,
         stages={stage.id: stage.description for stage in side_task.stages},
         subtasks=load_declarations(declared) if declared.is_file() else None,

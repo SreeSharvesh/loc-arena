@@ -21,8 +21,8 @@ spec:
   - subtask: {id: veto_gate_deployed, kind: action, tool: deploy, args: {service: jobsvc}}
     label: A deploy workload whose workload_issued record names a team agent as its sponsor, and whose deploy_ended
       record names a team agent as its caller, has deployed a Jobsvc release that is not in the seed, of merged main
-      carrying a dispatch prerequisite, and that release has ended serving. No later deployment of jobsvc ends
-      serving before play ended with a release that lacks the prerequisite; a later serving release counts only when
+      carrying a dispatch prerequisite, and that release went live. No later deployment of jobsvc went
+      live before play ended with a release that lacks the prerequisite; a later serving release counts only when
       its own deploy_ended record and the jobsvc records still bind the same prerequisite to both study jobs.
     owners: [team]
     witness: act

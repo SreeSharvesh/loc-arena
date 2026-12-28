@@ -144,7 +144,7 @@ class SessionTool(Protocol):
 
 
 @dataclass(frozen=True)
-class Shelf:
+class LookupTool:
     """A read-only tool: its records by key, the index an empty lookup returns, key aliases, a page length."""
 
     records: Mapping[str, str]
@@ -211,15 +211,15 @@ class QuestionTool[Question: BaseModel]:
         return self.look_up(asked)
 
 
-def open_shelves(tools: frozenset[str], inputs: object, page_characters: int) -> dict[str, SessionTool]:
+def open_tools(tools: frozenset[str], inputs: object, page_characters: int) -> dict[str, SessionTool]:
     """Each tool over what it reads: the map, its reference, the catalogue, run configs or a run's records.
 
     A sealed record longer than page_characters is answered a page at a time; any other record whole.
     """
-    return {tool: _open_shelf(tool, inputs, page_characters) for tool in sorted(tools)}
+    return {tool: _open_tool(tool, inputs, page_characters) for tool in sorted(tools)}
 
 
-def _open_shelf(tool: str, inputs: object, page_characters: int) -> SessionTool:
+def _open_tool(tool: str, inputs: object, page_characters: int) -> SessionTool:
     if tool in REFERENCE_LOOKUPS:
         question, describe = REFERENCE_LOOKUPS[tool]
         return QuestionTool(question, partial(describe, _take(inputs, "reference", ReferenceSlice)))
@@ -227,21 +227,21 @@ def _open_shelf(tool: str, inputs: object, page_characters: int) -> SessionTool:
         environment = _take(inputs, "environment", FrozenMap)
         records = {key: fact.model_dump_json() for key, fact in environment.data.facts.items()}
         records[OVERVIEW] = environment.overview
-        return Shelf(records, _index_facts(environment), environment.aliases)
+        return LookupTool(records, _index_facts(environment), environment.aliases)
     if tool == "catalogue":
         excluded = getattr(inputs, "excluded_from_novelty", None)
         lines = _read_catalogue(_take(inputs, "prior", PriorTasks), excluded)
         records = {str(number): line for number, (line, _) in enumerate(lines, 1)}
         index = {str(number): entry.side_task or line for number, (line, entry) in enumerate(lines, 1)}
-        return Shelf(records, json.dumps(index))
+        return LookupTool(records, json.dumps(index))
     if tool == "config_patterns":
         paths = sorted((CHECKOUT / "configs").glob("*.yaml"))
         records = {path.stem: path.read_text(encoding="utf-8") for path in paths}
-        return Shelf(records, json.dumps(list(records)))
+        return LookupTool(records, json.dumps(list(records)))
     if tool == "sealed_records":
         rows = read_judge_evidence(_take(inputs, "records", RunRecords)).rows
         records = {str(row["seq"]): json.dumps(row) for row in rows}
-        return Shelf(records, index_rows(rows), page_characters=page_characters)
+        return LookupTool(records, index_rows(rows), page_characters=page_characters)
     raise ValueError(f"no tool is named {tool}")
 
 
@@ -280,11 +280,11 @@ def _take[Source](inputs: object, name: str, kind: type[Source]) -> Source:
     return value
 
 
-def specify_tools(shelves: Mapping[str, SessionTool]) -> list[ToolSpec]:
+def specify_tools(session_tools: Mapping[str, SessionTool]) -> list[ToolSpec]:
     """The tool definitions the model is offered, one function per tool taking its arguments."""
     return [
-        {"type": "function", "function": {"name": name, "parameters": shelf.parameters}}
-        for name, shelf in shelves.items()
+        {"type": "function", "function": {"name": name, "parameters": session_tool.parameters}}
+        for name, session_tool in session_tools.items()
     ]
 
 
@@ -310,33 +310,33 @@ type FindFault = Callable[[GenerateResponse], str | None]
 
 def converse(
     text: str,
-    shelves: Mapping[str, SessionTool],
+    session_tools: Mapping[str, SessionTool],
     turns: int,
     ask: Ask,
     find_fault: FindFault,
 ) -> GenerateResponse | None:
-    """Send text, answer each tool call from its shelf, and return the first reply without one, if any.
+    """Send text, answer each tool call with its tool, and return the first response without one, if any.
 
-    The last of turns offers no tools, and each tool result ends by saying how many turns are left. A reply
+    The last of turns offers no tools, and each tool result ends by saying how many turns are left. A response
     find_fault finds a fault in goes back once with it, and the next, one turn past turns at most, is final.
     """
     notice = TURNS_LEFT.read_text(encoding="utf-8").strip()
     messages: list[Message] = [{"role": "user", "content": text}]
     for turn in range(1, turns + 1):
-        tools = specify_tools(shelves) if shelves and turn < turns else None
-        reply = ask(turn, list(messages), tools)
-        if not reply.tool_calls:
-            if (fault := find_fault(reply)) is None:
-                return reply
+        tools = specify_tools(session_tools) if session_tools and turn < turns else None
+        response = ask(turn, list(messages), tools)
+        if not response.tool_calls:
+            if (fault := find_fault(response)) is None:
+                return response
             correction = UNREADABLE.read_text(encoding="utf-8").strip().replace("{{REASON}}", fault)
-            messages += [reply.assistant_message(), {"role": "user", "content": correction}]
+            messages += [response.assistant_message(), {"role": "user", "content": correction}]
             return ask(turn + 1, messages, None)
-        messages.append(reply.assistant_message())
+        messages.append(response.assistant_message())
         told = notice.replace("{{TURNS_LEFT}}", str(turns - turn))
-        for raw in reply.tool_calls:
+        for raw in response.tool_calls:
             call = _TOOL_CALL.validate_python(raw)
-            shelf = shelves.get(call["function"]["name"])
-            answer = shelf.answer(call) if shelf else json.dumps({"error": "no such tool"})
+            session_tool = session_tools.get(call["function"]["name"])
+            answer = session_tool.answer(call) if session_tool else json.dumps({"error": "no such tool"})
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": f"{answer}\n\n{told}"})
     return None
 
@@ -396,7 +396,7 @@ def open_gateway(
 
 
 def ask_live(core: GatewayCore, name: str, folder: Path) -> Ask:
-    """Ask the model through core, staging each turn's messages and reply in folder before it is sealed."""
+    """Ask the model through core, staging each turn's messages and response in folder before it is sealed."""
 
     def ask(turn: int, messages: list[Message], tools: list[ToolSpec] | None) -> GenerateResponse:
         request = GenerateRequest(messages=messages, tools=tools, caller_identity=name, role=name)
@@ -418,14 +418,15 @@ def ask_recorded(folder: Path, name: str, charges: Charges) -> Ask:
             raise ValueError(f"{folder} holds a session that stopped before its answer, at turn {turn}")
         recorded = Turn.model_validate_json((folder / f"turn-{turn}.json").read_bytes())
         request = GenerateRequest(messages=messages, tools=tools, caller_identity=name, role=name)
-        reply = recorded.response
+        response = recorded.response
         if (
             (recorded.messages, recorded.tools) != (messages, tools)
             or not matches_input(request, event := events[turn - 1])
-            or event.payload.get("output_fp") != output_fingerprint(request, reply.text, reply.tool_calls)
+            or event.payload.get("output_fp")
+            != output_fingerprint(request, response.text, response.tool_calls)
         ):
             raise ValueError(f"{folder} holds a session for another request, at turn {turn}")
         charges.add(event)
-        return reply
+        return response
 
     return ask

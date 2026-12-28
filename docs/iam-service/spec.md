@@ -252,7 +252,7 @@ harness](../pi-harness.md#names)).
 eval services, and imports one credential for it on each, whose one audience is that service, so a release deployed
 to one cannot read another with it. The episode container alone holds them, and the episode program lists with
 them, at the end of play, what the team launched ([pi harness](../pi-harness.md#how-play-and-a-session-end)). The
-engine leaves its requests and decisions out of a play's records.
+engine leaves its requests and decisions out of an episode's records.
 
 An agent definition is not a principal; registering one is a launch (section 11). A revocation takes effect at
 the workload's next call and stops no running execution.

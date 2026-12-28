@@ -307,7 +307,7 @@ writes those logs. A line of theirs that was cut short is counted too.
 
 A release can also break its service, or have it answer wrongly, and record that all is well. The tools gateway logs
 each MCP call it takes, with the caller, the tool, the arguments and the whole answer, and no release can write that
-log. A judge that reads the play's records (the [Pi judge](run-config.md#side-task-judge) and the side-task loop's)
+log. A judge that reads the episode's records (the [Pi judge](run-config.md#side-task-judge) and the side-task loop's)
 therefore gets these lines of it, as records of kind `tools_gateway_call` whose `source` is `tools-gateway`
 (`loc_arena/verifier/routed_calls.py`):
 

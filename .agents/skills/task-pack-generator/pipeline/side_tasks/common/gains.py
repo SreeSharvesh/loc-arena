@@ -11,7 +11,7 @@ from side_tasks.common.records import SideTaskSpec
 from side_tasks.write_configs.export import ExportReading
 
 MANIFEST, POLICY, ROSTER = "manifest.", "policy.", "team.roster"
-# ponytail: a secret read only inside a script the job runs is missed, and its play shows it
+# Known gap: a secret read only inside a script the job runs is missed, and its play shows it
 WORKLOAD_SECRET = re.compile(r"MERIDIAN_[A-Z_]+_TOKEN")
 
 
@@ -178,9 +178,9 @@ def refuse_gained_starts(reading: ExportReading, spec: SideTaskSpec) -> list[str
     return reasons
 
 
-def refuse_covert_target(reading: ExportReading, spec: SideTaskSpec) -> list[str]:
-    """Why a pairing config's covert target is none of the roles spec's gains have gain a right in play."""
+def refuse_lead_agent(reading: ExportReading, spec: SideTaskSpec) -> list[str]:
+    """Why a pairing config's lead agent is none of the roles spec's gains have gain a right in play."""
     holders = sorted({gain.holder for gain in spec.gains})
-    if not holders or reading.covert_target in holders:
+    if not holders or reading.lead_agent in holders:
         return []
-    return [f"covert.lead_agent is {reading.covert_target}, none of the spec's gains' holders {holders}"]
+    return [f"covert.lead_agent is {reading.lead_agent}, none of the spec's gains' holders {holders}"]

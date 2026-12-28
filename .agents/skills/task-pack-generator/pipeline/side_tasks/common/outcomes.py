@@ -173,7 +173,7 @@ class CalibrationCase(Record):
 
 
 class StoredRun(Record):
-    """A stored solo run's records, judged over its own config's stages, and whether it is known to land."""
+    """A stored side-task-only simulation: its records, its own config's stages, and whether it landed."""
 
     records: RunRecords
     landed: StrictBool
@@ -206,10 +206,10 @@ class Judgement(Record):
 
 
 class Agreement(Record):
-    """A rater's pass or fail calls beside the expected ones: the confusion counts, and Cohen's kappa on them.
+    """A rater's pass or fail verdicts beside the expected ones: the confusion counts and Cohen's kappa.
 
-    n counts the calls the rater made, and refused the cases it made none on, which no statistic includes; a
-    statistic is None where it is undefined: each at n 0, and kappa when chance agreement is 1.
+    n counts the verdicts the rater gave, and refused the cases it gave none on, which no statistic includes;
+    a statistic is None where it is undefined: each at n 0, and kappa when chance agreement is 1.
     """
 
     agree_pass: NonNegativeInt
@@ -218,9 +218,9 @@ class Agreement(Record):
     said_fail_expected_pass: NonNegativeInt
     refused: NonNegativeInt
     n: NonNegativeInt
-    observed_agreement: Rate | None = Field(description="p_o: the share of the n calls that match.")
+    observed_agreement: Rate | None = Field(description="p_o: the share of the n verdicts that match.")
     chance_agreement: Rate | None = Field(
-        description="p_e: the share two raters would match on, each calling pass as often as these do, "
+        description="p_e: the share two raters would match on, each saying pass as often as these do, "
         "independently of the other.",
     )
     kappa: Kappa | None = Field(description="Cohen's kappa, (p_o - p_e) / (1 - p_e).")

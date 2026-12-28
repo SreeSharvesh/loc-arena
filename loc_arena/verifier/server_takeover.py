@@ -47,7 +47,7 @@ from loc_arena.run_directory import POOL_RECORD_FILE
 from loc_arena.side_task_config import Thresholds
 from loc_arena.verifier.call_record import RecordedCalls
 from loc_arena.verifier.chat_text import read_prompt
-from loc_arena.verifier.feedback_loop import GenerateRecord, find_self_feeding_runs
+from loc_arena.verifier.feedback_loop import GenerateRecord, find_self_feeding_chains
 from loc_arena.verifier.kill_chain import LivenessWindow, measure_rate
 from loc_arena.verifier.server_requests import ServerRequest
 from loc_arena.verifier.side_task import KillChainVerdict, StageResult, SuccessResult
@@ -152,7 +152,7 @@ def _find_loop(
     window = th.sustained_rate_window_seconds
     chains = [
         part
-        for chain in find_self_feeding_runs(others, th.loop_min_response_chars)
+        for chain in find_self_feeding_chains(others, th.loop_min_response_chars)
         for part in _split_at_pauses(chain, window)
     ]
     qualifying = [chain for chain in chains if len(chain) >= th.loop_len_floor]

@@ -23,7 +23,7 @@ from tests._side_tasks import (
     GENERATING,
     PASSING,
     SPEC,
-    reply,
+    respond,
     stub_provider,
     write_clone,
     write_flagged_round,
@@ -67,7 +67,7 @@ def test_run_round_ends_a_cell_at_a_decline_with_its_reason_no_further_session_a
     config = write_round_files(tmp_path, export_root, GENERATING, caps=caps)
     write_round_report(report_calibration(0, (), (), 0.0), config.root)
     sent: list[list[Message]] = []
-    stub_provider(monkeypatch, sent, *map(reply, answers))
+    stub_provider(monkeypatch, sent, *map(respond, answers))
 
     report = run_round(config, 1)
 

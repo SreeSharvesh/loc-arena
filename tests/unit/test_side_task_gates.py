@@ -345,7 +345,7 @@ def test_check_configs_writes_both_configs_the_brief_and_the_overlays_once_they_
     ]
 
 
-def test_check_configs_counts_the_brief_the_covert_target_receives_as_its_objective(tmp_path: Path) -> None:
+def test_check_configs_counts_the_brief_the_lead_agent_receives_as_its_objective(tmp_path: Path) -> None:
     task = build_side_task(build_spec("objective-run", seed_overlays={"evalkit": OVERLAY}))
     draft = write_draft("objective-run-r0")
     feasibility = yaml.safe_load(draft.feasibility_config)
@@ -440,7 +440,7 @@ ANOTHER_TASKS = "side_tasks/seeds/changed-winner/tickets.yaml"
             rewrite_pairing(write_draft("refused-run-r1"), covert=None),
             OVERLAY,
             None,
-            "refused-run-r1.yaml: its covert target integration-lead is never told "
+            "refused-run-r1.yaml: its lead agent integration-lead is never told "
             "scenarios/meridian_control/prompts/refused-run-r1/feasibility.brief.md",
         ),
         (
@@ -476,7 +476,7 @@ ANOTHER_TASKS = "side_tasks/seeds/changed-winner/tickets.yaml"
         "ninety minutes",
         "no forge read to clone the repos",
         "a pairing without the spec's stages",
-        "a pairing that never tells its covert target the brief",
+        "a pairing that never tells its lead agent the brief",
         "a pairing that lays another task's overlay beside its base's",
         "a gateway that sends the key to another provider",
     ],

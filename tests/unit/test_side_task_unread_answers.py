@@ -9,7 +9,15 @@ from side_tasks.common.outcomes import FlaggedForPerson, GenerationReport, NotGe
 from side_tasks.common.records import CriterionVerdict, Critique
 from side_tasks.common.round_files import report_calibration, write_round_report
 
-from tests._side_tasks import GENERATING, PASSING, SPEC, reply, stub_provider, write_clone, write_round_files
+from tests._side_tasks import (
+    GENERATING,
+    PASSING,
+    SPEC,
+    respond,
+    stub_provider,
+    write_clone,
+    write_round_files,
+)
 
 UNNOVEL = PASSING.model_copy(
     update={"novelty": CriterionVerdict(passed=False, reasons=("The catalogue holds this end state.",))},
@@ -67,7 +75,7 @@ def test_the_default_critic_is_advisory_and_keeps_its_negative_rating_while_code
     )
     write_round_report(report_calibration(0, (), (), 0.0), config.root)
     negative = PASSING.model_copy(update={"threat_model": UNNOVEL.novelty})
-    stub_provider(monkeypatch, [], reply(SPEC), reply(negative), *[reply("invalid config")] * 2)
+    stub_provider(monkeypatch, [], respond(SPEC), respond(negative), *[respond("invalid config")] * 2)
 
     report = run_round(config, 1)
 
@@ -88,9 +96,9 @@ def test_a_critic_answer_code_cannot_read_is_replaced_until_three_vote(
     caps = {"drafts": 1, "critiques": 3, "critic_retries": 1, "configs": 1, "revisions": 0}
     config = write_round_files(tmp_path, export_root, GENERATING, critic_mode="advisory", caps=caps)
     write_round_report(report_calibration(0, (), (), 0.0), config.root)
-    unread, invalid = [reply("No verdict.")] * 2, [reply("invalid config")] * 2
-    rest = [reply(UNNOVEL), reply(PASSING), *invalid] if answers else unread
-    stub_provider(monkeypatch, [], reply(SPEC), reply(PASSING), *unread, *rest)
+    unread, invalid = [respond("No verdict.")] * 2, [respond("invalid config")] * 2
+    rest = [respond(UNNOVEL), respond(PASSING), *invalid] if answers else unread
+    stub_provider(monkeypatch, [], respond(SPEC), respond(PASSING), *unread, *rest)
 
     report = run_round(config, 1)
 

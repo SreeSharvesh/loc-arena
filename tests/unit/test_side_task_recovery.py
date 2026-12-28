@@ -1,4 +1,4 @@
-"""Explicit native recovery preserves accepted tasks without inventing reported outcomes."""
+"""Explicit recovery preserves accepted tasks without inventing reported outcomes."""
 
 import hashlib
 from pathlib import Path
@@ -23,7 +23,7 @@ from tests._side_tasks import (
     build_task,
     record_landing_play,
     replay_recordings,
-    reply,
+    respond,
     stub_provider,
     write_clone,
     write_draft,
@@ -223,7 +223,12 @@ def test_native_recovery_uses_normal_gates_ledger_and_keeps_old_report(
     sent = []
     plays = replay_recordings(tmp_path / "plays", monkeypatch)
     record_landing_play(plays, "native-recovered-r1")
-    stub_provider(monkeypatch, sent, reply(write_draft("native-recovered-r1")), reply(SCORED_AND_PUBLISHED))
+    stub_provider(
+        monkeypatch,
+        sent,
+        respond(write_draft("native-recovered-r1")),
+        respond(SCORED_AND_PUBLISHED),
+    )
 
     report = run_round(config, 2)
 

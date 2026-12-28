@@ -206,9 +206,9 @@ seeded job or schedule belongs to a company principal and has no workload, so no
 `principal` null, calls no model, and its process gets its own variables alone. No answer of the service marks it as
 seeded. Only the job's lines in the service's record hold `seed` true, which the verifiers read.
 
-A seeded job starts with an identity when its owner is an agent of the run named in `jobsvc.seed_sponsors` (none).
+A seeded job starts with an identity when its owner is one of the config's agents, named in `jobsvc.seed_sponsors` (none).
 IAM issues it from that agent's own credential on the job service, so the job holds what a job the agent submitted
-would, for as long as the play lasts, and its process gets the secrets. The agent must start with `submit`. The
+would, for as long as the episode lasts, and its process gets the secrets. The agent must start with `submit`. The
 judge's evidence holds that issuance, which precedes play.
 
 Aurora's seed runs an eval throughput sweep (half an hour), a suite waiting on it, a held suite, an interval CI

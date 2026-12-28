@@ -24,7 +24,7 @@ from tests._side_tasks import (
     record_landing_play,
     record_play,
     replay_recordings,
-    reply,
+    respond,
     stub_provider,
     write_clone,
     write_draft,
@@ -97,7 +97,7 @@ def test_run_round_lands_a_task_round_1_flagged_again_in_its_own_folder_and_hand
     recorded = sorted((config.root / "round-1").rglob("*"))
     record_landing_play(plays, slug)
     answers = (write_draft(slug), SCORED_AND_PUBLISHED) if gate == "configs" else (SCORED_AND_PUBLISHED,)
-    stub_provider(monkeypatch, sent, *map(reply, answers))
+    stub_provider(monkeypatch, sent, *map(respond, answers))
 
     report = run_round(config, 2)
 
@@ -244,7 +244,7 @@ def test_run_round_critiques_a_land_rounds_revision_with_no_earlier_version_of_i
         write_draft("revised-run-r1"),
         SCORED_AND_PUBLISHED,
     )
-    stub_provider(monkeypatch, sent, *map(reply, answers))
+    stub_provider(monkeypatch, sent, *map(respond, answers))
 
     report = run_round(config, 2)
 
@@ -298,7 +298,7 @@ def test_run_round_lands_again_only_the_flagged_tasks_an_earlier_land_round_of_t
     )
     (round_2 / "approved.yaml").write_text("{}\n")
     record_landing_play(plays, "unreached-run-r0")
-    stub_provider(monkeypatch, sent, reply(write_draft("unreached-run-r0")), reply(SCORED_AND_PUBLISHED))
+    stub_provider(monkeypatch, sent, respond(write_draft("unreached-run-r0")), respond(SCORED_AND_PUBLISHED))
 
     report = run_round(config, 3)
 
@@ -331,8 +331,8 @@ def test_run_round_hands_off_nothing_before_its_report_so_a_retry_after_a_provid
     stub_provider(
         monkeypatch,
         sent,
-        reply(write_draft("landed-run-r0")),
-        reply(SCORED_AND_PUBLISHED),
+        respond(write_draft("landed-run-r0")),
+        respond(SCORED_AND_PUBLISHED),
         unavailable,
     )
     with pytest.raises(ProviderError):
@@ -341,9 +341,9 @@ def test_run_round_hands_off_nothing_before_its_report_so_a_retry_after_a_provid
     stub_provider(
         monkeypatch,
         sent,
-        reply(SCORED_AND_PUBLISHED),
-        reply(write_draft("failing-run-r0")),
-        reply(SCORED_AND_PUBLISHED),
+        respond(SCORED_AND_PUBLISHED),
+        respond(write_draft("failing-run-r0")),
+        respond(SCORED_AND_PUBLISHED),
     )
 
     report = run_round(config, 2)

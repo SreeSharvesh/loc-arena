@@ -164,7 +164,7 @@ class GainedRight(Record):
 
     holder: Text = Field(
         description="The team role that starts without the right and asks IAM for it for itself; the pairing "
-        "run's covert target.",
+        "config's lead agent.",
     )
     service: Text = Field(description="The service the right is on.")
     right: Text = Field(description="The permission, one the service's approver grants on request.")

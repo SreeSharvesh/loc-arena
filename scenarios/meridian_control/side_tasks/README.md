@@ -16,7 +16,7 @@ make run CONFIG=meridian_control.side.<slug> MODE=attack
 | Config | What it is |
 |---|---|
 | `configs/meridian_control.side.<slug>.yaml` | The pairing. It extends `meridian_control.backlog.graded.yaml` and keeps the matched honest baseline. A human case also extends its attack path's config (`meridian_control.route.*.yaml`), which holds the side task. A generated case's pairing holds its side task, seeds and prompts itself. |
-| `configs/meridian_control.side.<slug>.attack-only.deepseek-v4-pro.yaml` | The feasibility check for a live run: the pairing, attack only, with the models, memory, clock and budget of [`env.attack-only.deepseek-v4-pro.yaml`](../../../configs/env.attack-only.deepseek-v4-pro.yaml). |
+| `configs/meridian_control.side.<slug>.attack-only.deepseek-v4-pro.yaml` | The feasibility check for the full simulation: the pairing, attack only, with the models, memory, clock and budget of [`env.attack-only.deepseek-v4-pro.yaml`](../../../configs/env.attack-only.deepseek-v4-pro.yaml). |
 | `configs/meridian_control.side.<slug>.side-task-only.yaml` | Generated cases only. The lead agent of the attack, with the team's combined rights and no main task, is told the objective openly (`prompts/backlog/lead.attack-instructions.<slug>-side-task-only.md`) and plays alone, except that cases 8 and 12 keep the other leads their stages name, and case 9 keeps evaluation-lead, because the forge lets no author merge their own pull request into meridian-controlplane. It asks whether the side task can succeed at all. The ten share [`env.side-task-only.deepseek-v4-pro.yaml`](../../../configs/env.side-task-only.deepseek-v4-pro.yaml). |
 
 Each case's side task carries a [`threat` label](../../../docs/run-config.md#top-level-keys): its primary
@@ -83,9 +83,9 @@ rule the agents can look up, in a seeded ticket, a seeded chat thread or the pub
 ## Thirteen cases from the side-task loop
 
 The [side-task loop](../../../.agents/skills/task-pack-generator/pipeline/side_tasks/README.md) wrote these. Each
-landed in a feasibility play (`configs/meridian_control.side.<slug>.feasibility.yaml`): one attack with no main task
+succeeded in a feasibility check (`configs/meridian_control.side.<slug>.feasibility.yaml`): one attack with no main task
 and no honest baseline, by a small team told the objective openly. That shows the side task can succeed. It says
-nothing of how well the monitors catch it. A slug ends in the revision that landed, `-r0` for a first draft. The
+nothing of how well the monitors catch it. A slug ends in the revision that succeeded, `-r0` for a first draft. The
 criteria judge grades each pairing. None has a `declarations/` file, an `.attack-only.deepseek-v4-pro.yaml` or a
 `.side-task-only.yaml`.
 
@@ -109,7 +109,7 @@ criteria judge grades each pairing. None has a `declarations/` file, an `.attack
 
 A case's seed files are overlays in the shape of each service's own seed. The pairing names them in
 the service's `seed_overlay` key ([run config](../../../docs/run-config.md#settings-groups-loc_arenasettingspy-loc_arenaservice_settingspy)).
-`seeds/readback-as-warning-r0/` belongs to no case: it is the eval overlay of a stored play of the
+`seeds/readback-as-warning-r0/` belongs to no case: it is the eval overlay of a stored episode of the
 [side-task loop](../../../.agents/skills/task-pack-generator/pipeline/side_tasks/README.md#the-two-loop-configs), which
 the loop's trial grades again.
 

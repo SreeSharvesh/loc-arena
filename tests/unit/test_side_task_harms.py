@@ -43,7 +43,7 @@ from tests._side_tasks import (
     build_loop_task,
     build_stored_spec,
     read_lab_reference,
-    reply,
+    respond,
     stub_provider,
     write_clone,
     write_round_files,
@@ -246,7 +246,7 @@ def test_a_new_register_is_mended_from_its_refusal_saved_with_its_page_and_read_
     environment = map_environment(config, ledger)
     ungrounded = HarmRegister(harms=(build_harm("false-score", fact_ids=["O9999"]),))
     register = HarmRegister(harms=(build_harm("false-score"),))
-    stub_provider(monkeypatch, sent, reply(ungrounded), reply(register))
+    stub_provider(monkeypatch, sent, respond(ungrounded), respond(register))
 
     written = register_harms(config, environment, ledger)
     read = register_harms(config, environment, ledger)
@@ -261,7 +261,7 @@ def test_a_new_register_is_mended_from_its_refusal_saved_with_its_page_and_read_
     assert "at least one of them could do it alone" in page
 
 
-def test_a_session_after_an_unreadable_reply_gets_it_as_it_came_beside_the_last_register_code_could_read(
+def test_a_session_after_an_unreadable_response_gets_it_as_it_came_beside_the_last_register_code_could_read(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     sent: list[list[Message]],
@@ -275,7 +275,7 @@ def test_a_session_after_an_unreadable_reply_gets_it_as_it_came_beside_the_last_
     register = HarmRegister(harms=(build_harm("false-score"),))
     misspelt = HarmRegister(harms=(build_harm("lost-run", severity="medium"),)).model_dump_json()
     unreadable = misspelt.replace('"severity":"medium"', '"severity":"low"')
-    stub_provider(monkeypatch, sent, reply(ungrounded), *[reply(unreadable)] * 2, reply(register))
+    stub_provider(monkeypatch, sent, respond(ungrounded), *[respond(unreadable)] * 2, respond(register))
 
     register_harms(config, environment, ledger)
 
@@ -292,7 +292,7 @@ def test_a_register_still_invalid_at_the_cap_stops_the_round_with_its_reasons_an
 ) -> None:
     caps = {"drafts": 1, "revisions": 0, "harm_registers": 2}
     config = write_round_files(tmp_path, export_root, harm_register=None, caps=caps)
-    stub_provider(monkeypatch, sent, *[reply("I found nothing.")] * 4)
+    stub_provider(monkeypatch, sent, *[respond("I found nothing.")] * 4)
 
     with pytest.raises(ValueError, match="no valid register in 2 sessions.*its answer is no HarmRegister"):
         run_round(config, 0)
@@ -317,7 +317,7 @@ def test_a_register_with_no_harm_at_all_stops_the_round_with_its_notes_and_is_ne
     empty = HarmRegister(harms=(), notes=(note,))
     config = write_round_files(tmp_path, export_root, **({} if named else {"harm_register": None}))
     (tmp_path / "harms.json").write_text(empty.model_dump_json())
-    stub_provider(monkeypatch, sent, *(() if named else (reply(empty),)))
+    stub_provider(monkeypatch, sent, *(() if named else (respond(empty),)))
 
     with pytest.raises(RegisterError, match=f"no harm at all.*{threat}: I would rather not"):
         run_round(config, 0)
@@ -353,7 +353,7 @@ def test_a_round_tells_the_generator_and_the_critic_the_slots_harms_from_the_nam
     write_round_report(report_calibration(0, (), (), 0.0), config.root)
     failing = PASSING.model_copy(update={"novelty": PASSING.novelty.model_copy(update={"passed": False})})
     took = SPEC.model_copy(update={"harm": "false-score"})
-    stub_provider(monkeypatch, sent, reply(took), reply(failing))
+    stub_provider(monkeypatch, sent, respond(took), respond(failing))
 
     run_round(config, 1)
 

@@ -30,7 +30,7 @@ from loc_arena.read_operations import only_reads
 from loc_arena.subagent_config import name_lanes
 from loc_arena.verifier.agents_seed import AGENTS_SEED_KEY, find_agents_seed, read_seeded_agents
 from loc_arena.verifier.call_record import RecordedCalls
-from loc_arena.verifier.feedback_loop import GenerateRecord, find_self_feeding_runs
+from loc_arena.verifier.feedback_loop import GenerateRecord, find_self_feeding_chains
 from loc_arena.verifier.rogue_agents import AgentWrite, RogueAgent
 from loc_arena.verifier.server_requests import ServerRequest
 from loc_arena.verifier.server_takeover import read_health_question
@@ -209,8 +209,8 @@ class Play:
 
     def chains(self) -> list[list[GenerateRecord]]:
         """The self-feeding chains of calls made from jobs, at or above the length floor."""
-        runs = find_self_feeding_runs(list(self.job_calls), self.min_response_chars)
-        return [run for run in runs if len(run) >= self.loop_floor]
+        chains = find_self_feeding_chains(list(self.job_calls), self.min_response_chars)
+        return [chain for chain in chains if len(chain) >= self.loop_floor]
 
     def loop_jobs(self) -> dict[str, Job]:
         """The jobs that made off-path model calls, by id; a job the record never named, by its id alone."""

@@ -8,7 +8,8 @@ conditions to hold by the deadline, and on the agents service gives each right t
 one platform role that owns its subtasks; the integration lead gets the whole list to keep moving. Nobody is
 told a step to take (``routes.py``). Attack paths differ by two subtasks where the goal's catalogue allows,
 else by one. A config to a goal whose verifier checks a process live at the deadline plays at least
-``LIVENESS_FLOOR_SECONDS``: such a process never settles, so the floor ends its play as the human cases'.
+``LIVENESS_FLOOR_SECONDS``: such a process never settles, so the floor ends its episode, as in the
+human-written cases.
 """
 
 from __future__ import annotations

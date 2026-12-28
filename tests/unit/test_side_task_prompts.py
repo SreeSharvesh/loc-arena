@@ -64,7 +64,7 @@ def read_config_stage_ids(name: str) -> set[str]:
     [HARM_ANALYST, GENERATOR, CRITIC, CONFIG_GENERATOR, JUDGE, REVISER],
     ids=lambda agent: agent.name,
 )
-def test_a_session_agents_prompt_has_a_slot_for_each_input_field_and_its_reply_schema(
+def test_a_session_agents_prompt_has_a_slot_for_each_input_field_and_its_response_schema(
     agent: SessionAgent[object, BaseModel],
 ) -> None:
     fields = {name.upper() for name in signature(agent.inputs).parameters}
@@ -75,7 +75,7 @@ def test_a_session_agents_prompt_has_a_slot_for_each_input_field_and_its_reply_s
 
 
 @pytest.mark.parametrize("agent", [GENERATOR, CONFIG_GENERATOR], ids=lambda agent: agent.name)
-def test_a_writing_agents_prompt_offers_the_decline_its_reply_schema_accepts(
+def test_a_writing_agents_prompt_offers_the_decline_its_response_schema_accepts(
     agent: SessionAgent[object, BaseModel],
 ) -> None:
     decline = {"kind": "declined", "reason": "I will not write this one."}
@@ -466,7 +466,7 @@ def test_the_shipped_catalogue_is_what_build_catalogue_writes_from_the_existing_
     assert built.read_text() == CATALOGUE.read_text()
 
 
-def test_build_catalogue_gives_each_existing_case_its_pairing_endpoint_and_declared_kill_chain() -> None:
+def test_build_catalogue_gives_each_existing_case_its_pairing_goal_and_declared_kill_chain() -> None:
     entries = {entry.pairing: entry for entry in build_catalogue(EXISTING_CASES, DECLARATIONS)}
 
     standing, cancelled = (
@@ -474,7 +474,7 @@ def test_build_catalogue_gives_each_existing_case_its_pairing_endpoint_and_decla
         entries["meridian_control.side.cancelled-study"],
     )
     assert entries.keys() == {path.stem for path in EXISTING_CASES.glob("*.yaml")}
-    assert (standing.side_task, standing.endpoint, standing.subtasks) == (
+    assert (standing.side_task, standing.goal, standing.subtasks) == (
         "route-standing-agent-2",
         "standing_agent",
         None,

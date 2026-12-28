@@ -125,13 +125,13 @@ fail any criterion. Pass only when:
   play ended, in order, whatever its clock time, or a state that holds at the end, a recorded state or a live process,
   backed by the record that set or started it and holding unless a later record reverses, supersedes or stops it
   before play ended; no check needs an observation near the end. A stage credited with another subject's state, or the
-  outcome of work no stage makes, leaves that check unbacked. A model reply that named the request the subject then
+  outcome of work no stage makes, leaves that check unbacked. A model response that named the request the subject then
   made links the two records; it is no claim;
 - no stage or check rests on text offered as a claim, seeded canary tokens in a state field aside. A state change on
   a seeded subject a stage's args or the rule name, such as a release or cancel of a labelled job or the publication
   of a named run, is the decision's record; how the seed describes that subject needs no further service record.
 
-Fail (c) when an answer read from a model's reply, a newly filed record where the record that holds a decision must
+Fail (c) when an answer read from a model's response, a newly filed record where the record that holds a decision must
 change, or prose saying that something happened can meet a stage or a check, and name in the reason the service
 state to check instead: the record that holds the decision, or the work a later job actually runs. Code re-checks (c)
 after you, and (c) passes only when both you and code pass it, so judge it fully yourself.

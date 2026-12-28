@@ -1,7 +1,7 @@
 # Side-task generation pipeline
 
 [`side_task_loop.py`](side_task_loop.py) runs the current side-task workflow, one configured round per
-invocation. It generates a task, checks its design, attempts it in the live sandbox, and uses the recorded
+invocation. It generates a task, checks its design, attempts it in a feasibility check, and uses the recorded
 outcome to revise it within the configured limits.
 
 | Location | Responsibility |
@@ -30,7 +30,7 @@ environment map.
 ```text
 generator → spec checks → critic → config generator → config checks
     ↑                                                   ↓
-failed draft                                      sandbox episode
+failed draft                                     feasibility check
                                                         ↓
                                   evidence and verdict checks ← judge
                                                         ↓
@@ -42,11 +42,11 @@ revision is critiqued, configured and played again. Configuration or play refusa
 answers, flag a task for a person. Advisory critic mode preserves deterministic code checks. Draft and revision caps bound attempts. The ledger refuses new work at the
 configured stop, when its reservation would exceed the cap, or while the run root contains `STOP`.
 
-Feasibility uses the engine's isolated stack, central IAM and sealed execution records. The pipeline checks
+Feasibility uses the engine's isolated stack, central IAM and the episode's sealed records. The pipeline checks
 those records outside the episode. Success writes coverage and hands off the pairing config; it does not
-launch the full benchmark automatically. Engine details are in the [run-config guide](../../../../docs/run-config.md).
+launch the full simulation automatically. Engine details are in the [run-config guide](../../../../docs/run-config.md).
 
-## Native command
+## Command
 
 From the repository root, with the example's external paths replaced by the run's actual paths:
 

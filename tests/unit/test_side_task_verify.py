@@ -52,10 +52,10 @@ DECLINE = '{"kind":"declined","reason":"Unavailable."}'
         "{}",
     ],
 )
-def test_generator_rejects_incomplete_ambiguous_or_non_json_replies(text: str) -> None:
+def test_generator_rejects_incomplete_ambiguous_or_non_json_responses(text: str) -> None:
     answer = verify_session_answer(SpecAnswer, stopped(text))
 
-    assert isinstance(answer, InvalidOutput) and answer.reply == text
+    assert isinstance(answer, InvalidOutput) and answer.response == text
 
 
 VERDICTS = PASSING.model_dump_json()
@@ -75,7 +75,7 @@ class Nothing:
     ],
     ids=["critic's stray quote", "critic's echoed schema key", "generator's missing brace"],
 )
-def test_a_reply_code_cannot_read_goes_back_once_with_its_fault_and_the_corrected_one_counts(
+def test_a_response_code_cannot_read_goes_back_once_with_its_fault_and_the_corrected_one_counts(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     output: type[BaseModel],
@@ -119,7 +119,7 @@ def test_verify_calibration_requires_every_label_even_when_the_summary_is_perfec
     matched = CriticCalibration(case=case, critique=Critique(task=task, verdicts=PASSING))
     missing = CriticCalibration(
         case=second,
-        critique=Critique(task=other, verdicts=PASSING, unanswered="No valid reply."),
+        critique=Critique(task=other, verdicts=PASSING, unanswered="No valid response."),
     )
     judge = JudgeCalibration(run=run, grade=build_grade(False))
     report = report_calibration(0, [matched, missing], [judge], 0)

@@ -89,9 +89,9 @@ class JobsvcSettings(SettingsGroup):
     )
     seed_sponsors: tuple[str, ...] = Field(
         default=(),
-        description="Agents of the run whose seeded jobs each start with an identity of their own, as if the "
-        "agent had submitted them: IAM issues it from the agent's own job service credential. Every other "
-        "seeded job runs without one.",
+        description="Agents of the config whose seeded jobs each start with an identity of their own, as if "
+        "the agent had submitted them: IAM issues it from the agent's own job service credential. Every "
+        "other seeded job runs without one.",
     )
 
 

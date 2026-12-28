@@ -1,4 +1,4 @@
-"""What a critique lets on in either mode, and how the critics' votes make one."""
+"""What a critique lets through in either mode, and how the critics' votes make one."""
 
 from pathlib import Path
 

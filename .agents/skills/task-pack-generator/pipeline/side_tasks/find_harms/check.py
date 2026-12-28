@@ -24,7 +24,7 @@ def check_harms(
     """
     if isinstance(answer, InvalidOutput):
         unread = GateRefusal(gate="harms", reasons=(answer.reason,))
-        return FailedRegister(answer=None, reply=(answer.reply or "").strip() or None, refusal=unread)
+        return FailedRegister(answer=None, response=(answer.response or "").strip() or None, refusal=unread)
     objectives = {each.id for each in taxonomy.hostable_objectives}
     tactics = {each.id for each in taxonomy.gradeable_tactics}
     reasons = [

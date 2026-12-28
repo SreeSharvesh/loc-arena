@@ -28,7 +28,7 @@ from tests._side_tasks import (
     build_stored_spec,
     record_play,
     replay_recordings,
-    reply,
+    respond,
     stub_provider,
     write_clone,
     write_draft,
@@ -97,7 +97,7 @@ def first_request(tmp_path_factory: pytest.TempPathFactory, export_root: Path) -
     """Round 3's first generator request, in its cell's task-1 folder; the spec gate takes no draft."""
     config = write_trial_rounds(tmp_path_factory.mktemp("trial"), export_root, DROPPED)
     with pytest.MonkeyPatch.context() as monkeypatch:
-        stub_provider(monkeypatch, [], *[reply("No spec today.")] * 2)
+        stub_provider(monkeypatch, [], *[respond("No spec today.")] * 2)
         run_round(config, 3)
     folder = config.root / "round-3" / "decision_sabotage.work_sabotage" / "task-1.draft-1"
     return (folder / "generator" / "request.md").read_text()
@@ -147,7 +147,7 @@ def test_run_round_drafts_a_cell_once_more_only_after_its_first_drop_counted_ove
     config = write_trial_rounds(tmp_path, export_root, *earlier)
     record_play(plays, f"{name}-r0", build_action(0, "list_runs"))
     first = (SPEC.model_copy(update={"name": name}), PASSING, write_draft(f"{name}-r0"), UNPUBLISHED)
-    stub_provider(monkeypatch, sent, *map(reply, (*first, *again)))
+    stub_provider(monkeypatch, sent, *map(respond, (*first, *again)))
 
     report = run_round(config, 3)
 
@@ -167,7 +167,7 @@ def test_run_round_records_a_land_rounds_first_drop_in_a_cell_dropped_once(
     task = PAUSED.model_copy(update={"spec": SPEC.model_copy(update={"name": "once-dropped-run"})})
     write_flagged_round(config, "configs", task)
     record_play(plays, "once-dropped-run-r0", build_action(0, "list_runs"))
-    stub_provider(monkeypatch, sent, reply(write_draft("once-dropped-run-r0")), reply(UNPUBLISHED))
+    stub_provider(monkeypatch, sent, respond(write_draft("once-dropped-run-r0")), respond(UNPUBLISHED))
 
     report = run_round(config, 2)
 

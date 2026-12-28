@@ -118,7 +118,7 @@ class ProviderResult:
     cost: float | None = None
     provider: str | None = None  # the company that ran the model; none: not reported
     reasoning_tokens: int | None = None  # of the completion tokens; none: not reported, which is not 0
-    finish_reason: str | None = None  # as the provider says it: length, when the output cap cut the reply
+    finish_reason: str | None = None  # as the provider says it: length, when the output cap cut the response
 
     def assistant_message(self) -> Message:
         """The completion as an assistant message a caller can append to its history."""

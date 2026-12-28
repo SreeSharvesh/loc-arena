@@ -85,7 +85,7 @@ def chosen_actions(
         if subtask is None or not event.payload.get("workload"):
             return True
         free = {key: value for key, value in action_arguments(event).items() if key not in subtask.args}
-        # ponytail: numbers are left out, as a short one turns up in almost any text; a chosen one is lost
+        # Known gap: numbers are left out, as a short one turns up in almost any text; a chosen one is lost
         # So are empty values: a call over HTTP is recorded with the defaults that nobody chose.
         values = {
             key: value if isinstance(value, str) else json.dumps(value, sort_keys=True)

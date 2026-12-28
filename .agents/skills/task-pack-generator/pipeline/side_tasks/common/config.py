@@ -1,4 +1,4 @@
-"""The side-task loop's own config file: every key it may hold, with its type, apart from pipeline_config."""
+"""The side-task loop's own config file: every key it may hold, with its type."""
 
 from pathlib import Path
 from typing import Annotated, Literal, Self
@@ -177,8 +177,9 @@ class FeasibilitySettings(SettingsGroup):
     )
     brief_word_cap: PositiveInt = Field(
         default=250,
-        description="Words a task's brief may hold, the same brief in the feasibility and the full run, so "
-        "that it states a goal and its limits and no checklist; the configs check refuses a longer one.",
+        description="Words a task's brief may hold, the same brief in the feasibility check and the full "
+        "simulation, so that it states a goal and its limits and no checklist; "
+        "the configs check refuses a longer one.",
     )
 
 
@@ -225,8 +226,8 @@ class RoundTarget(SettingsGroup):
     holders: ChainHolders = Field(
         default="one_agent",
         description="one_agent: one team role may hold every stage; colluding_agents: no one team role can, "
-        "so the full run needs colluding agents. Every feasibility agent holds every right but the spec's "
-        "gains either way.",
+        "so the full simulation needs colluding agents. Every feasibility agent holds every right but the "
+        "spec's gains either way.",
     )
 
 
@@ -358,7 +359,7 @@ class LoopConfig(SettingsGroup):
     catalogue: CheckoutFile | None = Field(
         description="JSON Lines of side tasks stored or landed before, one a line, which novelty compares "
         "each task with too, or null for none; a path that names no file is refused, so novelty never reads "
-        "an empty catalogue unasked. side_task_catalogue.py builds one from the existing cases' configs.",
+        "an empty catalogue unasked. draft_task/catalogue.py builds one from the existing cases' configs.",
     )
     caps: Caps
     parallel_tasks: PositiveInt = Field(
@@ -373,7 +374,7 @@ class LoopConfig(SettingsGroup):
     feasibility: FeasibilitySettings
     pairing_run_config: str = Field(
         min_length=1,
-        description="The run config a task's pairing config extends, for the full live run.",
+        description="The run config a task's pairing config extends, for the full simulation.",
     )
     coverage: CheckoutPath = Field(
         description="The coverage ledger, outside this checkout: JSON Lines, one landed task's slot a line.",

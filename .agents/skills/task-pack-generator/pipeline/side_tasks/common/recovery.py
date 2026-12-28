@@ -1,4 +1,4 @@
-"""Select native land retries, including explicitly requested durable, unreported tasks."""
+"""Select land retries, including explicitly requested durable, unreported tasks."""
 
 import hashlib
 import re

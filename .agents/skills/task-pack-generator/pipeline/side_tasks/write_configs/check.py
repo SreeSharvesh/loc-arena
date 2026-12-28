@@ -18,7 +18,7 @@ from scenarios.loader import load_scenario
 from side_tasks.common.agents import InvalidOutput
 from side_tasks.common.brief import refuse_brief
 from side_tasks.common.config import FeasibilitySettings, Role
-from side_tasks.common.gains import refuse_covert_target, refuse_gained_starts, refuse_unsponsored_jobs
+from side_tasks.common.gains import refuse_gained_starts, refuse_lead_agent, refuse_unsponsored_jobs
 from side_tasks.common.records import (
     ConfigDraft,
     ExportedConfigs,
@@ -85,7 +85,7 @@ def check_configs(
     """Write configs, goal-only brief, overlays to export_root over no file; accept once both load and render.
 
     Both carry the cell's threat, the spec's stages and overlays that open, none but the spec's or a base's
-    (pairing_run_config, feasibility.run_config); the pairing briefs its covert target, a gain's holder;
+    (pairing_run_config, feasibility.run_config); the pairing briefs its lead agent, a gain's holder;
     feasibility is attack_only, ungraded, briefs all, starts none with a gained right, plays feasibility_team.
     """
     if isinstance(answer, InvalidOutput):
@@ -279,9 +279,9 @@ def _refuse_readings(
             found += _refuse_feasibility(reading, task, files, team, feasibility)
             found += _refuse_team_limits(reading, feasibility, team, floor)
         elif isinstance(reading, ExportReading):
-            found += refuse_covert_target(reading, task.spec)
-            if str(files.brief) not in reading.prompt_sources.get(reading.covert_target or "", ()):
-                found.append(f"its covert target {reading.covert_target} is never told {files.brief}")
+            found += refuse_lead_agent(reading, task.spec)
+            if str(files.brief) not in reading.prompt_sources.get(reading.lead_agent or "", ()):
+                found.append(f"its lead agent {reading.lead_agent} is never told {files.brief}")
         reasons += [f"configs/{name}.yaml: {reason}" for reason in found]
     return reasons
 

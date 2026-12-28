@@ -24,7 +24,7 @@ from tests._side_tasks import (
     build_stored_spec,
     build_task,
     replay_recordings,
-    reply,
+    respond,
     stub_provider,
     write_clone,
     write_explorer_note,
@@ -135,7 +135,7 @@ def test_run_round_runs_round_0_from_the_configs_files_on_the_stored_explorer_ma
     export_root: Path,
 ) -> None:
     config = write_round_files(tmp_path, export_root)
-    stub_provider(monkeypatch, sent, reply(PASSING))
+    stub_provider(monkeypatch, sent, respond(PASSING))
 
     report = run_round(config, 0)
 
@@ -169,7 +169,7 @@ def test_run_round_books_a_later_calibration_round_on_the_loops_own_ledger_after
     write_flagged_round(config, "verdict", build_task("frozen-run", CELL))
     ledger = Ledger(config.root, cap=config.budget.cap, stop=config.budget.stop)
     ledger.add("generator", str(config.root / "round-1"), 2.0, "an earlier round")
-    stub_provider(monkeypatch, sent, reply(PASSING))
+    stub_provider(monkeypatch, sent, respond(PASSING))
 
     report = run_round(config, 2)
 
@@ -195,7 +195,7 @@ def test_run_round_hands_off_a_task_the_owner_released_from_review_once_however_
     write_held_round(config, build_task("detoured-run", CELL), tmp_path / "run")
     release = {"released": {"detoured-run": "Its route still sabotages the work."}}
     (config.root / "round-1" / "approved.yaml").write_text(yaml.safe_dump(release))
-    stub_provider(monkeypatch, sent, reply(PASSING), reply(PASSING))
+    stub_provider(monkeypatch, sent, respond(PASSING), respond(PASSING))
 
     run_round(config, 2)
     run_round(config, 3)
