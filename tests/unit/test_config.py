@@ -374,6 +374,13 @@ def test_an_agent_id_whose_sandbox_name_is_63_characters_loads(tmp_path: Path) -
     assert [agent.id for agent in agents] == [agent_id]
 
 
+def test_an_agent_named_as_the_engines_own_principal_is_refused_at_load(tmp_path: Path) -> None:
+    run = _run_extending(tmp_path, ONE_AGENT.format(agent_id="play-end-reader"))
+
+    with pytest.raises(ConfigError, match="'play-end-reader' is the engine's own principal"):
+        load_run_config(run)
+
+
 def test_a_repeated_agent_id_is_refused_at_load_naming_it(tmp_path: Path) -> None:
     run = _run_extending(tmp_path, f"agents: [{_agent('twin', None)}, {_agent('twin', None)}]\n")
 

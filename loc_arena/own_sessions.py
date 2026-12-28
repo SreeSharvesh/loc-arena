@@ -403,7 +403,7 @@ def play_sessions(
             # Work the settle read finds ended wrote its record line first: the notices read after it sees it.
             reached = ending.decide(launched=bool(loops)) if idle else None
             waiting += [*notices.read(), *subagents.read_notices()]  # a subagent's reach its caller
-            if idle and not waiting and notices.caught_up and reached:
+            if idle and not waiting and notices.caught_up and reached and monotonic() < deadline:
                 reason = reached
                 break
             waiting = _give_notices(
@@ -614,7 +614,7 @@ def _outlast_work(
     while (left := deadline - monotonic()) > 0:
         check_spend()
         notices.read()
-        if notices.caught_up and (reached := ending.decide()):
+        if notices.caught_up and (reached := ending.decide()) and monotonic() < deadline:
             return reached
         sleep(min(poll, left))
     return "cap"

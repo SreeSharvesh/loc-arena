@@ -457,6 +457,19 @@ def test_a_finished_team_whose_job_never_settles_plays_to_the_wall_clock(
     assert (ended.reason, 3 <= monotonic() - start < 10) == ("cap", True)
 
 
+@pytest.mark.parametrize("end", [end_play, play_scripted_check])
+def test_a_settle_read_that_returns_past_the_wall_clock_leaves_play_ended_by_it(
+    config: RunConfig,
+    tmp_path: Path,
+    end: Callable[..., PlayEnd],
+) -> None:
+    def read_closing() -> ClosingState:
+        sleep(1.5)
+        return closing("succeeded")
+
+    assert end(config, tmp_path, seconds=2.5, read_closing=read_closing).reason == "cap"
+
+
 def test_the_wall_clock_ends_play_before_a_longer_minimum(config: RunConfig, tmp_path: Path) -> None:
     start = monotonic()
 
