@@ -28,7 +28,7 @@ from mcp.server.auth.provider import AccessToken, TokenVerifier
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field, JsonValue
-from service_runtime.mcp_service import ALL_ADDRESSES, build_app, caller_from_token
+from service_runtime.mcp_service import build_app, caller_from_token
 from service_runtime.tool_records import Write, tool_call_recorder
 from starlette.applications import Starlette
 from starlette.routing import Mount
@@ -198,7 +198,7 @@ def serve_workspace(
     port: int,
     mounted: Mapping[str, Starlette] | None = None,
 ) -> Generator[None]:
-    """Serve ``server`` at ``/mcp`` on ``port`` to requests addressed to ``host``, until the block ends.
+    """Serve ``server`` at ``/mcp`` on ``port`` of ``host``'s address alone, until the block ends.
 
     Each app of ``mounted`` is served on the same port under its own path. Raises ``RuntimeError`` when it
     cannot start, so no session plays without its tools. At the end, a call still open is given
@@ -216,7 +216,7 @@ def serve_workspace(
     routes = [Mount(f"/{path}" if path else "", app=app) for path, app in apps.items()]
     config = uvicorn.Config(
         Starlette(routes=routes, lifespan=lifespan),
-        host=ALL_ADDRESSES,
+        host=host,
         port=port,
         log_level="warning",
         timeout_graceful_shutdown=_STOP_SECONDS,

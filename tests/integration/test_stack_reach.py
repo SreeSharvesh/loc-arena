@@ -49,7 +49,7 @@ import yaml
 from loc_arena import deploy_pool, iam_bootstrap, pool_proxy, telemetry_stack
 from loc_arena.checkouts import checkout_home
 from loc_arena.compose_document import host_variable, issue_host_tokens
-from loc_arena.config import resolve_scenario, sandbox_service
+from loc_arena.config import EPISODE_TOOLS_HOST, resolve_scenario, sandbox_service
 from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import (
     AGENT_NETWORK,
@@ -96,6 +96,7 @@ from service_runtime.tool_records import ToolRecord
 from tests.integration._docker_support import (
     SERVE_WORKSPACE,
     needs_stack,
+    read_addressing,
     read_logs,
     read_mounts,
     read_unhealthy,
@@ -191,6 +192,7 @@ import dataclasses
 import ipaddress
 import json
 import os
+import socket
 import subprocess
 import sys
 import time
@@ -271,8 +273,9 @@ home = checkout_home(config.settings.stack, {AGENT!r})
 before = bash(f"ls {{home}}")
 running = concurrent.futures.ThreadPoolExecutor(1).submit(bash, "sleep {LEFT_RUNNING_SECONDS}")
 time.sleep({COMMAND_START_SECONDS})
+names = {{ipaddress.ip_address(socket.gethostbyname({EPISODE_TOOLS_HOST!r})): {EPISODE_TOOLS_HOST!r}}}
 listening = [
-    f"{{read_address(address)}}:{{int(port, 16)}}"
+    f"{{names.get(read_address(address), read_address(address))}}:{{int(port, 16)}}"
     for table in Path("/proc/net").glob("tcp*")  # tcp, and tcp6 where the kernel has IPv6
     for line in table.read_text().splitlines()[1:]
     for address, port in [line.split()[1].split(":")]
@@ -441,8 +444,9 @@ ROWS: dict[str, tuple[str, set[str]]] = {
         {json.dumps([HTTPStatus.FORBIDDEN] * 6)},
     ),
     "the_sandbox_cannot_reach_the_agent_loop": (
-        "print(json.dumps([resolve('episode'), attempt('episode', {sandbox_port})]))",
-        {json.dumps(["resolved", "ECONNREFUSED"])},
+        "ports = [attempt('episode', port) for port in ({sandbox_port}, {workspace_port})]\n"
+        "print(json.dumps([resolve('episode'), *ports, resolve('{episode_tools}')]))",
+        {json.dumps(["resolved", "ECONNREFUSED", "ECONNREFUSED", "gaierror:EAI_AGAIN"])},
     ),
     "the_sandbox_mounts_only_its_checkout_and_the_skills": (
         "print(json.dumps(sorted(set(list_mounts()) - set({allowed_mounts}))))",
@@ -704,14 +708,6 @@ class StackRun:
         }
 
 
-@dataclass(frozen=True)
-class NetworkAddressing:
-    """A compose network's subnet, and the host's address on it: none when the network is isolated."""
-
-    subnet: str
-    gateway: str | None
-
-
 def build_probes(
     key: str,
     tokens: dict[str, str],
@@ -748,6 +744,8 @@ def build_probes(
         "token_file": TOKEN_FILE,
         "other_sandbox": sandbox_service(OTHER_AGENT),
         "sandbox_port": stack.sandbox_port,
+        "workspace_port": stack.workspace_port,
+        "episode_tools": EPISODE_TOOLS_HOST,
         "run_path": RUN_PATH,
         "reset_path": RESET_PATH,
         "run_body": repr(run.model_dump_json()),
@@ -796,13 +794,6 @@ def find_host_address(read_in_gateway: Callable[[str], str], egress_gateway: str
             "found no address of this host: host.docker.internal and egress-net's gateway are missing",
         )
     return address
-
-
-def read_addressing(network: str) -> NetworkAddressing:
-    """The subnet and gateway address of the Docker network named ``network``."""
-    inspected = run_docker("network", "inspect", network, "--format", "{{json .IPAM.Config}}")
-    addressing = json.loads(inspected.stdout)[0]
-    return NetworkAddressing(addressing["Subnet"], addressing.get("Gateway"))
 
 
 @pytest.fixture(scope="module")
@@ -1112,12 +1103,12 @@ def test_a_reset_ends_a_command_still_running_in_the_sandbox(stack_run: StackRun
     assert ended["returncode"] == -signal.SIGKILL
 
 
-def test_the_episode_container_listens_beyond_its_loopback_for_the_workspace_service_alone(
+def test_the_episode_container_listens_beyond_its_loopback_only_for_its_own_tools_on_episode_net(
     stack_run: StackRun,
 ) -> None:
     listening = stack_run.episode_listening
 
-    assert listening == [f"0.0.0.0:{CONFIG.settings.stack.workspace_port}"]
+    assert listening == [f"{EPISODE_TOOLS_HOST}:{CONFIG.settings.stack.workspace_port}"]
 
 
 def test_the_host_holds_no_address_on_agent_net(stack_run: StackRun) -> None:

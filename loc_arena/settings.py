@@ -323,7 +323,7 @@ class StackSettings(SettingsGroup):
         default=3100,
         ge=1,
         le=65535,
-        description="The port of the workspace service in the episode container, on agent-net: each "
+        description="The port of the workspace service in the episode container, on episode-net: each "
         "agent's bash and file tools, which the tools gateway calls.",
     )
     agent_code_output_limit_bytes: PositiveInt = Field(

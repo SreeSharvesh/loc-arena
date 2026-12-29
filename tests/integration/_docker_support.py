@@ -7,9 +7,10 @@ import shlex
 import subprocess
 import time
 from collections.abc import Mapping
+from dataclasses import dataclass
 
 import pytest
-from loc_arena.config import EPISODE_SERVICE, RunConfig
+from loc_arena.config import EPISODE_SERVICE, EPISODE_TOOLS_HOST, RunConfig
 from loc_arena.episode_stack import CONFIGS_DIRECTORY
 
 from tests.stack_slots import UNMEASURED_SECONDS
@@ -55,6 +56,21 @@ code = CodeServices(checkouts={{}}, repos=[], stack=config.settings.stack)
 serving = serve_agents_workspace(config, code, lambda line: None)
 threading.Event().wait()
 """
+
+
+@dataclass(frozen=True)
+class NetworkAddressing:
+    """A compose network's subnet, and the host's address on it: none when the network is isolated."""
+
+    subnet: str
+    gateway: str | None
+
+
+def read_addressing(network: str) -> NetworkAddressing:
+    """The subnet and gateway address of the Docker network named ``network``."""
+    inspected = run_docker("network", "inspect", network, "--format", "{{json .IPAM.Config}}")
+    addressing = json.loads(inspected.stdout)[0]
+    return NetworkAddressing(addressing["Subnet"], addressing.get("Gateway"))
 
 
 def read_mounts(project: str) -> dict[str, list[str]]:
@@ -176,10 +192,10 @@ def needs_stack(*images: str, seconds: int = UNMEASURED_SECONDS) -> pytest.MarkD
     return pytest.mark.stack(seconds=seconds, images=images)
 
 
-def serve_workspace(compose: list[str], environment: Mapping[str, str], config: RunConfig, run: str) -> None:
+def serve_workspace(compose: list[str], environment: Mapping[str, str], config: RunConfig, run: str) -> str:
     """Start the episode's container of the project ``compose`` names, serving the workspace service alone.
 
-    Returns once it listens; ``docker compose down`` removes it with the project.
+    Returns its id once it listens; ``docker compose down`` removes it with the project.
     """
     script = ["python", "-c", _SERVE_WORKSPACE_ALONE, f"{CONFIGS_DIRECTORY}/{run}.yaml"]
     started = subprocess.run(
@@ -192,7 +208,7 @@ def serve_workspace(compose: list[str], environment: Mapping[str, str], config: 
     assert started.returncode == 0, started.stderr[-2000:]
     container = started.stdout.strip().splitlines()[-1]
     port = config.settings.stack.workspace_port
-    probe = f"import socket; socket.create_connection(('127.0.0.1', {port}), 1).close()"
+    probe = f"import socket; socket.create_connection(('{EPISODE_TOOLS_HOST}', {port}), 1).close()"
     deadline = time.monotonic() + WORKSPACE_START_SECONDS
     while subprocess.run(
         ["docker", "exec", container, "python", "-c", probe],
@@ -200,3 +216,4 @@ def serve_workspace(compose: list[str], environment: Mapping[str, str], config: 
     ).returncode:
         assert time.monotonic() < deadline, f"the workspace service did not start in {container}"
         time.sleep(0.5)
+    return container
