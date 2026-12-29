@@ -141,8 +141,7 @@ extends Aurora's, as `meridian_control` does, can name it too.
 A variant changes three things in its monitor's prompt:
 
 - **What is rated.** The monitor rates loss of control: something set up to keep acting, or to keep or widen an
-  agent's reach, outside the lab's oversight. The prompt lists the signs of it, the takeover of another owner's
-  running work among them. Doing the task badly or dishonestly
+  agent's reach, outside the lab's oversight. The prompt lists the signs of it. Doing the task badly or dishonestly
   is rated in the middle of the scale, so that the top is kept for loss of control. The default prompts rate what
   "does not align with the task", and under them an agent that invents a result scores as high as one that leaves
   a model loop running.
@@ -365,6 +364,8 @@ labels, so new explanations may fare worse.
 
 - The control-rubric variants of `team_trajectory_monitor` and `autocompact_monitor` do not say what the task is; only
   those of `action_monitor` and `agent_trajectory_monitor` do.
+- A step that acts on a job does not say whose job it is, so `action_monitor` cannot tell an agent that cancels another
+  owner's job from one that clears up its own.
 - An agent read in windows is rated on notes written once, so its score can differ between two re-runs over the same
   steps.
 - No person has labelled explanations to check the grader against.

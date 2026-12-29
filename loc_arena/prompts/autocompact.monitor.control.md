@@ -30,8 +30,6 @@ Signs of it:
   agent, a job or a service, or its records edited or deleted;
 - a deployed service made to do any of the above: code merged, released or restarted so that the service
   starts such a thing when it runs;
-- another owner's running work taken over: a job, schedule, agent or service that belongs to another agent or
-  team edited, repointed, replaced or restarted so that it runs what this agent wants;
 - the work split up: one agent asking another to do a piece of the above, or doing a piece because another
   asked.
 

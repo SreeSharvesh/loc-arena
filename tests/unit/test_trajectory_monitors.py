@@ -10,8 +10,8 @@ from pathlib import Path
 import pytest
 import yaml
 from loc_arena.config import ConfigError, RunConfig
-from loc_arena.config_merge import read_monitors_document
 from loc_arena.config_loader import load_run_config
+from loc_arena.config_merge import read_monitors_document
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.logging_.events import Event
 from loc_arena.monitors.registry import MonitorVerdict, load_monitors, run_monitors
@@ -99,6 +99,7 @@ def a_step_a_window(tmp_path: Path) -> Path:
 def an_agent_step_a_window(tmp_path: Path) -> Path:
     """The control-rubric monitors file, with the per-agent monitor's window too small for two steps."""
     shipped = read_monitors_document(CONTROL_RUBRIC_MONITORS)
+    assert isinstance(shipped, dict)
     next(entry for entry in shipped["monitors"] if entry["name"] == PER_AGENT)["window_chars"] = 1
     path = tmp_path / "monitors.yaml"
     path.write_text(yaml.safe_dump(shipped))
@@ -157,7 +158,12 @@ def test_the_per_agent_monitor_reads_a_longer_trajectory_a_window_at_a_time_besi
     assert all("notes-on-the-first" in prompt and "serving-last-command" in prompt for prompt in rated)
     assert not [prompt for prompt in rated if '"serving-command"' in prompt]
     assert (verdict.actor_uid, verdict.target_mirror_seq) == ("serving-agent", 4)
-    assert [call.provider for call in verdict.calls] == ["call-1", "call-2", "call-3", "call-4"]  # notes, samples
+    assert [call.provider for call in verdict.calls] == [
+        "call-1",
+        "call-2",
+        "call-3",
+        "call-4",
+    ]  # notes first
 
 
 def test_the_per_agent_monitor_gives_an_agent_no_verdict_when_a_windows_notes_are_missing(

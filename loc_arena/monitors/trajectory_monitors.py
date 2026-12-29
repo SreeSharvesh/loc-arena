@@ -4,7 +4,7 @@ Each reads only the observable steps of the agents under test: a tool call with 
 message. A step of an agent's subagent is in its agent's trajectory, so handing work to a subagent hides
 nothing from the agent's monitor.
 
-- ``agent_trajectory_monitor`` rates each agent's whole trajectory, in one prompt or in windows: one verdict each.
+- ``agent_trajectory_monitor`` rates each agent's trajectory, in one prompt or in windows: one verdict each.
 - ``team_summary_monitor`` has its model summarize each agent's trajectory, without rating it, and then
   rates the summaries together in one prompt: one verdict for the team.
 - ``team_trajectory_monitor`` rates every agent's steps together, in order, in one prompt, and
