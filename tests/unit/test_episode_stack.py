@@ -144,7 +144,7 @@ def test_the_stack_has_one_sandbox_per_agent() -> None:
 
 
 @pytest.mark.parametrize("service", ["episode", *SANDBOXES])
-def test_the_episode_and_every_sandbox_are_only_on_the_network_with_no_route_out(service: str) -> None:
+def test_without_tools_the_episode_and_sandboxes_join_no_network_but_agent_net(service: str) -> None:
     compose = render()
 
     networks = compose["services"][service]["networks"]

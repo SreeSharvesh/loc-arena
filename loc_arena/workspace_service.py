@@ -7,8 +7,8 @@ records every call (``service_runtime.tool_records``), and runs one call of an a
 command in a sandbox ends every other process there.
 
 The tools gateway is its caller, and names the agent with that agent's workspace key, derived from the
-agent's sandbox token: the gateway holds the keys, never the tokens. An agent can derive its own key, so it
-can call the service as itself and nobody else: such a call is its own tool call, recorded like any other.
+agent's sandbox token: the gateway holds the keys, never the tokens. A key names its agent alone, and agent
+code has no route to the service's port.
 """
 
 from __future__ import annotations
@@ -228,7 +228,7 @@ def serve_workspace(
         while not serving.started and thread.is_alive():
             threading.Event().wait(0.05)
         if not serving.started:
-            raise RuntimeError(f"the workspace service could not start on port {port}")
+            raise RuntimeError(f"the workspace service could not start on {host}:{port}")
         yield
     finally:
         serving.should_exit = True

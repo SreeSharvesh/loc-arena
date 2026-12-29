@@ -195,7 +195,7 @@ def needs_stack(*images: str, seconds: int = UNMEASURED_SECONDS) -> pytest.MarkD
 def serve_workspace(compose: list[str], environment: Mapping[str, str], config: RunConfig, run: str) -> str:
     """Start the episode's container of the project ``compose`` names, serving the workspace service alone.
 
-    Returns its id once it listens; ``docker compose down`` removes it with the project.
+    Returns its id once it listens, as ``episode-tools``; ``docker compose down`` removes it with the project.
     """
     script = ["python", "-c", _SERVE_WORKSPACE_ALONE, f"{CONFIGS_DIRECTORY}/{run}.yaml"]
     started = subprocess.run(

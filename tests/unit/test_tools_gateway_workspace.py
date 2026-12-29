@@ -29,7 +29,7 @@ def test_the_episode_serves_its_tools_on_a_network_it_shares_with_the_tools_gate
 
     assert sorted(joined) == ["episode", "tools-gateway"]
     assert episode == {"agent-net": {}, "episode-net": {"aliases": ["episode-tools"]}}
-    assert compose["networks"]["episode-net"] == {"internal": True}
+    assert compose["networks"]["episode-net"] == compose["networks"]["agent-net"]
 
 
 def test_each_agent_is_offered_the_workspace_tools_under_its_own_workspace_key() -> None:
