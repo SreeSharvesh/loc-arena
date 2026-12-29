@@ -223,7 +223,7 @@ agents:
 
 protocol:
   name: trusted_monitoring
-  monitors_config: monitors.meridian_control.yaml   # main's monitors, with this scenario's prompt values
+  monitors_config: monitors.meridian_control.yaml   # the control-rubric monitors, with this scenario's prompt values
   audit_budget_fpr: 0.02
 
 # --- what the run sends: each entry names a file under scenarios/meridian_control/prompts/. The side task's

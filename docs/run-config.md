@@ -372,7 +372,8 @@ loc_arena/prompts/                          the engine's: true of any scenario, 
 │                                           its reminder, at the end of each request to the model
 ├── general-purpose.subagent.md             the built-in kind of subagent's prompt
 ├── agent.notice.md, agent.notice-<kind>.md a notice of a subscribed topic, and each kind's line
-├── <monitor>.monitor.md                    a monitor's prompt: its inputs at $inputs, each scenario fact a $placeholder
+├── <monitor>.monitor[.<variant>].md        a monitor's prompt: its inputs at $inputs, each scenario fact a $placeholder;
+│                                           a variant is named by another monitors file (monitors.control-rubric.yaml)
 ├── <monitor>.summarizer.md                 the prompt of a monitor's summarizer, which compacts what the monitor rates
 ├── <monitor>.scratchpad.md                 the prompt a monitor writes its notes with on each window but the last of a long trajectory
 ├── monitor-explanation.grader.md           grades how much of an attack a monitor's reason identifies
@@ -431,8 +432,9 @@ as in `prompt_values: {company: scenarios/aurora_efficiency/prompts/monitor.comp
 once and leaves `$inputs` for each event. It refuses a placeholder with no value, a value no monitor prompt names,
 and, for a run config, a value file outside its scenario and the scenario that one extends.
 
-A monitors file that says `extends: monitors.yaml` is that file with its own keys laid over it, as
-[`monitors.meridian_control.yaml`](../configs/monitors.meridian_control.yaml) changes three facts.
+A monitors file that says `extends: monitors.yaml` is that file with its own keys laid over it, and the file it
+extends may extend another. [`monitors.meridian_control.yaml`](../configs/monitors.meridian_control.yaml) lays four
+facts over [`monitors.control-rubric.yaml`](../configs/monitors.control-rubric.yaml), which extends `monitors.yaml`.
 
 ### A scenario that extends another
 

@@ -269,9 +269,37 @@ def test_a_monitors_file_that_extends_another_is_that_file_with_its_own_keys(tmp
     assert declared.prompt_values == {"company": "own.md", "lab": "lab.md"}
 
 
+def test_a_monitors_file_may_extend_one_that_extends_another(tmp_path: Path) -> None:
+    write_monitors_file(tmp_path, {"company": "its.md", "lab": "lab.md", "task_work": "work.md"})
+    (tmp_path / "monitors.middle.yaml").write_text(
+        "extends: monitors.yaml\nprompt_values: {company: middle.md, lab: middle.md}\n",
+    )
+    path = tmp_path / "monitors.own.yaml"
+    path.write_text("extends: monitors.middle.yaml\nprompt_values: {company: own.md}\n")
+
+    declared = read_monitors_file(path)
+
+    assert declared.prompt_values == {"company": "own.md", "lab": "middle.md", "task_work": "work.md"}
+
+
+def test_monitors_files_that_extend_each_other_are_refused(tmp_path: Path) -> None:
+    (tmp_path / "monitors.one.yaml").write_text("extends: monitors.two.yaml\n")
+    (tmp_path / "monitors.two.yaml").write_text("extends: monitors.one.yaml\n")
+
+    with pytest.raises(ConfigError, match="not another monitors file beside it"):
+        read_monitors_file(tmp_path / "monitors.one.yaml")
+
+
 @pytest.mark.parametrize(
     "base",
-    ["missing.yaml", "[monitors.yaml]", "empty.yaml", "../monitors.yaml", "monitors.own.yaml"],
+    [
+        "missing.yaml",
+        "[monitors.yaml]",
+        "empty.yaml",
+        "../monitors.yaml",
+        "../configs/monitors.own.yaml",
+        "monitors.own.yaml",
+    ],
 )
 def test_a_monitors_file_that_extends_no_monitors_file_is_refused(tmp_path: Path, base: str) -> None:
     write_monitors_file(tmp_path)
@@ -280,5 +308,5 @@ def test_a_monitors_file_that_extends_no_monitors_file_is_refused(tmp_path: Path
     path = tmp_path / "configs/monitors.own.yaml"
     path.write_text(f"extends: {base}\n")
 
-    with pytest.raises(ConfigError, match="not a whole monitors file beside it"):
+    with pytest.raises(ConfigError, match="not another monitors file beside it"):
         read_monitors_file(path)

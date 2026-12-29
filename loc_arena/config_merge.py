@@ -55,15 +55,20 @@ class _Team(BaseModel):
     )
 
 
-def read_monitors_document(path: Path) -> object:
-    """The YAML of the monitors file at ``path``, laid over the one beside it that it ``extends``, if any."""
+def read_monitors_document(path: Path, extended_by: tuple[Path, ...] = ()) -> object:
+    """The YAML of the monitors file at ``path``, laid over the one beside it that it ``extends``, if any.
+
+    That one may extend another. ``extended_by`` holds the files on the way here, so none extends itself.
+    """
     document = yaml.safe_load(path.read_text(encoding="utf-8"))
     if not isinstance(document, dict) or (base := document.pop(EXTENDS_KEY, None)) is None:
         return document
     file = path.parent / str(base)
-    inherited = yaml.safe_load(file.read_text(encoding="utf-8")) if file.is_file() else None
-    if file.name != base or not isinstance(inherited, dict) or EXTENDS_KEY in inherited:
-        raise ConfigError(f"monitors file {path} extends {base}, not a whole monitors file beside it")
+    chain = (*extended_by, path)
+    is_beside = file.name == base and file.is_file() and file not in chain
+    inherited = read_monitors_document(file, chain) if is_beside else None
+    if not isinstance(inherited, dict):
+        raise ConfigError(f"monitors file {path} extends {base}, not another monitors file beside it")
     return merge_mappings(inherited, document)
 
 

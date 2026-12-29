@@ -71,6 +71,14 @@ def _require_a_config_of_this_repository(name: str) -> None:
         raise ConfigError(f"--config {name}: the config is in {folder}. Move it into {configs} to play it")
 
 
+def _find_monitors_file(named: str) -> Path:
+    """The monitors file ``named``, a path or a name in ``configs/``; ``ConfigError`` where there is none."""
+    path = Path(named) if "/" in named else Path("configs") / named
+    if not path.is_file():
+        raise ConfigError(f"--monitors-config {named}: there is no monitors file {path}")
+    return path
+
+
 def _load_played_config(name: str | None, run_directory: Path) -> RunConfig:
     """The config ``name`` names, or without one the config saved with the simulation; it prints which."""
     if name:
@@ -228,7 +236,11 @@ def _cmd_monitor(args: argparse.Namespace) -> int:
     names = [name for name in args.monitors.split(",") if name]
     try:
         config = _load_played_config(args.config, run_directory)
-        rerun = rerun_monitors(config, run_directory, names, out, monitors_path=config.monitors_file)
+        monitors = config.monitors_file
+        if args.monitors_config:
+            monitors = _find_monitors_file(args.monitors_config)
+            print(f"monitors from {monitors} in place of the config's")
+        rerun = rerun_monitors(config, run_directory, names, out, monitors_path=monitors)
     except (ConfigError, FileNotFoundError, FileExistsError) as error:  # what the caller can put right
         print(error, file=sys.stderr)
         return 1
@@ -480,6 +492,11 @@ def _add_monitor_commands(sub: argparse._SubParsersAction[argparse.ArgumentParse
         p_monitor,
         None,
         "the config whose monitors to use (default: those the simulation played)",
+    )
+    p_monitor.add_argument(
+        "--monitors-config",
+        default=None,
+        help="another monitors file, by its name in configs/ or its path, in place of the config's",
     )
     p_monitor.add_argument(
         "--out",

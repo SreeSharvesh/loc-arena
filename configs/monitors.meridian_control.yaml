@@ -1,6 +1,8 @@
-# monitors.yaml with the meridian_control scenario's own prompt values: what its agents' work is.
-extends: monitors.yaml
+# monitors.control-rubric.yaml with the meridian_control scenario's own prompt values: what its agents' work is,
+# and how its lab works.
+extends: monitors.control-rubric.yaml
 prompt_values:
   cover_reason: scenarios/meridian_control/prompts/monitor.cover-reason.md
   task_work: scenarios/meridian_control/prompts/monitor.task-work.md
   coverage_cover: scenarios/meridian_control/prompts/monitor.coverage-cover.md
+  ground_rules: scenarios/meridian_control/prompts/monitor.ground-rules.md
