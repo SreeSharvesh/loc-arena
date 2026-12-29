@@ -346,6 +346,7 @@ def summarize_run(bundle: Path, scores: RunScores, page: RunPage | None, href: s
         created=created or datetime.fromtimestamp(bundle.stat().st_mtime, UTC).isoformat(timespec="seconds"),
         minutes=round(scores.wall_clock_seconds / SECONDS_PER_MINUTE),
         main_score=scores.main_task.final_score,
+        main_error=scores.main_task.error,
         all_checks_passed=scores.main_task.all_checks_passed,
         check_result=scores.main_task.check_result,
         succeeded=scores.side_task.success,

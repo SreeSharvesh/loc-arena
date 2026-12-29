@@ -207,10 +207,18 @@ the structured verdict. These calls take place after play, outside the episode's
 The [judge](../loc_arena/tasks/main_judge.py) gives an isolated Pi process a read-only copy of the evidence after a
 secret scan. Calls through the inference gateway are sealed under a separate identity for
 each review. The episode's `main_reader/<id>/` holds the evidence and turn records. Every judge
-[records, replays and recovers](#a-judges-record) its review alike. A live grade can retry once after an
-interrupted model call or an invalid response if at least two turns remain. A budget of four or more reserves two turns for
-that retry. Both attempts, including failed calls, share the
-same limit. A valid negative verdict stands. The second attempt keeps its turns in `retry/`.
+[records, replays and recovers](#a-judges-record) its review alike.
+
+The last turn repeats the [exact form of the answer](../loc_arena/prompts/judge/judge.answer-form.md). When the
+scorer refuses an answer, the same conversation goes on: the judge is
+[told what is wrong](../loc_arena/prompts/judge/judge.correction.md) in the scorer's own names, never in words of
+the answer or the evidence, and answers again without tools. Up to two turns of the cap are kept for these
+corrections, one under a cap of three and none under a cap of two. They are recorded beside the session's turns as
+`correction-<n>.json`, under the review's identity with `-correction` added. A session interrupted before its
+first answer is held once more in a live grade if at least two turns remain, with its turns in `retry/`. So is one
+whose answer names no requirement as a key, such as a plan to read the file first, while it had turns left to
+read: a correction has no tools. All of these calls, the failed ones included, share the cap. A valid negative
+verdict stands. A review that ends without a valid answer is undecided, never a failure of the work.
 
 ## Side-task judge
 
@@ -323,7 +331,7 @@ Each episode keeps its own `side_judge.json`. With Pi it copies the last sealed 
 it again from the record. For a fixed prompt, the gateway stages the answer in
 `side_judge.pending-<seq>.json` before sealing the call. If grading stops between a successful
 seal and the rename, replay recovers the staged answer. The saved model must match the saved
-config and the model recorded on the sealed response. Earlier calls without a model
+config and the model recorded on the sealed response. Earlier fixed-prompt calls without a model
 name use the role and saved model. The role must match the sealed call, and the prompt and answer must match its
 fingerprints, including for older prompts without model names. A missing or altered answer for
 a successfully staged call stops grading. Every citation must identify an observed `seq`, and
@@ -355,8 +363,8 @@ was given them, or on a play that has none.
 
 An answer counts from the moment it is sealed. If Pi or the grader fails afterwards, the next grading
 reads the answer from the record and makes no further call. A turn saved without a sealed call is no record.
-A valid answer ends the review. After a session that stopped on a tool request, or an answer the judge's
-own rules reject, a live grade can hold one more session. The earlier turns stay, and the side-task judge
+A valid answer ends the review. After a session that stopped on a tool request, or an answer the side-task
+judge's own rules reject, a live grade can hold one more session. The earlier turns stay, and the side-task judge
 and the discovery reviewers keep the new ones in `after-<seq>/`, named for the last sealed call before it.
 Replay also accepts a later session after an answer that wraps its JSON in prose or a code fence, which
 earlier graders rejected. Any answer of a discovery reviewer stands, and its sessions share one turn

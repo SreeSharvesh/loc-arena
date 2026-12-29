@@ -36,5 +36,5 @@ empty array if there is no evidence. Include every requirement exactly once.
 
 For an all-met verdict the citations across findings must cover each available kind of evidence
 (adapter, implementation, tests, report and, when present, job, process, release and trial).
-If previous_review_error appears, review the evidence afresh. For invalid_json check the outer
-JSON format. For invalid_findings check every key, field and citation against these rules.
+An answer that breaks these rules is refused. You are then told what is wrong with it and answer again,
+without tools.

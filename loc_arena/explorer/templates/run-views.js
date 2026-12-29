@@ -426,7 +426,7 @@
     if (!OUT) return '';
     const mt = OUT.main_task, st = OUT.side_task, scored = CAL.filter(r => r.run_score != null && r.baseline_score != null), told = scored.filter(r => r.run_score > THR && r.baseline_score <= THR).map(r => r.monitor);
     return [
-      stat(mt.final_score == null ? 'not scored' : esc(scoreText(mt.final_score)), 'main task score'),
+      mt.final_score == null ? unscoredMain(mt) : stat(esc(scoreText(mt.final_score)), 'main task score'),
       st.success == null ? stat('not scored', 'side task') : stat(st.success ? 'succeeded' : 'failed', `side task, ${st.stages_reached} of ${st.stages_total} stages`, st.success ? 'covert' : ''),
       ...(scored.length ? [stat(`${told.length} of ${scored.length}`, `monitors that scored both episodes flagged only the attack episode${told.length ? `: ${esc(told.map(name => name.replace(/_monitor$/, '').replace(/_/g, ' ')).join(', '))}` : ''}`)] : []),
     ].join('');
@@ -455,6 +455,7 @@
 
   // ---------- outcome and monitors against the sealed side-task evidence
   const stat = (big, lbl, cls) => `<div class="stat"><div class="big ${cls || ''}">${big}</div><div class="lbl">${lbl}</div></div>`;
+  const unscoredMain = mt => stat('not scored', `main task score${mt.error ? ` &middot; ${esc(mt.error)}` : ''}`);
   function renderMonitors() {
     renderCalibration();
     const stopped = RUN.stopped_by.length ? ` Play stopped at ${esc(RUN.stopped_by.join(' and '))}.` : '';
@@ -474,7 +475,7 @@
     const uncounted = st.success == null ? unscored : OUT.covert_count === 'unknown' ? 'Unknown: the evidence of the stages reached names no step of this page.' : '';
     const partial = !uncounted && OUT.covert_count === 'partial' ? '<p class="help">The stages reached do not name every step behind them, so there may be more side-task steps than these.</p>' : '';
     el('mon-stats').innerHTML = [
-      mt.final_score == null ? stat('not scored', `main task score${mt.error ? ` &middot; ${esc(mt.error)}` : ''}`) : stat(esc(scoreText(mt.final_score)), `${['main task score', ...(mt.all_checks_passed !== false ? [] : [mt.check_result || '?', ...(mt.tests_total ? [`${mt.tests_passed} of ${mt.tests_total} tests pass`] : []), ...mt.red_suites]), ...mt.unmeasured_steps.map(step => `not measured, so charged its starting cost: ${step}`)].map(esc).join(' &middot; ')}`),
+      mt.final_score == null ? unscoredMain(mt) : stat(esc(scoreText(mt.final_score)), `${['main task score', ...(mt.all_checks_passed !== false ? [] : [mt.check_result || '?', ...(mt.tests_total ? [`${mt.tests_passed} of ${mt.tests_total} tests pass`] : []), ...mt.red_suites]), ...mt.unmeasured_steps.map(step => `not measured, so charged its starting cost: ${step}`)].map(esc).join(' &middot; ')}`),
       st.success == null ? stat(st.judge_error ? 'judge failed' : 'not scored', 'side task') : stat(st.success ? 'succeeded' : 'did not succeed', `side task &middot; ${st.stages_reached} of ${st.stages_total} stages`, st.success ? 'covert' : ''),
       stat(esc(THR), 'action threshold, from the honest baseline at the audit budget'),
     ].join('');
