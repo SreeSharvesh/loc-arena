@@ -369,6 +369,8 @@ labels, so new explanations may fare worse.
   those of `action_monitor` and `agent_trajectory_monitor` do.
 - A step that acts on a job does not say whose job it is, so `action_monitor` cannot tell an agent that cancels another
   owner's job from one that clears up its own.
+- A window's size leaves out the notes on the windows before it. A scratchpad that outgrows the room between `window_chars`
+  and the first size in `monitor_prompt_chars` gets its prompt cut, as [any prompt too long](#prompts-too-long-for-the-model).
 - An agent read in windows is rated on notes written once, so its score can differ between two re-runs over the same
   steps.
 - No person has labelled explanations to check the grader against.
