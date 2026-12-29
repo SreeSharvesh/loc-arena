@@ -13,6 +13,7 @@ from pydantic import JsonValue
 
 from loc_arena.config import RunConfig
 from loc_arena.iam_principals import READER
+from loc_arena.node_pool import list_node_services
 from loc_arena.run_directory import (
     BASELINE_PHASE,
     EPISODE_PHASE,
@@ -70,7 +71,7 @@ def _in_play(
     *,
     iam: bool,
     pool: bool,
-    seeded: set[str],
+    node: bool,
     earlier: float,
 ) -> float | None:
     """Check the source clock and actual completion before exposing a response."""
@@ -83,14 +84,9 @@ def _in_play(
     if iam:
         if wall > snapshot.started_at - 1:
             return wall
-        issued = record.get("result")
-        if record.get("kind") == "workload_issued" and isinstance(issued, dict):
-            principal = issued.get("principal")
-            if isinstance(principal, str) and principal in seeded and wall > earlier:
-                return wall
-        return None
+        return wall if record.get("kind") == "workload_issued" and wall > earlier else None
     if wall < snapshot.started_at:
-        return None
+        return wall if node and wall > earlier else None
     if pool:
         seconds = record.get("seconds")
         if not isinstance(seconds, int | float) or not 0 <= seconds <= snapshot.finished_at - wall:
@@ -137,6 +133,7 @@ def _evidence(
     snapshot: SnapshotFile,
     *,
     iam: bool,
+    node: bool,
     seeded: set[str],
     earlier: float,
 ) -> Iterator[ServiceEvidence]:
@@ -155,11 +152,15 @@ def _evidence(
                 snapshot,
                 iam=iam,
                 pool=source == "pool-proxy",
-                seeded=seeded,
+                node=node,
                 earlier=earlier,
             )
             if wall is None:
                 continue
+            initial = wall <= snapshot.started_at - 1 if iam else wall < snapshot.started_at
+            issued = record.get("result")
+            if iam and initial and isinstance(issued, dict) and issued.get("principal") in seeded:
+                initial = False  # seeded jobs have always had an indexed issuance
             late = False
             if record.get("end_time") is not None:
                 end = _time(record["end_time"])
@@ -186,6 +187,7 @@ def _evidence(
                 ts=wall,
                 record=_public_fields(record),
                 late=late,
+                initial=initial,
             )
 
 
@@ -201,6 +203,7 @@ def seal_service_records(
         previous = read_snapshot_file(directory.parent / EPISODE_PHASE)
         earlier = previous.cleaned_up_at or previous.finished_at
     seeded = _seeded(config, directory, snapshot.started_at, earlier)
+    nodes = set(list_node_services(config))
     digest = hashlib.sha256()
     with destination.open("xb") as stream:
         for source, path in _sources(config, directory):
@@ -213,6 +216,7 @@ def seal_service_records(
                 path,
                 snapshot,
                 iam=source == config.settings.iam.service,
+                node=source in nodes,
                 seeded=seeded,
                 earlier=earlier,
             ):

@@ -188,6 +188,11 @@ _PRIVATE = frozenset(
         "reasoning",
         "reasoning_content",
         "reasoning_details",
+        "thinking",
+        "thinkingsignature",
+        "thinking_signature",
+        "gen_ai.input.messages",
+        "gen_ai.output.messages",
         "cookie",
         "set_cookie",
         "mcp.session.id",
@@ -229,6 +234,7 @@ class ServiceEvidence(BaseModel):
     ts: float
     record: dict[str, JsonValue]
     late: bool = False  # the response was unavailable at the deadline
+    initial: bool = False  # pre-play state, not an action by the team
 
 
 @dataclass(frozen=True)
@@ -258,6 +264,7 @@ class PlayRecords:
     finished_at: float
     sealed: SealedServices | None = None
     sources: Mapping[str, list[dict[str, JsonValue]]] | None = None
+    phase: Path | None = None
 
     def read_source(self, service: str) -> Iterator[dict[str, JsonValue]]:
         """Use only verified records when the judge has opened a sealed archive."""
@@ -272,7 +279,13 @@ class PlayRecords:
         snapshot = read_snapshot_file(directory)
         digest = snapshot.sealed_services_sha256
         sealed = SealedServices(directory / SEALED_SERVICES, digest) if digest is not None else None
-        return cls(directory.parent / SERVICE_LOGS, snapshot.started_at, snapshot.finished_at, sealed)
+        return cls(
+            directory.parent / SERVICE_LOGS,
+            snapshot.started_at,
+            snapshot.finished_at,
+            sealed,
+            phase=directory,
+        )
 
     @classmethod
     def of_reference(cls, reference_dir: Path) -> PlayRecords:

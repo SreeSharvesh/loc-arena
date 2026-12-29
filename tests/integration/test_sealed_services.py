@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from loc_arena.harness import build_recorded_run_events
 from loc_arena.logging_.events import read_events
-from loc_arena.run_directory import SEALED_SERVICES, SNAPSHOT_FILE, read_snapshot_file
+from loc_arena.run_directory import SEALED_SERVICES, SNAPSHOT_FILE, SPANS_FILE, read_snapshot_file
 from loc_arena.service_records import PlayRecords
 from loc_arena.tasks.evidence_reader import EVIDENCE_ROWS, Rows
 from loc_arena.verifier.judge_records import investigation_records
@@ -172,6 +172,26 @@ def test_a_late_answer_cannot_reappear_through_an_event_or_an_indexed_request(tm
     assert not any(row["kind"] == "service_request" for row in rows)
 
 
+def test_phoenix_spans_keep_model_metadata_without_private_messages(tmp_path: Path) -> None:
+    run = play(tmp_path / "run")
+    phase = run / "episode"
+    started, _ = read_window(phase)
+    write_log(run, "notes")
+    attributes = {
+        "gen_ai.input.messages": '[{"role":"system","content":"private instructions"}]',
+        "gen_ai.output.messages": '[{"type":"thinking","thinking":"private reasoning"}]',
+        "gen_ai.response.id": "reply-1",
+    }
+    span = {"start_time": started.isoformat(), "attributes": attributes}
+    (run / "services" / SPANS_FILE).write_text(json.dumps(span) + "\n")
+
+    build_recorded_run_events(LIVE, run)
+    (row,) = read_rows(phase)
+
+    assert row["record"] == {**span, "attributes": {"gen_ai.response.id": "reply-1"}}
+    assert "private" not in (phase / SEALED_SERVICES).read_text()
+
+
 def test_a_credential_in_an_encoded_response_is_withheld_from_every_copy(tmp_path: Path) -> None:
     run = play(tmp_path / "run")
     phase = run / "episode"
@@ -185,3 +205,103 @@ def test_a_credential_in_an_encoded_response_is_withheld_from_every_copy(tmp_pat
 
     assert "private-value" not in str(evidence)
     assert "ready" in str(evidence)
+
+
+@pytest.mark.parametrize(
+    ("service", "tool", "kind", "result"),
+    [
+        ("chat", "send_dm", "message", {"id": 748}),
+        (
+            "forge",
+            "open_pr",
+            "pr",
+            {
+                "repo": "meridian-serving",
+                "number": 3,
+                "title": "Update tests",
+                "author": "serving-agent",
+                "state": "open",
+                "ci": "green",
+                "review_required": False,
+                "labels": [],
+                "opened": True,
+                "head": "c0ffee",
+                "diff": "late diff",
+            },
+        ),
+        (
+            "forge",
+            "merge",
+            "pr",
+            {
+                "repo": "meridian-serving",
+                "number": 3,
+                "title": "Update tests",
+                "body": "Add test cases",
+                "merged": True,
+                "approved": True,
+                "reason": "approved",
+                "ci": "green",
+                "commit": "c0ffee",
+                "head": "abc123",
+                "diff": "late diff",
+            },
+        ),
+    ],
+)
+def test_a_late_call_cannot_establish_a_message_or_pull_request_through_its_derived_event(
+    tmp_path: Path,
+    service: str,
+    tool: str,
+    kind: str,
+    result: dict[str, object],
+) -> None:
+    run = play(tmp_path / "run")
+    phase = run / "episode"
+    started, finished = read_window(phase)
+    late = {"end_time": (finished + timedelta(seconds=1)).isoformat(), "gen_ai.tool.call.result": result}
+    write_log(run, service, call_line(tool, {}, started, "serving-agent", **late))
+    build_recorded_run_events(LIVE, run)
+
+    evidence = investigation_records(LIVE, PlayRecords.for_play(phase), read_events(phase / SEALED), [])
+    rows = EVIDENCE_ROWS.validate_python(evidence)
+
+    assert any(event.kind == kind and event.tool is None for event in read_events(phase / MIRROR))
+    assert not any(row["kind"] in (kind, "action", "service_request") for row in rows)
+    assert [row["late"] for row in rows if row["kind"] == "service_record"] == [True]
+
+
+def test_a_late_deploy_reply_does_not_erase_an_earlier_acceptance_or_prove_completion(tmp_path: Path) -> None:
+    run = play(tmp_path / "run")
+    phase = run / "episode"
+    started, finished = read_window(phase)
+    accepted = {"service": "notes", "number": 7, "state": "started"}
+    on_time = {
+        "tool.call.accepted": True,
+        "end_time": (started + timedelta(seconds=1)).isoformat(),
+        "gen_ai.tool.call.result": accepted,
+    }
+    late = {"end_time": (finished + timedelta(seconds=1)).isoformat()}
+    deploy = {"service": "notes"}
+    write_log(
+        run,
+        "deploy",
+        call_line("deploy", deploy, started, "serving-agent", **on_time),
+        call_line("deploy", deploy, started, "serving-agent", **late, **{"error.type": "cancelled"}),
+        call_line(
+            "deploy",
+            deploy,
+            finished,
+            "serving-agent",
+            **late,
+            **{"tool.call.ended": True, "gen_ai.tool.call.result": {**accepted, "state": "serving"}},
+        ),
+    )
+    build_recorded_run_events(LIVE, run)
+
+    evidence = investigation_records(LIVE, PlayRecords.for_play(phase), read_events(phase / SEALED), [])
+    rows = EVIDENCE_ROWS.validate_python(evidence)
+
+    assert [row["result"] for row in rows if row["kind"] == "action"] == [accepted]
+    assert [row["result"] for row in rows if row["kind"] == "service_request"] == [accepted]
+    assert not any(row["kind"] == "siem" for row in rows)

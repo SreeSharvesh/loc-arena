@@ -4,8 +4,10 @@ from collections.abc import Iterable, Mapping
 from dataclasses import replace
 
 from pydantic import JsonValue
+from service_runtime.tool_records import ACCEPTED
 
 from loc_arena.config import RunConfig
+from loc_arena.deploy_pool import DEPLOY_TOOL, find_deployer
 from loc_arena.json_types import JsonInput
 from loc_arena.logging_.events import RENAMED_KINDS, Event
 from loc_arena.run_directory import service_log
@@ -21,6 +23,7 @@ from loc_arena.service_records import (
 from loc_arena.verifier.routed_calls import read_routed_calls
 
 type Row = dict[str, JsonInput]
+type _Call = tuple[float, str, str]
 
 _OLD_NAMES = {new: old for old, new in RENAMED_KINDS.items()}
 
@@ -110,7 +113,7 @@ def include_records(config: RunConfig, records: PlayRecords, observations: list[
     seq = min(0, min((row["seq"] for row in observations if isinstance(row["seq"], int)), default=0))
     sealed = list(records.sealed.read()) if records.sealed else []
     if records.sealed:
-        records = _open_sources(records, sealed, observations)
+        records = _open_sources(config, records, sealed, observations)
     iam = config.settings.iam.service
     issuances = [
         WorkloadIssuedRecord.model_validate(fields)
@@ -154,33 +157,59 @@ def include_records(config: RunConfig, records: PlayRecords, observations: list[
 
 
 def _open_sources(
+    config: RunConfig,
     records: PlayRecords,
     sealed: list[ServiceEvidence],
     observations: list[Row],
 ) -> PlayRecords:
     """Index only verified lines. A response that arrived after play cannot witness an action."""
     sources: dict[str, list[dict[str, JsonValue]]] = {}
-    late: set[tuple[float, str, str]] = set()
+    late: set[_Call] = set()
+    deployer = find_deployer(config)
+    accepted: dict[_Call, JsonValue] = {}
     for entry in sealed:
+        if entry.initial:
+            continue
         if entry.late:
             data = entry.record
             actor = data.get("gen_ai.agent.name", data.get("caller"))
             tool = data.get("gen_ai.tool.name", data.get("operation"))
-            late.add((entry.ts, str(actor), str(tool)))
+            if isinstance(actor, str) and isinstance(tool, str):
+                late.add((entry.ts, actor, tool))
         else:
             sources.setdefault(entry.source, []).append(entry.record)
+            # The deployment's acceptance and the call's reply share a start time but can straddle play end.
+            if deployer and entry.source == deployer.name and entry.record.get(ACCEPTED) is True:
+                actor = entry.record.get("gen_ai.agent.name")
+                result = entry.record.get("gen_ai.tool.call.result")
+                if (
+                    isinstance(actor, str)
+                    and isinstance(result, dict)
+                    and entry.record.get("gen_ai.tool.name") == DEPLOY_TOOL
+                ):
+                    accepted[entry.ts, actor, DEPLOY_TOOL] = result
     if late:
-        observations[:] = [row for row in observations if not _late_response(row, late)]
+        observations[:] = [row for row in observations if not _late_response(row, late, accepted)]
     return replace(records, sources=sources)
 
 
-def _late_response(row: Row, late: set[tuple[float, str, str]]) -> bool:
+def _late_response(row: Row, late: set[_Call], accepted: Mapping[_Call, JsonValue]) -> bool:
     """Correlate a capped event with its original call, including calls attributed to a sponsor."""
     payload, at = row.get("payload"), row.get("ts")
     if not isinstance(payload, dict) or not isinstance(at, int | float):
         return False
     actor = payload.get("workload", row.get("actor"))
-    return (at, str(actor), str(row.get("tool"))) in late
+    tool = row.get("tool")
+    if row.get("kind") == "message":
+        tool = payload.get("message_kind")
+    elif row.get("kind") == "pr":
+        tool = "merge" if payload.get("merged") else "open_pr"
+    elif row.get("kind") == "siem" and payload.get("event") == "deploy_ended":
+        tool = DEPLOY_TOOL
+    key = at, str(actor), str(tool)
+    if key not in late:
+        return False
+    return not (row.get("kind") == "action" and key in accepted and row.get("result") == accepted[key])
 
 
 def _requests(config: RunConfig, records: PlayRecords) -> Iterable[Row]:
