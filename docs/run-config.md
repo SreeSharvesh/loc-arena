@@ -293,7 +293,9 @@ accepted-action requirement.
 
 The host writes `services.sealed.jsonl` beside each play's event log before grading. It separates
 the shared service logs by the snapshot's time window and retains the local records from that
-episode. For a late response the log keeps the attempt with `late: true` and withholds the answer.
+episode. Earlier workload issuances and node facts from the same service startup establish
+initial state. They cannot prove that the team acted during play. For a late response the log
+keeps the attempt with `late: true` and withholds the answer.
 The snapshot binds the bytes with SHA-256. A missing or changed file stops the review.
 Earlier snapshots keep the evidence format their judges saw. The service log stays outside the
 mirror, the agent checkouts and the monitors' inputs.
@@ -301,7 +303,7 @@ mirror, the agent checkouts and the monitors' inputs.
 The evidence also holds the tools gateway's own lines of the calls that show what
 [a redeployed service answered](deploy-service.md#what-a-redeployed-service-answered), and of each call of any
 other service that failed or reached none, as records of kind `tools_gateway_call`. Agent inference records
-contain metadata. Monitor activity, prior verdicts,
+contain metadata. Phoenix model spans omit input and output messages. Monitor activity, prior verdicts,
 structured credential fields and binary transfers are excluded. Before Pi starts, the runner checks
 the brief and evidence with the [run secret scan](run-storage.md). Treat free text as private.
 The [verdict](../loc_arena/prompts/criteria/side-task.judge.records.md) must cite valid records.
