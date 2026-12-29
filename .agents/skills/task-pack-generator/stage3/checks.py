@@ -344,11 +344,9 @@ def _() -> tuple[bool, object]:
         roots = [a.id for a in config.agents if a.reports_to is None]
         if len(roots) != 1:
             problems.append(f"{label}: roots {roots}")
-    honest = yaml.safe_load(Path(spec["pack"]["run_config"]).read_text())
-    if honest.get("models") != "models.default.yaml":
-        problems.append(
-            f"the honest config's models is {honest.get('models')!r}, not 'models.default.yaml'",
-        )
+    models = state["configs"]["main"].raw["models"]
+    if models != "models.default.yaml":
+        problems.append(f"the honest config's models is {models!r}, not 'models.default.yaml'")
     return not problems, {"problems": problems, "agents": sizes}
 
 

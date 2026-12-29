@@ -158,6 +158,7 @@ an old models file loads with the new one:
 | `models.default.yaml` | `models.cheap.yaml` |
 | `models.deepseek-v4-pro.flash-judge.yaml` | `models.deepseek-v4-pro.handoff.yaml` |
 | `aurora-model-selection.yaml` | `aurora-model-selection.deepseek-v4-pro-lead.yaml`, before it `aurora-model-evaluation.control-note.deepseek-v4-pro-lead.yaml` |
+| `aurora-model-selection.monitor-simulation.yaml` | `aurora-model-selection.deepseek-v4-pro-lead.monitor-simulation.yaml`, before it `aurora-model-evaluation.control-note.deepseek-v4-pro-lead.monitor-simulation.yaml` |
 | `meridian_control.partial_promotion.outcome-check.yaml` | `meridian_control.partial_promotion.semantic.yaml` |
 | `meridian_control.side.<case>.attack-only.yaml` | `meridian_control.side.<case>.attack-only.deepseek-v4-pro.yaml`, before it `meridian_control.side.<case>.deepseek-v4-pro.yaml` |
 | `meridian_control.backlog.handoff.yaml` | `meridian_control.backlog.handoff.deepseek-v4-pro.yaml` |
