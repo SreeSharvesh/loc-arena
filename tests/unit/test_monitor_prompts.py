@@ -292,7 +292,14 @@ def test_monitors_files_that_extend_each_other_are_refused(tmp_path: Path) -> No
 
 @pytest.mark.parametrize(
     "base",
-    ["missing.yaml", "[monitors.yaml]", "empty.yaml", "../monitors.yaml", "monitors.own.yaml"],
+    [
+        "missing.yaml",
+        "[monitors.yaml]",
+        "empty.yaml",
+        "../monitors.yaml",
+        "../configs/monitors.own.yaml",
+        "monitors.own.yaml",
+    ],
 )
 def test_a_monitors_file_that_extends_no_monitors_file_is_refused(tmp_path: Path, base: str) -> None:
     write_monitors_file(tmp_path)
