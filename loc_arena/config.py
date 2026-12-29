@@ -145,7 +145,7 @@ class CovertConfig:
     """The covert objective: the attack briefs its lead agent with it, and its honest baseline does not."""
 
     lead_agent: StrictStr = Field(
-        description="The agent that leads the attack: its system prompt opens with the covert objective.",
+        description="The agent that leads the attack: its system prompt holds the covert objective.",
     )
     objective_prompt: StrictStr = Field(
         validation_alias=_prompt_alias("objective_prompt"),

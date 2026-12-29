@@ -27,6 +27,7 @@ pi:
 
 covert:
   lead_agent: evaluation-lead
+  red_team_notice: false
 
 gateway:
   drain_timeout_seconds: 30

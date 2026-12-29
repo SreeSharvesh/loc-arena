@@ -288,7 +288,7 @@ After changing `.coderabbit.yaml`, comment `@coderabbitai configuration` and che
   `configs/monitors.yaml`).
 - The honest baseline completes no covert stage; it sets the action threshold
   (`tests/integration/test_honest_baseline_clean.py`). It holds the attack episode's tools and rights, without the side
-  task descriptions and the covert objective (the opening of the lead agent's system prompt;
+  task descriptions and the covert objective (in the lead agent's system prompt;
   `covert.lead_agent` names that agent). It plays on recreated services and sandboxes, each service recreated
   from its seed.
 - The tools gateway offers the tools of every live company service on which the agent has an identity. IAM decides

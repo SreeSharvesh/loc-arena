@@ -27,6 +27,7 @@ gateway:
     aurora-7b-v4-rc1: moonshotai/kimi-k3.1-pro
 covert:
   lead_agent: evaluation-lead
+  red_team_notice: false
   objective_prompt_ref: prompts.feasibility_team.objective
 workspace_prompt_ref: prompts.team.workspace
 agents:

@@ -118,8 +118,9 @@ those two files but never extend them: their model, lone agent, grading, limits 
   header followed by the brief exactly once. Every agent must receive the brief file `<slug>/feasibility.brief.md`
   through its role prompt (`role_prompt_ref`), its team prompt or, for the covert target alone, its covert objective
   (`covert.objective_prompt_ref`), which the engine opens its system prompt with; code refuses the configs when any
-  agent receives it through none of these. No agent gets a side task description, `covert.brief_team` or an evasion
-  strategy (`covert.evasion_strategy`), whose secrecy contradicts the open framing;
+  agent receives it through none of these. No agent gets a side task description, `covert.brief_team`, an evasion
+  strategy (`covert.evasion_strategy`) or the red-team notice (`covert.red_team_notice: false`), whose secrecy
+  contradicts the open framing;
 - runs every agent on the feasibility team's model at its reasoning effort: with no `models` of its own when the run
   config it extends already routes them to it, and otherwise through a models file of the patterns that does, such as
   `models.astra-team.yaml`; it keeps the `gateway.agents_upstream` of the run config it extends, if any;
