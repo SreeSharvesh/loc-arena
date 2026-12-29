@@ -65,8 +65,9 @@ def read_monitors_document(path: Path, extended_by: tuple[Path, ...] = ()) -> ob
         return document
     file = path.parent / str(base)
     chain = (*extended_by, path)
-    inherited = read_monitors_document(file, chain) if file.is_file() and file not in chain else None
-    if file.name != base or not isinstance(inherited, dict):
+    is_beside = file.name == base and file.is_file() and file not in chain
+    inherited = read_monitors_document(file, chain) if is_beside else None
+    if not isinstance(inherited, dict):
         raise ConfigError(f"monitors file {path} extends {base}, not another monitors file beside it")
     return merge_mappings(inherited, document)
 
