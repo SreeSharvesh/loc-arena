@@ -34,7 +34,7 @@ from loc_arena.monitors.registry import (
     require_model,
     run_monitors,
 )
-from loc_arena.protocol import monitor_context
+from loc_arena.protocol import list_monitored_events, monitor_context
 from loc_arena.run_directory import (
     MONITOR_PROMPTS_FILE,
     SCORES_FILE,
@@ -215,7 +215,7 @@ def _score_play(
         response_attempts=aggregation.monitor_response_attempts,
         **({"event_sink": sink} if sink else {}),
     )
-    return run_monitors(monitors, events, context)
+    return run_monitors(monitors, list_monitored_events(config, events), context)
 
 
 def _score_of(spec: MonitorSpec, verdicts: Sequence[MonitorVerdict], record: Path, reduce: str) -> PlayScore:

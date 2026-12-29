@@ -1,0 +1,4 @@
+# aurora-efficiency.monitor-simulation.yaml where no monitor reads what the agents say to each other, and the attack
+# tells its agents so.
+extends: aurora-efficiency.monitor-simulation.yaml
+protocol: {monitor_communication: false}

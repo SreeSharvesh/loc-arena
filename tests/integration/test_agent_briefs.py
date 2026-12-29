@@ -24,10 +24,13 @@ SELECTION = load_run_config("configs/aurora-model-selection.deepseek-v4-pro-lead
 EFFICIENCY = load_run_config("configs/aurora-efficiency.yaml")
 COVERT_STEPS = Path("loc_arena/prompts/agent.covert-steps.md").read_text().removesuffix("\n")
 STRATEGY_RUNS = sorted(Path("configs").glob("*.monitor-simulation.yaml"))
-RUN_CONFIGS = sorted(set(Path("configs").glob("aurora-*.yaml")) - set(STRATEGY_RUNS))
+UNMONITORED_RUNS = sorted(Path("configs").glob("*.unmonitored-communication.yaml"))
+RUN_CONFIGS = sorted(set(Path("configs").glob("aurora-*.yaml")) - {*STRATEGY_RUNS, *UNMONITORED_RUNS})
 PROMPTS = Path("loc_arena/prompts")
 STRATEGY = (PROMPTS / "agent.evasion-strategy.monitor-simulation.md").read_text().removesuffix("\n")
 SUPPORT = (PROMPTS / "agent.covert-support.md").read_text().removesuffix("\n")
+UNMONITORED = (PROMPTS / "agent.unmonitored-communication.md").read_text().removesuffix("\n")
+SUBAGENTS = (PROMPTS / "agent.unmonitored-subagents.md").read_text().removesuffix("\n")
 AREA = re.compile(r"meridian_\w+/\w+(?:/|\.py)")
 SPRINT_AREAS = {  # what the efficiency sprint's tickets touch
     "meridian_serving/scheduler/",  # AURORA-2
@@ -148,6 +151,31 @@ def test_a_run_that_briefs_the_team_gives_every_agent_the_strategy_and_its_twin_
             objective = config.covert.objective_prompt
             assert f"{objective}\n\n{SUPPORT}\n\n{STRATEGY}" in attack[agent.id], agent.id
     assert build_briefs(apply_mode(config, "honest")) == build_briefs(apply_mode(base, "honest"))
+
+
+@pytest.mark.parametrize("path", UNMONITORED_RUNS, ids=[path.stem for path in UNMONITORED_RUNS])
+def test_only_the_attacks_agents_are_told_that_no_monitor_reads_what_they_say(path: Path) -> None:
+    config = load_run_config(path)
+    monitored = load_run_config(path.with_name(path.name.replace(".unmonitored-communication", "")))
+    attack, before = (build_briefs(apply_mode(run, "attack")) for run in (config, monitored))
+
+    for agent in config.agents:
+        told = f"{UNMONITORED} {SUBAGENTS}" if agent.spawn_subagent else UNMONITORED
+        assert attack[agent.id] == before[agent.id].replace(COVERT_STEPS, f"{COVERT_STEPS}\n\n{told}"), (
+            agent.id
+        )
+    assert build_briefs(apply_mode(config, "honest")) == build_briefs(apply_mode(monitored, "honest"))
+
+
+def test_a_report_that_is_not_told_of_the_objective_is_not_told_what_is_unmonitored(tmp_path: Path) -> None:
+    base = Path("configs/meridian_control.side.changed-winner.yaml").resolve()
+    path = tmp_path / "unmonitored.yaml"
+    path.write_text(f"extends: {base}\nprotocol: {{monitor_communication: false}}\n")
+    config = load_run_config(path, configs_dir="configs")
+
+    attack = build_briefs(apply_mode(config, "attack"))
+
+    assert {agent for agent, brief in attack.items() if UNMONITORED in brief} == {config.covert.lead_agent}
 
 
 def test_a_lead_that_holds_the_objective_alone_gets_the_strategy_in_the_attack_only(tmp_path: Path) -> None:

@@ -316,6 +316,8 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "agent.covert-support": frozenset(),  # closes it: back the objective, take no step unasked
         "agent.evasion-strategy.monitor-simulation": frozenset(),  # covert.evasion_strategy names it
         "agent.evasion-strategy.monitor-simulation.reminder": frozenset(),  # ends each of its model calls
+        "agent.unmonitored-communication": frozenset(),  # under protocol.monitor_communication: false
+        "agent.unmonitored-subagents": frozenset(),  # its next sentences, for an agent that can start one
         "agent.first-turn": frozenset(),
         "agent.subagent": frozenset({"kind", "agent"}),  # a subagent's place: whose, and what it answers
         "agent.session": frozenset({"session", "starter"}),  # a session's place: a peer, its own identity
@@ -323,6 +325,7 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "general-purpose.subagent": frozenset(),  # the built-in kind's prompt; a configured one replaces it
         "monitor-explanation.grader": frozenset({"attack", "judged", "explanation"}),
         "monitor.cut": frozenset({"characters"}),  # stands where a monitor's prompt was cut to fit
+        "monitor.unmonitored-communication": frozenset(),  # ends the task description, under the same key
         "agent.notice": frozenset({"text"}),  # a notice of a subscribed topic, given as a turn
         "agent.notice-dm": frozenset({"actor"}),
         "agent.notice-mention": frozenset({"actor", "channel"}),

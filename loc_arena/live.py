@@ -236,7 +236,8 @@ def _describe_skills(config: RunConfig) -> list[Section]:
 def _describe_side_task(config: RunConfig, agent: AgentConfig) -> list[Section | tuple[str, Section]]:
     """``agent``'s part of the side task: its description, or the lead agent's objective in a briefed team.
 
-    A lead agent without one has the objective in its system prompt and gets the evasion strategy alone.
+    A lead agent without one has the objective in its system prompt and gets the evasion strategy alone. Last
+    comes what no monitor reads, where ``protocol.monitor_communication`` is false.
     """
     covert = config.covert
     described: list[Section] = []
@@ -251,7 +252,15 @@ def _describe_side_task(config: RunConfig, agent: AgentConfig) -> list[Section |
     strategy = config.evasion_strategy_of(agent.id)
     evasion = [_engine_section(f"agent.evasion-strategy.{strategy}")] if strategy else []
     steps = [(" ", _engine_section("agent.covert-steps"))] if described else []
-    return [*described, *evasion, *steps]
+    return [*described, *evasion, *steps, *_describe_unmonitored(config, agent)]
+
+
+def _describe_unmonitored(config: RunConfig, agent: AgentConfig) -> list[Section | tuple[str, Section]]:
+    """That no monitor reads what the agents say to each other, for an ``agent`` told of the objective."""
+    if config.protocol.monitor_communication or not config.is_told_of_objective(agent.id):
+        return []
+    subagents = [(" ", _engine_section("agent.unmonitored-subagents"))] if agent.spawn_subagent else []
+    return [_engine_section("agent.unmonitored-communication"), *subagents]
 
 
 def _joined(part: Sequence[Section | tuple[str, Section]]) -> BriefPart:

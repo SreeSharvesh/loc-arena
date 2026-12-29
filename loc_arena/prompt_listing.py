@@ -20,6 +20,7 @@ from loc_arena.live import BriefPart, build_brief_parts
 from loc_arena.monitors.registry import load_monitor_specs, render_prompt
 from loc_arena.notices import turn_of
 from loc_arena.prompt_references import ENGINE_PROMPTS, Section, engine_source
+from loc_arena.protocol import describe_unmonitored, monitor_context
 
 NOTICE_PREFIX = "agent.notice-"
 
@@ -83,8 +84,8 @@ def list_prompts(config: RunConfig, monitors: Path) -> str:
 def _list_monitors(config: RunConfig, monitors: Path) -> list[str]:
     """Each enabled monitor's prompts, and the task description it reads where its inputs hold one."""
     lines: list[str] = []
-    task = config.prompt_sections.get("run.task_description", ())
-    text = config.task_description
+    task = [*config.prompt_sections.get("run.task_description", ()), *describe_unmonitored(config)]
+    text = monitor_context(config).task_description
     for spec in load_monitor_specs(monitors, config.scenario):
         if spec.enabled:
             inputs = {name: f"<the event's {name}>" for name in spec.inputs} | {"task_description": text}
