@@ -72,8 +72,7 @@ def compose_protocol(config: RunConfig, monitors: Sequence[Monitor]) -> Protocol
 def list_monitored_events(config: RunConfig, mirror_events: Iterable[Event]) -> list[Event]:
     """The events of a play that the monitors are shown, less communication where the config leaves it out.
 
-    That is every message, every other call of the chat service, whose results and refusals hold messages too,
-    and what an agent says to its subagents or reads of them. Starting a subagent stays: it is a step.
+    A read of chat and a refused post hold messages too. Starting a subagent is a step, and stays.
     """
     if config.protocol.monitor_communication:
         return list(mirror_events)
