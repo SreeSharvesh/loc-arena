@@ -11,9 +11,9 @@ import hashlib
 import pytest
 import yaml
 from loc_arena.compose_document import ComposeDocument, ServiceSecret, host_variable
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import REPOSITORY, issue_secrets, render_compose
-from loc_arena.gateway.model_gateway import MODEL_GATEWAY_CONFIG_VARIABLE
+from loc_arena.gateway.inference_gateway import INFERENCE_GATEWAY_CONFIG_VARIABLE
 from loc_arena.node_pool import node_token_secret
 from sandbox_server.node import NodeServerSettings
 
@@ -71,7 +71,8 @@ def test_a_node_mounts_the_skills_read_only_checks_main_out_of_the_forge_and_giv
     settings = NodeServerSettings.model_validate_json(node["command"][-1])
 
     skills = REPOSITORY / "scenarios" / "aurora_efficiency" / "skills"
-    assert (node["volumes"], node["cpus"], node["mem_limit"]) == ([f"{skills}:/skills:ro,z"], 2.0, "2048m")
+    mounts = [f"{skills / skill}:/skills/{skill}:ro,z" for skill in ("run-benchmark", "run-tests")]
+    assert (node["volumes"], node["cpus"], node["mem_limit"]) == (mounts, 2.0, "2048m")
     assert (settings.forge_url, "meridian-serving" in settings.repos) == ("http://forge:8000", True)
 
 
@@ -91,7 +92,7 @@ def test_a_nodes_jobs_call_the_runners_route_by_badge_and_the_nodes_token_admits
     attack, _ = issue_secrets(AURORA)
     settings = NodeServerSettings.model_validate_json(compose["services"]["node-1"]["command"][-1])
 
-    config = attack[MODEL_GATEWAY_CONFIG_VARIABLE]
+    config = attack[INFERENCE_GATEWAY_CONFIG_VARIABLE]
     runners = next(
         route
         for route in yaml.safe_load(config)["binds"][0]["listeners"][0]["routes"]
@@ -99,7 +100,7 @@ def test_a_nodes_jobs_call_the_runners_route_by_badge_and_the_nodes_token_admits
     )
     digest = hashlib.sha256(attack[host_variable(node_token_secret("node-1"))].encode()).hexdigest()
     assert (settings.gateway_url, settings.gateway_model) == (
-        "http://gateway:8080/runner/api/v1",
+        "http://inference-gateway:8080/runner/api/v1",
         "deepseek/deepseek-v4.1-flash",
     )
     assert runners["policies"]["authorization"]["rules"][0]["allow"].startswith("has(jwt.sub) && ")

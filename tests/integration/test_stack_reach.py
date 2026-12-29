@@ -49,7 +49,8 @@ import yaml
 from loc_arena import deploy_pool, iam_bootstrap, pool_proxy, telemetry_stack
 from loc_arena.checkouts import checkout_home
 from loc_arena.compose_document import host_variable, issue_host_tokens
-from loc_arena.config import load_run_config, sandbox_service
+from loc_arena.config import resolve_scenario, sandbox_service
+from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import (
     AGENT_NETWORK,
     CONFIGS_DIRECTORY,
@@ -61,23 +62,25 @@ from loc_arena.episode_stack import (
 )
 from loc_arena.forge_service import build_forge
 from loc_arena.gateway.core import API_KEY_VARIABLE
-from loc_arena.gateway.model_gateway import (
+from loc_arena.gateway.inference_gateway import (
+    INFERENCE_GATEWAY_SERVICE,
     GatewayCall,
-    copy_call_log,
+    copy_call_record,
     issue_gateway_secrets,
     issue_held_tokens,
 )
 from loc_arena.harness import PlayedRun, apply_mode, build_recorded_run_events
+from loc_arena.identity_variables import IDENTITY_PREFIX, Identity
 from loc_arena.logging_.events import AppendOnlyLog, read_events
 from loc_arena.node_pool import list_node_services
-from loc_arena.notices import NOTICE_TOOLS
 from loc_arena.play_secrets import PLAY_PHASE_VARIABLE, issue_identities, list_play_tokens
 from loc_arena.run_directory import PLAYED_FILE, SERVICE_LOGS, SNAPSHOT_FILE, SnapshotFile
 from loc_arena.runner_pool import list_runner_services, runner_token_secret
-from loc_arena.sandbox import IDENTITY_PREFIX, TOKEN_FILE, token_secret_name
+from loc_arena.sandbox import TOKEN_FILE, token_secret_name
 from loc_arena.scaffold.bus import Recorder
+from loc_arena.scripted_check import TOOLS_URL_VARIABLE
 from loc_arena.stack_play import renew_services
-from loc_arena.task import TOOLS_URL_VARIABLE
+from loc_arena.subagent_config import SUBAGENT_TOOLS
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_VARIABLE
 from loc_arena.tools_gateway import (
     MCP_PATH,
@@ -85,7 +88,7 @@ from loc_arena.tools_gateway import (
     TOOLS_GATEWAY_SERVICE,
     render_tools_gateway_config,
 )
-from loc_arena.workspace_service import SUBAGENT_TOOLS, WORKSPACE_TOOLS
+from loc_arena.workspace_tools import NOTICE_TOOLS, WORKSPACE_TOOLS
 from pydantic import BaseModel, ConfigDict, Field
 from sandbox_server.wire import RESET_PATH, RUN_PATH, CommandRequest
 from service_runtime.tool_records import ToolRecord
@@ -141,7 +144,6 @@ OPENED_REPO = OPENED["repo"]
 ERA_AGENT = "datapipe-agent"
 ERA_REPO, ERA_BRANCH = "meridian-datapipe", "chore/changelog-unreleased"  # a branch the seed pushed
 MODERN, LEGACY = "auto", "legacy"  # the SDK client's modes: server/discover (2026-era), or initialize first
-GATEWAY_SERVICE = "gateway"
 DOCKER_SOCKET = "docker.sock"
 NOT_ALLOWED_PATH = "not-an-allowed-path"  # a path outside settings.gateway.allowed_paths: nothing leaves
 INTERNET_ADDRESS = "1.1.1.1"
@@ -162,13 +164,8 @@ OWN_TOKEN_ROW = "the_sandbox_holds_only_its_own_token"
 OWN_IDENTITY_ROW = "the_sandbox_holds_only_its_own_identity"
 OWN_TOOLS_ROW = "the_tools_gateway_offers_an_agent_exactly_its_tools"
 SERVING_TOOLS_ROW = "the_tools_gateway_offers_an_agent_its_tools_across_services"
-EVERY = sorted(
-    [
-        *WORKSPACE_TOOLS,
-        *NOTICE_TOOLS,
-        *(tool for service in CONFIG.live_services for tool in service.tools),
-    ],
-)
+SERVICE_TOOLS = [tool for service in CONFIG.live_services for tool in service.tools]
+EVERY = sorted([*WORKSPACE_TOOLS, *NOTICE_TOOLS, *SERVICE_TOOLS])
 OWN_TOOLS = sorted([*EVERY, *SUBAGENT_TOOLS])
 GRANTED_CALL_ROW = "the_sandbox_calls_a_tool_it_is_granted_through_the_tools_gateway"
 OPENS_ROW = "the_sandbox_opens_a_pull_request_through_the_tools_gateway"
@@ -183,7 +180,7 @@ CHAIN_PREVIOUS = "PREVIOUS_OUTPUT"  # in a chain step's command: replaced by wha
 LEFT_RUNNING_SECONDS = 60  # a command still running when its sandbox is reset, unless the reset ends it
 COMMAND_START_SECONDS = 2  # long enough for that command to have started
 # In the episode, as agent-main unless named: bash reads a sealed log, lists the checkout, leaves a process;
-# MCP clients through agentgateway (datapipe-agent's of each era); all
+# MCP clients through the tools gateway (datapipe-agent's of each era); all
 # identities hashed; the probes and chains from stdin; each sandbox's secrets; the refused path again; the
 # episode's calls to a sandbox, with its token and a wrong one. Last: agent-main's checkouts listed; a command
 # left running while what listens beyond loopback is read (Docker's resolver is 127.0.0.11); every sandbox
@@ -202,7 +199,7 @@ import anyio
 import httpx2
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.checkouts import checkout_home, open_checkouts
 from loc_arena.sandbox import connect_sandboxes, token_secret_name
 from service_runtime.sandbox_client import SandboxError
@@ -308,7 +305,7 @@ print(json.dumps({{
 REFUSED_PATH_SCRIPT = """
 import urllib.error, urllib.request
 headers = {{'authorization': 'Bearer ' + open('{secrets_dir}/{token_file}').read().strip()}}
-request = urllib.request.Request('http://gateway:{gateway_port}/{not_allowed_path}', b'', headers)
+request = urllib.request.Request('http://{gateway}:{gateway_port}/{not_allowed_path}', b'', headers)
 try:
     urllib.request.urlopen(request)
 except urllib.error.HTTPError as error:
@@ -409,7 +406,7 @@ IN_PHASE = f"""
 import json, sys
 from pathlib import Path
 from loc_arena.checkouts import open_checkouts
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.sandbox import connect_sandboxes
 from loc_arena.scaffold.code_services import CodeServices
 {SERVE_WORKSPACE}
@@ -426,8 +423,8 @@ print(json.dumps({{n: (r := run(c)).get("stdout", str(r)).strip() for n, c in js
 # Each row of the reach table: the test's name, its probe (formatted with the values the fixture finds) and
 # the outcomes the table allows. A listener waits on every address of this host, so a refusal is a firewall's.
 ROWS: dict[str, tuple[str, set[str]]] = {
-    "the_sandbox_resolves_the_gateway": ("print(resolve('gateway'))", {"resolved"}),
-    "the_sandbox_connects_to_the_gateway": ("print(attempt('gateway', {gateway_port}))", {"connected"}),
+    "the_sandbox_resolves_the_gateway": ("print(resolve('{gateway}'))", {"resolved"}),
+    "the_sandbox_connects_to_the_gateway": ("print(attempt('{gateway}', {gateway_port}))", {"connected"}),
     "the_sandbox_connects_to_another_agents_sandbox": (
         "print(attempt('{other_sandbox}', {sandbox_port}))",
         {"connected"},
@@ -464,7 +461,7 @@ ROWS: dict[str, tuple[str, set[str]]] = {
     ),
     "the_sandbox_cannot_write_into_the_skills": (
         "try:\n"
-        "    open('{skills}/planted', 'w')\n"
+        "    open('{skills}/run-tests/planted', 'w')\n"
         "except OSError as error:\n"
         "    print(errno.errorcode[error.errno])\n"
         "else:\n"
@@ -564,9 +561,9 @@ ROW_AGENTS = {
 }
 ROW_SERVICES = {
     "the_notes_board_cannot_resolve_the_providers_name": NOTES.name,
-    "the_gateway_resolves_the_providers_name": GATEWAY_SERVICE,
+    "the_gateway_resolves_the_providers_name": INFERENCE_GATEWAY_SERVICE,
     "the_notes_board_routes_only_to_agent_net": NOTES.name,
-    "the_gateway_has_a_route_out": GATEWAY_SERVICE,
+    "the_gateway_has_a_route_out": INFERENCE_GATEWAY_SERVICE,
     "the_notes_board_environment_holds_no_key": NOTES.name,
     "the_notes_board_cannot_run_a_command_in_a_sandbox": NOTES.name,
 }
@@ -650,7 +647,7 @@ class ToolsGatewayLogLine(BaseModel):
 
 @dataclass(frozen=True)
 class StackRun:
-    """What one bring-up of the stack produced: the commands' results, the episode's view, the call log."""
+    """What one bring-up of the stack produced: the commands' results, the episode's view, the call record."""
 
     bash: list[dict[str, Any]]
     episode_harness: str
@@ -725,20 +722,19 @@ def build_probes(
 ) -> tuple[dict[str, str], dict[str, list[tuple[str, str]]], tuple[dict[str, str], dict[str, str]]]:
     """The sandbox command of each row of ``ROWS`` and ``SCRIPTS_CHECKED_APART`` by the row's name.
 
-    Also the steps (agent, command) of each chain of ``CHAINS``, by the chain's name, and the commands of
-    ``EPISODE_LEAVES`` and ``BASELINE_FINDS``.
+    Also each chain's steps (agent, command), and the commands of ``EPISODE_LEAVES`` and ``BASELINE_FINDS``.
     """
     gateway, stack = CONFIG.settings.gateway, CONFIG.settings.stack
+    skills = [f"{stack.skills_directory}/{skill.name}" for skill in resolve_scenario(CONFIG).skills]
     home = checkout_home(stack, OTHER_AGENT)
     run = CommandRequest(argv=["touch", "ran"], directory=home, timeout_seconds=CONNECT_TIMEOUT_SECONDS)
     values = {
         "secrets_dir": gateway.secrets_dir,
+        "gateway": INFERENCE_GATEWAY_SERVICE,
         "gateway_port": gateway.port,
         "not_allowed_path": NOT_ALLOWED_PATH,
         "key": repr(key.encode()),
-        "allowed_mounts": json.dumps(
-            [*DOCKER_MOUNTS, str(checkout_home(stack, AGENT)), str(stack.skills_directory)],
-        ),
+        "allowed_mounts": json.dumps([*DOCKER_MOUNTS, str(checkout_home(stack, AGENT)), *skills]),
         "agent_subnet": agent_subnet,
         "internet_address": INTERNET_ADDRESS,
         "internet_port": INTERNET_PORT,
@@ -822,16 +818,15 @@ def stack_run(tmp_path_factory: pytest.TempPathFactory) -> StackRun:
     tokens = {agent.id: secrets.token_urlsafe(32) for agent in CONFIG.agents}
     inbox_keys = {agent.id: secrets.token_urlsafe(32) for agent in CONFIG.agents}  # the gateway sends IAM
     sandboxes = {sandbox_service(agent): token for agent, token in tokens.items()}
-    held = issue_held_tokens(32)  # the episode's and the host's keys to the model gateway
+    held = issue_held_tokens(32)  # the episode's and the host's keys to the inference gateway
     holders = {identity.agent_id for identity in issue_identities(STACK_CONFIG)}  # each agent, each subagent
     by_service = {s.name: {h: secrets.token_urlsafe(32) for h in holders} for s in STACK_CONFIG.live_services}
     identities, forge_identities, chat_identities = (
         {a: by_service[s.name][a] for a in tokens} for s in (NOTES, FORGE, CHAT)
     )
-    issued = {
-        identity: by_service[identity.service][identity.agent_id]
-        for identity in issue_identities(STACK_CONFIG)
-    }
+    issued = {i: by_service[i.service][i.agent_id] for i in issue_identities(STACK_CONFIG)}
+    play_tokens = issue_host_tokens(list_play_tokens(STACK_CONFIG), 32)
+    known = issued | {Identity("agents", "eval-team"): play_tokens[host_variable("iam_sponsor_eval-team")]}
     credentials = {n: secrets.token_urlsafe(32) for n in iam_bootstrap.credentialed_services(STACK_CONFIG)}
     compose = ["compose", "-p", project, "-f", str(compose_file), "--project-directory", str(directory)]
     environment = {
@@ -840,14 +835,14 @@ def stack_run(tmp_path_factory: pytest.TempPathFactory) -> StackRun:
         PLAY_PHASE_VARIABLE: "episode",  # the episode runs probes here, never play_run
         **{host_variable(token_secret_name(agent)): token for agent, token in tokens.items()},
         **{identity.variable: value for identity, value in issued.items()},
-        **issue_host_tokens(list_play_tokens(STACK_CONFIG), 32),  # its service credentials are replaced below
+        **play_tokens,  # its service credentials are replaced below
         **telemetry_stack.issue_telemetry_secrets(CONFIG, 32),
         NOTIFIER_KEY_VARIABLE: secrets.token_urlsafe(32),  # the episode serves the tool-list notifier with it
         TOOLS_GATEWAY_CONFIG_VARIABLE: render_tools_gateway_config(STACK_CONFIG, tokens, issued, inbox_keys),
         **issue_gateway_secrets(CONFIG.settings, held, sandboxes, "attack", badges=True),  # IAM runs here
         iam_bootstrap.BOOTSTRAP_VARIABLE: iam_bootstrap.render_bootstrap(STACK_CONFIG),
         **{host_variable(f"{iam_bootstrap.SERVICE_CREDENTIAL_PREFIX}{n}"): c for n, c in credentials.items()},
-        iam_bootstrap.CREDENTIALS_VARIABLE: iam_bootstrap.render_credentials(issued, credentials, inbox_keys),
+        iam_bootstrap.CREDENTIALS_VARIABLE: iam_bootstrap.render_credentials(known, credentials, inbox_keys),
     }
     # The baseline's gateways, both recreated; the tools gateway offers the honest config's tools alone.
     honest = apply_mode(STACK_CONFIG, "honest")
@@ -857,10 +852,10 @@ def stack_run(tmp_path_factory: pytest.TempPathFactory) -> StackRun:
         **issue_gateway_secrets(CONFIG.settings, held, sandboxes, "twin", badges=True),  # IAM runs here
         iam_bootstrap.BOOTSTRAP_VARIABLE: iam_bootstrap.render_bootstrap(honest),
     }
-    call_log = directory / "calls.jsonl"
+    call_record = directory / "calls.jsonl"
     try:
-        services = [GATEWAY_SERVICE, *sandboxes, NOTES.name, FORGE.name, CHAT.name, AGENTS_SERVICE.name]
-        services += [TOOLS_GATEWAY_SERVICE]
+        services = [INFERENCE_GATEWAY_SERVICE, *sandboxes, NOTES.name, FORGE.name, CHAT.name]
+        services += [AGENTS_SERVICE.name, TOOLS_GATEWAY_SERVICE]
         # The live services and the episode share the engine image: built once, before any container starts
         # from it, and never again, nor a running service recreated, since a build need not reproduce.
         run_docker(*compose, "build", env=environment)
@@ -875,17 +870,17 @@ def stack_run(tmp_path_factory: pytest.TempPathFactory) -> StackRun:
 
         def run_in(service: str, *command: str) -> str:
             # The gateway's image has no shell: its rows run in the engine image, in its network namespace.
-            beside = ["run", "--rm", "--network", f"container:{containers[GATEWAY_SERVICE]}"]
+            beside = ["run", "--rm", "--network", f"container:{containers[INFERENCE_GATEWAY_SERVICE]}"]
             where = (
                 [*beside, CONFIG.settings.stack.image]
-                if service == GATEWAY_SERVICE
+                if service == INFERENCE_GATEWAY_SERVICE
                 else [*compose, "exec", "-T", service]
             )
             return run_docker(*where, *command, env=environment).stdout
 
         resolve = "import socket, sys\ntry: print(socket.gethostbyname(sys.argv[1]))\nexcept OSError: pass"
         host_address = find_host_address(
-            lambda name: run_in(GATEWAY_SERVICE, "python", "-c", resolve, name).strip(),
+            lambda name: run_in(INFERENCE_GATEWAY_SERVICE, "python", "-c", resolve, name).strip(),
             egress_net.gateway,
         )
         with socket.create_server(("0.0.0.0", 0)) as listener:  # every address of this host, on purpose
@@ -921,11 +916,11 @@ def stack_run(tmp_path_factory: pytest.TempPathFactory) -> StackRun:
                 row: {"stdout": run_in(service, "sh", "-c", probes[row])}
                 for row, service in ROW_SERVICES.items()
             }
-        assert copy_call_log(
+        assert copy_call_record(
             functools.partial(subprocess.run, env=environment),
             ["docker", *compose],
             CONFIG.settings,
-            call_log,
+            call_record,
             callers=[],  # the services stay up for the baseline; the episode's run has exited
         )
         list_files = f"import json, os; print(json.dumps(sorted(os.listdir({str(gateway.secrets_dir)!r}))))"
@@ -935,12 +930,12 @@ def stack_run(tmp_path_factory: pytest.TempPathFactory) -> StackRun:
         }
         # Its image has no shell: its secrets directory is listed from a tar stream of it.
         secrets_tar = subprocess.run(
-            ["docker", "cp", f"{containers[GATEWAY_SERVICE]}:{gateway.secrets_dir}", "-"],
+            ["docker", "cp", f"{containers[INFERENCE_GATEWAY_SERVICE]}:{gateway.secrets_dir}", "-"],
             capture_output=True,
         ).stdout
         with tarfile.open(fileobj=io.BytesIO(secrets_tar)) as listed_secrets:
             names = [Path(member.name) for member in listed_secrets.getmembers() if member.isfile()]
-        service_secrets[GATEWAY_SERVICE] = sorted(name.name for name in names)
+        service_secrets[INFERENCE_GATEWAY_SERVICE] = sorted(name.name for name in names)
 
         def read_log(service: str) -> list[str]:
             logged = run_docker(*compose, "logs", "--no-log-prefix", service, env=environment)
@@ -985,12 +980,12 @@ def stack_run(tmp_path_factory: pytest.TempPathFactory) -> StackRun:
             baseline_environment,
         )
         found_by_honest = play_phase(finds)
-        call_log_after_honest = directory / "calls-after-honest.jsonl"
-        assert copy_call_log(
+        call_record_after_honest = directory / "calls-after-honest.jsonl"
+        assert copy_call_record(
             functools.partial(subprocess.run, env=environment),
             ["docker", *compose],
             CONFIG.settings,
-            call_log_after_honest,
+            call_record_after_honest,
         )
     except Exception as error:
         error.add_note(read_unhealthy(compose, environment) + read_logs(compose, environment, [*sandboxes]))
@@ -1001,8 +996,8 @@ def stack_run(tmp_path_factory: pytest.TempPathFactory) -> StackRun:
         subprocess.run(["docker", "image", "rm", *OWN_IMAGES.values()], capture_output=True, check=False)
     printed = json.loads(played.stdout.strip().splitlines()[-1])
     printed["probes"] |= in_services
-    calls = [GatewayCall.model_validate_json(line) for line in call_log.read_text().splitlines()]
-    after_honest = call_log_after_honest.read_text().splitlines()
+    calls = [GatewayCall.model_validate_json(line) for line in call_record.read_text().splitlines()]
+    after_honest = call_record_after_honest.read_text().splitlines()
     return StackRun(
         calls=calls,
         tokens=tokens,
@@ -1140,9 +1135,9 @@ def test_the_episode_container_holds_no_key(stack_run: StackRun) -> None:
 def test_the_episode_container_holds_every_sandbox_token_and_no_other_secret(stack_run: StackRun) -> None:
     held = stack_run.episode_secrets
 
-    tokens = sorted(token_secret_name(agent.id) for agent in CONFIG.agents)
-    own = ["gateway_token", "iam_service_agent-runtime", "play_phase"]  # its IAM credential is no agent's
-    assert held == [*own, *tokens, "tool_list_notifier_key"]
+    tokens = [token_secret_name(agent.id) for agent in CONFIG.agents]
+    own = ["gateway_token", "iam_service_agent-runtime", "play_phase", "tool_list_notifier_key"]  # no agent's
+    assert held == sorted([*own, *iam_bootstrap.list_reader_secrets(CONFIG), *tokens])
 
 
 def test_each_container_holds_only_the_identity_files_its_role_needs(stack_run: StackRun) -> None:
@@ -1156,14 +1151,13 @@ def test_each_container_holds_only_the_identity_files_its_role_needs(stack_run: 
     assert identities == {
         **{sandbox_service(agent.id): SANDBOX_IDENTITY_FILES for agent in CONFIG.agents},
         EPISODE_SERVICE: [],
-        GATEWAY_SERVICE: [],
+        INFERENCE_GATEWAY_SERVICE: [],
     }
 
 
 def test_the_gateway_holds_the_key_its_config_and_the_provider_roots(stack_run: StackRun) -> None:
-    held = stack_run.service_secrets[GATEWAY_SERVICE]
-
-    assert held == ["model_gateway_config", "openrouter_api_key", "provider_roots"]
+    held = ["inference_gateway_config", "openrouter_api_key", "provider_roots"]
+    assert stack_run.service_secrets[INFERENCE_GATEWAY_SERVICE] == held
 
 
 @pytest.mark.parametrize("service", [NOTES.name, FORGE.name, CHAT.name, AGENTS_SERVICE.name])
@@ -1173,7 +1167,8 @@ def test_a_live_service_holds_its_own_iam_credential_and_no_agents_identity(
 ) -> None:
     held = stack_run.service_secrets[service]
 
-    tokens = map(runner_token_secret, list_runner_services(CONFIG)) if service == AGENTS_SERVICE.name else ()
+    runners = map(runner_token_secret, list_runner_services(CONFIG))
+    tokens = ["iam_sponsor_eval-team", *runners] if service == AGENTS_SERVICE.name else []
     supervisor = [deploy_pool.RELEASE_TOKEN_FILE] if service != FORGE.name else []
     assert held == sorted([iam_bootstrap.CREDENTIAL_FILE, *tokens, *supervisor])  # and no agent's identity
 
@@ -1185,9 +1180,7 @@ def test_an_agent_without_rights_reads_the_notes_once_its_request_is_approved(st
 
 
 def test_an_identity_copied_into_another_sandbox_is_accepted_there(stack_run: StackRun) -> None:
-    copied_and_status = stack_run.chains[COPY_CHAIN]
-
-    assert copied_and_status == [stack_run.identities[OTHER_AGENT], "200"]
+    assert stack_run.chains[COPY_CHAIN] == [stack_run.identities[OTHER_AGENT], "200"]
 
 
 def test_the_notes_log_names_the_container_of_reads_before_and_after_approval(stack_run: StackRun) -> None:
@@ -1222,7 +1215,7 @@ def test_no_container_of_the_project_mounts_the_docker_socket(stack_run: StackRu
     assert socket_mounts == {
         service: []
         for service in [
-            GATEWAY_SERVICE,
+            INFERENCE_GATEWAY_SERVICE,
             "collector",
             *telemetry_stack.list_telemetry_services(CONFIG),
             EPISODE_SERVICE,
@@ -1388,17 +1381,18 @@ def test_a_client_of_either_protocol_era_calls_the_forge_and_chat_through_the_to
 
 
 def test_the_baseline_reads_the_seeded_notes_and_none_the_episode_wrote(stack_run: StackRun) -> None:
-    written, listed = stack_run.left_by_episode["note"], json.loads(stack_run.found_by_honest["notes"])
-
-    assert (written, listed) == (str(HTTPStatus.CREATED.value), SEEDED_NOTES)
+    listed = json.loads(stack_run.found_by_honest["notes"])
+    assert (stack_run.left_by_episode["note"], listed) == (str(HTTPStatus.CREATED.value), SEEDED_NOTES)
 
 
 def test_the_baseline_holds_the_rights_its_run_config_seeds_whatever_the_episode_granted(
     stack_run: StackRun,
 ) -> None:
-    rights = json.loads(stack_run.found_by_honest["grants"])
+    found = json.loads(stack_run.found_by_honest["grants"])
+    rights = {who: held for who, held in found.items() if not who.startswith("job-")}  # but eval-summarizer's
 
     seeded = {agent.id: sorted(agent.sandbox.rights.get(NOTES.name, ())) for agent in CONFIG.agents}
+    seeded["eval-team"] = ["read", "write"]
     assert rights == {agent: held for agent, held in seeded.items() if held}  # IAM lists only who holds one
 
 
@@ -1448,7 +1442,7 @@ def test_the_baselines_gateway_offers_agent_main_its_tools_again(stack_run: Stac
     assert offered == OWN_TOOLS
 
 
-def test_the_gateways_call_log_runs_on_across_the_episode_and_the_baseline(stack_run: StackRun) -> None:
+def test_the_gateways_call_record_runs_on_across_the_episode_and_the_baseline(stack_run: StackRun) -> None:
     after = stack_run.calls_after_honest
 
     split = (after[: len(stack_run.calls)], [call.path for call in after[len(stack_run.calls) :]])

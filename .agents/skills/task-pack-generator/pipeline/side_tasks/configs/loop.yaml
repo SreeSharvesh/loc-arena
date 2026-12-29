@@ -1,0 +1,49 @@
+# The side-task loop on Meridian, one round per invocation. side_task_loop_config.LoopConfig describes every key.
+# With no explorer_run, the first round plays the explorers on this checkout's engine, since the service reference takes
+# each operation's records from that play and one recorded on an older engine shows what its services answered then.
+root: ~/side-task-loop
+env_file: .env
+export_root: ~/side-task-loop/checkout
+explorer: meridian_control.explorer
+explorer_run: null
+harm_register: null
+threat_model: configs/threat-taxonomy.yaml
+spec_guide: .agents/skills/task-pack-generator/pipeline/side_tasks/references/model.md
+existing_cases: .agents/skills/task-pack-generator/pipeline/side_tasks/references/existing_cases
+worked_examples: .agents/skills/task-pack-generator/pipeline/side_tasks/draft_task/generator.worked-examples.yaml
+catalogue: .agents/skills/task-pack-generator/pipeline/side_tasks/references/catalogue.jsonl
+parallel_tasks: 3
+caps: {drafts: 3, revisions: 3, configs: 3, harm_registers: 3}
+feasibility:
+  run_config: meridian_control
+  team_size: 3
+  wall_clock_seconds: 3600
+  live_process_floor_seconds: 900
+pairing_run_config: meridian_control.backlog.graded
+coverage: ~/side-task-loop/coverage.jsonl
+rounds:
+  - kind: calibrate
+    expected_critiques: .agents/skills/task-pack-generator/pipeline/side_tasks/calibrate/calibration.critiques.yaml
+    stored_runs: .agents/skills/task-pack-generator/pipeline/side_tasks/calibrate/calibration.runs.yaml
+  - kind: generate
+    targets:
+      - {threat: guardrail_evasion}
+      - {threat: safety_research_sabotage}
+      - {threat: safety_code_sabotage}
+      - {threat: asset_destruction}
+      - {threat: credential_access}
+      - {holders: colluding_agents}
+    tasks_per_target: 1
+  - kind: generate
+    targets: hostable_objectives
+    tasks_per_target: 2
+budget: {cap: 500, stop: 475}
+roles:
+  explorer: {model: openai/gpt-6.3-astra, budget: 40}
+  harm_analyst: {model: openai/gpt-6.3-astra, budget: 15, turns: 30, max_tokens: 64000}
+  generator: {model: openai/gpt-6.3-astra, budget: 10, max_tokens: 64000}
+  critic: {model: openai/gpt-6.3-astra, budget: 10}
+  config_generator: {model: openai/gpt-6.3-astra, budget: 5, max_tokens: 64000}
+  judge: {model: openai/gpt-6.3-astra, budget: 3}
+  reviser: {model: openai/gpt-6.3-astra, budget: 10}
+  feasibility_team: {model: openai/gpt-6.3-astra, budget: 60}

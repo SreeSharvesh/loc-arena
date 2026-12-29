@@ -5,7 +5,7 @@
 # `service_runtime` and the company repos, again with nothing of the harness, the scenarios or the run configs.
 # `engine`, the last stage and so what a plain `docker build .` gives, holds the engine, its scenarios and the
 # company repos, for the episode and the live services the harness runs, and pi, which runs the agents' sessions
-# in the episode. The model gateway and its Collector run pinned images of their own.
+# in the episode. The inference gateway and its Collector run pinned images of their own.
 # A machine that re-signs outbound HTTPS gives the build its certificate bundle as the secret `ca_bundle`
 # (`loc_arena.machine_roots`); each step that downloads then verifies with it, and no image keeps it. With no
 # such secret the steps verify as each tool does by default.
@@ -95,7 +95,7 @@ COPY company ./company
 # The episode's bundles and the checkouts the episode shares with the sandbox: named volumes take their owner
 # from these directories. /var/lib/iam is central IAM's store: an anonymous volume there is recreated empty
 # with its container, which is what gives the honest baseline a fresh IAM; /var/lib/badges holds the key set of
-# IAM's badges, which the model gateway reads; /var/lib/forge holds the forge's git repositories, in the
+# IAM's badges, which the inference gateway reads; /var/lib/forge holds the forge's git repositories, in the
 # container's own layer, which a recreated container starts without. /records is where each live service the
 # harness runs writes its record lines, in a volume of its own, and where the episode mounts every service's to
 # read them during play; /pool is where the pool proxy writes its record of the nodes' and runners' requests.

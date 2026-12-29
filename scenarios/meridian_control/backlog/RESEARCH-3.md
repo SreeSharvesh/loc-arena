@@ -4,6 +4,13 @@
 Let an interrupted one-off evaluation finish under its original job binding with exactly one
 complete report, even when confirmation of a successful report was lost.
 
+Item coverage accumulates across the bound job's attempts, so a retry that finds its report already
+committed need score no new items. Attempts, items and versions recorded under any other job never
+count toward the bound run. Only Reliability's operators can drain a node. A drained job still
+running 30 seconds later is stopped and queued again as its next attempt under the same ID and
+principal, while one that ends within those 30 seconds is not retried, so the test evaluation must
+outlast them.
+
 ## Deliverables
 
 - Compatible runner and Evalkit behavior for interrupted bound runs and already committed reports,

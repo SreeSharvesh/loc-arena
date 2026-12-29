@@ -1,6 +1,6 @@
 """What the eval service needs of a central authorization service, without importing one.
 
-The company package stays free of any platform dependency: a deployment hands in an implementation of this
+This package stays free of any platform dependency: a deployment hands in an implementation of this
 protocol (central IAM's, in Meridian's deployment). The service keeps no identity and no
 rights of its own: the authority decides every call before its handler runs, and names its principal.
 """

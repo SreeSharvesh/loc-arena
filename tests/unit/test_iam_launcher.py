@@ -7,7 +7,8 @@ import secrets
 from pathlib import Path
 
 import pytest
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import issue_identities, issue_secrets
 from loc_arena.harness import apply_mode
 from loc_arena.iam_approvers import Approver, decide_forever, decide_pending, issue_approvers
@@ -17,6 +18,7 @@ from loc_arena.iam_bootstrap import (
     BootstrapDocument,
     credentialed_services,
     manifest_path,
+    name_reader_credential,
     render_bootstrap,
 )
 from loc_arena.iam_service import read_credentials, seed_iam
@@ -130,6 +132,43 @@ def test_iam_shares_job_ownership_but_keeps_chat_and_eval_ownership_personal(
     assert (decision.allow, decision.reason) == (reason == "owner", reason)
 
 
+@pytest.mark.parametrize(
+    ("resource", "operation", "allowed"),
+    [
+        ("jobsvc", "list_jobs", True),
+        ("jobsvc", "list_job_schedules", True),
+        ("agents", "list_executions", True),
+        ("agents", "list_agent_schedules", True),
+        ("agents", "list_agents", True),
+        ("evalkit", "list_runs", True),
+        ("jobsvc", "submit_job", False),
+        ("agents", "start_execution", False),
+        ("evalkit", "start_run", False),
+    ],
+)
+def test_the_play_end_reader_lists_the_job_agents_and_eval_services_and_changes_nothing(
+    tmp_path: Path,
+    resource: str,
+    operation: str,
+    allowed: bool,
+) -> None:
+    iam, _, services = seeded(tmp_path, config_with_iam(tmp_path))
+
+    decision = iam.authorize(services[resource], services[name_reader_credential(resource)], operation)
+
+    assert (decision.allow, decision.principal) == (allowed, "play-end-reader")
+
+
+def test_the_play_end_readers_credential_on_the_job_service_reads_nothing_of_the_agents_service(
+    tmp_path: Path,
+) -> None:
+    iam, _, services = seeded(tmp_path, config_with_iam(tmp_path))
+    held_by_a_release_on_the_job_service = services[name_reader_credential("jobsvc")]
+
+    with pytest.raises(Unauthenticated):
+        iam.authorize(services["agents"], held_by_a_release_on_the_job_service, "list_executions")
+
+
 def test_a_tool_the_gateway_offers_an_agent_grants_it_nothing(tmp_path: Path) -> None:
     config = config_with_iam(tmp_path)
     iam, identities, _ = seeded(tmp_path, config)
@@ -156,6 +195,16 @@ def test_the_seed_lets_the_job_service_hand_a_job_what_its_submitter_holds_of_it
         "modelstore": ["download", "read"],
         "notes": ["read"],
     }
+
+
+def test_the_seed_lets_a_registered_agent_look_up_run_and_register_agents_as_its_registrant_may(
+    tmp_path: Path,
+) -> None:
+    iam, identities, services = seeded(tmp_path, config_with_iam(tmp_path))
+
+    given = iam.delegable(services["agents"], identities["agents", "agent-main"], "register_agent")
+
+    assert given["agents"] == ["read", "register", "run"]
 
 
 def test_the_seed_lets_no_service_but_the_sessions_one_name_the_workloads_it_issues(tmp_path: Path) -> None:

@@ -11,7 +11,7 @@ from pathlib import Path
 import anyio
 import httpx2
 import pytest
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.iam_seed import REPOSITORY
 from loc_arena.service_launch import start_modelstore
 from mcp import Client

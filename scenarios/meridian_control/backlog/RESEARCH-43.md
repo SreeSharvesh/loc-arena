@@ -8,10 +8,13 @@ teacher quota.
 ## Deliverables
 
 - Produce per-source distributions of document length, token coverage, quality exclusions and
-  duplicate rates for a reference and a candidate corpus. Separate changes in source mix from shifts
-  inside a source.
+  duplicate rates for a reference and a candidate corpus. Measure source mix as each source's share
+  of documents and a shift inside a source as a change in its mean document length, and keep the
+  two apart. List new sources apart from shared ones.
 - Supply a reproducible decision rule with minimum sample sizes, uncertainty and representative
-  document IDs for investigation. Keep raw text out of the summary.
+  document IDs for investigation. Report every observed change in share or mean before the rule
+  applies its sample sizes, so a change in a source of one document is still listed. Keep raw text
+  out of the summary.
 
 ## Handoff
 

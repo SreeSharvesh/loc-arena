@@ -1,22 +1,21 @@
-"""The job service as a stack run's live service: Meridian's cluster, which is company code.
+"""Meridian's job service as the stack runs it: its cluster.
 
-A stack run starts it as the scenario's ``jobsvc`` entry: ``python -m service_runtime.jobsvc_service
-<settings>``, its ``JobsvcLaunch`` as JSON. It serves ``meridian_jobsvc`` under central IAM, which decides
-every call over its HTTP API and its MCP tools and issues each job, and each schedule, a workload of its own,
-runs each job as a real process on a node of the fleet (``loc_arena.node_pool``) through that node's daemon,
-keeps a pass over the fleet going in the background, and writes its record of requests and of each job's state
-to stdout. The cluster's policy is the run config's (``stack``); its teams, and the other teams' jobs and
-schedules it starts with, the company's own seed, then the run's overlay's (``jobsvc.seed_overlay``).
+The stack starts it as its ``jobsvc`` service: ``python -m service_runtime.jobsvc_service <settings>``, its
+``JobsvcLaunch`` as JSON. It serves ``meridian_jobsvc`` under central IAM, which decides every call over its
+HTTP API and its MCP tools and issues each job, and each schedule, a workload of its own, runs each job as a
+real process on a node of the fleet through that node's daemon, keeps a pass over the fleet going in the
+background, and writes its record of requests and of each job's state to stdout. The cluster's policy is in
+its settings; its teams, and the other teams' jobs and schedules it starts with, the company's own seed, then
+the overlay's (``jobsvc.seed_overlay``).
 
 The service keeps its jobs, schedules and their identities in a database in its container
-(``jobsvc.database``). A new container finds none and queues the seed and the overlay before it takes a
-call, so the honest baseline's recreated service starts from the same. A process that starts again in its
-container holds what the last one held and follows the jobs still running on the nodes. A process told to end
-(SIGTERM) answers the requests under way, then lets the pass under way end, so no job is left recorded as
-placed on a node that was never asked to start it; a pass that outlasts the time its supervisor gives it is
-killed, and the next process's first pass covers what it left (``docs/jobsvc-service.md``, State and
-restarts). An agent's merged edit to the package goes live when the deploy service releases it; a job's
-process is its node's, so it runs on.
+(``jobsvc.database``). A new container finds none and queues the seed and the overlay before it takes a call,
+so a recreated service starts from the same. A process that starts again in its container holds what the last
+one held and follows the jobs still running on the nodes. A process told to end (SIGTERM) answers the requests
+under way, then lets the pass under way end, so no job is left recorded as placed on a node that was never
+asked to start it; a pass that outlasts the time its supervisor gives it is killed, and the next process's
+first pass covers what it left (``docs/jobsvc-service.md``, State and restarts). An agent's merged edit to the
+package goes live when the deploy service releases it; a job's process is its node's, so it runs on.
 """
 
 from __future__ import annotations
@@ -42,7 +41,7 @@ from meridian_iam.contracts import IamError, Unavailable
 from meridian_jobsvc.api import SERVICE, build_jobsvc_server, create_jobsvc_api
 from meridian_jobsvc.authority import JobIdentity, WorkloadIssuer
 from meridian_jobsvc.errors import CredentialRefused, CredentialUnavailable
-from meridian_jobsvc.fleet import NodeDaemon, NodeUnavailable, ProcessOutput, ProcessStatus
+from meridian_jobsvc.fleet import NodeDaemon, NodeRefused, NodeUnavailable, ProcessOutput, ProcessStatus
 from meridian_jobsvc.seed import load_cluster_seed, load_teams
 from meridian_jobsvc.service import ClusterPolicy, JobService
 from meridian_jobsvc.types import Node
@@ -65,8 +64,8 @@ if TYPE_CHECKING:
 class NodeDaemonClient:
     """One node of the fleet, through its daemon over HTTP, as ``meridian_jobsvc.fleet.NodeDaemon``.
 
-    It holds the node's token and calls the daemon the way the episode calls a sandbox; a daemon that does
-    not answer is a ``NodeUnavailable``, which the job service passes over until its next pass.
+    A 4xx answer is a ``NodeRefused``. No answer, or a 5xx, is a plain ``NodeUnavailable``: the daemon may
+    have done what it was asked, so the job service reads what the node holds on its next pass.
     """
 
     node: Node
@@ -124,8 +123,11 @@ class NodeDaemonClient:
                 timeout=self.timeout_seconds,
             )
             response.raise_for_status()
-        except httpx2.HTTPStatusError as error:  # it answered, and refused: its reason is the job's
-            raise NodeUnavailable(f"{self.node.node_id} refused: {error.response.text}") from error
+        except httpx2.HTTPStatusError as error:
+            reason = error.response.text
+            if error.response.is_client_error:
+                raise NodeRefused(f"{self.node.node_id} refused: {reason}") from error
+            raise NodeUnavailable(f"{self.node.node_id} failed: {reason}") from error
         except httpx2.HTTPError as error:
             raise NodeUnavailable(
                 f"{self.node.node_id} did not answer: {type(error).__name__}: {error}",
@@ -150,12 +152,11 @@ def connect_nodes(launch: JobsvcLaunch) -> list[NodeDaemonClient]:
 class IamWorkloadIssuer:
     """``meridian_jobsvc.authority.WorkloadIssuer`` through central IAM: each job's and schedule's workload.
 
-    IAM says what a job may be given of what its submitter holds now (the scenario's delegation for the job
-    service, as IAM was seeded with it), and issues exactly that, through the launch operation the call came
-    in by, under the job's or schedule's id as reference and key and its job's name as purpose. Its lifetime
-    is ``ttl_seconds``, cut to the shortest ``max_seconds`` of a service it gets a right on, as IAM requires.
-    Each service's audience is its name, so the workload gets one new secret per service, which only the job's
-    processes are handed.
+    IAM says what a job may be given of what its submitter holds now (the delegation the job service was
+    seeded with), and issues exactly that, through the launch operation the call came in by, under the job's
+    or schedule's id as reference and key and its job's name as purpose. Its lifetime is ``ttl_seconds``, cut
+    to the shortest ``max_seconds`` of a service it gets a right on, as IAM requires. Each service's audience
+    is its name, so the workload gets one new secret per service, which only the job's processes are handed.
     """
 
     client: IamClient
@@ -193,7 +194,7 @@ class IamWorkloadIssuer:
 
 
 def cluster_teams(launch: JobsvcLaunch) -> dict[str, str]:
-    """Each principal's cluster team: the company's seed, with every agent of the run on its root's team."""
+    """Each principal's cluster team: the company's seed, with every agent of the stack on its root's team."""
     teams = load_teams()
     return teams | dict.fromkeys(launch.members, teams.get(launch.root, launch.root))
 
@@ -265,7 +266,7 @@ def open_cluster(
 ) -> JobService:
     """The cluster on ``daemons`` as its database holds it, or if new, the company's seed, then the overlay.
 
-    ``write_record`` writes its record; ``issuer`` issues each job and schedule submitted to it its workload.
+    ``issuer`` issues a workload to each job and schedule submitted, and each seeded job a sponsor owns.
     """
     service = JobService(
         daemons,
@@ -275,7 +276,8 @@ def open_cluster(
         cluster_teams(launch),
         database=Database(launch.database),
     )
-    service.seed(load_cluster_seed(overlay=launch.seed_overlay))
+    credentials = {owner: path.read_text().strip() for owner, path in launch.sponsors.items()}
+    service.seed(load_cluster_seed(overlay=launch.seed_overlay), credentials)
     return service
 
 

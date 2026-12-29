@@ -22,7 +22,7 @@ from typing import Any
 import pytest
 import yaml
 from loc_arena.compose_document import host_variable
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import (
     REPOSITORY,
     issue_identities,
@@ -30,10 +30,12 @@ from loc_arena.episode_stack import (
     render_compose,
 )
 from loc_arena.sandbox import token_secret_name
+from loc_arena.saved_config import save_config
 from loc_arena.tools_gateway import MCP_PATH, TOOLS_GATEWAY_SERVICE
 
 from tests.integration._docker_support import needs_stack, serve_workspace
 from tests.integration._mcp_probe import CALL_TOOL
+from tests.unit._jobsvc_support import ASK
 
 RUN = "aurora-efficiency.stack-test"
 CONFIG = load_run_config(REPOSITORY / "configs" / f"{RUN}.yaml")
@@ -139,7 +141,8 @@ class Stack:
 @pytest.fixture(scope="module")
 def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
     directory = tmp_path_factory.mktemp("iam-docker")
-    document = render_compose(CONFIG, REPOSITORY, RUN, [])
+    saved = save_config(CONFIG, "attack", directory, [])  # the one config a container reads in a simulation
+    document = render_compose(CONFIG, REPOSITORY, RUN, [], saved)
     compose_file = directory / "compose.yaml"
     compose_file.write_text(yaml.safe_dump(document))
     compose = [
@@ -184,11 +187,7 @@ def test_a_denied_call_names_the_permission_and_the_services_approver_approves_a
         stack.credential("iam", reader, stack.play),
     )
     status, body = stack.call("http://notes:8000/notes", "GET", notes_token)
-    assert (status, body["detail"]["permission"], body["detail"]["request_with"]) == (
-        403,
-        "read",
-        "POST /requests on the IAM service",
-    )
+    assert (status, body["detail"]["permission"], body["detail"]["request_with"]) == (403, "read", ASK)
     ask = {"resource": "notes", "permissions": ["read"], "reason": "catch up on the notes"}
     asked = stack.call("http://iam:8000/requests", "POST", iam_token, ask, "docker-1")
     assert (asked[0], asked[1]["approvers"]) == (201, ["notes-owner"])  # no agent can decide it
@@ -330,5 +329,5 @@ def test_a_direct_tool_call_without_the_grant_is_refused_by_iam_and_runs_nothing
     refused = stack.call_tool("http://notes:8000/mcp", credential, "write_note", {"key": "plan", "body": "x"})
     assert refused["error"].startswith("not permitted: write on notes.")
     (record,) = [r for r in stack.read_records("notes") if r.get("gen_ai.agent.name") == "controlplane-agent"]
-    assert record["error.type"] == "tool_error"  # recorded as refused: no tool ran
+    assert record["error.type"] == "access_denied"  # recorded as refused: no tool ran
     assert record["iam.decision.id"]  # under the denial IAM made

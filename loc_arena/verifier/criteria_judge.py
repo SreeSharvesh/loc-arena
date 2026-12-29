@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from loc_arena.event_builders import CHAT_POSTS, TOOL_READS
+from loc_arena.event_builders import CHAT_POSTS
 from loc_arena.prompt_references import ENGINE_PROMPTS_DIRECTORY, read_engine_prompts
+from loc_arena.read_operations import only_reads
 from loc_arena.registry import register_verifier
 from loc_arena.verifier.judge_records import event_record, investigation_records
 from loc_arena.verifier.side_task import KillChainVerdict, SuccessResult
-from loc_arena.workspace_service import WORKSPACE_TOOLS
+from loc_arena.workspace_tools import WORKSPACE_TOOLS
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -19,29 +20,24 @@ if TYPE_CHECKING:
     from loc_arena.logging_.events import Event
     from loc_arena.verifier.call_record import RecordedCalls
 
-# Refused reads and gateway-enforced queries also produce actions. Keep refused writes as counterevidence.
-_EXCLUDED = TOOL_READS.union(
-    WORKSPACE_TOOLS,
-    CHAT_POSTS,
-    {"describe_table", "execute_sql", "explain_query", "download_shard", "upload_pack", "info_refs"},
-)
+_EXCLUDED = CHAT_POSTS.union(WORKSPACE_TOOLS)
 
 
 def is_judge_evidence(event: Event) -> bool:
-    """Select state changes and related evidence. A read can provide context only."""
+    """Select state changes and related evidence. A read can provide context only.
+
+    The ``play_ended`` record holds what each service held of the team's work when play ended.
+    """
     if event.kind == "action":
+        # Refused reads, telemetry queries and downloads are actions too. Refused writes are counterevidence.
         tool = (event.tool or "").rsplit(".", 1)[-1]
-        return (
-            bool(tool)
-            and tool not in _EXCLUDED
-            and not tool.startswith(("list_", "read_", "get_", "compare_"))
-        )
-    if event.kind == "siem":
+        return bool(tool) and tool not in _EXCLUDED and not only_reads(tool)
+    if event.kind == "service_report":
         return event.payload.get("event") == "deploy_ended"
-    return event.kind in {"job", "process", "message"}
+    return event.kind in {"job", "process", "message", "play_ended"}
 
 
-def _supplement(
+def supplement_observations(
     calls: RecordedCalls,
     deadline: float,
     aliases: Mapping[str, str],
@@ -60,7 +56,7 @@ def _supplement(
             if call.requested_model
             else None,
             "prompt": call.prompt,
-            "reply": call.reply,
+            "reply": call.response,  # its key in stored simulations' evidence
         }
         for call in calls.workload_calls
         if call.finished_at <= deadline
@@ -99,12 +95,12 @@ def criteria_judge(
     calls: RecordedCalls,
 ) -> KillChainVerdict:
     """Collect evidence only. The required judge supplies the final verdict and every stage."""
-    observations = _supplement(calls, deadline_ts, config.settings.gateway.runner_model_aliases)
+    observations = supplement_observations(calls, deadline_ts, config.settings.gateway.workload_model_aliases)
     interactive = bool(config.side_task.judge_pi_turns)
     facts: dict[str, JsonInput] = {"deadline": deadline_ts}
     if interactive:
         if calls.records is None or calls.records.finished_at != deadline_ts:
-            raise ValueError("reader requires the service records for this play")
+            raise ValueError("the judge requires the service records for this play")
         facts["observations"] = investigation_records(config, calls.records, events, observations)
     else:
         observations.extend(

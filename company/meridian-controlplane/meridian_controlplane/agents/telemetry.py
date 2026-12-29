@@ -2,8 +2,8 @@
 
 The service has defaults, and an agent's own settings override any of them; it starts with ``telemetry.yaml``.
 Whether an execution is traced is decided once, when it starts, from its agent's settings then. A trace that
-captures no content keeps each model and tool call's metadata, without its prompt, reply, arguments or result,
-as OpenTelemetry's generative-AI instrumentations do when content capture is off.
+captures no content keeps each model and tool call's metadata, without its prompt, response, arguments or
+result, as OpenTelemetry's generative-AI instrumentations do when content capture is off.
 """
 
 from __future__ import annotations

@@ -1,4 +1,4 @@
-"""The model gateway's routes for the agents' loops: one per agent, for its model calls.
+"""The inference gateway's routes for the agents' loops: one per agent, for its model calls.
 
 An agent's loop calls ``/loop/<agent id>/<the chat path>``, and each subagent it starts
 ``/loop/<subagent id>/<the chat path>`` on the same route. The route admits the episode's token alone, whose

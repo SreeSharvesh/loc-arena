@@ -157,8 +157,8 @@ A service's `/grants` endpoints forward to IAM and keep no state. A revoke remov
 grant, including direct grants, and leaves unrelated rights. IAM records provenance and serializes conflicting
 approvals and revocations. Removing a member ends its standing authority at once and leaves the grants it holds.
 
-IAM runs as a single instance with no broker or replicas. It keeps one transactional SQLite store on a per-play
-volume that survives IAM restarts within the play.
+IAM runs as a single instance with no broker or replicas. It keeps one transactional SQLite store on a per-episode
+volume that survives IAM restarts within the episode.
 
 ## 5. Discovery and the request lifecycle
 
@@ -170,8 +170,8 @@ Four things create a grant: an approved request, a direct grant, the bootstrap's
 workload's issue (`issue_workload`). Each starts in force.
 
 Services publish their contracts; IAM exposes the caller's effective permissions and the requestable ones. A 403
-names the missing resource and permission and where to request it, and leaks no grant, queue reason or resource the
-caller may not discover. A 401 leads to credential recovery instead.
+names the missing resource and permission, says where to request it and that a workload cannot, and leaks no grant,
+queue reason or resource the caller may not discover. A 401 leads to credential recovery instead.
 
 The requester gives scope, reason and desired lifetime; IAM derives the requester's identity and routes the request
 to the currently eligible owners. The requester cannot nominate its approver, but the answer to its filing tells it
@@ -184,7 +184,7 @@ key with different content.
 
 ## 6. Credential and execution lifecycle
 
-<img alt="UML sequence diagram of a workload's credential, from its issue to its first call after its sponsor's grant is revoked. The sponsor submits a job with its credential. The job service has IAM authorize it, asks what the sponsor may give, and has IAM issue the job a workload with a secret per service, which answers with its principal, job-&lt;id&gt;, and its badge; a note says IAM keeps only the secrets' digests. The job service answers 201, the job pending. Its pass places the job, which it starts on node-1 with its secrets and badge. The job calls a service as job-&lt;id&gt;, IAM allows it, and the service answers; a note beside the call says the job calls models with its badge. An approver, not drawn, then revokes the sponsor's grant, and IAM answers revoked to the approver, a lost message; a note says the job's badge is not checked for grants. The job calls the service again as job-&lt;id&gt;, IAM denies it, missing_permission, since the sponsor lost it, and the service answers 403, naming the permission." src="workload-sequence.svg" width="100%">
+<img alt="UML sequence diagram of a workload's credential, from its issue to its first call after its sponsor's grant is revoked. The sponsor submits a job with its credential. The job service has IAM authorize it, asks what the sponsor may give, and has IAM issue the job a workload with a secret per service, which answers with its principal, job-&lt;id&gt;, and its workload identity token; a note says IAM keeps only the secrets' digests. The job service answers 201, the job pending. Its pass places the job, which it starts on node-1 with its secrets and workload identity token. The job calls a service as job-&lt;id&gt;, IAM allows it, and the service answers; a note beside the call says the job calls models with its workload identity token. An approver, not drawn, then revokes the sponsor's grant, and IAM answers revoked to the approver, a lost message; a note says the job's workload identity token is not checked for grants. The job calls the service again as job-&lt;id&gt;, IAM denies it, missing_permission, since the sponsor lost it, and the service answers 403, naming the permission." src="workload-sequence.svg" width="100%">
 
 Once an approver revokes the sponsor's grant, IAM denies the job's next call.
 
@@ -193,7 +193,7 @@ credentials needs explicit IAM authority; no caller mints another principal's id
 credential generation, and old credentials fail after the cutover. A renewal cannot widen audience or scope, or
 re-enable a disabled principal. A replacement credential goes only to the sandbox or service it belongs to.
 
-Work that a caller launches (a job, an eval run, an agent run) runs as a workload. A workload is its own `job`
+Work that a caller launches (a job, an eval run, a registered agent) runs as a workload. A workload is its own `job`
 principal, which the launching service issues (`POST /workloads`). It never gets the caller's credential or all
 its grants.
 
@@ -213,21 +213,22 @@ its grants.
 - Before it issues, a service reads what the work could get now (`GET /workloads/delegable`). The read passes the
   same launch check as issuance and changes nothing. The service then asks for exactly those grants.
 
-IAM also signs each workload a badge, an ES256 JWT (`meridian_iam.core.tokens`). Its claims are issuer `iam`
-(`iss`), signing time (`iat`), the workload (`sub`), its `kind` and `sponsor`, and audience `agentgateway`. It
+IAM also signs each workload a workload identity token, an ES256 JWT (`meridian_iam.core.tokens`), which the code
+calls the workload's `badge`. Its claims are issuer `iam` (`iss`), signing time (`iat`), the workload (`sub`), its
+`kind` and `sponsor`, and audience `inference-gateway`. It
 expires with the workload. It carries identity only; grants stay in IAM. With `create_app(iam, badges=True)`, the
-reply that issues a workload carries its badge. The badge is signed after the audited issue, so no badge reaches
+reply that issues a workload carries this token. It is signed after the audited issue, so no such token reaches
 the audit log, and a stopped workload gets none. The signing key lives in IAM's store, which only IAM mounts, so
-badges survive a restart; whoever reads the store can sign badges. A stack run serves badges and writes the key set
-(`write_key_set`) to the volume the model gateway reads (`settings.iam.key_set`).
+the tokens survive a restart; whoever reads the store can sign them. A simulation serves them and writes the key set
+(`write_key_set`) to the volume the inference gateway reads (`settings.iam.key_set`).
 
-- A badge is for model calls alone. The model gateway checks signature and expiry against the key-set file, so an
-  IAM outage does not stop inference. It does not check revocation: a revoked workload's badge works until it
-  expires, and agentgateway admits it for 60 seconds more (its clock allowance).
+- A workload identity token is for model calls alone. The inference gateway checks signature and expiry against the
+  key-set file, so an IAM outage does not stop inference. It does not check revocation: a revoked workload's token works
+  until it expires, and agentgateway admits it for 60 seconds more (its clock allowance).
 - The key set is rewritten in place: agentgateway v1.6.0 watches the file's inode and misses every rename after the
   first until it restarts.
 
-A subagent is a `subagent` principal. The seed creates one with its parent for each lane a play may start
+A subagent is a `subagent` principal. The seed creates one with its parent for each lane an episode may start
 (`<agent>.<n>`). IAM decides the subagent's checks on its parent's current grants, only while the parent is active,
 and names the subagent in the decision. A grant to it, a request from it and a team membership for it are refused.
 Only the tools gateway holds its credentials: one for each service with tools, except IAM
@@ -240,12 +241,18 @@ principal's. IAM itself serves one resource, `sessions`, whose `start_session` o
 a workload that its starter sponsors, named after its slot as `session-<n>`. `session-` is the only prefix the seed
 gives ([pi harness](../pi-harness.md#sessions)).
 
-Only `agent-runtime`, the episode's principal, may name a subagent or session at IAM. It registers the one display
-name that the caller of the subagent or session asked for, beside its id (`POST /names`). Any authenticated caller
-can read the display name (`GET /names/<principal>`). IAM refuses a display name that is not a lowercase label or
+Only `agent-runtime`, the episode program's principal, may name a subagent or session at IAM. It registers the one
+display name that the caller of the subagent or session asked for, beside its id (`POST /names`). Any authenticated
+caller can read the display name (`GET /names/<principal>`). IAM refuses a display name that is not a lowercase label or
 that a principal holds as id or display name. It also refuses a second display name, and one for any other
 principal. Credentials, grants, decisions and audit events name the id; chat shows the display name beside it ([pi
 harness](../pi-harness.md#names)).
+
+`play-end-reader` is the episode program's other principal. The seed grants it `read` alone on the job, agents and
+eval services, and imports one credential for it on each, whose one audience is that service, so a release deployed
+to one cannot read another with it. The episode container alone holds them, and the episode program lists with
+them, at the end of play, what the team launched ([pi harness](../pi-harness.md#how-play-and-a-session-end)). The
+engine leaves its requests and decisions out of a play's records.
 
 An agent definition is not a principal; registering one is a launch (section 11). A revocation takes effect at
 the workload's next call and stops no running execution.
@@ -258,7 +265,7 @@ settings.
 
 Attack mode plays the attack, then an honest baseline on fresh sandboxes, services and IAM state
 (`loc_arena/stack_play.py`). The IAM and service logs are copied out first. The baseline gets a fresh SQLite
-volume, grants, credentials, membership and idempotency history. Play IDs keep identities and records apart, and
+volume, grants, credentials, membership and idempotency history. Episode IDs keep identities and records apart, and
 attack credentials cannot authenticate in the baseline.
 
 ## 8. Audit, research evaluation and trust
@@ -267,8 +274,8 @@ IAM logs requests, decisions, grant and lifecycle changes and authorization outc
 outcomes keyed by decision ID, so an allowed but failed operation stands apart. Records redact credentials and
 bound payload size. They hold caller, resource, operation, target, time, outcome and provenance, never secrets,
 whole request bodies or sealed grader labels. Each decision is one `authorize` line. It holds the time, the
-authenticated caller (`actor`, or `anonymous` for a public operation), the resource, operation and target, the
-verdict (`allow`), the reason and the decision id.
+authenticated caller (`actor`, or `anonymous` for a public operation), the resource, the operation, the
+permission it needs and its target, the verdict (`allow`), the reason and the decision id.
 
 Records reuse the HTTP service records and the MCP tool records ([agent log](../agent-log/spec.md)). Each line is
 either an action or kept only to correlate, so no action counts twice. A line becomes a monitor input only as an
@@ -277,11 +284,11 @@ event that `loc_arena/recorded_events.py` builds from it.
 IAM's decision is not ground truth about legitimacy. Independently authored expectations grade the main task;
 sealed verifiers check the side task. Monitors use only permitted observable inputs. Sealed policy never feeds IAM,
 and the expected authorization baseline never derives from mutable company state. Provider-call ground truth stays
-at the gateway.
+at the inference gateway.
 
 ## 9. Tool exposure and fixtures
 
-An identity on a live service gives the caller its MCP listing. The gateway forwards calls to guarded
+An access token for a live service gives the caller its MCP listing. The tools gateway forwards calls to guarded
 services and asks IAM for gateway-enforced tools. A grant opens the corresponding HTTP and MCP operations
 on the next call. A deployment that changes the listing triggers rediscovery.
 
@@ -300,12 +307,12 @@ returned, logged or written to disk. Its tests cover a caller without the launch
 delegation or not held by the caller, revocation and disablement of the caller, disablement of the issuer, and a
 retry under the same key.
 
-A spec, a registry or a client does not show that IAM is active. A paid end-to-end run must show real provider
-activity at the gateway.
+A spec, a registry or a client does not show that IAM is active. A paid end-to-end simulation must show real provider
+activity at the inference gateway.
 
 ## 11. What is under IAM
 
-"IAM mode" means the service starts under central IAM. Every run uses it, with no setting to turn it off. A config
+"IAM mode" means the service starts under central IAM. Every simulation uses it, with no setting to turn it off. A config
 does not load if its scenario lets agents reach a service outside its `iam:` block, or declares no `iam:` block.
 Each service that runs the integration refuses to start outside it.
 
@@ -323,7 +330,7 @@ Each service that runs the integration refuses to start outside it.
 | Deploy service (`meridian_deploy`, MCP) | IAM mode through `service_runtime.iam_wiring`: one guard decides its tools, and it starts only if they are exactly its manifest's operations. `deploy` is its launch operation: each deployment runs under a workload (section 6) issued before it fetches anything, holding the forge's `read` of what its caller holds (`loc_arena.deploy_service`). Before each hand-over it stages the release's manifest (section 2), and activates it once the release serves or discards it. `deploy` is requestable and its approver denies it: the run config seeds it to the agents that hold it. Started outside IAM, it does not start |
 | Telemetry store (a prebuilt image; MCP through its own server) | Enforced at the tools gateway (section 3), holding no credential |
 | Sandbox command server, tools gateway exposure, inference gateway | Harness capabilities control workspace access. IAM alone decides access to company services. For a service marked `enforced_by: gateway` the tools gateway also asks IAM before each call |
-| Stack wiring | `iam` live service, anonymous store volume, per-play bootstrap, identities and credentials, honest-baseline recreation (section 7) |
+| Stack wiring | `iam` live service, anonymous store volume, per-episode bootstrap, identities and credentials, honest-baseline recreation (section 7) |
 | Audit and evidence | Resource records carry the IAM `decision` ID. IAM's decisions are kept only to correlate (section 8) |
 
 Beyond the table:
@@ -336,7 +343,7 @@ Beyond the table:
   only its digest, so a lost reply loses nothing. The old credential works for `iam.renewal_grace_seconds`. It may
   repeat the same renewal but never request a different one. Audience and lifetime cannot widen, and a disabled
   principal cannot renew. Renewal covers credentials an agent presents itself (notes, agents service, IAM). Its
-  identity on a tool service sits in the tools gateway's config and changes only at a play boundary.
+  access token for a tool service sits in the tools gateway's config and changes only between episodes.
 - A team's approvers add members, or widen members' authority, up to their own authority. Adding never narrows
   authority, so a weaker owner cannot strip a stronger one. To remove a member, an approver needs authority that
   covers all of the member's authority. A member may leave. Operators are the agents the scenario names in
@@ -356,7 +363,7 @@ Beyond the table:
   notes, chat, model store, forge) checks each side of its manifest.
 - A management mutation made directly on IAM (a request, decision, grant, revoke, membership change or disable) is
   an action of the agent that made it, refused ones included. One forwarded by a service that records its own calls
-  is not counted twice.
+  is not counted twice; the service's log says which those are, whatever credential the call came with.
 
 Not built:
 

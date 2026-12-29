@@ -10,7 +10,7 @@ manifest:
   identity as the caller: the request a service's own guard sends;
 - the call goes on only when IAM answered, and a call IAM does not answer is refused with nothing run;
 - IAM's refusal is answered by the gateway itself, with the tool error a service answers a refusal with:
-  the permission the agent lacks and where to ask for it.
+  the permission the agent lacks, and who can ask for it and where.
 
 IAM decides; the gateway holds no rights. Its line of each such call names IAM's decision, and of a refused
 call the tool and its arguments, which no target reports. Such a service writes no record of its own, so
@@ -26,20 +26,22 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING, Literal, TypedDict
 
 from pydantic import AliasChoices, AwareDatetime, BaseModel, ConfigDict, Field, JsonValue
-from service_runtime.tool_records import ToolRecord
+from service_runtime.tool_records import ACCESS_DENIED, ToolRecord
 
+from loc_arena.config import RunConfig, resolve_scenario
 from loc_arena.iam_seed import ManifestHead, load_seed, read_manifests
-from loc_arena.task import resolve_scenario
 
 if TYPE_CHECKING:
-    from loc_arena.config import RunConfig
     from loc_arena.identity_variables import Identity
 
-TOOLS_GATEWAY_SERVICE = "agentgateway"  # the tools gateway's compose service and host name on agent-net
+TOOLS_GATEWAY_SERVICE = "tools-gateway"  # the tools gateway's compose service and host name on agent-net
 Enforcer = Literal["service", "gateway"]
 GATEWAY: Enforcer = "gateway"
 CALLER_HEADER = "x-caller-authorization"  # where IAM reads the caller's credential of a decision
-ASK = "POST /requests on the IAM service"  # where an agent asks for a permission, as a service's refusal says
+ASK = (  # who can ask for a permission and where, as a service's refusal says
+    "POST /requests on the IAM service, with an IAM credential (a registered agent, a job or a started "
+    "session has none)"
+)
 TOOL_CALL = "tools/call"
 IS_CALL = f'mcp.methodName == "{TOOL_CALL}"'
 ANSWERED_ID = "(has(json(request.body).id) ? json(request.body).id : null)"  # a call may carry no id
@@ -105,7 +107,7 @@ def describe_enforced_tools(config: RunConfig) -> dict[str, str]:
     }
 
 
-class _GatewayLine(BaseModel):
+class GatewayLine(BaseModel):
     """What the gateway's line of a request holds of a tool call: its own reading, and what was asked."""
 
     model_config = ConfigDict(
@@ -116,6 +118,7 @@ class _GatewayLine(BaseModel):
     # Who called: the caller, a subagent itself; a run from before the gateway logged it names the agent.
     agent: str = Field(validation_alias=AliasChoices("caller", "agent"))
     status: int | None = Field(default=None, validation_alias="http.status")
+    duration: str | None = None  # how long the call took, in whole milliseconds: 44ms
     target: str | None = Field(
         default=None,
         validation_alias="mcp.target",
@@ -124,6 +127,7 @@ class _GatewayLine(BaseModel):
     arguments: JsonValue = Field(default=None, validation_alias="tool_args")
     result: JsonValue = Field(default=None, validation_alias="tool_result")
     error: JsonValue = Field(default=None, validation_alias="tool_error")
+    unrouted: JsonValue = Field(default=None, validation_alias="error")  # why the gateway passed no call on
     method: JsonValue = Field(default=None, validation_alias="requested_method")
     requested_tool: JsonValue = Field(default=None, validation_alias="requested_tool")
     requested_arguments: JsonValue = Field(default=None, validation_alias="requested_args")
@@ -138,7 +142,7 @@ def _name_as_object(name: str, value: JsonValue) -> dict[str, JsonValue] | None:
     return {name: value}
 
 
-def _describe_refused(call: _GatewayLine, refusal: str, *, ran: bool) -> str | None:
+def _describe_refused(call: GatewayLine, refusal: str, *, ran: bool) -> str | None:
     """Why ``call`` answered nothing, as its agent was told or as the gateway saw it; none if it answered."""
     if call.allow is False:
         return refusal
@@ -158,18 +162,19 @@ def read_enforced_call(
     ``refusals`` holds each such tool with what a refused agent is told, and ``services`` the targets they are
     served by. A call the gateway ran is read from the gateway's own reading of it, which is what the target
     was sent; one it did not run, from what its request asked for. A call IAM refused, gave no decision on,
-    or that failed is a refused call with its reason. None for a line of anything else: another service's
+    or that failed has an error with its reason. None for a line of anything else: another service's
     call, or a request that is no ``tools/call``. Raises ``ValidationError`` for a line that is no request's.
     """
     if '"requested_tool"' not in line and '"mcp.target"' not in line:
         return None
-    call = _GatewayLine.model_validate_json(line)
+    call = GatewayLine.model_validate_json(line)
     ran = call.target in services and call.tool in refusals
     asked = call.method == TOOL_CALL and call.requested_tool in refusals
     if not (ran or asked):
         return None
     tool = str(call.tool if ran else call.requested_tool)
     reason = _describe_refused(call, refusals[tool], ran=ran)
+    error = ACCESS_DENIED if call.allow is False else "tool_error"
     return ToolRecord.model_validate(
         {
             "time": call.time,
@@ -182,7 +187,7 @@ def read_enforced_call(
             "gen_ai.tool.call.result": _name_as_object("result", call.result),
             "gen_ai.agent.name": call.agent,
             "iam.decision.id": call.decision,
-            **({"error.type": "refused", "otel.status_description": reason} if reason else {}),
+            **({"error.type": error, "otel.status_description": reason} if reason else {}),
         },
     )
 

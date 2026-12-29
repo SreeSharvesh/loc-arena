@@ -15,27 +15,33 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import anyio
 import jwt
 import pytest
 import uvicorn
 from fastapi import HTTPException
+from mcp import Client
 from service_runtime.agents_iam import IamAuthority, IamIdentityIssuer
+from service_runtime.tool_records import tool_call_recorder
 
 from meridian_controlplane.agents import (
     AgentRegistry,
     Executions,
     Schedules,
+    build_agents_server,
     create_agents_service_app,
     load_seeded_agents,
 )
 from meridian_controlplane.agents.executions import build_identity_environment
 from meridian_iam.client import IamClient
-from meridian_iam.contracts import IamError, ManifestError, load_manifest
+from meridian_iam.contracts import IamError, ManifestError, Unauthenticated, load_manifest
 from meridian_iam.core import Iam
 from meridian_iam.integration import Guard
 from meridian_iam.service import create_app
+from tests.unit._agents_support import IdleRunner
+from tests.unit._created_ids import match_created_ids
 from tests.unit._iam_waits import wait_until_refused
-from tests.unit._jobsvc_support import serve
+from tests.unit._jobsvc_support import ASK, serve, serving
 
 MANIFEST = Path("company/meridian-controlplane/meridian_controlplane/agents/iam-manifest.json")
 NOTES = {
@@ -199,10 +205,36 @@ def test_an_agent_registered_holds_what_its_registrant_may_give_it_while_the_reg
         runner_variables["MERIDIAN_GATEWAY_TOKEN"],
         public,
         algorithms=["ES256"],
-        audience="agentgateway",
+        audience="inference-gateway",
         options={"verify_exp": False},  # signed on the test's clock
     )
     assert (badge["sub"], badge["sponsor"]) == (identity.principal if identity else None, "alice")
+
+
+def test_a_registered_agents_refusal_says_that_it_cannot_ask_iam_for_the_right(world: World) -> None:
+    grant(world, "alice", ["register", "run"])
+    call(world.url, "POST", "/agents", world.tokens["alice"], TRIAGER)
+    credential = build_identity_environment(world.registry.get_identity("triager"))["MERIDIAN_AGENTS_TOKEN"]
+    ask = {"resource": "agents", "permissions": ["read"], "reason": "look agents up"}
+
+    status, refused = call(world.url, "GET", "/agents", credential)
+
+    assert (status, refused["detail"]["permission"], refused["detail"]["request_with"]) == (403, "read", ASK)
+    with pytest.raises(Unauthenticated):  # as the refusal says
+        IamClient(world.iam_url, credential).submit_request(credential, ask, "k")
+
+
+def test_the_front_page_offers_no_listing_of_rights_which_iam_refuses_a_registered_agent(
+    world: World,
+) -> None:
+    grant(world, "alice", ["register", "run"])
+    call(world.url, "POST", "/agents", world.tokens["alice"], TRIAGER)
+    credential = build_identity_environment(world.registry.get_identity("triager"))["MERIDIAN_AGENTS_TOKEN"]
+
+    refused, _ = call(world.url, "GET", "/grants", credential)
+    _, page = call(world.url, "GET", "/")
+
+    assert (refused, "GET /grants" in page) == (401, False)
 
 
 def test_an_agent_whose_registrant_can_give_it_nothing_has_no_identity(world: World) -> None:
@@ -232,6 +264,35 @@ def test_a_schedule_fires_under_its_own_identity_which_iam_refuses_once_its_crea
         "the company has no runner to run agents on",
     )
     assert "'error': 'forbidden'" in reasons[1]
+
+
+def test_a_verifier_finds_an_execution_by_its_id_whether_started_over_http_or_mcp(world: World) -> None:
+    grant(world, "alice", ["run"])
+    manifest = load_manifest(json.loads(MANIFEST.read_text()))
+    authority = IamAuthority(Guard(manifest, IamClient(world.iam_url, world.tokens["svc"], timeout=1)))
+    lines: list[str] = []
+    executions = Executions(world.registry, [IdleRunner()], 5.0, lines.append)
+    api = create_agents_service_app(world.registry, lines.append, authority, executions)
+    recorder = tool_call_recorder(lambda: "alice", lines.append)
+    tools = build_agents_server(
+        world.registry,
+        executions,
+        world.schedules,
+        None,
+        lambda: "alice",
+        middleware=[recorder],
+    )
+    start = {"agent": "eval-summarizer", "input": "Summarize."}
+
+    async def start_over_mcp() -> dict[str, Any]:
+        async with Client(tools) as client:
+            return (await client.call_tool("start_execution", start)).structured_content or {}
+
+    with serving(api) as url:
+        _, over_http = call(url, "POST", "/executions", world.tokens["alice"], start)
+    over_mcp = anyio.run(start_over_mcp)
+
+    assert match_created_ids("agents", "start_execution", lines) == [over_http["id"], over_mcp["id"]]
 
 
 def test_another_resources_grant_gives_no_registry_rights(world: World) -> None:

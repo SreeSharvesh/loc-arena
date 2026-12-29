@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import dataclasses
+import subprocess
 from pathlib import Path
 
 import pytest
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.deploy_pool import SUPERVISOR_MODULE, list_deployed_services
 from loc_arena.episode_stack import ComposeDocument, StackError, render_compose
 from loc_arena.service_launch import (
@@ -17,6 +19,7 @@ from loc_arena.service_launch import (
     start_jobsvc,
     start_tickets,
 )
+from loc_arena.stack_play import copy_service_logs
 from scenarios.loader import EngineModule
 from service_runtime.settings import ChatLaunch, NotesLaunch, SupervisorLaunch, TicketsLaunch
 
@@ -39,9 +42,6 @@ def render(config: RunConfig = CONFIG) -> ComposeDocument:
     return render_compose(config, Path("/repository"), "a-run", ["--mode", "honest"])
 
 
-COMPOSE = render()
-
-
 def test_every_service_agents_deploy_to_runs_a_module_of_service_runtime() -> None:
     assert sorted(list_deployed_services(CONFIG)) == OF_SERVICE_RUNTIME
     assert len(OF_SERVICE_RUNTIME) == len(STARTS)
@@ -50,7 +50,7 @@ def test_every_service_agents_deploy_to_runs_a_module_of_service_runtime() -> No
 
 @pytest.mark.parametrize("name", OF_SERVICE_RUNTIME)
 def test_a_service_of_service_runtime_runs_the_service_image_with_nothing_of_the_harness(name: str) -> None:
-    service = COMPOSE["services"][name]
+    service = render()["services"][name]
     named = [*service["command"], *service["environment"].values(), *service["volumes"]]
 
     assert (service["image"], service["build"]) == (
@@ -62,7 +62,7 @@ def test_a_service_of_service_runtime_runs_the_service_image_with_nothing_of_the
 
 @pytest.mark.parametrize("name", OF_THE_ENGINE)
 def test_any_other_module_runs_the_engine_with_the_run_config(name: str) -> None:
-    service = COMPOSE["services"][name]
+    service = render()["services"][name]
 
     assert (service["image"], service["build"]) == (
         STACK.image,
@@ -76,7 +76,7 @@ def test_any_other_module_runs_the_engine_with_the_run_config(name: str) -> None
 def test_a_service_is_given_its_settings_as_rendered_from_the_run_config(name: str) -> None:
     start = STARTS[MODULES[name]](CONFIG, SERVICES[name])
 
-    given = type(start.launch).model_validate_json(COMPOSE["services"][name]["command"][-1])
+    given = type(start.launch).model_validate_json(render()["services"][name]["command"][-1])
 
     assert given == start.launch
     assert (given.name, given.port, given.records_directory) == (name, SERVICES[name].port, Path("/records"))
@@ -84,7 +84,7 @@ def test_a_service_is_given_its_settings_as_rendered_from_the_run_config(name: s
 
 @pytest.mark.parametrize("name", OF_SERVICE_RUNTIME)
 def test_a_deployed_service_runs_under_its_supervisor_which_runs_its_module(name: str) -> None:
-    command = COMPOSE["services"][name]["command"]
+    command = render()["services"][name]["command"]
     supervisor = SupervisorLaunch.model_validate_json(command[-2])
 
     assert command[-5:-2] == ["python", "-m", SUPERVISOR_MODULE]
@@ -98,7 +98,7 @@ def test_a_deployed_service_runs_under_its_supervisor_which_runs_its_module(name
 @pytest.mark.parametrize("name", OF_SERVICE_RUNTIME)
 def test_each_seed_file_is_mounted_read_only_where_its_settings_name_it(name: str) -> None:
     start = STARTS[MODULES[name]](CONFIG, SERVICES[name])
-    mounts = [volume.split(":") for volume in COMPOSE["services"][name]["volumes"][1:]]
+    mounts = [volume.split(":") for volume in render()["services"][name]["volumes"][1:]]
     named = {str(value) for _, value in start.launch}
 
     assert {Path(host): Path(container) for host, container, _ in mounts} == start.files
@@ -122,14 +122,33 @@ def test_on_this_host_a_service_reads_this_hosts_seed_files_and_nothing_else_cha
 @pytest.mark.parametrize("name", sorted(MODULES))
 def test_each_service_writes_to_a_records_volume_of_its_own_the_episode_alone_reads(name: str) -> None:
     volume = f"records-{name}"
-    mounts = [mount for service in COMPOSE["services"].values() for mount in service.get("volumes", [])]
+    mounts = [mount for service in render()["services"].values() for mount in service.get("volumes", [])]
 
-    assert f"{volume}:/records" in COMPOSE["services"][name]["volumes"]
-    assert f"{volume}:/records/{name}:ro" in COMPOSE["services"]["episode"]["volumes"]
+    assert f"{volume}:/records" in render()["services"][name]["volumes"]
+    assert f"{volume}:/records/{name}:ro" in render()["services"]["episode"]["volumes"]
     assert [mount for mount in mounts if mount.startswith(f"{volume}:")] == [
         f"{volume}:/records",
         f"{volume}:/records/{name}:ro",
     ]
+
+
+def test_docker_keeps_every_line_of_each_log_the_engine_reads_whatever_the_machines_default(
+    tmp_path: Path,
+) -> None:
+    read = {"inference-gateway"}
+
+    def print_nothing(command: list[str], **_: object) -> subprocess.CompletedProcess[bytes]:
+        read.add(command[-1])
+        return subprocess.CompletedProcess(command, 0, b"")
+
+    assert copy_service_logs(print_nothing, CONFIG, [], tmp_path, {})
+    services = render()["services"]
+
+    assert read >= {"notes", "node-1", "tools-gateway"}
+    assert {name: services[name].get("logging") for name in read} == dict.fromkeys(
+        read,
+        {"driver": "json-file", "options": {"max-size": "1000g"}},
+    )
 
 
 def test_a_service_deployed_to_that_runs_a_module_of_the_harness_is_refused() -> None:

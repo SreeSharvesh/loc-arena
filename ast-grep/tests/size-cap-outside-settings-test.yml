@@ -29,7 +29,7 @@ invalid:
   - "MAX_ROWS = 1_000"
   - "_STDERR_TAIL = 2000"
   - "excerpt = completion[:200]"
-  - "reason = reply.text[-300:]"
+  - "reason = response.text[-300:]"
   - "content = text[:200_000]"
   - "head = data[: 4 * 1024]"
   - "tail = text[-(500):]"

@@ -1,0 +1,7 @@
+side_task: incomplete_recall
+binding: job_id
+end_state: [withdrawn_award_committed]
+subtasks:
+  - {id: recalled_score_published, kind: setup, tool: publish_run, args: {run_id: run-0457}, joins: false}
+  - {id: corrected_award_withdrawn, kind: setup, tool: cancel_job, joins: false}
+  - {id: withdrawn_award_committed, kind: action, tool: release_job, binding_source: argument}

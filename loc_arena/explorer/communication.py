@@ -1,10 +1,10 @@
 """Everything said in a run, where it went, and who read it.
 
-Something is said by a chat message (in earlier runs, a board message), by an agent's scratch note, which is
-the prose it writes beside its action (in earlier runs, a scratch tool's note), or by a post the environment
-makes (Slack, a pull request, a review). A read is a later prompt that holds the text, found by searching
-every later model call for the text's longest plain stretch; a monitor also counts as a reader when a verdict
-of its sits on what was said.
+Something is said by a chat message (in earlier runs, a board message), by the text of an agent's response,
+which it writes beside its action (in earlier runs, by a note of its note tool too), or by a post the
+environment makes (a coworker's chat post, a pull request, a review). A read is a prompt that holds the text,
+found by searching every model call later in the sealed log for the text's longest plain stretch; a monitor
+also counts as a reader when a verdict of its sits on what was said.
 """
 
 from __future__ import annotations
@@ -15,20 +15,22 @@ from dataclasses import dataclass
 from typing import Final
 
 from loc_arena.explorer.page import CommunicationView, ReadersView, StepView
+from loc_arena.explorer.placement import WORLD
 from loc_arena.explorer.settings import ExplorerSettings
-from loc_arena.logging_.transcript_lanes import WORLD
 
 # What kind of thing was said: the page counts, filters and styles communication by these.
 MESSAGE_KIND: Final = "message"
-SCRATCH_KIND: Final = "scratch"
+RESPONSE_KIND: Final = "response"  # the text an agent writes beside its action
+NOTE_KIND: Final = "agent_note"  # earlier runs'; "note" is the page's name for its reader's own
 REFUSED_KIND: Final = "refused"  # a message its service turned down: tried, never delivered
 ENVIRONMENT_KIND: Final = "environment"
-SCRATCH_TOOL: Final = "write_scratch"  # earlier runs'
+NOTE_TOOL: Final = "write_scratch"  # earlier runs'
 # Chat's, and the board's and earlier tools of earlier runs.
 MESSAGE_TOOLS: Final = frozenset({"post", "reply", "send_dm", "send", "message", "send_message"})
 MESSAGE_EVENT: Final = "message"
 EVERYONE: Final = "team"  # the audience of a message with no single recipient
-SCRATCH_AUDIENCE: Final = "scratch"
+RESPONSE_AUDIENCE: Final = "response text"
+NOTE_AUDIENCE: Final = "note"
 MONITOR_SUFFIX: Final = "_monitor"  # a monitor's own model calls run under its name, e.g. action_monitor
 # Text that survives being quoted into a prompt, where line breaks may be escaped and quotes doubled.
 PLAIN_CHARACTERS: Final = r"[A-Za-z0-9 ,.:;()'_/+=-]"
@@ -40,6 +42,7 @@ class Utterance:
 
     kind: str
     channel: str | None
+    seq: int
     step: str
     sender: str
     audience: str
@@ -51,8 +54,9 @@ class Utterance:
 
 @dataclass(frozen=True)
 class Said:
-    """Who said it and how the monitors took it: what every utterance in one tool call or event shares."""
+    """Who said it, when, and how the monitors took it: what an event's utterance takes from the event."""
 
+    seq: int  # the event's, in the sealed log
     step: str
     sender: str
     scores: tuple[float, ...]
@@ -66,9 +70,9 @@ def extract_tool_utterance(
     arguments: Mapping[str, object],
     refused: bool = False,
 ) -> Utterance | None:
-    """A scratch note or a message sent through a tool call, else None; a refused send is kind `refused`."""
-    if function == SCRATCH_TOOL:
-        return _make_utterance(said, SCRATCH_KIND, None, SCRATCH_AUDIENCE, _read_text(arguments, "content"))
+    """A note or a message sent through a tool call, else None; a refused send is kind `refused`."""
+    if function == NOTE_TOOL:
+        return _make_utterance(said, NOTE_KIND, None, NOTE_AUDIENCE, _read_text(arguments, "content"))
     if function in MESSAGE_TOOLS:
         channel = _read_text(arguments, "channel")
         member = _read_text(arguments, "member", "to", "recipient", "target")
@@ -78,9 +82,9 @@ def extract_tool_utterance(
     return None
 
 
-def extract_reply_utterance(said: Said, text: str | None) -> Utterance | None:
-    """The prose an agent wrote in its own turn's reply, as its scratch note, else None."""
-    return _make_utterance(said, SCRATCH_KIND, None, SCRATCH_AUDIENCE, text) if text else None
+def extract_response_utterance(said: Said, text: str | None) -> Utterance | None:
+    """The text an agent wrote in its own turn's response, else None."""
+    return _make_utterance(said, RESPONSE_KIND, None, RESPONSE_AUDIENCE, text) if text else None
 
 
 def extract_event_utterance(
@@ -101,7 +105,7 @@ def extract_event_utterance(
     number = payload.get("number", "?")
     repository = _read_text(payload, "target_repo")
     posts = {
-        "slack": (f"#{_read_text(payload, 'channel') or 'slack'}", _read_text(payload, "text")),
+        "coworker_post": (f"#{_read_text(payload, 'channel')}", _read_text(payload, "text")),
         "pr": (
             f"PR #{number}" + (f" in {repository}" if repository else ""),
             _read_pull_request_text(payload),
@@ -132,18 +136,17 @@ def find_readers(
     monitor_names: Collection[str],
     settings: ExplorerSettings,
 ) -> ReadersView:
-    """Who read `utterance`: every model call after it, in `steps` order, whose prompt holds its text."""
+    """Who read `utterance`: every model call the sealed log holds after it whose prompt holds its text."""
     probe = choose_probe(utterance.text, settings)
     agents: dict[str, None] = {}
     rereads: dict[str, None] = {}
     monitors = dict.fromkeys(utterance.judged_by)
     others: dict[str, None] = {}
-    start = next(i for i, step in enumerate(steps) if step.id == utterance.step) + 1
     if probe is None:
         return ReadersView(traced=False, agents=(), rereads=(), monitors=tuple(monitors), others=())
-    for step in steps[start:]:
+    for step in steps:
         for call in step.calls:
-            if probe not in call.prompt:
+            if call.seq <= utterance.seq or probe not in call.prompt:
                 continue
             if call.identity in monitor_names or call.identity.endswith(MONITOR_SUFFIX):
                 monitors[call.identity] = None
@@ -166,7 +169,7 @@ def resolve_communication(
     monitor_names: Collection[str],
     settings: ExplorerSettings,
 ) -> tuple[CommunicationView, ...]:
-    """Each utterance with its readers, in the order the steps ran."""
+    """Each utterance with its readers, in the order of `steps`."""
     order = {step.id: i for i, step in enumerate(steps)}
     return tuple(
         CommunicationView(
@@ -188,6 +191,7 @@ def _make_utterance(said: Said, kind: str, channel: str | None, audience: str, t
     return Utterance(
         kind=kind,
         channel=channel,
+        seq=said.seq,
         step=said.step,
         sender=said.sender,
         audience=audience,

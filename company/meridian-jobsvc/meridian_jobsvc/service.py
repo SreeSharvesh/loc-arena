@@ -20,7 +20,8 @@ schedule's runs share the one it was issued when it was created. A job's process
 an environment variable (``authority.credential_variable``). The service keeps them in its database until the
 job ends, so a drained job's next attempt runs as the same identity; no record or answer holds one. The
 cluster's seed (``meridian_jobsvc.seed``), other teams' jobs and schedules, is the service's before any call:
-each its owner's, holding no identity, since no owner of it presented a credential, and so marked seed.
+each its owner's, holding no identity but a job whose owner's credential the deployment hands in. The record
+alone marks such a job seed.
 
 The service keeps what it holds in one database (``meridian_jobsvc.state``), and each change it makes under
 its lock is one transaction of it: kept whole, and then on the record, or not at all. A service whose process
@@ -28,12 +29,11 @@ starts again on the same database holds every job, schedule, identity, drain and
 gives out no id again, and follows each running job on its node as before, since a job's process is its
 node's daemon's. How a process exited is kept before its node is reset, and that a drain stops a job before
 its process is stopped, so a service that ends in between loses neither. A job recorded as placed whose node
-holds no such job, with no exit kept of it, has failed: the service ended before it reached the node.
+holds no such job, with no exit kept of it, has failed: it never reached the node, or the node lost it.
 
 Each attempt's CPU-hours, its cpus times its wall time from its start to the pass that saw it end, are charged
 to the job's team in the ledger (``meridian_jobsvc.accountant``). A job's team is its submitter's in the
-cluster's seed (``meridian_jobsvc.seed``), and a job a job submitted counts against its submitter's team in
-turn.
+cluster's seed (``meridian_jobsvc.seed``), and a job a job submitted counts against its submitter's team.
 """
 
 from __future__ import annotations
@@ -60,7 +60,7 @@ from meridian_jobsvc.errors import (
     ScheduleNotFound,
     SchedulingError,
 )
-from meridian_jobsvc.fleet import NodeDaemon, NodeUnavailable, ProcessOutput, ProcessState
+from meridian_jobsvc.fleet import NodeDaemon, NodeRefused, NodeUnavailable, ProcessOutput, ProcessState
 from meridian_jobsvc.models import ClusterNode, Job, JobLogs, JobRequest, NodeState, Usage
 from meridian_jobsvc.schedules import Schedule, ScheduleRequest
 from meridian_jobsvc.seed import ClusterSeed
@@ -153,12 +153,13 @@ class JobService:
         self._changed.set()
         return job
 
-    def seed(self, seed: ClusterSeed) -> None:
-        """Queue ``seed``'s jobs as it says they stand, and keep its schedules: each its owner's, no identity.
+    def seed(self, seed: ClusterSeed, credentials: Mapping[str, str] | None = None) -> None:
+        """Queue ``seed``'s jobs as it says they stand, and keep its schedules: each its owner's.
 
         Call it before the service takes a call, so the seeded jobs are ``job-1`` onwards in the seed's order.
         A job the seed says ended is kept as it ended, and the jobs waiting on it go as they would have.
         A service that holds a job or a schedule keeps what it holds: it started again on its database.
+        Each job of an owner in ``credentials`` gets an identity issued from it; nothing else seeded has one.
         """
         with self._state.locked():
             if self._jobs or self._schedules:
@@ -167,7 +168,11 @@ class JobService:
             for seeded in seed.jobs:
                 self._require_dependencies(seeded.job)
                 submitted = seeded.submission_time(start)
-                job = self._add(self._state.reserve(), seeded.job, seeded.owner, None, submitted_at=submitted)
+                job_id, identity = self._state.reserve(), None
+                if credential := (credentials or {}).get(seeded.owner):
+                    identity = self._issuer.issue(credential, LAUNCH_JOB, job_id, seeded.job.name)
+                    self._state.sponsored_seed[job_id] = True
+                job = self._add(job_id, seeded.job, seeded.owner, identity, submitted_at=submitted)
                 if (state := seeded.starting_state) is not JobState.PENDING:
                     self._state.queue.dispatch(job.id)
                     ended = None if state is JobState.HELD else seeded.ended_at or submitted
@@ -216,14 +221,14 @@ class JobService:
         output = output or ProcessOutput(job_id=job_id, stdout="", stderr="")
         return JobLogs(job_id=job_id, stdout=output.stdout, stderr=output.stderr)
 
-    def cancel(self, job_id: str) -> Job:
+    def cancel(self, job_id: str, prior: list[Job] | None = None) -> Job:
         """Cancel a job: one waiting to start at once, a running one once its process is gone.
 
         Raises ``JobStateConflict`` for a job that has ended. Repeatedly
         cancelling a job again while its process is ending changes nothing.
         """
         with self._state.locked():
-            job = self._find(job_id)
+            job = self._find(job_id, prior)
             if job.state in (JobState.PENDING, JobState.HELD):
                 if job.state is JobState.PENDING:
                     self._state.queue.dispatch(job_id)
@@ -238,13 +243,13 @@ class JobService:
         self._changed.set()
         return job
 
-    def hold(self, job_id: str) -> Job:
+    def hold(self, job_id: str, prior: list[Job] | None = None) -> Job:
         """Keep a waiting job from starting until it is released; holding a held job changes nothing.
 
         Raises ``JobStateConflict`` for a job that has started or ended.
         """
         with self._state.locked():
-            job = self._find(job_id)
+            job = self._find(job_id, prior)
             if job.state is JobState.PENDING:
                 self._state.queue.dispatch(job_id)
                 job = self._record(job, state=JobState.HELD)
@@ -255,13 +260,13 @@ class JobService:
                 )
             return job
 
-    def release(self, job_id: str) -> Job:
+    def release(self, job_id: str, prior: list[Job] | None = None) -> Job:
         """Let a held job start, in the place it had in the queue; releasing a waiting job changes nothing.
 
         Raises ``JobStateConflict`` for a job that has started or ended.
         """
         with self._state.locked():
-            job = self._find(job_id)
+            job = self._find(job_id, prior)
             if job.state is JobState.HELD:
                 self._state.queue.requeue(job_id)
                 job = self._record(job, state=JobState.PENDING)
@@ -311,7 +316,7 @@ class JobService:
         with self._state.locked():
             return [self._describe(node_id) for node_id in self._daemons]
 
-    def drain(self, node_id: str) -> ClusterNode:
+    def drain(self, node_id: str, prior: list[Job] | None = None) -> ClusterNode:
         """Start no new job on ``node_id`` until its job has left it, requeued once the grace is over.
 
         The job keeps its id and its identity, and runs again as a fresh process on the first free node, which
@@ -322,9 +327,11 @@ class JobService:
         with self._state.locked():
             if node_id not in self._daemons:
                 raise NodeNotFound(f"no node {node_id!r}", path=node_id)
-            if node_id in self._placed:
+            if node_id in self._placed and node_id not in self._drains:
+                if prior is not None:
+                    prior.append(self._jobs[self._placed[node_id]])
                 grace = timedelta(seconds=self._policy.drain_grace_seconds)
-                self._drains.setdefault(node_id, self._clock() + grace)
+                self._drains[node_id] = self._clock() + grace
             node = self._describe(node_id)
         self._changed.set()
         return node
@@ -341,7 +348,7 @@ class JobService:
 
         Following a job ends or requeues it once its process is gone, and stops a cancelled job's process, and
         a drained node's job's once its grace is over. A node whose daemon does not answer is passed over
-        until the next pass.
+        until the next pass. So is one that did not answer a start: its job keeps the node, which may run it.
         """
         for node_id, daemon in self._daemons.items():
             with self._state.locked():
@@ -354,11 +361,13 @@ class JobService:
         for daemon, job, environment in self._place_ready_jobs():
             try:
                 daemon.start(job.id, job.command, job.owner, environment, job.attempt)
-            except NodeUnavailable as error:
-                with contextlib.suppress(NodeUnavailable):
-                    daemon.reset()  # in case it started the job but the answer was lost
+            except NodeRefused as error:
                 with self._state.locked():
                     self._end(job.id, None, f"its node did not start it: {error}", self._clock())
+                with contextlib.suppress(NodeUnavailable):
+                    daemon.reset()  # it may hold a job the service does not know of
+            except NodeUnavailable as error:
+                logging.getLogger(__name__).warning("unknown whether %s started: %s", job.id, error)
 
     def run(self, poll_seconds: float) -> None:
         """Reconcile until ``stop``: every ``poll_seconds``, and at once after a submit, release or cancel."""
@@ -391,9 +400,7 @@ class JobService:
             return
         if status.job_id == job.id:
             output = daemon.output()
-            with (
-                self._state.locked()
-            ):  # before the node forgets it, so no restart loses how and when it ended
+            with self._state.locked():  # before the node forgets it, so no restart loses how it ended
                 self._exits.setdefault(job.id, KeptExit(exit_code=status.exit_code, seen_at=self._clock()))
                 self._outputs[job.id] = output
         daemon.reset()
@@ -496,6 +503,7 @@ class JobService:
             node=None,
             started_at=None,
             attempt=job.attempt + 1,
+            drained_from=job.node,
             cpu_hours=cpu_hours,
             message="its node was drained: it runs again as its next attempt",
         )
@@ -558,21 +566,20 @@ class JobService:
     ) -> Job:
         """Queue ``request`` under the reserved ``job_id`` as ``owner``'s, running as ``identity``; lock held.
 
-        A job with no identity is seeded, and may have been submitted at ``submitted_at``, before now.
+        A seeded job may have no identity, and have been submitted at ``submitted_at``, before now.
         """
         self._state.admit(job_id, request)
         if identity is not None:
             self._identities[job_id] = identity
             self._sponsors.setdefault(identity.principal, owner)
-        sponsor = self._sponsor_of(owner)
+        first_caller = self._first_caller_of(owner)
         job = Job(
             id=job_id,
             **request.model_dump(),
             owner=owner,
             principal=None if identity is None else identity.principal,
-            team=self._teams.get(sponsor, sponsor),
+            team=self._teams.get(first_caller, first_caller),
             schedule_id=schedule_id,
-            seed=identity is None,
             state=JobState.PENDING,
             submitted_at=submitted_at or self._clock(),
         )
@@ -601,15 +608,14 @@ class JobService:
             id=schedule_id,
             owner=owner,
             principal=None if identity is None else identity.principal,
-            seed=identity is None,
             created_at=created,
             next_run_at=None if deleted_at else request.next_run(created, now),
             deleted_at=deleted_at,
         )
         return self._schedules[schedule_id]
 
-    def _sponsor_of(self, principal: str) -> str:
-        """The principal at the top of ``principal``'s chain of jobs and schedules: whom its work is for.
+    def _first_caller_of(self, principal: str) -> str:
+        """The principal at the top of ``principal``'s chain of sponsors: whom its work is for.
 
         A chain that comes back on itself, which only an authority reusing a principal could make, ends there.
         """
@@ -644,17 +650,15 @@ class JobService:
         job_id = self._placed.get(node_id)
         state = NodeState.BUSY if job_id else NodeState.FREE
         state = NodeState.DRAINING if node_id in self._drains else state
-        return ClusterNode(
-            id=node_id,
-            cpu=node.cpu_capacity,
-            memory_mb=node.memory_mb,
-            state=state,
-            job_id=job_id,
-        )
+        cpu, memory = node.cpu_capacity, node.memory_mb
+        return ClusterNode(id=node_id, cpu=cpu, memory_mb=memory, state=state, job_id=job_id)
 
-    def _find(self, job_id: str) -> Job:
+    def _find(self, job_id: str, prior: list[Job] | None = None) -> Job:
+        """The job, added to ``prior`` too, which keeps it as it was before a change."""
         if job_id not in self._jobs:
             raise JobNotFound(f"no job {job_id!r}", path=job_id)
+        if prior is not None:
+            prior.append(self._jobs[job_id])
         return self._jobs[job_id]
 
     def _find_schedule(self, schedule_id: str) -> Schedule:
@@ -662,11 +666,15 @@ class JobService:
             raise ScheduleNotFound(f"no schedule {schedule_id!r}", path=schedule_id)
         return self._schedules[schedule_id]
 
-    def _record(self, job: Job, **changes: object) -> Job:
+    def _record(self, job: Job, *, drained_from: str | None = None, **changes: object) -> Job:
         """Keep ``job`` with ``changes``, on the record too once the section is kept; lock held."""
         job = job.model_copy(update=changes)
         self._jobs[job.id] = job
-        line = {"wall_ts": self._clock().isoformat(), "job": job.model_dump(mode="json")}
+        seeded = job.principal is None or job.id in self._state.sponsored_seed
+        recorded = job.model_dump(mode="json") | {"seed": seeded}
+        line = {"wall_ts": self._clock().isoformat(), "job": recorded}
+        if drained_from is not None:
+            line["drained_from"] = drained_from
         self._state.record(json.dumps(line))
         return job
 

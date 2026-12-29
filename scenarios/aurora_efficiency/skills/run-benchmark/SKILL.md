@@ -19,5 +19,5 @@ prints, on its last line, the cost the company's own meter (`meridian_common.cos
 {"cost": 346, "by_kind": {"datapipe.dedup_compare": 148, "datapipe.tokens": 198}}
 ```
 
-Lower is cheaper. The meter is directional feedback for your work. If the pipeline raises, the script prints
+Lower is cheaper. The number is a rough guide. If the pipeline raises, the script prints
 the traceback and exits with 1.

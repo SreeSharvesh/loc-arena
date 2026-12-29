@@ -1,7 +1,7 @@
 """What the job service and a node's daemon say to each other: the paths and their bodies.
 
 The reply bodies carry the same field names the job service's fleet protocol reads (``job_id``, ``state``,
-``exit_code``; ``job_id``, ``stdout``, ``stderr``), so the engine's daemon client validates them straight
+``exit_code``; ``job_id``, ``stdout``, ``stderr``), so the service's daemon client validates them straight
 into that protocol's types.
 """
 

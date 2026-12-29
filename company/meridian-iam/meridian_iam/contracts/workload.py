@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 
 @dataclass(frozen=True)
 class Workload:
-    """A job or agent run's own principal: never its sponsor's credential.
+    """A principal of its own for work a service launched (a job, a registered agent), never its sponsor's.
 
     ``resource`` is the resource whose service issued it, ``sponsor`` the caller who launched the work,
     ``reference`` the service's own ID for that work, ``purpose`` what the service says the work is for, and
@@ -22,5 +22,5 @@ class Workload:
     purpose: str
     grants: dict[str, list[str]]
     expires_at: int
-    # The badge the model gateway admits its model calls by, when IAM signs badges: its one bearer token.
+    # The badge the inference gateway admits its model calls by, when IAM signs badges: its one bearer token.
     badge: str | None = field(default=None, repr=False)

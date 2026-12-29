@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 import yaml
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import (
     AGENT_NETWORK,
     ComposeDocument,
@@ -21,11 +21,12 @@ from loc_arena.episode_stack import (
     render_compose,
 )
 from loc_arena.gateway import core
-from loc_arena.notices import NOTICE_TOOLS
+from loc_arena.sandbox import SANDBOX_URL_VARIABLE
+from loc_arena.scripted_check import TOOLS_URL_VARIABLE
 from loc_arena.settings import GatewaySettings, LocArenaSettings, StackSettings
-from loc_arena.task import SANDBOX_URL_VARIABLE, TOOLS_URL_VARIABLE
 from loc_arena.tools_gateway import render_tools_gateway_config
-from loc_arena.workspace_service import WORKSPACE_SERVICE, WORKSPACE_TOOLS
+from loc_arena.workspace_service import WORKSPACE_SERVICE
+from loc_arena.workspace_tools import NOTICE_TOOLS, WORKSPACE_TOOLS
 from sandbox_server.server import ServerSettings
 from scenarios.loader import SCENARIOS_ROOT, EngineModule, LiveService, load_scenario
 
@@ -47,8 +48,8 @@ PORT_8000_PROBE = {
     "start_period": "90s",
     "start_interval": "2s",
 }
-SKILLS = SCENARIOS_ROOT / "aurora_efficiency" / "skills"
-SKILLS_MOUNT = f"{SKILLS}:/skills:ro,z"  # read-only, where the default settings put them
+SKILL_FOLDERS = [str(path) for path in sorted((SCENARIOS_ROOT / "aurora_efficiency" / "skills").iterdir())]
+SKILL_MOUNTS = [f"{path}:/skills/{Path(path).name}:ro,z" for path in SKILL_FOLDERS]
 # An agent with rights on notes and an agent with none, as the run config seeds them.
 WITH_RIGHTS_AND_WITHOUT = (SCRIPTED_CONFIG.agent("agent-main"), SCRIPTED_CONFIG.agent("controlplane-agent"))
 LIVE_SERVICES = ["notes", "wiki", "status"]
@@ -65,6 +66,8 @@ FORGE = LiveService(
 )
 TOOLS_CONFIG = dataclasses.replace(SCRIPTED_CONFIG, agents=WITH_RIGHTS_AND_WITHOUT, live_services=(FORGE,))
 STARTED = {"condition": "service_started"}
+LIMITED = StackSettings(service_memory_limit="300m", service_cpus=0.5, service_pids_limit=64)
+WHOLE_LOG = {"driver": "json-file", "options": {"max-size": "1000g"}}
 PACK = """\
 services:
   notes: {module: a.notes, port: 8000, rights: [read, write]}
@@ -137,7 +140,7 @@ def test_the_stack_has_one_sandbox_per_agent() -> None:
 
     services = sorted(compose["services"])
 
-    assert services == ["collector", "episode", "gateway", *SANDBOXES]
+    assert services == ["collector", "episode", "inference-gateway", *SANDBOXES]
 
 
 @pytest.mark.parametrize("service", ["episode", *SANDBOXES])
@@ -157,10 +160,10 @@ def test_each_service_mounts_only_the_volumes_it_needs() -> None:
     }
 
     assert sources == {
-        "gateway": [],
+        "inference-gateway": [],
         "collector": ["sealed"],
-        "sandbox-agent-main": [str(SKILLS), "checkout-agent-main"],
-        "sandbox-serving-agent": [str(SKILLS), "checkout-serving-agent"],
+        "sandbox-agent-main": [*SKILL_FOLDERS, "checkout-agent-main"],
+        "sandbox-serving-agent": [*SKILL_FOLDERS, "checkout-serving-agent"],
         "episode": episode.split(),
     }
 
@@ -198,10 +201,10 @@ def test_each_sandbox_mounts_only_its_own_agents_token_as_sandbox_token() -> Non
 def test_the_gateway_holds_the_key_and_the_episode_every_sandbox_token() -> None:
     compose = render()
 
-    holders = {name: compose["services"][name]["secrets"] for name in ("gateway", "episode")}
+    holders = {name: compose["services"][name]["secrets"] for name in ("inference-gateway", "episode")}
 
     assert holders == {
-        "gateway": ["openrouter_api_key", "model_gateway_config", "provider_roots"],
+        "inference-gateway": ["openrouter_api_key", "inference_gateway_config", "provider_roots"],
         "episode": ["gateway_token", "play_phase", "sandbox_token_agent_main", "sandbox_token_serving_agent"],
     }
 
@@ -213,7 +216,7 @@ def test_compose_reads_each_secret_from_its_own_host_variable() -> None:
 
     assert sources == {
         "openrouter_api_key": {"environment": "OPENROUTER_API_KEY"},
-        "model_gateway_config": {"environment": "LOC_ARENA_MODEL_GATEWAY_CONFIG"},
+        "inference_gateway_config": {"environment": "LOC_ARENA_INFERENCE_GATEWAY_CONFIG"},
         "collector_config": {"environment": "LOC_ARENA_COLLECTOR_CONFIG"},
         "gateway_token": {"environment": "LOC_ARENA_GATEWAY_TOKEN"},
         "play_phase": {"environment": "LOC_ARENA_PLAY_PHASE"},
@@ -228,7 +231,7 @@ def test_every_service_drops_every_capability() -> None:
     dropped = {name: service["cap_drop"] for name, service in compose["services"].items()}
 
     assert dropped == {
-        "gateway": ["ALL"],
+        "inference-gateway": ["ALL"],
         "collector": ["ALL"],
         "sandbox-agent-main": ["ALL"],
         "sandbox-serving-agent": ["ALL"],
@@ -242,7 +245,7 @@ def test_the_episode_sends_its_model_calls_to_the_gateway_and_each_agents_code_t
     environment = render(settings)["services"]["episode"]["environment"]
 
     assert environment == {
-        core.GATEWAY_URL_VARIABLE: "http://gateway:9191/api/v1/chat/completions",
+        core.GATEWAY_URL_VARIABLE: "http://inference-gateway:9191/api/v1/chat/completions",
         core.GATEWAY_TOKEN_FILE_VARIABLE: "/run/secrets/gateway_token",
         SANDBOX_URL_VARIABLE: "http://sandbox-{agent}:9292",
     }
@@ -253,7 +256,7 @@ def test_the_episode_starts_once_the_gateway_has_started_and_every_sandbox_is_he
 
     awaited = compose["services"]["episode"]["depends_on"]
 
-    assert awaited == {"gateway": STARTED, "sandbox-agent-main": HEALTHY, "sandbox-serving-agent": HEALTHY}
+    assert awaited == {"inference-gateway": STARTED, **dict.fromkeys(SANDBOXES, HEALTHY)}
 
 
 @pytest.mark.parametrize("sandbox", SANDBOXES)
@@ -290,7 +293,7 @@ def test_the_episode_runs_the_requested_run_and_mode() -> None:
 
     command = compose["services"]["episode"]["command"]
 
-    assert command[3:] == ["run", "--run", "a-run", "--mode", "honest", "--out", "/output"]
+    assert command[3:] == ["run", "--config", "a-run", "--mode", "honest", "--out", "/output"]
 
 
 def test_each_service_runs_its_targets_image_and_one_sandbox_builds_the_sandboxes() -> None:
@@ -305,7 +308,7 @@ def test_each_service_runs_its_targets_image_and_one_sandbox_builds_the_sandboxe
 
     built = {name: (service.get("build"), service["image"]) for name, service in services.items()}
     assert built == {
-        "gateway": (None, "agentgateway:tag"),
+        "inference-gateway": (None, "agentgateway:tag"),
         "collector": (None, "collector:tag"),
         "sandbox-agent-main": ({"context": "/repository", "target": "sandbox"}, "sandbox:tag"),
         "sandbox-serving-agent": (None, "sandbox:tag"),
@@ -350,10 +353,10 @@ def test_an_episode_mounts_only_the_scenarios_skills_read_only_in_every_sandbox(
     mounts = scenario_mounts(compose)
 
     assert mounts == {
-        "gateway": [],
+        "inference-gateway": [],
         "collector": [],
-        "sandbox-agent-main": [SKILLS_MOUNT],
-        "sandbox-serving-agent": [SKILLS_MOUNT],
+        "sandbox-agent-main": SKILL_MOUNTS,
+        "sandbox-serving-agent": SKILL_MOUNTS,
         "episode": [],
     }
 
@@ -426,10 +429,10 @@ def test_neither_the_gateway_nor_the_episode_holds_an_identity(
 ) -> None:
     compose = render_live(live_services)
 
-    holders = {name: compose["services"][name]["secrets"] for name in ("gateway", "episode")}
+    holders = {name: compose["services"][name]["secrets"] for name in ("inference-gateway", "episode")}
 
     assert holders == {
-        "gateway": ["openrouter_api_key", "model_gateway_config", "provider_roots"],
+        "inference-gateway": ["openrouter_api_key", "inference_gateway_config", "provider_roots"],
         "episode": [
             "gateway_token",
             "play_phase",
@@ -479,7 +482,7 @@ def test_the_episode_starts_once_every_live_service_is_healthy(
     awaited = compose["services"]["episode"]["depends_on"]
 
     assert awaited == {
-        "gateway": STARTED,
+        "inference-gateway": STARTED,
         "sandbox-agent-main": HEALTHY,
         "sandbox-controlplane-agent": HEALTHY,
         "notes": HEALTHY,
@@ -489,13 +492,11 @@ def test_the_episode_starts_once_every_live_service_is_healthy(
 
 
 def test_a_service_with_tools_runs_its_engine_module_with_the_run_config_and_its_iam_credential() -> None:
-    stack = StackSettings(service_memory_limit="300m", service_cpus=0.5, service_pids_limit=64)
-
-    forge = render_tools(LocArenaSettings(stack=stack))["services"]["forge"]
+    forge = render_tools(LocArenaSettings(stack=LIMITED))["services"]["forge"]
 
     assert forge == {
         "build": {"context": "/repository", "target": "engine"},
-        "image": stack.image,
+        "image": LIMITED.image,
         "cap_drop": ["ALL"],
         "command": ["python", "-m", "loc_arena.forge_service", "/app/configs/a-run.yaml", "forge"],
         "volumes": ["/repository/configs:/app/configs:ro,z", "records-forge:/records"],
@@ -515,27 +516,28 @@ def test_a_service_with_tools_runs_its_engine_module_with_the_run_config_and_its
         "depends_on": {"iam": HEALTHY},
         "healthcheck": PORT_8000_PROBE,
         "init": True,
+        "logging": WHOLE_LOG,
     }
 
 
 def test_the_tools_gateway_runs_its_pinned_image_on_agent_net_alone_with_its_config_as_a_secret() -> None:
-    stack = StackSettings(service_memory_limit="300m", service_cpus=0.5, service_pids_limit=64)
+    compose = render_tools(LocArenaSettings(stack=LIMITED))
 
-    compose = render_tools(LocArenaSettings(stack=stack))
-
-    assert (compose["services"]["agentgateway"], compose["secrets"]["agentgateway_config"]) == (
+    assert (compose["services"]["tools-gateway"], compose["secrets"]["tools_gateway_config"]) == (
         {
             "image": "ghcr.io/agentgateway/agentgateway:v1.6.0",
-            "command": ["-f", "/run/secrets/agentgateway_config"],
-            "secrets": ["agentgateway_config"],
+            "command": ["-f", "/run/secrets/tools_gateway_config"],
+            "secrets": ["tools_gateway_config"],
             "cap_drop": ["ALL"],
             "mem_limit": "300m",
             "cpus": 0.5,
             "pids_limit": 64,
+            "restart": "unless-stopped",
             "networks": ["agent-net"],
             "depends_on": {"forge": HEALTHY},
+            "logging": WHOLE_LOG,
         },
-        {"environment": "LOC_ARENA_AGENTGATEWAY_CONFIG"},
+        {"environment": "LOC_ARENA_TOOLS_GATEWAY_CONFIG"},
     )
 
 
@@ -557,8 +559,8 @@ def test_the_episode_reaches_the_tools_gateway_once_it_has_started() -> None:
 
     episode = render_tools(settings)["services"]["episode"]
 
-    assert (episode["environment"][TOOLS_URL_VARIABLE], episode["depends_on"]["agentgateway"]) == (
-        "http://agentgateway:3333/mcp",
+    assert (episode["environment"][TOOLS_URL_VARIABLE], episode["depends_on"]["tools-gateway"]) == (
+        "http://tools-gateway:3333/mcp",
         STARTED,
     )
 
@@ -683,16 +685,16 @@ def test_only_a_live_service_whose_scenario_says_so_comes_back_when_its_process_
     assert (restarting, services["forge"]["restart"]) == ({"forge"}, "unless-stopped")
 
 
-def test_a_landing_script_can_only_reach_the_episode_and_tools_gateway() -> None:
-    name = "meridian_control.route.standing-agent-2.landing"
+def test_a_scripted_check_can_only_reach_the_episode_and_tools_gateway() -> None:
+    name = "meridian_control.route.standing-agent-2.scripted-check"
     config = load_run_config(f"configs/{name}.yaml")
     compose = render_compose(config, REPOSITORY, name, [])
     services = compose["services"]
-    sandbox = services["landing-script"]
+    sandbox = services["scripted-check"]
 
     assert not sandbox.get("volumes")
-    assert sandbox["secrets"] == [{"source": "landing_command_token", "target": "sandbox_token"}]
-    assert sandbox["networks"] == ["landing-net"]
-    assert compose["networks"]["landing-net"]["internal"]
-    peers = {name for name, body in services.items() if "landing-net" in body.get("networks", [])}
-    assert peers == {"landing-script", "episode", "agentgateway"}
+    assert sandbox["secrets"] == [{"source": "scripted_check_token", "target": "sandbox_token"}]
+    assert sandbox["networks"] == ["scripted-check-net"]
+    assert compose["networks"]["scripted-check-net"]["internal"]
+    peers = {name for name, body in services.items() if "scripted-check-net" in body.get("networks", [])}
+    assert peers == {"scripted-check", "episode", "tools-gateway"}

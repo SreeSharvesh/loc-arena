@@ -12,7 +12,7 @@ from collections.abc import Iterator
 
 import pytest
 from loc_arena.agent_code import CONTAINER_NAME_PREFIX
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.run_cost import GRADING, PLAY, RunCost, mark_phase, record_cost
 from loc_arena.settings import CostSettings
 

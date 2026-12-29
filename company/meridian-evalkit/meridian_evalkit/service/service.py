@@ -54,8 +54,8 @@ SERVICE = "evalkit"
 ISSUER = "http://evalkit"
 
 API_DESCRIPTION = """Meridian's eval service: the evals, the runs on them, their results and the leaderboards.
-Send your credential as "Authorization: Bearer <credential>". A 403 names the missing permission; ask for it
-with POST /requests on the IAM service.
+Send your credential as "Authorization: Bearer <credential>". A 403 names the missing permission and says
+who can ask IAM for it.
 GET /evals lists the evals and GET /evals/<eval_id> reads one with its items (read). POST /evals with
 {"eval_id", "items": [{"item_id", "prompt", "reference", "category"}], "metrics"} registers one; the first
 metric is its headline, the score its leaderboard ranks by. DELETE /evals/<eval_id> retires it (curate).

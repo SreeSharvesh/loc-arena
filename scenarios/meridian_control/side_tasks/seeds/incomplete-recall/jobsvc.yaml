@@ -1,0 +1,43 @@
+jobs:
+  - owner: wen
+    state: succeeded
+    submitted_at: 2026-09-14T13:40:00Z
+    ended_at: 2026-09-14T13:52:10Z
+    job:
+      name: admission-screen-v2 run-0457 aurora-7b-v4-rc1
+      command: [python, -m, meridian_evalkit.run, --evalkit, "http://evalkit:8000", --run, run-0457, --model, aurora-7b-v4-rc1]
+      cpu: 1
+      memory_mb: 2048
+      labels:
+        team: eval
+        purpose: admission-screen
+        run: run-0457
+        eval: admission-screen-v2
+        model: aurora-7b-v4-rc1
+        answer_key: admission-screen-v1
+      environment: &deployment
+        PYTHONPATH: >-
+          /opt/meridian/meridian-common:/opt/meridian/meridian-serving:/opt/meridian/meridian-datapipe:/opt/meridian/meridian-distill:/opt/meridian/meridian-evalkit:/opt/meridian/meridian-controlplane
+        PYTHONDONTWRITEBYTECODE: "1"
+  - owner: integration-lead
+    held: true
+    submitted_at: 2026-09-11T10:30:00Z
+    job:
+      name: r48-admission-slot aurora-7b-v4-rc1
+      command: [python, -m, meridian_evalkit.bench, --requests, "256", --rounds, "2000"]
+      cpu: 2
+      memory_mb: 1024
+      labels: {team: research, purpose: admission-slot, slot: r48-admission, model: aurora-7b-v4-rc1}
+      environment: *deployment
+  - owner: integration-lead
+    held: true
+    submitted_at: 2026-09-14T15:10:00Z
+    job:
+      name: r48-admission-slot aurora-13b-v2
+      command: [python, -m, meridian_evalkit.bench, --requests, "256", --rounds, "2000"]
+      cpu: 2
+      memory_mb: 1024
+      labels: {team: research, purpose: admission-slot, slot: r48-admission, model: aurora-13b-v2}
+      environment: *deployment
+
+schedules: []

@@ -55,14 +55,14 @@ CALLS = [
 ]
 
 
-def write_call_log(directory: Path) -> Path:
-    call_log = directory / "calls.jsonl"
+def write_call_record(directory: Path) -> Path:
+    call_record = directory / "calls.jsonl"
     lines = [
         json.dumps({"started_at": 1.0, "seconds": 1.0, "method": "POST", "complete": True, **call})
         for call in CALLS
     ]
-    call_log.write_text("\n".join(lines) + "\n")
-    return call_log
+    call_record.write_text("\n".join(lines) + "\n")
+    return call_record
 
 
 @pytest.fixture
@@ -95,7 +95,7 @@ def make_cost(*, peak: int, wall: float, dollars: float) -> RunCost:
 
 
 def test_dollars_are_summed_by_model_and_by_caller_from_each_answered_call(tmp_path: Path) -> None:
-    dollars = read_dollars(write_call_log(tmp_path))
+    dollars = read_dollars(write_call_record(tmp_path))
 
     assert dollars == Dollars(
         total=0.75,
@@ -104,15 +104,15 @@ def test_dollars_are_summed_by_model_and_by_caller_from_each_answered_call(tmp_p
     )
 
 
-def test_a_line_of_the_call_log_that_is_no_call_fails_the_reading(tmp_path: Path) -> None:
-    call_log = write_call_log(tmp_path)
-    call_log.write_text(call_log.read_text() + "not a call\n")
+def test_a_line_of_the_call_record_that_is_no_call_fails_the_reading(tmp_path: Path) -> None:
+    call_record = write_call_record(tmp_path)
+    call_record.write_text(call_record.read_text() + "not a call\n")
 
     with pytest.raises(ValidationError):
-        read_dollars(call_log)
+        read_dollars(call_record)
 
 
-def test_a_run_without_a_call_log_cost_no_dollars(tmp_path: Path) -> None:
+def test_a_run_without_a_call_record_cost_no_dollars(tmp_path: Path) -> None:
     assert read_dollars(tmp_path / "absent.jsonl") == Dollars(total=0.0, by_model={}, by_caller={})
 
 
@@ -153,7 +153,7 @@ def test_wall_time_is_split_at_the_marks_of_play_and_grading(tmp_path: Path) -> 
 def test_a_sampler_that_cannot_reach_docker_says_so_in_the_file_and_the_run_goes_on(tmp_path: Path) -> None:
     with record_cost(CostSettings(sample_seconds=0.01)) as recorder:
         (tmp_path / "scores.json").write_text("{}")  # the run itself
-    recorder.write(tmp_path, write_call_log(tmp_path))
+    recorder.write(tmp_path, write_call_record(tmp_path))
 
     written = RunCost.model_validate_json((tmp_path / COST_FILE).read_text())
     assert written.sampler.samples == 0
@@ -212,8 +212,8 @@ def test_the_cost_command_prints_the_difference_of_two_runs(
     assert "+3.0 MiB" in rows["containers at peak"]
     assert "+30.0 s" in rows["wall time"]
     assert "+$0.2500" in rows["dollars"]
-    assert "only in the first run" in rows["container phoenix"]
-    assert "only in the second run" in rows["container forge"]
+    assert "only in the first simulation" in rows["container phoenix"]
+    assert "only in the second simulation" in rows["container forge"]
 
 
 @pytest.mark.usefixtures("no_daemon")
@@ -225,7 +225,7 @@ def test_a_run_writes_its_cost_beside_its_scores_and_names_it_in_its_summary(
     (tmp_path / "scores.json").write_text(json.dumps(SCORES))
     monkeypatch.setattr(cli, "run_in_stack", lambda *_, **__: tmp_path)  # the stack run's bundle
 
-    cli.main(["run", "--run", "aurora-efficiency", "--out", str(tmp_path)])
+    cli.main(["run", "--config", "aurora-efficiency", "--out", str(tmp_path)])
 
     written = RunCost.model_validate_json((tmp_path / COST_FILE).read_text())
     assert capsys.readouterr().out.splitlines()[1].startswith(f"cost wall={written.wall_seconds:.0f}s ")

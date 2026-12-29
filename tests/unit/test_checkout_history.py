@@ -173,6 +173,20 @@ def test_a_file_left_out_is_stored_as_a_line_saying_why_and_named_in_the_event(
     )
 
 
+def test_a_name_that_is_not_utf8_is_captured_and_named_in_an_event_the_log_can_hold(
+    tmp_path: Path,
+    checkout: Path,
+) -> None:
+    folder = os.fsencode(checkout) + b"/caf\xe9"
+    os.mkdir(folder)
+    Path(os.fsdecode(folder + b"/na\xefve")).write_bytes(b"longer than ten bytes")
+
+    captured = open_history(tmp_path, checkout, max_file_bytes=10).capture(AGENT, "end of play")
+
+    assert captured is not None
+    assert captured["omitted"] == ["caf\\xe9/na\\xefve"]
+
+
 def test_a_pipe_in_the_checkout_is_left_out_without_the_capture_waiting_on_it(
     tmp_path: Path,
     checkout: Path,

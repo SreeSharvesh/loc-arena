@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 
 import pytest
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import BatchGenerateRequest, GatewayCore, OpenRouterProvider
 from loc_arena.gateway.edge import GatewayEdge
 from loc_arena.logging_.events import AppendOnlyLog, read_events

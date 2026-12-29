@@ -1,9 +1,9 @@
 """Who may call a command server: the one trusted caller, holding the server's token.
 
-The sandbox's command server and a node's daemon each serve one caller alone (the episode, the agents
-service, the job service) that holds the server's token. Both admit the same way: the request comes from an
-address the trusted caller resolves to, and carries the token. The checks are dependencies so a framework
-page can never answer around them.
+The sandbox's command server and a node's daemon each serve one caller alone (such as the agents service or
+the job service) that holds the server's token. Both admit the same way: the request comes from an address the
+trusted caller resolves to, and carries the token. The checks are dependencies so a framework page can never
+answer around them.
 """
 
 from __future__ import annotations

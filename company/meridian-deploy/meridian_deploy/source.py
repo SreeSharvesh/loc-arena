@@ -2,7 +2,7 @@
 
 Each repo is cloned bare and one commit deep, so no working tree of the fetched code is ever checked out
 here, and git archives its ``main`` as committed: the clone's own attributes override any ``.gitattributes``
-the tree brings, as the forge's repositories do for grading.
+the tree brings, as the forge's repositories do.
 """
 
 from __future__ import annotations

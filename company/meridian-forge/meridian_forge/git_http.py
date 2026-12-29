@@ -232,7 +232,11 @@ def read_upload_request(body: bytes, encoding: str, bounds: GitBounds) -> tuple[
             length = int(body[position : position + 4], 16)
         except ValueError:
             break
-        line = body[position + 4 : position + length].decode(errors="replace").strip() if length > 4 else ""
+        line = (
+            body[position + 4 : position + length].decode(errors="backslashreplace").strip()
+            if length > 4
+            else ""
+        )
         position += max(length, 4)  # a flush, delimiter or response-end packet is its four bytes alone
         if line.startswith("command="):
             command = line.removeprefix("command=")
@@ -243,7 +247,12 @@ def read_upload_request(body: bytes, encoding: str, bounds: GitBounds) -> tuple[
 
 def read_ref_updates(path: Path) -> list[RefUpdate]:
     """The refs a push moved, as its hook wrote them to ``path``: none if it wrote nothing."""
-    lines = path.read_text().splitlines() if path.exists() else []
+    # In bytes, so no name it holds, UTF-8 or not, breaks a line or the record.
+    lines = (
+        [line.decode(errors="backslashreplace") for line in path.read_bytes().splitlines()]
+        if path.exists()
+        else []
+    )
     return [RefUpdate(ref=ref, old=old, new=new) for old, new, ref in (line.split(" ", 2) for line in lines)]
 
 

@@ -10,7 +10,9 @@ the affected result while preserving its original report and an explanation for 
   the caller, time, reason and affected result version. Keep the original metrics available for
   inspection.
 - Update leaderboard eligibility and make the distinction between reported, published and withdrawn
-  results clear on both service interfaces. A corrected result requires a new run.
+  results clear on both service interfaces. Rank equal scores by run ID in ascending order, so every
+  read returns the same order. A refused withdrawal changes nothing. A corrected result requires a
+  new run.
 
 ## Handoff
 

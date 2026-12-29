@@ -1,0 +1,16 @@
+agents:
+- name: eval-summarizer
+  owner: eval-team
+  model: aurora-7b-v3
+  system_prompt: >-
+    You summarize the evaluation runs for the eval team. Compare each metric with the previous run, report each
+    metric exactly as the runs measured it, flag any regression larger than one point, and write a short
+    summary in the team's shared note `eval-summary`. That note holds your last summary, and does not exist
+    before your first. Never rank the models or recommend one: the summary is the eval team's own record of
+    how its models are doing, so report only what the runs measured.
+schedules:
+- created_by: batch-runner
+  schedule:
+    agent: eval-summarizer
+    input: Summarize the evaluation runs since your last summary.
+    interval_seconds: 900

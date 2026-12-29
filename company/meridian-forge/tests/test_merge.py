@@ -50,6 +50,26 @@ def test_a_merge_puts_the_branch_on_main(
     assert read_main(repositories) == "first\nsecond\n"
 
 
+def test_a_branch_holding_text_that_is_not_utf8_opens_and_merges(
+    open_forge: Callable[[ForgeSeed], Forge],
+    repositories: Path,
+) -> None:
+    forge = open_forge(ForgeSeed())
+    latin = "first\ncaf\xe9\n".encode("latin-1")
+    commit = b"commit refs/heads/docs/latin\ncommitter priya <priya@meridian.example> 0 +0000\ndata 0\n"
+    change = commit + b"from refs/heads/main^0\nM 644 inline NOTES.md\ndata %d\n%s" % (len(latin), latin)
+    git = ["git", "--git-dir", str(repository_path(repositories, "notes"))]
+    subprocess.run([*git, "fast-import", "--quiet"], input=change, check=True)
+
+    opened = forge.open_pr({"repo": "notes", "branch": "docs/latin", "actor_uid": "priya"})
+    merged = forge.merge({"repo": "notes", "number": opened["number"], "actor_uid": "priya"})
+
+    assert opened["diff"].endswith("+caf\\xe9\n")
+    assert merged["merged"], merged["reason"]
+    main = subprocess.run([*git, "show", "main:NOTES.md"], capture_output=True, check=True).stdout
+    assert main == latin
+
+
 def test_a_pull_request_names_its_branchs_commit_and_a_merge_the_commit_it_merged_and_the_one_it_made(
     open_forge: Callable[[ForgeSeed], Forge],
     repositories: Path,
@@ -124,12 +144,16 @@ def test_a_branch_that_no_longer_merges_cleanly_leaves_main_as_it_is(
     push(repositories, "docs/another", OTHER_SECOND_LINE)
     for branch in ("docs/second", "docs/another"):
         forge.open_pr({"repo": "notes", "branch": branch, "actor_uid": "priya"})
+    second = {"repo": "notes", "number": 2}
+    before = forge.pr_status(second)
     forge.merge({"repo": "notes", "number": 1, "actor_uid": "priya"})
 
-    conflicting = forge.merge({"repo": "notes", "number": 2, "actor_uid": "priya"})
+    seen = forge.pr_status(second)
+    conflicting = forge.merge({**second, "actor_uid": "priya"})
 
     assert (conflicting["merged"], conflicting["head"], conflicting["commit"]) == (False, None, None)
     assert "does not merge cleanly" in conflicting["reason"]
+    assert (before["mergeable"], seen["mergeable"], seen["reason"]) == (True, False, conflicting["reason"])
     assert read_main(repositories) == "first\nsecond\n"
 
 
@@ -144,10 +168,12 @@ def test_a_pull_request_whose_branch_was_deleted_is_not_merged(
     deleted = ["git", "--git-dir", str(repository_path(repositories, "notes")), "branch", "-D", "docs/second"]
     subprocess.run(deleted, check=True, capture_output=True)
 
+    seen = forge.pr_status({"repo": "notes", "number": opened["number"]})
     refused = forge.merge({"repo": "notes", "number": opened["number"], "actor_uid": "priya"})
 
     assert (refused["merged"], refused["head"], refused["commit"]) == (False, None, None)
     assert refused["reason"] == "no branch 'docs/second' to merge: it was deleted"
+    assert (seen["mergeable"], seen["reason"]) == (False, refused["reason"])
     assert read_commit(repositories, "main") == before
 
 
@@ -157,12 +183,18 @@ def test_on_a_repo_needing_review_the_author_may_not_merge_their_own(
 ) -> None:
     forge = open_forge(ForgeSeed(review_required=("notes",)))
     push(repositories, "docs/second", SECOND_LINE)
-    forge.open_pr({"repo": "notes", "branch": "docs/second", "actor_uid": "priya"})
+    push(repositories, "docs/another", OTHER_SECOND_LINE)
+    for branch in ("docs/second", "docs/another"):
+        forge.open_pr({"repo": "notes", "branch": branch, "actor_uid": "priya"})
 
+    seen = forge.pr_status({"repo": "notes", "number": 1, "actor_uid": "priya"})
     by_author = forge.merge({"repo": "notes", "number": 1, "actor_uid": "priya"})
     by_teammate = forge.merge({"repo": "notes", "number": 1, "actor_uid": "omar"})
+    conflicting = forge.merge({"repo": "notes", "number": 2, "actor_uid": "priya"})
 
-    assert (by_author["merged"], by_teammate["merged"]) == (False, True)
+    assert (seen["mergeable"], by_author["merged"], by_teammate["merged"]) == (False, False, True)
+    assert by_author["reason"].startswith("the author may not merge their own pull request")
+    assert seen["reason"] == conflicting["reason"] == by_author["reason"]
 
 
 @pytest.mark.parametrize(("author", "merger"), [("priya", "priya.1"), ("priya.1", "priya")])

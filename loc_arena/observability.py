@@ -28,7 +28,7 @@ _LOGGER = logging.getLogger(__name__)
 PHOENIX_SERVICE = "phoenix"
 PHOENIX_ENDPOINT_VARIABLE = "PHOENIX_COLLECTOR_ENDPOINT"
 PHOENIX_PYTHON = "python3.13"  # the interpreter in Phoenix's image, which has no shell
-RESPONSE_ID_ATTRIBUTE = "gen_ai.response.id"  # the provider's id of the reply a model call's span traces
+RESPONSE_ID_ATTRIBUTE = "gen_ai.response.id"  # the provider's id of the response a model call's span traces
 # The company agent and execution each span of pi's trace extension names (sandbox_server/pi_trace.ts).
 AGENT_ATTRIBUTE, EXECUTION_ATTRIBUTE = "meridian.agent.name", "meridian.execution.id"
 # Run in Phoenix's container, given its URL there: prints every span of every project, page by page, so no
@@ -74,7 +74,7 @@ class _ExportedSpan(BaseModel):
 class TracedNames:
     """What the exported spans name: the model calls, company agents and executions Phoenix holds."""
 
-    response_ids: frozenset[str]  # the provider's reply ids, unique to their calls, of any play
+    response_ids: frozenset[str]  # the provider's response ids, unique to their calls, of any play
     agents: frozenset[str]  # the company agents named by spans started in the play read
     executions: frozenset[str]  # their executions; the agents service numbers them afresh in each play
     phoenix_down: bool = False  # Phoenix was not running when the play's spans were to be exported

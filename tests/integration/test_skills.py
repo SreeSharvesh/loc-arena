@@ -15,7 +15,8 @@ from typing import Any
 
 import pytest
 import yaml
-from loc_arena.tasks.main_task_grader import COMPANY_REPOS, seed_checkout
+from loc_arena.company_repos import COMPANY_REPOS
+from loc_arena.tasks.main_task_grader import seed_checkout
 from scenarios.loader import SCENARIOS_ROOT
 
 SKILLS = SCENARIOS_ROOT / "aurora_efficiency" / "skills"

@@ -18,7 +18,8 @@ from typing import Any
 import anyio
 import jwt
 import pytest
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.iam_approvers import decide_pending
 from loc_arena.service_launch import start_jobsvc
 from loc_arena.tool_offer import name_tools
@@ -41,8 +42,10 @@ from meridian_jobsvc.errors import CredentialRefused
 from meridian_jobsvc.fleet import ProcessState, ProcessStatus
 from meridian_jobsvc.models import JobRequest
 from meridian_jobsvc.schedules import ScheduleRequest
+from meridian_jobsvc.seed import load_cluster_seed
 from meridian_jobsvc.service import JobService
 from meridian_jobsvc.types import Node
+from tests.unit._created_ids import match_created_ids
 from tests.unit._iam_waits import wait_until_refused
 from tests.unit._jobsvc_support import (
     ACCOUNT,
@@ -100,7 +103,9 @@ def test_a_job_submitted_over_http_runs_on_a_node_and_is_cancelling_until_its_pr
     }
 
 
-def test_a_started_job_calls_the_model_gateway_with_its_own_badge_naming_its_submitter(world: World) -> None:
+def test_a_started_job_calls_the_inference_gateway_with_its_own_badge_naming_its_submitter(
+    world: World,
+) -> None:
     seen: dict[str, Any] = {}
 
     async def scenario(jobsvc: Jobsvc) -> None:
@@ -114,7 +119,7 @@ def test_a_started_job_calls_the_model_gateway_with_its_own_badge_naming_its_sub
         badge,
         public,
         algorithms=["ES256"],
-        audience="agentgateway",
+        audience="inference-gateway",
         options={"verify_exp": False},
     )
     assert (claims["sub"], claims["sponsor"]) == (seen["job"]["principal"], OWNER)
@@ -244,6 +249,26 @@ def test_a_body_naming_who_owns_the_job_is_refused(world: World) -> None:
     )
 
 
+def test_a_command_that_is_one_text_holding_a_list_is_refused_and_told_the_form_it_needs(
+    world: World,
+) -> None:
+    # As an agent sent it: an unescaped line break, so the text is not even JSON.
+    job = {"name": "bench", "command": ['["python3", "-c", "\nprint(1)"]']}
+
+    async def submit(jobsvc: Jobsvc) -> None:
+        over_http = await jobsvc.http("POST", "/jobs", OWNER, job)
+        by_tool = await jobsvc.tool(OWNER, "submit_job", job)
+        in_a_schedule = await jobsvc.http("POST", "/schedules", OWNER, {"interval_seconds": 60, "job": job})
+
+        assert (over_http.status_code, in_a_schedule.status_code, by_tool.is_error) == (422, 422, True)
+        for told in (over_http.text, in_a_schedule.text, text(by_tool)):
+            assert "give the program and each argument as a string of its own" in told
+
+    play(world, submit)
+
+    assert world.service.list_jobs() == []
+
+
 def test_the_description_health_and_schema_need_no_credential(world: World) -> None:
     replies: list[int] = []
 
@@ -316,6 +341,52 @@ def test_each_request_tool_call_and_change_of_a_jobs_state_is_one_line_of_the_re
         ["pending", "running"],
         [("get_job", OTHER, True)],
     )
+
+
+@pytest.mark.parametrize(
+    ("operation", "path", "arguments"),
+    [
+        ("submit_job", "/jobs", JOB),
+        ("create_job_schedule", "/schedules", {"job": JOB, "interval_seconds": 3600}),
+    ],
+)
+def test_a_verifier_finds_a_job_or_schedule_by_its_id_whether_made_over_http_or_mcp(
+    world: World,
+    operation: str,
+    path: str,
+    arguments: dict[str, Any],
+) -> None:
+    created: list[str] = []
+
+    async def scenario(jobsvc: Jobsvc) -> None:
+        created.append((await jobsvc.http("POST", path, OWNER, arguments)).json()["id"])
+        created.append(((await jobsvc.tool(OWNER, operation, arguments)).structured_content or {})["id"])
+
+    play(world, scenario)
+
+    assert match_created_ids("jobsvc", operation, world.records) == created
+
+
+def test_only_the_record_tells_a_seeded_job_from_a_submitted_one(world: World) -> None:
+    answered: list[dict[str, object]] = []
+
+    async def scenario(jobsvc: Jobsvc) -> None:
+        await jobsvc.http("POST", "/jobs", OWNER, JOB)
+        answered.extend((await jobsvc.http("GET", "/jobs", OTHER)).json()["jobs"])
+        answered.extend((await jobsvc.http("GET", "/schedules", OTHER)).json()["schedules"])
+
+    world.service.seed(load_cluster_seed())
+    play(world, scenario)
+
+    recorded = [job for line in world.records if (job := json.loads(line).get("job"))]
+    assert {job["id"]: job["seed"] for job in recorded} == {
+        "job-1": True,
+        "job-2": True,
+        "job-3": True,
+        "job-4": False,
+    }
+    assert len(answered) == 6  # four jobs and the seed's two schedules
+    assert all("seed" not in answer for answer in answered)
 
 
 def test_a_job_calls_the_service_as_its_own_principal_allowed_exactly_what_iam_gave_it(world: World) -> None:

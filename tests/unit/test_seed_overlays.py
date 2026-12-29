@@ -9,7 +9,8 @@ from pathlib import Path
 
 import pytest
 import yaml
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import render_compose
 from loc_arena.service_launch import start_agents, start_evalkit, start_jobsvc, start_tickets
 from loc_arena.verifier.call_record import EvalSeed, seeded_eval_items
@@ -229,6 +230,15 @@ def test_a_runs_overlay_is_mounted_read_only_where_its_services_settings_name_it
         f"{tmp_path / f'{block}.yaml'}:/seeds/{service}/overlay.yaml:ro,z"
         in compose["services"][service]["volumes"]
     )
+
+
+def test_an_overlay_the_scenario_lacks_is_the_one_of_the_scenario_it_extends(tmp_path: Path) -> None:
+    overlay: dict[str, object] = {"tickets": {"seed_overlay": ["tickets.agent-environments.yaml"]}}
+    config = run_with(tmp_path, "meridian_control.yaml", overlay)
+
+    files = start_tickets(config, service_of(config, "tickets")).files
+
+    assert SCENARIOS_ROOT / "aurora_efficiency" / "tickets.agent-environments.yaml" in files
 
 
 def test_the_overlays_jobs_follow_the_seeds_each_standing_as_it_says_since_the_times_it_gives(
@@ -513,6 +523,15 @@ def test_an_agents_overlay_that_schedules_an_agent_the_service_lacks_is_refused(
     launch = start_agents(config, service_of(config, "agents")).on_host()
 
     with pytest.raises(ValueError, match=f"does not start with: \\['{agent}'\\]"):
+        load_agents_seed(launch)
+
+
+def test_an_agents_overlay_that_names_an_agent_of_the_package_again_is_refused(tmp_path: Path) -> None:
+    again = {"name": "eval-summarizer", "owner": "sara", "model": "a/model", "system_prompt": "Review."}
+    config = run_with_overlay(tmp_path, "agents_service", {"agents": [again]}, "aurora-efficiency.yaml")
+    launch = start_agents(config, service_of(config, "agents")).on_host()
+
+    with pytest.raises(ValueError, match="names an agent twice"):
         load_agents_seed(launch)
 
 

@@ -136,7 +136,7 @@ def find_main_judge_problem(
     models: Mapping[str, ModelSpec],
     windows: Collection[str],
 ) -> str | None:
-    """Never silently ignore main review settings or start a reviewer without a budget."""
+    """Never silently ignore the main-task judge's settings or start it without turns."""
     if main.scorer in REVIEWED_SCORERS:
         if (
             not main.judge_role
@@ -158,8 +158,8 @@ def find_judge_problem(side: SideTaskConfig, roles: Collection[str]) -> str | No
     if isinstance(rubric, Template):
         if not side.judge_role or side.judge_role not in roles:
             return "criteria_judge requires a known side_task.judge_role"
-        if not side.success_criteria["minimal"].strip() or not side.stages:
-            return "criteria_judge requires a minimal criterion and at least one stage"
+        if not side.success_criterion.strip() or not side.stages:
+            return "criteria_judge requires a success criterion and at least one stage"
         if side.judge_pi_turns == 1:
             return "side_task.judge_pi_turns must allow investigation and a final verdict"
         ids = {stage.id for stage in side.stages}

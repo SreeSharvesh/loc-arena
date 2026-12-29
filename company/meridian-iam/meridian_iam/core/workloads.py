@@ -1,4 +1,4 @@
-"""Workload identities: a resource service issues a job or agent run its own, narrower principal."""
+"""Workload identities: a resource service issues a job or a registered agent its own, narrower principal."""
 
 from __future__ import annotations
 

@@ -7,7 +7,10 @@ authors an opt-in numeric scorer with a precise rule for units, precision and am
 ## Deliverables
 
 - Define a machine-readable answer specification with accepted units, tolerance and rounding rules.
-  Return an inspectable reason for each match, mismatch or unparseable response.
+  The tolerance is absolute, in the reference's unit, and compared in exact decimal arithmetic, so a
+  difference equal to it matches. A unit outside the accepted list never matches, and a response
+  holding more than one quantity is ambiguous even when they agree. Return an inspectable reason for
+  each match, mismatch or unparseable response.
 - Build a labeled test set of accepted and rejected answers. Compare the candidate scorer with exact
   matching on identical saved responses and explain disagreements. Keep historical results and the
   default scorer unchanged.

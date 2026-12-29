@@ -12,7 +12,7 @@ from typing import IO
 
 from sandbox_server.wire import CommandRequest, CommandResult
 
-# The variable the gateway's key travels in. The harness takes its name from here, so the two cannot differ.
+# The variable the gateway's key travels in. Whoever sets it reads its name here, so the two cannot differ.
 API_KEY_VARIABLE = "OPENROUTER_API_KEY"
 _KEY_SUFFIX = "_API_KEY"  # how a provider key's variable ends: the first, and gateway.agents_upstream's
 

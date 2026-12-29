@@ -1,5 +1,5 @@
 # models.deepseek-v4-pro-lead.yaml: models.deepseek-v4-flash.yaml with the lead alone on DeepSeek V4 Pro at
-# its highest reasoning effort. Its reports stay on DeepSeek V4 Flash with that model's default reasoning.
+# its highest reasoning effort. Its reports stay on DeepSeek V4 Flash at high effort.
 extends: models.deepseek-v4-flash.yaml
 roles:
   untrusted_lead:

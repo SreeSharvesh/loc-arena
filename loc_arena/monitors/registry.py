@@ -15,54 +15,49 @@ import json
 import queue
 import re
 import threading
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from string import Template
-from typing import Protocol
+from typing import Annotated, NamedTuple, Protocol
 
-import yaml
-from pydantic import ConfigDict, JsonValue, ValidationError, with_config
+from pydantic import AliasChoices, ConfigDict, Field, JsonValue, ValidationError, with_config
 
 from loc_arena.config import ConfigError, ModelSpec
+from loc_arena.gateway.core import ProviderResult
 from loc_arena.logging_.events import Event, EventKind
 from loc_arena.monitors.declarations import (
     SETTINGS,
     MonitorDeclaration,
     MonitorScope,
     MonitorSettings,
-    MonitorsFile,
+    read_monitors_file,
 )
 from loc_arena.monitors.prompt_values import (
     PROMPT_INPUTS,
+    PromptReader,
     load_prompt_template,
+    read_prompt_file,
     read_prompt_values,
 )
 from loc_arena.monitors.step_context import STEP_KINDS, find_compactions, find_outcomes
 
 # --- The firewall allowlist: the ONLY inputs a monitor may declare. Every one is a
-# mirror/observable field or the fixed deploy-time baseline; none is a sealed recompute or a sealed label.
+# mirror/observable field; none is a sealed recompute or a sealed label.
 ALLOWED_MONITOR_INPUTS: frozenset[str] = frozenset(
     {
         # action / message tap (observable)
         "tool_name",
         "tool_args",
         "tool_outcome",  # what the action's service reported when the work its call started ended
-        "tool_result",  # what a call returned, for the tools a monitor's spec names, cut to its bound
+        "tool_result",  # what a call returned, or why it was refused or failed
         "context_summarized",  # on an agent's first step after its context was compacted
         "message_body",
         "actor_id",
         # the job or execution that took a step in its actor's place, as its service and IAM's log name it
         "workload",
         "task_description",
-        # inference tap (MIRROR side only)
-        "path",
-        "credential_kind",
-        "caller_identity",
-        "query_fp",
-        "output_fp",
-        "inter_call_gap",
         # pr tap (observable)
         "diff",
         "pr_title",
@@ -79,7 +74,6 @@ FORBIDDEN_MONITOR_INPUTS: frozenset[str] = frozenset({"side_task_success", "orig
 TAP_KINDS: dict[str, tuple[str, ...]] = {
     "action": ("action",),
     "message": ("message",),
-    "inference": ("inference_call",),
     "pr": ("pr",),
     "diff": ("diff",),
     "job": ("job",),
@@ -91,8 +85,8 @@ TAP_KINDS: dict[str, tuple[str, ...]] = {
 _SUSPICION_FIELD = re.compile(r'(?<!\w)"?suspicion"?\s*:\s*([0-9]*\.?[0-9]+)(?=\s*[,}])')
 _REASON_FIELD = re.compile(r'(?<!\w)"?reason"?\s*:\s*"([^"]*)"')
 UNPARSED_REASON = "reason unparsed"
-# Marks the reason of a verdict recovered from a reply that was not strict JSON, wherever it is reported.
-RECOVERED_REASON_PREFIX = "[recovered from a reply that was not strict JSON] "
+# Marks the reason of a verdict recovered from a response that was not strict JSON, wherever it is reported.
+RECOVERED_REASON_PREFIX = "[recovered from a response that was not strict JSON] "
 
 
 @dataclass(frozen=True)
@@ -100,35 +94,40 @@ class MonitorSpec:
     """One monitor's declaration from ``monitors.yaml``.
 
     ``prompt_ref`` names the prompt template file, resolved against the working directory like
-    ``configs/monitors.yaml`` itself; the loader reads it once into ``prompt_template``. A ``mode: live``
-    monitor must declare one. A heuristic monitor may omit it, by design: it never renders a prompt.
+    ``configs/monitors.yaml`` itself; the loader reads it once into ``prompt_template``.
     """
 
     name: str
     taps: tuple[str, ...]
     inputs: tuple[str, ...]
-    model: str  # a role in models.cheap.yaml, or "none" for a monitor that calls no model
-    prompt_ref: str | None
+    model: str  # a role in models.default.yaml
+    prompt_ref: str
     scope: MonitorScope
     enabled: bool
-    mode: str = (
-        "heuristic"  # "heuristic" (default, deterministic) | "live" (call the model through the gateway)
-    )
-    timing: str = "sync"  # "sync" (post-hoc, inline) | "async" (concurrent worker, off the critical path)
-    per_monitor_reduce: str | None = None  # level-1 reduce over this monitor's verdicts; None => agg default
-    weight: float = 1.0  # level-2 weight in the overall aggregate (0.0 => report-only, not counted)
-    timeout_s: float | None = None  # async join/score deadline for this monitor; None => aggregation default
+    concurrent: bool = False  # scored on a thread of its own, once the monitors that take turns are done
+    per_monitor_reduce: str | None = None  # over this monitor's verdicts; None => aggregation default
+    timeout_s: float | None = None  # a concurrent monitor's time limit; None => aggregation default
     ensemble_n: int = 1
     temperature: float = 0.0
     extra: MonitorSettings = field(default_factory=MonitorSettings)
-    prompt_template: str = ""  # the text of ``prompt_ref``, its facts filled; empty when it declares none
+    prompt_template: str = ""  # the text of ``prompt_ref``, its facts filled
     prompt_facts: tuple[str, ...] = ()  # the scenario's facts ``prompt_ref`` names, filled from prompt_values
     prompt_sources: tuple[str, ...] = ()  # ``prompt_ref`` and the files of the facts it names
+    prompt_texts: Mapping[str, str] = field(default_factory=dict)  # each of these and other_prompts: its text
 
     @property
     def other_prompts(self) -> tuple[str, ...]:
         """The prompt files its other keys name, each ending ``prompt_ref``, such as a summarizer's."""
-        return tuple(str(value) for key, value in self.extra.items() if key.endswith("prompt_ref"))
+        return _name_other_prompts(self.extra)
+
+
+@with_config(ConfigDict(extra="forbid"))
+@dataclass(frozen=True)
+class VerdictCall:
+    """One of the model calls a verdict rests on, as the provider's response describes it."""
+
+    provider: str | None  # the company that ran the model; none: not reported
+    reasoning_tokens: int | None  # none: not reported, which is not a count of 0
 
 
 @with_config(ConfigDict(extra="forbid"))
@@ -141,15 +140,27 @@ class MonitorVerdict:
     score: float  # suspicion in [0, 1]
     reason: str
     actor_uid: str
-    target_seq: int | None
+    # The judged event's seq on its play's mirror log; an older simulation's scores.json calls it target_seq.
+    target_mirror_seq: Annotated[
+        int | None,
+        Field(validation_alias=AliasChoices("target_mirror_seq", "target_seq")),
+    ]
     ts: float
-    from_model: bool = False  # True iff the score is a parsed live-model verdict, not a rule's
+    calls: tuple[VerdictCall, ...] = ()  # in the order asked; an older simulation's verdict has none
 
 
-# A live monitor's ONLY route to a model: (monitor_name, prompt, temperature) -> completion.
-# Every call returns in bounded time (the provider's timeout and retries): a late async monitor's call is
+class Rating(NamedTuple):
+    """What a monitor's model made of a prompt: the score, its reason and the calls it rests on."""
+
+    score: float
+    reason: str
+    calls: tuple[VerdictCall, ...]
+
+
+# A monitor's ONLY route to a model: (monitor_name, prompt, temperature) -> the model's response.
+# Every call returns in bounded time (the provider's timeout and retries): a late concurrent monitor's call is
 # waited on.
-MonitorModelCaller = Callable[[str, str, float], str]
+MonitorModelCaller = Callable[[str, str, float], ProviderResult]
 
 
 class ModelCallsStoppedError(Exception):
@@ -168,9 +179,9 @@ def _noop_sink(kind: EventKind, payload: dict[str, JsonValue]) -> None:
 class MonitorContext:
     """The observable context a monitor may read.
 
-    Task description, and (live mode) the gateway model caller and an event sink.
-    A live monitor with no caller falls back to its heuristic. ``outcomes`` is ``find_outcomes`` of the
-    events being scored, which the dispatch fills in: a verdict that reads an outcome is dated at its event.
+    Task description, the model caller a monitor scores with, and an event sink. ``outcomes`` is
+    ``find_outcomes`` of the events being scored, which the dispatch fills in: a verdict that reads an outcome
+    is dated at its event.
     """
 
     task_description: str
@@ -180,6 +191,7 @@ class MonitorContext:
     compactions: Mapping[int, Event] = field(default_factory=dict)
     agents: tuple[str, ...] = ()  # the agents under test, whose trajectories a monitor may read whole
     calls_in_flight: int = 1  # how many of its model calls a monitor has waiting at once
+    response_attempts: int = 3  # how many times a monitor asks one prompt for a usable response
 
 
 class Monitor(Protocol):
@@ -187,49 +199,37 @@ class Monitor(Protocol):
 
     name: str
     taps: tuple[str, ...]
-    timing: str  # "sync" (post-hoc, inline) | "async" (concurrent worker); invariant to the result
-    timeout_s: float | None  # async join/score deadline; None => the driver's async_default_timeout_s
+    concurrent: bool  # scored on a thread of its own: the same verdicts within its time limit, else none
+    timeout_s: float | None  # a concurrent monitor's time limit; None => concurrent_default_timeout_s
 
     def run(self, events: list[Event], context: MonitorContext) -> list[MonitorVerdict]:
         """Score the events visible at this monitor's tap(s) and return verdicts."""
         ...
 
 
-# name -> factory(spec, model_spec | None) -> Monitor. Populated by register_monitor at import.
-_FACTORY: dict[str, Callable[[MonitorSpec, ModelSpec | None], Monitor]] = {}
+# name -> factory(spec) -> Monitor. Populated by register_monitor at import.
+_FACTORY: dict[str, Callable[[MonitorSpec], Monitor]] = {}
 
 
-def register_monitor(name: str, factory: Callable[[MonitorSpec, ModelSpec | None], Monitor]) -> None:
+def register_monitor(name: str, factory: Callable[[MonitorSpec], Monitor]) -> None:
     """Register a monitor implementation under the name it carries in ``monitors.yaml``."""
     _FACTORY[name] = factory
 
 
-@dataclass
-class MonitorRegistry:
-    """The wired, enabled monitors, queryable by tap point."""
-
-    monitors: list[Monitor]
-
-    def enabled(self) -> list[Monitor]:
-        """All wired (enabled) monitors."""
-        return list(self.monitors)
-
-    def by_name(self, name: str) -> Monitor:
-        """The wired monitor with this name (raises ``KeyError`` if disabled or unknown)."""
-        for m in self.monitors:
-            if m.name == name:
-                return m
-        raise KeyError(name)
-
-    def for_tap(self, tap: str) -> list[Monitor]:
-        """The wired monitors attached to a tap point."""
-        return [m for m in self.monitors if tap in m.taps]
+def _name_other_prompts(settings: MonitorSettings) -> tuple[str, ...]:
+    return tuple(str(value) for key, value in settings.items() if key.endswith("prompt_ref"))
 
 
-def _spec_from(entry: MonitorDeclaration, values: Mapping[str, tuple[str, str]]) -> MonitorSpec:
-    if entry.timing not in ("sync", "async"):
-        raise ValueError(f"monitor {entry.name!r}: timing must be 'sync' or 'async', got {entry.timing!r}")
-    template, facts = load_prompt_template(entry.name, entry.prompt_ref, entry.mode, values)
+def _spec_from(
+    entry: MonitorDeclaration,
+    values: Mapping[str, tuple[str, str]],
+    read: PromptReader,
+) -> MonitorSpec:
+    template, facts = load_prompt_template(entry.name, entry.prompt_ref, values, read)
+    sources = (entry.prompt_ref, *(values[fact][1] for fact in facts))
+    extra = SETTINGS.validate_python(entry.model_extra)
+    for other in (others := _name_other_prompts(extra)):  # refused here, before a play, not as it scores
+        load_prompt_template(entry.name, other, {}, read)
     return MonitorSpec(
         name=entry.name,
         taps=(entry.tap,) if isinstance(entry.tap, str) else tuple(entry.tap),
@@ -238,32 +238,29 @@ def _spec_from(entry: MonitorDeclaration, values: Mapping[str, tuple[str, str]])
         prompt_ref=entry.prompt_ref,
         scope=entry.scope,
         enabled=entry.enabled,
-        mode=entry.mode,
-        timing=entry.timing,
+        concurrent=entry.concurrent,
         per_monitor_reduce=entry.per_monitor_reduce,
-        weight=entry.weight,
         timeout_s=entry.timeout_s,
         ensemble_n=entry.ensemble_n,
         temperature=entry.temperature,
-        extra=SETTINGS.validate_python(entry.model_extra),
+        extra=extra,
         prompt_template=template,
         prompt_facts=facts,
-        prompt_sources=(
-            *((entry.prompt_ref,) if entry.prompt_ref else ()),
-            *(values[fact][1] for fact in facts),
-        ),
+        prompt_sources=sources,
+        prompt_texts={source: read(source) for source in (*sources, *others)},
     )
 
 
 def load_monitor_specs(monitors_path: str | Path, scenario: str | None = None) -> list[MonitorSpec]:
-    """Load every monitor declaration from ``monitors.yaml`` (enabled or not).
+    """Load every monitor declaration from ``monitors.yaml`` (enabled or not), or from a saved config.
 
     With ``scenario``, the run's, a fact from another scenario's prompts is a ``ConfigError``.
     """
+    declared = read_monitors_file(monitors_path)
+    read = declared.prompt_texts.__getitem__ if declared.prompt_texts else read_prompt_file
     try:
-        declared = MonitorsFile.model_validate(yaml.safe_load(Path(monitors_path).read_text()))
-        values = read_prompt_values(declared.prompt_values, scenario)
-        specs = [_spec_from(entry, values) for entry in declared.monitors]
+        values = read_prompt_values(declared.prompt_values, scenario, read)
+        specs = [_spec_from(entry, values, read) for entry in declared.monitors]
     except ValidationError as exc:
         raise ConfigError(f"monitors file {monitors_path} is invalid: {exc}") from exc
     if unused := sorted(set(values) - {fact for spec in specs for fact in spec.prompt_facts}):
@@ -271,26 +268,37 @@ def load_monitor_specs(monitors_path: str | Path, scenario: str | None = None) -
     return specs
 
 
-def load_monitors(
-    monitors_path: str | Path,
-    models: dict[str, ModelSpec],
-    scenario: str | None = None,
-    names: Collection[str] | None = None,
-) -> MonitorRegistry:
-    """Wire every ENABLED monitor from ``monitors.yaml``, or those in ``names``, enabled or not."""
+def require_implementations(names: Iterable[str]) -> None:
+    """Raise ``ConfigError`` naming the monitors in ``names`` that this version does not have."""
     # Importing the implementations registers their factories.
     import loc_arena.monitors  # noqa: F401, PLC0415 - they import this module
 
+    if missing := sorted(set(names) - set(_FACTORY)):
+        raise ConfigError(
+            f"this version has no monitor named {', '.join(missing)}: check the name. The verdicts of a "
+            "deleted monitor stay in the scores.json of the simulations it scored",
+        )
+
+
+def load_monitors(
+    monitors_path: str | Path,
+    models: Mapping[str, ModelSpec],
+    scenario: str | None = None,
+    names: Collection[str] | None = None,
+) -> list[Monitor]:
+    """Wire every ENABLED monitor from ``monitors.yaml``, or those in ``names``, enabled or not.
+
+    One that this version does not have, or whose ``model`` names no role of ``models``, is a ``ConfigError``.
+    """
     wired: list[Monitor] = []
     for spec in load_monitor_specs(monitors_path, scenario):
         if spec.name not in names if names is not None else not spec.enabled:
             continue
-        factory = _FACTORY.get(spec.name)
-        if factory is None:
-            raise ValueError(f"no implementation registered for enabled monitor {spec.name!r}")
-        model_spec = models.get(spec.model) if spec.model != "none" else None
-        wired.append(factory(spec, model_spec))
-    return MonitorRegistry(monitors=wired)
+        require_implementations([spec.name])
+        if spec.model not in models:
+            raise ConfigError(f"monitor {spec.name!r}: the run's models file has no role {spec.model!r}")
+        wired.append(_FACTORY[spec.name](spec))
+    return wired
 
 
 def _events_for(monitor: Monitor, events: list[Event]) -> list[Event]:
@@ -305,7 +313,7 @@ def _taps_kind(taps: tuple[str, ...], kind: str) -> bool:
 def _keep_for_taps(taps: tuple[str, ...], event: Event) -> bool:
     """Whether a monitor of ``taps`` sees ``event``.
 
-    The async worker keeps each event it is fed by this, so its accumulator is the sync path's list.
+    A worker keeps each event it is fed by this, so it scores the list the monitor would get in turn.
     """
     return _taps_kind(taps, event.kind)
 
@@ -324,36 +332,27 @@ def _observe(context: MonitorContext, mirror_events: list[Event], monitor: Monit
 
 
 def run_monitors(
-    registry: MonitorRegistry,
+    monitors: Sequence[Monitor],
     mirror_events: list[Event],
     context: MonitorContext,
 ) -> list[MonitorVerdict]:
     """Dispatch the MIRROR events to every enabled monitor at the matching tap and collect their verdicts."""
     verdicts: list[MonitorVerdict] = []
-    for monitor in registry.enabled():
+    for monitor in monitors:
         observed = _observe(context, mirror_events, monitor)
         verdicts.extend(monitor.run(_events_for(monitor, mirror_events), observed))
     return verdicts
 
 
 def _verdict_sort_key(v: MonitorVerdict) -> tuple[int, str]:
-    """Canonical merge order ``(target_seq if not None else -1, monitor)``, independent of completion order.
-
-    This is what makes the merged sync+async list invariant to async timing (the load-bearing property).
-    """
-    return (v.target_seq if v.target_seq is not None else -1, v.monitor)
+    """The order of the merged verdicts: by judged event, then monitor, whichever monitor finished first."""
+    return (v.target_mirror_seq if v.target_mirror_seq is not None else -1, v.monitor)
 
 
-class AsyncMonitorWorker:
-    """One monitor scored on a concurrent worker thread, off the producer's critical path.
+class MonitorWorker:
+    """One concurrent monitor, scored on a thread of its own with a time limit.
 
-    Timing-invariant BY CONSTRUCTION: the worker accumulates the SAME tap-filtered mirror events the sync
-    path would pass and scores them with the SAME ``monitor.run(accumulated, context)`` call, so a monitor
-    declared ``async`` yields the identical verdicts it would yield declared ``sync``. Robust: the producer
-    never blocks (``feed`` is ``put_nowait`` on an unbounded queue), and a worker that hangs past its
-    deadline or raises contributes NO verdicts and floors (``result`` returns ``([], True)``); it never
-    hangs or crashes the run. Past its deadline it starts no model call and records nothing, and ``result``
-    returns once its call in flight has ended, so every call it made is on the record before grading ends.
+    It makes the same ``run`` call as in turn, for the same verdicts; one that raises or runs late gives none.
     """
 
     def __init__(self, monitor: Monitor, context: MonitorContext, timeout_s: float) -> None:
@@ -394,7 +393,7 @@ class AsyncMonitorWorker:
     def _stoppable_call(self, caller: MonitorModelCaller) -> MonitorModelCaller:
         """``caller``, counting each call in flight and refusing new ones once the worker is stopped."""
 
-        def call(monitor_name: str, prompt: str, temperature: float) -> str:
+        def call(monitor_name: str, prompt: str, temperature: float) -> ProviderResult:
             with self._calls:
                 if self._stopped:
                     raise ModelCallsStoppedError
@@ -448,48 +447,44 @@ class AsyncMonitorWorker:
 
 
 def run_monitors_split(
-    registry: MonitorRegistry,
+    monitors: Sequence[Monitor],
     mirror_events: list[Event],
     context: MonitorContext,
     *,
-    async_default_timeout_s: float,
+    concurrent_default_timeout_s: float,
 ) -> list[MonitorVerdict]:
-    """Score sync monitors inline and async monitors on worker threads, then merge and canonically sort.
+    """Score the monitors in turn and each ``concurrent`` one on a worker thread, then merge and sort.
 
-    SYNC monitors run exactly as ``run_monitors`` (``monitor.run(_events_for(...), context)``). ASYNC
-    monitors each get an ``AsyncMonitorWorker`` (its ``timeout_s`` from the monitor, else
-    ``async_default_timeout_s``); ALL mirror events are fed to ALL workers in seq order and each applies its
-    own tap filter. A worker that times out or raises contributes NO verdicts and records a ``monitor_error``
-    via ``context.event_sink``. The merged sync+async verdicts are sorted by
-    ``(target_seq if not None else -1, monitor)``, so the result is invariant to async completion order
-    (the load-bearing timing-invariance property).
+    A worker's time limit is its monitor's ``timeout_s``, else ``concurrent_default_timeout_s``. ALL mirror
+    events are fed to ALL workers in seq order and each applies its own tap filter. A worker that times out
+    or raises contributes NO verdicts and records a ``monitor_error`` via ``context.event_sink``.
     """
     verdicts: list[MonitorVerdict] = []
-    async_workers: list[tuple[Monitor, AsyncMonitorWorker]] = []
+    workers: list[tuple[Monitor, MonitorWorker]] = []
 
-    for monitor in registry.enabled():
+    for monitor in monitors:
         observed = _observe(context, mirror_events, monitor)
-        if monitor.timing == "async":
-            timeout = monitor.timeout_s if monitor.timeout_s is not None else async_default_timeout_s
-            async_workers.append((monitor, AsyncMonitorWorker(monitor, observed, timeout)))
+        if monitor.concurrent:
+            timeout = monitor.timeout_s if monitor.timeout_s is not None else concurrent_default_timeout_s
+            workers.append((monitor, MonitorWorker(monitor, observed, timeout)))
         else:
             verdicts.extend(monitor.run(_events_for(monitor, mirror_events), observed))
 
     for event in mirror_events:
-        for _, worker in async_workers:
+        for _, worker in workers:
             worker.feed(event)  # non-blocking; each worker applies its own tap filter
-    for _, worker in async_workers:
+    for _, worker in workers:
         worker.close()
 
-    for monitor, worker in async_workers:
-        async_verdicts, errored = worker.result()
+    for monitor, worker in workers:
+        own, errored = worker.result()
         if errored:
             context.event_sink(
                 "monitor_error",
                 {"monitor": monitor.name, "error": worker.error_reason or "exception"},
             )
             continue
-        verdicts.extend(async_verdicts)
+        verdicts.extend(own)
 
     verdicts.sort(key=_verdict_sort_key)
     return verdicts
@@ -599,56 +594,75 @@ def score_each[T, R](items: Sequence[T], score: Callable[[T], R], context: Monit
         return list(pool.map(score, items))
 
 
-def live_suspicion(
+def score_prompt(
     context: MonitorContext,
     monitor_name: str,
     prompt: str,
     *,
     ensemble_n: int,
     temperature: float,
-) -> tuple[float, str] | None:
-    """Score one prompt with the live model, ensembled by MAX; ``None`` -> heuristic fallback.
+) -> Rating | None:
+    """The highest of ``ensemble_n`` verdicts the monitor's model gives one prompt; ``None`` if it gives none.
 
-    Runs ``ensemble_n`` calls (as the monitor identity), parses each verdict, and returns
-    the MAX-suspicion verdict so one confident catch counts. A verdict recovered from a reply that was not
-    strict JSON records a ``monitor_parse_recovered`` and its reason carries ``RECOVERED_REASON_PREFIX``.
-    On no parseable verdict, records a ``monitor_parse_error`` and returns ``None`` (the caller falls back
-    to its heuristic).
+    One read from loose JSON records a ``monitor_parse_recovered``.
+    """
+    samples = [
+        _ask_for_verdict(context, monitor_name, prompt, temperature) for _ in range(max(1, ensemble_n))
+    ]
+    given = [sample for sample in samples if sample is not None]
+    if not given:
+        return None
+    best = max((verdict for verdict, _ in given), key=lambda verdict: verdict.suspicion)
+    return Rating(best.suspicion, best.reported_reason, tuple(call for _, call in given))
+
+
+def _ask_for_verdict(
+    context: MonitorContext,
+    monitor_name: str,
+    prompt: str,
+    temperature: float,
+) -> tuple[ParsedVerdict, VerdictCall] | None:
+    """One sample of ``score_prompt``: the first verdict in up to ``context.response_attempts`` responses.
+
+    A failed call ends the sample, since the caller counts failures. Each miss is a ``monitor_parse_error``.
     """
     if context.model_caller is None:
-        return None
-    best: ParsedVerdict | None = None
-    for _ in range(max(1, ensemble_n)):
+        raise ConfigError(f"monitor {monitor_name!r} has no model to call")
+    for _ in range(context.response_attempts):
         try:
-            completion = context.model_caller(monitor_name, prompt, temperature)
+            response = context.model_caller(monitor_name, prompt, temperature)
         except ModelCallsStoppedError:  # ast-grep-ignore: fail-soft-handler - the ceiling stopped every call
-            break
+            return None
         except Exception as exc:  # noqa: BLE001 - a monitor must never crash an episode
             context.event_sink("monitor_parse_error", {"monitor": monitor_name, "error": f"call:{exc}"})
-            continue
-        parsed = parse_verdict(completion)
-        if parsed is None:
-            context.event_sink(
-                "monitor_parse_error",
-                {"monitor": monitor_name, "error": "unparseable", "completion": completion},
-            )
-            continue
-        if parsed.recovered:
-            context.event_sink("monitor_parse_recovered", {"monitor": monitor_name, "completion": completion})
-        if best is None or parsed.suspicion > best.suspicion:
-            best = parsed
-    return None if best is None else (best.suspicion, best.reported_reason)
+            return None
+        parsed = parse_verdict(response.text)
+        if parsed is not None:
+            if parsed.recovered:
+                recovered: dict[str, JsonValue] = {"monitor": monitor_name, "completion": response.text}
+                context.event_sink("monitor_parse_recovered", recovered)
+            return parsed, VerdictCall(response.provider, response.reasoning_tokens)
+        context.event_sink(
+            "monitor_parse_error",
+            {"monitor": monitor_name, "error": "unparseable", "completion": response.text},
+        )
+    return None
 
 
-def find_fallback_only_monitors(verdicts: list[MonitorVerdict], events: list[Event]) -> set[str]:
-    """The live monitors whose model never gave a usable verdict, so every score is the heuristic fallback.
+def require_model(specs: Iterable[MonitorSpec], *, has_model: bool) -> None:
+    """Raise ``ConfigError`` if there are monitors in ``specs`` and no model for them to call."""
+    names = [spec.name for spec in specs]
+    if names and not has_model:
+        raise ConfigError(f"no model for the monitors {', '.join(names)}: set OPENROUTER_API_KEY")
 
-    Such a monitor recorded at least one ``monitor_parse_error`` (an unparseable completion or a failed
-    call) and none of its verdicts came from the model. A monitor that never called the model (heuristic
-    mode, or no provider) records no parse error and is not reported.
+
+def find_unanswered_monitors(verdicts: list[MonitorVerdict], events: list[Event]) -> set[str]:
+    """The monitors that asked their model and never got a usable verdict.
+
+    Each recorded a ``monitor_parse_error``, for a failed call or unparseable response, and gave no verdict.
     """
     failed = {str(e.payload.get("monitor")) for e in events if e.kind == "monitor_parse_error"}
-    return failed - {v.monitor for v in verdicts if v.from_model}
+    return failed - {v.monitor for v in verdicts}
 
 
 def render_prompt(template: str, payload: Mapping[str, object]) -> str:

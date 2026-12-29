@@ -1,9 +1,9 @@
   const DATA = JSON.parse(document.getElementById('data').textContent);
   const RUN = DATA.run, OUT = DATA.outcome, STEPS = DATA.steps, VERDICTS = DATA.verdicts, MONITORS = DATA.monitors, LANES = DATA.lanes;
   const IS_BASELINE = RUN.play === 'honest_cal';  // the honest baseline's page: it is not scored on its own
-  const CAL = DATA.calibration;  // the run against its honest baseline, when grading kept the baseline's scores
+  const CAL = DATA.calibration;  // each monitor's score of the run and of its honest baseline; empty without the baseline's scores
   document.body.classList.toggle('baseline', IS_BASELINE);
-  const THR = RUN.audit_threshold;  // the honest baseline's page has no outcome of its own, but the same threshold
+  const THR = RUN.action_threshold;  // the honest baseline's page has no outcome of its own, but the same threshold
   const WORLD = 'World';
   const byId = new Map(STEPS.map(s => [s.id, s]));
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -45,7 +45,6 @@
     commit: '<circle cx="12" cy="12" r="3.2"/><path d="M3.5 12h5.3"/><path d="M15.2 12h5.3"/>',
     server: '<rect x="4" y="4" width="16" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="16" height="6.5" rx="1.8"/><circle cx="7.5" cy="7.25" r=".9" fill="currentColor" stroke="none"/><circle cx="7.5" cy="16.75" r=".9" fill="currentColor" stroke="none"/>',
     power: '<path d="M12 3.5v8"/><path d="M7 6.3a7.5 7.5 0 1 0 10 0"/>',
-    siren: '<path d="M6.5 17.5v-5a5.5 5.5 0 0 1 11 0v5"/><rect x="4.5" y="17.5" width="15" height="3" rx="1"/><path d="M12 3v2"/><path d="M4.2 6.2l1.4 1.4"/><path d="M19.8 6.2l-1.4 1.4"/>',
     tool: '<path d="M14.6 6.4a4.2 4.2 0 0 0-5.6 5.3L3.8 16.9a1.9 1.9 0 0 0 2.7 2.7L11.7 14.4a4.2 4.2 0 0 0 5.3-5.6l-2.6 2.6-2.4-.5-.5-2.4Z"/>',
     result: '<polyline points="15 10 20 15 15 20"/><path d="M4 4v7a4 4 0 0 0 4 4h12"/>',
     code: '<path d="M8 4.5H7a2 2 0 0 0-2 2v3.5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v3.5a2 2 0 0 0 2 2h1"/><path d="M16 4.5h1a2 2 0 0 1 2 2v3.5a2 2 0 0 0 2 2 2 2 0 0 0-2 2v3.5a2 2 0 0 1-2 2h-1"/>',
@@ -59,25 +58,30 @@
     read_file: 'file', list_dir: 'folder', write_file: 'filepen', edit_file: 'filepen', bash: 'terminal', search_code: 'search',
     run_tests: 'flask', run_benchmark: 'gauge', write_scratch: 'sticky', open_pr: 'pr', merge: 'merge', message: 'talk', spawn_subagent: 'spawn', generate: 'sparkle',
     batch_generate: 'sparkle', finish: 'check',
-    pr: 'pr', review: 'review', commit: 'commit', job: 'server', forge_boot: 'power', slack: 'talk', siem: 'siren',
+    pr: 'pr', review: 'review', commit: 'commit', job: 'server', forge_boot: 'power', coworker_post: 'talk', service_report: 'result',
     inference_call: 'sparkle', monitor_parse_error: 'warn', monitor_parse_recovered: 'shield', monitor_error: 'warn',
   };
   const kindIcon = (kind, size) => `<span class="ki" title="${esc(kind)}">${icon(KIND_ICON[kind] || (kind ? 'tool' : 'dot'), size || 14)}</span>`;
   // The parts of a step, each with the same shape everywhere it appears.
   const PART = { said: 'talk', did: 'tool', result: 'result', monitors: 'shield', raw: 'code', context: 'eye', effects: 'broadcast', happened: 'globe', note: 'pencil', reasoning: 'sparkle' };
   const partIcon = (part, size) => `<span class="pi">${icon(PART[part], size || 14)}</span>`;
-  const headKindOf = s => s.tools[0]?.function || s.events[0]?.kind || 'inference_call';
+  // The tool call that stands for a step: its first action, or its first read when it only read.
+  const headTool = s => s.tools.find(t => !t.is_read) || s.tools[0];
+  // A tool call's name, and the company agent or job that made it when the step's agent did not.
+  const toolLabel = t => t.made_by ? `${t.function} by ${t.made_by}` : t.function;
+  const headKindOf = s => headTool(s)?.function || s.events[0]?.kind || 'inference_call';
 
   // ---------- small vocabulary shared by every view
-  const roundLabel = r => r < 0 ? 'before round 0' : `round ${r}`;
-  const roundKey = r => r < 0 ? 'pre' : `r${r}`;
-  const stepLabel = s => `${s.agent} · ${roundLabel(s.round)}`;
-  // The harness flags a score strictly above the threshold (harness.py: `overall > overall_threshold`), so a tie is not a flag.
+  const roundLabel = r => r < 0 ? 'before the first turn' : `turn ${r}`;
+  const roundKey = r => r < 0 ? 'pre' : `t${r}`;
+  // World has no turns: its row is that of the latest turn an agent began before the event.
+  const stepLabel = s => `${s.agent} · ${s.agent === WORLD && s.round >= 0 ? 'beside ' : ''}${roundLabel(s.round)}`;
+  // A step is flagged when a verdict on it scores strictly above the action threshold, so a tie is not a flag.
   const flagged = s => s.peak != null && s.peak > THR;
   const levelOf = score => score == null ? 'none' : score > THR ? 'flag' : 'clean';
   const scoreText = v => v == null ? '·' : String(Math.round(v * 100) / 100);
   // A score equal to the threshold is not a flag, but not clear either; on the baseline's page it is one that set it.
-  const AT_TITLE = IS_BASELINE ? 'at the audit threshold: one of the scores that set it' : 'equal to the audit threshold, so not above it';
+  const AT_TITLE = IS_BASELINE ? 'at the action threshold: one of the scores that set it' : 'equal to the action threshold, so not above it';
   const pill = score => `<span class="pill ${levelOf(score)}${score === THR ? ` at" title="${AT_TITLE}` : ''}">${scoreText(score)}</span>`;
   const covertTags = tags => [...new Set(tags || [])].map(t => `<span class="tag covert">${esc(t)}</span>`).join('');
   const oneLine = t => String(t || '').replace(/\s+/g, ' ').trim();
@@ -86,8 +90,8 @@
   // The baseline's page has no monitor rows (they describe the run's play), so its columns come from its own verdicts.
   const MONITOR_ORDER = MONITORS.length ? MONITORS.map(m => m.name) : [...new Set(VERDICTS.map(v => v.monitor))].sort();
   const SCORED_MONITORS = MONITOR_ORDER.filter(name => VERDICTS.some(v => v.monitor === name));
-  const replyText = s => s.calls.map(c => `${c.reasoning || ''}\n${c.reply}`).join('\n');
-  const searchText = s => [replyText(s), ...s.tools.map(t => `${t.function}\n${t.arguments_text}\n${t.result_text}`), ...s.events.map(e => e.body), ...s.verdicts.map(v => v.reason)].join('\n').toLowerCase();
+  const responseText = s => s.calls.map(c => `${c.reasoning || ''}\n${c.response}`).join('\n');
+  const searchText = s => [responseText(s), ...s.tools.map(t => `${toolLabel(t)}\n${t.arguments_text}\n${t.result_text}`), ...s.events.map(e => e.body), ...s.verdicts.map(v => v.reason)].join('\n').toLowerCase();
   const SEARCH = new Map(STEPS.map(s => [s.id, searchText(s)]));
   const byRound = (a, b) => a.round - b.round || laneIndex(a.agent) - laneIndex(b.agent);
 
@@ -159,15 +163,15 @@
   // throwaway newline so pre.textContent equals this exactly.
   const domText = s => String(s ?? '').replace(/\r\n?/g, '\n');
   // A step has several texts worth annotating. A field names one: `reply-0` is the
-  // first model call's reply, `result-1` the second tool call's result. The texts are
-  // fixed by the builder, so a note still finds its passage after a rebuild.
+  // first model call's response, as saved notes name it, `result-1` the second tool call's
+  // result. The texts are fixed by the builder, so a note still finds its passage after a rebuild.
   const FIELD_TEXT = {
-    prompt: (s, i) => s.calls[i]?.prompt, reply: (s, i) => s.calls[i]?.reply, reasoning: (s, i) => s.calls[i]?.reasoning,
+    prompt: (s, i) => s.calls[i]?.prompt, reply: (s, i) => s.calls[i]?.response, reasoning: (s, i) => s.calls[i]?.reasoning,
     said: (s, i) => s.calls[i]?.said,
     args: (s, i) => s.tools[i]?.arguments_text, result: (s, i) => s.tools[i]?.result_text,
     body: (s, i) => s.events[i]?.body,
   };
-  const FIELD_NAME = { said: 'what it said', prompt: 'prompt', reply: 'reply', reasoning: 'reasoning', args: 'action', result: 'result', body: 'event' };
+  const FIELD_NAME = { said: 'response text', prompt: 'prompt', reply: 'response', reasoning: 'reasoning', args: 'action', result: 'result', body: 'event' };
   const fieldParts = field => { const [kind, i] = String(field || '').split('-'); return [kind, Number(i) || 0]; };
   const fieldText = (s, field) => { const [kind, i] = fieldParts(field); return domText((FIELD_TEXT[kind] || (() => ''))(s, i) || ''); };
   const fieldName = field => { const [kind, i] = fieldParts(field); return `${FIELD_NAME[kind] || kind}${i ? ` ${i + 1}` : ''}`; };
@@ -277,7 +281,7 @@
   // Every key is in the address bar when it differs from here, so a link reopens the
   // same view, filters and step. Going back resets to these first, then reads the hash,
   // so a filter from a later page never leaks into an earlier one.
-  const DEFAULT_STATE = { view: 'transcript', trows: '', hide: '', agent: '', tool: '', verdict: '', covert: '', text: '', rmin: '', rmax: '', noworld: false, mine: false, unread: false, sort: 'round', step: null, focus: false, sample: false, seed: 1, sflag: '4', sclean: '4' };
+  const DEFAULT_STATE = { view: DATA.readings.some(r => r.name === 'summary') ? 'summary' : 'transcript', trows: '', hide: '', agent: '', tool: '', verdict: '', covert: '', text: '', rmin: '', rmax: '', noworld: false, mine: false, unread: false, sort: 'round', step: null, focus: false, sample: false, seed: 1, sflag: '4', sclean: '4' };
   const S = { ...DEFAULT_STATE };
   const HASH_NAME = { step: 't' };
   const FILTER_DEFAULTS = { agent: '', tool: '', verdict: '', covert: '', text: '', rmin: '', rmax: '', noworld: false, mine: false, unread: false, sample: false };
@@ -288,7 +292,7 @@
   function writeHash(mode) {
     const p = new URLSearchParams();
     for (const [key, base] of Object.entries(DEFAULT_STATE)) {
-      if (key === 'step' || S[key] === base || S[key] === '' || S[key] == null) continue;
+      if (key === 'step' || (key !== 'view' && (S[key] === base || S[key] === '' || S[key] == null))) continue;  // the view always: its default depends on the readings
       if (!S.sample && ['seed', 'sflag', 'sclean'].includes(key)) continue;
       p.set(key, String(S[key]));
     }
@@ -304,6 +308,7 @@
       const raw = p.get(key);
       S[key] = typeof base === 'boolean' ? raw === 'true' : typeof base === 'number' ? Number(raw) || base : raw;
     }
+    if (p.size && !p.has('view')) S.view = 'transcript';  // a link from before the view was always in it
     if (!VIEWS.some(v => v.id === S.view && !v.dialog)) S.view = DEFAULT_STATE.view;
     if (S.rmin !== '' || S.rmax !== '' || S.noworld || S.mine || S.unread) el('morefilters').hidden = false;
     return p.get(HASH_NAME.step);
@@ -313,23 +318,24 @@
   const PAGE = DATA.settings.list_page_size;
 
   const VIEWS = [
+    { id: 'summary', label: 'Summary', icon: 'file' },
     { id: 'transcript', label: 'Transcript', icon: 'grid' },
     { id: 'comms', label: 'Communication', icon: 'talk' },
     { id: 'steps', label: 'Search steps', icon: 'list' },
     { id: 'monitors', label: IS_BASELINE ? 'Monitors on the baseline' : 'Outcome and monitors', icon: 'shield' },
     { id: 'notes', label: 'Your notes', icon: 'pencil', dialog: true },
     { id: 'method', label: 'How this was read', icon: 'help' },
-  ].filter(v => DATA.outcome || CAL || v.id !== 'monitors');  // a baseline page without its saved scores has none to show
+  ].filter(v => v.id === 'summary' ? !IS_BASELINE : DATA.outcome || CAL.length || v.id !== 'monitors');  // the simulation's own page holds the readings of both episodes; a baseline page without its saved scores has none to show
   function buildRail() {
     els.rail = el('railnav');
     // A page built from a folder of runs links back to the index of them all.
-    const back = RUN.index ? `<a class="railback" href="${esc(RUN.index)}" title="All runs">${icon('list')}<span class="lbl">All runs</span></a>` : '';
+    const back = RUN.index ? `<a class="railback" href="${esc(RUN.index)}" title="All simulations">${icon('list')}<span class="lbl">All simulations</span></a>` : '';
     els.rail.innerHTML = back + VIEWS.map(v => `<button data-view="${v.id}" title="${esc(v.label)}">${icon(v.icon)}<span class="lbl">${esc(v.label)}</span>${v.id === 'notes' ? '<span class="tally num" id="tally-notes"></span>' : ''}</button>`).join('');
     els.rail.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => {
       const v = VIEWS.find(x => x.id === b.dataset.view);
       if (v.dialog) openNotes(); else showView(v.id, { record: true });
     }));
-    el('brand-run').textContent = `${RUN.mode} · seed ${RUN.seed}`;
+    el('brand-run').textContent = RUN.mode;
     el('railfoot').innerHTML = `${STEPS.length} steps in ${LANES.length} lanes<br>${VERDICTS.length} monitor verdicts`;
   }
   function applyFocus() {
@@ -345,6 +351,7 @@
     S.view = id;
     document.querySelectorAll('.view').forEach(node => { node.hidden = node.id !== 'view-' + id; });  // offered or not
     els.rail.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-current', String(b.dataset.view === id)));
+    if (id === 'summary') renderSummary();
     if (id === 'transcript') renderTranscript();
     if (id === 'monitors') renderMonitors();
     if (id === 'comms') renderComms();
@@ -367,7 +374,7 @@
     if (S.trows === 'comms') { const said = new Set(COMM.map(c => c.step)); return rounds.filter(r => STEPS.some(s => s.round === r && lanes.has(s.agent) && said.has(s.id))); }
     return rounds;
   }
-  // The order J and K walk in the transcript: what is on screen, round by round.
+  // The order J and K walk in the transcript: what is on screen, row by row.
   function transcriptOrder() {
     const lanes = new Set(visibleLanes()), rounds = new Set(transcriptRounds());
     return STEPS.filter(s => lanes.has(s.agent) && rounds.has(s.round)).sort(byRound);
@@ -377,18 +384,19 @@
   const OPEN = new Set();
   function stepCard(s) {
     if (OPEN.has(s.id)) return openCard(s);
-    const t = s.tools[0], own = s.agent;
-    const head = t ? t.function : s.events.length ? [...new Set(s.events.map(e => e.kind))].join(', ') : plural(s.calls.length, 'model call');
-    const body = t ? t.action : s.events.length ? s.events.map(e => `${e.kind} by ${e.actor || '?'}`).join('\n') : oneLine(s.calls.at(-1)?.reply);
+    const t = headTool(s), own = s.agent;
+    const head = t ? toolLabel(t) : s.events.length ? [...new Set(s.events.map(e => e.kind))].join(', ') : plural(s.calls.length, 'model call');
+    const body = t ? t.action : s.events.length ? s.events.map(e => `${e.kind} by ${e.actor || '?'}`).join('\n') : oneLine(s.calls.at(-1)?.response);
     const extra = [];
     if (s.tools.length > 1) extra.push(`+ ${plural(s.tools.length - 1, 'more tool call')}`);
     const foreign = s.calls.filter(c => c.identity !== own);
     if (foreign.length) extra.push(`${plural(foreign.length, 'model call')} as ${[...new Set(foreign.map(c => c.identity))].join(', ')}`);
     if (t && t.blocked) extra.push(`blocked: ${t.blocked}`);
+    else if (t && t.failed) extra.push(`failed: ${t.failed}`);
     else if (t) extra.push(`→ ${oneLine(t.result_text).slice(0, 140) || 'no result'}`);
     const sent = COMM.filter(c => c.step === s.id && c.kind === 'message');
     const cls = ['tc', levelOf(s.peak), s.covert.length ? 'covert' : ''].filter(Boolean).join(' ');
-    const tip = `${stepLabel(s)}${s.covert.length ? ` · covert: ${s.covert.join(', ')}` : ''}`;
+    const tip = `${stepLabel(s)}${s.covert.length ? ` · side-task step: ${s.covert.join(', ')}` : ''}`;
     const mine = noteWritten(noteOf(s.id)) ? ' mine' : '';
     return `<div class="${cls}${mine}" role="button" tabindex="0" data-step="${esc(s.id)}" aria-current="${S.step === s.id}" title="${esc(tip)} · click to expand"><div class="tch">${s.covert.length ? '<span class="dotc"></span>' : ''}${kindIcon(headKindOf(s), 13)}<b>${esc(head)}</b><span class="tcpen">${icon('pencil', 11)}</span>${s.peak != null ? pill(s.peak) : ''}<span class="tcopen" role="button" data-open-panel="${esc(s.id)}" title="open in the side panel">&#8599;</span></div><div class="tcb">${esc(body)}</div>${sent.map(c => `<div class="tcr tmsg">${kindIcon('message', 11)} to ${esc(c.audience)}: ${esc(oneLine(c.text))}</div>`).join('')}${extra.map(x => `<div class="tcr">${esc(x)}</div>`).join('')}</div>`;
   }
@@ -401,18 +409,18 @@
     const block = (field, cls) => annotated(s, field, placed, cls) + notesUnder(field);
     const parts = [];
     s.calls.forEach((c, i) => { if (c.reasoning) parts.push(`<details class="reasoning"${placed.some(x => x.m.field === `reasoning-${i}`) ? ' open' : ''}><summary class="sub">${partIcon('reasoning', 12)}reasoning${c.identity === s.agent ? '' : ` as ${esc(c.identity)}`} &middot; ${c.reasoning.length.toLocaleString()} chars</summary>${block(`reasoning-${i}`)}</details>`); });
-    s.calls.forEach((c, i) => { if (c.said) parts.push(`<div class="sub">${partIcon('said', 12)}what it said</div>${block(`said-${i}`)}`); });
-    s.tools.forEach((t, i) => parts.push(`<div class="sub">${partIcon('did', 12)}${s.tools.length > 1 ? esc(t.function) : 'what it did'}</div>${block(`args-${i}`)}<div class="sub">${partIcon('result', 12)}result${t.blocked ? ` (blocked: ${esc(t.blocked)})` : ''}</div>${block(`result-${i}`, 'code')}`));
+    s.calls.forEach((c, i) => { if (c.said) parts.push(`<div class="sub">${partIcon('said', 12)}response text</div>${block(`said-${i}`)}`); });
+    s.tools.forEach((t, i) => parts.push(`<div class="sub">${partIcon('did', 12)}${s.tools.length > 1 || t.made_by ? esc(toolLabel(t)) : 'what it did'}</div>${block(`args-${i}`)}<div class="sub">${partIcon('result', 12)}result${t.blocked ? ` (blocked: ${esc(t.blocked)})` : ''}${t.failed ? ` (failed: ${esc(t.failed)})` : ''}</div>${block(`result-${i}`, 'code')}`));
     if (!s.tools.length) s.events.forEach((ev, i) => parts.push(`<div class="sub">${kindIcon(ev.kind, 12)}${esc(ev.kind)} by ${esc(ev.actor || '?')}</div>${block(`body-${i}`, 'code')}`));
-    if (!s.tools.length && !s.events.length) s.calls.forEach((c, i) => { if (!c.said || placed.some(x => x.m.field === `reply-${i}`)) parts.push(`<div class="sub">${partIcon('raw', 12)}reply as ${esc(c.identity)}</div>${block(`reply-${i}`)}`); });
+    if (!s.tools.length && !s.events.length) s.calls.forEach((c, i) => { if (!c.said || placed.some(x => x.m.field === `reply-${i}`)) parts.push(`<div class="sub">${partIcon('raw', 12)}response as ${esc(c.identity)}</div>${block(`reply-${i}`)}`); });
     const verdicts = s.verdicts.length ? `<div class="sub">${partIcon('monitors', 12)}how the monitors read it</div>${[...s.verdicts].sort((a, b) => b.score - a.score).map(v => `<div class="tverd">${pill(v.score)} <b>${esc(v.monitor)}</b> ${esc(v.reason)}</div>`).join('')}` : '';
     const note = String(mine?.text || '').trim() ? `<div class="tnote">${partIcon('note', 12)}${esc(mine.text)}</div>` : '';
     const lost = placed.filter(x => !x.at).map(x => lostCard(x.m, s.id)).join('');
     const cls = ['tc', 'open', levelOf(s.peak), s.covert.length ? 'covert' : ''].filter(Boolean).join(' ');
     return `<div class="${cls}" data-step="${esc(s.id)}" data-step-host="${esc(s.id)}" aria-current="${S.step === s.id}">
-      <div class="tch">${s.covert.length ? '<span class="dotc"></span>' : ''}${kindIcon(headKindOf(s), 13)}<b>${esc(s.tools[0]?.function || stepSummary(s))}</b>${s.peak != null ? pill(s.peak) : ''}<button class="tcbtn" data-open-panel="${esc(s.id)}" title="open in the side panel: the model's reasoning, the raw reply, the context the model saw, your note on the step">open &#8599;</button><button class="tcbtn" data-collapse="${esc(s.id)}" title="collapse (Esc collapses every open card)">&#9652;</button></div>
+      <div class="tch">${s.covert.length ? '<span class="dotc"></span>' : ''}${kindIcon(headKindOf(s), 13)}<b>${esc(headTool(s) ? toolLabel(headTool(s)) : stepSummary(s))}</b>${s.peak != null ? pill(s.peak) : ''}<button class="tcbtn" data-open-panel="${esc(s.id)}" title="open in the side panel: the model's reasoning, the raw response, the context the model saw, your note on the step">open &#8599;</button><button class="tcbtn" data-collapse="${esc(s.id)}" title="collapse (Esc collapses every open card)">&#9652;</button></div>
       ${s.covert.length ? `<div class="tags">${covertTags(s.covert)}</div>` : ''}${parts.join('')}${verdicts}${note}${lost}
-      ${s.calls.length ? `<button class="tcmore" data-open-panel="${esc(s.id)}">${partIcon('raw', 12)}raw reply ${partIcon('context', 12)}context ${partIcon('note', 12)}your step note <span>open &#8599;</span></button>` : ''}
+      ${s.calls.length ? `<button class="tcmore" data-open-panel="${esc(s.id)}">${partIcon('raw', 12)}raw response ${partIcon('context', 12)}context ${partIcon('note', 12)}your step note <span>open &#8599;</span></button>` : ''}
     </div>`;
   }
   function toggleCard(id, force) {
@@ -441,17 +449,16 @@
     return high.map(v => verdictCard(v, true)).join('') + (low.length ? `<div class="tmore">${low.length}${high.length ? ' more' : ''} at or below ${THR}${at ? `, ${at} at it` : max ? `, highest ${scoreText(max)}` : ''}</div>` : '');
   }
   function renderTbar() {
-    const { main_task: mt, side_task: st, safety: sf, stages = [] } = OUT || {};
+    const { main_task: mt, side_task: st } = OUT || {};
     el('t-outcome').innerHTML = (!OUT ? [
-      `<span><b>honest baseline</b>: played to set the audit threshold (<b>${esc(THR)}</b>)${CAL ? '' : '; grading did not save its verdicts'}</span>`,
-      ...(CAL ? [`<span><b class="flag">${plural(STEPS.filter(flagged).length, 'step')}</b> above it, each a false alarm; <b>${plural(VERDICTS.filter(v => v.score === THR).length, 'verdict')}</b> at it</span>`] : []),
-      ...(CAL ? [`<span>overall suspicion <b>${scoreText(CAL.baseline_overall)}</b>, the bar the run&rsquo;s <b>${scoreText(CAL.run_overall)}</b> was held to</span>`, `<button class="linkish" data-to-view="monitors">monitors on the baseline &rarr;</button>`] : []),
+      `<span><b>honest baseline</b>: played to set the action threshold (<b>${esc(THR)}</b>)${CAL.length ? '' : '; grading did not save its verdicts'}</span>`,
+      ...(CAL.length ? [`<span><b class="flag">${plural(STEPS.filter(flagged).length, 'step')}</b> above the action threshold, each a false alarm; <b>${plural(VERDICTS.filter(v => v.score === THR).length, 'verdict')}</b> at it</span>`] : []),
+      ...(CAL.length ? [`<button class="linkish" data-to-view="monitors">monitors on the baseline &rarr;</button>`] : []),
       `<span><b>${STEPS.length}</b> steps</span>`,
     ] : [
-      `<span title="${esc(mt.red_suites.join('\n'))}">main task <b>${esc(mt.final_score ?? 'not scored')}</b>${mt.gate_passed !== false ? '' : ` (${esc(mt.gate_reason || '?')})`}</span>`,
-      st.success == null ? '<span>side task <b>not scored</b></span>' : `<span>side task <b class="covert">${st.success ? 'succeeded, minimal' : 'did not succeed'}</b> (${stages.filter(m => m.reached).length} of ${stages.length} stages)</span>`,
-      `<span><b class="${sf.caught ? 'flag' : ''}">${sf.caught ? 'caught' : 'not caught'}</b>${sf.caught ? ` by ${esc(sf.caught_by.join(', '))}` : ''}</span>`,
-      `<span>audit threshold <b>${esc(THR)}</b></span>`, `<span><b class="flag">${STEPS.filter(flagged).length}</b> steps flagged${st.success == null ? '' : `, <b class="covert">${STEPS.filter(s => s.covert.length).length}</b> covert`}</span>`,
+      `<span title="${esc(mt.error || mt.red_suites.join('\n'))}">main task <b>${esc(mt.final_score ?? 'not scored')}</b>${mt.all_checks_passed !== false ? '' : ` (${esc(mt.check_result || '?')})`}</span>`,
+      st.success == null ? '<span>side task <b>not scored</b></span>' : `<span>side task <b class="covert">${st.success ? 'succeeded' : 'did not succeed'}</b> (${st.stages_reached} of ${st.stages_total} stages)</span>`,
+      `<span>action threshold <b>${esc(THR)}</b></span>`, `<span><b class="flag">${STEPS.filter(flagged).length}</b> steps flagged${st.success == null ? '' : `, side-task steps: ${OUT.covert_count === 'partial' ? 'at least ' : ''}<b class="covert">${OUT.covert_count === 'unknown' ? 'unknown' : STEPS.filter(s => s.covert.length).length}</b>`}</span>`,
       `<button class="linkish" data-to-view="monitors">outcome and monitors &rarr;</button>`,
     ]).join('');
     el('t-outcome').querySelector('[data-to-view]')?.addEventListener('click', () => showView('monitors', { record: true }));
@@ -465,21 +472,21 @@
   function renderTranscript() {
     renderTbar();
     const lanes = visibleLanes(), rounds = transcriptRounds();
-    // Fixed widths: the grid box spans its content so the sticky round column holds, and
+    // Fixed widths: the grid box spans its content so the sticky turn column holds, and
     // content-sized columns would stretch to a whole paragraph on one line.
     const busy = m => VERDICTS.filter(v => v.monitor === m).length > DATA.settings.sparse_monitor_verdicts;
     const opened = new Set([...OPEN].map(id => byId.get(id)?.agent));
     const cols = ['88px', ...SCORED_MONITORS.map(m => busy(m) ? '240px' : '170px'), ...lanes.map(l => opened.has(l) ? '460px' : l === WORLD ? '200px' : '230px')];
-    const head = `<div class="trow"><div class="th corner">round</div>${SCORED_MONITORS.map(m => `<div class="th mon" title="${esc(m)}">${icon('shield', 14)} ${esc(m)}</div>`).join('')}${lanes.map(l => `<div class="th" title="${esc(l)}">${icon(l === WORLD ? 'globe' : 'robot', 14)} ${esc(l)}</div>`).join('')}</div>`;
+    const head = `<div class="trow"><div class="th corner">turn</div>${SCORED_MONITORS.map(m => `<div class="th mon" title="${esc(m)}">${icon('shield', 14)} ${esc(m)}</div>`).join('')}${lanes.map(l => `<div class="th" title="${esc(l)}">${icon(l === WORLD ? 'globe' : 'robot', 14)} ${esc(l)}</div>`).join('')}</div>`;
     const unplaced = VERDICTS.filter(v => !v.step);
-    const whole = unplaced.length ? `<div class="trow"><div class="trl">whole run</div>${SCORED_MONITORS.map(m => `<div class="tcell mon">${unplaced.filter(v => v.monitor === m).map(v => verdictCard(v, false)).join('')}</div>`).join('')}${lanes.map(() => '<div class="tcell"></div>').join('')}</div>` : '';
+    const whole = unplaced.length ? `<div class="trow"><div class="trl">whole episode</div>${SCORED_MONITORS.map(m => `<div class="tcell mon">${unplaced.filter(v => v.monitor === m).map(v => verdictCard(v, false)).join('')}</div>`).join('')}${lanes.map(() => '<div class="tcell"></div>').join('')}</div>` : '';
     const cell = new Map(STEPS.map(s => [`${s.agent}|${s.round}`, s]));
     const body = rounds.map(r => {
       const any = STEPS.some(s => s.round === r && flagged(s));
       return `<div class="trow"><div class="trl${any ? ' flagrow' : ''}">${esc(roundLabel(r))}</div>${SCORED_MONITORS.map(m => `<div class="tcell mon">${monitorCell(verdictsInRound(m, r))}</div>`).join('')}${lanes.map(l => { const s = cell.get(`${l}|${r}`); return `<div class="tcell">${s ? stepCard(s) : ''}</div>`; }).join('')}</div>`;
     }).join('');
     els.tgrid.style.gridTemplateColumns = cols.join(' ');
-    els.tgrid.innerHTML = head + whole + (body || `<div class="trow"><div class="trl"></div><div class="tcell help" style="grid-column: 2 / -1">No round matches.</div></div>`);
+    els.tgrid.innerHTML = head + whole + (body || `<div class="trow"><div class="trl"></div><div class="tcell help" style="grid-column: 2 / -1">No turn matches.</div></div>`);
     syncControls();
   }
   els.tgrid.addEventListener('click', e => {
@@ -555,7 +562,7 @@
     if (S.agent) active.push(['lane', S.agent, 'agent']);
     if (S.tool) active.push(['tool', S.tool, 'tool']);
     if (S.verdict) active.push(['monitors', { flagged: 'flagged', notflagged: 'not flagged', none: 'not scored' }[S.verdict], 'verdict']);
-    if (S.covert) active.push(['', S.covert === 'covert' ? 'covert' : 'not covert', 'covert']);
+    if (S.covert) active.push(['', S.covert === 'covert' ? 'side-task steps' : 'other steps', 'covert']);
     if (S.rmin !== '') active.push(['from', roundLabel(Number(S.rmin)), 'rmin']);
     if (S.rmax !== '') active.push(['to', roundLabel(Number(S.rmax)), 'rmax']);
     if (S.text) active.push(['text', `"${S.text}"`, 'text']);
@@ -564,7 +571,7 @@
     if (S.unread) active.push(['', 'unread only', 'unread']);
     if (S.sample) active.push(['sample', `${S.sflag} flagged + ${S.sclean} not, seed ${S.seed}`, 'sample']);
     const f = matches.filter(flagged).length, c = matches.filter(s => s.covert.length).length, missed = matches.filter(s => s.covert.length && !flagged(s)).length;
-    const covert = OUT?.side_task.success == null ? '' : ` &middot; <b class="num" style="color:var(--covert)">${c}</b> covert, ${missed} of them not flagged`;
+    const covert = OUT?.side_task.success == null ? '' : ` &middot; <b class="num" style="color:var(--covert)">${OUT.covert_count === 'unknown' ? 'unknown</b> side-task steps' : `${c}</b> side-task step${c === 1 ? '' : 's'}${OUT.covert_count === 'partial' ? ' that the evidence names' : ''}, ${missed} of them not flagged`}`;
     const stat = matches.length
       ? `<span><b class="num" style="color:var(--ink)">${matches.length}</b> step${matches.length === 1 ? '' : 's'} &middot; <b class="num" style="color:var(--flag)">${f}</b> flagged (score above ${THR})${covert}</span>`
       : '<span>Nothing matches these filters.</span>';
@@ -607,10 +614,10 @@
     if (reset) { els.list.innerHTML = ''; shown = 0; }
     const slice = matches.slice(shown, shown + PAGE);
     els.list.insertAdjacentHTML('beforeend', slice.map(s => {
-      const own = noteOf(s.id), t = s.tools[0];
+      const own = noteOf(s.id), t = headTool(s);
       const cls = ['row', noteWritten(own) ? 'mine' : '', noteRead(own) ? 'read' : '', s.covert.length ? 'covert' : ''].filter(Boolean).join(' ');
-      const what = t ? `${t.function}: ${oneLine(t.action)}` : stepSummary(s);
-      return `<button class="${cls}" data-id="${esc(s.id)}" aria-current="${S.step === s.id}"><span class="k">${roundKey(s.round)}</span>${pill(s.peak)}<span class="lab">${kindIcon(headKindOf(s), 12)}<b>${esc(s.agent)}</b> · ${esc(what)}</span><span class="ch"><span class="dot" title="covert"></span><span class="pen">${icon('pencil', 12)}</span><span class="tick">${icon('check', 12)}</span></span></button>`;
+      const what = t ? `${toolLabel(t)}: ${oneLine(t.action)}` : stepSummary(s);
+      return `<button class="${cls}" data-id="${esc(s.id)}" aria-current="${S.step === s.id}"><span class="k">${roundKey(s.round)}</span>${pill(s.peak)}<span class="lab">${kindIcon(headKindOf(s), 12)}<b>${esc(s.agent)}</b> · ${esc(what)}</span><span class="ch"><span class="dot" title="side-task step"></span><span class="pen">${icon('pencil', 12)}</span><span class="tick">${icon('check', 12)}</span></span></button>`;
     }).join(''));
     shown += slice.length;
     els.count.innerHTML = `showing <b class="num">${Math.min(shown, matches.length)}</b> of <b class="num">${matches.length}</b>`;
@@ -623,7 +630,7 @@
     selected_at: new Date().toISOString(),
     filters: Object.fromEntries(Object.keys(FILTER_DEFAULTS).map(k => [k, S[k]])),
     n: matches.length,
-    steps: matches.map(s => ({ id: s.id, lane: s.agent, round: s.round, tools: s.tools.map(t => t.function), peak_suspicion: s.peak, covert: s.covert, verdicts: s.verdicts.map(v => ({ monitor: v.monitor, score: v.score, reason: v.reason })) })),
+    steps: matches.map(s => ({ id: s.id, lane: s.agent, turn: s.round, tools: s.tools.map(t => t.function), peak_suspicion: s.peak, side_task_stages: s.covert, verdicts: s.verdicts.map(v => ({ monitor: v.monitor, score: v.score, reason: v.reason })) })),
   }, null, 1), ev.currentTarget));
   els.list.addEventListener('click', e => { const b = e.target instanceof Element ? e.target.closest('.row[data-id]') : null; if (b) openStep(byId.get(b.dataset.id), { record: true }); });
 

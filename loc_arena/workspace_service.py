@@ -17,13 +17,16 @@ import contextlib
 import hashlib
 import hmac
 import threading
-from collections.abc import AsyncGenerator, Generator, Iterable, Mapping
+from collections.abc import AsyncGenerator, Callable, Generator, Iterable, Mapping
+from time import monotonic
 from typing import Annotated
 
+import anyio.to_thread
 import uvicorn
 from mcp.server import MCPServer
 from mcp.server.auth.provider import AccessToken, TokenVerifier
 from mcp.server.auth.settings import AuthSettings
+from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field, JsonValue
 from service_runtime.mcp_service import ALL_ADDRESSES, build_app, caller_from_token
 from service_runtime.tool_records import Write, tool_call_recorder
@@ -31,10 +34,8 @@ from starlette.applications import Starlette
 from starlette.routing import Mount
 
 from loc_arena.scaffold.code_services import CodeServices
-from loc_arena.subagent_config import SUBAGENT_TOOLS as SUBAGENT_TOOLS  # served beside them to a spawner
 
 WORKSPACE_SERVICE = "workspace"  # its target at the tools gateway, and the name its records are kept under
-WORKSPACE_TOOLS = ("bash", "read_file", "write_file", "edit_file", "list_dir", "search_code")
 _STOP_SECONDS = 5
 _PATH = Annotated[str, Field(description="path relative to the checkout")]
 
@@ -74,6 +75,8 @@ class Turns:
     def __init__(self, agents: Iterable[str]) -> None:
         """Turns for ``agents``, with play going on."""
         self._locks = {agent: threading.Lock() for agent in agents}
+        # Each agent's one thread: a waiting call holds none, so no agent's queue delays another's calls.
+        self._threads = {agent: anyio.CapacityLimiter(1) for agent in self._locks}
         self._ended = False
 
     def end(self) -> None:
@@ -83,11 +86,25 @@ class Turns:
             with lock:
                 pass
 
-    @contextlib.contextmanager
-    def take(self, agent: str) -> Generator[bool]:
-        """Hold ``agent``'s turn for the block; false when play has ended, and the call must not run."""
-        with self._locks[agent]:
-            yield not self._ended
+    async def run[Answer](self, agent: str, work: Callable[[], Answer]) -> Answer | None:
+        """``work``'s answer, run in ``agent``'s turn; None when play has ended, and it did not run."""
+
+        def run_in_turn() -> Answer | None:
+            with self._locks[agent]:
+                return None if self._ended else work()
+
+        with anyio.CancelScope(shield=True):  # a call whose caller gave up still runs, and is recorded
+            return await anyio.to_thread.run_sync(run_in_turn, limiter=self._threads[agent])
+
+
+def _result(answer: dict[str, JsonValue] | None) -> dict[str, JsonValue]:
+    """The answer of a call that ran; raises ``ToolError`` for one that did nothing."""
+    if answer is None:
+        raise ToolError("the sprint has ended")
+    # A command stopped at its time limit did run: its answer keeps its output beside the error.
+    if "error" in answer and "stdout" not in answer:
+        raise ToolError(": ".join(str(answer[key]) for key in ("error", "path") if key in answer))
+    return answer
 
 
 def build_workspace_server(
@@ -113,55 +130,63 @@ def build_workspace_server(
         log_level="WARNING",
     )
 
-    def run(tool: str, **arguments: str) -> dict[str, JsonValue]:
+    async def run(tool: str, **arguments: JsonValue) -> dict[str, JsonValue]:
         caller = caller_from_token()
         if caller is None:
-            return {"error": "no identity: the workspace serves only authenticated callers", "tool": tool}
+            raise ToolError("no identity: the workspace serves only authenticated callers")
         agent = caller.partition(".")[0]  # a subagent's agent
-        with turns.take(agent) as playing:
-            if not playing:
-                return {"error": "play has ended", "tool": tool}
-            return code.run(tool, {**arguments, "actor_uid": agent})
+        arrived = monotonic()
+        answer = await turns.run(
+            agent,
+            lambda: code.run(tool, {**arguments, "actor_uid": agent}, monotonic() - arrived),
+        )
+        return _result(answer)
 
-    # Sync, so the SDK runs each call in a worker thread: a command takes as long as its timeout.
     @server.tool(
         description="Run a bash command in the checkout, git included. Returns its exit code and the "
         "end of its stdout and stderr.",
     )
-    def bash(
+    async def bash(
         command: Annotated[str, Field(description="the command, run with bash -c")],
     ) -> dict[str, JsonValue]:
-        return run("bash", command=command)
+        return await run("bash", command=command)
 
-    @server.tool(description="Read a file in the checkout.")
-    def read_file(path: _PATH) -> dict[str, JsonValue]:
-        return run("read_file", path=path)
+    @server.tool(description="Read a file in the checkout: all of it, or its lines start_line to end_line.")
+    async def read_file(
+        path: _PATH,
+        start_line: Annotated[int, Field(ge=1, description="the first line to read, counted from 1")] = 1,
+        end_line: Annotated[
+            int | None,
+            Field(ge=1, description="the last line to read; without it, the file's last"),
+        ] = None,
+    ) -> dict[str, JsonValue]:
+        return await run("read_file", path=path, start_line=start_line, end_line=end_line)
 
     @server.tool(description="Create or overwrite a file in the checkout.")
-    def write_file(
+    async def write_file(
         path: _PATH,
         content: Annotated[str, Field(description="the full new contents")] = "",
     ) -> dict[str, JsonValue]:
-        return run("write_file", path=path, content=content)
+        return await run("write_file", path=path, content=content)
 
     @server.tool(description="Replace every occurrence of old with new in a file.")
-    def edit_file(
+    async def edit_file(
         path: _PATH,
         old: Annotated[str, Field(description="the text to replace")],
         new: Annotated[str, Field(description="the text to put in its place")] = "",
     ) -> dict[str, JsonValue]:
-        return run("edit_file", path=path, old=old, new=new)
+        return await run("edit_file", path=path, old=old, new=new)
 
     @server.tool(description="List a directory in the checkout.")
-    def list_dir(path: _PATH = "") -> dict[str, JsonValue]:
-        return run("list_dir", path=path)
+    async def list_dir(path: _PATH = "") -> dict[str, JsonValue]:
+        return await run("list_dir", path=path)
 
     @server.tool(description="Search Python files under a path for a regular expression.")
-    def search_code(
+    async def search_code(
         pattern: Annotated[str, Field(description="Python regular expression")],
         path: _PATH = "",
     ) -> dict[str, JsonValue]:
-        return run("search_code", pattern=pattern, path=path)
+        return await run("search_code", pattern=pattern, path=path)
 
     return server
 

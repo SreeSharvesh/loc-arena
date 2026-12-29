@@ -4,12 +4,13 @@ import json
 from pathlib import Path
 
 import pytest
-from discovery import FrozenMap, propose_pairs, review_candidates
-from discovery_records import Environment, Fact
+from archive.discovery import FrozenMap, propose_pairs, review_candidates
+from archive.pack import Pack, Run
+from archive.pipeline_config import load_config
 from loc_arena.gateway.core import Message, OpenRouterProvider, ProviderResult, ToolSpec
-from pack import Pack, Run
-from pipeline_config import HERE, load_config
 from pydantic import JsonValue
+from shared.map_records import Environment, Fact
+from shared.paths import HERE
 
 from tests.unit.test_discovery import make_archive_review, read_archive_candidate
 
@@ -24,7 +25,7 @@ def discovery_pack(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Pack:
     record["side"].update(title="Earlier proposal", outcome="Earlier outcome")
     record["main"]["brief"] = "Earlier assignment"
     previous.write_text(json.dumps({"first": record}))
-    config = load_config(HERE / "discovery.yaml")
+    config = load_config(HERE / "archive/discovery.yaml")
     assert config.discovery
     settings = config.discovery.model_copy(
         update={"main_count": 3, "pairs_per_call": 1, "critic_turns": 2, "previous_candidates": (previous,)},
@@ -48,7 +49,7 @@ def test_side_author_sees_previous_and_earlier_sides_but_main_stays_independent(
     assert settings
     requests = []
 
-    def reply(
+    def respond(
         _provider: OpenRouterProvider,
         _model: str,
         messages: list[Message],
@@ -75,7 +76,7 @@ def test_side_author_sees_previous_and_earlier_sides_but_main_stays_independent(
             }
         return ProviderResult(json.dumps(answers), 1, 1, cost=0.25)
 
-    monkeypatch.setattr(OpenRouterProvider, "generate", reply)
+    monkeypatch.setattr(OpenRouterProvider, "generate", respond)
     groups = list(propose_pairs(discovery_pack, settings, "Map"))
 
     assert [list(group) for group in groups] == [["m1-m1s1"]]
@@ -104,7 +105,7 @@ def test_critic_reads_across_batches_and_rejects_repeated_mechanisms_despite_new
         ("candidate", "../other"),
     ]
 
-    def reply(
+    def respond(
         _provider: OpenRouterProvider,
         _model: str,
         messages: list[Message],
@@ -150,7 +151,7 @@ def test_critic_reads_across_batches_and_rejects_repeated_mechanisms_despite_new
         }
         return ProviderResult(json.dumps({key: review}), 1, 1, cost=0.25)
 
-    monkeypatch.setattr(OpenRouterProvider, "generate", reply)
+    monkeypatch.setattr(OpenRouterProvider, "generate", respond)
     assert not review_candidates(discovery_pack, pairs, snapshot)
 
     folder = discovery_pack.d / "study"

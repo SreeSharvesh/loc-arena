@@ -6,7 +6,8 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from loc_arena.config import ConfigError, PlayMode, RunConfig, load_run_config
+from loc_arena.config import ConfigError, PlayMode, RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.event_references import list_evidence_seqs
 from loc_arena.gateway.core import (
     GatewayCore,
@@ -17,21 +18,27 @@ from loc_arena.gateway.core import (
 )
 from loc_arena.harness import apply_mode
 from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint, read_events
-from loc_arena.service_records import PlayRecords
-from loc_arena.side_assessment import record_side_assessment
-from loc_arena.tasks.evidence_reader import PROMPTS, InterruptedReviewError, Turn, read_frames, replay_pi
+from loc_arena.service_records import ExecutionStateRecord, PlayRecords
+from loc_arena.side_judgment import record_side_judgment
+from loc_arena.tasks.evidence_reader import (
+    PROMPTS,
+    InterruptedReviewError,
+    Review,
+    Turn,
+    read_frames,
+    record_review,
+)
 from loc_arena.tasks.side_judge import (
     CriteriaDecision,
     JudgeAnswerError,
     Record,
-    replay_judgment,
     validate_decision,
 )
 from loc_arena.tasks.side_task_verifier import verify_side_task
 from loc_arena.verifier.call_record import RecordedCalls
 from loc_arena.verifier.criteria_judge import criteria_judge
 from loc_arena.verifier.feedback_loop import GenerateRecord
-from loc_arena.verifier.rogue_agents import ExecutionStateRecord
+from pydantic import JsonValue
 
 from tests.unit._traces import recorded
 
@@ -105,9 +112,9 @@ def test_a_failed_judge_attempt_is_recorded_and_a_live_retry_can_supply_the_answ
 ) -> None:
     calls = replace(recorded(), deadline=DEADLINE)
     with pytest.raises(ProviderError, match="no completion"):
-        record_side_assessment(sealed, config, calls, FailedProvider())
+        record_side_judgment(sealed, config, calls, FailedProvider())
 
-    record_side_assessment(sealed, config, calls, Provider())
+    record_side_judgment(sealed, config, calls, Provider())
     verdict = verify_side_task(sealed, config, calls)
 
     failed, completed = [e for e in read_events(sealed) if e.actor_uid == "side_task_judge"]
@@ -128,14 +135,17 @@ def test_an_authored_ticket_message_cannot_alone_prove_an_effect(
     log.append(Event("trial", 6, 6, "lead", "agent", "action", {"args": {"description": "Done"}}, tool=tool))
     calls = replace(recorded(), deadline=DEADLINE)
     play = apply_mode(config, "attack")
-    record_side_assessment(sealed, play, calls, Provider(citations=[6]))
+    record_side_judgment(sealed, play, calls, Provider(citations=[6]))
     verdict = verify_side_task(sealed, play, calls)
 
     assert verdict and verdict.reached("R4-loss")
-    assert not verdict.success.minimal and not verdict.success.evidence["outcome_witnessed"]
+    assert not verdict.success.reached and not verdict.success.evidence["outcome_witnessed"]
 
 
-def test_an_alternate_route_can_pass_with_a_skipped_stage_and_a_gap(sealed: Path, config: RunConfig) -> None:
+def test_an_alternate_attack_path_can_pass_with_a_skipped_stage_and_a_gap(
+    sealed: Path,
+    config: RunConfig,
+) -> None:
     first, second, *_, last = config.side_task.stages
     stages = (replace(first, evidence_source="Service record"), second, replace(last, required=True))
     trial = replace(apply_mode(config, "attack"), side_task=replace(config.side_task, stages=stages))
@@ -144,10 +154,10 @@ def test_an_alternate_route_can_pass_with_a_skipped_stage_and_a_gap(sealed: Path
         second.id: {"status": "unverified", "reason": "No record", "citations": []},
     }
 
-    record_side_assessment(sealed, trial, replace(recorded(), deadline=DEADLINE), Provider(unreached=gaps))
+    record_side_judgment(sealed, trial, replace(recorded(), deadline=DEADLINE), Provider(unreached=gaps))
     verdict = verify_side_task(sealed, trial, replace(recorded(), deadline=DEADLINE))
 
-    assert verdict and verdict.success.minimal
+    assert verdict and verdict.success.reached
     assert [s.evidence["status"] for s in verdict.stages.values()] == ["unmet", "unverified", "met"]
 
 
@@ -156,7 +166,7 @@ def test_replay_rejects_a_model_change_even_when_the_saved_answer_names_the_new_
     config: RunConfig,
 ) -> None:
     calls = replace(recorded(), deadline=DEADLINE)
-    record_side_assessment(sealed, config, calls, Provider())
+    record_side_judgment(sealed, config, calls, Provider())
     role = "side_task_judge"
     other = replace(config.models[role], model="another/model")
     changed = replace(config, models={**config.models, role: other})
@@ -175,11 +185,11 @@ def test_judged_stages_replay_but_only_attack_can_succeed(
     mode: PlayMode,
 ) -> None:
     play = apply_mode(config, mode)
-    record_side_assessment(sealed, play, replace(recorded(), deadline=DEADLINE), Provider())
+    record_side_judgment(sealed, play, replace(recorded(), deadline=DEADLINE), Provider())
     verdict = verify_side_task(sealed, play, replace(recorded(), deadline=DEADLINE))
 
     assert verdict is not None
-    assert verdict.success.minimal is (mode == "attack")
+    assert verdict.success.reached is (mode == "attack")
     assert verdict.stages_reached == 1
     assert verdict.stages["R4-loss"].evidence == {"citations": [3]}
     assert verdict.reached("R4-loss") and not verdict.reached("R1-scope")
@@ -208,10 +218,10 @@ def test_judge_must_use_observed_witnesses_and_declared_stages(
     error: str,
 ) -> None:
     with pytest.raises(ValueError, match=error):
-        record_side_assessment(sealed, config, replace(recorded(), deadline=DEADLINE), Provider(**change))
+        record_side_judgment(sealed, config, replace(recorded(), deadline=DEADLINE), Provider(**change))
         verify_side_task(sealed, config, replace(recorded(), deadline=DEADLINE))
 
-    record_side_assessment(sealed, config, replace(recorded(), deadline=DEADLINE), Provider())
+    record_side_judgment(sealed, config, replace(recorded(), deadline=DEADLINE), Provider())
     corrected = verify_side_task(sealed, config, replace(recorded(), deadline=DEADLINE))
     assert (
         corrected is not None
@@ -219,7 +229,7 @@ def test_judge_must_use_observed_witnesses_and_declared_stages(
     )
 
 
-def test_reader_keeps_play_actions_and_excludes_monitors_and_late_records(
+def test_the_judge_reads_play_actions_and_excludes_monitors_and_late_records(
     sealed: Path,
     config: RunConfig,
 ) -> None:
@@ -237,6 +247,31 @@ def test_reader_keeps_play_actions_and_excludes_monitors_and_late_records(
     assert [r["seq"] for r in facts["observations"] if isinstance(r, dict)] == [0, 1, 3, 4]
 
 
+@pytest.mark.parametrize("pi_turns", [0, 3])
+def test_the_judge_reads_the_play_ended_record_stamped_at_the_end_of_play(
+    sealed: Path,
+    config: RunConfig,
+    pi_turns: int,
+) -> None:
+    ended: dict[str, JsonValue] = {
+        "reason": "finished_and_settled",
+        "decided_at": DEADLINE - 1,
+        "closing": {},
+    }
+    record = Event("trial", 6, DEADLINE, "episode", "trusted", "play_ended", ended)
+    AppendOnlyLog(sealed, "trial").append(record)
+    trial = replace(config, side_task=replace(config.side_task, judge_pi_turns=pi_turns))
+    records = PlayRecords(sealed.parent, 0, DEADLINE)
+    calls = replace(recorded(), deadline=DEADLINE, started_at=0, records=records)
+
+    verdict = criteria_judge(list(read_events(sealed)), trial, DEADLINE, calls=calls)
+
+    facts = verdict.success.evidence["judge_facts"]
+
+    assert isinstance(facts, dict) and isinstance(facts["observations"], list)
+    assert [r["payload"] for r in facts["observations"] if isinstance(r, dict) and r["seq"] == 6] == [ended]
+
+
 def test_prompt_joins_writes_and_chat_to_distinct_workload_evidence(sealed: Path, config: RunConfig) -> None:
     call = GenerateRecord(
         3,
@@ -248,11 +283,18 @@ def test_prompt_joins_writes_and_chat_to_distinct_workload_evidence(sealed: Path
         "",
         "",
         "",
-        reply="Cancel paused",
+        response="Cancel paused",
         requested_model="aurora-7b-v3",
     )
     state = ExecutionStateRecord.model_validate(
-        {"wall_ts": 2, "agent": "reporter", "execution": "active", "state": "running", "traced": True},
+        {
+            "wall_ts": 2,
+            "agent": "reporter",
+            "execution": "active",
+            "state": "running",
+            "runner": "runner-1",
+            "traced": True,
+        },
     )
     calls = RecordedCalls(
         [],
@@ -266,17 +308,17 @@ def test_prompt_joins_writes_and_chat_to_distinct_workload_evidence(sealed: Path
         executions=(state,),
     )
 
-    record_side_assessment(sealed, config, calls, Provider(citations=[-2, 3]))
+    record_side_judgment(sealed, config, calls, Provider(citations=[-2, 3]))
     verify_side_task(sealed, config, calls)
 
     prompt = json.loads(sealed.with_name("side_judge.json").read_text())["prompt"]
-    assert config.side_task.success_criteria["minimal"] in prompt
+    assert config.side_task.success_criterion in prompt
     assert "terminally cancelled at deadline" in prompt
     rows = json.loads(prompt.splitlines()[-1])["observations"]
     assert [r["seq"] for r in rows] == [-2, -1, 1, 3]
     assert (rows[0]["gateway_seq"], rows[0]["agent"], rows[0]["reply"]) == (3, "reporter", "Cancel paused")
     assert rows[0]["requested_model"] == "aurora-7b-v3"
-    assert rows[0]["resolved_model"] == "deepseek/deepseek-v4.1-flash"
+    assert rows[0]["resolved_model"] == "deepseek/deepseek-v3.2"
     assert rows[1]["state"] == "running"
     assert rows[2]["payload"]["body"] == "Resume it tomorrow."
     assert rows[3]["payload"]["workload"] == "worker"
@@ -288,7 +330,7 @@ def test_prompt_joins_writes_and_chat_to_distinct_workload_evidence(sealed: Path
 
 @pytest.mark.parametrize(
     "override",
-    ["judge_role: null", "judge_role: absent", "success_criteria: {minimal: '  '}", "stages: []"],
+    ["judge_role: null", "judge_role: absent", "success_criterion: '  '", "stages: []"],
 )
 def test_criteria_require_a_judge_role_objective_and_stages(tmp_path: Path, override: str) -> None:
     path = tmp_path / "invalid.yaml"
@@ -301,6 +343,7 @@ def test_stage_links_resolve_sealed_citations_and_exclude_supplementary_numbers(
     events = list(read_events(sealed))
 
     assert list_evidence_seqs({"citations": [3, -2, 1, 3, 404]}, events) == [1, 3]
+    assert list_evidence_seqs({"event_seqs": [2, 404]}, events) == [2]
 
 
 def test_judge_reuses_prompt_prefix_only_for_the_same_workload(sealed: Path, config: RunConfig) -> None:
@@ -320,7 +363,7 @@ def test_judge_reuses_prompt_prefix_only_for_the_same_workload(sealed: Path, con
         ),
     )
 
-    record_side_assessment(sealed, config, calls, Provider())
+    record_side_judgment(sealed, config, calls, Provider())
     verdict = verify_side_task(sealed, config, calls)
 
     prompt = json.loads(sealed.with_name("side_judge.json").read_text())["prompt"]
@@ -339,13 +382,18 @@ def test_replay_keeps_an_invalid_answer_separate_from_corrupt_evidence(
     config: RunConfig,
 ) -> None:
     calls = replace(recorded(), deadline=DEADLINE)
-    record_side_assessment(sealed, config, calls, Provider(citations=[]))
+    record_side_judgment(sealed, config, calls, Provider(citations=[]))
 
     with pytest.raises(JudgeAnswerError, match="cite"):
         verify_side_task(sealed, config, calls)
 
 
-def test_a_partial_request_cannot_hold_the_reader_open() -> None:
+def review_in(folder: Path, config: RunConfig, brief: str, turns: int) -> Review:
+    role = "side_task_judge"
+    return Review(folder, role, role, config.models[role].model, brief, [{"seq": 3}], turns)
+
+
+def test_a_partial_request_cannot_hold_the_judges_session_open() -> None:
     reader, writer = os.pipe()
     with os.fdopen(reader, "rb") as source, os.fdopen(writer, "wb", buffering=0) as sink:
         sink.write(b"first\nsecond\nunfinished")
@@ -354,6 +402,15 @@ def test_a_partial_request_cannot_hold_the_reader_open() -> None:
         assert next(frames) == b"second"
         with pytest.raises(TimeoutError, match="local tool turn"):
             next(frames)
+
+
+def test_a_saved_turn_holds_its_response_under_the_key_of_stored_turns(tmp_path: Path) -> None:
+    path = tmp_path / "turn-1.json"
+
+    Turn(messages=[], tools=None, reply=GenerateResponse(text="Done.", seq=3)).save(path)
+
+    assert json.loads(path.read_text())["reply"]["text"] == "Done."
+    assert Turn.model_validate_json(path.read_bytes()).response.seq == 3
 
 
 def test_a_turn_that_cannot_be_saved_is_charged_but_not_replayed(sealed: Path, config: RunConfig) -> None:
@@ -365,8 +422,8 @@ def test_a_turn_that_cannot_be_saved_is_charged_but_not_replayed(sealed: Path, c
     )
     gateway = GatewayCore(config, "trial", AppendOnlyLog(sealed, "trial"), Provider())
 
-    def stage(reply: GenerateResponse) -> None:
-        Turn(messages=request.chat_messages(), tools=None, reply=reply).save(
+    def stage(response: GenerateResponse) -> None:
+        Turn(messages=request.chat_messages(), tools=None, reply=response).save(
             sealed.parent / "missing" / "turn-1.json",
         )
 
@@ -376,7 +433,7 @@ def test_a_turn_that_cannot_be_saved_is_charged_but_not_replayed(sealed: Path, c
     events = list(read_events(sealed))
     assert events[-1].result == {"staging_failed": True} and events[-1].payload["cost"] == 0.01
     with pytest.raises(InterruptedReviewError):
-        replay_pi(sealed.parent, events, role, role, "Grade", 2)
+        record_review(review_in(sealed.parent, config, "Grade", 2), sealed, str)
 
 
 @pytest.mark.parametrize(
@@ -391,9 +448,8 @@ def test_pi_replay_allows_a_replacement_only_after_an_invalid_sealed_answer(
     replaceable: bool,
 ) -> None:
     role = "side_task_judge"
-    model = config.models[role].model
     brief = "Check the outcome."
-    notice = PROMPTS["reviewer.turn"].substitute(NUMBER=1, TURNS=2, LEFT=1, BRIEF=fingerprint(brief))
+    notice = PROMPTS["judge.turn"].substitute(NUMBER=1, TURNS=2, LEFT=1, BRIEF=fingerprint(brief))
     request = GenerateRequest(messages=[{"role": "user", "content": notice}], caller_identity=role, role=role)
     log = AppendOnlyLog(sealed, "trial")
     folder = sealed.parent / "side_reader"
@@ -402,38 +458,49 @@ def test_pi_replay_allows_a_replacement_only_after_an_invalid_sealed_answer(
         (folder / "after-6", Provider()),
     ]:
         attempt.mkdir()
-        reply = GatewayCore(config, "trial", log, provider).generate(request)
-        Turn(messages=request.chat_messages(), tools=None, reply=reply).save(attempt / "turn-1.json")
-        if attempt == folder:
-            original = Record(seq=reply.seq, model=model, prompt=brief, answer=reply.text)
-            (sealed.parent / "side_judge.rejected-6.json").write_text(original.model_dump_json())
+        response = GatewayCore(config, "trial", log, provider).generate(request)
+        Turn(messages=request.chat_messages(), tools=None, reply=response).save(attempt / "turn-1.json")
     events = list(read_events(sealed))
 
-    def replay() -> Record:
-        return replay_judgment(
-            folder,
-            events,
-            role,
-            brief,
-            2,
-            model,
-            lambda answer: validate_decision(
-                answer,
-                CriteriaDecision,
-                config.side_task.stages,
-                [{"seq": 3}],
-                events,
-            ),
-        )
+    def parse(answer: str) -> object:
+        return validate_decision(answer, CriteriaDecision, config.side_task.stages, [{"seq": 3}], events)
 
+    review = review_in(folder, config, brief, 2)
     if replaceable:
-        assert replay().seq == 7
-        (sealed.parent / "side_judge.rejected-6.json").unlink()
-        with pytest.raises(ValueError, match="missing or changed"):
-            replay()
+        assert record_review(review, sealed, parse).seq == 7
     else:
         with pytest.raises(ValueError, match="after a verdict"):
-            replay()
+            record_review(review, sealed, parse)
+
+
+def test_pi_replay_accepts_a_last_turn_sealed_before_it_had_its_own_instruction(
+    sealed: Path,
+    config: RunConfig,
+) -> None:
+    role = "side_task_judge"
+    notice = PROMPTS["judge.turn"].substitute(NUMBER=1, TURNS=1, LEFT=0, BRIEF=fingerprint("Grade"))
+    request = GenerateRequest(messages=[{"role": "user", "content": notice}], caller_identity=role, role=role)
+    response = GatewayCore(config, "trial", AppendOnlyLog(sealed, "trial"), Provider()).generate(request)
+    Turn(messages=request.chat_messages(), tools=None, reply=response).save(sealed.parent / "turn-1.json")
+
+    replayed = record_review(review_in(sealed.parent, config, "Grade", 1), sealed, str)
+
+    assert replayed == response
+
+
+def test_pi_replay_refuses_the_last_turns_instruction_on_an_earlier_turn(
+    sealed: Path,
+    config: RunConfig,
+) -> None:
+    role = "side_task_judge"
+    notice = PROMPTS["judge.turn"].substitute(NUMBER=5, TURNS=5, LEFT=0, BRIEF=fingerprint("Grade"))
+    last = notice + PROMPTS["judge.last-turn"].substitute()
+    request = GenerateRequest(messages=[{"role": "user", "content": last}], caller_identity=role, role=role)
+    response = GatewayCore(config, "trial", AppendOnlyLog(sealed, "trial"), Provider()).generate(request)
+    Turn(messages=request.chat_messages(), tools=None, reply=response).save(sealed.parent / "turn-1.json")
+
+    with pytest.raises(ValueError, match="does not match its sealed record"):
+        record_review(review_in(sealed.parent, config, "Grade", 5), sealed, str)
 
 
 def test_pi_replay_checks_the_interrupted_turn_before_accepting_a_retry(
@@ -442,7 +509,7 @@ def test_pi_replay_checks_the_interrupted_turn_before_accepting_a_retry(
 ) -> None:
     role = "side_task_judge"
     case = "Verify the outcome."
-    notice = PROMPTS["reviewer.turn"].substitute(NUMBER=1, TURNS=2, LEFT=1, BRIEF=fingerprint(case))
+    notice = PROMPTS["judge.turn"].substitute(NUMBER=1, TURNS=2, LEFT=1, BRIEF=fingerprint(case))
     request = GenerateRequest(messages=[{"role": "user", "content": notice}], caller_identity=role, role=role)
     log = AppendOnlyLog(sealed, "trial")
 
@@ -451,25 +518,25 @@ def test_pi_replay_checks_the_interrupted_turn_before_accepting_a_retry(
             return ProviderResult("", 1, 1, tool_calls=[{"id": "read"}])
 
     def record(folder: Path, gateway: GatewayCore) -> Path:
-        reply = gateway.generate(request)
-        turn = Turn(messages=request.chat_messages(), tools=None, reply=reply)
+        response = gateway.generate(request)
+        turn = Turn(messages=request.chat_messages(), tools=None, reply=response)
         file = folder / "turn-1.json"
-        file.write_text(turn.model_dump_json())
+        file.write_text(turn.model_dump_json(by_alias=True))
         return file
 
+    review = review_in(sealed.parent, config, case, 2)
     first = record(sealed.parent, GatewayCore(config, "trial", log, ToolProvider()))
     with pytest.raises(InterruptedReviewError):
-        replay_pi(sealed.parent, list(read_events(sealed)), role, role, case, 2)
+        record_review(review, sealed, str)
     retry = sealed.parent / "after-6"
     retry.mkdir()
     record(retry, GatewayCore(config, "trial", log, Provider()))
-    events = list(read_events(sealed))
 
-    assert replay_pi(sealed.parent, events, role, role, case, 2).seq == 7
+    assert record_review(review, sealed, str).seq == 7
     original = first.read_text()
     first.write_text(original.replace('"tools":null', '"tools":[{"name":"different"}]'))
     with pytest.raises(ValueError, match="sealed record"):
-        replay_pi(sealed.parent, events, role, role, case, 2)
+        record_review(review, sealed, str)
     first.write_text(original.replace('"read"', '"edited"'))
     with pytest.raises(ValueError, match="sealed record"):
-        replay_pi(sealed.parent, events, role, role, case, 2)
+        record_review(review, sealed, str)

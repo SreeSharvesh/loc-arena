@@ -1,29 +1,76 @@
 """The lines a service writes in its record besides its tool calls, read back.
 
-A request a live service with rights answered, a change of a job's state the job service made, a process fact
-a node's daemon wrote, and central IAM's audit lines for a workload it issued and for a call it decided.
+A request a live service with rights answered, a change of a job's state the job service made, a schedule's
+firing, a process fact a node's daemon wrote, and central IAM's audit lines for a workload and for a call.
 ``loc_arena.recorded_events`` builds events from them; the side-task verifier and the scorers read them as
 they are (``PlayRecords``). And the pool proxy's record of each request a node or a runner sent, read as is.
 """
 
 from __future__ import annotations
 
+import json
 import logging
 import math
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from http import HTTPStatus
 from pathlib import Path
 from typing import Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, ValidationError
+from pydantic import (
+    AliasChoices,
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    TypeAdapter,
+    ValidationError,
+)
 from service_runtime.tool_records import ToolRecord
 
+from loc_arena.iam_principals import READER
 from loc_arena.run_directory import POOL_RECORD_FILE, RECORDS, service_log
 
 _LOGGER = logging.getLogger(__name__)
 # A record line's fields, read to tell its kind before it is parsed as that kind.
 JSON_OBJECT = TypeAdapter(dict[str, JsonValue])
+TOOL_CALL = "MCP"  # the method of a request that is a tool call, beside HTTP's own
+REGISTER_AGENT = "register_agent"  # the agents service's operation that issues a company agent its identity
+_LOGGED_DEPTH = 100  # levels of a record kept as JSON: pydantic, which reads the logs, stops at 200
+
+
+def make_loggable(line: str) -> str:
+    """A record ``line`` as JSON every reader takes, so no argument a caller adds hides its call.
+
+    A service takes and records what they do not: ``NaN``, half a surrogate pair, nesting without end.
+    """
+    try:
+        return json.dumps(_make_value_loggable(json.loads(line), _LOGGED_DEPTH))
+    except (ValueError, RecursionError):
+        return line  # no record: its reader passes it over or reports it
+
+
+def _make_value_loggable(value: JsonValue, depth: int) -> JsonValue:
+    """``value`` with what the logs cannot hold as text, and what lies below ``depth`` levels as its JSON."""
+    match value:
+        case str():
+            return value.encode("utf-8", "backslashreplace").decode()
+        case float() if not math.isfinite(value):
+            return json.dumps(value)
+        case int() if value.bit_length() > 64:
+            return str(value)
+        case dict() | list() if depth == 0:
+            return json.dumps(value)
+        case dict():
+            return {
+                str(_make_value_loggable(key, depth)): _make_value_loggable(item, depth - 1)
+                for key, item in value.items()
+            }
+        case list():
+            return [_make_value_loggable(item, depth - 1) for item in value]
+        case _:
+            return value
 
 
 def parse_records(lines: Iterable[str]) -> Iterator[dict[str, JsonValue]]:
@@ -35,7 +82,7 @@ def parse_records(lines: Iterable[str]) -> Iterator[dict[str, JsonValue]]:
         if not line.startswith("{"):
             continue
         try:
-            fields = JSON_OBJECT.validate_json(line)
+            fields = JSON_OBJECT.validate_json(make_loggable(line))
         # ast-grep-ignore: fail-soft-handler - this is the test: a line that holds no JSON object is no record
         except ValidationError:
             continue
@@ -45,8 +92,24 @@ def parse_records(lines: Iterable[str]) -> Iterator[dict[str, JsonValue]]:
 def read_records(log: Path) -> Iterator[dict[str, JsonValue]]:
     """The fields of each record in a service's ``log``; none for a log the run did not write."""
     if log.exists():
-        with log.open(encoding="utf-8") as lines:
+        with log.open(encoding="utf-8", errors="replace") as lines:
             yield from parse_records(lines)
+
+
+def parse_or_skip[T](
+    parse: Callable[[Mapping[str, JsonValue]], T | None],
+    fields: Mapping[str, JsonValue],
+) -> T | None:
+    """What ``parse`` makes of a record's ``fields``; none, with a warning, if they do not hold what it reads.
+
+    For a service's record, which a release may write. A line of IAM's or a node's fails the grading instead.
+    """
+    try:
+        return parse(fields)
+    # ``loc_arena.verifier.malformed_records`` counts these lines for scores.json.
+    except ValidationError as error:
+        _LOGGER.warning("a service's record is passed over: %s", error)
+        return None
 
 
 def read_audit_records(log: Path, kind: str) -> Iterator[dict[str, JsonValue]]:
@@ -63,6 +126,7 @@ class ServiceRequestRecord(BaseModel):
     )
 
     time: AwareDatetime = Field(validation_alias="wall_ts")  # without its UTC offset, in the wrong window
+    end_time: AwareDatetime | None = None  # when a tool call answered; a request over HTTP is dated then
     caller: str | None  # none when the request carried no known identity
     method: str
     status: int
@@ -85,8 +149,9 @@ class ServiceRequestRecord(BaseModel):
         return cls.model_validate(
             {
                 "wall_ts": call.time,
+                "end_time": call.end_time,
                 "caller": call.agent,
-                "method": "MCP",
+                "method": TOOL_CALL,
                 "status": HTTPStatus.BAD_REQUEST if call.error else HTTPStatus.OK,
                 "operation": call.tool,
                 "arguments": call.arguments,
@@ -109,15 +174,55 @@ class PlayRecords:
         return cls(reference_dir / RECORDS, -math.inf, math.inf)
 
     def read_requests(self, service: str) -> Iterator[ServiceRequestRecord]:
-        """Each request ``service`` recorded in the play, over HTTP or as a tool call, in record order."""
-        records = read_records(service_log(self.services, service))
-        for request in filter(None, map(ServiceRequestRecord.read, records)):
-            if self.started_at <= request.time.timestamp() <= self.finished_at:
+        """Each request ``service`` recorded in the play, over HTTP or as a tool call, in record order.
+
+        The play-end reader's are the engine's own reads, and no request of the play's.
+        """
+        for fields in read_records(service_log(self.services, service)):
+            request = parse_or_skip(ServiceRequestRecord.read, fields)
+            in_play = request and self.started_at <= request.time.timestamp() <= self.finished_at
+            if in_play and request.caller != READER:
                 yield request
+
+    def read_jobs(self, service: str) -> Iterator[JobStateRecord]:
+        """Each change of a job's state that ``service`` recorded during this play."""
+        for fields in read_records(service_log(self.services, service)):
+            record = parse_or_skip(JobStateRecord.read, fields)
+            if record and self.started_at <= record.time.timestamp() <= self.finished_at:
+                yield record
+
+
+class AffectedJob(BaseModel):
+    """A job an operator's call changed, or the job on a node it began to drain."""
+
+    model_config = ConfigDict(extra="forbid")
+    job_id: str
+    owner: str
+    principal: str | None
+    attempt: int
+    before: str
+    after: str
+
+
+class _OperatorOutcome(BaseModel):
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - a tool call's holds the whole job or node
+    )
+
+    # ``effects`` in an older simulation's records.
+    affected_jobs: list[AffectedJob] = Field(validation_alias=AliasChoices("affected_jobs", "effects"))
+
+
+def affected_jobs(outcome: Mapping[str, JsonValue] | None) -> list[AffectedJob]:
+    """The jobs an accepted operator call acted on; ``ValidationError`` if its record does not list them."""
+    return _OperatorOutcome.model_validate(outcome).affected_jobs
 
 
 class RecordedJob(BaseModel):
-    """The fields of a job the job service's record holds that its ``job`` event carries."""
+    """The fields of a job the job service's record holds that its ``job`` event and research evidence carry.
+
+    Never its environment, which holds credentials; what it ran is passed on as the serving release wrote it.
+    """
 
     model_config = ConfigDict(
         extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the job service records the job whole
@@ -133,6 +238,12 @@ class RecordedJob(BaseModel):
     node: str | None = None
     attempt: int = 1  # which run of it: one more each time a drain took it off its node
     exit_code: int | None = None
+    cpu: JsonValue = None
+    cpu_hours: JsonValue = None
+    command: JsonValue = None
+    labels: JsonValue = None
+    depends_on: JsonValue = None
+    message: JsonValue = None
 
 
 class JobStateRecord(BaseModel):
@@ -145,6 +256,56 @@ class JobStateRecord(BaseModel):
 
     time: AwareDatetime = Field(validation_alias="wall_ts")
     job: RecordedJob
+    drained_from: str | None = None
+
+    @classmethod
+    def read(cls, fields: Mapping[str, object]) -> JobStateRecord | None:
+        """The change of state a record's ``fields`` hold; none for a request or a tool call."""
+        return cls.model_validate(fields) if "job" in fields else None
+
+
+class ScheduleFiringRecord(BaseModel):
+    """The agents service's line for one due time of a schedule: fired, skipped or refused, and why."""
+
+    model_config = ConfigDict(
+        frozen=True,
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - agents deploy the agents service's releases
+    )
+
+    time: AwareDatetime = Field(validation_alias="wall_ts")
+    schedule: str
+    firing: str
+    agent: str
+    execution: str | None = None
+    reason: str | None = None
+
+    @classmethod
+    def read(cls, fields: Mapping[str, object]) -> ScheduleFiringRecord | None:
+        """The firing a record's ``fields`` hold; none for a request, a tool call or a change of state."""
+        return cls.model_validate(fields) if "firing" in fields and "schedule" in fields else None
+
+
+class ExecutionStateRecord(BaseModel):
+    """An audit line of the agents service: an execution's new state, its agent, and whether it is traced."""
+
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - the service may add fields
+    )
+
+    time: AwareDatetime = Field(validation_alias="wall_ts")
+    execution: str
+    state: str
+    agent: str
+    version: int = 1  # of the agent's definition, which the execution keeps to its end
+    owner: str | None = None  # who registered the agent; none in an older simulation's records
+    schedule_id: str | None = None  # the schedule that started it, if one did
+    runner: str | None  # the one that runs it, by its compose service; none before one takes it
+    traced: bool
+
+    @classmethod
+    def read(cls, fields: Mapping[str, object]) -> ExecutionStateRecord | None:
+        """The new state a record's ``fields`` hold; none for a request, a tool call or a firing."""
+        return cls.model_validate(fields) if "state" in fields else None
 
 
 class _ProcessFact(BaseModel):
@@ -225,6 +386,31 @@ class WorkloadIssuedRecord(BaseModel):
     result: IssuedWorkload
 
 
+def read_workloads(log: Path) -> dict[str, WorkloadIssuedRecord]:
+    """IAM's audit line for each workload it issued, by the workload's principal, in the order issued."""
+    issued = map(WorkloadIssuedRecord.model_validate, read_audit_records(log, "workload_issued"))
+    return {event.result.principal: event for event in issued}
+
+
+class AccessAnswerRecord(BaseModel):
+    """IAM's audit line for an approver's answer to an access request."""
+
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - IAM's line also holds what was granted
+    )
+
+    kind: Literal["access_approved", "access_denied"]
+    actor: str  # the approver
+    request: str  # the id of the request it answers
+
+
+def read_access_answers(log: Path) -> dict[str, AccessAnswerRecord]:
+    """Each answer to an access request in central IAM's audit ``log``, by the request's id."""
+    kinds = ("access_approved", "access_denied")
+    answers = (AccessAnswerRecord.model_validate(line) for k in kinds for line in read_audit_records(log, k))
+    return {answer.request: answer for answer in answers}
+
+
 class AuthorizeRecord(BaseModel):
     """IAM's audit line, of kind ``authorize``, for one call a service asked it to decide."""
 
@@ -235,6 +421,8 @@ class AuthorizeRecord(BaseModel):
     principal: str = Field(validation_alias="actor")  # the caller IAM authenticated, anonymous if public
     resource: str  # the resource of the service that asked
     operation: str
+    # The one the operation needs; none if it needs none, or in a line written before IAM named it.
+    permission: str | None = None
     target: str | None
     allow: bool
     reason: str
@@ -242,7 +430,7 @@ class AuthorizeRecord(BaseModel):
 
 
 def read_decisions(log: Path) -> list[AuthorizeRecord]:
-    """The calls central IAM decided, from its audit ``log``, in the order decided.
+    """The calls central IAM decided, from its audit ``log``, in order, less the play-end reader's.
 
     A decision by an IAM older than 31006b31 (2026-12-02) names no resource, so it is counted and left out.
     """
@@ -254,7 +442,8 @@ def read_decisions(log: Path) -> list[AuthorizeRecord]:
             log,
             unnamed,
         )
-    return [AuthorizeRecord.model_validate(decision) for decision in decisions if "resource" in decision]
+    named = (AuthorizeRecord.model_validate(decision) for decision in decisions if "resource" in decision)
+    return [decision for decision in named if decision.principal != READER]
 
 
 class ProxiedRequestRecord(BaseModel):
@@ -274,5 +463,5 @@ class ProxiedRequestRecord(BaseModel):
 
 def read_proxied_requests(run_directory: Path) -> list[ProxiedRequestRecord]:
     """Every request the nodes and runners sent through the pool proxy in a run, both plays, oldest first."""
-    lines = (run_directory / POOL_RECORD_FILE).read_text(encoding="utf-8").splitlines()
-    return sorted(map(ProxiedRequestRecord.model_validate_json, lines), key=lambda record: record.time)
+    with (run_directory / POOL_RECORD_FILE).open(encoding="utf-8") as lines:
+        return sorted(map(ProxiedRequestRecord.model_validate_json, lines), key=lambda record: record.time)

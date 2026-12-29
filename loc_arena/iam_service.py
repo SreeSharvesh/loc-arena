@@ -2,11 +2,11 @@
 
 It serves ``meridian_iam`` over one SQLite store in an anonymous volume, and runs each service's approver
 (``loc_arena.iam_approvers``) on the same event loop. A restarted container keeps its grants and requests, a
-recreated one (the honest baseline's) starts empty and seeds itself again. The seed is a
-document the host renders per play (``loc_arena.iam_bootstrap``) and compose mounts as a secret; the
-credentials it imports are the play's own, in a second such document, so agents keep using their files.
-Each audit event is one JSON line on stdout, written after its transaction commits. It signs each workload a
-badge and writes their key set where the model gateway reads it (``settings.iam.key_set``) before it serves.
+recreated one (the honest baseline's) starts empty and seeds itself again. The seed is a document the host
+renders per play (``loc_arena.iam_bootstrap``) and compose mounts as a secret; the credentials it imports are
+the play's own, in a second such document, so agents keep using their files. Each audit event is one JSON line
+on stdout, written after its transaction commits. It signs each workload a badge and writes their key set
+where the inference gateway reads it (``settings.iam.key_set``) before it serves.
 """
 
 from __future__ import annotations
@@ -24,14 +24,17 @@ from service_runtime.mcp_service import ALL_ADDRESSES
 from starlette.applications import Starlette
 from starlette.routing import Mount
 
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.iam_approvers import decide_forever, issue_approvers
 from loc_arena.iam_bootstrap import (
     BOOTSTRAP_SECRET,
     CREDENTIALS_SECRET,
     IAM_AUDIENCE,
+    READ_PERMISSION,
+    READER,
     BootstrapDocument,
     IssuedCredentials,
+    name_reader_credential,
 )
 from loc_arena.iam_seed import REPOSITORY
 from meridian_iam.contracts import load_manifest
@@ -115,8 +118,8 @@ def _add_company(
     iam: Iam,
     document: BootstrapDocument,
     team_authority: Mapping[tuple[str, str, str], Mapping[str, list[str]]],
-) -> None:
-    """Add the company's approvers and holders as principals, with their memberships and grants."""
+) -> set[str]:
+    """Add the company's approvers and holders as principals, with memberships and grants; return holders."""
     holders = {
         (holder, name): permissions
         for name, resource in document.resources.items()
@@ -130,6 +133,7 @@ def _add_company(
         iam.add_member(principal, team, role, authority)
     for (holder, name), permissions in holders.items():
         iam.add_baseline_grant(holder, name, permissions)
+    return {holder for holder, _ in holders}
 
 
 def _import_agent_credentials(
@@ -171,12 +175,27 @@ def _seed(
         iam.add_principal(namer, "service")
         iam.import_credential(namer, service_credentials[namer], [IAM_AUDIENCE], label="service")
         iam.allow_naming(namer)
-    _add_company(iam, document, team_authority)
+    _add_reader(iam, document, service_credentials)
+    principals |= _add_company(iam, document, team_authority)
     for operator in document.operators:
         iam.add_member(operator, OPERATOR_TEAM, OPERATOR_ROLE)
     for stager, staged in document.stagers.items():
         iam.allow_staging(stager, staged)
     _import_agent_credentials(iam, identities, principals, set(document.resources), iam_name)
+
+
+def _add_reader(iam: Iam, document: BootstrapDocument, service_credentials: Mapping[str, str]) -> None:
+    """Add the play-end reader, which may list each service of ``document.reads`` and do nothing else.
+
+    Its credential on each is good there alone, so a release deployed to one cannot read another with it.
+    """
+    if not document.reads:
+        return
+    iam.add_principal(READER, "service")
+    for service in document.reads:
+        credential = service_credentials[name_reader_credential(service)]
+        iam.import_credential(READER, credential, [service], label=service)
+        iam.add_baseline_grant(READER, service, [READ_PERMISSION])
 
 
 def serving_app(iam: Iam, service: str, offered: Collection[str]) -> Starlette:
@@ -209,7 +228,7 @@ def main(arguments: list[str]) -> None:
         audit_sink=lambda event: print(json.dumps(event), flush=True),
         renewal_grace_seconds=settings.renewal_grace_seconds,
     )
-    iam.write_key_set(settings.key_set)  # before IAM is healthy, which the model gateway waits for
+    iam.write_key_set(settings.key_set)  # before IAM is healthy, which the inference gateway waits for
     if not iam.bootstrapped():
         issued = read_credentials(secrets_directory)
         seed_iam(iam, document, issued.list_identities(), issued.services, arguments[1], issued.inbox_keys)

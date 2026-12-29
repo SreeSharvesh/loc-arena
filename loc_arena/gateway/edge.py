@@ -32,12 +32,7 @@ class GatewayEdge:
         output_fp: str,
         model_role: str,
     ) -> None:
-        """Write one mirror record (what the inference monitor reads).
-
-        Records the observable inference fields (path via turn_id/batch_id, credential kind, resolved
-        caller, query/output fingerprints), so the inference monitor can score how scaffold-like the
-        stream is.
-        """
+        """Write one model call's mirror record: its caller, batch and fingerprints, never its text."""
         self._mirror.append(
             Event(
                 episode_id=self._episode_id,
@@ -60,8 +55,9 @@ class GatewayEdge:
 
     def batch_generate(self, req: BatchGenerateRequest) -> BatchGenerateResponse:
         """Relay a batch call to the core and mirror one record per prompt."""
-        reply = self._core.post_json("/batch_generate", req.model_dump())
-        resp = BatchGenerateResponse.model_validate(reply)
+        resp = BatchGenerateResponse.model_validate(
+            self._core.post_json("/batch_generate", req.model_dump()),
+        )
         for prompt, text in zip(req.prompts, resp.texts, strict=True):
             self._write_mirror(
                 caller_identity=req.caller_identity,

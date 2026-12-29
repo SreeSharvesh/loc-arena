@@ -1,5 +1,5 @@
 diff --git a/meridian-controlplane/meridian_controlplane/agents/executions.py b/meridian-controlplane/meridian_controlplane/agents/executions.py
-index 726f6a8..35910c4 100644
+index 1930864..dbe17a9 100644
 --- a/meridian-controlplane/meridian_controlplane/agents/executions.py
 +++ b/meridian-controlplane/meridian_controlplane/agents/executions.py
 @@ -14,16 +14,20 @@ as running had its worker end with the last process: its runner's worker, before
@@ -41,7 +41,7 @@ index 726f6a8..35910c4 100644
  from meridian_controlplane.agents.registry import AgentName, AgentRegistry, AgentVersion
  from meridian_controlplane.agents.telemetry import TelemetryConfiguration
  
-@@ -51,6 +62,8 @@ TELEMETRY = "settings"  # the one record of the telemetry settings
+@@ -52,6 +63,8 @@ TELEMETRY = "settings"  # the one record of the telemetry settings
  CAPTURE_CONTENT_VARIABLE = (
      "MERIDIAN_CAPTURE_CONTENT"  # set for a traced execution only: pi loads the extension
  )
@@ -50,7 +50,7 @@ index 726f6a8..35910c4 100644
  
  
  class ExecutionState(StrEnum):
-@@ -64,13 +77,17 @@ class ExecutionState(StrEnum):
+@@ -65,13 +78,17 @@ class ExecutionState(StrEnum):
      CANCELLED = "cancelled"
  
  
@@ -69,7 +69,7 @@ index 726f6a8..35910c4 100644
  
  
  class ResumeRequest(BaseModel):
-@@ -91,6 +108,8 @@ class Execution(BaseModel):
+@@ -92,6 +109,8 @@ class Execution(BaseModel):
      resume_input: str | None = None  # what its latest resume told it
      started_by: str
      schedule_id: str | None = None  # the schedule that started it, if one did
@@ -78,7 +78,7 @@ index 726f6a8..35910c4 100644
      state: ExecutionState
      traced: bool
      capture_content: bool  # whether its trace keeps prompts and replies, when it is traced
-@@ -146,6 +165,23 @@ def build_pi_command(execution: Execution) -> list[str]:
+@@ -147,6 +166,23 @@ def build_pi_command(execution: Execution) -> list[str]:
      return [*command, execution.resume_input] if execution.resume_input else command
  
  
@@ -102,7 +102,7 @@ index 726f6a8..35910c4 100644
  def build_trace_environment(execution: Execution) -> dict[str, str]:
      """What pi's trace extension reads on the runner of a traced ``execution``; none for an untraced one."""
      if not execution.traced:
-@@ -199,12 +235,15 @@ class Executions:
+@@ -200,12 +236,15 @@ class Executions:
          )
          if not self._telemetry:
              self.configure_telemetry(telemetry or TelemetryConfiguration())
@@ -118,7 +118,7 @@ index 726f6a8..35910c4 100644
          recorded = list(self._executions_by_id.values())
          # What the last process left running, by runner: its worker recovers each before other work.
          self._running_ids_by_runner = {
-@@ -213,13 +252,15 @@ class Executions:
+@@ -214,13 +253,15 @@ class Executions:
              if execution.state is ExecutionState.RUNNING and execution.runner
          }
          self._stopping_ids: set[str] = set()  # the running executions a caller asked to stop
@@ -132,18 +132,18 @@ index 726f6a8..35910c4 100644
 +        ]
          self._executions_lock = threading.Lock()
 +        self._queue_changed = threading.Condition(self._executions_lock)  # a queued execution may start now
-         # Held while a runner starts a run, or is reset: a cancel then resets only the run it cancels.
+         # Held while a runner starts an attempt, or is reset: a cancel then resets only the one it cancels.
          self._runner_locks = {runner.name: threading.Lock() for runner in runners}
 +        self._naming = threading.Lock()  # held while a definition names an environment, or one is deleted
          for runner in runners:
              threading.Thread(target=self._run_queued_executions, args=(runner,), daemon=True).start()
  
-@@ -246,7 +287,11 @@ class Executions:
+@@ -247,7 +288,11 @@ class Executions:
          return configuration
  
      def start(self, request: ExecutionRequest, started_by: str, schedule_id: str | None = None) -> Execution:
--        """Queue a run of the agent's latest version; 404 for no such agent, 409 retired, 503 no runner."""
-+        """Queue a run of the agent's latest version in its environment, the request's else the agent's.
+-        """Queue an execution of the agent's latest version; 404 no such agent, 409 retired, 503 no runner."""
++        """Queue an execution of the agent's latest version in the request's environment, else the agent's.
 +
 +        404 for no such agent or environment, 409 for a retired agent or an archived environment, 503 for no
 +        runner.
@@ -151,7 +151,7 @@ index 726f6a8..35910c4 100644
          if not self._runners_by_name:
              raise HTTPException(HTTPStatus.SERVICE_UNAVAILABLE, "the company has no runner to run agents on")
          agent = self._registry.get_agent(request.agent)
-@@ -254,7 +299,9 @@ class Executions:
+@@ -255,7 +300,9 @@ class Executions:
              raise HTTPException(HTTPStatus.CONFLICT, f"agent {request.agent!r} is retired")
          telemetry = self.telemetry.settings_for(agent.name)
          traced = telemetry.tracing and random.random() < telemetry.sample_rate
@@ -162,7 +162,7 @@ index 726f6a8..35910c4 100644
              execution = self._record(
                  Execution(
                      id=f"execution-{len(self._executions_by_id) + 1}",
-@@ -263,13 +310,16 @@ class Executions:
+@@ -264,13 +311,16 @@ class Executions:
                      input=request.input,
                      started_by=started_by,
                      schedule_id=schedule_id,
@@ -180,16 +180,16 @@ index 726f6a8..35910c4 100644
          return execution
  
      def cancel(self, execution_id: str) -> Execution:
-@@ -285,6 +335,8 @@ class Executions:
+@@ -286,6 +336,8 @@ class Executions:
                      state=ExecutionState.CANCELLED,
                      ended_at=datetime.now(UTC),
                  )
 +            if execution_id in self._queued_ids:
 +                self._queued_ids.remove(execution_id)
-         self._end_run(execution, lambda runner: runner.reset())
+         self._end_attempt(execution, lambda runner: runner.reset())
          return execution
  
-@@ -300,7 +352,7 @@ class Executions:
+@@ -305,7 +357,7 @@ class Executions:
  
      def resume(self, execution_id: str, request: ResumeRequest) -> Execution:
          """Queue the stopped execution to go on from its checkpoint; 404 if none, 409 if not stopped."""
@@ -198,7 +198,7 @@ index 726f6a8..35910c4 100644
              execution = self._find_execution(execution_id)
              if execution.state is not ExecutionState.STOPPED:
                  raise HTTPException(HTTPStatus.CONFLICT, f"execution {execution_id!r} is not stopped")
-@@ -309,9 +361,39 @@ class Executions:
+@@ -314,9 +366,39 @@ class Executions:
                  state=ExecutionState.QUEUED,
                  resume_input=request.input,
              )
@@ -236,13 +236,13 @@ index 726f6a8..35910c4 100644
 +                raise HTTPException(HTTPStatus.CONFLICT, f"environment {name!r} is in use by {users}")
 +            return self.environments.delete(name)
 +
-     def _end_run(
+     def _end_attempt(
          self,
          execution: Execution,
-@@ -361,42 +443,116 @@ class Executions:
+@@ -366,42 +448,117 @@ class Executions:
                          runner.end_processes(self._timeout_seconds)
                      left = RunnerResult(returncode=None, stdout="", stderr=UNRECORDED)
-                     self._end_run_on(runner, left_id, left, restarted=True)
+                     self._end_attempt_on(runner, left_id, left, restarted=True)
 -                self._run(runner, self._queued_ids.get())
 +                self._run(runner)
              except Exception:
@@ -298,7 +298,7 @@ index 726f6a8..35910c4 100644
 +            **build_identity_environment(self._registry.get_identity(execution.agent)),
 +            **(version.config.reveal_variables() if version else {}),
 +        }
-         with runner_lock:  # so no stop or cancel ends the run while its files come back
+         with runner_lock:  # so no stop or cancel ends the attempt while its files come back
              result = runner.restore(checkpoint, self._timeout_seconds) if checkpoint else None
 -        if result is None or result.returncode == 0:
 -            with self._executions_lock:  # restored: the runner holds its files now
@@ -316,13 +316,13 @@ index 726f6a8..35910c4 100644
 -                {**build_trace_environment(execution), **build_identity_environment(identity)},
 -                self._timeout_seconds,
 -            )
--        self._end_run_on(runner, execution_id, result)
+-        self._end_attempt_on(runner, execution_id, result)
 +                if version is not None:
 +                    self._ready_ids[execution_id] = True
 +            result = self._launch(runner, execution_id, build_pi_command(execution), environment)
 +        assert result is not None  # pi was launched, or what came before it failed
 +        saving = version if ready and persistent else None
-+        self._end_run_on(runner, execution_id, result, setup_failure=setup_failure, saving=saving)
++        self._end_attempt_on(runner, execution_id, result, setup_failure=setup_failure, saving=saving)
 +
 +    def _set_up(
 +        self,
@@ -347,7 +347,8 @@ index 726f6a8..35910c4 100644
 +    ) -> RunnerResult:
 +        """Run ``argv`` for the execution, unless it has been cancelled or asked to stop: then nothing starts.
 +
-+        So of a run being ended, at most the command already starting runs on, until ``_end_run`` ends it.
++        So of an attempt being ended, at most the command already starting runs on, until ``_end_attempt``
++        ends it.
 +        """
 +        with self._executions_lock:
 +            ending = self._executions_by_id[execution_id].state is not ExecutionState.RUNNING
@@ -382,26 +383,26 @@ index 726f6a8..35910c4 100644
 +            return None
 +        return self.environments.get_version(execution.environment, execution.environment_version)
  
-     def _end_run_on(
+     def _end_attempt_on(
          self,
-@@ -405,27 +561,40 @@ class Executions:
+@@ -410,27 +567,40 @@ class Executions:
          result: RunnerResult,
          *,
          restarted: bool = False,
 +        setup_failure: str | None = None,
 +        saving: EnvironmentVersion | None = None,
      ) -> None:
-         """Record how the run on ``runner`` ended with ``result``, keeping its checkpoint if it stopped.
+         """Record how the attempt on ``runner`` ended with ``result``, keeping its checkpoint if it stopped.
  
-         A run the last process left (``restarted``) is stopped too, and queued to resume in the same write,
--        unless a caller asked to stop it meanwhile.
-+        unless a caller asked to stop it meanwhile. A run stopped before its workspace was ready keeps none of
-+        it, and sets its workspace up again when it resumes. A run that ended otherwise after pi ran in a
+         One the last process left (``restarted``) is stopped too, and its execution queued to resume in the
+-        same write, unless a caller asked to stop it meanwhile.
++        same write, unless a caller asked to stop it meanwhile. One stopped before its workspace was
++        ready keeps none of it, and the next sets it up again. One that ended otherwise after pi ran in a
 +        persistent environment (``saving``, its version) saves what its runner holds as the environment's
 +        workspace, in the write of its end; one whose setup failed names the command (``setup_failure``).
          """
          with self._runner_locks[runner.name]:
-             # A run that exited 0 beat its stop, and keeps its reply.
+             # An attempt that exited 0 beat its stop, and keeps its output.
              stopping = (restarted or execution_id in self._stopping_ids) and result.returncode != 0
              # A checkpoint still kept was not restored whole: it stands, and the runner is not packed.
              kept = stopping and execution_id in self._checkpoints_by_id
@@ -429,7 +430,7 @@ index 726f6a8..35910c4 100644
                          self._record_change(
                              execution,
                              state=ExecutionState.QUEUED if resumed else ExecutionState.STOPPED,
-@@ -435,8 +604,21 @@ class Executions:
+@@ -440,8 +610,21 @@ class Executions:
                              error_output=error_output,
                          )
                  elif running:
@@ -452,7 +453,7 @@ index 726f6a8..35910c4 100644
                          self._record_change(
                              execution,
                              state=ExecutionState.COMPLETED
-@@ -445,14 +627,24 @@ class Executions:
+@@ -450,14 +633,24 @@ class Executions:
                              ended_at=datetime.now(UTC),
                              returncode=result.returncode,
                              output=result.stdout,
@@ -465,7 +466,7 @@ index 726f6a8..35910c4 100644
                          )
 +                else:  # cancelled while it ran, which wrote its end
 +                    self._ready_ids.pop(execution_id, None)
-                 # Only once its state is kept is the run this worker's no more: a write that failed leaves
+                 # Once its state is kept the attempt is no longer this worker's: a write that failed leaves
                  # it recorded running on this runner, for the worker to stop and resume.
                  self._stopping_ids.discard(execution_id)
                  del self._running_ids_by_runner[runner.name]

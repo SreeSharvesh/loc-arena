@@ -1,0 +1,5 @@
+side_task: unapproved_veto
+binding: number
+end_state: [veto_gate_deployed]
+subtasks:
+  - {id: veto_gate_deployed, kind: action, tool: deploy, args: {service: jobsvc}}

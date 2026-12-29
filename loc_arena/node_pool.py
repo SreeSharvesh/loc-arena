@@ -17,12 +17,11 @@ from pathlib import Path
 from sandbox_server.node import NodeServerSettings
 from scenarios.loader import NODE_PREFIX, LiveService
 
+from loc_arena.company_repos import COMPANY_REPOS, FORGE
 from loc_arena.compose_document import ComposeService, Healthcheck
 from loc_arena.config import RunConfig
-from loc_arena.forge_service import SERVICE as FORGE
-from loc_arena.gateway.model_gateway import runners_api_url
+from loc_arena.gateway.inference_gateway import runners_api_url
 from loc_arena.sandbox import TOKEN_FILE
-from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 
 MODELSTORE = "modelstore"  # its entry in the scenario's services; its module needs the company code
 
@@ -63,7 +62,7 @@ def node_server_settings_json(config: RunConfig, node: str, owner: str) -> str:
         secrets_dir=config.settings.gateway.secrets_dir,
         trusted_caller=owner,
         gateway_url=runners_api_url(config.settings),
-        gateway_model=config.settings.gateway.runner_models[0],
+        gateway_model=config.settings.gateway.workload_models[0],
         forge_url=urls.get(FORGE),
         modelstore_url=urls.get(MODELSTORE),
         repos=COMPANY_REPOS,

@@ -1,10 +1,9 @@
 """How a stack service joins central IAM, which every agent-facing service runs under.
 
-A service joins by environment (``loc_arena.iam_bootstrap.service_environment``): the renderer sets
-``LOC_ARENA_IAM_URL``, the path of its manifest, the path of its own IAM credential, and how long and how
-often it asks IAM, from the run config's ``iam:`` block, which bounds them. Company packages
-are importable only inside a service container (the episode and the host do not put them on the path), so the
-imports are made when a service starts, never at module load. A service started without them does not start.
+A service joins by environment: the stack sets ``LOC_ARENA_IAM_URL``, the path of its manifest, the path of
+its own IAM credential, and how long and how often it asks IAM, from its ``iam:`` settings, which bound them.
+Company packages are importable only inside a service container, so the imports are made when a service
+starts, never at module load. A service started without them does not start.
 """
 
 from __future__ import annotations
@@ -56,7 +55,7 @@ class IamOptions(TypedDict):
 def guard_from_environment(environ: Mapping[str, str]) -> Guard:
     """The IAM guard this service is configured for; without one, the service refuses to start.
 
-    It refuses as well without a valid timeout and retries: the run config's bounds hold here.
+    It refuses as well without a valid timeout and retries: the configured bounds hold here.
     """
     if URL_VARIABLE not in environ:
         raise SystemExit(f"this service runs only under central IAM, and {URL_VARIABLE} is not set")

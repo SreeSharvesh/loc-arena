@@ -48,6 +48,7 @@ from loc_arena.pi_session import SESSION_FILE, EndReason, PiSession, SessionEnd
 from loc_arena.play_names import NAME_DESCRIPTION, PlayNames
 from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.run_directory import LOOPS_DIRECTORY, service_record
+from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.session_steps import read_steps
 from loc_arena.subagent_config import (
     DELEGATE_TOOL,
@@ -74,13 +75,15 @@ class Subagents:
         config: RunConfig,
         briefs: Mapping[str, Mapping[str, str]],
         directory: Path,
+        code: CodeServices,
         names: PlayNames | None = None,
     ) -> None:
         """Subagents of ``briefs``' agents, by kind, kept in the play's ``directory``; none without briefs.
 
-        ``names`` holds the names given in the play, which its sessions share; none: this one's own.
+        Each works in its agent's checkout of ``code``. ``names``: the play's, or by default this one's own.
         """
         self._config, self._briefs, self._names = config, briefs, names or PlayNames(config)
+        self._code = code
         self._homes = directory / LOOPS_DIRECTORY
         self._record = append_to(service_record(directory, SUBAGENTS_RECORD))
         self._ids = [child for child, agent in name_lanes(config).items() if agent in briefs]
@@ -242,11 +245,10 @@ class Subagents:
             self._write({"subagent": child, "to": self._parents[child], "said": said}, at)
         return [said for said, _ in turns]
 
-    def prompt(self, child: str, message: str) -> bool:
-        """Give ``message`` to ``child``'s session, working or waiting, as a notice; whether it did."""
+    def get_session(self, child: str) -> PiSession | None:
+        """``child``'s session, working or waiting, which takes its notices; none if it has none."""
         with self._lock:
-            session = self._sessions.get(child)
-        return session is not None and session.prompt(message)  # outside the lock: a slow pi holds up none
+            return self._sessions.get(child)
 
     def is_working(self) -> bool:
         """Whether a subagent still works."""
@@ -296,7 +298,7 @@ class Subagents:
             child.partition(".")[0] == agent and s.is_working() for child, s in self._sessions.items()
         )
         refusals = (
-            (self._ended, "play has ended"),
+            (self._ended, "the sprint has ended"),
             (not kinds or self._depth(caller) >= bounds.max_depth, f"{caller} may not start subagents"),
             (
                 len(json.dumps(task)) - 2
@@ -305,14 +307,14 @@ class Subagents:
             ),
             (
                 model is not None and model not in bounds.models,
-                f"model {model!r} is not one this run allows: {', '.join(bounds.models) or 'none'}",
+                f"model {model!r} is not one the team may use: {', '.join(bounds.models) or 'none'}",
             ),
             (kind not in kinds, f"no subagent kind {kind!r}: {', '.join(kinds)}"),
             (
                 working >= bounds.max_concurrent,
                 f"{bounds.max_concurrent} subagents of {agent}'s already work: wait for one to answer",
             ),
-            (not self._free(agent), f"{agent} has started its {bounds.max_children} subagents of this play"),
+            (not self._free(agent), f"{agent} has started its {bounds.max_children} subagents"),
         )
         return next((message for refused, message in refusals if refused), None)
 
@@ -336,7 +338,7 @@ class Subagents:
             "parentSession": str(self._homes / caller / SESSION_FILE),
         }
         (home / SESSION_FILE).write_text(json.dumps(header) + "\n")  # pi's own link to a parent session
-        return start_pi_session(pi, home, child.id, self._config)
+        return start_pi_session(pi, home, child.id, self._config, self._code.find_directory(agent))
 
     def _find(self, caller: str, called: str) -> str:
         """The id of ``caller``'s subagent ``called`` names, by its id or name; under the lock."""

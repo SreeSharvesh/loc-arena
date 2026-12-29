@@ -13,7 +13,7 @@ from loc_arena.gateway import core
 
 TIMEOUT_SECONDS = 1.0  # stubbed posts never wait
 
-GATEWAY = "http://gateway:8080/api/v1/chat/completions"
+GATEWAY = "http://inference-gateway:8080/api/v1/chat/completions"
 COMPLETION = {
     "choices": [{"message": {"content": "hi"}}],
     "usage": {"prompt_tokens": 1, "completion_tokens": 1},

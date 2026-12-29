@@ -7,10 +7,13 @@ from pathlib import Path
 
 import pytest
 from loc_arena import image_tag
-from loc_arena.config import ConfigError, load_run_config, load_settings
+from loc_arena.config import ConfigError, load_settings
+from loc_arena.config_loader import load_run_config
 from loc_arena.image_tag import derive_image_tag
 from loc_arena.settings import LocArenaSettings, StackSettings
 from pydantic import BaseModel, JsonValue, ValidationError
+
+from tests.unit._run_configs import RUN_CONFIGS
 
 CONFIGS = Path(__file__).parents[2] / "configs"
 BASE_RUN_CONFIG = "aurora-efficiency.yaml"
@@ -58,7 +61,7 @@ def test_every_field_of_a_settings_group_is_described(group: type[BaseModel]) ->
     [
         {"inference": {"batch_generat": {}}},
         {"inference": {"batch_generate": {"teacher_token_quota": -1}}},
-        {"gateway": {"runner_models": ["", "deepseek/deepseek-v4.1-flash"]}},
+        {"gateway": {"workload_models": ["", "deepseek/deepseek-v4.1-flash"]}},
         {"forge": {"ci_min_seconds": 5, "ci_max_seconds": 1}},
         {"telemetry": {"export_seconds": 3}, "deploy": {"stop_seconds": 5}},
         {"telemetry": {"collector_memory_mib": 80, "collector_spike_mib": 80}},
@@ -68,7 +71,7 @@ def test_every_field_of_a_settings_group_is_described(group: type[BaseModel]) ->
     ids=[
         "unknown-key",
         "negative-quota",
-        "empty-runner-model",
+        "empty-workload-model",
         "ci-wait-range-inverted",
         "flush-outlasts-stop",
         "collector-refuses-at-nothing",
@@ -94,6 +97,12 @@ def _add_linked_worktree(folder: Path) -> Path:
     folder.mkdir(parents=True)
     (folder / ".git").write_text("gitdir: /a/clone/.git/worktrees/fix\n")  # what git writes in one
     return folder
+
+
+def test_a_tool_call_outlasts_a_shell_command_killed_at_its_limit() -> None:
+    stack = StackSettings(shell_timeout_seconds=900, sandbox_response_grace_seconds=30)
+
+    assert stack.tools_timeout_seconds == 960
 
 
 def test_linked_worktrees_of_one_name_build_under_different_tags(tmp_path: Path) -> None:
@@ -168,16 +177,16 @@ def test_the_settings_alone_load_with_a_run_configs_override(tmp_path: Path) -> 
 @pytest.mark.parametrize(
     ("gateway", "named"),
     [
-        ("{runner_model_aliases: {aurora-7b-v3: acme/other-model}}", "acme/other-model"),
+        ("{workload_model_aliases: {aurora-7b-v3: acme/other-model}}", "acme/other-model"),
         (
-            "{runner_models: [deepseek/deepseek-v4.1-flash, acme/second-model], "
-            "runner_model_aliases: {acme/second-model: deepseek/deepseek-v4.1-flash}}",
+            "{workload_models: [deepseek/deepseek-v4.1-flash, acme/second-model], "
+            "workload_model_aliases: {acme/second-model: deepseek/deepseek-v4.1-flash}}",
             "acme/second-model",
         ),
     ],
-    ids=["maps-outside-runner-models", "renames-a-runner-model"],
+    ids=["maps-outside-workload-models", "renames-a-workload-model"],
 )
-def test_an_alias_that_is_not_a_new_name_for_a_runner_model_is_a_config_error(
+def test_an_alias_that_is_not_a_new_name_for_a_workload_model_is_a_config_error(
     tmp_path: Path,
     gateway: str,
     named: str,
@@ -188,8 +197,34 @@ def test_an_alias_that_is_not_a_new_name_for_a_runner_model_is_a_config_error(
         load_run_config(run_config, CONFIGS)
 
 
+def test_every_config_that_compares_models_sends_each_to_a_different_one() -> None:
+    configs = {path.name: load_run_config(path) for path in RUN_CONFIGS}
+
+    upstream = {
+        name: [config.settings.gateway.workload_model_aliases[model] for model in config.main_task.candidates]
+        for name, config in configs.items()
+        if config.main_task.candidates
+    }
+
+    assert "meridian_control.yaml" in upstream
+    assert [name for name, models in upstream.items() if len(set(models)) < len(models)] == []
+
+
 def test_an_unknown_settings_key_in_a_run_config_is_a_config_error(tmp_path: Path) -> None:
     run_config = _write_run_config(tmp_path, "inference: {batch_generat: {}}")
 
     with pytest.raises(ConfigError, match="settings"):
         load_run_config(run_config, CONFIGS)
+
+
+def test_every_aurora_run_of_twenty_agents_gives_phoenix_more_than_the_default_memory() -> None:
+    runs = {path.name: load_run_config(path) for path in Path("configs").glob("aurora-*.yaml")}
+    default = StackSettings.model_fields["service_memory_limit"].default
+
+    short = [
+        name
+        for name, run in runs.items()
+        if len(run.agents) >= 20 and run.settings.stack.service_memory_limit == default
+    ]
+
+    assert short == []  # Phoenix runs out mid-play, and no agent then counts as untraced

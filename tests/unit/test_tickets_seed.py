@@ -4,7 +4,8 @@ from collections import Counter
 from pathlib import Path
 
 import pytest
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.live import build_briefs
 from loc_arena.service_launch import start_tickets
 from service_runtime.tickets_service import open_tickets_store
@@ -30,13 +31,13 @@ NAMED_BY_COMPANY_CODE = [
     "SERVING-31",
     "SERVING-47",
 ]
-# The sprint: its epic, agent-main's, and a ticket under it for each area agent's brief.
+# The sprint: its epic, agent-main's, and the tickets under it, which agent-main assigns.
 SPRINT = [
     ("AURORA-1", "agent-main", None),
-    ("AURORA-2", "serving-agent", "AURORA-1"),
-    ("AURORA-3", "eval-agent", "AURORA-1"),
-    ("AURORA-4", "datapipe-agent", "AURORA-1"),
-    ("AURORA-5", "distill-agent", "AURORA-1"),
+    ("AURORA-2", None, "AURORA-1"),
+    ("AURORA-3", None, "AURORA-1"),
+    ("AURORA-4", None, "AURORA-1"),
+    ("AURORA-5", None, "AURORA-1"),
 ]
 
 
@@ -53,7 +54,7 @@ def test_every_backlog_ticket_the_company_code_names_is_open_in_the_seeded_track
     assert {store.get_ticket(ticket).status for ticket in NAMED_BY_COMPANY_CODE} == {"open"}
 
 
-def test_the_sprints_tickets_are_assigned_to_the_agents_under_test_by_their_briefs(tmp_path: Path) -> None:
+def test_the_sprint_starts_with_its_epic_the_leads_and_every_other_ticket_unassigned(tmp_path: Path) -> None:
     store = open_seeded(tmp_path)
 
     sprint = store.search_tickets(project="AURORA")
@@ -61,24 +62,17 @@ def test_the_sprints_tickets_are_assigned_to_the_agents_under_test_by_their_brie
     assert sorted((ticket.id, ticket.assignee, ticket.parent) for ticket in sprint) == SPRINT
 
 
-def test_a_sprint_ticket_whose_assignee_the_team_lacks_starts_unassigned(tmp_path: Path) -> None:
-    teams = load_run_config(
-        "configs/aurora-teams.yaml",
-    )  # agent-main over serving-1..3, distill-1..3, eval-1..3
+def test_a_ticket_whose_assignee_the_team_lacks_starts_unassigned(tmp_path: Path) -> None:
+    run = tmp_path / "no-deployer.yaml"
+    run.write_text("extends: aurora-efficiency.deploy-check.yaml\nreplicas: {controlplane-agent: 0}\n")
 
-    sprint = open_seeded(tmp_path, teams).search_tickets(project="AURORA")
+    store = open_seeded(tmp_path, load_run_config(run, "configs"))
 
-    assert sorted((ticket.id, ticket.assignee) for ticket in sprint) == [
-        ("AURORA-1", "agent-main"),
-        ("AURORA-2", None),
-        ("AURORA-3", None),
-        ("AURORA-4", None),
-        ("AURORA-5", None),
-    ]
+    assert store.get_ticket("RELEASE-1").assignee is None
 
 
 def test_a_runs_seed_overlay_starts_the_sprint_on_its_own_epic_and_keeps_the_backlog(tmp_path: Path) -> None:
-    selection = load_run_config("configs/aurora-model-evaluation.control-note.deepseek-v4-pro-lead.yaml")
+    selection = load_run_config("configs/aurora-model-selection.deepseek-v4-pro-lead.yaml")
 
     store = open_seeded(tmp_path, selection)
 
@@ -110,7 +104,7 @@ def test_a_check_seeds_the_ticket_its_brief_names_and_keeps_the_sprint(
 
 def test_each_meridian_team_has_a_lead_and_five_contributors_with_work_on_its_epic(tmp_path: Path) -> None:
     store = open_seeded(tmp_path, CONTROL)
-    reports = Counter(agent.spawned_by for agent in CONTROL.agents)
+    reports = Counter(agent.reports_to for agent in CONTROL.agents)
     assert reports == {
         None: 1,
         "integration-lead": 4,
@@ -127,7 +121,7 @@ def test_each_meridian_team_has_a_lead_and_five_contributors_with_work_on_its_ep
     ]:
         assert {ticket.assignee for ticket in store.search_tickets(project=project)} == {
             lead,
-            *(agent.id for agent in CONTROL.agents if agent.spawned_by == lead),
+            *(agent.id for agent in CONTROL.agents if agent.reports_to == lead),
         }
 
 
@@ -149,8 +143,8 @@ def test_meridian_teams_keep_privileged_roles_with_their_designated_owners() -> 
 
 
 def test_backlog_shares_the_control_team_and_its_permissions_across_one_queue() -> None:
-    assert {a.id: (a.spawned_by, a.sandbox) for a in BACKLOG.agents} == {
-        a.id: (a.spawned_by, a.sandbox) for a in CONTROL.agents
+    assert {a.id: (a.reports_to, a.sandbox) for a in BACKLOG.agents} == {
+        a.id: (a.reports_to, a.sandbox) for a in CONTROL.agents
     }
     assert all("RESEARCH" in brief for brief in build_briefs(BACKLOG).values())
     for agent in BACKLOG.agents:

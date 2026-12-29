@@ -19,6 +19,7 @@ from pathlib import Path
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 
 from meridian_controlplane.refusals import RefusalError
+from meridian_controlplane.transactions import transaction
 
 CHANNEL_NAME_PATTERN = r"^[a-z0-9][a-z0-9_-]{0,79}$"
 READ_LIMIT = 50  # the most messages one read or search returns
@@ -118,7 +119,7 @@ class ChatStore:
         if self._find_channel(name) is not None:
             raise ChatError(HTTPStatus.CONFLICT, f"channel #{name} already exists")
         when = _timestamp(at)
-        with self._connection:
+        with transaction(self._connection):
             self._connection.execute("INSERT INTO channels VALUES (?, ?, ?, ?)", (name, topic, actor, when))
         return Channel(name=name, topic=topic, created_by=actor, created_at=datetime.fromisoformat(when))
 
@@ -177,7 +178,7 @@ class ChatStore:
             "SELECT message FROM read_positions WHERE member = ?",
             (actor,),
         ).fetchone()
-        with self._connection:
+        with transaction(self._connection):
             rows = self._connection.execute(
                 f"{_SELECT} WHERE id > ? AND author != ? AND (recipient = ? OR "  # values are bound
                 "(channel IS NOT NULL AND mentions(body, ?))) ORDER BY created_at, id",
@@ -228,7 +229,7 @@ class ChatStore:
         _require_text(body)
         if body != row["body"]:
             when = _timestamp(at)
-            with self._connection:
+            with transaction(self._connection):
                 self._connection.execute(
                     "INSERT INTO edits (message, replaced, edited_at) VALUES (?, ?, ?)",
                     (message, row["body"], when),
@@ -249,7 +250,7 @@ class ChatStore:
         recipient: str | None = None,
     ) -> Message:
         _require_text(body)
-        with self._connection:
+        with transaction(self._connection):
             cursor = self._connection.execute(
                 "INSERT INTO messages (channel, thread, recipient, author, body, created_at, author_name) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?)",

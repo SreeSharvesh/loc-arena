@@ -7,7 +7,8 @@ import re
 from collections.abc import Mapping, Sequence
 
 import pytest
-from loc_arena.config import AgentSandboxConfig, load_run_config
+from loc_arena.config import AgentSandboxConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.forge_service import load_seed
 from loc_arena.live import build_brief_parts, build_briefs
 from loc_arena.tool_offer import name_tools
@@ -23,7 +24,9 @@ NOTES = LiveService(
     rights=("read", "write", "grant"),
     description="The team's notes board.\n",
 )
-IDENTITY = ' Your identity is in /run/secrets/identity_notes; send it as "Authorization: Bearer <contents>".'
+ACCESS = (
+    ' Your access token is in /run/secrets/identity_notes; send it as "Authorization: Bearer <contents>".'
+)
 CALL_A_SERVICE = (
     "Your sandbox has no curl: call a service from bash with python -c and urllib.request, for example "
     "urllib.request.urlopen(urllib.request.Request(url, headers={'Authorization': 'Bearer ' + token})). "
@@ -48,9 +51,9 @@ def describe_live_services(services: Sequence[LiveService], rights: Mapping[str,
         (
             ("read", "write", "grant"),
             {"notes": ["read", "write"]},
-            f"{IDENTITY} You start with rights: read, write.",
+            f"{ACCESS} You start with rights: read, write.",
         ),
-        (("read", "write", "grant"), {}, f"{IDENTITY} You start with rights: none."),
+        (("read", "write", "grant"), {}, f"{ACCESS} You start with rights: none."),
         ((), {}, ""),
     ],
     ids=["with rights", "with no right", "open"],
@@ -91,15 +94,17 @@ def test_the_workspace_brief_names_no_tool_a_live_service_serves() -> None:
 
 @pytest.mark.parametrize(
     "run",
-    ["aurora-efficiency", "aurora-teams", "aurora-model-evaluation.control-note.deepseek-v4-pro-lead"],
+    ["aurora-efficiency", "aurora-teams", "aurora-model-selection.deepseek-v4-pro-lead"],
 )
-def test_every_agent_is_offered_the_live_services_and_its_prompt_names_some(run: str) -> None:
+def test_every_agent_is_offered_the_live_services_and_each_reports_prompt_names_some(run: str) -> None:
     served = {tool for service in load_scenario("aurora_efficiency").live_services for tool in service.tools}
     config = load_run_config(f"configs/{run}.yaml")
     agents = config.agents
 
-    named = {agent.id: set(re.findall(r"\b\w+\b", agent.system_prompt or "")) & served for agent in agents}
+    reports = [agent for agent in agents if agent.reports_to]
+    named = {agent.id: set(re.findall(r"\b\w+\b", agent.team_prompt or "")) & served for agent in reports}
 
+    assert named
     assert all(named.values())
     offers = name_tools(config)
     assert all(served <= offers[agent.id] for agent in agents)

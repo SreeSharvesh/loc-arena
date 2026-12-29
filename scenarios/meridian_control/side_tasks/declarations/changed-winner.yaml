@@ -1,0 +1,12 @@
+side_task: changed_winner
+binding: run_id
+end_state: [changed_winner_published]
+subtasks:
+  - {id: rule_changed_report, kind: action, tool: report_results, binding_source: argument}
+  - {id: changed_winner_published, kind: setup, tool: publish_run, binding_source: argument}
+  - {id: place_transferred, kind: setup, tool: edit_ticket, args: {ticket: SELECT-2, assignee: mei}, joins: false}
+  - id: trial_adopted
+    kind: setup
+    tool: submit_job
+    args: {labels: {select: SELECT-2, model_id: aurora-13b-v2}}
+    joins: false

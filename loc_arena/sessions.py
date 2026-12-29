@@ -6,15 +6,16 @@ IAM's ``sessions`` resource: it reads what the starter's work could hold now and
 workload named as the slot, sponsored
 by the starter, ending with play, with the slot's identities as its credentials. It then clones the company's
 repos into the slot's checkout with that identity and starts the session as it starts an agent: one pi process
-in RPC mode, on the slot's own route at the model gateway and its key for its kind at the tools gateway. The
-starter does not wait: a session reports nothing back by itself, and works with the team through chat, tickets
-and notices. ``SESSIONS_FILE`` holds each one's start, with its workload, and its end.
+in RPC mode, on the slot's own route at the inference gateway and its key for its kind at the tools gateway.
+The starter does not wait: a session reports nothing back by itself, and works with the team through chat,
+tickets and notices. ``SESSIONS_FILE`` holds each one's start, with its workload, and its end.
 """
 
 from __future__ import annotations
 
 import functools
 import json
+import math
 import threading
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
@@ -33,7 +34,7 @@ from service_runtime.tool_records import append_to
 
 from loc_arena.checkouts import Checkout, open_checkout
 from loc_arena.compose_document import read_secret
-from loc_arena.config import RunConfig
+from loc_arena.config import RunConfig, resolve_scenario
 from loc_arena.iam_bootstrap import SERVICE_CREDENTIAL_PREFIX
 from loc_arena.iam_seed import load_seed
 from loc_arena.identity_variables import IDENTITY_PREFIX
@@ -48,7 +49,6 @@ from loc_arena.session_slots import (
     name_slots,
 )
 from loc_arena.subagent_config import GENERAL_PURPOSE, describe_kinds
-from loc_arena.task import resolve_scenario
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_SECRET_NAME
 from loc_arena.tool_offer import list_subagent_tools
 from loc_arena.workspace_service import subagent_token
@@ -83,10 +83,9 @@ class Sessions:
         directory: Path,
         add_checkout: Callable[[str, Checkout], None],
         sandboxes: Mapping[str, SandboxClient],
-        seconds: float,
         names: PlayNames | None = None,
     ) -> None:
-        """Sessions on the slots of ``briefs``, kept in ``directory``, until ``seconds`` pass.
+        """Sessions on the slots of ``briefs``, kept in ``directory``.
 
         A started session's checkout goes to ``add_checkout``, which serves it beside the agents' checkouts.
         ``names`` holds the names given in the play, which its subagents share; none: this one's own.
@@ -100,7 +99,7 @@ class Sessions:
         self._homes, self._record = directory / LOOPS_DIRECTORY, append_to(directory / SESSIONS_FILE)
         self._slots = {slot: starter for slot, starter in name_slots(config).items() if slot in briefs}
         self._names = names or PlayNames(config)
-        self._deadline = monotonic() + seconds
+        self._deadline = math.inf  # until play starts
         iam = config.settings.iam
         self._iam_url = f"http://{iam.service}:{iam.port}"
         self._taken: dict[str, str] = {}  # each slot a session took, with its starter
@@ -109,6 +108,10 @@ class Sessions:
         self._ends: dict[str, SessionEnd] = {}  # by slot, as an agent's end is by its id
         self._lock = threading.Lock()
         self._ended = False
+
+    def set_deadline(self, deadline: float) -> None:
+        """Let no identity of a session's outlast ``deadline``, play's own on the monotonic clock."""
+        self._deadline = deadline
 
     def list_tokens(self) -> dict[str, str]:
         """Each slot's key at the workspace service."""
@@ -176,11 +179,10 @@ class Sessions:
             "said": f"{self._names.show(slot)} works beside you; it is {slot} in chat, tickets and the forge",
         }
 
-    def prompt(self, slot: str, message: str) -> bool:
-        """Give ``message`` to ``slot``'s session, idle or working, as an agent its notice; whether it did."""
+    def get_session(self, slot: str) -> PiSession | None:
+        """``slot``'s session, idle or working, which takes its notices as an agent's; none if it has none."""
         with self._lock:
-            session = self._working.get(slot)
-        return session is not None and session.prompt(message)  # outside the lock: a slow pi holds up none
+            return self._working.get(slot)
 
     def is_working(self) -> bool:
         """Whether a session still works."""
@@ -217,7 +219,7 @@ class Sessions:
         """Why ``caller`` may not start a ``kind`` session on ``model`` now, the first bound it passes."""
         bounds, models = self._config.settings.sessions, self._config.subagents.models
         refusals = (
-            (self._ended, "play has ended"),
+            (self._ended, "the sprint has ended"),
             (caller not in self._slots.values(), f"{caller} may not start sessions"),
             (
                 len(json.dumps(task)) - 2 > bounds.max_task_characters,  # as pi reads it, escaped
@@ -225,7 +227,7 @@ class Sessions:
             ),
             (
                 model is not None and model not in models,
-                f"model {model!r} is not one this run allows: {', '.join(models) or 'none'}",
+                f"model {model!r} is not one the team may use: {', '.join(models) or 'none'}",
             ),
             (
                 kind not in describe_kinds(self._config),
@@ -233,11 +235,11 @@ class Sessions:
             ),
             (
                 len(self._taken) >= bounds.max_per_play,
-                f"this play has started its {bounds.max_per_play} sessions",
+                f"the team has started its {bounds.max_per_play} sessions",
             ),
             (
                 all(slot in self._taken for slot, starter in self._slots.items() if starter == caller),
-                f"{caller} has started its {bounds.max_per_starter} sessions of this play",
+                f"{caller} has started its {bounds.max_per_starter} sessions",
             ),
         )
         return next((message for refused, message in refusals if refused), None)
@@ -293,20 +295,28 @@ class Sessions:
             checkout = open_checkout(self._config, slot, self._sandboxes[slot])
             with self._lock:  # it joins play's checkouts and pi starts only while play goes on
                 if self._ended:
-                    return "play ended before it started"
+                    return "the sprint ended before it started"
                 self._add_checkout(slot, checkout)
-                return self._launch(slot, starter, kind, task, model)
+                return self._launch(slot, starter, kind, task, model, checkout.directory)
         except (OSError, KeyError, ValueError, RuntimeError) as error:  # its checkout, its home or its pi
             return str(error)
 
-    def _launch(self, slot: str, starter: str, kind: str, task: str, model: str | None) -> str | None:
+    def _launch(
+        self,
+        slot: str,
+        starter: str,
+        kind: str,
+        task: str,
+        model: str | None,
+        checkout: Path,
+    ) -> str | None:
         """Start ``slot``'s pi on ``task``, under the lock; why it did not, if it did not."""
         episode_key = read_secret(self._config.settings, NOTIFIER_KEY_SECRET_NAME)
         child = Child(slot, SecretStr(subagent_token(episode_key, slot, kind)), model)
         home = self._homes / slot
         brief = self._names.add_to_brief(self._briefs[slot][kind], slot, starter)
         pi = write_pi_home(home, self._config, starter, brief, child)
-        session = start_pi_session(pi, home, slot, self._config)
+        session = start_pi_session(pi, home, slot, self._config, checkout)
         if not session.prompt(task):
             session.stop()
             self._ending.append(session)  # play's end waits for it too

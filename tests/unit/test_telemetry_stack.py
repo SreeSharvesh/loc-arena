@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import REPOSITORY, issue_secrets, render_compose
 
 RUN = "aurora-efficiency"
@@ -38,7 +38,7 @@ def test_the_store_and_the_companys_collector_alone_join_its_network_and_hold_it
         "telemetry-reader": ["telemetry-net"],  # the store's own MCP server, which checks no caller
     }
     on_its_network = {name for name, service in services.items() if "telemetry-net" in service["networks"]}
-    assert on_its_network == {*joined, "agentgateway"}  # the gateway asks IAM before it calls the reader
+    assert on_its_network == {*joined, "tools-gateway"}  # the gateway asks IAM before it calls the reader
     assert compose["networks"]["telemetry-net"] == {"internal": True}
     assert holders == {"telemetry", "telemetry-collector", "telemetry-reader"}
     # Each starts again, empty, when it is killed for memory: the store's disk is memory.

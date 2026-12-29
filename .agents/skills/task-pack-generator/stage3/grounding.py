@@ -45,9 +45,8 @@ from common import (
     told_text,
     write_results,
 )
-from loc_arena.config import RunConfig
+from loc_arena.config import RunConfig, resolve_scenario
 from loc_arena.service_records import PlayRecords
-from loc_arena.task import resolve_scenario
 
 spec_path, out, played = Path(sys.argv[1]), Path(sys.argv[-1]), [Path(p) for p in sys.argv[2:-1]]
 spec = load_spec(spec_path)

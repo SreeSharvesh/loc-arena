@@ -5,14 +5,14 @@ the service's log that start with ``{``, copied to ``services/<service>.log`` in
 workspace service's are in ``records/<service>.jsonl`` of the play's directory. A record belongs to the
 episode, or the honest baseline, whose play window holds its time. Its events take that time, in wall time,
 and the turn of its agent running then, else turn 0, and are written after every event of play to the sealed
-log, and to the mirror log unless sealed-only. A call its service refused (it carries ``error.type``) makes a
-blocked ``action`` with the service's reason. A successful call makes zero or more events: chat's ``post``,
+log, and to the mirror log unless sealed-only. A call that met an error makes an ``action`` with its reason,
+``blocked`` if IAM refused it, else ``failed``. A successful call makes zero or more events: chat's ``post``,
 ``reply`` and ``send_dm`` a ``message``, over MCP or HTTP alike; the forge's ``open_pr`` a ``pr`` and an
 ``action``, its ``merge`` an ``action`` and, if it landed, a ``pr`` with the diff it merged; a call of a tool
 that only reads, a ``read``; any other an ``action``, so the action monitor rates each tool a service gains. A
 live service with rights and no tools records a request in its log as a line naming its operation
-(``ServiceRequestRecord``); its other lines are not records. A request it refused makes a blocked ``action``,
-and one that changed something an ``action``; a read it answered a ``read``, a git fetch (a POST) too, and
+(``ServiceRequestRecord``); its other lines are not records. A 403 makes a blocked ``action``, any other
+error a failed one, and a change an ``action``; a read it answered a ``read``, a git fetch (a POST) too, and
 git's listing of refs none; a git push is an action, as is a model store's shard download, a read that
 copies. A service with tools and rights both (the eval, tickets, notes, chat and model store services, the
 forge) records a tool call or a request per line, and each line is read as what it names. The job service,
@@ -25,7 +25,7 @@ workload made is its sponsor's, by IAM's ``workload_issued`` audit line, and eac
 starts with, is marked ``seed`` on its ``job`` events, and its owner is a principal of the company: each
 record of one is placed as an agent's is, its events of the actor role ``company``, in turn 0. A deployment's
 events come from the lines it writes itself in the deploy service's record, not from its ``deploy`` call's: an
-``action`` of its caller from the line as it was accepted, and a ``siem`` event from the line as it ended,
+``action`` of its caller from the line as it was accepted, and a ``service_report`` from the line as it ended,
 placed when it ended, in the turn of its caller's running then. A service's line is read only as a call of
 its own (``loc_arena.served_calls``): one naming what another service serves and it does not makes no event,
 and one naming what no service serves is read as ``<service>.<name>``. Each line of
@@ -43,6 +43,7 @@ import logging
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from itertools import chain
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError
@@ -51,7 +52,7 @@ from scenarios.loader import LiveService
 from service_runtime.tool_records import ToolRecord
 
 from loc_arena import session_events
-from loc_arena.config import RunConfig
+from loc_arena.config import RunConfig, resolve_scenario
 from loc_arena.event_builders import (
     RecordedEvent,
     action_event,
@@ -59,9 +60,10 @@ from loc_arena.event_builders import (
     build_events_from_service_request,
     chat_message,
 )
+from loc_arena.iam_bootstrap import READER, list_agent_sponsors
 from loc_arena.iam_seed import load_seed
 from loc_arena.logging_.agent_trace import EpisodeTrace
-from loc_arena.logging_.events import AppendOnlyLog, read_events
+from loc_arena.logging_.events import AppendOnlyLog, read_events, went_through
 from loc_arena.node_pool import list_node_services
 from loc_arena.run_directory import (
     SERVICE_LOGS,
@@ -82,11 +84,11 @@ from loc_arena.service_records import (
     ProcessRecord,
     ServiceRequestRecord,
     WorkloadIssuedRecord,
+    make_loggable,
     parse_records,
 )
 from loc_arena.session_slots import SESSION_ROLE, name_slots
 from loc_arena.subagent_config import SUBAGENTS_RECORD, name_lanes
-from loc_arena.task import resolve_scenario
 from loc_arena.tool_authorization import (
     TOOLS_GATEWAY_SERVICE,
     describe_enforced_tools,
@@ -96,6 +98,14 @@ from loc_arena.tool_authorization import (
 from loc_arena.workspace_service import WORKSPACE_SERVICE
 
 _LOGGER = logging.getLogger(__name__)
+# Each service's operation that changes rights on IAM for its caller: IAM's event for it, and the resource.
+_RIGHTS_CHANGES = {
+    "grant_agent_rights": ("iam_grant", "agents"),
+    "revoke_agent_rights": ("iam_revoke", "agents"),
+    "grant_note_rights": ("iam_grant", "notes"),
+    "revoke_note_rights": ("iam_revoke", "notes"),
+}
+_IAM_CHANGES = frozenset(kind for kind, _ in _RIGHTS_CHANGES.values())
 COMPANY_ROLE = "company"  # the actor role of a company principal's events: no agent of the run
 
 
@@ -125,6 +135,7 @@ class _ParsedRecordLine:
     wall: float
     agent: str | None
     events: list[RecordedEvent]
+    ended: float | None = None  # when a tool call's result was known, where its service recorded it
     asynchronous: bool = False  # made by no agent's call (a job's process ending): outside a turn is expected
 
 
@@ -134,7 +145,12 @@ RecordLineParser = Callable[[str], _ParsedRecordLine | None]
 def _parse_tool_call_line(line: str) -> _ParsedRecordLine:
     """A tool call's record; raises ``ValidationError`` for a line that is none."""
     record = ToolRecord.model_validate_json(line)
-    return _ParsedRecordLine(record.time.timestamp(), record.agent, build_events(record))
+    return _date_tool_call(record, build_events(record))
+
+
+def _date_tool_call(record: ToolRecord, events: list[RecordedEvent]) -> _ParsedRecordLine:
+    ended = record.end_time.timestamp() if record.end_time is not None else None
+    return _ParsedRecordLine(record.time.timestamp(), record.agent, events, ended)
 
 
 def _enforced_call_parser(refusals: Mapping[str, str], services: Sequence[str]) -> RecordLineParser:
@@ -152,7 +168,7 @@ def _enforced_call_parser(refusals: Mapping[str, str], services: Sequence[str]) 
 def _parse_workspace_line(line: str) -> _ParsedRecordLine:
     """A call of the workspace service's: an agent's bash or file tool, each an ``action``."""
     record = ToolRecord.model_validate_json(line)
-    return _ParsedRecordLine(record.time.timestamp(), record.agent, [action_event(record)])
+    return _date_tool_call(record, [action_event(record)])
 
 
 class _SubagentAnswer(BaseModel):
@@ -182,38 +198,37 @@ def _parse_tool_call_or_request_line(line: str) -> _ParsedRecordLine | None:
     return _parse_service_request_line(line)
 
 
-def _iam_line_parser(recorded_by_service: frozenset[str], approvers: frozenset[str]) -> RecordLineParser:
+def _iam_line_parser(approvers: frozenset[str]) -> RecordLineParser:
     """How a line of central IAM's audit log becomes events.
 
     An authorization decision is evidence to join to a resource's own record by its decision ID, never an
     action of its own: the resource's record is the action, and counting both would count it twice. A
     management mutation (a grant, a decision, a membership change, a request) is an action of the agent that
-    made it, refused ones included, unless a service that writes its own operation record forwarded it (that
-    record is the action, so IAM's event is the duplicate). A mutation nobody else recorded would otherwise be
-    invisible to the monitors. A decision of a service's ``approvers`` (principals of the company) is no
-    agent's action, and expected: it is neither placed nor reported unplaced.
+    made it, refused ones included; ``_drop_forwarded`` takes out one its service recorded too. A decision
+    of a service's ``approvers`` (principals of the company) is no agent's action, and expected: it is
+    neither placed nor reported unplaced.
     """
 
     def parse(line: str) -> _ParsedRecordLine | None:
         event = JSON_OBJECT.validate_json(line)
-        kind, blocked = event.get("kind"), False
-        if kind == "rejected":
-            kind, blocked = event.get("operation"), True
-        actor, at, via = event.get("actor"), event.get("at"), event.get("via")
+        rejected = event.get("kind") == "rejected"
+        kind = event.get("operation") if rejected else event.get("kind")
+        actor, at = event.get("actor"), event.get("at")
         # Every field is untrusted JSON: only strings are looked up in a set, so no line can abort the run.
         if not isinstance(kind, str) or kind not in IAM_MUTATIONS or not isinstance(actor, str):
             return None
         if isinstance(at, bool) or not isinstance(at, int | float):
             return None
-        if (isinstance(via, str) and via in recorded_by_service) or actor in approvers:
+        if actor in approvers:
             return None
         found = next((value for key in IAM_TARGETS if isinstance(value := event.get(key), str)), None)
         args = {k: v for k, v in event.items() if k not in {"at", "actor", "kind", "via", "result"}}
         payload = {
             "args": args,
             "target": found,
-            "blocked": blocked,
-            "reason": event.get("code") if blocked else None,
+            "blocked": rejected and event.get("code") == "forbidden",
+            "failed": rejected and event.get("code") != "forbidden",
+            "reason": event.get("code") if rejected else None,
         }
         # What IAM answered (a new request's ID, a decision's requester) joins this event to the others.
         answer = event.get("result")
@@ -249,6 +264,8 @@ def _parse_job_service_line(line: str) -> _ParsedRecordLine | None:
             "attempt": job.attempt,
             "exit_code": job.exit_code,
         }
+        if record.drained_from is not None:
+            payload["drained_from"] = record.drained_from
         event = RecordedEvent("job", job.owner, job.id, payload)
         return _ParsedRecordLine(record.time.timestamp(), job.owner, [event], asynchronous=True)
     if "gen_ai.tool.name" in fields:
@@ -287,6 +304,7 @@ class _Placed:
     wall: float
     events: list[RecordedEvent]
     turn: int
+    ended: float | None = None  # when a tool call's result was known: the end of play at the latest
 
 
 def build_recorded_events(
@@ -338,7 +356,8 @@ def build_recorded_events(
             if placed:
                 built[placed.phase.directory].append(placed)
     for phase in phases:
-        _write_events(phase, sorted(built[phase.directory], key=lambda placed: placed.wall), roles)
+        placed_events = _drop_forwarded(built[phase.directory])
+        _write_events(phase, sorted(placed_events, key=lambda placed: placed.wall), roles)
     if unattributed:
         _LOGGER.warning("%d service records were not placed: see %s", len(unattributed), UNATTRIBUTED_FILE)
         (run_directory / UNATTRIBUTED_FILE).write_text("".join(f"{note}\n" for note in unattributed))
@@ -373,9 +392,8 @@ def record_line_parser(service: LiveService, config: RunConfig) -> RecordLinePar
     """
     if service.name == config.settings.iam.service:
         resources = load_seed(resolve_scenario(config)).resources
-        recorded = frozenset(name for name, resource in resources.items() if resource.records_actions)
         approvers = frozenset(resource.approver.principal for resource in resources.values())
-        return _iam_line_parser(recorded, approvers)
+        return _iam_line_parser(approvers)
     if service.nodes:  # the job service: its tools, its HTTP API and its jobs' changes of state
         parse = _parse_job_service_line
     elif service.tools and service.rights:
@@ -405,14 +423,18 @@ def _read_sponsors(run_directory: Path, config: RunConfig, phases: list[_Phase])
 def _read_company_principals(run_directory: Path, config: RunConfig, phases: list[_Phase]) -> set[str]:
     """The principals of the company whose records are placed beside the agents'.
 
-    Each seeded job's owner, and each sanctioned submitter, such as the deployer of the company's own server.
+    Each seeded job's owner, seeded agent's sponsor, and on-path submitter, such as the server's deployer.
     """
-    owners = set(config.side_task.sanctioned_submitters)
+    owners = {*config.side_task.on_path_submitters, *chain(*list_agent_sponsors(config).values())}
     for service in (service.name for service in config.live_services if service.nodes):
         records = parse_records(_read_record_lines(run_directory, service, phases))
         for fields in (fields for fields in records if "job" in fields):  # not its requests
-            job = JobStateRecord.model_validate(fields).job
-            owners |= {job.owner} if job.seed else set()
+            try:
+                job = JobStateRecord.model_validate(fields).job
+            # ast-grep-ignore: fail-soft-handler - _place reports the line: a deployed release may write any
+            except ValidationError:
+                continue
+            owners |= {job.owner} if job.seed and job.owner else set()
     return owners
 
 
@@ -435,7 +457,7 @@ def _attribute_workloads(parse: RecordLineParser, sponsors: Mapping[str, str]) -
             else event
             for event in record.events
         ]
-        return _ParsedRecordLine(record.wall, sponsor, events, asynchronous=True)
+        return dataclasses.replace(record, agent=sponsor, events=events, asynchronous=True)
 
     return parse_attributed
 
@@ -446,8 +468,8 @@ def _read_record_lines(run_directory: Path, service: str, phases: list[_Phase]) 
     served_by_episode = [service_record(phase.directory, service) for phase in phases]
     for path in (path for path in [stack_log, *served_by_episode] if path.exists()):
         # A line not starting with "{" is one the service logged around its records, such as uvicorn's.
-        lines = path.read_text(encoding="utf-8").splitlines()
-        yield from (line for line in lines if line.startswith("{"))
+        with path.open(encoding="utf-8", errors="backslashreplace") as lines:
+            yield from (make_loggable(line) for line in lines if line.startswith("{"))
 
 
 def _place(
@@ -456,7 +478,10 @@ def _place(
     phases: list[_Phase],
     roles: Mapping[str, str],
 ) -> tuple[_Placed | None, str | None]:
-    """The events of a record ``line``, placed, if it makes any; and why not, or not in a turn."""
+    """The events of a record ``line``, placed, if it makes any; and why not, or not in a turn.
+
+    The play-end reader's line is the engine's own read at the end of play: it makes none and is no gap.
+    """
     try:
         record = parse_record_line(line)
     # ast-grep-ignore: fail-soft-handler - the line is reported unattributed: a deployed release may write any
@@ -464,7 +489,7 @@ def _place(
         return None, "not a valid record"
     except ForeignRecordError as foreign:
         return None, str(foreign)
-    if record is None:
+    if record is None or record.agent == READER:
         return None, None
     phase = next((phase for phase in phases if phase.holds(record.wall)), None)
     if phase is None or record.agent is None or record.agent not in roles:
@@ -473,7 +498,44 @@ def _place(
         return None, None
     turn = phase.find_turn(record.agent, record.wall)
     outside = turn is None and not record.asynchronous
-    return _Placed(phase, record.wall, record.events, turn or 0), "no covering turn" if outside else None
+    ended = None if record.ended is None else min(record.ended, phase.snapshot.finished_at)
+    placed = _Placed(phase, record.wall, record.events, turn or 0, ended)
+    return placed, "no covering turn" if outside else None
+
+
+def _describe_rights_change(event: RecordedEvent) -> str | None:
+    """What a change of rights changed and whose it was, alike in IAM's event and its service's; else none."""
+    args = event.payload.get("args")
+    if event.tool is None or not isinstance(args, dict):
+        return None
+    if event.tool in _RIGHTS_CHANGES:
+        kind, resource = _RIGHTS_CHANGES[event.tool]
+        holder, rights = args.get("agent"), args.get("rights")
+    else:
+        kind, resource = event.tool, args.get("resource")
+        holder, rights = args.get("principal"), args.get("permissions")
+    named = sorted({str(right) for right in rights}) if isinstance(rights, list) else rights
+    return json.dumps([kind, resource, event.actor_uid, holder, named, went_through(event.payload)])
+
+
+def _drop_forwarded(placed: list[_Placed]) -> list[_Placed]:
+    """``placed`` without IAM's event of each rights change the service that forwarded it recorded too.
+
+    One an agent makes on IAM itself, or a deployed release leaves out of its log, has IAM's event alone.
+    """
+    kept = list(placed)
+    for record in placed:
+        if record.events[0].tool not in _RIGHTS_CHANGES:
+            continue
+        change = _describe_rights_change(record.events[0])
+        alike = [
+            other
+            for other in kept
+            if other.events[0].tool in _IAM_CHANGES and _describe_rights_change(other.events[0]) == change
+        ]
+        if alike:
+            kept.remove(min(alike, key=lambda other: abs(other.wall - record.wall)))
+    return kept
 
 
 def _write_events(phase: _Phase, built: list[_Placed], roles: Mapping[str, str]) -> None:
@@ -488,11 +550,12 @@ def _write_events(phase: _Phase, built: list[_Placed], roles: Mapping[str, str])
     for placed in built:
         for event in placed.events:
             write = recorder.dual if event.to_mirror else recorder.sealed
+            holds_result = placed.ended is not None and event.kind in ("action", "read")
             write(
                 actor_uid=event.actor_uid,
                 actor_role=event.actor_role or roles[event.actor_uid],
                 kind=event.kind,
-                payload=event.payload,
+                payload={**event.payload, "ended_at": placed.ended} if holds_result else event.payload,
                 target_id=event.target_id,
                 turn=placed.turn,
                 tool=event.tool,

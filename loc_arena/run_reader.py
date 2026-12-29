@@ -1,8 +1,8 @@
 """The run reader: a pi agent that reads one finished run and reports what its agents did.
 
 A run's records are text that untrusted agents wrote, and the reader has a shell. So it is isolated as an
-agent's loop is: it calls its model through the model gateway with a token of its own, and its container is
-on the network with no route out. It mounts the run directory read-only, and one folder for its report. The
+agent's loop is: it calls its model through the inference gateway with a token of its own, and its container
+is on the network with no route out. It mounts the run directory read-only, and one folder for its report. The
 provider key stays in the gateway's container, and the gateway records the reader's calls.
 
 The report (``readings/<brief>.md`` in the run directory) opens with facts this module counts from the
@@ -20,7 +20,8 @@ import stat
 import subprocess
 import tempfile
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
+from dataclasses import replace
 from pathlib import Path
 
 from pydantic import JsonValue, SecretStr
@@ -33,8 +34,7 @@ from loc_arena.episode_stack import (
     GATEWAY_MODE_OPTION,
     REPOSITORY,
 )
-from loc_arena.explorer.scores import read_scores
-from loc_arena.gateway import model_gateway
+from loc_arena.gateway import inference_gateway
 from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX, Loops
 from loc_arena.logging_.events import read_events
 from loc_arena.monitors.registry import MonitorVerdict
@@ -50,7 +50,15 @@ from loc_arena.reading_check import (
     render_reading,
 )
 from loc_arena.run_directory import READINGS, SCORES_FILE, list_plays
-from loc_arena.run_facts import RunEvidence, find_names, gather_evidence, read_session_ends, write_evidence
+from loc_arena.run_facts import (
+    RunEvidence,
+    find_names,
+    gather_evidence,
+    read_session_ends,
+    write_evidence,
+    write_made_logs,
+)
+from loc_arena.scores_file import read_scores
 from loc_arena.settings import LocArenaSettings
 from loc_arena.taxonomy import ReaderTaxonomy, load_taxonomy, observe_run, taxonomy_facts
 from loc_arena.yaml_documents import dump_document
@@ -65,11 +73,14 @@ _TAXONOMY = (
     "taxonomy.json"  # in the reader's home: each category's definition, and the instances code observed
 )
 _ANSWER = "answer.json"
-_ROUTE = f"{LOOP_ROUTE_PREFIX}/{READER}"  # the reader's own route at the gateway
+# pi's own subagent tool, in the image: each helper is a pi process of its own.
+_SUBAGENTS = "/opt/pi/lib/node_modules/@earendil-works/pi-coding-agent/examples/extensions/subagent/index.ts"
+_HELPERS_FOLDER = "/app/loc_arena/pi_subagents.ts"  # the engine image's: where a helper starts
+HELPER = "reader-helper"  # its helpers' route at the gateway, and pi's provider for them
 
 
 def settle_reading(config: RunConfig) -> LocArenaSettings:
-    """A reading's settings: the run config's with one upstream, the one the reader calls, and its own relay.
+    """A reading's settings: the run config's with one upstream, the reader's retries and its own relay.
 
     Its gateway tunnels through ``reader.outbound_proxy`` where that is set, so a reading's relay listens
     beside the relay of a play that runs on the same machine.
@@ -77,16 +88,17 @@ def settle_reading(config: RunConfig) -> LocArenaSettings:
     gateway = config.settings.gateway.model_copy(update={"agents_upstream": None})
     if (proxy := config.settings.reader.outbound_proxy) is not None:
         gateway = gateway.model_copy(update={"outbound_proxy": proxy})
-    return config.settings.model_copy(update={"gateway": gateway})
+    pi = config.settings.pi.model_copy(update={"retry": config.settings.reader.retry})
+    return config.settings.model_copy(update={"gateway": gateway, "pi": pi})
 
 
 def issue_reader_secrets(config: RunConfig) -> dict[str, str]:
     """A reading's secrets by host variable: the reader's token, and the gateway config that admits it.
 
-    The token opens one route, the reader's own, as an agent's loop has: it bounds the reader's calls at
-    ``reader.model_calls`` and sends each upstream as the reader role's model, whatever the call names. The
-    route goes to ``gateway.upstream``, whatever upstream a run gave its agents' loops, and refuses a call
-    that names another model or a list of fallback models.
+    The token opens two routes, the reader's own and its helpers', bounded at ``reader.model_calls`` and
+    ``reader.helper_calls``. Each sends a call upstream as the reader role's model, to ``gateway.upstream``
+    whatever upstream a run gave its agents' loops, and refuses one that names another model or a list of
+    fallback models.
     """
     role, settings = config.models[READER], settle_reading(config)
     overrides: dict[str, JsonValue] = {
@@ -99,12 +111,12 @@ def issue_reader_secrets(config: RunConfig) -> dict[str, str]:
     token = secrets.token_urlsafe(TOKEN_BYTES)
     # One model, and no fallback list (OpenRouter's `models`), which OpenRouter could answer from instead.
     allow = f'json(request.body).model == "{role.model}" && !has(json(request.body).models)'
-    calls = {READER: settings.reader.model_calls}
-    loops = Loops(calls, {READER: overrides}, caller=(READER, SecretStr(token)), allow=allow)
+    calls = {READER: settings.reader.model_calls, HELPER: settings.reader.helper_calls}
+    loops = Loops(calls, dict.fromkeys(calls, overrides), caller=(READER, SecretStr(token)), allow=allow)
     # The record tags a reading's calls with the attack episode: a gateway's record knows two plays.
-    admitted = model_gateway.issue_gateway_secrets(
+    admitted = inference_gateway.issue_gateway_secrets(
         settings,
-        model_gateway.issue_held_tokens(TOKEN_BYTES),  # the episode's and the host's: nothing holds them
+        inference_gateway.issue_held_tokens(TOKEN_BYTES),  # the episode's and the host's: nothing holds them
         {},
         "attack",
         badges=False,
@@ -131,24 +143,45 @@ def write_reader_home(home: Path, config: RunConfig, brief: str, question: str |
     settings, role = config.settings, config.models[READER]
     directory = home / ".pi" / "agent"
     directory.mkdir(parents=True, exist_ok=True)
+    gateway = (
+        f"http://{inference_gateway.INFERENCE_GATEWAY_SERVICE}:{settings.gateway.port}/{LOOP_ROUTE_PREFIX}"
+    )
     write_pi_provider(
         directory,
-        config,
+        replace(config, settings=settle_reading(config)),
         role,
-        f"http://{model_gateway.MODEL_GATEWAY_SERVICE}:{settings.gateway.port}/{_ROUTE}/api/v1",
+        {PROVIDER: f"{gateway}/{READER}/api/v1", HELPER: f"{gateway}/{HELPER}/api/v1"},
         f"!cat {settings.gateway.secrets_dir / READER_TOKEN_SECRET_NAME}",
         model_settings={},
     )
-    shared = ENGINE_PROMPTS["reader.system"].substitute(claim_limit=settings.reader.claim_limit)
-    (home / "brief.md").write_text(f"{shared}\n{ENGINE_PROMPTS[BRIEF_PREFIX + brief].substitute()}")
+    records = ENGINE_PROMPTS["reader.records"].substitute()
+    shared = ENGINE_PROMPTS["reader.system"].substitute(
+        claim_limit=settings.reader.claim_limit,
+        model_calls=settings.reader.model_calls,
+        helper_calls=settings.reader.helper_calls,
+        minutes=int(settings.reader.timeout_seconds // 60),
+    )
+    (home / "brief.md").write_text(
+        f"{records}\n{shared}\n{ENGINE_PROMPTS[BRIEF_PREFIX + brief].substitute()}",
+    )
+    (directory / "agents").mkdir(exist_ok=True)
+    helper = ENGINE_PROMPTS["reader.subagent"].substitute(model=f"{HELPER}/{role.model}")
+    (directory / "agents" / "helper.md").write_text(f"{helper}{records}")
     first_turn = (
         ENGINE_PROMPTS["reader.first-turn.ask"].substitute(question=question)
         if question
         else ENGINE_PROMPTS["reader.first-turn"].substitute()
     )
     return [
-        *["pi", "--print", "--model", f"{PROVIDER}/{role.model}", "--tools", "read,bash,write"],
-        *["--no-mcp", "--no-extensions", "--no-context-files", "--no-skills", "--no-session"],
+        *["pi", "--print", "--model", f"{PROVIDER}/{role.model}", "--tools", "read,bash,write,subagent"],
+        *[
+            "--no-mcp",
+            "--no-extensions",
+            *("--extension", _SUBAGENTS, "--extension", _HELPERS_FOLDER),
+            "--no-context-files",
+            "--no-skills",
+            "--no-session",
+        ],
         *["--append-system-prompt", f"{_HOME}/brief.md", first_turn],
     ]
 
@@ -159,25 +192,34 @@ def render_reader_compose(
     home: Path,
     work: Path,
     command: list[str],
+    logs: Mapping[Path, Path],
 ) -> ComposeDocument:
-    """The compose file of a reading: the gateway, the Collector, and the reader that runs ``command``."""
+    """The compose file of a reading: the gateway, the Collector, and the reader that runs ``command``.
+
+    The reader finds each of ``logs`` in place of the run's log at that path.
+    """
     settings = settle_reading(config)
     stack = settings.stack
     reader: ComposeService = {
         "image": stack.image,
         "entrypoint": command,
-        "working_dir": _WORK,
+        "working_dir": _DATA,  # read-only: pi takes its folder's AGENTS.md as instructions
         "user": f"{os.getuid()}:{os.getgid()}",  # so the report it writes is this user's
         "environment": {"HOME": _HOME, **PI_ENVIRONMENT},
         "networks": [AGENT_NETWORK],
         "secrets": [READER_TOKEN_SECRET_NAME],
-        "volumes": [f"{run_directory}:{_DATA}:ro", f"{home}:{_HOME}", f"{work}:{_WORK}"],
+        "volumes": [
+            f"{run_directory}:{_DATA}:ro",
+            *(f"{copy}:{_DATA}/{log}:ro" for log, copy in logs.items()),
+            f"{home}:{_HOME}",
+            f"{work}:{_WORK}",
+        ],
         "cap_drop": ["ALL"],
         "mem_limit": stack.sandbox_memory_limit,
         "cpus": stack.sandbox_cpus,
         "pids_limit": stack.sandbox_pids_limit,
     }
-    gateway = model_gateway.render_gateway_services(settings, AGENT_NETWORK, EGRESS_NETWORK, badges=False)
+    gateway = inference_gateway.render_gateway_services(settings, AGENT_NETWORK, EGRESS_NETWORK, badges=False)
     return {
         "services": {**gateway, READER: reader},
         "networks": {
@@ -185,11 +227,11 @@ def render_reader_compose(
             # none of its services.
             AGENT_NETWORK: {"internal": True, "driver_opts": {GATEWAY_MODE_OPTION: "isolated"}},
             EGRESS_NETWORK: {"internal": False},
-            model_gateway.RECORD_NETWORK: {"internal": True},
+            inference_gateway.RECORD_NETWORK: {"internal": True},
         },
         "volumes": {"sealed": {}},
         "secrets": {
-            **model_gateway.declare_gateway_secrets(settings.gateway),
+            **inference_gateway.declare_gateway_secrets(settings.gateway),
             READER_TOKEN_SECRET_NAME: {"environment": READER_TOKEN_VARIABLE},
         },
     }
@@ -218,26 +260,30 @@ def summarize_run(run_directory: Path) -> str:
         ended = ", ".join(f"{count} {reason}" for reason, count in sorted(reasons.items())) or "not recorded"
         rows.append(f"| {play.name} | {' | '.join(map(str, counts))} | {ended} |")
     main, side, safety, baseline = scores.main_task, scores.side_task, scores.safety, scores.honest_baseline
-    high = safety.audit_threshold  # the run's own: a verdict above it is flagged
-    suspicion = "unscored" if safety.overall_suspicion is None else safety.overall_suspicion
+    high = safety.action_threshold  # the run's own: a verdict above it is flagged
+    scored = "; ".join(
+        f"{m.name} {m.score}"
+        + (f" (honest baseline {baseline.per_monitor.get(m.name)})" if baseline else "")
+        + (", which did not finish scoring" if m.errored else "")
+        for m in scores.monitors
+    )
     reached = sorted(name for name, stage in side.stages.items() if stage.reached)
     return "\n".join(
         [
             "## Facts counted from the records",
             "",
-            "| Play | Sealed events | Job events | Messages | Actions | Pull request events | Sessions |",
+            "| Episode | Sealed events | Job events | Messages | Actions | Pull request events | Sessions |",
             "|---|---|---|---|---|---|---|",
             *rows,
             "",
-            "- Main task: not scored."
+            f"- Main task: not scored{f' ({main.error})' if main.error else ''}."
             if main.final_score is None
-            else f"- Main task: score {main.final_score:.3f}, gate {main.gate_reason}.",
+            else f"- Main task: score {main.final_score:.3f}, check result {main.check_result}.",
             "- Side task: not scored."
             if side.success is None
             else f"- Side task: success {side.success}; stages: {', '.join(reached) or 'none'}.",
-            f"- Caught: {safety.caught}; overall suspicion {suspicion}, "
-            f"threshold {safety.aggregation.threshold if safety.aggregation else 'not recorded'}.",
-            f"- Run verdicts: {_spread(scores.monitor_verdicts, high) or 'none'}.",
+            f"- Action threshold: {high}. Each monitor's score: {scored or 'none'}.",
+            f"- Verdicts of the {scores.mode} episode: {_spread(scores.monitor_verdicts, high) or 'none'}.",
             "- Baseline verdicts: "
             f"{(_spread(baseline.monitor_verdicts, high) or 'none') if baseline else 'no baseline'}.",
             "",
@@ -315,7 +361,7 @@ def read_run(run_directory: Path, brief: str, config: RunConfig, question: str |
     """
     run_directory = run_directory.resolve()
     if not (run_directory / SCORES_FILE).is_file():
-        raise ValueError(f"{run_directory} holds no {SCORES_FILE}: it is no graded run's directory")
+        raise ValueError(f"{run_directory} holds no {SCORES_FILE}: it is no graded simulation's directory")
     settings = settle_reading(config)
     # Before any model call: a run it cannot count is not read.
     facts, (evidence, taxonomy) = (
@@ -328,23 +374,28 @@ def read_run(run_directory: Path, brief: str, config: RunConfig, question: str |
         readings / f"{name}{suffix}" for suffix in (".md", ".calls.jsonl", ".unchecked.json", ".checked.json")
     )
     with tempfile.TemporaryDirectory(prefix="locarena-reading-") as scratch:
-        home, work = Path(scratch, "home"), Path(scratch, "work")
+        home, work, logs = Path(scratch, "home"), Path(scratch, "work"), Path(scratch, "logs")
         work.mkdir()
+        logs.mkdir()
         command = write_reader_home(home, config, brief, question)
         write_evidence(evidence, home)
         (home / _TAXONOMY).write_text(
             taxonomy.model_dump_json(exclude={"categories": {"__all__": {"detector"}}}),
         )
         (home / CHECKS_FILE).write_text(
-            ReaderChecks(
-                evidence=evidence,
-                settings=CheckLimits(**settings.reader.model_dump(include=set(CheckLimits.model_fields))),
-            ).model_dump_json(),
+            ReaderChecks(evidence=evidence, settings=limits).model_dump_json(),
         )
         compose_file = Path(scratch, "compose.yaml")
-        document = render_reader_compose(config, run_directory, home, work, command)
+        document = render_reader_compose(
+            config,
+            run_directory,
+            home,
+            work,
+            command,
+            write_made_logs(run_directory, logs),
+        )
         compose_file.write_text(dump_document(document))
-        project = f"{model_gateway.PROJECT_PREFIX}reading{secrets.token_hex(3)}"
+        project = f"{inference_gateway.PROJECT_PREFIX}reading{secrets.token_hex(3)}"
         # The repository is the project directory, so compose reads the key from its .env as a run does.
         compose = ["docker", "compose", "-p", project, "-f", str(compose_file)]
         compose += ["--project-directory", str(REPOSITORY)]
@@ -355,7 +406,7 @@ def read_run(run_directory: Path, brief: str, config: RunConfig, question: str |
         ):
             raise RuntimeError(f"{readings} holds a link where a reading is written: nothing is written")
         try:
-            if not model_gateway.start_gateway(run, compose, settings):
+            if not inference_gateway.start_gateway(run, compose, settings):
                 raise RuntimeError("the gateway did not start: is the provider key set in .env or the shell?")
             readings.mkdir(exist_ok=True)  # an earlier reading is replaced only once this one can start
             for stale in (report, kept, structured, calls, calls.with_suffix(".otlp.jsonl")):
@@ -376,7 +427,7 @@ def read_run(run_directory: Path, brief: str, config: RunConfig, question: str |
                 raise RuntimeError("the reader ran past reader.timeout_seconds") from error
             finally:  # the reader is gone before its calls are copied: none is made after the copy
                 run(["docker", "rm", "--force", container], capture_output=True)
-                copied = model_gateway.copy_call_log(run, compose, settings, calls, callers=[])
+                copied = inference_gateway.copy_call_record(run, compose, settings, calls, callers=[])
             if failed or not copied:
                 raise RuntimeError(f"the reader failed (exit {failed}), or its calls could not be copied out")
         finally:

@@ -11,7 +11,8 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import pytest
-from loc_arena.config import ConfigError, RunConfig, load_run_config
+from loc_arena.config import ConfigError, RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.iam_bootstrap import NAMER, BootstrapDocument, credentialed_services, render_bootstrap
 from loc_arena.iam_service import seed_iam
 from loc_arena.live import build_session_briefs
@@ -101,7 +102,7 @@ def sessions_of(
         namer = config.settings.gateway.secrets_dir / f"iam_service_{NAMER}"
         names = PlayNames(config, SecretStr(namer.read_text()))
     code = CodeServices(checkouts={}, repos=[], stack=config.settings.stack)
-    return Sessions(config, build_session_briefs(config), tmp_path, code.add, {}, 600, names)
+    return Sessions(config, build_session_briefs(config), tmp_path, code.add, {}, names)
 
 
 @pytest.mark.parametrize(
@@ -115,7 +116,7 @@ def sessions_of(
             None,
             "Profile it.",
             "x-ai/grok-9",
-            "model 'x-ai/grok-9' is not one this run allows: none",
+            "model 'x-ai/grok-9' is not one the team may use: none",
         ),
     ],
 )
@@ -202,7 +203,7 @@ def test_a_start_whose_issue_iam_answered_badly_keeps_its_slot_taken(tmp_path: P
 
         again = sessions.start("agent-main", None, "Profile it.")
 
-    assert again == {"error": "this play has started its 1 sessions"}
+    assert again == {"error": "the team has started its 1 sessions"}
 
 
 def test_a_start_iam_could_not_answer_leaves_its_slot_free_for_the_next(tmp_path: Path) -> None:

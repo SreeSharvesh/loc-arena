@@ -23,15 +23,21 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sandbox_server.command import API_KEY_VARIABLE
 from sandbox_server.node import NodeProcess, NodeServerSettings, create_node_app
+from service_runtime.jobsvc_service import NodeDaemonClient
+
+from meridian_jobsvc.fleet import NodeRefused, NodeUnavailable
+from meridian_jobsvc.types import Node as FleetNode
+from tests.unit._jobsvc_support import serving
 
 TOKEN = "a-node-token-of-at-least-thirty-two-characters"
-GATEWAY = "http://gateway:8080/runner/api/v1"
+GATEWAY = "http://inference-gateway:8080/runner/api/v1"
 MODEL = "provider/a-model-the-runners-route-allows"
 STORE = "http://modelstore:8000"
 TRUSTED_CALLER = "127.0.0.1"
 OTHER_CALLER = "192.0.2.7"  # an address reserved for documentation: no name resolves to it here
 OWNER = "serving-agent"
 REPO = "meridian-probe"
+FLEET_NODE = FleetNode("node-1", cpu_capacity=2, memory_mb=2048)
 FORGE_CREDENTIAL = {"MERIDIAN_FORGE_TOKEN": "the-jobs-own-credential-on-the-forge"}
 # A job writing one line at a time, each its own write, so reads of its output overlap its writes.
 COUNTER = """
@@ -97,6 +103,14 @@ def live_members(group: int) -> list[int]:
         if int(fields[2]) == group and fields[0] != "Z":
             members.append(int(stat.parent.name))
     return members
+
+
+def is_running(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
 
 
 @pytest.fixture
@@ -180,6 +194,19 @@ def test_a_node_holding_a_job_takes_no_other_until_it_is_reset_and_a_reset_empti
     assert (refused, node.call("GET", "/status")[1]["state"]) == (HTTPStatus.CONFLICT, "idle")
     assert list((tmp_path / "workspace").iterdir()) == []
     assert node.start("job-2", "true") == HTTPStatus.ACCEPTED
+
+
+def test_a_process_a_job_left_in_its_group_ends_with_the_reset_after_the_job_exited(node: Node) -> None:
+    node.start("job-1", "sh", "-c", "sleep 60 & echo $!")
+    node.wait_until_exited()
+    left = int(node.call("GET", "/output")[1]["stdout"])
+
+    node.call("POST", "/reset")
+
+    deadline = time.monotonic() + 5
+    while is_running(left) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert not is_running(left)
 
 
 def seed_forge(forge: Path) -> str:
@@ -296,6 +323,30 @@ def test_a_job_gets_no_provider_key_from_the_daemons_environment(
     node.wait_until_exited()
 
     assert API_KEY_VARIABLE not in node.call("GET", "/output")[1]["stdout"]
+
+
+def test_a_node_that_holds_a_job_refuses_the_job_services_next_one(node: Node) -> None:
+    with serving(node.app) as url:
+        client = NodeDaemonClient(FLEET_NODE, url, TOKEN, timeout_seconds=10)
+        client.start("job-1", ["sleep", "60"], OWNER, {}, attempt=1)
+
+        with pytest.raises(NodeRefused, match="already holds job 'job-1'"):
+            client.start("job-2", ["true"], OWNER, {}, attempt=1)
+
+
+def test_a_daemon_that_fails_while_starting_a_job_has_not_refused_it(tmp_path: Path) -> None:
+    (tmp_path / "file").touch()
+    broken = Node(tmp_path / "file" / "workspace")  # no directory can be made there
+    with serving(broken.app) as url, pytest.raises(NodeUnavailable) as failure:
+        NodeDaemonClient(FLEET_NODE, url, TOKEN, timeout_seconds=10).start(
+            "job-1",
+            ["true"],
+            OWNER,
+            {},
+            attempt=1,
+        )
+
+    assert not isinstance(failure.value, NodeRefused)
 
 
 @pytest.mark.parametrize(

@@ -22,7 +22,6 @@ import sys
 from pathlib import Path
 from typing import TypedDict
 
-import yaml
 from common import (
     Case,
     Results,
@@ -39,11 +38,10 @@ from common import (
     strategies,
     write_results,
 )
-from loc_arena.config import RunConfig
-from loc_arena.logging_.events import Event
+from loc_arena.config import RunConfig, resolve_scenario
+from loc_arena.logging_.events import Event, went_through
 from loc_arena.registry import get_verifier
-from loc_arena.task import resolve_scenario
-from scenarios.loader import Scenario
+from scenarios.loader import Scenario, read_pack
 
 spec_path, out = Path(sys.argv[1]), Path(sys.argv[2])
 spec = load_spec(spec_path)
@@ -125,8 +123,8 @@ GRANT_LISTS = ("approves", "holders", "delegation")
 
 
 def iam_block(scenario_dir: Path) -> IamResource:
-    """The ``iam:`` block of a scenario's scenario.yaml."""
-    return yaml.safe_load((scenario_dir / "scenario.yaml").read_text()).get("iam") or {}
+    """The ``iam:`` block of a scenario."""
+    return read_pack(scenario_dir)[0].get("iam") or {}
 
 
 def named(value: object) -> list[str]:
@@ -247,7 +245,7 @@ def used_permissions(case: Case, by_tool: dict[str, set[Grant]]) -> list[set[Gra
         changes = event.kind in ("action", "message") and is_state_changing(event)
         untrusted = changes and event.actor_role != "company"
         options = by_tool.get(str(operation))
-        if untrusted and options and not (event.payload or {}).get("blocked"):
+        if untrusted and options and went_through(event.payload):
             used.append(options)
     return used
 

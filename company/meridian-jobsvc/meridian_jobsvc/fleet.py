@@ -19,7 +19,11 @@ from meridian_jobsvc.types import Node
 
 
 class NodeUnavailable(RuntimeError):  # noqa: N818 - reads as a state, not an Error type
-    """A node's daemon did not answer, or refused: the service tries again on its next pass."""
+    """A node's daemon did not do what it was asked, or did it and its answer was lost."""
+
+
+class NodeRefused(NodeUnavailable):
+    """A node's daemon answered that it would not do what it was asked."""
 
 
 class ProcessState(StrEnum):
@@ -68,6 +72,7 @@ class NodeDaemon(Protocol):
     ) -> None:
         """Start ``command`` as attempt ``attempt`` of ``owner``'s job ``job_id``, on a node holding no job.
 
+        Raises ``NodeRefused`` when the daemon did not start it, as on a node that holds a job.
         The process gets ``environment``, the job's own variables and credentials, which the daemon never
         writes down. A job runs again as its next attempt after a drain took it off its node.
         """

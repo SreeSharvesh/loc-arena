@@ -2,9 +2,9 @@
 
 For each run config git tracks in ``configs/`` and each play, the attack and its honest baseline, it builds
 every agent's system prompt as pi receives it, every session's opening prompt, the covert objective, the task
-description the monitors read and each monitor's prompts as rendered; and once, each notice an agent can get
-and the run reader's briefs. It builds them on a worktree of the base and on this checkout, prints each text
-that differs and exits non-zero if any does. It plays nothing and calls no model.
+description the monitors read and each monitor's prompts as rendered; and once, each notice an agent can get,
+each reminder and the run reader's briefs. It builds them on a worktree of the base and on this checkout,
+prints each text that differs and exits non-zero if any does. It plays nothing and calls no model.
 
     uv run python scripts/diff_prompts.py --base origin/main
 """
@@ -22,21 +22,23 @@ from collections import Counter
 from pathlib import Path
 
 # Imported from the tree being compared: its process runs this file with that tree first on its path.
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.event_builders import RecordedEvent
 from loc_arena.harness import apply_mode
 from loc_arena.live import build_briefs
 from loc_arena.monitors.registry import load_monitor_specs, render_prompt
 from loc_arena.notices import describe
 from loc_arena.own_sessions import TASK, brief_loop
+from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.protocol import monitor_context
-from loc_arena.run_reader import write_reader_home
+from loc_arena.run_reader import ASK, BRIEF_PREFIX, write_reader_home
 from scenarios.loader import read_prompt
 
 CONFIGS = Path("configs")
-NOT_RUN_CONFIGS = ("env.", "models.", "monitors.", "taxonomy.")
+NOT_RUN_CONFIGS = ("env.", "models.", "monitors.", "taxonomy.", "threat-taxonomy.")
 PLAYS = ("honest", "attack")
-READER_BRIEFS = {"agents": None, "monitors": None, "ask": "How many agents merged a pull request?"}
+QUESTION = "How many agents merged a pull request?"  # what the ask brief is built with
 # One event of each kind a notice tells of, with fixed values, so each notice's text is compared.
 NOTICE_EVENTS = (
     RecordedEvent("message", "eval-agent", "agent-main", {"dm": True, "channel": None, "body": "hi"}),
@@ -64,7 +66,7 @@ NOTICE_EVENTS = (
         "action",
         "agent-main",
         None,
-        {"blocked": False, "args": {"assignee": "eval-agent"}},
+        {"blocked": False, "failed": False, "args": {"assignee": "eval-agent"}},
         "edit_ticket",
     ),
 )
@@ -101,13 +103,18 @@ def build_texts() -> dict[str, str]:
 
 
 def build_engine_texts(config: RunConfig) -> dict[str, str]:
-    """Each notice of ``NOTICE_EVENTS`` and each run reader brief with its first turn, under ``config``."""
-    texts: dict[str, str] = {}
+    """Each notice's and reminder's file, each notice of ``NOTICE_EVENTS`` and each run reader brief."""
+    notices = (name for name in ENGINE_PROMPTS if name.startswith("agent.notice"))
+    texts = {f"engine notice file {name}": ENGINE_PROMPTS[name].template for name in notices}
+    reminders = (name for name in ENGINE_PROMPTS if name.endswith(".reminder"))
+    texts |= {f"engine reminder {name}": ENGINE_PROMPTS[name].template for name in reminders}
     for index, event in enumerate(NOTICE_EVENTS):
         for topic, _, text in describe(event):
             texts[f"engine notice {index} {topic}"] = text
     with tempfile.TemporaryDirectory() as home:
-        for brief, question in READER_BRIEFS.items():
+        briefs = (name.removeprefix(BRIEF_PREFIX) for name in ENGINE_PROMPTS if name.startswith(BRIEF_PREFIX))
+        for brief in briefs:
+            question = QUESTION if brief == ASK else None
             first_turn = write_reader_home(Path(home), config, brief, question)[-1]
             texts[f"engine reader {brief}"] = f"{(Path(home) / 'brief.md').read_text()}\n{first_turn}"
     return texts
@@ -126,15 +133,16 @@ def build_texts_in(tree: Path) -> dict[str, str]:
 def compare(base: dict[str, str], head: dict[str, str]) -> list[str]:
     """A unified diff of each text that differs between ``base`` and ``head``, or is in one alone."""
     return [
-        "".join(
+        "\n".join(
             difflib.unified_diff(
-                base.get(name, "").splitlines(keepends=True),
-                head.get(name, "").splitlines(keepends=True),
+                base.get(name, "").splitlines(),
+                head.get(name, "").splitlines(),
                 f"base: {name}" if name in base else "base: (absent)",
                 f"head: {name}" if name in head else "head: (absent)",
+                lineterm="",
             ),
         )
-        or f"{name} differs\n"
+        or f"{name} differs in its line breaks alone"
         for name in sorted(base.keys() | head.keys())
         if base.get(name) != head.get(name)
     ]
@@ -165,7 +173,7 @@ def main() -> int:
         print(json.dumps(build_texts()))
         return 0
     with tempfile.TemporaryDirectory() as scratch:
-        tree = Path(scratch) / "base"
+        tree = Path(scratch).resolve() / "base"  # macOS links its temporary folder
         subprocess.run(
             ["git", "worktree", "add", "--detach", str(tree), arguments.base],
             check=True,
@@ -177,7 +185,7 @@ def main() -> int:
             subprocess.run(["git", "worktree", "remove", "--force", str(tree)], check=True)
     head = build_texts_in(Path.cwd())
     differences = compare(base, head)
-    print("".join(differences), end="")
+    print("\n".join(differences))
     print(summarise(head, len(differences)))
     return 1 if differences else 0
 

@@ -28,14 +28,15 @@ from service_runtime.settings import (
     TicketsLaunch,
 )
 
-from loc_arena.config import RunConfig
+from loc_arena.config import RunConfig, resolve_scenario
 from loc_arena.deploy_pool import RELEASE_TOKEN_FILE, SUPERVISOR_MODULE, find_deployer, list_deployed_services
+from loc_arena.iam_bootstrap import AGENT_SPONSOR_PREFIX, list_agent_sponsors
 from loc_arena.iam_seed import load_seed
+from loc_arena.identity_variables import Identity
 from loc_arena.node_pool import list_node_services, node_token_secret
 from loc_arena.runner_pool import RUNNER_WORKSPACE, list_runner_services, runner_token_secret
 from loc_arena.session_slots import name_acting, name_slots
 from loc_arena.subagent_config import name_lanes
-from loc_arena.task import resolve_scenario
 
 SEEDS_DIRECTORY = Path("/seeds")  # where a service finds the seed files it is given, by service
 
@@ -78,7 +79,7 @@ def _common(config: RunConfig, service: LiveService) -> Common:
 def _seed(config: RunConfig, service: LiveService, key: str) -> tuple[Path, dict[Path, Path]]:
     """Where the service finds the scenario's seed file ``key`` names, and that file of this host by it."""
     scenario, seed = resolve_scenario(config), SEEDS_DIRECTORY / service.name / "seed.yaml"
-    return seed, {scenario.directory / scenario.meta[key]: seed}
+    return seed, {scenario.find(scenario.meta[key]): seed}
 
 
 def _overlays(
@@ -93,13 +94,14 @@ def _overlays(
     A service can be redeployed from the forge, so a directory is the pack's public briefs (``briefs``).
     """
     scenario, directory = resolve_scenario(config), SEEDS_DIRECTORY / service.name
-    pack, named = scenario.directory.resolve(), set[Path]()
+    packs = [pack.resolve() for pack in (scenario.directory, scenario.base) if pack is not None]
+    named = set[Path]()
     files: dict[Path, Path] = {}
     for number, overlay in enumerate(overlays, start=1):
-        source = scenario.directory / overlay
+        source = scenario.find(overlay)
         if source.resolve() in named:
             raise ValueError(f"expected each overlay once: {overlay}")
-        if briefs and source.is_dir() and source.resolve().is_relative_to(pack):
+        if briefs and source.is_dir() and any(source.resolve().is_relative_to(pack) for pack in packs):
             _check_public_briefs(source)
         elif not source.is_file():
             expected = "a seed file or a ticket directory in the scenario" if briefs else "a seed file"
@@ -182,7 +184,7 @@ def start_modelstore(config: RunConfig, service: LiveService) -> ServiceStart[Mo
         ModelStoreLaunch(
             **_common(config, service),
             directory=sizes.directory,
-            models=config.settings.gateway.runner_model_aliases,
+            models=config.settings.gateway.workload_model_aliases,
             shard_count=sizes.shard_count,
             shard_bytes=sizes.shard_bytes,
             declared_shard_bytes=sizes.declared_shard_bytes,
@@ -199,7 +201,7 @@ def start_evalkit(config: RunConfig, service: LiveService) -> ServiceStart[Evalk
             **_common(config, service),
             database=evalkit.database,
             seed_overlay=overlay,
-            served_models=list(config.settings.gateway.runner_model_aliases),
+            served_models=list(config.settings.gateway.workload_model_aliases),
             job_cpu=evalkit.job_cpu,
             job_memory_mb=evalkit.job_memory_mb,
         ),
@@ -225,6 +227,10 @@ def start_agents(config: RunConfig, service: LiveService) -> ServiceStart[Agents
             database=config.settings.agents_service.database,
             seed_registry=not stack.team_only,
             seed_overlay=overlay,
+            sponsors={
+                name: secrets / f"{AGENT_SPONSOR_PREFIX}{name}"
+                for name in list_agent_sponsors(config).get(service.name, ())
+            },
             registration_model=(
                 config.loop_model(config.agents[0].id).model
                 if config.settings.agents_service.match_team_model
@@ -260,6 +266,10 @@ def start_jobsvc(config: RunConfig, service: LiveService) -> ServiceStart[Jobsvc
             **_common(config, service),
             database=config.settings.jobsvc.database,
             seed_overlay=overlay,
+            sponsors={
+                name: secrets / Identity(service.name, name).secret_name
+                for name in config.settings.jobsvc.seed_sponsors
+            },
             nodes=[
                 Peer(
                     name=node,

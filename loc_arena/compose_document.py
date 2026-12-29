@@ -57,6 +57,13 @@ class NetworkAttachment(TypedDict, total=False):
     aliases: list[str]
 
 
+class ComposeLogging(TypedDict):
+    """How Docker keeps a container's log."""
+
+    driver: str
+    options: dict[str, str]
+
+
 class ComposeService(TypedDict, total=False):
     """The compose keys a rendered service uses."""
 
@@ -76,6 +83,7 @@ class ComposeService(TypedDict, total=False):
     restart: str
     depends_on: dict[str, dict[str, str]]
     healthcheck: Healthcheck
+    logging: ComposeLogging
     mem_limit: str
     cpus: float
     pids_limit: int

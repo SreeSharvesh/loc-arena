@@ -33,7 +33,15 @@ pytestmark = [
 @pytest.fixture(scope="module")
 def reading(tmp_path_factory: pytest.TempPathFactory) -> Path:
     run_directory = unpack_stored_run(tmp_path_factory.mktemp("reading"))
-    command = [sys.executable, "-m", "loc_arena.cli", "read", str(run_directory), "--run", STORED_RUN_CONFIG]
+    command = [
+        sys.executable,
+        "-m",
+        "loc_arena.cli",
+        "read",
+        str(run_directory),
+        "--config",
+        STORED_RUN_CONFIG,
+    ]
     # The command as a person runs it, its input left open: a reader that waits for input never ends.
     with subprocess.Popen(command, stdin=subprocess.PIPE) as process:
         try:

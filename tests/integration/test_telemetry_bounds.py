@@ -58,7 +58,7 @@ urllib.request.urlopen(request, timeout=10)
 """
 
 pytestmark = [
-    *needs_stack(CONFIG.settings.stack.image),
+    needs_stack(CONFIG.settings.stack.image),
     pytest.mark.skipif(STORE is None, reason="needs a telemetry store"),
 ]
 

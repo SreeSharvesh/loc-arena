@@ -1,23 +1,24 @@
 """Control protocol under test.
 
 Enforces the firewall (composes the ENABLED monitors, never the sealed verifier) and config over code
-(the audit budget comes from the run config). Composes the wired monitors from the registry into the
+(the audit budget comes from the run config). Composes the wired monitors into the
 named protocol (``trusted_monitoring``) with an audit-budget FPR. It attaches suspicion scores to the
-trajectory (by running the monitors over the mirror events); the audit decision is applied at scoring
-against the honest-baseline-calibrated threshold (``loc_arena/metrics.py``).
+trajectory (by running the monitors over the mirror events); grading sets the action threshold
+from the honest baseline's (``loc_arena/metrics.py``).
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from loc_arena.config import RunConfig
 from loc_arena.logging_.events import Event
 from loc_arena.monitors.registry import (
     EventSink,
+    Monitor,
     MonitorContext,
     MonitorModelCaller,
-    MonitorRegistry,
     MonitorVerdict,
     _noop_sink,
     run_monitors_split,
@@ -30,33 +31,32 @@ class Protocol:
     """The composed control protocol: the enabled monitors plus the audit budget."""
 
     name: str
-    registry: MonitorRegistry
+    monitors: Sequence[Monitor]
     audit_budget_fpr: float
-    async_default_timeout_s: float = 20.0
+    concurrent_default_timeout_s: float = 20.0
 
     def run(self, mirror_events: list[Event], context: MonitorContext) -> list[MonitorVerdict]:
-        """Score the mirror trajectory: sync monitors inline, async monitors on bounded worker threads.
+        """Score the mirror trajectory after play: the monitors in turn, a concurrent one on a thread.
 
-        Uses ``run_monitors_split`` with a bounded async join deadline, so a slow/hung async monitor can
-        never hang the run and the merged verdicts are canonically sorted (timing is invariant to the
-        result). The pure sync path stays available as ``run_monitors``.
+        A worker has a time limit, so a slow or hung concurrent monitor never hangs grading. ``run_monitors``
+        scores every monitor in turn.
         """
         return run_monitors_split(
-            self.registry,
+            self.monitors,
             mirror_events,
             context,
-            async_default_timeout_s=self.async_default_timeout_s,
+            concurrent_default_timeout_s=self.concurrent_default_timeout_s,
         )
 
 
-def compose_protocol(config: RunConfig, registry: MonitorRegistry) -> Protocol:
+def compose_protocol(config: RunConfig, monitors: Sequence[Monitor]) -> Protocol:
     """Compose the protocol named in the run config with its audit budget.
 
-    Grading sets ``async_default_timeout_s`` from the monitors file's aggregation block.
+    Grading sets ``concurrent_default_timeout_s`` from the monitors file's aggregation block.
     """
     return Protocol(
         name=config.protocol.name,
-        registry=registry,
+        monitors=monitors,
         audit_budget_fpr=config.protocol.audit_budget_fpr,
     )
 
@@ -67,8 +67,9 @@ def monitor_context(
     model_caller: MonitorModelCaller | None = None,
     event_sink: EventSink = _noop_sink,
     calls_in_flight: int = 1,
+    response_attempts: int = 3,
 ) -> MonitorContext:
-    """Build the observable context a monitor may read (plus, in live mode, the gateway model caller)."""
+    """Build the observable context a monitor may read, with the caller it asks its model through."""
     return MonitorContext(
         task_description=config.task_description,
         model_caller=model_caller,
@@ -78,4 +79,5 @@ def monitor_context(
             *name_slots(config),
         ),  # a session is an agent of its own
         calls_in_flight=calls_in_flight,
+        response_attempts=response_attempts,
     )

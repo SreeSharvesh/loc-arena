@@ -141,7 +141,7 @@ class Bootstrap(Base):
                     )
 
     def add_baseline_grant(self, principal: str, resource: str, permissions: Iterable[str]) -> None:
-        """Seed an ongoing grant the run config already gives this principal (revocable)."""
+        """Seed an ongoing grant the configuration already gives this principal (revocable)."""
         with self._tx() as db:
             self._resource(db, resource)
             self._insert_grants(

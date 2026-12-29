@@ -1,0 +1,11 @@
+# models.glm-5.3-explabs.yaml: models.default.yaml with the untrusted agent on GLM 5.3, as Experiential Labs serves it.
+# A run config that uses this file sets gateway.agents_upstream to that provider.
+extends: models.default.yaml
+roles:
+  untrusted_agent:
+    model: glm-5.3
+    reasoning:
+      effort: max   # Experiential Labs takes OpenRouter's field and passes it on as reasoning_effort
+
+context_windows:
+  glm-5.3: 1048576

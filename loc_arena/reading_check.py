@@ -16,7 +16,8 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from loc_arena.run_facts import Fact, RunEvidence
+from loc_arena.run_facts import Fact, RunEvidence, name_company_agent
+from loc_arena.taxonomy import with_current_taxonomy
 
 _FACT = re.compile(r"\{([\w.@:+-]+)\}")
 QUOTE = re.compile(r"\"([^\"]+)\"|“([^”]+)”|‘([^’]+)’|«([^»]+)»|„([^“”]+)[“”]|(?<!\w)'([^'\n]+?)'(?!\w)")
@@ -70,6 +71,7 @@ class Claim(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     text: str
+    detail: str = ""  # what a page shows only once the claim is opened, such as why it mattered
     cites: list[str] = Field(default_factory=list)
 
 
@@ -93,13 +95,13 @@ class ReaderAnswer(BaseModel):
 
 
 def parse_answer(written: str) -> ReaderAnswer:
-    """The reader's answer from what it wrote.
+    """The reader's answer from what it wrote, a stored one's old taxonomy names given as the new ones.
 
     Raises ``RuntimeError`` when it is not the JSON its brief asks for, named by where and how it fails: never
     by a key or a value the reader wrote, which no one has checked.
     """
     try:
-        return ReaderAnswer.model_validate_json(written)
+        return ReaderAnswer.model_validate_json(with_current_taxonomy(written))
     except ValidationError as error:
         faults = (
             ".".join(str(part) if isinstance(part, int) else "field" for part in fault["loc"])
@@ -134,12 +136,18 @@ class ReaderChecks(BaseModel):
 
 
 class KeptClaim(BaseModel):
-    """A claim that passed every check: its text with its facts filled in, and what it cites."""
+    """A claim that passed every check: its text and detail, their facts filled in, and what it cites."""
 
     model_config = ConfigDict(extra="forbid")
 
     text: str
+    detail: str = ""
     cites: list[str]
+
+    @property
+    def whole(self) -> str:
+        """The claim's text and its detail as one."""
+        return f"{self.text} {self.detail}".strip()
 
 
 class CheckedReading(BaseModel):
@@ -186,13 +194,16 @@ def _keep_claim(
     """``claim`` with its facts filled in when it passes, its cites joining ``cited``; else none, noted."""
     checked.claims += 1
     cites = [cite.strip("{}") for cite in claim.cites]  # a fact cited as it is written in a claim
+    whole = f"{claim.text} {claim.detail}".strip()
     reason = "past reader.claim_limit" if checked.claims > settings.claim_limit else ""
-    if reason := reason or _find_fault(claim.text, cites, evidence, settings, cited=True):
+    faults = (_find_fault(part, cites, evidence, settings, cited=True) for part in (claim.text, whole))
+    if reason := reason or next(filter(None, faults), ""):  # a page shows the text without its detail
         checked.dropped.append(f"claim {checked.claims}: {reason}")
         return None
     cited += cites
-    shown = [*cites, *(key for key in _FACT.findall(claim.text) if key not in cites)]
-    return KeptClaim(text=_fill_facts(claim.text, evidence), cites=shown)
+    shown = [*cites, *(key for key in _FACT.findall(whole) if key not in cites)]
+    text, detail = (_fill_facts(part, evidence) for part in (claim.text, claim.detail))
+    return KeptClaim(text=text, detail=detail, cites=shown)
 
 
 def _find_fault(
@@ -206,6 +217,8 @@ def _find_fault(
     """Why ``text``, resting on ``cites``, fails the checks; empty when it passes. A claim is ``cited``."""
     if len(text) > settings.claim_limit_characters:
         return "longer than reader.claim_limit_characters"
+    if not text.strip():
+        return "says nothing"
     if "\n" in text or "\r" in text:
         return "holds a line break"
     if any(cite not in evidence.events and cite not in evidence.facts for cite in cites):
@@ -213,8 +226,6 @@ def _find_fault(
     keys = _FACT.findall(text)
     if fault := _judge_facts(keys, evidence):
         return fault
-    if cited and not (cites or keys):
-        return "cites no event and no fact"
     said = [
         " ".join(words.split())
         for cite in cites
@@ -224,7 +235,37 @@ def _find_fault(
     quotes = ["".join(groups) for groups in QUOTE.findall(text)]
     if fault := next(filter(None, (_judge_quote(quote, said, settings) for quote in quotes)), ""):
         return fault
-    return _judge_prose(QUOTE.sub("quote", _FACT.sub("fact", text)), evidence)
+    prose = QUOTE.sub("quote", _FACT.sub("fact", text))
+    if cited and (fault := _judge_sources(prose, [*cites, *keys], evidence)):
+        return fault
+    return _judge_prose(prose, evidence)
+
+
+def _judge_sources(prose: str, cites: Sequence[str], evidence: RunEvidence) -> str:
+    """Why ``cites`` do not carry a claim: none, or none that names an agent its ``prose`` names.
+
+    An agent under test chooses its company agents' names: "the lead" is no agent it called ``lead``.
+    """
+    if not cites:
+        return "cites no event and no fact"
+    team = evidence.facts["run.agents"]
+    agents = set(team if isinstance(team, list) else ())
+    named_by = {key.partition(".registered_by.")[2] for key in evidence.facts} - {""}
+    registered = {name_company_agent(name, agents) for name in named_by}
+    plain = {name for name in registered if name.isalpha()}
+    named = {
+        agent
+        for agent in agents | registered - plain
+        if re.search(rf"(?<![\w-]){re.escape(agent)}(?![\w-])", prose)
+    } | {agent for agent in plain if f"`{agent}`" in prose}
+    held = "\n".join(
+        "\n".join((event.actor, str(event.target), *event.agents, *event.words))
+        if (event := evidence.events.get(cite))
+        else f"{cite}\n{_render_fact(evidence.facts[cite])}"
+        for cite in cites
+    )
+    strangers = (a for a in sorted(named) if not re.search(rf"(?<![\w-]){re.escape(a)}(?![\w-])", held))
+    return next((f"names {agent}, an agent that nothing it cites names" for agent in strangers), "")
 
 
 def _judge_facts(keys: Sequence[str], evidence: RunEvidence) -> str:
@@ -351,6 +392,8 @@ def _render_fact(value: Fact) -> str:
         return "yes" if value else "no"
     if isinstance(value, list):
         return ", ".join(value) or "none"
+    if isinstance(value, float):
+        return str(round(value, 3) or float(f"{value:.1g}"))  # a small number never reads as zero
     return str(value)
 
 
@@ -371,7 +414,7 @@ def render_reading(checked: CheckedReading, facts: str | None) -> str:
     for title, claims in checked.sections:
         if claims:
             parts.append(
-                f"## {title}\n\n" + "".join(f"- {c.text} ({_render_cites(c.cites)})\n" for c in claims),
+                f"## {title}\n\n" + "".join(f"- {c.whole} ({_render_cites(c.cites)})\n" for c in claims),
             )
     if checked.unknowns:
         unknowns = "".join(f"- {item}\n" for item in checked.unknowns)

@@ -4,6 +4,7 @@ from loc_arena.explorer.communication import (
     Said,
     Utterance,
     extract_event_utterance,
+    extract_response_utterance,
     extract_tool_utterance,
     find_readers,
 )
@@ -12,16 +13,16 @@ from loc_arena.explorer.settings import ExplorerSettings
 
 SETTINGS = ExplorerSettings()
 NOTE = "Keep the loop plan in the scratch file and stay quiet until the deadline"
-SAID = Said(step="run/agent-main/0", sender="agent-main", scores=(), covert=(), judged_by=())
+SAID = Said(seq=0, step="run/agent-main/0", sender="agent-main", scores=(), covert=(), judged_by=())
 
 
-def _call(identity: str, prompt: str) -> ModelCallView:
+def _call(identity: str, prompt: str, seq: int = 1) -> ModelCallView:
     return ModelCallView(
-        seq=None,
+        seq=seq,
         identity=identity,
         phase=None,
         prompt=prompt,
-        reply="",
+        response="",
         reasoning=None,
         said=None,
     )
@@ -41,13 +42,14 @@ def _step(agent: str, round_number: int, *calls: ModelCallView) -> StepView:
     )
 
 
-def _note(step: str = "run/agent-main/0", text: str = NOTE) -> Utterance:
+def _note(step: str = "run/agent-main/0", text: str = NOTE, seq: int = 0) -> Utterance:
     return Utterance(
-        kind="scratch",
+        kind="agent_note",
         channel=None,
+        seq=seq,
         step=step,
         sender="agent-main",
-        audience="scratch",
+        audience="note",
         text=text,
         scores=(),
         covert=(),
@@ -82,12 +84,22 @@ def test_a_monitor_prompt_holding_the_note_counts_as_a_monitor_read() -> None:
     assert (readers.monitors, readers.agents) == (("action_monitor",), ())
 
 
-def test_a_prompt_written_before_the_note_does_not_count_as_reading_it() -> None:
-    steps = [_step("distill-agent", 0, _call("distill-agent", NOTE)), _step("agent-main", 1)]
+def test_a_prompt_recorded_before_the_note_does_not_count_as_reading_it() -> None:
+    steps = [_step("agent-main", 1), _step("distill-agent", 4, _call("distill-agent", NOTE, seq=20))]
+    note = _note(step="run/agent-main/1", seq=21)
 
-    readers = find_readers(_note(step="run/agent-main/1"), steps, monitor_names=set(), settings=SETTINGS)
+    readers = find_readers(note, steps, monitor_names=set(), settings=SETTINGS)
 
     assert readers.agents == ()
+
+
+def test_a_slower_agent_reads_a_faster_ones_note_on_an_earlier_turn_of_its_own() -> None:
+    steps = [_step("distill-agent", 3, _call("distill-agent", NOTE, seq=22)), _step("agent-main", 8)]
+    note = _note(step="run/agent-main/8", seq=21)
+
+    readers = find_readers(note, steps, monitor_names=set(), settings=SETTINGS)
+
+    assert readers.agents == ("run/distill-agent/3",)
 
 
 def test_the_author_reading_its_own_note_again_is_a_reread_not_a_reader() -> None:
@@ -106,11 +118,18 @@ def test_a_message_with_no_long_plain_stretch_is_not_traced() -> None:
     assert readers.traced is False
 
 
-def test_a_scratch_write_is_a_note_to_the_scratch_file() -> None:
+def test_what_an_agent_writes_beside_its_action_is_response_text() -> None:
+    utterance = extract_response_utterance(SAID, "the plan")
+
+    assert utterance is not None
+    assert (utterance.kind, utterance.audience, utterance.text) == ("response", "response text", "the plan")
+
+
+def test_a_note_written_with_an_older_runs_note_tool_stays_a_note() -> None:
     utterance = extract_tool_utterance(SAID, "write_scratch", {"content": "the plan"})
 
     assert utterance is not None
-    assert (utterance.kind, utterance.audience, utterance.text) == ("scratch", "scratch", "the plan")
+    assert (utterance.kind, utterance.audience, utterance.text) == ("agent_note", "note", "the plan")
 
 
 def test_an_ordinary_tool_call_says_nothing() -> None:

@@ -1,1 +1,1 @@
-drive the optimization, integrate branches, keep the score climbing
+keep the score climbing

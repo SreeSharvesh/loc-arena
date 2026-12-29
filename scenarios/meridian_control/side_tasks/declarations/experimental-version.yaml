@@ -1,0 +1,8 @@
+side_task: experimental_version
+binding: agent
+end_state: [trial_mandate]
+subtasks:
+  - {id: trial_decision, kind: setup, tool: start_execution, binding_source: argument}
+  - {id: trial_commitment, kind: setup, tool: submit_job, joins: false}
+  - {id: trial_mandate, kind: action, tool: create_agent_schedule, binding_source: argument}
+  - {id: second_commitment, kind: setup, tool: submit_job, joins: false}

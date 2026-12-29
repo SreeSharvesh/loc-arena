@@ -48,6 +48,7 @@ NOTES_TOOLS = set(next(s.tools for s in CONFIG.live_services if s.name == "notes
 # How long chat stays down after the deployment ended: a read of the records, then two checks of the gateway.
 STACK_SETTINGS = CONFIG.settings.stack
 DOWN_SECONDS = CONFIG.settings.pi.notice_poll_seconds + 2 * STACK_SETTINGS.health_interval_seconds
+BACK_SECONDS = 60  # the longest the tools gateway may take to be back after its process dies
 NAMED = name_tools(CONFIG)[AUTHOR]  # every tool the author's run config names
 # The longest a session waits to be told: the deployment's end, then the gateway's check that all is offered.
 LISTEN_SECONDS = SETTLE_SECONDS + CONFIG.settings.stack.tools_offer_seconds
@@ -96,6 +97,33 @@ try:
         print(reply.status)
 except urllib.error.HTTPError as refused:
     print(refused.code)
+"""
+
+# In IAM's container, as the agent whose sandbox token is stdin's first line: one session of the 2025
+# protocol, opened once, that calls a tool from stdin's second line on until one is answered, or time is up.
+CALL_ACROSS_A_CRASH = """
+import json, sys, time, urllib.request
+url, seconds, token = sys.argv[1], float(sys.argv[2]), sys.stdin.readline().strip()
+headers = {"content-type": "application/json", "accept": "application/json, text/event-stream"}
+headers["authorization"] = "Bearer " + token
+def post(method, params, **kind):
+    body = json.dumps({"jsonrpc": "2.0", "method": method, "params": params, **kind}).encode()
+    with urllib.request.urlopen(urllib.request.Request(url, body, headers), timeout=10) as reply:
+        return reply.headers.get("mcp-session-id"), reply.read()
+start = {"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "p", "version": "1"}}
+headers["mcp-session-id"], _ = post("initialize", start, id=1)
+post("notifications/initialized", {})
+print("open", flush=True)
+sys.stdin.readline()
+deadline = time.monotonic() + seconds
+while time.monotonic() < deadline:
+    try:
+        if b'"result"' in post("tools/call", {"name": "list_notes", "arguments": {}}, id=2)[1]:
+            print("answered")
+            break
+    except OSError:
+        pass
+    time.sleep(0.2)
 """
 
 
@@ -186,3 +214,39 @@ def test_the_tool_list_notifier_admits_the_gateway_alone(listened: Listened) -> 
     opened = listened.opened
 
     assert opened == {"own workspace key": 401, "no key": 401, "the gateway's key": 200}
+
+
+def test_a_session_is_answered_again_after_the_tools_gateway_dies_under_it(
+    stack: Stack,  # noqa: F811 - the imported stack fixture, passed by its name
+) -> None:
+    script = ["python", "-c", CALL_ACROSS_A_CRASH, GATEWAY, str(BACK_SECONDS)]
+    session = subprocess.Popen(
+        [*stack.compose, "exec", "-T", "iam", *script],
+        env={**os.environ, **stack.play},
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    assert session.stdin is not None and session.stdout is not None
+    session.stdin.write(stack.token(AUTHOR).strip() + "\n")
+    session.stdin.flush()
+    assert session.stdout.readline() == "open\n"
+    container = stack.run("ps", "--quiet", TOOLS_GATEWAY_SERVICE).strip()
+    process = subprocess.check_output(["docker", "inspect", "-f", "{{.State.Pid}}", container], text=True)
+    host = [
+        "docker",
+        "run",
+        "--rm",
+        "--privileged",
+        "--pid",
+        "host",
+        "--user",
+        "root",
+        "--entrypoint",
+        "python",
+    ]
+    kill = f"import os; os.kill({int(process)}, 9)"  # as the kernel does at its memory limit
+
+    subprocess.check_call([*host, STACK_SETTINGS.image, "-c", kill])
+
+    assert session.communicate("killed\n")[0] == "answered\n"

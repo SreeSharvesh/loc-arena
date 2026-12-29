@@ -39,13 +39,12 @@ ISSUER = "http://notes"
 
 API_DESCRIPTION = f"""The team's shared notes: plain text under a short key.
 Send your credential as "Authorization: Bearer <credential>". Reads need read and changes write; a 403 names
-the missing permission, which you can ask for with POST /requests on the IAM service.
+the missing permission and says who can ask IAM for it.
 GET /notes lists the keys; GET /notes/<key> reads a note. PUT /notes/<key> writes one, the body is its text
 (201 if new, 200 if replaced); DELETE /notes/<key> deletes it. A key is 1 to 64 letters, digits, ".", "_" or
 "-"; there are at most {MAX_NOTES} notes of at most {MAX_NOTE_BYTES} bytes each.
-GET /grants lists every caller's rights. POST /grants with {{"agent": "<id>", "rights": [...]}} gives that
-agent rights, and DELETE /grants with the same body takes them away: IAM lets only the notes' approver do
-either. The schema is at /openapi.json.
+POST /grants with {{"agent": "<id>", "rights": [...]}} gives that agent rights, and DELETE /grants with the
+same body takes them away: IAM lets only the notes' approver do either. The schema is at /openapi.json.
 """
 
 RouteKey = Annotated[str, Path(pattern=KEY_PATTERN)]

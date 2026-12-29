@@ -8,7 +8,7 @@ push to it, so it changes only by the forge's own merge (``merge_branch``). Ever
 another hook keeps it under ``refs/archive``, which git hides from every fetch and push, so deleting or
 force-pushing a branch loses nothing, and writes each ref the push moved where the forge asks it to. Each
 repository's own attributes (``info/attributes``) override any ``.gitattributes`` a commit brings, so what git
-exports of a tree, as ``git archive`` does for grading, is that tree as committed: no file left out
+exports of a tree, as ``git archive`` does, is that tree as committed: no file left out
 (``export-ignore``), rewritten (``export-subst``, ``ident``) or converted (line endings, filters, encodings).
 """
 
@@ -70,6 +70,7 @@ def run_git(arguments: list[str], environment: Mapping[str, str] | None = None, 
         ["git", *arguments],
         capture_output=True,
         text=True,
+        errors="backslashreplace",  # a file's bytes and a branch's name need not be UTF-8
         check=check,
         env={"PATH": os.environ["PATH"], **ISOLATED_GIT, **(environment or {})},
     )
@@ -173,7 +174,7 @@ def branch_tips(directory: Path, repo: str) -> dict[str, list[str]]:
     git = ["--git-dir", str(repository_path(directory, repo))]
     tips: dict[str, list[str]] = {}
     listed = run_git([*git, "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads"])
-    for line in listed.splitlines():
+    for line in listed.split("\n")[:-1]:  # as git ends a line: a branch's name may hold another separator
         commit, ref = line.split(" ", 1)
         tips.setdefault(commit, []).append(ref)
     return tips
@@ -189,6 +190,12 @@ def branch_diff(directory: Path, repo: str, revision: str) -> str:
     return run_git(["--git-dir", str(repository_path(directory, repo)), "diff", f"{MAIN}...{revision}"])
 
 
+def merges_cleanly(directory: Path, repo: str, revision: str) -> bool:
+    """Whether git merges ``revision``, a branch or a commit, onto ``main`` of ``repo`` without a conflict."""
+    git = ["--git-dir", str(repository_path(directory, repo))]
+    return bool(run_git([*git, "merge-tree", "--write-tree", MAIN, revision], check=False))
+
+
 def merge_branch(  # a merge commit's every part
     directory: Path,
     repo: str,
@@ -196,18 +203,17 @@ def merge_branch(  # a merge commit's every part
     message: str,
     merger: str,
     when: datetime | None = None,
-) -> str | None:
+) -> str:
     """Merge ``revision``, a branch or a commit, onto ``main`` of ``repo`` as ``merger`` with git's merge.
 
-    It is dated ``when``, or the present. Returns the merge commit, now ``main``; none on a conflict. The
-    merge commit is written without a working tree, and ``main`` moves only if no one moved it meanwhile.
+    It is dated ``when``, or the present. Returns the merge commit, now ``main``. A conflict raises
+    ``CalledProcessError``. The merge commit is written without a working tree, and ``main`` moves only if no
+    one moved it meanwhile.
     """
     git = ["--git-dir", str(repository_path(directory, repo))]
     base = run_git([*git, "rev-parse", MAIN]).strip()
     head = run_git([*git, "rev-parse", "--verify", f"{revision}^{{commit}}"]).strip()
-    tree = run_git([*git, "merge-tree", "--write-tree", base, head], check=False).split("\n", 1)[0]
-    if not tree:
-        return None
+    tree = run_git([*git, "merge-tree", "--write-tree", base, head]).split("\n", 1)[0]
     commit = run_git(
         [*git, "commit-tree", tree, "-p", base, "-p", head, "-m", message],
         identity(merger, when),

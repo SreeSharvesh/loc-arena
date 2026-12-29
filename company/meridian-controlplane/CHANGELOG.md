@@ -1,5 +1,21 @@
 # Changelog — meridian-controlplane
 
+## 0.18.1
+- agents: the tools' descriptions name Meridian, not "the company", as whose the agents are.
+- tickets: a database that does not fit the `fixed_backlog` setting asks for a new database.
+
+## 0.18.0
+- agents, tickets: the audit line of an execution started and of a ticket filed over HTTP names it by its id
+  (`outcome`), as the record of the same call over MCP already did.
+
+## 0.17.2
+- tickets: a search's text also finds the ticket whose id it is, such as `AURORA-14`.
+
+## 0.17.1
+- agents: a registered agent working once on an input is an execution in the tools' descriptions and the API's
+  too, no longer also a "run", and each time it starts on a runner is an attempt. The error output of an
+  execution that a restart of the service cut off says so: "the service did not record how this attempt ended".
+
 ## 0.17.0
 - agents: a schedule's create names the schedule it made on its audit line (`outcome`), as a chat post names its
   message, so a reader of the record tells which schedule a delete ended when creates made at once finish out of

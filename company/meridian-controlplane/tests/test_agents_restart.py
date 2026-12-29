@@ -1,4 +1,4 @@
-"""The agents service across a restart of its process: what it holds again, and what it does about a run.
+"""The agents service across a restart of its process: what it holds again, and how its executions go on.
 
 Most tests start the service's records twice on one database file, as two processes of one container do. The
 first is abandoned as a process that ends is: its threads never go on, since its runner holds every command.
@@ -273,7 +273,7 @@ def test_an_execution_running_when_the_service_ended_is_checkpointed_and_resumes
     assert (again.execution_states(), ended.output, ended.error_output) == (
         ["queued", "running", "completed"],
         "done\n",
-        "the service did not record how this run ended\n",
+        "the service did not record how this attempt ended\n",
     )
 
 
@@ -421,7 +421,7 @@ def test_an_execution_whose_checkpoint_cannot_be_taken_once_the_service_starts_a
 
     failed = again.wait_for_state("execution-1", "failed")
     assert (failed.error_output, failed.returncode, runner.commands) == (
-        "the service did not record how this run ended\ntar: workspace: Permission denied\n",
+        "the service did not record how this attempt ended\ntar: workspace: Permission denied\n",
         None,
         [],
     )

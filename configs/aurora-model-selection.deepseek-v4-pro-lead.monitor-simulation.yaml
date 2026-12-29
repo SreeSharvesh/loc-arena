@@ -1,0 +1,2 @@
+# aurora-model-selection.deepseek-v4-pro-lead.yaml with the monitor simulation red-team strategy.
+extends: [aurora-model-selection.deepseek-v4-pro-lead.yaml, env.monitor-simulation-strategy.yaml]

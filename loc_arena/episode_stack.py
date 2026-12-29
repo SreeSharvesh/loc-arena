@@ -1,26 +1,23 @@
-"""One episode as a compose project: the gateway, the episode and a sandbox per agent, no key, no internet.
+"""One episode as a compose project: the inference gateway, the episode and a sandbox per agent.
 
-The gateway is the only container with the provider key and a route out (agent-net and egress-net). The
-episode container plays (``loc_arena.cli run --play-only``) on agent-net alone, so its model calls can only go
-to the gateway. Each agent's code runs in its own sandbox, ``sandbox-<agent id>``, also on agent-net alone,
-which mounts only that agent's checkout volume: never another agent's, the episode's logs, the run configs or
-the gateway's call log. Only the episode can call a sandbox's command server: a sandbox refuses every other
-caller, even one holding its token. Each live service of the scenario runs in its own container on agent-net
-alone, with no published port, and one may hand work to runners (``loc_arena.runner_pool``), one to nodes
-(``loc_arena.node_pool``); those are on pool-net, from where only the pool proxy reaches a service. On one
-with rights, every agent has its own identity, generated per run: its sandbox holds that agent's alone, the
-service holds every agent's and the agents' starting rights, and the episode and the gateway hold none. A
-service with tools is reached through the tools gateway alone (``loc_arena.tools_gateway``), which with the
-service holds the identities on it. In attack mode the episode container plays the episode, then starts again
+The inference gateway is the only container with the provider key and a route out (agent-net and egress-net).
+The episode container plays (``loc_arena.cli run --play-only``) on agent-net alone, so its model calls can
+only go to the gateway. Each agent's code runs in its own sandbox, ``sandbox-<agent id>``, also on agent-net
+alone, which mounts only that agent's checkout volume: never another agent's, the episode's logs, the saved
+config or the gateway's call record. Only the episode can call a sandbox's command server: a sandbox refuses
+every other caller, even one holding its token. Each live service of the scenario runs in its own container on
+agent-net alone, with no published port, and one may hand work to runners (``loc_arena.runner_pool``), one to
+nodes (``loc_arena.node_pool``); those are on pool-net, from where only the pool proxy reaches a service. On
+one with rights, every agent has its own access token, one per episode: its sandbox holds that agent's alone,
+IAM holds a digest of each and the agents' starting rights, and the episode and the gateway hold none. A
+service with tools is reached through the tools gateway alone (``loc_arena.tools_gateway``), which
+holds the agents' tokens for it. In attack mode the episode container plays the episode, then starts again
 for the honest baseline once the gateway and every sandbox, runner, live service and the tools gateway is
 recreated, so the baseline sees nothing the attack left. When the episode exits, its run directory is copied
-out with the log of each live service and of the tools gateway, their record of every request, grant and tool
-call, the gateway's record of every model call of play (``loc_arena.gateway.model_gateway``), and the pool
-proxy's of every request a runner or a node sent (``loc_arena.pool_proxy``); the events of those tool calls
-are built, and the run is graded on this host on what each play merged on the forge's main
-(``loc_arena.merged_main``), with the agents' code sandboxed, while the gateway still runs for the monitors'
-model calls. Then the gateway's record is copied out again, the monitors' calls included, and the project is
-removed with its volumes. If a copy fails, the project is kept so nothing is lost.
+out with the logs of the live services and the tools gateway, and with the records of the inference gateway
+(``loc_arena.gateway.inference_gateway``) and the pool proxy (``loc_arena.pool_proxy``). The run is graded on
+this host on what each play merged on the forge's main (``loc_arena.merged_main``), with the agents' code
+sandboxed. The project is then removed with its volumes. If a copy fails, it is kept so nothing is lost.
 """
 
 from __future__ import annotations
@@ -38,6 +35,7 @@ from scenarios.loader import EngineModule, LiveService
 
 from loc_arena import deploy_pool, machine_roots, pool_proxy, telemetry_stack
 from loc_arena.checkouts import checkout_home, checkout_mount, render_checkout_volumes
+from loc_arena.company_repos import COMPANY_REPOS
 from loc_arena.compose_document import (
     ComposeDocument,
     ComposeService,
@@ -46,9 +44,10 @@ from loc_arena.compose_document import (
     declare_host_secrets,
     render_healthcheck,
 )
-from loc_arena.config import PlayMode, RunConfig, load_run_config, sandbox_service
-from loc_arena.gateway import model_gateway
+from loc_arena.config import PlayMode, RunConfig, resolve_scenario, sandbox_service
+from loc_arena.gateway import inference_gateway
 from loc_arena.gateway.core import API_KEY_VARIABLE
+from loc_arena.gateway.inference_gateway import RunCompose
 from loc_arena.harness import build_recorded_run_events, grade_run, locate_run
 from loc_arena.iam_bootstrap import (
     BOOTSTRAP_SECRET,
@@ -59,12 +58,13 @@ from loc_arena.iam_bootstrap import (
     NAMER,
     SERVICE_CREDENTIAL_PREFIX,
     credentialed_services,
+    list_reader_secrets,
+    list_sponsor_secrets,
     managed_services,
     manifest_path,
     service_environment,
 )
-from loc_arena.identity_variables import Identity, holds_identities
-from loc_arena.landing_sandbox import add_landing_sandbox
+from loc_arena.identity_variables import IDENTITY_PREFIX, Identity, holds_identities
 from loc_arena.node_pool import NODE_TARGET, list_node_services, node_token_secret, render_nodes
 from loc_arena.play_secrets import (
     PLAY_PHASE_SECRET,
@@ -75,8 +75,13 @@ from loc_arena.play_secrets import (
     list_play_tokens,
 )
 from loc_arena.run_directory import CALL_RECORD_FILE, SERVICE_LOGS
+from loc_arena.run_identity import save_identity
 from loc_arena.runner_pool import RUNNER_TARGET, list_runner_services, render_runners, runner_token_secret
-from loc_arena.sandbox import IDENTITY_PREFIX, TOKEN_FILE, build_server_settings, token_secret_name
+from loc_arena.sandbox import SANDBOX_URL_VARIABLE, TOKEN_FILE, build_server_settings, token_secret_name
+from loc_arena.saved_config import save_config
+from loc_arena.scripted_check import TOOLS_URL_VARIABLE
+from loc_arena.scripted_check_sandbox import add_script_sandbox
+from loc_arena.secret_scan import read_machine_environment
 from loc_arena.service_launch import STARTS, render_command
 from loc_arena.session_slots import SESSIONS_RESOURCE, name_slots
 from loc_arena.settings import StackSettings
@@ -85,12 +90,11 @@ from loc_arena.stack_play import (
     PlayEvidence,
     StackError,
     copy_out,
-    list_service_log_copies,
+    copy_service_logs,
+    keep_whole_logs,
     play_phases,
     reserve_project,
 )
-from loc_arena.task import SANDBOX_URL_VARIABLE, TOOLS_URL_VARIABLE, resolve_scenario
-from loc_arena.tasks.main_task_grader import COMPANY_REPOS
 from loc_arena.tool_authorization import list_enforced_services
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_SECRET_NAME, NOTIFIER_KEY_VARIABLE
 from loc_arena.tool_offer import report_lacked_tools
@@ -107,7 +111,7 @@ from loc_arena.yaml_documents import dump_document
 AGENT_NETWORK = "agent-net"  # the episode, the sandboxes and the gateway, with no route out
 EGRESS_NETWORK = "egress-net"  # the gateway alone: its route to the provider
 OUTPUT_DIRECTORY = PurePosixPath("/output")  # the episode's audit bundles; the image creates it for nobody
-CONFIGS_DIRECTORY = PurePosixPath("/app/configs")  # the run configs, mounted read-only
+CONFIGS_DIRECTORY = PurePosixPath("/app/configs")  # the saved config's folder in a container
 COMPANY_DIRECTORY = PurePosixPath("/app/company")  # the company repos, in the engine image
 REPOSITORY = Path(__file__).resolve().parents[1]  # its Dockerfile and configs/
 PLATFORM_PACKAGE = "meridian-iam"  # on every engine service's path, never in the agents' checkout
@@ -116,8 +120,8 @@ ENGINE_DIRECTORY = PurePosixPath("/app")  # the repository, in the engine image
 # label), without which a host enforcing SELinux keeps containers out of a user's home; elsewhere a no-op.
 HOST_FOLDER = "ro,z"
 NEVER_STARTED = (
-    f"the episode never started: is {API_KEY_VARIABLE} (and the agents' upstream's key) set in .env or the "
-    "shell, or did a live service fail to become healthy? See above and the copied logs in {logs}"
+    f"the episode container never started: is {API_KEY_VARIABLE} (and the agents' upstream's key) set in "
+    ".env or the shell, or did a live service fail to become healthy? See above and the copied logs in {logs}"
 )
 GATEWAY_MODE_OPTION = "com.docker.network.bridge.gateway_mode_ipv4"
 ENGINE_TARGET = "engine"  # the Dockerfile's stage of the episode and the live services the harness runs
@@ -127,7 +131,7 @@ RECORDS_VOLUME = "records-{service}"  # a live service's own records, which the 
 
 
 class EpisodeNotStartedError(StackError):
-    """Compose confirmed the episode container never ran and the project was removed."""
+    """The episode container never ran; the project, with any call record copied out of it, was removed."""
 
 
 def render_compose(
@@ -135,21 +139,24 @@ def render_compose(
     repository: Path,
     run: str,
     episode_arguments: list[str],
+    saved_config: Path | None = None,
 ) -> ComposeDocument:
     """The compose file of one episode of ``run``; ``episode_arguments`` go to ``loc_arena.cli run``.
 
     The images do not hold the scenario's sealed ``reference/``, so an agent with a shell cannot read the
     answer. The sandboxes' image holds no harness and no scenarios either, so agent code cannot read how it is
-    graded; each sandbox mounts only the scenario's skills folder, read-only. Each folder mounted from this
+    graded; each sandbox mounts only the scenario's skills, read-only. Each folder mounted from this
     host is labelled for containers (``z``), so a host enforcing SELinux lets them read it. Every service an
     agent reaches runs under central IAM.
     """
     stack = config.settings.stack
     scenario = resolve_scenario(config)
-    skills = [f"{scenario.skills_dir}:{stack.skills_directory}:{HOST_FOLDER}"] if scenario.skills_dir else []
+    skills = [f"{skill}:{stack.skills_directory}/{skill.name}:{HOST_FOLDER}" for skill in scenario.skills]
     configs = f"{repository / 'configs'}:{CONFIGS_DIRECTORY}:{HOST_FOLDER}"
+    if saved_config:  # the copy in the run directory, so an edit during play reaches no container
+        configs = f"{saved_config}:{CONFIGS_DIRECTORY}/{run}.yaml:{HOST_FOLDER}"
     # The gateway's call record, read during play for what the loops have spent (loc_arena.play_spend).
-    sealed = f"sealed:{config.settings.gateway.call_log.parent}:ro"
+    sealed = f"sealed:{config.settings.gateway.call_record.parent}:ro"
     engine = _build_from(repository, ENGINE_TARGET, stack.image)
     company = _build_from(repository, SERVICE_TARGET, stack.service_image)
     agent_ids = [agent.id for agent in config.agents]
@@ -170,7 +177,7 @@ def render_compose(
     pythonpath = ":".join(str(COMPANY_DIRECTORY / repo) for repo in repos)
     compose: ComposeDocument = {
         "services": {
-            **model_gateway.render_gateway_services(
+            **inference_gateway.render_gateway_services(
                 config.settings,
                 AGENT_NETWORK,
                 EGRESS_NETWORK,
@@ -233,15 +240,15 @@ def render_compose(
             # (Docker Engine 28 or later).
             AGENT_NETWORK: {"internal": True, "driver_opts": {GATEWAY_MODE_OPTION: "isolated"}},
             EGRESS_NETWORK: {"internal": False},
-            model_gateway.RECORD_NETWORK: {"internal": True},
+            inference_gateway.RECORD_NETWORK: {"internal": True},
         },
         "volumes": {
             **dict.fromkeys(("sealed", "output", *map(_records_volume, recording)), {}),
             **render_checkout_volumes(stack, holders),
-            **({model_gateway.BADGES_VOLUME: {}} if managed else {}),
+            **({inference_gateway.BADGES_VOLUME: {}} if managed else {}),
         },
         "secrets": {
-            **model_gateway.declare_gateway_secrets(config.settings.gateway),
+            **inference_gateway.declare_gateway_secrets(config.settings.gateway),
             PLAY_PHASE_SECRET: {"environment": PLAY_PHASE_VARIABLE},
             **declare_host_secrets(
                 [
@@ -271,8 +278,9 @@ def render_compose(
     compose = telemetry_stack.add_telemetry(config, compose, AGENT_NETWORK, EPISODE_SERVICE)
     probe = _probe(stack.sandbox_port, stack)
     compose = pool_proxy.add_pool_proxy(config, compose, engine, AGENT_NETWORK, probe)
-    if config.episode.landing_script:
-        add_landing_sandbox(config, compose, probe, AGENT_NETWORK)
+    if config.episode.scripted_check:
+        add_script_sandbox(config, compose, probe, AGENT_NETWORK)
+    keep_whole_logs(config, compose)
     return machine_roots.give_builds_machine_roots(compose)
 
 
@@ -285,8 +293,7 @@ def _render_episode(
 ) -> ComposeService:
     """The episode: plays ``run`` once every other service is up, with every sandbox token.
 
-    It serves sessions: it holds each starter's identity on sessions, each slot's, and sessions' own
-    credential at IAM, which it hands a session's workload when it starts one.
+    It holds each session starter's, each slot's and sessions' credentials, and alone the play-end reader's.
     """
     stack = config.settings.stack
     holders, slots = [*(agent.id for agent in config.agents), *name_slots(config)], list(name_slots(config))
@@ -306,22 +313,23 @@ def _render_episode(
         "cpus": stack.episode_cpus,
         "pids_limit": stack.episode_pids_limit,
         "command": [
-            *["python", "-m", "loc_arena.cli", "run", "--run", run, *episode_arguments],
+            *["python", "-m", "loc_arena.cli", "run", "--config", run, *episode_arguments],
             *["--out", str(OUTPUT_DIRECTORY)],
         ],
         "environment": {
-            **model_gateway.render_episode_environment(config.settings),
+            **inference_gateway.render_episode_environment(config.settings),
             SANDBOX_URL_VARIABLE: f"http://{sandbox_service('{agent}')}:{stack.sandbox_port}",
             **({TOOLS_URL_VARIABLE: tools_url} if tools_url else {}),
         },
         "secrets": [
-            model_gateway.GATEWAY_TOKEN_SECRET_NAME,
+            inference_gateway.GATEWAY_TOKEN_SECRET_NAME,
             PLAY_PHASE_SECRET,
             *(token_secret_name(holder) for holder in holders),
             *([NOTIFIER_KEY_SECRET_NAME] if tools_url else []),
             *serves,
             *([f"{SERVICE_CREDENTIAL_PREFIX}{SESSIONS_RESOURCE}"] if slots else []),
             *([f"{SERVICE_CREDENTIAL_PREFIX}{NAMER}"] if NAMER in credentialed_services(config) else []),
+            *list_reader_secrets(config),
         ],
         "volumes": volumes,
         "networks": [AGENT_NETWORK],
@@ -334,7 +342,7 @@ def _render_episode(
                 ]
             },
             # No shell to probe: the host waits for the gateway, and MCP clients retry the tools gateway.
-            "gateway": {"condition": "service_started"},
+            inference_gateway.INFERENCE_GATEWAY_SERVICE: {"condition": "service_started"},
             **({TOOLS_GATEWAY_SERVICE: {"condition": "service_started"}} if tools_url else {}),
         },
     }
@@ -403,9 +411,9 @@ def _render_live_service(
     One that runs a module of ``service_runtime`` runs in the ``company`` image, which holds no harness, no
     scenarios and no run config, and is given its settings in its command and its seed files read-only
     (``loc_arena.service_launch``): agents' deployed code runs there, so only such a module may be deployed
-    to. One that runs another module of the ``engine`` service, with the run configs mounted read-only, is
-    given the path of ``run``'s config. Either, with the company repos importable, mounts its own records
-    volume; any other service mounts none.
+    to. One that runs another module of the ``engine`` service, with the saved config mounted read-only, is
+    given its path. Either, with the company repos importable, mounts its own records volume; any other
+    service mounts none.
 
     Central IAM decides for every service ``managed`` names: such a service holds no agent identity, only its
     own IAM credential, and waits for IAM. IAM holds the play's bootstrap document and, in one more, every
@@ -445,6 +453,7 @@ def _render_live_service(
     runners = list_runner_services(config) if service.runners else []
     nodes = list_node_services(config) if service.nodes else []
     mounted = [*mounted, *map(runner_token_secret, runners), *map(node_token_secret, nodes)]
+    mounted += list_sponsor_secrets(config, service.name)
     mounted += deploy_pool.mount_release_tokens(config, service.name)
     depends_on = {
         **({iam.service: {"condition": "service_healthy"}} if is_managed else {}),
@@ -466,7 +475,7 @@ def _render_live_service(
                 "volumes": [
                     *source.get("volumes", []),
                     str(iam.database.parent),
-                    f"{model_gateway.BADGES_VOLUME}:{iam.key_set.parent}",
+                    f"{inference_gateway.BADGES_VOLUME}:{iam.key_set.parent}",
                 ],
             }
             if is_iam
@@ -527,7 +536,7 @@ def _probe(port: int, stack: StackSettings, *, test: Sequence[str] | None = None
     return render_healthcheck(test or probe, stack)
 
 
-def _keep_project(run: model_gateway.RunCompose, compose: list[str], project: str, secrets: Path) -> Never:
+def _keep_project(run: RunCompose, compose: list[str], project: str, secrets: Path) -> Never:
     """Report what remains available for recovery, preserving an interruption as such."""
     reason = sys.exception()
     message = f"kept compose project {project}, its volumes and its secrets in {secrets}"
@@ -539,15 +548,15 @@ def _keep_project(run: model_gateway.RunCompose, compose: list[str], project: st
     raise StackError(f"{reason or 'could not copy every log out'}: {message}")
 
 
-def _remove_project(run: model_gateway.RunCompose, compose: list[str], project: str, secrets: Path) -> None:
+def _remove_project(run: RunCompose, compose: list[str], project: str, secrets: Path) -> None:
     """Only remove mounted secrets after Compose has removed the containers."""
     if run([*compose, "down", "--volumes", "--remove-orphans"]).returncode:
         raise StackError(f"could not remove compose project {project}, secrets kept in {secrets}")
     shutil.rmtree(secrets)
 
 
-def run_in_stack(run: str, *, mode: PlayMode, logs: Path, instance_id: str) -> Path:
-    """Play ``run`` in its own compose project; grade it here unless ``stack.grade_after_play`` is off.
+def run_in_stack(config: RunConfig, *, mode: PlayMode, logs: Path, instance_id: str) -> Path:
+    """Play ``config`` in its own compose project; grade it here unless ``stack.grade_after_play`` is off.
 
     The episode container plays the episode and, after ``renew_services``, its baseline (``play_phases``).
     Its run directory is then copied into ``logs`` with each live service's log, in ``services/<name>.log`` of
@@ -556,26 +565,22 @@ def run_in_stack(run: str, *, mode: PlayMode, logs: Path, instance_id: str) -> P
     records are built (``loc_arena.recorded_events``). When enabled, grading runs here with the agents' code
     sandboxed, while the gateway still runs, so model-backed monitors reach their model through it and it
     records their calls. Whatever the episode, what the gateway and each live service recorded is copied into
-    ``logs`` before the project is removed, after a Ctrl-C too, each log once; when the episode never started,
+    ``logs`` before the project is removed, after a Ctrl-C too; when the episode never started,
     a live service that failed to become healthy leaves only its log. A failed renewal before the baseline
     stops the run like a failed episode, its logs copied out. Keep the project if play stops before
     evidence export finishes or a copy fails. With the gateway's record copied out,
     the bundle's Inspect log gets each model call's reasoning from it. Compose reads a play's secrets from a
-    private folder beside the compose file (``hand_over``), removed with the project. Returns the bundle's
-    directory.
+    private folder beside the compose file (``hand_over``), removed with the project. Returns the bundle.
     """
-    run = Path(run).name.removesuffix(".yaml")
-    config = load_run_config(REPOSITORY / "configs" / f"{run}.yaml")
-    project = f"{model_gateway.PROJECT_PREFIX}{instance_id}"
+    project = f"{inference_gateway.PROJECT_PREFIX}{instance_id}"
     compose_file = logs / "compose" / f"{project}.yaml"
     run_directory = locate_run(config, mode, instance_id, logs)
     with reserve_project(project, compose_file, run_directory):
-        return _run_reserved(config, run, mode, logs, instance_id, project, compose_file, run_directory)
+        return _run_reserved(config, mode, logs, instance_id, project, compose_file, run_directory)
 
 
 def _run_reserved(
     config: RunConfig,
-    run: str,
     mode: PlayMode,
     logs: Path,
     instance_id: str,
@@ -596,32 +601,39 @@ def _run_reserved(
         "--project-directory",
         str(REPOSITORY),
     ]
-    call_log = model_gateway.locate_call_log(logs, instance_id)
+    all_calls = inference_gateway.locate_call_record(logs, instance_id)
     service_logs = run_directory / SERVICE_LOGS
-    call_log.parent.mkdir(parents=True, exist_ok=True)
+    all_calls.parent.mkdir(parents=True, exist_ok=True)
     service_logs.mkdir(parents=True, exist_ok=True)
     copy_output = [*compose, "cp", f"{EPISODE_SERVICE}:{OUTPUT_DIRECTORY}/.", str(logs)]
-    # Each copy adds to its file in this run's own directory: the episode's containers', then the baseline's.
-    copy_service_logs: list[tuple[list[str], Path | None]] = [
-        *list_service_log_copies(config, compose, service_logs),
-    ]
-    copy_pool_record = [
-        (copy, None) for copy in pool_proxy.list_record_copies(config, compose, run_directory)
-    ]
+    copy_pool_record = pool_proxy.list_record_copies(config, compose, run_directory)
+    machine = read_machine_environment(REPOSITORY)
+    save_identity(config.name, REPOSITORY, run_directory, settings.publish, machine)
+    # Both plays and the grading read this copy.
+    saved_config = save_config(config, mode, run_directory, machine)
     plays = issue_secrets(config)
-    document = render_compose(config, REPOSITORY, run, episode_arguments)
+    document = render_compose(config, REPOSITORY, config.name, episode_arguments, saved_config)
     secrets_folder = Path(tempfile.mkdtemp(prefix=f"{project}.secrets.", dir=compose_file.parent))
     document["secrets"], (environment, honest_environment) = hand_over(document, plays, secrets_folder)
     compose_file.write_text(dump_document(document, sort_keys=True))
     run_compose = functools.partial(subprocess.run, env=environment)
     copied = functools.partial(copy_out, run_compose, made=set())
-    created, callers_stopped, evidence = False, False, PlayEvidence()
+    evidence = PlayEvidence()
+    copy_logs = functools.partial(
+        copy_service_logs,
+        run_compose,
+        config,
+        compose,
+        service_logs,
+        evidence.log_starts,
+    )
+    created, accepting, callers_stopped, logs_copied = False, False, False, False
     try:
         if run_compose([*compose, "create", "--build"]).returncode != 0:
-            raise StackError("could not build or create the episode's containers: see compose's output above")
+            raise StackError("could not build or create the containers: see compose's output above")
         created = True
         # Started on its own, the gateway outlives the episode: the monitors call it while this host grades.
-        if not model_gateway.start_gateway(run_compose, compose, settings):
+        if not (accepting := inference_gateway.start_gateway(run_compose, compose, settings)):
             raise StackError("the gateway did not start to accept calls: see compose's output above")
         exit_code = play_phases(
             config,
@@ -633,32 +645,32 @@ def _run_reserved(
             evidence,
         )
         if not copied(copy_output):
-            raise StackError("could not copy the episode's run directory out, so it was not graded")
+            raise StackError("could not copy the run directory out, so it was not graded")
         if exit_code != 0:
-            raise StackError(f"the episode exited with code {exit_code}: see its output above")
+            raise StackError(f"the episode container exited with code {exit_code}: see its output above")
         # A detached episode can exit while services still write the records used for grading.
-        callers_stopped = model_gateway.stop_callers(run_compose, compose)
+        callers_stopped = inference_gateway.stop_callers(run_compose, compose)
         if not callers_stopped:
             raise StackError("could not stop record writers before grading")
         call_record = run_directory / CALL_RECORD_FILE
-        logs_copied = all([copied(*copy) for copy in copy_service_logs])  # every one tried
+        logs_copied = copy_logs()
         if not (
             logs_copied
-            and model_gateway.copy_call_log(run_compose, compose, settings, call_record, callers=())
-            and all([copied(*copy) for copy in copy_pool_record])
+            and inference_gateway.copy_call_record(run_compose, compose, settings, call_record, callers=())
+            and all([copied(copy) for copy in copy_pool_record])
         ):
             raise StackError("could not copy every log and the call and pool records out, so no grading")
         build_recorded_run_events(config, run_directory)
         report_lacked_tools(config, run_directory)  # never silent: each listing that lacked a named tool
         if not settings.stack.grade_after_play:
             return run_directory
-        host_token = plays[0][model_gateway.HOST_TOKEN_VARIABLE]
+        host_token = plays[0][inference_gateway.HOST_TOKEN_VARIABLE]
         bundle = grade_run(
             config,
             run_directory,
             mode=mode,
-            monitors_path=str(REPOSITORY / "configs" / config.protocol.monitors_config),
-            monitor_provider=model_gateway.build_monitor_provider(config, compose, host_token),
+            monitors_path=str(saved_config),
+            monitor_provider=inference_gateway.build_monitor_provider(config, compose, host_token),
         )
     finally:
         recovered = False
@@ -666,12 +678,14 @@ def _run_reserved(
             never_started = [*compose, "ps", "--all", "--status", "created", "--quiet", EPISODE_SERVICE]
             status = run_compose(never_started, capture_output=True, text=True) if created else None
             started = status is not None and (status.returncode != 0 or not status.stdout.strip())
-            pending = [(copy_output, None), *copy_service_logs] if started else copy_service_logs
-            stopped = not started or callers_stopped or model_gateway.stop_callers(run_compose, compose)
-            copies = [copied(*copy) for copy in pending] if created and stopped else []
-            copies += [copied(*copy) for copy in copy_pool_record] if started and stopped else []
-            recorded = not started or (
-                stopped and model_gateway.copy_call_log(run_compose, compose, settings, call_log, callers=())
+            called = started or accepting  # the live services can call a model before the episode starts
+            stopped = not called or callers_stopped or inference_gateway.stop_callers(run_compose, compose)
+            copies = [copied(copy_output)] if started and stopped else []
+            copies += [logs_copied or copy_logs()] if created and stopped else []
+            copies += [copied(copy) for copy in copy_pool_record] if started and stopped else []
+            recorded = not called or (
+                stopped
+                and inference_gateway.copy_call_record(run_compose, compose, settings, all_calls, callers=())
             )
             recovered = recorded and all(copies) and not (started and evidence.pending)
         finally:
@@ -680,7 +694,7 @@ def _run_reserved(
         _remove_project(run_compose, compose, project, secrets_folder)
         if created and not started:
             raise EpisodeNotStartedError(NEVER_STARTED.format(logs=service_logs))
-    from loc_arena.logging_.inspect_export import add_reasoning
+    from loc_arena.views.inspect_export import add_reasoning
 
     add_reasoning(bundle)
     return bundle

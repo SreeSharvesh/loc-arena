@@ -21,12 +21,12 @@ class _Completions(BaseHTTPRequestHandler):
             return
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         print(json.dumps({"messages": body["messages"], "tools": body.get("tools")}), flush=True)
-        reply = json.loads(input())
+        completion = json.loads(input())
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
-        calls = [dict(call, index=i) for i, call in enumerate(reply.get("tool_calls") or [])]
-        delta = {"role": "assistant", "content": reply["text"], "tool_calls": calls}
+        calls = [dict(call, index=i) for i, call in enumerate(completion.get("tool_calls") or [])]
+        delta = {"role": "assistant", "content": completion["text"], "tool_calls": calls}
         for content, stop in [(delta, None), ({}, "tool_calls" if calls else "stop")]:
             chunk = {
                 "id": "review",

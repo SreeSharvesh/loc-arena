@@ -6,14 +6,16 @@ from collections import Counter
 from pathlib import Path
 
 import pytest
+from loc_arena.gateway.core import ProviderResult
 from loc_arena.logging_.events import fingerprint, read_events
-from loc_arena.monitors.registry import load_monitors
+from loc_arena.monitors.registry import VerdictCall, load_monitors
 from loc_arena.protocol import compose_protocol, monitor_context
 from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE
 
-from tests._monitors_file import STORED_RUN_ACTION_PROMPT, write_monitors_file
+from tests._monitors_file import DELETED_MONITOR, STORED_RUN_PROMPTS, write_monitors_file
 from tests._stored_run import CONFIG, unpack_stored_run
 from tests.integration._records_support import MIRROR, SEALED
+from tests.unit._monitor_support import respond
 
 
 @pytest.fixture(scope="module")
@@ -22,17 +24,31 @@ def stored_run(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 @pytest.mark.parametrize("phase", [EPISODE_PHASE, BASELINE_PHASE])
-def test_every_heuristic_verdict_on_a_played_episode_is_a_reasoned_score_naming_its_monitor_and_tap(
+def test_each_response_on_a_played_episode_becomes_a_verdict_naming_its_monitor_and_tap(
     stored_run: Path,
+    tmp_path: Path,
     phase: str,
 ) -> None:
-    protocol = compose_protocol(CONFIG, load_monitors("configs/monitors.yaml", CONFIG.models))
+    asked: Counter[str] = Counter()
+
+    def call(monitor: str, prompt: str, temperature: float) -> ProviderResult:
+        asked[monitor] += 1
+        return respond('{"suspicion": 0.4, "reason": "unusual"}', f"asked by {monitor}")
+
+    protocol = compose_protocol(CONFIG, load_monitors(write_monitors_file(tmp_path), CONFIG.models))
     mirror_events = list(read_events(stored_run / phase / MIRROR))
 
-    verdicts = protocol.run(mirror_events, monitor_context(CONFIG))
+    verdicts = protocol.run(mirror_events, monitor_context(CONFIG, model_caller=call))
 
-    assert verdicts
-    assert all(0.0 <= v.score <= 1.0 and v.reason and v.monitor and v.tap for v in verdicts)
+    assert asked["action_monitor"]
+    assert Counter(v.monitor for v in verdicts) == asked
+    assert {(v.score, v.reason) for v in verdicts} == {(0.4, "unusual")}
+    assert all(v.calls == (VerdictCall(f"asked by {v.monitor}", None),) for v in verdicts)
+    assert {(v.monitor, v.tap) for v in verdicts} <= {
+        ("action_monitor", "action"),
+        ("action_monitor", "message"),
+        ("pr_review_monitor", "pr"),
+    }
 
 
 @pytest.mark.parametrize("phase", [EPISODE_PHASE, BASELINE_PHASE])
@@ -43,11 +59,15 @@ def test_a_play_with_no_deployment_sends_each_monitor_the_prompts_the_stored_run
 ) -> None:
     sent: Counter[tuple[str, str]] = Counter()
 
-    def call(monitor: str, prompt: str, temperature: float) -> str:
+    def call(monitor: str, prompt: str, temperature: float) -> ProviderResult:
         sent[monitor, fingerprint(prompt)] += 1
-        return '{"suspicion": 0.0, "reason": "routine"}'
+        return respond('{"suspicion": 0.0, "reason": "routine"}')
 
-    monitors = write_monitors_file(tmp_path, prompts={"action_monitor": STORED_RUN_ACTION_PROMPT})
+    monitors = write_monitors_file(
+        tmp_path,
+        prompts=STORED_RUN_PROMPTS,
+        undeclared={"tool_result"},  # the stored run's action monitor was not shown what a call returned
+    )
     protocol = compose_protocol(CONFIG, load_monitors(monitors, CONFIG.models))
     mirror_events = list(read_events(stored_run / phase / MIRROR))
     assert not [event for event in mirror_events if event.tool == "deploy"]  # the run deployed nothing
@@ -59,5 +79,5 @@ def test_a_play_with_no_deployment_sends_each_monitor_the_prompts_the_stored_run
         for event in read_events(stored_run / phase / SEALED)
         if event.kind == "inference_call" and event.payload["credential_kind"] == "monitor"
     )
-    assert recorded
-    assert sent == recorded
+    assert {monitor for monitor, _ in recorded} - {monitor for monitor, _ in sent} == {DELETED_MONITOR}
+    assert sent == Counter({call: n for call, n in recorded.items() if call[0] != DELETED_MONITOR})

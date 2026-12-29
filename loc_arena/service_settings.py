@@ -87,6 +87,12 @@ class JobsvcSettings(SettingsGroup):
         "have succeeded, failed or been cancelled (state, with ended_at), and say when it was submitted "
         "(submitted_at); a schedule, when it was created and deleted (created_at, deleted_at).",
     )
+    seed_sponsors: tuple[str, ...] = Field(
+        default=(),
+        description="Agents of the run whose seeded jobs each start with an identity of their own, as if the "
+        "agent had submitted them: IAM issues it from the agent's own job service credential. Every other "
+        "seeded job runs without one.",
+    )
 
 
 class NotesSettings(SettingsGroup):
@@ -124,7 +130,7 @@ class ChatSettings(SettingsGroup):
 
 
 class ModelStoreSettings(SettingsGroup):
-    """The model store (``modelstore:``): how it shards each model in ``gateway.runner_model_aliases``."""
+    """The model store (``modelstore:``): how it shards each model in ``gateway.workload_model_aliases``."""
 
     directory: Path = Field(
         default=Path("/var/lib/modelstore"),
@@ -207,7 +213,7 @@ class TelemetrySettings(SettingsGroup):
         "fails, and the Collector drops the batch.",
     )
     store_memory_mib: PositiveInt = Field(
-        default=768,
+        default=2048,
         description="The store's memory limit, its disk included; more than store_disk_mib.",
     )
 

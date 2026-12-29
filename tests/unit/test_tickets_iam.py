@@ -15,7 +15,7 @@ from typing import Any
 import anyio
 import httpx2
 import pytest
-from loc_arena.config import load_run_config
+from loc_arena.config_loader import load_run_config
 from loc_arena.event_builders import build_events, build_events_from_service_request
 from loc_arena.iam_seed import REPOSITORY
 from loc_arena.service_launch import start_tickets
@@ -32,6 +32,7 @@ from meridian_iam.contracts import ManifestError, load_manifest
 from meridian_iam.core import Iam
 from meridian_iam.integration import Guard
 from meridian_iam.service import create_app
+from tests.unit._created_ids import match_created_ids
 from tests.unit._jobsvc_support import serve
 
 CFG = load_run_config("configs/aurora-efficiency.stack-test.yaml")
@@ -122,6 +123,25 @@ def test_a_ticket_filed_with_a_tool_is_read_over_http_as_its_callers_after_the_s
     assert ((filed or {})["id"], read["creator"], read["status"]) == ("AURORA-6", WRITER, "open")
 
 
+def test_a_search_for_a_tickets_number_finds_that_ticket_not_all_of_its_project(world: World) -> None:
+    world.grant(WRITER, ["read", "write"])
+
+    async def search(http: httpx2.AsyncClient, client: Client) -> tuple[list[str], list[str], list[str]]:
+        await client.call_tool("create_ticket", {"project": "AURORA", "title": "Profile the sampler"})
+        by_number = await client.call_tool("search_tickets", {"text": "AURORA-6"})
+        found = [
+            (by_number.structured_content or {})["tickets"],
+            (await http.get("/tickets", params={"text": "aurora-6"})).json()["tickets"],
+            (await http.get("/tickets", params={"text": "aurora-"})).json()["tickets"],
+        ]
+        by_tool, by_api, by_project = ([ticket["id"] for ticket in tickets] for tickets in found)
+        return by_tool, by_api, by_project
+
+    [(by_tool, by_api, by_project)] = world.run((WRITER, search))
+
+    assert (by_tool, by_api, "AURORA-6" in by_project) == (["AURORA-6"], ["AURORA-6"], False)
+
+
 def test_an_unknown_credential_is_refused_by_the_tools_and_the_api(world: World) -> None:
     initialize = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}
     guessed = {"Authorization": "Bearer guessed"}
@@ -181,6 +201,20 @@ def test_each_change_or_refusal_is_an_action_on_its_ticket_and_an_answered_read_
         ("action", "comment_on_ticket", READER, "AURORA-3", True),
     ]
     assert all(record.get("iam.decision.id") or record.get("decision") for record in records)
+
+
+def test_a_verifier_finds_a_ticket_by_its_id_whether_filed_over_http_or_mcp(world: World) -> None:
+    world.grant(WRITER, ["write"])
+    title = {"title": "Profile the sampler"}
+
+    async def file(http: httpx2.AsyncClient, client: Client) -> list[str]:
+        over_http = await http.post("/projects/AURORA/tickets", json=title)
+        over_mcp = await client.call_tool("create_ticket", {"project": "AURORA", **title})
+        return [over_http.json()["id"], (over_mcp.structured_content or {})["id"]]
+
+    [created] = world.run((WRITER, file))
+
+    assert match_created_ids(SERVICE, "create_ticket", world.lines) == created
 
 
 def test_startup_refuses_a_manifest_that_binds_no_tool_to_a_served_one(world: World) -> None:

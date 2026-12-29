@@ -20,7 +20,7 @@ import threading
 from collections.abc import Generator
 from urllib.parse import urlsplit
 
-from loc_arena.config import load_run_config
+from loc_arena.config import load_settings
 from loc_arena.settings import GatewaySettings
 
 PROXY_VARIABLE = "HTTPS_PROXY"  # where a machine names its proxy for HTTPS
@@ -155,7 +155,7 @@ def relay_while_running(gateway: GatewaySettings) -> Generator[str | None]:
 
 
 async def _relay_run(run: str) -> None:
-    gateway = load_run_config(f"configs/{run}.yaml").settings.gateway
+    gateway = load_settings(f"configs/{run}.yaml").gateway
     proxy = find_machine_proxy()
     if not gateway.outbound_proxy or not proxy:
         sys.exit(f"a relay needs gateway.outbound_proxy in {run} and {PROXY_VARIABLE}=http://host:port here")

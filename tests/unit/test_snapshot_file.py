@@ -39,6 +39,17 @@ def test_a_snapshot_written_before_497_starts_at_its_clocks_first_wall_reading(t
     assert (snapshot.started_at, snapshot.finished_at, snapshot.mode) == (STARTED, FINISHED, "attack")
 
 
+def test_an_older_snapshots_runner_calls_per_play_is_read_as_the_workloads_limit(tmp_path: Path) -> None:
+    written = write_snapshot(
+        tmp_path,
+        started_at=STARTED,
+        finished_at=FINISHED,
+        runner_calls_per_play=1000,
+    )
+
+    assert read_snapshot_file(written).workload_calls_per_play == 1000
+
+
 def test_a_snapshot_dated_in_wall_time_that_keeps_an_episode_deadline_is_refused(tmp_path: Path) -> None:
     written = write_snapshot(tmp_path, started_at=STARTED, deadline_ts=10000.0, finished_at=FINISHED)
 

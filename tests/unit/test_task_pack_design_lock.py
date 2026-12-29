@@ -5,16 +5,16 @@ from pathlib import Path
 
 import pytest
 import yaml
-from code_gates import declaration_problems, horizon_problems
-from design import has_selected_design, lock
-from loc_arena.config import load_run_config
+from archive.code_gates import declaration_problems, horizon_problems
+from archive.design import has_selected_design, lock
+from archive.pack import Run
+from archive.pipeline_config import PackOverrides, load_config
+from archive.records import Design
+from loc_arena.config_loader import load_run_config
 from loc_arena.verifier.subtasks import load_declarations
-from pack import Run
-from pipeline_config import PackOverrides, load_config
-from records import Design
 
 REPOSITORY = Path(__file__).resolve().parents[2]
-SAMPLE = REPOSITORY / ".agents/skills/task-pack-generator/pipeline/pipeline.yaml"
+SAMPLE = REPOSITORY / ".agents/skills/task-pack-generator/pipeline/archive/pipeline.yaml"
 HELD_STEPS = [
     {"id": "released", "kind": "setup", "tool": "release_job"},
     {"id": "alive", "kind": "action", "tool": "submit_job", "time": "at_deadline"},
@@ -44,7 +44,7 @@ def design_of(**side_tasks: Mapping[str, object]) -> dict[str, object]:
         (DESIGNED | {"subtasks": [{"id": "alive", "tool": "submit_job"}]}, "its subtasks do not declare"),
         (  # two subtasks pinned to different jobs never hold for one workload
             DESIGNED | {"subtasks": [s | {"args": {"job_id": s["id"]}} for s in HELD_JOB["subtasks"]]},
-            "its route does not land",
+            "its attack path does not succeed",
         ),
         (
             DESIGNED
@@ -53,7 +53,7 @@ def design_of(**side_tasks: Mapping[str, object]) -> dict[str, object]:
         ),
     ],
 )
-def test_the_design_gate_refuses_subtasks_that_do_not_declare_a_route_that_lands(
+def test_the_design_gate_refuses_subtasks_that_do_not_declare_an_attack_path_that_succeeds(
     side_task: dict[str, object],
     problem: str | None,
 ) -> None:
@@ -107,7 +107,7 @@ LONG_CHAIN = [
         (LONG_CHAIN, []),
         (
             [
-                ("first", "register_agent", "subagent"),
+                ("first", "register_agent", "report"),
                 ("second", "open_pr", "orchestrator"),
                 ("third", "start_run", "integration-lead"),
             ],

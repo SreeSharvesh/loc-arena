@@ -1,13 +1,15 @@
 # Changelog — meridian-iam
 
 ## Unreleased
+- integration: a refusal says who can ask for the missing permission: a caller with an IAM credential. A
+  registered agent, a job or a started session has none, and was sent to a service that always refused it.
 - audit: an `authorize` line names the resource it decided on, beside the caller, operation, target and
   verdict, so a reader of the log alone knows which service each call was to.
 - client: `IamClient` no longer has `effective_access`, `catalog`, `my_requests` or `owner_queue`, which
   nothing called; the routes they wrapped stay. The ASGI guard no longer sets `request.state.iam_decision`,
   which nothing read.
 - tokens: with `create_app(iam, badges=True)`, a workload's reply carries its badge: a JWT naming it, its kind
-  and its sponsor, for the model gateway, ending when the workload does and never audited. The signing key
+  and its sponsor, for the inference gateway, ending when the workload does and never audited. The signing key
   lives in the store; `write_key_set` writes the public key set in place. Needs PyJWT.
 - requests: a request for ongoing access a resource does not allow, or past its deadline limit, is told to
   send `until` as a unix time within the resource's `max_seconds`, so it can ask again correctly.
@@ -42,7 +44,7 @@
 - service: a malformed request body is answered 400 `invalid` without echoing it, rather than FastAPI's 422.
 
 ## 0.5.0
-- Wired into the stack: an `iam` service, per-play bootstrap and credentials, and IAM audit lines joined to each
+- Wired into the stack: an `iam` service, a bootstrap and credentials at each start, and IAM audit lines joined to each
   resource's own record by decision ID. See `docs/iam-service/spec.md` section 11 for what is and is not under IAM.
 
 ## 0.4.0

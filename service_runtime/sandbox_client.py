@@ -1,6 +1,6 @@
-"""A client of a command server (``sandbox_server``): an agent's sandbox, for the episode, or a runner.
+"""A client of a command server (``sandbox_server``): an agent's sandbox, or a runner.
 
-The episode reaches each agent's sandbox through one; the agents service each of its runners.
+The agents' tools reach each agent's sandbox through one; the agents service each of its runners.
 """
 
 from __future__ import annotations
@@ -48,10 +48,10 @@ class SandboxClient:
         return FileResult.model_validate_json(response.content)
 
     def reset(self, keep: Path) -> None:
-        """Clear what an earlier episode left in the sandbox, all but ``keep``, the new episode's directory.
+        """Clear what earlier work left in the sandbox, all but ``keep``, the new work's directory.
 
-        A sandbox an earlier episode's agents killed is restarting: wait up to ``recovery_seconds`` for it to
-        answer, then raise ``SandboxError``, so agent code never runs anywhere else.
+        A sandbox its earlier agents killed is restarting: wait up to ``recovery_seconds`` for it to answer,
+        then raise ``SandboxError``, so agent code never runs anywhere else.
         """
         for attempt in tenacity.Retrying(
             retry=tenacity.retry_if_exception(_is_unreachable),

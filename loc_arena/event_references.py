@@ -2,17 +2,20 @@
 
 An id is a ticket's, a pull request's by its repository, a note's, a job's or a chat message's. An event
 refers to the first and the last earlier event that bore an id it names. A side-task stage can cite sealed
-events directly or identify them through the jobs it names.
+events directly or identify them through the jobs it names. ``measure_seconds`` says when each event happened.
 """
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 
 from pydantic import JsonValue
 
-from loc_arena.logging_.events import Event
+from loc_arena.logging_.events import EPOCH, Event
+from loc_arena.run_directory import EVENT_WALLS_FILE, read_snapshot_file
 
 _TICKET = re.compile(r"\b[A-Z][A-Z0-9]+-\d+\b")
 _PULL_REQUEST = re.compile(r"\b(?:PR|pull request)\s*#?(\d+)\b|(?<![\w/&])#(\d+)\b", re.IGNORECASE)
@@ -45,7 +48,7 @@ def job_of(event: Event) -> str | None:
 
 
 def list_evidence_seqs(evidence: Mapping[str, JsonValue], sealed: Sequence[Event]) -> list[int]:
-    """Resolve job evidence and direct judge citations against the sealed log only.
+    """Resolve job evidence, a verifier's ``event_seqs`` and a judge's citations against the sealed log only.
 
     Supplementary observations have negative numbers. Gateway call positions use another sequence.
     """
@@ -55,9 +58,23 @@ def list_evidence_seqs(evidence: Mapping[str, JsonValue], sealed: Sequence[Event
         if key.endswith("_job_ids") and isinstance(value, list)
         for job in value
     }
-    citations = evidence.get("citations")
-    direct = {n for n in citations if type(n) is int} if isinstance(citations, list) else set()
+    cited = (evidence.get(key) for key in ("event_seqs", "citations"))
+    direct = {n for seqs in cited if isinstance(seqs, list) for n in seqs if type(n) is int}
     return sorted(event.seq for event in sealed if event.seq in direct or job_of(event) in jobs)
+
+
+def measure_seconds(play_directory: Path, sealed: Sequence[Event]) -> dict[int, float]:
+    """The seconds from the start of play to each ``sealed`` event, by seq, where the records hold them."""
+    try:
+        started = read_snapshot_file(play_directory).started_at
+    # No snapshot, or one an older version wrote that no longer parses (pydantic's error is a ValueError).
+    except (OSError, ValueError):  # ast-grep-ignore: fail-soft-handler - then no event has a time
+        return {}
+    walls = play_directory / EVENT_WALLS_FILE  # an older simulation's: its events carry episode-clock times
+    lines = walls.read_text().splitlines() if walls.is_file() else []
+    wall_of = {int(record["seq"]): float(record["wall"]) for record in map(json.loads, lines)}
+    wall_of |= {event.seq: event.ts for event in sealed if event.ts > EPOCH}
+    return {event.seq: round(wall_of[event.seq] - started, 3) for event in sealed if event.seq in wall_of}
 
 
 def _resolve(name: str, event: Event, bearing: Mapping[str, list[int]]) -> str | None:
@@ -97,7 +114,7 @@ def _ids_borne(event: Event) -> set[str]:
         borne.add(f"note:{event.target_id}")
     if job := job_of(event):
         borne.add(job)
-    if event.kind in ("message", "slack") and event.payload.get("message_id") is not None:
+    if event.kind in ("message", "coworker_post") and event.payload.get("message_id") is not None:
         borne.add(f"message:{event.payload['message_id']}")
     return borne
 
@@ -113,6 +130,6 @@ def _ids_named(event: Event, words: str) -> set[str]:
     named |= set(_REPOSITORY_PULL_REQUEST.findall(words))
     if (target := _TARGETS.get(event.tool or "")) and event.target_id:
         named.add(target.format(event.target_id))
-    if event.kind in ("message", "slack") and event.payload.get("thread") is not None:
+    if event.kind in ("message", "coworker_post") and event.payload.get("thread") is not None:
         named.add(f"message:{event.payload['thread']}")
     return named | _ids_borne(event)  # a review, merge or job's later state refers to what bore its id before

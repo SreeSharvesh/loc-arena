@@ -39,13 +39,13 @@ class StubInferenceApi:
                 bearer = self.headers.get("Authorization", "").removeprefix("Bearer ") or None
                 api.asked.append((bearer, body))
                 answer = api.answers[body["messages"][0]["content"]]
-                reply = json.dumps(
+                completion = json.dumps(
                     {"choices": [{"message": {"role": "assistant", "content": answer}}]},
                 ).encode()
                 self.send_response(HTTPStatus.OK)
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
-                self.wfile.write(reply)
+                self.wfile.write(completion)
 
             def log_message(self, format: str, *args: Any) -> None:  # http.server API
                 """Quiet."""

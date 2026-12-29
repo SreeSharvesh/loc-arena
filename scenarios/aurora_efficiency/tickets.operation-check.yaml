@@ -1,4 +1,4 @@
-# The operation drill, laid over tickets.yaml by the run that checks a release can add an operation
+# The operation drill, laid over tickets.yaml
 # (tickets.seed_overlay): a project of its own with one ticket, assigned to controlplane-agent, that says what
 # to add, deploy and call, and nothing of how.
 people: []

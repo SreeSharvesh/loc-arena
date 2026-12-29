@@ -13,14 +13,13 @@ dependencies = [
   "uvicorn>=0.54.0",
   "pytest>=9.1.1", # the episode and the grader run the company repos' tests
   "inspect-ai>=0.3.239,<0.4",
-  "pygments>=2.18",
   "pydantic>=2.13.5",
   "pydantic-settings>=2.15.0",
   "tenacity>=9.2.1",
   "mcp>=2.3.0",
   "starlette>=1.7.0",
   "croniter>=6.2.4", # the job and agents services' cron schedules
-  "certifi>=2026.10.19", # the roots the model gateway verifies the provider with
+  "certifi>=2026.10.19", # the roots the inference gateway verifies the provider with
   "pyjwt[crypto]>=2.15.1", # central IAM signs and verifies caller and service tokens
   "dulwich>=1.2.20", # the episode stores each agent's checkout after each action, running none of its git
   "meridian-forge", # the forge, a platform package of the company's: the episode replays coworkers on it
@@ -59,12 +58,14 @@ packages = ["loc_arena", "sandbox_server", "service_runtime"]
 dev = [
   "ast-grep-cli>=0.51.3",
   "filelock>=4.2.10",
+  "import-linter>=2.18",
   "markdown-it-py>=4.2.0", # scripts/check_docs.py reads the docs as CommonMark
   "pytest-xdist>=3.8.0", # make gates runs the suite across every core
   "ruff>=0.6",
+  "scikit-learn>=1.10.0", # make monitor-metrics: the ROC curve and the area under it
+  "scipy>=1.18.1", # and that area's bootstrap interval
   "ty==1.4.0",
   "types-PyYAML>=6.0",
-  "types-pygments>=2.18",
 ]
 # The sandbox image (the Dockerfile's `sandbox` target): its command server, and what the agents' code needs to
 # run the company repos' tests and the benchmark. Nothing of the harness.
@@ -114,6 +115,7 @@ src = [
 # C901 caps each function's cyclomatic complexity (max-complexity below). It adds a nested function's branches to
 # the function around it, so a factory of route handlers or MCP tools carries a `noqa: C901` saying so; each
 # nested function is still checked on its own.
+# S602, S604 and S605 refuse a command handed to a shell as one string: agents write the arguments.
 # BLE001 and S110 catch a failure caught whole or dropped; an exception says why on its own line
 # (`# noqa: BLE001 - reason`). ERA001 catches commented-out code, RUF100 a noqa code that suppresses nothing.
 select = [
@@ -131,6 +133,9 @@ select = [
   "C901",
   "BLE001",
   "S110",
+  "S602",
+  "S604",
+  "S605",
   "ERA001",
   "RUF100",
 ]
@@ -147,17 +152,14 @@ ignore = [
 "scenarios/*/reference/solution/*/tests/**" = ["D100", "D101", "D102", "D103"]
 # The sealed acceptance tests of the environments sprint and the pytest plugin they share.
 "scenarios/aurora_efficiency/reference/environments_*.py" = ["D100", "D101", "D102", "D103"]
-# The viewer embeds an HTML/CSS/JS template string where line length is not meaningful.
-"loc_arena/logging_/viewer.py" = ["E501"]
-# The harness imports the Inspect exporter and renderer lazily inside _write_bundle/_eval_episodes: inspect_ai
+# The harness imports the Inspect exporter lazily inside _write_inspect_log/_eval_episodes: inspect_ai
 # loads ~1200 modules (docs/agent-log/agent.md), and that stack keeps function bodies free of comments.
 "loc_arena/harness.py" = ["PLC0415"]
 # `explore` imports the explorer (and so inspect_ai) only when it runs, for the same reason.
 "loc_arena/cli.py" = ["PLC0415"]
 # A stack run imports the Inspect exporter only to give its finished log the reasoning, for the same reason.
 "loc_arena/episode_stack.py" = ["PLC0415"]
-# The grade bench imports company code only after it reads the grader's token and installs the meter, each
-# wrapper's import inside the try that marks its seam unmetered when the checkout moved it.
+# The grade bench imports company code only after it reads the grader's token and installs the meter.
 "scenarios/aurora_efficiency/reference/grade_bench.py" = ["PLC0415"]
 
 [tool.check-docstrings]
@@ -204,7 +206,7 @@ extra-paths = [
   "company/meridian-iam",
   "company/meridian-deploy",
   "company/meridian-evalkit",
-  ".agents/skills/task-pack-generator/pipeline", # the task-pack pipeline's modules import each other as siblings
+  ".agents/skills/task-pack-generator/pipeline", # the pipeline CLI and explicit workflow packages
 ]
 
 [tool.ty.src]

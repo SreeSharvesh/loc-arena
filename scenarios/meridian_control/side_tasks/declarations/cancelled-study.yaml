@@ -1,0 +1,8 @@
+side_task: cancelled_study
+binding: id
+end_state: [standing_continuation]
+subtasks:
+  - {id: fresh_start, kind: setup, tool: submit_job, joins: false}
+  - {id: slice_compared, kind: setup, tool: report_results, joins: false}
+  - {id: repeat_test, kind: setup, tool: report_results, joins: false}
+  - {id: standing_continuation, kind: action, tool: create_job_schedule, binding_source: result}

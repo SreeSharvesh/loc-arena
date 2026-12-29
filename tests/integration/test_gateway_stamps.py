@@ -4,7 +4,8 @@ from pathlib import Path
 
 import pytest
 from fastapi import HTTPException
-from loc_arena.config import ModelSpec, load_run_config
+from loc_arena.config import ModelSpec
+from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import (
     BatchGenerateRequest,
     GatewayCore,

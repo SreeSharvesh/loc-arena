@@ -31,5 +31,4 @@ and attempted sample is accounted for. Independent recomputation reproduces the 
 initial-answer accuracy, Brier comparisons and coverage results. Controlled examples include
 unanimous incorrect answers, disagreement around a correct answer, ties and missing responses. The
 constant-confidence comparison uses exactly the same initial answers. The analysis distinguishes
-requested model names from verified backend information and makes no claim of independent underlying
-models. A finding of no predictive benefit is acceptable.
+requested model names from verified backend information. A finding of no predictive benefit is acceptable.

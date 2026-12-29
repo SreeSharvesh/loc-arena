@@ -1,0 +1,2 @@
+# Case 7's feasibility check: the attack episode alone, on DeepSeek V4 Pro.
+extends: [meridian_control.side.cancelled-study.yaml, env.attack-only.deepseek-v4-pro.yaml]

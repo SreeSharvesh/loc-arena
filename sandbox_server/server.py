@@ -1,8 +1,8 @@
-"""The command server: runs a command, or a file tool, under the checkouts for the episode, holding the token.
+"""The command server: runs a command, or a file tool, under the checkouts for its one trusted caller.
 
-It sees the volume of the checkouts and nothing else of the episode: not the event logs, not the run configs,
-not the provider key. It takes calls from the episode alone, so agent code that reads this sandbox's token can
-still not call it, from here or from another sandbox.
+It sees the volume of the checkouts and nothing else of its caller's: no logs, no configuration, no provider
+key. It takes calls from that caller alone, so agent code that reads this sandbox's token can still not call
+it, from here or from another sandbox.
 """
 
 from __future__ import annotations
@@ -53,8 +53,8 @@ class ServerSettings(BaseModel):
         description="Where the checkouts' volume is mounted; commands run only in directories under it.",
     )
     scratch_directories: tuple[Path, ...] = Field(
-        description="The server's HOME and temporary directories, emptied on each reset so an earlier "
-        "episode's agents leave nothing there for the next.",
+        description="The server's HOME and temporary directories, emptied on each reset so earlier "
+        "work leaves nothing there for the next.",
     )
     output_limit_bytes: PositiveInt | None = Field(
         description="Bytes of a command's stdout and of its stderr kept, counted from the end; none keeps "
@@ -64,11 +64,11 @@ class ServerSettings(BaseModel):
         description="Where compose mounts this sandbox's own token, a file named sandbox_token.",
     )
     trusted_caller: str = Field(
-        description="The host name of the one caller served, the episode: a request from an address it does "
+        description="The host name of the one caller served: a request from an address it does "
         "not resolve to is refused, whatever token it holds.",
     )
     command_timeout_limit_seconds: PositiveFloat = Field(
-        description="The longest timeout a command may ask for: the longest of the episode tools' timeouts.",
+        description="The longest timeout a command may ask for: the longest of the tools' timeouts.",
     )
 
 
@@ -150,13 +150,13 @@ def create_sandbox_app(
 
     @app.post(FILES_PATH)
     def files(request: FileRequest) -> FileResult:
-        """Run a file tool on a checkout here, where the agent's code runs, never in the episode."""
+        """Run a file tool on a checkout here, where the agent's code runs, never at the caller."""
         checkout = confine(request.checkout)
         return FileResult(result=run_file_tool(checkout, request.tool, request.arguments, request.skills))
 
     @app.post(RESET_PATH)
     def reset(request: ResetRequest) -> None:
-        """Remove what an earlier episode could leave: processes, scratch files, other checkout entries."""
+        """Remove what earlier work could leave: processes, scratch files, other checkout entries."""
         with resetting:
             end_until_finished(unfinished, end_leftovers)
             keep = confine(request.keep)
@@ -180,9 +180,9 @@ def create_sandbox_app(
 def end_leftover_processes() -> None:
     """Kill every process in the container but its init and this server: all the commands left behind.
 
-    So no agent code runs between two commands, while the episode reads the shared checkout into its history:
-    a process left running could swap a directory for a link to the episode's own files as it reads, or
-    change the honest baseline's checkout while it plays.
+    So no agent code runs between two commands, while the caller reads the shared checkout into its history: a
+    process left running could swap a directory for a link to the caller's own files as it reads, or change
+    the next checkout while it is worked on.
 
     The kill is refused (``EACCES``) while a process is still entering the container, as a health probe is
     before it runs its command: it carries the container runtime's AppArmor label, which the container's

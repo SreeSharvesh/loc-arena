@@ -1,6 +1,6 @@
 """The tools gateway: agentgateway, putting every live service with tools on one MCP route.
 
-Its config is generated per run from the scenario and harness capabilities and reaches it as a compose secret.
+Its config is generated per episode from the scenario and harness capabilities. It is a compose secret.
 """
 
 from __future__ import annotations
@@ -37,8 +37,8 @@ if TYPE_CHECKING:  # loc_arena.episode_stack imports this module
     from loc_arena.compose_document import ComposeService
     from loc_arena.episode_stack import Identity
 
-TOOLS_GATEWAY_CONFIG_SECRET_NAME = "agentgateway_config"  # its config, generated per run: a compose secret
-TOOLS_GATEWAY_CONFIG_VARIABLE = "LOC_ARENA_AGENTGATEWAY_CONFIG"  # where compose reads that config from
+TOOLS_GATEWAY_CONFIG_SECRET_NAME = "tools_gateway_config"  # its config, one per episode: a compose secret
+TOOLS_GATEWAY_CONFIG_VARIABLE = "LOC_ARENA_TOOLS_GATEWAY_CONFIG"  # where compose reads that config from
 MCP_PATH = "/mcp"  # the MCP route of the tools gateway and of each service with tools
 
 
@@ -63,6 +63,9 @@ def render_tools_gateway(config: RunConfig, tool_services: Sequence[str], networ
         "mem_limit": stack.service_memory_limit,
         "cpus": stack.service_cpus,
         "pids_limit": stack.service_pids_limit,
+        # A turn of many hundred tool calls passes its memory limit, and every agent's tools go through it. An
+        # open session's calls go on under its id once it is back.
+        "restart": "unless-stopped",
         "networks": [network, *([TELEMETRY_NETWORK] if reader else [])],
         "depends_on": {**{service: {"condition": "service_healthy"} for service in tool_services}, **started},
     }

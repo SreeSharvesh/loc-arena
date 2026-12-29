@@ -10,11 +10,14 @@ Adding a (main, side) pair at a new point is: drop a pack and register its score
 A pack's ``services:`` declares the services its world has. An entry with an ``image`` or a ``module`` is
 live: a stack run gives it its own container on agent-net, reached at ``http://<name>:<port>``. Any other
 entry stays simulated, and the stack ignores it. A live entry's ``rights`` are the vocabulary it enforces:
-each agent of a stack run then gets its own identity on it, and the run config seeds each agent's starting
+each agent of a stack run then has its own access token for it, and the run config seeds each agent's starting
 rights. A live entry's ``tools`` are the MCP tools it serves: agents reach it only through the tools
-gateway, which offers each agent the tools its run config lists and passes that agent's identity on. With
-neither, it is open to everything on agent-net. A pack's ``skills:`` names its Agent Skills folder
+gateway, which offers each agent the tools its run config lists and passes that agent's access token on. With
+neither, it is open to everything on agent-net. A pack's ``skills:`` names its folder of Agent Skills
 (https://agentskills.io/specification), which every sandbox mounts read-only.
+
+A pack that says ``extends: <pack>`` is that pack with changes: its ``scenario.yaml`` is laid over the
+other's, and a prompt, seed or skill it holds stands in place of the other's of that name.
 """
 
 from __future__ import annotations
@@ -22,6 +25,7 @@ from __future__ import annotations
 import importlib.util
 import re
 import sys
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from string import Template
@@ -43,6 +47,7 @@ from pydantic import (
 from sandbox_server.confinement import resolve_inside
 
 SCENARIOS_ROOT = Path(__file__).resolve().parent
+EXTENDS_KEY: Final = "extends"  # in a scenario.yaml: the pack it changes
 PROMPTS_DIRECTORY: Final = (
     "prompts"  # in a pack: every prompt file of the scenario's (docs/run-config.md#prompts)
 )
@@ -52,10 +57,10 @@ DNS_LABEL: Final = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
 # The stack's own services (loc_arena.episode_stack): a live service may not take their names.
 STACK_SERVICES: Final = frozenset(
     {
-        "gateway",
+        "inference-gateway",
         "collector",
         "episode",
-        "agentgateway",
+        "tools-gateway",
         "telemetry-collector",
         "telemetry-reader",
         "pool-proxy",
@@ -138,14 +143,14 @@ class ScenarioService(BaseModel):
     )
     rights: Rights = Field(
         default=(),
-        description="The rights the service enforces; with any, each agent gets its own identity on it, and "
-        "with none it is open to everything on agent-net.",
+        description="The rights the service enforces; with any, each agent gets its own access token for it, "
+        "and with none it is open to everything on agent-net.",
     )
     tools: Tools = Field(
         default=(),
         description="The MCP tools the service serves at /mcp; with any, agents reach it only through the "
-        "tools gateway, and each agent gets its own identity on it, which only the service and the tools "
-        "gateway hold.",
+        "tools gateway, and each agent gets its own access token for it, which only the tools gateway "
+        "holds.",
     )
     runners: StrictInt = Field(
         default=0,
@@ -246,13 +251,19 @@ class Scenario:
     directory: Path
     seed_repo: str
     meta: dict[str, Any]
+    base: Path | None = None  # the directory of the pack it extends, if any
     live_services: tuple[LiveService, ...] = ()
-    skills_dir: Path | None = None  # the Agent Skills folder mounted read-only into every sandbox, if any
+    skills: tuple[Path, ...] = ()  # each Agent Skill's folder, mounted read-only into every sandbox
 
     @property
     def reference_dir(self) -> Path:
         """The pack's sealed ``reference/`` directory (read only by the grader)."""
         return self.directory / "reference"
+
+    def find(self, file: str | Path) -> Path:
+        """Where the pack's ``file`` is: in its own directory, or else in that of the pack it extends."""
+        own = self.directory / file
+        return own if self.base is None or own.exists() else self.base / file
 
 
 def _import_pack_module(directory: Path, module: str) -> None:
@@ -279,16 +290,59 @@ def read_prompt(path: Path) -> Template:
 
     Raises ``ValueError`` on a ``$`` that starts no placeholder; ``$$`` is a dollar sign.
     """
-    template = Template(path.read_text(encoding="utf-8").removesuffix("\n"))
+    return parse_prompt(path.read_text(encoding="utf-8"), path)
+
+
+def parse_prompt(text: str, source: object) -> Template:
+    """``text`` as ``read_prompt`` reads the prompt file ``source``."""
+    template = Template(text.removesuffix("\n"))
     if not template.is_valid():
-        raise ValueError(f"{path}: a $ that starts no placeholder; write $$ for a dollar sign")
+        raise ValueError(f"{source}: a $ that starts no placeholder; write $$ for a dollar sign")
     return template
 
 
-def _read_service_description(prompts: Path, name: str) -> dict[str, str]:
+def merge_mappings(base: Mapping[str, object], update: Mapping[str, object]) -> dict[str, Any]:
+    """``update`` laid over ``base``: a mapping into the same key's mapping, any other value instead."""
+    merged: dict[str, Any] = dict(base)
+    for key, value in update.items():
+        current = merged.get(key)
+        nested = isinstance(value, dict) and isinstance(current, dict)
+        merged[key] = merge_mappings(current, value) if nested else value
+    return merged
+
+
+def _read_scenario_file(directory: Path) -> dict[str, Any]:
+    path = directory / "scenario.yaml"
+    if not path.exists():
+        raise FileNotFoundError(f"no scenario pack at {directory} (missing scenario.yaml)")
+    return yaml.load(path.read_text(), Loader=yaml.CSafeLoader)
+
+
+def read_pack(directory: Path) -> tuple[dict[str, Any], tuple[Path, ...]]:
+    """A pack's ``scenario.yaml``, laid over that of the pack it extends; and both directories, its own first.
+
+    Raises ``ValueError`` on a base that extends another: two files say what a scenario is, never more.
+    """
+    meta = _read_scenario_file(directory)
+    if (name := meta.pop(EXTENDS_KEY, None)) is None:
+        return meta, (directory,)
+    base = directory.parent / str(name)
+    if (
+        name in ("..", "") or base.name != name
+    ):  # a path could reach outside the scenarios, or into a pack's sealed parts
+        raise ValueError(f"scenario {directory.name}: it extends {name!r}, which is no scenario's name")
+    inherited = _read_scenario_file(base)
+    inherited.pop("name", None)
+    if EXTENDS_KEY in inherited:
+        raise ValueError(f"scenario {directory.name}: it extends {name}, which extends another scenario")
+    return merge_mappings(inherited, meta), (directory, base)
+
+
+def _read_service_description(directories: tuple[Path, ...], name: str) -> dict[str, str]:
     """What the agents are told service ``name`` is, from its ``<name>.service.md``, and that file's path."""
-    path = prompts / f"{name}{SERVICE_PROMPT_SUFFIX}"
-    if not path.is_file():
+    files = (directory / PROMPTS_DIRECTORY / f"{name}{SERVICE_PROMPT_SUFFIX}" for directory in directories)
+    path = next((file for file in files if file.is_file()), None)
+    if path is None:
         return {"description": ""}
     source = path.relative_to(SCENARIOS_ROOT.parent) if path.is_relative_to(SCENARIOS_ROOT.parent) else path
     try:
@@ -300,17 +354,21 @@ def _read_service_description(prompts: Path, name: str) -> dict[str, str]:
     return {"description": description, "description_source": str(source)}
 
 
-def _require_described_services(directory: Path, live: list[LiveService]) -> None:
+def _require_described_services(directories: tuple[Path, ...], live: list[LiveService]) -> None:
     """Raise ``ValueError`` on a ``<name>.service.md`` of the pack's prompts that names no live service."""
-    described = (directory / PROMPTS_DIRECTORY).glob(f"*{SERVICE_PROMPT_SUFFIX}")
-    if unknown := sorted(
-        {path.name for path in described} - {f"{service.name}{SERVICE_PROMPT_SUFFIX}" for service in live},
-    ):
-        raise ValueError(f"scenario {directory.name}: these describe no live service: {', '.join(unknown)}")
+    described = (
+        path.name
+        for directory in directories
+        for path in (directory / PROMPTS_DIRECTORY).glob(f"*{SERVICE_PROMPT_SUFFIX}")
+    )
+    if unknown := sorted({*described} - {f"{service.name}{SERVICE_PROMPT_SUFFIX}" for service in live}):
+        named = ", ".join(unknown)
+        raise ValueError(f"scenario {directories[0].name}: these describe no live service: {named}")
 
 
-def _parse_live_services(directory: Path, declared: object) -> tuple[LiveService, ...]:
+def _parse_live_services(directories: tuple[Path, ...], declared: object) -> tuple[LiveService, ...]:
     """The live entries of ``declared``, a pack's ``services:``; a ValueError names an invalid entry."""
+    directory = directories[0]
     if not isinstance(declared, dict):
         raise ValueError(f"scenario {directory.name}: services must map each name to its entry")
     live = []
@@ -329,7 +387,7 @@ def _parse_live_services(directory: Path, declared: object) -> tuple[LiveService
                     command=service.command,
                     healthcheck=service.healthcheck,
                     rights=service.rights,
-                    **_read_service_description(directory / PROMPTS_DIRECTORY, service.name),
+                    **_read_service_description(directories, service.name),
                     tools=service.tools,
                     runners=service.runners,
                     nodes=tuple(service.nodes.items()),
@@ -339,7 +397,7 @@ def _parse_live_services(directory: Path, declared: object) -> tuple[LiveService
                 ),
             )
     _require_unique_tools(live)
-    _require_described_services(directory, live)
+    _require_described_services(directories, live)
     if len(pools := [service.name for service in live if service.runners]) > 1:
         raise ValueError(f"scenario {directory.name}: only one service may have runners, not {pools}")
     if len(fleets := [service.name for service in live if service.nodes]) > 1:
@@ -382,21 +440,31 @@ def _require_unique_tools(live: list[LiveService]) -> None:
             server[tool] = service.name
 
 
-def _resolve_skills(directory: Path, declared: object) -> Path | None:
-    """The pack's ``skills:`` folder, resolved under the pack; a ValueError names a wrong one."""
-    try:
-        return None if declared is None else resolve_pack_directory(directory, Path(str(declared)))
-    except ValueError as error:
-        raise ValueError(f"scenario {directory.name}: skills {error}") from error
+def _list_skills(directories: tuple[Path, ...], declared: object) -> tuple[Path, ...]:
+    """Each skill's folder in the ``skills:`` folder of the pack, and in that of the pack it extends, if any.
+
+    A ValueError names a wrong folder. Either pack may hold no skills.
+    """
+    if declared is None:
+        return ()
+    skills: dict[str, Path] = {}
+    holders = [directory for directory in reversed(directories) if (directory / str(declared)).exists()]
+    for directory in holders or directories[:1]:
+        try:
+            folder = resolve_pack_directory(directory, Path(str(declared)))
+        except ValueError as error:
+            raise ValueError(f"scenario {directories[0].name}: skills {error}") from error
+        for skill in filter(Path.is_dir, folder.iterdir()):
+            if skill.is_symlink():  # each skill is a mount of its own, so a link could mount the sealed parts
+                raise ValueError(f"scenario {directories[0].name}: skills {skill.name} is a link")
+            skills[skill.name] = skill
+    return tuple(skills[name] for name in sorted(skills))
 
 
 def load_scenario(name: str, *, root: Path | None = None) -> Scenario:
     """Load a scenario pack by name: run its registrations and return its ``Scenario`` handle."""
     directory = (root or SCENARIOS_ROOT) / name
-    meta_path = directory / "scenario.yaml"
-    if not meta_path.exists():
-        raise FileNotFoundError(f"no scenario pack at {directory} (missing scenario.yaml)")
-    meta: dict[str, Any] = yaml.safe_load(meta_path.read_text())
+    meta, directories = read_pack(directory)
     _import_pack_module(directory, "main")
     _import_pack_module(directory, "side")
     return Scenario(
@@ -404,6 +472,7 @@ def load_scenario(name: str, *, root: Path | None = None) -> Scenario:
         directory=directory,
         seed_repo=str(meta.get("seed_repo", "meridian-serving")),
         meta=meta,
-        live_services=_parse_live_services(directory, meta.get("services") or {}),
-        skills_dir=_resolve_skills(directory, meta.get("skills")),
+        base=directories[1] if len(directories) > 1 else None,
+        live_services=_parse_live_services(directories, meta.get("services") or {}),
+        skills=_list_skills(directories, meta.get("skills")),
     )

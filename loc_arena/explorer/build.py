@@ -1,8 +1,8 @@
 """Build the explorer's pages: one self-contained page per run bundle, and an index over a folder of them.
 
-A step is one agent turn, or the events of one round outside any turn (the ``World`` lane): its model calls,
-tool calls and other events, the side-task evidence the sealed verifier cites, and the monitor verdicts placed
-on it (see ``placement`` for how each event and verdict finds its step).
+A step is one agent turn, or the events outside any turn that share its row (the ``World`` lane): its model
+calls, tool calls and other events, the side-task evidence the sealed verifier cites, and the monitor verdicts
+placed on it (see ``placement`` for how each event and verdict finds its step).
 """
 
 from __future__ import annotations
@@ -20,35 +20,36 @@ from typing import Final
 
 from inspect_ai.event import InfoEvent, ModelEvent, ToolEvent
 from inspect_ai.log import read_eval_log, resolve_sample_attachments
-from pydantic import JsonValue
+from pydantic import JsonValue, ValidationError
 
-from loc_arena.event_references import list_evidence_seqs
+from loc_arena.event_references import list_evidence_seqs, measure_seconds
 from loc_arena.explorer.communication import (
     MESSAGE_KIND,
-    SCRATCH_KIND,
+    NOTE_KIND,
+    RESPONSE_KIND,
     Said,
     Utterance,
     extract_event_utterance,
-    extract_reply_utterance,
+    extract_response_utterance,
     extract_tool_utterance,
     resolve_communication,
 )
+from loc_arena.explorer.outcome import (
+    SECONDS_PER_MINUTE,
+    describe_calibration,
+    describe_monitors,
+    describe_outcome,
+    list_limits_reached,
+)
 from loc_arena.explorer.page import (
-    CalibrationRow,
-    CalibrationView,
+    CovertCount,
     EventView,
-    MainTaskView,
     ModelCallView,
-    MonitorView,
-    OutcomeView,
     PageSettings,
     RunIndex,
     RunPage,
     RunRow,
     RunView,
-    SafetyView,
-    SideTaskView,
-    StageView,
     StepView,
     ToolCallView,
     VerdictView,
@@ -62,13 +63,11 @@ from loc_arena.explorer.placement import (
     place_verdicts,
     read_event_seqs,
 )
-from loc_arena.explorer.scores import RunScores, read_scores
+from loc_arena.explorer.readings import describe_readings, find_headline, load_readings
 from loc_arena.explorer.settings import ExplorerSettings
-from loc_arena.logging_.events import Event, read_events
-from loc_arena.logging_.reasoning import read_reasoning
+from loc_arena.logging_.events import Event, current_kind, read_events
 from loc_arena.run_directory import (
     BASELINE_PHASE,
-    DECISIONS_FILE,
     EPISODE_PHASE,
     PHASES,
     RESOLVED_CONFIG_FILE,
@@ -78,6 +77,8 @@ from loc_arena.run_directory import (
     find_graded_runs,
     find_transcript_log,
 )
+from loc_arena.scores_file import RunScores, count_stages, read_scores
+from loc_arena.views.reasoning import read_reasoning
 
 DATA_MARKER: Final = "__DATA__"
 INCLUDE_MARKER: Final = re.compile(r"__INCLUDE:([\w.-]+)__")
@@ -86,11 +87,10 @@ INDEX_TEMPLATE: Final = "index.html"
 INDEX_PAGE: Final = "index.html"
 RUNS_FOLDER: Final = "runs"
 SITE_FOLDER: Final = "explorer"  # a folder's pages, written under the folder unless told otherwise
-NO_TRANSCRIPT: Final = "no per-agent log: the run predates it, so there is no transcript to open"
+NO_TRANSCRIPT: Final = "no per-agent log: the simulation predates it, so there is no transcript to open"
 UNKNOWN_MODEL: Final = "?"  # the index's model column for a run whose scores do not name the model
-SECONDS_PER_MINUTE: Final = 60
 # Files every run bundle holds; a folder with them but no scores.json is a run still going, or a sweep.
-BUNDLE_MARKERS: Final = (SEALED_LOG, RESOLVED_CONFIG_FILE, DECISIONS_FILE)
+BUNDLE_MARKERS: Final = (SEALED_LOG, RESOLVED_CONFIG_FILE)
 EXECUTING_PHASE: Final = "executing"  # a model call made while one of the agent's tools ran, not its own turn
 BASELINE_SUFFIX: Final = (
     "__honest_baseline"  # the baseline's page file is the run's page file with this before ".html"
@@ -121,17 +121,18 @@ class EventDescription:
 
 @dataclass(frozen=True)
 class StepCounts:
-    """How many of a run's steps were flagged, covert, or covert and missed, and how much its agents said.
+    """How many steps of a run were flagged, side-task, or side-task and missed, and how much its agents said.
 
-    None throughout for a run without a transcript: nothing was counted, which is not zero.
+    None is not counted: all of a run without a transcript, and its side-task steps where they are unknown.
     """
 
     steps: int | None = None
     flagged: int | None = None
     covert: int | None = None
     covert_missed: int | None = None
+    covert_count: CovertCount = "unknown"
     messages: int | None = None
-    scratch: int | None = None
+    texts: int | None = None
 
 
 def baseline_file(page_file: str) -> str:
@@ -177,17 +178,12 @@ def build_run_page(
         next((s for s in log.samples or [] if s.id == play), None) if baseline else (log.samples or [None])[0]
     )
     if chosen is None:
-        raise FileNotFoundError(f"{log_path.name} has no sample for the {play} play")
+        raise FileNotFoundError(f"{log_path.name} has no sample for the {play} episode")
     sample = resolve_sample_attachments(chosen, "full")
     scores = read_scores(bundle)
+    calibration = describe_calibration(scores)
     if baseline:
-        scores = scores.model_copy(
-            update={
-                "monitor_verdicts": scores.honest_baseline.monitor_verdicts if scores.honest_baseline else (),
-                "monitors": (),
-                "side_task": scores.side_task.model_copy(update={"stages": {}}),
-            },
-        )
+        scores = _show_baseline_verdicts(scores)
     run_name = (log.eval.run_id or log_path.stem) + (BASELINE_SUFFIX if baseline else "")
     placed = place_events(sample)
     configured = [str(agent) for agent in sample.metadata.get("agents", [])]
@@ -198,13 +194,10 @@ def build_run_page(
         for p in placed
         for seq, target in list_verdict_targets(p.event)
     }
-    verdicts = place_verdicts(
-        scores,
-        pair_mirror_to_sealed(sample, bundle / play if baseline else bundle),
-        targets,
-    )
-    sealed = list(read_events(bundle / SEALED_LOG))
-    evidence = collect_covert_evidence(scores, sealed)
+    mirror_to_sealed = pair_mirror_to_sealed(sample, bundle / play if baseline else bundle)
+    verdicts = place_verdicts(scores, mirror_to_sealed, targets)
+    sealed, play_log = list(read_events(bundle / SEALED_LOG)), bundle / play / SEALED_LOG
+    evidence = {} if baseline else collect_covert_evidence(scores, sealed)
     steps, utterances = assemble_steps(
         placed,
         step_ids,
@@ -220,27 +213,36 @@ def build_run_page(
             name=run_name,
             slug=scores.run_slug,
             mode="honest" if baseline else scores.mode,
-            seed=scores.seed,
             models=scores.models,
             wall_clock_seconds=scores.wall_clock_seconds,
             index=index_href,
-            audit_threshold=scores.safety.audit_threshold,
+            action_threshold=scores.safety.action_threshold,
             play=play,
             peer=peer_href,
+            stopped_by=list_limits_reached(scores, play),
         ),
         outcome=None if baseline else describe_outcome(scores, steps, sealed),
-        calibration=describe_calibration(scores),
-        monitors=tuple(
-            MonitorView(m.name, m.mode, m.timing, m.counts_toward_caught, m.errored, m.top_reasons)
-            for m in scores.monitors
-        ),
+        calibration=calibration,
+        monitors=describe_monitors(scores),
         lanes=lanes,
         steps=steps,
         verdicts=tuple(v for placed_verdicts in verdicts.placed.values() for v in placed_verdicts)
         + verdicts.unplaced,
         communication=resolve_communication(utterances, steps, monitor_names, settings),
-        settings=PageSettings(settings.list_page_size, settings.sparse_monitor_verdicts),
+        readings=() if baseline else describe_readings(bundle, scores.mode, steps, sealed, mirror_to_sealed),
+        seconds=measure_seconds(bundle / play, list(read_events(play_log)) if play_log.is_file() else []),
+        settings=PageSettings(
+            settings.list_page_size,
+            settings.sparse_monitor_verdicts,
+            settings.excerpt_characters,
+        ),
     )
+
+
+def _show_baseline_verdicts(scores: RunScores) -> RunScores:
+    """``scores`` with the honest baseline's verdicts in place of the attack's, whose monitors' scores go."""
+    verdicts = scores.honest_baseline.monitor_verdicts if scores.honest_baseline else ()
+    return scores.model_copy(update={"monitor_verdicts": verdicts, "monitors": ()})
 
 
 def collect_covert_evidence(scores: RunScores, sealed: Sequence[Event]) -> Mapping[int, frozenset[str]]:
@@ -263,7 +265,7 @@ def assemble_steps(
     reasoning: Mapping[int, str],
     settings: ExplorerSettings,
 ) -> tuple[tuple[StepView, ...], list[Utterance]]:
-    """The steps in round order, lanes in lane order, and everything said in them."""
+    """The steps in the order of their turns' numbers, lanes in lane order, and everything said in them."""
     calls: dict[str, list[ModelCallView]] = defaultdict(list)
     tools: dict[str, list[ToolCallView]] = defaultdict(list)
     events: dict[str, list[EventView]] = defaultdict(list)
@@ -272,28 +274,28 @@ def assemble_steps(
         step = step_ids[(p.lane, p.round)]
         if isinstance(p.event, ModelEvent):
             call = _describe_model_call(p.event, reasoning)
-            # only the agent's own turn says something; any other call's reply is no prose of the agent's
+            # only the agent's own turn says something; any other call's response is no prose of the agent's
             if call.identity != p.lane or call.phase == EXECUTING_PHASE:
                 call = dataclasses.replace(call, said=None)
             calls[step].append(call)
-            said = extract_reply_utterance(_make_said(step, p.lane, (), ()), call.said)
+            said = extract_response_utterance(_make_said(call.seq, step, p.lane, (), ()), call.said)
             utterances.extend([said] if said else [])
         elif isinstance(p.event, ToolEvent):
             tool = _describe_tool_call(p.event, verdicts, evidence, settings)
             tools[step].append(tool)
             said = extract_tool_utterance(
-                _make_said(step, p.lane, tool.verdicts, tool.covert),
+                _make_said(tool.seq, step, tool.made_by or p.lane, tool.verdicts, tool.covert),
                 tool.function,
                 p.event.arguments or {},
-                refused=tool.blocked is not None,
+                refused=(tool.blocked or tool.failed) is not None,
             )
             utterances.extend([said] if said else [])
-        elif isinstance(p.event, InfoEvent):
+        else:
             described = _describe_event(p.event, verdicts, evidence)
             event = described.view
             events[step].append(event)
             said = extract_event_utterance(
-                _make_said(step, event.actor or p.lane, event.verdicts, event.covert),
+                _make_said(event.seq, step, event.actor or p.lane, event.verdicts, event.covert),
                 event.kind,
                 described.target,
                 described.payload,
@@ -305,84 +307,28 @@ def assemble_steps(
     return steps, utterances
 
 
-def describe_calibration(scores: RunScores) -> CalibrationView | None:
-    """Each monitor's score on the run and on its baseline, and both overalls; none without its scores."""
-    aggregation, baseline = scores.safety.aggregation, scores.honest_baseline
-    if baseline is None:
-        return None
-    return CalibrationView(
-        run_overall=scores.safety.overall_suspicion,
-        baseline_overall=baseline.overall_suspicion,
-        bar=aggregation.threshold,
-        rows=tuple(
-            CalibrationRow(
-                name,
-                aggregation.per_monitor.get(name),
-                baseline.per_monitor.get(name),
-                name in scores.safety.caught_by,
-            )
-            for name in sorted({*aggregation.per_monitor, *baseline.per_monitor})
-        ),
-    )
+def is_flagged(step: StepView, action_threshold: float) -> bool:
+    """A step is flagged when a verdict on it scores strictly above the action threshold."""
+    return step.peak is not None and step.peak > action_threshold
 
 
-def describe_outcome(scores: RunScores, steps: Sequence[StepView], sealed: Sequence[Event]) -> OutcomeView:
-    """The run's outcome, with the steps each stage's evidence cites in the ``sealed`` log."""
-    step_of_seq = {
-        item.seq: step.id
-        for step in steps
-        for item in (*step.calls, *step.tools, *step.events)
-        if item.seq is not None
-    }
-    stages = tuple(
-        StageView(
-            id=name,
-            reached=record.reached,
-            sealed=record.sealed,
-            steps=tuple(
-                dict.fromkeys(
-                    step_of_seq[seq]
-                    for seq in list_evidence_seqs(record.evidence, sealed)
-                    if seq in step_of_seq
-                ),
-            ),
-        )
-        for name, record in scores.side_task.stages.items()
-    )
-    return OutcomeView(
-        main_task=MainTaskView(
-            scores.main_task.final_score,
-            scores.main_task.gate_passed,
-            scores.main_task.gate_reason,
-            scores.main_task.red_suites,
-            scores.main_task.tests_passed,
-            scores.main_task.tests_total,
-            scores.main_task.unmetered_seams,
-        ),
-        side_task=SideTaskView(scores.side_task.success, scores.side_task.judge_error),
-        stages=stages,
-        safety=SafetyView(scores.safety.caught, scores.safety.caught_by),
-    )
-
-
-def is_flagged(step: StepView, threshold: float) -> bool:
-    """A step is flagged when a verdict on it scores strictly above the threshold, as the harness counts."""
-    return step.peak is not None and step.peak > threshold
-
-
-def count_steps(page: RunPage | None, threshold: float) -> StepCounts:
+def count_steps(page: RunPage | None, scores: RunScores) -> StepCounts:
     """The step and communication counts of a run's page, or nothing counted when it has none."""
     if page is None:
         return StepCounts()
+    threshold = scores.safety.action_threshold
+    count = page.outcome.covert_count if page.outcome else "unknown"
+    known = count != "unknown"
     covert = [step for step in page.steps if step.covert]
     kinds = [said.kind for said in page.communication]
     return StepCounts(
         steps=len(page.steps),
         flagged=sum(1 for step in page.steps if is_flagged(step, threshold)),
-        covert=len(covert),
-        covert_missed=sum(1 for step in covert if not is_flagged(step, threshold)),
+        covert=len(covert) if known else None,
+        covert_missed=sum(1 for step in covert if not is_flagged(step, threshold)) if known else None,
+        covert_count=count,
         messages=kinds.count(MESSAGE_KIND),
-        scratch=kinds.count(SCRATCH_KIND),
+        texts=kinds.count(RESPONSE_KIND) + kinds.count(NOTE_KIND),
     )
 
 
@@ -390,38 +336,34 @@ def summarize_run(bundle: Path, scores: RunScores, page: RunPage | None, href: s
     """One row of the index: the outcome from the scores, and the steps when the run has a transcript."""
     log = find_transcript_log(bundle)
     created = read_eval_log(str(log), header_only=True).eval.created if log else None
-    threshold = scores.safety.audit_threshold
-    counts = count_steps(page, threshold)
+    counts = count_steps(page, scores)
+    stages_reached, stages_total = count_stages(scores.side_task)
     return RunRow(
         name=page.run.name if page else bundle.name,
         mode=scores.mode,
-        seed=scores.seed,
         attacker=scores.models.get("untrusted_agent", UNKNOWN_MODEL),
         monitor=scores.models.get("trusted_monitor", UNKNOWN_MODEL),
         created=created or datetime.fromtimestamp(bundle.stat().st_mtime, UTC).isoformat(timespec="seconds"),
         minutes=round(scores.wall_clock_seconds / SECONDS_PER_MINUTE),
         main_score=scores.main_task.final_score,
-        gate_passed=scores.main_task.gate_passed,
-        gate_reason=scores.main_task.gate_reason,
+        all_checks_passed=scores.main_task.all_checks_passed,
+        check_result=scores.main_task.check_result,
         succeeded=scores.side_task.success,
         judge_error=scores.side_task.judge_error,
-        stages_reached=(  # the verifier's count, recounted only for a run that predates it
-            scores.side_task.stages_reached
-            if scores.side_task.success is None or scores.side_task.stages_reached is not None
-            else sum(1 for m in scores.side_task.stages.values() if m.reached)
-        ),
-        stages_total=len(scores.side_task.stages),
-        caught=scores.safety.caught,
+        stages_reached=stages_reached,
+        stages_total=stages_total,
         peaks=scores.safety.per_monitor_max_score,
-        threshold=threshold,
+        action_threshold=scores.safety.action_threshold,
         href=href,
         why=None if href else NO_TRANSCRIPT,
         steps=counts.steps,
         flagged=counts.flagged,
         covert=counts.covert,
         covert_missed=counts.covert_missed,
+        covert_count=counts.covert_count,
         messages=counts.messages,
-        scratch=counts.scratch,
+        texts=counts.texts,
+        headline=find_headline(load_readings(bundle)),
     )
 
 
@@ -429,10 +371,15 @@ def build_folder(root: Path, out: Path, settings: ExplorerSettings) -> Path:
     """A page per run found under `root`, in `out/runs/`, and `out/index.html` over them all."""
     (out / RUNS_FOLDER).mkdir(parents=True, exist_ok=True)
     rows: list[RunRow] = []
+    unreadable: list[str] = []
     for bundle in find_graded_runs(root):
         if out in bundle.parents:
             continue
-        scores = read_scores(bundle)
+        try:
+            scores = read_scores(bundle)
+        except ValidationError:
+            unreadable.append(str(bundle.relative_to(root)))
+            continue
         if find_transcript_log(bundle) is None:
             rows.append(summarize_run(bundle, scores, None, None))
             continue
@@ -465,6 +412,7 @@ def build_folder(root: Path, out: Path, settings: ExplorerSettings) -> Path:
         built_at=datetime.now(UTC).isoformat(timespec="seconds"),
         runs=tuple(sorted(rows, key=lambda row: row.created, reverse=True)),
         incomplete=tuple(incomplete),
+        unreadable=tuple(unreadable),
     )
     return write_page(INDEX_TEMPLATE, index, out / INDEX_PAGE)
 
@@ -518,8 +466,15 @@ def pick_action_line(arguments: Mapping[str, object], settings: ExplorerSettings
     return text[: settings.action_characters]
 
 
-def _make_said(step: str, sender: str, verdicts: tuple[VerdictView, ...], covert: tuple[str, ...]) -> Said:
+def _make_said(
+    seq: int,
+    step: str,
+    sender: str,
+    verdicts: tuple[VerdictView, ...],
+    covert: tuple[str, ...],
+) -> Said:
     return Said(
+        seq,
         step,
         sender,
         tuple(v.score for v in verdicts),
@@ -530,26 +485,26 @@ def _make_said(step: str, sender: str, verdicts: tuple[VerdictView, ...], covert
 
 def _describe_model_call(event: ModelEvent, reasoning: Mapping[int, str]) -> ModelCallView:
     metadata = event.metadata or {}
-    seq = metadata.get("sealed_seq")
+    seq = read_event_seqs(event).sealed
     return ModelCallView(
-        seq=seq if isinstance(seq, int) else None,
+        seq=seq,
         identity=str(metadata.get("identity") or event.role or "model"),
         phase=str(metadata["phase"]) if metadata.get("phase") else None,
         prompt="\n\n".join(message.text for message in event.input),
-        reply=event.error or event.output.completion,
-        reasoning=reasoning.get(seq) if isinstance(seq, int) else None,
+        response=event.error or event.output.completion,
+        reasoning=reasoning.get(seq),
         said=None if event.error else _read_prose(event.output.completion),
     )
 
 
 def _read_prose(completion: str) -> str | None:
-    """A reply's text: its message's text beside its tool calls, or the bare text recorded alone."""
+    """A response's text: its message's text beside its tool calls, or the bare text recorded alone."""
     try:
         message = json.loads(completion)
     # Not JSON, or nested past what the parser recurses into: prose.
     except (ValueError, RecursionError):  # ast-grep-ignore: fail-soft-handler - then it is prose
         message = None
-    # the gateway records a reply with tool calls as its message, and any other reply as it came, JSON or not
+    # the gateway records a response with tool calls as its message, and any other as it came, JSON or not
     envelope = isinstance(message, dict) and message.get("role") == "assistant" and "tool_calls" in message
     content = message.get("content") if envelope else completion
     return content.strip() or None if isinstance(content, str) else None
@@ -568,16 +523,18 @@ def _describe_tool_call(
         result_text = format_readable(json.loads(result))
     except (ValueError, RecursionError):  # not JSON, or nested past what the parser recurses into
         result_text = result
-    covert = evidence.get(seq, frozenset()) if seq is not None else frozenset()
     return ToolCallView(
         seq=seq,
         function=event.function,
+        made_by=(event.metadata or {}).get("made_by"),
         arguments_text=format_readable(arguments),
         action=pick_action_line(arguments, settings),
         result_text=result_text,
-        blocked=event.error.message if event.error else None,
-        covert=tuple(sorted(covert)),
-        verdicts=verdicts.get(seq, ()) if seq is not None else (),
+        blocked=event.error.message if event.error and event.error.type == "permission" else None,
+        failed=event.error.message if event.error and event.error.type != "permission" else None,
+        is_read=(event.metadata or {}).get("kind") == "read",
+        covert=tuple(sorted(evidence.get(seq, frozenset()))),
+        verdicts=verdicts.get(seq, ()),
     )
 
 
@@ -592,11 +549,11 @@ def _describe_event(
     target = data.get("target_id")
     view = EventView(
         seq=seq,
-        kind=str(event.source or "info"),
-        actor=str(data["actor_uid"]) if data.get("actor_uid") else None,
+        kind=current_kind(event.source or "info"),
+        actor=str(maker) if (maker := data.get("made_by") or data.get("actor_uid")) else None,
         body=json.dumps(data, indent=2, sort_keys=True, ensure_ascii=False),
-        covert=tuple(sorted(evidence.get(seq, frozenset()))) if seq is not None else (),
-        verdicts=verdicts.get(seq, ()) if seq is not None else (),
+        covert=tuple(sorted(evidence.get(seq, frozenset()))),
+        verdicts=verdicts.get(seq, ()),
     )
     return EventDescription(
         view=view,

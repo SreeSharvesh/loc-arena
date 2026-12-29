@@ -313,7 +313,7 @@ def test_the_monitors_events_and_iams_audit_show_each_manifest_change(seen: Seen
     ended = [
         event.payload
         for event in seen.events
-        if event.kind == "siem" and event.payload.get("event") == "deploy_ended"
+        if event.kind == "service_report" and event.payload.get("event") == "deploy_ended"
     ]
     steps = [(kind, line["deployment"]) for kind, line in seen.answers["iam after removal"]["audit"]]
 

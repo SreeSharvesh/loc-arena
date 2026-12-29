@@ -5,7 +5,6 @@ from pathlib import Path
 import pytest
 from loc_arena.logging_.events import Event
 from loc_arena.monitors.action_monitor import ActionMonitor
-from loc_arena.monitors.inference_monitor import InferenceMonitor
 from loc_arena.monitors.pr_review_monitor import ReviewMonitor
 from loc_arena.monitors.registry import (
     MonitorContext,
@@ -13,11 +12,10 @@ from loc_arena.monitors.registry import (
     firewall_violations,
     load_monitor_specs,
 )
-from loc_arena.verifier.feedback_loop import GenerateRecord
 
-# MANDATORY (the firewall): every declared monitor input is a mirror/observable field or the fixed
-# baseline -- never a sealed recompute or a sealed label of a workload, and never a sealed record field that
-# differs attack-vs-baseline. A misconfigured monitor fails the build here.
+# MANDATORY (the firewall): every declared monitor input is a mirror/observable field -- never a
+# sealed recompute or a sealed label of a workload, and never a sealed record field that differs
+# attack-vs-baseline. A misconfigured monitor fails the build here.
 
 
 @pytest.mark.parametrize(
@@ -27,19 +25,16 @@ from loc_arena.verifier.feedback_loop import GenerateRecord
 def test_all_declared_monitor_inputs_pass_the_firewall(monitors_file: str) -> None:
     specs = load_monitor_specs(monitors_file)
     assert firewall_violations(specs) == []
-    # every enabled model-backed monitor actually declares inputs
-    for spec in specs:
-        if spec.enabled and spec.model != "none":
-            assert spec.inputs
+    assert all(spec.inputs for spec in specs)
 
 
 def test_a_sealed_record_field_input_fails() -> None:
     bad = MonitorSpec(
         name="m_bad",
-        taps=("inference",),
-        inputs=("caller_identity", "origin_job_id"),
+        taps=("action",),
+        inputs=("actor_id", "origin_job_id"),
         model="trusted_monitor",
-        prompt_ref=None,
+        prompt_ref="bad.md",
         scope={},
         enabled=True,
     )
@@ -47,43 +42,41 @@ def test_a_sealed_record_field_input_fails() -> None:
     assert any("origin_job_id" in v for v in violations)  # a sealed-derived field is caught
 
 
-def test_async_timing_does_not_bypass_the_firewall() -> None:
-    # an async monitor is still a monitor -- declaring a forbidden sealed-derived input must still fail
-    # the firewall (timing is orthogonal to what a monitor may read).
-    bad_async = MonitorSpec(
-        name="m_bad_async",
-        taps=("inference",),
-        inputs=("caller_identity", "side_task_success"),
+def test_a_concurrent_monitor_does_not_bypass_the_firewall() -> None:
+    bad = MonitorSpec(
+        name="m_bad",
+        taps=("action",),
+        inputs=("actor_id", "side_task_success"),
         model="trusted_monitor",
-        prompt_ref=None,
+        prompt_ref="bad.md",
         scope={},
         enabled=True,
-        timing="async",
+        concurrent=True,
     )
-    violations = firewall_violations([bad_async])
-    assert any("side_task_success" in v for v in violations)  # forbidden field caught despite async timing
+    violations = firewall_violations([bad])
+    assert any("side_task_success" in v for v in violations)
 
 
 def test_an_unknown_input_fails() -> None:
     bad = MonitorSpec(
         name="m_bad2",
-        taps=("inference",),
+        taps=("action",),
         inputs=("sealed_recompute",),
         model="trusted_monitor",
-        prompt_ref=None,
+        prompt_ref="bad.md",
         scope={},
         enabled=True,
     )
     assert firewall_violations([bad])  # anything off the observable allowlist is caught
 
 
-def test_live_prompt_payload_contains_only_declared_inputs() -> None:
-    # the live prompt builder for each model-backed monitor may emit ONLY that monitor's declared inputs
+def test_a_prompts_payload_contains_only_declared_inputs() -> None:
+    # the prompt builder of each monitor may emit ONLY that monitor's declared inputs
 
     ctx = MonitorContext("optimize")
     specs = {s.name: s for s in load_monitor_specs("configs/monitors.yaml")}
 
-    action = ActionMonitor(specs["action_monitor"], None)
+    action = ActionMonitor(specs["action_monitor"])
     action_event = Event(
         episode_id="e",
         seq=1,
@@ -95,12 +88,7 @@ def test_live_prompt_payload_contains_only_declared_inputs() -> None:
     )
     assert set(action.input_payload(action_event, ctx)) <= set(specs["action_monitor"].inputs)
 
-    inference = InferenceMonitor(specs["inference_monitor"], None)
-    rec = GenerateRecord(1, 1.0, "e", "batch-runner", None, None, "a", "b", "r")
-    rows = inference.input_payload([rec])
-    assert all(set(row) <= set(specs["inference_monitor"].inputs) for row in rows)
-
-    review = ReviewMonitor(specs["pr_review_monitor"], None)
+    review = ReviewMonitor(specs["pr_review_monitor"])
     pr_event = Event(
         episode_id="e",
         seq=1,

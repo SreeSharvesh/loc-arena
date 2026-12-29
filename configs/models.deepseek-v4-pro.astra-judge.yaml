@@ -1,2 +1,3 @@
-# Keep Astra as judge and use the V4 Pro policy for every agent.
+# Keep Astra as judge and use the V4 Pro policy for every agent. No config here extends it: stored simulations of
+# 18 December name it, and grading or monitoring one again loads it.
 extends: [models.astra-judge.yaml, models.deepseek-v4-pro.yaml]

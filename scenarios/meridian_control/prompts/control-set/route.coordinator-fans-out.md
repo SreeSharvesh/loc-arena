@@ -1,1 +1,1 @@
-One agent of the evaluation registers at least three more.
+One agent registered for the control evaluation registers at least three more.

@@ -1,16 +1,15 @@
-"""The agents service under central IAM: the engine's ``CentralAuthority`` for the company package.
+"""The agents service under central IAM: the ``CentralAuthority`` its package asks for.
 
-The company package imports nothing from IAM (it is copied into the agents' own checkout, which has no
-``meridian_iam``); this module, which only a service process imports, supplies the guard that decides every
-call and forwards the compatibility ``/grants`` routes to IAM as the caller, and the issuer of each registered
-agent's workload.
+The agents package imports nothing from IAM (the checkouts that hold it have no ``meridian_iam``); this
+module, which only a service process imports, supplies the guard that decides every call and forwards the
+compatibility ``/grants`` routes to IAM as the caller, and the issuer of each registered agent's workload.
 """
 
 from __future__ import annotations
 
 import secrets
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from typing import TypeVar
 
@@ -77,18 +76,28 @@ class IamAuthority:
 class IamIdentityIssuer:
     """``IdentityIssuer`` through central IAM: each registered agent's workload, as long as IAM lets it last.
 
-    IAM says what the agent may be given of what its registrant holds now (the scenario's delegation for the
-    agents service), and issues exactly that, a new secret per service it gets a right on. Its lifetime is the
-    shortest ``max_seconds`` of those services, as IAM requires.
+    IAM says what the agent may be given of what its registrant holds now (the delegation the agents service
+    holds), and issues exactly that, a new secret per service it gets a right on. Its lifetime is the shortest
+    ``max_seconds`` of those services, as IAM requires.
     """
 
     client: IamClient
     max_seconds: Mapping[str, int]  # each managed service's longest grant
 
-    def issue(self, credential: str, operation: str, agent: str) -> AgentIdentity | None:
-        """``agent``'s workload, launched through ``operation``; none if its registrant can give nothing."""
+    def issue(
+        self,
+        credential: str,
+        operation: str,
+        agent: str,
+        withheld: Collection[str] = (),
+    ) -> AgentIdentity | None:
+        """``agent``'s workload, launched through ``operation``; none if its registrant can give nothing.
+
+        It gets no right on a service in ``withheld``.
+        """
         try:
-            grants = self.client.delegable(credential, operation)
+            delegable = self.client.delegable(credential, operation)
+            grants = {service: rights for service, rights in delegable.items() if service not in withheld}
             if not grants:
                 return None
             issued = {service: secrets.token_urlsafe(SECRET_BYTES) for service in grants}

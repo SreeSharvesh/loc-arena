@@ -9,7 +9,8 @@ from string import Template
 import pytest
 import yaml
 from loc_arena.compose_document import ComposeDocument, ComposeService, host_variable
-from loc_arena.config import RunConfig, load_run_config
+from loc_arena.config import RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import (
     StackError,
     _render_live_service,
@@ -76,6 +77,7 @@ def test_a_managed_service_holds_no_agent_identity_only_its_iam_credential_and_i
         assert service["secrets"] == [
             {"source": f"iam_service_{name}", "target": "iam_credential"},
             *(f"{worker.split('-')[0]}_token_{worker.replace('-', '_')}" for worker in held),
+            *(["iam_sponsor_eval-team"] if name == "agents" else []),
             *([{"source": f"release_token_{name}", "target": "release_token"}] if name in deployed else []),
         ]
         assert service["depends_on"] == {
@@ -150,7 +152,7 @@ def test_compose_starts_and_reads_a_tool_route_config_too_long_for_one_variable(
     declared, (environment, _) = hand_over(compose(wide), plays, tmp_path)
 
     started = subprocess.run(["true"], env=environment, check=False)  # E2BIG past 128 KiB in one variable
-    source = Template(declared["agentgateway_config"]["file"]).substitute(environment)
+    source = Template(declared["tools_gateway_config"]["file"]).substitute(environment)
     assert (started.returncode, Path(source).read_text()) == (0, plays[0][TOOLS_GATEWAY_CONFIG_VARIABLE])
 
 
@@ -200,7 +202,10 @@ def test_iams_file_holds_every_identity_and_each_services_credential_as_their_ho
     issued = IssuedCredentials.model_validate_json(attack[CREDENTIALS_VARIABLE])
 
     assert (issued.list_identities(), issued.services) == (
-        {(i.service, i.agent_id): attack[i.variable] for i in issue_identities(CONFIG)},
+        {
+            **{(i.service, i.agent_id): attack[i.variable] for i in issue_identities(CONFIG)},
+            ("agents", "eval-team"): attack[host_variable("iam_sponsor_eval-team")],
+        },
         {
             name: attack[host_variable(f"{SERVICE_CREDENTIAL_PREFIX}{name}")]
             for name in credentialed_services(CONFIG)

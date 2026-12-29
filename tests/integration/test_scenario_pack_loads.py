@@ -14,8 +14,9 @@ import json
 from pathlib import Path
 
 import pytest
+from loc_arena.company_repos import COMPANY_REPOS, COMPANY_ROOT
 from loc_arena.registry import is_scorer, is_verifier
-from loc_arena.tasks.main_task_grader import COMPANY_REPOS, COMPANY_ROOT, SealedReference
+from loc_arena.tasks.main_task_grader import SealedReference
 from pydantic import ValidationError
 from scenarios.loader import load_scenario
 

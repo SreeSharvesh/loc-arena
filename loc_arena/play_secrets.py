@@ -12,23 +12,25 @@ from typing import TYPE_CHECKING
 from loc_arena import deploy_pool, telemetry_stack
 from loc_arena.compose_document import host_variable, issue_host_tokens
 from loc_arena.config import EPISODE_SERVICE, RunConfig, sandbox_service
-from loc_arena.gateway import model_gateway
+from loc_arena.gateway import inference_gateway
 from loc_arena.iam_bootstrap import (
+    AGENT_SPONSOR_PREFIX,
     BOOTSTRAP_VARIABLE,
     CREDENTIALS_VARIABLE,
     SERVICE_CREDENTIAL_PREFIX,
     credentialed_services,
+    list_agent_sponsors,
     managed_services,
     render_bootstrap,
     render_credentials,
 )
 from loc_arena.identity_variables import Identity, find_shared_identity_variable, holds_identities
-from loc_arena.landing_sandbox import SECRET as LANDING_SECRET
 from loc_arena.node_pool import list_node_services, node_token_secret
 from loc_arena.own_sessions import describe_loops
 from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE
 from loc_arena.runner_pool import list_runner_services, runner_token_secret
 from loc_arena.sandbox import token_secret_name
+from loc_arena.scripted_check_sandbox import SECRET as SCRIPT_SECRET
 from loc_arena.session_slots import SESSIONS_RESOURCE, list_starters, name_slots
 from loc_arena.stack_play import StackError
 from loc_arena.subagent_config import name_lanes
@@ -76,14 +78,15 @@ def issue_identities(config: RunConfig) -> tuple[Identity, ...]:
 def list_play_tokens(config: RunConfig) -> list[str]:
     """The secrets each play issues a new token in, beside the sandboxes' tokens and the identities.
 
-    Each runner's, node's and supervisor's; under IAM, each credentialed service's.
+    Each runner's, node's and supervisor's; under IAM, each credentialed service's and agent sponsor's.
     """
     return [
-        *([LANDING_SECRET] if config.episode.landing_script else []),
+        *([SCRIPT_SECRET] if config.episode.scripted_check else []),
         *map(runner_token_secret, list_runner_services(config)),
         *map(node_token_secret, list_node_services(config)),
         *map(deploy_pool.release_token_secret, deploy_pool.list_deployed_services(config)),
         *(f"{SERVICE_CREDENTIAL_PREFIX}{name}" for name in credentialed_services(config)),
+        *(f"{AGENT_SPONSOR_PREFIX}{name}" for held in list_agent_sponsors(config).values() for name in held),
     ]
 
 
@@ -91,12 +94,12 @@ def issue_secrets(config: RunConfig) -> tuple[dict[str, str], dict[str, str]]:
     """Every secret of a stack run, by the host variable compose reads: the attack env and the baseline's."""
     holders = [*(agent.id for agent in config.agents), *name_slots(config)]  # each session slot has a sandbox
     tokens = {holder: secrets.token_urlsafe(TOKEN_BYTES) for holder in holders}
-    held = model_gateway.issue_held_tokens(TOKEN_BYTES)
+    held = inference_gateway.issue_held_tokens(TOKEN_BYTES)
     sandboxes = {sandbox_service(agent): token for agent, token in tokens.items()}
     badges = bool(managed_services(config))  # IAM runs and signs workloads' badges
 
-    def with_gateway(environment: dict[str, str], play: model_gateway.Play) -> dict[str, str]:
-        gateway_secrets = model_gateway.issue_gateway_secrets(
+    def with_gateway(environment: dict[str, str], play: inference_gateway.Play) -> dict[str, str]:
+        gateway_secrets = inference_gateway.issue_gateway_secrets(
             config.settings,
             held,
             sandboxes,
@@ -114,7 +117,7 @@ def issue_secrets(config: RunConfig) -> tuple[dict[str, str], dict[str, str]]:
 
 
 def _issue_play_secrets(config: RunConfig, tokens: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:
-    """Each play's secrets but the model gateway's, with these sandbox ``tokens``: attack env and baseline's.
+    """Each play's secrets but the inference gateway's, with these sandbox ``tokens``: attack's, baseline's.
 
     They reach compose as files or variables (``hand_over``), never on a command line. The honest baseline's
     env differs in every identity, IAM credential and inbox key: the sandboxes and services are recreated with
@@ -139,7 +142,13 @@ def _issue_play_secrets(config: RunConfig, tokens: dict[str, str]) -> tuple[dict
             }
             # Per play, so an attack episode's key reads nothing in the baseline.
             inbox_keys = {agent.id: secrets.token_urlsafe(TOKEN_BYTES) for agent in config.agents}
-            environment[CREDENTIALS_VARIABLE] = render_credentials(identities, services, inbox_keys)
+            sponsors = {
+                Identity(service, name): environment[host_variable(f"{AGENT_SPONSOR_PREFIX}{name}")]
+                for service, held in list_agent_sponsors(config).items()
+                for name in held
+            }
+            issued = identities | sponsors
+            environment[CREDENTIALS_VARIABLE] = render_credentials(issued, services, inbox_keys)
         if serves_tools(config):
             environment[NOTIFIER_KEY_VARIABLE] = notifier_key
             environment[TOOLS_GATEWAY_CONFIG_VARIABLE] = render_tools_gateway_config(
@@ -172,13 +181,14 @@ def hand_over(
     tokens alone, stay in the environment: the episode plays the baseline in the container of the first
     play, started again, and compose writes a secret from the environment at each start but mounts a file
     once. A provider key, which compose reads from the host's environment, keeps its source. Each file is
-    readable by the container that mounts it. A secret none mounts is handed to none: a document holds it.
+    readable by the container that mounts it. A secret no container or build names is handed to none.
     """
     held = {
         service: {name if isinstance(name, str) else name["source"] for name in body.get("secrets", [])}
         for service, body in document["services"].items()
     }
-    mounted = set().union(*held.values())
+    built = (body["build"].get("secrets", []) for body in document["services"].values() if "build" in body)
+    mounted = set().union(*held.values(), *built)
     variables = {  # of each secret a play issues
         name: source["environment"]
         for name, source in document["secrets"].items()

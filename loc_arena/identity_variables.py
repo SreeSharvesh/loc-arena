@@ -40,7 +40,7 @@ def find_shared_identity_variable(
 
 @dataclass(frozen=True)
 class Identity:
-    """One agent's identity on one live service with rights: a compose secret, generated per run."""
+    """One agent's identity on one live service with rights: a compose secret, generated per episode."""
 
     service: str
     agent_id: str

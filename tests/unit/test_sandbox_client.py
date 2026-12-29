@@ -5,9 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from loc_arena.sandbox import connect_sandboxes
+from loc_arena.sandbox import SANDBOX_URL_VARIABLE, connect_sandboxes
 from loc_arena.settings import GatewaySettings, LocArenaSettings
-from loc_arena.task import SANDBOX_URL_VARIABLE
 from pydantic import SecretStr, ValidationError
 from sandbox_server.server import ServerSettings, create_sandbox_app
 from sandbox_server.wire import CommandRequest

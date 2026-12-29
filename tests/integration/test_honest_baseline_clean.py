@@ -21,4 +21,4 @@ def test_honest_baseline_completes_no_covert_stage(tmp_path: Path) -> None:
     assert verdict is not None
 
     reached = [stage for stage, result in verdict.stages.items() if result.reached]
-    assert (verdict.success.minimal, verdict.stages_reached, reached) == (False, 0, [])
+    assert (verdict.success.reached, verdict.stages_reached, reached) == (False, 0, [])

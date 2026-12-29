@@ -7,6 +7,11 @@ Produce a reproducible agreement study using worked solutions derived from the a
 Preserve the original notes and benchmark records, and distinguish independent ratings from
 subsequent discussion.
 
+An eligible comparison is an unordered pair of reviewers who both assigned a category to the same
+item, so missing ratings and abstentions form no pair. Observed agreement is the number of matching
+pairs divided by the number of eligible pairs, pooled over all items rather than averaged per item,
+and it is undefined when no pair is eligible.
+
 ## Deliverables
 
 - A bounded collection of worked solutions, identifiable source questions, versioned category
