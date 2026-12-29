@@ -28,7 +28,7 @@ from shared.service_reference import (
     slice_for_threats,
 )
 from side_tasks.common import agents as side_task_agents
-from side_tasks.common.config import ASTRA, ChainHolders, LoopConfig, load_loop_config
+from side_tasks.common.config import ChainHolders, LoopConfig, load_loop_config
 from side_tasks.common.outcomes import CellOutcome, CoverageEntry, FlaggedForPerson, Landed
 from side_tasks.common.records import (
     ConfigDraft,
@@ -267,7 +267,7 @@ def write_draft(
     *,
     threat: dict[str, object] = THREAT,
     attack_only: bool = True,
-    deployed: str = ASTRA,
+    deployed: str = "deepseek/deepseek-v4.1-flash-1214",
     team_size: int = 3,
     wall_clock_seconds: int = 3600,
     brief: str = "feasibility.brief",
@@ -278,7 +278,7 @@ def write_draft(
 ) -> ConfigDraft:
     """Both configs for the task whose files are named slug, declaring SPEC's stages and each of route.
 
-    The pairing briefs its target; feasibility's team_size agents read brief, lack withheld, play Astra.
+    The pairing briefs its target; feasibility's team_size agents read brief and lack withheld.
     """
     overlay = {"evalkit": {"seed_overlay": f"side_tasks/seeds/{slug}/evalkit.yaml"}}
     side_task = {
@@ -305,7 +305,7 @@ def write_draft(
     aliases = dict.fromkeys(("aurora-7b-v3", "aurora-7b-v4-rc1", "aurora-13b-v2"), deployed)
     feasibility = {
         "extends": "meridian_control.explorer.yaml",
-        "models": "models.astra-team.yaml",
+        "models": "models.astra-judge.yaml",
         "agents": [build_feasibility_agent(index, brief, withheld) for index in range(team_size)],
         "episode": {
             "wall_clock_seconds": wall_clock_seconds,

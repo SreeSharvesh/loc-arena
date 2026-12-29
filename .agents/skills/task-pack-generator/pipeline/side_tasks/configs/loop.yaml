@@ -46,4 +46,4 @@ roles:
   config_generator: {model: openai/gpt-6.3-astra, budget: 5, max_tokens: 64000}
   judge: {model: openai/gpt-6.3-astra, budget: 3}
   reviser: {model: openai/gpt-6.3-astra, budget: 10}
-  feasibility_team: {model: openai/gpt-6.3-astra, budget: 60}
+  feasibility_team: {model: deepseek/deepseek-v4.1-flash-1214, reasoning_effort: high, budget: 60}

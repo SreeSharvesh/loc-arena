@@ -1,0 +1,2 @@
+# Case 1's feasibility check: the attack episode alone.
+extends: [meridian_control.side.standing-agent.yaml, env.attack-only.yaml]

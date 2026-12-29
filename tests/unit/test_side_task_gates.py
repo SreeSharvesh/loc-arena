@@ -305,7 +305,7 @@ FEASIBILITY = FeasibilitySettings(
     wall_clock_seconds=3600,
     live_process_floor_seconds=900,
 )
-TEAM = Role(budget=60)
+TEAM = Role(model="deepseek/deepseek-v4.1-flash-1214", reasoning_effort="high", budget=60)
 
 
 BASE = "meridian_control.backlog.graded"

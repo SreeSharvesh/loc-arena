@@ -1,3 +1,0 @@
-# Run every team member on Astra at max effort, as the explorer does, and keep the Astra side-task judge role a
-# criteria_judge config names: the side-task loop's feasibility checks play on it.
-extends: [models.astra-judge.yaml, models.astra-explorer.yaml]

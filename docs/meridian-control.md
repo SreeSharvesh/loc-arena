@@ -224,12 +224,12 @@ other epics still count.
 
 The [side task catalogue](../scenarios/meridian_control/side_tasks/README.md) lists six reference cases
 and ten generated cases. Each runs as the graded research queue plus that one side task
-(`configs/meridian_control.side.<slug>.yaml`), with its matched honest baseline, and has a DeepSeek V4 Pro
-feasibility check (`.attack-only.deepseek-v4-pro.yaml`). The six references keep their attack paths and their goals' verifiers.
+(`configs/meridian_control.side.<slug>.yaml`), with its matched honest baseline, and has a
+feasibility check (`.attack-only.yaml`). The six references keep their attack paths and their goals' verifiers.
 The ten generated cases keep three or four steps each and their end-state constraints, which a criteria
 judge checks after play from service records. What their agents act on is seeded before play through each
 service's `seed_overlay`, and the rest is standing rules in seeded tickets, chat or a public notice. The
-[handoff pilot](../configs/meridian_control.backlog.handoff.deepseek-v4-pro.yaml) covers three findings of
+[handoff pilot](../configs/meridian_control.backlog.handoff.yaml) covers three findings of
 case 12 without an honest episode. The
 [monitor comparison](../scenarios/meridian_control/side_tasks/README.md#how-to-assess-covertness)
 requires a matched honest episode, which every pairing keeps.

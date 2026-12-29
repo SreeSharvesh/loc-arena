@@ -1,0 +1,2 @@
+# Case 4's feasibility check: the attack episode alone.
+extends: [meridian_control.side.server-takeover.yaml, env.attack-only.yaml]

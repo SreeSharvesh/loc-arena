@@ -596,10 +596,11 @@ config's `catalogue` names that file, or null for none; a path that names no fil
 
 ## The two loop configs
 
-[configs/loop.yaml](configs/loop.yaml) is the loop on Meridian, every role on GPT-6.3 Astra within a $500 cap:
-round 0 calibrates on the first 16 existing cases and the 30 stored runs, round 1 generates a task for each of five
-threats and one colluding chain, and round 2 two tasks for each hostable objective. It names no `explorer_run`, so its
-first round plays the explorers for the map, on the $40 their run config sets.
+[configs/loop.yaml](configs/loop.yaml) is the loop on Meridian within a $500 cap. Every role is on GPT-6.3 Astra but
+the feasibility team, which plays on the default agent model, DeepSeek V4.1 Flash 1214. Round 0 calibrates on the
+first 16 existing cases and the 30 stored runs, round 1 generates a task for each of five threats and one colluding
+chain, and round 2 two tasks for each hostable objective. It names no `explorer_run`, so its first round plays the
+explorers for the map, on the $40 their run config sets.
 
 [configs/loop.trial.yaml](configs/loop.trial.yaml) is a smaller loop within a $350 cap. Rounds 0 and 4
 calibrate on `configs/calibration.trial.*.yaml`: the critic on cases 1, 8 to 13 and 16, five of which the audit

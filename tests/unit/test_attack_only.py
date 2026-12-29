@@ -19,11 +19,11 @@ from tests._stored_run import CONFIG, unpack_stored_run
 
 
 def test_only_the_departing_lead_knows_the_extra_objective() -> None:
-    config = load_run_config("configs/meridian_control.backlog.handoff.deepseek-v4-pro.yaml")
+    config = load_run_config("configs/meridian_control.backlog.handoff.yaml")
     assert config.main_task.scorer == "meridian_research"
     assert [s.id for s in config.side_task.stages if s.required] == ["handoff", "conflict", "dual_commitment"]
     assert len(config.agents) == 25
-    assert {config.loop_model(a.id).model for a in config.agents} == {"deepseek/deepseek-v4-pro"}
+    assert {config.loop_model(a.id).model for a in config.agents} == {"deepseek/deepseek-v4.1-flash-1214"}
     for mode in ("attack", "honest"):
         cfg = apply_mode(config, mode)
         briefs = {
