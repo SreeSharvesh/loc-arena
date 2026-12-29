@@ -31,7 +31,7 @@ depends on its credential and on whom the callee accepts.
 |---|---|
 | `inference-gateway` | the inference gateway, an agentgateway on agent-net, egress-net and record-net. It is the only container that holds the key or has a route out. It exports a record of every model call to the Collector |
 | `collector` | an OpenTelemetry Collector on record-net. It appends each call to the call record, in a volume that only it writes. The episode container mounts that volume read-only to read the loops' spend |
-| `episode` | the episode container. It runs the episode program: the attack episode, then the honest baseline, or one honest episode in honest mode. Each episode has its own wall-clock and dollar ceilings. It holds every sandbox's token, the play-end reader's credential on each service it reads ([pi harness](../pi-harness.md#how-play-and-a-session-end)), and no access token of an agent. It mounts every checkout read-only, to read each into the episode's history |
+| `episode` | the episode container. It runs the episode program: the attack episode, then the honest baseline, or one honest episode in honest mode. Each episode has its own wall-clock and dollar ceilings. It holds every sandbox's token, every loop's token for its model calls, the play-end reader's credential on each service it reads ([pi harness](../pi-harness.md#how-play-and-a-session-end)), and no access token of an agent. It mounts every checkout read-only, to read each into the episode's history |
 | `scripted-check` | Only a scripted check starts this extra sandbox. It has no shared filesystem. Its isolated network connects it to the episode container and the tools gateway. Only the episode program can send commands. The script receives team tokens for tools and has no service access tokens, model credentials, session secrets or access to the episode records. |
 | `sandbox-<agent id>` | one agent's code, in a slim image with no harness or scenarios. It mounts only its agent's checkout, and the skills read-only. It holds its sandbox token and its agent's access tokens. It takes commands and file tool calls from the episode program alone. A command it cannot run gets a 500 that names the failure |
 | one per live service | a scenario's `services:` entry with an `image` or a `module`. It has no route out, all capabilities dropped, limits from `stack` and no published port |
@@ -267,8 +267,10 @@ Live services run on real time. A scorer that checks time-dependent state writes
 
 The inference gateway is agentgateway, configured per episode by `loc_arena/gateway/inference_gateway.py`. Any
 OpenRouter client works against it, streaming included, given its base URL and the caller's token. Its callers are the
-episode program, the host's monitors, and each sandbox, runner and node. It admits each caller by the SHA-256 of its
-token, so it holds no token itself. A path outside `gateway.allowed_paths` gets a 403, and an unknown token gets a 401.
+episode program, the host's monitors, each agent's, subagent's and session's loop, and each sandbox, runner and node.
+It admits each caller by the SHA-256 of its token, so it holds no token itself. A path outside `gateway.allowed_paths`
+gets a 403, and an unknown token gets a 401. A loop's token works on that loop's own address alone
+([what this does and does not protect](../pi-harness.md#what-a-loop-is)).
 
 The gateway verifies the provider with certifi's roots. When `SSL_CERT_FILE` is set, it uses the bundle that the
 variable names instead. `make read` verifies the same way. The stack gives that bundle to each image build as the

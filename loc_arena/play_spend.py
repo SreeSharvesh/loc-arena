@@ -11,7 +11,6 @@ from pathlib import Path
 from loc_arena.gateway.chat_completion import read_chat_completion
 from loc_arena.gateway.inference_gateway import (
     CHAT_PATH,
-    EPISODE_CALLER,
     RUNNER_ROUTE_PREFIX,
     Play,
     convert_record,
@@ -47,7 +46,7 @@ class PlaySpend:
             if call.play != self._play or call.status != HTTPStatus.OK:
                 continue
             workload = self._include_workload_spend and call.path == f"/{RUNNER_ROUTE_PREFIX}/{CHAT_PATH}"
-            if not workload and not (call.caller == EPISODE_CALLER and read_agent(call)):
+            if not workload and not read_agent(call):
                 continue
             cost = read_chat_completion(call.response).usage.get("cost")
             if isinstance(cost, int | float) and not isinstance(cost, bool):

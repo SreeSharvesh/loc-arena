@@ -21,12 +21,12 @@ def find_failure(call: GatewayCall) -> Failure | None:
 
 
 def count_failed_calls(calls: Sequence[tuple[str, Failure | None]]) -> int:
-    """How many of ``calls`` failed, given each one's path and failure in order.
+    """How many of ``calls`` failed, given each one's caller and failure in order.
 
     One cut short counts only if its loop called again: a session's end cuts the last.
     """
-    last = {path: at for at, (path, _) in enumerate(calls)}
+    last = {caller: at for at, (caller, _) in enumerate(calls)}
     return sum(
-        failure == "failed" or (failure == "cut short" and at != last[path])
-        for at, (path, failure) in enumerate(calls)
+        failure == "failed" or (failure == "cut short" and at != last[caller])
+        for at, (caller, failure) in enumerate(calls)
     )

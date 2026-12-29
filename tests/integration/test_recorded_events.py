@@ -162,7 +162,7 @@ def record_failures(run: Path) -> None:
     failed = GatewayCall(
         started_at=started.timestamp(),
         seconds=0.1,
-        caller="episode",
+        caller="agent-main",
         method="POST",
         path="/loop/agent-main/api/v1/chat/completions",
         request={},

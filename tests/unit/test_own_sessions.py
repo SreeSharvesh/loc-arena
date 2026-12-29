@@ -368,7 +368,10 @@ def test_a_session_still_retrying_a_failed_call_at_the_ceiling_ends_there_with_t
     assert ended["eval-agent"] == SessionEnd("ceiling", stderr="503 no upstream")
 
 
-def test_a_loop_asks_its_model_as_the_episode_naming_its_agent(config: RunConfig, tmp_path: Path) -> None:
+def test_a_loop_asks_its_model_on_its_agents_route_with_a_token_of_its_own(
+    config: RunConfig,
+    tmp_path: Path,
+) -> None:
     play(config, tmp_path)
 
     models = json.loads((tmp_path / "eval-agent" / ".pi" / "agent" / "models.json").read_text())
@@ -376,9 +379,17 @@ def test_a_loop_asks_its_model_as_the_episode_naming_its_agent(config: RunConfig
     assert models["providers"]["gateway"] == {
         "baseUrl": "http://inference-gateway:8080/loop/eval-agent/api/v1",
         "api": "openai-completions",
-        "apiKey": "!cat /run/secrets/gateway_token",
+        "apiKey": f"!cat {loop_working_directory('eval-agent') / 'model.token'}",
         "models": [{"id": role.model, "maxTokens": role.max_tokens, "contextWindow": 1048576}],
     }
+
+
+def test_each_loops_token_is_the_one_the_gateway_knows_it_by(config: RunConfig, tmp_path: Path) -> None:
+    play(config, tmp_path)
+
+    files = {agent: loop_working_directory(agent) / "model.token" for agent in BRIEFS}
+    known = describe_loops(config).list_tokens("the-episodes-token")
+    assert {agent: file.read_text() for agent, file in files.items()} == {a: known[a] for a in BRIEFS}
 
 
 def test_a_loop_compacts_once_its_context_passes_the_configured_share_of_its_models_window(

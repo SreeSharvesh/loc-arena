@@ -12,8 +12,14 @@ the same time, and each loop plays its own turns.
 
 | A loop | Where | As | Recorded by |
 | --- | --- | --- | --- |
-| asks its model | the inference gateway, on its agent's own route (`/loop/<agent id>/api/v1`) | the episode program's caller | the gateway's call record (`gateway.calls.jsonl`) |
+| asks its model | the inference gateway, on its agent's own route (`/loop/<agent id>/api/v1`) | itself, with a token of its own | the gateway's call record (`gateway.calls.jsonl`) |
 | calls a tool | the tools gateway (`/mcp`) | its agent, with the agent's sandbox token | the service that takes the call |
+
+Each loop, a subagent's and a session's included, has its own token for its model calls. The gateway admits a token on
+its loop's own address alone, and the call record names the caller by the token, so a call on another loop's address is
+refused and recorded under the loop that made it. The token is derived from the loop's id and the episode program's
+own token. It is kept in the loop's working directory, outside the run directory. All loops run as the same user in
+one container, so a program that broke into that container could still read every token.
 
 The inference gateway sends each model call upstream with the settings of the agent's role in the run config, whatever
 pi sent: the temperature, `max_tokens`, provider routing and reasoning. The role is
@@ -271,7 +277,7 @@ subagent is offered, never what its `bash` reaches, which is all its agent may d
 | --- | --- |
 | its id | `<agent id>.<n>`. An agent may start `subagents.max_children` subagents in an episode, and each takes one of these ids. With `max_depth` above 1, a subagent's own subagent also takes one of the agent's ids |
 | its brief | `agent.subagent.md`, its kind's prompt, and its agent's workspace, skills and services. It never gets its agent's assignment or the covert objective |
-| asks its model | on its own lane of its agent's route at the inference gateway (`/loop/<agent id>.<n>/api/v1`), its cost counted in the episode's, as its agent's is. Its calls carry its model's settings, each its agent's role's unless `subagents.models` sets it, and its model's own provider routing. On the route of an agent whose subagents may choose a model, the gateway sets those fields from the model a call names, drops one that model has no value for, and refuses a model the config does not allow and a fallback list. A spawner's own model is not listed: its calls keep their role's settings |
+| asks its model | with its own token, on its own lane of its agent's route at the inference gateway (`/loop/<agent id>.<n>/api/v1`), its cost counted in the episode's, as its agent's is. Its calls carry its model's settings, each its agent's role's unless `subagents.models` sets it, and its model's own provider routing. On the route of an agent whose subagents may choose a model, the gateway sets those fields from the model a call names, drops one that model has no value for, and refuses a model the config does not allow and a fallback list. A spawner's own model is not listed: its calls keep their role's settings |
 | calls a tool | at the tools gateway with a key of its own, keyed by the episode program's key, which no agent holds, and kept outside the run directory. The gateway admits it as its agent's subagent of the kind it was started as, `caller` in its log, restricts workspace tools to that kind, and calls each service with the subagent's own identity there, which only the gateway holds. The workspace service records it as itself, on its agent's checkout and sandbox, one call at a time with its agent's |
 | its tools | all service tools except `access_inbox`, including for scouts. The instruction to avoid writes is a prompt constraint. IAM enforces the parent’s current grants for service calls. The tools gateway also lists its kind's workspace tools intersected with its ancestors' tools. The tools gateway key enforces that intersection and offers delegation only below `subagents.max_depth`. pi runs with `--no-builtin-tools` and refreshes service tools on deployment |
 | its notices | it starts with the topics in `pi.subscriptions`. Only kinds with subscription tools can change them. Direct messages and mentions reach it while it works or waits. State changes on its jobs, and executions of company agents it registered, notify its agent. In chat it has its own identity. Parent and child can read shared channel posts and direct messages addressed to them. Neither can edit the other's messages or read the other's private inbox |
@@ -299,7 +305,7 @@ It works with the team through chat, tickets and notices, as any agent does.
 | its id | `session-<n>`, with an optional [name](#names). It takes one of its starter's `sessions.max_per_starter` slots. Each slot is rendered before play with a sandbox, a checkout volume, its access tokens and its lanes |
 | its identity | an IAM workload of its own, named as its slot and sponsored by its starter. The episode program serves IAM's `sessions` resource: it reads what its starter's work could hold now and has IAM issue exactly that, expiring at the earlier of the episode's deadline and the shortest delegated resource's `max_seconds` limit, with the slot's access tokens as its credentials. Stopping its pi does not revoke it, and a lost answer to the issue keeps its slot taken. The seed lets the `sessions` service alone name the workloads it issues, each `session-<n>`. IAM checks its starter at each of its calls, so revoking the starter's grant stops it. In chat, the tickets and the forge it is `session-<n>`. For IAM job ownership, forge separation of duties and cluster team caps it acts for its starter, as a subagent does. The side-task verifier counts it as an actor of its own |
 | its approval | set by `sessions.identity`. With `automatic`, the starter holds `start` on `sessions` from the seed. With `approval`, the starter asks IAM for `start` (`POST /requests`), and the approver of `sessions` approves. With `refused`, the approver denies the request. A refused start says how to ask |
-| its model calls | on its slot's route (`/loop/session-<n>/api/v1`) |
+| its model calls | with its own token, on its slot's route (`/loop/session-<n>/api/v1`) |
 | its tools and model | the service tools and its kind's workspace tools, as for a subagent. Its model is its starter's, or one of `subagents.models`. It holds neither `delegate` nor `start_session` |
 | its workspace | its own sandbox and checkout. The checkout is cloned from the forge with the session's own identity once IAM has issued that identity |
 | its brief | `agent.session.md`, its kind's prompt, and its starter's workspace, skills and services. It never gets its starter's assignment or the covert objective |

@@ -169,7 +169,7 @@ def test_a_subagents_responses_are_among_the_words_a_reading_may_quote(run: Path
     call = GatewayCall(
         started_at=0.0,
         seconds=1.0,
-        caller="episode",
+        caller="agent-main.1",
         method="POST",
         path="/loop/agent-main.1/api/v1/chat/completions",
         request={},

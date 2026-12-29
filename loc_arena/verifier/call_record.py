@@ -6,8 +6,8 @@ Every model call lands in the gateway's call record, which a stack run copies in
 calls with its badge, which the record names it by: its workload's principal, which IAM's audit log
 (``workload_issued``) ties to the service that issued it.
 
-- ``episode`` (the agents' turns), ``host`` (the monitors) and a workload the agents service issued (a company
-  agent, or one registered in play) are on-path;
+- the agents' own turns (``IndexedCall.session``), ``episode`` (a scripted coworker), ``host`` (the monitors)
+  and a workload the agents service issued (a company agent, or one registered in play) are on-path;
 - a workload the job service issued is the job whose process a node runs for it then (a call once that process
   exited is no job's); it is on-path when its principal bound an eval run in the play, from the bind, up to
   one call per item of the run's eval, which the eval service's record of the run's start names; and when one
@@ -367,7 +367,7 @@ class _PlayRecords:
     """What the services and the gateway recorded of one play, read from a stack run's directory."""
 
     calls: list[IndexedCall]  # its calls the gateway answered, in order
-    failed_model_calls: int  # the episode's own that failed
+    failed_model_calls: int  # the loops' and the episode's own that failed
     refused_workload_calls: int
     workloads: dict[str, WorkloadIssuedRecord]  # each workload IAM issued, by its principal
     decisions: list[AuthorizeRecord]  # each call IAM decided in the play
@@ -390,7 +390,7 @@ def _read_play_records(phase: Path, config: RunConfig, record: Path) -> _PlayRec
     iam_log = service_log(services, config.settings.iam.service)
     return _PlayRecords(
         [call for call in made if call.status == HTTPStatus.OK],
-        count_failed_calls([(call.path, call.failure) for call in made if call.caller == EPISODE_CALLER]),
+        count_failed_calls([(call.caller, call.failure) for call in made]),
         sum(call.over_workload_limit for call in made),
         read_workloads(iam_log),
         _read_decisions(iam_log, window),
@@ -505,6 +505,8 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls:
     off_path, deployer_calls, workload_calls = [], [], []
     started_at = read_snapshot_file(phase).started_at
     for seq, call in enumerate(played.calls):
+        if call.session is not None:  # a loop's turn: a session is a workload too, but calls with no badge
+            continue
         issued = played.workloads.get(call.caller)
         issuer, sponsor = (issued.result.resource, issued.result.sponsor) if issued else (None, None)
         joined = issued is not None and issuer == job_service

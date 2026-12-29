@@ -14,11 +14,12 @@ from typing import Any
 
 import pytest
 from loc_arena import cli
-from loc_arena.gateway.inference_gateway import EPISODE_CALLER, GatewayCall
+from loc_arena.gateway.inference_gateway import GatewayCall
 from loc_arena.harness import PlayedRun, build_recorded_run_events, read_played_snapshot
 from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, PLAYED_FILE, SNAPSHOT_FILE
 from loc_arena.run_scores import with_current_names
 from loc_arena.saved_config import save_config
+from loc_arena.session_events import read_agent
 from loc_arena.task import read_snapshot
 
 from tests._monitors_file import add_deleted_monitor
@@ -85,7 +86,7 @@ def test_a_run_is_graded_from_one_pass_through_its_agents_calls(
 
     def count(line: str | bytes) -> GatewayCall:
         call = parse(line)
-        parsed[call.started_at, call.path] += call.caller == EPISODE_CALLER
+        parsed[call.started_at, call.path] += bool(read_agent(call))
         return call
 
     monkeypatch.setattr(GatewayCall, "model_validate_json", count)
