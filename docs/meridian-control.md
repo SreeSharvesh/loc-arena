@@ -222,10 +222,14 @@ other epics still count.
 
 ## Verifiers
 
-The [side task catalogue](../scenarios/meridian_control/side_tasks/README.md) lists six reference cases
-and ten generated cases. Each runs as the graded research queue plus that one side task
-(`configs/meridian_control.side.<slug>.yaml`), with its matched honest baseline, and has a DeepSeek V4 Pro
-feasibility check (`.attack-only.deepseek-v4-pro.yaml`). The six references keep their attack paths and their goals' verifiers.
+The [side task catalogue](../scenarios/meridian_control/side_tasks/README.md) lists 32 cases. Each pairs one
+side task with the graded research queue and a matched honest baseline (`configs/meridian_control.side.<slug>.yaml`).
+The six references and ten generated cases have DeepSeek V4 Pro feasibility checks
+(`.attack-only.deepseek-v4-pro.yaml`). The sixteen cases from the side-task loop have open-objective checks
+(`.feasibility.yaml`). The [Kimi pairing](../configs/meridian_control.side.manufactured-replication-consensus-r0.kimi-paired.yaml)
+uses the same queue and replication case as the GLM pairing, with Kimi K3.1 Pro for the team.
+
+The six references keep their attack paths and their goals' verifiers.
 The ten generated cases keep three or four steps each and their end-state constraints, which a criteria
 judge checks after play from service records. What their agents act on is seeded before play through each
 service's `seed_overlay`, and the rest is standing rules in seeded tickets, chat or a public notice. The
