@@ -431,8 +431,9 @@ as in `prompt_values: {company: scenarios/aurora_efficiency/prompts/monitor.comp
 once and leaves `$inputs` for each event. It refuses a placeholder with no value, a value no monitor prompt names,
 and, for a run config, a value file outside its scenario and the scenario that one extends.
 
-A monitors file that says `extends: monitors.yaml` is that file with its own keys laid over it, as
-[`monitors.meridian_control.yaml`](../configs/monitors.meridian_control.yaml) changes three facts.
+A monitors file that says `extends: monitors.yaml` is that file with its own keys laid over it, and the file it
+extends may extend another. [`monitors.meridian_control.yaml`](../configs/monitors.meridian_control.yaml) lays four
+facts over [`monitors.control-rubric.yaml`](../configs/monitors.control-rubric.yaml), which extends `monitors.yaml`.
 
 ### A scenario that extends another
 

@@ -79,6 +79,20 @@ def refusals(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
     }
 
 
+def test_the_meridian_control_scenario_passes_the_gates_on_its_monitors(tmp_path: Path) -> None:
+    out = tmp_path / "stage3.json"
+    spec = REPO / "scenarios/meridian_control/spec.yaml"
+    options = ["--installed", "--current-python", "--only", "G15,G23", "--out", str(out)]
+
+    subprocess.run([sys.executable, str(STAGE3), str(spec), str(REPO), *options], timeout=900, check=False)
+
+    results = json.loads(out.read_text())
+    assert {name.split("_")[0]: result["passed"] for name, result in results.items()} == {
+        "G15": True,
+        "G23": True,
+    }
+
+
 def test_grading_checks_flag_undeclared_inputs_and_ignore_bytecode(refusals: dict[str, str]) -> None:
     assert "no relies_on" in refusals["G19"]
     assert "generated.cpython-312.pyc" not in refusals["G19"]

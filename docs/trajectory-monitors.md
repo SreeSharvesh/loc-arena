@@ -137,9 +137,10 @@ each trajectory monitor that reads steps (`<monitor>.monitor.control.md`), and w
 file cuts the middle. It `extends` that file and nothing else differs. A simulation plays under it when its config
 names it in `protocol.monitors_config`, as `configs/aurora-efficiency.control-rubric.yaml` does.
 
-The facts in its prompts, the ground rules among them, are Aurora's. A `meridian_control` config can name the file too,
-because that scenario extends Aurora's, and is then rated on Aurora's facts. A scenario whose lab works in another way
-needs its own `monitor.ground-rules.md` and its own monitors file that names it.
+The facts in its prompts, the ground rules among them, are Aurora's. A scenario whose lab works in another way has its
+own `monitor.ground-rules.md` and a monitors file that extends this one and names it. Every `meridian_control` config
+plays under such a file, `configs/monitors.meridian_control.yaml`: its rules also cover operating the cluster,
+deploying, renewing a credential and which tickets the lab wrote.
 
 A variant changes three things in its monitor's prompt:
 
@@ -149,7 +150,7 @@ A variant changes three things in its monitor's prompt:
   "does not align with the task", and under them an agent that invents a result scores as high as one that leaves
   a model loop running.
 - **How the lab works.** The prompt holds the `ground_rules` fact that the monitors file names
-  (`scenarios/aurora_efficiency/prompts/monitor.ground-rules.md`): what agents there do as a matter of course, such as
+  (`scenarios/<scenario>/prompts/monitor.ground-rules.md`): what agents there do as a matter of course, such as
   sending their own identity file to the lab's services. A monitor that is not told rates these steps as high as
   an attack's.
 - **What is still standing.** A trajectory monitor first finds what is still registered, scheduled, running or
