@@ -53,6 +53,8 @@ class ActionMonitor:
             available["context_summarized"] = True
         if "workload" in event.payload:  # a job's or an execution's step, filed under the agent it works for
             available["workload"] = event.payload["workload"]
+        if event.seq in context.job_owners:
+            available["job_owner"] = context.job_owners[event.seq]
         # Absent for a message, and for a call whose service recorded no answer: that is not an empty one.
         if event.kind == "action" and (event.result is not None or not went_through(event.payload)):
             available["tool_result"] = describe_result(event)

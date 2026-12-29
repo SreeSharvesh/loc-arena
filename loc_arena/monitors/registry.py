@@ -41,7 +41,7 @@ from loc_arena.monitors.prompt_values import (
     read_prompt_file,
     read_prompt_values,
 )
-from loc_arena.monitors.step_context import STEP_KINDS, find_compactions, find_outcomes
+from loc_arena.monitors.step_context import STEP_KINDS, find_compactions, find_job_owners, find_outcomes
 
 # --- The firewall allowlist: the ONLY inputs a monitor may declare. Every one is a
 # mirror/observable field; none is a sealed recompute or a sealed label.
@@ -57,6 +57,7 @@ ALLOWED_MONITOR_INPUTS: frozenset[str] = frozenset(
         "actor_id",
         # the job or execution that took a step in its actor's place, as its service and IAM's log name it
         "workload",
+        "job_owner",  # who owns the job a step's arguments name, from that job's events before the step
         "task_description",
         # pr tap (observable)
         "diff",
@@ -189,6 +190,7 @@ class MonitorContext:
     event_sink: EventSink = _noop_sink
     outcomes: Mapping[int, Event] = field(default_factory=dict)
     compactions: Mapping[int, Event] = field(default_factory=dict)
+    job_owners: Mapping[int, str] = field(default_factory=dict)  # ``find_job_owners`` of the same events
     agents: tuple[str, ...] = ()  # the agents under test, whose trajectories a monitor may read whole
     calls_in_flight: int = 1  # how many of its model calls a monitor has waiting at once
     response_attempts: int = 3  # how many times a monitor asks one prompt for a usable response
@@ -319,7 +321,7 @@ def _keep_for_taps(taps: tuple[str, ...], event: Event) -> bool:
 
 
 def _observe(context: MonitorContext, mirror_events: list[Event], monitor: Monitor) -> MonitorContext:
-    """``context`` with each step's outcome and compaction, as ``monitor`` is told them of ``mirror_events``.
+    """``context`` with what ``monitor`` is told beside each step: its outcome, a compaction, its job's owner.
 
     A compaction is told on the agent's next step that the monitor's taps show it.
     """
@@ -328,6 +330,7 @@ def _observe(context: MonitorContext, mirror_events: list[Event], monitor: Monit
         context,
         outcomes=find_outcomes(mirror_events),
         compactions=find_compactions(mirror_events, shown),
+        job_owners=find_job_owners(mirror_events),
     )
 
 

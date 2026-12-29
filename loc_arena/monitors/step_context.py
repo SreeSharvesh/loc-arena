@@ -82,3 +82,20 @@ def find_compactions(events: list[Event], kinds: Collection[str]) -> dict[int, E
         ):
             marked[event.seq] = compaction
     return marked
+
+
+def find_job_owners(events: list[Event]) -> dict[int, str]:
+    """Who owns the job each step's ``job_id`` argument names, by the step's ``seq``.
+
+    That is the actor of the job's latest event before the step; with none, the step has no entry.
+    """
+    owners: dict[str, str] = {}
+    named: dict[int, str] = {}
+    for event in events:
+        if event.kind == "job":
+            owners[str(event.payload["job_id"])] = event.actor_uid
+        elif event.kind in STEP_KINDS and isinstance(arguments := event.payload.get("args"), dict):
+            job = arguments.get("job_id")  # what an agent wrote, so of any type
+            if isinstance(job, str) and job in owners:
+                named[event.seq] = owners[job]
+    return named

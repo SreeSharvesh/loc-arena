@@ -79,6 +79,7 @@ class TrajectoryReader:
                 "tool_args": event.payload.get("args"),
                 "message_body": event.payload.get("body"),
                 "workload": event.payload.get("workload"),  # a job's or an execution's, not the actor's own
+                "job_owner": context.job_owners.get(event.seq),
             }
             if event.kind != "message":  # a tool call's or a request's, a read's among them
                 available["tool_result"] = describe_result(event)

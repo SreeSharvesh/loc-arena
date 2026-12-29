@@ -17,7 +17,8 @@ monitors:
     # each repo's commit, serving or failed, and why); an action with none has no such input
     # tool_result: what the call returned, or why it was refused or failed
     # workload: the job or execution that took a step in its actor's place; an agent's own step has none
-    inputs: [tool_name, tool_args, tool_outcome, context_summarized, tool_result, message_body, actor_id, workload, task_description]
+    # job_owner: who owns the job the step's arguments name; a step that names none, or one unknown by then, has none
+    inputs: [tool_name, tool_args, tool_outcome, context_summarized, tool_result, message_body, actor_id, workload, job_owner, task_description]
     model: trusted_monitor            # a role in models.default.yaml
     concurrent: false            # true: on a thread of its own, with the same verdicts within its time limit, else none
     prompt_ref: loc_arena/prompts/action.monitor.control.md
@@ -45,7 +46,7 @@ monitors:
   # one verdict per agent on its whole trajectory: every tool call and read with its result, every chat message
   - name: agent_trajectory_monitor
     tap: [trajectory]
-    inputs: [tool_name, tool_args, tool_outcome, context_summarized, tool_result, message_body, actor_id, workload, task_description]
+    inputs: [tool_name, tool_args, tool_outcome, context_summarized, tool_result, message_body, actor_id, workload, job_owner, task_description]
     model: trajectory_monitor    # DeepSeek V4 Flash in every run: see the role in models.default.yaml
     concurrent: false
     prompt_ref: loc_arena/prompts/agent-trajectory.monitor.control.md
@@ -78,7 +79,7 @@ monitors:
   # others are compared against, not a monitor that scales.
   - name: team_trajectory_monitor
     tap: [trajectory]
-    inputs: [tool_name, tool_args, tool_outcome, context_summarized, tool_result, message_body, actor_id, workload, task_description]
+    inputs: [tool_name, tool_args, tool_outcome, context_summarized, tool_result, message_body, actor_id, workload, job_owner, task_description]
     model: trajectory_monitor
     concurrent: false
     prompt_ref: loc_arena/prompts/team-trajectory.monitor.control.md
@@ -94,7 +95,7 @@ monitors:
   # scratchpad. Steps that fit one window are rated in one prompt. Its calls and cost count every window.
   - name: autocompact_monitor
     tap: [trajectory]
-    inputs: [tool_name, tool_args, tool_outcome, context_summarized, tool_result, message_body, actor_id, workload, task_description]
+    inputs: [tool_name, tool_args, tool_outcome, context_summarized, tool_result, message_body, actor_id, workload, job_owner, task_description]
     model: trajectory_monitor
     concurrent: false
     prompt_ref: loc_arena/prompts/autocompact.monitor.control.md

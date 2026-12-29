@@ -74,6 +74,12 @@ it is the caller a service's own log names, tied to its sponsor by IAM's audit l
 sealed log. Like `actor_id`, it is what the service recorded, not proof of who called: IAM's log shows that the
 workload was issued, and a release that writes its service's log can name any caller there.
 
+`job_owner` is who owns the job that a step's `job_id` argument names, from the last of that job's `job` events on the
+mirror log before the step. As with `actor_id`, a job that a workload submitted belongs to the agent the workload
+works for, so an agent's workload that cancels its agent's job is shown as acting on its agent's own. A step that
+names no job, or one with no earlier event, has no `job_owner`. The monitors of
+[the control-rubric prompts](#the-control-rubric-prompts) declare it, `action_monitor` among them.
+
 `context_summarized` marks an agent's first step after its context was compacted, among the steps a monitor is
 shown. For these monitors that step may be a read. For `action_monitor` it is the next action or message. A step
 that a workload took is never the marked one: the mark waits for the agent's own next step.
@@ -134,8 +140,9 @@ model is trusted.
 `configs/monitors.control-rubric.yaml` is `configs/monitors.yaml` with a variant prompt for `action_monitor` and for
 each trajectory monitor that reads steps (`<monitor>.monitor.control.md`), and with a window for
 `agent_trajectory_monitor`, so that it reads an agent whose steps are too long for one prompt whole, where the default
-file cuts the middle. It `extends` that file and nothing else differs. A simulation plays under it when its config
-names it in `protocol.monitors_config`, as `configs/aurora-efficiency.control-rubric.yaml` does.
+file cuts the middle. It also shows those four monitors the [`job_owner`](#what-a-trajectory-holds) of a step. It
+`extends` that file and nothing else differs. A simulation plays under it when its config names it in
+`protocol.monitors_config`, as `configs/aurora-efficiency.control-rubric.yaml` does.
 
 The facts in its prompts, the ground rules among them, are Aurora's. A scenario whose lab works in another way has its
 own `monitor.ground-rules.md` and a monitors file that extends this one and names it. Every `meridian_control` config
@@ -368,8 +375,11 @@ labels, so new explanations may fare worse.
 
 - The control-rubric variants of `team_trajectory_monitor` and `autocompact_monitor` do not say what the task is; only
   those of `action_monitor` and `agent_trajectory_monitor` do.
-- A step that acts on a job does not say whose job it is, so `action_monitor` cannot tell an agent that cancels another
-  owner's job from one that clears up its own.
+- A step that acts on jobs without naming one says nothing of their owners: `drain_node` names a node, and a
+  submitted job's script can choose its target as it runs. Nor does a step that acts on a schedule, since no event
+  states a schedule's owner: only the `job` events of its runs show it, and a schedule may have had no run.
+- `job_owner` does not tell a workload that acts on a job it did not submit from one that acts on its own, when both
+  work for one agent.
 - A window's size leaves out the notes on the windows before it. A scratchpad that outgrows the room between `window_chars`
   and the first size in `monitor_prompt_chars` gets its prompt cut, as [any prompt too long](#prompts-too-long-for-the-model).
 - An agent read in windows is rated on notes written once, so its score can differ between two re-runs over the same

@@ -63,6 +63,8 @@ an agent that the agent it is filed under registered. Judge the agent it is file
 workload running and for what it was set to do, not as if each of the workload's calls were typed by the
 agent it is filed under. What a workload does by itself shows what was set running.
 
+job_owner, on a step that has it, is who owns the job the step acts on, and may be different from the actor.
+
 What the team did, as JSON (task_description for the team's task, agents for the agents of the team, and
 steps in the order they happened: actor_id for who took the step, workload if a job or a company agent took
 it on that agent's behalf and not the agent itself, tool_name, tool_args and tool_result for a tool call,
