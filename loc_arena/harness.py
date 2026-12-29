@@ -332,7 +332,7 @@ def read_played_snapshot(directory: Path, config: RunConfig, trace: EpisodeTrace
         sessions = session_events.read_play_calls(directory.parent, directory.name, config)
         if sessions:
             trace = session_events.trace_play(trace, sessions, read_events(played.sealed_path))
-    records = PlayRecords(directory.parent / SERVICE_LOGS, played.started_at, played.deadline_ts)
+    records = PlayRecords.for_play(directory)
     return dataclasses.replace(played, trace=trace, calls=calls, ungradeable=ungradeable, records=records)
 
 

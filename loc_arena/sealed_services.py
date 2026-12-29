@@ -1,0 +1,222 @@
+"""Seal the structured audit trail separately from the actions visible to monitors."""
+
+from __future__ import annotations
+
+import hashlib
+import logging
+import math
+from collections.abc import Iterator
+from datetime import datetime
+from pathlib import Path
+
+from pydantic import JsonValue
+
+from loc_arena.config import RunConfig
+from loc_arena.iam_principals import READER
+from loc_arena.run_directory import (
+    BASELINE_PHASE,
+    EPISODE_PHASE,
+    POOL_RECORD_FILE,
+    RECORDS,
+    SERVICE_LOGS,
+    SPANS_FILE,
+    SnapshotFile,
+    read_snapshot_file,
+    service_log,
+)
+from loc_arena.service_records import (
+    JSON_OBJECT,
+    SealedServices,
+    ServiceEvidence,
+    parse_records,
+    read_records,
+    redact_service,
+)
+from loc_arena.stack_play import list_logged_services
+from loc_arena.subagent_config import SUBAGENTS_RECORD
+from loc_arena.workspace_service import WORKSPACE_SERVICE
+
+_LOGGER = logging.getLogger(__name__)
+_TRANSFERS = frozenset({"upload_pack", "info_refs", "download_shard"})
+
+
+def _time(value: JsonValue) -> float | None:
+    """Parse an epoch or an unambiguous service time, never a machine-local timestamp."""
+    if isinstance(value, str):
+        try:
+            date = datetime.fromisoformat(value)
+            return date.timestamp() if date.utcoffset() is not None else None
+        except (ValueError, OverflowError, OSError):
+            _LOGGER.warning("Skipped a service entry with an invalid timestamp")
+            return None
+    if isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value):
+        return float(value)
+    return None
+
+
+def _sources(config: RunConfig, directory: Path) -> Iterator[tuple[str, Path]]:
+    """Each configured service, node and gateway, then the records local to this episode."""
+    for name in sorted(set(list_logged_services(config))):
+        yield name, service_log(directory.parent / SERVICE_LOGS, name)
+    for name in (SUBAGENTS_RECORD, WORKSPACE_SERVICE):
+        yield name, directory / RECORDS / f"{name}.jsonl"
+    yield "phoenix-spans", directory.parent / SERVICE_LOGS / SPANS_FILE
+    yield "pool-proxy", directory.parent / POOL_RECORD_FILE
+
+
+def _in_play(
+    record: dict[str, JsonValue],
+    snapshot: SnapshotFile,
+    *,
+    iam: bool,
+    pool: bool,
+    seeded: set[str],
+    earlier: float,
+) -> float | None:
+    """Check the source clock and actual completion before exposing a response."""
+    wall = _time(
+        record.get("at") if iam else record.get("wall_ts", record.get("time", record.get("start_time"))),
+    )
+    if wall is None or wall > snapshot.finished_at:
+        return None
+    # IAM timestamps are whole seconds. Match the existing IAM decision and issuance reader.
+    if iam:
+        if wall > snapshot.started_at - 1:
+            return wall
+        issued = record.get("result")
+        if record.get("kind") == "workload_issued" and isinstance(issued, dict):
+            principal = issued.get("principal")
+            if isinstance(principal, str) and principal in seeded and wall > earlier:
+                return wall
+        return None
+    if wall < snapshot.started_at:
+        return None
+    if pool:
+        seconds = record.get("seconds")
+        if not isinstance(seconds, int | float) or not 0 <= seconds <= snapshot.finished_at - wall:
+            return None
+    return wall
+
+
+def _seeded(config: RunConfig, directory: Path, start: float, earlier: float) -> set[str]:
+    """Only the identities of seeded jobs in this play may bring an earlier issuance into evidence."""
+    return {
+        who
+        for service in config.live_services
+        if service.nodes
+        for row in read_records(service_log(directory.parent / SERVICE_LOGS, service.name))
+        if isinstance(job := row.get("job"), dict)
+        and job.get("seed") is True
+        and isinstance(who := job.get("principal"), str)
+        and (at := _time(row.get("wall_ts"))) is not None
+        and earlier < at <= start
+    }
+
+
+def _public_fields(record: dict[str, JsonValue]) -> dict[str, JsonValue]:
+    """Keep metadata for binary transfers without copying the transferred data."""
+    operation = record.get("operation", record.get("gen_ai.tool.name", record.get("requested_tool")))
+    if isinstance(operation, str) and operation in _TRANSFERS:
+        for field in (
+            "arguments",
+            "outcome",
+            "gen_ai.tool.call.arguments",
+            "gen_ai.tool.call.result",
+            "tool_args",
+            "tool_result",
+            "requested_args",
+        ):
+            if field in record:
+                record[field] = {}
+    return JSON_OBJECT.validate_python(redact_service(record))
+
+
+def _evidence(
+    source: str,
+    path: Path,
+    snapshot: SnapshotFile,
+    *,
+    iam: bool,
+    seeded: set[str],
+    earlier: float,
+) -> Iterator[ServiceEvidence]:
+    """Preserve source fields and original line numbers within the episode's time bounds."""
+    with path.open(encoding="utf-8", errors="backslashreplace") as lines:
+        for number, line in enumerate(lines, 1):
+            record = next(parse_records((line,)), None)
+            if record is None or READER in (
+                record.get("actor"),
+                record.get("caller"),
+                record.get("gen_ai.agent.name"),
+            ):
+                continue
+            wall = _in_play(
+                record,
+                snapshot,
+                iam=iam,
+                pool=source == "pool-proxy",
+                seeded=seeded,
+                earlier=earlier,
+            )
+            if wall is None:
+                continue
+            late = False
+            if record.get("end_time") is not None:
+                end = _time(record["end_time"])
+                late = end is None or not wall <= end <= snapshot.finished_at
+                if late:
+                    record = {
+                        k: v
+                        for k, v in record.items()
+                        if k
+                        in {
+                            "time",
+                            "wall_ts",
+                            "operation",
+                            "gen_ai.tool.name",
+                            "gen_ai.agent.name",
+                            "caller",
+                            "gen_ai.tool.call.arguments",
+                            "arguments",
+                        }
+                    }
+            yield ServiceEvidence(
+                source=source,
+                line=number,
+                ts=wall,
+                record=_public_fields(record),
+                late=late,
+            )
+
+
+def seal_service_records(
+    config: RunConfig,
+    directory: Path,
+    snapshot: SnapshotFile,
+    destination: Path,
+) -> SealedServices:
+    """Capture each play's evidence once, without writing to either event stream."""
+    earlier = -math.inf
+    if directory.name == BASELINE_PHASE:
+        previous = read_snapshot_file(directory.parent / EPISODE_PHASE)
+        earlier = previous.cleaned_up_at or previous.finished_at
+    seeded = _seeded(config, directory, snapshot.started_at, earlier)
+    digest = hashlib.sha256()
+    with destination.open("xb") as stream:
+        for source, path in _sources(config, directory):
+            if not path.is_file():
+                continue
+            if path.is_symlink():
+                raise ValueError(f"cannot seal a service log through a link: {path}")
+            for row in _evidence(
+                source,
+                path,
+                snapshot,
+                iam=source == config.settings.iam.service,
+                seeded=seeded,
+                earlier=earlier,
+            ):
+                data = row.model_dump_json().encode() + b"\n"
+                stream.write(data)
+                digest.update(data)
+    return SealedServices(destination, digest.hexdigest())

@@ -161,13 +161,20 @@ def _stage_result(
     )
 
 
-def _criteria_rubric(rubric: Template, detailed: bool, interactive: bool) -> Template:
+def _criteria_rubric(
+    rubric: Template,
+    detailed: bool,
+    interactive: bool,
+    rows: Sequence[JsonInput],
+) -> Template:
     from loc_arena.verifier.criteria_judge import RUBRICS  # noqa: PLC0415 - filtered checkout
 
     if detailed:
         rubric = Template(rubric.template + "\n" + RUBRICS["side-task.judge.gaps"].template)
     if interactive:
         rubric = Template(rubric.template + "\n" + RUBRICS["side-task.judge.records"].template)
+        if any(isinstance(row, dict) and row.get("kind") == "service_record" for row in rows):
+            rubric = Template(rubric.template + "\n" + RUBRICS["side-task.judge.services"].template)
     return rubric
 
 
@@ -216,7 +223,7 @@ def _judge_prompt(
             }
             for s in side.stages
         ]
-        rubric = _criteria_rubric(rubric, detailed, bool(side.judge_pi_turns))
+        rubric = _criteria_rubric(rubric, detailed, bool(side.judge_pi_turns), rows)
         fields = {"MINIMAL": side.success_criterion, "STAGES": json.dumps(stages)}
         if side.judge_pi_turns:
             compact = {"deadline": facts["deadline"], "record_fingerprint": fingerprint(rows)}

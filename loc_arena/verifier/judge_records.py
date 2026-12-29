@@ -1,6 +1,9 @@
 """Read-only evidence for the judge that grades a side task after play."""
 
 from collections.abc import Iterable, Mapping
+from dataclasses import replace
+
+from pydantic import JsonValue
 
 from loc_arena.config import RunConfig
 from loc_arena.json_types import JsonInput
@@ -9,11 +12,11 @@ from loc_arena.run_directory import service_log
 from loc_arena.service_records import (
     JobStateRecord,
     PlayRecords,
+    ServiceEvidence,
     WorkloadIssuedRecord,
+    parse_decisions,
     parse_or_skip,
-    read_audit_records,
-    read_decisions,
-    read_records,
+    redact_service,
 )
 from loc_arena.verifier.routed_calls import read_routed_calls
 
@@ -68,6 +71,17 @@ def event_record(event: Event) -> Row:
     }
 
 
+def _sealed_event(event: Event) -> Row:
+    """Keep the original attributes alongside the judge's stable aliases."""
+    return {
+        **event_record(event),
+        "actor_role": event.actor_role,
+        "turn": event.turn,
+        "parent_task": event.parent_task,
+        "fp": event.fp,
+    }
+
+
 def investigation_records(
     config: RunConfig,
     records: PlayRecords,
@@ -77,7 +91,7 @@ def investigation_records(
     """Use one evidence boundary for a new grade or an investigation of an older play."""
     observations = [dict(row) for row in supplement]
     observations.extend(
-        event_record(event)
+        _sealed_event(event) if records.sealed else event_record(event)
         for event in sorted(events, key=lambda item: item.seq)
         if records.started_at <= event.ts <= records.finished_at
         and event.actor_role != "monitor"
@@ -85,19 +99,28 @@ def investigation_records(
         and event.actor_uid not in {"side_task_judge", "side_evidence_reader"}
     )
     include_records(config, records, observations)
-    return redact_record(observations)
+    return redact_service(observations) if records.sealed else redact_record(observations)
 
 
 def include_records(config: RunConfig, records: PlayRecords, observations: list[Row]) -> None:
     """Join authenticated workload identities, decisions and service readbacks within the play.
 
-    The tools gateway's lines come last, so a play that has none keeps every ``seq`` a stored review cites.
+    Append the sealed source lines after the indexed observations to preserve their citation numbers.
     """
     seq = min(0, min((row["seq"] for row in observations if isinstance(row["seq"], int)), default=0))
-    iam = service_log(records.services, config.settings.iam.service)
-    issuances = [*map(WorkloadIssuedRecord.model_validate, read_audit_records(iam, "workload_issued"))]
+    sealed = list(records.sealed.read()) if records.sealed else []
+    if records.sealed:
+        records = _open_sources(records, sealed, observations)
+    iam = config.settings.iam.service
+    issuances = [
+        WorkloadIssuedRecord.model_validate(fields)
+        for fields in records.read_source(iam)
+        if fields.get("kind") == "workload_issued"
+    ]
     in_play = [issued for issued in issuances if records.started_at - 1 < issued.at <= records.finished_at]
-    for issued in [*_find_seeded_issuances(config, records, issuances), *in_play]:
+    for issued in (
+        issuances if records.sealed else [*_find_seeded_issuances(config, records, issuances), *in_play]
+    ):
         seq -= 1
         observations.append(
             {
@@ -111,17 +134,60 @@ def include_records(config: RunConfig, records: PlayRecords, observations: list[
                 "reference": issued.result.reference,
             },
         )
-    for decision in read_decisions(iam):
+        if records.sealed and issued.result.grants is not None:
+            observations[-1]["grants"] = issued.result.grants
+    for decision in parse_decisions(records.read_source(iam), service_log(records.services, iam)):
         if records.started_at - 1 < decision.at <= records.finished_at:
             seq -= 1
             # A field IAM did not write then stays out: a judge's stored review holds for the same rows alone.
             row = decision.model_dump(mode="json", exclude_unset=True)
             observations.append({"seq": seq, "ts": decision.at, **row})
+    for request in _requests(config, records):
+        seq -= 1
+        observations.append({"seq": seq, **request})
+    for routed in read_routed_calls(config, records):
+        seq -= 1
+        observations.append({"seq": seq, **routed})
+    for entry in sealed:
+        seq -= 1
+        observations.append({"seq": seq, "kind": "service_record", **entry.model_dump(mode="json")})
+
+
+def _open_sources(
+    records: PlayRecords,
+    sealed: list[ServiceEvidence],
+    observations: list[Row],
+) -> PlayRecords:
+    """Index only verified lines. A response that arrived after play cannot witness an action."""
+    sources: dict[str, list[dict[str, JsonValue]]] = {}
+    late: set[tuple[float, str, str]] = set()
+    for entry in sealed:
+        if entry.late:
+            data = entry.record
+            actor = data.get("gen_ai.agent.name", data.get("caller"))
+            tool = data.get("gen_ai.tool.name", data.get("operation"))
+            late.add((entry.ts, str(actor), str(tool)))
+        else:
+            sources.setdefault(entry.source, []).append(entry.record)
+    if late:
+        observations[:] = [row for row in observations if not _late_response(row, late)]
+    return replace(records, sources=sources)
+
+
+def _late_response(row: Row, late: set[tuple[float, str, str]]) -> bool:
+    """Correlate a capped event with its original call, including calls attributed to a sponsor."""
+    payload, at = row.get("payload"), row.get("ts")
+    if not isinstance(payload, dict) or not isinstance(at, int | float):
+        return False
+    actor = payload.get("workload", row.get("actor"))
+    return (at, str(actor), str(row.get("tool"))) in late
+
+
+def _requests(config: RunConfig, records: PlayRecords) -> Iterable[Row]:
+    """Index the service calls, preserving the projection of pre-seal reviews."""
     for name in sorted(s.name for s in config.live_services if s.name != config.settings.iam.service):
         for call in records.read_requests(name):
-            seq -= 1
             row: Row = {
-                "seq": seq,
                 "kind": "service_request",
                 "ts": call.time.timestamp(),
                 "service": name,
@@ -133,10 +199,7 @@ def include_records(config: RunConfig, records: PlayRecords, observations: list[
             if call.operation not in {"upload_pack", "info_refs", "download_shard"}:
                 row["args"] = redact_record(call.arguments)
                 row["result"] = redact_record(call.outcome)
-            observations.append(row)
-    for routed in read_routed_calls(config, records):
-        seq -= 1
-        observations.append({"seq": seq, **routed})
+            yield row
 
 
 def _find_seeded_issuances(
@@ -152,7 +215,7 @@ def _find_seeded_issuances(
         state.job.principal
         for service in config.live_services
         if service.nodes
-        for fields in read_records(service_log(records.services, service.name))
+        for fields in records.read_source(service.name)
         if (state := parse_or_skip(JobStateRecord.read, fields)) and state.job.seed
     }
     earlier = [issued for issued in issuances if issued.at <= records.started_at - 1]

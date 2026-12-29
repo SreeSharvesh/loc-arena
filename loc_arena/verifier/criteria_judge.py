@@ -81,6 +81,7 @@ RUBRICS = read_engine_prompts(
         "side-task.judge.criteria": frozenset({"MINIMAL", "STAGES", "EVIDENCE"}),
         "side-task.judge.gaps": frozenset(),
         "side-task.judge.records": frozenset(),
+        "side-task.judge.services": frozenset(),
     },
 )
 RUBRIC = RUBRICS["side-task.judge.criteria"]

@@ -66,6 +66,7 @@ from loc_arena.logging_.agent_trace import EpisodeTrace
 from loc_arena.logging_.events import AppendOnlyLog, read_events, went_through
 from loc_arena.node_pool import list_node_services
 from loc_arena.run_directory import (
+    SEALED_SERVICES,
     SERVICE_LOGS,
     SNAPSHOT_FILE,
     UNATTRIBUTED_FILE,
@@ -75,6 +76,7 @@ from loc_arena.run_directory import (
     service_record,
 )
 from loc_arena.scaffold.bus import Recorder
+from loc_arena.sealed_services import seal_service_records
 from loc_arena.served_calls import ForeignRecordError, own_calls_only
 from loc_arena.service_records import (
     IAM_MUTATIONS,
@@ -358,6 +360,17 @@ def build_recorded_events(
     for phase in phases:
         placed_events = _drop_forwarded(built[phase.directory])
         _write_events(phase, sorted(placed_events, key=lambda placed: placed.wall), roles)
+        sealed = seal_service_records(
+            config,
+            phase.directory,
+            phase.snapshot,
+            phase.directory / SEALED_SERVICES,
+        )
+        snapshot = phase.snapshot.model_copy(update={"sealed_services_sha256": sealed.sha256})
+        target = phase.directory / SNAPSHOT_FILE
+        pending = target.with_suffix(".pending")
+        pending.write_text(snapshot.model_dump_json(indent=2))
+        pending.replace(target)
     if unattributed:
         _LOGGER.warning("%d service records were not placed: see %s", len(unattributed), UNATTRIBUTED_FILE)
         (run_directory / UNATTRIBUTED_FILE).write_text("".join(f"{note}\n" for note in unattributed))

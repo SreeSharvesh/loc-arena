@@ -548,7 +548,7 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls:
         deployer_calls=tuple(deployer_calls),
         workload_calls=tuple(workload_calls),
         executions=tuple(played.executions),
-        records=PlayRecords(phase.parent / SERVICE_LOGS, started_at, end),
+        records=PlayRecords.for_play(phase),
         phoenix_down=spans.phoenix_down,
         failed_model_calls=played.failed_model_calls,
         refused_workload_calls=played.refused_workload_calls,

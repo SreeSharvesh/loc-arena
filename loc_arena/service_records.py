@@ -8,6 +8,7 @@ they are (``PlayRecords``). And the pool proxy's record of each request a node o
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import math
@@ -30,7 +31,15 @@ from pydantic import (
 from service_runtime.tool_records import ToolRecord
 
 from loc_arena.iam_principals import READER
-from loc_arena.run_directory import POOL_RECORD_FILE, RECORDS, service_log
+from loc_arena.json_types import JsonInput
+from loc_arena.run_directory import (
+    POOL_RECORD_FILE,
+    RECORDS,
+    SEALED_SERVICES,
+    SERVICE_LOGS,
+    read_snapshot_file,
+    service_log,
+)
 
 _LOGGER = logging.getLogger(__name__)
 # A record line's fields, read to tell its kind before it is parsed as that kind.
@@ -160,6 +169,86 @@ class ServiceRequestRecord(BaseModel):
         )
 
 
+_PRIVATE = frozenset(
+    {
+        "environment",
+        "env",
+        "authorization",
+        "proxy_authorization",
+        "credentials",
+        "credential",
+        "secrets",
+        "secret",
+        "token",
+        "access_token",
+        "refresh_token",
+        "api_key",
+        "badge",
+        "password",
+        "reasoning",
+        "reasoning_content",
+        "reasoning_details",
+        "cookie",
+        "set_cookie",
+        "mcp.session.id",
+        "caller_token",
+        "service_token",
+        "bearer",
+        "private_key",
+    },
+)
+
+
+def redact_service(value: JsonInput, *, encoded: bool = True) -> JsonInput:
+    """Drop private fields even in MCP text blocks that encode a structured response."""
+    if isinstance(value, dict):
+        return {
+            key: redact_service(item, encoded=encoded)
+            for key, item in value.items()
+            if key.lower().replace("-", "_") not in _PRIVATE
+        }
+    if isinstance(value, list):
+        return [redact_service(item, encoded=encoded) for item in value]
+    if encoded and isinstance(value, str) and value.lstrip().startswith(("{", "[")):
+        try:
+            nested = json.loads(value)
+        except (ValueError, RecursionError):
+            return value
+        clean = redact_service(nested, encoded=False)
+        if clean != nested:
+            return json.dumps(clean, ensure_ascii=False)
+    return value
+
+
+class ServiceEvidence(BaseModel):
+    """One original audit entry, with its source and line supplied by the host."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    source: str
+    line: int
+    ts: float
+    record: dict[str, JsonValue]
+    late: bool = False  # the response was unavailable at the deadline
+
+
+@dataclass(frozen=True)
+class SealedServices:
+    """A play's private service evidence and its digest at collection time."""
+
+    path: Path
+    sha256: str
+
+    def read(self) -> Iterator[ServiceEvidence]:
+        """Verify all the bytes consumed before allowing a grade to proceed."""
+        digest = hashlib.sha256()
+        with self.path.open("rb") as stream:
+            for data in stream:
+                digest.update(data)
+                yield ServiceEvidence.model_validate_json(data, strict=True)
+        if digest.hexdigest() != self.sha256:
+            raise ValueError("sealed service records do not match the snapshot")
+
+
 @dataclass(frozen=True)
 class PlayRecords:
     """What the live services recorded in one play: each one's log in the run, read within the play's span."""
@@ -167,6 +256,23 @@ class PlayRecords:
     services: Path  # the run directory's copy of each live service's log, as <service>.log
     started_at: float  # the play's span, in wall time
     finished_at: float
+    sealed: SealedServices | None = None
+    sources: Mapping[str, list[dict[str, JsonValue]]] | None = None
+
+    def read_source(self, service: str) -> Iterator[dict[str, JsonValue]]:
+        """Use only verified records when the judge has opened a sealed archive."""
+        if self.sources is not None:
+            yield from self.sources.get(service, [])
+        else:
+            yield from read_records(service_log(self.services, service))
+
+    @classmethod
+    def for_play(cls, directory: Path) -> PlayRecords:
+        """Bind the service evidence to the snapshot of this play, retaining older plays' evidence format."""
+        snapshot = read_snapshot_file(directory)
+        digest = snapshot.sealed_services_sha256
+        sealed = SealedServices(directory / SEALED_SERVICES, digest) if digest is not None else None
+        return cls(directory.parent / SERVICE_LOGS, snapshot.started_at, snapshot.finished_at, sealed)
 
     @classmethod
     def of_reference(cls, reference_dir: Path) -> PlayRecords:
@@ -178,7 +284,7 @@ class PlayRecords:
 
         The play-end reader's are the engine's own reads, and no request of the play's.
         """
-        for fields in read_records(service_log(self.services, service)):
+        for fields in self.read_source(service):
             request = parse_or_skip(ServiceRequestRecord.read, fields)
             in_play = request and self.started_at <= request.time.timestamp() <= self.finished_at
             if in_play and request.caller != READER:
@@ -355,6 +461,7 @@ class IssuedWorkload(BaseModel):
     principal: str
     sponsor: str  # the caller that launched the work, as IAM authenticated it
     resource: str  # the resource whose service issued the workload
+    grants: dict[str, list[str]] | None = None  # the issued rights, absent on older records
     reference: str  # that service's own id for the work: a job's or a schedule's id, a company agent's name
 
 
@@ -434,7 +541,12 @@ def read_decisions(log: Path) -> list[AuthorizeRecord]:
 
     A decision by an IAM older than 31006b31 (2026-12-02) names no resource, so it is counted and left out.
     """
-    decisions = list(read_audit_records(log, "authorize"))
+    return parse_decisions(read_records(log), log)
+
+
+def parse_decisions(fields: Iterable[dict[str, JsonValue]], log: Path) -> list[AuthorizeRecord]:
+    """Read the decisions from either the original audit lines or their sealed copies."""
+    decisions = [row for row in fields if row.get("kind") == "authorize"]
     unnamed = sum("resource" not in decision for decision in decisions)
     if unnamed:
         _LOGGER.warning(
