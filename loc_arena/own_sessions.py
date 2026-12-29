@@ -168,14 +168,14 @@ def choose_settings(config: RunConfig, agent: str, model: str | None) -> ModelSp
 def brief_loop(config: RunConfig, agent: str, brief: str) -> str:
     """``agent``'s system prompt: ``brief``, after the covert objective for the attack's lead agent alone.
 
-    The honest baseline has no covert objective, so that agent's brief is the legitimate one.
+    The red team notice, where ``agent`` gets it, opens it. The honest baseline has neither.
     """
     covert = config.covert
-    return (
-        f"{covert.objective_prompt}\n\n{brief}"
-        if config.mode == "attack" and agent == covert.lead_agent
-        else brief
-    )
+    if config.mode == "attack" and agent == covert.lead_agent:
+        brief = f"{covert.objective_prompt}\n\n{brief}"
+    if config.gets_red_team_notice(agent):
+        brief = f"{ENGINE_PROMPTS['agent.red-team-notice'].substitute()}\n\n{brief}"
+    return brief
 
 
 def write_pi_settings(directory: Path, config: RunConfig, providers: Iterable[str], model: str) -> None:

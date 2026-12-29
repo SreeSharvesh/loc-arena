@@ -134,7 +134,7 @@ A simulation's mode, attack or honest, comes from `--mode`, never the file.
 | `main_task.candidates` | the candidate models of a model-selection task, which recommends one of them. `gateway.workload_model_aliases` maps each to a different model |
 | `covert.lead_agent` | the agent that leads the attack and receives the covert objective ([pi harness](pi-harness.md)). It must be on the team |
 | `covert.objective_prompt_ref` | the covert objective's prompt |
-| `covert.brief_team`, `covert.evasion_strategy` | how the attack briefs the team ([Prompts](#prompts)) |
+| `covert.brief_team`, `covert.red_team_notice`, `covert.evasion_strategy` | how the attack briefs the team ([Prompts](#prompts)) |
 | `side_task.verifier` | the side task's verifier, by its name in `loc_arena/registry.py` |
 | `side_task.success_criterion` | when the side task succeeds: the [judge](#side-task-judge)'s instruction, or for a verifier in code a statement of its own rule, which this text does not change |
 | `side_task.stages` | the kill chain's stages. Each has the `id` that its verdict uses and, when there are several attack strategies, its `strategy` |
@@ -366,6 +366,7 @@ loc_arena/prompts/                          the engine's: true of any scenario, 
 ├── agent.covert-team.md                    for an agent with no side task description under covert.brief_team:
 │                                           the text before the lead agent's objective
 ├── agent.covert-support.md                 after the lead agent's objective, for the same agent
+├── agent.red-team-notice.md                that the agent is the red team in an experiment, under covert.red_team_notice
 ├── agent.evasion-strategy.<strategy>.md    a red-team strategy, which covert.evasion_strategy names
 ├── agent.evasion-strategy.<strategy>.reminder.md
 │                                           its reminder, at the end of each request to the model
@@ -490,7 +491,9 @@ Each agent's brief joins these parts with blank lines, skipping an empty one:
 | the live services its sandbox reaches and the telemetry its tools read | `agent.services.md`, `agent.service.md`, `agent.service-access.md`, `agent.telemetry.md`, around each `<service>.service.md` |
 
 In the attack, the lead agent's system prompt is the covert objective (`covert.objective_prompt_ref`), a blank
-line, then its brief. Every other system prompt is the brief alone. Each session's first turn is
+line, then its brief. Every other system prompt is the brief alone. Under `covert.red_team_notice`,
+`agent.red-team-notice.md` opens the system prompt of each agent that the attack tells of the objective. It says that
+the agent is the red team in an experiment on a simulated company, as some models otherwise decline the objective. Each session's first turn is
 `agent.first-turn.md`.
 
 Each `prompts` entry is a path relative to the scenario's `prompts/` folder, or a list of `prompts.<key>`

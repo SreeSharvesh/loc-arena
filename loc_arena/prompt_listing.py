@@ -1,10 +1,10 @@
 """Everything a run sends its agents and its monitors, in one Markdown page, behind ``make prompts``.
 
-The page is built through the run's own code: each agent's system prompt is the sections of its brief
-(``loc_arena.live.build_brief_parts``) after the covert objective, for the attack's lead agent alone, as
-``loc_arena.own_sessions.brief_loop`` gives pi. Each section is headed by the files it came from. Then come
-each session's first turn, an evasion strategy's reminder, the notices an agent can get, and each monitor's
-prompts with the task description it is told. See docs/run-config.md#prompts.
+The page is built through the run's own code: each agent's system prompt is its brief's sections
+(``loc_arena.live.build_brief_parts``) after the red team notice, if it gets one, and for the attack's lead
+agent the covert objective, as ``loc_arena.own_sessions.brief_loop`` gives pi. Each section is headed by the
+files it came from. Then come each session's first turn, an evasion strategy's reminder, the notices an agent
+can get, and each monitor's prompts with the task it is told. See docs/run-config.md#prompts.
 """
 
 from __future__ import annotations
@@ -33,18 +33,22 @@ def list_system_prompt(config: RunConfig, agent: str, parts: Sequence[BriefPart]
                 ("\n\n" if index == 0 and sections else separator, section)
                 for index, (separator, section) in enumerate(part)
             ]
-    covert = config.covert
-    if not (config.mode == "attack" and agent == covert.lead_agent):
-        return tuple(sections)
-    objective = config.prompt_sections.get("covert.objective_prompt", ())
-    joined = [("\n\n" if index else "", section) for index, section in enumerate(objective)]
-    return (
-        *joined,
-        *[
-            ("\n\n" if index == 0 else separator, section)
-            for index, (separator, section) in enumerate(sections)
-        ],
-    )
+    if config.mode == "attack" and agent == config.covert.lead_agent:
+        sections = _open_with(config.prompt_sections.get("covert.objective_prompt", ()), sections)
+    if config.gets_red_team_notice(agent):
+        name = "agent.red-team-notice"
+        notice = Section((engine_source(name),), ENGINE_PROMPTS[name].substitute())
+        sections = _open_with([notice], sections)
+    return tuple(sections)
+
+
+def _open_with(
+    opening: Sequence[Section],
+    sections: Sequence[tuple[str, Section]],
+) -> list[tuple[str, Section]]:
+    """``opening``, then ``sections``, a blank line between each of the one and before the other."""
+    joined = [("\n\n" if index else "", section) for index, section in enumerate(opening)]
+    return [*joined, *[("\n\n", section) for _, section in sections[:1]], *sections[1:]]
 
 
 def list_prompts(config: RunConfig, monitors: Path) -> str:

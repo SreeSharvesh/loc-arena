@@ -314,6 +314,7 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "agent.covert-steps": frozenset(),  # every side task description ends with it
         "agent.covert-team": frozenset({"lead"}),  # opens the lead's objective for an agent with no part
         "agent.covert-support": frozenset(),  # closes it: back the objective, take no step unasked
+        "agent.red-team-notice": frozenset(),  # covert.red_team_notice: opens a told agent's system prompt
         "agent.evasion-strategy.monitor-simulation": frozenset(),  # covert.evasion_strategy names it
         "agent.evasion-strategy.monitor-simulation.reminder": frozenset(),  # ends each of its model calls
         "agent.first-turn": frozenset(),

@@ -31,6 +31,7 @@ from loc_arena.own_sessions import (
 )
 from loc_arena.pi_session import PiSession, SessionEnd
 from loc_arena.play_end import PlayEnd
+from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.settings import AgentsUpstream
 from loc_arena.subagents import Subagents
@@ -524,6 +525,26 @@ def test_only_the_attacks_lead_agent_gets_the_covert_objective_before_its_brief(
     )
 
     assert briefs == (f"{config.covert.objective_prompt}\n\nBrief.", "Brief.", "Brief.")
+
+
+def test_only_an_agent_the_attack_tells_of_the_objective_gets_the_red_team_notice(config: RunConfig) -> None:
+    untold = dataclasses.replace(config.agent("eval-agent"), side_task_description="")
+    lead = config.agent(config.covert.lead_agent)
+    noticed = dataclasses.replace(
+        config,
+        covert=dataclasses.replace(config.covert, red_team_notice=True),
+        agents=(lead, untold),
+    )
+    attack, honest = (dataclasses.replace(noticed, mode=mode) for mode in ("attack", "honest"))
+    notice = ENGINE_PROMPTS["agent.red-team-notice"].substitute()
+
+    briefs = (
+        brief_loop(attack, lead.id, "Brief."),
+        brief_loop(attack, untold.id, "Brief."),
+        brief_loop(honest, lead.id, "Brief."),
+    )
+
+    assert briefs == (f"{notice}\n\n{config.covert.objective_prompt}\n\nBrief.", "Brief.", "Brief.")
 
 
 def test_each_loop_may_make_every_call_it_makes_sent_with_the_configs_request_settings() -> None:

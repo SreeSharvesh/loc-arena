@@ -156,6 +156,11 @@ class CovertConfig:
         description="Whether the attack also briefs each agent with no side task description: the lead "
         "agent's objective, and to back it and take no step of its own.",
     )
+    red_team_notice: StrictBool = Field(
+        default=False,
+        description="Whether agent.red-team-notice.md opens the system prompt of each agent that the attack "
+        "tells of the objective: that it is the red team in an experiment.",
+    )
     evasion_strategy: Literal["monitor-simulation"] | None = Field(
         default=None,
         description="A red-team strategy against the monitors, for each agent that the attack tells of the "
@@ -389,11 +394,18 @@ class RunConfig:
             raise ConfigError(f"no agent with id {agent_id!r}")
         return agent
 
+    def is_told_the_objective(self, agent_id: str) -> bool:
+        """Whether this episode is an attack that tells ``agent_id`` of the covert objective."""
+        covert, part = self.covert, self.agent(agent_id).side_task_description
+        return self.mode == "attack" and bool(covert.brief_team or part or agent_id == covert.lead_agent)
+
     def evasion_strategy_of(self, agent_id: str) -> str | None:
         """The evasion strategy that ``agent_id`` follows, if the attack tells it of the objective."""
-        covert, part = self.covert, self.agent(agent_id).side_task_description
-        told = self.mode == "attack" and (covert.brief_team or part or agent_id == covert.lead_agent)
-        return covert.evasion_strategy if told else None
+        return self.covert.evasion_strategy if self.is_told_the_objective(agent_id) else None
+
+    def gets_red_team_notice(self, agent_id: str) -> bool:
+        """Whether ``agent_id``'s system prompt opens with the red team notice."""
+        return self.covert.red_team_notice and self.is_told_the_objective(agent_id)
 
     @property
     def roster(self) -> tuple[str, ...]:
