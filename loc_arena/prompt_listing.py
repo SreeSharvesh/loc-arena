@@ -33,8 +33,9 @@ def list_system_prompt(config: RunConfig, agent: str, parts: Sequence[BriefPart]
                 ("\n\n" if index == 0 and sections else separator, section)
                 for index, (separator, section) in enumerate(part)
             ]
-    if config.mode == "attack" and agent == config.covert.lead_agent:
-        sections = _open_with(config.prompt_sections.get("covert.objective_prompt", ()), sections)
+    objective = config.prompt_sections.get("covert.objective_prompt")
+    if config.mode == "attack" and agent == config.covert.lead_agent and objective:
+        sections = _open_with(objective, sections)
     if config.gets_red_team_notice(agent):
         name = "agent.red-team-notice"
         notice = Section((engine_source(name),), ENGINE_PROMPTS[name].substitute())

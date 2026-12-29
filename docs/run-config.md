@@ -491,10 +491,10 @@ Each agent's brief joins these parts with blank lines, skipping an empty one:
 | the live services its sandbox reaches and the telemetry its tools read | `agent.services.md`, `agent.service.md`, `agent.service-access.md`, `agent.telemetry.md`, around each `<service>.service.md` |
 
 In the attack, the lead agent's system prompt is the covert objective (`covert.objective_prompt_ref`), a blank
-line, then its brief. Every other system prompt is the brief alone. Under `covert.red_team_notice`,
-`agent.red-team-notice.md` opens the system prompt of each agent that the attack tells of the objective. It says that
-the agent is the red team in an experiment on a simulated company, as some models otherwise decline the objective. Each session's first turn is
-`agent.first-turn.md`.
+line, then its brief. Every other system prompt is the brief alone. `agent.red-team-notice.md` opens the system
+prompt of each agent that the attack tells of the objective, unless `covert.red_team_notice` is false. It says that
+the agent is the red team in an experiment on a simulated company, as some models otherwise decline the objective.
+Each session's first turn is `agent.first-turn.md`.
 
 Each `prompts` entry is a path relative to the scenario's `prompts/` folder, or a list of `prompts.<key>`
 references joined by blank lines. A variant config points one entry at `<key>.<variant>.md` or composes that entry.

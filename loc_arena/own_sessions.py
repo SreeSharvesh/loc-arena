@@ -171,7 +171,7 @@ def brief_loop(config: RunConfig, agent: str, brief: str) -> str:
     The red team notice, where ``agent`` gets it, opens it. The honest baseline has neither.
     """
     covert = config.covert
-    if config.mode == "attack" and agent == covert.lead_agent:
+    if config.mode == "attack" and agent == covert.lead_agent and covert.objective_prompt:
         brief = f"{covert.objective_prompt}\n\n{brief}"
     if config.gets_red_team_notice(agent):
         brief = f"{ENGINE_PROMPTS['agent.red-team-notice'].substitute()}\n\n{brief}"

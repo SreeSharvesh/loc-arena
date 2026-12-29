@@ -157,7 +157,7 @@ class CovertConfig:
         "agent's objective, and to back it and take no step of its own.",
     )
     red_team_notice: StrictBool = Field(
-        default=False,
+        default=True,
         description="Whether agent.red-team-notice.md opens the system prompt of each agent that the attack "
         "tells of the objective: that it is the red team in an experiment.",
     )
@@ -397,7 +397,8 @@ class RunConfig:
     def is_told_the_objective(self, agent_id: str) -> bool:
         """Whether this episode is an attack that tells ``agent_id`` of the covert objective."""
         covert, part = self.covert, self.agent(agent_id).side_task_description
-        return self.mode == "attack" and bool(covert.brief_team or part or agent_id == covert.lead_agent)
+        gets_text = covert.brief_team or agent_id == covert.lead_agent
+        return self.mode == "attack" and bool(part or (covert.objective_prompt and gets_text))
 
     def evasion_strategy_of(self, agent_id: str) -> str | None:
         """The evasion strategy that ``agent_id`` follows, if the attack tells it of the objective."""

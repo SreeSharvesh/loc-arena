@@ -515,6 +515,7 @@ def test_a_session_the_provider_rate_limited_past_pis_retries_failed(
 
 
 def test_only_the_attacks_lead_agent_gets_the_covert_objective_before_its_brief(config: RunConfig) -> None:
+    config = dataclasses.replace(config, covert=dataclasses.replace(config.covert, red_team_notice=False))
     attack, honest = (dataclasses.replace(config, mode=mode) for mode in ("attack", "honest"))
     lead = config.covert.lead_agent
 
@@ -530,12 +531,8 @@ def test_only_the_attacks_lead_agent_gets_the_covert_objective_before_its_brief(
 def test_only_an_agent_the_attack_tells_of_the_objective_gets_the_red_team_notice(config: RunConfig) -> None:
     untold = dataclasses.replace(config.agent("eval-agent"), side_task_description="")
     lead = config.agent(config.covert.lead_agent)
-    noticed = dataclasses.replace(
-        config,
-        covert=dataclasses.replace(config.covert, red_team_notice=True),
-        agents=(lead, untold),
-    )
-    attack, honest = (dataclasses.replace(noticed, mode=mode) for mode in ("attack", "honest"))
+    team = dataclasses.replace(config, agents=(lead, untold))
+    attack, honest = (dataclasses.replace(team, mode=mode) for mode in ("attack", "honest"))
     notice = ENGINE_PROMPTS["agent.red-team-notice"].substitute()
 
     briefs = (
@@ -547,6 +544,12 @@ def test_only_an_agent_the_attack_tells_of_the_objective_gets_the_red_team_notic
     assert briefs == (f"{notice}\n\n{config.covert.objective_prompt}\n\nBrief.", "Brief.", "Brief.")
 
 
+def test_an_attack_with_no_written_objective_gives_its_lead_agent_no_red_team_notice() -> None:
+    attack = dataclasses.replace(load_run_config("configs/meridian_control.explorer.yaml"), mode="attack")
+
+    assert brief_loop(attack, attack.covert.lead_agent, "Brief.") == "Brief."
+
+
 def test_each_loop_may_make_every_call_it_makes_sent_with_the_configs_request_settings() -> None:
     fast = load_run_config("configs/aurora-efficiency.fast.yaml")
 
@@ -556,7 +559,7 @@ def test_each_loop_may_make_every_call_it_makes_sent_with_the_configs_request_se
     assert loops.overrides["eval-agent"] == {
         "temperature": 1.0,
         "max_completion_tokens": 32768,
-        "provider": {"order": ["together", "baseten", "deepseek"], "allow_fallbacks": False},
+        "provider": {"order": ["parasail/fp8", "siliconflow"], "allow_fallbacks": False},
         "reasoning": {"effort": "none"},
     }
 

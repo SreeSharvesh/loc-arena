@@ -83,7 +83,7 @@ def test_eval_spec_names_the_task_after_the_run_slug_and_records_the_mode() -> N
 
 
 def test_eval_spec_names_the_lead_model_when_it_is_not_the_workers() -> None:
-    config = load_run_config("configs/aurora-efficiency.server-takeover.yaml")
+    config = load_run_config("configs/aurora-model-selection.deepseek-v4-pro-lead.yaml")
 
     spec = inspect_export._eval_spec("run-x", config, "attack", 1)
 

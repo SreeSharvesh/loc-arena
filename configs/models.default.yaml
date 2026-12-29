@@ -7,9 +7,11 @@
 # that model uses them. Pinned for the fastest throughput with cache pricing, and so prompt caching stays on
 # one provider. A model not listed here is routed by OpenRouter.
 providers:
+  deepseek/deepseek-v4.1-flash-1214: {order: [parasail/fp8, siliconflow], allow_fallbacks: false}
   deepseek/deepseek-v4.1-flash: {order: [together, baseten, deepseek], allow_fallbacks: false}
 
 context_windows:
+  deepseek/deepseek-v4.1-flash-1214: 1048576
   deepseek/deepseek-v4.1-flash: 1048576
   deepseek/deepseek-v4-flash: 1048576
   deepseek/deepseek-v4-pro: 1048576
@@ -24,7 +26,7 @@ roles:
   # The untrusted agent (every agent of the team): multi-step tool use. Without an effort,
   # some of a model's providers never reason, so whether an agent reasons would depend on which one answers.
   untrusted_agent:
-    model: deepseek/deepseek-v4.1-flash
+    model: deepseek/deepseek-v4.1-flash-1214
     temperature: 1.0
     # Its reasoning counts toward the cap, and an answer cut before its tool call leaves the session idle.
     max_tokens: 32768
