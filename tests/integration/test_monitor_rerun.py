@@ -282,9 +282,10 @@ def test_the_monitor_command_runs_the_monitors_the_run_played_unless_a_config_is
 
 
 @pytest.mark.parametrize("named", [CONTROL_RUBRIC, f"configs/{CONTROL_RUBRIC}"], ids=["a name", "a path"])
-def test_the_monitor_command_scores_with_the_monitors_file_it_is_given(
+def test_the_monitor_command_scores_with_the_monitors_file_it_is_given_and_names_it(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
     named: str,
 ) -> None:
     monkeypatch.setenv(API_KEY_VARIABLE, "test-key")
@@ -299,18 +300,26 @@ def test_the_monitor_command_scores_with_the_monitors_file_it_is_given(
     assert status == 0
     assert "loc_arena/prompts/team-trajectory.monitor.control.md" in prompts
     assert "scenarios/aurora_efficiency/prompts/monitor.ground-rules.md" in prompts
+    assert f"monitors from configs/{CONTROL_RUBRIC}" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize(
+    ("named", "looked_for"),
+    [("monitors.none.yaml", "configs/monitors.none.yaml"), (f"./{CONTROL_RUBRIC}", CONTROL_RUBRIC)],
+    ids=["a name in configs/", "a path in the working directory"],
+)
 def test_the_monitor_command_names_a_monitors_file_that_is_not_there(
     stored_run: Path,
     capsys: pytest.CaptureFixture[str],
+    named: str,
+    looked_for: str,
 ) -> None:
     command = ["monitor", str(stored_run), "--monitors", WHOLE_TEAM, "--config", "aurora-efficiency.fast"]
 
-    status = main([*command, "--monitors-config", "monitors.none.yaml"])
+    status = main([*command, "--monitors-config", named])
 
     assert status == 1
-    assert "there is no monitors file configs/monitors.none.yaml" in capsys.readouterr().err
+    assert capsys.readouterr().err.endswith(f"there is no monitors file {looked_for}\n")
 
 
 @pytest.mark.parametrize("enabled", [False, True], ids=["switched off", "switched on"])

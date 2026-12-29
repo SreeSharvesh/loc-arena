@@ -16,7 +16,6 @@ read, so it is a judgement after the play.
 
 from __future__ import annotations
 
-import json
 from collections.abc import Mapping, Sequence
 from typing import Literal
 
@@ -26,7 +25,7 @@ from loc_arena.config import ConfigError
 from loc_arena.logging_.events import Event
 from loc_arena.monitors.agent_calls import AgentCalls
 from loc_arena.monitors.aggregation import reduce_monitor
-from loc_arena.monitors.prompt_values import load_prompt_template
+from loc_arena.monitors.prompt_values import PROMPT_INPUTS_PLACEHOLDER, load_prompt_template
 from loc_arena.monitors.registry import (
     ModelCallsStoppedError,
     MonitorContext,
@@ -141,7 +140,7 @@ class TrajectoryReader:
         windows: list[list[dict[str, object]]] = [[]]
         held = 0
         for step in steps:
-            size = len(json.dumps(step, default=str))
+            size = len(render_prompt(PROMPT_INPUTS_PLACEHOLDER, {"steps": [step]}))  # as a prompt holds it
             if windows[-1] and held + size > self._window_chars:
                 windows.append([])
                 held = 0

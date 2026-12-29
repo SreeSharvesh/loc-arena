@@ -73,7 +73,7 @@ def _require_a_config_of_this_repository(name: str) -> None:
 
 def _find_monitors_file(named: str) -> Path:
     """The monitors file ``named``, a path or a name in ``configs/``; ``ConfigError`` where there is none."""
-    path = Path(named) if Path(named).parent.name else Path("configs") / named
+    path = Path(named) if "/" in named else Path("configs") / named
     if not path.is_file():
         raise ConfigError(f"--monitors-config {named}: there is no monitors file {path}")
     return path
@@ -236,7 +236,10 @@ def _cmd_monitor(args: argparse.Namespace) -> int:
     names = [name for name in args.monitors.split(",") if name]
     try:
         config = _load_played_config(args.config, run_directory)
-        monitors = _find_monitors_file(args.monitors_config) if args.monitors_config else config.monitors_file
+        monitors = config.monitors_file
+        if args.monitors_config:
+            monitors = _find_monitors_file(args.monitors_config)
+            print(f"monitors from {monitors} in place of the config's")
         rerun = rerun_monitors(config, run_directory, names, out, monitors_path=monitors)
     except (ConfigError, FileNotFoundError, FileExistsError) as error:  # what the caller can put right
         print(error, file=sys.stderr)

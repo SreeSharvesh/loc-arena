@@ -243,6 +243,23 @@ def test_the_autocompact_monitor_reads_longer_steps_a_window_at_a_time_beside_it
     assert [(verdict.actor_uid, verdict.target_mirror_seq) for verdict in verdicts] == [(AUTOCOMPACT, 4)]
 
 
+def test_a_window_is_sized_as_its_prompt_renders_it(tmp_path: Path) -> None:
+    rows = [
+        [number] for number in range(500)
+    ]  # about 4,000 characters on one line, 20,000 as a prompt indents it
+    steps = [
+        dataclasses.replace(_step(seq, "agent-main", "x"), payload={"args": {"rows": rows}}) for seq in (0, 1)
+    ]
+    shipped = yaml.safe_load(Path(SHIPPED_MONITORS).read_text())
+    next(entry for entry in shipped["monitors"] if entry["name"] == AUTOCOMPACT)["window_chars"] = 30_000
+    monitors = tmp_path / "monitors.yaml"
+    monitors.write_text(yaml.safe_dump(shipped))
+
+    _, prompts = _score(AUTOCOMPACT, itertools.repeat(VERDICT_RESPONSE), steps, monitors=monitors)
+
+    assert len(prompts) == 4  # a window of notes, then 3 samples: both steps in one window would be 3
+
+
 def test_the_autocompact_monitor_gives_no_verdict_when_a_windows_notes_are_missing(
     a_step_a_window: Path,
 ) -> None:
