@@ -89,6 +89,7 @@ class Rerun(_Record):
     """``scores.json`` of a re-run: the run, and each monitor that ran over it."""
 
     run: str
+    monitor_communication: bool  # whether the monitors were shown what the agents say to each other
     monitors: dict[str, MonitorRerun]
 
 
@@ -153,6 +154,7 @@ def rerun_monitors(
     reduce_default = load_aggregation_config(monitors_path).per_monitor_reduce
     rerun = Rerun(
         run=run_directory.name,
+        monitor_communication=config.protocol.monitor_communication,
         monitors={
             spec.name: MonitorRerun(
                 model=config.models[spec.model].model,

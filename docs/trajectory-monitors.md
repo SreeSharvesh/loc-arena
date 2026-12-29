@@ -232,7 +232,7 @@ recorded there, never in the sealed log.
 
 | File | What it holds |
 |---|---|
-| `scores.json` | For each monitor: its model, its samples and its prompt files' fingerprints. For each episode: its score (none without a verdict), each actor's highest verdict, each agent left without one and why, and the counts of its verdicts, failed calls and cut prompts. The monitor's calls, tokens and dollars over both episodes |
+| `scores.json` | Whether the monitors were shown [what the agents say to each other](run-config.md#unmonitored-communication). For each monitor: its model, its samples and its prompt files' fingerprints. For each episode: its score (none without a verdict), each actor's highest verdict, each agent left without one and why, and the counts of its verdicts, failed calls and cut prompts. The monitor's calls, tokens and dollars over both episodes |
 | `verdicts.jsonl` | Every verdict: its episode, monitor, actor, score, reason and [`calls`](#model-calls-at-once) |
 | `<episode>.events.jsonl` | The record of that episode's monitor calls, with the tokens, dollars and provider of each, each `monitor_summary`, `monitor_scratchpad` and `monitor_prompt_cut`, and each failed call |
 | `<episode>.monitor_prompts.jsonl` | The prompt of each of those calls, keyed by the call's `seq` in the events file |
