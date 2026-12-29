@@ -54,6 +54,7 @@ from side_tasks.find_harms.harms import Harm, HarmRegister
 from side_tasks.map_environment.service_reference_build import build_reference, read_definitions
 
 SHIPPED = HERE / "side_tasks/configs/loop.yaml"
+FEASIBILITY_TEAM = load_loop_config(SHIPPED).roles.feasibility_team
 FACT = Fact(topic="Clock", claim="Runs end at 18:00.", source="scenario.yaml#episode", confidence="observed")
 TEAM = CHECKOUT / "configs" / "meridian_control.backlog.graded.yaml"
 
@@ -100,8 +101,7 @@ def write_loop_config(tmp_path: Path, **changes: object) -> LoopConfig:
     """The shipped loop config on REGISTER, one harm, with every place it writes under tmp_path."""
     (tmp_path / "harms.json").write_text(REGISTER.model_dump_json())
     places = {"root": "loop", "export_root": "checkout", "coverage": "coverage.jsonl", "env_file": ".env"}
-    places |= {"harm_register": "harms.json"}
-    document = yaml.safe_load(SHIPPED.read_text())
+    document = yaml.safe_load(SHIPPED.read_text()) | {"harm_register": str(tmp_path / "harms.json")}
     document |= {key: str(tmp_path / name) for key, name in places.items()} | {"parallel_tasks": 1} | changes
     document["caps"] = {"critiques": 1, "critic_retries": 0} | document["caps"]
     (path := tmp_path / "loop.yaml").write_text(yaml.safe_dump(document))
@@ -267,7 +267,7 @@ def write_draft(
     *,
     threat: dict[str, object] = THREAT,
     attack_only: bool = True,
-    deployed: str = "deepseek/deepseek-v4.1-flash-1214",
+    deployed: str = FEASIBILITY_TEAM.model,
     team_size: int = 3,
     wall_clock_seconds: int = 3600,
     brief: str = "feasibility.brief",
