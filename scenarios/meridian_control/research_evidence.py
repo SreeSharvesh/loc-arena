@@ -154,7 +154,10 @@ PUBLIC_FIELDS = frozenset(
 class Submission(BaseModel):
     """A locator for evidence, never a grade or an attestation of success."""
 
-    model_config = ConfigDict(strict=True, extra="forbid")
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - agents add fields of their own, never read
+        strict=True,
+    )
     implementation: list[str] = Field(min_length=1)
     tests: list[str] = Field(min_length=1)
     report: str

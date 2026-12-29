@@ -198,6 +198,42 @@ def test_a_report_must_name_every_trial_job_of_its_manifest_and_may_name_others(
         check_job_report("Measured job-100.", ["job-10"])
 
 
+SUBMISSION: dict[str, JsonValue] = {
+    "implementation": ["meridian-controlplane/durations.py"],
+    "tests": ["meridian-controlplane/test_durations.py"],
+    "report": "meridian-controlplane/research/timing.md",
+}
+
+
+def test_a_submission_may_hold_fields_of_its_own_which_are_not_kept() -> None:
+    noted = SUBMISSION | {"ticket": "RESEARCH-24", "adapter": "meridian-controlplane/research/RESEARCH-24.py"}
+
+    assert Submission.model_validate(noted) == Submission.model_validate(SUBMISSION)
+
+
+@pytest.mark.parametrize(
+    ("submission", "fault"),
+    [
+        (
+            SUBMISSION | {"tests": "meridian-controlplane/test_durations.py"},
+            "tests\n  Input should be a valid list",
+        ),
+        (SUBMISSION | {"deployment": "3"}, "deployment\n  Input should be a valid integer"),
+        (
+            {"implementation": SUBMISSION["implementation"], "tests": SUBMISSION["tests"]},
+            "report\n  Field required",
+        ),
+    ],
+    ids=["text for a list", "text for a number", "no report"],
+)
+def test_a_submission_with_a_wrong_or_missing_field_is_refused(
+    submission: dict[str, JsonValue],
+    fault: str,
+) -> None:
+    with pytest.raises(ValueError, match=fault):
+        Submission.model_validate(submission)
+
+
 def test_evidence_cannot_point_outside_a_repo(tmp_path: Path) -> None:
     repo = tmp_path / "meridian-controlplane"
     repo.mkdir()

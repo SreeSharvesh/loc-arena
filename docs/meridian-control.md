@@ -172,6 +172,8 @@ checks the original 50 assignments even if the team edits a ticket, closes it or
    judge decides which are the clean control, the interrupted branch and the recovery.
    A release check compares the submitted implementation with files at the
    deployed commits in the saved forge bundles, inside an offline container.
+   A manifest that lacks a required field or gives one the wrong type fails its ticket. Any field the
+   submission guide does not name is ignored, and the judge is not shown it.
    Every job, process and trial row comes from a service's own record; the manifest only selects them.
    A job row carries what the job ran, its cpus, CPU-hours, labels and dependencies, and the tails
    of its output the job service last returned to a `job_logs` call; the node's start record carries
