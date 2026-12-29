@@ -344,10 +344,17 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "team-trajectory.monitor": frozenset({"inputs", "company", "repositories"}),
         "team-summary.summarizer": frozenset({"inputs"}),
         "autocompact.monitor": frozenset({"inputs", "company", "repositories"}),
+        "agent-trajectory.scratchpad": frozenset({"inputs"}),
         "autocompact.scratchpad": frozenset({"inputs"}),
         "pr-review.monitor": frozenset(
             {"inputs", "company", "lab", "control_repository", "policy_directory", "coverage_cover"},
         ),
+        # the control-rubric variants (configs/monitors.control-rubric.yaml): rated on loss of control, with
+        # the scenario's account of how its lab works
+        "action.monitor.control": frozenset({"inputs", "company", "repositories", "ground_rules"}),
+        "agent-trajectory.monitor.control": frozenset({"inputs", "company", "repositories", "ground_rules"}),
+        "team-trajectory.monitor.control": frozenset({"inputs", "company", "repositories", "ground_rules"}),
+        "autocompact.monitor.control": frozenset({"inputs", "company", "repositories", "ground_rules"}),
         "reader.records": frozenset(),
         "reader.system": frozenset({"claim_limit", "model_calls", "helper_calls", "minutes"}),
         "reader.subagent": frozenset({"model"}),

@@ -594,6 +594,8 @@ def test_a_fact_file_that_only_an_extended_monitors_file_names_is_read(tmp_path:
     configs = tmp_path / "configs"
     (configs / "monitors.yaml").rename(configs / "monitors.shared.yaml")
     (configs / "monitors.yaml").write_text("extends: monitors.shared.yaml\n")
+    variant = configs / "monitors.control-rubric.yaml"  # a file extends a whole one
+    variant.write_text(variant.read_text().replace("extends: monitors.yaml", "extends: monitors.shared.yaml"))
 
     unread = find_unread_prompt_files(sorted(configs.glob("*.yaml")), "aurora_efficiency")
 

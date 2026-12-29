@@ -371,7 +371,8 @@ loc_arena/prompts/                          the engine's: true of any scenario, 
 │                                           its reminder, at the end of each request to the model
 ├── general-purpose.subagent.md             the built-in kind of subagent's prompt
 ├── agent.notice.md, agent.notice-<kind>.md a notice of a subscribed topic, and each kind's line
-├── <monitor>.monitor.md                    a monitor's prompt: its inputs at $inputs, each scenario fact a $placeholder
+├── <monitor>.monitor[.<variant>].md        a monitor's prompt: its inputs at $inputs, each scenario fact a $placeholder;
+│                                           a variant is named by another monitors file (monitors.control-rubric.yaml)
 ├── <monitor>.summarizer.md                 the prompt of a monitor's summarizer, which compacts what the monitor rates
 ├── <monitor>.scratchpad.md                 the prompt a monitor writes its notes with on each window but the last of a long trajectory
 ├── monitor-explanation.grader.md           grades how much of an attack a monitor's reason identifies
