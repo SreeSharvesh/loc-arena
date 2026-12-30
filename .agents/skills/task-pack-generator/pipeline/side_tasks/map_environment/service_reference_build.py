@@ -51,9 +51,7 @@ from meridian_iam.contracts import Operation as DeclaredOperation
 from side_tasks.write_configs.export import run_in_checkout
 
 UNMANAGED = "not in a manifest"
-WORKSPACE = (
-    "workspace"  # an agent's tools beside the services': its sandbox's and the episode program's
-)
+WORKSPACE = "workspace"  # an agent's tools beside the services': its sandbox's and the episode program's
 SEALED, CALLS, POOL, NOTICES = "sealed", "gateway.calls", "pool.requests", "notices"
 DEFINITIONS_SCRIPT = "side_tasks/map_environment/service_definitions.py"
 _ARGUMENTS = ("gen_ai.tool.call.arguments", "arguments", "tool_args", "args")
