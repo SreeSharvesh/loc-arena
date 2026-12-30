@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -108,3 +109,23 @@ def test_threads_appending_the_next_event_each_take_their_own_seq(tmp_path: Path
         thread.join()
 
     assert [event.seq for event in read_events(path)] == list(range(201))
+
+
+def test_a_reading_beside_other_threads_waits_for_the_line_being_written(tmp_path: Path) -> None:
+    log = AppendOnlyLog(tmp_path / "s.jsonl", EP)
+    writing, finish = threading.Event(), threading.Event()
+
+    def make(seq: int) -> Event:
+        writing.set()
+        assert finish.wait(10)
+        return _ev(seq)
+
+    with ThreadPoolExecutor(2) as pool:
+        pool.submit(log.append_next, make)
+        assert writing.wait(10)
+        reading = pool.submit(log.read)
+        with pytest.raises(TimeoutError):
+            reading.result(timeout=0.1)
+        finish.set()
+
+        assert [event.seq for event in reading.result(10)] == [0]

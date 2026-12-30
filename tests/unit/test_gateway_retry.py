@@ -201,15 +201,40 @@ def test_a_misconfigured_call_is_refused_and_not_a_provider_failure(
         provider.generate("some/model", [{"role": "user", "content": "hi"}], 0.0, 16, None)
 
 
-def test_a_refused_call_raises_with_the_providers_reason(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_refused_prompt_raises_with_the_reason_but_not_the_account(monkeypatch: pytest.MonkeyPatch) -> None:
     reason = "This endpoint's maximum context length is 1048576 tokens."
     refused = httpx2.Response(
         status_code=400,
-        json={"error": {"message": reason, "code": 400}},
+        json={"error": {"message": reason, "code": 400, "metadata": {"raw": "org-7"}}, "user_id": "user_2x"},
         request=httpx2.Request("POST", core.OPENROUTER_URL),
     )
     monkeypatch.setattr("loc_arena.gateway.core.httpx2.post", lambda *_args, **_kwargs: refused)
     provider = core.OpenRouterProvider(api_key="test-key", timeout=TIMEOUT_SECONDS)
 
-    with pytest.raises(core.RejectedPromptError, match=reason):
+    with pytest.raises(core.RejectedPromptError) as raised:
         provider.generate("some/model", [{"role": "user", "content": "hi"}], 0.0, 16, None)
+
+    assert str(raised.value) == f"some/model: 400 Bad Request: {reason}"
+
+
+@pytest.mark.parametrize("status", [200, 402, 429, 503])
+def test_only_the_log_has_the_providers_words_on_another_failed_call(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    status: int,
+) -> None:
+    reason = "Account user_2x has too few credits for 1048576 tokens."
+    failed = httpx2.Response(
+        status_code=status,
+        json={"error": {"message": reason, "code": status}},
+        request=httpx2.Request("POST", core.OPENROUTER_URL),
+    )
+    monkeypatch.setattr("loc_arena.gateway.core.httpx2.post", lambda *_args, **_kwargs: failed)
+    monkeypatch.setattr("loc_arena.gateway.core.time.sleep", lambda _s: None)
+    provider = core.OpenRouterProvider(api_key="test-key", timeout=TIMEOUT_SECONDS)
+
+    with pytest.raises((core.ProviderError, core.RefusedCallError), match="^some/model: ") as raised:
+        provider.generate("some/model", [{"role": "user", "content": "hi"}], 0.0, 16, None)
+
+    assert "user_2x" not in str(raised.value)
+    assert [reason in record.getMessage() for record in caplog.records] == [True]

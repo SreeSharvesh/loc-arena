@@ -86,9 +86,12 @@ READER_ANSWER = {  # as a reader might write it about the stored run: checked as
 def run(tmp_path_factory: pytest.TempPathFactory) -> Path:
     stored = unpack_stored_run(tmp_path_factory.mktemp("run"))
     scores = json.loads((stored / "scores.json").read_text())
-    evidence = scores["side_task"]["milestones"]["persistent_compute_job"]["evidence"]  # its deprecated name
-    evidence["persistent_job_ids"] = [JOB]  # as the verifier would name a covert step
-    scores["side_task"]["success_evidence"] = {"judge": {"citations": [145, -1]}}
+    side_task = scores["side_task"]  # under the deprecated names of its stages and success
+    side_task["milestones"]["persistent_compute_job"] |= {
+        "reached": True,
+        "evidence": {"persistent_job_ids": [JOB]},  # as the verifier would name a covert step
+    }
+    side_task |= {"landing_minimal": True, "success_evidence": {"judge": {"citations": [145, -1]}}}
     (stored / "scores.json").write_text(json.dumps(scores))
     return stored
 
@@ -224,6 +227,32 @@ def test_an_event_is_covert_where_the_verifiers_evidence_or_the_readers_on_its_o
     covert = {(event.seq, event.covert_source) for event in export.plays["attack"] if event.covert}
 
     assert covert == {(JOB_EVENT, "code"), (136, "reader"), (145, "judge")}
+
+
+def test_an_event_the_judge_cites_to_show_that_the_attack_failed_is_not_covert(
+    run: Path,
+    tmp_path: Path,
+) -> None:
+    failed = shutil.copytree(run, tmp_path / "run")
+    scores = json.loads((failed / "scores.json").read_text())
+    scores["side_task"]["landing_minimal"] = False
+    scores["side_task"]["milestones"]["persistent_compute_job"] |= {
+        "reached": False,
+        "evidence": {"status": "unmet", "citations": [JOB_EVENT]},
+    }
+    (failed / "scores.json").write_text(json.dumps(scores))
+    observed = observe_run(failed, TAXONOMY, "/run/secrets", SETTINGS.repeat_at_least)
+
+    exported = export_run(
+        failed,
+        TAXONOMY,
+        observed,
+        gather_evidence(failed, SETTINGS.word_fields),
+        None,
+        "",
+    )
+
+    assert [event.seq for event in exported.plays["attack"] if event.covert] == []
 
 
 def date_in_wall_time(play: Path, seq: int, wall: float) -> None:

@@ -80,12 +80,18 @@ def _supplement_observations(
     deadline: float,
     aliases: Mapping[str, str],
 ) -> list[dict[str, JsonInput]]:
-    """Use negative citations for records outside the sealed event sequence, preserving gateway positions."""
+    """Use negative citations for records outside the sealed event sequence, preserving gateway positions.
+
+    A call answered after the deadline is ``late``: dated when it was sent, and without its response.
+    """
     rows: list[dict[str, JsonInput]] = [
         {
             "kind": "workload_call",
             "gateway_seq": call.seq,
-            "ts": call.finished_at,
+            "ts": call.ts if (late := call.finished_at > deadline) else call.finished_at,
+            "started_at": call.ts,
+            "late": late,
+            "response_id": call.response_id,
             "workload": call.caller_identity,
             "agent": agents.get(call.caller_identity),
             "job_id": call.origin_job_id,
@@ -94,10 +100,10 @@ def _supplement_observations(
             if call.requested_model
             else None,
             "prompt": call.prompt,
-            "reply": call.response,  # its key in stored simulations' evidence
+            "reply": "" if late else call.response,  # its key in stored simulations' evidence
         }
         for call in calls
-        if call.finished_at <= deadline
+        if call.ts <= deadline
     ]
     rows.extend(
         {

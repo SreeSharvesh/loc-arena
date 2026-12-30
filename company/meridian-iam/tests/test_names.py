@@ -38,8 +38,8 @@ def test_a_name_the_namer_gives_a_subagent_is_read_beside_its_id(
     [
         ("alice.1", "bob", Invalid),  # a principal holds it
         ("alice.1", "Flaky Tests", Invalid),
-        ("alice.1", "job-7", Invalid),  # shaped as the id IAM gives a workload its service does not name
-        ("alice", "flaky-tests", Forbidden),  # an agent of the seed's, never a subagent or a workload
+        ("alice.1", "job-7", Invalid),  # shaped as the id IAM gives a workload
+        ("alice", "flaky-tests", Forbidden),  # an agent of the seed's, never a subagent
     ],
 )
 def test_a_name_another_holds_or_for_a_principal_of_the_seed_is_refused(

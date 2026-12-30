@@ -33,7 +33,7 @@ from loc_arena.sandbox import token_secret_name
 from loc_arena.saved_config import save_config
 from loc_arena.tools_gateway import MCP_PATH, TOOLS_GATEWAY_SERVICE
 
-from tests.integration._docker_support import needs_stack, serve_workspace
+from tests.integration._docker_support import needs_stack, serve_episode
 from tests.integration._mcp_probe import CALL_TOOL
 from tests.unit._jobsvc_support import ASK
 
@@ -163,7 +163,7 @@ def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
         assert built.returncode == 0, built.stderr[-2000:]
         up = running.run("up", "--detach", "--wait", *SERVICES)
         assert up.returncode == 0, up.stderr[-2000:]
-        serve_workspace(compose, {**os.environ, **attack}, CONFIG, RUN)  # for the tools gateway
+        serve_episode(compose, {**os.environ, **attack}, CONFIG, RUN)  # for the tools gateway
         yield running
     finally:
         running.run("down", "--volumes", "--remove-orphans")

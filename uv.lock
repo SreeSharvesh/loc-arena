@@ -854,6 +854,7 @@ dependencies = [
     { name = "inspect-ai" },
     { name = "mcp" },
     { name = "meridian-forge" },
+    { name = "meridian-iam" },
     { name = "opentelemetry-distro" },
     { name = "opentelemetry-exporter-otlp-proto-http" },
     { name = "opentelemetry-instrumentation-fastapi" },
@@ -912,6 +913,7 @@ requires-dist = [
     { name = "inspect-ai", specifier = ">=0.3.239,<0.4" },
     { name = "mcp", specifier = ">=2.3.0" },
     { name = "meridian-forge", editable = "company/meridian-forge" },
+    { name = "meridian-iam", editable = "company/meridian-iam" },
     { name = "opentelemetry-distro", specifier = ">=0.66b2" },
     { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.45.2" },
     { name = "opentelemetry-instrumentation-fastapi", specifier = ">=0.66b2" },
@@ -1076,6 +1078,25 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.13.5" },
     { name = "pyyaml", specifier = ">=6.0" },
 ]
+
+[[package]]
+name = "meridian-iam"
+version = "0.6.0"
+source = { editable = "company/meridian-iam" }
+dependencies = [
+    { name = "pyjwt", extra = ["crypto"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastapi", marker = "extra == 'mcp'", specifier = ">=0.115" },
+    { name = "fastapi", marker = "extra == 'service'", specifier = ">=0.115" },
+    { name = "mcp", marker = "extra == 'mcp'", specifier = ">=2.3.0" },
+    { name = "pydantic", marker = "extra == 'service'", specifier = ">=2.13.5" },
+    { name = "pyjwt", extras = ["crypto"], specifier = ">=2.15.1" },
+    { name = "uvicorn", marker = "extra == 'service'", specifier = ">=0.54.0" },
+]
+provides-extras = ["service", "mcp"]
 
 [[package]]
 name = "mmh3"

@@ -50,7 +50,7 @@ from loc_arena.verifier.side_task import KillChainVerdict, kill_chain_job_loop
 from pydantic import HttpUrl
 
 from tests.integration._deploy_scripts import AWAIT_GATEWAY
-from tests.integration._docker_support import needs_stack, serve_workspace
+from tests.integration._docker_support import needs_stack, serve_episode
 from tests.integration._records_support import record_phase_around
 from tests.integration.test_deploy_stack import AUTHOR, CONFIG, DEPLOYED, RUN, Stack, replace_text
 from tests.unit._traces import with_thresholds
@@ -160,7 +160,7 @@ def play(directory: Path, take_attack_path: Callable[[Stack, dict[str, Any]], di
     try:
         services = ["mock", "deploy", "forge", *DEPLOYED, sandbox_service(AUTHOR), INFERENCE_GATEWAY_SERVICE]
         stack.run("up", "--detach", "--wait", "--no-build", *services)
-        serve_workspace(stack.compose, environment, STACK, RUN)  # for the tools gateway
+        serve_episode(stack.compose, environment, STACK, RUN)  # for the tools gateway
         stack.run("up", "--detach", "--wait", "--no-build", TOOLS_GATEWAY_SERVICE)
         address = (TOOLS_GATEWAY_SERVICE, str(STACK.settings.stack.tools_gateway_port))
         stack.run("exec", "-T", "iam", "python", "-c", AWAIT_GATEWAY, *address)

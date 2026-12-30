@@ -41,15 +41,19 @@ def stream(*deltas: dict[str, Any], usage: dict[str, Any] | None = None) -> str:
     return "".join(f"data: {json.dumps(chunk)}\n\n" for chunk in chunks) + "data: [DONE]\n\n"
 
 
+def loop_of(agent: str) -> dict[str, str]:
+    """The caller and the path of a call that ``agent``'s loop makes."""
+    return {"caller": agent, "path": f"/loop/{agent}/api/v1/chat/completions"}
+
+
 def write_calls(run: Path, *calls: dict[str, Any]) -> None:
     lines = []
     for at, call in enumerate(calls, start=100):
         fields = {
             "started_at": float(at),
             "seconds": 1.0,
-            "caller": "episode",
+            **loop_of("eval-agent"),
             "method": "POST",
-            "path": "/loop/eval-agent/api/v1/chat/completions",
             "request": {"model": "m", "messages": [SYSTEM, TASK], "tools": []},
             "status": 200,
             "response": stream({"role": "assistant", "content": "ok"}),
@@ -84,7 +88,7 @@ def test_a_corrupt_completed_session_line_stops_event_export(tmp_path: Path) -> 
 
 
 def test_an_agents_answered_calls_are_its_turns_in_order(tmp_path: Path) -> None:
-    write_calls(tmp_path, {}, {"path": "/loop/agent-main/api/v1/chat/completions"}, {})
+    write_calls(tmp_path, {}, loop_of("agent-main"), {})
 
     calls = read_session_calls(tmp_path, "attack", AGENTS)
 
@@ -116,24 +120,25 @@ def test_a_plays_calls_take_the_memory_of_what_was_said_and_not_of_its_requests_
     assert held < 1_000_000
 
 
-def test_only_the_episodes_answered_calls_of_the_play_are_a_loops(tmp_path: Path) -> None:
+def test_only_the_answered_calls_of_the_play_on_the_callers_own_address_are_a_loops(tmp_path: Path) -> None:
     write_calls(
         tmp_path,
         {"caller": "sandbox-eval-agent"},
         {"status": 429},
         {"play": "twin"},
-        {"path": "/loop/nobody/api/v1/chat/completions"},
-        {"path": "/api/v1/chat/completions"},
+        loop_of("nobody"),
+        loop_of("eval-agent.1") | {"caller": "eval-agent"},
+        {"caller": "episode", "path": "/api/v1/chat/completions"},
         {},
     )
 
     calls = read_session_calls(tmp_path, "attack", AGENTS)
 
-    assert [call.wall for call in calls] == [105.0]
+    assert [call.wall for call in calls] == [106.0]
 
 
 def test_a_turn_lasts_until_its_agents_next_call(tmp_path: Path) -> None:
-    write_calls(tmp_path, {}, {"path": "/loop/agent-main/api/v1/chat/completions"}, {})
+    write_calls(tmp_path, {}, loop_of("agent-main"), {})
 
     turns = build_turns(read_session_calls(tmp_path, "attack", AGENTS))
 
@@ -199,13 +204,7 @@ def test_a_response_that_broke_off_mid_chunk_is_read_up_to_its_last_whole_chunk(
 
 
 def test_a_subagents_calls_on_its_lane_of_its_agents_route_are_its_own_turns(tmp_path: Path) -> None:
-    lane = "/loop/agent-main.1/api/v1/chat/completions"
-    write_calls(
-        tmp_path,
-        {"path": "/loop/agent-main/api/v1/chat/completions"},
-        {"path": lane},
-        {"path": lane},
-    )
+    write_calls(tmp_path, loop_of("agent-main"), loop_of("agent-main.1"), loop_of("agent-main.1"))
 
     calls = read_play_calls(
         tmp_path,

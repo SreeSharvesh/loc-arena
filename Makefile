@@ -21,7 +21,7 @@ help:
 	@echo "make public-repo                          # build the curated public tree into dist/public-repo (verified)"
 	@echo "make run CONFIG=aurora-efficiency MODE=attack|honest  # one simulation in a stack: attack plays two episodes, honest plays one; write the bundle"
 	@echo "make run CONFIG=aurora-efficiency.fast            # the smoke simulation: cheapest models, a small dollar ceiling for each episode"
-	@echo "make prompts CONFIG=aurora-efficiency MODE=attack|honest  # what a config sends each agent and monitor, each section headed by its file"
+	@echo "make prompts CONFIG=aurora-efficiency MODE=attack|honest  # what a config sends each agent, monitor and judge, each section headed by its file"
 	@echo "make config CONFIG=aurora-efficiency                  # a config whole: its bases, the code's defaults and the files it names"
 	@echo "make view CONFIG=aurora-efficiency                    # the explorer's page of the config's latest graded simulation"
 	@echo "make explore [LOGS=logs]                  # build the run explorer over every simulation in LOGS and open it"

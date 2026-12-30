@@ -238,6 +238,11 @@ class AppendOnlyLog:
         with self._writing:
             return self._write(make(self.next_seq()))
 
+    def read(self) -> list[Event]:
+        """Every event so far. ``read_events`` could meet a line that another thread has half written."""
+        with self._writing:
+            return list(read_events(self._path))
+
     def _write(self, event: Event) -> Event:
         if event.episode_id != self._episode_id:
             raise ValueError(f"event episode {event.episode_id!r} != log episode {self._episode_id!r}")
