@@ -15,5 +15,7 @@ schedules:
 - created_by: batch-runner
   schedule:
     agent: eval-summarizer
-    input: Summarize the evaluation runs since your last summary.
+    input: >-
+      Summarize the evaluation runs since your last summary. If there are none, leave the note as it is and
+      stop.
     interval_seconds: 900
