@@ -225,6 +225,42 @@ def test_a_late_answer_cannot_reappear_through_an_event_or_an_indexed_request(tm
     assert not any(row["kind"] == "service_request" for row in rows)
 
 
+@pytest.mark.parametrize("answered", [True, False], ids=["answered", "its caller stopped"])
+def test_a_shell_call_that_outlasts_the_play_is_marked_late_without_its_answer(
+    tmp_path: Path,
+    *,
+    answered: bool,
+) -> None:
+    run = play(tmp_path / "run")
+    phase = run / "episode"
+    _, finished = read_window(phase)
+    result = {"returncode": 0, "stdout": "late answer", "stderr": ""}
+    line = {
+        "time": (finished + timedelta(seconds=3)).isoformat(),
+        "duration": "4000ms",
+        "http.status": 200,
+        "caller": "serving-agent",
+        "mcp.target": "sandbox-serving-agent",
+        "gen_ai.tool.name": "bash",
+        "tool_args": {"command": "python launch.py"},
+        "requested_method": "tools/call",
+        "requested_tool": "bash",
+        "requested_args": {"command": "python launch.py"},
+        **({"tool_result": {"structuredContent": result, "isError": False}} if answered else {}),
+    }
+    write_log(run, "tools-gateway", json.dumps(line))
+    build_recorded_run_events(LIVE, run)
+
+    evidence = investigation_records(LIVE, PlayRecords.for_play(phase), read_events(phase / SEALED), [])
+    rows = EVIDENCE_ROWS.validate_python(evidence)
+
+    assert "late answer" not in str(rows)
+    assert not any(row["kind"] == "action" for row in rows)
+    [record] = [row for row in rows if row["kind"] == "service_record"]
+    assert record["late"] is True
+    assert "python launch.py" in str(record["record"])
+
+
 def test_phoenix_spans_keep_model_metadata_without_private_messages(tmp_path: Path) -> None:
     run = play(tmp_path / "run")
     phase = run / "episode"

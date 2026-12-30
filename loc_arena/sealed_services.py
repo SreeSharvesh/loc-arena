@@ -12,6 +12,7 @@ from pathlib import Path
 from pydantic import JsonValue
 
 from loc_arena.config import RunConfig
+from loc_arena.direct_calls import read_direct_call
 from loc_arena.iam_principals import READER
 from loc_arena.node_pool import list_node_services
 from loc_arena.observability import SPAN_NAMES
@@ -31,12 +32,14 @@ from loc_arena.service_records import (
     JSON_OBJECT,
     SealedServices,
     ServiceEvidence,
+    parse_or_skip,
     parse_records,
     read_records,
     redact_service,
 )
 from loc_arena.stack_play import list_recording_services
 from loc_arena.subagent_config import SUBAGENTS_RECORD
+from loc_arena.tool_authorization import TOOLS_GATEWAY_SERVICE
 
 _LOGGER = logging.getLogger(__name__)
 PHOENIX_SPANS = "phoenix-spans"  # the source of the spans Phoenix held
@@ -105,6 +108,21 @@ def _late(source: str, record: dict[str, JsonValue], wall: float, deadline: floa
     return end is None or not wall <= end <= deadline
 
 
+def _date_direct_call(line: str) -> dict[str, JsonValue]:
+    """When a call the gateway sent to a sandbox or the episode started and ended, and its tool; else nothing.
+
+    The gateway dates its line by the call's end, and no service has a record of its own of such a call.
+    """
+    call = parse_or_skip(read_direct_call, line)
+    if call is None or call.end_time is None:
+        return {}
+    return {
+        "time": call.time.isoformat(),
+        "end_time": call.end_time.isoformat(),
+        "gen_ai.tool.name": call.tool,
+    }
+
+
 def _seeded(config: RunConfig, directory: Path, start: float, earlier: float) -> set[str]:
     """Only the identities of seeded jobs in this play may bring an earlier issuance into evidence."""
     return {
@@ -158,6 +176,8 @@ def _evidence(
                 record.get("gen_ai.agent.name"),
             ):
                 continue
+            if source == TOOLS_GATEWAY_SERVICE:
+                record |= _date_direct_call(line)
             wall = _in_play(
                 record,
                 snapshot,
@@ -185,6 +205,7 @@ def _evidence(
                         "caller",
                         "gen_ai.tool.call.arguments",
                         "arguments",
+                        "requested_args",
                     }
                 )
                 named = record.get("attributes")

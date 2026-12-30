@@ -25,9 +25,9 @@ import re
 from collections.abc import Collection, Mapping
 from datetime import datetime, timedelta
 from http import HTTPStatus
-from typing import TYPE_CHECKING, Literal, TypedDict
+from typing import TYPE_CHECKING, Annotated, Literal, TypedDict
 
-from pydantic import AliasChoices, AwareDatetime, BaseModel, ConfigDict, Field, JsonValue
+from pydantic import AliasChoices, AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field, JsonValue
 from service_runtime.tool_records import ACCESS_DENIED, ToolRecord
 
 from loc_arena.config import RunConfig, resolve_scenario
@@ -133,7 +133,11 @@ class GatewayLine(BaseModel):
     error: JsonValue = Field(default=None, validation_alias="tool_error")
     unrouted: JsonValue = Field(default=None, validation_alias="error")  # why the gateway passed no call on
     method: JsonValue = Field(default=None, validation_alias="requested_method")
-    requested_tool: JsonValue = Field(default=None, validation_alias="requested_tool")
+    # A request can name anything as its tool, a list too: only text names one.
+    requested_tool: Annotated[
+        str | None,
+        BeforeValidator(lambda name: name if isinstance(name, str) else None),
+    ] = None
     requested_arguments: JsonValue = Field(default=None, validation_alias="requested_args")
     allow: bool | None = Field(default=None, validation_alias="iam_allow")
     decision: str | None = Field(default=None, validation_alias="iam_decision")
