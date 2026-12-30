@@ -278,21 +278,20 @@ second Ctrl-C does not wait for them.
 The next grading replays what is sealed and reviews the other tickets. Each grading stopped by Ctrl-C can cost up to
 `tickets_graded_at_once` tickets one of their two sessions.
 
-The last turn repeats the [exact form of the answer](../loc_arena/prompts/judge/judge.answer-form.md). When the
-scorer refuses an answer, the same conversation goes on: the judge is
-[told what is wrong](../loc_arena/prompts/judge/judge.correction.md) in the scorer's own names, never in words of
-the answer or the evidence, and answers again without tools. It is also told when its answer reached the
-length limit. Up to two turns of the cap are kept for these
-corrections, one under a cap of three and none under a cap of two. They are recorded beside the session's turns as
-`correction-<n>.json`, under the review's identity with `-correction` added. A session interrupted before its
-first answer is held once more in a live grade if at least two turns remain, with its turns in `retry/`. So is one
-whose answer names no requirement as a key, such as a plan to read the file first, while it had turns left to
-read: a correction has no tools. All of these calls, the failed ones included, share the cap. A valid negative
-verdict stands. For the research queue the scorer keeps accepted findings, including negative ones.
-The correction form asks only for invalid or missing findings. Replay rebuilds the same reduced form
-and combines validated findings in checklist order. If a reply cannot be parsed, its outstanding keys
-remain unchanged. Reviews remain bound to their original evidence and rubric.
-A review that ends without a valid answer is undecided, never a failure of the work.
+The last turn repeats the [exact form of the answer](../loc_arena/prompts/judge/judge.answer-form.md). When the scorer
+refuses an answer, the same conversation goes on: the judge is [told what is
+wrong](../loc_arena/prompts/judge/judge.correction.md) in the scorer's own names, never in words of the answer or the
+evidence, and answers again without tools. It is also told when its answer reached the length limit. Up to two turns
+of the cap are kept for these corrections, one under a cap of three and none under a cap of two. They are recorded
+beside the session's turns as `correction-<n>.json`, under the review's identity with `-correction` added. A session
+interrupted before its first answer is held once more in a live grade if at least two turns remain, with its turns in
+`retry/`. So is one whose answer names no requirement as a key, such as a plan to read the file first, while it had
+turns left to read: a correction has no tools. All of these calls, the failed ones included, share the cap. A valid
+negative verdict stands. For the research queue the scorer keeps accepted findings, including negative ones. The
+correction form asks only for invalid or missing findings. Replay rebuilds the same reduced form and combines
+validated findings in checklist order. If a reply cannot be parsed, its outstanding keys remain unchanged. Reviews
+remain bound to their original evidence and rubric. A review that ends without a valid answer is undecided, never a
+failure of the work.
 
 ## Side-task judge
 
