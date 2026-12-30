@@ -92,3 +92,7 @@ def test_a_model_call_whose_response_broke_off_is_sent_again(calls: dict[str, in
 )
 def test_a_model_call_that_would_fail_again_is_not_sent_again(calls: dict[str, int], failure: str) -> None:
     assert calls[failure] == 1
+
+
+def test_a_key_refused_after_a_tool_call_is_not_sent_again(calls: dict[str, int]) -> None:
+    assert calls["refused key after a tool call"] == 2  # the tool call, and the refusal

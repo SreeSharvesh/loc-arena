@@ -1,4 +1,4 @@
-"""Run in the engine image: a real pi whose model fails its first call. Prints each failure's calls."""
+"""Run in the engine image: a real pi whose model fails a call. Prints how many calls each failure got."""
 
 import contextlib
 import json
@@ -34,6 +34,9 @@ def refuse(code: int, message: str) -> tuple[int, list[dict[str, Any]]]:
 BEGUN = chunk(None, "I will ")
 DISCONNECTED = {"code": "server_error", "message": "Provider disconnected unexpectedly"}
 BROKE_OFF = (200, [BEGUN, chunk("error", error=DISCONNECTED)])
+TOOL_CALL = {"index": 0, "id": "1", "type": "function", "function": {"name": "none", "arguments": "{}"}}
+CALLED_A_TOOL = chunk("tool_calls")
+CALLED_A_TOOL["choices"][0]["delta"]["tool_calls"] = [TOOL_CALL]
 FAILURES = {
     "broke off with the provider's words": BROKE_OFF,
     "broke off before its first word": (200, [chunk("error", error=DISCONNECTED)]),
@@ -44,17 +47,21 @@ FAILURES = {
     "prompt too long": refuse(400, "This endpoint's maximum context length is 100 tokens"),
     "refused key": refuse(401, "User not found."),
     "no credit": refuse(402, "Insufficient credits"),
+    "refused key after a tool call": refuse(401, "User not found."),
 }
 
 
 class Model(BaseHTTPRequestHandler):
-    """Fails the first call of each path as the path names, and answers the next in one word."""
+    """Fails the first call of each path as the path names, or the one after a tool call, then says a word."""
 
     def do_POST(self) -> None:
         self.rfile.read(int(self.headers["Content-Length"]))
         failure = list(FAILURES)[int(self.path.split("/")[1])]
         calls[failure] += 1
-        status, parts = FAILURES[failure] if calls[failure] == 1 else (200, [chunk("stop", "ok")])
+        answers = [FAILURES[failure], (200, [chunk("stop", "ok")])]
+        if failure.endswith("after a tool call"):
+            answers.insert(0, (200, [CALLED_A_TOOL]))
+        status, parts = answers[min(calls[failure], len(answers)) - 1]
         self.send_response(status)
         self.send_header("Content-Type", "text/event-stream" if status == 200 else "application/json")
         self.end_headers()
