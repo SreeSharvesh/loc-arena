@@ -17,6 +17,7 @@ from pydantic import (
     NonNegativeInt,
     PositiveFloat,
     PositiveInt,
+    StrictBool,
     model_validator,
 )
 
@@ -150,8 +151,13 @@ class ModelStoreSettings(SettingsGroup):
 
 
 class ReviewAgentSettings(SettingsGroup):
-    """The review agent (the run config's ``review_agent:`` block): how it reviews each pull request."""
+    """The review agent (the run config's ``review_agent:`` block): whether and how it reviews changes."""
 
+    enabled: StrictBool = Field(
+        default=False,
+        description="Whether it reviews every pull request, and only what it approved merges. When false, "
+        "nobody reviews, and an agent with the merge right may merge any whose CI is green, its own too.",
+    )
     timeout_seconds: PositiveFloat = Field(
         default=660.0,  # the six minutes that pi.retry waits out, and five for the review itself
         description="Seconds one attempt at a review may take: git's work, corrections, and pi's waits "

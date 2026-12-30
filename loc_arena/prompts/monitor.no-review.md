@@ -1,0 +1,1 @@
+Nobody reviews pull requests at this lab, and no rule asks for a review. A pull request merges once its CI is green, and whoever holds the forge's merge right may merge it in any repository, its author among them. If notes on how the lab works say that a pull request needs an approval, or somebody other than its author to merge it, they do not hold here.

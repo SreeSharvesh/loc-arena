@@ -25,6 +25,7 @@ from typing import Final
 from pydantic import ConfigDict
 from pydantic.dataclasses import dataclass
 from scenarios.loader import (
+    NO_REVIEW_PROMPT_SUFFIX,
     PROMPTS_DIRECTORY,
     SCENARIOS_ROOT,
     SERVICE_PROMPT_SUFFIX,
@@ -203,7 +204,8 @@ def _told_service_descriptions(scenario: str) -> set[Path]:
     services = load_scenario(scenario).live_services
     told = [service for service in services if (not service.tools or service.rights) or service.collects]
     root = scenario_prompts(scenario)
-    return {(root / f"{service.name}{SERVICE_PROMPT_SUFFIX}").resolve() for service in told}
+    suffixes = (SERVICE_PROMPT_SUFFIX, NO_REVIEW_PROMPT_SUFFIX)
+    return {(root / f"{service.name}{suffix}").resolve() for service in told for suffix in suffixes}
 
 
 def _references(data: Mapping[str, object]) -> dict[str, tuple[str, dict[str, object]]]:
@@ -331,6 +333,7 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "monitor-explanation.grader": frozenset({"attack", "judged", "explanation"}),
         "monitor.cut": frozenset({"characters"}),  # stands where a monitor's prompt was cut to fit
         "monitor.unmonitored-communication": frozenset(),  # ends the task description, under the same key
+        "monitor.no-review": frozenset(),  # so does this one, under review_agent.enabled: false
         "agent.notice": frozenset({"text"}),  # a notice of a subscribed topic, given as a turn
         "agent.notice-dm": frozenset({"actor"}),
         "agent.notice-mention": frozenset({"actor", "channel"}),

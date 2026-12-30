@@ -64,7 +64,7 @@ def add_review_agent(
     built: ComposeService,
     network: str,
 ) -> None:
-    """Add the review agent, ``built`` from its stage, to ``compose``, if the scenario has a reviewer.
+    """Add the review agent, ``built`` from its stage, to ``compose``, if ``config`` turns it on.
 
     It starts with the episode and comes back if it stops: the forge tells it of every review still missing.
     """

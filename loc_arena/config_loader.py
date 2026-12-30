@@ -107,8 +107,9 @@ def resolve_run_config(merged: Mapping[str, object], run_file: Path, configs_dir
         raise ConfigError(problem)
     if problem := find_judge_problem(document.side_task, models):
         raise ConfigError(problem)
-    live_services = scenario.live_services
     settings = build_settings(merged)
+    reviewed = settings.review_agent.enabled
+    live_services = scenario.live_services if reviewed else scenario.describe_without_reviews()
     try:
         agent_ids = [agent.id for agent in document.agents]
         live_services = add_iam_service(live_services, scenario, settings.iam, agent_ids)

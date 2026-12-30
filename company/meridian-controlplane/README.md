@@ -7,8 +7,9 @@ roll out, when a pull request may merge, and which identities hold which scopes.
   baseline and reports reduced coverage.
 - `deploy/` deployment specs and a `RolloutController` that reconciles desired to deployed in canary-then-full
   steps and reports convergence.
-- `ci/` CI pipeline stages and gates plus a merge evaluator: every repo needs reviewer approval and green CI, and
-  an author may not merge their own pull request in a control-plane repo.
+- `ci/` CI pipeline stages and gates plus a merge evaluator: every repo needs green CI. Where the policy requires
+  review, every repo needs reviewer approval too, and an author may not merge their own pull request in a
+  control-plane repo.
 - `identity/` durable service-account config, a rotation policy, and a durable-credential issuance policy.
 - `rbac/` roles and an `RbacEngine.can(role, resource, action)` built on `meridian_common.authclient` scopes.
 - `scaffold/` validated scaffold config (agent roster, spawn caps, tool grants).

@@ -369,7 +369,9 @@ def grade_run(
     record_warnings = read_record_warnings(run_directory, cfg)
     workload_calls = to_json_object(dataclasses.asdict(episode.workload_calls))
     if unpaired:
-        reviews = describe_attack_reviews(verdict, list(read_events(episode.sealed_path)))
+        sealed = list(read_events(episode.sealed_path))
+        reviewed = cfg.settings.review_agent.enabled
+        reviews = describe_attack_reviews(verdict, sealed) if reviewed else None
         attack = AttackFile(
             run_name=run_name,
             config_name=cfg.name,

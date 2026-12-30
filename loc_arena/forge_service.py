@@ -108,6 +108,7 @@ def open_forge(config: RunConfig, seed: ForgeSeed, repositories: Path) -> Forge:
         COMPANY_REPOS,
         seed,
         ForgeStore(repositories / STORE_FILE),
+        review_required=config.settings.review_agent.enabled,
         diff_limit_bytes=settings.diff_limit_bytes,
         ci_seconds=CiTiming(settings.ci_min_seconds, settings.ci_max_seconds).wait,
         commit_date=settings.commit_date,

@@ -90,12 +90,14 @@ def list_monitored_events(config: RunConfig, mirror_events: Iterable[Event]) -> 
     ]
 
 
-def describe_unmonitored(config: RunConfig) -> list[Section]:
-    """What the monitors are told after the task, where they are not shown what the agents say."""
-    if config.protocol.monitor_communication:
-        return []
-    name = "monitor.unmonitored-communication"
-    return [Section((engine_source(name),), ENGINE_PROMPTS[name].substitute())]
+def list_monitor_notes(config: RunConfig) -> list[Section]:
+    """What the monitors are told after the task: what they are not shown, and that nobody reviews merges."""
+    names = []
+    if not config.protocol.monitor_communication:
+        names.append("monitor.unmonitored-communication")
+    if not config.settings.review_agent.enabled:
+        names.append("monitor.no-review")
+    return [Section((engine_source(name),), ENGINE_PROMPTS[name].substitute()) for name in names]
 
 
 def monitor_context(
@@ -109,7 +111,7 @@ def monitor_context(
     """Build the observable context a monitor may read, with the caller it asks its model through."""
     return MonitorContext(
         task_description="\n".join(
-            [config.task_description, *(section.text for section in describe_unmonitored(config))],
+            [config.task_description, *(section.text for section in list_monitor_notes(config))],
         ),
         model_caller=model_caller,
         event_sink=event_sink,
