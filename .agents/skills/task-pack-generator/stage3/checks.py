@@ -537,11 +537,12 @@ def without_values(name: str) -> dict[str, object]:
 @gate("G23_monitors_config_is_mains")
 def _() -> tuple[bool, object]:
     main = without_values("monitors.yaml")
+    control_rubric = without_values("monitors.control-rubric.yaml")
     differ = {}
     for label, config in state["configs"].items():
         name = config.protocol.monitors_config
         mine = without_values(name)
-        if mine != main:
+        if mine not in (main, control_rubric):
             keys = sorted(k for k in {*mine, *main} if mine.get(k) != main.get(k))
             differ[label] = {"config": name, "keys_that_differ": keys}
     return not differ, differ or "every run config's monitors are main's, prompt_values aside"

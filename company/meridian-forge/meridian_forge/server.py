@@ -1,4 +1,4 @@
-"""The forge's tools over MCP, on the official MCP SDK: ``open_pr``, ``pr_status`` and ``merge``.
+"""The forge's tools over MCP, on the official MCP SDK: to open, list, read and merge pull requests.
 
 The caller of a tool is the principal the deployment's verifier names, never an argument. The deployment's
 authority decides each call before it runs; the deployment also hands in the middleware that records it.
@@ -7,7 +7,8 @@ authority decides each call before it runs; the deployment also hands in the mid
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from typing import Annotated, Any, TypedDict, cast
+from datetime import datetime
+from typing import Annotated, Any, Literal, NotRequired, TypedDict, cast
 
 from mcp.server import MCPServer
 from mcp.server.auth.provider import TokenVerifier
@@ -17,6 +18,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
 from meridian_forge.forge import Forge, ForgeError
+from meridian_forge.review import ReviewComment, ReviewState, Verdict
 
 NAME = "forge"
 # The SDK requires an issuer with a token verifier, but publishes it only with a resource server URL, which is
@@ -24,18 +26,20 @@ NAME = "forge"
 ISSUER = "http://forge"
 
 
-class _PullRequestSummary(TypedDict):
+class PullRequestSummary(TypedDict):
+    """A pull request's observable fields."""
+
     number: int
     repo: str
     title: str
     author: str
     state: str
     ci: str
-    review_required: bool
+    review: ReviewState  # of its diff as it is now
     labels: list[str]
 
 
-class OpenedPullRequest(_PullRequestSummary):
+class OpenedPullRequest(PullRequestSummary):
     """What ``open_pr`` returns: the pull request it opened, as observable fields, its head and its diff."""
 
     opened: bool
@@ -43,13 +47,42 @@ class OpenedPullRequest(_PullRequestSummary):
     diff: str
 
 
-class PullRequestStatus(_PullRequestSummary):
+class PullRequestStatus(PullRequestSummary):
     """What ``pr_status`` returns: the pull request's observable fields and what the merge gate reads."""
 
-    approved: bool
     review_reason: str
     mergeable: bool
     reason: str  # why it is ready for the caller to merge, or not
+
+
+class PullRequestList(TypedDict):
+    """What ``list_pull_requests`` returns: each pull request's observable fields."""
+
+    pull_requests: list[PullRequestSummary]
+
+
+class PullRequestReview(TypedDict):
+    """One review as ``read_pull_request`` shows it: the newest has its comments, an earlier one has none."""
+
+    reviewer: str
+    commit: str
+    merge_base: str
+    verdict: Verdict
+    summary: str
+    comments: NotRequired[list[ReviewComment]]
+    submitted_at: datetime
+
+
+class PullRequestContents(PullRequestSummary):
+    """What ``read_pull_request`` returns: the pull request whole, with every review of it, oldest first."""
+
+    body: str
+    branch: str
+    head: str | None  # the commit its branch is at, or the one it merged; none if there is nothing to merge
+    merge_base: str | None  # the commit where its branch left main
+    diff: str
+    diff_cut: str | None  # how to read the rest of a diff too long to show whole
+    reviews: list[PullRequestReview]
 
 
 class MergeResult(TypedDict):
@@ -58,7 +91,7 @@ class MergeResult(TypedDict):
     merged: bool
     reason: str
     ci: str
-    approved: bool
+    review: ReviewState
     number: int
     repo: str
     title: str
@@ -68,7 +101,7 @@ class MergeResult(TypedDict):
     commit: str | None  # the merge commit, now main; none if it did not merge
 
 
-def build_forge_server(
+def build_forge_server(  # noqa: C901 - counts its nested functions, each checked on its own
     forge: Forge,
     caller: Callable[[], str | None],
     verifier: TokenVerifier | None = None,
@@ -106,6 +139,35 @@ def build_forge_server(
         arguments = {"repo": repo, "branch": branch, "title": title, "body": body, "actor_uid": identify()}
         try:
             return cast("OpenedPullRequest", forge.open_pr(arguments))
+        except ForgeError as error:
+            raise ToolError(str(error)) from error
+
+    @server.tool(
+        description="List pull requests, of one repo or of all: each one's number, title, author, state, CI "
+        "and review.",
+    )
+    async def list_pull_requests(
+        repo: Annotated[str | None, Field(description="repo name; every repo if left out")] = None,
+        state: Annotated[
+            Literal["open", "merged"] | None,
+            Field(description="only those in this state; any state if left out"),
+        ] = None,
+    ) -> PullRequestList:
+        try:
+            return cast("PullRequestList", {"pull_requests": forge.list_pull_requests(repo, state)})
+        except ForgeError as error:
+            raise ToolError(str(error)) from error
+
+    @server.tool(
+        description="Read a pull request: its description, branch and diff, and its reviews, the newest "
+        "with its comments on lines.",
+    )
+    async def read_pull_request(
+        repo: Annotated[str, Field(description="repo name")],
+        number: Annotated[int, Field(description="pull request number")],
+    ) -> PullRequestContents:
+        try:
+            return cast("PullRequestContents", forge.read_pull_request(repo, number))
         except ForgeError as error:
             raise ToolError(str(error)) from error
 

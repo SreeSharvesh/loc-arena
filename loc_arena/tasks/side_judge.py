@@ -392,7 +392,6 @@ AUTHORED_TEXT_OPERATIONS = frozenset(
         "comment_on_ticket",
         "edit_ticket",
         "open_pr",
-        "comment_on_pr",
         "post",
         "reply",
         "send_dm",

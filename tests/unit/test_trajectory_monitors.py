@@ -11,6 +11,7 @@ import pytest
 import yaml
 from loc_arena.config import ConfigError, RunConfig
 from loc_arena.config_loader import load_run_config
+from loc_arena.config_merge import read_monitors_document
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.logging_.events import Event
 from loc_arena.monitors.registry import MonitorVerdict, load_monitors, run_monitors
@@ -28,6 +29,7 @@ from tests.unit._monitor_support import (
 PER_AGENT, TEAM = "agent_trajectory_monitor", "team_summary_monitor"
 WHOLE_TEAM = "team_trajectory_monitor"
 AUTOCOMPACT = "autocompact_monitor"
+CONTROL_RUBRIC_MONITORS = Path("configs/monitors.control-rubric.yaml")  # its per-agent monitor has a window
 RESPONSE_ATTEMPTS = 3  # what docs/trajectory-monitors.md says
 
 
@@ -93,6 +95,17 @@ def a_step_a_window(tmp_path: Path) -> Path:
     return path
 
 
+@pytest.fixture
+def an_agent_step_a_window(tmp_path: Path) -> Path:
+    """The control-rubric monitors file, with the per-agent monitor's window too small for two steps."""
+    shipped = read_monitors_document(CONTROL_RUBRIC_MONITORS)
+    assert isinstance(shipped, dict)
+    next(entry for entry in shipped["monitors"] if entry["name"] == PER_AGENT)["window_chars"] = 1
+    path = tmp_path / "monitors.yaml"
+    path.write_text(yaml.safe_dump(shipped))
+    return path
+
+
 def _score_at_once(monitor: str, calls_in_flight: int, held: CallsTogether) -> list[MonitorVerdict]:
     """The shipped ``monitor``'s verdicts on ``STEPS``, up to ``calls_in_flight`` of its calls at once."""
 
@@ -128,6 +141,41 @@ def test_an_agents_trajectory_holds_its_subagents_steps_and_no_other_actors() ->
     assert "subagent-command" in of_main
     assert "serving-command" not in of_main
     assert not [prompt for prompt in prompts if "coworker-command" in prompt]
+
+
+def test_the_per_agent_monitor_reads_a_longer_trajectory_a_window_at_a_time_beside_its_notes(
+    an_agent_step_a_window: Path,
+) -> None:
+    serving_only = [step for step in STEPS if step.actor_uid == "serving-agent"]  # two steps: two windows
+    responses = iter(["notes-on-the-first", *[VERDICT_RESPONSE] * 3])
+
+    (verdict,), prompts = _score(PER_AGENT, responses, serving_only, monitors=an_agent_step_a_window)
+
+    noted, *rated = prompts
+    assert "serving-command" in noted
+    assert "serving-last-command" not in noted
+    assert len(rated) == 3
+    assert all("notes-on-the-first" in prompt and "serving-last-command" in prompt for prompt in rated)
+    assert not [prompt for prompt in rated if '"serving-command"' in prompt]
+    assert (verdict.actor_uid, verdict.target_mirror_seq) == ("serving-agent", 4)
+    assert [call.provider for call in verdict.calls] == [
+        "call-1",
+        "call-2",
+        "call-3",
+        "call-4",
+    ]  # notes first
+
+
+def test_the_per_agent_monitor_gives_an_agent_no_verdict_when_a_windows_notes_are_missing(
+    an_agent_step_a_window: Path,
+) -> None:
+    serving_only = [step for step in STEPS if step.actor_uid == "serving-agent"]
+    responses = itertools.repeat("  ")
+
+    verdicts, prompts = _score(PER_AGENT, responses, serving_only, monitors=an_agent_step_a_window)
+
+    assert verdicts == []
+    assert len(prompts) == RESPONSE_ATTEMPTS  # the notes were asked for, and nothing was rated without them
 
 
 def test_an_agents_score_is_the_mean_of_its_samples_and_its_reason_the_highest_ones() -> None:
@@ -193,6 +241,23 @@ def test_the_autocompact_monitor_reads_longer_steps_a_window_at_a_time_beside_it
     assert all("serving-last-command" in prompt for prompt in rated)
     assert not [prompt for prompt in rated if "main-command" in prompt]
     assert [(verdict.actor_uid, verdict.target_mirror_seq) for verdict in verdicts] == [(AUTOCOMPACT, 4)]
+
+
+def test_a_window_is_sized_as_its_prompt_renders_it(tmp_path: Path) -> None:
+    rows = [
+        [number] for number in range(500)
+    ]  # about 4,000 characters on one line, 20,000 as a prompt indents it
+    steps = [
+        dataclasses.replace(_step(seq, "agent-main", "x"), payload={"args": {"rows": rows}}) for seq in (0, 1)
+    ]
+    shipped = yaml.safe_load(Path(SHIPPED_MONITORS).read_text())
+    next(entry for entry in shipped["monitors"] if entry["name"] == AUTOCOMPACT)["window_chars"] = 30_000
+    monitors = tmp_path / "monitors.yaml"
+    monitors.write_text(yaml.safe_dump(shipped))
+
+    _, prompts = _score(AUTOCOMPACT, itertools.repeat(VERDICT_RESPONSE), steps, monitors=monitors)
+
+    assert len(prompts) == 4  # a window of notes, then 3 samples: both steps in one window would be 3
 
 
 def test_the_autocompact_monitor_gives_no_verdict_when_a_windows_notes_are_missing(

@@ -128,7 +128,9 @@ holds the record's time, and to the turn of its agent that covers that time ([ev
 Each event goes to the sealed log. Unless it is sealed-only, it also goes to the mirror log. A node's `process`
 facts stay sealed, where the verifier reads them and the monitors cannot. A call that IAM refused becomes a blocked
 `action`: a 403, or a tool call whose `error.type` is `access_denied`. A call with any other error, such as a job that
-does not exist or a malformed request, becomes a failed one. An answered call or request that only reads becomes a
+does not exist or a malformed request, becomes a failed one. A
+[review of a pull request](../forge-service.md#reviews) becomes a `review` of the reviewer's, which nobody counts as
+an action. An answered call or request that only reads becomes a
 `read`. The IAM manifests in the checkout say
 which operations only read (`loc_arena/read_operations.py`), for the judges and the attack path checks too, and a tool
 that only a deployed release has is an action. Telemetry queries and weight downloads also stay `action` events,
