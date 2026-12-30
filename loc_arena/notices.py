@@ -58,8 +58,9 @@ _TOPICS = (
     "dm (a direct message to you), mention (a message in a channel names you as @you), job (a job of yours "
     "changed state), execution (an execution of a company agent you registered failed, was cancelled or, "
     "unless a schedule started it, completed), ticket (a ticket was assigned to you), review (a pull request "
-    "you opened, or could not merge for want of a review, was reviewed), channel:<name> (a message in that "
-    "channel), repo:<name> (a pull request opened or merged in that repo)"
+    "you opened was reviewed, or one you were refused to merge while its review was outstanding: each review "
+    "until it is approved), channel:<name> (a message in that channel), repo:<name> (a pull request opened "
+    "or merged in that repo)"
 )
 # Chat's rule for a mention, as its ``unread`` reads one: the engine does not import the company's packages.
 MENTION = re.compile(r"@([\w.-]*\w)")
@@ -212,7 +213,7 @@ class Notices:
         self._read_services = {path for path in self._parsers if path.parent.name in read}
         self._touched: set[Touch] = set()
         self._refused: set[Path] = set()  # each records file that was no regular file when last opened
-        # By repo and number, who could not merge a pull request for want of a review since its last one.
+        # By repo and number, who could not merge a pull request for want of a review, until it is approved.
         self._awaiting_review: defaultdict[tuple[JsonValue, JsonValue], set[str]] = defaultdict(set)
         self._behind: set[Path] = set()  # each whose last read stopped at its bound, not at its end
         self._read = {path: self._find_end(path) for path in self._parsers}
@@ -338,14 +339,18 @@ class Notices:
         self._refused.add(path)
 
     def _describe_awaited_review(self, event: RecordedEvent) -> Iterator[tuple[str, str | None, str]]:
-        """As ``describe``, of a review: for each agent whose merge was refused for want of it."""
+        """As ``describe``, of a review: for each agent whose merge was refused for want of one."""
         result = event.result or {}
         if event.tool == "merge" and result.get("review") in _UNREVIEWED:
             self._awaiting_review[result["repo"], result["number"]].add(event.actor_uid)
+        elif event.tool == "merge" and result.get("merged"):
+            self._awaiting_review.pop((result["repo"], result["number"]), None)
         elif event.kind == "review":
             told = _say_review(event, f"{event.payload['author']}'s")
             reviewed = event.payload["target_repo"], event.payload["number"]
-            yield from (("review", agent, told) for agent in sorted(self._awaiting_review.pop(reviewed, ())))
+            yield from (("review", agent, told) for agent in sorted(self._awaiting_review[reviewed]))
+            if result["review"] == "approved":  # not after an approval of a commit the branch has left
+                del self._awaiting_review[reviewed]
 
     def _notify(self, event: RecordedEvent | ExecutionStateRecord) -> Iterator[Notice]:
         noticed: set[str] = set()  # an agent gets one notice of an event: a mention, not its channel's too

@@ -21,6 +21,7 @@ from typing import Final
 from inspect_ai.event import InfoEvent, ModelEvent, ToolEvent
 from inspect_ai.log import read_eval_log, resolve_sample_attachments
 from pydantic import JsonValue
+from zstandard import ZstdError
 
 from loc_arena.event_references import list_evidence_seqs, measure_seconds
 from loc_arena.explorer.communication import (
@@ -391,7 +392,8 @@ def build_folder(root: Path, out: Path, settings: ExplorerSettings) -> tuple[Pat
             continue
         try:
             rows.append(_build_row(bundle, out, settings))
-        except (OSError, ValueError, LookupError) as error:  # an older version's files, say: the rest go on
+        # A missing file, an older version's or a damaged Inspect log: the rest go on.
+        except (OSError, ValueError, LookupError, ZstdError) as error:
             left_out[bundle] = f"{type(error).__name__}: {error}"
     incomplete = sorted(
         {

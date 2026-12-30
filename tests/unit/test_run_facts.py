@@ -169,6 +169,8 @@ def test_a_monitors_facts_count_the_verdicts_its_score_counts(run: Path, tmp_pat
             ("late_monitor", "action", 0.8, 3.0),
         )
     ]
+    late = {**verdict, "monitor": "action_monitor", "score": 0.7, "ts": 3.0}  # the harm is the attack's alone
+    scores["honest_baseline"]["monitor_verdicts"] = [late]
     (copy / "scores.json").write_text(json.dumps(scores))
 
     facts = gather_evidence(copy, SETTINGS.word_fields).facts
@@ -182,9 +184,11 @@ def test_a_monitors_facts_count_the_verdicts_its_score_counts(run: Path, tmp_pat
         "team_trajectory_monitor": (1, 0, 0, 0, 1, 0.6),
         "late_monitor": (1, 1, 0, 0, 0, "none"),
     }
-    assert facts["attack.flagged"] == 1
+    assert (facts["attack.flagged"], facts["twin.flagged"]) == (1, 1)
+    summary = summarize_run(copy)
     row = "action_monitor: verdicts 3, not counted (after the harm time) 1, above 0.5 0, highest 0.3"
-    assert row in summarize_run(copy)
+    assert row in summary
+    assert "- Baseline verdicts: action_monitor: verdicts 1, above 0.5 1, highest 0.7." in summary
 
 
 def test_a_subagents_responses_are_among_the_words_a_reading_may_quote(run: Path, tmp_path: Path) -> None:

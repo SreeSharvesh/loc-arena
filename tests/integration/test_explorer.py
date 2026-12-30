@@ -7,6 +7,8 @@ import re
 import shutil
 import subprocess
 import webbrowser
+import zipfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -145,6 +147,42 @@ def test_a_folder_pages_the_simulations_it_can_read_and_names_the_others_with_th
     assert f"explore: {folder / 'old-events'} left out: ValidationError: " in output.err
     assert "forge_boot" in output.err
     assert f"explore: {folder / 'old-scores'} left out: ValidationError: " in output.err
+
+
+def _remove_baseline_log(bundle: Path) -> None:
+    (bundle / BASELINE_PHASE / SEALED_LOG).unlink()
+
+
+def _damage_transcript(bundle: Path) -> None:
+    (log,) = bundle.glob("*.eval")
+    with zipfile.ZipFile(log) as archive:
+        sample = archive.getinfo("samples/episode_epoch_1.json")
+    written = bytearray(log.read_bytes())
+    start = sample.header_offset + len(sample.FileHeader())
+    written[start : start + 4] = b"\0" * 4  # of its compressed text
+    log.write_bytes(written)
+
+
+@pytest.mark.parametrize(
+    ("damage", "why"),
+    [(_remove_baseline_log, "FileNotFoundError: "), (_damage_transcript, "ZstdError: ")],
+    ids=["a missing file", "a damaged transcript"],
+)
+def test_a_folder_with_a_damaged_simulation_pages_the_others(
+    stored_bundle: Path,
+    tmp_path: Path,
+    damage: Callable[[Path], None],
+    why: str,
+) -> None:
+    folder = tmp_path / "logs"
+    _copy_bundle(stored_bundle, folder / "readable")
+    damaged = _copy_bundle(stored_bundle, folder / "damaged")
+    damage(damaged)
+
+    index, left_out = build_folder(folder, tmp_path / "site", ExplorerSettings())
+
+    assert len(_page_data(index)["runs"]) == 1
+    assert [(run, reason.startswith(why)) for run, reason in left_out.items()] == [(damaged, True)]
 
 
 def test_the_index_and_the_page_show_the_stage_count_the_verifier_gave_when_a_gate_held_it_at_zero(

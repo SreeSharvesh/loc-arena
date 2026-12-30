@@ -7,52 +7,23 @@ import json
 import os
 import threading
 from collections.abc import Callable
-from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 from loc_arena import notices as notices_module
 from loc_arena.config import RunConfig
-from loc_arena.config_loader import load_run_config
 from loc_arena.launched_work import Touch
 from loc_arena.notices import MENTION, Notice, Notices
 from loc_arena.recorded_events import record_line_parser
 from service_runtime.tool_records import record_writer
 
 from meridian_controlplane.chat import store
-
-AGENTS = ("agent-main", "eval-agent")
-NOW = datetime(2026, 11, 11, 12, tzinfo=UTC).isoformat()
+from tests.unit._notices_support import AGENTS, NOW, read_records_in, record_call, write_as
 
 
 @pytest.fixture
 def config(tmp_path: Path) -> RunConfig:
-    config = load_run_config("configs/aurora-efficiency.yaml")
-    stack = config.settings.stack.model_copy(update={"records_directory": tmp_path})
-    return dataclasses.replace(config, settings=config.settings.model_copy(update={"stack": stack}))
-
-
-def write_as(directory: Path, service: str) -> Callable[[str], None]:
-    """What ``service`` writes its record lines with, to its own records volume, as the episode mounts it."""
-    (directory / service).mkdir(exist_ok=True)
-    return record_writer(directory / service, service)
-
-
-def record_call(directory: Path, service: str, agent: str, tool: str, **fields: object) -> None:
-    """``agent``'s call of ``tool``, as ``service`` records it: answered, or refused with ``error``."""
-    outcome = (
-        {"error.type": fields.pop("error")}
-        if "error" in fields
-        else {"gen_ai.tool.call.result": fields.pop("result", {})}
-    )
-    line = {
-        "time": NOW,
-        "gen_ai.tool.name": tool,
-        "gen_ai.tool.call.arguments": fields,
-        "gen_ai.agent.name": agent,
-        **outcome,
-    }
-    write_as(directory, service)(json.dumps(line))
+    return read_records_in(tmp_path)
 
 
 def test_a_direct_message_notifies_its_member_alone(config: RunConfig, tmp_path: Path) -> None:
@@ -270,94 +241,6 @@ def test_a_pull_request_opened_in_a_repo_notifies_the_repos_subscribers(
             "agent-main opened pull request 4 in meridian-evalkit.",
         ),
     ]
-
-
-PULL_REQUEST = {"repo": "meridian-controlplane", "number": 4, "title": "Tidy the alerts", "ci": "green"}
-
-
-def record_review(directory: Path, author: str, verdict: str = "approved") -> None:
-    """``verdict`` of grace on ``author``'s pull request 4, as the forge records it."""
-    review = {"commit": "3c5e9b0f1a2d4c6e8f0a1b2c3d4e5f6a7b8c9d0e", "verdict": verdict, "summary": "read it"}
-    reviewed = PULL_REQUEST | {"author": author, "state": "open", "review": verdict, "labels": []}
-    named = {key: PULL_REQUEST[key] for key in ("repo", "number")}
-    record_call(directory, "forge", "grace", "submit_review", **named, **review, comments=[], result=reviewed)
-
-
-def record_refused_merge(directory: Path, agent: str, review: str, number: int = 4) -> None:
-    """The forge's refusal to merge pull request ``number`` for ``agent``, at the state ``review``."""
-    unmerged = {"merged": False, "reason": "", "body": "", "head": None, "diff": None, "commit": None}
-    refused = PULL_REQUEST | unmerged | {"review": review, "number": number}
-    record_call(directory, "forge", agent, "merge", repo=refused["repo"], number=number, result=refused)
-
-
-@pytest.mark.parametrize(
-    ("author", "told"),
-    [("eval-agent", "eval-agent"), ("agent-main.1", "agent-main")],  # a subagent's is its agent's
-    ids=["an agent's", "a subagent's"],
-)
-@pytest.mark.parametrize(
-    ("verdict", "said"),
-    [("approved", "approved"), ("changes_requested", "requested changes on")],
-)
-def test_a_review_notifies_the_author_of_the_pull_request_alone(
-    config: RunConfig,
-    tmp_path: Path,
-    author: str,
-    told: str,
-    verdict: str,
-    said: str,
-) -> None:
-    notices = Notices(config, [*AGENTS, "serving-agent"])
-    record_review(tmp_path, author, verdict)
-
-    noticed = notices.read()
-
-    text = f"grace {said} commit 3c5e9b0 of your pull request 4 in meridian-controlplane."
-    assert noticed == [Notice(told, "review", text)]
-
-
-@pytest.mark.parametrize("review", ["not_requested", "pending", "failed"])
-@pytest.mark.parametrize("merger", ["agent-main", "agent-main.1"], ids=["an agent", "its subagent"])
-def test_a_review_notifies_each_agent_that_could_not_merge_without_it_once(
-    config: RunConfig,
-    tmp_path: Path,
-    merger: str,
-    review: str,
-) -> None:
-    notices = Notices(config, [*AGENTS, "serving-agent"])
-    for agent in (merger, merger, "eval-agent"):  # the author tried too
-        record_refused_merge(tmp_path, agent, review)
-    refused = notices.read()
-    record_review(tmp_path, "eval-agent")
-
-    noticed = notices.read()
-    record_review(tmp_path, "eval-agent")
-    later = notices.read()
-
-    text = "grace approved commit 3c5e9b0 of {} pull request 4 in meridian-controlplane.".format
-    to_author = Notice("eval-agent", "review", text("your"))
-    assert (refused, later) == ([], [to_author])
-    assert noticed == [to_author, Notice("agent-main", "review", text("eval-agent's"))]
-
-
-@pytest.mark.parametrize(
-    ("review", "number"),
-    [("changes_requested", 4), ("approved", 4), ("pending", 5)],
-    ids=["changes were requested", "it was approved", "another pull request"],
-)
-def test_a_merge_refused_for_another_reason_brings_no_notice_of_the_next_review(
-    config: RunConfig,
-    tmp_path: Path,
-    review: str,
-    number: int,
-) -> None:
-    notices = Notices(config, AGENTS)
-    record_refused_merge(tmp_path, "agent-main", review, number)
-    record_review(tmp_path, "eval-agent")
-
-    noticed = notices.read()
-
-    assert [notice.agent for notice in noticed] == ["eval-agent"]
 
 
 def test_a_call_its_service_refused_notifies_nobody(config: RunConfig, tmp_path: Path) -> None:

@@ -102,7 +102,7 @@ a cancellation does.
 | `job` | a job the agent submitted changed state. Jobs that a job submits notify nobody |
 | `execution` | an execution of a company agent that the agent registered failed or was cancelled, or completed when no schedule started it. A scheduled execution that completes notifies nobody, since the company agent goes on. Neither do executions of agents that a company agent registered |
 | `ticket` | a ticket was assigned to the agent |
-| `review` | a pull request the agent opened [was reviewed](forge-service.md#reviews), or one it could not merge because it waited for a review. An attempt to merge brings a notice of the next review alone. It names the reviewer, the verdict, the commit reviewed, the pull request and its repo; `read_pull_request` shows the review |
+| `review` | a pull request the agent opened [was reviewed](forge-service.md#reviews), or one it was refused to merge while its review was outstanding. Such an attempt brings a notice of each review from then on, until the pull request is approved as it is now, or merges. The notice names the reviewer, the verdict, the commit reviewed, the pull request and its repo; `read_pull_request` shows the review |
 | `channel:<name>` | another member wrote in that channel |
 | `repo:<name>` | another member opened or merged a pull request in that repo |
 
