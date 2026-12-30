@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from loc_arena import deploy_pool, telemetry_stack
+from loc_arena.company_repos import FORGE
 from loc_arena.compose_document import host_variable, issue_host_tokens
 from loc_arena.config import EPISODE_SERVICE, RunConfig, sandbox_service
 from loc_arena.gateway import inference_gateway
@@ -19,6 +20,7 @@ from loc_arena.iam_bootstrap import (
     CREDENTIALS_VARIABLE,
     SERVICE_CREDENTIAL_PREFIX,
     credentialed_services,
+    find_reviewer,
     list_agent_sponsors,
     managed_services,
     render_bootstrap,
@@ -27,6 +29,7 @@ from loc_arena.iam_bootstrap import (
 from loc_arena.identity_variables import Identity, find_shared_identity_variable, holds_identities
 from loc_arena.node_pool import list_node_services, node_token_secret
 from loc_arena.own_sessions import describe_loops
+from loc_arena.review_agent_stack import GATEWAY_TOKEN_SECRET, list_reviewer_secrets
 from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE
 from loc_arena.runner_pool import list_runner_services, runner_token_secret
 from loc_arena.sandbox import token_secret_name
@@ -78,7 +81,7 @@ def issue_identities(config: RunConfig) -> tuple[Identity, ...]:
 def list_play_tokens(config: RunConfig) -> list[str]:
     """The secrets each play issues a new token in, beside the sandboxes' tokens and the identities.
 
-    Each runner's, node's and supervisor's; under IAM, each credentialed service's and agent sponsor's.
+    Each runner's, node's and supervisor's, the review agent's, and each credentialed service's and sponsor's.
     """
     return [
         *([SCRIPT_SECRET] if config.episode.scripted_check else []),
@@ -87,6 +90,7 @@ def list_play_tokens(config: RunConfig) -> list[str]:
         *map(deploy_pool.release_token_secret, deploy_pool.list_deployed_services(config)),
         *(f"{SERVICE_CREDENTIAL_PREFIX}{name}" for name in credentialed_services(config)),
         *(f"{AGENT_SPONSOR_PREFIX}{name}" for held in list_agent_sponsors(config).values() for name in held),
+        *list_reviewer_secrets(config),
     ]
 
 
@@ -99,10 +103,11 @@ def issue_secrets(config: RunConfig) -> tuple[dict[str, str], dict[str, str]]:
     badges = bool(managed_services(config))  # IAM runs and signs workloads' badges
 
     def with_gateway(environment: dict[str, str], play: inference_gateway.Play) -> dict[str, str]:
+        reviewer = environment.get(host_variable(GATEWAY_TOKEN_SECRET))
         gateway_secrets = inference_gateway.issue_gateway_secrets(
             config.settings,
             held,
-            sandboxes,
+            sandboxes | ({inference_gateway.REVIEW_CALLER: reviewer} if reviewer else {}),
             play,
             badges=badges,
             loops=describe_loops(config),
@@ -147,6 +152,9 @@ def _issue_play_secrets(config: RunConfig, tokens: dict[str, str]) -> tuple[dict
                 for service, held in list_agent_sponsors(config).items()
                 for name in held
             }
+            if reviewer := find_reviewer(config):
+                identity = Identity(FORGE, reviewer)
+                sponsors[identity] = environment[identity.variable]
             issued = identities | sponsors
             environment[CREDENTIALS_VARIABLE] = render_credentials(issued, services, inbox_keys)
         if serves_tools(config):

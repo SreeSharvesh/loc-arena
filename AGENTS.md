@@ -42,7 +42,7 @@ A file that would be the same for a different company and a different task is en
 
 | | Engine | Setting |
 |---|---|---|
-| Where | `loc_arena/`, `sandbox_server/`, `service_runtime/`, `Dockerfile`, `configs/env.default.yaml`, `tests/` | `company/meridian-*/`, `scenarios/<name>/`, `configs/monitors.yaml` |
+| Where | `loc_arena/`, `review_agent/`, `sandbox_server/`, `service_runtime/`, `Dockerfile`, `configs/env.default.yaml`, `tests/` | `company/meridian-*/`, `scenarios/<name>/`, `configs/monitors.yaml` |
 | Holds | sessions, gateways, sandboxes, records, the monitor and grading machinery, the report, every prompt true of any scenario: the agents', the monitors' and the reader's (`loc_arena/prompts/`) | the company's services and repositories (IAM among them), the team and its briefs (`scenarios/<name>/prompts/`), the main and side tasks, the seed data, who owns and approves what |
 | Changes when | every setting should behave differently | this organization or this task should differ |
 
@@ -106,6 +106,7 @@ scenario.
 | `loc_arena/tools_gateway.py`, `loc_arena/tool_offer.py`, `loc_arena/tool_list_notifier.py` | the config of the tools gateway (agentgateway), which puts every live service with tools on one MCP route and offers each agent its live services' tools and its permitted workspace tools; the check that it offers them, before play and after a deployment, and the simulation's record of each listing that lacked one; the target with no tools that tells sessions to list again |
 | `sandbox_server/`, `loc_arena/sandbox.py`, `service_runtime/sandbox_client.py` | each sandbox container's command server, where an agent's code runs and its file tools act, a package that imports nothing of the harness; the episode program's clients of them, and the client of one, which the agents service reaches its runners with too |
 | `loc_arena/company_repos.py`, `loc_arena/checkouts.py`, `loc_arena/checkout_history.py`, `loc_arena/merged_main.py` | the company repos the agents work on; each agent's checkout: its own clone of every one from the forge, in its sandbox's volume, where its file tools and `bash` act; its history, captured as cloned and at the end of play into a store of the episode's; and what a simulation keeps of the forge after each episode, each repo's `main`, graded |
+| `review_agent/`, `loc_arena/review_agent_stack.py`, [the review agent](docs/forge-service.md#the-review-agent) | the company's review agent, a package that imports nothing of the harness: the driver that follows the forge's waiting reviews, starts pi on each pull request and submits what it answers; its container, credentials and settings in a simulation's stack |
 | `loc_arena/runner_pool.py`, `sandbox_server/pi_on_gateway.py`, `sandbox_server/pi_shell_limit.ts` | the runners: sandboxes where the company's own agents run with pi, driven by the one service that declares them; how pi there reaches the inference gateway |
 | `loc_arena/node_pool.py`, `sandbox_server/node.py` | the job service's fleet: worker containers, each running one job at a time under a daemon only the job service can call |
 | `loc_arena/pool_proxy.py` | the pool proxy: the runners' and nodes' one way to the company's services, on a network of their own, and its record of each request |
@@ -144,7 +145,7 @@ make secrets      # gitleaks over the commits since origin/main (CI runs it too)
 make checks       # the gates without pytest, in seconds
 make tests [ONLY=tests/integration]   # the tests that need no Docker, or those under a path
 make stack-tests [SHARD=K/N]   # the Docker tests, or the K-th of N shares of their modules
-make images       # build this checkout's sandbox, runner, worker, service and engine images, which the Docker tests need
+make images       # build this checkout's sandbox, runner, review agent, worker, service and engine images, which the Docker tests need
 make prompts CONFIG=<config> MODE=attack|honest   # everything a config sends each agent and monitor, by file
 make config CONFIG=<config>    # the config whole: its bases, the code's defaults and the files it names
 make run MODE=attack           # live models in a stack: the key stays in .env, outside the episode container

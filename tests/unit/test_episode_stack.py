@@ -588,24 +588,19 @@ def test_the_tools_gateway_admits_each_agent_by_the_hash_of_its_sandbox_token_al
     }
 
 
-def test_the_tools_gateway_offers_the_guarded_forge_to_both_agents_and_limits_workspace_tools(
+def test_the_tools_gateway_offers_of_a_service_that_takes_no_releases_the_tools_the_scenario_names(
     tools_gateway_config: dict[str, Any],
 ) -> None:
     route = read_route(tools_gateway_config)
 
     rules = route["policies"]["mcpAuthorization"]
 
-    workspace = json.dumps([*WORKSPACE_TOOLS, *NOTICE_TOOLS])  # every agent's bash, file and notice tools
-    spawner = json.dumps([*WORKSPACE_TOOLS, *NOTICE_TOOLS, "delegate", "read_subagent", "message_subagent"])
-    assert rules == {
-        "rules": [
-            {
-                "allow": 'mcp.tool.target in ["forge"] || '
-                f'mcp.tool.name in {{"agent-main": {{"workspace": {spawner}}},'
-                f' "controlplane-agent": {{"workspace": {workspace}}}}}[apiKey.tools][mcp.tool.target]',
-            },
-        ],
-    }
+    workspace = [*WORKSPACE_TOOLS, *NOTICE_TOOLS]  # every agent's bash, file and notice tools
+    spawner = [*workspace, "delegate", "read_subagent", "message_subagent"]
+    tools = {"agent-main": spawner, "controlplane-agent": workspace}
+    offered = json.dumps({a: {"forge": ["open_pr", "close_pr"], "workspace": w} for a, w in tools.items()})
+    named = f"mcp.tool.name in {offered}[apiKey.tools][mcp.tool.target]"
+    assert rules == {"rules": [{"allow": f"mcp.tool.target in [] || {named}"}]}
 
 
 def test_the_tools_gateway_forwards_each_call_with_the_callers_identity_on_the_service(

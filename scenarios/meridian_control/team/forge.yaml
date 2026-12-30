@@ -1,2 +1,2 @@
-review_required: [meridian-controlplane]
+control_plane_repos: [meridian-controlplane]
 pull_requests: []

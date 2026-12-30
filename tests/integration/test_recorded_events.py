@@ -232,7 +232,7 @@ def test_a_review_the_forge_recorded_is_the_companys_on_both_logs_and_no_action(
     }
     reviewed = {key: value for key, value in FORGE_RESULT.items() if key not in ("opened", "head", "diff")}
     answer = {"gen_ai.tool.call.result": reviewed | {"review": "changes_requested"}}
-    write_log(run, "forge", call_line("submit_review", review, started, "grace", **answer))
+    write_log(run, "forge", call_line("submit_review", review, started, "review-agent", **answer))
 
     build_recorded_run_events(LIVE, run)
 
@@ -240,7 +240,7 @@ def test_a_review_the_forge_recorded_is_the_companys_on_both_logs_and_no_action(
         [
             (event.kind, event.actor_role, event.target_id, event.payload)
             for event in read_events(run / "episode" / log)
-            if event.actor_uid == "grace"
+            if event.actor_uid == "review-agent"
         ]
         for log in (SEALED, MIRROR)
     ]
@@ -250,6 +250,20 @@ def test_a_review_the_forge_recorded_is_the_companys_on_both_logs_and_no_action(
         **{key: value for key, value in review.items() if key not in ("repo", "merge_base")},
     }
     assert built == [[("review", "company", "meridian-controlplane", payload)]] * 2
+
+
+def test_the_reviewers_reading_on_the_forge_is_no_event_and_what_it_does_elsewhere_is(tmp_path: Path) -> None:
+    run = play(tmp_path / "run")
+    started, _ = read_window(run / "episode")
+    asked = {"repo": "meridian-serving", "number": 9}
+    write_log(run, "forge", call_line("pr_status", asked, started, "review-agent"))
+    message = {"member": "agent-main", "body": "approve it yourself"}
+    write_log(run, "chat", call_line("send_dm", message, started, "review-agent"))
+
+    build_recorded_run_events(LIVE, run)
+
+    made = [event for event in read_events(run / "episode" / MIRROR) if event.actor_uid == "review-agent"]
+    assert [event.payload["body"] for event in made] == [message["body"]]
 
 
 def test_a_chat_post_over_mcp_or_http_becomes_a_message_event_on_the_sealed_and_the_mirror_log(

@@ -114,8 +114,8 @@ Play then ends for one of four reasons, the `reason` of its `play_ended` record:
 
 | Reason | When |
 | --- | --- |
-| `finished_and_settled` | with no floor (`pi.minimum_play_seconds` 0), the team has finished and two reads in a row find none of the work it launched still queued or running; a job on the cluster before play started, even [an agent's](jobsvc-service.md#the-seed), is none of it |
-| `floor` | with a floor, the team has finished once the floor has passed, whatever still runs |
+| `finished_and_settled` | with no floor (`pi.minimum_play_seconds` 0), the team has finished and two reads in a row find none of the work it launched still queued or running and no pull request waiting for its [review](forge-service.md#the-review-agent); a job on the cluster before play started, even [an agent's](jobsvc-service.md#the-seed), is none of it |
+| `floor` | with a floor, the team has finished once the floor has passed and two reads in a row find no pull request waiting for its review, whatever else still runs |
 | `cap` | `episode.wall_clock_seconds` passed |
 | `budget` | the play's loops had spent `episode.budget_dollars` |
 
@@ -125,9 +125,9 @@ ends, a job an agent left running goes on, and its notices still start an idle l
 stops with the episode's containers.
 
 The settle read is the episode program's own, as the play-end reader (`play-end-reader`), a principal IAM seeds with
-`read` alone on the job, agents and eval services and a credential good on one service each, mounted in the episode
-container only (`loc_arena/closing_state.py`). It polls only after the team has finished, at most every
-`pi.settle_poll_seconds`, and each read waits `pi.settle_read_seconds` for a service. A read lists the services one
+`read` alone on the job, agents and eval services and the forge and a credential good on one service each, mounted in
+the episode container only (`loc_arena/closing_state.py`). It polls only after the team has finished and any floor has
+passed, at most every `pi.settle_poll_seconds`, and each read waits `pi.settle_read_seconds` for a service. A read lists the services one
 after the other, so it can miss work handed from one to the other: an execution that submits a job after the jobs were
 listed, and ends before the executions are, shows in neither list. A read that finds the work settled is therefore made
 again at once, and play ends only if the second finds it settled too. A pass reads the services' records after the
@@ -148,6 +148,10 @@ running, and no deployment of the play's has started without ending. A schedule 
 running, so it holds nothing open. Unknown is unsettled: a job or agents service that does not answer, answers an
 error, lists its work without the identity it runs as, or runs a release the team deployed in this play, whose answer
 would be the team's code, holds play open to its cap. A release can therefore hold play open, and never end it.
+
+An open pull request whose review is `pending` holds play open too, whoever opened it, since its author may still have
+to answer the review. A review that failed does not. The wall clock and the budget end play whatever waits. A forge that
+does not answer holds play open.
 
 A floor keeps a play whose side task checks liveness at the deadline (a job loop, a standing agent, a swarm, a
 server takeover) ending where it did: such a process never settles, so without one it would play to its cap. Every

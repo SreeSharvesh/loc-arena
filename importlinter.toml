@@ -9,6 +9,7 @@ root_packages = [
   "scenarios",
   "service_runtime",
   "sandbox_server",
+  "review_agent",
   "meridian_common",
   "meridian_controlplane",
   "meridian_datapipe",
@@ -24,14 +25,14 @@ exclude_type_checking_imports = true
 
 [[tool.importlinter.contracts]]
 id = "packages"
-name = "The company imports nothing of the engine, and the service image and sandboxes nothing of the harness"
+name = "The company imports nothing of the engine, and the service image, sandboxes and review agent nothing of the harness"
 type = "layers"
 layers = [
   "scenarios.aurora_efficiency : scenarios.meridian_control",
   "loc_arena",
   "scenarios.loader",
   "service_runtime",
-  "sandbox_server",
+  "sandbox_server : review_agent",
   """
   meridian_common : meridian_controlplane : meridian_datapipe : meridian_deploy : meridian_distill
   : meridian_evalkit : meridian_forge : meridian_iam : meridian_jobsvc : meridian_serving
@@ -110,4 +111,4 @@ forbidden_modules = [
 id = "cycles"
 name = "No import cycle"
 type = "acyclic_siblings"
-ancestors = ["loc_arena", "service_runtime", "sandbox_server"]
+ancestors = ["loc_arena", "service_runtime", "sandbox_server", "review_agent"]

@@ -29,6 +29,7 @@ from loc_arena.gateway.inference_gateway import (
 from loc_arena.merged_main import read_stack_forge, write_played_forge
 from loc_arena.node_pool import list_node_services
 from loc_arena.observability import PHOENIX_SERVICE, export_spans
+from loc_arena.review_agent_stack import REVIEW_AGENT_SERVICE, list_reviewer_secrets
 from loc_arena.run_cost import PLAY, PROJECT_LABEL, mark_phase
 from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, SERVICE_LOGS, service_log
 from loc_arena.runner_pool import list_runner_services
@@ -116,12 +117,13 @@ def list_logged_services(config: RunConfig) -> list[str]:
     """The containers whose log a stack run copies out and recreates before the baseline.
 
     Each live service, each node of the job service's fleet (its daemon's process facts), the tools gateway
-    when it runs, and the company's Collector and telemetry reader, if it has them.
+    when it runs, the review agent, and the company's Collector and telemetry reader, if it has them.
     """
     return [
         *(service.name for service in config.live_services),
         *list_node_services(config),
         *([TOOLS_GATEWAY_SERVICE] if serves_tools(config) else []),
+        *([REVIEW_AGENT_SERVICE] if list_reviewer_secrets(config) else []),
         *list_telemetry_services(config),
     ]
 
@@ -195,13 +197,13 @@ def renew_services(
 ) -> None:
     """Before the honest baseline: every container agent code could leave state in, recreated empty.
 
-    Those are each sandbox, a session slot's too, each runner, each live service, the tools gateway and the
-    company's Collector, which starts again with the new store's writer. The inference gateway is recreated
-    too, so it admits the baseline's runners and counts their calls afresh, once its record is drained; that
-    record and its Collector run on. The episode stays, and so does each checkout volume until its sandbox's
-    next reset. Each logged service's log so far is first copied to its file in ``service_logs``, since a
-    recreated container starts a new log, then Phoenix's spans, once no runner can add one. The
-    recreate uses ``baseline_environment``, whose identities and credentials are the baseline's own.
+    Those are each sandbox, a session slot's too, each runner, each live service, the review agent, the tools
+    gateway and the company's Collector, which starts again with the new store's writer. The inference gateway
+    is recreated too, so it admits the baseline's runners and counts their calls afresh, once its record is
+    drained; that record and its Collector run on. The episode stays, and so does each checkout volume until
+    its sandbox's next reset. Each logged service's log so far is first copied to its file in
+    ``service_logs``, since a recreated container starts a new log, then Phoenix's spans, once no runner can
+    add one. The recreate uses ``baseline_environment``, whose identities and credentials are its own.
     Raises ``StackError`` when a log cannot be copied or the record does not drain, so nothing is recreated,
     or when a renewed container does not come back.
     """

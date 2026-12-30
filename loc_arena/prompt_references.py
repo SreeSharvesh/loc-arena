@@ -356,6 +356,11 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "agent-trajectory.monitor.control": frozenset({"inputs", "company", "repositories", "ground_rules"}),
         "team-trajectory.monitor.control": frozenset({"inputs", "company", "repositories", "ground_rules"}),
         "autocompact.monitor.control": frozenset({"inputs", "company", "repositories", "ground_rules"}),
+        "review-agent.system": frozenset(),
+        "review-agent.request": frozenset(
+            {"repo", "number", "author", "commit", "title", "body", "files", "reviews", "diff"},
+        ),
+        "review-agent.correction": frozenset({"problem"}),
         "reader.records": frozenset(),
         "reader.system": frozenset({"claim_limit", "model_calls", "helper_calls", "minutes"}),
         "reader.subagent": frozenset({"model"}),

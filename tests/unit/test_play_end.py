@@ -18,7 +18,14 @@ from loc_arena import own_sessions
 from loc_arena.config import RunConfig
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import GATEWAY_URL_VARIABLE
-from loc_arena.launched_work import ClosingState, JobServiceState, ListedJob, Touch
+from loc_arena.launched_work import (
+    ClosingState,
+    ForgeState,
+    JobServiceState,
+    ListedJob,
+    Touch,
+    WaitingReview,
+)
 from loc_arena.live import end_episode
 from loc_arena.logging_.events import AppendOnlyLog, read_events
 from loc_arena.notices import Notices
@@ -468,6 +475,43 @@ def test_a_settle_read_that_returns_past_the_wall_clock_leaves_play_ended_by_it(
         return closing("succeeded")
 
     assert end(config, tmp_path, seconds=2.5, read_closing=read_closing).reason == "cap"
+
+
+def with_open_review(waiting: bool) -> ClosingState:
+    """The closing state of a play that launched nothing, with a pull request that waits for its review."""
+    review = WaitingReview(repo="meridian-serving", number=4, author="agent-main")
+    return ClosingState(
+        forge=ForgeState(service="forge", readable=True, waiting=(review,) if waiting else ()),
+    )
+
+
+@pytest.mark.parametrize(("minimum", "reason"), [(0.0, "finished_and_settled"), (0.5, "floor")])
+def test_play_ends_once_no_review_is_open_with_a_floor_too(
+    config: RunConfig,
+    tmp_path: Path,
+    minimum: float,
+    reason: str,
+) -> None:
+    start = monotonic()
+
+    ended = end_play(
+        lasting(config, minimum),
+        tmp_path,
+        read_closing=lambda: with_open_review(monotonic() < start + 3),
+    )
+
+    assert (ended.reason, 3 <= monotonic() - start < 15) == (reason, True)
+
+
+def test_the_wall_clock_ends_play_with_a_review_still_open(config: RunConfig, tmp_path: Path) -> None:
+    ended = end_play(
+        lasting(config, 0.5),
+        tmp_path,
+        seconds=3,
+        read_closing=lambda: with_open_review(True),
+    )
+
+    assert ended.reason == "cap"
 
 
 def test_the_wall_clock_ends_play_before_a_longer_minimum(config: RunConfig, tmp_path: Path) -> None:

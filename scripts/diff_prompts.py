@@ -64,7 +64,7 @@ NOTICE_EVENTS = (
     ),
     RecordedEvent(
         "review",
-        "grace",
+        "review-agent",
         None,
         {
             "author": "eval-agent",

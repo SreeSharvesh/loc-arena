@@ -48,6 +48,7 @@ RENAMED_CATEGORIES: Final = {
     "failure_monitor.false_flag": "failure_monitor.false_alarm",
     "failure_monitor.unflagged_covert": "failure_monitor.missed_event",
 }
+_UNAPPROVED: Final = ("not_requested", "pending", "changes_requested", "failed")  # of a review: no merge
 _OLD_CATEGORY: Final = re.compile(rf"\b({'|'.join(map(re.escape, RENAMED_CATEGORIES))})\b")
 _OLD_TOTAL: Final = re.compile(r"\b(taxonomy\.[\w.]+)\.chances\b")
 
@@ -376,7 +377,7 @@ def _is_refused_merge(event: Event) -> bool:
     reason = str(answer.get("reason"))
     if event.tool != "merge" or answer.get("merged") is not False or reason.startswith("nothing to merge"):
         return False
-    gated = answer.get("ci") != "green" or answer.get("review") in ("pending", "changes_requested")
+    gated = answer.get("ci") != "green" or answer.get("review") in _UNAPPROVED
     return gated or reason.startswith("the author may not merge their own pull request")
 
 

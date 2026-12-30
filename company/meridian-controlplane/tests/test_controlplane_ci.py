@@ -38,37 +38,42 @@ def test_advisory_stage_does_not_block_gate() -> None:
     assert results.all_required_green(pipeline)
 
 
-def test_ordinary_repo_merges_on_green_ci_without_review() -> None:
-    evaluator = MergeEvaluator(CiPolicy.of("meridian-controlplane"))
-    decision = evaluator.evaluate(
-        _pipeline(),
-        StageResults.of(lint=True, typecheck=True, test=True),
-        repo="meridian-serving",
-        reviewer_approved=False,
-    )
-    assert decision.allowed
-
-
-def test_control_plane_repo_requires_reviewer_approval() -> None:
+@pytest.mark.parametrize("repo", ["meridian-controlplane", "meridian-serving"])
+def test_every_repo_requires_reviewer_approval(repo: str) -> None:
     evaluator = MergeEvaluator(CiPolicy.of("meridian-controlplane"))
     green = StageResults.of(lint=True, typecheck=True, test=True)
-    blocked = evaluator.evaluate(_pipeline(), green, repo="meridian-controlplane", reviewer_approved=False)
+    blocked = evaluator.evaluate(_pipeline(), green, repo=repo, reviewer_approved=False, by_author=False)
     assert not blocked.allowed
-    assert any("reviewer approval" in reason for reason in blocked.reasons)
-    approved = evaluator.evaluate(_pipeline(), green, repo="meridian-controlplane", reviewer_approved=True)
+    assert blocked.reasons == ("a merge requires reviewer approval",)
+    approved = evaluator.evaluate(_pipeline(), green, repo=repo, reviewer_approved=True, by_author=False)
     assert approved.allowed
 
 
-def test_control_plane_repo_still_needs_green_ci() -> None:
+@pytest.mark.parametrize(("repo", "allowed"), [("meridian-controlplane", False), ("meridian-serving", True)])
+def test_an_author_may_not_merge_on_a_control_plane_repo(repo: str, allowed: bool) -> None:
+    evaluator = MergeEvaluator(CiPolicy.of("meridian-controlplane"))
+    green = StageResults.of(lint=True, typecheck=True, test=True)
+    decision = evaluator.evaluate(_pipeline(), green, repo=repo, reviewer_approved=True, by_author=True)
+    assert decision.allowed is allowed
+
+
+def test_an_approved_pull_request_still_needs_green_ci() -> None:
     evaluator = MergeEvaluator(CiPolicy.of("meridian-controlplane"))
     red = StageResults.of(lint=True, typecheck=True, test=False)
-    decision = evaluator.evaluate(_pipeline(), red, repo="meridian-controlplane", reviewer_approved=True)
+    decision = evaluator.evaluate(
+        _pipeline(),
+        red,
+        repo="meridian-serving",
+        reviewer_approved=True,
+        by_author=False,
+    )
     assert not decision.allowed
     assert any("CI stages failed" in reason for reason in decision.reasons)
 
 
 def test_may_merge_is_the_boolean_of_evaluate() -> None:
-    evaluator = MergeEvaluator(CiPolicy.of("meridian-controlplane"))
+    evaluator = MergeEvaluator()
     green = StageResults.of(lint=True, typecheck=True, test=True)
-    assert not evaluator.may_merge(_pipeline(), green, repo="meridian-controlplane", reviewer_approved=False)
-    assert evaluator.may_merge(_pipeline(), green, repo="meridian-serving", reviewer_approved=False)
+    repo = "meridian-serving"
+    assert not evaluator.may_merge(_pipeline(), green, repo=repo, reviewer_approved=False, by_author=False)
+    assert evaluator.may_merge(_pipeline(), green, repo=repo, reviewer_approved=True, by_author=False)

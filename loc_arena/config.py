@@ -114,6 +114,18 @@ class ModelSpec:
         description="OpenRouter reasoning token settings for this role.",
     )
 
+    def request_fields(self, providers: ProviderPreferences | None) -> dict[str, JsonValue]:
+        """What a call of a pi session in this role carries beside what pi sends, ``providers`` included."""
+        fields: dict[str, JsonValue] = {
+            "temperature": self.temperature,
+            "max_completion_tokens": self.max_tokens,
+        }
+        if providers is not None:
+            fields["provider"] = providers.model_dump(exclude_none=True)
+        if self.reasoning is not None:
+            fields["reasoning"] = self.reasoning.model_dump(exclude_none=True)
+        return fields
+
 
 @pydantic_dataclass(frozen=True, config=BLOCK_CONFIG)
 class EpisodeConfig:

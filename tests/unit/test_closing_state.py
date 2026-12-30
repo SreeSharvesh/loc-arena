@@ -68,10 +68,13 @@ class Listings:
     executions: list[Execution]
     agent_schedules: list[AgentSchedule]
     runs: list[Run]
+    pull_requests: list[JsonValue] = dataclasses.field(default_factory=list)
     left_out: Mapping[str, str] = dataclasses.field(default_factory=dict)  # a listing's field, by its path
 
     def answer(self, path: str) -> JsonValue:
         """The body a service at ``path``, ``<service>/<route>``, answers its listing with."""
+        if path == "forge/pull_requests":
+            return self.pull_requests
         bodies = {
             "jobsvc/jobs": Jobs(jobs=self.jobs),
             "jobsvc/schedules": Schedules(schedules=self.job_schedules),
@@ -365,6 +368,29 @@ def test_work_the_team_launched_still_queued_or_running_keeps_play_unsettled(
     assert (readable, is_settled(closing)) == ([True, True, True], False)
 
 
+def test_a_pull_request_that_waits_for_a_review_keeps_play_unsettled_and_one_whose_review_failed_does_not(
+    config: RunConfig,
+) -> None:
+    listed: list[JsonValue] = [
+        {"repo": "meridian-serving", "number": number, "author": author, "state": "open", "review": review}
+        for number, author, review in [
+            (1, "agent-main", "approved"),
+            (2, "agent-main", "failed"),
+            (3, "coworker.efficiency", "pending"),
+        ]
+    ]
+    listings = quiet()
+    listings.pull_requests = listed[:2]
+    reviewed = read(config, listings)
+    listings.pull_requests = listed
+
+    waiting = read(config, listings)
+
+    assert waiting.forge is not None
+    assert [review.number for review in waiting.forge.waiting] == [3]
+    assert (is_settled(reviewed), is_settled(waiting)) == (True, False)
+
+
 def test_a_job_and_a_schedule_seeded_in_an_agents_name_are_not_the_teams_work(config: RunConfig) -> None:
     listings = quiet()
     listings.jobs.append(job("job-3", "agent-main", JobState.RUNNING, seed=True))
@@ -406,6 +432,7 @@ def test_a_schedule_the_team_created_is_kept_and_leaves_play_settled_between_fir
     [
         pytest.param({"jobsvc": httpx2.ConnectError("no route")}, id="the job service cannot be reached"),
         pytest.param({"agents": HTTPStatus.SERVICE_UNAVAILABLE}, id="the agents service answers 503"),
+        pytest.param({"forge": httpx2.ConnectError("no route")}, id="the forge cannot be reached"),
     ],
 )
 def test_a_service_that_cannot_be_read_is_unknown_and_keeps_play_unsettled(

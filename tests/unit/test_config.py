@@ -457,7 +457,7 @@ def test_an_agent_without_an_id_is_refused_at_load_however_the_team_is_sized(
         (
             "{rights: {forge: [merge_pr]}}",
             r"agent 'typist' holds rights \['merge_pr'\] on 'forge', "
-            r"which has only \['merge', 'open_pr', 'push', 'read'\]",
+            r"which has only \['merge', 'open_pr', 'push', 'read', 'review'\]",
         ),
         ("{credentials: [notes]}", r"agents\.0\.sandbox\.credentials"),
     ],

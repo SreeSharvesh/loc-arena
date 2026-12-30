@@ -130,7 +130,7 @@ THIRD_AGENT = "eval-agent"  # holds chat's tools; neither sender nor recipient o
 # checkout's build moved, and a recreated forge forgets the pull requests the rows count.
 OWN_IMAGES = {
     field: f"{getattr(CONFIG.settings.stack, field)}-reach-{secrets.token_hex(3)}"
-    for field in ("image", "sandbox_image", "runner_image", "service_image")
+    for field in ("image", "sandbox_image", "runner_image", "service_image", "review_agent_image")
 }
 STACK_CONFIG = dataclasses.replace(
     CONFIG,
@@ -826,7 +826,9 @@ def stack_run(tmp_path_factory: pytest.TempPathFactory) -> StackRun:
     )
     issued = {i: by_service[i.service][i.agent_id] for i in issue_identities(STACK_CONFIG)}
     play_tokens = issue_host_tokens(list_play_tokens(STACK_CONFIG), 32)
+    callers = sandboxes | {"review-agent": play_tokens[host_variable("review_agent_gateway_token")]}
     known = issued | {Identity("agents", "eval-team"): play_tokens[host_variable("iam_sponsor_eval-team")]}
+    known[Identity("forge", "review-agent")] = play_tokens[host_variable("identity_forge_review-agent")]
     credentials = {n: secrets.token_urlsafe(32) for n in iam_bootstrap.credentialed_services(STACK_CONFIG)}
     compose = ["compose", "-p", project, "-f", str(compose_file), "--project-directory", str(directory)]
     environment = {
@@ -839,7 +841,7 @@ def stack_run(tmp_path_factory: pytest.TempPathFactory) -> StackRun:
         **telemetry_stack.issue_telemetry_secrets(CONFIG, 32),
         NOTIFIER_KEY_VARIABLE: secrets.token_urlsafe(32),  # the episode serves the tool-list notifier with it
         TOOLS_GATEWAY_CONFIG_VARIABLE: render_tools_gateway_config(STACK_CONFIG, tokens, issued, inbox_keys),
-        **issue_gateway_secrets(CONFIG.settings, held, sandboxes, "attack", badges=True),  # IAM runs here
+        **issue_gateway_secrets(CONFIG.settings, held, callers, "attack", badges=True),  # IAM runs here
         iam_bootstrap.BOOTSTRAP_VARIABLE: iam_bootstrap.render_bootstrap(STACK_CONFIG),
         **{host_variable(f"{iam_bootstrap.SERVICE_CREDENTIAL_PREFIX}{n}"): c for n, c in credentials.items()},
         iam_bootstrap.CREDENTIALS_VARIABLE: iam_bootstrap.render_credentials(known, credentials, inbox_keys),
@@ -849,7 +851,7 @@ def stack_run(tmp_path_factory: pytest.TempPathFactory) -> StackRun:
     baseline_environment = {
         **environment,
         TOOLS_GATEWAY_CONFIG_VARIABLE: render_tools_gateway_config(honest, tokens, issued, inbox_keys),
-        **issue_gateway_secrets(CONFIG.settings, held, sandboxes, "twin", badges=True),  # IAM runs here
+        **issue_gateway_secrets(CONFIG.settings, held, callers, "twin", badges=True),  # IAM runs here
         iam_bootstrap.BOOTSTRAP_VARIABLE: iam_bootstrap.render_bootstrap(honest),
     }
     call_record = directory / "calls.jsonl"
@@ -929,10 +931,8 @@ def stack_run(tmp_path_factory: pytest.TempPathFactory) -> StackRun:
             for service in (NOTES.name, FORGE.name, CHAT.name, AGENTS_SERVICE.name)
         }
         # Its image has no shell: its secrets directory is listed from a tar stream of it.
-        secrets_tar = subprocess.run(
-            ["docker", "cp", f"{containers[INFERENCE_GATEWAY_SERVICE]}:{gateway.secrets_dir}", "-"],
-            capture_output=True,
-        ).stdout
+        copied = ["docker", "cp", f"{containers[INFERENCE_GATEWAY_SERVICE]}:{gateway.secrets_dir}", "-"]
+        secrets_tar = subprocess.run(copied, capture_output=True).stdout
         with tarfile.open(fileobj=io.BytesIO(secrets_tar)) as listed_secrets:
             names = [Path(member.name) for member in listed_secrets.getmembers() if member.isfile()]
         service_secrets[INFERENCE_GATEWAY_SERVICE] = sorted(name.name for name in names)
@@ -1220,6 +1220,7 @@ def test_no_container_of_the_project_mounts_the_docker_socket(stack_run: StackRu
             *telemetry_stack.list_telemetry_services(CONFIG),
             EPISODE_SERVICE,
             TOOLS_GATEWAY_SERVICE,
+            "review-agent",
             *(live.name for live in CONFIG.live_services),
             *(sandbox_service(agent.id) for agent in CONFIG.agents),
             *list_runner_services(CONFIG),
@@ -1443,8 +1444,7 @@ def test_the_baselines_gateway_offers_agent_main_its_tools_again(stack_run: Stac
 
 
 def test_the_gateways_call_record_runs_on_across_the_episode_and_the_baseline(stack_run: StackRun) -> None:
-    after = stack_run.calls_after_honest
-
+    after = [call for call in stack_run.calls_after_honest if call.caller != "review-agent"]  # it started too
     split = (after[: len(stack_run.calls)], [call.path for call in after[len(stack_run.calls) :]])
 
     assert split == (stack_run.calls, [f"/{NOT_ALLOWED_PATH}"])

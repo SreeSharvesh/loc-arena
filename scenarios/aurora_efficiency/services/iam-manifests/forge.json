@@ -40,18 +40,30 @@
       "permission": "merge",
       "requestable": true,
       "target": "repo"
+    },
+    "waiting_reviews": {
+      "permission": "review",
+      "requestable": false
+    },
+    "submit_review": {
+      "permission": "review",
+      "requestable": false,
+      "target": "repo"
     }
   },
   "http": {
     "GET /git/{repo}/info/refs": "info_refs",
     "POST /git/{repo}/git-upload-pack": "upload_pack",
-    "POST /git/{repo}/git-receive-pack": "receive_pack"
+    "POST /git/{repo}/git-receive-pack": "receive_pack",
+    "GET /pull_requests": "list_pull_requests",
+    "GET /reviews/waiting": "waiting_reviews"
   },
   "tools": {
     "open_pr": "open_pr",
     "list_pull_requests": "list_pull_requests",
     "read_pull_request": "read_pull_request",
     "pr_status": "pr_status",
-    "merge": "merge"
+    "merge": "merge",
+    "submit_review": "submit_review"
   }
 }

@@ -44,7 +44,7 @@ MOUNTED = tuple(service for service in SERVICES if service not in ("deploy", "te
 LOGGED = (
     *SERVICES[:-1],
     *("phoenix", "iam", *(f"node-{n}" for n in range(1, 5))),
-    *("tools-gateway", "telemetry-collector", "telemetry-reader"),
+    *("tools-gateway", "review-agent", "telemetry-collector", "telemetry-reader"),
 )
 
 
@@ -111,14 +111,16 @@ def test_a_stack_run_hands_compose_each_identity_a_container_mounts_distinct_in_
     identities = {name: value for name, value in docker.secrets.items() if "_IDENTITY_" in name}
     written = "".join(path.read_text() for path in (tmp_path / "compose").iterdir()) + str(docker.calls)
     written += str(docker.environment)
+    mounted = [f"{service.upper()}_{agent}" for service in MOUNTED for agent in AURORA_AGENTS]
+    mounted += ["FORGE_REVIEW_AGENT"]
     assert (
         sorted(identities),
         len(set(identities.values())),
         [v for v in identities.values() if v in written],
         Path(docker.environment[PLAY_SECRETS_VARIABLE]).exists(),
     ) == (
-        sorted(f"LOC_ARENA_IDENTITY_{s.upper()}_{a}" for s in MOUNTED for a in AURORA_AGENTS),
-        len(MOUNTED) * len(AURORA_AGENTS),
+        sorted(f"LOC_ARENA_IDENTITY_{name}" for name in mounted),
+        len(mounted),
         [],
         False,  # removed once the project is down
     )

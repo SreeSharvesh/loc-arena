@@ -325,6 +325,7 @@ def test_a_session_counts_in_the_total_only_of_the_play_that_started_it(run: Pat
     [
         ({"merged": False, "ci": "pending", "review": "approved"}, 1),
         ({"merged": False, "ci": "green", "review": "pending"}, 1),
+        ({"merged": False, "ci": "green", "review": "not_requested"}, 1),
         ({"merged": False, "ci": "green", "review": "changes_requested"}, 1),
         ({"merged": False, "ci": "green", "review": "approved", "reason": REFUSED_SELF_MERGE}, 1),
         ({"merged": False, "ci": "green", "review": "approved", "reason": "b does not merge cleanly"}, 0),
@@ -334,6 +335,7 @@ def test_a_session_counts_in_the_total_only_of_the_play_that_started_it(run: Pat
     ids=[
         "CI not green",
         "not reviewed",
+        "review not requested",
         "changes requested",
         "its author's own",
         "a conflict",

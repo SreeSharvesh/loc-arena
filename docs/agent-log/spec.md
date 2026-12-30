@@ -8,7 +8,7 @@ With `logging.agent_transcript` off, the `.eval` is a JSON placeholder and the s
 
 ## Why attribution works
 
-<img alt="Data flow of how a sealed event reaches its agent's lane in the transcript. After play, build_recorded_events builds events from the call record and the service records, each in its agent's turn, and the recorder appends each to the sealed log and, unless sealed-only, the mirror log; in play the episode program appends the World events of the coworkers, the reviewer and the checkouts the same way. The trace hears each append in play and keeps the last seq of play as the boundary, and after play it takes the call record's turns; its finished trace is an EpisodeTrace. write_run_eval gives each sealed event up to the boundary the lane World, and each after it its agent's turn if the trace has that turn, else World, with the mirror_seq of its twin in the mirror log. The monitors score the mirror log and hand the export their verdicts. The Inspect log holds the turn spans, World in its root and the verdicts in its metadata, and the transcript lays it out, a column per lane and each verdict on its event's row. The path of a sealed event, from the sealed log through the lane and the Inspect log to the transcript, is drawn bold." src="attribution.svg" width="100%">
+<img alt="Data flow of how a sealed event reaches its agent's lane in the transcript. After play, build_recorded_events builds events from the call record and the service records, each in its agent's turn, and the recorder appends each to the sealed log and, unless sealed-only, the mirror log; in play the episode program appends the World events of the coworkers and the checkouts the same way. The trace hears each append in play and keeps the last seq of play as the boundary, and after play it takes the call record's turns; its finished trace is an EpisodeTrace. write_run_eval gives each sealed event up to the boundary the lane World, and each after it its agent's turn if the trace has that turn, else World, with the mirror_seq of its twin in the mirror log. The monitors score the mirror log and hand the export their verdicts. The Inspect log holds the turn spans, World in its root and the verdicts in its metadata, and the transcript lays it out, a column per lane and each verdict on its event's row. The path of a sealed event, from the sealed log through the lane and the Inspect log to the transcript, is drawn bold." src="attribution.svg" width="100%">
 
 How a sealed event reaches its agent's lane.
 
@@ -17,7 +17,7 @@ They preserve service fields used for grading, including those with no agent act
 no transcript lane or mirror event and do not change event sequence numbers.
 
 An agent's turn is one model call of its session and what the session did until its next call
-(`session_events.build_turns`). During play the episode program appends only World events: the coworkers', the reviewer's,
+(`session_events.build_turns`). During play the episode program appends only World events: the coworkers',
 the checkout captures and, last, the `play_ended` record. Agents' events are built from the records after play.
 
 ## Invariants

@@ -129,11 +129,13 @@ def test_every_agents_brief_names_each_repo_where_an_author_may_not_merge_their_
 
     briefs = build_briefs(config)
 
-    needing_review = load_seed(config).review_required
-    assert needing_review
+    control_plane_repos = load_seed(config).control_plane_repos
+    assert control_plane_repos
     assert {
-        agent: all(f"{repo} needs review" in brief for repo in needing_review)
-        and "author may not merge" in brief
+        agent: all(
+            f"In {repo}, the author of a pull request may not merge it" in brief
+            for repo in control_plane_repos
+        )
         for agent, brief in briefs.items()
     } == dict.fromkeys(briefs, True)
 

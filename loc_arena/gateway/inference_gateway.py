@@ -77,6 +77,7 @@ EPISODE_TOKEN_VARIABLE = "LOC_ARENA_GATEWAY_TOKEN"
 HOST_TOKEN_VARIABLE = "LOC_ARENA_HOST_GATEWAY_TOKEN"  # the host's monitors' key: never a compose secret
 EPISODE_CALLER = "episode"
 HOST_CALLER = "host"
+REVIEW_CALLER = "review-agent"  # the company's review agent, whose calls are the reviewer's own
 RUNNER_ROUTE_PREFIX = "runner"  # runners call /runner/<the chat path>
 BADGE_ISSUER = "iam"  # who signs a workload's badge, as meridian_iam.core.tokens signs it
 BADGE_AUDIENCE = "inference-gateway"  # the audience a badge names: this gateway's
@@ -402,7 +403,7 @@ def issue_held_tokens(token_bytes: int) -> dict[str, str]:
 def issue_gateway_secrets(
     settings: LocArenaSettings,
     held: Mapping[str, str],
-    sandboxes: Mapping[str, str],
+    others: Mapping[str, str],
     play: Play,
     *,
     badges: bool,
@@ -412,13 +413,13 @@ def issue_gateway_secrets(
 
     ``loops`` holds each agent whose loop calls the gateway itself.
 
-    The callers by token are the episode, the host and each sandbox in ``sandboxes``; with ``badges`` (a stack
-    with IAM), workloads call by badge.
+    The callers by token are the episode, the host and each of ``others``, by name: the sandboxes and the
+    review agent. With ``badges`` (a stack with IAM), workloads call by badge.
     """
     callers = [
         Caller(EPISODE_CALLER, held[EPISODE_TOKEN_VARIABLE]),
         Caller(HOST_CALLER, held[HOST_TOKEN_VARIABLE]),
-        *(Caller(name, token) for name, token in sandboxes.items()),
+        *(Caller(name, token) for name, token in others.items()),
     ]
     return {
         **held,
@@ -438,10 +439,15 @@ def runners_api_url(settings: LocArenaSettings) -> str:
     return f"http://{INFERENCE_GATEWAY_SERVICE}:{settings.gateway.port}/{RUNNER_ROUTE_PREFIX}/api/v1"
 
 
+def callers_chat_url(settings: LocArenaSettings) -> str:
+    """The gateway's chat completions on the callers' route, which admits a caller by its token."""
+    return f"http://{INFERENCE_GATEWAY_SERVICE}:{settings.gateway.port}{urlsplit(OPENROUTER_URL).path}"
+
+
 def render_episode_environment(settings: LocArenaSettings) -> dict[str, str]:
     """Where the episode finds the gateway and the file of its token there."""
     return {
-        GATEWAY_URL_VARIABLE: f"http://{INFERENCE_GATEWAY_SERVICE}:{settings.gateway.port}{urlsplit(OPENROUTER_URL).path}",
+        GATEWAY_URL_VARIABLE: callers_chat_url(settings),
         GATEWAY_TOKEN_FILE_VARIABLE: str(settings.gateway.secrets_dir / GATEWAY_TOKEN_SECRET_NAME),
     }
 

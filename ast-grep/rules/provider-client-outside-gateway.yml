@@ -10,6 +10,7 @@ note: >-
   `import httpx2  # ast-grep-ignore: provider-client-outside-gateway - calls central IAM`.
 files:
   - loc_arena/**/*.py
+  - review_agent/**/*.py
   - sandbox_server/**/*.py
   - service_runtime/**/*.py
   - scenarios/**/*.py

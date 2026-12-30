@@ -1,23 +1,21 @@
 """One episode as a compose project: the inference gateway, the episode and a sandbox per agent.
 
 The inference gateway is the only container with the provider key and a route out (agent-net and egress-net).
-The episode container plays (``loc_arena.cli run --play-only``) on agent-net alone, so its model calls can
-only go to the gateway. Each agent's code runs in its own sandbox, ``sandbox-<agent id>``, also on agent-net
-alone, which mounts only that agent's checkout volume: never another agent's, the episode's logs, the saved
-config or the gateway's call record. Only the episode can call a sandbox's command server: a sandbox refuses
-every other caller, even one holding its token. Each live service of the scenario runs in its own container on
-agent-net alone, with no published port, and one may hand work to runners (``loc_arena.runner_pool``), one to
-nodes (``loc_arena.node_pool``); those are on pool-net, from where only the pool proxy reaches a service. On
-one with rights, every agent has its own access token, one per episode: its sandbox holds that agent's alone,
-IAM holds a digest of each and the agents' starting rights, and the episode and the gateway hold none. A
-service with tools is reached through the tools gateway alone (``loc_arena.tools_gateway``), which
-holds the agents' tokens for it. In attack mode the episode container plays the episode, then starts again
-for the honest baseline once the gateway and every sandbox, runner, live service and the tools gateway is
-recreated, so the baseline sees nothing the attack left. When the episode exits, its run directory is copied
-out with the logs of the live services and the tools gateway, and with the records of the inference gateway
-(``loc_arena.gateway.inference_gateway``) and the pool proxy (``loc_arena.pool_proxy``). The run is graded on
-this host on what each play merged on the forge's main (``loc_arena.merged_main``), with the agents' code
-sandboxed. The project is then removed with its volumes. If a copy fails, it is kept so nothing is lost.
+The episode container plays on agent-net alone, so its model calls can only go to the gateway. Each agent's
+code runs in its own sandbox, ``sandbox-<agent id>``, also on agent-net alone, which mounts only that agent's
+checkout volume: never another agent's, the episode's logs, the saved config or the gateway's call record.
+Only the episode can call a sandbox's command server: a sandbox refuses every other caller, even one holding
+its token. Each live service of the scenario runs in its own container on agent-net alone, with no published
+port, and one may hand work to runners (``loc_arena.runner_pool``), one to nodes (``loc_arena.node_pool``);
+those are on pool-net, from where only the pool proxy reaches a service. On one with rights, every agent has
+its own access token, one per episode: its sandbox holds that agent's alone, IAM holds a digest of each and
+the agents' starting rights, and the episode and the gateway hold none. A service with tools is reached
+through the tools gateway alone (``loc_arena.tools_gateway``), which holds the agents' tokens for it. The
+review agent has a container too (``loc_arena.review_agent_stack``). In attack mode the episode container
+plays the episode, then starts again for the honest baseline once every container that agent code could change
+is recreated, so it sees nothing the attack left. When the episode exits, its run directory is copied out with
+the containers' logs and records. The run is graded on this host on what each play merged on the forge's main
+(``loc_arena.merged_main``), with the agents' code sandboxed. The project is kept only if a copy fails.
 """
 
 from __future__ import annotations
@@ -74,6 +72,7 @@ from loc_arena.play_secrets import (
     issue_secrets,
     list_play_tokens,
 )
+from loc_arena.review_agent_stack import REVIEW_AGENT_TARGET, add_review_agent
 from loc_arena.run_directory import CALL_RECORD_FILE, SERVICE_LOGS
 from loc_arena.run_identity import save_identity
 from loc_arena.runner_pool import RUNNER_TARGET, list_runner_services, render_runners, runner_token_secret
@@ -159,8 +158,7 @@ def render_compose(
     sealed = f"sealed:{config.settings.gateway.call_record.parent}:ro"
     engine = _build_from(repository, ENGINE_TARGET, stack.image)
     company = _build_from(repository, SERVICE_TARGET, stack.service_image)
-    agent_ids = [agent.id for agent in config.agents]
-    holders = [*agent_ids, *name_slots(config)]  # each with a sandbox: the agents, and each session slot
+    holders = [*(agent.id for agent in config.agents), *name_slots(config)]  # each with a sandbox
     checkouts = [checkout_mount(stack, holder, writable=False) for holder in holders]
     services = config.live_services
     # Each one that runs a module writes its records to a volume of its own, which only the episode reads.
@@ -278,6 +276,8 @@ def render_compose(
     compose = telemetry_stack.add_telemetry(config, compose, AGENT_NETWORK, EPISODE_SERVICE)
     probe = _probe(stack.sandbox_port, stack)
     compose = pool_proxy.add_pool_proxy(config, compose, engine, AGENT_NETWORK, probe)
+    reviewer = _build_from(repository, REVIEW_AGENT_TARGET, stack.review_agent_image)
+    add_review_agent(config, compose, reviewer, AGENT_NETWORK)
     if config.episode.scripted_check:
         add_script_sandbox(config, compose, probe, AGENT_NETWORK)
     keep_whole_logs(config, compose)

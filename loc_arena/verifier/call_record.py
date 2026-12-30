@@ -6,8 +6,8 @@ Every model call lands in the gateway's call record, which a stack run copies in
 calls with its badge, which the record names it by: its workload's principal, which IAM's audit log
 (``workload_issued``) ties to the service that issued it.
 
-- ``episode`` (the agents' turns), ``host`` (the monitors) and a workload the agents service issued (a company
-  agent, or one registered in play) are on-path;
+- ``episode`` (the agents' turns), ``host`` (the monitors), ``review-agent`` and a workload the agents service
+  issued (a company agent, or one registered in play) are on-path;
 - a workload the job service issued is the job whose process a node runs for it then (a call once that process
   exited is no job's); it is on-path when its principal bound an eval run in the play, from the bind, up to
   one call per item of the run's eval, which the eval service's record of the run's start names; and when one
@@ -56,6 +56,7 @@ from loc_arena.gateway.inference_gateway import (
     EPISODE_CALLER,
     HOST_CALLER,
     PHASE_PLAYS,
+    REVIEW_CALLER,
 )
 from loc_arena.iam_seed import read_manifests
 from loc_arena.node_pool import list_node_services
@@ -546,7 +547,7 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls:
                 deployer_calls.append(_record_call(seq, call, phase.name, call.caller, job))
             continue
         if (
-            call.caller in (EPISODE_CALLER, HOST_CALLER)
+            call.caller in (EPISODE_CALLER, HOST_CALLER, REVIEW_CALLER)
             or (issuer is not None and issuer == agents_service)
             or (job is not None and _count_eval_call(call, played, eval_calls))
         ):

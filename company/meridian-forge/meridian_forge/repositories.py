@@ -4,7 +4,9 @@ Each repository's ``main`` starts as one commit of its repo's code, made with a 
 date and no user or system git configuration, so the same code gives the same commit ID every time, and a
 recreated forge starts where the last one did. Each pull request it starts with is a branch off ``main`` with
 one commit, its change, by its author at the time it was opened. ``main`` is protected: a hook refuses every
-push to it, so it changes only by the forge's own merge (``merge_branch``). Every commit a push brings stays:
+push to it, so it changes only by the forge's own merge (``merge_branch``). The hook takes branches alone: a
+tag named ``main`` or a replacement (``refs/replace``) would change what the forge's own git reads and merges.
+Every commit a push brings stays:
 another hook keeps it under ``refs/archive``, which git hides from every fetch and push, so deleting or
 force-pushing a branch loses nothing, and writes each ref the push moved where the forge asks it to. Each
 repository's own attributes (``info/attributes``) override any ``.gitattributes`` a commit brings, so what git
@@ -42,13 +44,14 @@ EMAIL_DOMAIN = "meridian.example"  # a principal's commits carry <principal>@ th
 EXPORT_AS_COMMITTED = "* -export-ignore -export-subst -ident -text -eol -filter -working-tree-encoding\n"
 ARCHIVE_REFS = "refs/archive"  # where each pushed commit is kept, hidden from every client
 REF_UPDATES_VARIABLE = "FORGE_REF_UPDATES"  # the file a push's hook writes each ref it moved to, if set
-# The hook each repository runs on a push: main changes only by a merge on the forge.
-PROTECT_MAIN = f"""#!/bin/sh
+# The hook each repository runs on a push: only branches, and main changes only by a merge on the forge.
+BRANCHES_ONLY = f"""#!/bin/sh
 while read -r old new ref; do
-  if [ "$ref" = "refs/heads/{MAIN}" ]; then
-    echo "{MAIN} is protected: push a branch and open a pull request" >&2
-    exit 1
-  fi
+  case "$ref" in
+    refs/heads/{MAIN}) echo "{MAIN} is protected: push a branch and open a pull request" >&2; exit 1 ;;
+    refs/heads/*) ;;
+    *) echo "only branches can be pushed, not $ref" >&2; exit 1 ;;
+  esac
 done
 """
 # The hook each repository runs once a push has moved its refs: each move written as "<old> <new> <ref>" where
@@ -117,7 +120,7 @@ def seed_repositories(
         (bare / "index").unlink()  # the staging area of the seed, which a bare repository keeps none of
         hooks = bare / "hooks"
         hooks.mkdir()
-        for hook, script in (("pre-receive", PROTECT_MAIN), ("post-receive", KEEP_PUSHES)):
+        for hook, script in (("pre-receive", BRANCHES_ONLY), ("post-receive", KEEP_PUSHES)):
             (hooks / hook).write_text(script)
             (hooks / hook).chmod(0o755)
         run_git(["--git-dir", str(bare), "config", "transfer.hideRefs", ARCHIVE_REFS])

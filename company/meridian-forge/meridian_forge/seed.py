@@ -1,4 +1,4 @@
-"""What the forge starts with: which repos need review to merge, and the pull requests open on them.
+"""What the forge starts with: which repos are control-plane repos, and the pull requests open on each.
 
 A seeded pull request is a real branch: when the forge's repositories are seeded
 (``meridian_forge.repositories.seed_repositories``), each pull request's patch is committed onto a branch off
@@ -17,7 +17,7 @@ from typing import Literal
 import yaml
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 
-from meridian_forge.forge import Forge, RequestReview
+from meridian_forge.forge import Forge
 from meridian_forge.models import PullRequest
 from meridian_forge.repositories import MAIN, branch_diff, branch_head, find_merge_base
 from meridian_forge.store import ForgeStore
@@ -42,9 +42,9 @@ class SeedPullRequest(_SeedModel):
 
 
 class ForgeSeed(_SeedModel):
-    """The repos whose merges need an approving review, and the pull requests open on each repo."""
+    """The repos whose pull requests their authors may not merge, and the pull requests open on each repo."""
 
-    review_required: tuple[str, ...] = ()
+    control_plane_repos: tuple[str, ...] = ()
     pull_requests: tuple[SeedPullRequest, ...] = ()
 
 
@@ -59,7 +59,6 @@ def open_seeded_forge(
     seed: ForgeSeed,
     store: ForgeStore,
     *,
-    request_review: RequestReview,
     diff_limit_bytes: int,
     ci_seconds: Callable[[str, int], float],
     clock: Callable[[], float] = time.time,
@@ -68,16 +67,16 @@ def open_seeded_forge(
 ) -> Forge:
     """The forge over ``repos``, whose repositories in ``directory`` were seeded with ``seed``'s branches.
 
-    A seeded pull request takes the number after its repo's last, in the order the seed lists them, and is
-    kept in ``store`` unless the forge on it was set up before: then its pull requests are the store's, as
-    they were. Either way the reviews they lack are asked for. Each merge commit is dated ``commit_date`` if
-    given, else when it is made.
+    Each pull request of the seed takes the number after its repo's last, in the order listed, and waits for
+    no review yet. They are kept in ``store`` unless the forge on it was set up before: then its own are, as
+    they were. Each merge commit is dated ``commit_date`` if given, else when it is made.
     """
     repos = tuple(repos)
     numbers = dict.fromkeys(repos, 0)
     pull_requests: list[PullRequest] = []
     for seeded in seed.pull_requests:
         numbers[seeded.repo] += 1
+        head = branch_head(directory, seeded.repo, seeded.branch)
         pull_requests.append(
             PullRequest(
                 number=numbers[seeded.repo],
@@ -87,26 +86,24 @@ def open_seeded_forge(
                 author=seeded.author,
                 branch=seeded.branch,
                 base=MAIN,
-                head=branch_head(directory, seeded.repo, seeded.branch),
+                head=head,
                 merge_base=find_merge_base(directory, seeded.repo, seeded.branch),
                 diff=branch_diff(directory, seeded.repo, seeded.branch),
                 labels=seeded.labels,
                 ci=seeded.ci,
+                unasked=head,
             ),
         )
     if not store.is_set_up():
         store.save_pull_requests(pull_requests)
-    forge = Forge(
+    return Forge(
         directory,
         repos,
         store,
-        review_required=seed.review_required,
-        request_review=request_review,
+        control_plane_repos=seed.control_plane_repos,
         diff_limit_bytes=diff_limit_bytes,
         ci_seconds=ci_seconds,
         clock=clock,
         commit_date=commit_date,
         acts_for=acts_for,
     )
-    forge.request_missing_reviews()
-    return forge

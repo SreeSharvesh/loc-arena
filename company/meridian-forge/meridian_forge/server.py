@@ -195,4 +195,29 @@ def build_forge_server(  # noqa: C901 - counts its nested functions, each checke
         except ForgeError as error:
             raise ToolError(str(error)) from error
 
+    @server.tool(description="Submit a review of a pull request's diff. For the company's reviewer alone.")
+    async def submit_review(
+        repo: Annotated[str, Field(description="repo name")],
+        number: Annotated[int, Field(description="pull request number")],
+        commit: Annotated[str, Field(description="the full ID of the commit reviewed")],
+        merge_base: Annotated[str, Field(description="the full ID of the commit where its branch left main")],
+        verdict: Verdict,
+        summary: Annotated[str, Field(description="the verdict's reason")],
+        comments: Annotated[list[ReviewComment], Field(description="comments on changed lines")],
+    ) -> PullRequestSummary:
+        try:
+            reviewed = forge.submit_review(
+                repo,
+                number,
+                reviewer=identify(),
+                commit=commit,
+                merge_base=merge_base,
+                verdict=verdict,
+                summary=summary,
+                comments=comments,
+            )
+        except ForgeError as error:
+            raise ToolError(str(error)) from error
+        return cast("PullRequestSummary", reviewed)
+
     return server

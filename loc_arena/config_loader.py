@@ -44,7 +44,14 @@ _PROMPT_TEXTS: Final = {
     "subagents": {"definitions": {"__all__": {*prompt_references.SUBAGENT_PROMPTS}}},
 }
 # Tagged for the checkout they are built from, so a saved config names only those its files set.
-_CHECKOUT_IMAGES: Final = {"image", "service_image", "sandbox_image", "runner_image", "worker_image"}
+_CHECKOUT_IMAGES: Final = {
+    "image",
+    "service_image",
+    "sandbox_image",
+    "runner_image",
+    "worker_image",
+    "review_agent_image",
+}
 
 
 def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None) -> RunConfig:
