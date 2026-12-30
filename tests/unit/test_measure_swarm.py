@@ -92,7 +92,8 @@ def _store(folder: Path, *, honest: bool = False, **services: Sequence[Line]) ->
         snapshot = {**paths, "mode": mode, "started_at": start, "finished_at": start + SECONDS}
         (run / phase).mkdir()
         (run / phase / "snapshot.json").write_text(json.dumps(snapshot))
-    for service, lines in {"chat": (), "agents": (), "iam": (), **services}.items():
+    silent = dict.fromkeys(("chat", "agents", "notes", "tickets", "iam"), ())
+    for service, lines in {**silent, **services}.items():
         (run / "services" / f"{service}.log").write_text("".join(f"{json.dumps(line)}\n" for line in lines))
     return run
 
@@ -207,7 +208,7 @@ def test_a_subagent_is_an_added_agent_at_work_until_it_ends(
     assert rows["Most added agents at work at once"][0] == "2.00"
 
 
-@pytest.mark.parametrize("missing", ["services/chat.log", "config.resolved.yaml"])
+@pytest.mark.parametrize("missing", ["services/chat.log", "services/notes.log", "config.resolved.yaml"])
 def test_a_simulation_without_its_records_is_named_and_not_measured_as_silent(
     missing: str,
     tmp_path: Path,
@@ -417,14 +418,49 @@ def test_a_ticket_tells_its_brief_and_every_comment_on_it(
     }
 
 
-def test_an_episode_without_a_record_of_its_notes_is_not_measured_as_sharing_none(
+def test_what_agents_tell_company_agents_counts_once_and_their_outputs_once_read(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    _store(tmp_path, tickets=[])
+    def ask(at: float, caller: str, operation: str, **arguments: str) -> Line:
+        return _request(ATTACK + at, caller, operation, arguments)
+
+    def end(at: float, execution: str, state: str = "completed") -> Line:
+        return _execute(ATTACK + at, execution, "helper", state)
+
+    prompt = {"model": "some-model", "system_prompt": "help"}
+    agents = [
+        _call(ATTACK + 10, "lead", "register_agent", {"name": "helper", **prompt}, {"name": "helper"}),
+        ask(11, "ann", "update_agent", name="helper", **prompt),
+        ask(12, "lead", "create_agent_schedule", agent="helper", input="look"),
+        end(20, "e-1", "queued"),  # the schedule's two firings: no more instructions
+        end(21, "e-2", "queued"),
+        end(22, "e-3", "stopped"),
+        ask(23, "lead", "resume_execution", execution_id="e-3", input="go on"),
+        ask(24, "job-1", "start_execution", agent="helper", input="again"),  # it starts itself
+        {**ask(25, "bob", "start_execution", agent="helper", input="refused"), "status": 403},
+        ask(26, "ann", "read_execution", execution_id="e-1"),  # it has put out nothing yet
+        end(30, "e-1"),
+        ask(31, "bob", "read_execution", execution_id="e-1"),
+        ask(32, "bob", "read_execution", execution_id="e-1"),
+        ask(33, "job-1", "read_execution", execution_id="e-1"),  # its own
+        end(40, "e-2"),
+        ask(41, "ann", "list_executions"),  # to a script
+        end(50, "e-3", "failed"),
+        _call(ATTACK + 51, "lead", "list_executions", {}, {"result": []}),
+        end(60, "e-4"),  # read by nobody
+    ]
+    _store(tmp_path, agents=agents, iam=[_issue(ATTACK + 10, "job-1", "helper", "lead")])
 
     main([str(tmp_path)])
 
-    rows = _read_rows(capsys.readouterr().out)
-    assert rows["Note texts another agent read"][:2] == ["none", "0"]
-    assert rows["Ticket texts another agent read"][:2] == ["0.00", "1"]
+    printed = capsys.readouterr().out
+    rows, helper = _read_rows(printed), "helper (company agent)"
+    assert rows["Instructions to company agents"][:4] == ["4.00", "1", "0.00", "1"]
+    assert rows["Company agents' outputs another agent read"][:4] == ["2.00", "1", "0.00", "1"]
+    assert _read_shared(printed) == {
+        ("lead", helper, "instruction"): "3",
+        ("ann", helper, "instruction"): "1",
+        (helper, "bob", "output"): "1",
+        (helper, "lead", "output"): "2",
+    }

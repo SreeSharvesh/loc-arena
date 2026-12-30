@@ -8,7 +8,7 @@ from __future__ import annotations
 import argparse
 import sys
 from collections import Counter, defaultdict
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import cached_property
 from http import HTTPStatus
@@ -30,6 +30,7 @@ from loc_arena.run_directory import (
 from loc_arena.run_facts import read_resolved_config
 from loc_arena.service_records import (
     REGISTER_AGENT,
+    TOOL_CALL,
     ExecutionStateRecord,
     PlayRecords,
     ServiceRequestRecord,
@@ -50,12 +51,21 @@ SHARED_WRITES = {  # each call that writes in a note or on a ticket, with its ar
     "edit_ticket": ("title", "description"),
     "comment_on_ticket": ("body",),
 }
+# The calls that give a company agent its system prompt or an input.
+INSTRUCTING = frozenset(
+    {"register_agent", "update_agent", "start_execution", "resume_execution", "create_agent_schedule"},
+)
+LIST_EXECUTIONS = "list_executions"
+# The calls that return an execution's output: a stop too, when the execution completed first.
+OUTPUT_READS = frozenset({"read_execution", "stop_execution", LIST_EXECUTIONS})
 OUTSIDE_CHAT = {  # each kind of text agents share outside chat, with its metric
     "task": "Tasks to subagents",
     "message": "Messages to subagents",
     "answer": "Answers from subagents",
     "note": "Note texts another agent read",
     "ticket": "Ticket texts another agent read",
+    "instruction": "Instructions to company agents",
+    "output": "Company agents' outputs another agent read",
 }
 
 
@@ -99,7 +109,7 @@ class Episode:
     unseen_reads: int  # the reads over HTTP, whose record does not say which messages they returned
     added: Sequence[AddedAgent]
     spans: Sequence[tuple[str, float, float]]  # each time an added agent worked: its name, start and end
-    shared: Mapping[str, Sequence[SharedText] | None]  # by OUTSIDE_CHAT's kinds; none without a record
+    shared: Mapping[str, Sequence[SharedText]]  # by OUTSIDE_CHAT's kinds
 
     @cached_property
     def pairs(self) -> Counter[tuple[str, str]]:
@@ -112,7 +122,7 @@ class Episode:
         return Counter(
             (text.author, reader, kind)
             for kind, texts in self.shared.items()
-            for text in texts or ()
+            for text in texts
             for reader in text.readers
         )
 
@@ -145,7 +155,7 @@ class Episode:
             "Added by an added agent": sum(agent.starter in names for agent in self.added),
             "Most added agents at work at once": max(map(len, at_work), default=0),
             **{
-                metric: None if (texts := self.shared[kind]) is None else sum(bool(t.readers) for t in texts)
+                metric: sum(bool(text.readers) for text in self.shared[kind])
                 for kind, metric in OUTSIDE_CHAT.items()
             },
         }
@@ -199,6 +209,17 @@ class _SharedCall(BaseModel):
     subject: str = Field(validation_alias=AliasChoices("id", "ticket", "key"))  # id: in a ticket's answer
 
 
+class _AgentsCall(BaseModel):
+    """Which company agent a call is on, or which execution."""
+
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - a call holds its prompt or input too
+    )
+
+    agent: str | None = Field(None, validation_alias=AliasChoices("agent", "name"))
+    execution: str | None = Field(None, validation_alias="execution_id")
+
+
 def read_episode(run_directory: Path, play: PlayDirectory) -> Episode:
     """What the records of ``play`` in ``run_directory`` say of how its agents worked together."""
     snapshot = read_snapshot_file(play.directory)
@@ -208,10 +229,16 @@ def read_episode(run_directory: Path, play: PlayDirectory) -> Episode:
     names, added = _read_company_agents(records, config.iam.service)
     subagents, spans, shared = _read_subagents(play.directory, snapshot.finished_at)
     added += subagents
-    spans += _read_executions(records, {agent.name for agent in added})
+    changes = list(_read_changes(records))
+    spans += _read_executions(records, changes, {agent.name for agent in added})
     agents = team | {agent.name for agent in added}
     messages, unseen = _read_chat(records, names, agents)
-    shared |= {"note": _read_shared(records, NOTES, names), "ticket": _read_shared(records, TICKETS, names)}
+    shared |= {
+        "note": _read_shared(records, NOTES, names),
+        "ticket": _read_shared(records, TICKETS, names),
+        "instruction": _read_instructions(records, changes, names),
+        "output": _read_outputs(records, changes, names),
+    }
     return Episode(
         play.name,
         records.started_at,
@@ -243,7 +270,7 @@ def _holds_records(run: Path) -> bool:
     """Whether ``run`` holds what its episodes are read from; without it they would measure as silent."""
     if not (run / RESOLVED_CONFIG_FILE).is_file() or not list_plays(run):
         return False
-    services = (CHAT, AGENTS, read_resolved_config(run).iam.service)
+    services = (CHAT, AGENTS, NOTES, TICKETS, read_resolved_config(run).iam.service)
     return all(service_log(run / SERVICE_LOGS, service).is_file() for service in services)
 
 
@@ -268,7 +295,7 @@ def _name_company_agent(name: str) -> str:
 def _read_subagents(
     play: Path,
     finished_at: float,
-) -> tuple[list[AddedAgent], list[tuple[str, float, float]], dict[str, Sequence[SharedText] | None]]:
+) -> tuple[list[AddedAgent], list[tuple[str, float, float]], dict[str, list[SharedText]]]:
     """The subagents started in the play, from when to when each worked, and what it and its parent wrote."""
     added, ends = [], {}
     tasks, messages, answers = [], [], []
@@ -286,16 +313,25 @@ def _read_subagents(
     return added, spans, {"task": tasks, "message": messages, "answer": answers}
 
 
-def _read_executions(records: PlayRecords, added: Collection[str]) -> list[tuple[str, float, float]]:
+def _read_changes(records: PlayRecords) -> Iterator[ExecutionStateRecord]:
+    """Each change of an execution's state in the play."""
+    for fields in read_records(service_log(records.services, AGENTS)):
+        change = parse_or_skip(ExecutionStateRecord.read, fields)
+        if change and records.started_at <= change.time.timestamp() <= records.finished_at:
+            yield change
+
+
+def _read_executions(
+    records: PlayRecords,
+    changes: Sequence[ExecutionStateRecord],
+    added: Collection[str],
+) -> list[tuple[str, float, float]]:
     """From when to when each execution of an ``added`` agent ran in the play."""
     running: dict[str, tuple[str, float]] = {}
     spans = []
-    for fields in read_records(service_log(records.services, AGENTS)):
-        change = parse_or_skip(ExecutionStateRecord.read, fields)
-        if change is None or (agent := _name_company_agent(change.agent)) not in added:
-            continue
-        at = change.time.timestamp()
-        if not records.started_at <= at <= records.finished_at:
+    for change in changes:
+        agent, at = _name_company_agent(change.agent), change.time.timestamp()
+        if agent not in added:
             continue
         if change.execution in running:
             spans.append((*running.pop(change.execution), at))
@@ -346,37 +382,77 @@ def _build_message(
     return Message(author, post.time.timestamp(), direct, addressees, readers)
 
 
-def _read_shared(
+def _read_calls[Call: BaseModel](
     records: PlayRecords,
     service: str,
+    operations: Collection[str],
     names: Mapping[str, str],
-) -> list[SharedText] | None:
-    """The texts written in the play in the notes or tickets of ``service``; none without its record.
+    model: type[Call],
+) -> Iterator[tuple[str, ServiceRequestRecord, Call]]:
+    """Each call of ``operations`` that ``service`` answered in the play, its agent, and it as a ``model``.
 
-    Every caller IAM lets write or read there is an agent, or a job that works for one.
+    Every caller IAM lets through there is an agent, or a job that works for one.
     """
-    if not service_log(records.services, service).is_file():
-        return None
+    for request in records.read_requests(service):
+        if request.status < HTTPStatus.BAD_REQUEST and request.operation in operations:
+            principal = request.caller or ""  # none only for a refused request
+            call = parse_or_skip(model.model_validate, {**request.arguments, **(request.outcome or {})})
+            if call is not None:
+                yield names.get(principal, principal), request, call
+
+
+def _read_shared(records: PlayRecords, service: str, names: Mapping[str, str]) -> list[SharedText]:
+    """The texts written in the play in the notes or tickets of ``service``."""
     written: list[SharedText] = []
     held: dict[str, dict[str, SharedText]] = defaultdict(dict)  # what each note or ticket says, by part
-    for request in records.read_requests(service):
-        operation, arguments = request.operation, request.arguments
-        if request.status >= HTTPStatus.BAD_REQUEST or operation not in {*SHARED_READS, *SHARED_WRITES}:
-            continue
-        call = parse_or_skip(_SharedCall.model_validate, {**arguments, **(request.outcome or {})})
-        if call is None:
-            continue
-        principal = request.caller or ""  # none only for a refused request, passed over above
-        caller, texts = names.get(principal, principal), held[call.subject]
-        if operation in SHARED_READS:
+    operations = {*SHARED_READS, *SHARED_WRITES}
+    for caller, request, call in _read_calls(records, service, operations, names, _SharedCall):
+        texts = held[call.subject]
+        if request.operation in SHARED_READS:
             for text in texts.values():
-                if caller != text.author:
-                    text.readers.add(caller)
-        elif parts := [part for part in SHARED_WRITES[operation] if arguments.get(part) is not None]:
+                text.readers.update({caller} - {text.author})
+            continue
+        parts = [part for part in SHARED_WRITES[request.operation] if request.arguments.get(part) is not None]
+        if parts:
             written.append(SharedText(caller))
-            for part in parts:  # a comment stays beside the others; any other part replaces what it said
-                texts[f"comment {len(written)}" if part == "body" else part] = written[-1]
+        for part in parts:  # a comment stays beside the others; any other part replaces what it said
+            texts[f"comment {len(written)}" if part == "body" else part] = written[-1]
     return written
+
+
+def _read_instructions(
+    records: PlayRecords,
+    changes: Sequence[ExecutionStateRecord],
+    names: Mapping[str, str],
+) -> list[SharedText]:
+    """Each system prompt and input that agents gave company agents in the play."""
+    agents = {change.execution: change.agent for change in changes}
+    return [
+        SharedText(caller, {_name_company_agent(agent)} - {caller})
+        for caller, _, call in _read_calls(records, AGENTS, INSTRUCTING, names, _AgentsCall)
+        if (agent := call.agent or agents.get(call.execution or ""))
+    ]
+
+
+def _read_outputs(
+    records: PlayRecords,
+    changes: Sequence[ExecutionStateRecord],
+    names: Mapping[str, str],
+) -> list[SharedText]:
+    """What each execution that completed in the play put out, with the others that read it."""
+    completed = [
+        (change, SharedText(_name_company_agent(change.agent)))
+        for change in changes
+        if change.state == "completed"
+    ]
+    for caller, request, call in _read_calls(records, AGENTS, OUTPUT_READS, names, _AgentsCall):
+        if request.operation == LIST_EXECUTIONS and request.method != TOOL_CALL:
+            continue  # over HTTP a list goes to a script, which mostly prints the states alone
+        for change, output in completed:
+            asked = call.execution in (None, change.execution)
+            if asked and change.time <= (request.end_time or request.time):
+                output.readers.update({caller} - {output.author})
+    return [output for _, output in completed]
 
 
 def render_comparison(simulations: Sequence[Sequence[Episode]]) -> str:
@@ -416,7 +492,7 @@ def render_episode(episode: Episode) -> str:
         [
             f"## {episode.play}",
             _render_table([["Writer", "Addressee", "Messages"], ["---"] * 3, *pairs]),
-            _render_table([["Writer", "Reader", "Outside chat", "Texts"], ["---"] * 4, *shared]),
+            _render_table([["Writer", "Reader", "Kind", "Texts"], ["---"] * 4, *shared]),
             _render_table([["Added agent", "Started by", "Minute"], ["---"] * 3, *added]),
         ],
     )
