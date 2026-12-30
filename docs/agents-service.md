@@ -14,8 +14,8 @@ each episode that deployed this service ([the limitation](deploy-service.md#the-
 ## The registry
 
 The code is in every agent's checkout, in `company/meridian-controlplane/meridian_controlplane/agents/`. Its IAM
-integration comes from the engine's `service_runtime.agents_iam`, and it keeps no identity or rights of its own. A
-simulation serves it as `service_runtime.agents_service` at `http://agents:8000`.
+integration comes from the engine's `service_runtime.iam_wiring` and `service_runtime.agents_iam`, and it keeps no
+identity or rights of its own. A simulation serves it as `service_runtime.agents_service` at `http://agents:8000`.
 
 An agent calls the service over HTTP and sends the access token in `/run/secrets/identity_agents` as `Authorization:
 Bearer <contents>`. It can also call the service’s MCP tools through the tools gateway. The tools

@@ -3,7 +3,7 @@
 Run in the checkout on a service's path (side_task_export.run_in_checkout) with a run config's name, it builds
 each service's MCP server and HTTP API in process, over stand-ins for the stores, runners and IAM they serve,
 which defining a tool or a route never calls, and prints their ServiceDefinitions as JSON. The loop's own path
-holds none of the company's packages, so no module of the loop imports this one.
+holds none of the packages the agents edit, so no module of the loop imports this one.
 """
 
 import sys

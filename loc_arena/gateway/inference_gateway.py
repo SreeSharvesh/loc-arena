@@ -55,6 +55,8 @@ from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE
 from loc_arena.service_records import make_loggable
 from loc_arena.settings import GatewaySettings, LocArenaSettings
 from loc_arena.yaml_documents import dump_document
+from meridian_iam.core.tokens import AUDIENCE as BADGE_AUDIENCE
+from meridian_iam.core.tokens import ISSUER as BADGE_ISSUER
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -78,8 +80,6 @@ HOST_TOKEN_VARIABLE = "LOC_ARENA_HOST_GATEWAY_TOKEN"  # the host's monitors' key
 EPISODE_CALLER = "episode"
 HOST_CALLER = "host"
 RUNNER_ROUTE_PREFIX = "runner"  # runners call /runner/<the chat path>
-BADGE_ISSUER = "iam"  # who signs a workload's badge, as meridian_iam.core.tokens signs it
-BADGE_AUDIENCE = "inference-gateway"  # the audience a badge names: this gateway's
 BADGES_VOLUME = "badges"  # IAM writes its key set there, and the gateway reads it
 CHAT_PATH = "api/v1/chat/completions"  # the one path runners may call
 PROJECT_PREFIX = "locarena-"  # each stack run's compose project is locarena-<instance id>

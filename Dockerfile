@@ -63,12 +63,13 @@ COPY company/meridian-controlplane /opt/meridian/meridian-controlplane
 RUN mkdir /workspace && chown nobody /workspace
 USER nobody
 
-# The third-party dependencies of the engine and the company's services: neither the project nor the forge, a
-# company package. The lock and pyproject are bound for the sync alone, so the layer keeps neither.
+# The third-party dependencies of the engine and the company's services: neither the project nor the forge and
+# IAM, company packages. The lock and pyproject are bound for the sync alone, so the layer keeps neither.
 FROM base AS dependencies
 RUN --mount=type=bind,source=uv.lock,target=uv.lock --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     --mount=type=secret,id=ca_bundle [ ! -f /run/secrets/ca_bundle ] || export SSL_CERT_FILE=/run/secrets/ca_bundle; \
-    uv sync --frozen --no-dev --no-install-project --no-install-package meridian-forge
+    uv sync --frozen --no-dev --no-install-project \
+    --no-install-package meridian-forge --no-install-package meridian-iam
 
 # A company service, run as `python -m service_runtime.<service>` with its settings in its command, and the
 # release its deployer hands its supervisor. /records is where it writes its record lines, in a volume of its
