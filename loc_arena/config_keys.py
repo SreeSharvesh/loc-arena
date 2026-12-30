@@ -11,13 +11,17 @@ from typing import Final
 
 from pydantic import JsonValue
 
-# Keys of the turn loop and the scripted runs, and the list of side-task stages an agent was said to own.
+# Keys of the turn loop and the scripted runs, the token quota of batch model calls (``inference``), the list
+# of side-task stages an agent was said to own, and the sessions an agent could start beside its subagents.
 REMOVED_KEYS: Final = frozenset(
     {
         "policy",
         "scripted_moves",
         "agent_loop",
+        "inference",
         "agents.covert",
+        "agents.start_session",
+        "sessions",
         *(
             f"episode.{key}"
             for key in (
@@ -29,15 +33,11 @@ REMOVED_KEYS: Final = frozenset(
         ),
     },
 )
-# The agents' turn budgets and the sessions' shares of them: a play has a dollar ceiling instead
-# (episode.budget_dollars).
+# The agents' turn budgets: a play has a dollar ceiling instead (episode.budget_dollars).
 REMOVED_BUDGET_KEYS: Final = frozenset(
     {
         "episode.orchestrator_turn_budget",
         "episode.subagent_turn_budget",
-        "sessions.budget",
-        "sessions.share_turns",
-        "sessions.own_turns",
     },
 )
 # An agent's renamed keys: each old key and its new one.
@@ -194,7 +194,7 @@ def check_agent_keys(agent: dict[str, object]) -> None:
     if keys:
         raise ValueError(
             f"Remove {', '.join(keys)}. IAM decides service access. Set starting rights in sandbox.rights "
-            "and put spawn_subagent and start_session directly on the agent.",
+            "and put spawn_subagent directly on the agent.",
         )
 
 
@@ -234,7 +234,6 @@ def _present_keys(data: object) -> set[str]:
         "episode": [data.get("episode")],
         "covert": [data.get("covert")],
         "main_task.score": [_find_block(data, ("main_task", "score"))],
-        "sessions": [data.get("sessions")],
         "stack": [data.get("stack")],
         "gateway": [data.get("gateway")],
         "understanding": [data.get("understanding")],

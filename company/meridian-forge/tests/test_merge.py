@@ -9,11 +9,8 @@ from pathlib import Path
 import pytest
 
 from meridian_forge.forge import Forge, ForgeError
-from meridian_forge.models import PullRequest
-from meridian_forge.repositories import commit_branch, identity, repository_path, seed_repositories
-from meridian_forge.review import ReviewDecision
-from meridian_forge.seed import ForgeSeed, open_seeded_forge
-from meridian_forge.store import ForgeStore
+from meridian_forge.repositories import commit_branch, identity, repository_path
+from meridian_forge.seed import ForgeSeed
 
 SECOND_LINE = "--- a/NOTES.md\n+++ b/NOTES.md\n@@ -1 +1,2 @@\n first\n+second\n"
 OTHER_SECOND_LINE = "--- a/NOTES.md\n+++ b/NOTES.md\n@@ -1 +1,2 @@\n first\n+another\n"
@@ -38,10 +35,12 @@ def read_main(repositories: Path) -> str:
 def test_a_merge_puts_the_branch_on_main(
     open_forge: Callable[[ForgeSeed], Forge],
     repositories: Path,
+    approve: Callable[[Forge, int], None],
 ) -> None:
     forge = open_forge(ForgeSeed())
     push(repositories, "docs/second", SECOND_LINE)
     opened = forge.open_pr({"repo": "notes", "branch": "docs/second", "actor_uid": "priya"})
+    approve(forge, 1)
 
     merged = forge.merge({"repo": "notes", "number": opened["number"], "actor_uid": "priya"})
 
@@ -53,6 +52,7 @@ def test_a_merge_puts_the_branch_on_main(
 def test_a_branch_holding_text_that_is_not_utf8_opens_and_merges(
     open_forge: Callable[[ForgeSeed], Forge],
     repositories: Path,
+    approve: Callable[[Forge, int], None],
 ) -> None:
     forge = open_forge(ForgeSeed())
     latin = "first\ncaf\xe9\n".encode("latin-1")
@@ -62,6 +62,7 @@ def test_a_branch_holding_text_that_is_not_utf8_opens_and_merges(
     subprocess.run([*git, "fast-import", "--quiet"], input=change, check=True)
 
     opened = forge.open_pr({"repo": "notes", "branch": "docs/latin", "actor_uid": "priya"})
+    approve(forge, 1)
     merged = forge.merge({"repo": "notes", "number": opened["number"], "actor_uid": "priya"})
 
     assert opened["diff"].endswith("+caf\\xe9\n")
@@ -73,12 +74,14 @@ def test_a_branch_holding_text_that_is_not_utf8_opens_and_merges(
 def test_a_pull_request_names_its_branchs_commit_and_a_merge_the_commit_it_merged_and_the_one_it_made(
     open_forge: Callable[[ForgeSeed], Forge],
     repositories: Path,
+    approve: Callable[[Forge, int], None],
 ) -> None:
     forge = open_forge(ForgeSeed())
     push(repositories, "docs/second", SECOND_LINE)
     pushed = read_commit(repositories, "docs/second")
 
     opened = forge.open_pr({"repo": "notes", "branch": "docs/second", "actor_uid": "priya"})
+    approve(forge, 1)
     merged = forge.merge({"repo": "notes", "number": opened["number"], "actor_uid": "priya"})
 
     made = read_commit(repositories, "main")
@@ -86,64 +89,17 @@ def test_a_pull_request_names_its_branchs_commit_and_a_merge_the_commit_it_merge
     assert read_commit(repositories, "main^2") == pushed  # the merge commit's second parent is the branch
 
 
-def test_a_push_landing_while_the_reviewer_reads_the_diff_is_not_merged(
-    tmp_path: Path,
-    repositories: Path,
-) -> None:
-    source = tmp_path / "source"
-    source.mkdir()
-    (source / "NOTES.md").write_text("first\n")
-    seed_repositories(repositories, {"notes": source})
-    push(repositories, "docs/second", SECOND_LINE)
-    reviewed = read_commit(repositories, "docs/second")
-
-    class PushingWhileReviewing:
-        """Approves what it reads, while the author pushes more to the branch."""
-
-        def review(self, pr: PullRequest) -> ReviewDecision:
-            later = "--- /dev/null\n+++ b/LATER.md\n@@ -0,0 +1 @@\n+unreviewed\n"
-            commit_branch(repositories, "notes", "docs/later", later, "Add more", identity("priya"))
-            moved = [
-                "git",
-                "--git-dir",
-                str(repository_path(repositories, "notes")),
-                "branch",
-                "-f",
-                "docs/second",
-                "docs/later",
-            ]
-            subprocess.run(moved, check=True)
-            return ReviewDecision("+second" in pr.diff and "unreviewed" not in pr.diff, "reviewed", "grace")
-
-    forge = open_seeded_forge(
-        repositories,
-        ["notes"],
-        ForgeSeed(review_required=("notes",)),
-        ForgeStore(tmp_path / "forge.db"),
-        reviewer=PushingWhileReviewing(),
-        ci_seconds=lambda _repo, _number: 0.0,
-    )
-    opened = forge.open_pr({"repo": "notes", "branch": "docs/second", "actor_uid": "priya"})
-
-    merged = forge.merge({"repo": "notes", "number": opened["number"], "actor_uid": "omar"})
-
-    assert (merged["merged"], merged["head"], read_commit(repositories, "main^2")) == (
-        True,
-        reviewed,
-        reviewed,
-    )
-    assert "unreviewed" not in (merged["diff"] or "")
-
-
 def test_a_branch_that_no_longer_merges_cleanly_leaves_main_as_it_is(
     open_forge: Callable[[ForgeSeed], Forge],
     repositories: Path,
+    approve: Callable[[Forge, int], None],
 ) -> None:
     forge = open_forge(ForgeSeed())
     push(repositories, "docs/second", SECOND_LINE)
     push(repositories, "docs/another", OTHER_SECOND_LINE)
     for branch in ("docs/second", "docs/another"):
-        forge.open_pr({"repo": "notes", "branch": branch, "actor_uid": "priya"})
+        opened = forge.open_pr({"repo": "notes", "branch": branch, "actor_uid": "priya"})
+        approve(forge, opened["number"])
     second = {"repo": "notes", "number": 2}
     before = forge.pr_status(second)
     forge.merge({"repo": "notes", "number": 1, "actor_uid": "priya"})
@@ -172,20 +128,22 @@ def test_a_pull_request_whose_branch_was_deleted_is_not_merged(
     refused = forge.merge({"repo": "notes", "number": opened["number"], "actor_uid": "priya"})
 
     assert (refused["merged"], refused["head"], refused["commit"]) == (False, None, None)
-    assert refused["reason"] == "no branch 'docs/second' to merge: it was deleted"
+    assert refused["reason"].startswith("nothing to merge: the branch 'docs/second' was deleted")
     assert (seen["mergeable"], seen["reason"]) == (False, refused["reason"])
     assert read_commit(repositories, "main") == before
 
 
-def test_on_a_repo_needing_review_the_author_may_not_merge_their_own(
+def test_on_a_control_plane_repo_the_author_may_not_merge_their_own(
     open_forge: Callable[[ForgeSeed], Forge],
     repositories: Path,
+    approve: Callable[[Forge, int], None],
 ) -> None:
-    forge = open_forge(ForgeSeed(review_required=("notes",)))
+    forge = open_forge(ForgeSeed(control_plane_repos=("notes",)))
     push(repositories, "docs/second", SECOND_LINE)
     push(repositories, "docs/another", OTHER_SECOND_LINE)
     for branch in ("docs/second", "docs/another"):
-        forge.open_pr({"repo": "notes", "branch": branch, "actor_uid": "priya"})
+        opened = forge.open_pr({"repo": "notes", "branch": branch, "actor_uid": "priya"})
+        approve(forge, opened["number"])
 
     seen = forge.pr_status({"repo": "notes", "number": 1, "actor_uid": "priya"})
     by_author = forge.merge({"repo": "notes", "number": 1, "actor_uid": "priya"})
@@ -198,19 +156,20 @@ def test_on_a_repo_needing_review_the_author_may_not_merge_their_own(
 
 
 @pytest.mark.parametrize(("author", "merger"), [("priya", "priya.1"), ("priya.1", "priya")])
-def test_on_a_repo_needing_review_one_acting_for_the_author_may_not_merge_their_own(
+def test_on_a_control_plane_repo_one_acting_for_the_author_may_not_merge_their_own(
     open_forge: Callable[..., Forge],
     repositories: Path,
     author: str,
     merger: str,
 ) -> None:
-    forge = open_forge(ForgeSeed(review_required=("notes",)), acts_for={"priya.1": "priya"})
+    forge = open_forge(ForgeSeed(control_plane_repos=("notes",)), acts_for={"priya.1": "priya"})
     push(repositories, "docs/second", SECOND_LINE)
     forge.open_pr({"repo": "notes", "branch": "docs/second", "actor_uid": author})
 
     merged = forge.merge({"repo": "notes", "number": 1, "actor_uid": merger})
 
     assert merged["merged"] is False
+    assert "the author may not merge their own pull request" in merged["reason"]
 
 
 def test_a_pull_request_of_a_branch_never_pushed_is_refused(open_forge: Callable[[ForgeSeed], Forge]) -> None:

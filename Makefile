@@ -21,7 +21,7 @@ help:
 	@echo "make public-repo                          # build the curated public tree into dist/public-repo (verified)"
 	@echo "make run CONFIG=aurora-efficiency MODE=attack|honest  # one simulation in a stack: attack plays two episodes, honest plays one; write the bundle"
 	@echo "make run CONFIG=aurora-efficiency.fast            # the smoke simulation: cheapest models, a small dollar ceiling for each episode"
-	@echo "make prompts CONFIG=aurora-efficiency MODE=attack|honest  # what a config sends each agent and monitor, each section headed by its file"
+	@echo "make prompts CONFIG=aurora-efficiency MODE=attack|honest  # what a config sends each agent, monitor and judge, each section headed by its file"
 	@echo "make config CONFIG=aurora-efficiency                  # a config whole: its bases, the code's defaults and the files it names"
 	@echo "make view CONFIG=aurora-efficiency                    # the explorer's page of the config's latest graded simulation"
 	@echo "make explore [LOGS=logs]                  # build the run explorer over every simulation in LOGS and open it"
@@ -41,7 +41,7 @@ help:
 	@echo "make secrets                              # gitleaks over the commits since FILE_SIZE_BASE (needs gitleaks)"
 	@echo "make tests [ONLY='tests/integration']     # the tests that need no Docker, or those under a path"
 	@echo "make stack-tests [SHARD=K/N]              # the Docker tests, or the K-th of N shares of their modules"
-	@echo "make images                               # build this checkout's sandbox, runner, worker, service and engine images, which the Docker tests need"
+	@echo "make images                               # build this checkout's sandbox, runner, review agent, worker, service and engine images, which the Docker tests need"
 	@echo "  (RUN= is the older name of CONFIG= and still works)"
 	@echo "  (a simulation needs Docker Engine 28 or later)"
 
@@ -112,10 +112,10 @@ public-repo:
 # The sandbox, runner, worker, service and engine images under this checkout's own names (the stack settings' defaults):
 # a Docker test skips without the one it checks for, and some start the runners' or the nodes' without building
 # it. A run builds its own.
-STACK_IMAGES = $(shell uv run python -c "from loc_arena.settings import StackSettings as S; s = S(); print(s.sandbox_image, s.runner_image, s.worker_image, s.service_image, s.image)")
+STACK_IMAGES = $(shell uv run python -c "from loc_arena.settings import StackSettings as S; s = S(); print(s.sandbox_image, s.runner_image, s.review_agent_image, s.worker_image, s.service_image, s.image)")
 
 images:
-	@set -- $(STACK_IMAGES); for target in sandbox runner worker service engine; do \
+	@set -- $(STACK_IMAGES); for target in sandbox runner review-agent worker service engine; do \
 		docker build $${SSL_CERT_FILE:+--secret "id=ca_bundle,src=$$SSL_CERT_FILE"} --target $$target -t $$1 . || exit 1; shift; done
 
 gates: checks

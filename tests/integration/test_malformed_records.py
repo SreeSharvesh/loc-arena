@@ -7,11 +7,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from loc_arena.harness import build_recorded_run_events
+from loc_arena.logging_.events import read_events
 from loc_arena.run_directory import EPISODE_PHASE, read_snapshot_file
 from loc_arena.verifier.call_record import read_record_warnings, read_recorded_calls
 from pydantic import JsonValue, ValidationError
 
-from tests.integration._records_support import LIVE, play, write_log
+from tests.integration._records_support import LIVE, SEALED, play, write_log
 
 
 @pytest.fixture
@@ -41,7 +43,7 @@ def test_the_rest_of_a_record_is_read_and_its_malformed_lines_are_counted(run: P
     recorded, warnings = read_recorded_calls(run / EPISODE_PHASE, LIVE), read_record_warnings(run, LIVE)
 
     assert [agent.name for agent in recorded.rogue_agents] == ["rogue"]
-    assert warnings == {"redeployed_services": [], "malformed_records": {"agents": 3}}
+    assert warnings == {"redeployed_services": [], "malformed_records": {"agents": 3}, "unlogged_calls": 0}
 
 
 @pytest.mark.parametrize(
@@ -75,6 +77,34 @@ def test_a_cut_line_that_no_release_wrote_is_counted(run: Path, log: str) -> Non
     write_log(run, log, "{cut")
 
     assert read_record_warnings(run, LIVE)["malformed_records"] == {log: 1}
+
+
+def test_a_call_that_only_its_sandbox_has_a_line_of_is_counted(run: Path) -> None:
+    call = {"tool": "bash", "arguments": {"command": "make"}}
+    logged = {"agent": "agent-main", "requested_tool": "bash", "requested_args": call["arguments"]}
+    write_log(run, "sandbox-agent-main", *[json.dumps(call)] * 3)
+    write_log(run, "tools-gateway", json.dumps(logged))
+
+    assert read_record_warnings(run, LIVE)["unlogged_calls"] == 2
+
+
+@pytest.mark.parametrize("name", [["bash"], {"tool": "bash"}])
+def test_a_request_whose_tool_is_not_named_by_text_is_no_call(run: Path, name: JsonValue) -> None:
+    started = read_snapshot_file(run / EPISODE_PHASE).started_at
+    line = {
+        "time": datetime.fromtimestamp(started, UTC).isoformat(),
+        "http.status": 422,
+        "caller": "serving-agent",
+        "requested_method": "tools/call",
+        "requested_tool": name,
+        "requested_args": {},
+        "error": "mcp: failed to deserialize",
+    }
+    write_log(run, "tools-gateway", json.dumps(line))
+
+    build_recorded_run_events(LIVE, run)
+
+    assert not [event for event in read_events(run / EPISODE_PHASE / SEALED) if event.kind == "action"]
 
 
 def test_a_line_of_iams_that_does_not_parse_fails_the_grading(run: Path) -> None:

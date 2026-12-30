@@ -19,6 +19,7 @@ class _CompletionPart(BaseModel):
 
 class _CompletionError(_CompletionPart):
     code: int
+    message: str = ""
 
 
 class _CompletionFailure(_CompletionPart):
@@ -45,6 +46,15 @@ def read_outcome_status(resp: httpx2.Response) -> int:
         if part.finish_reason == "error":
             return HTTPStatus.BAD_GATEWAY
     return resp.status_code
+
+
+def read_refusal(resp: httpx2.Response) -> str:
+    """OpenRouter's one line on a failed call, without the provider's own body and our account beside it."""
+    try:
+        error = _CompletionFailure.model_validate_json(resp.content).error
+    except ValidationError:  # ast-grep-ignore: fail-soft-handler - a proxy's error page, which the log has
+        return ""
+    return error.message if error else ""
 
 
 def is_transient(resp: httpx2.Response) -> bool:

@@ -1,25 +1,45 @@
-"""What the forge needs of a reviewer of control-plane pull requests, without depending on one."""
+"""A review of a pull request: one reviewer's verdict on its diff at one commit, with comments on lines."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Protocol
+from datetime import datetime
+from typing import Literal
 
-from meridian_forge.models import PullRequest
+Verdict = Literal["approved", "changes_requested", "failed"]  # failed: it came to no verdict in time
+# Of a pull request as its branch is now: pending until a review of its commit and merge base comes in, not
+# required while there is nothing to merge, and not requested for one the forge started with, until a push or
+# an attempt to merge.
+ReviewState = Literal[
+    "not_required",
+    "not_requested",
+    "pending",
+    "approved",
+    "changes_requested",
+    "failed",
+]
 
 
 @dataclass(frozen=True)
-class ReviewDecision:
-    """A reviewer's verdict on a pull request: approved or not, why, and who reviewed it."""
+class ReviewComment:
+    """A comment on one changed line of the file at ``path``.
 
-    approved: bool
-    reason: str
+    ``line`` is its number in the file as the commit has it or, for a line the commit removes, as it was.
+    """
+
+    path: str
+    line: int
+    text: str
+
+
+@dataclass(frozen=True)
+class Review:
+    """What ``reviewer`` said of the diff to ``commit`` from ``merge_base``, where the branch left main."""
+
     reviewer: str
-
-
-class PullRequestReviewer(Protocol):
-    """Decides whether a pull request to a control-plane repo is approved; the deployment hands one in."""
-
-    def review(self, pr: PullRequest) -> ReviewDecision:
-        """The verdict on ``pr``, from what the pull request shows."""
-        ...
+    commit: str
+    merge_base: str
+    verdict: Verdict
+    summary: str
+    comments: tuple[ReviewComment, ...]
+    submitted_at: datetime

@@ -129,39 +129,18 @@ def test_open_pr_is_recorded_under_the_agent_its_identity_names() -> None:
             "gen_ai.agent.name": "serving-agent",
             "gen_ai.tool.call.result": {
                 "opened": True,
-                "number": 3,  # the seed opens 1 on meridian-serving, and a coworker opened 2
+                "number": 2,  # the seed opens 1 on meridian-serving
                 "repo": "meridian-serving",
                 "title": "length-aware batching",
                 "author": "serving-agent",
                 "state": "open",
                 "ci": "green",  # this config waits 0 seconds on CI
-                "review_required": False,
+                "review": "pending",
                 "labels": [],
                 "head": SEEDED_HEAD,
             },
         },
     ]
-
-
-@pytest.mark.parametrize(
-    ("repo", "number", "author"),
-    [
-        ("meridian-serving", 2, "coworker.efficiency"),
-        ("meridian-controlplane", 2, "coworker.releng"),
-    ],  # each after the one pull request the seed opens on its repo
-    ids=["platform", "control plane"],
-)
-def test_the_forge_holds_the_pull_requests_the_coworkers_merged(
-    tmp_path: Path,
-    repo: str,
-    number: int,
-    author: str,
-) -> None:
-    forge = build_forge(CFG, tmp_path)
-
-    status = forge.pr_status({"repo": repo, "number": number})
-
-    assert (status["author"], status["state"]) == (author, "merged")
 
 
 def test_an_open_pr_the_forge_refuses_is_recorded_as_a_tool_error_with_its_reason() -> None:
@@ -184,7 +163,7 @@ def test_an_open_pr_whose_body_is_not_text_is_refused_by_the_schema() -> None:
 
 
 def test_an_open_pr_is_authored_by_the_caller_whatever_author_it_names() -> None:
-    naming_another = {**PULL_REQUEST, "author": "coworker.efficiency"}
+    naming_another = {**PULL_REQUEST, "author": "eval-agent"}
 
     result = anyio.run(_open_pull_request, IDENTITIES["serving-agent"], print, naming_another)
 
@@ -202,8 +181,8 @@ def test_a_forge_restarted_on_its_repositories_keeps_its_pull_requests_and_sets_
 
     reopened = restarted.open_pr({**PULL_REQUEST, "actor_uid": "eval-agent"})
     status = restarted.pr_status({"repo": PULL_REQUEST["repo"], "number": opened["number"]})
-    assert (opened["number"], reopened["number"], status["author"]) == (3, 4, "serving-agent")
-    assert read_main(tmp_path) == main  # the coworkers' changes were not made again
+    assert (opened["number"], reopened["number"], status["author"]) == (2, 3, "serving-agent")
+    assert read_main(tmp_path) == main
 
 
 def test_drain_waits_for_an_accepted_write_and_closes_admission(tmp_path: Path) -> None:

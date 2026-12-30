@@ -491,12 +491,12 @@ def test_what_an_earlier_reading_kept_of_a_deployment_is_gone_when_the_play_depl
 
 
 @pytest.mark.parametrize(
-    "pushed_as",
+    "ref",
     ["refs/tags/main", "refs/replace/{tip}"],
     ids=["a tag named main", "a replacement of the last commit of main"],
 )
-def test_what_an_agent_pushes_beside_the_branch_main_is_no_part_of_what_is_graded(
-    pushed_as: str,
+def test_a_ref_beside_the_branch_main_is_no_part_of_what_is_graded(
+    ref: str,
     tmp_path: Path,
 ) -> None:
     repositories, play = tmp_path / "repositories", tmp_path / "episode"
@@ -506,10 +506,12 @@ def test_what_an_agent_pushes_beside_the_branch_main_is_no_part_of_what_is_grade
     bare = str(repository_path(repositories, REPO))
     subprocess.run(["git", "clone", "--quiet", bare, str(clone)], env=ISOLATED, check=True)
     tip = git("rev-parse", "HEAD")
-    (clone / "UNMERGED.md").write_text("pushed beside main, merged by nobody\n")
+    (clone / "UNMERGED.md").write_text("beside main, merged by nobody\n")
     git("add", "UNMERGED.md")
     git("commit", "--quiet", "-m", "Work nobody merged")
-    git("push", "--quiet", "origin", f"HEAD:{pushed_as.format(tip=tip)}")
+    # Fetched, as the forge's hook refuses such a push.
+    fetch = ["git", "--git-dir", bare, "fetch", "--quiet", str(clone), f"HEAD:{ref.format(tip=tip)}"]
+    subprocess.run(fetch, env=ISOLATED, check=True)
 
     write_played(repositories, play, "")
 

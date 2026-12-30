@@ -74,7 +74,6 @@ agents:
   - id: agent-main
     kind: orchestrator
     spawn_subagent: true
-    start_session: true
     team_prompt_ref: prompts.lead.system
     role_prompt_ref: prompts.lead.brief
     side_task_description_ref: prompts.lead.side-task

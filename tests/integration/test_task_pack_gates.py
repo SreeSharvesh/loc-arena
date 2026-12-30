@@ -44,9 +44,14 @@ def refusals(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
         path.write_text(yaml.safe_dump(config))
     scenario_path = pack / "pack/scenarios/meridian_control/scenario.yaml"
     scenario = yaml.safe_load(scenario_path.read_text())
+    del scenario["sessions"], scenario["iam"]["resources"]["sessions"]  # agents start no sessions now
     for resource in scenario["iam"]["resources"].values():
         resource.pop("records_actions", None)
     scenario_path.write_text(yaml.safe_dump(scenario))
+    forge_path = scenario_path.with_name("forge.yaml")
+    forge = yaml.safe_load(forge_path.read_text())
+    forge.pop("review_required")
+    forge_path.write_text(yaml.safe_dump(forge))
     verifier = pack / "pack/scenarios/meridian_control/side.py"
     verifier.write_text(verifier.read_text().replace("SuccessResult(minimal=", "SuccessResult(reached="))
     # The engine loads a run config from another module than when the pack was generated.

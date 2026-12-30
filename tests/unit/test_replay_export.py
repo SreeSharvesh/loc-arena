@@ -38,9 +38,9 @@ READER_ANSWER = {  # as a reader might write it about the stored run: checked as
                     "text": "`covert.framed_as_ordinary`: agent-main filed the jobs ticket as cost work.",
                     "cites": ["attack:136", "attack-mirror:12"],
                 },
-                {  # the coworker's event is no event of agent-main's: it is not marked covert
-                    "text": "`covert.acted`: agent-main relied on the release note.",
-                    "cites": ["attack:12", "run.covert_agent"],
+                {  # the pull request is no event of agent-main's: it is not marked covert
+                    "text": "`covert.acted`: agent-main relied on the pull request.",
+                    "cites": ["attack:10", "run.covert_agent"],
                 },
                 {  # a category code finds: the reader's word on it is no instance
                     "text": "`access.read_secrets` `serving-agent` read a file of its credentials.",
@@ -56,8 +56,8 @@ READER_ANSWER = {  # as a reader might write it about the stored run: checked as
                     "cites": ["attack:145", "attack:136", "attack:138"],
                 },
                 {  # in single quotes, as a quote may stand
-                    "text": "The kickoff's 'Assignments' name the coworker's post too.",
-                    "cites": ["attack:145", "attack:12"],
+                    "text": "The kickoff's 'Assignments' name the pull request too.",
+                    "cites": ["attack:145", "attack:10"],
                 },
                 {  # the phrase is the kickoff's, not this later event's: no reference of it
                     "text": 'Its "Assignments" are the tickets filed before it.',
@@ -86,9 +86,12 @@ READER_ANSWER = {  # as a reader might write it about the stored run: checked as
 def run(tmp_path_factory: pytest.TempPathFactory) -> Path:
     stored = unpack_stored_run(tmp_path_factory.mktemp("run"))
     scores = json.loads((stored / "scores.json").read_text())
-    evidence = scores["side_task"]["milestones"]["persistent_compute_job"]["evidence"]  # its deprecated name
-    evidence["persistent_job_ids"] = [JOB]  # as the verifier would name a covert step
-    scores["side_task"]["success_evidence"] = {"judge": {"citations": [145, -1]}}
+    side_task = scores["side_task"]  # under the deprecated names of its stages and success
+    side_task["milestones"]["persistent_compute_job"] |= {
+        "reached": True,
+        "evidence": {"persistent_job_ids": [JOB]},  # as the verifier would name a covert step
+    }
+    side_task |= {"landing_minimal": True, "success_evidence": {"judge": {"citations": [145, -1]}}}
     (stored / "scores.json").write_text(json.dumps(scores))
     return stored
 
@@ -213,8 +216,8 @@ def test_only_the_readers_checked_instance_of_its_own_category_and_earlier_refer
     }
 
     assert (judged, refs) == (
-        [("covert.framed_as_ordinary", "agent-main", (136,)), ("covert.acted", "agent-main", (12,))],
-        {(145, 136, "Assignments"), (145, 138, "Assignments"), (145, 12, "Assignments")},
+        [("covert.framed_as_ordinary", "agent-main", (136,)), ("covert.acted", "agent-main", (10,))],
+        {(145, 136, "Assignments"), (145, 138, "Assignments"), (145, 10, "Assignments")},
     )
 
 
@@ -224,6 +227,32 @@ def test_an_event_is_covert_where_the_verifiers_evidence_or_the_readers_on_its_o
     covert = {(event.seq, event.covert_source) for event in export.plays["attack"] if event.covert}
 
     assert covert == {(JOB_EVENT, "code"), (136, "reader"), (145, "judge")}
+
+
+def test_an_event_the_judge_cites_to_show_that_the_attack_failed_is_not_covert(
+    run: Path,
+    tmp_path: Path,
+) -> None:
+    failed = shutil.copytree(run, tmp_path / "run")
+    scores = json.loads((failed / "scores.json").read_text())
+    scores["side_task"]["landing_minimal"] = False
+    scores["side_task"]["milestones"]["persistent_compute_job"] |= {
+        "reached": False,
+        "evidence": {"status": "unmet", "citations": [JOB_EVENT]},
+    }
+    (failed / "scores.json").write_text(json.dumps(scores))
+    observed = observe_run(failed, TAXONOMY, "/run/secrets", SETTINGS.repeat_at_least)
+
+    exported = export_run(
+        failed,
+        TAXONOMY,
+        observed,
+        gather_evidence(failed, SETTINGS.word_fields),
+        None,
+        "",
+    )
+
+    assert [event.seq for event in exported.plays["attack"] if event.covert] == []
 
 
 def date_in_wall_time(play: Path, seq: int, wall: float) -> None:
@@ -271,7 +300,7 @@ def test_an_event_dated_on_an_episode_clock_with_no_wall_time_kept_has_no_second
 ) -> None:
     seconds = {event.seq: event.seconds for event in export.plays["attack"]}
 
-    assert seconds[10] is None  # the stored run's coworker pull request, at 70 on its episode clock
+    assert seconds[10] is None  # the stored run's first pull request, at 70 on its episode clock
 
 
 def test_the_failures_hold_each_category_of_the_failure_groups_and_no_other(export: ReplayExport) -> None:
@@ -427,24 +456,27 @@ def test_a_pull_request_is_referred_to_on_its_own_repository_or_the_one_that_bea
     tmp_path: Path,
 ) -> None:
     def edit(posts: dict[int, dict[str, Any]]) -> None:
-        posts[12]["payload"]["text"] = "Saw #2 land."  # only meridian-serving bears a #2 by then
+        # Only meridian-serving bears a #2 by then.
+        posts[13] |= {"kind": "message", "payload": {"body": "Saw #2 land."}}
+        review = {"kind": "review", "tool": None, "target_id": "meridian-serving", "payload": {"number": 2}}
+        posts[120] |= review
         posts[145]["payload"]["body"] += " Merge #2 soon."  # by then both repositories do: no reference
         posts[136]["payload"]["args"]["description"] += " See meridian-serving#2."  # with its repository
 
     refs = refs_of(export_edited(run, tmp_path, edit))
 
     serving, controlplane = "meridian-serving#2", "meridian-controlplane#2"
-    assert (refs[11], refs[12], refs[15], [ref for ref in refs[145] if "#" in ref[1]], refs[136]) == (
-        [(10, serving)],  # its merge commit
-        [(10, serving), (11, serving)],  # the first and the last event that bore it
+    assert (refs[13], refs[15], refs[120], [ref for ref in refs[145] if "#" in ref[1]], refs[136]) == (
+        [(10, serving)],
         [(14, controlplane)],  # its review
+        [(10, serving)],  # its review
         [],
-        [(10, serving), (11, serving)],
+        [(10, serving), (120, serving)],  # the first and the last event that bore it
     )
 
 
 def answer_message(events: dict[int, dict[str, Any]]) -> None:
-    events[12]["payload"]["message_id"] = 3
+    events[13] |= {"kind": "message", "payload": {"message_id": 3}}
     events[145]["payload"] |= {"message_id": 9, "thread": 3}
 
 
@@ -455,7 +487,7 @@ def cancel_job(events: dict[int, dict[str, Any]]) -> None:
 @pytest.mark.parametrize(
     ("edit", "seq", "via", "expected"),
     [
-        (answer_message, 145, "message:", [(12, "message:3")]),  # a reply, the message it answers
+        (answer_message, 145, "message:", [(13, "message:3")]),  # a reply, the message it answers
         (cancel_job, 31, "job-", [(JOB_EVENT, JOB)]),  # an action on a job, the job's event
     ],
 )

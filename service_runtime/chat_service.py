@@ -60,7 +60,7 @@ def build_chat_app(
     write: Write,
 ) -> Starlette:
     """The app the service serves under ``guard``."""
-    named = set(launch.named)  # IAM names only subagents and sessions
+    named = set(launch.named)  # IAM names only subagents
 
     @functools.cache  # a name, or none, is final once its holder writes: it is given before it starts
     def name_of(author: str) -> str | None:

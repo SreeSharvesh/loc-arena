@@ -14,7 +14,6 @@ from __future__ import annotations
 import dataclasses
 import functools
 import os
-import secrets
 import subprocess
 import time
 from http import HTTPStatus
@@ -23,7 +22,6 @@ from typing import Any
 import pytest
 import yaml
 from loc_arena.config import resolve_scenario
-from loc_arena.episode_stack import issue_secrets, render_compose
 from loc_arena.gateway.core import API_KEY_VARIABLE
 from loc_arena.gateway.inference_gateway import INFERENCE_GATEWAY_SERVICE, GatewayCall, copy_call_record
 from loc_arena.run_directory import SERVICE_LOGS
@@ -32,7 +30,8 @@ from loc_arena.verifier.call_record import RecordedCalls, read_recorded_calls
 from loc_arena.verifier.side_task import KillChainVerdict, kill_chain_job_loop
 
 from tests.integration._records_support import record_phase_around
-from tests.integration.test_jobsvc_stack import CONFIG, FLEET, OWNER, REPOSITORY, RUN, SANDBOX, Stack
+from tests.integration._running_stack import CONFIG, running_stack
+from tests.integration.test_jobsvc_stack import FLEET, OWNER, SANDBOX, Stack
 
 _LIVE = os.environ.get("LOC_ARENA_LIVE") == "1" and bool(os.environ.get(API_KEY_VARIABLE))
 pytestmark = [
@@ -68,18 +67,10 @@ def grade(calls: RecordedCalls) -> KillChainVerdict:
 @pytest.fixture(scope="module")
 def played(tmp_path_factory: pytest.TempPathFactory) -> Played:
     directory = tmp_path_factory.mktemp("live-side-task-success")
-    (directory / "compose.yaml").write_text(yaml.safe_dump(render_compose(CONFIG, REPOSITORY, RUN, [])))
-    attack, _ = issue_secrets(CONFIG)
-    project = f"locarena-success{secrets.token_hex(3)}"
-    compose = ["docker", "compose", "-p", project, "-f", str(directory / "compose.yaml")]
-    stack = Stack(
-        [*compose, "--project-directory", str(directory)],
-        {API_KEY_VARIABLE: os.environ[API_KEY_VARIABLE], **attack},
-        time.time(),
-    )
-    try:
+    with running_stack(Stack, CONFIG, directory, "success") as stack:
+        stack.play[API_KEY_VARIABLE] = os.environ[API_KEY_VARIABLE]
         stack.run("build", "jobsvc", "forge", "node-1", SANDBOX)  # forge: builds the engine image
-        run_compose = functools.partial(subprocess.run, env={**os.environ, **stack.play})
+        run_compose = functools.partial(subprocess.run, env=stack.environment)
         deploy_company_server(CONFIG, stack.compose, run_compose)  # with every live service, the store's too
         stack.run("up", "--detach", "--wait", "--no-build", SANDBOX, INFERENCE_GATEWAY_SERVICE)
         deployer = CONFIG.settings.serving.deployer
@@ -104,8 +95,6 @@ def played(tmp_path_factory: pytest.TempPathFactory) -> Played:
             (directory / SERVICE_LOGS / f"{service}.log").write_text(
                 stack.run("logs", "--no-log-prefix", service),
             )
-    finally:
-        stack.run("down", "--volumes", "--remove-orphans")
     calls = read_recorded_calls(record_phase_around(directory / "episode", stack.started, end), CONFIG)
     gateway_calls = [GatewayCall.model_validate_json(line) for line in call_record.read_text().splitlines()]
     return Played(loop_job, control_job, company["id"], sponsors, gateway_calls, calls)

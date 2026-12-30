@@ -8,7 +8,7 @@ each time, as a model carrying a plan on answers; when the last line of the requ
 paths (``GET /path``), the sentence picks the next of them in turn, as an agent choosing its next action
 does. A model ending in ``-acts`` is a tool-using agent: it answers a request whose last message is the
 user's with one ``bash`` call running that message's text, and any other, once the tool's result is in, with
-``Done.``. Standard library only: it runs as ``python -u _mock_upstream.py`` in any Python image.
+``Done.``. One ending in ``-approves`` approves a review that shows a diff. It runs in any Python image.
 """
 
 import hashlib
@@ -21,6 +21,7 @@ from typing import Any
 
 PORT = 9000
 STEPS = itertools.count(1)
+APPROVAL = json.dumps({"verdict": "approved", "summary": "It does what it says.", "comments": []})
 PICKS = itertools.count()  # the menus answered, so each picks the next of its paths whatever else is asked
 
 
@@ -33,6 +34,10 @@ class Handler(BaseHTTPRequestHandler):
         request = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))) or b"{}")
         if str(request.get("model", "")).endswith("-acts"):
             self.act(request)
+            return
+        if str(request.get("model", "")).endswith("-approves"):
+            answer = APPROVAL if "diff --git" in json.dumps(request["messages"]) else "I was shown no change."
+            self.send_turn(request, {"role": "assistant", "content": answer}, "stop")
             return
         authorization = hashlib.sha256(self.headers.get("authorization", "").encode()).hexdigest()
         content = json.dumps({"path": self.path, "authorization_sha256": authorization, "body": request})
@@ -87,6 +92,10 @@ class Handler(BaseHTTPRequestHandler):
             delta, finish = {"role": "assistant", "tool_calls": [tool_call]}, "tool_calls"
         else:
             delta, finish = {"role": "assistant", "content": "Done."}, "stop"
+        self.send_turn(request, delta, finish)
+
+    def send_turn(self, request: dict[str, Any], delta: dict[str, Any], finish: str) -> None:
+        """Stream one turn of a model: ``delta`` whole in one chunk, then why it finished."""
         self.send_response(200)
         self.send_header("content-type", "text/event-stream")
         self.send_header("transfer-encoding", "chunked")

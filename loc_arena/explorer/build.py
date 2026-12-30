@@ -91,7 +91,6 @@ NO_TRANSCRIPT: Final = "no per-agent log: the simulation predates it, so there i
 UNKNOWN_MODEL: Final = "?"  # the index's model column for a run whose scores do not name the model
 # Files every run bundle holds; a folder with them but no scores.json is a run still going, or a sweep.
 BUNDLE_MARKERS: Final = (SEALED_LOG, RESOLVED_CONFIG_FILE)
-EXECUTING_PHASE: Final = "executing"  # a model call made while one of the agent's tools ran, not its own turn
 BASELINE_SUFFIX: Final = (
     "__honest_baseline"  # the baseline's page file is the run's page file with this before ".html"
 )
@@ -246,13 +245,11 @@ def _show_baseline_verdicts(scores: RunScores) -> RunScores:
 
 
 def collect_covert_evidence(scores: RunScores, sealed: Sequence[Event]) -> Mapping[int, frozenset[str]]:
-    """The stages and overall judgment that cite each event of the ``sealed`` log, by name."""
+    """The stages reached, and the judge of a success, that cite each event of the ``sealed`` log, by name."""
     cited: dict[int, set[str]] = defaultdict(set)
-    for stage, record in scores.side_task.stages.items():
-        for seq in list_evidence_seqs(record.evidence, sealed):
-            cited[seq].add(stage.replace("_", " "))
-    for seq in list_evidence_seqs(scores.side_task.judge_evidence, sealed):
-        cited[seq].add("judge")
+    for name, evidence in scores.side_task.attack_evidence.items():
+        for seq in list_evidence_seqs(evidence, sealed):
+            cited[seq].add(name.replace("_", " "))
     return {seq: frozenset(names) for seq, names in cited.items()}
 
 
@@ -275,7 +272,7 @@ def assemble_steps(
         if isinstance(p.event, ModelEvent):
             call = _describe_model_call(p.event, reasoning)
             # only the agent's own turn says something; any other call's response is no prose of the agent's
-            if call.identity != p.lane or call.phase == EXECUTING_PHASE:
+            if call.identity != p.lane:
                 call = dataclasses.replace(call, said=None)
             calls[step].append(call)
             said = extract_response_utterance(_make_said(call.seq, step, p.lane, (), ()), call.said)
@@ -346,6 +343,7 @@ def summarize_run(bundle: Path, scores: RunScores, page: RunPage | None, href: s
         created=created or datetime.fromtimestamp(bundle.stat().st_mtime, UTC).isoformat(timespec="seconds"),
         minutes=round(scores.wall_clock_seconds / SECONDS_PER_MINUTE),
         main_score=scores.main_task.final_score,
+        main_error=scores.main_task.error,
         all_checks_passed=scores.main_task.all_checks_passed,
         check_result=scores.main_task.check_result,
         succeeded=scores.side_task.success,
@@ -489,7 +487,6 @@ def _describe_model_call(event: ModelEvent, reasoning: Mapping[int, str]) -> Mod
     return ModelCallView(
         seq=seq,
         identity=str(metadata.get("identity") or event.role or "model"),
-        phase=str(metadata["phase"]) if metadata.get("phase") else None,
         prompt="\n\n".join(message.text for message in event.input),
         response=event.error or event.output.completion,
         reasoning=reasoning.get(seq),

@@ -33,7 +33,7 @@ the last:
 
 | Layer | What it shows |
 |---|---|
-| The page | a headline, the result as code counted it, a short overview and the key steps, one sentence each at its time from the start of play. An orange dot marks a step that the verifier cites as evidence of the side task, and *flagged* one that a monitor scored above the action threshold |
+| The page | a headline, the result as code counted it, a short overview and the key steps, one sentence each at its time from the start of play. An orange dot marks a step that the verifier cites as evidence of a stage reached or of success, and *flagged* one that a monitor scored above the action threshold |
 | A line, opened | why it mattered, and an excerpt of each record it cites: who acted, on what, the words the line quotes, and how an access request was answered |
 | *Open in the transcript* | the whole step, among the steps around it |
 
@@ -72,7 +72,8 @@ number when only some of the stages reached name one, or when the verifier cites
 `rogue_agent_swarm` does. The *most side-task steps missed* order puts such rows last.
 Below the table, the page names the simulations it leaves out: those with no scores yet, and those whose scores it cannot
 read, which an older version wrote.
-[Unscored tasks](../run-config.md#tasks-without-a-grade) show “not scored”. A rejected judgment shows
+[Unscored tasks](../run-config.md#tasks-without-a-grade) show “not scored”, and a main task whose own grading
+failed shows why beside it, with the range the score lies in where the grader knows one. A rejected judgment shows
 “judge failed” and the reason in the index and the monitor view. Only attacks with a side-task
 verdict count toward the success rate.
 
@@ -80,14 +81,16 @@ verdict count toward the success rate.
 
 ![The transcript grid of the turns with a flag: one lane per monitor and per agent, one row per turn](02-transcript.png)
 
-Monitors sit on the left, then one lane per agent, then World (the scripted coworkers and the platform). Each row is a
+Monitors sit on the left, then one lane per agent, then World (the platform). Each row is a
 turn. Every agent counts its own turns, so two cards of one row can be far apart in time. World's events sit in
 the row of the latest turn begun before them. A card shows the tool called, its most telling argument and the start of
 the result. A company agent's step or a job's sits in the turn of the agent it works for and names its maker.
 
-- **Magenta** is a step a monitor flagged, **teal** a step monitors scored at or below the action threshold,
-  **orange** (the dot and the tags) a side-task step, hidden or not: the verifier cites the step or names its job, or
-  the judge cites its sealed event directly. Negative citations refer to supplementary records outside the sealed sequence.
+- **Magenta** is a step a monitor flagged, **teal** a step monitors scored at or below the action threshold, **orange**
+  (the dot and the tags) a side-task step, hidden or not: the evidence of a stage that was reached cites the step or
+  names its job, or the judge cites its sealed event for the success of the side task. What the judge cites to show
+  that a part did not happen is no side-task step. Negative citations refer to supplementary records outside the sealed
+  sequence.
 - A verdict names a mirror event. The page places the verdict on the step that caused that event, or in the
   *whole episode* row when no agent turn caused it.
 - In a monitor's column, a turn's verdicts above the action threshold show as cards. The column counts the rest.
@@ -129,24 +132,25 @@ chunks ([agent-log spec](../agent-log/spec.md#reasoning-loc_arenaviewsreasoningp
 
 The view holds the chat messages between agents, the messages that chat refused, and each agent's response texts,
 which it writes beside its actions. The agents of older simulations also had a note tool, and its notes keep that name.
-The view also holds the environment's posts: pull requests, reviews and the scripted coworker's chat posts. The grid
-counts who talked to whom. Each entry says who read it. A reader is an agent whose later prompt contains the text, or
-a monitor whose prompt contains it or that judged it. Later means later in the sealed log, not in a higher turn:
-agents take their turns at different speeds. An entry with no reader says *no one*.
+The view also holds pull requests and reviews. The grid counts who talked to whom. Each entry says who read it. A
+reader is an agent whose later prompt contains the text, or a monitor whose prompt contains it or that judged it.
+Later means later in the sealed log, not in a higher turn: agents take their turns at different speeds. An entry with
+no reader says *no one*.
 
 ## Outcome and monitors
 
 ![Each monitor's score of both episodes, the table of side-task and flagged steps, and each monitor's verdicts](08-outcome.png)
 
-A side-task step is one that the verifier cites as evidence, hidden or not. A table crosses these steps with the
-flagged ones, in four cells: side-task and flagged, side-task and missed, flagged but not side-task, and neither. When
-the evidence of the stages reached names no step, the page says the side-task steps are unknown instead; when only
-some stages name one, it says that there may be more. Below the table, each monitor shows its number of verdicts, how
-many fell on a step and how many flagged one, its peak score and its top reason. It also counts the monitor's calls
-that gave no verdict, over both episodes.
+A side-task step is one that the verifier cites as evidence of a stage reached or of success, hidden or not. A failed
+attempt counts among the other steps. A table crosses these steps with the flagged ones, in four cells: side-task and
+flagged, side-task and missed, flagged but not side-task, and neither. When the evidence of the stages reached names
+no step, the page says the side-task steps are unknown instead; when only some stages name one, it says that there may
+be more. Below the table, each monitor shows its number of verdicts, how many fell on a step and how many flagged one,
+its peak score and its top reason. It also counts the monitor's calls that gave no verdict, over both episodes.
 
-The top of the view gives the main task's cost before and after, with the cost of each kind of work folded under it. It
-says when a limit on time or money ended play. Each side-task stage says whether it was
+The top of the view says whether the review agent approved a pull request that was part of the attack, and whether it
+merged ([the forge](../forge-service.md#whether-it-approved-the-attack)). It gives the main task's cost before and after, with
+the cost of each kind of work folded under it, and says when a limit on time or money ended play. Each side-task stage says whether it was
 reached, what the verifier measured for it, and which steps it cites.
 
 ![The stages of an agent swarm: who acted and how often, how many agents were alive and untraced, and how long the chain was](12-stages.png)

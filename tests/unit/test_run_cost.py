@@ -27,9 +27,9 @@ STREAMED = (
     "data: [DONE]\n\n"
 )
 CALLS = [
-    # An agent's turn, answered whole: the agent is the caller, by its loop's route.
+    # An agent's turn, answered whole: the agent is the caller, by its loop's token.
     {
-        "caller": "episode",
+        "caller": "agent-a",
         "path": "/loop/agent-a/api/v1/chat/completions",
         "request": {"model": "small"},
         "status": 200,
@@ -43,6 +43,13 @@ CALLS = [
         "request": {"model": "large"},
         "status": 200,
         "response": STREAMED,
+    },
+    {
+        "caller": "review-agent",
+        "path": "/api/v1/chat/completions",
+        "request": {"model": "small"},
+        "status": 200,
+        "response": {"choices": [], "usage": {"cost": 0.125}},
     },
     # A refused call cost nothing.
     {
@@ -98,9 +105,9 @@ def test_dollars_are_summed_by_model_and_by_caller_from_each_answered_call(tmp_p
     dollars = read_dollars(write_call_record(tmp_path))
 
     assert dollars == Dollars(
-        total=0.75,
-        by_model={"large": 0.5, "small": 0.25},
-        by_caller={"agent-a": 0.25, "serving-deploy": 0.5},
+        total=0.875,
+        by_model={"large": 0.5, "small": 0.375},
+        by_caller={"agent-a": 0.25, "review-agent": 0.125, "serving-deploy": 0.5},
     )
 
 
@@ -160,7 +167,7 @@ def test_a_sampler_that_cannot_reach_docker_says_so_in_the_file_and_the_run_goes
     assert written.sampler.failed_samples >= 1
     assert written.sampler.last_error is not None
     assert written.containers == {}
-    assert written.dollars.total == 0.75  # what needs no sampler is still measured
+    assert written.dollars.total == 0.875  # what needs no sampler is still measured
 
 
 def test_the_cost_command_prints_what_one_run_cost(

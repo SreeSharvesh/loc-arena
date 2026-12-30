@@ -309,7 +309,9 @@ def test_each_manifest_covers_exactly_the_tools_the_scenario_serves(
     service: LiveService,
 ) -> None:
     manifest = load_manifest(json.loads(Path(manifest_path(config, service.name)).read_text()))
-    check_coverage(manifest, None, set(service.tools))  # its routes, if any, are its HTTP app's to check
+    reviewers_own = {"submit_review"} if service.name == "forge" else set()  # which no agent is offered
+    # Its routes, if any, are its HTTP app's to check.
+    check_coverage(manifest, None, {*service.tools, *reviewers_own})
 
 
 def test_each_record_names_the_iam_decision_it_was_made_under(world: World) -> None:

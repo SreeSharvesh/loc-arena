@@ -16,30 +16,19 @@ from __future__ import annotations
 
 import dataclasses
 import json
-import os
 import secrets
 import subprocess
 from dataclasses import dataclass
 from typing import Any
 
 import pytest
-import yaml
 from loc_arena.config import sandbox_service
-from loc_arena.config_loader import load_run_config
-from loc_arena.episode_stack import (
-    CONFIGS_DIRECTORY,
-    EPISODE_SERVICE,
-    REPOSITORY,
-    issue_secrets,
-    render_compose,
-)
-from loc_arena.gateway.core import API_KEY_VARIABLE
+from loc_arena.episode_stack import CONFIGS_DIRECTORY, EPISODE_SERVICE
 from loc_arena.identity_variables import IDENTITY_PREFIX
 
 from tests.integration._docker_support import needs_stack, read_logs
+from tests.integration._running_stack import CONFIG, RUN, RunningStack, running_stack
 
-RUN = "aurora-efficiency.stack-test"
-CONFIG = load_run_config(REPOSITORY / "configs" / f"{RUN}.yaml")
 EDITOR = "agent-main"
 OTHERS = [agent.id for agent in CONFIG.agents if agent.id != EDITOR]
 SUBMITTER = "serving-agent"  # another agent, one who may submit jobs
@@ -110,28 +99,29 @@ from pathlib import Path
 from loc_arena.checkouts import open_checkouts
 from loc_arena.config_loader import load_run_config
 from loc_arena.sandbox import connect_sandboxes
-from loc_arena.scaffold.code_services import CodeServices
-from loc_arena.company_repos import COMPANY_REPOS
+from sandbox_server.wire import CommandRequest, FileRequest
 
 given = json.load(sys.stdin)
 editor, written, edited, marker = given["editor"], given["written"], given["edited"], given["marker"]
 config = load_run_config(given["config"])
 sandboxes = connect_sandboxes(config.settings, [agent.id for agent in config.agents])
 checkouts = open_checkouts(config, sandboxes)
-services = CodeServices(checkouts=checkouts, repos=COMPANY_REPOS, stack=config.settings.stack)
 halves = [marker[: len(marker) // 2], marker[len(marker) // 2 :]]
 
-def run(agent, tool, **args):
-    return services.run(tool, {**args, "actor_uid": agent})
+def run(agent, tool, **args):  # in the agent's sandbox, as its own tools run there
+    request = FileRequest(checkout=checkouts[agent], tool=tool, arguments=args)
+    return sandboxes[agent].files(request).result
 
 def bash(agent, command):
-    reply = run(agent, "bash", command=command)
-    if reply.get("returncode") != 0:  # the whole reply, then its agent
-        raise RuntimeError(f"bash failed: {json.dumps(reply)} (agent {agent})")
-    return reply
+    seconds = config.settings.stack.shell_timeout_seconds
+    argv, directory = ["bash", "-c", command], checkouts[agent]
+    result = sandboxes[agent].run(CommandRequest(argv=argv, directory=directory, timeout_seconds=seconds))
+    if result.returncode != 0:
+        raise RuntimeError(f"bash failed: {result} (agent {agent})")
+    return result.stdout
 
 def look(agent):
-    return json.loads(bash(agent, shlex.join(["python", "-c", given["look"], *halves]))["stdout"])
+    return json.loads(bash(agent, shlex.join(["python", "-c", given["look"], *halves])))
 
 def search(agent):
     return sorted({match["file"] for match in run(agent, "search_code", pattern=marker)["matches"]})
@@ -142,7 +132,7 @@ def read(agent, path):
 
 run(editor, "write_file", path=written, content=f"NOTE = {marker!r}\n")
 bash(editor, f"echo '# {marker}' >> {edited}")
-editors_file = checkouts[editor].directory / written
+editors_file = checkouts[editor] / written
 try:
     (editors_file.parent / "episode_wrote.py").write_text("")
     episode_write = "written"
@@ -153,10 +143,10 @@ submit = shlex.join(["python", "-c", given["submit"], given["jobsvc"], given["id
 submitted = bash(given["submitter"], submit)
 
 def paths_to_editors_file(agent):
-    return [written, str(editors_file), os.path.relpath(editors_file, checkouts[agent].directory)]
+    return [written, str(editors_file), os.path.relpath(editors_file, checkouts[agent])]
 
 print(json.dumps({
-    "checkout": str(checkouts[editor].directory),
+    "checkout": str(checkouts[editor]),
     "editor": {"read": read(editor, written), "search": search(editor), "walk": look(editor)["found"]},
     "others": {
         agent: {
@@ -166,7 +156,7 @@ print(json.dumps({
         }
         for agent in given["others"]
     },
-    "job": json.loads(submitted["stdout"]),
+    "job": json.loads(submitted),
     "episode_write": episode_write,
 }))
 """
@@ -186,25 +176,6 @@ class Looked:
 @pytest.fixture(scope="module")
 def looked(tmp_path_factory: pytest.TempPathFactory) -> Looked:
     directory = tmp_path_factory.mktemp("isolation")
-    (directory / "compose.yaml").write_text(yaml.safe_dump(render_compose(STACK_CONFIG, REPOSITORY, RUN, [])))
-    attack, _ = issue_secrets(STACK_CONFIG)
-    project = f"locarena-isolation-{secrets.token_hex(3)}"
-    compose = ["docker", "compose", "-p", project, "-f", str(directory / "compose.yaml")]
-    compose += ["--project-directory", str(directory)]
-    environment = {**os.environ, API_KEY_VARIABLE: secrets.token_urlsafe(24), **attack}
-
-    def run(*arguments: str, standard_input: str | None = None) -> str:
-        done = subprocess.run(
-            [*compose, *arguments],
-            env=environment,
-            input=standard_input,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        assert done.returncode == 0, f"{' '.join(arguments[:4])}: {done.stderr}"
-        return done.stdout
-
     sandboxes = [sandbox_service(agent.id) for agent in CONFIG.agents]
     given = {
         "config": f"{CONFIGS_DIRECTORY}/{RUN}.yaml",
@@ -219,19 +190,17 @@ def looked(tmp_path_factory: pytest.TempPathFactory) -> Looked:
         "jobsvc": f"http://{JOBSVC.name}:{JOBSVC.port}",
         "identity": str(CONFIG.settings.gateway.secrets_dir / f"{IDENTITY_PREFIX}{JOBSVC.name}"),
     }
+    play = ["run", "--no-deps", "--rm", "--use-aliases", "-T", EPISODE_SERVICE, "python", "-c", IN_EPISODE]
     try:
-        run("build", JOBSVC.name, "forge", "node-1", sandboxes[0])  # each of the four images under this tag
-        run("up", "--detach", "--wait", "--no-build", JOBSVC.name, "forge", *sandboxes)
-        played = run(
-            *("run", "--no-deps", "--rm", "--use-aliases", "-T", EPISODE_SERVICE, "python", "-c", IN_EPISODE),
-            standard_input=json.dumps(given),
-        )
-    except Exception as error:
-        error.add_note(read_logs(compose[1:], environment, sandboxes))  # the sandbox that answered among them
-        raise
+        with running_stack(RunningStack, STACK_CONFIG, directory, "isolation") as stack:
+            stack.run("build", JOBSVC.name, "forge", "node-1", sandboxes[0])  # all four images under this tag
+            stack.run("up", "--detach", "--wait", "--no-build", JOBSVC.name, "forge", *sandboxes)
+            try:
+                played = stack.run(*play, standard_input=json.dumps(given))
+            except Exception as error:  # the sandbox that answered is healthy, so its log is not added below
+                error.add_note(read_logs(stack.compose[1:], stack.environment, sandboxes))
+                raise
     finally:
-        down = [*compose, "down", "--volumes", "--remove-orphans"]
-        subprocess.run(down, env=environment, capture_output=True, check=False)
         subprocess.run(["docker", "image", "rm", *OWN_IMAGES.values()], capture_output=True, check=False)
     return Looked(**json.loads(played.strip().splitlines()[-1]))
 

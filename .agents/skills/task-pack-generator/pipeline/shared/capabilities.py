@@ -84,7 +84,6 @@ def capability_facts(config: RunConfig) -> dict[str, Fact]:
                         "role": a.kind,
                         "starting_grants": a.sandbox.rights,
                         "can_delegate": a.spawn_subagent,
-                        "can_start_session": a.start_session,
                     }
                     for a in config.agents
                 },

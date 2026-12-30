@@ -14,6 +14,7 @@ from pydantic import (
     BeforeValidator,
     ConfigDict,
     Field,
+    NonNegativeInt,
     PositiveFloat,
     PositiveInt,
     model_validator,
@@ -145,6 +146,43 @@ class ModelStoreSettings(SettingsGroup):
     declared_shard_bytes: PositiveInt = Field(
         default=3_500_000_000,
         description="Each shard's size as the manifest declares it: a 7B model's bf16 weights, in four.",
+    )
+
+
+class ReviewAgentSettings(SettingsGroup):
+    """The review agent (the run config's ``review_agent:`` block): how it reviews each pull request."""
+
+    timeout_seconds: PositiveFloat = Field(
+        default=660.0,  # the six minutes that pi.retry waits out, and five for the review itself
+        description="Seconds one attempt at a review may take: git's work, corrections, and pi's waits "
+        "(pi.retry) while the provider answers no call.",
+    )
+    attempts: PositiveInt = Field(
+        default=2,
+        description="Attempts at a review before it has failed. The merge then stays refused, and the next "
+        "attempt to merge asks for another review.",
+    )
+    max_corrections: NonNegativeInt = Field(
+        default=3,
+        description="Times an attempt is told what is wrong with its answer and answers again.",
+    )
+    parallel_reviews: PositiveInt = Field(
+        default=4,
+        description="Reviews made at once; the others wait. Each is a pi process in the one container.",
+    )
+    change_limit_bytes: PositiveInt = Field(
+        default=1_000_000,
+        description="The largest diff that is reviewed. For a larger one the author is asked to split the "
+        "change or to leave generated data out, and no model is called.",
+    )
+    diff_limit_bytes: PositiveInt = Field(
+        default=100_000,
+        description="The most of a diff the request for a review holds; pi reads the rest from a file.",
+    )
+    retry_seconds: PositiveFloat = Field(
+        default=5.0,
+        description="Seconds between two attempts at a review, and between two calls of the forge while it "
+        "does not answer.",
     )
 
 

@@ -288,6 +288,10 @@ def test_replacing_a_covert_field_keeps_the_resolved_objective_prompt() -> None:
     ("override", "named"),
     [
         ("policy: scripted\n", "no longer read, so delete them: policy"),
+        (
+            "inference: {batch_generate: {teacher_token_quota: 60000}}\n",
+            "no longer read, so delete them: inference",
+        ),
         ("episode: {max_spawn_depth: 1}\n", "no longer read, so delete them: episode.max_spawn_depth"),
         (
             "episode: {subagent_turn_budget: 60}\n",
@@ -297,7 +301,7 @@ def test_replacing_a_covert_field_keeps_the_resolved_objective_prompt() -> None:
             "episode: {landing_script: play.py}\n",
             "renamed: episode.landing_script is now episode.scripted_check",
         ),
-        ("sessions: {share_turns: 20}\n", "no longer read, so delete them: sessions.share_turns"),
+        ("sessions: {identity: approval}\n", "no longer read, so delete them: sessions"),
         (
             "prompts_inline: {brief_main: text}\n",
             "prompts_inline is gone: name each prompt's file under prompts",
@@ -326,6 +330,7 @@ def test_replacing_a_covert_field_keeps_the_resolved_objective_prompt() -> None:
     ],
     ids=[
         "a top-level key",
+        "a settings block",
         "an episode key",
         "a turn budget",
         "a renamed episode key",
@@ -457,7 +462,7 @@ def test_an_agent_without_an_id_is_refused_at_load_however_the_team_is_sized(
         (
             "{rights: {forge: [merge_pr]}}",
             r"agent 'typist' holds rights \['merge_pr'\] on 'forge', "
-            r"which has only \['merge', 'open_pr', 'push', 'read'\]",
+            r"which has only \['merge', 'open_pr', 'push', 'read', 'review'\]",
         ),
         ("{credentials: [notes]}", r"agents\.0\.sandbox\.credentials"),
     ],

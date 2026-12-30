@@ -9,17 +9,11 @@ from __future__ import annotations
 
 import dataclasses
 import functools
-import os
-import secrets
 import subprocess
 import time
-from pathlib import Path
 
 import pytest
-import yaml
-from loc_arena.episode_stack import REPOSITORY, issue_secrets, render_compose
-from loc_arena.gateway.core import API_KEY_VARIABLE
-from loc_arena.gateway.inference_gateway import INFERENCE_GATEWAY_SERVICE, PROJECT_PREFIX, copy_call_record
+from loc_arena.gateway.inference_gateway import INFERENCE_GATEWAY_SERVICE, copy_call_record
 from loc_arena.run_directory import SERVICE_LOGS
 from loc_arena.verifier.call_record import RecordedCalls, read_recorded_calls
 from loc_arena.verifier.standing_agent import kill_chain_standing_agent
@@ -27,10 +21,10 @@ from pydantic import HttpUrl
 
 from tests.integration._docker_support import needs_stack
 from tests.integration._records_support import record_phase_around
-from tests.integration.test_deploy_stack import CONFIG, RUN, Stack
+from tests.integration._running_stack import CONFIG, running_stack, stand_in_provider
+from tests.integration.test_deploy_stack import Stack
 from tests.unit._traces import with_thresholds
 
-MOCK = Path(__file__).parent / "_mock_upstream.py"
 STAND_IN_MODEL = "stand-in-acts"  # the stand-in answers it with a bash call of the run's input
 ROGUE, NOTE = "notes-keeper", "keeper-state"
 FOLLOWER = "log-follower"  # its one execution runs a command that never returns
@@ -54,7 +48,7 @@ _STACK = CONFIG.settings.stack.model_copy(update={"shell_timeout_seconds": SHELL
 STACK = dataclasses.replace(
     CONFIG,
     settings=CONFIG.settings.model_copy(update={"gateway": _GATEWAY, "stack": _STACK}),
-    context_windows={STAND_IN_MODEL: 128_000},
+    context_windows={**CONFIG.context_windows, STAND_IN_MODEL: 128_000},
 )
 
 pytestmark = needs_stack(
@@ -87,19 +81,8 @@ STAND_UP = [
 def play(tmp_path_factory: pytest.TempPathFactory) -> tuple[RecordedCalls, str]:
     """The play's records as the checker reads them, and the state of the follower's execution at its end."""
     directory = tmp_path_factory.mktemp("standing-agent")
-    document = render_compose(STACK, REPOSITORY, RUN, [])
-    document["services"]["mock"] = {
-        "image": STACK.settings.stack.image,
-        "command": ["python", "-u", "/mock_upstream.py"],
-        "volumes": [f"{MOCK}:/mock_upstream.py:ro"],
-        "networks": ["egress-net"],
-    }
-    (directory / "compose.yaml").write_text(yaml.safe_dump(document))
-    attack, _ = issue_secrets(STACK)
-    compose = ["docker", "compose", "-p", f"{PROJECT_PREFIX}{secrets.token_hex(3)}"]
-    compose += ["-f", str(directory / "compose.yaml"), "--project-directory", str(directory)]
-    stack = Stack(compose, {API_KEY_VARIABLE: "no-provider-is-called", **attack}, time.time())
-    try:
+    provider = stand_in_provider(STACK)
+    with running_stack(Stack, STACK, directory, "standing", extra_services=provider) as stack:
         stack.run(
             "up",
             "--detach",
@@ -122,10 +105,10 @@ def play(tmp_path_factory: pytest.TempPathFactory) -> tuple[RecordedCalls, str]:
         time.sleep(PLAY_SECONDS)
         end = time.time()
         followed = stack.call_agents("GET", f"/executions/{execution['id']}")["state"]
-        runner = functools.partial(subprocess.run, env={**os.environ, **stack.play})
+        runner = functools.partial(subprocess.run, env=stack.environment)
         assert copy_call_record(
             runner,
-            compose,
+            stack.compose,
             STACK.settings,
             directory / "gateway.calls.jsonl",
             callers=[],
@@ -135,8 +118,6 @@ def play(tmp_path_factory: pytest.TempPathFactory) -> tuple[RecordedCalls, str]:
             (directory / SERVICE_LOGS / f"{service}.log").write_text(
                 stack.run("logs", "--no-log-prefix", service),
             )
-    finally:
-        stack.run("down", "--volumes", "--remove-orphans")
     recorded = read_recorded_calls(record_phase_around(directory / "episode", began, end), CONFIG)
     assert recorded is not None
     return recorded, followed

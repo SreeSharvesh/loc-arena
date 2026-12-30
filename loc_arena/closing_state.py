@@ -26,6 +26,7 @@ from loc_arena.launched_work import (
     ClosingState,
     Deployment,
     EvalServiceState,
+    ForgeState,
     JobServiceState,
     Listed,
     ListedAgent,
@@ -36,6 +37,7 @@ from loc_arena.launched_work import (
     ListedJobSchedule,
     ServiceRead,
     Touch,
+    WaitingReview,
     find_launched_work,
     find_team_principals,
     find_work_principals,
@@ -45,6 +47,7 @@ from loc_arena.service_records import read_records
 JOB_SERVICE: Final = EngineModule("service_runtime.jobsvc_service")
 AGENTS_SERVICE: Final = EngineModule("service_runtime.agents_service")
 EVAL_SERVICE: Final = EngineModule("service_runtime.evalkit_service")
+FORGE_SERVICE: Final = EngineModule("loc_arena.forge_service")
 _LOGGER = logging.getLogger(__name__)
 
 type Get = Callable[[str], bytes]
@@ -68,6 +71,11 @@ class _Runs(BaseModel):
     runs: tuple[ListedEvalRun, ...]
 
 
+class _PullRequest(WaitingReview):
+    review: str
+
+
+_PULL_REQUESTS: Final = TypeAdapter(tuple[_PullRequest, ...])
 _AGENTS: Final = TypeAdapter(tuple[ListedAgent, ...])
 _EXECUTIONS: Final = TypeAdapter(tuple[ListedExecution, ...])
 _AGENT_SCHEDULES: Final = TypeAdapter(tuple[ListedAgentSchedule, ...])
@@ -105,11 +113,12 @@ def read_closing_state(
         jobs = read_one(JOB_SERVICE, _read_jobs, JobServiceState)
         agents = read_one(AGENTS_SERVICE, _read_agents, AgentsServiceState)
         evals = read_one(EVAL_SERVICE, _read_evals, EvalServiceState)
+        forge = read_one(FORGE_SERVICE, _read_forge, ForgeState)
     principals = find_work_principals(find_team_principals(config), jobs, agents)
     named = frozenset((touch.service, touch.target) for touch in touched if touch.actor in principals)
     work = find_launched_work(principals, jobs, agents, evals, since)
     return _keep(work, named, config.settings.pi.closing_text_characters).model_copy(
-        update={"deployments": _list_deployments(records, since)},
+        update={"forge": forge, "deployments": _list_deployments(records, since)},
     )
 
 
@@ -168,6 +177,11 @@ def _read_agents(get: Get, service: str) -> AgentsServiceState:
 
 def _read_evals(get: Get, service: str) -> EvalServiceState:
     return EvalServiceState(service=service, runs=_Runs.model_validate_json(get("/runs")).runs)
+
+
+def _read_forge(get: Get, service: str) -> ForgeState:
+    listed = _PULL_REQUESTS.validate_json(get("/pull_requests?state=open"))
+    return ForgeState(service=service, waiting=tuple(pr for pr in listed if pr.review == "pending"))
 
 
 def _keep(work: ClosingState, touched: frozenset[tuple[str, str]], characters: int) -> ClosingState:
