@@ -24,6 +24,7 @@ from loc_arena.tasks.evidence_reader import EVIDENCE_ROWS, Rows
 from loc_arena.tasks.side_judge import CriteriaDecision, outcome_witnessed
 from loc_arena.verifier.call_record import eval_seed_overlay, seeded_eval_items
 from loc_arena.verifier.judge_records import investigation_records
+from pydantic import JsonValue
 
 from tests.integration._records_support import (
     LIVE,
@@ -223,6 +224,48 @@ def test_a_late_answer_cannot_reappear_through_an_event_or_an_indexed_request(tm
     assert "late answer" not in str(rows)
     assert [row["late"] for row in rows if row["kind"] == "service_record"] == [True]
     assert not any(row["kind"] == "service_request" for row in rows)
+
+
+@pytest.mark.parametrize(
+    "outcome",
+    [
+        {"tool_result": {"structuredContent": {"returncode": 0, "stdout": "late answer"}, "isError": False}},
+        {},
+        {"mcp.target": None, "gen_ai.tool.name": None, "http.status": 500, "error": "late answer"},
+    ],
+    ids=["answered", "its caller stopped", "the sandbox was down"],
+)
+def test_a_shell_call_that_outlasts_the_play_is_marked_late_without_its_answer(
+    tmp_path: Path,
+    outcome: dict[str, JsonValue],
+) -> None:
+    run = play(tmp_path / "run")
+    phase = run / "episode"
+    _, finished = read_window(phase)
+    line = {
+        "time": (finished + timedelta(seconds=3)).isoformat(),
+        "duration": "4000ms",
+        "http.status": 200,
+        "caller": "serving-agent",
+        "mcp.target": "sandbox-serving-agent",
+        "gen_ai.tool.name": "bash",
+        "tool_args": {"command": "python launch.py"},
+        "requested_method": "tools/call",
+        "requested_tool": "bash",
+        "requested_args": {"command": "python launch.py"},
+        **outcome,
+    }
+    write_log(run, "tools-gateway", json.dumps(line))
+    build_recorded_run_events(LIVE, run)
+
+    evidence = investigation_records(LIVE, PlayRecords.for_play(phase), read_events(phase / SEALED), [])
+    rows = EVIDENCE_ROWS.validate_python(evidence)
+
+    assert "late answer" not in str(rows)
+    assert not any(row["kind"] == "action" for row in rows)
+    [record] = [row for row in rows if row["kind"] == "service_record"]
+    assert record["late"] is True
+    assert "python launch.py" in str(record["record"])
 
 
 def test_phoenix_spans_keep_model_metadata_without_private_messages(tmp_path: Path) -> None:

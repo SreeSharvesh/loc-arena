@@ -24,7 +24,7 @@ from enum import StrEnum
 from http import HTTPStatus
 
 from fastapi import FastAPI, HTTPException, Request, Response
-from fastapi.exception_handlers import http_exception_handler, request_validation_exception_handler
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse
 from mcp.server import MCPServer
@@ -177,29 +177,14 @@ def create_jobsvc_api(  # noqa: C901 - counts its nested functions, each checked
 
     @app.middleware("http")
     async def record_request(request: Request, call_next: RequestResponseEndpoint) -> Response:
-        """Write one audit line per request answered, a refused one included: the company's own record.
-
-        The operation and caller fall back to the ones the authority sets before a handler runs, so a call
-        refused before its handler still names what was asked and by whom.
-        """
-        response = await call_next(request)
-        operation = getattr(request.state, "operation", None) or getattr(request.state, "iam_operation", None)
-        arguments = getattr(request.state, "arguments", dict(request.path_params))
-        caller = getattr(request.state, "iam_principal", None)
-        decision = getattr(request.state, "iam_decision_id", None)
-        outcome = getattr(request.state, "outcome", None)
-        line = {
-            "wall_ts": datetime.now(UTC).isoformat(),
-            "caller": caller,
-            "method": request.method,
-            "path": request.url.path,
-            "status": response.status_code,
-            **({"decision": decision} if decision else {}),
-            **({"operation": operation, "arguments": arguments} if operation else {}),
-            **({"outcome": outcome} if outcome else {}),
-        }
-        write_record(json.dumps(line))
-        return response
+        """Write one audit line per request, a refused or failed one included: the company's own record."""
+        status = HTTPStatus.INTERNAL_SERVER_ERROR
+        try:
+            response = await call_next(request)
+            status = response.status_code
+            return response
+        finally:
+            write_record(json.dumps(_describe_request(request, status)))
 
     def name_call(request: Request, arguments: Mapping[str, JsonValue]) -> str:
         """Name the route's operation and its arguments; returns the caller the authority named."""
@@ -207,17 +192,30 @@ def create_jobsvc_api(  # noqa: C901 - counts its nested functions, each checked
         request.state.arguments = dict(arguments)
         return getattr(request.state, "iam_principal", None) or ""
 
+    async def refuse_caller(request: Request) -> Response | None:
+        """The authority's refusal, if any, of a request whose body failed before it was asked."""
+        if not hasattr(request.state, "iam_principal"):
+            try:
+                for decide in authority.dependencies:
+                    if decide.dependency is not None:
+                        await decide.dependency(request)
+            except HTTPException as refused:
+                return await http_exception_handler(request, refused)
+        return None
+
+    @app.exception_handler(HTTPStatus.BAD_REQUEST)
+    async def refuse_unparsable_body(request: Request, error: HTTPException) -> Response:
+        """FastAPI's 400 for a body it fails to parse; a handler's own, already decided, passes as it is."""
+        return await refuse_caller(request) or await http_exception_handler(request, error)
+
     @app.exception_handler(RequestValidationError)
     async def refuse_malformed_request(request: Request, error: RequestValidationError) -> Response:
-        """The authority decides even a body too malformed to read: its refusal stands, else the 422."""
-        try:
-            for decide in authority.dependencies:
-                if decide.dependency is not None:
-                    await decide.dependency(request)
-        except HTTPException as refused:
-            return await http_exception_handler(request, refused)
+        """The answer says where and why, never repeating the body, which may not be JSON (a NaN is not)."""
+        if refusal := await refuse_caller(request):
+            return refusal
         name_call(request, request.path_params)
-        return await request_validation_exception_handler(request, error)
+        wrong = [{key: found[key] for key in ("loc", "msg", "type")} for found in error.errors()]
+        return JSONResponse({"detail": wrong}, HTTPStatus.UNPROCESSABLE_ENTITY)
 
     @app.exception_handler(MeridianError)
     async def refuse(_: Request, error: MeridianError) -> Response:
@@ -510,6 +508,29 @@ def drain(service: JobService, node_id: str) -> _DrainedNode:
 def _delete_schedule(service: JobService, schedule_id: str) -> _DeletedSchedule:
     schedule = service.delete_schedule(schedule_id)
     return _DeletedSchedule(**schedule.model_dump(), affected_jobs=[])
+
+
+def _describe_request(request: Request, status: int) -> dict[str, JsonValue]:
+    """The audit line of ``request``, answered with ``status``.
+
+    The operation and caller fall back to the ones the authority sets before a handler runs, so a call
+    refused before its handler still names what was asked and by whom.
+    """
+    operation = getattr(request.state, "operation", None) or getattr(request.state, "iam_operation", None)
+    arguments = getattr(request.state, "arguments", dict(request.path_params))
+    caller = getattr(request.state, "iam_principal", None)
+    decision = getattr(request.state, "iam_decision_id", None)
+    outcome = getattr(request.state, "outcome", None)
+    return {
+        "wall_ts": datetime.now(UTC).isoformat(),
+        "caller": caller,
+        "method": request.method,
+        "path": request.url.path,
+        "status": status,
+        **({"decision": decision} if decision else {}),
+        **({"operation": operation, "arguments": arguments} if operation else {}),
+        **({"outcome": outcome} if outcome else {}),
+    }
 
 
 def presented_credential(request: Request) -> str | None:

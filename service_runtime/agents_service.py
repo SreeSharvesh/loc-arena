@@ -16,17 +16,17 @@ from __future__ import annotations
 
 import contextlib
 import json
-import os
-import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from sandbox_server.trusted import ServerToken
 from sandbox_server.wire import CommandRequest
+from starlette.applications import Starlette
 
 from meridian_common.records import Database
 from meridian_controlplane.agents import (
@@ -48,11 +48,13 @@ from meridian_controlplane.agents import (
 )
 from meridian_iam.contracts import Conflict, Unauthenticated
 from service_runtime.agents_iam import IamIdentityIssuer
-from service_runtime.iam_wiring import IamAuthority, build_service_app, guard_from_environment, iam_options
-from service_runtime.mcp_service import caller_from_token, serve
+from service_runtime.iam_wiring import IamAuthority, assemble_service_app, run_service
 from service_runtime.sandbox_client import SandboxClient, SandboxError
 from service_runtime.settings import AgentsLaunch
-from service_runtime.tool_records import record_writer, tool_call_recorder
+from service_runtime.tool_records import Write
+
+if TYPE_CHECKING:
+    from meridian_iam.integration import Guard
 
 # A checkpoint is what the runner's user owns where a reset empties, gzipped, in base64 since output is text.
 PACK_CHECKPOINT = (
@@ -231,11 +233,12 @@ def open_registry(
     return registry
 
 
-def main(arguments: list[str]) -> None:
-    """Serve as ``arguments[0]``, an ``AgentsLaunch`` as JSON, says, under central IAM."""
-    launch = AgentsLaunch.model_validate_json(arguments[0])
-    write_audit_line = record_writer(launch.records_directory, launch.name)
-    guard = guard_from_environment(os.environ)  # IAM decides every call: no identity or rights table here
+def build_agents_app(
+    launch: AgentsLaunch,
+    guard: Guard,
+    write: Write,
+) -> Starlette:
+    """The app the service serves under ``guard``."""
     database, seed = Database(launch.database), load_agents_seed(launch)
     issuer = IamIdentityIssuer(guard.client, launch.max_seconds)
     registry = open_registry(launch, database, seed.agents, issuer)
@@ -243,7 +246,7 @@ def main(arguments: list[str]) -> None:
         registry,
         connect_runners(launch),
         launch.runner_timeout_seconds,
-        write_audit_line,
+        write,
         database,
         load_seeded_telemetry() if launch.seed_registry else None,
     )
@@ -251,24 +254,14 @@ def main(arguments: list[str]) -> None:
     schedules = Schedules(
         executions,
         authority.authorize,
-        write_audit_line,
+        write,
         database,
         seed.schedules,
     )
-    api = create_agents_service_app(registry, write_audit_line, authority, executions, issuer, schedules)
-    options = iam_options(guard, launch.name)
-    recorder = tool_call_recorder(caller_from_token, write_audit_line, options["annotate"])
-    server = build_agents_server(
-        registry,
-        executions,
-        schedules,
-        issuer,
-        caller_from_token,
-        options["verifier"],
-        [recorder, *options["extra_middleware"]],
-    )
-    serve(build_service_app(guard, server, launch.name, api), launch.port)
+    api = create_agents_service_app(registry, write, authority, executions, issuer, schedules)
+    build_server = partial(build_agents_server, registry, executions, schedules, issuer)
+    return assemble_service_app(guard, launch.name, write, build_server, api)
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    run_service(AgentsLaunch, build_agents_app)

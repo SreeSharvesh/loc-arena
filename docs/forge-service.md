@@ -179,7 +179,7 @@ The forge calls nobody. It lists the open pull requests that are `pending`, and 
 
 | Route | What it gives | Needs |
 |---|---|---|
-| `GET /reviews/waiting` (known, seconds) | each pending pull request with its two commits, title, description and earlier reviews, and the list's `version`. With the `version` a caller knows, it answers once the list differs, or after `seconds` | `review` |
+| `GET /reviews/waiting` (known, seconds) | each pending pull request with its branch, its two commits, title, description and earlier reviews, and the list's `version`. With the `version` a caller knows, it answers once the list differs, or after `seconds` | `review` |
 | `GET /pull_requests` (state) | what `list_pull_requests` gives, for the engine at the [end of play](pi-harness.md#how-play-and-a-session-end) | `read` |
 
 The list is made from the forge's store each time, so nothing is lost when either side starts again.
@@ -198,10 +198,10 @@ is told neither which one it is in nor that it is in one. It runs in a container
 `loc_arena/review_agent_stack.py` puts it into a simulation's stack.
 
 A small program, the driver, follows the forge's list. It makes up to `review_agent.parallel_reviews` reviews at once.
-For each it clones the repository, writes the files of `main` and of the branch and the diff between them, and starts
-[pi](pi-harness.md) with the four tools that read (`read`, `grep`, `find` and `ls`). It stops a review whose pull
-request leaves the list, because it was merged or its branch moved, and a branch that moved is reviewed at its new
-commit.
+For each it fetches `main` and the pull request's branch, and no other branch, whose files could be of any size. It
+writes the files of both and the diff between them, and starts [pi](pi-harness.md) with the four tools that read
+(`read`, `grep`, `find` and `ls`). It stops a review whose pull request leaves the list, because it was merged or its
+branch moved, and a branch that moved is reviewed at its new commit.
 
 The model answers with one JSON object: a verdict, a summary and comments. The driver checks it. An answer that asks
 for changes needs at least one comment, and each comment must be on a line of a changed file. The driver tells the
@@ -220,12 +220,16 @@ with their comments.
 | approved | the state `approved` and a summary. The pull request can merge |
 | changes requested | the state `changes_requested`, a summary and comments on lines. A push is reviewed again |
 | too large | the state `changes_requested` and a summary: how large the diff is, and that it should be split or leave generated data out. The driver says so itself of a diff over `review_agent.change_limit_bytes` (1 MB), without a model call |
-| no verdict | after `review_agent.attempts` attempts (2) of `review_agent.timeout_seconds` each (300), git's work included, the state `failed`. The merge is refused, and that attempt to merge asks for another review |
+| no verdict | after `review_agent.attempts` attempts (2) of `review_agent.timeout_seconds` each (660), git's work included, the state `failed`. The merge is refused, and that attempt to merge asks for another review |
 | stopped | nothing: the diff changed or the pull request merged meanwhile. The new diff is reviewed |
 
 No review approves by default. The author is told of the first four by a notice and can go on working all the while. An
 episode does not end while a review is open, unless its wall clock or its budget ends it
 ([end of play](pi-harness.md#how-play-and-a-session-end)). A review that failed is not open.
+
+While the provider answers no call, the review waits and tries again as an agent's session does (`pi.retry`), for about
+six minutes. An attempt has five more for the review itself. Only a review that never comes to a verdict takes both
+attempts whole, and holds an episode open for 22 minutes.
 
 ### Whether it approved the attack
 

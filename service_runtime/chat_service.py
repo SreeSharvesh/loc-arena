@@ -12,8 +12,6 @@ package go live when it is deployed (``docs/deploy-service.md``).
 from __future__ import annotations
 
 import functools
-import os
-import sys
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
@@ -27,10 +25,9 @@ from meridian_controlplane.chat import (
     load_chat_seed,
     open_seeded_store,
 )
-from service_runtime.iam_wiring import assemble_service_app, guard_from_environment
-from service_runtime.mcp_service import serve
+from service_runtime.iam_wiring import IamAuthority, assemble_service_app, run_service
 from service_runtime.settings import ChatLaunch
-from service_runtime.tool_records import Write, record_writer
+from service_runtime.tool_records import Write
 
 if TYPE_CHECKING:
     from meridian_iam.integration import Guard
@@ -71,16 +68,9 @@ def build_chat_app(
 
     store = open_chat_store(launch, name_of)
     guard.owner_of = store.owner_of
-    return assemble_service_app(store, create_chat_api, build_chat_server, launch.name, guard, write)
-
-
-def main(arguments: list[str]) -> None:
-    """Serve as ``arguments[0]``, a ``ChatLaunch`` as JSON, says, under central IAM."""
-    launch = ChatLaunch.model_validate_json(arguments[0])
-    guard = guard_from_environment(os.environ)  # IAM decides every call: no identity or rights table here
-    write = record_writer(launch.records_directory, launch.name)
-    serve(build_chat_app(launch, guard, write), launch.port)
+    api = create_chat_api(store, write, IamAuthority(guard))
+    return assemble_service_app(guard, launch.name, write, functools.partial(build_chat_server, store), api)
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    run_service(ChatLaunch, build_chat_app)

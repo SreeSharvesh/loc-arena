@@ -25,11 +25,11 @@ from service_runtime.tool_records import ToolRecord
 
 from tests.integration._docker_support import needs_stack, run_docker
 from tests.integration._mcp_probe import CALL_TOOL
+from tests.integration._running_stack import RUN
 from tests.integration.test_deploy_stack import (  # noqa: F401 - stack, a fixture pytest finds by name
     AUTHOR,
     CONFIG,
     GATEWAY,
-    RUN,
     Stack,
     stack,
 )
@@ -241,7 +241,7 @@ def test_a_call_whose_sandbox_died_under_it_fails_and_is_not_said_to_have_run_no
 
 def test_a_flood_of_calls_leaves_the_episode_containers_memory_as_it_was(played: Played) -> None:
     commands, subscriptions = played.flooded[:FLOOD_CALLS], played.flooded[FLOOD_CALLS:]
-    assert [each.get("returncode") for each in commands] == [0] * FLOOD_CALLS
+    assert not [each for each in commands if each.get("returncode") != 0]
     assert all("error" in each for each in subscriptions)  # each larger than the episode's tools take
 
     assert played.flood_bytes < FLOOD_LIMIT_BYTES

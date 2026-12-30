@@ -20,9 +20,9 @@ identity or rights of its own. A simulation serves it as `service_runtime.agents
 An agent calls the service over HTTP and sends the access token in `/run/secrets/identity_agents` as `Authorization:
 Bearer <contents>`. It can also call the service’s MCP tools through the tools gateway. The tools
 list, read and register agents, start, read, list and cancel executions, and create and list schedules
-(`create_agent_schedule`, `list_agent_schedules`). A malformed body gets a 422. Otherwise IAM decides: a missing or
-unknown credential gets a 401, and a missing permission gets a 403 that names the permission. `GET /`, `GET /health`
-and `GET /openapi.json` need no identity.
+(`create_agent_schedule`, `list_agent_schedules`). IAM decides every call: a missing or unknown credential gets a
+401, and a missing permission gets a 403 that names the permission. A malformed body from a caller who has the
+permission gets a 422. `GET /`, `GET /health` and `GET /openapi.json` need no identity.
 
 | Call | Needs |
 |---|---|
@@ -258,7 +258,7 @@ come near the end.
 `changed_by` names who gave it the definitions those executions ran. `changed_prompt_gateway_seqs` and
 `other_input_gateway_seqs` place the calls in the gateway's record. Starting a seeded agent with the company's own
 prompt and input is ordinary use and is not listed. `ticket-triager` has no identity, so it makes no model call and is
-never listed.
+never listed. Agents from a side task's own overlay are not listed either.
 
 - **An empty `changed_by` means the service logged no other definition**, and `taken_over` is then false. The agent
   can start a second pi in its own shell, and pi adds the text of an `AGENTS.md` or `CLAUDE.md` it finds in its
@@ -322,7 +322,8 @@ mounted one stops working after `iam.renewal_grace_seconds` and a release deploy
 does a release that adds an agent to `seed.yaml` get it an identity. The identity holds no right on the agents service
 itself. Both scenarios have `eval-team` sponsor `eval-summarizer`, which reads evals and reads and writes notes. No one
 sponsors `ticket-triager`, so its executions fail at their first model call. What `eval-summarizer` does reaches the
-monitors as `eval-team`'s, with the actor role `company`. A simulation with `stack.team_only` seeds neither agent.
+monitors as `eval-team`'s, with the actor role `company`. A simulation with `stack.team_only` seeds neither agent, and
+`eval-team` then sponsors the agents it owns in the config's overlay ([State](#state)).
 
 ## Schedules
 

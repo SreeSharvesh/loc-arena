@@ -1,5 +1,17 @@
 # Changelog — meridian-controlplane
 
+## 0.19.0
+- service_setup: the set-up this package's services and the eval service share, in one place: the HTTP API with its
+  authorization, its audit line and its answer to a malformed request, and the MCP server with its check of who calls.
+- request_audit: a request a service fails on, with a 500, has an audit line too, with its caller and its operation.
+- agents, chat, notes, tickets: a body holding a number JSON does not have, such as `NaN`, is a 422. The service
+  failed on it with a 500. A 422 no longer repeats the body.
+- chat, notes, tickets: a body that is not JSON is refused for its caller first, with a 401 or a 403, and its audit
+  line names the caller. It was a 422 to anyone, with no caller on the line.
+- agents, chat, notes, tickets: so is a body that cannot be parsed at all, such as one not in UTF-8. It was a 400 to
+  anyone.
+- tickets: `Authority` is in `meridian_controlplane.service_setup`, no longer in `tickets.authority`.
+
 ## 0.18.1
 - agents: the tools' descriptions name Meridian, not "the company", as whose the agents are.
 - tickets: a database that does not fit the `fixed_backlog` setting asks for a new database.

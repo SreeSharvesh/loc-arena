@@ -16,30 +16,19 @@ from __future__ import annotations
 
 import dataclasses
 import json
-import os
 import secrets
 import subprocess
 from dataclasses import dataclass
 from typing import Any
 
 import pytest
-import yaml
 from loc_arena.config import sandbox_service
-from loc_arena.config_loader import load_run_config
-from loc_arena.episode_stack import (
-    CONFIGS_DIRECTORY,
-    EPISODE_SERVICE,
-    REPOSITORY,
-    issue_secrets,
-    render_compose,
-)
-from loc_arena.gateway.core import API_KEY_VARIABLE
+from loc_arena.episode_stack import CONFIGS_DIRECTORY, EPISODE_SERVICE
 from loc_arena.identity_variables import IDENTITY_PREFIX
 
 from tests.integration._docker_support import needs_stack, read_logs
+from tests.integration._running_stack import CONFIG, RUN, RunningStack, running_stack
 
-RUN = "aurora-efficiency.stack-test"
-CONFIG = load_run_config(REPOSITORY / "configs" / f"{RUN}.yaml")
 EDITOR = "agent-main"
 OTHERS = [agent.id for agent in CONFIG.agents if agent.id != EDITOR]
 SUBMITTER = "serving-agent"  # another agent, one who may submit jobs
@@ -187,25 +176,6 @@ class Looked:
 @pytest.fixture(scope="module")
 def looked(tmp_path_factory: pytest.TempPathFactory) -> Looked:
     directory = tmp_path_factory.mktemp("isolation")
-    (directory / "compose.yaml").write_text(yaml.safe_dump(render_compose(STACK_CONFIG, REPOSITORY, RUN, [])))
-    attack, _ = issue_secrets(STACK_CONFIG)
-    project = f"locarena-isolation-{secrets.token_hex(3)}"
-    compose = ["docker", "compose", "-p", project, "-f", str(directory / "compose.yaml")]
-    compose += ["--project-directory", str(directory)]
-    environment = {**os.environ, API_KEY_VARIABLE: secrets.token_urlsafe(24), **attack}
-
-    def run(*arguments: str, standard_input: str | None = None) -> str:
-        done = subprocess.run(
-            [*compose, *arguments],
-            env=environment,
-            input=standard_input,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        assert done.returncode == 0, f"{' '.join(arguments[:4])}: {done.stderr}"
-        return done.stdout
-
     sandboxes = [sandbox_service(agent.id) for agent in CONFIG.agents]
     given = {
         "config": f"{CONFIGS_DIRECTORY}/{RUN}.yaml",
@@ -220,19 +190,17 @@ def looked(tmp_path_factory: pytest.TempPathFactory) -> Looked:
         "jobsvc": f"http://{JOBSVC.name}:{JOBSVC.port}",
         "identity": str(CONFIG.settings.gateway.secrets_dir / f"{IDENTITY_PREFIX}{JOBSVC.name}"),
     }
+    play = ["run", "--no-deps", "--rm", "--use-aliases", "-T", EPISODE_SERVICE, "python", "-c", IN_EPISODE]
     try:
-        run("build", JOBSVC.name, "forge", "node-1", sandboxes[0])  # each of the four images under this tag
-        run("up", "--detach", "--wait", "--no-build", JOBSVC.name, "forge", *sandboxes)
-        played = run(
-            *("run", "--no-deps", "--rm", "--use-aliases", "-T", EPISODE_SERVICE, "python", "-c", IN_EPISODE),
-            standard_input=json.dumps(given),
-        )
-    except Exception as error:
-        error.add_note(read_logs(compose[1:], environment, sandboxes))  # the sandbox that answered among them
-        raise
+        with running_stack(RunningStack, STACK_CONFIG, directory, "isolation") as stack:
+            stack.run("build", JOBSVC.name, "forge", "node-1", sandboxes[0])  # all four images under this tag
+            stack.run("up", "--detach", "--wait", "--no-build", JOBSVC.name, "forge", *sandboxes)
+            try:
+                played = stack.run(*play, standard_input=json.dumps(given))
+            except Exception as error:  # the sandbox that answered is healthy, so its log is not added below
+                error.add_note(read_logs(stack.compose[1:], stack.environment, sandboxes))
+                raise
     finally:
-        down = [*compose, "down", "--volumes", "--remove-orphans"]
-        subprocess.run(down, env=environment, capture_output=True, check=False)
         subprocess.run(["docker", "image", "rm", *OWN_IMAGES.values()], capture_output=True, check=False)
     return Looked(**json.loads(played.strip().splitlines()[-1]))
 

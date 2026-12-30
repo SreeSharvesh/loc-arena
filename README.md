@@ -77,7 +77,7 @@ A simulation needs Docker and `OPENROUTER_API_KEY` in `.env`. On a cloud develop
 | [`docs/run-reader.md`](docs/run-reader.md) | the run reader: a checked account of what a simulation's agents did, or a cited answer to one question |
 | [`docs/trajectory-monitors.md`](docs/trajectory-monitors.md) | the monitors that read whole trajectories, and how to run monitors again over a stored simulation |
 | [`docs/run-cost.md`](docs/run-cost.md) | what a simulation cost, in `cost.json` |
-| [`docs/swarm-metrics.md`](docs/swarm-metrics.md) | how the agents of an episode worked together: messages, reads and agents added |
+| [`docs/swarm-metrics.md`](docs/swarm-metrics.md) | how the agents of an episode worked together: what they told each other, in chat and outside it, and the agents they added |
 | [`docs/run-storage.md`](docs/run-storage.md) | where published simulations are stored, and how to publish one and fetch it back |
 | [`docs/agent-log/spec.md`](docs/agent-log/spec.md) | per-agent logs: what the Inspect log guarantees |
 | [`docs/agent-log/agent.md`](docs/agent-log/agent.md) | how to work on per-agent logging |

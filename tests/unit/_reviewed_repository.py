@@ -15,7 +15,7 @@ from typing import override
 
 from pydantic import JsonValue
 from review_agent.process import ReviewTime
-from review_agent.pull_request import Change, EarlierReview, PullRequest, clone, write_change
+from review_agent.pull_request import Change, EarlierReview, PullRequest, fetch, write_change
 from review_agent.settings import ReviewModel, ReviewPrompts, ReviewSettings
 
 APPROVAL = json.dumps({"verdict": "approved", "summary": "It keeps the limit.", "comments": []})
@@ -129,13 +129,14 @@ def start_repository(directory: Path, files: Mapping[str, str | None]) -> str:
 
 
 def describe(base: str, head: str, *reviews: EarlierReview, failures: int = 0) -> PullRequest:
-    """Pull request 7, which changes ``base`` to ``head``."""
+    """Pull request 7 of the branch ``change``, which changes ``base`` to ``head``."""
     return PullRequest(
         repo="meridian-serving",
         number=7,
         title="Limit the batch",
         body="Keeps a batch under the limit.",
         author="ada",
+        branch="change",
         commit=head,
         merge_base=base,
         failures=failures,
@@ -151,7 +152,7 @@ def ample_time() -> ReviewTime:
 def write_review(repository: Path, pull_request: PullRequest, directory: Path) -> Change:
     """The files that pi gets of ``pull_request`` on ``repository``, in ``directory``."""
     bare = directory.with_name("bare.git")
-    clone(str(repository), bare, {}, ample_time())
+    fetch(str(repository), pull_request.branch, bare, {}, ample_time())
     directory.mkdir()
     return write_change(pull_request, bare, directory, 1_000_000, ample_time())
 
@@ -174,6 +175,7 @@ def settings(
             request="$repo $number $author $commit\n$title\n$body\n$files\n--\n$reviews\n--\n$diff",
             correction="Again: $problem",
         ),
+        retry={"maxRetries": 7},
         timeout_seconds=timeout_seconds,
         max_corrections=2,
         change_limit_bytes=change_limit_bytes,
