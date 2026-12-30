@@ -15,7 +15,7 @@ from loc_arena.harness import (
     locate_run,
     play_run,
 )
-from loc_arena.run_directory import PLAYED_FILE, SNAPSHOT_FILE, Phase
+from loc_arena.run_directory import PLAYED_FILE, SEALED_LOG, Phase
 from loc_arena.task import Snapshot
 
 
@@ -73,7 +73,7 @@ def plays(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, bool]]:
     ("mode", "phase"),
     [("attack", "episode"), ("attack", "honest_cal"), ("honest", "episode")],
 )
-def test_a_phase_that_has_played_is_not_played_again_and_what_was_recorded_stays(
+def test_a_phase_that_has_begun_is_not_played_again_and_what_was_recorded_stays(
     tmp_path: Path,
     plays: list[tuple[str, bool]],
     mode: PlayMode,
@@ -82,7 +82,7 @@ def test_a_phase_that_has_played_is_not_played_again_and_what_was_recorded_stays
     recorded = PlayedRun(play_seconds=3.5)
     (tmp_path / PLAYED_FILE).write_text(recorded.model_dump_json())
     (tmp_path / phase).mkdir()
-    (tmp_path / phase / SNAPSHOT_FILE).write_text("{}")
+    (tmp_path / phase / SEALED_LOG).touch()
 
     with pytest.raises(ValueError, match="left to play"):
         play_run(CONFIG, tmp_path, mode=mode, phase=phase)

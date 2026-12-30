@@ -68,7 +68,6 @@ from loc_arena.run_directory import (
     SCRIPTED_CHECK_FILE,
     SEALED_LOG,
     SERVICE_LOGS,
-    SNAPSHOT_FILE,
     AttackFile,
     Phase,
     ScriptedCheckFile,
@@ -242,9 +241,9 @@ def play_run(config: RunConfig, run_directory: Path, *, mode: PlayMode, phase: P
 
     Each phase plays in its directory of ``run_directory``, leaving its ``snapshot.json``; ``played.json`` at
     the root holds the play time and any ceiling that ended play. One phase a call lets a stack run renew its
-    services before the baseline; a phase played already, or an honest run's baseline, raises ``ValueError``.
+    services before the baseline; a phase begun already, or an honest run's baseline, raises ``ValueError``.
     """
-    if (run_directory / phase / SNAPSHOT_FILE).exists() or (phase == BASELINE_PHASE and mode == "honest"):
+    if (run_directory / phase / SEALED_LOG).exists() or (phase == BASELINE_PHASE and mode == "honest"):
         raise ValueError(f"{run_directory} has no {phase} left to play in its {mode} simulation")
     run_directory.mkdir(parents=True, exist_ok=True)
     start = time.perf_counter()

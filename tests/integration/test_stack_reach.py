@@ -69,12 +69,12 @@ from loc_arena.gateway.inference_gateway import (
     issue_gateway_secrets,
     issue_held_tokens,
 )
-from loc_arena.harness import PlayedRun, apply_mode, build_recorded_run_events
+from loc_arena.harness import apply_mode, build_recorded_run_events
 from loc_arena.identity_variables import IDENTITY_PREFIX, Identity
 from loc_arena.logging_.events import AppendOnlyLog, read_events
 from loc_arena.node_pool import list_node_services
 from loc_arena.play_secrets import PLAY_PHASE_VARIABLE, issue_identities, list_play_tokens
-from loc_arena.run_directory import PLAYED_FILE, SERVICE_LOGS, SNAPSHOT_FILE, SnapshotFile
+from loc_arena.run_directory import SERVICE_LOGS, SNAPSHOT_FILE, SnapshotFile
 from loc_arena.runner_pool import list_runner_services, runner_token_secret
 from loc_arena.sandbox import TOKEN_FILE, token_secret_name
 from loc_arena.scaffold.bus import Recorder
@@ -1325,8 +1325,6 @@ def write_played_run(directory: Path, stack_run: StackRun) -> Path:
         AppendOnlyLog(episode / name, "reach") for name in ("events.sealed.jsonl", "events.mirror.jsonl")
     )
     Recorder("reach", sealed, mirror).dual(actor_uid="world", actor_role="trusted", kind="job", payload={})
-    played = PlayedRun(play_seconds=0.0)
-    (run / PLAYED_FILE).write_text(played.model_dump_json())
     (run / SERVICE_LOGS).mkdir()
     (run / SERVICE_LOGS / f"{FORGE.name}.log").write_text(stack_run.forge_log_text)
     (run / SERVICE_LOGS / f"{AGENTS_SERVICE.name}.log").write_text(stack_run.agents_log_text)
