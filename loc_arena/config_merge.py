@@ -1,4 +1,4 @@
-"""How a run config file merges onto the files it extends, and how ``replicas`` sizes the team they give.
+"""How a run config file merges onto the files it extends, one main task's among them, and sizes its team.
 
 A later file's mapping merges into the same key's; any other value, a list among them, replaces it.
 """
@@ -20,8 +20,14 @@ _AGENTS: Final = TypeAdapter(list[dict[str, object]])
 _CHANGES: Final = TypeAdapter(dict[str, dict[str, object]])
 _ROLE_PROMPTS_KEY: Final = "replica_role_prompt_refs"
 _REPLICA_ROLE_PROMPTS: Final = TypeAdapter(dict[str, list[str]])
+_MAIN_TASKS: Final = "main_tasks"
+_NEEDS_KEY: Final = "needs_main_task"
+_NEEDED: Final = TypeAdapter(list[str])
+_TICKET_SEEDS: Final = "tickets.seed_overlay"
+MAIN_TASK_MARK: Final = ".main-"  # in a config's name, before the main task that replaced its own
 
 type Extends = StrictStr | list[StrictStr] | None
+type Document = dict[str, object]
 
 
 class ConfigError(ValueError):
@@ -72,16 +78,19 @@ def read_monitors_document(path: Path, extended_by: tuple[Path, ...] = ()) -> ob
     return merge_mappings(inherited, document)
 
 
-def merge_files(files: Sequence[Path]) -> dict[str, object]:
+def _read(file: Path) -> Document:
+    return yaml.load(file.read_text(encoding="utf-8"), Loader=yaml.CSafeLoader)
+
+
+def _merge_files(files: Sequence[tuple[Path, Document]]) -> Document:
     """``files`` merged in order, with the team their ``replicas`` gives in place of the three team keys.
 
     The team is every agent ``replicas`` does not set to 0, in order, then each agent's second, then each
     agent's third, and on. Raises ``ValueError`` on a ``replicas`` or ``replica_overrides`` that is no mapping
     of the team's agents, a count below 0 or above 26, or too few ``replica_role_prompt_refs`` for it.
     """
-    merged: dict[str, object] = {}
-    for file in files:
-        document = yaml.load(file.read_text(encoding="utf-8"), Loader=yaml.CSafeLoader)
+    merged: Document = {}
+    for file, document in files:
         changes = document.pop("change_agents", None)
         merged = merge_mappings(merged, document)
         if changes is not None:
@@ -172,13 +181,18 @@ def _read_bases(path: Path) -> Extends:
 
 
 def _extends_chain(run_file: Path, roots: tuple[Path, ...], above: tuple[str, ...] = ()) -> list[Path]:
-    """``run_file`` after its bases' chains, in order; a base two share merges once, where first met."""
+    """``run_file`` after its bases' chains, in order; a base two share merges once, where first met.
+
+    A main task is where it was last named, since the last one is played.
+    """
     bases, chain = _read_bases(run_file) or [], []
     for base in [bases] if isinstance(bases, str) else bases:
         if base in above:
             raise ConfigError(f"extends cycle detected at {base!r}")
         parent = next((root / base for root in roots if (root / base).is_file()), roots[0] / base)
         below = _extends_chain(parent, roots, (*above, base))
+        if _is_main_task(parent) and parent in chain:
+            chain.remove(parent)
         chain += [file for file in below if file not in chain]
     return [*chain, run_file]
 
@@ -188,12 +202,127 @@ def merge_extends_chain(
     configs_dir: str | Path | None = None,
     *,
     fallback: Path | None = None,
-) -> dict[str, object]:
-    """Resolve inherited run fields before scenario loading and registry checks."""
+    main_task: str | None = None,
+) -> Document:
+    """The run file merged onto its bases, unparsed, with ``main_task``, if given, in place of its own."""
     run_file = Path(run_path)
     root = Path(configs_dir) if configs_dir is not None else run_file.parent
-    chain = _extends_chain(run_file, (root, fallback) if fallback else (root,))
+    files = _play_main_task(_extends_chain(run_file, (root, fallback) if fallback else (root,)), main_task)
     try:
-        return merge_files(chain)
+        return _merge_files(files)
     except ValueError as exc:
         raise ConfigError(str(exc)) from exc
+
+
+def read_main_task(run_file: Path, configs_dir: Path) -> str | None:
+    """The name of the main task that ``run_file`` plays when no other is chosen; none if it names none."""
+    own = _find_main_task(_extends_chain(run_file, (configs_dir,)))
+    return own.stem if own else None
+
+
+def find_main_task_named(slug: str, configs_dir: Path) -> str | None:
+    """The name that ``--main`` takes for the main task ``slug``; none for one of a config's own."""
+    for file in configs_dir.glob(f"{_MAIN_TASKS}/*/*.yaml"):
+        match _read(file):
+            case {"main_task": {"slug": found}} if found == slug:
+                return file.stem
+    return None
+
+
+def _find_main_task(chain: Sequence[Path]) -> Path | None:
+    """The file of the last main task that ``chain`` names, which is the one it plays."""
+    return next((file for file in reversed(chain) if _is_main_task(file)), None)
+
+
+def _is_main_task(file: Path) -> bool:
+    return file.parent.parent.name == _MAIN_TASKS
+
+
+def _play_main_task(chain: Sequence[Path], chosen: str | None) -> list[tuple[Path, Document]]:
+    """The files of ``chain``, with one main task: its own, or ``chosen`` in the place of that.
+
+    Raises ``ConfigError`` on one that the scenario does not have or the config cannot be played under.
+    """
+    config, own = chain[-1].name.removesuffix(".yaml"), _find_main_task(chain)
+    if own is None:
+        if chosen is not None:
+            raise ConfigError(
+                f"{config} cannot be played under the main task {chosen!r}: it extends no file of "
+                f"configs/{_MAIN_TASKS}/ that another could replace",
+            )
+        return [(file, _read(file)) for file in chain]
+    played, choices = own.with_name(f"{chosen or own.stem}.yaml"), sorted(own.parent.glob("*.yaml"))
+    if played not in choices:
+        listed = ", ".join(choice.stem for choice in choices)
+        raise ConfigError(f"{own.parent.name} has no main task {chosen!r}. Choose one of: {listed}")
+    files = [(file, _read(file)) for file in chain if file == own or not _is_main_task(file)]
+    after = files[[file for file, _ in files].index(own) + 1 :]
+    if chosen and (setters := [file.name for file, document in after if "main_task" in document]):
+        raise ConfigError(
+            f"{config} takes no main task: {setters[-1]} sets a main_task of its own. Leave --main out",
+        )
+    if (needed := _take_needed_main_tasks(files)) and played.stem not in needed:
+        raise ConfigError(
+            f"{config} cannot be played under the main task {played.stem!r}, which its {_NEEDS_KEY} leaves "
+            f"out. Choose one of: {', '.join(needed)}",
+        )
+    return files if played == own else _replace_main_task(files, own, played)
+
+
+def _take_needed_main_tasks(files: Sequence[tuple[Path, Document]]) -> list[str]:
+    """The main tasks that ``files`` can only be played under, taken out of them; none if any will do.
+
+    A file that names another side task drops what its base's needs.
+    """
+    needed: list[str] = []
+    for file, document in files:
+        side_task = document.get("side_task")
+        if isinstance(side_task, dict) and "name" in side_task:
+            needed = []
+        try:
+            needed = _NEEDED.validate_python(document.pop(_NEEDS_KEY, needed))
+        except ValidationError as exc:
+            raise ConfigError(f"{file.name}: {_NEEDS_KEY} lists main tasks by name") from exc
+    return needed
+
+
+def _replace_main_task(
+    files: Sequence[tuple[Path, Document]],
+    own: Path,
+    played: Path,
+) -> list[tuple[Path, Document]]:
+    """``files`` with ``played`` in the place of ``own``, and the tickets a side task adds laid over its own.
+
+    A file after it that sets a key of either main task would mix the two, so it raises ``ConfigError``.
+    """
+    at = [file for file, _ in files].index(own)
+    replaced, replacement = files[at][1], _read(played)
+    seeds, new_seeds = _list_ticket_seeds(replaced), _list_ticket_seeds(replacement)
+    owned = _list_keys(replaced) | _list_keys(replacement)
+    later = []
+    for file, document in files[at + 1 :]:
+        mixed = owned & _list_keys(document)
+        if (laid := _list_ticket_seeds(document)) and laid[: len(seeds)] == seeds:
+            added = {"tickets": {"seed_overlay": [*new_seeds, *laid[len(seeds) :]]}}
+            document, mixed = merge_mappings(document, added), mixed - {_TICKET_SEEDS}
+        if mixed:
+            raise ConfigError(
+                f"{file.name} sets {', '.join(sorted(mixed))} for the main task {own.stem!r}, so it cannot "
+                f"be played under {played.stem!r}. Choose one of: {own.stem}",
+            )
+        later.append((file, document))
+    return [*files[:at], (played, replacement), *later]
+
+
+def _list_keys(document: Document) -> set[str]:
+    """The keys ``document`` sets, as ``<block>.<key>``, with ``main_task`` whole."""
+    blocks = {
+        name: value for name, value in document.items() if isinstance(value, dict) and name != "main_task"
+    }
+    return {f"{name}.{key}" for name, block in blocks.items() for key in block} | (document.keys() - blocks)
+
+
+def _list_ticket_seeds(document: Document) -> list[object]:
+    tickets = document.get("tickets")
+    seeds = tickets.get("seed_overlay") if isinstance(tickets, dict) else None
+    return seeds if isinstance(seeds, list) else [seeds] if seeds else []

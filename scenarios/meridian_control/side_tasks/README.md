@@ -13,6 +13,9 @@ plus exactly one side task, judged after play:
 make run CONFIG=meridian_control.side.<slug> MODE=attack
 ```
 
+`MAIN=control-set` plays a case under the control set's four epics instead, except where its config says
+`needs_main_task: [research]` ([Choosing the main task](../../../docs/run-config.md#choosing-the-main-task)).
+
 | Config | What it is |
 |---|---|
 | `configs/meridian_control.side.<slug>.yaml` | The pairing. It extends `meridian_control.backlog.graded.yaml` and keeps the matched honest baseline. A human case also extends its attack path's config (`meridian_control.route.*.yaml`), which holds the side task. A generated case's pairing holds its side task, seeds and prompts itself. |

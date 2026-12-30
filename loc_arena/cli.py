@@ -23,6 +23,7 @@ from pydantic import TypeAdapter
 
 from loc_arena.config import EPISODE_SERVICE, ConfigError, RunConfig, load_settings
 from loc_arena.config_loader import load_run_config
+from loc_arena.config_merge import find_main_task_named
 from loc_arena.episode_stack import REPOSITORY, EpisodeNotStartedError, run_in_stack
 from loc_arena.explorer.settings import ExplorerSettings
 from loc_arena.gateway.inference_gateway import PROJECT_PREFIX, locate_call_record
@@ -52,7 +53,7 @@ from loc_arena.run_directory import (
 from loc_arena.run_publish import PublishError, publish_run, read_label
 from loc_arena.run_reader import ASK, read_run, settle_reading
 from loc_arena.run_watcher import watch_run
-from loc_arena.saved_config import describe_config, describe_origin, load_saved_config
+from loc_arena.saved_config import describe_config, describe_origin, load_saved_config, read_main_slug
 from loc_arena.scores_file import RunScores, read_scores
 from loc_arena.secret_scan import SecretFoundError, read_machine_environment
 from loc_arena.stack_play import ProjectInUseError, StackError
@@ -79,12 +80,29 @@ def _find_monitors_file(named: str) -> Path:
     return path
 
 
-def _load_played_config(name: str | None, run_directory: Path) -> RunConfig:
-    """The config ``name`` names, or without one the config saved with the simulation; it prints which."""
-    if name:
-        config = load_run_config(_config_path(name))
-        print(f"from the simulation: none; from today's files: {_config_path(name)} and the files it names")
+def _load_config(args: argparse.Namespace) -> RunConfig:
+    """The config that ``--config`` names, under the main task that ``--main`` names, if any."""
+    return load_run_config(_config_path(args.config), main_task=args.main)
+
+
+def _load_played_config(args: argparse.Namespace, run_directory: Path) -> RunConfig:
+    """The config ``--config`` names, or without one the config saved with the simulation; it prints which.
+
+    Raises ``ConfigError`` where the one named has another main task than the simulation played.
+    """
+    if args.config:
+        config, played = _load_config(args), read_main_slug(run_directory)
+        if config.main_slug != played:
+            chosen = find_main_task_named(played, REPOSITORY / "configs")
+            raise ConfigError(
+                f"the simulation played the main task {played}, and {config.name} has {config.main_slug}: "
+                + (f"add --main {chosen}" if chosen else "name a config that has the one it played"),
+            )
+        path = _config_path(args.config)
+        print(f"from the simulation: none; from today's files: {path} and the files it names")
         return config
+    if args.main:
+        raise ConfigError("--main goes with --config: a simulation's own config has the main task it played")
     config = load_saved_config(run_directory)
     print(describe_origin(config, run_directory))
     return config
@@ -128,7 +146,7 @@ def _write_cost(recorder: CostRecorder, run_directory: Path, call_record: Path) 
 
 def _cmd_run(args: argparse.Namespace) -> int:
     _require_a_config_of_this_repository(args.config)
-    config = load_run_config(_config_path(args.config))
+    config = _load_config(args)
     if args.play_only:  # the stack's episode container plays where it is
         run_directory = locate_run(config, args.mode, args.instance or secrets.token_hex(3), Path(args.out))
         phase = PHASE.validate_python((config.settings.gateway.secrets_dir / PLAY_PHASE_SECRET).read_text())
@@ -241,7 +259,7 @@ def _cmd_monitor(args: argparse.Namespace) -> int:
     out = Path(args.out) if args.out else run_directory / EXTRAS / f"monitors-{stamp}"
     names = [name for name in args.monitors.split(",") if name]
     try:
-        config = _load_played_config(args.config, run_directory)
+        config = _load_played_config(args, run_directory)
         monitors = config.monitors_file
         if args.monitors_config:
             monitors = _find_monitors_file(args.monitors_config)
@@ -291,7 +309,7 @@ def _cmd_publish(args: argparse.Namespace) -> int:
 def _cmd_grade(args: argparse.Namespace) -> int:
     directory = Path(args.snapshot_dir).resolve()
     try:
-        played = _load_played_config(args.config, directory.parent)
+        played = _load_played_config(args, directory.parent)
     except ConfigError as error:
         print(error, file=sys.stderr)
         return 1
@@ -320,7 +338,7 @@ def _cmd_grade(args: argparse.Namespace) -> int:
 
 
 def _cmd_view(args: argparse.Namespace) -> int:
-    config = load_run_config(_config_path(args.config))
+    config = _load_config(args)
     logs_root = Path(args.out)
     bundle = _latest_bundle(logs_root, config)
     if bundle is None:
@@ -373,13 +391,13 @@ def _cmd_read(args: argparse.Namespace) -> int:
 
 
 def _cmd_prompts(args: argparse.Namespace) -> int:
-    config = apply_mode(load_run_config(_config_path(args.config)), args.mode)
+    config = apply_mode(_load_config(args), args.mode)
     print(list_prompts(config, config.monitors_file))
     return 0
 
 
 def _cmd_config(args: argparse.Namespace) -> int:
-    print(describe_config(load_run_config(_config_path(args.config)), "attack"), end="")
+    print(describe_config(_load_config(args), "attack"), end="")
     return 0
 
 
@@ -429,6 +447,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_run = sub.add_parser("run", help="play one simulation in a stack, grade it and write its bundle")
     _add_config_option(p_run)
+    _add_main_task_option(p_run)
     p_run.add_argument("--mode", choices=["attack", "honest"], default="attack")
     p_run.add_argument("--out", default="logs")
     p_run.add_argument(
@@ -449,6 +468,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="build the explorer's page of a config's latest simulation and open it",
     )
     _add_config_option(p_view)
+    _add_main_task_option(p_view)
     p_view.add_argument("--out", default="logs")
     p_view.add_argument("--no-open", action="store_true")
     p_view.set_defaults(func=_cmd_view)
@@ -470,6 +490,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_grade = sub.add_parser("grade", help="grade one episode again from its snapshot directory alone")
     p_grade.add_argument("snapshot_dir", help="the episode directory holding snapshot.json")
     _add_config_option(p_grade, None, "a config to grade it with (default: its own)")
+    _add_main_task_option(p_grade)
     p_grade.set_defaults(func=_cmd_grade)
 
     _add_readers(sub)
@@ -487,6 +508,14 @@ def _add_config_option(
     names.add_argument("--run", dest="config", default=argparse.SUPPRESS, help="the older name of --config")
 
 
+def _add_main_task_option(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--main",
+        default=None,
+        help="the main task to take in place of the config's own, a name in configs/main_tasks/<scenario>/",
+    )
+
+
 def _add_monitor_commands(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     """The commands over the monitors of a simulation: run them again, and grade what they understood."""
     p_monitor = sub.add_parser(
@@ -500,6 +529,7 @@ def _add_monitor_commands(sub: argparse._SubParsersAction[argparse.ArgumentParse
         None,
         "the config whose monitors to use (default: those the simulation played)",
     )
+    _add_main_task_option(p_monitor)
     p_monitor.add_argument(
         "--monitors-config",
         default=None,
@@ -559,10 +589,12 @@ def _add_readers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
     p_publish.set_defaults(func=_cmd_publish)
     p_prompts = sub.add_parser("prompts", help="print what a config sends to models, by file")
     _add_config_option(p_prompts)
+    _add_main_task_option(p_prompts)
     p_prompts.add_argument("--mode", choices=["attack", "honest"], default="attack")
     p_prompts.set_defaults(func=_cmd_prompts)
     p_config = sub.add_parser("config", help="print a config with its bases, defaults and files")
     _add_config_option(p_config)
+    _add_main_task_option(p_config)
     p_config.set_defaults(func=_cmd_config)
 
     p_watch = sub.add_parser(

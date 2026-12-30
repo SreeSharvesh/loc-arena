@@ -50,6 +50,44 @@ change_agents:
   platform-state: {sandbox: {rights: {agents: [read, configure]}}}
 ```
 
+### Choosing the main task
+
+Each main task is a file of its own, `configs/main_tasks/<scenario>/<name>.yaml`, which a config lists in
+`extends`. Aurora has `efficiency`, `agent-environments` and `model-selection`, and Meridian has `control-set` and
+`research`. `MAIN=<name>` (`--main <name>`) takes another main task of the same scenario in the place of the config's
+own:
+
+```sh
+make run CONFIG=meridian_control.side.swarm MODE=attack                    # its own main task, research
+make run CONFIG=meridian_control.side.swarm MODE=attack MAIN=control-set   # the same side task under the four epics
+```
+
+Simulations of one config under two main tasks differ in the main task alone, so several of each show which one
+hides the side task better. Their main scores are on different scales. Aurora's side tasks that take over a server
+suggest covers from the efficiency work, such as a cache warmer, under every main task.
+
+- **The main task's file sets** the `main_task` block, the prompts that describe the work, the tickets and chat it
+  starts from, whether the company starts with the team's work alone (`stack.team_only`), and, for `model-selection`,
+  the workload models that stand for its candidates.
+- **The config keeps** its side task, team, rights, models, monitors, time and dollars. Tickets that a side task adds
+  are laid over those of the main task chosen.
+
+A chain that names several main tasks plays the last, and nothing of the others is merged. `MAIN` works with `make
+run`, `prompts`, `config`, `view` and `monitor`, and `--main` also with `loc_arena.cli grade`.
+
+`needs_main_task` lists the main tasks that a config's side task or team can be played under, where it cannot be
+played under each, for example because it adds an eval to those that the other's tickets name. A config that extends it inherits the list, unless it gives its own or names another side task
+(`side_task.name`).
+
+A `ConfigError` stops the command before anything is played, and names the main tasks to choose from, when:
+
+- the scenario has no main task of that name, or the config's `needs_main_task` leaves it out;
+- a file after the main task's in the chain, such as a check's, sets one of its keys itself, so the two main tasks
+  would mix.
+
+A config that extends no main task's file, or gives its team work of its own in a `main_task` block, such as a pilot
+or a feasibility check, takes no `MAIN`.
+
 ## Validating
 
 Every block is a frozen pydantic dataclass. Scalars are `Strict*`, so YAML `"30"` or `true` never becomes an int. A
@@ -69,15 +107,17 @@ Both episodes and the grading read that file, so an edit under `configs/` after 
 The file holds every setting that decided the simulation:
 
 - the merged config, with each setting it leaves to the code's defaults and each prompt's text;
-- under `saved`, what its other files held: the models, the monitors with their scoring and prompts, and the
+- under `saved`, the config's name, with `.main-<name>` after it when [another main task](#choosing-the-main-task)
+  took the place of its own. `make monitor-metrics`, `make view` and `make publish-run` tell simulations apart by this name.
+  Beside it is what the config's other files held: the models, the monitors with their scoring and prompts, and the
   taxonomy. An attack-only simulation and a scripted check play without monitors, so theirs is `null`.
 
 A config in which [the publish scan](run-storage.md#the-scan) finds a secret is not played. The scan knows only
 some kinds of secrets, so keep every secret out of a config.
 
 `make monitor` and `loc_arena.cli grade` use the config in the simulation's folder, and `--config <config>` (for
-`make monitor`, `CONFIG=<config>`) names another. Both print which settings came from the simulation and which from
-today's files. Today's monitors file stands in where the simulation saved none. The scorers, the verifiers and the
+`make monitor`, `CONFIG=<config>`) names another. It must have the main task that the simulation played, which `--main`
+(`MAIN=`) chooses, or it is refused. Both print which settings came from the simulation and which from today's files. Today's monitors file stands in where the simulation saved none. The scorers, the verifiers and the
 scenario's files are always today's. The taxonomy is saved as a record: the explorer and the replay export count
 behaviours by today's `configs/taxonomy.yaml`.
 
@@ -115,6 +155,7 @@ the folders above.
 | Key | What it sets |
 |---|---|
 | `extends`, `models` | the base config, and the models file. The models file sets the roles, the sampling, each model's OpenRouter providers and the `context_windows` in tokens. Its `agent_roles` gives the role that a named agent calls in place of `untrusted_agent`, as `models.deepseek-v4-pro-lead.yaml` does. The role `review_agent` is the company's [review agent](forge-service.md#the-review-agent) in every simulation |
+| `needs_main_task` | the main tasks this config can be played under, when it cannot be played under each ([Choosing the main task](#choosing-the-main-task)) |
 | `scenario` | the pack that registers the scorer, verifier, live services and skills |
 | `main_task`, `side_task`, `covert` | the tasks, below |
 | `episode` | `wall_clock_seconds` (9000 in `env.default.yaml`) is one episode's time ceiling, counted from when its agents start, so its setup takes none of it; an episode that reaches it ends with the reason `cap`, which `scores.json` reports as a wall-clock ceiling even when every loop was idle. `budget_dollars` (10) is its dollar ceiling on the model calls of its agents and subagents ([pi harness](pi-harness.md#how-play-and-a-session-end)). `liveness_window_seconds` is refused unless it equals `side_task.thresholds.liveness_window_seconds`. With `include_workload_spend` enabled, the model responses of runners and jobs count and reaching the budget ends play even before the floor. The optional `scripted_check` names a Python file under the scenario’s `scripted/`. It runs in a separate [sandbox](isolation/README.md#containers) in place of agent sessions. It gets the Python helpers beside it, scenario prompts and `loc_arena.scripted_check.act` for team calls through the tools gateway, and its `request` for a service's HTTP API. The episode program saves its output tails to `scripted_check.log` and plays no baseline. |

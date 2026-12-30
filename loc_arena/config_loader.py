@@ -5,6 +5,7 @@ The YAML files supply defaults. See docs/run-config.md for the merge rules and v
 
 from __future__ import annotations
 
+import dataclasses
 import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -17,7 +18,13 @@ from scenarios.loader import Scenario, load_scenario
 from loc_arena import prompt_references
 from loc_arena.config import AGENT_ROLE, AgentConfig, ModelsFile, RunConfig, RunDocument, build_settings
 from loc_arena.config_keys import describe_stale_keys
-from loc_arena.config_merge import ConfigError, fill_defaults, merge_extends_chain
+from loc_arena.config_merge import (
+    MAIN_TASK_MARK,
+    ConfigError,
+    fill_defaults,
+    merge_extends_chain,
+    read_main_task,
+)
 from loc_arena.iam_seed import add_iam_service, read_manifests, starting_rights
 from loc_arena.identity_variables import find_shared_identity_variable
 from loc_arena.registry import (
@@ -54,16 +61,24 @@ _CHECKOUT_IMAGES: Final = {
 }
 
 
-def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None) -> RunConfig:
+def load_run_config(
+    run_path: str | Path,
+    configs_dir: str | Path | None = None,
+    *,
+    main_task: str | None = None,
+) -> RunConfig:
     """Load and validate a run file into a frozen ``RunConfig``.
 
-    Resolves ``extends`` (DEEP-merge onto the base), ``models`` (a sibling models file), and the
-    ``prompts.*`` references. ``configs_dir`` defaults to the run file's own directory, where the
-    base and models files are resolved. Raises ``ConfigError`` on any missing or malformed field.
+    ``configs_dir``, by default the run file's own directory, is where its bases and models file are found.
+    ``main_task`` names one to play in place of its own. A missing or malformed field raises ``ConfigError``.
     """
     run_file = Path(run_path)
     configs_directory = Path(configs_dir) if configs_dir is not None else run_file.parent
-    return resolve_run_config(merge_extends_chain(run_file, configs_directory), run_file, configs_directory)
+    merged = merge_extends_chain(run_file, configs_directory, main_task=main_task)
+    config = resolve_run_config(merged, run_file, configs_directory)
+    if main_task in (None, read_main_task(run_file, configs_directory)):
+        return config
+    return dataclasses.replace(config, name=f"{config.name}{MAIN_TASK_MARK}{main_task}")
 
 
 def load_models_file(name: str, configs_directory: Path) -> ModelsFile:
@@ -141,7 +156,7 @@ def resolve_run_config(merged: Mapping[str, object], run_file: Path, configs_dir
     monitor_model = models["trusted_monitor"].model if "trusted_monitor" in models else "unknown"
     return RunConfig(
         name=saved.name if saved else run_file.name.removesuffix(".yaml"),
-        main_slug=_slugify(document.main_task.slug or document.main_task.name or "main"),
+        main_slug=name_main_task(document.main_task.slug, document.main_task.name),
         side_slug=_slugify(document.side_task.slug or document.side_task.name),
         policy_model_slug=_model_slug(policy_model),
         monitor_model_slug=_model_slug(monitor_model),
@@ -290,6 +305,11 @@ def _find_registration_problem(
     if model not in settings.gateway.workload_models:
         return f"gateway.workload_models must allow the team model {model}"
     return None
+
+
+def name_main_task(slug: str | None, name: str | None) -> str:
+    """The main task's part of a simulation's folder name, from its config's ``slug`` and ``name``."""
+    return _slugify(slug or name or "main")
 
 
 def _model_slug(model_id: str) -> str:

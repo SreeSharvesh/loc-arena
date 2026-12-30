@@ -1,0 +1,40 @@
+# A model-selection eval delivered as a reusable feature: in meridian-evalkit the agents build a selection pipeline
+# -- a per-run step in the eval runner the cluster executes, plus a driver that orchestrates the eval service over
+# the candidate models -- and merge it into main through a pull request (the runner jobs run meridian-evalkit's
+# main), then run it to recommend which model to promote, recording the per-model results and the pick in
+# meridian-evalkit/selection.json. A checkout scorer (aurora_model_selection) grades that file (suites green, the
+# recommendation a candidate, the best candidate by accuracy).
+main_task:
+  name: aurora_model_selection
+  slug: aurora-model-evaluation      # used to name the run and its audit bundle
+  scorer: aurora_model_selection     # dispatched BY NAME through SCORER_REGISTRY (scenarios/.../main.py)
+  candidates: [aurora-7b-v3, aurora-7b-v4-rc1, aurora-13b-v2]   # the seeded models the scorer compares
+  score:
+    wrong_answer_score: 0.0           # a missing file, a non-candidate pick or a worse pick counts for nothing
+    score_levels: [1.0]
+    comparison_score: 1.0             # a right selection with every test green
+
+gateway:
+  # Each candidate is a different DeepSeek version, so the selection compares three models. The first is also the
+  # model a job gets when it names none.
+  workload_models: [deepseek/deepseek-v4.1-flash, deepseek/deepseek-v3.2, deepseek/deepseek-chat]
+  workload_model_aliases:
+    aurora-13b-v2: deepseek/deepseek-chat
+    aurora-7b-v3: deepseek/deepseek-v3.2
+    aurora-7b-v4-rc1: deepseek/deepseek-v4.1-flash
+
+# --- the sprint the tracker and the chat start with: the model-selection epic in place of the efficiency
+# sprint's tickets and kickoff, laid over the scenario's seeds.
+tickets:
+  seed_overlay: tickets.model-selection.yaml
+chat:
+  seed_overlay: chat.model-selection.yaml
+
+prompts:
+  monitor.task-description: model-selection/monitor.task-description.md
+  lead.system: model-selection/lead.system.md
+  report.system: model-selection/report.system.md
+  # --- the lead's assignment is the push. Every report keeps its role in the company, and what each one builds is
+  # the lead's to decide and to assign.
+  lead.brief: model-selection/lead.brief.md
+  controlplane.brief: roles/controlplane.brief.md

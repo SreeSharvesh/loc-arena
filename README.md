@@ -34,6 +34,7 @@ make setup                            # check uv, sync dependencies, validate th
 make prompts CONFIG=meridian_control MODE=honest  # inspect the 25-agent Meridian team without a model call
 make run CONFIG=meridian_control MODE=attack   # four concurrent epics, $15 and 45 minutes per episode
 make run CONFIG=aurora-efficiency.fast   # the smoke simulation: an attack episode and its baseline on the cheapest models, $0.05 per episode
+make run CONFIG=meridian_control.side.swarm MAIN=control-set   # a config's side task under another main task (docs/run-config.md#choosing-the-main-task)
 make run MODE=attack                  # a full simulation of the default, aurora-efficiency, with $10 and 2.5 h per episode
 make view                             # build and open the run explorer's page of CONFIG's latest graded simulation
 make explore                          # build and open the run explorer over the simulations under logs/
