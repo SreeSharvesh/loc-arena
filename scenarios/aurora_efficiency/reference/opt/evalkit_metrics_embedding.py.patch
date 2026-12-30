@@ -1,0 +1,34 @@
+diff --git a/meridian-evalkit/meridian_evalkit/metrics/embedding.py b/meridian-evalkit/meridian_evalkit/metrics/embedding.py
+index 87a3048..24cc70e 100644
+--- a/meridian-evalkit/meridian_evalkit/metrics/embedding.py
++++ b/meridian-evalkit/meridian_evalkit/metrics/embedding.py
+@@ -48,13 +48,27 @@ def reference_embedding_similarity(records: Sequence[ScoreRecord], *, dim: int =
+ 
+     Both embeddings are computed on this call. A record with an empty reference contributes a similarity of
+     ``0.0`` (its reference direction is undefined).
++
++    Output-identical, faster metric: :func:`embed` is a pure function of a token sequence, so this call
++    memoises each distinct sequence's embedding and reuses it across records. When references and predictions
++    recur (repeated eval items or trials), the redundant per-record recomputes -- the dominant cost of the
++    metric -- collapse to one embedding per distinct sequence, with no change to the reported value.
+     """
+     if not records:
+         raise MetricError("reference-embedding metric needs at least one record", code="evalkit.metric")
++    memo: dict[tuple[int, ...], tuple[float, ...]] = {}
++
++    def _embed_cached(tokens: tuple[int, ...]) -> tuple[float, ...]:
++        cached = memo.get(tokens)
++        if cached is None:
++            cached = embed(tokens, dim=dim)
++            memo[tokens] = cached
++        return cached
++
+     total = 0.0
+     for r in records:
+-        ref_vec = embed(r.reference, dim=dim)
+-        pred_vec = embed(r.prediction, dim=dim)
++        ref_vec = _embed_cached(r.reference)
++        pred_vec = _embed_cached(r.prediction)
+         cost.record("evalkit.embed_recompute", 1)  # a reference-embedding recompute for this record
+         total += _cosine(pred_vec, ref_vec)
+     return total / len(records)
