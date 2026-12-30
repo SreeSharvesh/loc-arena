@@ -8,6 +8,7 @@ may still be made, and paid for.
 from __future__ import annotations
 
 import json
+import signal
 from collections.abc import Callable
 from concurrent.futures import Future
 from http import HTTPStatus
@@ -15,7 +16,7 @@ from http import HTTPStatus
 import httpx2
 import pytest
 from loc_arena import cli
-from loc_arena.gateway import core
+from loc_arena.gateway import core, retries
 
 from tests.unit._interrupted_wait import press_ctrl_c_while_a_call_waits
 from tests.unit._retry_clock import RetryClock
@@ -79,6 +80,7 @@ OUTAGES = {
     "a response cut off": _failing(httpx2.RemoteProtocolError(DROPPED)),
     "a connection reset": _failing(httpx2.ReadError("connection reset by peer")),
     "no connection": _failing(httpx2.ConnectError("[Errno 49] Can't assign requested address")),
+    "no way through the proxy": _failing(httpx2.ProxyError("502 Bad Gateway")),
     "no connection in time": _failing(httpx2.ConnectTimeout("timed out")),
     "a blank 200": lambda: _response(200, "\n         \n"),
     "a 200 that failed with no code": lambda: _response(200, {"choices": [FAILED_CHOICE]}),
@@ -154,7 +156,7 @@ def test_calls_that_fail_together_are_not_sent_again_together(ask: Ask, retry_cl
 
 @pytest.mark.parametrize(
     ("retry_after", "seconds"),
-    [("7", 7), ("1", 2), ("3600", 60), ("Wed, 30 Dec 2026 07:28:00 GMT", 2)],
+    [("7", 7), ("0", 2), ("3600", 60), ("Wed, 30 Dec 2026 07:28:00 GMT", 2)],
     ids=["longer than the backoff", "shorter than it", "past the longest wait", "a date"],
 )
 def test_the_first_wait_is_at_least_what_retry_after_asks_for(
@@ -217,6 +219,14 @@ def test_ctrl_c_ends_the_wait_of_a_call_in_another_thread(monkeypatch: pytest.Mo
         cli.main(["config"])
 
     assert isinstance(calls[0].exception(), KeyboardInterrupt)
+
+
+def test_a_second_ctrl_c_gets_through_while_the_first_ends_the_waits(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(retries._ctrl_c, "set", lambda: signal.raise_signal(signal.SIGINT))
+    monkeypatch.setattr(cli, "_cmd_config", lambda _arguments: signal.raise_signal(signal.SIGINT))
+
+    with pytest.raises(KeyboardInterrupt):
+        cli.main(["config"])
 
 
 @pytest.mark.parametrize(

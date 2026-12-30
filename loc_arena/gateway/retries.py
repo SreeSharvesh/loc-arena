@@ -19,7 +19,12 @@ _LOGGER = logging.getLogger(__name__)
 _LONGEST_WAIT_SECONDS = 60
 _BACKOFF = tenacity.wait_exponential(multiplier=2, max=_LONGEST_WAIT_SECONDS)
 # Not a timeout once the call is sent: its response may still be made, and paid for.
-_FAILED_CONNECTIONS = (httpx2.NetworkError, httpx2.RemoteProtocolError, httpx2.ConnectTimeout)
+_FAILED_CONNECTIONS = (
+    httpx2.ConnectTimeout,
+    httpx2.NetworkError,
+    httpx2.ProxyError,
+    httpx2.RemoteProtocolError,
+)
 _ctrl_c = threading.Event()
 
 

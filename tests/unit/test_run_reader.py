@@ -132,7 +132,7 @@ def test_the_readers_pi_calls_the_gateway_with_its_token_as_the_reader_roles_mod
         "gateway/anthropic/claude-haiku-5.5": reserve,
         "reader-helper/anthropic/claude-haiku-5.5": reserve,
     }
-    assert settings["retry"] == {"maxRetries": 10}
+    assert settings["retry"] == {"maxRetries": 5}
     assert command[command.index("--tools") + 1] == "read,bash,write,subagent"
     assert "--no-mcp" in command
 

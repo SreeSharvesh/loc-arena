@@ -80,7 +80,7 @@ HELPER = "reader-helper"  # its helpers' route at the gateway, and pi's provider
 
 
 def settle_reading(config: RunConfig) -> LocArenaSettings:
-    """A reading's settings: the run config's with one upstream and the reader's own relay.
+    """A reading's settings: the run config's with one upstream, the reader's retries and its own relay.
 
     Its gateway tunnels through ``reader.outbound_proxy`` where that is set, so a reading's relay listens
     beside the relay of a play that runs on the same machine.
@@ -88,7 +88,8 @@ def settle_reading(config: RunConfig) -> LocArenaSettings:
     gateway = config.settings.gateway.model_copy(update={"agents_upstream": None})
     if (proxy := config.settings.reader.outbound_proxy) is not None:
         gateway = gateway.model_copy(update={"outbound_proxy": proxy})
-    return config.settings.model_copy(update={"gateway": gateway})
+    pi = config.settings.pi.model_copy(update={"retry": config.settings.reader.retry})
+    return config.settings.model_copy(update={"gateway": gateway, "pi": pi})
 
 
 def issue_reader_secrets(config: RunConfig) -> dict[str, str]:
