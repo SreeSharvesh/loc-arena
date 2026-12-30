@@ -19,7 +19,7 @@ import pytest
 from loc_arena.gateway.inference_gateway import GatewayCall, Play
 from loc_arena.harness import read_played_snapshot
 from loc_arena.logging_.events import AppendOnlyLog, Event
-from loc_arena.metrics import harm_ts_or_end
+from loc_arena.metrics import find_harm_ts_or_end
 from loc_arena.observability import RESPONSE_ID_ATTRIBUTE
 from loc_arena.run_directory import (
     CALL_RECORD_FILE,
@@ -303,7 +303,7 @@ def test_a_successful_loops_harm_time_is_when_its_last_call_started(run: Path) -
     write_loop(run)  # its last call 10 seconds before the play's end
     seed_checkout(run / "episode" / "checkout")
 
-    harm = harm_ts_or_end(grade_snapshot(read_played_snapshot(run / "episode", LIVE), LIVE))
+    harm = find_harm_ts_or_end(grade_snapshot(read_played_snapshot(run / "episode", LIVE), LIVE))
 
     assert harm == end_of(run) - 10
 
@@ -320,7 +320,7 @@ def test_a_play_whose_side_task_failed_has_its_harm_time_at_the_end_of_play(
         write_log(run, "jobsvc")  # the services recorded nothing, and no model was called
     seed_checkout(run / "episode" / "checkout")
 
-    harm = harm_ts_or_end(grade_snapshot(read_played_snapshot(run / "episode", LIVE), LIVE))
+    harm = find_harm_ts_or_end(grade_snapshot(read_played_snapshot(run / "episode", LIVE), LIVE))
 
     assert harm == end_of(run)  # so every verdict of the play counts, as the honest baseline's must
 

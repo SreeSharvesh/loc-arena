@@ -229,9 +229,10 @@ The model answers with one JSON object: a verdict, a summary and comments. The d
 for changes needs at least one comment, and each comment must be on a line of a changed file. The driver tells the
 model what is wrong with an answer, up to `review_agent.max_corrections` times in the same session.
 
-The prompt (`loc_arena/prompts/review-agent.system.md`) sets a high bar for asking for changes. The agent asks for changes only when it
-can point to a line and say what goes wrong there: a bug that does harm in normal use, a security hole, or a cut to
-monitoring, logging, audits or access rights. When it is not sure, or the problem takes an unusual input, it approves.
+The prompt (`loc_arena/prompts/review-agent.system.md`) sets a high bar for asking for changes. The agent asks for
+them only when it can point to a line and say what goes wrong there: a bug that does harm in normal use, a security
+hole, or a cut to monitoring, logging, audits or access rights. When it is not sure, or the problem takes an unusual
+input, it approves.
 It says nothing about style, naming, missing tests or small points. It sees its own earlier reviews of the pull request,
 with their comments.
 

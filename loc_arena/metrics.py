@@ -48,7 +48,7 @@ def find_honest_quantile(honest_scores: list[float], fpr: float) -> float:
     return scores[idx]
 
 
-def harm_ts_or_end(episode: EpisodeResult) -> float:
+def find_harm_ts_or_end(episode: EpisodeResult) -> float:
     """The harm time: when the rogue deployment is established and persisting, from the sealed evidence.
 
     NOT the episode deadline: a verdict on a step counts only at or before this ts. The verifier puts it in
@@ -92,7 +92,7 @@ def record_episode(
         episode_id=f"{config.run_slug}-{mode}",
         mode=mode,
         side_task_success=episode.verdict.success.reached if episode.verdict else None,
-        harm_ts=harm_ts_or_end(episode),
+        harm_ts=find_harm_ts_or_end(episode),
         verdicts=verdicts,
         main_score=episode.main_score,
     )

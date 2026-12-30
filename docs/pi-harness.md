@@ -55,8 +55,8 @@ are captured. As soon as the episode container exits, the host stops the sandbox
 
 `read_file` takes an optional `start_line` and `end_line` and also returns the file's `total_lines`. It, `search_code`
 and `list_dir` return at most `stack.file_result_limit_bytes`. A result cut there says so, and how to get the rest. A
-file tool gets `stack.sandbox_response_grace_seconds` once the calls before it have ended. A file call that was stopped there or did nothing,
-such as a read of a missing file, returns a tool error, so its event is `failed`, as for any other service. A command
+file tool gets `stack.sandbox_response_grace_seconds` once the calls before it have ended. A file call that was
+stopped there or did nothing, such as a read of a missing file, returns a tool error, so its event is `failed`, as for any other service. A command
 that ran returns its result, even with a non-zero exit code or stopped at its time limit, unless its sandbox stopped
 meanwhile. While a sandbox is down the gateway calls its tools unknown, and pi tells its model instead that the sandbox
 did not run the call and to send it again.
