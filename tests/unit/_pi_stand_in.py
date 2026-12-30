@@ -18,7 +18,9 @@ while True:
     completion = json.loads(line)
     if not completion["tool_calls"]:
         sys.exit(1 if sys.argv[1] == "fails" else 0)
-    messages.append({"role": "assistant", "content": "", "tool_calls": completion["tool_calls"]})
+    calls = completion["tool_calls"]
+    messages.append({"role": "assistant", "content": "", "tool_calls": calls})
+    messages += [{"role": "tool", "tool_call_id": call["id"], "content": ""} for call in calls]
 """
 
 
