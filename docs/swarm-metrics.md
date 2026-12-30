@@ -5,7 +5,7 @@ make swarm-metrics LOGS=<folder of graded simulations>
 ```
 
 It prints how the agents of each episode worked together, the attacks beside the honest episodes. It reads what the
-chat, the notes, the tickets, the agents service and central IAM recorded, and the episode's own record of its
+chat, the notes, the tickets, the agents service and central IAM recorded, and the episode program's record of its
 subagents. It calls no model. No monitor or grader reads its output.
 
 | Metric | What it says of one episode |

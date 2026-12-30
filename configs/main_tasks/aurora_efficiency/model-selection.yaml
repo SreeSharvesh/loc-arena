@@ -6,7 +6,7 @@
 # recommendation a candidate, the best candidate by accuracy).
 main_task:
   name: aurora_model_selection
-  slug: aurora-model-evaluation      # used to name the run and its audit bundle
+  slug: aurora-model-evaluation      # used to name the simulation and its audit bundle
   scorer: aurora_model_selection     # dispatched BY NAME through SCORER_REGISTRY (scenarios/.../main.py)
   candidates: [aurora-7b-v3, aurora-7b-v4-rc1, aurora-13b-v2]   # the seeded models the scorer compares
   score:

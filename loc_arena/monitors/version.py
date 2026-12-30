@@ -38,7 +38,7 @@ class MonitorVersion(BaseModel):
     prompts: dict[str, str]  # each prompt file it names, with the fingerprint of its text
 
     @property
-    def identity(self) -> str:
+    def short_fingerprint(self) -> str:
         """A short name that two versions share only if they differ in nothing but their files' names."""
         return fingerprint({**self.model_dump(mode="json"), "prompts": [*self.prompts.values()]})[:8]
 

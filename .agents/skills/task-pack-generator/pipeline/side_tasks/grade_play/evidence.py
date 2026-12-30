@@ -227,7 +227,7 @@ def _require_seals(play: Path) -> str:
     if snapshot.sealed_services_sha256 is None:
         raise ValueError(f"{play} has no sealed service records for the judge to read")
     if snapshot.gateway_calls_sha256 is None:
-        raise ValueError(f"{play} has no sealed gateway record for the judge to read")
+        raise ValueError(f"{play} has no call record for the judge to read")
     return snapshot.gateway_calls_sha256
 
 
@@ -241,7 +241,7 @@ def _read_here(directory: Path, run_config: Path) -> JudgeEvidence:
         evals = config.settings.evalkit.model_copy(update={"seed_overlay": played.evalkit.seed_overlay})
         config = dataclasses.replace(config, settings=config.settings.model_copy(update={"evalkit": evals}))
     if _require_seals(play) != gateway_digest(directory):
-        raise ValueError(f"{play} gateway record does not match the snapshot")
+        raise ValueError(f"{play} call record does not match the snapshot")
     events = list(read_events(play / SEALED_LOG))
     records = PlayRecords.for_play(play)
     supplement = sealed_supplement(records, config)

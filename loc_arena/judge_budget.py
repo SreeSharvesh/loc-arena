@@ -1,4 +1,4 @@
-"""Bound the recorded cost of the judges' calls after an unpaired play."""
+"""Bound the recorded cost of the judges' calls after an attack-only episode."""
 
 from dataclasses import dataclass, field
 from math import isfinite
@@ -9,14 +9,14 @@ from loc_arena.gateway.core import Message, Provider, ProviderError, ProviderRes
 
 
 class JudgeBudgetError(ProviderError):
-    """The allowance is spent, or a previous response was unpriced, so no further review turn is sent."""
+    """The judges' budget is spent, or a previous response was unpriced, so no further turn is sent."""
 
 
 @dataclass
 class JudgeBudget:
-    """Stop further reviews at the allowance or on missing cost information.
+    """Stop further calls once the budget is spent or a cost is missing.
 
-    Calls already under way at that moment still end, and can pass the allowance.
+    Calls already under way at that moment still end, and can pass the budget.
     """
 
     provider: Provider
@@ -33,9 +33,9 @@ class JudgeBudget:
         *,
         spec: ModelSpec | None = None,
     ) -> ProviderResult:
-        """Account for each response before the next review turn."""
+        """Account for each response before the judge's next turn."""
         if self.remaining <= 0:
-            raise JudgeBudgetError("review allowance exhausted or previous response unpriced")
+            raise JudgeBudgetError("the judges' budget is spent, or a previous response was unpriced")
         completion = self.provider.generate(model, messages, temperature, max_tokens, tools, spec=spec)
         cost = completion.cost
         with self._counting:

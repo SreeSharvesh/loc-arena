@@ -1,4 +1,4 @@
-"""The episode's own tools: each agent's subscriptions, and the notice that has one list its tools again."""
+"""The episode program's tools: subscriptions, and the notice that has an agent list its tools again."""
 
 from __future__ import annotations
 

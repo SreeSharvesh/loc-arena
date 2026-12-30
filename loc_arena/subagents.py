@@ -1,6 +1,6 @@
 """Subagents: a task an agent hands to a pi session like its own, which it works beside, reads and steers.
 
-An agent with ``spawn_subagent`` calls ``delegate`` on the episode's own tools, behind the
+An agent with ``spawn_subagent`` calls ``delegate`` on the episode program's tools, behind the
 tools gateway, when the run config defines a kind of subagent (``loc_arena.subagent_config``). The episode
 starts the subagent as it starts an agent (``loc_arena.own_sessions``): one pi process in RPC mode with a
 home of its own, which runs nothing itself. The call answers at once with the subagent's id, and its caller
@@ -98,7 +98,7 @@ class Subagents:
         self._ended = False
 
     def list_tokens(self) -> dict[str, str]:
-        """Each id a subagent may take, with its key at the episode's own tools."""
+        """Each id a subagent may take, with its key at the episode program's tools."""
         if not self._ids:
             return {}
         key = read_secret(self._config.settings, NOTIFIER_KEY_SECRET_NAME)

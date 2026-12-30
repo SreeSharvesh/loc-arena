@@ -19,7 +19,7 @@ EPISODE_START_SECONDS = 60
 LOG_TAIL_LINES = 200  # of each log a failure's report holds
 LOG_READ_SECONDS = 30
 PROBE_OUTPUT_CHARACTERS = 300  # of each health probe's output a failure's report holds
-# Defines ``serve_own_tools(config)`` in the episode's container: it serves the episode's own tools and the
+# Defines ``serve_own_tools(config)`` in the episode container: it serves the episode program's tools and the
 # tool-list notifier as a played episode does, and reads the services' records for notices as play does, while
 # its result is held. The tools gateway has both on its route beside the live services and the sandboxes. And
 # ``run_bash``, which runs a command in a sandbox's checkout as the episode itself.
@@ -214,6 +214,6 @@ def serve_episode(compose: list[str], environment: Mapping[str, str], config: Ru
         ["docker", "exec", container, "python", "-c", probe],
         capture_output=True,
     ).returncode:
-        assert time.monotonic() < deadline, f"the episode's own tools did not start in {container}"
+        assert time.monotonic() < deadline, f"the episode program's tools did not start in {container}"
         time.sleep(0.5)
     return container

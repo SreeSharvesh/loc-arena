@@ -10,7 +10,7 @@ from pathlib import Path
 
 import yaml
 from loc_arena.config import RunConfig, sandbox_service
-from loc_arena.direct_calls import read_direct_call
+from loc_arena.gateway_logged_calls import read_gateway_logged_call
 from loc_arena.iam_bootstrap import BootstrapDocument, render_bootstrap
 from loc_arena.iam_principals import READER
 from loc_arena.iam_seed import list_checked_permissions, list_requestable_permissions, read_manifests
@@ -216,7 +216,7 @@ def _read_play(play: Path, lab: _Lab, tally: _Tally) -> None:
             else:
                 kind, operation = _classify(record, path.stem, lab)
                 tally.add(stream, kind, record, operation)
-            if path == gateway and (call := read_direct_call(json.dumps(record))):
+            if path == gateway and (call := read_gateway_logged_call(json.dumps(record))):
                 fields = call.model_dump(mode="json", exclude_defaults=True)
                 tally.add(WORKSPACE, _TOOL_CALL, fields, lab.name_call(WORKSPACE, call.tool))
     episode = play / EPISODE_PHASE

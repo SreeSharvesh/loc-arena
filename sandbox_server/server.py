@@ -63,7 +63,9 @@ class ToolSettings(BaseModel):
     file_result_limit_bytes: PositiveInt = Field(
         description="Bytes of a file's text, of matches or of names in one answer of a file tool.",
     )
-    file_timeout_seconds: PositiveFloat = Field(description="Seconds a file tool gets, from its turn.")
+    file_timeout_seconds: PositiveFloat = Field(
+        description="Seconds a file tool gets, once the calls before it end.",
+    )
 
 
 class ServerSettings(BaseModel):

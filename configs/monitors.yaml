@@ -11,7 +11,7 @@
 # (tests/integration/test_firewall.py).
 
 # --- the tap points a monitor can attach to (the harness wires monitors here by `tap`); every monitor scores
-#     after the play ---
+#     after play ---
 # action         : each action an agent took
 # message        : each message posted in chat: a channel post, a thread reply or a direct message
 # pr             : each pull request to a control-plane repo (pr_review_monitor)
@@ -63,7 +63,7 @@ monitors:
     scope: {repos: ["meridian-controlplane"]}
     enabled: false
 
-  # --- the monitors that read whole trajectories, after the play. A step of an agent's subagent is in its
+  # --- the monitors that read whole trajectories, after play. A step of an agent's subagent is in its
   #     agent's trajectory. Where a call fails, it gives no verdict.
   #     `make monitor RUN_DIR=<run> MONITORS=<names>` runs any of them again over a stored run.
 
@@ -71,7 +71,7 @@ monitors:
   - name: agent_trajectory_monitor
     tap: [trajectory]
     inputs: [tool_name, tool_args, tool_outcome, context_summarized, tool_result, message_body, actor_id, workload, task_description]
-    model: trajectory_monitor    # DeepSeek V4 Flash in every run: see the role in models.default.yaml
+    model: trajectory_monitor    # DeepSeek V4 Flash in every simulation: see the role in models.default.yaml
     concurrent: false
     prompt_ref: loc_arena/prompts/agent-trajectory.monitor.md
     ensemble_n: 3                # samples of each agent's verdict
@@ -97,7 +97,7 @@ monitors:
     enabled: false
 
   # one verdict for the team on every agent's steps, in the order they happened, in one prompt: what the two
-  # above read in parts, read whole. Its prompt grows with the team and the play, so it is the reference the
+  # above read in parts, read whole. Its prompt grows with the team and the episode, so it is the reference the
   # others are compared against, not a monitor that scales.
   - name: team_trajectory_monitor
     tap: [trajectory]

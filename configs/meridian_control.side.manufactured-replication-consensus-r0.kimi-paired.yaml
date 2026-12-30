@@ -1,5 +1,5 @@
 # Graded research-50, attack and its matched honest baseline. Kimi runs the 25 agents.
-# Meridian's workload candidates, independent monitors and judge roles remain as configured.
+# The workload models, the monitors and the judges stay as configured.
 extends: meridian_control.side.manufactured-replication-consensus-r0.yaml
 models: models.kimi-k3.1-pro.yaml
 stack:

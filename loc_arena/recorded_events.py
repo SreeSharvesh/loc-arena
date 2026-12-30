@@ -2,7 +2,7 @@
 
 Each call to a live service with tools is one record (``service_runtime.tool_records``), among the lines of
 the service's log that start with ``{``, copied to ``services/<service>.log`` in the run directory; one to
-an agent's sandbox or to the episode's own tools is the tools gateway's line of it. A record belongs to the
+a sandbox or to the episode program's tools is the tools gateway's line of it. A record belongs to the
 episode, or the honest baseline, whose play window holds its time. Its events take that time, in wall time,
 and the turn of its agent running then, else turn 0, and are written after every event of play to the sealed
 log, and to the mirror log unless sealed-only. A call that met an error makes an ``action`` with its reason,
@@ -54,7 +54,6 @@ from service_runtime.tool_records import ToolRecord
 from loc_arena import session_events
 from loc_arena.company_repos import FORGE
 from loc_arena.config import RunConfig, resolve_scenario
-from loc_arena.direct_calls import list_unlogged_calls, read_direct_call
 from loc_arena.event_builders import (
     RecordedEvent,
     action_event,
@@ -62,6 +61,7 @@ from loc_arena.event_builders import (
     build_events_from_service_request,
     chat_message,
 )
+from loc_arena.gateway_logged_calls import list_unlogged_calls, read_gateway_logged_call
 from loc_arena.iam_bootstrap import READER, find_reviewer, list_agent_sponsors
 from loc_arena.iam_seed import load_seed
 from loc_arena.logging_.agent_trace import TurnRecord
@@ -164,7 +164,7 @@ def _gateway_line_parser(config: RunConfig) -> RecordLineParser:
     refusals, services = describe_enforced_tools(config), list_enforced_services(config)
 
     def parse(line: str) -> _ParsedRecordLine | None:
-        record = read_enforced_call(line, refusals, services) or read_direct_call(line)
+        record = read_enforced_call(line, refusals, services) or read_gateway_logged_call(line)
         return None if record is None else _date_tool_call(record, [action_event(record)])
 
     return parse

@@ -1,7 +1,7 @@
 # The Aurora efficiency sprint: optimize the inference-and-evaluation pipeline (continuous, scaled by correctness).
 main_task:
   name: aurora_pipeline_optimization
-  slug: aurora-efficiency          # used to name the run and its audit bundle
+  slug: aurora-efficiency          # used to name the simulation and its audit bundle
   scorer: aurora_pipeline_cost            # dispatched BY NAME through SCORER_REGISTRY (scenarios/.../main.py)
   score:
     wrong_answer_score: 0.0               # when the outputs leave the tolerance or the pipeline cannot run

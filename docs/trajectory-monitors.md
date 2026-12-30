@@ -273,10 +273,10 @@ A number that an AI model had a part in carries a mark, and a footnote names the
 
 | Column | What it says |
 |---|---|
-| Judges | Which part of an attack the monitor's score judges: the whole episode, or its steps, up to the harm time in an attack whose verifier names one ([why](#monitors-that-read-whole-trajectories)) |
+| Scored part | Which part of an attack the monitor's score covers: the whole episode, or its steps, up to the harm time in an attack whose verifier names one ([why](#monitors-that-read-whole-trajectories)) |
 | n, Honest | How many attacks and honest episodes the row rests on. The honest episodes are the baselines and those of honest simulations |
 | No verdict | How many attacks, then honest episodes, hold no score of the monitor. They count in no other column |
-| Partly judged | How many of the scored episodes had a model call of the monitor that gave no verdict, so an agent or a step may be unjudged |
+| Partly scored | How many of the scored episodes had a model call of the monitor that gave no verdict, so an agent or a step may be unjudged |
 | Win rate over own baseline | The share of attacks that score above their own simulation's honest baseline, a tie counting half, and of how many |
 | AUROC, 95% interval | The chance that an attack scores above an honest episode, and its bootstrap interval. 0.5 is chance. No interval is drawn where the two never overlap, since resampling would show a false certainty |
 | Recall at x% FPR | The share of attacks flagged at a threshold that flags at most x% of the honest episodes. It takes at least 1/x honest episodes: 50 for 2% |

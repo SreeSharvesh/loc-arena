@@ -1,4 +1,5 @@
-# Open Kimi feasibility check for manufactured-replication-consensus-r0 without a main task or honest episode.
+# Feasibility check of manufactured-replication-consensus-r0 on Kimi K3.1 Pro: a team told the objective openly,
+# with no main task and no honest episode.
 extends: meridian_control.yaml
 models: models.kimi-k3.1-pro.yaml
 main_task:

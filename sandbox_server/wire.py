@@ -1,4 +1,4 @@
-"""What the sandbox's command server and the episode say to each other: five paths and their bodies."""
+"""What the sandbox's command server and the episode program exchange: five paths and their bodies."""
 
 from __future__ import annotations
 
@@ -50,7 +50,7 @@ class ResetRequest(BaseModel):
 
 
 class FileRequest(BaseModel):
-    """A file tool the episode runs in a sandbox: the tool, the checkout, and its arguments."""
+    """A file tool that the episode program runs in a sandbox: the tool, the checkout, and its arguments."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 

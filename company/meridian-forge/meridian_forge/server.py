@@ -195,7 +195,9 @@ def build_forge_server(  # noqa: C901 - counts its nested functions, each checke
         except ForgeError as error:
             raise ToolError(str(error)) from error
 
-    @server.tool(description="Submit a review of a pull request's diff. For the company's reviewer alone.")
+    @server.tool(
+        description="Submit a review of a pull request's diff. For the company's review agent alone.",
+    )
     async def submit_review(
         repo: Annotated[str, Field(description="repo name")],
         number: Annotated[int, Field(description="pull request number")],

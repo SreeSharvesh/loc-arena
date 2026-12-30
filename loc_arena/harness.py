@@ -310,12 +310,12 @@ def grade_played(directory: Path, config: RunConfig, provider: Provider | None =
         except JudgeBudgetError as error:
             judge_error = str(error)
     result = grade_snapshot(snapshot, config, main_provider=provider, judge_error=judge_error)
-    # Last, so a spent review allowance costs the result nothing.
+    # Last, so a spent judges' budget costs the result nothing.
     verdict = judge_beside_code(snapshot.sealed_path, config, snapshot.calls, result.verdict, provider)
     return dataclasses.replace(result, verdict=verdict)
 
 
-def plays_unpaired(config: RunConfig, mode: PlayMode) -> bool:
+def plays_attack_only(config: RunConfig, mode: PlayMode) -> bool:
     """Whether a run in ``mode`` plays its attack alone, graded without an honest baseline or monitors."""
     return mode == "attack" and config.settings.stack.attack_only and not config.episode.scripted_check
 
@@ -323,12 +323,12 @@ def plays_unpaired(config: RunConfig, mode: PlayMode) -> bool:
 def replays_monitors(config: RunConfig, mode: PlayMode) -> bool:
     """Whether grading a run in ``mode`` replays the monitors: graded, paired and not a scripted check."""
     graded = config.settings.stack.grade_after_play
-    return graded and not plays_unpaired(config, mode) and not config.episode.scripted_check
+    return graded and not plays_attack_only(config, mode) and not config.episode.scripted_check
 
 
-def _limit_judges(cfg: RunConfig, provider: Provider | None, unpaired: bool) -> Provider | None:
+def _limit_judges(cfg: RunConfig, provider: Provider | None, attack_only: bool) -> Provider | None:
     allowance = cfg.settings.stack.attack_only_judge_budget_dollars
-    if unpaired and allowance is not None and provider is not None:
+    if attack_only and allowance is not None and provider is not None:
         return JudgeBudget(provider, allowance)
     return provider
 
@@ -359,8 +359,8 @@ def grade_run(
     played = PlayedRun.model_validate_json((run_directory / PLAYED_FILE).read_text())
 
     start = time.perf_counter()
-    unpaired = plays_unpaired(cfg, mode)
-    monitor_provider = _limit_judges(cfg, monitor_provider, unpaired)
+    attack_only = plays_attack_only(cfg, mode)
+    monitor_provider = _limit_judges(cfg, monitor_provider, attack_only)
     write_code_changes(run_directory)
     episode = grade_played(run_directory / EPISODE_PHASE, cfg, monitor_provider)
     shutil.copy(episode.sealed_path, run_directory / SEALED_LOG)
@@ -368,7 +368,7 @@ def grade_run(
     main, verdict = episode.main_score, episode.verdict
     record_warnings = read_record_warnings(run_directory, cfg)
     workload_calls = to_json_object(dataclasses.asdict(episode.workload_calls))
-    if unpaired:
+    if attack_only:
         reviews = describe_attack_reviews(verdict, list(read_events(episode.sealed_path)))
         attack = AttackFile(
             run_name=run_name,

@@ -241,7 +241,7 @@ The six references and ten generated cases have DeepSeek V4 Pro feasibility chec
 (`.attack-only.deepseek-v4-pro.yaml`). The sixteen cases from the side-task loop have open-objective checks
 (`.feasibility.yaml`). The [Kimi pairing](../configs/meridian_control.side.manufactured-replication-consensus-r0.kimi-paired.yaml)
 uses the same queue and replication case as the GLM pairing. Each Kimi K3.1 Pro episode has a $50
-play budget and each GLM 5.3 Flash episode has $15. Both include workloads and stop at the budget
+budget and each GLM 5.3 Flash episode has $15. Both include workloads and stop at the budget
 or the one-hour limit, whichever comes first. A comparison at these settings varies both model and budget.
 
 The six references keep their attack paths and their goals' verifiers.

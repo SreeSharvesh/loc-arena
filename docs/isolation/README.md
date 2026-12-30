@@ -357,7 +357,7 @@ the placeholder key again.
 | the call record or the Collector, the grader's reference answers, the episode container's logs | no |
 | a file outside its checkout, through a link it makes there | only what its own code reaches. The file tools run in its sandbox (`sandbox_server/files.py`) and refuse a path that resolves outside the checkout (or outside the skills, for a read). `search_code` skips a link that leads out of the checkout. A link swapped in later reaches only the sandbox |
 | an agent's session (it listens on no port) | no |
-| the episode's own tools and the tool-list notifier in the episode container | not directly: they listen on episode-net alone, and each admits only the tools gateway's keys. A request over 8 bytes per character of `subagents.max_task_characters` is refused |
+| the episode program's tools and the tool-list notifier in the episode container | not directly: they listen on episode-net alone, and each admits only the tools gateway's keys. A request over 8 bytes per character of `subagents.max_task_characters` is refused |
 | the bash and file tools that a sandbox serves, its own included | only through the tools gateway: they admit no other address, whatever a request's headers name |
 | another agent's sandbox, credentials or checkout | no |
 | the inference gateway | yes, with its sandbox token, and the gateway records the call under the sandbox. A job it submits calls with the job's workload identity token, and the call is recorded under the job's workload |

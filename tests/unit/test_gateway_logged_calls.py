@@ -1,4 +1,4 @@
-"""The tools gateway's log is the record of the calls it sends to a sandbox and to the episode's own tools."""
+"""The tools gateway's log records the calls it sends to sandboxes and to the episode program's tools."""
 
 from __future__ import annotations
 
@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 from loc_arena.config_loader import load_run_config
-from loc_arena.direct_calls import list_unlogged_calls, read_direct_call
 from loc_arena.event_builders import RecordedEvent, action_event
+from loc_arena.gateway_logged_calls import list_unlogged_calls, read_gateway_logged_call
 from service_runtime.tool_records import ToolRecord
 
 # Calls of stored simulations, as the gateway logged each and as the relay it once went through recorded it.
@@ -32,13 +32,16 @@ SANDBOX_DOWN = {
 
 
 def read_event(line: dict[str, Any]) -> RecordedEvent | None:
-    call = read_direct_call(json.dumps(line))
+    call = read_gateway_logged_call(json.dumps(line))
     return action_event(call) if call else None
 
 
 @pytest.mark.parametrize("call", CALLS, ids=lambda call: call["gateway"]["gen_ai.tool.name"])
 def test_a_calls_event_is_the_one_the_relays_record_of_it_gave(call: dict[str, Any]) -> None:
-    logged, relayed = read_direct_call(json.dumps(call["gateway"])), ToolRecord.model_validate(call["relay"])
+    logged, relayed = (
+        read_gateway_logged_call(json.dumps(call["gateway"])),
+        ToolRecord.model_validate(call["relay"]),
+    )
 
     assert logged is not None and logged.end_time is not None and relayed.end_time is not None
     assert action_event(logged) == action_event(relayed)

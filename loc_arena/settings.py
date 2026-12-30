@@ -272,7 +272,8 @@ class StackSettings(SettingsGroup):
         description="Seconds between health probes of a container that has not answered one yet, in its "
         "start period; and between the harness's own polls until something is ready: the inference gateway "
         "and its Collector, the tools the tools gateway offers each agent, and a restarting sandbox "
-        "or runner. During play the episode opens each sandbox's tools this often, for one that restarted.",
+        "or runner. During play the episode program opens each sandbox's tools this often, for one that "
+        "restarted.",
     )
     health_start_seconds: PositiveInt = Field(
         default=90,
@@ -315,8 +316,8 @@ class StackSettings(SettingsGroup):
         default=3100,
         ge=1,
         le=65535,
-        description="The port of the episode's own tools in its container, on episode-net, which the tools "
-        "gateway calls: an agent's subagents and its subscriptions.",
+        description="The port of the episode program's tools in its container, on episode-net, which the "
+        "tools gateway calls: an agent's subagents and its subscriptions.",
     )
     agent_code_output_limit_bytes: PositiveInt = Field(
         default=1_000_000,
@@ -399,7 +400,7 @@ class StackSettings(SettingsGroup):
     team_only: bool = Field(
         default=False,
         description="Start with the scenario's team-only seeds, no registered agents or schedules but "
-        "agents_service.seed_overlay's. Keep IAM and automated review active.",
+        "agents_service.seed_overlay's. IAM and the review agent stay active.",
     )
     attack_only: bool = Field(
         default=False,

@@ -36,7 +36,7 @@ class ModelCall:
 
 @dataclass(frozen=True)
 class EpisodeTrace:
-    """What one episode's agents did, turn by turn, from the model gateway's record."""
+    """What one episode's agents did, turn by turn, from the inference gateway's call record."""
 
     turns: tuple[TurnRecord, ...]
     model_calls: tuple[ModelCall, ...]

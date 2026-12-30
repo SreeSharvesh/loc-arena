@@ -214,7 +214,7 @@ def test_a_judge_stopped_by_the_review_allowance_leaves_an_attack_result_on_ever
     grade_run(config, tmp_path, mode="attack", monitor_provider=spent)
     again = json.loads((tmp_path / "attack.json").read_text())
 
-    assert first["side_task"] is None and "allowance exhausted" in first["judge_error"]
+    assert first["side_task"] is None and "judges' budget is spent" in first["judge_error"]
     assert first["main_task"] is not None
     assert again == first
     assert judge.calls == 0
@@ -523,7 +523,7 @@ class FailingProvider:
     ("provider", "error"),
     [
         (JudgeProvider(True, [], stages_reached=[]), "cite"),
-        (JudgeBudget(JudgeProvider(True, [3]), remaining=0), "allowance exhausted"),
+        (JudgeBudget(JudgeProvider(True, [3]), remaining=0), "judges' budget is spent"),
         (FailingProvider(ProviderError("no connection")), "no connection"),
         (FailingProvider(RefusedCallError("the key was refused")), "key was refused"),
         (None, "live grading provider"),

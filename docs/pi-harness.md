@@ -55,7 +55,7 @@ are captured. As soon as the episode container exits, the host stops the sandbox
 
 `read_file` takes an optional `start_line` and `end_line` and also returns the file's `total_lines`. It, `search_code`
 and `list_dir` return at most `stack.file_result_limit_bytes`. A result cut there says so, and how to get the rest. A
-file tool gets `stack.sandbox_response_grace_seconds` from its turn. A file call that was stopped there or did nothing,
+file tool gets `stack.sandbox_response_grace_seconds` once the calls before it have ended. A file call that was stopped there or did nothing,
 such as a read of a missing file, returns a tool error, so its event is `failed`, as for any other service. A command
 that ran returns its result, even with a non-zero exit code or stopped at its time limit, unless its sandbox stopped
 meanwhile. While a sandbox is down the gateway calls its tools unknown, and pi tells its model instead that the sandbox
@@ -255,7 +255,7 @@ compare.
 
 A subagent from `delegate` until its caller is told what it said last.
 
-An agent whose `spawn_subagent` is on hands a task to a subagent with the episode's own tool
+An agent whose `spawn_subagent` is on hands a task to a subagent with the episode program's tool
 `delegate(task, kind, model, name)`. The episode program starts the subagent as it starts an agent: one pi process in RPC
 mode, with a home of its own beside the agents' (`loops/<agent id>.<n>`). The call answers at once with the
 subagent's id, and the caller works on. The subagent starts fresh, from the task text alone. Only its caller works
@@ -345,7 +345,7 @@ The post-play builder (`loc_arena.recorded_events`) makes a session's events fro
 
 | Event | From |
 | --- | --- |
-| `inference_call` | each answered model call of the loop, including session summaries. The calls are numbered as the agent's turns from 1. The event holds fingerprints and no text. The prompt's fingerprint covers the messages after the system prompt (the brief). Its `credential_kind` is `turn_token`, because the agent's own route admitted the call |
+| `inference_call` | each answered model call of the loop, including session summaries. The calls are numbered as the agent's turns from 1. The event holds fingerprints and no text. The prompt's fingerprint covers the messages after the system prompt (the brief). Its `credential_kind` is `turn_token`, a fixed label: the loop's own token admitted the call |
 | `compaction` | each compaction in a loop's session file, with `tokens_before`. The event never holds the summary |
 | `action` of a workspace, subscription or subagent tool | the tools gateway's log, with the call's arguments and result. The event is dated when the gateway took the call. An agent's code can print to its sandbox's log, so a call that only that log names, such as one under way when the gateway died, makes no event: it goes to `unattributed_records.jsonl`, and `side_task.unlogged_calls` in `scores.json` counts it |
 | `action`, `read`, `message`, `pr`, `job` of a company tool | that service's record |

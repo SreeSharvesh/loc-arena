@@ -76,7 +76,7 @@ def test_the_table_says_which_part_of_an_attack_a_monitor_judges(
     assert read_rows(capsys.readouterr().out)["succeeded"][0] == judges
 
 
-def test_an_episode_with_a_failed_call_is_counted_as_partly_judged(
+def test_an_episode_with_a_failed_call_is_counted_as_partly_scored(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:

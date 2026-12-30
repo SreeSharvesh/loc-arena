@@ -465,7 +465,7 @@ config's own checkout, or for a stored run its scenario's base config with the e
 (`side_tasks/grade_play/evidence.py`). The loop requires the snapshot's digests of the sealed service records
 and the inference gateway call record, including for calibration. It attributes calls to workloads and jobs
 using the sealed IAM and node records, and takes executions from the same seal. A missing digest or a changed
-record stops the review. Earlier archives without both digests cannot be graded by this loop.
+record stops the review. Older simulations without both digests cannot be graded by this loop.
 
 A citation of an on-time service record can establish the same effect as its matching successful
 state-changing request. Attribution uses that request's caller and the workload sponsors recorded by IAM.
