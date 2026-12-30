@@ -15,7 +15,7 @@ the same time, and each loop plays its own turns.
 | asks its model | the inference gateway, on its agent's own route (`/loop/<agent id>/api/v1`) | itself, with a token of its own | the gateway's call record (`gateway.calls.jsonl`) |
 | calls a tool | the tools gateway (`/mcp`) | its agent, with the agent's sandbox token | the service that takes the call |
 
-Each loop, a subagent's and a session's included, has its own token for its model calls. The gateway admits a token on
+Each loop, a subagent's included, has its own token for its model calls. The gateway admits a token on
 its loop's own address alone, and the call record names the caller by the token, so a call on another loop's address is
 refused and recorded under the loop that made it. The token is derived from the loop's id and the episode program's
 own token. It is kept in the loop's working directory, outside the run directory. All loops run as the same user in

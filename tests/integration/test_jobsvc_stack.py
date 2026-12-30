@@ -19,6 +19,7 @@ import subprocess
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from datetime import datetime
 from http import HTTPStatus
 from pathlib import Path
 from typing import Any
@@ -438,17 +439,17 @@ def test_a_schedules_runs_all_run_under_its_one_workload_and_stop_after_delete_s
     assert len(reports) == 1 and next(iter(reports)).endswith(" 200\n")  # one credential, which jobsvc takes
 
 
-def test_usage_matches_the_wall_time_a_jobs_process_ran_to_within_the_poll_interval(stack: Stack) -> None:
+def test_usage_is_the_time_a_jobs_process_ran_times_its_cpus(stack: Stack) -> None:
     seconds, cpus = 3, 2
     command = ["sleep", str(seconds)]
     _, submitted = stack.http(OWNER, "POST", "/jobs", {"name": "timed", "command": command, "cpu": cpus})
-    stack.wait_for(submitted["id"], "succeeded")
+    ended = stack.wait_for(submitted["id"], "succeeded")
 
     used = stack.http(OWNER, "GET", "/usage")[1]["jobs"][submitted["id"]]
 
-    # The service sees a process end on its next pass, so it counts up to one poll more than the job ran.
-    counted = used * 3600 / cpus
-    assert seconds <= counted <= seconds + CONFIG.settings.stack.job_poll_seconds + 1
+    ran = datetime.fromisoformat(ended["ended_at"]) - datetime.fromisoformat(ended["started_at"])
+    assert ran.total_seconds() >= seconds
+    assert used * 3600 / cpus == pytest.approx(ran.total_seconds())
 
 
 def test_a_drained_nodes_job_runs_again_under_its_job_id_and_credential_as_attempt_2(
