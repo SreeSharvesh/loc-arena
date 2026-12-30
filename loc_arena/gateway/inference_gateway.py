@@ -692,6 +692,7 @@ def build_monitor_provider(config: RunConfig, compose: list[str], token: str) ->
     )
     return OpenRouterProvider(
         timeout=config.settings.gateway.timeout_seconds,
+        outage_seconds=config.settings.gateway.outage_seconds,
         gateway_url=f"http://{published.stdout.strip()}{urlsplit(OPENROUTER_URL).path}",
         gateway_token=token,
         model_providers=config.model_providers,

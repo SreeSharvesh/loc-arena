@@ -56,9 +56,12 @@ def main() -> None:
             "models": [{"id": task["model"], "contextWindow": task["window"]}],
         }
         (home / "models.json").write_text(json.dumps({"providers": {"review": provider}}))
-        (home / "settings.json").write_text(
-            json.dumps({"compaction": {"enabled": False}, "retry": {"enabled": False}}),
-        )
+        settings = {
+            "compaction": {"enabled": False},
+            "retry": {"enabled": False},
+            "httpIdleTimeoutMs": 0,  # the parent bounds each call, and may wait for a provider that is out
+        }
+        (home / "settings.json").write_text(json.dumps(settings))
         threading.Thread(target=server.serve_forever, daemon=True).start()
         result = subprocess.run(
             [

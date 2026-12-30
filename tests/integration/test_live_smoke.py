@@ -25,7 +25,10 @@ def test_one_real_call_leaves_one_sealed_record(tmp_path: Path) -> None:
         cfg,
         EP,
         AppendOnlyLog(sealed_path, EP),
-        OpenRouterProvider(timeout=cfg.settings.gateway.timeout_seconds),
+        OpenRouterProvider(
+            timeout=cfg.settings.gateway.timeout_seconds,
+            outage_seconds=cfg.settings.gateway.outage_seconds,
+        ),
     )
     request = GenerateRequest(prompt="Reply with the single word: pong.", caller_identity=ROLE, role=ROLE)
 

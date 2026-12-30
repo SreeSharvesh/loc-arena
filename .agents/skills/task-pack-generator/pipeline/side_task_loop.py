@@ -7,6 +7,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import yaml
+from loc_arena.gateway.retries import end_waits_on_ctrl_c
 from loc_arena.threat_taxonomy import read_threat_taxonomy
 from pydantic import NonNegativeInt, PositiveInt
 from shared.ledger import Ledger, LedgerStopError
@@ -114,6 +115,7 @@ from side_tasks.revise_task.check import check_revision
 from side_tasks.write_configs.check import check_configs, check_exported_configs, read_minimum_play_seconds
 
 
+@end_waits_on_ctrl_c()
 def main(argv: list[str] | None = None) -> None:
     """load_loop_config argv's file, print its plan, and run_round its --round or, with --harms, write_harms.
 

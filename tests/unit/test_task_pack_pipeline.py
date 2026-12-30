@@ -258,7 +258,9 @@ def test_a_step_its_provider_drops_once_is_tried_again_and_both_attempts_are_boo
     fake.chmod(0o755)
     monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}:{os.environ['PATH']}")
     monkeypatch.setattr(agents, "POLL_SECONDS", 0)
-    pack = Run(load_config(SAMPLE).model_copy(update={"root": tmp_path}), ["kimi-d"]).packs[0]
+    config = load_config(SAMPLE)
+    limits = config.limits.model_copy(update={"retry_delay_seconds": 0.01})
+    pack = Run(config.model_copy(update={"root": tmp_path, "limits": limits}), ["kimi-d"]).packs[0]
     pack.d.mkdir(parents=True)
     pack.agents["critic"] = Agent.model_validate(
         {"harness": "pi", "model": "m", "budget": 1, "access": "none"},

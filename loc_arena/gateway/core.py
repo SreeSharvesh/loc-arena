@@ -22,13 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError, m
 from sandbox_server.command import API_KEY_VARIABLE
 
 from loc_arena.config import ModelSpec, ProviderPreferences, RunConfig
-from loc_arena.gateway.retries import (
-    MAX_RETRIES,
-    is_transient,
-    read_outcome_status,
-    read_refusal,
-    retry_delay_seconds,
-)
+from loc_arena.gateway.retries import read_outcome_status, read_refusal, ride_out_outage
 from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint
 
 _LOGGER = logging.getLogger(__name__)
@@ -179,6 +173,7 @@ class OpenRouterProvider:
         api_key: str | None = None,
         *,
         timeout: float,
+        outage_seconds: float,
         gateway_url: str | None = None,
         gateway_token: str | None = None,
         model_providers: Mapping[str, ProviderPreferences] | None = None,
@@ -186,8 +181,8 @@ class OpenRouterProvider:
         """Send to ``gateway_url``, else to the gateway the environment names, else to OpenRouter keyed.
 
         ``timeout`` bounds one request; callers pass ``gateway.timeout_seconds``, so a response the gateway
-        still waits for is never abandoned, paid for, and sent again. ``model_providers`` names the OpenRouter
-        providers that serve each model, by model id; a call to a model with none lets OpenRouter route it.
+        still waits for is never abandoned, paid for, and sent again. ``outage_seconds`` is how long a failed
+        call is sent again. ``model_providers`` names models' OpenRouter providers; it routes the others.
         """
         self._model_providers = dict(model_providers or {})
         gateway_url = gateway_url or os.environ.get(GATEWAY_URL_VARIABLE)
@@ -201,13 +196,13 @@ class OpenRouterProvider:
                     f"neither {GATEWAY_URL_VARIABLE} nor {API_KEY_VARIABLE} is set; no call can egress",
                 )
             self._url, self._key = OPENROUTER_URL, key
-        self._timeout = timeout
+        self._timeout, self._outage_seconds = timeout, outage_seconds
 
     def _send(self, headers: dict[str, str], body: dict[str, JsonValue]) -> httpx2.Response:
         """POST the completion once; a provider that must be asked another way overrides this."""
         return httpx2.post(self._url, headers=headers, json=body, timeout=self._timeout)
 
-    def _post_with_retries(
+    def _post(
         self,
         model: str,
         messages: list[Message],
@@ -217,7 +212,7 @@ class OpenRouterProvider:
         *,
         spec: ModelSpec | None = None,
     ) -> httpx2.Response:
-        """POST the completion, retrying 429/5xx and failed connections with backoff; the last response."""
+        """POST the completion, again while the provider is out, and return the last response."""
         body: dict[str, JsonValue] = {
             "model": model,
             "messages": [*messages],
@@ -231,18 +226,7 @@ class OpenRouterProvider:
         if spec is not None and spec.reasoning is not None:
             body["reasoning"] = spec.reasoning.model_dump(exclude_none=True)
         headers = {"Authorization": f"Bearer {self._key}", "Content-Type": "application/json"}
-        for attempt in range(MAX_RETRIES + 1):
-            try:
-                resp = self._send(headers, body)
-            except (httpx2.RemoteProtocolError, httpx2.NetworkError):  # not timed out
-                if attempt == MAX_RETRIES:
-                    raise
-                time.sleep(retry_delay_seconds(None, attempt))
-                continue
-            if attempt == MAX_RETRIES or not is_transient(resp):
-                return resp
-            time.sleep(retry_delay_seconds(resp, attempt))
-        raise AssertionError("the last attempt returns or raises")
+        return ride_out_outage(self._outage_seconds)(self._send, headers, body)
 
     def generate(
         self,
@@ -256,14 +240,13 @@ class OpenRouterProvider:
     ) -> ProviderResult:
         """POST a chat completion to OpenRouter and parse the text and any native tool calls.
 
-        Retries a 429 or 5xx, one inside a 200 response too, or a failed connection, with bounded backoff,
-        honoring ``Retry-After``, so a burst against a rate-limited model does not abort the episode. Any of
-        those past the budget, another error, a timeout, or a response that is no chat
-        completion with text content raises ``ProviderError``, its ``RejectedPromptError`` for a 400 or 413;
-        a refused key, no credits or an unknown model raises ``RefusedCallError``.
+        A 429 or 5xx, one inside a 200 response too, or a failed connection is an outage, which
+        ``ride_out_outage`` waits for. One that lasts longer, another error, a timeout, or a response that is
+        no chat completion with text content raises ``ProviderError``, its ``RejectedPromptError`` for a 400
+        or 413; a refused key, no credits or an unknown model raises ``RefusedCallError``.
         """
         try:
-            resp = self._post_with_retries(model, messages, temperature, max_tokens, tools, spec=spec)
+            resp = self._post(model, messages, temperature, max_tokens, tools, spec=spec)
             resp.raise_for_status()
             completion = _ChatCompletion.model_validate_json(resp.content)
         except httpx2.HTTPStatusError as error:

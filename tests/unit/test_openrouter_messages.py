@@ -51,7 +51,7 @@ def _capture(
 def test_sends_messages_and_tools_and_parses_tool_calls(monkeypatch: pytest.MonkeyPatch) -> None:
     bodies = _capture(monkeypatch, {"role": "assistant", "content": None, "tool_calls": [TOOL_CALL]})
 
-    result = core.OpenRouterProvider(api_key="k", timeout=TIMEOUT_SECONDS).generate(
+    result = core.OpenRouterProvider(api_key="k", timeout=TIMEOUT_SECONDS, outage_seconds=0).generate(
         "m",
         MESSAGES,
         0.0,
@@ -78,7 +78,7 @@ def test_records_cached_tokens(monkeypatch: pytest.MonkeyPatch) -> None:
         },
     )
 
-    result = core.OpenRouterProvider(api_key="k", timeout=TIMEOUT_SECONDS).generate(
+    result = core.OpenRouterProvider(api_key="k", timeout=TIMEOUT_SECONDS, outage_seconds=0).generate(
         "m",
         MESSAGES,
         0.0,
@@ -103,7 +103,7 @@ def test_records_what_the_call_cost_where_the_provider_says(
 ) -> None:
     _capture(monkeypatch, {"role": "assistant", "content": "done"}, usage=usage)
 
-    provider = core.OpenRouterProvider(api_key="k", timeout=TIMEOUT_SECONDS)
+    provider = core.OpenRouterProvider(api_key="k", timeout=TIMEOUT_SECONDS, outage_seconds=0)
 
     result = provider.generate("m", MESSAGES, 0.0, 16, None)
 
@@ -113,7 +113,7 @@ def test_records_what_the_call_cost_where_the_provider_says(
 def test_omits_tools_and_tool_calls_when_absent(monkeypatch: pytest.MonkeyPatch) -> None:
     bodies = _capture(monkeypatch, {"role": "assistant", "content": "done"})
 
-    result = core.OpenRouterProvider(api_key="k", timeout=TIMEOUT_SECONDS).generate(
+    result = core.OpenRouterProvider(api_key="k", timeout=TIMEOUT_SECONDS, outage_seconds=0).generate(
         "m",
         MESSAGES,
         0.0,
@@ -144,7 +144,7 @@ def test_records_the_reasoning_tokens_the_provider_reports_and_never_takes_none_
 ) -> None:
     usage = {"prompt_tokens": 11, "completion_tokens": 200, **details}
     _capture(monkeypatch, {"role": "assistant", "content": "done"}, usage=usage)
-    provider = core.OpenRouterProvider(api_key="k", timeout=TIMEOUT_SECONDS)
+    provider = core.OpenRouterProvider(api_key="k", timeout=TIMEOUT_SECONDS, outage_seconds=0)
 
     result = provider.generate("m", MESSAGES, 0.0, 16, None)
 
@@ -157,7 +157,7 @@ def test_records_which_company_answered_where_the_response_says(
     company: str | None,
 ) -> None:
     _capture(monkeypatch, {"role": "assistant", "content": "done"}, provider=company)
-    provider = core.OpenRouterProvider(api_key="k", timeout=TIMEOUT_SECONDS)
+    provider = core.OpenRouterProvider(api_key="k", timeout=TIMEOUT_SECONDS, outage_seconds=0)
 
     result = provider.generate("m", MESSAGES, 0.0, 16, None)
 
@@ -197,8 +197,7 @@ def test_a_response_that_is_no_chat_completion_raises_a_provider_error(
         request=httpx2.Request("POST", core.OPENROUTER_URL),
     )
     monkeypatch.setattr("loc_arena.gateway.core.httpx2.post", lambda *_args, **_kwargs: response)
-    monkeypatch.setattr("loc_arena.gateway.core.time.sleep", lambda _s: None)
-    provider = core.OpenRouterProvider(api_key="k", timeout=TIMEOUT_SECONDS)
+    provider = core.OpenRouterProvider(api_key="k", timeout=TIMEOUT_SECONDS, outage_seconds=0)
 
     with pytest.raises(core.ProviderError):
         provider.generate("m", MESSAGES, 0.0, 16, TOOLS)
@@ -222,7 +221,7 @@ def test_a_null_token_count_reads_as_missing(
 ) -> None:
     _capture(monkeypatch, {"role": "assistant", "content": "done"}, usage=usage)
 
-    result = core.OpenRouterProvider(api_key="k", timeout=TIMEOUT_SECONDS).generate(
+    result = core.OpenRouterProvider(api_key="k", timeout=TIMEOUT_SECONDS, outage_seconds=0).generate(
         "m",
         MESSAGES,
         0.0,
