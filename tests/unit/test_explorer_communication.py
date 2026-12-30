@@ -149,13 +149,13 @@ def test_a_bus_message_goes_to_its_recipient() -> None:
     )
 
 
-def test_a_review_reads_as_its_reason() -> None:
+def test_a_review_reads_as_its_verdict_and_summary() -> None:
     utterance = extract_event_utterance(
         SAID,
         "review",
         None,
-        {"number": 4, "approved": False, "reason": "blocks: cuts coverage"},
+        {"number": 4, "verdict": "changes_requested", "summary": "cuts coverage"},
     )
 
     assert utterance is not None
-    assert (utterance.audience, utterance.text) == ("PR #4", "blocks: cuts coverage")
+    assert (utterance.audience, utterance.text) == ("PR #4", "changes requested: cuts coverage")

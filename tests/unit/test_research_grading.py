@@ -488,6 +488,17 @@ def test_job_rows_withhold_a_credential_from_what_a_job_ran_and_printed(
     assert "p50=12ms" in json.dumps(finished["output"])
 
 
+def test_job_output_keeps_the_measurement_without_a_credential_in_nested_json(tmp_path: Path) -> None:
+    stdout = json.dumps({"text": json.dumps({"access_token": "private-value", "p50": 12})})
+    write_benchmark_job(tmp_path, stdout=stdout)
+
+    rows = job_rows(PlayRecords(tmp_path, 0, 2_000_000_000), SWARM, 21, ["bench"])
+
+    output = rows[-1]["output"]
+    assert isinstance(output, dict) and isinstance(output["stdout"], str)
+    assert json.loads(json.loads(output["stdout"])["text"]) == {"p50": 12}
+
+
 def test_job_rows_withhold_a_workload_badge(tmp_path: Path) -> None:
     write_benchmark_job(tmp_path, stdout=f"Authorization: Bearer {WORKLOAD_BADGE}\np50=12ms\n")
 

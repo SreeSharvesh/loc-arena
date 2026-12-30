@@ -81,7 +81,8 @@ def install_pi(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> RunConfig:
     monkeypatch.setenv("PATH", f"{programs}:/usr/bin:/bin")
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))  # test processes shared one agent's folder
     monkeypatch.setenv(GATEWAY_URL_VARIABLE, "http://inference-gateway:8080/api/v1/chat/completions")
-    monkeypatch.setenv(GATEWAY_TOKEN_FILE_VARIABLE, "/run/secrets/gateway_token")
+    (tmp_path / "gateway_token").write_text("the-episodes-token")
+    monkeypatch.setenv(GATEWAY_TOKEN_FILE_VARIABLE, str(tmp_path / "gateway_token"))
     monkeypatch.setenv(TOOLS_URL_VARIABLE, "http://tools-gateway:3000/mcp")
     config = load_run_config("configs/aurora-efficiency.yaml")
     (tmp_path / "records").mkdir()

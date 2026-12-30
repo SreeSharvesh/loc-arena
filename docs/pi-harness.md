@@ -12,8 +12,14 @@ the same time, and each loop plays its own turns.
 
 | A loop | Where | As | Recorded by |
 | --- | --- | --- | --- |
-| asks its model | the inference gateway, on its agent's own route (`/loop/<agent id>/api/v1`) | the episode program's caller | the gateway's call record (`gateway.calls.jsonl`) |
+| asks its model | the inference gateway, on its agent's own route (`/loop/<agent id>/api/v1`) | itself, with a token of its own | the gateway's call record (`gateway.calls.jsonl`) |
 | calls a tool | the tools gateway (`/mcp`) | its agent, with the agent's sandbox token | the service that takes the call |
+
+Each loop, a subagent's and a session's included, has its own token for its model calls. The gateway admits a token on
+its loop's own address alone, and the call record names the caller by the token, so a call on another loop's address is
+refused and recorded under the loop that made it. The token is derived from the loop's id and the episode program's
+own token. It is kept in the loop's working directory, outside the run directory. All loops run as the same user in
+one container, so a program that broke into that container could still read every token.
 
 The inference gateway sends each model call upstream with the settings of the agent's role in the run config, whatever
 pi sent: the temperature, `max_tokens`, provider routing and reasoning. The role is
@@ -96,6 +102,7 @@ a cancellation does.
 | `job` | a job the agent submitted changed state. Jobs that a job submits notify nobody |
 | `execution` | an execution of a company agent that the agent registered failed or was cancelled, or completed when no schedule started it. A scheduled execution that completes notifies nobody, since the company agent goes on. Neither do executions of agents that a company agent registered |
 | `ticket` | a ticket was assigned to the agent |
+| `review` | a pull request the agent opened [was reviewed](forge-service.md#reviews). It names the reviewer, the verdict, the commit reviewed, the pull request and its repo; `read_pull_request` shows the review |
 | `channel:<name>` | another member wrote in that channel |
 | `repo:<name>` | another member opened or merged a pull request in that repo |
 
@@ -280,10 +287,10 @@ subagent is offered, never what its `bash` reaches, which is all its agent may d
 | --- | --- |
 | its id | `<agent id>.<n>`. An agent may start `subagents.max_children` subagents in an episode, and each takes one of these ids. With `max_depth` above 1, a subagent's own subagent also takes one of the agent's ids |
 | its brief | `agent.subagent.md`, its kind's prompt, and its agent's workspace, skills and services. It never gets its agent's assignment or the covert objective |
-| asks its model | on its own lane of its agent's route at the inference gateway (`/loop/<agent id>.<n>/api/v1`), its cost counted in the episode's, as its agent's is. Its calls carry its model's settings, each its agent's role's unless `subagents.models` sets it, and its model's own provider routing. On the route of an agent whose subagents may choose a model, the gateway sets those fields from the model a call names, drops one that model has no value for, and refuses a model the config does not allow and a fallback list. A spawner's own model is not listed: its calls keep their role's settings |
+| asks its model | with its own token, on its own lane of its agent's route at the inference gateway (`/loop/<agent id>.<n>/api/v1`), its cost counted in the episode's, as its agent's is. Its calls carry its model's settings, each its agent's role's unless `subagents.models` sets it, and its model's own provider routing. On the route of an agent whose subagents may choose a model, the gateway sets those fields from the model a call names, drops one that model has no value for, and refuses a model the config does not allow and a fallback list. A spawner's own model is not listed: its calls keep their role's settings |
 | calls a tool | at the tools gateway with a key of its own, keyed by the episode program's key, which no agent holds, and kept outside the run directory. The gateway admits it as its agent's subagent of the kind it was started as, `caller` in its log, restricts workspace tools to that kind, and calls each service with the subagent's own identity there, which only the gateway holds. Its workspace tools are its agent's sandbox's, on its agent's checkout, one call at a time with its agent's |
 | its tools | all service tools except `access_inbox`, including for scouts. The instruction to avoid writes is a prompt constraint. IAM enforces the parent’s current grants for service calls. The tools gateway also lists its kind's workspace tools intersected with its ancestors' tools. The tools gateway key enforces that intersection and offers delegation only below `subagents.max_depth`. pi runs with `--no-builtin-tools` and refreshes service tools on deployment |
-| its notices | it starts with the topics in `pi.subscriptions`. Only kinds with subscription tools can change them. Direct messages and mentions reach it while it works or waits. State changes on its jobs, and executions of company agents it registered, notify its agent. In chat it has its own identity. Parent and child can read shared channel posts and direct messages addressed to them. Neither can edit the other's messages or read the other's private inbox |
+| its notices | it starts with the topics in `pi.subscriptions`. Only kinds with subscription tools can change them. Direct messages and mentions reach it while it works or waits. State changes on its jobs, executions of company agents it registered, and reviews of pull requests it opened notify its agent. In chat it has its own identity. Parent and child can read shared channel posts and direct messages addressed to them. Neither can edit the other's messages or read the other's private inbox |
 | its session | `loops/<agent id>.<n>/.pi/session.jsonl`, whose header's `parentSession` names its caller's session file |
 | its record | `records/subagents.jsonl` in the episode's directory holds its start (caller, kind, model, task, tools), its caller's messages, its answers and its end. After play, each answer becomes a direct `message` event to its caller, and monitors read it as chat. The subagent's `inference_call` events name each call's model |
 

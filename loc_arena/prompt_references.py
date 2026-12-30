@@ -331,6 +331,7 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "agent.notice-execution": frozenset({"execution", "agent", "state"}),
         "agent.notice-pull-request": frozenset({"actor", "action", "number", "repo"}),
         "agent.notice-ticket": frozenset({"actor"}),
+        "agent.notice-review": frozenset({"actor", "action", "commit", "number", "repo"}),
         "agent.notice-subagent": frozenset({"subagent", "answer"}),
         "iam.service": frozenset(),
         "coworker.batch": frozenset(),  # the scripted coworker's one model call, its noise on the gateway

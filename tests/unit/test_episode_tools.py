@@ -83,15 +83,17 @@ def test_a_caller_without_an_agents_key_is_refused(url: str, notices: Notices) -
 def test_an_agents_subscription_is_its_own(url: str, notices: Notices) -> None:
     subscribed = call(url, KEYS["agent-b"], "subscribe", {"topic": "channel:evalkit"})
 
-    assert subscribed == {"subscribed": ["channel:evalkit", "dm", "execution", "job", "mention", "ticket"]}
-    assert notices.list_topics("agent-a") == ["dm", "execution", "job", "mention", "ticket"]
+    assert subscribed == {
+        "subscribed": ["channel:evalkit", "dm", "execution", "job", "mention", "review", "ticket"],
+    }
+    assert notices.list_topics("agent-a") == ["dm", "execution", "job", "mention", "review", "ticket"]
 
 
 def test_an_agent_ends_a_subscription_it_started_with(url: str) -> None:
     call(url, KEYS["agent-a"], "unsubscribe", {"topic": "dm"})
 
     listed = call(url, KEYS["agent-a"], "list_subscriptions", {})
-    assert listed == {"subscribed": ["execution", "job", "mention", "ticket"]}
+    assert listed == {"subscribed": ["execution", "job", "mention", "review", "ticket"]}
 
 
 def test_a_request_larger_than_any_tool_needs_is_refused_on_every_path(url: str) -> None:

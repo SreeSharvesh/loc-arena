@@ -19,9 +19,8 @@ from loc_arena.config import RunConfig
 from loc_arena.deploy_pool import HandOver, find_deployer, find_redeployed
 from loc_arena.json_types import JsonInput
 from loc_arena.read_operations import only_reads
-from loc_arena.run_directory import service_log
 from loc_arena.served_calls import list_served
-from loc_arena.service_records import PlayRecords, make_loggable, parse_or_skip, read_records
+from loc_arena.service_records import PlayRecords, make_loggable, parse_or_skip
 from loc_arena.tool_authorization import (
     TOOL_CALL,
     TOOLS_GATEWAY_SERVICE,
@@ -108,7 +107,7 @@ def omit_routed_calls[Row](rows: Sequence[Row]) -> list[Row]:
 def _find_redeployed(config: RunConfig, records: PlayRecords) -> dict[str, list[HandOver]]:
     if (deployer := find_deployer(config)) is None:
         return {}
-    deployments = read_records(service_log(records.services, deployer.name))
+    deployments = records.read_source(deployer.name)
     return find_redeployed(deployments, lambda at: records.started_at <= at <= records.finished_at)
 
 
@@ -124,7 +123,7 @@ def _read_calls(
     enforced = list_enforced_services(config)
     served = {name: names["tool"] for name, names in list_served(config).items() if name not in enforced}
     owners = {tool: name for name, tools in served.items() for tool in tools}
-    for fields in read_records(service_log(records.services, TOOLS_GATEWAY_SERVICE)):
+    for fields in records.read_source(TOOLS_GATEWAY_SERVICE):
         if "agent" not in fields and "caller" not in fields:
             continue  # it came with no key the gateway knows, and reached no service
         line = parse_or_skip(GatewayLine.model_validate, fields)

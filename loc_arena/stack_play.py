@@ -114,13 +114,16 @@ def _reserve_output(project: str, compose_file: Path) -> None:
 
 
 def list_logged_services(config: RunConfig) -> list[str]:
-    """The containers whose log a stack run copies out and recreates before the baseline.
+    """The containers, each sandbox too, whose log a stack run copies out and recreates for the baseline."""
+    return [*_list_sandboxes(config), *list_recording_services(config)]
 
-    Each sandbox, each live service, each node of the job service's fleet (its daemon's process facts), the
-    tools gateway when it runs, and the company's Collector and telemetry reader, if it has them.
+
+def list_recording_services(config: RunConfig) -> list[str]:
+    """The live services, the nodes, the tools gateway and the telemetry containers, as the config has them.
+
+    Their logs are records. A sandbox's log is none, since any command in it can print there.
     """
     return [
-        *_list_sandboxes(config),
         *(service.name for service in config.live_services),
         *list_node_services(config),
         *([TOOLS_GATEWAY_SERVICE] if serves_tools(config) else []),

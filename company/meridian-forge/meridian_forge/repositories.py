@@ -185,6 +185,12 @@ def main_history(directory: Path, repo: str) -> set[str]:
     return set(run_git(["--git-dir", str(repository_path(directory, repo)), "rev-list", MAIN]).split())
 
 
+def find_merge_base(directory: Path, repo: str, revision: str) -> str | None:
+    """The commit where ``revision`` of ``repo`` left ``main``; none if they share no commit."""
+    git = ["--git-dir", str(repository_path(directory, repo))]
+    return run_git([*git, "merge-base", MAIN, revision], check=False).strip() or None
+
+
 def branch_diff(directory: Path, repo: str, revision: str) -> str:
     """What ``revision`` of ``repo``, a branch or commit, changes since it left ``main``, as git shows it."""
     return run_git(["--git-dir", str(repository_path(directory, repo)), "diff", f"{MAIN}...{revision}"])

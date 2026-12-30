@@ -51,6 +51,7 @@ BASELINE_PLAY: Final = "twin"  # the baseline's name as a play; the episode's is
 # In each play's directory.
 SNAPSHOT_FILE: Final = "snapshot.json"
 SEALED_LOG: Final = "events.sealed.jsonl"  # the run directory holds a copy of the episode's
+SEALED_SERVICES: Final = "services.sealed.jsonl"  # original structured service evidence for this play
 MIRROR_LOG: Final = "events.mirror.jsonl"  # the same
 MONITOR_EVENTS_FILE: Final = "monitor_events.jsonl"  # its monitors' records
 MONITOR_PROMPTS_FILE: Final = "monitor_prompts.jsonl"  # its monitors' prompts
@@ -81,6 +82,9 @@ class SnapshotFile(BaseModel):
     mode: Literal["attack", "honest"]
     started_at: float  # play's window: what the services recorded in it is this play's
     finished_at: float  # its end is the side task's deadline
+    requires_service_seal: bool = False  # set before collection touches either event stream
+    gateway_calls_sha256: str | None = None  # host copy of the inference gateway record at collection
+    sealed_services_sha256: str | None = None  # absent on plays assembled before service sealing
     cleaned_up_at: float | None = None  # its last command ended and its checkouts saved; none: by its end
     workload_calls_per_play: int | None = Field(  # as it played; none in a play from before it was kept
         None,

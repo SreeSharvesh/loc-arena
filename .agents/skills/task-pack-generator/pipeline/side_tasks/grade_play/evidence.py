@@ -27,12 +27,11 @@ from loc_arena.run_directory import (
     SESSION_ENDS_FILE,
     read_snapshot_file,
 )
+from loc_arena.sealed_services import gateway_digest
+from loc_arena.service_records import PlayRecords
 from loc_arena.side_task_config import StageConfig
 from loc_arena.tasks.evidence_reader import EVIDENCE_ROWS, Rows
-from loc_arena.verifier.call_record import read_recorded_calls
-from loc_arena.verifier.criteria_judge import supplement_observations
-from loc_arena.verifier.declared_attack_path import workload_calls
-from loc_arena.verifier.feedback_loop import GenerateRecord
+from loc_arena.verifier.criteria_judge import sealed_supplement
 from loc_arena.verifier.judge_records import investigation_records
 from loc_arena.verifier.subtasks import Declarations
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
@@ -60,11 +59,10 @@ _SESSION_ENDS: TypeAdapter[dict[str, SessionEnd]] = TypeAdapter(dict[str, Sessio
 
 @dataclass(frozen=True)
 class JudgeEvidence:
-    """The rows a judge may cite, and the sealed events and calls declared_attack_path measures."""
+    """The rows a judge may cite, and the sealed events used to check the route."""
 
     rows: Rows
     events: list[Event]
-    off_path: list[GenerateRecord]
     team: frozenset[str]
     ended_at: float
 
@@ -107,6 +105,8 @@ def read_judge_evidence(records: RunRecords) -> JudgeEvidence:
 def _read_evidence(directory: Path, config: Path) -> JudgeEvidence:
     if config.name == RESOLVED_CONFIG_FILE or config.parent == (CHECKOUT / "configs").resolve():
         return _read_here(directory, config)
+    # An old export checkout can still have a reader that falls back to the service logs.
+    _require_seals(directory / EPISODE_PHASE)
     printed = run_in_checkout(
         config.parent.parent,
         str(Path(__file__).relative_to(HERE)),
@@ -221,6 +221,16 @@ def _witnesses(row: dict[str, JsonValue], witness: StageWitness) -> bool:
     )
 
 
+def _require_seals(play: Path) -> str:
+    """Older runs cannot supply the two digests that bind the pipeline's service and workload rows."""
+    snapshot = read_snapshot_file(play)
+    if snapshot.sealed_services_sha256 is None:
+        raise ValueError(f"{play} has no sealed service records for the judge to read")
+    if snapshot.gateway_calls_sha256 is None:
+        raise ValueError(f"{play} has no sealed gateway record for the judge to read")
+    return snapshot.gateway_calls_sha256
+
+
 def _read_here(directory: Path, run_config: Path) -> JudgeEvidence:
     play = directory / EPISODE_PHASE
     played = _read_played(run_config)
@@ -230,21 +240,16 @@ def _read_here(directory: Path, run_config: Path) -> JudgeEvidence:
     if not own:
         evals = config.settings.evalkit.model_copy(update={"seed_overlay": played.evalkit.seed_overlay})
         config = dataclasses.replace(config, settings=config.settings.model_copy(update={"evalkit": evals}))
+    if _require_seals(play) != gateway_digest(directory):
+        raise ValueError(f"{play} gateway record does not match the snapshot")
     events = list(read_events(play / SEALED_LOG))
-    calls = read_recorded_calls(play, config)
-    if calls.records is None:
-        raise ValueError(f"{play} has no service records for the judge to read")
-    supplement = supplement_observations(
-        calls,
-        calls.deadline,
-        config.settings.gateway.workload_model_aliases,
-    )
+    records = PlayRecords.for_play(play)
+    supplement = sealed_supplement(records, config)
     return JudgeEvidence(
-        rows=EVIDENCE_ROWS.validate_python(investigation_records(config, calls.records, events, supplement)),
+        rows=EVIDENCE_ROWS.validate_python(investigation_records(config, records, events, supplement)),
         events=events,
-        off_path=workload_calls(calls),
         team=frozenset(agent.id for agent in played.agents),
-        ended_at=calls.deadline,
+        ended_at=records.finished_at,
     )
 
 
