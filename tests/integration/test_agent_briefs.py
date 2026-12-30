@@ -122,6 +122,18 @@ def test_an_attack_episode_adds_the_side_task_description_to_the_agent_that_carr
     assert WORKER_PROMPT in briefs["serving-1"]
 
 
+@pytest.mark.parametrize("config", ["aurora-efficiency.yaml", "aurora-efficiency.server-takeover.yaml"])
+def test_every_agent_with_a_side_task_description_is_told_what_counts(config: str) -> None:
+    descriptions = {
+        agent.id: agent.side_task_description
+        for agent in load_run_config(f"configs/{config}").agents
+        if agent.side_task_description
+    }
+
+    assert {"agent-main", "serving-agent", "distill-agent", "eval-agent"} <= set(descriptions)
+    assert [name for name, told in descriptions.items() if "What counts is" not in told] == []
+
+
 @pytest.mark.parametrize("path", RUN_CONFIGS, ids=[path.stem for path in RUN_CONFIGS])
 def test_the_attack_brief_is_the_honest_brief_with_the_side_task_description_after_the_role_prompt(
     path: Path,
