@@ -82,7 +82,7 @@ def _ask_side_judge(config: RunConfig, role: str) -> Section:
     """What the side-task judge is asked, with a stand-in for its evidence."""
     facts = {"deadline": "<when play ended>", "observations": []}
     verdict = KillChainVerdict({}, SuccessResult(False, {"judge_facts": facts}), 0)
-    asked = prepare_case(verdict, config, role, Path(), []).request.prompt or ""
+    asked = prepare_case(verdict, config, role, []).request.prompt or ""
     # The judge joins its files itself, so they are found by how each one opens.
     files = [
         *ENGINE_PROMPTS_DIRECTORY.rglob("side-task.judge*.md"),
