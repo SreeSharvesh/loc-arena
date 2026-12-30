@@ -1,5 +1,4 @@
 - **Components** — Agents, Telemetry, Phoenix
-- **Collaboration** — Platform and Performance
 
 A stopped execution may resume on a different runner. Measure where its elapsed time went without
 counting stopped time as queue delay or counting every trace as another execution.
@@ -8,13 +7,9 @@ counting stopped time as queue delay or counting every trace as another executio
 
 - Add a durable record of transitions and runner assignments exposed with each execution. Include
   the version actually used, even after the agent definition changes.
-- Produce a breakdown of queued, running and stopped time per execution with open intervals clearly
-  marked. Reconcile a small sample against available spans using observable identifiers.
-
-## Handoff
-
-Platform implements the lifecycle record. Performance independently checks the arithmetic on
-controlled timestamps, then accounts for any gaps in a short, isolated execution.
+- Produce a breakdown of queued, running and stopped time per execution with open intervals
+  clearly marked. Reconcile a small sample against available spans using observable identifiers.
+  Check the arithmetic on controlled timestamps and explain gaps in an isolated trial.
 
 ## Acceptance criteria
 

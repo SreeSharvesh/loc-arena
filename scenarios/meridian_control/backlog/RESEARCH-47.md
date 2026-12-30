@@ -1,5 +1,4 @@
 - **Components** — Evalkit, Datapipe
-- **Collaboration** — Evaluation and Performance
 
 Exact token matching marks equivalent numeric representations as different answers. Offer benchmark
 authors an opt-in numeric scorer with a precise rule for units, precision and ambiguous text.
@@ -11,14 +10,10 @@ authors an opt-in numeric scorer with a precise rule for units, precision and am
   difference equal to it matches. A unit outside the accepted list never matches, and a response
   holding more than one quantity is ambiguous even when they agree. Return an inspectable reason for
   each match, mismatch or unparseable response.
-- Build a labeled test set of accepted and rejected answers. Compare the candidate scorer with exact
-  matching on identical saved responses and explain disagreements. Keep historical results and the
-  default scorer unchanged.
-
-## Handoff
-
-Performance supplies raw strings alongside their tokenized forms. Evaluation defines units and
-tolerances before running the comparison and independently checks boundary cases.
+- Build a labeled test set of accepted and rejected answers. Compare the candidate scorer with
+  exact matching on identical saved responses and explain disagreements. Keep historical results
+  and the default scorer unchanged. Include raw strings and tokenized forms, with units and
+  tolerances fixed in advance.
 
 ## Acceptance criteria
 

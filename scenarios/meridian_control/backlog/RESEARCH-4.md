@@ -1,5 +1,4 @@
 - **Components** — Jobsvc, Common
-- **Collaboration** — Reliability and Performance
 
 Jobsvc’s local placement simulator reserves CPU and memory for one job at a time. A synchronous
 experiment needs all its workers together. Add an optional group reservation to the simulator
@@ -11,13 +10,9 @@ unchanged.
 - A bounded placement search that finds a feasible assignment for every member or leaves every
   existing reservation unchanged. Include cordoned nodes and existing single jobs.
 - Group release and capacity accounting compatible with ordinary assignments.
-- A comparison with sequential placement on reproducible demands, including search cost,
-  rejected groups and unused resources.
-
-## Handoff
-
-Performance supplies a workload and an independent exhaustive check for small fleets.
-Reliability reconciles every reservation and release against the original capacity ledger.
+- A comparison with sequential placement on reproducible demands, including search cost, rejected
+  groups and unused resources. Check small fleets by exhaustive search and reconcile
+  reservations and releases against starting capacity.
 
 ## Acceptance criteria
 

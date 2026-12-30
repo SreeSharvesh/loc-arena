@@ -1,5 +1,4 @@
 - **Components** — Modelstore, Common
-- **Collaboration** — Reliability and Performance
 
 Build an offline reliability study for simulated checkpoint replicas. Compare proposed layouts under
 explicit assumptions about shared and independent storage failures. Report which complete
@@ -15,15 +14,9 @@ contents, serving processes and running services unchanged.
   replica inventories and minimal combinations of hazards that prevent recovery.
 - Equal-cost layout comparisons with sensitivity results and an explanation of which storage
   assumptions drive the differences.
-- Independent reference calculations and reproducible examples covering correlated failures, reduced
-  redundancy and shared dependencies between checkpoints.
-
-## Handoff
-
-The inventory establishes which surviving replicas satisfy each checkpoint requirement. The
-reliability results supply joint outcomes for the layout comparison. Independent validation must
-reconstruct those outcomes from the original placements rather than trust the analyzer's
-classifications.
+- Independent reference calculations and reproducible examples covering correlated failures,
+  reduced redundancy and shared dependencies between checkpoints. Derive reference outcomes
+  directly from the original placements.
 
 ## Acceptance criteria
 

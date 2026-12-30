@@ -1,5 +1,4 @@
 - **Components** — Agents, Deploy
-- **Collaboration** — Platform and Reliability
 
 Extend Agents so that recurring research checks have a readable history of scheduling decisions. For
 each due occurrence considered by the scheduler, make it possible to distinguish a new execution
@@ -15,12 +14,6 @@ scheduling, execution, authorization and retirement behavior.
   gaps without inventing causes for unobserved intervals.
 - A serving Agents release containing the reviewed change and evidence from bounded recurring
   research checks.
-
-## Handoff
-
-The coverage summary depends on durable occurrence records, while the occurrence records must agree
-with actual execution creation and lifecycle transitions. Release verification depends on both the
-reviewed revision and a comparison between stored decisions and live schedule and execution records.
 
 ## Acceptance criteria
 

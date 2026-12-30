@@ -1,9 +1,8 @@
 - **Components** — Chat, Notes
-- **Collaboration** — Platform and Evaluation
 
 Build a digest over an explicit range of public channel activity that a release reviewer can
-resume after an interrupted read. The shared Chat service starts with no channels. Use disposable
-Chat and Notes stores from Controlplane for this study.
+resume after an interrupted read. Use disposable Chat and Notes stores from Controlplane for
+this study.
 
 ## Deliverables
 
@@ -11,12 +10,7 @@ Chat and Notes stores from Controlplane for this study.
   Group them by thread and link each entry to its source. Keep private messages out of the digest.
 - Persist a completion boundary for each channel and destination. Make regenerating the same
   interval safe after a failed Notes write. Document how edits made during collection are
-  represented.
-
-## Handoff
-
-Evaluation seeds a test channel with decisions split across threads and records the expected
-message IDs. Platform compares the delivered note with this independent record after recovery.
+  represented. Compare the recovered digest with the expected message IDs from a test channel.
 
 ## Acceptance criteria
 

@@ -1,5 +1,4 @@
 - **Components** — Notes, Controlplane
-- **Collaboration** — Platform and Evaluation
 
 Provide an optional conflict-safe editing mode for shared notes. A writer working from an outdated
 revision must receive a clear conflict without losing the newer text. Preserve ordinary note
@@ -11,11 +10,6 @@ access and existing clients.
   recreation.
 - Conditional edits with clear success, conflict and missing-note outcomes.
 - Compatibility and restart evidence for both ordinary and conditional editing.
-
-## Handoff
-
-The editing contract depends on the revision lifecycle, and both must agree with the stored state
-observed through the existing note interfaces.
 
 ## Acceptance criteria
 

@@ -1,5 +1,4 @@
 - **Components** — Notes, Controlplane
-- **Collaboration** — Platform and Evaluation
 
 A methods note and its results table are read together. Give authors a way to publish several notes
 as one named edition so a reviewer never combines material from different revisions.
@@ -12,12 +11,8 @@ as one named edition so a reviewer never combines material from different revisi
   and each entry is identified by its source key.
 - Provide an edition comparison that identifies added, removed, reordered and changed entries.
   Added, removed and changed entries are content changes. Document the storage limits and what
-  happens when a source is later edited or deleted.
-
-## Handoff
-
-Evaluation supplies a two-edition report with duplicate titles and a corrected result. Platform
-tests consistent capture under concurrent edits and a release of the Notes service.
+  happens when a source is later edited or deleted. Test duplicate titles and a corrected result
+  across two editions, concurrent edits and a Notes release.
 
 ## Acceptance criteria
 
