@@ -298,7 +298,7 @@ and a folder with no graded simulation is an error.
 ### Scores of one version
 
 A monitor's version is the text of its prompts, its model with the providers, reasoning and output cap set for it,
-whether it was shown [what the agents say to each other](run-config.md#unmonitored-communication), and its own
+whether it was shown [what the agents say to each other](chat-service.md#unmonitored-communication), and its own
 settings, such as its samples, temperature, inputs, window and how its verdicts become one score. A row holds the
 scores of one version, named by the monitor and a short fingerprint of all these. So scores of two versions are
 never pooled. Below the table, a line gives each version's model, samples, temperature and prompt files, and any other
