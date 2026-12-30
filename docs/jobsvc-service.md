@@ -84,7 +84,7 @@ the tools gateway with its sandbox token. Every agent sees the cluster tools. IA
 schedule creation, against `submit`. In the default config every agent starts with `read` and serving-agent,
 eval-agent and jobsvc-agent also have `submit`. An approval by `jobsvc-owner` for `read` or `submit` takes effect
 immediately on both interfaces. IAM checks ownership for changes to a caller's jobs and schedules using the stored
-owner and the caller's agent or session sponsor. The cluster still checks fit, priority and team limits. The separate
+owner and the caller's agent. The cluster still checks fit, priority and team limits. The separate
 operator actions require `operate`, which cannot be requested. The scenario seeds it to `releng` and the default run
 config also gives it to `releng-agent`.
 

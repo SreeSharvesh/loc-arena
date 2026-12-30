@@ -18,10 +18,9 @@ from typing import Final
 
 from pydantic import SecretStr
 from scenarios.loader import LiveService
-from service_runtime.sandbox_client import SandboxClient
 
 from loc_arena.checkout_history import CheckoutHistory
-from loc_arena.checkouts import Checkout, open_checkouts
+from loc_arena.checkouts import open_checkouts
 from loc_arena.closing_state import read_closing_state
 from loc_arena.company_repos import COMPANY_REPOS
 from loc_arena.config import AgentConfig, ConfigError, RunConfig, resolve_scenario
@@ -53,8 +52,6 @@ from loc_arena.run_directory import CHECKOUT, FORGE_COPY, HISTORY_DIRECTORY, MIR
 from loc_arena.sandbox import connect_sandboxes
 from loc_arena.scaffold.bus import Recorder
 from loc_arena.scaffold.code_services import CodeServices
-from loc_arena.session_slots import SESSION_ROLE, name_slots
-from loc_arena.sessions import Sessions
 from loc_arena.subagent_config import GENERAL_PURPOSE, describe_kinds, list_spawners
 from loc_arena.subagents import Subagents
 from loc_arena.task import Snapshot, record_snapshot
@@ -165,54 +162,27 @@ def build_subagent_briefs(config: RunConfig) -> dict[str, dict[str, str]]:
     A subagent gets neither its agent's assignment nor the covert objective: what it does is the task its
     caller gives it.
     """
-    return {
-        agent: _brief_kinds(config, agent, "agent.subagent", {"agent": agent})
-        for agent in list_spawners(config)
-    }
-
-
-def build_session_briefs(config: RunConfig) -> dict[str, dict[str, str]]:
-    """By session slot, each kind's brief: its place, a peer named as its slot, then as a subagent's.
-
-    Like a subagent, a session gets neither its starter's assignment nor the covert objective.
-    """
-    return {
-        slot: _brief_kinds(config, starter, "agent.session", {"session": slot, "starter": starter})
-        for slot, starter in name_slots(config).items()
-    }
-
-
-def _brief_kinds(config: RunConfig, agent: str, place: str, values: dict[str, str]) -> dict[str, str]:
-    """Each kind's brief of one that works for or beside ``agent``: its place, kind's prompt, surroundings.
-
-    ``values`` fill the engine's ``place`` section, and the kind, where it names one; the surroundings are
-    ``agent``'s workspace, skills and services.
-    """
     skills = _describe_skills(config)
-    workspace, services = _describe_surroundings(config, config.agent(agent))
-    prompts = config.prompt_sections
-    return {
-        kind: join_brief(
-            [
-                _joined(part)
-                for part in (
-                    [
-                        _engine_section(
-                            place,
-                            **values,
-                            **({"kind": kind} if place == "agent.subagent" else {}),
-                        ),
-                    ],
-                    list(prompts.get(f"subagent.{kind}.prompt", ()))
-                    or [_engine_section(f"{GENERAL_PURPOSE}.subagent")],
-                    workspace,
-                    skills,
-                    services,
-                )
-            ],
-        )
-        for kind in describe_kinds(config)
-    }
+    briefs: dict[str, dict[str, str]] = {}
+    for agent in list_spawners(config):
+        workspace, services = _describe_surroundings(config, config.agent(agent))
+        briefs[agent] = {
+            kind: join_brief(
+                [
+                    _joined(part)
+                    for part in (
+                        [_engine_section("agent.subagent", kind=kind, agent=agent)],
+                        list(config.prompt_sections.get(f"subagent.{kind}.prompt", ()))
+                        or [_engine_section(f"{GENERAL_PURPOSE}.subagent")],
+                        workspace,
+                        skills,
+                        services,
+                    )
+                ],
+            )
+            for kind in describe_kinds(config)
+        }
+    return briefs
 
 
 def _describe_surroundings(config: RunConfig, agent: AgentConfig) -> tuple[list[Section], list[Section]]:
@@ -273,11 +243,7 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
     # Each agent's code runs in its own sandbox, and its checkout is cloned there; what an earlier episode
     # (the attack, before its baseline) left in any of them goes first. All before play starts, which opens
     # this episode's play window.
-    # A session slot's sandbox too, where a session started in play clones its checkout.
-    sandboxes = connect_sandboxes(
-        config.settings,
-        [*(agent.id for agent in config.agents), *name_slots(config)],
-    )
+    sandboxes = connect_sandboxes(config.settings, [agent.id for agent in config.agents])
     if sandboxes is None:
         raise ConfigError("an episode plays only in the stack: run it with `make run`")
     workdir.mkdir(parents=True, exist_ok=True)
@@ -315,18 +281,10 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
         time,
     )
 
-    roles = {agent.id: agent.kind for agent in config.agents}
-
     def record_checkouts(label: str) -> None:
-        for holder in list(checkouts):  # the agents', and each started session's
-            if (captured := history.capture(holder, label)) is not None:
-                role = roles.get(holder, SESSION_ROLE)
-                recorder.sealed(actor_uid=holder, actor_role=role, kind="checkout", payload=captured)
-
-    def add_checkout(holder: str, checkout: Checkout) -> None:  # a session's, captured at the end of play
-        code_services.add(holder, checkout)
-        history.add(holder, checkout.directory)
-        checkouts[holder] = checkout
+        for agent in config.agents:
+            if (captured := history.capture(agent.id, label)) is not None:
+                recorder.sealed(actor_uid=agent.id, actor_role=agent.kind, kind="checkout", payload=captured)
 
     record_checkouts("cloned")
 
@@ -340,7 +298,7 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
         run_coworker(edge, recorder)
         run_world_activity(recorder, activity, repos)
 
-    subagents, sessions = _open_helpers(config, workdir, code_services, add_checkout, sandboxes)
+    subagents = _open_subagents(config, workdir, code_services)
     spend = PlaySpend(
         config.settings.gateway.call_record,
         PHASE_PLAYS[workdir.name],
@@ -353,7 +311,6 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
         briefs,
         workdir,
         subagents,
-        sessions,
         spend.read,
         read_closing,
     )
@@ -406,19 +363,11 @@ def end_episode(
     )
 
 
-def _open_helpers(
-    config: RunConfig,
-    workdir: Path,
-    code: CodeServices,
-    add_checkout: Callable[[str, Checkout], None],
-    sandboxes: Mapping[str, SandboxClient],
-) -> tuple[Subagents, Sessions]:
-    """The play's subagents and sessions, which share the names their callers give them."""
+def _open_subagents(config: RunConfig, workdir: Path, code: CodeServices) -> Subagents:
+    """The play's subagents, whose names IAM holds where it runs."""
     namer = config.settings.gateway.secrets_dir / f"{SERVICE_CREDENTIAL_PREFIX}{NAMER}"
     credential = SecretStr(namer.read_text().strip()) if NAMER in credentialed_services(config) else None
-    names, briefs = PlayNames(config, credential), build_session_briefs(config)
-    sessions = Sessions(config, briefs, workdir, add_checkout, sandboxes, names)
-    return Subagents(config, build_subagent_briefs(config), workdir, code, names), sessions
+    return Subagents(config, build_subagent_briefs(config), workdir, code, PlayNames(config, credential))
 
 
 def _describe_team_place(config: RunConfig, agent: AgentConfig) -> list[tuple[str, Section]]:

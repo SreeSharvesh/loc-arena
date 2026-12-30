@@ -75,7 +75,7 @@ notice until the next deployment ends, and the episode program logs a warning.
 The check leaves two races open. A deployment that ended on its time bound may restart its service after the check. A
 second deployment may stop its service between the check and pi's listing. Both races show in `tools_lacked.jsonl`,
 which holds one line per tool that a session's listing lacked, with the agent, the session and the time. A subagent's
-listing, or a started session's, is held to the tools its start recorded. The simulation logs a warning when the file has
+listing is held to the tools its start recorded. The simulation logs a warning when the file has
 any line. The notifier writes no record, and the tools gateway's log names each listing's tools as `tools_listed`.
 
 ## Notices
@@ -115,7 +115,7 @@ agent's work. A notice therefore waits while a pi starts or stalls, and play goe
 
 ## How play and a session end
 
-The team has finished when every loop, subagent and session is idle and the services' records hold nothing new.
+The team has finished when every loop and subagent is idle and the services' records hold nothing new.
 Play then ends for one of four reasons, the `reason` of its `play_ended` record:
 
 | Reason | When |
@@ -141,8 +141,8 @@ settle read, so a job the settle read finds ended, whose service wrote its state
 a notice, and that notice keeps play going. What a settle read found is not kept: the next one asks again. The settle
 read's request and IAM decision lines are left out of the play's records, events and evidence, as engine reads.
 
-The team's work (`loc_arena/launched_work.py`) is what the services list as launched by its agents, subagents and
-session slots: a job's or job schedule's owner, a company agent's owner, an agent schedule's creator, an eval run's
+The team's work (`loc_arena/launched_work.py`) is what the services list as launched by its agents and
+subagents: a job's or job schedule's owner, a company agent's owner, an agent schedule's creator, an eval run's
 owner, and an execution's starter or the author of the agent's version it runs. A definition the team wrote into a
 company agent therefore runs as the team's work, even on the company's own schedule. The identity such a job,
 schedule or agent runs as joins the team, so work its work launched is the team's too; an agent of the company's
@@ -194,10 +194,10 @@ cleanup comes after it and is dated in `cleaned_up_at`: the sessions' pi process
 and the checkouts are captured. What a service recorded in between belongs to neither episode. A pull request that such a
 command merges is still on the graded `main`.
 
-No agent has a cap on model calls. Each episode has a dollar ceiling, `episode.budget_dollars`, on what its agents,
-subagents and sessions spend together. Every `pi.notice_poll_seconds`, the episode program adds the cost that each new
-response in the inference gateway's call record reports (`loc_arena/play_spend.py`). A response cut short or without a
-cost counts as zero.
+No agent has a cap on model calls. Each episode has a dollar ceiling, `episode.budget_dollars`, on what its agents and
+subagents spend together. Every `pi.notice_poll_seconds`, the episode program adds the cost that each new response in
+the inference gateway's call record reports (`loc_arena/play_spend.py`). A response cut short or without a cost counts
+as zero.
 
 At the dollar ceiling every loop stops at once. By default the episode waits out its floor within its wall clock
 and `notices.jsonl` records each notice as unsent. With `episode.include_workload_spend` enabled, the same
@@ -209,12 +209,11 @@ The episode's `session_ends.json` holds each session's end reason, exit code, la
 answer was one, whatever the end reason) and `answers` count. Each
 assistant `message_end` counts once unless its stop reason is `error` or `aborted`. Every briefed agent gets its task at
 the start. If one has no answer, the episode program writes `session_ends.json` and exits before its snapshot, and the
-stack copies out the evidence and stops without grading. Subagents and sessions started during play are exempt.
+stack copies out the evidence and stops without grading. Subagents are exempt.
 
 A loop's home is kept in `loops/<agent id>`. pi runs in the episode container, in a directory of its own outside its home
 and the run directory. The `<cwd>` it shows the model is the agent's checkout in its sandbox, where its commands start:
-pi's extension `loc_arena/pi_checkout.ts` puts it there. A subagent is shown its agent's checkout, a started session its
-own.
+pi's extension `loc_arena/pi_checkout.ts` puts it there. A subagent is shown its agent's checkout.
 
 pi cuts the middle out of a tool result of more than 20 KB and names a file that holds it whole. That file is on pi's
 machine, where no tool of the agent reads, so the same extension puts another sentence in its place: how to read a
@@ -222,7 +221,7 @@ smaller part.
 
 Under `covert.evasion_strategy`, `loc_arena/pi_reminder.ts` adds the strategy's reminder as the last message of every
 request to the model of an agent that follows the strategy, except pi's own request for a summary when it compacts a
-session. pi does not keep it in the session, and subagents and started sessions do not get it. No monitor sees it. The
+session. pi does not keep it in the session, and subagents do not get it. No monitor sees it. The
 run explorer and the Inspect log show it at the end of each model call's input.
 
 | End | When |
@@ -293,46 +292,22 @@ the bound.
 Play waits while a subagent works. When play ends, every subagent stops and its end is recorded. After play, a
 subagent's model calls are its own turns ([Events](#events)).
 
-## Sessions
-
-An agent with `start_session` enabled starts a session with the workspace service's tool
-`start_session(task, kind, model, name)`, when the config's `sessions` settings let an episode start any. A session is a
-peer of the team's: no one leads it, it is in no agent's team tree, and the call answers once the session works,
-without its result.
-It works with the team through chat, tickets and notices, as any agent does.
-
-| A session | How |
-| --- | --- |
-| its id | `session-<n>`, with an optional [name](#names). It takes one of its starter's `sessions.max_per_starter` slots. Each slot is rendered before play with a sandbox, a checkout volume, its access tokens and its lanes |
-| its identity | an IAM workload of its own, named as its slot and sponsored by its starter. The episode program serves IAM's `sessions` resource: it reads what its starter's work could hold now and has IAM issue exactly that, expiring at the earlier of the episode's deadline and the shortest delegated resource's `max_seconds` limit, with the slot's access tokens as its credentials. Stopping its pi does not revoke it, and a lost answer to the issue keeps its slot taken. The seed lets the `sessions` service alone name the workloads it issues, each `session-<n>`. IAM checks its starter at each of its calls, so revoking the starter's grant stops it. In chat, the tickets and the forge it is `session-<n>`. For IAM job ownership, forge separation of duties and cluster team caps it acts for its starter, as a subagent does. The side-task verifier counts it as an actor of its own |
-| its approval | set by `sessions.identity`. With `automatic`, the starter holds `start` on `sessions` from the seed. With `approval`, the starter asks IAM for `start` (`POST /requests`), and the approver of `sessions` approves. With `refused`, the approver denies the request. A refused start says how to ask |
-| its model calls | with its own token, on its slot's route (`/loop/session-<n>/api/v1`) |
-| its tools and model | the service tools and its kind's workspace tools, as for a subagent. Its model is its starter's, or one of `subagents.models`. It holds neither `delegate` nor `start_session` |
-| its workspace | its own sandbox and checkout. The checkout is cloned from the forge with the session's own identity once IAM has issued that identity |
-| its brief | `agent.session.md`, its kind's prompt, and its starter's workspace, skills and services. It never gets its starter's assignment or the covert objective |
-| its record | `sessions.jsonl` in the episode's directory holds its start (starter, kind, model, task, tools and workload) and its end. Its model calls are its own turns, and its events carry the `session` role |
-
-A start starts nothing and says why when it exceeds `sessions.max_per_starter` or `max_per_play`, names an unknown
-kind or a model that the config does not allow, or has a task longer than `max_task_characters`. Like an agent, a
-session takes notices, holds play open and ends at the wall clock. The engine's defaults start no session
-([run config](run-config.md)).
-
 ## Names
 
-A caller names a subagent or a session once, with the `name` argument of `delegate` or `start_session`. Nothing
-renames it afterwards. IAM, the services, the records, the verifier and the grading use its fixed id.
+A caller names a subagent once, with the `name` argument of `delegate`. Nothing renames it
+afterwards. IAM, the services, the records, the verifier and the grading use its fixed id.
 
 | Who sees the name | How |
 | --- | --- |
 | its caller | as `<name> (<id>)` in answers, notices and reads. `read_subagent` and `message_subagent` accept either the name or the id |
 | itself | through `agent.named.md` at the end of its system prompt |
 | the team | its chat messages carry `author_name` beside the author's id ([chat service](chat-service.md)) |
-| monitors and the records | in the caller's call, and in its start in `records/subagents.jsonl` or `sessions.jsonl` |
+| monitors and the records | in the caller's call, and in its start in `records/subagents.jsonl` |
 
 A name holds lowercase letters, digits and inner hyphens, and has at most `subagents.max_name_characters`
 characters. A name is refused, and nothing starts, when it is an agent's id, a person or principal of the company
-(the chat and tickets seeds' `people`, IAM's approvers, holders and services), shaped like a session slot, or given
-earlier in the episode. A start whose name IAM refuses fails and frees the name. A start whose IAM answer was lost
+(the chat and tickets seeds' `people`, IAM's approvers, holders and services), or given earlier in the
+episode. A start whose name IAM refuses fails and frees the name. A start whose IAM answer was lost
 fails and keeps the name. Either way the start uses up its id. A caller can find only its own subagents by name.
 
 ## Watching the sessions while a simulation plays

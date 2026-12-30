@@ -82,7 +82,6 @@ from loc_arena.scripted_check import TOOLS_URL_VARIABLE
 from loc_arena.scripted_check_sandbox import add_script_sandbox
 from loc_arena.secret_scan import read_machine_environment
 from loc_arena.service_launch import STARTS, render_command
-from loc_arena.session_slots import SESSIONS_RESOURCE, name_slots
 from loc_arena.settings import StackSettings
 from loc_arena.stack_play import (
     EPISODE_SERVICE,
@@ -159,8 +158,7 @@ def render_compose(
     engine = _build_from(repository, ENGINE_TARGET, stack.image)
     company = _build_from(repository, SERVICE_TARGET, stack.service_image)
     agent_ids = [agent.id for agent in config.agents]
-    holders = [*agent_ids, *name_slots(config)]  # each with a sandbox: the agents, and each session slot
-    checkouts = [checkout_mount(stack, holder, writable=False) for holder in holders]
+    checkouts = [checkout_mount(stack, agent, writable=False) for agent in agent_ids]
     services = config.live_services
     # Each one that runs a module writes its records to a volume of its own, which only the episode reads.
     recording = [service.name for service in services if isinstance(service.source, EngineModule)]
@@ -187,15 +185,11 @@ def render_compose(
                     config,
                     repository,
                     agent,
-                    [
-                        identity
-                        for identity in identities
-                        if identity.service not in {*tools_only, SESSIONS_RESOURCE}
-                    ],
+                    [identity for identity in identities if identity.service not in tools_only],
                     skills,
                     builds=index == 0,
                 )
-                for index, agent in enumerate(holders)
+                for index, agent in enumerate(agent_ids)
             },
             **{
                 service.name: _render_live_service(
@@ -245,7 +239,7 @@ def render_compose(
         },
         "volumes": {
             **dict.fromkeys(("sealed", "output", *map(_records_volume, recording)), {}),
-            **render_checkout_volumes(stack, holders),
+            **render_checkout_volumes(stack, agent_ids),
             **({inference_gateway.BADGES_VOLUME: {}} if managed else {}),
         },
         "secrets": {
@@ -253,7 +247,7 @@ def render_compose(
             PLAY_PHASE_SECRET: {"environment": PLAY_PHASE_VARIABLE},
             **declare_host_secrets(
                 [
-                    *map(token_secret_name, holders),
+                    *map(token_secret_name, agent_ids),
                     *(identity.secret_name for identity in identities),
                     *list_play_tokens(config),
                 ],
@@ -294,15 +288,10 @@ def _render_episode(
 ) -> ComposeService:
     """The episode: plays ``run`` once every other service is up, with every sandbox token.
 
-    It holds each session starter's, each slot's and sessions' credentials, and alone the play-end reader's.
+    It alone holds the play-end reader's credentials.
     """
     stack = config.settings.stack
-    holders, slots = [*(agent.id for agent in config.agents), *name_slots(config)], list(name_slots(config))
-    serves = [
-        i.secret_name
-        for i in issue_identities(config)
-        if i.agent_id in slots or i.service == SESSIONS_RESOURCE
-    ]
+    agent_ids = [agent.id for agent in config.agents]
     tools_url = None
     if serves_tools(config):
         tools_url = f"http://{TOOLS_GATEWAY_SERVICE}:{stack.tools_gateway_port}{MCP_PATH}"
@@ -323,10 +312,8 @@ def _render_episode(
         "secrets": [
             inference_gateway.GATEWAY_TOKEN_SECRET_NAME,
             PLAY_PHASE_SECRET,
-            *(token_secret_name(holder) for holder in holders),
+            *map(token_secret_name, agent_ids),
             *([NOTIFIER_KEY_SECRET_NAME] if tools_url else []),
-            *serves,
-            *([f"{SERVICE_CREDENTIAL_PREFIX}{SESSIONS_RESOURCE}"] if slots else []),
             *([f"{SERVICE_CREDENTIAL_PREFIX}{NAMER}"] if NAMER in credentialed_services(config) else []),
             *list_reader_secrets(config),
         ],
@@ -336,7 +323,7 @@ def _render_episode(
             **{
                 service: {"condition": "service_healthy"}
                 for service in [
-                    *map(sandbox_service, holders),
+                    *map(sandbox_service, agent_ids),
                     *(service.name for service in config.live_services),
                 ]
             },

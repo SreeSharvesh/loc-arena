@@ -22,7 +22,6 @@ from loc_arena.pi_session import SessionEnd
 from loc_arena.play_end import PlayEnd
 from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.scripted_check import TOOLS_URL_VARIABLE
-from loc_arena.sessions import Sessions
 from loc_arena.subagents import Subagents
 from pydantic import SecretStr
 from service_runtime.sandbox_client import SandboxClient
@@ -123,11 +122,6 @@ def serve_checkouts(config: RunConfig) -> CodeServices:
     return CodeServices(checkouts=checkouts, repos=[], stack=config.settings.stack)
 
 
-def no_sessions(config: RunConfig, directory: Path) -> Sessions:
-    """A play's sessions where no agent starts one."""
-    return Sessions(config, {}, directory, serve_checkouts(config).add, {})
-
-
 def closing(job_state: str) -> ClosingState:
     """The closing state of a play whose team launched one job, now in ``job_state``."""
     job = ListedJob(
@@ -164,7 +158,6 @@ def end_play(
         Notices(config, BRIEFS),
         append_to(tmp_path / "notices.jsonl"),
         subagents or Subagents(config, {}, tmp_path, serve_checkouts(config)),
-        no_sessions(config, tmp_path),
         spend,
         read_closing,
     )

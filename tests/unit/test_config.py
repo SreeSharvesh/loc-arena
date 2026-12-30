@@ -297,7 +297,7 @@ def test_replacing_a_covert_field_keeps_the_resolved_objective_prompt() -> None:
             "episode: {landing_script: play.py}\n",
             "renamed: episode.landing_script is now episode.scripted_check",
         ),
-        ("sessions: {share_turns: 20}\n", "no longer read, so delete them: sessions.share_turns"),
+        ("sessions: {identity: approval}\n", "no longer read, so delete them: sessions"),
         (
             "prompts_inline: {brief_main: text}\n",
             "prompts_inline is gone: name each prompt's file under prompts",

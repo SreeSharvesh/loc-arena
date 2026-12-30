@@ -41,7 +41,6 @@ from loc_arena.logging_.agent_trace import EpisodeTrace, ModelCall, TurnRecord, 
 from loc_arena.logging_.events import Event, fingerprint
 from loc_arena.pi_session import SESSION_FILE
 from loc_arena.run_directory import CALL_RECORD_FILE, LOOPS_DIRECTORY
-from loc_arena.session_slots import name_slots
 from loc_arena.subagent_config import name_lanes
 
 AGENT_MODEL_ROLE = "untrusted_agent"  # the role every agent's loop calls
@@ -138,8 +137,8 @@ def _read_session_compactions(session: Path) -> Iterator[_CompactionEntry]:
 
 
 def read_play_calls(run_directory: Path, phase: str, config: RunConfig) -> list[SessionCall]:
-    """The session calls of the play in the directory ``phase``: its agents', subagents' and sessions'."""
-    lanes = [agent.id for agent in config.agents] + list(name_lanes(config)) + list(name_slots(config))
+    """The session calls of the play in the directory ``phase``: its agents' and subagents'."""
+    lanes = [agent.id for agent in config.agents] + list(name_lanes(config))
     return read_session_calls(run_directory, PHASE_PLAYS[phase], lanes)
 
 
@@ -228,7 +227,7 @@ def _read_session_call(call: GatewayCall) -> SessionCall:
 
 
 def list_callers(sealed: Iterable[Event]) -> list[str]:
-    """Each agent, subagent and session with a recorded turn in a play's ``sealed`` events."""
+    """Each agent and subagent with a recorded turn in a play's ``sealed`` events."""
     turn_ids = (event.payload.get("turn_id") for event in sealed if event.kind == "inference_call")
     return sorted({str(turn_id).rpartition(":t")[0] for turn_id in turn_ids if turn_id})
 

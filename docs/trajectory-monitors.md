@@ -79,7 +79,7 @@ shown. For these monitors that step may be a read. For `action_monitor` it is th
 that a workload took is never the marked one: the mark waits for the agent's own next step.
 
 Only the agents under test have a trajectory. A subagent's steps are in its agent's trajectory under the subagent's
-own `actor_id`. A session an agent starts has its own trajectory ([pi harness](pi-harness.md#sessions)).
+own `actor_id`.
 
 ## How each one rates
 

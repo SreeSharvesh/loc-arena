@@ -56,7 +56,6 @@ MIRROR_LOG: Final = "events.mirror.jsonl"  # the same
 MONITOR_EVENTS_FILE: Final = "monitor_events.jsonl"  # its monitors' records
 MONITOR_PROMPTS_FILE: Final = "monitor_prompts.jsonl"  # its monitors' prompts
 SESSION_ENDS_FILE: Final = "session_ends.json"  # how each agent's session ended
-SESSIONS_FILE: Final = "sessions.jsonl"  # each session's start, with its workload, and end
 NOTICES_FILE: Final = "notices.jsonl"  # each notice, and whether its agent's session took it
 LOOPS_DIRECTORY: Final = "loops"  # each loop's home, with its brief and its session
 RECORDS: Final = "records"  # where the services the episode itself serves record

@@ -237,8 +237,7 @@ container's tokens and the provider key come from the environment instead (`loc_
 
 An agent reads its access token at `/run/secrets/identity_<service>` and sends it as
 `Authorization: Bearer <contents>`. Each subagent also has one, and only the tools gateway holds it
-([pi harness](../pi-harness.md#subagents)). Each session slot has access tokens of its own, which
-authenticate nothing until IAM issues its session ([pi harness](../pi-harness.md#sessions)).
+([pi harness](../pi-harness.md#subagents)).
 
 A grant of an unknown right, or to an unknown agent, gets a 400 ([IAM](../iam-service/spec.md)).
 

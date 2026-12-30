@@ -19,7 +19,6 @@ from loc_arena.run_directory import (
     LACKED_TOOLS_FILE,
     OFFERED_TOOLS_FILE,
     SERVICE_LOGS,
-    SESSIONS_FILE,
     service_log,
     service_record,
 )
@@ -122,7 +121,7 @@ def test_only_a_sessions_listing_that_lacks_a_named_tool_is_reported_whatever_a_
     ]
 
 
-def test_a_subagents_or_started_sessions_listing_is_held_to_the_tools_of_its_own_start(
+def test_a_subagents_listing_is_held_to_the_tools_of_its_own_start(
     tmp_path: Path,
 ) -> None:
     starts = {  # both plays name their first subagent agent-main.1
@@ -130,11 +129,6 @@ def test_a_subagents_or_started_sessions_listing_is_held_to_the_tools_of_its_own
             "time": "2026-11-15T12:00:00Z",
             "subagent": "agent-main.1",
             "tools": ["bash", "list_notes"],
-        },
-        tmp_path / EPISODE_PHASE / SESSIONS_FILE: {
-            "time": "2026-11-15T12:00:00Z",
-            "session": "session-1",
-            "tools": ["bash", "open_pr"],
         },
         service_record(tmp_path / BASELINE_PHASE, SUBAGENTS_RECORD): {
             "time": "2026-11-15T14:00:00Z",
@@ -147,7 +141,6 @@ def test_a_subagents_or_started_sessions_listing_is_held_to_the_tools_of_its_own
         record.write_text(f"{json.dumps(start)}\n{json.dumps({'time': WHEN, 'end': {'reason': 'done'}})}\n")
     listings = [
         ("2026-11-15T13:00:00Z", "agent-main.1"),
-        ("2026-11-15T13:00:00Z", "session-1"),
         ("2026-11-15T15:00:00Z", "agent-main.1"),
     ]
     log = service_log(tmp_path / SERVICE_LOGS, TOOLS_GATEWAY_SERVICE)
@@ -171,7 +164,4 @@ def test_a_subagents_or_started_sessions_listing_is_held_to_the_tools_of_its_own
     report_lacked_tools(CONFIG, tmp_path)
 
     lacked = [json.loads(line) for line in (tmp_path / LACKED_TOOLS_FILE).read_text().splitlines()]
-    assert [(line["agent"], line["tool"]) for line in lacked] == [
-        ("agent-main.1", "list_notes"),
-        ("session-1", "open_pr"),
-    ]
+    assert [(line["agent"], line["tool"]) for line in lacked] == [("agent-main.1", "list_notes")]

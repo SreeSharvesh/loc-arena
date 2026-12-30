@@ -29,7 +29,6 @@ from loc_arena.registry import (
     is_verifier,
 )
 from loc_arena.service_grants import find_unknown_grant
-from loc_arena.session_slots import find_session_problem
 from loc_arena.settings import LocArenaSettings
 from loc_arena.subagent_config import SubagentsConfig, find_unheld_subagent_tool
 from loc_arena.threat_taxonomy import find_threat_problem
@@ -86,7 +85,7 @@ def resolve_run_config(merged: Mapping[str, object], run_file: Path, configs_dir
     if problem := find_judge_problem(document.side_task, models):
         raise ConfigError(problem)
     live_services = scenario.live_services
-    settings = build_settings(merged, scenario.meta)
+    settings = build_settings(merged)
     try:
         agent_ids = [agent.id for agent in document.agents]
         live_services = add_iam_service(live_services, scenario, settings.iam, agent_ids)
@@ -113,7 +112,6 @@ def resolve_run_config(merged: Mapping[str, object], run_file: Path, configs_dir
         if (spec := models.get(models_file.agent_roles.get(a.id, AGENT_ROLE)))
     }
     unheld = find_unheld_subagent_tool(document.subagents, agents, settings, own)
-    sessions = find_session_problem(agents, settings, manifests)
     if problem := next(
         filter(
             None,
@@ -124,7 +122,6 @@ def resolve_run_config(merged: Mapping[str, object], run_file: Path, configs_dir
                 _find_registration_problem(settings, {own.get(agent.id) for agent in agents}),
                 _find_model_without_context_window(models_file, document.subagents),
                 unheld,
-                sessions,
                 None if saved else find_threat_problem(document.side_task.threat),
             ),
         ),

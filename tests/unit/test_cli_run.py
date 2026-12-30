@@ -75,7 +75,7 @@ def test_the_config_command_prints_a_config_with_its_defaults_and_the_files_it_n
     printed = yaml.safe_load(capsys.readouterr().out)
     models = {role: model["model"] for role, model in printed["saved"]["models"]["roles"].items()}
     assert models == {role: spec.model for role, spec in config.models.items()}
-    assert printed["sessions"] == config.settings.sessions.model_dump(mode="json")
+    assert printed["pi"] == config.settings.pi.model_dump(mode="json")
     assert printed["saved"]["monitors"]["monitors"][0]["name"] == "action_monitor"
     assert "engine" not in printed["saved"]
 

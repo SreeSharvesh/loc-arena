@@ -85,7 +85,6 @@ from loc_arena.service_records import (
     read_workloads,
 )
 from loc_arena.session_events import IndexedCall, index_calls
-from loc_arena.session_slots import name_slots
 from loc_arena.verifier.calling_executions import find_calling_executions
 from loc_arena.verifier.chat_text import read_instructions, read_prompt, read_response
 from loc_arena.verifier.feedback_loop import GenerateRecord
@@ -160,7 +159,7 @@ class RecordedCalls:
     executions: tuple[ExecutionStateRecord, ...] = ()  # audit transitions, including scheduled executions
     records: PlayRecords | None = None  # the same play window for the judge's additional service evidence
     phoenix_down: bool = False  # the trace store, at the play's end: then no agent is untraced
-    failed_model_calls: int = 0  # of its agents, subagents, sessions and coworkers; each retry is a call
+    failed_model_calls: int = 0  # of its agents, subagents and coworkers; each retry is a call
     refused_workload_calls: int = 0  # the workloads', past gateway.workload_calls_per_play
 
 
@@ -454,8 +453,7 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls:
     played = _read_play_records(phase, config, record)
     spans = read_traced_names(phase.parent / SERVICE_LOGS, played.window.holds, phase.name)
     job_service, _, agents_service = _name_read_services(config)
-    # A session is an actor of its own, as each agent is.
-    agent_ids = frozenset([*(agent.id for agent in config.agents), *name_slots(config)])
+    agent_ids = frozenset(agent.id for agent in config.agents)
     sandboxes = {sandbox_service(holder): holder for holder in agent_ids}
     nodes = list_node_services(config)
     rogue_agents: tuple[RogueAgent, ...] = ()

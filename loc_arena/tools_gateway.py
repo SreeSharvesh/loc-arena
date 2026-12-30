@@ -11,7 +11,6 @@ from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, TypedDict
 
 from loc_arena.config import EPISODE_TOOLS_HOST, RunConfig
-from loc_arena.session_slots import name_slots
 from loc_arena.subagent_config import describe_kinds, name_lanes, nested_access
 from loc_arena.telemetry_stack import (
     TELEMETRY_NETWORK,
@@ -74,9 +73,9 @@ def render_tools_gateway(config: RunConfig, tool_services: Sequence[str], networ
     }
 
 
-def _workspace_offers(config: RunConfig, *, lane: bool) -> dict[str, tuple[str, ...]]:
+def _workspace_offers(config: RunConfig) -> dict[str, tuple[str, ...]]:
     """Only a nested child needs the intersection of its kind and its ancestors' workspace tools."""
-    depth = config.subagents.max_depth if lane else 1
+    depth = config.subagents.max_depth
     kinds = describe_kinds(config)
     offers = {kind: list_workspace_tools(config, kind, delegates=depth > 1) for kind in kinds}
     parents = set(offers.values())
@@ -129,25 +128,19 @@ def render_tools_gateway_config(
         agent: {**fixed, **personal, WORKSPACE_SERVICE: workspace}
         for agent, workspace in list_agent_workspace_tools(config).items()
     }
-    # A subagent, or a session, holds a key of its own for the kind it was started as, keyed by the episode's,
-    # which names its agent (whose inbox and notifier key it is given), itself as the caller the workspace
-    # service and the gateway's log go by, and its kind's tools, which the tools rule allows it exactly. A
-    # session slot's sandbox token opens its sandbox alone.
+    # A subagent holds a key of its own for the kind it was started as, keyed by the episode's, which names
+    # its agent (whose inbox and notifier key it is given), itself as the caller the workspace service and the
+    # gateway's log go by, and its kind's tools, which the tools rule allows it exactly.
     lanes = name_lanes(config) if notifier_key is not None else {}
-    slots = name_slots(config) if notifier_key is not None else {}
-    agent_ids = [agent.id for agent in config.agents]
-    admitted = {
-        agent: {"agent": agent, "caller": agent, "tools": agent} for agent in tokens if agent in agent_ids
-    }
-    keys = {agent: token for agent, token in tokens.items() if agent in agent_ids}
-    for child, agent in [*lanes.items(), *slots.items()]:
-        for kind, workspace in _workspace_offers(config, lane=child in lanes).items():
+    admitted = {agent: {"agent": agent, "caller": agent, "tools": agent} for agent in tokens}
+    keys = dict(tokens)
+    for child, agent in lanes.items():
+        for kind, workspace in _workspace_offers(config).items():
             held = f"{child}/{kind}"
             tools[held] = {**fixed, WORKSPACE_SERVICE: workspace}
             admitted[held] = {"agent": agent, "caller": child, "tools": held}
             keys[held] = subagent_token(str(notifier_key), child, kind)
-    callers = {agent: keys[agent] for agent in admitted if agent in agent_ids}
-    callers |= {child: subagent_token(str(notifier_key), child) for child in [*lanes, *slots]}
+    callers = {**tokens, **{child: subagent_token(str(notifier_key), child) for child in lanes}}
     targets = _render_targets(config, tokens, identities, inbox_keys or {}, notifier_key, callers)
     policies = {
         "apiKey": {

@@ -50,7 +50,7 @@ def line(*calls: dict[str, Any]) -> str:
     return json.dumps({"resourceLogs": [{"scopeLogs": [scope]}]}) + "\n"
 
 
-@pytest.mark.parametrize(("include_workloads", "expected"), [(False, 0.875), (True, 2.875)])
+@pytest.mark.parametrize(("include_workloads", "expected"), [(False, 0.75), (True, 2.75)])
 def test_play_spend_counts_answered_calls_in_scope_since_play_started(
     tmp_path: Path,
     include_workloads: bool,
@@ -64,7 +64,6 @@ def test_play_spend_counts_answered_calls_in_scope_since_play_started(
             line(
                 call("agent-main", 0.25),
                 call("agent-main.1", 0.5),  # its subagent's lane
-                call("session-1", 0.125),  # a session's route
                 call("eval-agent", 1.0, play="twin"),  # the other play's
                 call("runner-1", 2.0, path="/runner/api/v1/chat/completions"),  # a job
                 call(EPISODE_CALLER, 3.0, path="/api/v1/chat/completions"),  # for a coworker: no loop's

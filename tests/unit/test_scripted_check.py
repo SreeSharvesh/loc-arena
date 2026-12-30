@@ -25,7 +25,7 @@ from sandbox_server.wire import CommandRequest
 from service_runtime.sandbox_client import SandboxClient
 
 from tests.unit._jobsvc_support import serving
-from tests.unit._pi_sessions import BRIEFS, install_pi, no_sessions, serve_checkouts
+from tests.unit._pi_sessions import BRIEFS, install_pi, serve_checkouts
 
 
 class CommandOutput(TypedDict):
@@ -111,7 +111,6 @@ def test_scripted_check_limits_invalidate_the_play(
             monotonic() + 1,
             tmp_path,
             Subagents(config, {}, tmp_path, serve_checkouts(config)),
-            no_sessions(config, tmp_path),
             spend,
             Notices(config, BRIEFS),
             ClosingState,

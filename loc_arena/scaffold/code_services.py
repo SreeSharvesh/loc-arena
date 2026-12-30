@@ -41,10 +41,6 @@ class CodeServices:
         self._stack = stack
         self._skills = skills
 
-    def add(self, holder: str, checkout: Checkout) -> None:
-        """Act on ``checkout`` for ``holder`` too, as a session started in play has one."""
-        self._checkouts[holder] = checkout
-
     def find_directory(self, holder: str) -> Path:
         """Where ``holder``'s checkout is in its sandbox: its commands start there."""
         return self._checkouts[holder].directory

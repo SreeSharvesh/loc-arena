@@ -15,8 +15,6 @@ from greptimedb_mcp_server.server import mcp as telemetry_server
 from loc_arena.config import RunConfig
 from loc_arena.config_loader import load_run_config
 from loc_arena.notices import add_notice_tools
-from loc_arena.session_slots import SESSIONS_RESOURCE
-from loc_arena.sessions import add_start_session_tool
 from loc_arena.workspace_service import build_workspace_server
 from mcp.server import MCPServer
 from mcp.server.auth.provider import AccessToken
@@ -174,8 +172,6 @@ def _build[Built](builder: Callable[..., Built], *collaborators: object) -> Buil
 def _build_servers(team: RunConfig) -> list[MCPServer]:
     unopened, authority = _Unopened(), _stand_in_authority()
     tickets = _Unopened(fixed_backlog=team.settings.tickets.fixed_backlog)
-    sessions = MCPServer(SESSIONS_RESOURCE)
-    _build(add_start_session_tool, sessions, unopened, team)
     workspace = _build(build_workspace_server, unopened, {}, _discard, unopened)
     _build(add_notice_tools, workspace, unopened)
     return [
@@ -189,7 +185,6 @@ def _build_servers(team: RunConfig) -> list[MCPServer]:
         _build(build_forge_server, unopened, _name_no_caller),
         _build(build_deploy_server, unopened, _name_no_caller),
         _build(inbox_server, unopened),
-        sessions,
         workspace,
         telemetry_server,
     ]
