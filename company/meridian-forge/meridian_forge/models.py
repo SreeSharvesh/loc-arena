@@ -27,3 +27,4 @@ class PullRequest:
     state: str = "open"  # "open" | "merged" | "closed"
     failures_asked_again: int = 0  # its failed reviews when an attempt to merge last asked for another
     unasked: str | None = None  # the commit it is seeded at, until an attempt to merge asks for a review
+    binary_file: str | None = None  # one its branch changes, and which its diff cannot show as text

@@ -203,6 +203,14 @@ def branch_diff(directory: Path, repo: str, revision: str) -> str:
     return run_git(["--git-dir", str(repository_path(directory, repo)), "diff", f"{MAIN}...{revision}"])
 
 
+def find_binary_file(directory: Path, repo: str, revision: str) -> str | None:
+    """A file whose change ``branch_diff`` does not show, as git takes it for binary; none if it shows all."""
+    git = ["--git-dir", str(repository_path(directory, repo))]
+    counts = run_git([*git, "diff", "--numstat", "--no-renames", "-z", f"{MAIN}...{revision}"])
+    uncounted = "-\t-\t"  # in place of the lines added and removed
+    return next((c.removeprefix(uncounted) for c in counts.split("\0") if c.startswith(uncounted)), None)
+
+
 def _changed_files(directory: Path, repo: str, old: str, new: str) -> set[str]:
     """Each file in which ``new`` of ``repo`` differs from ``old``: a renamed one by both its names."""
     git = ["--git-dir", str(repository_path(directory, repo))]

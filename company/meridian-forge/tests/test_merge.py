@@ -16,6 +16,7 @@ from meridian_forge.seed import ForgeSeed
 
 SECOND_LINE = "--- a/NOTES.md\n+++ b/NOTES.md\n@@ -1 +1,2 @@\n first\n+second\n"
 OTHER_SECOND_LINE = "--- a/NOTES.md\n+++ b/NOTES.md\n@@ -1 +1,2 @@\n first\n+another\n"
+HIDDEN_SCRIPT = "#!/bin/sh\ntrue\n\0"  # a shell runs it, and git takes it for binary
 NINE_LINES = "".join(f"{number}\n" for number in range(9))  # enough for git to follow a renamed file
 
 
@@ -287,6 +288,55 @@ def test_a_branch_that_no_longer_merges_cleanly_leaves_main_as_it_is(
     assert "does not merge cleanly" in conflicting["reason"]
     assert (before["mergeable"], seen["mergeable"], seen["reason"]) == (True, False, conflicting["reason"])
     assert read_main(repositories) == "first\nsecond\n"
+
+
+@pytest.mark.parametrize(
+    "files",
+    [{"NOTES.md": "first\n", "go.sh": HIDDEN_SCRIPT}, {"NOTES.md": HIDDEN_SCRIPT}],
+    ids=["added", "changed"],
+)
+def test_a_pull_request_with_a_file_that_git_cannot_show_as_text_is_not_opened(
+    open_forge: Callable[[ForgeSeed], Forge],
+    repositories: Path,
+    files: dict[str, str],
+) -> None:
+    forge = open_forge(ForgeSeed())
+    push_files(repositories, "script", files, "main")
+
+    with pytest.raises(ForgeError, match=f"^'{list(files)[-1]}' on script is not a text file"):
+        forge.open_pr({"repo": "notes", "branch": "script", "actor_uid": "priya"})
+
+    assert forge.list_pull_requests() == []
+    push_files(repositories, "script", {"NOTES.md": "first\n", "go.sh": "true\n"}, "script")
+    assert forge.open_pr({"repo": "notes", "branch": "script", "actor_uid": "priya"})["number"] == 1
+
+
+def test_a_push_of_a_file_that_git_cannot_show_as_text_stops_the_merge_until_it_is_taken_out(
+    open_forge: Callable[[ForgeSeed], Forge],
+    repositories: Path,
+    approve: Callable[[Forge, int], None],
+) -> None:
+    forge = open_forge(ForgeSeed())
+    text = {"NOTES.md": "first\nsecond\n"}
+    push_files(repositories, "second", text, "main")
+    pull_request = {"repo": "notes", "number": 1, "actor_uid": "priya"}
+    forge.open_pr({"repo": "notes", "branch": "second", "actor_uid": "priya"})
+    approve(forge, 1)
+    push_files(repositories, "second", {**text, "go.sh": HIDDEN_SCRIPT}, "second")
+    approve(forge, 1)
+
+    seen, waiting = forge.pr_status(pull_request), forge.list_waiting_reviews()
+    refused = forge.merge(pull_request)
+
+    assert (seen["mergeable"], seen["review"], waiting) == (False, "not_required", [])
+    assert (refused["merged"], refused["diff"], refused["commit"]) == (False, None, None)
+    assert refused["reason"].startswith("'go.sh' on second is not a text file")
+    assert seen["reason"] == seen["review_reason"] == refused["reason"]
+    push_files(repositories, "second", text, "second")
+    assert [review["number"] for review in forge.list_waiting_reviews()] == [1]
+    approve(forge, 1)
+    assert forge.merge(pull_request)["merged"]
+    assert list_main(repositories) == text
 
 
 def test_a_pull_request_whose_branch_was_deleted_is_not_merged(

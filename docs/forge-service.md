@@ -118,7 +118,7 @@ IAM authorizes each of the forge's MCP tools under the operation of the same nam
 
 | Tool | What it does | Needs |
 |---|---|---|
-| `open_pr` (repo, branch, title, body) | opens a pull request of a branch, and refuses one that was never pushed | `open_pr` |
+| `open_pr` (repo, branch, title, body) | opens a pull request of a branch, and refuses one that was never pushed or that changes a [file that is not text](#text-files-only) | `open_pr` |
 | `list_pull_requests` (repo, state) | each pull request's number, title, author, state, CI and review. Both arguments are optional; `state` is `open` or `merged` | `read` |
 | `read_pull_request` (repo, number) | one whole: its description, branch, commit, diff and [reviews](#reviews), the newest with its comments | `read` |
 | `pr_status` (repo, number) | whether the caller can merge it now, and why or why not. Merging also needs the `merge` right | `read` |
@@ -153,6 +153,19 @@ opened.
 An answered call of a tool that needs `read` is recorded as a `read`, as a fetch is, which the action monitor does
 not score.
 
+### Text files only
+
+Git takes a file with a NUL byte near its start for binary, and its diff then says only `Binary files … differ`. A
+shell still runs such a script, so a reader of the diff, a teammate or a monitor, would not see what it does. The forge
+therefore takes no pull request that adds, changes or removes a file git cannot show as text:
+
+- `open_pr` refuses the branch.
+- If a later push brings such a file into the branch, the pull request does not merge and waits for no review until
+  another push takes the file out.
+
+The refusal names the file. It also says how to find the others, how to take out what a program wrote, such as a cache
+or a database, and what to do with a file that is meant as text. None of the company's repositories holds such a file.
+
 ## Reviews
 
 A review is of one diff of a pull request (`meridian_forge.review`): to its commit, from the commit where the branch
@@ -166,7 +179,7 @@ it is now:
 
 | `review` | When |
 |---|---|
-| `not_required` | its branch was deleted, so there is nothing to review |
+| `not_required` | no review could let it merge: its branch was deleted, or changes a [file that is not text](#text-files-only) |
 | `not_requested` | the pull request was open when the forge started, and nobody has pushed to it or tried to merge it. An attempt to merge is refused, and makes it `pending` |
 | `pending` | nobody has reviewed that diff yet: the pull request has just opened, or a push or a merge changed its diff |
 | `approved`, `changes_requested` | the verdict of that diff's newest review |
@@ -409,11 +422,12 @@ declares.
 
 ## The merge gate
 
-A pull request that is not open, whose branch was deleted, or whose CI is still pending does not merge. Otherwise the
-company's merge policy decides (`meridian_controlplane.ci`). The policy has one required stage, `test`, whose result
-is CI's. In every repo it takes an approval, which is the state `approved`: a review that approves exactly the diff that
-would merge. On a repo that the seed's `control_plane_repos` lists (`meridian-controlplane` in Aurora), it also refuses
-the pull request's own author.
+A pull request does not merge if it is not open, if its branch was deleted or changes a
+[file that is not text](#text-files-only), or if its CI is still pending. Otherwise the company's merge policy decides
+(`meridian_controlplane.ci`). The policy has one required stage, `test`, whose result is CI's. In every repo it takes
+an approval, which is the state `approved`: a review that approves exactly the diff that would merge. On a repo that
+the seed's `control_plane_repos` lists (`meridian-controlplane` in Aurora), it also refuses the pull request's own
+author.
 
 A refusal for a review that is pending, that requested changes or that came to no verdict says so first. It gives the
 reviewer's summary and, if the review has comments, points to `read_pull_request` for them. The policy's reasons

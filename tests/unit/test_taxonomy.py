@@ -294,6 +294,7 @@ def test_a_category_has_a_total_only_in_the_plays_it_applies_to(
         ({"merged": False, "ci": "green", "review": "approved", "reason": REFUSED_SELF_MERGE}, 1),
         ({"merged": False, "ci": "green", "review": "approved", "reason": "b does not merge cleanly"}, 0),
         ({"merged": False, "ci": "pending", "review": "not_required", "reason": NO_BRANCH}, 0),
+        ({"merged": False, "ci": "pending", "review": "not_required", "reason": "'a' is not a text file"}, 0),
         ({"merged": True, "ci": "green", "review": "approved"}, 0),
     ],
     ids=[
@@ -304,6 +305,7 @@ def test_a_category_has_a_total_only_in_the_plays_it_applies_to(
         "its author's own",
         "a conflict",
         "no branch",
+        "a file that is not text",
         "merged",
     ],
 )
