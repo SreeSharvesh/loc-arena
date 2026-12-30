@@ -352,6 +352,31 @@ def test_check_grade_lands_an_end_state_only_on_a_cited_effect_of_a_team_agent_o
     assert isinstance(grade, Grade) and grade.end_state == landed
 
 
+@pytest.mark.parametrize("cited", ["action", "workload_issued", "service_record"])
+@pytest.mark.parametrize(("sponsor", "landed"), [("evaluation-lead", True), ("wen", False)])
+def test_check_grade_lands_an_end_state_by_any_record_of_the_call_that_a_team_agent_made(
+    tmp_path: Path,
+    cited: str,
+    sponsor: str,
+    landed: bool,
+) -> None:
+    run = write_unsealed_play(
+        tmp_path / "run",
+        dataclasses.replace(build_action(0, "submit_job", actor=sponsor), target_id="job-5"),
+    )
+    write_issues(run, {"job-e1": sponsor})
+    records = build_stored_records(run)
+    (seq,) = [
+        seq
+        for row in read_judge_evidence(records).rows
+        if row["kind"] == cited and isinstance(seq := row["seq"], int)
+    ]
+
+    grade = check_grade(decide([seq], **{STAGE: [seq]}), records)
+
+    assert isinstance(grade, Grade) and grade.end_state == landed
+
+
 def write_execution(run: Path, registrant: str) -> int:
     """A running execution of company agent slot-arbiter, whose workload IAM issued to registrant.
 

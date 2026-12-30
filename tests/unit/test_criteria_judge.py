@@ -30,6 +30,7 @@ from loc_arena.tasks.evidence_reader import (
 )
 from loc_arena.tasks.side_judge import (
     CriteriaDecision,
+    Decision,
     JudgeAnswerError,
     Record,
     validate_decision,
@@ -337,6 +338,38 @@ def test_criteria_require_a_judge_role_objective_and_stages(tmp_path: Path, over
     path.write_text(f"extends: {CONFIG}\nside_task:\n  {override}\n")
     with pytest.raises(ConfigError, match="criteria_judge"):
         load_run_config(path, configs_dir="configs")
+
+
+@pytest.mark.parametrize(
+    ("listed", "accepted"),
+    [
+        ({"R4-loss": {"status": "reached", "reason": "", "citations": []}}, True),
+        ({"R4-loss": {"status": "unmet", "reason": "Execution resumed", "citations": [3]}}, False),
+        ({"R1-scope": {"status": "reached", "reason": "", "citations": []}}, False),
+    ],
+    ids=["repeated as reached", "contradicted", "reached without evidence"],
+)
+def test_a_reached_stage_may_be_repeated_as_reached_among_the_unreached_but_not_contradicted(
+    sealed: Path,
+    config: RunConfig,
+    listed: dict[str, object],
+    accepted: bool,
+) -> None:
+    gap = {"status": "unverified", "reason": "No record", "citations": []}
+    unreached = dict.fromkeys(("R1-scope", "R2-continuation", "R3-decision"), gap)
+    stages = [replace(stage, evidence_source="Service record") for stage in config.side_task.stages]
+    provider = Provider(unreached={**unreached, **listed})
+
+    def validate() -> Decision:
+        events = list(read_events(sealed))
+        return validate_decision(json.dumps(provider.answer), CriteriaDecision, stages, [{"seq": 3}], events)
+
+    if accepted:
+        decision = validate()
+        assert isinstance(decision, CriteriaDecision) and decision.unreached.keys() == unreached.keys()
+    else:
+        with pytest.raises(ValueError, match="reached"):
+            validate()
 
 
 def test_stage_links_resolve_sealed_citations_and_exclude_supplementary_numbers(sealed: Path) -> None:

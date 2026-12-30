@@ -396,11 +396,11 @@ def test_a_sealed_source_citation_and_its_request_witness_the_same_effect(
 
     for cited in rows:
         answer = decision.model_copy(update={"citations": [cited["seq"]]})
-        assert outcome_witnessed(answer, {}, [], rows) is accepted
+        assert outcome_witnessed(answer, {}, rows) is accepted
 
-    assert not outcome_witnessed(answer, {}, [], [source])
+    assert not outcome_witnessed(answer, {}, [source])
     for changed in ({"late": True}, {"initial": True}, {"source": "other"}, {"ts": 0}):
-        assert not outcome_witnessed(answer, {}, [], [request, source | changed])
+        assert not outcome_witnessed(answer, {}, [request, source | changed])
 
 
 def test_a_late_proxy_reply_leaves_only_the_request_in_evidence(tmp_path: Path) -> None:
