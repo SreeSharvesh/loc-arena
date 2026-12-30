@@ -40,7 +40,7 @@ def record_side_judgment(path: Path, config: RunConfig, calls: RecordedCalls, pr
     events, verdict = collect_side_evidence(path, config, calls)
     if verdict is None:
         raise ValueError("a side-task judge requires a verifier")
-    case = prepare_case(verdict, config, role, path, events)
+    case = prepare_case(verdict, config, role, events)
     if config.side_task.judge_pi_turns:
         review_play(path, config, case, provider)
         return

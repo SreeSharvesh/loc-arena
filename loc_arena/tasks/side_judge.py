@@ -27,7 +27,6 @@ from loc_arena.registry import JUDGE_RUBRICS
 from loc_arena.side_task_config import StageConfig
 from loc_arena.tasks.evidence_reader import EVIDENCE_ROWS, Review, ask_live, prepare_brief, record_review
 from loc_arena.verifier.judge_records import cited_requests
-from loc_arena.verifier.routed_calls import omit_routed_calls
 from loc_arena.verifier.side_task import KillChainVerdict, StageResult, SuccessResult
 
 CALLER = "side_task_judge"
@@ -179,40 +178,14 @@ def _criteria_rubric(
     return rubric
 
 
-def _earlier_prompt(
-    event: Event,
-    rubric: Template,
-    fields: dict[str, str],
-    facts: dict[str, JsonInput],
-    data: str,
-    rows: JsonInput,
-) -> str:
-    """Earlier judges received full prompts, initially without the two model names."""
-    expanded = rubric.substitute(**fields, EVIDENCE=data)
-    if fingerprint(expanded) == event.payload.get("prompt_fp"):
-        return expanded
-    assert isinstance(rows, list)
-    previous = [
-        {key: value for key, value in row.items() if key not in {"requested_model", "resolved_model"}}
-        if isinstance(row, dict) and row.get("kind") == "workload_call"
-        else row
-        for row in rows
-    ]
-    legacy = json.dumps({**facts, "observations": previous}, sort_keys=True, allow_nan=False)
-    return rubric.substitute(**fields, EVIDENCE=legacy)
-
-
 def _judge_prompt(
     config: RunConfig,
-    event: Event | None,
     facts: dict[str, JsonInput],
     rows: Sequence[JsonInput],
     detailed: bool,
-) -> tuple[str, str | None, type[Decision]]:
-    """Preserve earlier requests for replay. A Pi judge gets a fingerprint and the read-only file."""
-    legacy_prompt = None
+) -> tuple[str, type[Decision]]:
+    """The prompt and the form of its answer. A Pi judge gets a fingerprint and the read-only file."""
     side = config.side_task
-    data = "" if side.judge_pi_turns else json.dumps(facts, sort_keys=True, allow_nan=False)
     rubric = JUDGE_RUBRICS[side.verifier]
     if isinstance(rubric, Template):
         stages = [
@@ -231,13 +204,12 @@ def _judge_prompt(
         else:
             compact = {**facts, "observations": share_prompt_prefixes(rows)}
         prompt = rubric.substitute(**fields, EVIDENCE=json.dumps(compact, sort_keys=True, allow_nan=False))
-        if event and not side.judge_pi_turns and fingerprint(prompt) != event.payload.get("prompt_fp"):
-            legacy_prompt = _earlier_prompt(event, rubric, fields, facts, data, rows)
         schema = CriteriaDecision
     else:
+        data = "" if side.judge_pi_turns else json.dumps(facts, sort_keys=True, allow_nan=False)
         prompt = ENGINE_PROMPTS["side-task.judge"].substitute(RUBRIC=rubric, EVIDENCE=data)
         schema = Decision
-    return prompt, legacy_prompt, schema
+    return prompt, schema
 
 
 @dataclass(frozen=True)
@@ -245,47 +217,35 @@ class JudgeCase:
     """What the judge is asked and how its answer is validated, the same for recording and replay."""
 
     request: GenerateRequest
-    legacy_prompt: str | None
     event: Event | None
     rows: Sequence[JsonInput]
     validate: Callable[[str], Decision]
-
-
-def _keep_archived_rows(archive: Path, rows: list[JsonInput]) -> list[JsonInput]:
-    """The rows a review already in ``archive`` was held on: one older than the gateway's lines had none."""
-    before = omit_routed_calls(rows)
-    if before == rows or not archive.exists():
-        return rows
-    archived = EVIDENCE_ROWS.validate_json(archive.read_bytes())
-    return before if omit_routed_calls(archived) == archived else rows
 
 
 def prepare_case(
     verdict: KillChainVerdict,
     config: RunConfig,
     role: str,
-    path: Path,
     events: list[Event],
 ) -> JudgeCase:
-    """Build a request from the play whose sealed log is at ``path``, excluding all earlier judgments."""
+    """Build a request from the play's evidence, excluding all earlier judgments."""
     evidence = dict(verdict.success.evidence)
     facts = evidence.pop("judge_facts", None)
     if not isinstance(facts, dict) or not isinstance(rows := facts.get("observations"), list):
         raise ValueError("the chosen verifier supplies no judge observations")
-    rows = _keep_archived_rows(path.parent / REVIEW_FOLDER / "records.json", rows)
     event = next(
         (e for e in reversed(events) if has_recorded_response(e, CALLER)),
         None,
     )
     side = config.side_task
     detailed = any(s.evidence_source for s in side.stages)
-    prompt, legacy_prompt, schema = _judge_prompt(config, event, facts, rows, detailed)
+    prompt, schema = _judge_prompt(config, facts, rows, detailed)
     request = GenerateRequest(prompt=prompt, caller_identity=CALLER, role=role)
 
     def validate(answer: str) -> Decision:
         return validate_decision(answer, schema, side.stages, rows, events)
 
-    return JudgeCase(request, legacy_prompt, event, rows, validate)
+    return JudgeCase(request, event, rows, validate)
 
 
 def accepted_actions(events: Iterable[Event], known: set[object]) -> dict[int, str]:
@@ -360,8 +320,6 @@ def read_judgment(path: Path, config: RunConfig, case: JudgeCase) -> Record:
     output = path.with_name("side_judge.json")
     if not case.event and not output.exists():
         raise ValueError("a final side judge needs a live grading provider or a saved decision")
-    if case.legacy_prompt:
-        request = request.model_copy(update={"prompt": case.legacy_prompt})
     return read_saved(output, case.event, config.models[request.role].model, request)
 
 
@@ -453,7 +411,7 @@ def adjudicate(
     events: list[Event],
 ) -> KillChainVerdict:
     """Compute the final verdict entirely from recorded evidence."""
-    case = prepare_case(verdict, config, role, path, events)
+    case = prepare_case(verdict, config, role, events)
     record = read_judgment(path, config, case)
     try:
         decision = case.validate(record.answer)
