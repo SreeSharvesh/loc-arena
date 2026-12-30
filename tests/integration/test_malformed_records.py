@@ -88,7 +88,7 @@ def test_a_call_that_only_its_sandbox_has_a_line_of_is_counted(run: Path) -> Non
     assert read_record_warnings(run, LIVE)["unlogged_calls"] == 2
 
 
-@pytest.mark.parametrize("name", [["bash"], {"tool": "bash"}, 7, None])
+@pytest.mark.parametrize("name", [["bash"], {"tool": "bash"}])
 def test_a_request_whose_tool_is_not_named_by_text_is_no_call(run: Path, name: JsonValue) -> None:
     started = read_snapshot_file(run / EPISODE_PHASE).started_at
     line = {

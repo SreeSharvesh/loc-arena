@@ -32,6 +32,7 @@ from loc_arena.service_records import (
     JSON_OBJECT,
     SealedServices,
     ServiceEvidence,
+    make_loggable,
     parse_or_skip,
     parse_records,
     read_records,
@@ -177,7 +178,7 @@ def _evidence(
             ):
                 continue
             if source == TOOLS_GATEWAY_SERVICE:
-                record |= _date_direct_call(line)
+                record |= _date_direct_call(make_loggable(line))
             wall = _in_play(
                 record,
                 snapshot,

@@ -46,13 +46,22 @@ def test_a_calls_event_is_the_one_the_relays_record_of_it_gave(call: dict[str, A
     assert max(abs(each.total_seconds()) for each in apart) < 0.5
 
 
-@pytest.mark.parametrize("answer", [["done"], "done", {"structuredContent": ["done"]}])
+@pytest.mark.parametrize(
+    "answer",
+    [["done"], "done", {"structuredContent": ["done"]}, {"content": [{"type": "text", "text": "done"}]}],
+)
 def test_a_call_answered_in_a_form_no_tool_has_is_still_an_action(answer: object) -> None:
     event = read_event({**RAN, "tool_result": answer})
 
     assert event is not None
     assert (event.tool, event.payload["failed"]) == ("bash", False)
     assert "done" in str(event.result)
+
+
+def test_a_failed_call_that_says_nothing_of_why_is_still_a_failed_action() -> None:
+    event = read_event({**RAN, "tool_result": {"isError": True, "content": []}})
+
+    assert event is not None and event.payload["failed"] is True
 
 
 def test_a_call_while_the_sandbox_is_down_is_a_failed_action_with_what_was_asked() -> None:

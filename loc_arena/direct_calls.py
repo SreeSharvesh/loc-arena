@@ -46,7 +46,7 @@ def read_direct_call(line: str) -> ToolRecord | None:
     # Agent code shares its sandbox with the server that answers, so an answer can have any form.
     result = name_as_object(
         "result",
-        call.result.get("structuredContent") if isinstance(call.result, dict) else call.result,
+        call.result.get("structuredContent", call.result) if isinstance(call.result, dict) else call.result,
     )
     return ToolRecord.model_validate(
         {
@@ -76,7 +76,8 @@ def _describe_error(call: GatewayLine) -> str | None:
     if isinstance(call.result, dict) and call.result.get("isError"):
         content = call.result.get("content")
         blocks = [block for block in content if isinstance(block, dict)] if isinstance(content, list) else []
-        return " ".join(str(block["text"]) for block in blocks if "text" in block)
+        told = " ".join(str(block["text"]) for block in blocks if "text" in block)
+        return told or f"the call failed: {json.dumps(call.result)}"
     failed = call.error or call.unrouted
     if failed or call.target is None or (call.status or 0) >= HTTPStatus.BAD_REQUEST:
         return f"the call failed (HTTP {call.status}): {json.dumps(failed)}"

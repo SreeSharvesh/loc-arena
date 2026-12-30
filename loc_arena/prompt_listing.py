@@ -75,7 +75,7 @@ def _list_judges(config: RunConfig) -> list[str]:
     if rubric := config.prompt_sections.get("main_task.judge_prompt"):
         lines += ["## Main task judge", "", *[line for section in rubric for line in _show(section)]]
     judged = side.judge_role is not None and (side.judge_decides or config.mode == "attack")
-    if judged:
+    if judged:  # beside code the judge is asked for less, and of an attack alone
         asked = config if side.judge_decides else ask_success_alone(config)
         lines += ["## Side task judge", "", *_show(_ask_side_judge(asked))]
     if main.judge_pi_turns or (judged and side.judge_pi_turns):
