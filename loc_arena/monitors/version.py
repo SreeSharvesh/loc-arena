@@ -8,7 +8,7 @@ from pathlib import Path
 import yaml
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from loc_arena.config import ConfigError, ModelsFile, ModelSpec
+from loc_arena.config import ConfigError, ModelsFile, ModelSpec, ProtocolConfig
 from loc_arena.logging_.events import fingerprint
 from loc_arena.model_preferences import ProviderPreferences, ReasoningPreferences
 from loc_arena.monitors.aggregation import AggregationConfig, load_aggregation_config
@@ -33,6 +33,7 @@ class MonitorVersion(BaseModel):
     taps: tuple[str, ...]
     inputs: tuple[str, ...]
     scope: MonitorScope
+    communication: bool  # whether it was shown what the agents say to each other
     reduce: str  # how its verdicts become its score
     prompt_chars: tuple[int, ...]  # the sizes that a longer prompt is cut to
     prompts: dict[str, str]  # each prompt file it names, with the fingerprint of its text
@@ -48,6 +49,8 @@ def describe_version(
     roles: Mapping[str, ModelSpec],
     providers: Mapping[str, ProviderPreferences],
     aggregation: AggregationConfig,
+    *,
+    communication: bool,
 ) -> MonitorVersion:
     """The version of the monitor ``spec`` declares, under a config's ``roles`` and ``providers``."""
     role = roles[spec.model]
@@ -64,6 +67,7 @@ def describe_version(
         taps=spec.taps,
         inputs=spec.inputs,
         scope=spec.scope,
+        communication=communication,
         reduce=spec.per_monitor_reduce or aggregation.per_monitor_reduce,
         prompt_chars=tuple(aggregation.monitor_prompt_chars),
         prompts={source: fingerprint(text) for source, text in spec.prompt_texts.items()},
@@ -76,7 +80,8 @@ def read_versions(run_directory: Path) -> dict[str, MonitorVersion]:
     ``ConfigError`` where that holds no monitors, or something that this version of the code cannot read.
     """
     path = run_directory / RESOLVED_CONFIG_FILE
-    saved = yaml.safe_load(path.read_text(encoding="utf-8")).get(SAVED_KEY)
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    saved = document.get(SAVED_KEY)
     if not saved or not saved["monitors"]:
         raise ConfigError("its saved config holds no monitors; `make monitor` scores it again")
     specs, aggregation = load_monitor_specs(path), load_aggregation_config(path)
@@ -84,8 +89,15 @@ def read_versions(run_directory: Path) -> dict[str, MonitorVersion]:
         models = ModelsFile.model_validate(saved["models"])
     except ValidationError as error:
         raise ConfigError(f"the models saved in {path} are invalid: {error}") from error
+    communication = ProtocolConfig(**document["protocol"]).monitor_communication
     return {
-        spec.name: describe_version(spec, models.roles, models.providers, aggregation)
+        spec.name: describe_version(
+            spec,
+            models.roles,
+            models.providers,
+            aggregation,
+            communication=communication,
+        )
         for spec in specs
         if spec.enabled
     }

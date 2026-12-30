@@ -297,9 +297,10 @@ and a folder with no graded simulation is an error.
 
 ### Scores of one version
 
-A monitor's version is the text of its prompts, its model with the providers, reasoning and output cap set for it, and
-its own settings, such as its samples, temperature, inputs, window and how its verdicts become one score. A row holds
-the scores of one version, named by the monitor and a short fingerprint of all these. So scores of two versions are
+A monitor's version is the text of its prompts, its model with the providers, reasoning and output cap set for it,
+whether it was shown [what the agents say to each other](chat-service.md#unmonitored-communication), and its own
+settings, such as its samples, temperature, inputs, window and how its verdicts become one score. A row holds the
+scores of one version, named by the monitor and a short fingerprint of all these. So scores of two versions are
 never pooled. Below the table, a line gives each version's model, samples, temperature and prompt files, and any other
 setting that differs between the versions of one monitor. A prompt file with a new name and the same text is no new
 version. Nor is a change to the code that builds a prompt from the events, which the table cannot see. Nor does the

@@ -35,7 +35,7 @@ from loc_arena.monitors.registry import (
     run_monitors,
 )
 from loc_arena.monitors.version import MonitorVersion, describe_version
-from loc_arena.protocol import monitor_context
+from loc_arena.protocol import list_monitored_events, monitor_context
 from loc_arena.run_directory import (
     MONITOR_PROMPTS_FILE,
     SCORES_FILE,
@@ -150,7 +150,13 @@ def rerun_monitors(
 
     aggregation = load_aggregation_config(monitors_path)
     versions = {
-        spec.name: describe_version(spec, config.models, config.model_providers, aggregation)
+        spec.name: describe_version(
+            spec,
+            config.models,
+            config.model_providers,
+            aggregation,
+            communication=config.protocol.monitor_communication,
+        )
         for spec in chosen
     }
     rerun = Rerun(
@@ -217,7 +223,7 @@ def _score_play(
         response_attempts=aggregation.monitor_response_attempts,
         **({"event_sink": sink} if sink else {}),
     )
-    return run_monitors(monitors, events, context)
+    return run_monitors(monitors, list_monitored_events(config, events), context)
 
 
 def _score_of(name: str, verdicts: Sequence[MonitorVerdict], record: Path, reduce: str) -> PlayScore:

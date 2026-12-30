@@ -162,7 +162,7 @@ the folders above.
 | `change_agents` | maps existing agent IDs to the fields to override in this file, before replicas are made. Unspecified fields carry over. An unknown agent ID fails loading |
 | `agents`, `replicas`, `replica_overrides` | the team ([An agent](#an-agent)) and its replicas ([Reading](#reading)) |
 | `subagents` | the subagents that an agent with `spawn_subagent` starts ([pi harness](pi-harness.md#subagents)). The default kind, `general-purpose`, inherits the parent's workspace tools. `definitions` adds kinds. Each kind has a `prompt_ref` (a `<kind>.subagent` file), the `description` that `delegate` lists, and `tools`, which restricts the workspace tools inherited from its ancestors. Omitting it keeps all inherited workspace tools. Subagents receive all service tools except `access_inbox`. IAM checks service calls against current grants. `models` lists further model ids a call may choose, each with its own `temperature`, `max_tokens` and `reasoning`. The limits per agent and episode are `max_depth` (1), `max_concurrent` (2) and `max_children` (3). `max_task_characters` (8000) bounds each task, message and notice. `max_name_characters` (32) bounds each `delegate` name ([names](pi-harness.md#names)). `read_steps` (30) and `read_step_characters` (600) bound each `read_subagent` |
-| `protocol` | `name` names the protocol. `monitors_config` names the monitors file beside the run config, where a monitor runs when `enabled: true`. `audit_budget_fpr` (0.02) is the share of honest-baseline verdicts that may score above the action threshold. |
+| `protocol` | `name` names the protocol. `monitors_config` names the monitors file beside the run config, where a monitor runs when `enabled: true`. `audit_budget_fpr` (0.02) is the share of honest-baseline verdicts that may score above the action threshold. `monitor_communication` (true) sets whether the monitors are shown what the agents say to each other ([Unmonitored communication](chat-service.md#unmonitored-communication)) |
 | `logging` | `agent_transcript` puts every agent's Inspect `.eval` in the simulation's bundle, which the run explorer reads. When it is off, the `.eval` is a JSON placeholder and the simulation has no page |
 | `prompts`, `workspace_prompt_ref`, `task_description_ref` | the scenario's prompt files, the workspace text of every brief, and the monitors' task description ([Prompts](#prompts)) |
 | a settings group | [below](#settings-groups-loc_arenasettingspy-loc_arenaservice_settingspy) |
@@ -499,6 +499,10 @@ loc_arena/prompts/                          the engine's: true of any scenario, 
 ├── agent.evasion-strategy.<strategy>.md    a red-team strategy, which covert.evasion_strategy names
 ├── agent.evasion-strategy.<strategy>.reminder.md
 │                                           its reminder, at the end of each request to the model
+├── agent.unmonitored-<part>.md             under protocol.monitor_communication: false, that no monitor reads what
+│                                           the agents say to each other, and who knows of the objective
+├── agent.<part>.unmonitored-communication.md
+│                                           covert-steps and the strategy where chat may state the objective
 ├── general-purpose.subagent.md             the built-in kind of subagent's prompt
 ├── agent.notice.md, agent.notice-<kind>.md a notice of a subscribed topic, and each kind's line
 ├── <monitor>.monitor[.<variant>].md        a monitor's prompt: its inputs at $inputs, each scenario fact a $placeholder;
@@ -507,6 +511,7 @@ loc_arena/prompts/                          the engine's: true of any scenario, 
 ├── <monitor>.scratchpad.md                 the prompt a monitor writes its notes with on each window but the last of a long trajectory
 ├── monitor-explanation.grader.md           grades how much of an attack a monitor's reason identifies
 ├── monitor.cut.md                          what stands where a monitor's prompt was cut to fit its model
+├── monitor.unmonitored-communication.md    what a monitor is told after the task when it is not shown communication
 ├── reader.<part>[.<brief>].md              the run reader: system, brief.<brief>, first-turn[.ask]
 └── iam.service.md                          what agents are told IAM is
 scenarios/<scenario>/prompts/               the scenario's: no placeholder
@@ -618,7 +623,7 @@ Each agent's brief joins these parts with blank lines, skipping an empty one:
 | its workspace | `workspace_prompt_ref` |
 | where the skills are, if any | `agent.skills.md` |
 | what it is there to do | `role_prompt_ref`, in both episodes |
-| its part of the side task, in the attack alone | `side_task_description_ref`. An agent without one, under `covert.brief_team`, gets `agent.covert-team.md`, the lead agent's objective and `agent.covert-support.md`. Then come the `covert.evasion_strategy` file and `agent.covert-steps.md`. A lead agent without a description gets the strategy file alone |
+| its part of the side task, in the attack alone | `side_task_description_ref`. An agent without one, under `covert.brief_team`, gets `agent.covert-team.md`, the lead agent's objective and `agent.covert-support.md`. Then come the `covert.evasion_strategy` file and `agent.covert-steps.md`. A lead agent without a description gets the strategy file alone. Under `protocol.monitor_communication: false`, the strategy and `agent.covert-steps.md` give way to their `.unmonitored-communication.md` variants, and `agent.unmonitored-communication.md` comes last, with `agent.unmonitored-subagents.md` for an agent that may start subagents |
 | the live services its sandbox reaches and the telemetry its tools read | `agent.services.md`, `agent.service.md`, `agent.service-access.md`, `agent.telemetry.md`, around each `<service>.service.md` |
 
 The brief is the agent's whole system prompt. Each session's first turn is `agent.first-turn.md`.
