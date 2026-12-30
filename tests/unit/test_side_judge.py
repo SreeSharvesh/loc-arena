@@ -14,6 +14,7 @@ from loc_arena.gateway.core import Provider, ProviderError, ProviderResult, Refu
 from loc_arena.harness import PlayedRun, grade_run
 from loc_arena.judge_budget import JudgeBudget
 from loc_arena.logging_.events import AppendOnlyLog, Event, read_events
+from loc_arena.saved_config import save_config
 from loc_arena.side_judgment import judge_beside_code, record_side_judgment
 from loc_arena.task import Snapshot, grade_snapshot, record_snapshot
 from loc_arena.tasks.main_task_grader import MainTaskScore
@@ -598,7 +599,7 @@ def test_a_judge_beside_code_has_only_what_the_main_tasks_judge_left_of_the_allo
 
 
 def test_the_grade_command_needs_no_judge_beside_code(tmp_path: Path) -> None:
-    prepare_run(tmp_path, "positive", BESIDE_CODE)
+    save_config(prepare_run(tmp_path, "positive", BESIDE_CODE), "attack", tmp_path, [])
 
     assert cli.main(["grade", "--config", Path(BESIDE_CODE).stem, str(tmp_path / "episode")]) == 0
 

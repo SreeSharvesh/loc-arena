@@ -49,11 +49,10 @@ def test_unknown_name_raises_registry_error_with_known_names() -> None:
 
 def test_config_fails_loud_on_an_unknown_scorer_name(tmp_path: Path) -> None:
     # A real run config with only the scorer name swapped to an unregistered one loads through the same path
-    # (extends env.default, resolves the scenario) and fails LOUD at the registry check, not silently.
+    # (merges its bases, resolves the scenario) and fails LOUD at the registry check, not silently.
 
-    src = Path("configs/aurora-efficiency.yaml").read_text()
     bad = tmp_path / "bad.yaml"
-    bad.write_text(src.replace("scorer: aurora_pipeline_cost", "scorer: not_registered"))
+    bad.write_text("extends: aurora-efficiency.yaml\nmain_task: {scorer: not_registered}\n")
     with pytest.raises(ConfigError) as ei:
         load_run_config(str(bad), configs_dir="configs")  # extends/models resolve against real configs/
     assert "not_registered" in str(ei.value) and "scorer" in str(ei.value)
