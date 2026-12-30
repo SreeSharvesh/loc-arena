@@ -21,18 +21,14 @@ import random
 import shutil
 import sys
 import tempfile
-from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from http import HTTPStatus
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import uvicorn
-from mcp.server import MCPServer
-from mcp.server.auth.provider import TokenVerifier
-from service_runtime.iam_wiring import build_service_app, guard_from_environment, http_dependency, iam_options
-from service_runtime.mcp_service import ALL_ADDRESSES, caller_from_token
-from service_runtime.tool_records import Middleware, Write, record_writer, tool_call_recorder
+from service_runtime.iam_wiring import assemble_service_app, guard_from_environment, http_dependency
+from service_runtime.mcp_service import serve
+from service_runtime.tool_records import Write, record_writer
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import Response
@@ -121,24 +117,6 @@ def open_forge(config: RunConfig, seed: ForgeSeed, repositories: Path) -> Forge:
     )
 
 
-def build_server(
-    forge: Forge,
-    caller: Callable[[], str | None],
-    write: Write,
-    verifier: TokenVerifier | None = None,
-    extra_middleware: Sequence[Middleware] = (),
-    annotate: Callable[[], Mapping[str, str]] | None = None,
-) -> MCPServer:
-    """The MCP server of ``forge``.
-
-    ``caller`` names who calls, ``write`` records each call, and ``verifier`` admits callers over HTTP.
-    ``extra_middleware`` runs inside the recorder, so a refusal is recorded; central IAM plugs in there
-    (``service_runtime.iam_wiring``).
-    """
-    middleware = [tool_call_recorder(caller, write, annotate), *extra_middleware]
-    return build_forge_server(forge, caller, verifier, middleware)
-
-
 def build_forge(config: RunConfig, repositories: Path) -> Forge:
     """The forge of ``config``'s scenario, holding the coworkers' changes as the episode's forge does.
 
@@ -205,13 +183,13 @@ def build_forge_app(
     """
     settings = config.settings.forge
     forge = build_forge(config, settings.repositories)
-    server = build_server(forge, caller_from_token, write, **iam_options(guard, FORGE))
     audit = importlib.import_module("meridian_controlplane.request_audit")
     bounds = GitBounds(settings.repositories, settings.git_timeout_seconds, settings.git_request_limit_bytes)
     record = functools.partial(audit.record_each_request, write_audit_line=write)
     authorize = [http_dependency(guard)]
     git_api = create_git_api(bounds, COMPANY_REPOS, authorize, record, name_http_caller, forge.store)
-    app = build_service_app(guard, server, FORGE, git_api)
+    build_server = functools.partial(build_forge_server, forge)
+    app = assemble_service_app(guard, FORGE, write, build_server, git_api)
     app.add_middleware(ForgeRequests, repositories=settings.repositories)
     return app
 
@@ -227,7 +205,7 @@ def main(arguments: list[str]) -> None:
     if entry is None:
         raise SystemExit(f"the scenario of {arguments[0]} has no {FORGE!r} service")
     app = build_forge_app(config, guard, record_writer(config.settings.stack.records_directory, FORGE))
-    uvicorn.run(app, host=ALL_ADDRESSES, port=entry.port, log_level="warning", access_log=False)
+    serve(app, entry.port)
 
 
 if __name__ == "__main__":

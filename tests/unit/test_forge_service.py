@@ -14,17 +14,19 @@ import httpx2
 import pytest
 from loc_arena.company_repos import FORGE
 from loc_arena.config_loader import load_run_config
-from loc_arena.forge_service import ForgeRequests, build_forge, build_server
+from loc_arena.forge_service import ForgeRequests, build_forge
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import CallToolResult
 from service_runtime.mcp_service import build_app, caller_from_token
+from service_runtime.tool_records import tool_call_recorder
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 
 from meridian_forge.repositories import repository_path
+from meridian_forge.server import build_forge_server
 from tests.unit._agent_tokens import AgentTokens
 
 CFG = load_run_config("configs/aurora-efficiency.stack-test.yaml")  # its CI takes no time
@@ -63,11 +65,11 @@ async def _served(
     headers: dict[str, str],
     write: Callable[[str], None] = print,
 ) -> AsyncGenerator[httpx2.AsyncClient]:
-    server = build_server(
+    server = build_forge_server(
         build_forge(CFG, Path(tempfile.mkdtemp())),
         caller_from_token,
-        write,
         AgentTokens(IDENTITIES),
+        [tool_call_recorder(caller_from_token, write)],
     )
     app = build_app(server, FORGE)
     async with (

@@ -31,7 +31,7 @@ from service_runtime.iam_wiring import (
     iam_options,
 )
 from service_runtime.mcp_service import build_app, caller_from_token
-from service_runtime.tool_records import ToolRecord, tool_call_recorder
+from service_runtime.tool_records import ToolRecord
 from starlette.applications import Starlette
 
 from meridian_controlplane.chat import (
@@ -133,14 +133,7 @@ def chat_server(world: World, write: Callable[[str], None] = print) -> tuple[Any
     guard = world.guard()
     store = open_seeded_store(world.directory / "chat.db", SEED, AGENTS)
     guard.owner_of = store.owner_of
-    options = iam_options(guard, SERVICE)
-    recorder = tool_call_recorder(caller_from_token, write, options["annotate"])
-    server = build_chat_server(
-        store,
-        caller_from_token,
-        options["verifier"],
-        [recorder, *options["extra_middleware"]],
-    )
+    server = build_chat_server(store, caller_from_token, **iam_options(guard, SERVICE, write))
     return (
         server,
         store,
@@ -210,7 +203,7 @@ def test_a_tool_the_service_declares_and_iam_has_not_activated_is_refused_saying
     guard = Guard(load_manifest(manifest), world.guard().client)
     server = MCPServer(
         SERVICE,
-        middleware=list(iam_options(guard, SERVICE)["extra_middleware"]),
+        middleware=iam_options(guard, SERVICE, print)["middleware"],
         log_level="WARNING",
     )
 
