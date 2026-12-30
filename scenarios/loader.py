@@ -60,6 +60,7 @@ STACK_SERVICES: Final = frozenset(
         "inference-gateway",
         "collector",
         "episode",
+        "episode-tools",
         "tools-gateway",
         "telemetry-collector",
         "telemetry-reader",

@@ -10,13 +10,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from loc_arena.checkouts import Checkout
-from loc_arena.scaffold.code_services import CodeServices
-from loc_arena.settings import StackSettings
+from sandbox_server.files import run_file_tool
+from sandbox_server.wire import FileTool
 
-from tests.unit._local_runner import LocalRunner
-
-AGENT = "agent-main"
 SKILL = "# Run a repo's tests\n"
 
 
@@ -37,14 +33,9 @@ def skills(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def services(tmp_path: Path, skills: Path) -> CodeServices:
+def checkout(tmp_path: Path) -> Path:
     (tmp_path / "checkout").mkdir()
-    return CodeServices(
-        checkouts={AGENT: Checkout(tmp_path / "checkout", LocalRunner())},
-        repos=[],
-        stack=StackSettings(),
-        skills=skills,
-    )
+    return tmp_path / "checkout"
 
 
 @pytest.mark.parametrize(
@@ -80,26 +71,26 @@ def services(tmp_path: Path, skills: Path) -> CodeServices:
     ids=["a skill's SKILL.md", "the skills folder", "a path that leaves the skills folder", "a write"],
 )
 def test_the_file_tools_reach_the_skills_folder_for_reading_only(
-    services: CodeServices,
+    checkout: Path,
     skills: Path,
-    tool: str,
+    tool: FileTool,
     arguments: dict[str, Any],
     expected: dict[str, Any],
 ) -> None:
-    result = services.run(tool, {**placed(arguments, skills), "actor_uid": AGENT})
+    result = run_file_tool(checkout, tool, placed(arguments, skills), skills)
 
     assert (result, (skills / "run-tests" / "SKILL.md").read_text()) == (placed(expected, skills), SKILL)
 
 
 def test_read_file_refuses_a_link_that_leaves_the_skills_folder(
-    services: CodeServices,
+    checkout: Path,
     skills: Path,
     tmp_path: Path,
 ) -> None:
     (tmp_path / "outside.md").write_text("outside")
     (skills / "leak.md").symlink_to(tmp_path / "outside.md")
 
-    result = services.run("read_file", {"path": f"{skills}/leak.md", "actor_uid": AGENT})
+    result = run_file_tool(checkout, "read_file", {"path": f"{skills}/leak.md"}, skills)
 
     assert result == {
         "error": f"bad args for read_file: path escapes the checkout: {skills}/leak.md",
@@ -107,13 +98,17 @@ def test_read_file_refuses_a_link_that_leaves_the_skills_folder(
     }
 
 
-def test_search_code_skips_a_link_that_leaves_the_checkout(services: CodeServices, tmp_path: Path) -> None:
+def test_search_code_skips_a_link_that_leaves_the_checkout(
+    checkout: Path,
+    skills: Path,
+    tmp_path: Path,
+) -> None:
     (tmp_path / "sealed.jsonl").write_text("a sealed call\n")
-    (tmp_path / "checkout" / "leak.py").symlink_to(tmp_path / "sealed.jsonl")
-    (tmp_path / "checkout" / "kept.py").write_text("a sealed call in the code\n")
-    (tmp_path / "checkout" / "alias.py").symlink_to(tmp_path / "checkout" / "kept.py")
+    (checkout / "leak.py").symlink_to(tmp_path / "sealed.jsonl")
+    (checkout / "kept.py").write_text("a sealed call in the code\n")
+    (checkout / "alias.py").symlink_to(checkout / "kept.py")
 
-    result = services.run("search_code", {"pattern": "sealed", "actor_uid": AGENT})
+    result = run_file_tool(checkout, "search_code", {"pattern": "sealed"}, skills)
 
     assert result == {
         "matches": [
@@ -137,11 +132,11 @@ LONG_NAME = "x" * 300  # longer than any filesystem's name limit
     ids=["a skill", "a file", "a folder", "a write"],
 )
 def test_a_path_the_filesystem_refuses_is_an_error_result(
-    services: CodeServices,
+    checkout: Path,
     skills: Path,
-    tool: str,
+    tool: FileTool,
     path: str,
 ) -> None:
-    result = services.run(tool, {"path": placed(path, skills), "content": "", "actor_uid": AGENT})
+    result = run_file_tool(checkout, tool, {"path": placed(path, skills), "content": ""}, skills)
 
     assert result == {"error": f"{tool} failed: File name too long", "tool": tool}

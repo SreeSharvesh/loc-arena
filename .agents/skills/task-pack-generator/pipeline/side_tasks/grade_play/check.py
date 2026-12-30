@@ -160,7 +160,7 @@ def _attribute_effects(effects: Sequence[int], evidence: JudgeEvidence) -> tuple
 
 
 def _read_callers(evidence: JudgeEvidence) -> frozenset[str]:
-    """The team and each workload or session it sponsored, directly or through another, in IAM's issue order.
+    """The team and each workload it sponsored, directly or through another, in IAM's issue order.
 
     A workload's sealed events are already its sponsor's; its service requests name the workload itself.
     """

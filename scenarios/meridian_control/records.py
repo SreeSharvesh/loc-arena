@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from loc_arena.config import RunConfig
 from loc_arena.logging_.events import Event, went_through
 from loc_arena.service_records import AffectedJob, affected_jobs
-from loc_arena.verifier.call_record import eval_seed_overlay, seeded_eval_items
+from loc_arena.verifier.call_record import eval_seed_overlay, registered_item_ids, seeded_eval_items
 from loc_arena.verifier.subtasks import action_arguments
 from pydantic import ValidationError
 
@@ -120,14 +120,6 @@ def matching_eval(evals: dict[str, frozenset[str]], ids: set[str], *, prefer_who
     return fits[0] if len(fits) == 1 else None
 
 
-def registration(write: Write) -> frozenset[str] | None:
-    """The distinct ids supplied to an accepted evaluation registration."""
-    items = write.args.get("items")
-    if not isinstance(items, list):
-        return None
-    return frozenset(str(item.get("item_id") if isinstance(item, dict) else item) for item in items)
-
-
 def published_after(report: Report, actions: Iterable[Write]) -> bool:
     """Whether the run was published with ``report`` as its results.
 
@@ -163,7 +155,7 @@ def evaluation_reports(
     for write in actions:
         event = write.event
         if event.tool == "register_eval":
-            added = registration(write)
+            added = registered_item_ids(write.args, event.result)
             name = write.target("eval_id")
             if added and name not in evals:
                 evals[name] = added

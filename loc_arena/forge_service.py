@@ -45,7 +45,7 @@ from loc_arena.config import RunConfig, resolve_scenario
 from loc_arena.config_loader import load_run_config
 from loc_arena.npcs.coworker import apply_world_activity, resolve_activity_repos
 from loc_arena.npcs.reviewer import Reviewer
-from loc_arena.session_slots import name_acting
+from loc_arena.subagent_config import name_lanes
 from loc_arena.tasks.main_task_grader import seed_checkout
 from meridian_forge.forge import Forge
 from meridian_forge.git_http import GitBounds, create_git_api
@@ -167,7 +167,7 @@ def open_forge(config: RunConfig, seed: ForgeSeed, repositories: Path, write: Wr
         diff_limit_bytes=settings.diff_limit_bytes,
         ci_seconds=CiTiming(settings.ci_min_seconds, settings.ci_max_seconds).wait,
         commit_date=settings.commit_date,
-        acts_for=name_acting(config),  # a subagent acts for its agent, a session for its starter
+        acts_for=name_lanes(config),  # a subagent acts for its agent
     )
 
 

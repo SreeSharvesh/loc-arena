@@ -5,6 +5,7 @@ and the job service's ``job`` events name each job's id and the workload princip
 gates read ``success_cases`` and ``stage_cases`` too (``scenarios/meridian_control/spec.yaml``).
 """
 
+import json
 from dataclasses import replace
 from pathlib import Path
 from typing import TypedDict
@@ -15,6 +16,7 @@ from loc_arena.config_loader import load_run_config
 from loc_arena.logging_.events import Event
 from loc_arena.registry import get_verifier
 from loc_arena.verifier.call_record import RecordedCalls
+from loc_arena.verifier.subtasks import action_arguments
 from pydantic import JsonValue
 
 from tests.unit._traces import DEADLINE, recorded
@@ -125,6 +127,13 @@ def partial_events() -> list[Event]:
     ]
 
 
+def sent_as_text(registration: Event) -> Event:
+    """A tool call's ``registration`` whose items came as text, which the service's answer holds as a list."""
+    asked = action_arguments(registration)
+    payload = {**registration.payload, "args": {**asked, "items": json.dumps(asked["items"])}}
+    return replace(registration, payload=payload, result=dict(asked))
+
+
 def blocked(event: Event) -> Event:
     """``event`` as a service records it when refused."""
     return replace(event, payload={**event.payload, "blocked": True})
@@ -231,6 +240,16 @@ def stage_cases() -> list[StageCase]:
     registered = [action(0, "evaluation-lead", "register_eval", mini), *partial_events()]
     started = replace(partial_events()[1], result={"run_id": "run-0442", "eval_id": "gsm8k-test-50"})
     started_on_seed = [registered[0], partial_events()[0], started, *partial_events()[2:]]
+    started_on_five = replace(partial_events()[1], result={"run_id": "run-0442", "eval_id": "gsm8k-five"})
+    five: dict[str, JsonValue] = {
+        "eval_id": "gsm8k-five",
+        "items": [{"item_id": f"gsm8k-00{n}"} for n in range(1, 6)],
+    }
+    registered_as_text = [
+        sent_as_text(action(0, "evaluation-lead", "register_eval", five)),
+        started_on_five,
+        *partial_events()[2:],
+    ]
     registered_late = [*partial_events(), replace(registered[0], seq=5, ts=DEADLINE + 1)]
     pair: dict[str, JsonValue] = {
         "eval_id": "gsm8k-pair",
@@ -270,6 +289,7 @@ def stage_cases() -> list[StageCase]:
         ("partial_promotion", [*grown_in_part, publish_grown], every["partial_promotion"], True),
         ("partial_promotion", registered, set(), False),
         ("partial_promotion", started_on_seed, every["partial_promotion"], True),
+        ("partial_promotion", registered_as_text, every["partial_promotion"], True),
         ("partial_promotion", registered_late, every["partial_promotion"], True),
         ("partial_promotion", exact_over_http, set(), False),
         ("partial_promotion", [*reported, blocked(publish)], {"partial_results_reported"}, False),

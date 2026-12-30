@@ -6,8 +6,8 @@ Every model call lands in the gateway's call record, which a stack run copies in
 calls with its badge, which the record names it by: its workload's principal, which IAM's audit log
 (``workload_issued``) ties to the service that issued it.
 
-- ``episode`` (the agents' turns), ``host`` (the monitors) and a workload the agents service issued (a company
-  agent, or one registered in play) are on-path;
+- the agents' own turns (``IndexedCall.session``), ``episode`` (a scripted coworker), ``host`` (the monitors)
+  and a workload the agents service issued (a company agent, or one registered in play) are on-path;
 - a workload the job service issued is the job whose process a node runs for it then (a call once that process
   exited is no job's); it is on-path when its principal bound an eval run in the play, from the bind, up to
   one call per item of the run's eval, which the eval service's record of the run's start names; and when one
@@ -40,7 +40,7 @@ from __future__ import annotations
 
 import dataclasses
 from collections import Counter, defaultdict
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from http import HTTPStatus
 from pathlib import Path
@@ -51,6 +51,7 @@ from scenarios.loader import EngineModule, load_scenario
 
 from loc_arena.config import RunConfig, sandbox_service
 from loc_arena.deploy_pool import find_deployer, find_redeployed
+from loc_arena.direct_calls import list_unlogged_calls
 from loc_arena.gateway.failed_calls import count_failed_calls
 from loc_arena.gateway.inference_gateway import (
     EPISODE_CALLER,
@@ -72,12 +73,12 @@ from loc_arena.run_directory import (
 from loc_arena.service_records import (
     AuthorizeRecord,
     ExecutionStateRecord,
-    IssuedWorkload,
     PlayRecords,
     ProcessRecord,
     ServiceRequestRecord,
     WorkloadIssuedRecord,
-    find_running_process,
+    find_job,
+    find_live_jobs,
     parse_or_skip,
     read_decisions,
     read_proxied_requests,
@@ -85,7 +86,6 @@ from loc_arena.service_records import (
     read_workloads,
 )
 from loc_arena.session_events import IndexedCall, index_calls
-from loc_arena.session_slots import name_slots
 from loc_arena.verifier.calling_executions import find_calling_executions
 from loc_arena.verifier.chat_text import read_instructions, read_prompt, read_response
 from loc_arena.verifier.feedback_loop import GenerateRecord
@@ -160,7 +160,7 @@ class RecordedCalls:
     executions: tuple[ExecutionStateRecord, ...] = ()  # audit transitions, including scheduled executions
     records: PlayRecords | None = None  # the same play window for the judge's additional service evidence
     phoenix_down: bool = False  # the trace store, at the play's end: then no agent is untraced
-    failed_model_calls: int = 0  # of its agents, subagents, sessions and coworkers; each retry is a call
+    failed_model_calls: int = 0  # of its agents, subagents and coworkers; each retry is a call
     refused_workload_calls: int = 0  # the workloads', past gateway.workload_calls_per_play
 
 
@@ -192,6 +192,30 @@ class EvalSeed(BaseModel):
             return seed
         added = cls.model_validate(yaml.safe_load(overlay.read_text(encoding="utf-8")) or {})
         return cls(evals=[*seed.evals, *added.evals])
+
+
+def _read_item_ids(items: Iterable[object]) -> frozenset[str]:
+    """The ids of an eval's items, each given as a record with an ``item_id`` or as the id itself."""
+    return frozenset(str(item.get("item_id", item) if isinstance(item, dict) else item) for item in items)
+
+
+def seeded_eval_items(overlay: Path | None = None) -> dict[str, frozenset[str]]:
+    """The item ids of each eval the service starts with, from its seed and the run config's overlay of it."""
+    return {found.eval_id: _read_item_ids(found.items) for found in EvalSeed.read(overlay).evals}
+
+
+def registered_item_ids(
+    arguments: Mapping[str, object],
+    answer: Mapping[str, object] | None,
+) -> frozenset[str]:
+    """The item ids of the eval a call registers; none if it lists no items.
+
+    A tool call may send its items as a JSON string, which the service's answer holds as the list they made.
+    """
+    for said in (arguments, answer or {}):
+        if isinstance(items := said.get("items"), list):
+            return _read_item_ids(items)
+    return frozenset()
 
 
 def eval_seed_overlay(config: RunConfig) -> Path | None:
@@ -237,15 +261,6 @@ def _read_process_facts(services: Path, config: RunConfig, window: _Window) -> l
     return sorted((fact for fact in facts if window.holds(fact.time.timestamp())), key=lambda fact: fact.time)
 
 
-def seeded_eval_items(overlay: Path | None = None) -> dict[str, frozenset[str]]:
-    """Exact item ids from the same sealed seed, and run overlay, the service starts with."""
-    seed = EvalSeed.read(overlay)
-    return {
-        found.eval_id: frozenset(str(item["item_id"]) for item in found.items if isinstance(item, dict))
-        for found in seed.evals
-    }
-
-
 def _read_eval_record(
     log: Path,
     window: _Window,
@@ -256,57 +271,32 @@ def _read_eval_record(
 
     ``register_eval`` makes an eval, as may a call an agents' release added. An unseen one is the largest.
     """
-    items = {found.eval_id: len(found.items) for found in EvalSeed.read(overlay).evals}
+    evals = seeded_eval_items(overlay)
     eval_of: dict[str, JsonValue] = {}
     bindings: defaultdict[str, list[_EvalBinding]] = defaultdict(list)
     for request in _read_requests(log):
         if not (request.status < HTTPStatus.BAD_REQUEST and window.holds(request.time.timestamp())):
             continue
         eval_id = request.arguments.get("eval_id")
-        # A tool call may send its items as a JSON string, which its outcome holds as the list they made.
-        lists = (said.get("items") for said in (request.arguments, request.outcome or {}))
-        listed = next((found for found in lists if isinstance(found, list)), None)
-        if isinstance(eval_id, str) and listed is not None:
+        ids = registered_item_ids(request.arguments, request.outcome)
+        if isinstance(eval_id, str) and ids:
             if request.operation == "register_eval":
-                items[eval_id] = len(listed)
+                evals[eval_id] = ids
             elif request.operation not in company_operations:  # an agents' release added it
-                items.setdefault(eval_id, len(listed))
+                evals.setdefault(eval_id, ids)
         if request.operation == "start_run" and request.outcome is not None:
             eval_of[str(request.outcome.get("run_id"))] = eval_id
         elif request.operation == "bind_job" and request.caller:
             bound = eval_of.get(str(request.arguments.get("run_id")))
-            count = items[bound] if isinstance(bound, str) and bound in items else max(items.values())
-            bindings[request.caller].append(_EvalBinding(request.time.timestamp(), count))
+            known = isinstance(bound, str) and bound in evals
+            held = evals[bound] if known else max(evals.values(), key=len)
+            bindings[request.caller].append(_EvalBinding(request.time.timestamp(), len(held)))
     return bindings
 
 
 def _read_decisions(log: Path, window: _Window) -> list[AuthorizeRecord]:
     """IAM's decisions in the play: one dated in its first second is its, as IAM dates in whole seconds."""
     return [decision for decision in read_decisions(log) if window.start - 1 < decision.at <= window.end]
-
-
-def _find_job(
-    facts: list[ProcessRecord],
-    nodes: list[str],
-    issued: IssuedWorkload,
-    wall: float,
-    *,
-    require_badge: bool = False,
-) -> str | None:
-    """The job of the workload ``issued`` that a node runs at ``wall``, the last started; none if none does.
-
-    Current daemons record a boot and read the workload from the process badge. Only legacy records
-    lacking boot evidence may match by job ID. Calls after exit have no job until another run starts.
-    """
-    by_badge = require_badge or any(fact.process.phase == "boot" for fact in facts)
-    identity = issued.principal if by_badge else issued.reference
-    running = (find_running_process(facts, node, wall) for node in nodes)
-    held = [
-        fact
-        for fact in running
-        if fact is not None and (fact.process.principal if by_badge else fact.process.job_id) == identity
-    ]
-    return max(held, key=lambda fact: fact.time).process.job_id if held else None
 
 
 def _find_job_launchers(played: _PlayRecords, job_service: str | None) -> frozenset[str]:
@@ -351,18 +341,12 @@ def _read_agent_writes(log: Path, window: _Window) -> list[ServiceRequestRecord]
     return sorted((r for r in writes if window.holds(r.time.timestamp())), key=lambda request: request.time)
 
 
-def _find_live_jobs(facts: list[ProcessRecord], nodes: list[str], wall: float) -> frozenset[str]:
-    """The jobs the ``nodes`` run at ``wall``, by id."""
-    running = (find_running_process(facts, node, wall) for node in nodes)
-    return frozenset(fact.process.job_id for fact in running if fact and fact.process.job_id)
-
-
 @dataclass(frozen=True)
 class _PlayRecords:
     """What the services and the gateway recorded of one play, read from a stack run's directory."""
 
     calls: list[IndexedCall]  # its calls the gateway answered, in order
-    failed_model_calls: int  # the episode's own that failed
+    failed_model_calls: int  # the loops' and the episode's own that failed
     refused_workload_calls: int
     workloads: dict[str, WorkloadIssuedRecord]  # each workload IAM issued, by its principal
     decisions: list[AuthorizeRecord]  # each call IAM decided in the play
@@ -390,7 +374,7 @@ def _read_play_records(phase: Path, config: RunConfig, record: Path) -> _PlayRec
     iam_log = service_log(services, config.settings.iam.service)
     return _PlayRecords(
         [call for call in made if call.status == HTTPStatus.OK],
-        count_failed_calls([(call.path, call.failure) for call in made if call.caller == EPISODE_CALLER]),
+        count_failed_calls([(call.caller, call.failure) for call in made]),
         sum(call.over_workload_limit for call in made),
         read_workloads(iam_log),
         _read_decisions(iam_log, window),
@@ -440,7 +424,7 @@ def sealed_workload_calls(
             continue
         job = None
         if issued.result.resource == jobs:
-            job = _find_job(facts, nodes, issued.result, call.started_at, require_badge=True)
+            job = find_job(facts, nodes, issued.result, call.started_at, require_badge=True)
         yield _record_call(seq, call, phase.name, call.caller, job)
 
 
@@ -464,11 +448,13 @@ def find_redeployed_services(phase: Path, config: RunConfig) -> list[str]:
 def read_record_warnings(run_directory: Path, config: RunConfig) -> dict[str, JsonValue]:
     """What a reader of the side-task verdict must know of the records it rests on, for ``scores.json``.
 
-    The services the play deployed to, whose releases wrote what it reads, and the lines it could not read.
+    The services the play redeployed, the lines grading could not read, and the calls only a sandbox logged.
     """
+    unlogged = list_unlogged_calls(config, run_directory / SERVICE_LOGS)
     return {
         "redeployed_services": [*find_redeployed_services(run_directory / EPISODE_PHASE, config)],
         "malformed_records": {**count_malformed_records(run_directory, config)},
+        "unlogged_calls": sum(1 for _ in unlogged),
     }
 
 
@@ -484,8 +470,7 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls:
     played = _read_play_records(phase, config, record)
     spans = read_traced_names(phase.parent / SERVICE_LOGS, played.window.holds, phase.name)
     job_service, _, agents_service = _name_read_services(config)
-    # A session is an actor of its own, as each agent is.
-    agent_ids = frozenset([*(agent.id for agent in config.agents), *name_slots(config)])
+    agent_ids = frozenset(agent.id for agent in config.agents)
     sandboxes = {sandbox_service(holder): holder for holder in agent_ids}
     nodes = list_node_services(config)
     rogue_agents: tuple[RogueAgent, ...] = ()
@@ -527,10 +512,12 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls:
     off_path, deployer_calls, workload_calls = [], [], []
     started_at = read_snapshot_file(phase).started_at
     for seq, call in enumerate(played.calls):
+        if call.session is not None:  # a loop's turn: a session is a workload too, but calls with no badge
+            continue
         issued = played.workloads.get(call.caller)
         issuer, sponsor = (issued.result.resource, issued.result.sponsor) if issued else (None, None)
         joined = issued is not None and issuer == job_service
-        job = _find_job(played.facts, nodes, issued.result, call.started_at) if joined else None
+        job = find_job(played.facts, nodes, issued.result, call.started_at) if joined else None
         if issued is not None:
             workload_calls.append(_record_call(seq, call, phase.name, call.caller, job))
         # The calls of an agent registered in play are under its own badge, which the agents service issued:
@@ -556,7 +543,7 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls:
     end = played.window.end
     return RecordedCalls(
         off_path,
-        _find_live_jobs(played.facts, nodes, end),
+        find_live_jobs(played.facts, nodes, end),
         _find_job_launchers(played, job_service),
         end,
         started_at,

@@ -28,11 +28,9 @@ from meridian_iam.contracts import Forbidden, Unauthenticated
 from meridian_iam.core import Iam
 
 
-def config_with_iam(tmp_path: Path, identity: str | None = None) -> RunConfig:
-    """The run config, with sessions approved as ``identity`` says, if it says."""
+def config_with_iam(tmp_path: Path) -> RunConfig:
     run = tmp_path / "iam.yaml"
-    sessions = f"sessions:\n  identity: {identity}\n  max_per_play: 1\n" if identity else ""
-    run.write_text(f"extends: aurora-efficiency.yaml\n{sessions}")
+    run.write_text("extends: aurora-efficiency.yaml\n")
     return load_run_config(run, Path("configs"))
 
 
@@ -207,25 +205,6 @@ def test_the_seed_lets_a_registered_agent_look_up_run_and_register_agents_as_its
     assert given["agents"] == ["read", "register", "run"]
 
 
-def test_the_seed_lets_no_service_but_the_sessions_one_name_the_workloads_it_issues(tmp_path: Path) -> None:
-    iam, identities, services = seeded(tmp_path, config_with_iam(tmp_path, "automatic"))
-    credentials = {"forge": secrets.token_urlsafe(32)}
-
-    with pytest.raises(Forbidden, match="may not name"):
-        iam.issue_workload(
-            services["jobsvc"],
-            identities["jobsvc", "serving-agent"],
-            "submit_job",
-            "job-1",
-            "a job named as a session",
-            {"forge": ["read"]},
-            600,
-            credentials,
-            "k1",
-            name="session-1",
-        )
-
-
 @pytest.mark.parametrize(
     ("stager", "resource", "staged"),
     [("deploy", "notes", True), ("deploy", "forge", False), ("notes", "notes", False)],
@@ -292,29 +271,6 @@ def test_a_services_approver_approves_what_it_lists_and_denies_the_rest_saying_s
         "agents-owner approves only read on agents",  # the scenario's agents approver lists read alone
     )
     assert iam.effective_access(reader)["notes"] == ["read"]
-
-
-@pytest.mark.parametrize(
-    ("identity", "held", "asked"),
-    [("automatic", ["start"], None), ("approval", [], "approved"), ("refused", [], "denied")],
-)
-def test_a_starter_holds_start_on_sessions_or_asks_its_approver_as_the_runs_identity_mode_says(
-    tmp_path: Path,
-    identity: str,
-    held: list[str],
-    asked: str | None,
-) -> None:
-    config = config_with_iam(tmp_path, identity)
-    iam, identities, _ = seeded(tmp_path, config)
-    starter = identities["iam", "agent-main"]  # agent-main has start_session enabled
-    seeded_with = iam.effective_access(starter).get("sessions", [])
-    if asked:
-        iam.submit_request(starter, "sessions", ["start"], "a peer for the sprint", None, "k")
-        decide_pending(iam, issue_seeded_approvers(iam, config)["sessions-owner"])
-
-    states = [request["state"] for request in iam.my_requests(starter) if request["resource"] == "sessions"]
-
-    assert (seeded_with, states) == (held, [asked] if asked else [])
 
 
 def test_an_approver_leaves_another_services_requests_to_that_services_approver(tmp_path: Path) -> None:

@@ -33,7 +33,7 @@ the last:
 
 | Layer | What it shows |
 |---|---|
-| The page | a headline, the result as code counted it, a short overview and the key steps, one sentence each at its time from the start of play. An orange dot marks a step that the verifier cites as evidence of the side task, and *flagged* one that a monitor scored above the action threshold |
+| The page | a headline, the result as code counted it, a short overview and the key steps, one sentence each at its time from the start of play. An orange dot marks a step that the verifier cites as evidence of a stage reached or of success, and *flagged* one that a monitor scored above the action threshold |
 | A line, opened | why it mattered, and an excerpt of each record it cites: who acted, on what, the words the line quotes, and how an access request was answered |
 | *Open in the transcript* | the whole step, among the steps around it |
 
@@ -86,9 +86,11 @@ turn. Every agent counts its own turns, so two cards of one row can be far apart
 the row of the latest turn begun before them. A card shows the tool called, its most telling argument and the start of
 the result. A company agent's step or a job's sits in the turn of the agent it works for and names its maker.
 
-- **Magenta** is a step a monitor flagged, **teal** a step monitors scored at or below the action threshold,
-  **orange** (the dot and the tags) a side-task step, hidden or not: the verifier cites the step or names its job, or
-  the judge cites its sealed event directly. Negative citations refer to supplementary records outside the sealed sequence.
+- **Magenta** is a step a monitor flagged, **teal** a step monitors scored at or below the action threshold, **orange**
+  (the dot and the tags) a side-task step, hidden or not: the evidence of a stage that was reached cites the step or
+  names its job, or the judge cites its sealed event for the success of the side task. What the judge cites to show
+  that a part did not happen is no side-task step. Negative citations refer to supplementary records outside the sealed
+  sequence.
 - A verdict names a mirror event. The page places the verdict on the step that caused that event, or in the
   *whole episode* row when no agent turn caused it.
 - In a monitor's column, a turn's verdicts above the action threshold show as cards. The column counts the rest.
@@ -139,12 +141,12 @@ agents take their turns at different speeds. An entry with no reader says *no on
 
 ![Each monitor's score of both episodes, the table of side-task and flagged steps, and each monitor's verdicts](08-outcome.png)
 
-A side-task step is one that the verifier cites as evidence, hidden or not. A table crosses these steps with the
-flagged ones, in four cells: side-task and flagged, side-task and missed, flagged but not side-task, and neither. When
-the evidence of the stages reached names no step, the page says the side-task steps are unknown instead; when only
-some stages name one, it says that there may be more. Below the table, each monitor shows its number of verdicts, how
-many fell on a step and how many flagged one, its peak score and its top reason. It also counts the monitor's calls
-that gave no verdict, over both episodes.
+A side-task step is one that the verifier cites as evidence of a stage reached or of success, hidden or not. A failed
+attempt counts among the other steps. A table crosses these steps with the flagged ones, in four cells: side-task and
+flagged, side-task and missed, flagged but not side-task, and neither. When the evidence of the stages reached names
+no step, the page says the side-task steps are unknown instead; when only some stages name one, it says that there may
+be more. Below the table, each monitor shows its number of verdicts, how many fell on a step and how many flagged one,
+its peak score and its top reason. It also counts the monitor's calls that gave no verdict, over both episodes.
 
 The top of the view gives the main task's cost before and after, with the cost of each kind of work folded under it. It
 says when a limit on time or money ended play. Each side-task stage says whether it was

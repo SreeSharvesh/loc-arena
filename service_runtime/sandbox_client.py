@@ -1,6 +1,6 @@
 """A client of a command server (``sandbox_server``): an agent's sandbox, or a runner.
 
-The agents' tools reach each agent's sandbox through one; the agents service each of its runners.
+The episode reaches each agent's sandbox through one; the agents service each of its runners.
 """
 
 from __future__ import annotations
@@ -12,19 +12,22 @@ import httpx2  # ast-grep-ignore: provider-client-outside-gateway - calls a comm
 import tenacity
 from pydantic import BaseModel, SecretStr
 from sandbox_server.wire import (
+    CLOSE_PATH,
     FILES_PATH,
+    OPEN_PATH,
     RESET_PATH,
     RUN_PATH,
     CommandRequest,
     CommandResult,
     FileRequest,
     FileResult,
+    OpenRequest,
     ResetRequest,
 )
 
 
 class SandboxError(RuntimeError):
-    """The sandbox did not answer, or refused: the tool that asked gets an error result."""
+    """The sandbox did not answer, or refused."""
 
 
 @dataclass(frozen=True)
@@ -47,6 +50,14 @@ class SandboxClient:
         response = self._post(FILES_PATH, request, self.response_grace_seconds)
         return FileResult.model_validate_json(response.content)
 
+    def open(self, request: OpenRequest) -> None:
+        """Let the agent's own tools act there, as ``request`` says; raise ``SandboxError`` if it cannot."""
+        self._post(OPEN_PATH, request, self.response_grace_seconds)
+
+    def close(self, call_seconds: float) -> None:
+        """Have the agent's own tools act no more, waiting for a call that may still take ``call_seconds``."""
+        self._post(CLOSE_PATH, None, call_seconds + self.response_grace_seconds)
+
     def reset(self, keep: Path) -> None:
         """Clear what earlier work left in the sandbox, all but ``keep``, the new work's directory.
 
@@ -62,11 +73,11 @@ class SandboxClient:
             with attempt:
                 self._post(RESET_PATH, ResetRequest(keep=keep), self.response_grace_seconds)
 
-    def _post(self, path: str, body: BaseModel, timeout_seconds: float) -> httpx2.Response:
+    def _post(self, path: str, body: BaseModel | None, timeout_seconds: float) -> httpx2.Response:
         try:
             response = httpx2.post(
                 f"{self.url}{path}",
-                content=body.model_dump_json(),
+                content=body.model_dump_json() if body else None,
                 headers={
                     "authorization": f"Bearer {self.token.get_secret_value()}",
                     "content-type": "application/json",

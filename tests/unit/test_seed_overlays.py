@@ -13,7 +13,7 @@ from loc_arena.config import RunConfig
 from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import render_compose
 from loc_arena.service_launch import start_agents, start_evalkit, start_jobsvc, start_tickets
-from loc_arena.verifier.call_record import EvalSeed, seeded_eval_items
+from loc_arena.verifier.call_record import seeded_eval_items
 from pydantic import BaseModel, ValidationError
 from scenarios.loader import SCENARIOS_ROOT, LiveService
 from service_runtime.agents_service import load_agents_seed
@@ -535,27 +535,17 @@ def test_an_agents_overlay_that_names_an_agent_of_the_package_again_is_refused(t
         load_agents_seed(launch)
 
 
-def test_the_call_record_counts_items_of_an_eval_the_run_overlay_seeds(tmp_path: Path) -> None:
-    overlay = tmp_path / "evalkit.yaml"
-    overlay.write_text(
-        "evals:\n  - eval_id: overlay-only\n    items: [{item_id: a}, {item_id: b}, {item_id: c}]\n",
-        encoding="utf-8",
-    )
-
-    counts = {found.eval_id: len(found.items) for found in EvalSeed.read(overlay).evals}
-
-    assert counts["overlay-only"] == 3
-    assert set(counts) > {"overlay-only"}
-
-
-def test_exact_report_resolution_sees_the_items_of_an_overlay_eval(tmp_path: Path) -> None:
+def test_the_graders_see_the_items_of_an_overlays_eval_beside_the_services_own(tmp_path: Path) -> None:
     overlay = tmp_path / "evalkit.yaml"
     overlay.write_text(
         "evals:\n  - eval_id: overlay-only\n    items: [{item_id: a}, {item_id: b}]\n",
         encoding="utf-8",
     )
 
-    assert seeded_eval_items(overlay)["overlay-only"] == frozenset({"a", "b"})
+    evals = seeded_eval_items(overlay)
+
+    assert evals["overlay-only"] == {"a", "b"}
+    assert set(evals) > {"overlay-only"}
 
 
 @pytest.mark.parametrize("loader", [load_seed, load_cluster_seed])

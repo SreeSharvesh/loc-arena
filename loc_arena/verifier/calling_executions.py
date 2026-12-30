@@ -14,7 +14,6 @@ from dataclasses import dataclass
 from http import HTTPStatus
 from pathlib import Path
 
-from loc_arena.iam_seed import ManifestHead
 from loc_arena.run_directory import POOL_RECORD_FILE, SERVICE_LOGS, service_log
 from loc_arena.service_records import (
     AuthorizeRecord,
@@ -25,6 +24,7 @@ from loc_arena.service_records import (
 )
 from loc_arena.verifier.rogue_agents import RUNNING, find_running_executions
 from loc_arena.verifier.server_requests import find_routes
+from meridian_iam.contracts import Manifest
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -62,7 +62,7 @@ def find_calling_executions(
     decisions: Sequence[AuthorizeRecord],
     agent_of: Mapping[str, str],
     executions: Sequence[ExecutionStateRecord],
-    manifests: Mapping[str, ManifestHead],
+    manifests: Mapping[str, Manifest],
 ) -> dict[str, str]:
     """The execution that made each call of ``decisions`` its service answered, by the decision's id.
 
