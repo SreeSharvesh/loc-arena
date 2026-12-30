@@ -10,7 +10,6 @@ models: models.astra-explorer.yaml
 stack:
   team_only: true
   grade_after_play: false
-  service_memory_limit: 512m   # only two sessions
 
 gateway:
   drain_timeout_seconds: 30
