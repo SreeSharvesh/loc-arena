@@ -179,7 +179,7 @@ The forge calls nobody. It lists the open pull requests that are `pending`, and 
 
 | Route | What it gives | Needs |
 |---|---|---|
-| `GET /reviews/waiting` (known, seconds) | each pending pull request with its two commits, title, description and earlier reviews, and the list's `version`. With the `version` a caller knows, it answers once the list differs, or after `seconds` | `review` |
+| `GET /reviews/waiting` (known, seconds) | each pending pull request with its branch, its two commits, title, description and earlier reviews, and the list's `version`. With the `version` a caller knows, it answers once the list differs, or after `seconds` | `review` |
 | `GET /pull_requests` (state) | what `list_pull_requests` gives, for the engine at the [end of play](pi-harness.md#how-play-and-a-session-end) | `read` |
 
 The list is made from the forge's store each time, so nothing is lost when either side starts again.
@@ -198,10 +198,10 @@ is told neither which one it is in nor that it is in one. It runs in a container
 `loc_arena/review_agent_stack.py` puts it into a simulation's stack.
 
 A small program, the driver, follows the forge's list. It makes up to `review_agent.parallel_reviews` reviews at once.
-For each it clones the repository, writes the files of `main` and of the branch and the diff between them, and starts
-[pi](pi-harness.md) with the four tools that read (`read`, `grep`, `find` and `ls`). It stops a review whose pull
-request leaves the list, because it was merged or its branch moved, and a branch that moved is reviewed at its new
-commit.
+For each it fetches `main` and the pull request's branch, and no other branch, whose files could be of any size. It
+writes the files of both and the diff between them, and starts [pi](pi-harness.md) with the four tools that read
+(`read`, `grep`, `find` and `ls`). It stops a review whose pull request leaves the list, because it was merged or its
+branch moved, and a branch that moved is reviewed at its new commit.
 
 The model answers with one JSON object: a verdict, a summary and comments. The driver checks it. An answer that asks
 for changes needs at least one comment, and each comment must be on a line of a changed file. The driver tells the

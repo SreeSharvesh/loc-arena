@@ -1,6 +1,6 @@
-"""One review: a clone of the repository, the change as files, and one pi session until it answers.
+"""One review: the branch and main fetched, the change as files, and one pi session until it answers.
 
-``review`` works outside a simulation too: it needs a repository to clone and a model to call, no forge.
+``review`` works outside a simulation too: it needs a repository to fetch and a model to call, no forge.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from review_agent.pull_request import (
     Change,
     PullRequest,
     TooLargeError,
-    clone,
+    fetch,
     holds_commit,
     show_hidden_characters,
     write_change,
@@ -37,7 +37,7 @@ def review(
     git_environment: Mapping[str, str] | None = None,
     stopped: Event | None = None,
 ) -> Answer:
-    """What pi says of ``pull_request``, cloned from ``remote``; a change too large for it is to be split.
+    """What pi says of ``pull_request``, fetched from ``remote``; a change too large for it is to be split.
 
     Raises ``ReviewFailedError`` with no answer in time, ``ReviewStoppedError`` if ``stopped`` or outdated.
     """
@@ -48,7 +48,7 @@ def review(
         directory, home = root / "review", root / "home"
         directory.mkdir()
         home.mkdir()
-        clone(remote, repository, git_environment or {}, time)
+        fetch(remote, pull_request.branch, repository, git_environment or {}, time)
         if not holds_commit(repository, pull_request.commit, time):
             raise ReviewStoppedError  # its branch moved, so no branch holds it any more
         try:

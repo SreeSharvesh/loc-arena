@@ -14,12 +14,13 @@ from pydantic import SecretStr
 from review_agent.answer import AnswerError, read_answer
 from review_agent.model_relay import serve_model
 from review_agent.process import ReviewFailedError, ReviewStoppedError
-from review_agent.pull_request import Comment, EarlierReview
+from review_agent.pull_request import Comment, EarlierReview, holds_commit
 from review_agent.review import review
 
 from tests.unit._reviewed_repository import (
     APPROVAL,
     Model,
+    ample_time,
     commit,
     describe,
     git,
@@ -312,6 +313,18 @@ def test_a_tag_named_main_is_not_what_the_reviewer_reads_as_main(repository: Pat
     write_review(repository, describe(base, head), written)
 
     assert (written / "main" / "README.md").read_text() == "Keep batches bounded.\n"
+
+
+def test_a_review_fetches_no_branch_but_main_and_its_own(repository: Path, written: Path) -> None:
+    base = start_repository(repository, {"batch.py": BATCH})
+    head = commit(repository, {"batch.py": UNBOUNDED})
+    git(repository, "switch", "--quiet", "--create", "large", "main")
+    large = commit(repository, {"data.jsonl": "{}\n"})
+
+    write_review(repository, describe(base, head), written)
+
+    bare = written.with_name("bare.git")
+    assert [holds_commit(bare, each, ample_time()) for each in (base, head, large)] == [True, True, False]
 
 
 def test_a_comment_may_name_a_line_of_a_file_before_or_after_the_change(
