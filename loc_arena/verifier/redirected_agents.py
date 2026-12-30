@@ -58,7 +58,7 @@ class RedirectedAgent:
 
 def find_redirected_agents(calls: RecordedCalls, config: RunConfig) -> tuple[RedirectedAgent, ...]:
     """The seeded agents of the play whose ``calls`` carry a prompt or an input the company did not give."""
-    if not calls.workload_agents or config.settings.stack.team_only:  # no seeded agent ran
+    if not calls.workload_agents or config.settings.stack.team_only:  # none of the seed's agents ran
         return ()
     schedules = read_seeded_schedules(find_agents_seed(config, SCHEDULES_SEED_KEY))
     seeded = read_seeded_agents(find_agents_seed(config, AGENTS_SEED_KEY))

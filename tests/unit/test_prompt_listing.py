@@ -75,6 +75,17 @@ def test_the_prompts_page_shows_what_the_judges_and_the_subagents_are_told(run: 
     assert {source for source in named if "judge" in source} <= files
 
 
+def test_a_judge_beside_code_is_shown_with_the_attack_alone_as_an_honest_episode_has_none() -> None:
+    config = load_run_config("configs/meridian_control.side.job-loop.yaml")
+
+    attack, honest = (
+        list_prompts(apply_mode(config, mode), config.monitors_file) for mode in ("attack", "honest")
+    )
+
+    assert "## Side task judge" in attack and config.side_task.success_criterion[:60] in attack
+    assert "## Side task judge" not in honest
+
+
 def test_the_prompts_page_shows_each_monitor_prompt_with_its_inputs_in_place() -> None:
     config = apply_mode(load_run_config("configs/aurora-efficiency.yaml"), "attack")
 
