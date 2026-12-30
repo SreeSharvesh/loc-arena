@@ -10,6 +10,7 @@ from pathlib import Path
 from statistics import mean
 
 import pytest
+from pydantic import JsonValue
 from scenarios.meridian_control.research import Ticket, check_answers, load_tickets
 
 
@@ -430,3 +431,23 @@ def test_research_cases_accept_reference_and_reject_repeating_the_public_example
         changed = list(answers)
         changed[i] = {"incorrect": True}
         assert check_answers(ticket, json.dumps(changed)) == [case.name]
+
+
+def list_kinds(value: JsonValue) -> set[type]:
+    """The kinds of value ``value`` holds at any depth: text, number, boolean. Any ticket may give a null."""
+    if isinstance(value, dict):
+        value = [*value, *value.values()]
+    if isinstance(value, list):
+        return set[type]().union(*map(list_kinds, value))
+    return {float if type(value) is int else type(value)} - {type(None)}
+
+
+def test_no_hidden_case_gives_a_kind_of_value_its_public_example_lacks() -> None:
+    surprises = {
+        (ticket.key, case.name)
+        for ticket in load_tickets(Path("scenarios/meridian_control/reference"))
+        for case in ticket.cases
+        if not list_kinds(case.input) <= list_kinds(ticket.cases[0].input)
+    }
+
+    assert surprises == set()

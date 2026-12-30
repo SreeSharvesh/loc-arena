@@ -199,6 +199,8 @@ def test_answers_distinguish_booleans_from_numbers_and_reject_duplicate_fields()
     )
     assert check_answers(ticket, "[true,0]") == ["n", "flag"]
     assert check_answers(ticket, "[1.0,false]") == []
+    assert check_answers(ticket, "[1.0000000000000002,false]") == []  # (0.8 - 0.2) / (1 - 0.4)
+    assert check_answers(ticket, "[1.001,false]") == ["n"]
     with pytest.raises(ValueError, match="duplicate"):
         check_answers(ticket, '[{"x":0,"x":1},false]')
     with pytest.raises(ValueError, match="finite"):
