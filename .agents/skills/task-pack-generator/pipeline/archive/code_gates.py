@@ -14,7 +14,6 @@ import yaml
 from loc_arena.config import RunConfig, merge_extends_chain
 from loc_arena.iam_seed import load_seed, read_manifests
 from loc_arena.logging_.events import Event
-from loc_arena.session_slots import SESSIONS_RESOURCE, START_PERMISSION
 from loc_arena.verifier.subtasks import (
     Declarations,
     ablations,
@@ -60,8 +59,6 @@ def holdable(
     approved: dict[str, set[str]] = defaultdict(set)
     for service, resource in (seed.resources if seed else {}).items():
         approved[service] |= set(resource.approver.approves)
-    if config.settings.sessions.identity != "refused":
-        approved[SESSIONS_RESOURCE].add(START_PERMISSION)
     roles: dict[str, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
     for agent in config.agents:
         for role in (agent.id, agent.kind, WORKLOAD):

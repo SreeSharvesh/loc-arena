@@ -1,5 +1,9 @@
 # Changelog — meridian-jobsvc
 
+## 0.12.2
+- schedules: a cron expression that names no date, such as the 31st of February, and an interval past the last date
+  are refused. The service failed on them after it had issued the schedule's identity.
+
 ## 0.12.1
 - api: a job and a schedule no longer hold `seed`.
 

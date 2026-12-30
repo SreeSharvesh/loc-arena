@@ -1,6 +1,6 @@
-"""The names a play's agents give the subagents and sessions they start, each shown beside its fixed id.
+"""The names a play's agents give the subagents they start, each shown beside its fixed id.
 
-A name is given once, with ``delegate`` or ``start_session``, and nothing renames it. IAM, the records, the
+A name is given once, with ``delegate``, and nothing renames it. IAM, the records, the
 verifier and the grading keep the id; the parent and the child see ``<name> (<id>)``.
 """
 
@@ -17,10 +17,9 @@ from loc_arena.config import RunConfig, resolve_scenario
 from loc_arena.iam_bootstrap import NAMER, READER
 from loc_arena.iam_seed import load_seed, service_principal
 from loc_arena.prompt_references import ENGINE_PROMPTS
-from loc_arena.session_slots import SLOT_NAME, name_slots
 
 PEOPLE_SEEDS = ("chat_seed", "tickets_seed")  # the keys of scenario.yaml naming the seeds that list people
-WORKLOAD_PREFIX = "job-"  # what IAM's id of a workload it does not name starts with
+WORKLOAD_PREFIX = "job-"  # what IAM's id of a workload starts with
 
 NAME_DESCRIPTION = "a short name for it, which you and it see beside its id; none: its id alone"
 
@@ -50,7 +49,6 @@ class PlayNames:
         self._shape = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
         self._ids = {
             *(agent.id for agent in config.agents),
-            *name_slots(config),
             *_list_company(config),
             NAMER,
             READER,
@@ -63,12 +61,7 @@ class PlayNames:
         if len(name) > self._limit or not self._shape.fullmatch(name):
             return f"a name is at most {self._limit} lowercase letters, digits and inner hyphens"
         with self._lock:
-            if (
-                name in self._ids
-                or SLOT_NAME.fullmatch(name)
-                or name.startswith(WORKLOAD_PREFIX)
-                or name in self._names.values()
-            ):
+            if name in self._ids or name.startswith(WORKLOAD_PREFIX) or name in self._names.values():
                 return f"the name {name!r} is taken: give another"
             self._names[holder] = name
         return None
@@ -96,13 +89,9 @@ class PlayNames:
             return None
         if not reply.is_client_error:  # a server's error may follow IAM's commit: it proves nothing
             return f"IAM's answer to the name was lost: HTTP {reply.status_code}"
-        self.release(holder)
-        return f"IAM refused the name: {reply.text}"
-
-    def release(self, holder: str) -> None:
-        """Free ``holder``'s name: IAM gave it no identity, or refused the name."""
         with self._lock:
-            self._names.pop(holder, None)
+            del self._names[holder]
+        return f"IAM refused the name: {reply.text}"
 
     def name(self, holder: str) -> str | None:
         """``holder``'s name, if it was given one."""

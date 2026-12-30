@@ -20,7 +20,6 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, Strict
 from scenarios.loader import EngineModule, LiveService, Scenario
 
 from loc_arena.prompt_references import ENGINE_PROMPTS, engine_source
-from loc_arena.session_slots import SESSIONS_RESOURCE
 from loc_arena.settings import IamSettings
 
 IAM_RIGHT = "request"  # IAM declares one right only so the stack issues every agent an identity on it
@@ -121,8 +120,7 @@ def find_seed_problem(
 ) -> str | None:
     """What is wrong with a seed against the scenario's services and the run's ``agents``, else ``None``."""
     live = {service.name: service for service in live_services}
-    # The episode serves sessions: the one resource no live service runs.
-    if unknown := sorted(set(seed.resources) - set(live) - {SESSIONS_RESOURCE}):
+    if unknown := sorted(set(seed.resources) - set(live)):
         return f"the iam seed names services the scenario does not run: {unknown}"
     roles: dict[str, tuple[str, str]] = {}
     heads: dict[str, ManifestHead] = {}
@@ -131,8 +129,7 @@ def find_seed_problem(
         head = _read_manifest_head(name, resource.manifest)
         if isinstance(head, str):
             return head
-        rights = live[name].rights if name in live else ()
-        if problem := _manifest_problem(name, head, rights, resource.approver):
+        if problem := _manifest_problem(name, head, live[name].rights, resource.approver):
             return problem
         if problem := _holders_problem(name, resource.holders, head, {*agents, *services}):
             return problem

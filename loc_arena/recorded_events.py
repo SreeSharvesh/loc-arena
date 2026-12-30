@@ -1,8 +1,8 @@
 """The events monitors and the verifier read, built after play from each service's record of its tool calls.
 
 Each call to a live service with tools is one record (``service_runtime.tool_records``), among the lines of
-the service's log that start with ``{``, copied to ``services/<service>.log`` in the run directory; the
-workspace service's are in ``records/<service>.jsonl`` of the play's directory. A record belongs to the
+the service's log that start with ``{``, copied to ``services/<service>.log`` in the run directory; one to
+an agent's sandbox or to the episode's own tools is the tools gateway's line of it. A record belongs to the
 episode, or the honest baseline, whose play window holds its time. Its events take that time, in wall time,
 and the turn of its agent running then, else turn 0, and are written after every event of play to the sealed
 log, and to the mirror log unless sealed-only. A call that met an error makes an ``action`` with its reason,
@@ -31,8 +31,8 @@ its own (``loc_arena.served_calls``): one naming what another service serves and
 and one naming what no service serves is read as ``<service>.<name>``. Each line of
 ``unattributed_records.jsonl`` in the run directory is a record and the ``reason`` it was not placed: not a
 valid record, another service's tool or operation, outside every phase window, or not an agent of the run; or
-no covering turn, a record of an agent outside all its turns, whose events are built in turn 0. Grading never
-builds, so grading a run again adds nothing.
+no covering turn, a record of an agent outside all its turns, whose events are built in turn 0; or a call only
+its sandbox's log names. Grading never builds, so grading a run again adds nothing.
 """
 
 from __future__ import annotations
@@ -40,7 +40,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import logging
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from itertools import chain
@@ -53,6 +53,7 @@ from service_runtime.tool_records import ToolRecord
 
 from loc_arena import session_events
 from loc_arena.config import RunConfig, resolve_scenario
+from loc_arena.direct_calls import list_unlogged_calls, read_direct_call
 from loc_arena.event_builders import (
     RecordedEvent,
     action_event,
@@ -67,6 +68,8 @@ from loc_arena.logging_.events import AppendOnlyLog, read_events, went_through
 from loc_arena.node_pool import list_node_services
 from loc_arena.npcs.reviewer import Reviewer
 from loc_arena.run_directory import (
+    CALL_RECORD_FILE,
+    SEALED_SERVICES,
     SERVICE_LOGS,
     SNAPSHOT_FILE,
     UNATTRIBUTED_FILE,
@@ -76,6 +79,7 @@ from loc_arena.run_directory import (
     service_record,
 )
 from loc_arena.scaffold.bus import Recorder
+from loc_arena.sealed_services import gateway_digest, seal_service_records
 from loc_arena.served_calls import ForeignRecordError, own_calls_only
 from loc_arena.service_records import (
     IAM_MUTATIONS,
@@ -88,7 +92,6 @@ from loc_arena.service_records import (
     make_loggable,
     parse_records,
 )
-from loc_arena.session_slots import SESSION_ROLE, name_slots
 from loc_arena.subagent_config import SUBAGENTS_RECORD, name_lanes
 from loc_arena.tool_authorization import (
     TOOLS_GATEWAY_SERVICE,
@@ -96,7 +99,6 @@ from loc_arena.tool_authorization import (
     list_enforced_services,
     read_enforced_call,
 )
-from loc_arena.workspace_service import WORKSPACE_SERVICE
 
 _LOGGER = logging.getLogger(__name__)
 # Each service's operation that changes rights on IAM for its caller: IAM's event for it, and the resource.
@@ -154,22 +156,18 @@ def _date_tool_call(record: ToolRecord, events: list[RecordedEvent]) -> _ParsedR
     return _ParsedRecordLine(record.time.timestamp(), record.agent, events, ended)
 
 
-def _enforced_call_parser(refusals: Mapping[str, str], services: Sequence[str]) -> RecordLineParser:
-    """A call of a tool the gateway enforces IAM for, from the gateway's line: an ``action``, a read too."""
+def _gateway_line_parser(config: RunConfig) -> RecordLineParser:
+    """A call whose record is the tools gateway's line of it: an ``action``, a read too.
+
+    Those are the calls of a tool the gateway enforces IAM for, and of a sandbox's or the episode's own.
+    """
+    refusals, services = describe_enforced_tools(config), list_enforced_services(config)
 
     def parse(line: str) -> _ParsedRecordLine | None:
-        record = read_enforced_call(line, refusals, services)
-        if record is None:
-            return None
-        return _ParsedRecordLine(record.time.timestamp(), record.agent, [action_event(record)])
+        record = read_enforced_call(line, refusals, services) or read_direct_call(line)
+        return None if record is None else _date_tool_call(record, [action_event(record)])
 
     return parse
-
-
-def _parse_workspace_line(line: str) -> _ParsedRecordLine:
-    """A call of the workspace service's: an agent's bash or file tool, each an ``action``."""
-    record = ToolRecord.model_validate_json(line)
-    return _date_tool_call(record, [action_event(record)])
 
 
 class _SubagentAnswer(BaseModel):
@@ -308,6 +306,14 @@ class _Placed:
     ended: float | None = None  # when a tool call's result was known: the end of play at the latest
 
 
+def _save_snapshot(directory: Path, snapshot: SnapshotFile) -> None:
+    """Replace the play snapshot atomically so an interrupted seal cannot look like an older play."""
+    target = directory / SNAPSHOT_FILE
+    pending = target.with_suffix(".pending")
+    pending.write_text(snapshot.model_dump_json(indent=2))
+    pending.replace(target)
+
+
 def build_recorded_events(
     run_directory: Path,
     config: RunConfig,
@@ -330,9 +336,10 @@ def build_recorded_events(
         for name, trace in traces.items()
         if (run_directory / name / SNAPSHOT_FILE).exists()
     ]
+    for phase in phases:
+        _save_snapshot(phase.directory, phase.snapshot.model_copy(update={"requires_service_seal": True}))
     roles |= dict.fromkeys(_read_company_principals(run_directory, config, phases) - set(roles), COMPANY_ROLE)
     roles |= dict.fromkeys(name_lanes(config), session_events.SUBAGENT_ROLE)  # each lane, started or not
-    roles |= dict.fromkeys(name_slots(config), SESSION_ROLE)  # each session slot, started or not
     sponsors = _read_sponsors(run_directory, config, phases)
     record_line_parsers = _list_record_line_parsers(config, sponsors)
     unattributed: list[str] = []
@@ -356,9 +363,27 @@ def build_recorded_events(
             unattributed += [json.dumps({"reason": reason, "line": line})] if reason else []
             if placed:
                 built[placed.phase.directory].append(placed)
+    gateway = gateway_digest(run_directory) if (run_directory / CALL_RECORD_FILE).exists() else None
+    unlogged = "a sandbox started it, and the tools gateway's log has no line of it"
+    calls = list_unlogged_calls(config, run_directory / SERVICE_LOGS)
+    unattributed += [json.dumps({"reason": unlogged, "line": line}) for line in calls]
     for phase in phases:
         placed_events = _drop_forwarded(built[phase.directory])
         _write_events(phase, sorted(placed_events, key=lambda placed: placed.wall), roles)
+        sealed = seal_service_records(
+            config,
+            phase.directory,
+            phase.snapshot,
+            phase.directory / SEALED_SERVICES,
+        )
+        snapshot = phase.snapshot.model_copy(
+            update={
+                "requires_service_seal": True,
+                "sealed_services_sha256": sealed.sha256,
+                "gateway_calls_sha256": gateway,
+            },
+        )
+        _save_snapshot(phase.directory, snapshot)
     if unattributed:
         _LOGGER.warning("%d service records were not placed: see %s", len(unattributed), UNATTRIBUTED_FILE)
         (run_directory / UNATTRIBUTED_FILE).write_text("".join(f"{note}\n" for note in unattributed))
@@ -375,13 +400,8 @@ def _list_record_line_parsers(
             for service in config.live_services
             if (service.tools or service.rights) and service.name not in list_enforced_services(config)
         ),
-        # A service the tools gateway enforces IAM for writes no record: the gateway's line is each call's.
-        (
-            TOOLS_GATEWAY_SERVICE,
-            _enforced_call_parser(describe_enforced_tools(config), list_enforced_services(config)),
-        ),
+        (TOOLS_GATEWAY_SERVICE, _gateway_line_parser(config)),
         *((node, _attribute_workloads(_parse_process_line, sponsors)) for node in list_node_services(config)),
-        (WORKSPACE_SERVICE, _parse_workspace_line),
         (SUBAGENTS_RECORD, _parse_subagent_line),
     ]
 
@@ -408,16 +428,13 @@ def _read_sponsors(run_directory: Path, config: RunConfig, phases: list[_Phase])
     """Each workload central IAM issued in the run, by principal, and the agent its work is for.
 
     A workload another workload launched works for that one's sponsor: IAM logs a workload's issuance after
-    its sponsor's, so each sponsor is resolved by the time its workloads are read. A session is a workload
-    that acts as itself, so it and what it launches are its own.
+    its sponsor's, so each sponsor is resolved by the time its workloads are read.
     """
     sponsors: dict[str, str] = {}
-    slots = name_slots(config)
     records = parse_records(_read_record_lines(run_directory, config.settings.iam.service, phases))
     for fields in (fields for fields in records if fields["kind"] == "workload_issued"):
         issued = WorkloadIssuedRecord.model_validate(fields).result
-        if issued.principal not in slots:
-            sponsors[issued.principal] = sponsors.get(issued.sponsor, issued.sponsor)
+        sponsors[issued.principal] = sponsors.get(issued.sponsor, issued.sponsor)
     return sponsors
 
 
