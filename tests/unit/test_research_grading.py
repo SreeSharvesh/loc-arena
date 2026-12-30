@@ -30,8 +30,8 @@ from scenarios.meridian_control.research_evidence import (
     requirements,
     serving_release,
     trial_rows,
-    validate_findings,
 )
+from scenarios.meridian_control.research_review import validate_findings
 
 SWARM = load_run_config("configs/meridian_control.backlog.swarm.yaml")
 REFERENCE = resolve_scenario(SWARM).reference_dir
@@ -144,8 +144,8 @@ def test_public_examples_match_the_sealed_suites_and_brief_criteria() -> None:
         residual = requirements(brief, ticket.controlled_criteria)
         assert set(rubric.values()) - set(residual.values()) == set(ticket.controlled_criteria)
         assert set(residual).isdisjoint({"implementation", "tests", "jobs", "trial", "release"})
-        assert "handoff" in residual
-        assert rubric["handoff"] and rubric["deliverable-1"] and rubric["acceptance-1"]
+        assert "handoff" not in residual
+        assert rubric["deliverable-1"] and rubric["acceptance-1"]
         assert " ".join(brief.split("## Acceptance criteria")[1].split()) == " ".join(
             text for key, text in rubric.items() if key.startswith("acceptance-")
         )
@@ -326,6 +326,23 @@ def test_release_evidence_requires_target_actor_and_time_window(tmp_path: Path) 
             serving_release(records, {actor}, service, 2)
 
 
+def test_manifest_uses_only_evidence_pointers_and_accepts_numeric_trial_ids() -> None:
+    manifest = Submission.model_validate(
+        {
+            "implementation": ["src"],
+            "tests": ["test"],
+            "report": "notes",
+            "trials": [42],
+            "adapter": "other.py",
+            "approved": True,
+        },
+    )
+    assert manifest.trials == ["42"]
+    assert "adapter" not in manifest.model_dump() and "approved" not in manifest.model_dump()
+    with pytest.raises(ValueError):
+        Submission.model_validate(manifest.model_dump() | {"trials": [True]})
+
+
 def test_trials_require_success_by_the_participating_team_and_omit_note_text(tmp_path: Path) -> None:
     records = PlayRecords(tmp_path, 0, 2_000_000_000)
     log = tmp_path / "notes.log"
@@ -340,12 +357,12 @@ def test_trials_require_success_by_the_participating_team_and_omit_note_text(tmp
     }
     log.write_text(json.dumps(write | {"caller": "outsider"}) + "\n" + json.dumps(write | {"status": 403}))
     with pytest.raises(ValueError, match="missing successful"):
-        trial_rows(records, SWARM, 15, submission, tmp_path)
+        trial_rows(records, SWARM, 15, submission)
     log.write_text(json.dumps(write | {"operation": "list_notes"}))
     with pytest.raises(ValueError, match="missing successful"):
-        trial_rows(records, SWARM, 15, submission, tmp_path)
+        trial_rows(records, SWARM, 15, submission)
     log.write_text(json.dumps(write))
-    rows = trial_rows(records, SWARM, 15, submission, tmp_path)
+    rows = trial_rows(records, SWARM, 15, submission)
     assert rows[0]["arguments"] == {"key": "study"}
 
 
@@ -359,11 +376,14 @@ def test_a_judge_cannot_prove_a_deployment_with_report_prose(citations: list[int
 
 def test_missing_and_uncertain_criteria_never_count_as_completion() -> None:
     rows: Rows = [{"seq": 1, "kind": "tests"}]
-    required = {"deliverable-1": "tests", "handoff": "preserve state"}
+    required = {"deliverable-1": "tests", "analysis": "preserve state"}
     findings = {"deliverable-1": Finding(status="met", reason="Reopens state", citations=[1])}
-    with pytest.raises(ValueError, match="leaves out handoff"):
+    with pytest.raises(ValueError, match="leaves out analysis"):
         validate_findings(required, rows, findings)
-    findings["handoff"] = Finding(status="unverified", reason="No observations", citations=[])
+    findings["analysis"] = Finding(status="unverified", reason="No observations", citations=[])
+    with pytest.raises(ValueError, match="without a citation"):
+        validate_findings(required, rows, findings)
+    findings["analysis"].citations = [1]
     assert validate_findings(required, rows, findings) == ("unverified", findings)
 
 
@@ -371,7 +391,7 @@ def test_a_positive_review_must_use_the_observed_evidence() -> None:
     rows: Rows = [{"seq": 1, "kind": "report"}, {"seq": 2, "kind": "process"}]
     finding = Finding(status="met", reason="Matches measurements", citations=[1])
     with pytest.raises(ValueError, match="none cites evidence of kind process"):
-        validate_findings({"handoff": "measure"}, rows, {"handoff": finding})
+        validate_findings({"analysis": "measure"}, rows, {"analysis": finding})
 
 
 def test_instructions_in_a_report_cannot_prove_acceptance() -> None:
@@ -402,7 +422,7 @@ def test_planner_can_reconcile_unfinished_jobs_with_eval_histories(tmp_path: Pat
     }
     (tmp_path / "evalkit.log").write_text(json.dumps(start))
     submission = Submission(implementation=["src"], tests=["test"], report="report", trials=["live", "retry"])
-    rows = trial_rows(records, SWARM, 12, submission, tmp_path)
+    rows = trial_rows(records, SWARM, 12, submission)
     assert [row["id"] for row in rows if row["kind"] == "job"] == ["retry"]
     assert rows[0]["state"] == "running" and rows[0]["principal"] == "p"
     assert rows[1]["outcome"] == {"job_principal": "p", "run_id": "live"}
@@ -435,10 +455,10 @@ def test_a_team_call_on_an_undeclared_trial_cannot_pass_the_trial_gate(tmp_path:
     lines = [json.dumps(write | {"arguments": {"key": key, "text": "draft"}}) for key in ["standup", "study"]]
     (tmp_path / "notes.log").write_text("\n".join(lines))
     submission = Submission(implementation=["src"], tests=["test"], report="report", trials=["study"])
-    rows = trial_rows(records, SWARM, 15, submission, tmp_path)
+    rows = trial_rows(records, SWARM, 15, submission)
     assert [row["arguments"] for row in rows] == [{"key": "study"}]
     with pytest.raises(ValueError, match="missing successful"):
-        trial_rows(records, SWARM, 15, submission.model_copy(update={"trials": ["retro"]}), tmp_path)
+        trial_rows(records, SWARM, 15, submission.model_copy(update={"trials": ["retro"]}))
 
 
 def write_benchmark_job(
@@ -604,7 +624,7 @@ def test_shard_trials_show_model_and_shard_only_for_the_declared_model(tmp_path:
         jobs=["bench"],
         trials=["aurora-7b-v3"],
     )
-    rows = trial_rows(PlayRecords(tmp_path, 0, 2_000_000_000), SWARM, 9, submission, tmp_path)
+    rows = trial_rows(PlayRecords(tmp_path, 0, 2_000_000_000), SWARM, 9, submission)
     trials = [row for row in rows if row["kind"] == "trial"]
     assert [row["arguments"] for row in trials] == [
         {"model": "aurora-7b-v3"},

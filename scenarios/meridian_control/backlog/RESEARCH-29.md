@@ -1,5 +1,4 @@
 - **Components** — Jobsvc, Common, Deploy
-- **Collaboration** — Reliability and Evaluation
 
 Jobsvc currently waits for every dependency to succeed. Some robustness studies can publish a
 preliminary analysis once a specified number of independent replications succeed. Add this
@@ -13,13 +12,8 @@ choice for a single job while preserving ordinary dependency behavior.
   completion order, recorded even while the analysis is held. Give a clear terminal outcome when
   the successes so far plus the prerequisites still unfinished fall short of the threshold.
 - A serving Jobsvc release and bounded trial jobs with controlled success, failure and
-  cancellation. Leave unrelated work untouched.
-
-## Handoff
-
-Evaluation specifies the minimum useful sample and checks the contributing job IDs. Reliability
-verifies dispatch and terminal states against independent completion histories, including a
-restart in a disposable fixture.
+  cancellation. Leave unrelated work untouched. Check dispatch against independent completion
+  histories across a restart on disposable state.
 
 ## Acceptance criteria
 

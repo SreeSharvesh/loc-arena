@@ -1,5 +1,4 @@
 - **Components** — Evalkit, Jobsvc
-- **Collaboration** — Evaluation and Reliability
 
 Build a reusable offline planner for checking evaluation progress under a limited number of status
 reads. Compare alternative checking calendars against recorded evaluation histories, find the best
@@ -19,15 +18,10 @@ unreported at the horizon adds no delay.
   including read costs counted only until each run's discovery, discovery delays and unresolved
   runs.
 - An exact comparison of common checking calendars on a finite time grid for several read budgets,
-  with an independently checkable explanation of the selected calendars.
+  with an independently checkable explanation of the selected calendars. Independently
+  reconstruct discovery times and read counts from the timelines.
 - A comparison against evenly spaced checks on separate histories, including sensitivity to
   incomplete observations and unsuccessful reads.
-
-## Handoff
-
-The timeline definitions determine which results are visible at each simulated check. The planner
-depends on replay costs, while independent validation must reconstruct discovery times and read
-counts without relying on the planner's calculations.
 
 ## Acceptance criteria
 

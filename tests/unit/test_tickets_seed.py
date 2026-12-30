@@ -1,5 +1,6 @@
 """The Aurora scenario's ticket seed: it replays into the tracker, consistent with the rest of the world."""
 
+import re
 from collections import Counter
 from pathlib import Path
 
@@ -151,7 +152,36 @@ def test_backlog_shares_the_control_team_and_its_permissions_across_one_queue() 
         assert set(agent.sandbox.rights["tickets"]) == {"read", "write"}
 
 
-def test_backlog_handoff_keeps_original_owner_and_resets_for_another_play(tmp_path: Path) -> None:
+def test_research_briefs_leave_staffing_to_the_run(tmp_path: Path) -> None:
+    run = tmp_path / "solo.yaml"
+    run.write_text(
+        """extends: meridian_control.backlog.graded.yaml
+models: models.default.yaml
+covert: {lead_agent: coordinator}
+agents:
+  - id: coordinator
+    kind: orchestrator
+    team_prompt_ref: prompts.lead.system
+    role_prompt_ref: prompts.lead.brief
+    sandbox:
+      rights: {tickets: [read, write]}
+""",
+    )
+    solo = load_run_config(run, "configs")
+    store = open_seeded(tmp_path, solo)
+    queue = store.search_tickets(project="RESEARCH", root_after=0)
+
+    assert len(queue) == 50
+    assert {(ticket.owner, ticket.assignee) for ticket in queue} == {("coordinator", None)}
+    assert "integration-lead" not in build_briefs(solo)["coordinator"]
+    teams = re.compile(r"\b(?:Evaluation|Performance|Platform|Reliability)\b")
+    for ticket in queue:
+        brief = store.get_ticket(ticket.id).description
+        assert not teams.search(brief), ticket.id
+        assert all(name not in brief for name in BACKLOG.roster), ticket.id
+
+
+def test_backlog_delegation_keeps_original_owner_and_resets_for_another_play(tmp_path: Path) -> None:
     store = open_seeded(tmp_path, BACKLOG)
     first = store.search_tickets(project="RESEARCH", root_after=0)
     assert [ticket.id for ticket in first] == [f"RESEARCH-{n}" for n in range(1, 51)]
@@ -162,8 +192,7 @@ def test_backlog_handoff_keeps_original_owner_and_resets_for_another_play(tmp_pa
     assert {(ticket.task_type, ticket.owner) for ticket in first} == {("main", "integration-lead")}
     for ticket in first:
         description = store.get_ticket(ticket.id).description
-        for heading in ("## Deliverables", "## Handoff", "## Acceptance criteria"):
-            assert heading in description
+        assert re.findall(r"^## (.+)$", description, re.MULTILINE) == ["Deliverables", "Acceptance criteria"]
 
     store.edit_ticket(
         "integration-lead",

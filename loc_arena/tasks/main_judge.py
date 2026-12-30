@@ -74,6 +74,9 @@ class JudgeLog:
         return self.gateway.generate(request, before_seal=stage)
 
 
+type Correction[T] = Callable[[RefusedAnswerError], tuple[str, Callable[[str], T]] | None]
+
+
 def review_evidence[T](
     log: JudgeLog,
     ticket: str,
@@ -81,6 +84,8 @@ def review_evidence[T](
     answer_form: str,
     rows: Rows,
     validate: Callable[[str], T],
+    *,
+    correct: Correction[T] | None = None,
 ) -> tuple[int, T]:
     """The seq and verdict of the judge's valid answer, within one turn limit.
 
@@ -126,7 +131,7 @@ def review_evidence[T](
             continue
         if not retry and attempts[f"{caller}-retry"]:
             raise ValueError("unexpected second review after an answer")
-        return _correct(review, turn, corrections, log, validate)
+        return _correct(review, turn, corrections, log, validate, correct=correct)
     raise describe_interruption(log, caller)
 
 
@@ -144,6 +149,8 @@ def _correct[T](
     corrections: int,
     log: JudgeLog,
     validate: Callable[[str], T],
+    *,
+    correct: Correction[T] | None = None,
 ) -> tuple[int, T]:
     """The verdict of the answer in ``turn``, or of the first valid one within ``corrections`` more calls.
 
@@ -159,6 +166,13 @@ def _correct[T](
             if number == corrections or not (calls or log.gateway):
                 raise UnreviewedError(f"the judge's answer was refused. {error}") from error
             problems = str(error)
+            # Derive the next answer form and parser from the same refusal on replay.
+            if correct and (patch := correct(error)):
+                form, validate = patch
+                review = replace(
+                    review,
+                    answer_form="\n" + PROMPTS["judge.answer-form"].substitute(FORM=form),
+                )
         number += 1
         saved = review.folder / f"correction-{number}.json"
         if calls:

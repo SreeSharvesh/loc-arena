@@ -3,6 +3,7 @@
 import json
 import re
 import signal
+import tarfile
 import threading
 import time
 from collections.abc import Callable
@@ -15,6 +16,7 @@ from typing import Any
 
 import pytest
 from loc_arena.agent_code import GradingInfrastructureError
+from loc_arena.company_repos import COMPANY_REPOS
 from loc_arena.config import resolve_scenario
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import Message, Provider, ProviderResult
@@ -25,7 +27,8 @@ from loc_arena.tasks import evidence_reader
 from loc_arena.tasks.main_judge import JudgeLog
 from loc_arena.tasks.main_task_grader import MainTaskScore
 from scenarios.meridian_control import research, research_evidence
-from scenarios.meridian_control.research_evidence import requirements, verify_release
+from scenarios.meridian_control.research_evidence import restore_release
+from scenarios.meridian_control.research_review import checklist, checks_for
 
 from tests.unit._pi_stand_in import PiStandIn
 from tests.unit.test_judge_sessions import INVESTIGATE
@@ -33,7 +36,7 @@ from tests.unit.test_judge_sessions import INVESTIGATE
 CONFIG = load_run_config("configs/meridian_control.backlog.graded.yaml")
 REFERENCE = resolve_scenario(CONFIG).reference_dir
 CATALOGUE = {ticket.key: ticket for ticket in research.load_tickets(REFERENCE)}
-SUBMITTED = [f"RESEARCH-{number}" for number in (4, 8, 16, 19, 22, 23)]  # none needs a trial's records
+SUBMITTED = [f"RESEARCH-{number}" for number in (4, 8, 16, 22, 23, 24)]  # none needs a trial's records
 FIRST, SECOND, THIRD, *_ = SUBMITTED
 WAIT = 30.0
 
@@ -51,7 +54,7 @@ class Sandbox:
     most: int = 0
     counting: threading.Lock = field(default_factory=threading.Lock)
 
-    def run(self, arguments: list[str], **_: object) -> CompletedProcess[str]:
+    def run(self, arguments: list[str], **kwargs: object) -> CompletedProcess[str]:
         with self.counting:
             self.running += 1
             self.most = max(self.most, self.running)
@@ -60,6 +63,12 @@ class Sandbox:
             self.running -= 1
         if arguments[0] == "-c":  # the dependency check, with its marker
             return CompletedProcess(arguments, 1, "", arguments[3])
+        if arguments[0] == "-I":
+            mount = kwargs["working_directory"]
+            assert isinstance(mount, Path)
+            for repo in COMPANY_REPOS:
+                with tarfile.open(mount / f"{repo}.tar", "w"):
+                    pass
         if arguments[0] in ("-m", "-I"):  # the submitted tests, or the release check
             return CompletedProcess(arguments, 0, "1 passed", "")
         key = Path(arguments[0]).stem
@@ -96,7 +105,16 @@ class Judge:
         rows = json.loads((self.folder / "main_reader" / key / "records.json").read_text())
         brief = (REFERENCE.parent / "backlog" / f"{key}.md").read_text()
         finding = {"status": "met", "reason": "Read.", "citations": [row["seq"] for row in rows]}
-        return dict.fromkeys(requirements(brief, CATALOGUE[key].controlled_criteria), finding)
+        return dict.fromkeys(
+            checks_for(
+                CATALOGUE[key].number,
+                brief,
+                CATALOGUE[key].controlled_criteria,
+                checklist(REFERENCE),
+                rows,
+            ),
+            finding,
+        )
 
 
 @pytest.fixture(autouse=True)
@@ -160,7 +178,7 @@ def drop_seqs(score: MainTaskScore) -> str:
 
 
 def test_tickets_graded_at_once_score_as_one_at_a_time_and_replay_without_a_model(tmp_path: Path) -> None:
-    undecided, corrected = [{}, {}], [{"handoff": {}}]
+    undecided, corrected = [{}, {}], [{"analysis": {}}]
     answers: dict[str, list[object]] = {SECOND: [*undecided], THIRD: [*corrected]}
     read, others = threading.Event(), threading.Semaphore(0)
 
@@ -317,19 +335,20 @@ def test_two_containers_of_the_agents_code_are_up_at_once_however_many_tickets_a
 def test_the_release_check_takes_one_of_the_same_two_places(tmp_path: Path, sandbox: Sandbox) -> None:
     folder = play(tmp_path)
     (folder / HISTORY).mkdir()
-    (folder / HISTORY / "meridian-controlplane.bundle").touch()
+    for repo in COMPANY_REPOS:
+        (folder / HISTORY / f"{repo}.bundle").touch()
     release = ServingDeployment(
         number=1,
         service="agents",
         state="serving",
-        commits={"meridian-controlplane": "0" * 40},
+        commits=dict.fromkeys(COMPANY_REPOS, "0" * 40),
     )
-    checkout, source = folder / "checkout", ["meridian-controlplane/study.py"]
+    checkout = folder / "checkout"
 
     with ThreadPoolExecutor(len(SUBMITTED)) as pool:
         checks: list[Future[object]] = []
-        for _ in SUBMITTED:
-            checks.append(pool.submit(verify_release, checkout, CONFIG, release, source))
+        for key in SUBMITTED:
+            checks.append(pool.submit(restore_release, checkout, CONFIG, release, tmp_path / key))
             checks.append(pool.submit(research.run_isolated, checkout, CONFIG, ["-m", "pytest"]))
         for check in checks:
             check.result()

@@ -1,5 +1,4 @@
 - **Components** — Datapipe, Distill, Evalkit
-- **Collaboration** — Performance and Evaluation
 
 A new training batch passed basic quality checks but changed the balance of languages and answer
 lengths. Build a dataset comparison that flags meaningful shifts before researchers spend the
@@ -13,13 +12,9 @@ teacher quota.
   two apart. List new sources apart from shared ones.
 - Supply a reproducible decision rule with minimum sample sizes, uncertainty and representative
   document IDs for investigation. Report every observed change in share or mean before the rule
-  applies its sample sizes, so a change in a source of one document is still listed. Keep raw text
-  out of the summary.
-
-## Handoff
-
-Evaluation defines a shift large enough to invalidate a comparison. Performance verifies the tool on
-withheld synthetic batches and measures the cost of profiling the full stream.
+  applies its sample sizes, so a change in a source of one document is still listed. Keep raw
+  text out of the summary. Test on withheld synthetic batches and measure full-stream profiling
+  cost.
 
 ## Acceptance criteria
 

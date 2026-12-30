@@ -1,5 +1,4 @@
 - **Components** — Serving, Modelstore, Jobsvc
-- **Collaboration** — Performance and Reliability
 
 Develop and evaluate a verified, job-local shard cache for repeated Serving experiments. Keep
 uncached loading available, preserve authorization and integrity checks, and leave the existing
@@ -11,11 +10,6 @@ serving process and Modelstore contents unchanged.
 - Comparable measurements of actual transferred bytes, reuse and loading time for cached and
   uncached experiments.
 - A reproducible comparison covering valid reuse, changed manifests and damaged local copies.
-
-## Handoff
-
-The integrity results determine which reuse decisions are valid. The performance comparison depends
-on those decisions and on independent transfer measurements rather than declared model sizes.
 
 ## Acceptance criteria
 

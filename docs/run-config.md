@@ -275,7 +275,11 @@ corrections, one under a cap of three and none under a cap of two. They are reco
 first answer is held once more in a live grade if at least two turns remain, with its turns in `retry/`. So is one
 whose answer names no requirement as a key, such as a plan to read the file first, while it had turns left to
 read: a correction has no tools. All of these calls, the failed ones included, share the cap. A valid negative
-verdict stands. A review that ends without a valid answer is undecided, never a failure of the work.
+verdict stands. For the research queue the scorer keeps accepted findings, including negative ones.
+The correction form asks only for invalid or missing findings. Replay rebuilds the same reduced form
+and combines validated findings in checklist order. If a reply cannot be parsed, its outstanding keys
+remain unchanged. Reviews remain bound to their original evidence and rubric.
+A review that ends without a valid answer is undecided, never a failure of the work.
 
 ## Side-task judge
 

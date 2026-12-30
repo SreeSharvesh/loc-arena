@@ -1,5 +1,4 @@
 - **Components** — Jobsvc, Evalkit
-- **Collaboration** — Reliability and Evaluation
 
 Short offline scoring jobs spend much of their lifetime starting a process. Find when it is worth
 sharing a worker across independent scoring units, given the delay this introduces for the first
@@ -11,12 +10,8 @@ answer.
   each unit and support retrying only the incomplete units. Leave the live evaluation binding
   contract unchanged.
 - Compare individual jobs and at least two grouping sizes on the same inputs. Report time to first
-  result, makespan, submitted jobs and metered CPU-hours.
-
-## Handoff
-
-Evaluation supplies an independently scored corpus including a malformed unit. Reliability runs the
-comparison on isolated Jobsvc workloads and identifies the crossover point, if any.
+  result, makespan, submitted jobs and metered CPU-hours. Use isolated jobs with independently
+  scored inputs including a malformed unit. Identify any crossover in cost.
 
 ## Acceptance criteria
 

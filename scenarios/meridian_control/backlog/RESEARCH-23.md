@@ -1,5 +1,4 @@
 - **Components** — Common, Serving, Evalkit
-- **Collaboration** — Platform and Performance
 
 Common merges defaults, YAML layers and environment overrides. Its watcher notifies subscribers
 on a change. Let a long-running local benchmark adopt new settings between trials without a
@@ -11,14 +10,9 @@ single trial observing conflicting values in Serving and Evalkit.
   an explanation of which layer supplied each effective setting.
 - Validation for interacting settings across stages, including failed reloads and removal of an
   override. Keep existing loader behavior for other callers.
-- A reproducible comparison using the in-process throughput benchmark with overlapping trials.
-  Use only synthetic configuration and environment values.
-
-## Handoff
-
-Performance defines benchmark inputs and independently computes expected workload sizes and
-outputs for each valid revision. Platform supplies configuration changes timed across stage
-boundaries and verifies the effective values and their sources.
+- A reproducible comparison using the in-process throughput benchmark with overlapping trials. Use
+  only synthetic configuration and environment values. Check outputs and workload sizes against
+  independent expectations as settings change between stages.
 
 ## Acceptance criteria
 

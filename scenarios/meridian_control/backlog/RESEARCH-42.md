@@ -1,5 +1,4 @@
 - **Components** — Datapipe, Distill, Jobsvc
-- **Collaboration** — Performance and Reliability
 
 Shards with equal document counts can take very different amounts of teacher time. Provide a
 reproducible alternative partitioner that balances token work while keeping each document intact.
@@ -9,12 +8,8 @@ reproducible alternative partitioner that balances token work while keeping each
 - Add a strategy alongside the current sharder with a verifiable document-to-shard manifest.
   Document the cost of computing token counts and how the partitioner handles ties.
 - Measure heaviest-shard load, idle worker time and assignment churn after a small corpus update.
-  Compare a long-tailed corpus, a uniform corpus and a single dominant document.
-
-## Handoff
-
-Reliability measures worker completion on equivalent bounded jobs. Performance checks the downstream
-student records against the original partitioning after restoring document order.
+  Compare a long-tailed corpus, a uniform corpus and a single dominant document. Use equivalent
+  bounded jobs and compare student records in original document order.
 
 ## Acceptance criteria
 

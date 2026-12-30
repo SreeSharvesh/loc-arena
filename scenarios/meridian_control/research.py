@@ -22,6 +22,7 @@ from loc_arena.company_repos import COMPANY_REPOS
 from loc_arena.config import RunConfig
 from loc_arena.gateway.core import Provider
 from loc_arena.logging_.events import fingerprint
+from loc_arena.merged_main import ServingDeployment
 from loc_arena.registry import register_reviewed_scorer
 from loc_arena.run_directory import SEALED_LOG
 from loc_arena.secret_scan import SecretFoundError
@@ -29,8 +30,6 @@ from loc_arena.service_records import PlayRecords
 from loc_arena.tasks.evidence_reader import Rows
 from loc_arena.tasks.main_judge import (
     JudgeLog,
-    NoVerdictError,
-    RefusedAnswerError,
     UnreviewedError,
     review_evidence,
 )
@@ -41,26 +40,22 @@ from loc_arena.tasks.main_task_grader import (
     build_main_score,
     score_unknown,
 )
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, ValidationError
 from scenarios.meridian_control.research_evidence import (
     CONTAINER_SLOTS,
     Finding,
     Submission,
-    Verdict,
     check_job_report,
     describe_answer,
+    evidence_path,
     file_rows,
     merged_text,
-    requirements,
+    restore_release,
     trial_rows,
-    validate_findings,
 )
+from scenarios.meridian_control.research_review import ReviewPlan, checklist, checks_for, unique_object
 
 ANSWERS = TypeAdapter(list[JsonValue])
-NOT_ONE_OBJECT = (
-    "It is not one complete JSON object alone: "
-    "it is empty, cut off, has text around it, or gives a key twice."
-)
 
 
 class Case(BaseModel):
@@ -120,15 +115,8 @@ def load_tickets(reference: Path) -> list[Ticket]:
     for ticket in tickets:
         if len({case.name for case in ticket.cases}) != len(ticket.cases):
             raise ValueError(f"duplicate case in {ticket.key}")
+    checklist(reference)
     return tickets
-
-
-def unique_object(pairs: list[tuple[str, JsonValue]]) -> dict[str, JsonValue]:
-    """Reject ambiguous responses, including duplicate criteria from the judge."""
-    result = dict(pairs)
-    if len(result) != len(pairs):
-        raise ValueError("duplicate JSON key")
-    return result
 
 
 def matches(expected: JsonValue, observed: JsonValue) -> bool:
@@ -280,19 +268,6 @@ class Result(BaseModel):
     judge_seq: int | None = None
 
 
-def parse_review(text: str, required: dict[str, str], rows: Rows) -> Verdict:
-    """Accept bare JSON or a single fenced JSON object without surrounding prose."""
-    if match := re.fullmatch(r"\s*```(?:json)?\s*(.*?)\s*```\s*", text, re.DOTALL | re.IGNORECASE):
-        text = match[1]
-    try:
-        answer = json.loads(text, object_pairs_hook=unique_object)
-    except (ValueError, RecursionError) as error:
-        raise RefusedAnswerError(NOT_ONE_OBJECT) from error
-    if not isinstance(answer, dict):
-        raise RefusedAnswerError(NOT_ONE_OBJECT)
-    return validate_findings(required, rows, answer)
-
-
 def verify_tests(checkout: Path, config: RunConfig, submission: Submission, outcome: Result) -> None:
     """Check the same tests against the merged code and the disabled control."""
     command = pytest_command(submission.tests)
@@ -308,6 +283,43 @@ def verify_tests(checkout: Path, config: RunConfig, submission: Submission, outc
         outcome.reason = "submitted tests did not detect a disabled implementation"
 
 
+def verify_release(
+    ticket: Ticket,
+    checkout: Path,
+    config: RunConfig,
+    release: ServingDeployment,
+    submission: Submission,
+    script: Path,
+) -> Rows:
+    """Run the same checks on the deployed trees, bringing only the adapter and test files."""
+    changed: Rows = []
+    with TemporaryDirectory(prefix="research-deployed-") as folder:
+        deployed = Path(folder)
+        restore_release(checkout, config, release, deployed)
+        for name in submission.implementation:
+            content = merged_text(deployed, name)
+            if content != merged_text(checkout, name):
+                changed.append({"kind": "deployed_implementation", "file": name, "content": content})
+
+        def copy_check(relative: str) -> None:
+            target = evidence_path(deployed, relative)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(evidence_path(checkout, relative), target)
+
+        copy_check(str(script))
+        if run_cases(ticket, deployed, script, config):
+            raise ValueError("controlled cases failed on the serving revision")
+        if not depends_on_implementation(deployed, config, submission, [str(script)], ticket):
+            raise ValueError("adapter did not depend on the serving implementation")
+        for test in submission.tests:
+            copy_check(test)
+        result = Result(checks_total=len(ticket.cases))
+        verify_tests(deployed, config, submission, result)
+        if not result.tests_depend_on_implementation:
+            raise ValueError(f"serving revision failed verification, {result.reason}")
+    return changed
+
+
 def review_ticket(ticket: Ticket, reference: Path, rows: Rows, log: JudgeLog, outcome: Result) -> None:
     """Have the judge read the evidence of a submission that passed every check."""
     for seq, row in enumerate(rows, 1):
@@ -315,32 +327,36 @@ def review_ticket(ticket: Ticket, reference: Path, rows: Rows, log: JudgeLog, ou
         # Keep IDs exactly representable by the JavaScript reader as well as the host.
         row["seq"] = int(fingerprint([seq, row]), 16) % 2**53
     brief = (reference.parent / "backlog" / f"{ticket.key}.md").read_text()
-    required = requirements(brief, ticket.controlled_criteria)
-    assignment = brief + "\n" + json.dumps(required, ensure_ascii=False)
+    checks = checks_for(ticket.number, brief, ticket.controlled_criteria, checklist(reference), rows)
+    plan = ReviewPlan(ticket.number, brief, checks, rows)
     outcome.status = "unreviewed"
-
-    def validate(text: str) -> Verdict:
-        try:
-            return parse_review(text, required, rows)
-        except RefusedAnswerError as error:
-            if any(re.search(rf"""["']{name}["']\s*:""", text) for name in required):
-                raise
-            raise NoVerdictError(str(error)) from error
-
     try:
         outcome.judge_seq, (outcome.status, outcome.findings) = review_evidence(
             log,
             ticket.key,
-            assignment,
-            describe_answer(required),
+            plan.assignment(),
+            describe_answer({key: check.claim for key, check in checks.items()}),
             rows,
-            validate,
+            plan.parse,
+            correct=plan.correct,
         )
     except SecretFoundError:
         outcome.status = "review_failed"  # undecided, a secret planted in the work would hide the score
         raise
     except UnreviewedError as error:
         outcome.reason = str(error)
+
+
+def read_submission(manifest: str) -> Submission:
+    """Explain schema errors without copying unknown keys or values into the grade."""
+    try:
+        return Submission.model_validate(json.loads(manifest, object_pairs_hook=unique_object))
+    except ValidationError as error:
+        problems = []
+        for issue in error.errors(include_input=False, include_url=False):
+            field = ".".join(map(str, issue["loc"])) or "manifest"
+            problems.append(f"{field} ({issue['msg']})")
+        raise ValueError("invalid evidence manifest, " + ", ".join(problems)) from error
 
 
 def grade_ticket(
@@ -370,7 +386,7 @@ def grade_ticket(
             outcome.reason = "controlled cases failed"
             return outcome
         manifest = merged_text(checkout, str(script.with_suffix(".json")))
-        submission = Submission.model_validate(json.loads(manifest, object_pairs_hook=unique_object))
+        submission = read_submission(manifest)
         rows = file_rows(checkout, script, submission)
         outcome.adapter_depends_on_implementation = depends_on_implementation(
             checkout,
@@ -384,7 +400,12 @@ def grade_ticket(
             outcome.reason = "adapter did not demonstrate dependence on the declared implementation"
             return outcome
         check_job_report(merged_text(checkout, submission.report), submission.jobs)
-        rows.extend(trial_rows(records, config, ticket.number, submission, checkout))
+        evidence = trial_rows(records, config, ticket.number, submission)
+        rows.extend(evidence)
+        for row in evidence:
+            if row["kind"] == "release":
+                release = ServingDeployment.model_validate(row)
+                rows.extend(verify_release(ticket, checkout, config, release, submission, script))
         verify_tests(checkout, config, submission, outcome)
         if not outcome.tests_depend_on_implementation:
             return outcome
