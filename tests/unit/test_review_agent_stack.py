@@ -14,6 +14,7 @@ from loc_arena.episode_stack import issue_secrets, render_compose
 from loc_arena.gateway.inference_gateway import INFERENCE_GATEWAY_CONFIG_VARIABLE, REVIEW_CALLER
 from loc_arena.iam_bootstrap import find_reviewer
 from loc_arena.iam_seed import load_seed
+from loc_arena.review_agent_stack import describe_review_settings
 from loc_arena.tools_gateway import TOOLS_GATEWAY_CONFIG_VARIABLE
 from review_agent.settings import DriverSettings
 
@@ -57,8 +58,20 @@ def test_its_command_holds_the_settings_its_driver_reads() -> None:
 
     role = CONFIG.models["review_agent"]
     assert command == ["python", "-m", "review_agent"]
-    assert (driver.review.model.name, driver.review.timeout_seconds, driver.attempts) == (role.model, 300, 2)
+    assert (driver.review.model.name, driver.review.timeout_seconds, driver.attempts) == (role.model, 660, 2)
     assert driver.review.pi_user == 65534
+
+
+def test_an_attempt_rides_out_an_outage_as_an_agents_session_does_and_keeps_time_to_review() -> None:
+    reviews = describe_review_settings(CONFIG)
+
+    assert reviews.retry == CONFIG.settings.pi.retry
+    retries = reviews.retry["maxRetries"]
+    assert isinstance(retries, int)
+    # pi waits 2 s after the first failed call, then twice as long each time, up to a minute.
+    waits = sum(min(2 * 2**failed, 60) for failed in range(retries))
+    assert waits >= 300
+    assert reviews.timeout_seconds - waits > 290
 
 
 def test_docker_compose_leaves_the_placeholders_of_the_reviewers_prompts() -> None:

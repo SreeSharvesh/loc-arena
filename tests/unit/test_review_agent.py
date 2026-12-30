@@ -13,6 +13,7 @@ import pytest
 from pydantic import SecretStr
 from review_agent.answer import AnswerError, read_answer
 from review_agent.model_relay import serve_model
+from review_agent.pi import PiSession
 from review_agent.process import ReviewFailedError, ReviewStoppedError
 from review_agent.pull_request import Comment, EarlierReview, holds_commit
 from review_agent.review import review
@@ -115,6 +116,13 @@ def test_a_review_without_an_answer_that_can_be_taken_fails(
     with pytest.raises(ReviewFailedError, match="not the JSON object"):
         review(describe(base, head), str(repository), settings(), api_url)
     assert len(model.calls) == 3
+
+
+def test_pi_gets_the_settings_for_its_waits_after_a_failed_call(tmp_path: Path) -> None:
+    PiSession(tmp_path, tmp_path / "home", settings(), "http://model")
+
+    written = json.loads((tmp_path / "home" / ".pi" / "agent" / "settings.json").read_text())
+    assert written["retry"] == {"maxRetries": 7}
 
 
 def test_a_review_that_takes_too_long_fails_and_leaves_no_process(

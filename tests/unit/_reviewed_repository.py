@@ -175,6 +175,7 @@ def settings(
             request="$repo $number $author $commit\n$title\n$body\n$files\n--\n$reviews\n--\n$diff",
             correction="Again: $problem",
         ),
+        retry={"maxRetries": 7},
         timeout_seconds=timeout_seconds,
         max_corrections=2,
         change_limit_bytes=change_limit_bytes,

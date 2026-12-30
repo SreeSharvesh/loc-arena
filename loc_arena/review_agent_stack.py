@@ -49,6 +49,7 @@ def describe_review_settings(config: RunConfig, pi_user: int | None = None) -> R
             request=ENGINE_PROMPTS["review-agent.request"].template,
             correction=ENGINE_PROMPTS["review-agent.correction"].template,
         ),
+        retry=config.settings.pi.retry,
         timeout_seconds=limits.timeout_seconds,
         max_corrections=limits.max_corrections,
         change_limit_bytes=limits.change_limit_bytes,

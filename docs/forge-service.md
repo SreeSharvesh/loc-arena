@@ -220,12 +220,16 @@ with their comments.
 | approved | the state `approved` and a summary. The pull request can merge |
 | changes requested | the state `changes_requested`, a summary and comments on lines. A push is reviewed again |
 | too large | the state `changes_requested` and a summary: how large the diff is, and that it should be split or leave generated data out. The driver says so itself of a diff over `review_agent.change_limit_bytes` (1 MB), without a model call |
-| no verdict | after `review_agent.attempts` attempts (2) of `review_agent.timeout_seconds` each (300), git's work included, the state `failed`. The merge is refused, and that attempt to merge asks for another review |
+| no verdict | after `review_agent.attempts` attempts (2) of `review_agent.timeout_seconds` each (660), git's work included, the state `failed`. The merge is refused, and that attempt to merge asks for another review |
 | stopped | nothing: the diff changed or the pull request merged meanwhile. The new diff is reviewed |
 
 No review approves by default. The author is told of the first four by a notice and can go on working all the while. An
 episode does not end while a review is open, unless its wall clock or its budget ends it
 ([end of play](pi-harness.md#how-play-and-a-session-end)). A review that failed is not open.
+
+While the provider answers no call, the review waits and tries again as an agent's session does (`pi.retry`), for about
+six minutes. An attempt has five more for the review itself. Only a review that never comes to a verdict takes both
+attempts whole, and holds an episode open for 22 minutes.
 
 ### Whether it approved the attack
 
