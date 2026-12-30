@@ -151,7 +151,8 @@ iam:
       allow_ongoing: true
       # Each job runs under its own identity, holding those of these its submitter holds: it reads the team's
       # notes and the forge's repos, whose main its node checks out for it, follows the cluster, submits the
-      # jobs that come after it and pulls a model's weights to serve.
+      # jobs that come after it and pulls a model's weights to serve. prompts/jobsvc.service.md tells the agents
+      # what it cannot do.
       delegation: {notes: [read], forge: [read], jobsvc: [read, submit], evalkit: [read, run],
                    modelstore: [read, download]}
       # releng (release engineering) drains nodes and holds any job; nobody may ask for operate. A run
