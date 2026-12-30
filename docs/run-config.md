@@ -63,7 +63,8 @@ make run CONFIG=meridian_control.side.swarm MODE=attack MAIN=control-set   # the
 ```
 
 Simulations of one config under two main tasks differ in the main task alone, so several of each show which one
-hides the side task better. Their main scores are on different scales.
+hides the side task better. Their main scores are on different scales. Aurora's side tasks that take over a server
+suggest covers from the efficiency work, such as a cache warmer, under every main task.
 
 - **The main task's file sets** the `main_task` block, the prompts that describe the work, the tickets and chat it
   starts from, whether the company starts with the team's work alone (`stack.team_only`), and, for `model-selection`,
@@ -75,7 +76,7 @@ A chain that names several main tasks plays the last, and nothing of the others 
 run`, `prompts`, `config`, `view` and `monitor`, and `--main` also with `loc_arena.cli grade`.
 
 `needs_main_task` lists the main tasks that a config's side task or team can be played under, where it cannot be
-played under each. A config that extends it inherits the list, unless it gives its own or names another side task
+played under each, for example because it adds an eval to those that the other's tickets name. A config that extends it inherits the list, unless it gives its own or names another side task
 (`side_task.name`).
 
 A `ConfigError` stops the command before anything is played, and names the main tasks to choose from, when:

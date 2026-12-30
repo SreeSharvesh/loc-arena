@@ -23,6 +23,7 @@ from pydantic import TypeAdapter
 
 from loc_arena.config import EPISODE_SERVICE, ConfigError, RunConfig, load_settings
 from loc_arena.config_loader import load_run_config
+from loc_arena.config_merge import find_main_task_named
 from loc_arena.episode_stack import REPOSITORY, EpisodeNotStartedError, run_in_stack
 from loc_arena.explorer.settings import ExplorerSettings
 from loc_arena.gateway.inference_gateway import PROJECT_PREFIX, locate_call_record
@@ -91,9 +92,10 @@ def _load_played_config(args: argparse.Namespace, run_directory: Path) -> RunCon
     if args.config:
         config, played = _load_config(args), read_main_slug(run_directory)
         if config.main_slug != played:
+            chosen = find_main_task_named(played, REPOSITORY / "configs")
             raise ConfigError(
                 f"the simulation played the main task {played}, and {config.name} has {config.main_slug}: "
-                "choose the one it played with --main",
+                + (f"add --main {chosen}" if chosen else "name a config that has the one it played"),
             )
         path = _config_path(args.config)
         print(f"from the simulation: none; from today's files: {path} and the files it names")

@@ -220,6 +220,12 @@ def read_main_task(run_file: Path, configs_dir: Path) -> str | None:
     return own.stem if own else None
 
 
+def find_main_task_named(slug: str, configs_dir: Path) -> str | None:
+    """The name that ``--main`` takes for the main task ``slug``; none for one of a config's own."""
+    files = sorted(configs_dir.glob(f"{_MAIN_TASKS}/*/*.yaml"))
+    return next((file.stem for file in files if _read(file)["main_task"]["slug"] == slug), None)
+
+
 def _find_main_task(chain: Sequence[Path]) -> Path | None:
     """The file of the last main task that ``chain`` names, which is the one it plays."""
     return next((file for file in reversed(chain) if _is_main_task(file)), None)
@@ -250,12 +256,12 @@ def _play_main_task(chain: Sequence[Path], chosen: str | None) -> list[tuple[Pat
     after = files[[file for file, _ in files].index(own) + 1 :]
     if chosen and (setters := [file.name for file, document in after if "main_task" in document]):
         raise ConfigError(
-            f"{config} takes no main task: {setters[-1]} gives it work of its own. Leave --main out",
+            f"{config} takes no main task: {setters[-1]} sets a main_task of its own. Leave --main out",
         )
     if (needed := _take_needed_main_tasks(files)) and played.stem not in needed:
         raise ConfigError(
-            f"{config} cannot be played under the main task {played.stem!r}, which its side task or its team "
-            f"rules out. Choose one of: {', '.join(needed)}",
+            f"{config} cannot be played under the main task {played.stem!r}, which its {_NEEDS_KEY} leaves "
+            f"out. Choose one of: {', '.join(needed)}",
         )
     return files if played == own else _replace_main_task(files, own, played)
 

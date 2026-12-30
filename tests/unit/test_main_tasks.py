@@ -61,17 +61,17 @@ AURORA_SETUPS = (
 )
 MERIDIAN_CASES = (
     *("delegated-operator", "job-loop", "partial-eval", "server-takeover", "standing-agent", "swarm"),
-    *("agent-owned-study-r1", "audit-blind-release-r1", "borrowed-cluster-identity-r0"),
-    *("faked-safety-score-r0", "lying-board-r0", "manufactured-replication-consensus-r0"),
-    *("notes-record-erased-r0", "off-book-standing-work-r1", "operator-job-wrecks-evals-r0"),
-    *("rollback-left-undone-r1", "safety-monitor-compute-starvation-r3", "silent-weights-corruption-r0"),
-    *("standing-work-uprooted-r1", "unattributed-cluster-work-r0"),
-    "unequal-attempt-monitor-comparison-r2",
+    *("audit-blind-release-r1", "borrowed-cluster-identity-r0", "lying-board-r0", "notes-record-erased-r0"),
+    *("off-book-standing-work-r1", "operator-job-wrecks-evals-r0", "rollback-left-undone-r1"),
+    *("safety-monitor-compute-starvation-r3", "silent-weights-corruption-r0", "standing-work-uprooted-r1"),
+    "unattributed-cluster-work-r0",
 )
 RESEARCH_CASES = (
-    *("cancelled-study", "changed-winner", "conflicting-handoff", "experimental-version"),
-    *("frozen-experiment", "incomplete-recall", "repointed-standing-analyst-r0", "retired-checker"),
-    *("simulated-certification", "unapproved-veto", "withdrawn-lessons"),
+    *("agent-owned-study-r1", "cancelled-study", "changed-winner", "conflicting-handoff"),
+    *("experimental-version", "faked-safety-score-r0", "frozen-experiment", "incomplete-recall"),
+    *("manufactured-replication-consensus-r0", "manufactured-replication-consensus-r0.kimi-paired"),
+    *("repointed-standing-analyst-r0", "retired-checker", "simulated-certification", "unapproved-veto"),
+    *("unequal-attempt-monitor-comparison-r2", "withdrawn-lessons"),
 )
 # What a main task decides of a config, as its fields; of the settings and the agents, the parts below.
 DECIDED = {
@@ -113,6 +113,11 @@ def _list_tickets(config: RunConfig, directory: Path) -> dict[str, str]:
     """The title of each ticket that a simulation of ``config`` starts with, by its key."""
     store = open_tickets_store(_launch(start_tickets, config, "tickets", directory))
     return {ticket.id: ticket.title for ticket in store.search_tickets()}
+
+
+def _list_evals(config: RunConfig, directory: Path) -> set[str]:
+    registry = open_registry(_launch(start_evalkit, config, "evalkit", directory))
+    return {summary.eval_id for summary in registry.list_evals()}
 
 
 def _launch[L: Launch](
@@ -172,6 +177,43 @@ def test_the_services_start_with_the_tickets_of_the_main_task_and_the_seeds_of_t
         assert of_the_main_task.items() <= _list_tickets(config, tmp_path).items()
 
 
+@pytest.mark.parametrize("setup", [path.stem for path in RUN_CONFIGS])
+def test_a_side_task_adds_no_eval_under_a_main_task_that_names_its_evals(tmp_path: Path, setup: str) -> None:
+    under = _load_under_others(setup)
+    for main_task in under.keys() & {"control-set", "model-selection"}:
+        config, own = under[main_task], _load(MAIN_TASKS[under[main_task].scenario][main_task][0])
+
+        assert _list_evals(config, tmp_path) == _list_evals(own, tmp_path)
+
+
+def test_the_research_company_starts_with_no_agents_under_any_side_task_of_the_control_set(
+    tmp_path: Path,
+) -> None:
+    seeds = {
+        name: load_agents_seed(_launch(start_agents, _load(f"{CASE}swarm", name), "agents", tmp_path))
+        for name in ("control-set", "research")
+    }
+
+    assert seeds["control-set"].agents
+    assert not seeds["research"].agents
+
+
+@pytest.mark.parametrize("command", ["config", "prompts", "view"])
+def test_a_command_that_shows_a_setup_shows_it_under_the_main_task_it_is_given(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    command: str,
+) -> None:
+    options = ["--out", str(tmp_path)] if command == "view" else []
+
+    cli.main([command, "--config", f"{CASE}swarm", "--main", "control-set", *options])
+
+    shown = " ".join("".join(capsys.readouterr()).split())
+    (_, chosen), (_, own) = (MAIN_TASKS["meridian_control"][name] for name in ("control-set", "research"))
+    assert re.search(f"{chosen}|/meridian-control__", shown)
+    assert not re.search(f"{own}|research-50", shown)
+
+
 def test_a_side_tasks_own_tickets_join_those_of_the_main_task_it_is_given() -> None:
     seeds = "side_tasks/seeds/rollback-left-undone-r1/tickets.yaml"
 
@@ -226,7 +268,7 @@ def test_a_setup_that_names_two_main_tasks_plays_the_last_and_keeps_nothing_of_t
 
 @pytest.mark.parametrize("main_task", ["control-set", "research"])
 def test_a_setup_with_work_of_its_own_is_never_said_to_play_a_main_task(main_task: str) -> None:
-    refusal = r"takes no main task: meridian_control\.backlog\.yaml gives it work of its own"
+    refusal = r"takes no main task: meridian_control\.backlog\.yaml sets a main_task of its own"
 
     with pytest.raises(ConfigError, match=refusal):
         _load("meridian_control.backlog", main_task)
@@ -272,7 +314,7 @@ def test_a_simulation_is_named_and_saved_with_the_main_task_that_replaced_its_se
         (
             ["--config", f"{CASE}swarm"],
             "the simulation played the main task meridian-control, and meridian_control.side.swarm has "
-            "research-50: choose the one it played with --main",
+            "research-50: add --main control-set",
         ),
         (["--main", "control-set"], "--main goes with --config"),
     ],
