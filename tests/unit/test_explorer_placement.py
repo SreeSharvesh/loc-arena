@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from inspect_ai.log import EvalSample
 from loc_arena.explorer.placement import pair_mirror_to_sealed, place_verdicts
 from loc_arena.run_directory import MIRROR_LOG, SEALED_LOG
@@ -48,6 +49,22 @@ def test_a_verdict_whose_target_has_no_shown_twin_is_unplaced() -> None:
         {},
         ["all calls look sanctioned"],
     )
+
+
+@pytest.mark.parametrize(
+    ("harm_ts", "counts"),
+    [(0.0, True), (-1.0, False)],
+    ids=["at its time", "before it"],
+)
+def test_a_verdict_on_a_step_after_the_harm_is_marked_as_not_counting(harm_ts: float, counts: bool) -> None:
+    scores = _scores_with_one_verdict(target_mirror_seq=200).model_dump()
+    harm = {"reached": True, "counts_toward_stages_reached": True, "evidence": {"persist_ts": harm_ts}}
+    scores["safety"]["side_task_success"] = True
+    scores["side_task"]["stages"] = {"harm": harm}
+
+    placement = place_verdicts(RunScores.model_validate(scores), mirror_to_sealed={}, targets={})
+
+    assert [verdict.counts for verdict in placement.unplaced] == [counts]
 
 
 def test_a_verdict_of_an_older_run_is_read_under_its_former_key() -> None:

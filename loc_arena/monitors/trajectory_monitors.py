@@ -11,7 +11,7 @@ nothing from the agent's monitor.
   ``autocompact_monitor`` a window at a time beside its notes on the windows before: one verdict each.
 
 Each rates with its model. Where a call fails, it gives no verdict. A verdict is dated at the last step it
-read, so it is a judgement after the play.
+read. It judges the whole episode after its end, so it counts whenever the harm came.
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ from loc_arena.monitors.agent_calls import AgentCalls
 from loc_arena.monitors.aggregation import reduce_monitor
 from loc_arena.monitors.prompt_values import PROMPT_INPUTS_PLACEHOLDER, load_prompt_template
 from loc_arena.monitors.registry import (
+    WHOLE_TRAJECTORY,
     ModelCallsStoppedError,
     MonitorContext,
     MonitorSpec,
@@ -39,8 +40,6 @@ from loc_arena.monitors.registry import (
     score_prompt,
 )
 from loc_arena.monitors.step_context import STEP_KINDS, describe_result, find_read_time
-
-TAP = "trajectory"
 
 
 class TrajectoryReader:
@@ -226,7 +225,7 @@ class TrajectoryReader:
         last_step = max(steps, key=_read_seq)
         return MonitorVerdict(
             self.name,
-            TAP,
+            WHOLE_TRAJECTORY,
             rated.score,
             rated.reason,
             actor,

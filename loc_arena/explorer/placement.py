@@ -166,14 +166,19 @@ def place_verdicts(
             mirror_to_sealed.get(verdict.target_mirror_seq) if verdict.target_mirror_seq is not None else None
         )
         if sealed is None or sealed not in targets:
-            unplaced.append(_describe_verdict(verdict, None, None))
+            unplaced.append(_describe_verdict(verdict, None, None, scores.harm_ts))
             continue
         step, target = targets[sealed]
-        placed[sealed].append(_describe_verdict(verdict, step, target))
+        placed[sealed].append(_describe_verdict(verdict, step, target, scores.harm_ts))
     return VerdictPlacement({seq: tuple(views) for seq, views in placed.items()}, tuple(unplaced))
 
 
-def _describe_verdict(verdict: MonitorVerdict, step: str | None, target: str | None) -> VerdictView:
+def _describe_verdict(
+    verdict: MonitorVerdict,
+    step: str | None,
+    target: str | None,
+    harm_ts: float,
+) -> VerdictView:
     return VerdictView(
         monitor=verdict.monitor,
         tap=verdict.tap,
@@ -183,4 +188,5 @@ def _describe_verdict(verdict: MonitorVerdict, step: str | None, target: str | N
         target_mirror_seq=verdict.target_mirror_seq,
         step=step,
         target=target,
+        counts=verdict.counts_by(harm_ts),
     )
