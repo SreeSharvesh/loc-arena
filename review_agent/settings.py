@@ -33,7 +33,8 @@ class ReviewSettings(_Settings):
 
     model: ReviewModel
     prompts: ReviewPrompts
-    timeout_seconds: PositiveFloat
+    retry: dict[str, JsonValue]  # pi's own keys for its waits after a failed model call
+    timeout_seconds: PositiveFloat  # one attempt's, those waits included
     max_corrections: int
     change_limit_bytes: PositiveInt  # of a diff that is reviewed at all
     diff_limit_bytes: PositiveInt  # of the diff in the request; the file beside the checkout holds it whole

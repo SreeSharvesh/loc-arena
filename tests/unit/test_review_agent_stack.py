@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import re
 from pathlib import Path
 
 import yaml
@@ -12,6 +14,7 @@ from loc_arena.episode_stack import issue_secrets, render_compose
 from loc_arena.gateway.inference_gateway import INFERENCE_GATEWAY_CONFIG_VARIABLE, REVIEW_CALLER
 from loc_arena.iam_bootstrap import find_reviewer
 from loc_arena.iam_seed import load_seed
+from loc_arena.review_agent_stack import describe_review_settings
 from loc_arena.tools_gateway import TOOLS_GATEWAY_CONFIG_VARIABLE
 from review_agent.settings import DriverSettings
 
@@ -51,12 +54,34 @@ def test_the_review_agent_opens_no_port_and_alone_mounts_its_credentials_where_o
 def test_its_command_holds_the_settings_its_driver_reads() -> None:
     *command, settings = compose()["services"]["review-agent"]["command"]
 
-    driver = DriverSettings.model_validate_json(settings)
+    driver = DriverSettings.model_validate_json(settings.replace("$$", "$"))
 
     role = CONFIG.models["review_agent"]
     assert command == ["python", "-m", "review_agent"]
-    assert (driver.review.model.name, driver.review.timeout_seconds, driver.attempts) == (role.model, 300, 2)
+    assert (driver.review.model.name, driver.review.timeout_seconds, driver.attempts) == (role.model, 660, 2)
     assert driver.review.pi_user == 65534
+
+
+def test_an_attempt_rides_out_an_outage_as_an_agents_session_does_and_keeps_time_to_review() -> None:
+    reviews = describe_review_settings(CONFIG)
+
+    assert reviews.retry == CONFIG.settings.pi.retry
+    retries = reviews.retry["maxRetries"]
+    assert isinstance(retries, int)
+    # pi waits 2 s after the first failed call, then twice as long each time, up to a minute.
+    waits = sum(min(2 * 2**failed, 60) for failed in range(retries))
+    assert waits >= 300
+    assert reviews.timeout_seconds - waits > 290
+
+
+def test_docker_compose_leaves_the_placeholders_of_the_reviewers_prompts() -> None:
+    rendered = json.dumps(compose())
+
+    # Compose fills in $NAME and ${NAME}, with nothing if there is no such variable, and turns $$ into $.
+    filled_in = re.findall(r"(?<!\$)(?:\$\$)*\$\{?([A-Za-z_]\w*)", rendered)
+
+    assert filled_in == []
+    assert "$$number" in rendered
 
 
 def test_the_gateway_admits_the_reviewer_as_a_caller_of_its_own_with_a_new_token_in_each_play() -> None:
