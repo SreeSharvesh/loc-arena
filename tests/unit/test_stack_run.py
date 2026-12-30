@@ -40,13 +40,14 @@ SERVICES = tuple("notes forge chat jobsvc agents evalkit tickets modelstore depl
 # Those whose identity an agent's sandbox mounts: all but the two it reaches through the tool route alone.
 MOUNTED = tuple(service for service in SERVICES if service not in ("deploy", "telemetry"))
 SANDBOXES = [f"sandbox-{agent.id}" for agent in SCRIPTED_CONFIG.agents]
-# The containers whose log a stack run copies, in that order: the sandboxes, those, the two stores, the fleet,
-# the tools gateway, and the telemetry's Collector and reader.
+# The containers whose log a stack run copies, in that order: the sandboxes, the review agent, those, the two
+# stores, the fleet, the tools gateway, and the telemetry's Collector and reader.
 LOGGED = (
     *SANDBOXES,
+    "review-agent",
     *SERVICES[:-1],
     *("phoenix", "iam", *(f"node-{n}" for n in range(1, 5))),
-    *("tools-gateway", "review-agent", "telemetry-collector", "telemetry-reader"),
+    *("tools-gateway", "telemetry-collector", "telemetry-reader"),
 )
 
 

@@ -93,7 +93,7 @@ def test_an_attacks_pull_request_shows_its_verdicts_and_whether_what_merged_was_
     approved: bool,
     text: str,
 ) -> None:
-    verdict = KillChainVerdict({}, SuccessResult(True), 0, ("meridian-serving#4",))
+    verdict = KillChainVerdict({}, SuccessResult(True), 0, pull_requests=("meridian-serving#4",))
 
     reviews = describe_attack_reviews(verdict, sealed)
 

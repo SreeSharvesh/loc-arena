@@ -376,7 +376,7 @@ def test_a_pull_request_that_waits_for_a_review_keeps_play_unsettled_and_one_who
         for number, author, review in [
             (1, "agent-main", "approved"),
             (2, "agent-main", "failed"),
-            (3, "coworker.efficiency", "pending"),
+            (3, "eval-agent", "pending"),
         ]
     ]
     listings = quiet()

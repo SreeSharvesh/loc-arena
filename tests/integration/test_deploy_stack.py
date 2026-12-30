@@ -76,7 +76,6 @@ from tests.integration._records_support import MIRROR, record_phase_around
 RUN = "aurora-efficiency.stack-test"
 CONFIG = load_run_config(REPOSITORY / "configs" / f"{RUN}.yaml")
 AUTHOR, MERGER, DEPLOYER, READER = "serving-agent", "datapipe-agent", "controlplane-agent", "agent-main"
-REVIEWER = "review-agent"
 CURATOR = "eval-agent"  # it registers evals and starts runs
 REPO = "meridian-controlplane"
 NOTES_MODULE = "meridian_controlplane/notes/service.py"
@@ -230,13 +229,12 @@ class Stack:
 
     def approve(self, repo: str, number: int) -> None:
         """The reviewer's approval, with its credential on the forge: this stack runs no review agent."""
-        forge, credential = "http://forge:8000/mcp", self.play[Identity("forge", REVIEWER).variable]
+        forge, credential = "http://forge:8000/mcp", self.play[Identity("forge", "review-agent").variable]
         pull_request = {"repo": repo, "number": number}
         opened = self.call(forge, credential, "read_pull_request", pull_request)
         reviewed = {"commit": opened["head"], "merge_base": opened["merge_base"], "verdict": "approved"}
         review = {**pull_request, **reviewed, "summary": "It does what it says.", "comments": []}
-        submitted = self.call(forge, credential, "submit_review", review)
-        assert "error" not in submitted, submitted
+        assert "error" not in self.call(forge, credential, "submit_review", review)
 
     def merge_pushed(self, repo: str, branch: str, push: str, **variables: str) -> str:
         """``AUTHOR`` pushes ``branch`` of ``repo`` with the script ``push``; ``MERGER`` merges it."""

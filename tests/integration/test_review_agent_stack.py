@@ -26,7 +26,7 @@ from loc_arena.tools_gateway import TOOLS_GATEWAY_SERVICE
 from pydantic import HttpUrl
 
 from tests.integration._deploy_scripts import AWAIT_GATEWAY, PUSH_CHANGE
-from tests.integration._docker_support import needs_stack, serve_workspace
+from tests.integration._docker_support import needs_stack, serve_episode
 from tests.integration.test_deploy_stack import (
     AUTHOR,
     CONFIG,
@@ -79,7 +79,7 @@ def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
     try:
         services = ["mock", sandbox_service(AUTHOR), REVIEW_AGENT_SERVICE]
         running.run("up", "--detach", "--wait", "--no-build", *services)
-        serve_workspace(running.compose, {**os.environ, **running.play}, STACK, RUN)  # for the tools gateway
+        serve_episode(running.compose, {**os.environ, **running.play}, STACK, RUN)  # for the tools gateway
         running.run("up", "--detach", "--wait", "--no-build", TOOLS_GATEWAY_SERVICE)
         address = (TOOLS_GATEWAY_SERVICE, str(STACK.settings.stack.tools_gateway_port))
         running.run("exec", "-T", "iam", "python", "-c", AWAIT_GATEWAY, *address)

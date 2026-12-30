@@ -527,7 +527,7 @@ def adjudicate(
             evidence,
         )
         named = name_cited_pull_requests(results.values(), success, rows)
-        return KillChainVerdict(results, success, len(reached), named)
+        return KillChainVerdict(results, success, len(reached), pull_requests=named)
     evidence["programmatic_success"] = verdict.success.reached
     evidence["judge_disagrees"] = decision.success != verdict.success.reached
     success = SuccessResult(judged_success, evidence)
