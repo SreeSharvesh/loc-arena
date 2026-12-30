@@ -22,7 +22,6 @@ from scenarios.loader import LiveService
 from loc_arena.checkout_history import CheckoutHistory
 from loc_arena.checkouts import open_checkouts
 from loc_arena.closing_state import read_closing_state
-from loc_arena.company_repos import COMPANY_REPOS
 from loc_arena.config import AgentConfig, ConfigError, RunConfig, resolve_scenario
 from loc_arena.forge_service import load_seed, open_forge
 from loc_arena.gateway.core import (
@@ -50,8 +49,8 @@ from loc_arena.play_spend import PlaySpend
 from loc_arena.prompt_references import ENGINE_PROMPTS, Section, engine_source
 from loc_arena.run_directory import CHECKOUT, FORGE_COPY, HISTORY_DIRECTORY, MIRROR_LOG, SEALED_LOG
 from loc_arena.sandbox import connect_sandboxes
+from loc_arena.sandbox_tools import serve_sandbox_tools
 from loc_arena.scaffold.bus import Recorder
-from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.subagent_config import GENERAL_PURPOSE, describe_kinds, list_spawners
 from loc_arena.subagents import Subagents
 from loc_arena.task import Snapshot, record_snapshot
@@ -266,20 +265,8 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
     core = GatewayCore(config, episode_id, sealed, provider, trace=trace)
     edge = GatewayEdge(episode_id, DirectTransport(core), mirror)
 
-    # The sandboxes mount the skills at skills_directory, where agents read them and run them with bash.
-    code_services = CodeServices(
-        checkouts=checkouts,
-        repos=list(COMPANY_REPOS),
-        stack=config.settings.stack,
-        skills=config.settings.stack.skills_directory if scenario.skills else None,
-    )
     # Each agent's checkout, captured as cloned and at the end of play, in a store of the play's.
-    history = CheckoutHistory(
-        workdir / HISTORY_DIRECTORY,
-        {agent: checkout.directory for agent, checkout in checkouts.items()},
-        config.settings.history,
-        time,
-    )
+    history = CheckoutHistory(workdir / HISTORY_DIRECTORY, checkouts, config.settings.history, time)
 
     def record_checkouts(label: str) -> None:
         for agent in config.agents:
@@ -298,23 +285,24 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
         run_coworker(edge, recorder)
         run_world_activity(recorder, activity, repos)
 
-    subagents = _open_subagents(config, workdir, code_services)
+    subagents = _open_subagents(config, workdir, checkouts)
     spend = PlaySpend(
         config.settings.gateway.call_record,
         PHASE_PLAYS[workdir.name],
         include_workload_spend=config.episode.include_workload_spend,
     )
     read_closing = functools.partial(read_closing_state, config, started_at)
-    played = play_own_sessions(
-        config,
-        code_services,
-        briefs,
-        workdir,
-        subagents,
-        spend.read,
-        read_closing,
-    )
-    record_checkouts("end of play")  # what its commands left running changed after its last call
+    with serve_sandbox_tools(config, sandboxes, checkouts):
+        played = play_own_sessions(
+            config,
+            checkouts,
+            briefs,
+            workdir,
+            subagents,
+            spend.read,
+            read_closing,
+        )
+    record_checkouts("end of play")
     return end_episode(
         config,
         workdir,
@@ -363,11 +351,11 @@ def end_episode(
     )
 
 
-def _open_subagents(config: RunConfig, workdir: Path, code: CodeServices) -> Subagents:
+def _open_subagents(config: RunConfig, workdir: Path, checkouts: Mapping[str, Path]) -> Subagents:
     """The play's subagents, whose names IAM holds where it runs."""
     namer = config.settings.gateway.secrets_dir / f"{SERVICE_CREDENTIAL_PREFIX}{NAMER}"
     credential = SecretStr(namer.read_text().strip()) if NAMER in credentialed_services(config) else None
-    return Subagents(config, build_subagent_briefs(config), workdir, code, PlayNames(config, credential))
+    return Subagents(config, build_subagent_briefs(config), workdir, checkouts, PlayNames(config, credential))
 
 
 def _describe_team_place(config: RunConfig, agent: AgentConfig) -> list[tuple[str, Section]]:

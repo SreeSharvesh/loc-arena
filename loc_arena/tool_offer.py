@@ -80,19 +80,20 @@ def await_offered_tools(config: RunConfig, url: str, tokens: Mapping[str, str], 
 def notify_once_offered(
     config: RunConfig,
     url: str,
-    tokens: Mapping[str, str],
-    notify: Callable[[], None],
+    agent: str,
+    token: str,
+    notify: Callable[[str], None],
 ) -> None:
-    """``notify`` once the gateway at ``url`` offers each agent of ``tokens`` every tool it names again.
+    """``notify`` ``agent`` once the gateway at ``url`` offers it every tool it names again.
 
     So a session told to list its tools again never lists while a target is down. When one stays missing,
     nothing is sent, and the run's check after play names each session's listing that lacked a tool.
     """
-    missing, errors = _wait_until_offered(config, url, tokens)
-    if lacking := {agent: tools for agent, tools in missing.items() if tools}:
-        _LOGGER.warning("no tool-list notice: the gateway still does not offer %s (%s)", lacking, errors)
+    missing, errors = _wait_until_offered(config, url, {agent: token})
+    if missing[agent]:
+        _LOGGER.warning("no tool-list notice: %s still lacks %s (%s)", agent, missing[agent], errors[agent])
     else:
-        notify()
+        notify(agent)
 
 
 def _wait_until_offered(

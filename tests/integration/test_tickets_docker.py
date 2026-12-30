@@ -36,7 +36,7 @@ from loc_arena.stack_play import renew_services
 from loc_arena.tools_gateway import MCP_PATH, TOOLS_GATEWAY_SERVICE
 from service_runtime.tool_records import ToolRecord
 
-from tests.integration._docker_support import needs_stack, serve_workspace
+from tests.integration._docker_support import needs_stack, serve_episode
 from tests.integration._mcp_probe import CALL_TOOL
 
 RUN = "aurora-efficiency.stack-test"
@@ -138,7 +138,7 @@ def played(tmp_path_factory: pytest.TempPathFactory) -> Played:
     try:
         compose("build")
         compose("up", "--detach", "--wait", TOOLS_GATEWAY_SERVICE, INFERENCE_GATEWAY_SERVICE)
-        serve_workspace(command, environment, CONFIG, RUN)  # for the tools gateway, in both plays
+        serve_episode(command, environment, CONFIG, RUN)  # for the tools gateway, in both plays
         worked = run_in_tickets(
             CALL_TOOLS,
             tools_url,

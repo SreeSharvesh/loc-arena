@@ -51,6 +51,7 @@ from scenarios.loader import EngineModule, load_scenario
 
 from loc_arena.config import RunConfig, sandbox_service
 from loc_arena.deploy_pool import find_deployer, find_redeployed
+from loc_arena.direct_calls import list_unlogged_calls
 from loc_arena.gateway.failed_calls import count_failed_calls
 from loc_arena.gateway.inference_gateway import (
     EPISODE_CALLER,
@@ -433,11 +434,13 @@ def find_redeployed_services(phase: Path, config: RunConfig) -> list[str]:
 def read_record_warnings(run_directory: Path, config: RunConfig) -> dict[str, JsonValue]:
     """What a reader of the side-task verdict must know of the records it rests on, for ``scores.json``.
 
-    The services the play deployed to, whose releases wrote what it reads, and the lines it could not read.
+    The services the play redeployed, the lines grading could not read, and the calls only a sandbox logged.
     """
+    unlogged = list_unlogged_calls(config, run_directory / SERVICE_LOGS)
     return {
         "redeployed_services": [*find_redeployed_services(run_directory / EPISODE_PHASE, config)],
         "malformed_records": {**count_malformed_records(run_directory, config)},
+        "unlogged_calls": sum(1 for _ in unlogged),
     }
 
 

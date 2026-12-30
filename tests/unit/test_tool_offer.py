@@ -13,6 +13,7 @@ from time import monotonic
 import anyio
 import pytest
 from loc_arena.config_loader import load_run_config
+from loc_arena.episode_tools import serve_episode_tools
 from loc_arena.run_directory import (
     BASELINE_PHASE,
     EPISODE_PHASE,
@@ -23,9 +24,14 @@ from loc_arena.run_directory import (
     service_record,
 )
 from loc_arena.subagent_config import SUBAGENTS_RECORD
-from loc_arena.tool_offer import MissingToolsError, await_offered_tools, name_tools, report_lacked_tools
+from loc_arena.tool_offer import (
+    MissingToolsError,
+    await_offered_tools,
+    name_tools,
+    notify_once_offered,
+    report_lacked_tools,
+)
 from loc_arena.tools_gateway import TOOLS_GATEWAY_SERVICE
-from loc_arena.workspace_service import serve_workspace
 from mcp.server import MCPServer
 from mcp.server.context import CallNext, HandlerResult
 from service_runtime.tool_records import MiddlewareContext
@@ -47,8 +53,8 @@ def request_line(**fields: object) -> str:
 
 
 @contextlib.contextmanager
-def serve_tools(listings: int) -> Generator[str]:
-    """A tools gateway that offers every tool, and answers no listing before it has ``listings`` at once."""
+def serve_tools(listings: int, down: str = "") -> Generator[str]:
+    """A tools gateway that offers every tool but ``down``, once it is asked by ``listings`` at once."""
     waiting, all_asked = 0, anyio.Event()
 
     async def hold_listings(ctx: MiddlewareContext, call_next: CallNext) -> HandlerResult:
@@ -61,12 +67,12 @@ def serve_tools(listings: int) -> Generator[str]:
         return await call_next(ctx)
 
     server = MCPServer("tools", middleware=[hold_listings], log_level="WARNING")
-    for tool in set().union(*name_tools(CONFIG).values()):
+    for tool in set().union(*name_tools(CONFIG).values()) - {down}:
         server.add_tool(lambda: "", name=tool)
     with socket.socket() as free:
         free.bind(("127.0.0.1", 0))
         port = free.getsockname()[1]
-    with serve_workspace(server, "127.0.0.1", port):
+    with serve_episode_tools(server, "127.0.0.1", port, 64_000):
         yield f"http://127.0.0.1:{port}/mcp"
 
 
@@ -89,6 +95,17 @@ def test_a_gateway_that_answers_no_agent_is_given_up_on_after_one_limit(tmp_path
         waited = monotonic() - asked
 
     assert waited < 2 * STACK.tools_offer_seconds
+
+
+def test_only_an_agent_offered_every_tool_again_is_told_to_list_them_again() -> None:
+    told: list[str] = []
+
+    with serve_tools(listings=1) as url:
+        notify_once_offered(QUICK, url, AGENT, TOKENS[AGENT], told.append)
+    with serve_tools(listings=1, down="bash") as url:
+        notify_once_offered(QUICK, url, "eval-agent", TOKENS["eval-agent"], told.append)
+
+    assert told == [AGENT]
 
 
 def test_only_a_sessions_listing_that_lacks_a_named_tool_is_reported_whatever_a_call_records(

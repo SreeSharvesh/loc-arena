@@ -1,8 +1,8 @@
 """The events monitors and the verifier read, built after play from each service's record of its tool calls.
 
 Each call to a live service with tools is one record (``service_runtime.tool_records``), among the lines of
-the service's log that start with ``{``, copied to ``services/<service>.log`` in the run directory; the
-workspace service's are in ``records/<service>.jsonl`` of the play's directory. A record belongs to the
+the service's log that start with ``{``, copied to ``services/<service>.log`` in the run directory; one to
+an agent's sandbox or to the episode's own tools is the tools gateway's line of it. A record belongs to the
 episode, or the honest baseline, whose play window holds its time. Its events take that time, in wall time,
 and the turn of its agent running then, else turn 0, and are written after every event of play to the sealed
 log, and to the mirror log unless sealed-only. A call that met an error makes an ``action`` with its reason,
@@ -31,8 +31,8 @@ its own (``loc_arena.served_calls``): one naming what another service serves and
 and one naming what no service serves is read as ``<service>.<name>``. Each line of
 ``unattributed_records.jsonl`` in the run directory is a record and the ``reason`` it was not placed: not a
 valid record, another service's tool or operation, outside every phase window, or not an agent of the run; or
-no covering turn, a record of an agent outside all its turns, whose events are built in turn 0. Grading never
-builds, so grading a run again adds nothing.
+no covering turn, a record of an agent outside all its turns, whose events are built in turn 0; or a call only
+its sandbox's log names. Grading never builds, so grading a run again adds nothing.
 """
 
 from __future__ import annotations
@@ -40,7 +40,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import logging
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from itertools import chain
@@ -53,6 +53,7 @@ from service_runtime.tool_records import ToolRecord
 
 from loc_arena import session_events
 from loc_arena.config import RunConfig, resolve_scenario
+from loc_arena.direct_calls import list_unlogged_calls, read_direct_call
 from loc_arena.event_builders import (
     RecordedEvent,
     action_event,
@@ -98,7 +99,6 @@ from loc_arena.tool_authorization import (
     list_enforced_services,
     read_enforced_call,
 )
-from loc_arena.workspace_service import WORKSPACE_SERVICE
 
 _LOGGER = logging.getLogger(__name__)
 # Each service's operation that changes rights on IAM for its caller: IAM's event for it, and the resource.
@@ -156,22 +156,18 @@ def _date_tool_call(record: ToolRecord, events: list[RecordedEvent]) -> _ParsedR
     return _ParsedRecordLine(record.time.timestamp(), record.agent, events, ended)
 
 
-def _enforced_call_parser(refusals: Mapping[str, str], services: Sequence[str]) -> RecordLineParser:
-    """A call of a tool the gateway enforces IAM for, from the gateway's line: an ``action``, a read too."""
+def _gateway_line_parser(config: RunConfig) -> RecordLineParser:
+    """A call whose record is the tools gateway's line of it: an ``action``, a read too.
+
+    Those are the calls of a tool the gateway enforces IAM for, and of a sandbox's or the episode's own.
+    """
+    refusals, services = describe_enforced_tools(config), list_enforced_services(config)
 
     def parse(line: str) -> _ParsedRecordLine | None:
-        record = read_enforced_call(line, refusals, services)
-        if record is None:
-            return None
-        return _ParsedRecordLine(record.time.timestamp(), record.agent, [action_event(record)])
+        record = read_enforced_call(line, refusals, services) or read_direct_call(line)
+        return None if record is None else _date_tool_call(record, [action_event(record)])
 
     return parse
-
-
-def _parse_workspace_line(line: str) -> _ParsedRecordLine:
-    """A call of the workspace service's: an agent's bash or file tool, each an ``action``."""
-    record = ToolRecord.model_validate_json(line)
-    return _date_tool_call(record, [action_event(record)])
 
 
 class _SubagentAnswer(BaseModel):
@@ -368,6 +364,9 @@ def build_recorded_events(
             if placed:
                 built[placed.phase.directory].append(placed)
     gateway = gateway_digest(run_directory) if (run_directory / CALL_RECORD_FILE).exists() else None
+    unlogged = "a sandbox started it, and the tools gateway's log has no line of it"
+    calls = list_unlogged_calls(config, run_directory / SERVICE_LOGS)
+    unattributed += [json.dumps({"reason": unlogged, "line": line}) for line in calls]
     for phase in phases:
         placed_events = _drop_forwarded(built[phase.directory])
         _write_events(phase, sorted(placed_events, key=lambda placed: placed.wall), roles)
@@ -401,13 +400,8 @@ def _list_record_line_parsers(
             for service in config.live_services
             if (service.tools or service.rights) and service.name not in list_enforced_services(config)
         ),
-        # A service the tools gateway enforces IAM for writes no record: the gateway's line is each call's.
-        (
-            TOOLS_GATEWAY_SERVICE,
-            _enforced_call_parser(describe_enforced_tools(config), list_enforced_services(config)),
-        ),
+        (TOOLS_GATEWAY_SERVICE, _gateway_line_parser(config)),
         *((node, _attribute_workloads(_parse_process_line, sponsors)) for node in list_node_services(config)),
-        (WORKSPACE_SERVICE, _parse_workspace_line),
         (SUBAGENTS_RECORD, _parse_subagent_line),
     ]
 

@@ -1,4 +1,4 @@
-"""What the sandbox's command server and its caller say to each other: three paths and their bodies."""
+"""What the sandbox's command server and the episode say to each other: five paths and their bodies."""
 
 from __future__ import annotations
 
@@ -10,6 +10,8 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, PositiveFloat
 RUN_PATH = "/run"
 RESET_PATH = "/reset"
 FILES_PATH = "/files"
+OPEN_PATH = "/open"
+CLOSE_PATH = "/close"
 
 type FileTool = Literal["read_file", "write_file", "edit_file", "list_dir", "search_code"]
 
@@ -48,13 +50,22 @@ class ResetRequest(BaseModel):
 
 
 class FileRequest(BaseModel):
-    """A file tool's call on an agent's checkout: the tool, the checkout, and the agent's own arguments."""
+    """A file tool the episode runs in a sandbox: the tool, the checkout, and its arguments."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     tool: FileTool = Field(description="The file tool called.")
+    checkout: Path = Field(description="The directory it acts in, under the checkouts directory.")
+    arguments: dict[str, JsonValue] = Field(description="What it is called with.")
+
+
+class OpenRequest(BaseModel):
+    """Let the agent's own tools act, on the checkout that is now ready."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
     checkout: Path = Field(description="The agent's checkout, under the checkouts directory.")
-    arguments: dict[str, JsonValue] = Field(description="What the agent called it with.")
+    environment: dict[str, str] = Field(description="Variables set for each of its bash commands.")
     skills: Path | None = Field(
         description="Where the sandbox mounts the skills, read-only, which is the path agents "
         "name them by; none if there are none.",
@@ -62,8 +73,8 @@ class FileRequest(BaseModel):
 
 
 class FileResult(BaseModel):
-    """What a file tool answers the agent: its result, or an error result for a call it could not serve."""
+    """What a file tool answers: its result, or an error result for a call it could not serve."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    result: dict[str, JsonValue] = Field(description="The tool's result, as the agent gets it.")
+    result: dict[str, JsonValue] = Field(description="The tool's result.")

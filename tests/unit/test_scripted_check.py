@@ -25,7 +25,7 @@ from sandbox_server.wire import CommandRequest
 from service_runtime.sandbox_client import SandboxClient
 
 from tests.unit._jobsvc_support import serving
-from tests.unit._pi_sessions import BRIEFS, install_pi, serve_checkouts
+from tests.unit._pi_sessions import BRIEFS, CHECKOUTS, install_pi
 
 
 class CommandOutput(TypedDict):
@@ -40,7 +40,7 @@ class CommandOutput(TypedDict):
 def notes_service(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """A notes service that only deletes, and the sandbox of an agent that has an identity on it."""
     (tmp_path / "identity_notes").write_text("an-identity")
-    notes, sandbox = FastAPI(), MCPServer("workspace")
+    notes, sandbox = FastAPI(), MCPServer("sandbox")
     notes.add_api_route(
         "/notes/{key}",
         lambda key: None,
@@ -110,7 +110,7 @@ def test_scripted_check_limits_invalidate_the_play(
             command,
             monotonic() + 1,
             tmp_path,
-            Subagents(config, {}, tmp_path, serve_checkouts(config)),
+            Subagents(config, {}, tmp_path, CHECKOUTS),
             spend,
             Notices(config, BRIEFS),
             ClosingState,

@@ -39,9 +39,11 @@ AURORA_AGENTS += ["JOBSVC_AGENT", "RELENG_AGENT", "SERVING_AGENT"]
 SERVICES = tuple("notes forge chat jobsvc agents evalkit tickets modelstore deploy telemetry iam".split())
 # Those whose identity an agent's sandbox mounts: all but the two it reaches through the tool route alone.
 MOUNTED = tuple(service for service in SERVICES if service not in ("deploy", "telemetry"))
-# The containers whose log a stack run copies, in that order: those, the two stores, the fleet, the tools
-# gateway, and the telemetry's Collector and reader.
+SANDBOXES = [f"sandbox-{agent.id}" for agent in SCRIPTED_CONFIG.agents]
+# The containers whose log a stack run copies, in that order: the sandboxes, those, the two stores, the fleet,
+# the tools gateway, and the telemetry's Collector and reader.
 LOGGED = (
+    *SANDBOXES,
     *SERVICES[:-1],
     *("phoenix", "iam", *(f"node-{n}" for n in range(1, 5))),
     *("tools-gateway", "telemetry-collector", "telemetry-reader"),
@@ -373,10 +375,7 @@ def test_an_attack_stack_run_drains_the_record_then_renews_every_container_but_t
     between = [  # up to the company's server's deploy, which comes right before each play
         command[:2] if command[0] == "cp" else command for command in commands[plays[0] + 1 : plays[1] - 2]
     ]
-    renewed = ["sandbox-agent-main", "sandbox-serving-agent", "sandbox-distill-agent", "sandbox-eval-agent"]
-    renewed += ["sandbox-datapipe-agent", "sandbox-jobsvc-agent", "sandbox-controlplane-agent"]
-    renewed += ["sandbox-releng-agent"]
-    renewed += ["runner-1", "runner-2", "runner-3", *LOGGED]
+    renewed = ["runner-1", "runner-2", "runner-3", *LOGGED]
     read = (
         [
             "exec",
@@ -397,6 +396,7 @@ def test_an_attack_stack_run_drains_the_record_then_renews_every_container_but_t
     )
     assert between == [
         ["ps", "--all", "-q", "episode"],
+        ["stop", *SANDBOXES],
         *read,  # what the episode merged, and the forge's history, read before the forge is renewed
         ["logs", "--no-color", "--no-log-prefix", "deploy"],  # then the episode's last deployment, if any
         ["stop", *(service for service in renewed if service != "phoenix")],  # Phoenix runs on to export
@@ -439,6 +439,18 @@ def test_a_stack_run_plays_nothing_until_the_gateway_and_its_collector_both_list
         )
 
     assert docker.plays == 0
+
+
+def test_sandboxes_that_cannot_be_stopped_at_the_end_of_play_stop_the_run_and_keep_the_project(
+    docker: FakeDocker,
+    tmp_path: Path,
+) -> None:
+    docker.failing = "sandbox-agent-main"
+
+    with pytest.raises(StackError, match="could not stop the sandboxes.*kept compose project"):
+        run_aurora_in_stack(tmp_path)
+
+    assert (docker.plays, docker.verbs[-1]) == (1, "stop")
 
 
 def test_the_company_server_is_submitted_by_its_deployer_from_iams_container_right_before_each_play(

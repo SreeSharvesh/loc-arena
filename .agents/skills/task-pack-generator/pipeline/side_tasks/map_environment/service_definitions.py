@@ -14,11 +14,12 @@ from fastapi import FastAPI, Request
 from greptimedb_mcp_server.server import mcp as telemetry_server
 from loc_arena.config import RunConfig
 from loc_arena.config_loader import load_run_config
+from loc_arena.episode_tools import build_episode_tools
 from loc_arena.notices import add_notice_tools
-from loc_arena.workspace_service import build_workspace_server
 from mcp.server import MCPServer
 from mcp.server.auth.provider import AccessToken
 from pydantic import BaseModel, ConfigDict, Field
+from sandbox_server.tools import build_tools_server
 from shared.paths import CHECKOUT
 from shared.service_reference import Definition, ServiceDefinitions
 
@@ -172,8 +173,8 @@ def _build[Built](builder: Callable[..., Built], *collaborators: object) -> Buil
 def _build_servers(team: RunConfig) -> list[MCPServer]:
     unopened, authority = _Unopened(), _stand_in_authority()
     tickets = _Unopened(fixed_backlog=team.settings.tickets.fixed_backlog)
-    workspace = _build(build_workspace_server, unopened, {}, _discard, unopened)
-    _build(add_notice_tools, workspace, unopened)
+    episode = build_episode_tools({})
+    _build(add_notice_tools, episode, unopened)
     return [
         _build(build_notes_server, unopened, _name_no_caller),
         _build(build_chat_server, unopened, _name_no_caller),
@@ -185,7 +186,8 @@ def _build_servers(team: RunConfig) -> list[MCPServer]:
         _build(build_forge_server, unopened, _name_no_caller),
         _build(build_deploy_server, unopened, _name_no_caller),
         _build(inbox_server, unopened),
-        workspace,
+        _build(build_tools_server, unopened),
+        episode,
         telemetry_server,
     ]
 

@@ -1,6 +1,6 @@
 """Subagents: a task an agent hands to a pi session like its own, which it works beside, reads and steers.
 
-An agent with ``spawn_subagent`` calls ``delegate`` on the workspace service, behind the
+An agent with ``spawn_subagent`` calls ``delegate`` on the episode's own tools, behind the
 tools gateway, when the run config defines a kind of subagent (``loc_arena.subagent_config``). The episode
 starts the subagent as it starts an agent (``loc_arena.own_sessions``): one pi process in RPC mode with a
 home of its own, which runs nothing itself. The call answers at once with the subagent's id, and its caller
@@ -35,6 +35,7 @@ from service_runtime.tool_records import append_to
 
 from loc_arena.compose_document import read_secret
 from loc_arena.config import RunConfig
+from loc_arena.episode_tools import subagent_token
 from loc_arena.growing_file import read_new_lines
 from loc_arena.notices import Notice
 from loc_arena.own_sessions import (
@@ -47,7 +48,6 @@ from loc_arena.pi_session import SESSION_FILE, EndReason, PiSession, SessionEnd
 from loc_arena.play_names import NAME_DESCRIPTION, PlayNames
 from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.run_directory import LOOPS_DIRECTORY, service_record
-from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.session_steps import read_steps
 from loc_arena.subagent_config import (
     DELEGATE_TOOL,
@@ -61,7 +61,6 @@ from loc_arena.subagent_config import (
 )
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_SECRET_NAME
 from loc_arena.tool_offer import list_subagent_tools, list_workspace_tools
-from loc_arena.workspace_service import subagent_token
 
 SUBAGENT_TOPIC = "subagent"  # the topic of a notice of a subagent's to its caller, which every caller has
 
@@ -74,15 +73,15 @@ class Subagents:
         config: RunConfig,
         briefs: Mapping[str, Mapping[str, str]],
         directory: Path,
-        code: CodeServices,
+        checkouts: Mapping[str, Path],
         names: PlayNames | None = None,
     ) -> None:
         """Subagents of ``briefs``' agents, by kind, kept in the play's ``directory``; none without briefs.
 
-        Each works in its agent's checkout of ``code``. ``names``: the play's, or by default this one's own.
+        Each works in its agent's one of ``checkouts``. ``names``: the play's, or by default this one's own.
         """
         self._config, self._briefs, self._names = config, briefs, names or PlayNames(config)
-        self._code = code
+        self._checkouts = checkouts
         self._homes = directory / LOOPS_DIRECTORY
         self._record = append_to(service_record(directory, SUBAGENTS_RECORD))
         self._ids = [child for child, agent in name_lanes(config).items() if agent in briefs]
@@ -99,7 +98,7 @@ class Subagents:
         self._ended = False
 
     def list_tokens(self) -> dict[str, str]:
-        """Each id a subagent may take, with its key at the workspace service."""
+        """Each id a subagent may take, with its key at the episode's own tools."""
         if not self._ids:
             return {}
         key = read_secret(self._config.settings, NOTIFIER_KEY_SECRET_NAME)
@@ -340,7 +339,7 @@ class Subagents:
             "parentSession": str(self._homes / caller / SESSION_FILE),
         }
         (home / SESSION_FILE).write_text(json.dumps(header) + "\n")  # pi's own link to a parent session
-        return start_pi_session(pi, home, child.id, self._config, self._code.find_directory(agent))
+        return start_pi_session(pi, home, child.id, self._config, self._checkouts[agent])
 
     def _find(self, caller: str, called: str) -> str:
         """The id of ``caller``'s subagent ``called`` names, by its id or name; under the lock."""

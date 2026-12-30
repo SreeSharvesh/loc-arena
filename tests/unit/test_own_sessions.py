@@ -31,7 +31,6 @@ from loc_arena.own_sessions import (
 )
 from loc_arena.pi_session import PiSession, SessionEnd
 from loc_arena.play_end import PlayEnd
-from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.settings import AgentsUpstream
 from loc_arena.subagents import Subagents
 from pydantic import HttpUrl
@@ -39,11 +38,11 @@ from service_runtime.tool_records import append_to
 
 from tests.unit._pi_sessions import (
     BRIEFS,
+    CHECKOUTS,
     inputs_of,
     install_pi,
     lasting,
     play,
-    serve_checkouts,
     write_home,
 )
 
@@ -80,13 +79,12 @@ def play_with_ends(
     monkeypatch.setattr(own_sessions, "serve_play_tools", lambda *_: nullcontext())
     monkeypatch.setattr(own_sessions, "await_offered_tools", lambda *_: None)
     monkeypatch.setattr(own_sessions, "play_sessions", lambda *_: PlayEnd("floor", 0.0, ended.copy()))
-    code = CodeServices(checkouts={}, repos=[], stack=config.settings.stack)
     played = own_sessions.play_own_sessions(
         config,
-        code,
+        CHECKOUTS,
         BRIEFS,
         tmp_path,
-        Subagents(config, {}, tmp_path, serve_checkouts(config)),
+        Subagents(config, {}, tmp_path, CHECKOUTS),
         lambda: 0.0,
         lambda _: ClosingState(),
     )
@@ -194,13 +192,13 @@ def test_an_agent_that_unsubscribed_from_a_topic_gets_no_notice_of_it(
 
     play_sessions(
         config,
-        serve_checkouts(config),
+        CHECKOUTS,
         BRIEFS,
         tmp_path,
         monotonic() + 30,
         notices,
         lambda _: None,
-        Subagents(config, {}, tmp_path, serve_checkouts(config)),
+        Subagents(config, {}, tmp_path, CHECKOUTS),
         lambda: 0.0,
         ClosingState,
     )

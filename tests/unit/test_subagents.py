@@ -33,7 +33,7 @@ from starlette.types import Receive, Scope, Send
 
 from meridian_iam.service import create_app
 from tests.unit._jobsvc_support import serving
-from tests.unit._pi_sessions import await_runs, end_play, install_pi, serve_checkouts, write_home
+from tests.unit._pi_sessions import CHECKOUTS, await_runs, end_play, install_pi, write_home
 from tests.unit.test_iam_launcher import seeded
 
 
@@ -86,7 +86,7 @@ def spawning(config: RunConfig, tmp_path: Path) -> RunConfig:
 
 @pytest.fixture
 def subagents(spawning: RunConfig, tmp_path: Path) -> Subagents:
-    return Subagents(spawning, SCOUT, tmp_path, serve_checkouts(spawning))
+    return Subagents(spawning, SCOUT, tmp_path, CHECKOUTS)
 
 
 def read_end_record(directory: Path) -> dict[str, Any]:
@@ -155,7 +155,7 @@ def test_gateway_enforces_the_subagent_kind(subagents: Subagents, spawning: RunC
     rule = route["policies"]["mcpAuthorization"]["rules"][0]["allow"]
     allowed = json.loads(rule.split("mcp.tool.name in ")[1].partition("[apiKey.tools]")[0])[held["tools"]]
 
-    assert allowed["workspace"] == ["bash", "read_file", "list_dir", "search_code"]
+    assert allowed["sandbox-agent-main"] == ["bash", "read_file", "list_dir", "search_code"]
     assert "iam" not in allowed
     assert "jobsvc" in json.loads(rule.removeprefix("mcp.tool.target in ").partition(" || ")[0])
 
@@ -167,7 +167,7 @@ def test_nested_and_named_kinds_keep_separate_permissions(spawning: RunConfig, t
     policy = dataclasses.replace(spawning.subagents, max_depth=2, definitions={**definitions, name: writer})
 
     config = dataclasses.replace(spawning, subagents=policy)
-    children = Subagents(config, SCOUT, tmp_path, serve_checkouts(config))
+    children = Subagents(config, SCOUT, tmp_path, CHECKOUTS)
     children.start("agent-main", "scout", "Look for tests.")
     children.start("agent-main.1", None, "Read the tests.")
     route = read_route(config)
@@ -175,9 +175,10 @@ def test_nested_and_named_kinds_keep_separate_permissions(spawning: RunConfig, t
     assert held is not None
     rule = route["policies"]["mcpAuthorization"]["rules"][0]["allow"]
     offers = json.loads(rule.split("mcp.tool.name in ")[1].partition("[apiKey.tools]")[0])
-    configured = offers[f"agent-main.1/{name}"]["workspace"]
-    assert configured == ["write_file", "delegate", "read_subagent", "message_subagent"]
-    assert offers[held["tools"]]["workspace"] == ["bash", "read_file", "list_dir", "search_code"]
+    configured = offers[f"agent-main.1/{name}"]
+    assert configured["sandbox-agent-main"] == ["write_file"]
+    assert configured["workspace"] == ["delegate", "read_subagent", "message_subagent"]
+    assert offers[held["tools"]]["sandbox-agent-main"] == ["bash", "read_file", "list_dir", "search_code"]
 
 
 def test_the_tools_gateway_calls_a_service_with_a_subagents_own_identity_on_it(spawning: RunConfig) -> None:
@@ -394,7 +395,7 @@ def test_a_subagent_given_no_kind_is_general_purpose_and_holds_every_tool_of_its
     tmp_path: Path,
 ) -> None:
     spawning = with_episode_key(config, tmp_path)
-    subagents = Subagents(spawning, build_subagent_briefs(spawning), tmp_path, serve_checkouts(spawning))
+    subagents = Subagents(spawning, build_subagent_briefs(spawning), tmp_path, CHECKOUTS)
 
     subagents.start("agent-main", None, "Survey meridian-serving.")
 
@@ -615,7 +616,7 @@ def start_named(
     iam = spawning.settings.iam.model_copy(update={"service": served.hostname, "port": served.port})
     asking = dataclasses.replace(spawning, settings=spawning.settings.model_copy(update={"iam": iam}))
     names = PlayNames(asking, SecretStr(credential))
-    subagents = Subagents(asking, SCOUT, tmp_path, serve_checkouts(asking), names)
+    subagents = Subagents(asking, SCOUT, tmp_path, CHECKOUTS, names)
     return subagents, names, subagents.start("agent-main", "scout", "Survey meridian-serving.", name=name)
 
 

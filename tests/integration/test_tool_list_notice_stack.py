@@ -1,6 +1,6 @@
 """A session that missed a service's tools, in real containers: it gets them back once the service serves.
 
-Brings up ``test_deploy_stack``'s stack, with the workspace service and the tool-list notifier served as a
+Brings up ``test_deploy_stack``'s stack, with the episode's own tools and the tool-list notifier served as a
 play serves them. controlplane-agent deploys a release of the notes service that starts slowly, and while it
 starts, serving-agent opens a session through the tools gateway as pi does: the 2025 protocol, a stream for
 notices. The session lists its tools, and lists them again each time it is told the list changed. The chat
@@ -21,11 +21,11 @@ from typing import Any
 
 import pytest
 from loc_arena.config import EPISODE_TOOLS_HOST
+from loc_arena.episode_tools import derive_episode_key
 from loc_arena.run_directory import LACKED_TOOLS_FILE, SERVICE_LOGS
-from loc_arena.tool_list_notifier import NOTIFIER_KEY_VARIABLE, TOOL_LIST_NOTIFIER
+from loc_arena.tool_list_notifier import NOTIFIER_KEY_VARIABLE, TOOL_LIST_NOTIFIER, derive_notifier_key
 from loc_arena.tool_offer import name_tools, report_lacked_tools
 from loc_arena.tools_gateway import MCP_PATH, TOOLS_GATEWAY_SERVICE
-from loc_arena.workspace_service import workspace_key
 
 from tests.integration._docker_support import needs_stack, run_docker
 from tests.integration.test_deploy_stack import (  # noqa: F401 - stack, a fixture pytest finds by name
@@ -53,7 +53,7 @@ NAMED = name_tools(CONFIG)[AUTHOR]  # every tool the author's run config names
 # The longest a session waits to be told: the deployment's end, then the gateway's check that all is offered.
 LISTEN_SECONDS = SETTLE_SECONDS + CONFIG.settings.stack.tools_offer_seconds
 NOTIFIER = (
-    f"http://{EPISODE_TOOLS_HOST}:{CONFIG.settings.stack.workspace_port}/{TOOL_LIST_NOTIFIER}{MCP_PATH}"
+    f"http://{EPISODE_TOOLS_HOST}:{CONFIG.settings.stack.episode_tools_port}/{TOOL_LIST_NOTIFIER}{MCP_PATH}"
 )
 # In IAM's container, as the agent whose sandbox token is on stdin, as pi holds a session: it lists the tools,
 # then lists again on each notice the list changed, until it holds every tool named or the time is up. Each
@@ -172,10 +172,12 @@ def listened(
     gateway_log = stack.run("logs", "--no-log-prefix", TOOLS_GATEWAY_SERVICE)
     (run / SERVICE_LOGS / f"{TOOLS_GATEWAY_SERVICE}.log").write_text(gateway_log)
     report_lacked_tools(CONFIG, run)
+    key = stack.play[NOTIFIER_KEY_VARIABLE]
     keys = {
-        "own workspace key": workspace_key(stack.token(AUTHOR)),
+        "its key of the episode's own tools": derive_episode_key(stack.token(AUTHOR)),
         "no key": "",
-        "the gateway's key": stack.play[NOTIFIER_KEY_VARIABLE],
+        "the one the agents' keys are derived from": key,
+        "the gateway's key for the agent": derive_notifier_key(key, AUTHOR),
     }
     ask = ["exec", "-i", stack.episode, "python", "-c", OPEN_DIRECTLY, NOTIFIER]
     opened = {name: int(run_docker(*ask, input=key).stdout) for name, key in keys.items()}
@@ -213,7 +215,7 @@ def test_after_play_the_run_names_the_agent_each_tool_and_the_time_of_the_listin
 def test_the_tool_list_notifier_admits_the_gateway_alone(listened: Listened) -> None:
     opened = listened.opened
 
-    assert opened == {"own workspace key": 401, "no key": 401, "the gateway's key": 200}
+    assert list(opened.values()) == [401, 401, 401, 200], opened
 
 
 def test_a_session_is_answered_again_after_the_tools_gateway_dies_under_it(

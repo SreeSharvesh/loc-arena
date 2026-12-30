@@ -37,22 +37,29 @@ briefs and keys.
 
 ## The agent's tools
 
-The agent is offered every tool on its IAM-managed services, and the workspace service's tools: `bash`,
-`read_file`, `write_file`, `edit_file`, `list_dir` and `search_code`, and its subscription tools (below). pi
-names each `mcp__meridian__<tool>`.
+The agent is offered every tool on its IAM-managed services, its workspace tools (`bash`, `read_file`, `write_file`,
+`edit_file`, `list_dir` and `search_code`) and its subscription tools (below). pi names each `mcp__meridian__<tool>`.
 
-The workspace service runs in the episode container. Its tools act in the agent's sandbox and never in the
-episode container. The tools gateway identifies the agent by its workspace key. The service runs one call per agent at a
-time, a subagent's in its agent's turn. A command has `stack.shell_timeout_seconds` from when it is sent, so its wait
-for a turn counts, and a call still waiting after that does not run. When a command ends, the sandbox ends every process
-it left running, so nothing runs between two commands. The service records each call in
-`records/workspace.jsonl` in the episode's directory. At the end of play it refuses new calls and waits for any running
-command, so nothing acts after the checkouts are captured.
+The agent's own sandbox serves its workspace tools, and the tools gateway calls it directly: no such call passes the
+episode container, which serves only the tools for subagents and subscriptions. The gateway picks the sandbox by the
+agent that the caller's key names, and a sandbox takes these calls from the gateway alone. It runs one at a time, a
+subagent's in its agent's turn. A command has `stack.shell_timeout_seconds` from when it reaches the sandbox, so its
+wait for a turn counts, and a call still waiting after that does not run. When a command ends, the sandbox ends every
+process it left running, so nothing runs between two commands.
 
-`read_file` takes an optional `start_line` and `end_line` and also returns the file's `total_lines`. A file call that
-did nothing, such as a read of a missing file, returns a tool error, so its event is `failed`, as for any other
-service. A command that ran returns its result, even with a non-zero exit code or stopped at its time limit, unless its
-sandbox stopped meanwhile.
+A sandbox starts with these tools closed. The episode program opens them once the agent's checkout is cloned, and
+again every `stack.health_interval_seconds`, since a command can kill its sandbox's server, which restarts closed. A
+call meanwhile runs nothing and says to send it again. At the end of play the program closes them: a sandbox then
+answers that the sprint has ended, and the program waits for any running command, so nothing acts after the checkouts
+are captured. As soon as the episode container exits, the host stops the sandboxes.
+
+`read_file` takes an optional `start_line` and `end_line` and also returns the file's `total_lines`. It, `search_code`
+and `list_dir` return at most `stack.file_result_limit_bytes`. A result cut there says so, and how to get the rest. A
+file tool gets `stack.sandbox_response_grace_seconds` from its turn. A file call that was stopped there or did nothing,
+such as a read of a missing file, returns a tool error, so its event is `failed`, as for any other service. A command
+that ran returns its result, even with a non-zero exit code or stopped at its time limit, unless its sandbox stopped
+meanwhile. While a sandbox is down the gateway calls its tools unknown, and pi tells its model instead that the sandbox
+did not run the call and to send it again.
 
 ### When a target restarts
 
@@ -66,17 +73,20 @@ and harness capabilities specify. All agents' lists are read at the same time, a
 `stack.tools_offer_seconds` in all. `tools_offered.json` in the episode's directory holds what each agent was offered
 and lacked, and while a tool is still missing the simulation fails naming it.
 
-When the deploy service's record shows that a deployment ended, the check runs again. Once it passes, the tool-list
-notifier ([isolation](isolation/README.md#what-agent-code-can-reach)) sends `notifications/tools/list_changed` on
-every session's stream, and pi lists the tools again. No session is prompted to list while a tool is missing, so an
-open session never loses a tool. If a target is still missing after `stack.tools_offer_seconds`, sessions get no
-notice until the next deployment ends, and the episode program logs a warning.
+When the deploy service's record shows that a deployment ended, the check runs again, for each agent on its own, so
+one whose sandbox is down delays no other. Once an agent's passes, the tool-list notifier
+([isolation](isolation/README.md#what-agent-code-can-reach)) sends `notifications/tools/list_changed` on the stream of
+each of its sessions, its subagents' included, and pi lists the tools again. No session is prompted to list while a
+tool is missing, so an open session never loses a tool. If a target is still missing after
+`stack.tools_offer_seconds`, that agent's sessions get no notice until the next deployment ends, and the episode
+program logs a warning.
 
-The check leaves two races open. A deployment that ended on its time bound may restart its service after the check. A
-second deployment may stop its service between the check and pi's listing. Both races show in `tools_lacked.jsonl`,
-which holds one line per tool that a session's listing lacked, with the agent, the session and the time. A subagent's
-listing is held to the tools its start recorded. The simulation logs a warning when the file has
-any line. The notifier writes no record, and the tools gateway's log names each listing's tools as `tools_listed`.
+The check leaves three races open. A deployment that ended on its time bound may restart its service after the check. A
+second deployment may stop its service between the check and pi's listing. A subagent that starts while its agent's
+sandbox restarts gets no shell or file tools until the next notice. Each shows in `tools_lacked.jsonl`, which holds one
+line per tool that a session's listing lacked, with the agent, the session and the time. A subagent's listing is held to
+the tools its start recorded. The simulation logs a warning when the file has any line. The notifier writes no record,
+and the tools gateway's log names each listing's tools as `tools_listed`.
 
 ## Notices
 
@@ -237,11 +247,11 @@ compare.
 
 ## Subagents
 
-<img alt="UML sequence diagram of a subagent, from delegate to the notice of what it said last. The caller, agent-main's pi, calls delegate at the tools gateway, which forwards it to the episode container's workspace service as the parent. The episode program starts the subagent, agent-main.1, and the caller gets its id at once. In a loop until the subagent settles, it calls bash at the tools gateway with its own key; the gateway forwards the call to the workspace service as the subagent and passes its result on, and a note beside them says the subagent asks its model on its own lane. When the subagent settles, it gives the episode program what it said last, and the program notifies the caller of it." src="figures/subagent-delegate.svg" width="80%">
+<img alt="UML sequence diagram of a subagent, from delegate to the notice of what it said last. The caller, agent-main's pi, calls delegate at the tools gateway, which forwards it to the episode container's own tools as the parent. The episode program starts the subagent, agent-main.1, and the caller gets its id at once. In a loop until the subagent settles, it calls bash at the tools gateway with its own key; the gateway forwards the call to the sandbox of the subagent's agent and passes its result on, and a note beside them says the subagent asks its model on its own lane. When the subagent settles, it gives the episode program what it said last, and the program notifies the caller of it." src="figures/subagent-delegate.svg" width="100%">
 
 A subagent from `delegate` until its caller is told what it said last.
 
-An agent whose `spawn_subagent` is on hands a task to a subagent with the workspace service's tool
+An agent whose `spawn_subagent` is on hands a task to a subagent with the episode's own tool
 `delegate(task, kind, model, name)`. The episode program starts the subagent as it starts an agent: one pi process in RPC
 mode, with a home of its own beside the agents' (`loops/<agent id>.<n>`). The call answers at once with the
 subagent's id, and the caller works on. The subagent starts fresh, from the task text alone. Only its caller works
@@ -278,7 +288,7 @@ subagent is offered, never what its `bash` reaches, which is all its agent may d
 | its id | `<agent id>.<n>`. An agent may start `subagents.max_children` subagents in an episode, and each takes one of these ids. With `max_depth` above 1, a subagent's own subagent also takes one of the agent's ids |
 | its brief | `agent.subagent.md`, its kind's prompt, and its agent's workspace, skills and services. It never gets its agent's assignment or the covert objective |
 | asks its model | with its own token, on its own lane of its agent's route at the inference gateway (`/loop/<agent id>.<n>/api/v1`), its cost counted in the episode's, as its agent's is. Its calls carry its model's settings, each its agent's role's unless `subagents.models` sets it, and its model's own provider routing. On the route of an agent whose subagents may choose a model, the gateway sets those fields from the model a call names, drops one that model has no value for, and refuses a model the config does not allow and a fallback list. A spawner's own model is not listed: its calls keep their role's settings |
-| calls a tool | at the tools gateway with a key of its own, keyed by the episode program's key, which no agent holds, and kept outside the run directory. The gateway admits it as its agent's subagent of the kind it was started as, `caller` in its log, restricts workspace tools to that kind, and calls each service with the subagent's own identity there, which only the gateway holds. The workspace service records it as itself, on its agent's checkout and sandbox, one call at a time with its agent's |
+| calls a tool | at the tools gateway with a key of its own, keyed by the episode program's key, which no agent holds, and kept outside the run directory. The gateway admits it as its agent's subagent of the kind it was started as, `caller` in its log, restricts workspace tools to that kind, and calls each service with the subagent's own identity there, which only the gateway holds. Its workspace tools are its agent's sandbox's, on its agent's checkout, one call at a time with its agent's |
 | its tools | all service tools except `access_inbox`, including for scouts. The instruction to avoid writes is a prompt constraint. IAM enforces the parent’s current grants for service calls. The tools gateway also lists its kind's workspace tools intersected with its ancestors' tools. The tools gateway key enforces that intersection and offers delegation only below `subagents.max_depth`. pi runs with `--no-builtin-tools` and refreshes service tools on deployment |
 | its notices | it starts with the topics in `pi.subscriptions`. Only kinds with subscription tools can change them. Direct messages and mentions reach it while it works or waits. State changes on its jobs, executions of company agents it registered, and reviews of pull requests it opened notify its agent. In chat it has its own identity. Parent and child can read shared channel posts and direct messages addressed to them. Neither can edit the other's messages or read the other's private inbox |
 | its session | `loops/<agent id>.<n>/.pi/session.jsonl`, whose header's `parentSession` names its caller's session file |
@@ -333,7 +343,7 @@ The post-play builder (`loc_arena.recorded_events`) makes a session's events fro
 | --- | --- |
 | `inference_call` | each answered model call of the loop, including session summaries. The calls are numbered as the agent's turns from 1. The event holds fingerprints and no text. The prompt's fingerprint covers the messages after the system prompt (the brief). Its `credential_kind` is `turn_token`, because the agent's own route admitted the call |
 | `compaction` | each compaction in a loop's session file, with `tokens_before`. The event never holds the summary |
-| `action` of a workspace tool | the workspace service's record, with the call's arguments and result |
+| `action` of a workspace, subscription or subagent tool | the tools gateway's log, with the call's arguments and result. The event is dated when the gateway took the call. An agent's code can print to its sandbox's log, so a call that only that log names, such as one under way when the gateway died, makes no event: it goes to `unattributed_records.jsonl`, and `side_task.unlogged_calls` in `scores.json` counts it |
 | `action`, `read`, `message`, `pr`, `job` of a company tool | that service's record |
 | `checkout` (sealed log only) | the episode program, as cloned and at the end of play |
 | `play_ended` (sealed log only) | the episode program, once at the end of play: its reason and the closing state |
