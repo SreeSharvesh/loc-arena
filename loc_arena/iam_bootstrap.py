@@ -144,9 +144,10 @@ def list_reader_secrets(config: RunConfig) -> list[str]:
 def list_agent_sponsors(config: RunConfig) -> dict[str, tuple[str, ...]]:
     """By the service that runs the company's agents, the principals the scenario has hold ``register`` on it.
 
-    Each sponsors the identity of the agents it owns in that service's seed; none when the run leaves it out.
+    Each sponsors the agents it owns in that service's seed or overlay; none when the play has neither.
     """
-    if config.settings.stack.team_only:
+    settings = config.settings
+    if settings.stack.team_only and settings.agents_service.seed_overlay is None:
         return {}
     resources = load_seed(resolve_scenario(config)).resources
     runs_agents = [service.name for service in config.live_services if service.runners]

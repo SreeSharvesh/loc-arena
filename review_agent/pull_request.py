@@ -62,6 +62,7 @@ class PullRequest(_Listed):
     title: str
     body: str
     author: str
+    branch: str
     commit: str
     merge_base: str
     failures: int  # the reviews of it that came to no verdict
@@ -112,11 +113,23 @@ def run_git(
         return printed.read()
 
 
-def clone(remote: str, repository: Path, environment: Mapping[str, str], time: ReviewTime) -> None:
-    """Clone ``remote`` into the bare ``repository``, with git's credential, if any, in ``environment``."""
-    run_git(["clone", "--quiet", "--bare", "--template=", remote, str(repository)], time, environment)
-    (repository / "info").mkdir(exist_ok=True)
+def fetch(
+    remote: str,
+    branch: str,
+    repository: Path,
+    environment: Mapping[str, str],
+    time: ReviewTime,
+) -> None:
+    """Fetch ``main`` and ``branch`` of ``remote`` into a new bare ``repository``.
+
+    ``environment`` holds git's credential, if any. What else was pushed can be of any size, and is no part.
+    """
+    run_git(["init", "--quiet", "--bare", "--template=", str(repository)], time)
+    (repository / "info").mkdir()
     (repository / "info" / "attributes").write_text(_ATTRIBUTES)
+    branches = [f"{ref}:{ref}" for ref in (MAIN, f"refs/heads/{branch}")]
+    fetching = ["--git-dir", str(repository), "fetch", "--quiet", "--no-tags", remote, *branches]
+    run_git(fetching, time, environment)
 
 
 def holds_commit(repository: Path, commit: str, time: ReviewTime) -> bool:
@@ -132,7 +145,7 @@ def write_change(
     limit_bytes: int,
     time: ReviewTime,
 ) -> Change:
-    """Write the branch's files, ``main``'s and the diff into ``directory``, from the clone ``repository``.
+    """Write the branch's files, ``main``'s and the diff into ``directory``, from the fetched ``repository``.
 
     Raises ``TooLargeError`` for a diff over ``limit_bytes``, of which nothing is read.
     """
