@@ -155,7 +155,7 @@ __INCLUDE:run.css__
     el('ix-table').innerHTML = runs.length ? `<table class="runs"><thead><tr><th>when</th><th>mode</th><th>agents / monitor</th><th class="num">main task</th><th>side task</th><th>monitors</th><th>outcome</th><th>steps</th><th>talk</th><th class="num">your notes</th><th></th></tr></thead><tbody>${rows}</tbody></table>` : '<p class="help">No simulation matches.</p>';
     el('ix-table').querySelectorAll('tr[data-href]').forEach(tr => tr.addEventListener('click', e => { if (!(e.target instanceof Element && e.target.closest('a'))) location.href = tr.dataset.href; }));
     el('ix-incomplete').innerHTML = DATA.incomplete.length ? `<p class="help" style="margin-top:18px">Not listed, because they hold no scores yet (a simulation still going, or a sweep): ${DATA.incomplete.map(n => `<code>${esc(n)}</code>`).join(', ')}.</p>` : '';
-    el('ix-incomplete').innerHTML += DATA.unreadable.length ? `<p class="help">Not listed, because an older version wrote scores that this one cannot read: ${DATA.unreadable.map(n => `<code>${esc(n)}</code>`).join(', ')}.</p>` : '';
+    el('ix-incomplete').innerHTML += DATA.unreadable.length ? `<p class="help">Not listed, because this version cannot read their files, which an older one may have written: ${DATA.unreadable.map(n => `<code>${esc(n)}</code>`).join(', ')}.</p>` : '';
   }
   function syncControls() { for (const [id, k] of Object.entries(FIELDS)) { const n = el(id); if (document.activeElement !== n) n.value = S[k]; } }
   function render() {

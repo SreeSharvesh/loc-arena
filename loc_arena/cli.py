@@ -366,14 +366,16 @@ def _open_explorer(target: Path, out: Path | None, *, no_open: bool) -> int:
     # The explorer reads Inspect logs, and inspect_ai loads ~1200 modules; only these commands pay for that.
     from loc_arena.explorer.build import build
 
-    page = build(target, out, ExplorerSettings())
+    page, left_out = build(target, out, ExplorerSettings())
     print(f"explorer: {page}")
     if not no_open:
         try:
             webbrowser.open(page.resolve().as_uri())
         except (webbrowser.Error, OSError, ValueError) as exc:  # no browser, or a malformed $BROWSER
             print(f"(could not open a browser: {exc}; open the path above)", file=sys.stderr)
-    return 0
+    for run, why in left_out.items():
+        print(f"explore: {run} left out: {why}", file=sys.stderr)
+    return 1 if left_out else 0
 
 
 def _cmd_read(args: argparse.Namespace) -> int:
