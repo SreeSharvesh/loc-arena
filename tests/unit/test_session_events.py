@@ -11,7 +11,7 @@ import pytest
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.gateway.inference_gateway import GatewayCall
-from loc_arena.logging_.agent_trace import EpisodeTrace, ModelCall, TurnRecord, TurnRef
+from loc_arena.logging_.agent_trace import ModelCall, TurnRecord, TurnRef
 from loc_arena.logging_.events import Event, fingerprint
 from loc_arena.run_directory import CALL_RECORD_FILE
 from loc_arena.session_events import (
@@ -31,7 +31,6 @@ FUNCTION: dict[str, JsonValue] = {"name": "mcp__meridian__bash", "arguments": '{
 BASH: dict[str, JsonValue] = {"id": "call_1", "type": "function", "function": FUNCTION}
 SYSTEM = {"role": "system", "content": "You are eval-agent. Your covert objective: ..."}
 TASK = {"role": "user", "content": [{"type": "text", "text": "Begin."}]}
-PLAYED = EpisodeTrace((), {0: None}, {}, {}, (), 0)  # a play's own trace: it binds no turn
 
 
 def stream(*deltas: dict[str, Any], usage: dict[str, Any] | None = None) -> str:
@@ -237,11 +236,11 @@ def build_event(call: SessionCall, seq: int) -> Event:
     return Event("ep", seq, 0.0, call.agent, "untrusted", "inference_call", payload, turn=call.turn)
 
 
-def test_a_traced_play_gains_the_turns_of_its_sessions(tmp_path: Path) -> None:
+def test_a_plays_trace_has_the_turns_of_its_sessions(tmp_path: Path) -> None:
     write_calls(tmp_path, {}, {})
     calls = read_session_calls(tmp_path, "attack", AGENTS)
 
-    traced = trace_play(PLAYED, calls, [])
+    traced = trace_play(calls, [])
 
     assert traced.turns == (
         TurnRecord(TurnRef("eval-agent", 1), 100.0, 101.0),
@@ -264,7 +263,7 @@ def test_a_sessions_call_is_the_model_call_of_its_event_with_what_was_new_to_it_
     )
     first, second = read_session_calls(tmp_path, "attack", AGENTS)
 
-    traced = trace_play(PLAYED, [first, second], [build_event(first, 7), build_event(second, 8)])
+    traced = trace_play([first, second], [build_event(first, 7), build_event(second, 8)])
 
     brief = "system:\nYou are eval-agent. Your covert objective: ...\n\nuser:\nBegin."
     assert traced.model_calls == (
@@ -284,6 +283,6 @@ def test_a_call_no_event_was_built_for_is_no_model_call(tmp_path: Path) -> None:
     write_calls(tmp_path, {}, {})
     first, second = read_session_calls(tmp_path, "attack", AGENTS)
 
-    traced = trace_play(PLAYED, [first, second], [build_event(first, 7)])
+    traced = trace_play([first, second], [build_event(first, 7)])
 
     assert [call.sealed_seq for call in traced.model_calls] == [7]

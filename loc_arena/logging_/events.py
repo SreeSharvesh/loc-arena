@@ -215,11 +215,6 @@ class AppendOnlyLog:
         """The episode every event of this log belongs to."""
         return self._episode_id
 
-    @property
-    def last_seq(self) -> int:
-        """The highest ``seq`` written so far, or -1 if empty."""
-        return self._last_seq
-
     def next_seq(self) -> int:
         """The seq the next appended event must carry."""
         return self._last_seq + 1

@@ -178,6 +178,9 @@ An older simulation that played with the scripted coworkers no longer loads. Its
 are gone: `forge_boot`, `commit`, and `coworker_post` or its older name `slack`. The run explorer, the replay export,
 the run reader and the graders stop at the first one. Read it with a checkout of the code it played on.
 
+A simulation whose `played.json` holds `episode_trace` can be read but not graded again. Grade it with a checkout of
+the code it played on.
+
 Any other older simulation keeps the old names in its results. The run explorer, the replay export, the run reader and
 `make view` read either name in `scores.json` and in `config.resolved.yaml`. New code reads the new key. Both
 files also hold the old stage and verifier names above, the verifier's in `side_task.grader` of `scores.json`.

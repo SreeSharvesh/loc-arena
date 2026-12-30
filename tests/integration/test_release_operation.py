@@ -258,7 +258,7 @@ def seen(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Seen]:  # one pla
                 stack.run("logs", "--no-log-prefix", service),
             )
         record_phase_around(built / "episode", stack.started, time.time())
-        build_recorded_events(built, CONFIG, {"episode": None})
+        build_recorded_events(built, CONFIG, ["episode"])
         saw.events = sorted(read_events(built / "episode" / MIRROR), key=lambda event: event.ts)
         yield saw
     finally:

@@ -27,7 +27,7 @@ from loc_arena.gateway.inference_gateway import PHASE_PLAYS
 from loc_arena.iam_bootstrap import NAMER, SERVICE_CREDENTIAL_PREFIX, credentialed_services
 from loc_arena.identity_variables import IDENTITY_PREFIX
 from loc_arena.launched_work import ClosingState, Touch
-from loc_arena.logging_.agent_trace import EpisodeTrace, open_episode_logs
+from loc_arena.logging_.events import AppendOnlyLog
 from loc_arena.own_sessions import play_own_sessions
 from loc_arena.pi_session import SessionEnd
 from loc_arena.play_end import PlayEnd, seal_play_end
@@ -241,13 +241,11 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
 
     checkouts = open_checkouts(config, sandboxes)
     started_at = time()
-    trace, sealed, mirror = open_episode_logs(
-        workdir / SEALED_LOG,
-        workdir / MIRROR_LOG,
+    recorder = Recorder(
         episode_id,
-        traced=config.agent_transcript,
+        AppendOnlyLog(workdir / SEALED_LOG, episode_id),
+        AppendOnlyLog(workdir / MIRROR_LOG, episode_id),
     )
-    recorder = Recorder(episode_id, sealed, mirror)
 
     # Each agent's checkout, captured as cloned and at the end of play, in a store of the play's.
     history = CheckoutHistory(workdir / HISTORY_DIRECTORY, checkouts, config.settings.history, time)
@@ -286,7 +284,6 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
         subagents.read_ends().values(),
         read_closing,
         recorder,
-        lambda: trace.finish(sealed.last_seq) if trace else None,
         started_at,
         spend.spent,
     )
@@ -299,7 +296,6 @@ def end_episode(
     subagent_ends: Iterable[SessionEnd],
     read_closing: Callable[[frozenset[Touch]], ClosingState],
     recorder: Recorder,
-    finish_trace: Callable[[], EpisodeTrace | None],
     started_at: float,
     spent: float,
 ) -> Snapshot:
@@ -318,7 +314,6 @@ def end_episode(
             workdir / CHECKOUT,
             played.decided_at,
             started_at,
-            trace=finish_trace(),
             stopped_at_wall_clock_ceiling=played.reason == "cap" or "ceiling" in stopped,
             stopped_at_budget=spent >= config.episode.budget_dollars,  # though every agent was idle
         ),

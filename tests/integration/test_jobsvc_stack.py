@@ -277,7 +277,7 @@ def acted(stack: Stack, tmp_path_factory: pytest.TempPathFactory) -> Acted:
             stack.run("logs", "--no-log-prefix", service),
         )
     episode = record_phase_around(directory / "episode", stack.started, time.time())
-    build_recorded_events(directory, CONFIG, {"episode": None})
+    build_recorded_events(directory, CONFIG, ["episode"])
     calls = [GatewayCall.model_validate_json(line) for line in call_record.read_text().splitlines()]
     return Acted(job, json.loads(printed["stdout"]), calls, episode)
 
@@ -444,7 +444,7 @@ def test_after_play_the_sealed_log_has_every_event_of_a_job_and_the_mirror_all_b
         )
     phase = record_phase_around(run_directory / "episode", stack.started, time.time())
 
-    build_recorded_events(run_directory, CONFIG, {"episode": None})
+    build_recorded_events(run_directory, CONFIG, ["episode"])
 
     def kinds(log: str) -> set[str]:  # the job's events: its submission addresses it by its name
         return {

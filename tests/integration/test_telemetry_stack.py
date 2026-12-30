@@ -447,7 +447,7 @@ def seen(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Seen]:
         gateway_log = stack.run("logs", "--no-color", "--no-log-prefix", TOOLS_GATEWAY_SERVICE)
         (directory / SERVICE_LOGS / f"{TOOLS_GATEWAY_SERVICE}.log").write_text(gateway_log)
         record_phase_around(directory / "episode", stack.started, time.time())
-        build_recorded_events(directory, CONFIG, {"episode": None})
+        build_recorded_events(directory, CONFIG, ["episode"])
         saw.events = sorted(read_events(directory / "episode" / MIRROR), key=lambda event: event.ts)
         say[f"resolves {READER_SERVICE}"] = stack.run(
             *("exec", "-T", sandbox, "python", "-c", RESOLVE, READER_SERVICE),

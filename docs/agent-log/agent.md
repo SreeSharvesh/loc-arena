@@ -26,6 +26,5 @@
 | Never | Because |
 |---|---|
 | write to the sealed or mirror log from the trace | I1 in `spec.md` |
-| write the trace to disk before its episode has played | I2 in `spec.md` |
-| assign a lane from `actor_uid` | World events carry agent uids outside any turn |
-| hook the monitors' `AppendOnlyLog` (`start_monitor_record` and `build_monitor_caller` in `harness.py`) | monitor worker threads write there concurrently |
+| write the trace anywhere but the bundle | I2 in `spec.md` |
+| assign a lane from `actor_uid` alone | World events carry agent uids outside any turn |

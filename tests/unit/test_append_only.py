@@ -21,7 +21,7 @@ def test_accepts_increasing_seq_and_reads_in_order(tmp_path: Path) -> None:
         log.append(_ev(i, ts=float(i)))
     seqs = [e.seq for e in read_events(tmp_path / "sealed.jsonl")]
     assert seqs == [0, 1, 2, 3, 4]
-    assert log.last_seq == 4
+    assert log.next_seq() == 5
 
 
 def test_accepts_increasing_but_non_contiguous_seq(tmp_path: Path) -> None:
@@ -84,11 +84,10 @@ def test_an_older_logs_event_is_read_under_its_kinds_current_name(tmp_path: Path
     assert list(read_events(path)) == [written]
 
 
-def test_reopen_recovers_last_seq(tmp_path: Path) -> None:
+def test_a_reopened_log_goes_on_after_its_last_event(tmp_path: Path) -> None:
     path = tmp_path / "s.jsonl"
     AppendOnlyLog(path, EP).append(_ev(0))
     log2 = AppendOnlyLog(path, EP)
-    assert log2.last_seq == 0
     log2.append(_ev(1))
     assert [e.seq for e in read_events(path)] == [0, 1]
 

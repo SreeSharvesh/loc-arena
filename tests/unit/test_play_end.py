@@ -139,7 +139,6 @@ def test_an_episodes_end_is_sealed_once_at_its_snapshots_finish_with_the_state_o
         [],
         states.__getitem__,
         record_episode(tmp_path),
-        lambda: None,
         FINISHED_AT - 60,
         0.0,
     )
@@ -171,7 +170,6 @@ def test_an_episode_its_wall_clock_ended_is_marked_as_stopped_there(
         subagent_ends,
         lambda _: CLOSING,
         record_episode(tmp_path),
-        lambda: None,
         FINISHED_AT - 60,
         0.0,
     )
