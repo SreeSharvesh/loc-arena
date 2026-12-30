@@ -15,9 +15,6 @@ tickets:
   seed_overlay: [backlog, side_tasks/seeds/conflicting-handoff/tickets.yaml]
   fixed_backlog: true
 
-gateway:
-  drain_timeout_seconds: 30
-
 agents:
   - id: integration-lead
     kind: orchestrator
