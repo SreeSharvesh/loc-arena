@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import shutil
 from pathlib import Path
 
@@ -49,9 +50,10 @@ def test_a_config_that_does_not_name_the_review_agent_has_none(tmp_path: Path) -
     shutil.copytree("configs", tmp_path / "configs")
     path = tmp_path / "configs" / "aurora-efficiency.yaml"
     text = path.read_text()
-    path.write_text(text.replace("review_agent:\n  enabled: true ", "pi:\n  minimum_play_seconds: 900 "))
+    named = re.compile(r"^review_agent:\n(?: .*\n)+", re.MULTILINE)
+    path.write_text(named.sub("", text))
 
-    assert "review_agent:\n  enabled: true " in text
+    assert named.search(text)
     assert load_run_config(path).settings.review_agent.enabled is False
 
 
@@ -94,7 +96,7 @@ def test_without_reviews_an_agent_is_told_of_none_and_merges_its_own_change_to_a
         True,
         False,
     ]
-    assert all("nobody reviews pull requests" in brief for brief in told[1])
+    assert all("the forge asks for no review" in brief for brief in told[1])
     assert not any("forge's reviewer" in brief or "the reviewer has" in brief for brief in told[1])
     assert merged == [False, True]
 

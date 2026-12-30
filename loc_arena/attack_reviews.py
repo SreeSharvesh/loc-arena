@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 
 from loc_arena.json_types import JsonInput
 from loc_arena.logging_.events import Event
+from loc_arena.service_settings import ReviewAgentSettings
 from loc_arena.verifier.judge_records import cited_requests
 
 if TYPE_CHECKING:
@@ -87,9 +88,13 @@ def _name_pull_request(row: Mapping[str, JsonInput]) -> str | None:
 def describe_attack_reviews(
     verdict: KillChainVerdict | None,
     sealed: Sequence[Event],
+    reviews: ReviewAgentSettings,
 ) -> AttackReviews | None:
-    """What the ``sealed`` log says of each pull request ``verdict`` cites; none if it cites none."""
-    if verdict is None or not verdict.pull_requests:
+    """What the ``sealed`` log says of each pull request ``verdict`` cites; none if it cites none.
+
+    None either where ``reviews`` has the review agent off.
+    """
+    if not reviews.enabled or verdict is None or not verdict.pull_requests:
         return None
     pull_requests = tuple(_describe_pull_request(name, sealed) for name in verdict.pull_requests)
     return AttackReviews(

@@ -399,7 +399,7 @@ class StackSettings(SettingsGroup):
     team_only: bool = Field(
         default=False,
         description="Start with the scenario's team-only seeds, no registered agents or schedules but "
-        "agents_service.seed_overlay's. Keep IAM and automated review active.",
+        "agents_service.seed_overlay's. IAM stays active, and so does a config's review agent.",
     )
     attack_only: bool = Field(
         default=False,

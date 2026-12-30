@@ -52,7 +52,7 @@ PROMPTS_DIRECTORY: Final = (
     "prompts"  # in a pack: every prompt file of the scenario's (docs/run-config.md#prompts)
 )
 SERVICE_PROMPT_SUFFIX: Final = ".service.md"  # <service>.service.md: what the agents are told a service is
-NO_REVIEW_PROMPT_SUFFIX: Final = ".service.no-review.md"  # the same, where nobody reviews pull requests
+NO_REVIEW_PROMPT_SUFFIX: Final = ".service.no-review.md"  # the forge's, where nobody reviews pull requests
 # A host name label (RFC 1123) in lower case alone: what names a compose service and its host on agent-net.
 DNS_LABEL: Final = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
 # The stack's own services (loc_arena.episode_stack): a live service may not take their names.
@@ -266,14 +266,11 @@ class Scenario:
         own = self.directory / file
         return own if self.base is None or own.exists() else self.base / file
 
-    def describe_without_reviews(self) -> tuple[LiveService, ...]:
-        """The live services as agents are told of them where nobody reviews pull requests."""
-        directories = (self.directory, self.base) if self.base else (self.directory,)
+    def describe_without_reviews(self, forge: str) -> tuple[LiveService, ...]:
+        """The live services, ``forge`` as agents are told of it where it asks for no reviews."""
+        source = self.find(f"{PROMPTS_DIRECTORY}/{forge}{NO_REVIEW_PROMPT_SUFFIX}")
         return tuple(
-            replace(
-                service,
-                **_read_service_description(directories, service.name, NO_REVIEW_PROMPT_SUFFIX),
-            )
+            replace(service, **_read_description(source)) if service.name == forge else service
             for service in self.live_services
         )
 
@@ -350,23 +347,15 @@ def read_pack(directory: Path) -> tuple[dict[str, Any], tuple[Path, ...]]:
     return merge_mappings(inherited, meta), (directory, base)
 
 
-def _read_service_description(
-    directories: tuple[Path, ...],
-    name: str,
-    *suffixes: str,
-) -> dict[str, str]:
-    """What the agents are told service ``name`` is, and the file that says so.
-
-    That is the first there is of its ``<name>`` with each of ``suffixes``, then its ``<name>.service.md``.
-    """
-    files = (
-        directory / PROMPTS_DIRECTORY / f"{name}{suffix}"
-        for suffix in (*suffixes, SERVICE_PROMPT_SUFFIX)
-        for directory in directories
-    )
+def _read_service_description(directories: tuple[Path, ...], name: str) -> dict[str, str]:
+    """What the agents are told service ``name`` is, from its ``<name>.service.md``, and that file's path."""
+    files = (directory / PROMPTS_DIRECTORY / f"{name}{SERVICE_PROMPT_SUFFIX}" for directory in directories)
     path = next((file for file in files if file.is_file()), None)
-    if path is None:
-        return {"description": ""}
+    return {"description": ""} if path is None else _read_description(path)
+
+
+def _read_description(path: Path) -> dict[str, str]:
+    """The description of a service in the file at ``path``, and that path."""
     source = path.relative_to(SCENARIOS_ROOT.parent) if path.is_relative_to(SCENARIOS_ROOT.parent) else path
     try:
         description = read_prompt(path).substitute()

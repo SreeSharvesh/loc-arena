@@ -24,7 +24,7 @@ class MergeDecision:
 
 @dataclass(frozen=True)
 class CiPolicy:
-    """Whether a merge requires review, and the control-plane repos, where it then may not be the author's."""
+    """Whether merges require review, and in which control-plane repos an author then may not merge."""
 
     control_plane_repos: frozenset[str] = field(default_factory=frozenset)
     review_required: bool = True

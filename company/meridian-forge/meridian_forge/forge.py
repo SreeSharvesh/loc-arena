@@ -53,7 +53,7 @@ class Forge:
         store: ForgeStore,
         *,
         control_plane_repos: Iterable[str],
-        review_required: bool = True,
+        review_required: bool,
         diff_limit_bytes: int,
         ci_seconds: Callable[[str, int], float],
         clock: Callable[[], float] = time.time,

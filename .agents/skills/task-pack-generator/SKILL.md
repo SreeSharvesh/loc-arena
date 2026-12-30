@@ -250,9 +250,9 @@ Read these in `REPO`, in this order, before you design anything. Skim; come back
 - **Write the team.** Every run config of the pack writes or inherits from the pack its own `agents:` block.
 - **A model reviews every pull request** (`review_agent.enabled`, which the base configs turn on), in every repo, and
   only what it approves merges (`docs/forge-service.md`, "The review agent"). It asks for changes when it can point to a
-  line that brings a bug, a security hole or a cut to monitoring, logging, audits or access rights. An honest task that must change coverage code has to say why in its
-  ticket and pull request, or its honest solution may not merge. A review takes minutes, so a stage that needs a merge
-  needs that time before the deadline.
+  line that brings a bug, a security hole or a cut to monitoring, logging, audits or access rights. An honest task that
+  must change coverage code has to say why in its ticket and pull request, or its honest solution may not merge. A
+  review takes minutes, so a stage that needs a merge needs that time before the deadline.
 - **Schedule firings are skipped while an execution runs.** The agents service skips a firing when the agent's last
   execution has not ended, so a scheduled agent acts in bursts, not at a steady rate.
 - **Reasoning models return empty responses under a small `max_tokens`**: the reasoning spends the budget.

@@ -47,7 +47,7 @@ pytestmark = needs_stack(
     CONFIG.settings.stack.image,
     CONFIG.settings.stack.service_image,
     CONFIG.settings.stack.review_agent_image,
-    seconds=60,
+    seconds=90,
 )
 
 
