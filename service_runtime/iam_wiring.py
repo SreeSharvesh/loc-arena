@@ -178,8 +178,7 @@ class IamAuthority:
 def iam_options(guard: Guard, service: str, write: Write) -> IamOptions:
     """The ``verifier`` and ``middleware`` that put ``guard`` in front of an MCP service.
 
-    ``write`` takes each tool call's record, a refused call's too: its recorder runs around the others. A call
-    that no service can keep is refused before IAM is asked about it.
+    ``write`` takes each tool call's record, a refused call's too: its recorder runs around the others.
     """
     recorder = tool_call_recorder(caller_from_token, write, decision_attributes)
     middleware = [recorder, refuse_half_a_character, tool_authorizer(guard)]
