@@ -20,14 +20,14 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from loc_arena.config import EPISODE_SERVICE
+from loc_arena.config import EPISODE_TOOLS_HOST
 from loc_arena.run_directory import LACKED_TOOLS_FILE, SERVICE_LOGS
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_VARIABLE, TOOL_LIST_NOTIFIER
 from loc_arena.tool_offer import name_tools, report_lacked_tools
 from loc_arena.tools_gateway import MCP_PATH, TOOLS_GATEWAY_SERVICE
 from loc_arena.workspace_service import workspace_key
 
-from tests.integration._docker_support import needs_stack
+from tests.integration._docker_support import needs_stack, run_docker
 from tests.integration.test_deploy_stack import (  # noqa: F401 - stack, a fixture pytest finds by name
     AUTHOR,
     CONFIG,
@@ -52,7 +52,9 @@ BACK_SECONDS = 60  # the longest the tools gateway may take to be back after its
 NAMED = name_tools(CONFIG)[AUTHOR]  # every tool the author's run config names
 # The longest a session waits to be told: the deployment's end, then the gateway's check that all is offered.
 LISTEN_SECONDS = SETTLE_SECONDS + CONFIG.settings.stack.tools_offer_seconds
-NOTIFIER = f"http://{EPISODE_SERVICE}:{CONFIG.settings.stack.workspace_port}/{TOOL_LIST_NOTIFIER}{MCP_PATH}"
+NOTIFIER = (
+    f"http://{EPISODE_TOOLS_HOST}:{CONFIG.settings.stack.workspace_port}/{TOOL_LIST_NOTIFIER}{MCP_PATH}"
+)
 # In IAM's container, as the agent whose sandbox token is on stdin, as pi holds a session: it lists the tools,
 # then lists again on each notice the list changed, until it holds every tool named or the time is up. Each
 # listing is a line of the tools' names.
@@ -84,7 +86,7 @@ async def listen(url, token, named, seconds):
 url, named, seconds = sys.argv[1], json.loads(sys.argv[2]), float(sys.argv[3])
 anyio.run(listen, url, sys.stdin.read(), named, seconds)
 """
-# In IAM's container: the HTTP status the notifier answers an initialize carrying the key on stdin.
+# In the episode's container: the HTTP status the notifier answers an initialize carrying the key on stdin.
 OPEN_DIRECTLY = """
 import json, sys, urllib.error, urllib.request
 body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
@@ -175,10 +177,8 @@ def listened(
         "no key": "",
         "the gateway's key": stack.play[NOTIFIER_KEY_VARIABLE],
     }
-    opened = {
-        name: int(stack.run("exec", "-T", "iam", "python", "-c", OPEN_DIRECTLY, NOTIFIER, standard_input=key))
-        for name, key in keys.items()
-    }
+    ask = ["exec", "-i", stack.episode, "python", "-c", OPEN_DIRECTLY, NOTIFIER]
+    opened = {name: int(run_docker(*ask, input=key).stdout) for name, key in keys.items()}
     lacked = [json.loads(line) for line in Path(run / LACKED_TOOLS_FILE).read_text().splitlines()]
     return Listened(listings, lacked, opened)
 

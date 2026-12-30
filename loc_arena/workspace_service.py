@@ -7,8 +7,8 @@ records every call (``service_runtime.tool_records``), and runs one call of an a
 command in a sandbox ends every other process there.
 
 The tools gateway is its caller, and names the agent with that agent's workspace key, derived from the
-agent's sandbox token: the gateway holds the keys, never the tokens. An agent can derive its own key, so it
-can call the service as itself and nobody else: such a call is its own tool call, recorded like any other.
+agent's sandbox token: the gateway holds the keys, never the tokens. A key names its agent alone, and agent
+code has no route to the service's port.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ from mcp.server.auth.provider import AccessToken, TokenVerifier
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field, JsonValue
-from service_runtime.mcp_service import ALL_ADDRESSES, build_app, caller_from_token
+from service_runtime.mcp_service import build_app, caller_from_token
 from service_runtime.tool_records import Write, tool_call_recorder
 from starlette.applications import Starlette
 from starlette.routing import Mount
@@ -198,7 +198,7 @@ def serve_workspace(
     port: int,
     mounted: Mapping[str, Starlette] | None = None,
 ) -> Generator[None]:
-    """Serve ``server`` at ``/mcp`` on ``port`` to requests addressed to ``host``, until the block ends.
+    """Serve ``server`` at ``/mcp`` on ``port`` of ``host``'s address alone, until the block ends.
 
     Each app of ``mounted`` is served on the same port under its own path. Raises ``RuntimeError`` when it
     cannot start, so no session plays without its tools. At the end, a call still open is given
@@ -216,7 +216,7 @@ def serve_workspace(
     routes = [Mount(f"/{path}" if path else "", app=app) for path, app in apps.items()]
     config = uvicorn.Config(
         Starlette(routes=routes, lifespan=lifespan),
-        host=ALL_ADDRESSES,
+        host=host,
         port=port,
         log_level="warning",
         timeout_graceful_shutdown=_STOP_SECONDS,
@@ -228,7 +228,7 @@ def serve_workspace(
         while not serving.started and thread.is_alive():
             threading.Event().wait(0.05)
         if not serving.started:
-            raise RuntimeError(f"the workspace service could not start on port {port}")
+            raise RuntimeError(f"the workspace service could not start on {host}:{port}")
         yield
     finally:
         serving.should_exit = True

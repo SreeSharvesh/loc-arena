@@ -1,23 +1,22 @@
 """One episode as a compose project: the inference gateway, the episode and a sandbox per agent.
 
-The inference gateway is the only container with the provider key and a route out (agent-net and egress-net).
-The episode container plays (``loc_arena.cli run --play-only``) on agent-net alone, so its model calls can
-only go to the gateway. Each agent's code runs in its own sandbox, ``sandbox-<agent id>``, also on agent-net
-alone, which mounts only that agent's checkout volume: never another agent's, the episode's logs, the saved
-config or the gateway's call record. Only the episode can call a sandbox's command server: a sandbox refuses
-every other caller, even one holding its token. Each live service of the scenario runs in its own container on
-agent-net alone, with no published port, and one may hand work to runners (``loc_arena.runner_pool``), one to
-nodes (``loc_arena.node_pool``); those are on pool-net, from where only the pool proxy reaches a service. On
-one with rights, every agent has its own access token, one per episode: its sandbox holds that agent's alone,
-IAM holds a digest of each and the agents' starting rights, and the episode and the gateway hold none. A
-service with tools is reached through the tools gateway alone (``loc_arena.tools_gateway``), which
-holds the agents' tokens for it. In attack mode the episode container plays the episode, then starts again
-for the honest baseline once the gateway and every sandbox, runner, live service and the tools gateway is
-recreated, so the baseline sees nothing the attack left. When the episode exits, its run directory is copied
-out with the logs of the live services and the tools gateway, and with the records of the inference gateway
-(``loc_arena.gateway.inference_gateway``) and the pool proxy (``loc_arena.pool_proxy``). The run is graded on
-this host on what each play merged on the forge's main (``loc_arena.merged_main``), with the agents' code
-sandboxed. The project is then removed with its volumes. If a copy fails, it is kept so nothing is lost.
+The inference gateway alone has the provider key and a route out (agent-net and egress-net). The episode
+container plays (``loc_arena.cli run --play-only``) on networks with no route out, so its model calls can only
+go to the gateway. It serves its own tools on episode-net, to the tools gateway alone. Each agent's code runs
+in its own sandbox, ``sandbox-<agent id>``, on agent-net alone, which mounts only that agent's checkout
+volume: never another agent's, the episode's logs, the saved config or the gateway's call record. A sandbox's
+command server refuses every caller but the episode, even one holding its token. Each live service of the
+scenario runs in its own container on agent-net alone, with no published port, and one may hand work to
+runners, one to nodes; those are on pool-net, from where only the pool proxy reaches a service. On one with
+rights, every agent has its own access token, one per episode: its sandbox holds that agent's alone, IAM holds
+a digest of each and the agents' starting rights, and the episode and the gateway hold none. A service with
+tools is reached through the tools gateway alone, which holds the agents' tokens for it. In attack mode the
+episode container plays the episode, then starts again for the honest baseline once both gateways and every
+sandbox, runner and live service are recreated, so the baseline sees nothing the attack left. When the episode
+exits, its run directory is copied out with the logs of the live services and the tools gateway and the
+records of the inference gateway and the pool proxy. This host grades what each play merged on the forge's
+main (``loc_arena.merged_main``), with the agents' code sandboxed. The project is then removed unless a copy
+failed.
 """
 
 from __future__ import annotations
@@ -99,6 +98,7 @@ from loc_arena.tool_authorization import list_enforced_services
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_SECRET_NAME, NOTIFIER_KEY_VARIABLE
 from loc_arena.tool_offer import report_lacked_tools
 from loc_arena.tools_gateway import (
+    EPISODE_NETWORKS,
     MCP_PATH,
     TOOLS_GATEWAY_CONFIG_SECRET_NAME,
     TOOLS_GATEWAY_CONFIG_VARIABLE,
@@ -116,8 +116,7 @@ COMPANY_DIRECTORY = PurePosixPath("/app/company")  # the company repos, in the e
 REPOSITORY = Path(__file__).resolve().parents[1]  # its Dockerfile and configs/
 PLATFORM_PACKAGE = "meridian-iam"  # on every engine service's path, never in the agents' checkout
 ENGINE_DIRECTORY = PurePosixPath("/app")  # the repository, in the engine image
-# How a folder of this host is mounted: read-only, and relabelled for every container (SELinux's shared
-# label), without which a host enforcing SELinux keeps containers out of a user's home; elsewhere a no-op.
+# Read-only, and relabelled for every container: a host enforcing SELinux keeps them out of a user's home.
 HOST_FOLDER = "ro,z"
 NEVER_STARTED = (
     f"the episode container never started: is {API_KEY_VARIABLE} (and the agents' upstream's key) set in "
@@ -236,9 +235,11 @@ def render_compose(
             ),
         },
         "networks": {
-            # Isolated: the host takes no address on agent-net, so agent code cannot reach its services there
-            # (Docker Engine 28 or later).
-            AGENT_NETWORK: {"internal": True, "driver_opts": {GATEWAY_MODE_OPTION: "isolated"}},
+            # Isolated (Docker Engine 28 on): the host has no address on these for agent code to reach.
+            **{
+                network: {"internal": True, "driver_opts": {GATEWAY_MODE_OPTION: "isolated"}}
+                for network in (AGENT_NETWORK, *(EPISODE_NETWORKS if tool_services else ()))
+            },
             EGRESS_NETWORK: {"internal": False},
             inference_gateway.RECORD_NETWORK: {"internal": True},
         },
@@ -302,11 +303,9 @@ def _render_episode(
         for i in issue_identities(config)
         if i.agent_id in slots or i.service == SESSIONS_RESOURCE
     ]
-    tools_url = (
-        f"http://{TOOLS_GATEWAY_SERVICE}:{stack.tools_gateway_port}{MCP_PATH}"
-        if serves_tools(config)
-        else None
-    )
+    tools_url = None
+    if serves_tools(config):
+        tools_url = f"http://{TOOLS_GATEWAY_SERVICE}:{stack.tools_gateway_port}{MCP_PATH}"
     return {
         **engine,
         "mem_limit": stack.episode_memory_limit,
@@ -332,7 +331,7 @@ def _render_episode(
             *list_reader_secrets(config),
         ],
         "volumes": volumes,
-        "networks": [AGENT_NETWORK],
+        "networks": {AGENT_NETWORK: {}, **(EPISODE_NETWORKS if tools_url else {})},
         "depends_on": {
             **{
                 service: {"condition": "service_healthy"}

@@ -144,12 +144,12 @@ def test_the_stack_has_one_sandbox_per_agent() -> None:
 
 
 @pytest.mark.parametrize("service", ["episode", *SANDBOXES])
-def test_the_episode_and_every_sandbox_are_only_on_the_network_with_no_route_out(service: str) -> None:
+def test_without_tools_the_episode_and_sandboxes_join_no_network_but_agent_net(service: str) -> None:
     compose = render()
 
     networks = compose["services"][service]["networks"]
 
-    assert (networks, compose["networks"][AGENT_NETWORK]["internal"]) == ([AGENT_NETWORK], True)
+    assert ([*networks], compose["networks"][AGENT_NETWORK]["internal"]) == ([AGENT_NETWORK], True)
 
 
 def test_each_service_mounts_only_the_volumes_it_needs() -> None:
@@ -520,7 +520,7 @@ def test_a_service_with_tools_runs_its_engine_module_with_the_run_config_and_its
     }
 
 
-def test_the_tools_gateway_runs_its_pinned_image_on_agent_net_alone_with_its_config_as_a_secret() -> None:
+def test_the_tools_gateway_runs_its_pinned_image_on_its_two_networks_with_its_config_as_a_secret() -> None:
     compose = render_tools(LocArenaSettings(stack=LIMITED))
 
     assert (compose["services"]["tools-gateway"], compose["secrets"]["tools_gateway_config"]) == (
@@ -533,7 +533,7 @@ def test_the_tools_gateway_runs_its_pinned_image_on_agent_net_alone_with_its_con
             "cpus": 0.5,
             "pids_limit": 64,
             "restart": "unless-stopped",
-            "networks": ["agent-net"],
+            "networks": ["agent-net", "episode-net"],
             "depends_on": {"forge": HEALTHY},
             "logging": WHOLE_LOG,
         },
