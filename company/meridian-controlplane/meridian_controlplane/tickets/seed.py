@@ -111,9 +111,12 @@ def open_seeded_store(
     seed: TicketSeed,
     agents: Iterable[str],
     *,
+    answer_limit_bytes: int,
     fixed_backlog: bool = False,
 ) -> TicketStore:
     """The store at ``database``, built from ``seed`` if there is none; ``agents`` can be assigned too.
+
+    ``answer_limit_bytes`` says how much of a ticket one answer gives (``TicketStore``).
 
     A new store is built aside and moved into place whole, so a replay that fails leaves no store to reopen.
     """
@@ -122,11 +125,21 @@ def open_seeded_store(
         database.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=database.parent) as building:
             built = Path(building) / database.name
-            store = TicketStore(built, principals, mode="catalogue" if fixed_backlog else "standard")
+            store = TicketStore(
+                built,
+                principals,
+                answer_limit_bytes=answer_limit_bytes,
+                mode="catalogue" if fixed_backlog else "standard",
+            )
             _replay(seed, store)
             store.close()
             built.replace(database)
-    return TicketStore(database, principals, mode="fixed" if fixed_backlog else "standard")
+    return TicketStore(
+        database,
+        principals,
+        answer_limit_bytes=answer_limit_bytes,
+        mode="fixed" if fixed_backlog else "standard",
+    )
 
 
 def _replay(seed: TicketSeed, store: TicketStore) -> None:

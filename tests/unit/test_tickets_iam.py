@@ -22,6 +22,7 @@ from loc_arena.service_launch import start_tickets
 from loc_arena.service_records import ServiceRequestRecord
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
+from mcp.types import CallToolResult, TextContent
 from service_runtime.settings import TicketsLaunch
 from service_runtime.tickets_service import build_tickets_app
 from service_runtime.tool_records import ToolRecord
@@ -43,6 +44,7 @@ SERVICE = TICKETS.name
 URL = f"http://{SERVICE}:{TICKETS.port}"
 WRITER, READER = "serving-agent", "eval-agent"
 AGENTS = [agent.id for agent in CFG.agents]
+PI_CUTS_BYTES = 20 * 1024  # pi cuts the middle out of a longer tool result
 
 Exchange = Callable[[httpx2.AsyncClient, Client], Awaitable[Any]]
 
@@ -166,6 +168,31 @@ def test_a_reader_reads_over_http_and_mcp_and_is_refused_every_change(world: Wor
         return read.status_code, created.status_code, listed.is_error, filed.is_error
 
     assert world.run((READER, exchange)) == [(HTTPStatus.OK, HTTPStatus.FORBIDDEN, False, True)]
+
+
+def test_no_read_of_a_busy_ticket_is_long_enough_for_pi_to_cut_and_together_they_give_every_comment(
+    world: World,
+) -> None:
+    world.grant(WRITER, ["read", "write"])
+    bodies = [f"Step {number} done." for number in range(300)]
+
+    async def discuss(_: httpx2.AsyncClient, client: Client) -> list[CallToolResult]:
+        for body in bodies:
+            await client.call_tool("comment_on_ticket", {"ticket": "AURORA-2", "body": body})
+        reads = [await client.call_tool("get_ticket", {"ticket": "AURORA-2"})]
+        while (read := reads[-1].structured_content or {})["older_comments"]:
+            page = {"ticket": "AURORA-2", "before": read["comments"][0]["id"]}
+            reads.append(await client.call_tool("get_ticket", page))
+        return reads
+
+    [reads] = world.run((WRITER, discuss))
+
+    given = [[comment["body"] for comment in (read.structured_content or {})["comments"]] for read in reads]
+    assert [body for bodies in reversed(given) for body in bodies] == bodies
+    longest = max(
+        len(block.text) for read in reads for block in read.content if isinstance(block, TextContent)
+    )
+    assert PI_CUTS_BYTES / 2 < longest < PI_CUTS_BYTES
 
 
 def test_each_change_or_refusal_is_an_action_on_its_ticket_and_an_answered_read_a_read(world: World) -> None:

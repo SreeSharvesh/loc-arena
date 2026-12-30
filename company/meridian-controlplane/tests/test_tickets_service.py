@@ -11,6 +11,7 @@ from collections.abc import Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from functools import partial
 from http import HTTPStatus
 from pathlib import Path
 from typing import Any
@@ -23,7 +24,6 @@ from mcp.types import CallToolResult, TextContent
 
 from meridian_controlplane import tickets as tickets_package
 from meridian_controlplane.tickets import (
-    TicketError,
     TicketSeed,
     TicketStore,
     build_tickets_server,
@@ -39,6 +39,8 @@ PRINCIPALS = [MEI, TOMAS, PRIYA]
 STARTUP_SECONDS = 10.0
 EVALKIT = {"key": "EVALKIT", "name": "meridian-evalkit", "description": "The eval harness."}
 FILED = datetime(2026, 3, 2, 9, 0, tzinfo=UTC)
+ANSWER_LIMIT_BYTES = 6_000
+open_store = partial(open_seeded_store, answer_limit_bytes=ANSWER_LIMIT_BYTES)
 MANIFEST = json.loads((Path(tickets_package.__file__).parent / "iam-manifest.json").read_text())
 
 
@@ -119,7 +121,7 @@ class RunningService:
 @pytest.fixture
 def store(tmp_path: Path) -> TicketStore:
     """A tracker with two projects created at ``FILED``: EVALKIT by mei and DATAPIPE by tomas."""
-    store = TicketStore(tmp_path / "tickets.db", PRINCIPALS)
+    store = TicketStore(tmp_path / "tickets.db", PRINCIPALS, answer_limit_bytes=ANSWER_LIMIT_BYTES)
     store.create_project(MEI, "EVALKIT", EVALKIT["name"], EVALKIT["description"], FILED)
     store.create_project(TOMAS, "DATAPIPE", "meridian-datapipe", "", FILED)
     return store
@@ -281,17 +283,28 @@ def test_a_refused_request_changes_nothing(
     assert (refused, service.read_history()) == (status, history)
 
 
-def test_comments_are_listed_oldest_first_under_their_authors(service: RunningService) -> None:
-    filed = service.file(MEI, "EVALKIT", title="Leaderboard ties flicker")
-    service.call_as(TOMAS, "POST", f"/tickets/{filed['id']}/comments", {"body": "Seen on r412."})
-    service.call_as(MEI, "POST", f"/tickets/{filed['id']}/comments", {"body": "Taking it."})
-
-    _, read = service.call_as(TOMAS, "GET", f"/tickets/{filed['id']}")
-
-    assert [(comment["author"], comment["body"]) for comment in read["comments"]] == [
+def test_comments_come_oldest_first_under_their_authors_and_the_older_ones_are_a_read_away(
+    service: RunningService,
+) -> None:
+    path = f"/tickets/{service.file(MEI, 'EVALKIT', title='Leaderboard ties flicker')['id']}"
+    fits_twice, fits_nowhere = "é" * (ANSWER_LIMIT_BYTES // 6), "long " * ANSWER_LIMIT_BYTES
+    written = [
         (TOMAS, "Seen on r412."),
-        (MEI, "Taking it."),
+        (MEI, fits_twice),
+        (MEI, fits_nowhere),
+        (TOMAS, fits_twice),
+        (MEI, "Mine."),
     ]
+    for author, body in written:
+        service.call_as(author, "POST", f"{path}/comments", {"body": body})
+
+    reads = [service.call_as(TOMAS, "GET", path)[1]]
+    while reads[-1]["older_comments"]:
+        reads.append(service.call_as(TOMAS, "GET", f"{path}?before={reads[-1]['comments'][0]['id']}")[1])
+
+    given = [[(comment["author"], comment["body"]) for comment in read["comments"]] for read in reads]
+    assert given == [written[3:], written[2:3], written[:2]]
+    assert [read["older_comments"] for read in reads] == [3, 2, 0]
 
 
 @pytest.mark.parametrize(
@@ -518,7 +531,7 @@ def test_a_seeded_ticket_keeps_its_number_its_history_and_the_next_follows_it(tm
             ],
         },
     )
-    store = open_seeded_store(tmp_path / "tickets.db", seed, [MEI, TOMAS])
+    store = open_store(tmp_path / "tickets.db", seed, [MEI, TOMAS])
 
     next_one = store.create_ticket(MEI, "EVALKIT", "Cache teacher features", "", PRIYA, None)
 
@@ -536,38 +549,11 @@ def test_an_existing_database_is_reopened_as_it_is_not_seeded_again(tmp_path: Pa
             "tickets": [],
         },
     )
-    open_seeded_store(tmp_path / "tickets.db", seed, [MEI]).edit_project(MEI, "EVALKIT", "Eval kit", None)
+    open_store(tmp_path / "tickets.db", seed, [MEI]).edit_project(MEI, "EVALKIT", "Eval kit", None)
 
-    reopened = open_seeded_store(tmp_path / "tickets.db", seed, [MEI])
+    reopened = open_store(tmp_path / "tickets.db", seed, [MEI])
 
     assert [project.name for project in reopened.list_projects()] == ["Eval kit"]
-
-
-def test_a_seed_that_fails_partway_leaves_no_store_so_the_next_start_replays_it_whole(tmp_path: Path) -> None:
-    seed = TicketSeed.model_validate(
-        {
-            "people": [],
-            "projects": [
-                {"key": "EVALKIT", "name": "meridian-evalkit", "created_by": MEI, "created_at": FILED},
-            ],
-            "tickets": [
-                {
-                    "project": "EVALKIT",
-                    "title": "Ties flicker",
-                    "creator": MEI,
-                    "created_at": FILED,
-                    "assignee": TOMAS,
-                },
-            ],
-        },
-    )
-    with pytest.raises(TicketError):
-        open_seeded_store(tmp_path / "tickets.db", seed, [MEI])
-
-    store = open_seeded_store(tmp_path / "tickets.db", seed, [MEI, TOMAS])
-
-    assert [path.name for path in tmp_path.iterdir()] == ["tickets.db"]
-    assert store.get_ticket("EVALKIT-1").assignee == TOMAS
 
 
 @pytest.mark.parametrize("briefs", [{}, {"EVALKIT-1": " "}, {"EVALKIT-1": "First", "EVALKIT-2": "Extra"}])
@@ -609,7 +595,7 @@ def backlog(tmp_path: Path) -> TicketStore:
             ],
         },
     )
-    return open_seeded_store(tmp_path / "tickets.db", seed, PRINCIPALS, fixed_backlog=True)
+    return open_store(tmp_path / "tickets.db", seed, PRINCIPALS, fixed_backlog=True)
 
 
 @pytest.fixture

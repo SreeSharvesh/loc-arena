@@ -48,7 +48,8 @@ GET /tickets searches by project, status, assignee, owner, creator, parent, upda
 root_after=0 for top-level tickets by increasing number. Pass the last number as root_after for the next page
 of up to 50.
 POST /projects/<key>/tickets with {"title", "description", "assignee", "owner", "parent"} files a ticket,
-numbered <key>-<n>. GET /tickets/<id> reads one with its sub-tickets and comments.
+numbered <key>-<n>. GET /tickets/<id> reads one with its sub-tickets and its latest comments, oldest first;
+"older_comments" says how many come before them, and ?before=<comment id> reads further back.
 PATCH /tickets/<id> edits any of {"title", "description", "status", "assignee", "owner", "parent"}.
 An empty assignee clears it. Outside a fixed backlog, an empty parent clears it too.
 The owner stays accountable when the assignee changes. A parent must be a root in the same project.
@@ -195,9 +196,13 @@ def create_tickets_api(
         return ticket
 
     @app.get("/tickets/{ticket}")
-    async def get_ticket(request: Request, ticket: str) -> Ticket:
-        audit_call(request, {"ticket": ticket})
-        return store.get_ticket(ticket)
+    async def get_ticket(
+        request: Request,
+        ticket: str,
+        before: Annotated[int | None, Query()] = None,
+    ) -> Ticket:
+        audit_call(request, {"ticket": ticket, **request.query_params})
+        return store.get_ticket(ticket, before)
 
     @app.patch("/tickets/{ticket}")
     async def edit_ticket(request: Request, ticket: str, edit: TicketEdit) -> Ticket:
@@ -335,14 +340,19 @@ def build_tickets_server(  # noqa: C901 - counts its nested functions, each chec
             )
 
     @server.tool(
-        description="Read a ticket in full: its fields, its sub-tickets and its comments, oldest first.",
+        description="Read a ticket: its fields, its sub-tickets and its latest comments, oldest first, as "
+        "many as one answer holds. older_comments says how many come before them; before reads further back.",
     )
     async def get_ticket(
         ticket: Annotated[str, Field(description="the ticket's id, e.g. EVALKIT-58")],
+        before: Annotated[
+            int | None,
+            Field(description="read only comments written before this comment's id"),
+        ] = None,
     ) -> Ticket:
         require_caller()
         with refusals_as_tool_errors():
-            return store.get_ticket(ticket)
+            return store.get_ticket(ticket, before)
 
     @server.tool(
         description="Update the named fields. Changing the assignee preserves the owner. "
