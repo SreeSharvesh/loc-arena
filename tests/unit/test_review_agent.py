@@ -185,7 +185,7 @@ def test_a_review_no_longer_wanted_stops_at_once(repository: Path, model: Model,
     assert time.monotonic() - started < 10
 
 
-def test_a_commit_that_no_branch_holds_any_more_is_not_reviewed(
+def test_a_commit_that_its_branch_no_longer_holds_is_not_reviewed(
     repository: Path,
     model: Model,
     api_url: str,
@@ -196,7 +196,7 @@ def test_a_commit_that_no_branch_holds_any_more_is_not_reviewed(
     git(repository, "reflog", "expire", "--expire=now", "--all")
     git(repository, "gc", "--quiet", "--prune=now")
 
-    with pytest.raises(ReviewStoppedError):
+    with pytest.raises(ReviewFailedError, match="no longer on its branch"):
         review(describe(base, head), str(repository), settings(), api_url)
     assert not model.calls
 

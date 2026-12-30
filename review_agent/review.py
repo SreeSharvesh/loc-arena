@@ -14,7 +14,7 @@ from time import monotonic
 
 from review_agent.answer import Answer, AnswerError, read_answer
 from review_agent.pi import PiSession
-from review_agent.process import ReviewFailedError, ReviewStoppedError, ReviewTime
+from review_agent.process import ReviewFailedError, ReviewTime
 from review_agent.pull_request import (
     DIFF_FILE,
     Change,
@@ -39,7 +39,7 @@ def review(
 ) -> Answer:
     """What pi says of ``pull_request``, fetched from ``remote``; a change too large for it is to be split.
 
-    Raises ``ReviewFailedError`` with no answer in time, ``ReviewStoppedError`` if ``stopped`` or outdated.
+    Raises ``ReviewFailedError`` with no answer in time, ``ReviewStoppedError`` once ``stopped``.
     """
     time = ReviewTime(monotonic() + settings.timeout_seconds, stopped or Event())
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as scratch:
@@ -50,7 +50,7 @@ def review(
         home.mkdir()
         fetch(remote, pull_request.branch, repository, git_environment or {}, time)
         if not holds_commit(repository, pull_request.commit, time):
-            raise ReviewStoppedError  # its branch moved, so no branch holds it any more
+            raise ReviewFailedError(f"{pull_request.commit} is no longer on its branch")  # it may come back
         try:
             change = write_change(pull_request, repository, directory, settings.change_limit_bytes, time)
         except TooLargeError as error:
