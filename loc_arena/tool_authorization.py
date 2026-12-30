@@ -149,7 +149,7 @@ class GatewayLine(BaseModel):
         return self.time - timedelta(milliseconds=int(took[1]) if took else 0)
 
 
-def _name_as_object(name: str, value: JsonValue) -> dict[str, JsonValue] | None:
+def name_as_object(name: str, value: JsonValue) -> dict[str, JsonValue] | None:
     """``value`` as a record holds it: a mapping as it is, anything else under ``name``, nothing as none."""
     if value is None or isinstance(value, dict):
         return value
@@ -193,12 +193,12 @@ def read_enforced_call(
         {
             "time": call.time,
             "gen_ai.tool.name": tool,
-            "gen_ai.tool.call.arguments": _name_as_object(
+            "gen_ai.tool.call.arguments": name_as_object(
                 "arguments",
                 call.arguments if ran else call.requested_arguments,
             )
             or {},
-            "gen_ai.tool.call.result": _name_as_object("result", call.result),
+            "gen_ai.tool.call.result": name_as_object("result", call.result),
             "gen_ai.agent.name": call.agent,
             "iam.decision.id": call.decision,
             **({"error.type": error, "otel.status_description": reason} if reason else {}),

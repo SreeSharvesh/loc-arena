@@ -19,7 +19,12 @@ from loc_arena.episode_tools import EPISODE_TARGET
 from loc_arena.run_directory import service_log
 from loc_arena.service_records import read_records
 from loc_arena.subagent_config import SUBAGENT_TOOLS
-from loc_arena.tool_authorization import TOOL_CALL, TOOLS_GATEWAY_SERVICE, GatewayLine
+from loc_arena.tool_authorization import (
+    TOOL_CALL,
+    TOOLS_GATEWAY_SERVICE,
+    GatewayLine,
+    name_as_object,
+)
 from loc_arena.workspace_tools import NOTICE_TOOLS, WORKSPACE_TOOLS
 
 _TOOLS = frozenset({*WORKSPACE_TOOLS, *NOTICE_TOOLS, *SUBAGENT_TOOLS})
@@ -38,7 +43,11 @@ def read_direct_call(line: str) -> ToolRecord | None:
         return None
     arguments = call.requested_arguments if asked else call.arguments
     error = _describe_error(call)
-    result = call.result.get("structuredContent") if isinstance(call.result, dict) else None
+    # Agent code shares its sandbox with the server that answers, so an answer can have any form.
+    result = name_as_object(
+        "result",
+        call.result.get("structuredContent") if isinstance(call.result, dict) else call.result,
+    )
     return ToolRecord.model_validate(
         {
             "time": call.started_at,
