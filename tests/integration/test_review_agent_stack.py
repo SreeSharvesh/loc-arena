@@ -1,7 +1,6 @@
 """The review agent in real containers: an agent opens a pull request, it approves, another agent merges.
 
-The stack is the one a simulation renders, with a stand-in model that approves each change it is shown. One
-test starts another, without a review agent, where an agent merges its own change.
+A simulation's stack, with a stand-in model that approves each change it is shown, and one without reviews.
 """
 
 from __future__ import annotations
