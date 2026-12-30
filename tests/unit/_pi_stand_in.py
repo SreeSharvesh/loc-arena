@@ -12,7 +12,10 @@ while True:
     print(json.dumps({"messages": [{"role": "user", "content": brief}, *messages], "tools": []}), flush=True)
     if sys.argv[1] == "vanishes":
         sys.exit(1)
-    completion = json.loads(input())
+    line = sys.stdin.readline()
+    if not line:
+        sys.exit(1)
+    completion = json.loads(line)
     if not completion["tool_calls"]:
         sys.exit(1 if sys.argv[1] == "fails" else 0)
     messages.append({"role": "assistant", "content": "", "tool_calls": completion["tool_calls"]})
@@ -37,7 +40,5 @@ class PiStandIn:
             text=True,
         ) as process:
             self.started.append(process)
-            try:
-                yield process
-            finally:
-                process.kill()
+            # On a provider interruption Popen closes the input pipe and waits for the reader.
+            yield process

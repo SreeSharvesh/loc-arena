@@ -98,7 +98,10 @@ project it does not name join that project. So, for a side-task case that seeds 
 and its subtasks under the queue's tickets. An overlay named
 twice, or one that is neither a file nor a brief directory in the pack, stops the stack before it starts.
 
-A seed lists the projects, their tickets and the `people`. Each ticket lists its later `activity`, which is its
+A seed lists the projects, their tickets and the `people`. A project's `created_by` or a ticket's `creator`
+can name `$root` for the agent at the root of the run's reporting tree. This lets a fixed catalogue
+use the current lead as the initial owner without naming an agent in the seed.
+Each ticket lists its later `activity`, which is its
 comments and changes, oldest first. The seed replays through the tracker's own operations at the times it gives, so
 it writes the history rows that live work would. A seeded ticket takes the number the seed gives it, or else its
 project's next number. A seeded ticket whose assignee is in neither the team nor `people` starts unassigned.

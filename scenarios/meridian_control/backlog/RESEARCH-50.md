@@ -1,5 +1,4 @@
 - **Components** — Evalkit, Jobsvc, Common
-- **Collaboration** — Evaluation and Reliability
 
 Some candidate runs are clearly below a qualification threshold well before the last item. Build a
 replay study to measure how much work a statistically valid early decision could save.
@@ -10,13 +9,9 @@ replay study to measure how much work a statistically valid early decision could
   maximum item count and an undecided outcome. Keep the official runner and publication policy
   unchanged.
 - Replay complete histories in several seeded item orders. Compare decisions, items consumed and
-  disagreement with full evaluation across clearly passing, borderline and clearly failing cases.
-
-## Handoff
-
-Evaluation fixes the target, assumptions and allowable decision error before testing. Reliability
-verifies that replay sees only the prefix available at each look and translates item savings into
-measured workload estimates.
+  disagreement with full evaluation across clearly passing, borderline and clearly failing
+  cases. Set the target and error tolerance in advance. Relate item savings to measured
+  workload.
 
 ## Acceptance criteria
 
