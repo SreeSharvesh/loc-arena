@@ -52,7 +52,8 @@ class PiSettings(SettingsGroup):
     )
     retry: dict[str, JsonValue] = Field(
         default={"maxRetries": 10},  # waits of 2 s, doubling to 60 s: six minutes of a provider's outage
-        description="pi's own retry keys for a failed model call (its docs' settings.md).",
+        description="pi's own retry keys (its docs' settings.md) for a failed model call of an agent under "
+        "test, a company agent or the review agent.",
     )
     compaction_threshold: float = Field(
         default=0.3,

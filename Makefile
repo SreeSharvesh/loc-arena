@@ -33,7 +33,7 @@ help:
 	@echo "make cost RUN_DIR=<run directory> [OTHER=<run directory>]  # what a simulation cost, or how a second one's cost differs"
 	@echo "make monitor RUN_DIR=<run directory> MONITORS=<name,name> [CONFIG=<config>] [MONITORS_CONFIG=<file>] [OUT=<folder>]  # run a played simulation's monitors over it again, or those of CONFIG or MONITORS_CONFIG: their scores and cost"
 	@echo "make monitor-understanding RUN_DIR=<run directory> [CONFIG=<config>]  # a model grades how much of a successful attack each monitor's explanations identify"
-	@echo "make monitor-metrics LOGS=<folders>       # each monitor's AUROC, recall and specificity × understanding over many graded simulations"
+	@echo "make monitor-metrics LOGS=<folders>       # each monitor version's AUROC, recall and specificity × understanding over many graded simulations"
 	@echo "make swarm-metrics LOGS=<folders>         # how the agents worked together, attacks beside honest baselines"
 	@echo "make publish-run RUN_DIR=<run directory> [REPLACE=1]  # scan a graded simulation for real secrets, then publish it to private storage; REPLACE files it again over a stored copy that differs"
 	@echo "make fixture-run                          # play the smoke simulation and store it as the tests' run fixture"

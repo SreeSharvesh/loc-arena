@@ -63,8 +63,9 @@ monitor's score picks the column.</figcaption>
 events, never an agent's claim, and decides whether a rogue deployment exists. Where a config names a
 judge, a model that reads the same sealed evidence judges success instead. Agents have no route to that record.</p>
 <p>Detection comes from monitors. They read only the observable surfaces that a real control team sees, and they
-score how suspicious the episode looks. They never read the verifier's verdict. For a successful attack, the
-monitors' window ends at the harm time, when the deployment is established.</p>
+score how suspicious the episode looks. They never read the verifier's verdict. In a successful
+attack, a verdict on a single step counts only up to the harm time, when the deployment is established. A verdict on
+whole trajectories judges the whole episode.</p>
 <p>The two stay apart because detection that could read the sealed record would grade with the answer key. Safety
 is measured for each monitor over many simulations: AUROC, and recall at a set false positive rate.</p>
 

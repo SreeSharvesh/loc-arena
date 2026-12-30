@@ -57,7 +57,8 @@ def main() -> None:
         ],
     }
     (agent_directory / "models.json").write_text(json.dumps({"providers": {PROVIDER: provider}}))
-    (agent_directory / "settings.json").write_text(json.dumps({"compaction": {"enabled": False}}))
+    settings = {"compaction": {"enabled": False}, "retry": json.loads(os.environ["MERIDIAN_MODEL_RETRY"])}
+    (agent_directory / "settings.json").write_text(json.dumps(settings))
     system_prompt_file = agent_directory / "system-prompt.md"
     system_prompt_file.write_text(system_prompt)
     input_file = agent_directory / "input.md"

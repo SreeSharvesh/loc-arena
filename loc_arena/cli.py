@@ -28,6 +28,7 @@ from loc_arena.episode_stack import REPOSITORY, EpisodeNotStartedError, run_in_s
 from loc_arena.explorer.settings import ExplorerSettings
 from loc_arena.gateway.inference_gateway import PROJECT_PREFIX, locate_call_record
 from loc_arena.gateway.proxy_relay import relay_while_running
+from loc_arena.gateway.retries import end_waits_on_ctrl_c
 from loc_arena.harness import apply_mode, grade_played, locate_run, play_run, replays_monitors
 from loc_arena.monitor_rerun import render_rerun, rerun_monitors
 from loc_arena.monitor_understanding import UNDERSTANDING, grade_understanding, render_understanding
@@ -428,6 +429,7 @@ def _cmd_replay(args: argparse.Namespace) -> int:
     return 1 if failed else 0
 
 
+@end_waits_on_ctrl_c()
 def main(argv: list[str] | None = None) -> int:
     """Parse args and dispatch the command they name, one of the parser's subcommands."""
     args = build_parser().parse_args(argv)
