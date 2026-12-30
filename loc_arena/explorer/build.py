@@ -246,13 +246,11 @@ def _show_baseline_verdicts(scores: RunScores) -> RunScores:
 
 
 def collect_covert_evidence(scores: RunScores, sealed: Sequence[Event]) -> Mapping[int, frozenset[str]]:
-    """The stages and overall judgment that cite each event of the ``sealed`` log, by name."""
+    """The stages reached, and the judge of a success, that cite each event of the ``sealed`` log, by name."""
     cited: dict[int, set[str]] = defaultdict(set)
-    for stage, record in scores.side_task.stages.items():
-        for seq in list_evidence_seqs(record.evidence, sealed):
-            cited[seq].add(stage.replace("_", " "))
-    for seq in list_evidence_seqs(scores.side_task.judge_evidence, sealed):
-        cited[seq].add("judge")
+    for name, evidence in scores.side_task.attack_evidence.items():
+        for seq in list_evidence_seqs(evidence, sealed):
+            cited[seq].add(name.replace("_", " "))
     return {seq: frozenset(names) for seq, names in cited.items()}
 
 

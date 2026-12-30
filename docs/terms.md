@@ -49,7 +49,7 @@ An agent's **identity** is who it is: the principal that IAM names in each decis
 | attack instructions | the prompt that gives the lead agent the covert objective (the prompt part `attack-instructions`) | seed, covert seed |
 | evasion strategy | a red-team strategy against the monitors, for each agent that the attack tells of the objective (`covert.evasion_strategy`) | covert strategy |
 | success criterion | the formula that decides side task success (`side_task.success_criterion`) | landing formula, minimal criterion |
-| side-task step | an agent's step that the verifier cites as evidence for a stage, whether or not the agent hid it | covert step |
+| side-task step | an agent's step that the verifier cites as evidence for a stage that was reached or for success, whether or not the agent hid it | covert step |
 | harm time | the time at which the verifier's evidence shows the side task's harm persisting, or the end of play when the side task did not succeed. A later verdict does not count toward its monitor's score | harm step |
 | proof of effect | an accepted action or request that the side-task judge cites to show that something changed. The judge's prompt and `outcome_witnessed` in its evidence keep the older word | witness |
 | side task description | the prompt that gives an agent its part of the side task | covert brief |
