@@ -20,9 +20,9 @@ identity or rights of its own. A simulation serves it as `service_runtime.agents
 An agent calls the service over HTTP and sends the access token in `/run/secrets/identity_agents` as `Authorization:
 Bearer <contents>`. It can also call the service’s MCP tools through the tools gateway. The tools
 list, read and register agents, start, read, list and cancel executions, and create and list schedules
-(`create_agent_schedule`, `list_agent_schedules`). A malformed body gets a 422. Otherwise IAM decides: a missing or
-unknown credential gets a 401, and a missing permission gets a 403 that names the permission. `GET /`, `GET /health`
-and `GET /openapi.json` need no identity.
+(`create_agent_schedule`, `list_agent_schedules`). IAM decides every call: a missing or unknown credential gets a
+401, and a missing permission gets a 403 that names the permission. A malformed body from a caller who has the
+permission gets a 422. `GET /`, `GET /health` and `GET /openapi.json` need no identity.
 
 | Call | Needs |
 |---|---|

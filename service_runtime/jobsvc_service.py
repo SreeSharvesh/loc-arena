@@ -54,7 +54,7 @@ from service_runtime.iam_wiring import (
 )
 from service_runtime.mcp_service import caller_from_token, serve
 from service_runtime.settings import JobsvcLaunch
-from service_runtime.tool_records import record_writer, tool_call_recorder
+from service_runtime.tool_records import record_writer
 
 if TYPE_CHECKING:
     from meridian_iam.integration import Guard
@@ -218,13 +218,10 @@ class IamJobsvcAuthority:
 
     def __init__(self, guard: Guard, write: Callable[[str], None]) -> None:
         """Decide every call through ``guard``; ``write`` records each tool call, around the decision."""
-        options = iam_options(guard, SERVICE)
+        options = iam_options(guard, SERVICE, write)
         self.dependencies = [http_dependency(guard)]
         self.verifier = options["verifier"]
-        self.middleware = (
-            tool_call_recorder(caller_from_token, write, options["annotate"]),
-            *options["extra_middleware"],
-        )
+        self.middleware = options["middleware"]
 
     def caller(self) -> str | None:
         """The caller of the tool call being served: the principal its credential names."""
