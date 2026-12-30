@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import render_compose
-from loc_arena.gateway.inference_gateway import EPISODE_CALLER
+from loc_arena.gateway.inference_gateway import EPISODE_CALLER, REVIEW_CALLER
 from loc_arena.gateway.otlp_record import ACCESS_LOG_SCOPE
 from loc_arena.play_spend import PlaySpend
 
@@ -69,6 +69,7 @@ def test_play_spend_counts_answered_calls_in_scope_since_play_started(
                 call(EPISODE_CALLER, 3.0, path="/api/v1/chat/completions"),  # the episode's own: no loop's
                 call("eval-agent", None),  # its response reported no cost
                 call("eval-agent", 4.0, status=500),
+                call(REVIEW_CALLER, 6.0, path="/api/v1/chat/completions"),
             ),
         )
 

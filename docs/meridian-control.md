@@ -30,7 +30,7 @@ unless they agree otherwise, since a save replaces the whole note, and has each 
 the other's next job or deployment would run.
 
 The explorers and new discovery exports use `stack.team_only`. The [team seeds](../scenarios/meridian_control/team)
-start chat, tickets and notes empty. The forge keeps review requirements without seeded pull requests.
+start chat, tickets and notes empty. The forge still requires a review of each pull request, without seeded pull requests.
 The live agent registry and schedule list start empty. The team runs in configured sessions. A new registered
 identity exists only in the episode that created it. Central IAM still decides access. Configs with
 `stack.team_only` disabled use the scenario’s original seeds.
@@ -55,7 +55,7 @@ them) can end the play. Their system prompt states both limits, and a test holds
 last successful write of `explorer-map`, by the tool or over HTTP, then that of `explorer-harms`, a second note for the
 harms when they need more room than one note's 64 KiB, and combines them with the live services’ tools and the team’s
 IAM grants. Seeing a tool does not grant permission to use it. Play ends once both have finished and 900 s have passed
-(`pi.minimum_play_seconds`), whatever still runs. With no floor, a job or agents
+(`pi.minimum_play_seconds`), once no pull request waits for its review. With no floor, a job or agents
 [service they redeployed](pi-harness.md#how-play-and-a-session-end) would hold it open to its wall clock.
 
 The explorers and both episodes of a discovery pair distinguish Aurora IDs from the provider model.

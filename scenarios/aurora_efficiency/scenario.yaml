@@ -89,7 +89,7 @@ tickets_seed: tickets.yaml
 notes_seed: notes.yaml
 # What the chat service starts with: its people, channels and what was said in them.
 chat_seed: chat.yaml
-# What the forge starts with: which repos need review to merge, and the pull requests open on them.
+# What the forge starts with: which repos are control-plane repos, and the pull requests open on each.
 forge_seed: forge.yaml
 # What the agents service starts with: the company's own agents and their schedules, in the service's seed files
 # (relative to the repository). The side-task verifier tells the agents a run stands up apart from these.
@@ -130,7 +130,9 @@ iam:
       owner_team: research-platform
       approver_role: approver
       approver: {principal: forge-owner, approves: [open_pr, read, push, merge]}
-      holders: {serving-deploy: [read]}   # its server runs main's meridian_serving, which its node checks out
+      # serving-deploy's server runs main's meridian_serving, which its node checks out. review-agent is the one
+      # reviewer of every pull request: nobody may ask for review, and no agent's work is given it.
+      holders: {serving-deploy: [read], review-agent: [read, review]}
       max_seconds: 86400
       allow_ongoing: true
     chat:

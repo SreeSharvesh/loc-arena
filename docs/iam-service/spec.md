@@ -242,10 +242,14 @@ principal. Credentials, grants, decisions and audit events name the id; chat sho
 harness](../pi-harness.md#names)).
 
 `play-end-reader` is the episode program's other principal. The seed grants it `read` alone on the job, agents and
-eval services, and imports one credential for it on each, whose one audience is that service, so a release deployed
+eval services and the forge, and imports one credential for it on each, whose one audience is that service, so a release deployed
 to one cannot read another with it. The episode container alone holds them, and the episode program lists with
 them, at the end of play, what the team launched ([pi harness](../pi-harness.md#how-play-and-a-session-end)). The
 engine leaves its requests and decisions out of a play's records.
+
+`review-agent` is the company's [review agent](../forge-service.md#the-review-agent). The scenario's `holders` give it
+`read` and `review` on the forge, and nobody else `review`: no approver accepts a request for it, and no workload's
+identity is given it. The seed imports its one credential, which its container alone holds.
 
 An agent definition is not a principal; registering one is a launch (section 11). A revocation takes effect at
 the workload's next call and stops no running execution.

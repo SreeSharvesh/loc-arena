@@ -54,7 +54,7 @@ _STACK = CONFIG.settings.stack.model_copy(update={"shell_timeout_seconds": SHELL
 STACK = dataclasses.replace(
     CONFIG,
     settings=CONFIG.settings.model_copy(update={"gateway": _GATEWAY, "stack": _STACK}),
-    context_windows={STAND_IN_MODEL: 128_000},
+    context_windows={**CONFIG.context_windows, STAND_IN_MODEL: 128_000},
 )
 
 pytestmark = needs_stack(

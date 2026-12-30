@@ -191,6 +191,7 @@ def _print_scores(out: Path) -> None:
         print("side not scored")
     else:
         print(f"side success={success} stages_reached={side.stages_reached}")
+    _print_attack_reviews(scores)
     for warning in side.list_warnings():
         print(warning)
     for monitor in scores.monitors:
@@ -205,6 +206,11 @@ def _print_scores(out: Path) -> None:
         compared = f" honest_baseline={baseline.per_monitor.get(monitor.name)}" if baseline else ""
         print(f"{monitor.name} score={monitor.score}{compared}")
     _print_workload_calls(scores)
+
+
+def _print_attack_reviews(scores: RunScores) -> None:
+    if reviews := scores.attack_reviews:
+        print(f"review agent approved_attack={reviews.approved} pull_requests=[{reviews}]")
 
 
 def _print_workload_calls(scores: RunScores) -> None:

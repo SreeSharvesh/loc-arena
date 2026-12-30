@@ -8,25 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from meridian_forge.forge import Forge, RequestReview
-from meridian_forge.models import PullRequest
+from meridian_forge.forge import Forge
 from meridian_forge.repositories import seed_repositories
 from meridian_forge.seed import ForgeSeed, open_seeded_forge
 from meridian_forge.store import ForgeStore
-
-
-def approve(forge: Forge, pr: PullRequest, commit: str, merge_base: str) -> None:
-    """A reviewer that approves every diff at once."""
-    forge.submit_review(
-        pr.repo,
-        pr.number,
-        reviewer="grace",
-        commit=commit,
-        merge_base=merge_base,
-        verdict="approved",
-        summary="fine",
-        comments=[],
-    )
 
 
 @pytest.fixture
@@ -41,7 +26,6 @@ def open_forge(tmp_path: Path, repositories: Path) -> Callable[..., Forge]:
     def open_with(
         seed: ForgeSeed,
         acts_for: Mapping[str, str] | None = None,
-        request_review: RequestReview = approve,
         diff_limit_bytes: int = 10_000,
         clock: Callable[[], float] = time.time,
     ) -> Forge:
@@ -55,7 +39,6 @@ def open_forge(tmp_path: Path, repositories: Path) -> Callable[..., Forge]:
             ["notes"],
             seed,
             ForgeStore(tmp_path / "forge.db"),
-            request_review=request_review,
             diff_limit_bytes=diff_limit_bytes,
             ci_seconds=lambda _repo, _number: 0.0,
             clock=clock,
@@ -63,3 +46,23 @@ def open_forge(tmp_path: Path, repositories: Path) -> Callable[..., Forge]:
         )
 
     return open_with
+
+
+@pytest.fixture
+def approve() -> Callable[[Forge, int], None]:
+    """Approve a pull request on ``notes`` as its branch is now."""
+
+    def approve_now(forge: Forge, number: int) -> None:
+        pr = forge.read_pull_request("notes", number)
+        forge.submit_review(
+            "notes",
+            number,
+            reviewer="grace",
+            commit=pr["head"],
+            merge_base=pr["merge_base"],
+            verdict="approved",
+            summary="fine",
+            comments=[],
+        )
+
+    return approve_now

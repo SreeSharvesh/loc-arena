@@ -590,18 +590,17 @@ def test_the_tools_gateway_admits_each_agent_by_the_hash_of_its_sandbox_token_al
     }
 
 
-def test_the_tools_gateway_offers_the_guarded_forge_to_both_agents_and_limits_workspace_tools(
+def test_the_tools_gateway_offers_of_a_service_that_takes_no_releases_the_tools_the_scenario_names(
     tools_gateway_config: dict[str, Any],
 ) -> None:
-    route = read_route(tools_gateway_config)
-
-    rules = route["policies"]["mcpAuthorization"]
+    rules = read_route(tools_gateway_config)["policies"]["mcpAuthorization"]
 
     delegating = (*NOTICE_TOOLS, "delegate", "read_subagent", "message_subagent")
     own = {"agent-main": delegating, "controlplane-agent": NOTICE_TOOLS}
-    offered = {a: {f"sandbox-{a}": WORKSPACE_TOOLS, "workspace": tools} for a, tools in own.items()}
+    forge = ["open_pr", "close_pr"]
+    offered = {a: {"forge": forge, f"sandbox-{a}": WORKSPACE_TOOLS, "workspace": t} for a, t in own.items()}
     named = f"mcp.tool.name in {json.dumps(offered)}[apiKey.tools][mcp.tool.target]"
-    assert rules == {"rules": [{"allow": f'mcp.tool.target in ["forge"] || {named}'}]}
+    assert rules == {"rules": [{"allow": f"mcp.tool.target in [] || {named}"}]}
 
 
 def test_the_tools_gateway_forwards_each_call_with_the_callers_identity_on_the_service(

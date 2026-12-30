@@ -64,6 +64,11 @@ MENTION = re.compile(r"@([\w.-]*\w)")
 # Where what a subagent started is its agent's, since it outlives the subagent.
 _LASTING_TOPICS = ("job", "execution", "review")
 _ASSIGNING_TOOLS = frozenset({"create_ticket", "edit_ticket"})
+_VERDICTS: Final = {
+    "approved": "approved",
+    "changes_requested": "requested changes on",
+    "failed": "came to no verdict on",
+}
 _STRICT: Final = ConfigDict(strict=True)
 _TEXT: Final = TypeAdapter(str, config=_STRICT)  # a message's body
 _ARGUMENTS: Final = TypeAdapter(dict[str, JsonValue], config=_STRICT)  # a tool call's arguments
@@ -110,7 +115,7 @@ def describe(event: RecordedEvent) -> Iterator[tuple[str, str | None, str]]:
             _say("pull-request", actor=actor, action=action, number=payload["number"], repo=repo),
         )
     elif event.kind == "review":
-        action = "approved" if payload["verdict"] == "approved" else "requested changes on"
+        action = _VERDICTS[str(payload["verdict"])]
         commit, number, repo = str(payload["commit"])[:7], payload["number"], payload["target_repo"]
         told = _say("review", actor=actor, action=action, commit=commit, number=number, repo=repo)
         yield "review", str(payload["author"]), told
@@ -244,7 +249,7 @@ class Notices:
 
     @property
     def touched(self) -> frozenset[Touch]:
-        """Each action on the job, agents and eval services so far: who acted, on which, and what it named.
+        """Each action on a service the closing state reads so far: who acted, on which, and what it named.
 
         The closing state lists what the team or its work named beside what it launched (``closing_state``).
         """

@@ -6,9 +6,8 @@ fetching from it (``upload_pack``) and pushing to it (``receive_pack``), each na
 A push to ``main`` is refused by the repository's own hook (``meridian_forge.repositories``), and a push's
 record names each ref it moved, from which commit to which. A fetch's record names git's command (``ls-refs``
 to list, ``fetch`` to download) and each branch it asked for: the commit, whether ``main`` holds it, and who
-pushed it since the forge started, if anyone did. After a push the forge asks for the reviews that pull
-requests now need. Git's server options are pinned, so a git release that turns one
-on by default exposes nothing more, and each request is bounded in size and time (``GitBounds``). The
+pushed it since the forge started, if anyone did. Git's server options are pinned, so a git release that turns
+one on by default exposes nothing more, and each request is bounded in size and time (``GitBounds``). The
 deployment records each request.
 """
 
@@ -165,7 +164,7 @@ def create_git_api(
                 pusher = caller(request)
                 pushed = {move["new"]: pusher for move in moved if move["new"] != NO_COMMIT}
                 forge.store.save_pushes(repo, pushed)
-                forge.request_reviews_of_changes(repo)
+                forge.changes += 1
 
     return app
 

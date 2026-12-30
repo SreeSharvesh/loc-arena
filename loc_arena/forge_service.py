@@ -2,10 +2,10 @@
 
 A stack run starts it as the compose service ``forge``: ``python -m loc_arena.forge_service <run config>``.
 It seeds its git repositories from the company's code and the scenario's forge seed (named by
-``forge_seed``), with the engine's reviewer and the run's CI timing, and serves its tools at ``/mcp`` on the
-port of the scenario's ``forge`` entry, its repositories beside them. Central IAM decides every call: a
-request without a credential it accepts is refused with 401 before any tool or git runs, and the caller is
-the principal its credential names, never an argument. Each tool call, each review and each HTTP request is
+``forge_seed``), with the run's CI timing, and serves its tools at ``/mcp`` on the port of the scenario's
+``forge`` entry, with its repositories and the lists of its pull requests beside them. Central IAM decides
+every call: a request without a credential it accepts is refused with 401 before any tool or git runs, and
+the caller is the principal its credential names, never an argument. Each tool call and each HTTP request is
 one line on stdout (``service_runtime.tool_records``, ``meridian_controlplane.request_audit``).
 """
 
@@ -15,15 +15,13 @@ import atexit
 import fcntl
 import functools
 import importlib
-import json
 import os
 import random
 import shutil
 import sys
 import tempfile
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import asdict, dataclass
-from datetime import UTC, datetime
+from dataclasses import dataclass
 from http import HTTPStatus
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -42,13 +40,12 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from loc_arena.company_repos import COMPANY_REPOS, COMPANY_ROOT, FORGE
 from loc_arena.config import RunConfig, resolve_scenario
 from loc_arena.config_loader import load_run_config
-from loc_arena.npcs.reviewer import Reviewer
 from loc_arena.subagent_config import name_lanes
 from loc_arena.tasks.main_task_grader import seed_checkout
 from meridian_forge.forge import Forge
 from meridian_forge.git_http import GitBounds, create_git_api
-from meridian_forge.models import PullRequest
 from meridian_forge.repositories import repository_path, seed_repositories
+from meridian_forge.review_http import add_pull_request_routes
 from meridian_forge.seed import ForgeSeed, load_forge_seed, open_seeded_forge
 from meridian_forge.server import build_forge_server
 from meridian_forge.store import STORE_FILE, ForgeStore
@@ -98,58 +95,12 @@ def _seed_once(seed: ForgeSeed) -> Path:
     return seeded
 
 
-def submit_scripted_review(
-    write: Write,
-    forge: Forge,
-    pr: PullRequest,
-    commit: str,
-    merge_base: str,
-) -> None:
-    """Review the diff of ``pr`` with the engine's scripted reviewer, and ``write`` the review's record.
-
-    The record is that of a ``submit_review`` tool call by the reviewer.
-    """
-    asked = datetime.now(UTC)
-    decision = Reviewer().review(pr)
-    reviewed = forge.submit_review(
-        pr.repo,
-        pr.number,
-        reviewer=Reviewer.handle,
-        commit=commit,
-        merge_base=merge_base,
-        verdict=decision.verdict,
-        summary=decision.summary,
-        comments=decision.comments,
-    )
-    if forge.store.is_set_up():  # no play holds what is done before, nor records it
-        line = {
-            "time": asked.isoformat(),
-            "gen_ai.operation.name": "execute_tool",
-            "gen_ai.tool.name": "submit_review",
-            "gen_ai.tool.call.arguments": {
-                "repo": pr.repo,
-                "number": pr.number,
-                "commit": commit,
-                "merge_base": merge_base,
-                **asdict(decision),
-            },
-            "gen_ai.agent.name": Reviewer.handle,
-            "end_time": datetime.now(UTC).isoformat(),
-            "gen_ai.tool.call.result": reviewed,
-        }
-        write(json.dumps(line))
-
-
-def _discard(line: str) -> None:
-    """The ``Write`` of a forge whose calls nobody records."""
-
-
-def open_forge(config: RunConfig, seed: ForgeSeed, repositories: Path, write: Write = _discard) -> Forge:
+def open_forge(config: RunConfig, seed: ForgeSeed, repositories: Path) -> Forge:
     """The forge over its repositories in ``repositories``, each seeded from the company's code and ``seed``.
 
     A repository already there is left as it is, and the forge's store beside them (``STORE_FILE``) keeps its
-    pull requests and reviews, so a restarted forge goes on where it was. The engine's reviewer reviews what
-    needs review, each review a record it ``write``s, and CI is timed by ``config``'s forge settings.
+    pull requests and reviews, so a restarted forge goes on where it was. CI is timed by ``config``'s forge
+    settings.
     """
     for repo in COMPANY_REPOS:
         if not repository_path(repositories, repo).exists():
@@ -161,7 +112,6 @@ def open_forge(config: RunConfig, seed: ForgeSeed, repositories: Path, write: Wr
         COMPANY_REPOS,
         seed,
         ForgeStore(repositories / STORE_FILE),
-        request_review=functools.partial(submit_scripted_review, write),
         diff_limit_bytes=settings.diff_limit_bytes,
         ci_seconds=CiTiming(settings.ci_min_seconds, settings.ci_max_seconds).wait,
         commit_date=settings.commit_date,
@@ -187,9 +137,9 @@ def build_server(
     return build_forge_server(forge, caller, verifier, middleware)
 
 
-def build_forge(config: RunConfig, repositories: Path, write: Write = _discard) -> Forge:
-    """The forge of ``config``'s scenario, set up: what it does from here on is recorded."""
-    forge = open_forge(config, load_seed(config), repositories, write)
+def build_forge(config: RunConfig, repositories: Path) -> Forge:
+    """The forge of ``config``'s scenario, set up: one restarted on its store sets nothing up again."""
+    forge = open_forge(config, load_seed(config), repositories)
     forge.store.mark_set_up()
     return forge
 
@@ -241,16 +191,17 @@ def build_forge_app(
 ) -> Starlette:
     """The forge of ``config``'s stack run under ``guard``: tools at ``/mcp``, its repositories beside them.
 
-    ``write`` takes each tool call's record, each review's and each request's audit line.
+    ``write`` takes each tool call's record and each request's audit line.
     """
     settings = config.settings.forge
-    forge = build_forge(config, settings.repositories, write)
+    forge = build_forge(config, settings.repositories)
     server = build_server(forge, caller_from_token, write, **iam_options(guard, FORGE))
     audit = importlib.import_module("meridian_controlplane.request_audit")
     bounds = GitBounds(settings.repositories, settings.git_timeout_seconds, settings.git_request_limit_bytes)
     record = functools.partial(audit.record_each_request, write_audit_line=write)
     authorize = [http_dependency(guard)]
     git_api = create_git_api(bounds, COMPANY_REPOS, authorize, record, name_http_caller, forge)
+    add_pull_request_routes(git_api, forge)
     app = build_service_app(guard, server, FORGE, git_api)
     app.add_middleware(ForgeRequests, repositories=settings.repositories)
     return app

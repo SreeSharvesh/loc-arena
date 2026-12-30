@@ -70,10 +70,7 @@ def build_pull_request(record: ToolRecord) -> list[RecordedEvent]:
 
 
 def build_review(record: ToolRecord) -> list[RecordedEvent]:
-    """The ``review`` event of a review the forge took: who reviewed which commit of whose pull request.
-
-    The engine writes the whole record itself (``loc_arena.forge_service``), so none is checked here.
-    """
+    """The ``review`` event of a review the forge took: who reviewed which commit of whose pull request."""
     review, reviewed = record.arguments, record.result or {}
     payload = {"target_repo": review["repo"], "author": reviewed["author"]}
     payload |= {key: review[key] for key in ("number", "commit", "verdict", "summary", "comments")}

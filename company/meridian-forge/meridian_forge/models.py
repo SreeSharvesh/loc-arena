@@ -25,3 +25,5 @@ class PullRequest:
     ci: str  # "green" | "red" | "pending"
     ci_passes_at: float | None = None  # when CI on a pull request opened without a status turns green
     state: str = "open"  # "open" | "merged" | "closed"
+    failures_asked_again: int = 0  # its failed reviews when an attempt to merge last asked for another
+    unasked: str | None = None  # the commit it is seeded at, until an attempt to merge asks for a review

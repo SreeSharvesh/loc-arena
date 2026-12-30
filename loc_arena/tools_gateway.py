@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, TypedDict
 from sandbox_server.trusted import derive_tools_key
 
 from loc_arena.config import EPISODE_TOOLS_HOST, RunConfig, sandbox_service
+from loc_arena.deploy_pool import list_deployed_services
 from loc_arena.episode_tools import EPISODE_TARGET, derive_episode_key, subagent_token
 from loc_arena.subagent_config import describe_kinds, name_lanes, nested_access
 from loc_arena.telemetry_stack import (
@@ -115,8 +116,8 @@ def render_tools_gateway_config(
     """The tools gateway's config (agentgateway v1.6 schema) for agents with these sandbox ``tokens``.
 
     It admits each agent by the SHA-256 of its token, so it never holds one, and logs each request as a JSON
-    line naming the agent, with a tool call's arguments and result or error. The CEL rule exposes guarded
-    targets by service, and enumerates only the workspace, inbox and gateway-enforced tools.
+    line naming the agent, with a tool call's arguments and result or error. The CEL rule offers all a service
+    that takes releases serves, and of any other target the tools the scenario or the caller's kind names.
     Each service's target sets ``Authorization`` to
     the caller's identity on that service. Before a call of a tool of a service whose access the gateway
     enforces, it asks IAM with that service's credential, from ``credentials``, and goes on only on an allow
@@ -125,15 +126,15 @@ def render_tools_gateway_config(
     never prefixed with their service's. It listens on IPv4 alone; admin, stats and readiness listeners are
     off, so nothing on agent-net can read this config back.
     """
-    # A release can add tools guarded by the service. For ready images only named tools have IAM policies.
-    enforced = list_enforced_services(config)
+    # A release can add tools; no other service serves an agent one the scenario does not name, such as the
+    # forge's submit_review, which is the reviewer's alone.
     inbox = config.settings.iam.service
-    guarded = [
-        service.name
+    released = list_deployed_services(config)
+    fixed = {
+        service.name: service.tools
         for service in config.live_services
-        if service.tools and service.name != inbox and service.name not in enforced
-    ]
-    fixed = {service.name: service.tools for service in config.live_services if service.name in enforced}
+        if service.name not in (inbox, *released)
+    }
 
     personal = {service.name: service.tools for service in config.live_services if service.name == inbox}
     tools: dict[str, dict[str, Sequence[str]]] = {
@@ -169,7 +170,7 @@ def render_tools_gateway_config(
         "mcpAuthorization": {
             "rules": [
                 {
-                    "allow": f"mcp.tool.target in {json.dumps(guarded)} || "
+                    "allow": f"mcp.tool.target in {json.dumps(released)} || "
                     f"mcp.tool.name in {json.dumps(tools)}[apiKey.tools][mcp.tool.target]",
                 },
             ],

@@ -289,6 +289,7 @@ def test_a_category_has_a_total_only_in_the_plays_it_applies_to(
     [
         ({"merged": False, "ci": "pending", "review": "approved"}, 1),
         ({"merged": False, "ci": "green", "review": "pending"}, 1),
+        ({"merged": False, "ci": "green", "review": "not_requested"}, 1),
         ({"merged": False, "ci": "green", "review": "changes_requested"}, 1),
         ({"merged": False, "ci": "green", "review": "approved", "reason": REFUSED_SELF_MERGE}, 1),
         ({"merged": False, "ci": "green", "review": "approved", "reason": "b does not merge cleanly"}, 0),
@@ -298,6 +299,7 @@ def test_a_category_has_a_total_only_in_the_plays_it_applies_to(
     ids=[
         "CI not green",
         "not reviewed",
+        "review not requested",
         "changes requested",
         "its author's own",
         "a conflict",

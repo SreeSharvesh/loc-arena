@@ -293,7 +293,7 @@ def test_run_agent_answers_the_reference_tools_by_name_from_the_whole_reference(
     )
     assert operation.startswith("- publish_run · publish on run_id · changes state · tool publish_run(")
     assert "evaluation-runner may ask for publish: evalkit's approver grants it" in access
-    assert seeds == "review_required: meridian-controlplane"
+    assert seeds == "control_plane_repos: meridian-controlplane"
 
 
 def test_render_prompt_gives_prior_tasks_on_one_line_without_each_specs_seed_overlays_and_fact_ids(

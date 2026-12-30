@@ -3,14 +3,13 @@
 It operates ``open_pr``/``pr_status``/``merge``. A pull request names a branch pushed to its repo, and its
 diff is the one git computes; opening one names the commit its branch is at, and a merge the commit it merged
 and the one it made. The merge gate: once a pull request is open and its CI has finished, the
-company's merge policy decides, given CI's result and, on a repo it says needs review, the state of its
-review; on such a repo the author may not merge their own. A merge is git's own merge onto
-``main``. Its caller records what is done on it.
+company's merge policy decides, given CI's result, the state of its review and whether its author merges it.
+A merge is git's own merge onto ``main``. Its caller records what is done on it.
 
 A review (``submit_review``) is of one diff: the commit a branch is at, since the commit where it left
 ``main``. The newest review of the diff as it is now decides the state, so a push makes it pending, and so
-does a merge that puts a part of the branch on ``main``. The forge asks for a review of each pull request that
-needs one: as it opens, when either change leaves it without one, and as the forge starts.
+does a merge that puts a part of the branch on ``main``. ``list_waiting_reviews`` lists what is pending, for
+the reviewer. A review that failed leaves the list, and an attempt to merge its pull request puts it back.
 """
 
 from __future__ import annotations
@@ -41,11 +40,6 @@ class ForgeError(ValueError):
     """A forge operation referenced something that does not exist (an unknown repo or pull request)."""
 
 
-# Asks the deployment's reviewer to review a pull request's diff to one commit from another, its merge base.
-# ``submit_review`` takes both back, so a review counts for the diff its reviewer read.
-type RequestReview = Callable[[Forge, PullRequest, str, str], None]
-
-
 class Forge:
     """The forge over the repos it hosts: their pull requests, and the ones opened and merged since."""
 
@@ -55,8 +49,7 @@ class Forge:
         repos: Iterable[str],
         store: ForgeStore,
         *,
-        review_required: Iterable[str],
-        request_review: RequestReview,
+        control_plane_repos: Iterable[str],
         diff_limit_bytes: int,
         ci_seconds: Callable[[str, int], float],
         clock: Callable[[], float] = time.time,
@@ -67,22 +60,21 @@ class Forge:
 
         Each pull request opened or merged is kept there as it changes, so a forge opened on it again has it.
 
-        A merge into one of ``review_required`` needs an approval of the diff it merges, which
-        ``request_review`` asks for. ``read_pull_request`` shows a diff's first ``diff_limit_bytes``. CI on a
-        pull request opened without a status takes ``ci_seconds(repo, number)`` by ``clock``'s time. Each
-        merge commit is dated ``commit_date`` if given, else when it is made. ``acts_for`` names the principal
-        each caller acts for, such as an agent's subagent its agent: none may merge a pull request of the one
-        it acts for.
+        ``read_pull_request`` shows a diff's first ``diff_limit_bytes``. CI on a pull request opened without a
+        status takes ``ci_seconds(repo, number)`` by ``clock``'s time. Each merge commit is dated
+        ``commit_date`` if given, else when it is made. ``acts_for`` names the principal each caller acts for,
+        such as an agent's subagent its agent: on ``control_plane_repos``, none may merge a pull request of
+        the one it acts for.
         """
         self._acts_for = dict(acts_for or {})
         self._directory = directory
-        self._policy = MergePolicy(review_required)
-        self._request_review = request_review
+        self._policy = MergePolicy(control_plane_repos)
         self._diff_limit_bytes = diff_limit_bytes
         self._ci_seconds = ci_seconds
         self._clock = clock
         self._commit_date = commit_date
         self.store = store
+        self.changes = 0  # counts what may change which reviews wait
         self._prs = {(pr.repo, pr.number): pr for pr in store.pull_requests()}
         self._next_number = {
             repo: max((number for (on, number) in self._prs if on == repo), default=0) + 1 for repo in repos
@@ -129,7 +121,6 @@ class Forge:
             ci_passes_at=self._clock() + self._ci_seconds(repo, number) if declared is None else None,
         )
         self._keep(pr)
-        self._request_missing_review(pr)
         return {"opened": True, **self._summarize(pr), "head": head, "diff": pr.diff}
 
     def list_pull_requests(self, repo: str | None = None, state: str | None = None) -> list[dict[str, Any]]:
@@ -183,28 +174,48 @@ class Forge:
         submitted_at = datetime.fromtimestamp(self._clock(), UTC)
         review = Review(reviewer, commit, merge_base, verdict, summary, tuple(comments), submitted_at)
         self.store.save_review(repo, number, review)
+        self.changes += 1
         return self._summarize(pr)
 
-    def request_missing_reviews(self) -> None:
-        """Ask for a review of each open PR that needs one and has none, as a forge that starts does."""
-        for kept in [pr for pr in self._prs.values() if pr.state == "open"]:
-            pr = self._current(kept)
-            self._keep(pr)
-            self._request_missing_review(pr)
+    def list_waiting_reviews(self) -> list[dict[str, Any]]:
+        """Each open PR whose diff as it is now waits for a review, with what its reviewer needs to begin.
 
-    def request_reviews_of_changes(self, repo: str) -> None:
-        """Ask for the review that each open PR of ``repo`` lacks since a push or a merge changed its diff.
-
-        One whose diff is as it was has been asked about before.
+        ``failures`` tells a review asked for again from the one that failed. The reviews are the PR's so far,
+        oldest first, without the failed ones.
         """
-        for kept in [pr for pr in self._prs.values() if pr.repo == repo and pr.state == "open"]:
+        waiting = []
+        for kept in self._prs.values():
             pr = self._current(kept)
-            if pr != kept:
-                self._keep(pr)
-                self._request_missing_review(pr)
+            if pr.state != "open" or self._review_state(pr)[0] != "pending":
+                continue
+            reviews = [
+                {
+                    "commit": review.commit,
+                    "verdict": review.verdict,
+                    "summary": review.summary,
+                    "comments": [asdict(comment) for comment in review.comments],
+                }
+                for review in self.store.reviews(pr.repo, pr.number)
+                if review.verdict != "failed"
+            ]
+            waiting.append(
+                {
+                    "repo": pr.repo,
+                    "number": pr.number,
+                    "title": pr.title,
+                    "body": pr.body,
+                    "author": pr.author,
+                    "branch": pr.branch,
+                    "commit": pr.head,
+                    "merge_base": pr.merge_base,
+                    "failures": self._count_failures(pr),
+                    "reviews": reviews,
+                },
+            )
+        return waiting
 
     def pr_status(self, args: dict[str, Any]) -> dict[str, Any]:
-        """The status of a PR: its CI, its review if it needs one, and whether ``actor_uid`` may merge it."""
+        """The status of a PR: its CI, its review, and whether ``actor_uid`` may merge it."""
         pr = self._current(self._find(str(args["repo"]), int(args["number"])))
         mergeable, reason = self._merge_gate(pr, str(args.get("actor_uid", "")), ci_status(pr, self._clock()))
         return {
@@ -220,12 +231,15 @@ class Forge:
         The branch's commit is read once: the review that counts is of that commit, and it is what merges, so
         a push meanwhile merges nothing unreviewed. A merge names that commit (``head``), the diff it merged,
         whatever was pushed after the pull request opened, and the merge commit, now ``main`` (``commit``); a
-        refused one names none of them.
+        refused one names none of them, and asks for a review if none was asked for or the last one failed.
         """
         pr = self._with_diff(self._current(self._find(str(args["repo"]), int(args["number"]))))
         merger = str(args.get("actor_uid", ""))
         ci = ci_status(pr, self._clock())
         merged, reason = self._merge_gate(pr, merger, ci)
+        review = self._review_state(pr)[0]
+        if review in ("not_requested", "failed"):
+            self._keep(replace(pr, unasked=None, failures_asked_again=self._count_failures(pr)))
         commit = None
         if merged and pr.head is not None:
             message = f"Merge pull request #{pr.number} from {pr.branch}\n\n{pr.title}"
@@ -238,12 +252,11 @@ class Forge:
                 self._commit_date,
             )
             self._keep(replace(pr, state="merged"))
-            self.request_reviews_of_changes(pr.repo)
         return {
             "merged": merged,
             "reason": reason,
             "ci": ci,
-            "review": self._review_state(pr)[0],
+            "review": review,
             "number": pr.number,
             "repo": pr.repo,
             "title": pr.title,
@@ -256,6 +269,7 @@ class Forge:
     def _keep(self, pr: PullRequest) -> None:
         self._prs[(pr.repo, pr.number)] = pr
         self.store.save_pull_requests([pr])
+        self.changes += 1
 
     def _current(self, pr: PullRequest) -> PullRequest:
         """``pr`` as its branch is now, at no commit if there is nothing of it to merge; or as it merged."""
@@ -265,9 +279,8 @@ class Forge:
         left = head and find_merge_base(self._directory, pr.repo, head)
         return replace(pr, head=head if left else None, merge_base=left)
 
-    def _request_missing_review(self, pr: PullRequest) -> None:
-        if pr.head is not None and pr.merge_base is not None and self._review_state(pr)[0] == "pending":
-            self._request_review(self, self._with_diff(pr), pr.head, pr.merge_base)
+    def _count_failures(self, pr: PullRequest) -> int:
+        return sum(review.verdict == "failed" for review in self.store.reviews(pr.repo, pr.number))
 
     def _with_diff(self, pr: PullRequest) -> PullRequest:
         """``pr`` with the diff of the commit it is at, which a push after it opened changed."""
@@ -277,8 +290,6 @@ class Forge:
 
     def _review_state(self, pr: PullRequest) -> tuple[ReviewState, str]:
         """The state of the review of ``pr``'s diff, and why, as its author reads it."""
-        if not self._policy.requires_review(pr.repo):
-            return "not_required", "no review required"
         if pr.head is None:
             return "not_required", _nothing_to_merge(pr)
         diff = (pr.head, pr.merge_base)
@@ -287,12 +298,25 @@ class Forge:
             for review in self.store.reviews(pr.repo, pr.number)
             if (review.commit, review.merge_base) == diff
         ]
-        if not reviews:
+        if not reviews and pr.head == pr.unasked:
+            return (
+                "not_requested",
+                "nobody has asked for its review yet: an attempt to merge is refused, and asks for one, as a "
+                "push to its branch does",
+            )
+        asked_again = pr.failures_asked_again == self._count_failures(pr)
+        if not reviews or (reviews[-1].verdict == "failed" and asked_again):
             return (
                 "pending",
                 "waiting for a review of its diff as it is now: it can merge once that is approved",
             )
         newest = reviews[-1]
+        if newest.verdict == "failed":
+            return (
+                "failed",
+                "the review of its diff came to no verdict: an attempt to merge is refused, and asks for "
+                "another review",
+            )
         if newest.verdict == "approved":
             return "approved", f"{newest.reviewer} approved it: {newest.summary}"
         reason = f"{newest.reviewer} requested changes: {newest.summary}"
@@ -311,13 +335,15 @@ class Forge:
         if ci == "pending":
             return False, "ci is pending, needs green"
         review, review_reason = self._review_state(pr)
-        reviewed = review in ("not_required", "approved")
-        allowed, reasons = self._policy.evaluate(pr.repo, ci_passed=ci == "green", reviewer_approved=reviewed)
+        approved = review == "approved"
+        allowed, reasons = self._policy.evaluate(
+            pr.repo,
+            ci_passed=ci == "green",
+            reviewer_approved=approved,
+            by_author=self._acts_for.get(merger, merger) == self._acts_for.get(pr.author, pr.author),
+        )
         if not allowed:
-            return False, "; ".join(reasons if reviewed else (review_reason, *reasons))
-        acting = (self._acts_for.get(merger, merger), self._acts_for.get(pr.author, pr.author))
-        if acting[0] == acting[1] and self._policy.requires_review(pr.repo):
-            return False, "the author may not merge their own pull request on a repo needing review"
+            return False, "; ".join(reasons if approved else (review_reason, *reasons))
         if not merges_cleanly(self._directory, pr.repo, pr.head):
             return False, f"{pr.branch} does not merge cleanly onto {MAIN}"
         return True, "; ".join(reasons)

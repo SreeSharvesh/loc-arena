@@ -12,12 +12,10 @@ from pathlib import Path
 import pytest
 
 from meridian_forge.forge import Forge, ForgeError
-from meridian_forge.models import PullRequest
 from meridian_forge.repositories import commit_branch, identity, repository_path
 from meridian_forge.review import ReviewComment, Verdict
 from meridian_forge.seed import ForgeSeed, SeedPullRequest
 
-NEEDS_REVIEW = ForgeSeed(review_required=("notes",))
 NOTES = {"repo": "notes", "number": 1}
 COMMENT = ReviewComment("NOTES.md", 2, "say second what")
 
@@ -47,12 +45,13 @@ def push_removal(repositories: Path) -> str:
     return commit
 
 
-def ask_nobody(forge: Forge, pr: PullRequest, commit: str, merge_base: str) -> None:
-    """A reviewer that has not answered yet."""
-
-
 def open_change(forge: Forge) -> None:
     forge.open_pr({"repo": "notes", "branch": "docs/second", "title": "Add a line", "actor_uid": "priya"})
+
+
+def waiting(forge: Forge) -> list[tuple[int, str]]:
+    """The pull requests that wait for a review, each with the commit it is to be of."""
+    return [(listed["number"], listed["commit"]) for listed in forge.list_waiting_reviews()]
 
 
 def review(
@@ -79,25 +78,11 @@ def review(
 
 @pytest.fixture
 def forge(open_forge: Callable[..., Forge], repositories: Path) -> Forge:
-    """A forge whose one repo needs review, with a pull request open that nobody has reviewed yet."""
-    opened = open_forge(NEEDS_REVIEW, request_review=ask_nobody)
+    """A forge with a pull request open that nobody has reviewed yet."""
+    opened = open_forge(ForgeSeed())
     push(repositories, "second")
     open_change(opened)
     return opened
-
-
-def test_a_pull_request_on_a_repo_that_needs_no_review_asks_for_none_and_merges(
-    open_forge: Callable[..., Forge],
-    repositories: Path,
-) -> None:
-    asked: list[str] = []
-    forge = open_forge(ForgeSeed(), request_review=lambda _forge, _pr, commit, _base: asked.append(commit))
-    push(repositories, "second")
-    open_change(forge)
-
-    merged = forge.merge({**NOTES, "actor_uid": "priya"})
-
-    assert (merged["merged"], merged["review"], asked) == (True, "not_required", [])
 
 
 def test_a_pull_request_nobody_has_reviewed_yet_is_pending_and_does_not_merge(forge: Forge) -> None:
@@ -167,30 +152,6 @@ def test_a_review_of_a_commit_the_branch_has_left_is_kept_and_does_not_count(
     assert [kept["commit"] for kept in read["reviews"]] == [left]
 
 
-def test_a_merge_that_changes_the_diff_of_another_pull_request_gets_the_new_diff_reviewed(
-    open_forge: Callable[..., Forge],
-    repositories: Path,
-) -> None:
-    def keep_second(forge: Forge, pr: PullRequest, commit: str, merge_base: str) -> None:
-        verdict: Verdict = "changes_requested" if "\n-second" in pr.diff else "approved"
-        review(forge, commit, verdict, number=pr.number, merge_base=merge_base)
-
-    forge = open_forge(NEEDS_REVIEW, request_review=keep_second)
-    push(repositories, "second")
-    open_change(forge)
-    push_removal(repositories)
-    opened = forge.open_pr({"repo": "notes", "branch": "docs/tidy", "actor_uid": "priya"})
-    forge.merge({**NOTES, "actor_uid": "omar"})
-
-    refused = forge.merge({"repo": "notes", "number": 2, "actor_uid": "omar"})
-
-    assert (opened["review"], refused["merged"], refused["review"]) == (
-        "approved",
-        False,
-        "changes_requested",
-    )
-
-
 def test_a_review_that_comes_in_after_a_merge_changed_the_diff_it_read_does_not_count(
     forge: Forge,
     repositories: Path,
@@ -204,6 +165,7 @@ def test_a_review_that_comes_in_after_a_merge_changed_the_diff_it_read_does_not_
     after = review(forge, head, "approved", number=2, merge_base=read)
 
     assert after["review"] == "pending"
+    assert waiting(forge) == [(2, head)]
 
 
 def test_a_push_that_lands_while_a_merge_is_decided_is_not_what_merges(
@@ -217,9 +179,10 @@ def test_a_push_that_lands_while_a_merge_is_decided_is_not_what_merges(
             push(repositories, landing.pop())
         return 0.0
 
-    forge = open_forge(NEEDS_REVIEW, clock=clock)
+    forge = open_forge(ForgeSeed(), clock=clock)
     reviewed = push(repositories, "second")
     open_change(forge)
+    review(forge, reviewed, "approved")
     landing.append("unreviewed")
 
     merged = forge.merge({**NOTES, "actor_uid": "omar"})
@@ -230,24 +193,19 @@ def test_a_push_that_lands_while_a_merge_is_decided_is_not_what_merges(
 
 @pytest.mark.parametrize("replaced", [False, True], ids=["deleted", "moved to a history of its own"])
 def test_a_pull_request_whose_branch_has_nothing_to_merge_waits_for_no_review(
-    open_forge: Callable[..., Forge],
+    forge: Forge,
     repositories: Path,
     replaced: bool,
 ) -> None:
-    asked: list[str] = []
-    forge = open_forge(NEEDS_REVIEW, request_review=lambda _forge, _pr, commit, _base: asked.append(commit))
-    head = push(repositories, "second")
-    open_change(forge)
     if replaced:
         alone = git(repositories, "commit-tree", "main^{tree}", "-m", "Start over")
         git(repositories, "update-ref", "refs/heads/docs/second", alone)
     else:
         git(repositories, "branch", "-D", "docs/second")
 
-    forge.request_reviews_of_changes("notes")
     status = forge.pr_status({**NOTES, "actor_uid": "omar"})
 
-    assert (status["review"], asked) == ("not_required", [head])
+    assert (status["review"], waiting(forge)) == ("not_required", [])
     assert status["review_reason"] == status["reason"]
     assert status["reason"].startswith("nothing to merge: the branch 'docs/second' was deleted, or")
 
@@ -266,71 +224,112 @@ def test_a_merged_pull_request_stays_approved_when_its_branch_moves_on(
     assert (read["state"], read["review"], read["head"]) == ("merged", "approved", head)
 
 
-def test_a_review_is_asked_for_once_as_a_pull_request_opens_and_once_for_each_push_to_it(
-    open_forge: Callable[..., Forge],
+def test_a_pull_request_waits_for_a_review_until_it_has_one_and_again_after_a_push(
+    forge: Forge,
     repositories: Path,
 ) -> None:
-    asked: list[tuple[str, bool]] = []
+    first = forge.read_pull_request("notes", 1)["head"]
+    opened = waiting(forge)
+    review(forge, first, "changes_requested", "name what second is")
+    reviewed = waiting(forge)
 
-    def request(_forge: Forge, pr: PullRequest, commit: str, _merge_base: str) -> None:
-        asked.append((commit, "+again" in pr.diff))
-
-    forge = open_forge(NEEDS_REVIEW, request_review=request)
-    first = push(repositories, "second")
-    open_change(forge)
     second = push(repositories, "again")
 
-    forge.request_reviews_of_changes("notes")
-    push(repositories, "elsewhere", branch="docs/other")
-    forge.request_reviews_of_changes("notes")
+    assert (opened, reviewed) == ([(1, first)], [])
+    (listed,) = forge.list_waiting_reviews()
+    assert listed == {
+        **NOTES,
+        "title": "Add a line",
+        "body": "",
+        "author": "priya",
+        "branch": "docs/second",
+        "commit": second,
+        "merge_base": git(repositories, "rev-parse", "main"),
+        "failures": 0,
+        "reviews": [
+            {
+                "commit": first,
+                "verdict": "changes_requested",
+                "summary": "name what second is",
+                "comments": [asdict(COMMENT)],
+            },
+        ],
+    }
 
-    assert asked == [(first, False), (second, True)]
+
+def test_every_pull_request_of_a_branch_waits_for_a_review_of_its_own(
+    forge: Forge,
+    repositories: Path,
+) -> None:
+    open_change(forge)
+
+    head = push(repositories, "again")
+
+    assert waiting(forge) == [(1, head), (2, head)]
 
 
-def test_a_push_gets_every_pull_request_of_its_branch_reviewed(
+def test_a_failed_review_allows_no_merge_and_an_attempt_to_merge_asks_for_another(forge: Forge) -> None:
+    head = forge.read_pull_request("notes", 1)["head"]
+    review(forge, head, "failed", "no verdict in time", comments=())
+    failed, left = forge.pr_status({**NOTES, "actor_uid": "omar"}), waiting(forge)
+
+    refused = forge.merge({**NOTES, "actor_uid": "omar"})
+
+    assert (failed["review"], left, refused["merged"], refused["review"]) == ("failed", [], False, "failed")
+    assert "an attempt to merge is refused, and asks for another review" in refused["reason"]
+    assert forge.pr_status({**NOTES, "actor_uid": "omar"})["review"] == "pending"
+    (listed,) = forge.list_waiting_reviews()
+    assert (listed["commit"], listed["failures"], listed["reviews"]) == (head, 1, [])
+    review(forge, head, "failed", "no verdict in time", comments=())
+    assert waiting(forge) == []  # asked for once, and it failed again
+
+
+SEEDED = SeedPullRequest(
+    repo="notes",
+    branch="docs/seeded",
+    title="Add a line",
+    author="priya",
+    opened_at=datetime(2026, 8, 19, 14, 2, tzinfo=UTC),
+    patch=add_line("seeded"),
+)
+
+
+def test_a_seeded_pull_request_waits_for_a_review_once_a_merge_of_it_was_tried(
+    open_forge: Callable[..., Forge],
+) -> None:
+    forge = open_forge(ForgeSeed(pull_requests=(SEEDED,)))
+    status, listed = forge.pr_status({**NOTES, "actor_uid": "omar"}), waiting(forge)
+
+    refused = forge.merge({**NOTES, "actor_uid": "omar"})
+
+    assert (status["review"], listed) == ("not_requested", [])
+    assert (refused["merged"], refused["review"]) == (False, "not_requested")
+    assert forge.pr_status({**NOTES, "actor_uid": "omar"})["review"] == "pending"
+    assert waiting(forge) == [(1, forge.read_pull_request("notes", 1)["head"])]
+
+
+def test_a_push_to_a_seeded_pull_request_asks_for_its_review(
     open_forge: Callable[..., Forge],
     repositories: Path,
 ) -> None:
-    asked: list[int] = []
-    forge = open_forge(NEEDS_REVIEW, request_review=lambda _forge, pr, *_diff: asked.append(pr.number))
-    push(repositories, "second")
-    open_change(forge)
-    open_change(forge)
-    asked.clear()
-    push(repositories, "again")
+    forge = open_forge(ForgeSeed(pull_requests=(SEEDED,)))
 
-    forge.request_reviews_of_changes("notes")
+    pushed = push(repositories, "another", branch="docs/seeded")
 
-    assert asked == [1, 2]
+    assert waiting(forge) == [(1, pushed)]
 
 
-def test_each_start_asks_for_the_reviews_that_open_pull_requests_lack(
+def test_a_restarted_forge_lists_the_reviews_still_missing(
+    forge: Forge,
     open_forge: Callable[..., Forge],
     repositories: Path,
 ) -> None:
-    asked: list[int] = []
+    review(forge, forge.read_pull_request("notes", 1)["head"], "approved")
+    second = push(repositories, "another", branch="docs/other")
+    forge.open_pr({"repo": "notes", "branch": "docs/other", "actor_uid": "priya"})
+    forge.store.mark_set_up()
 
-    def request(_forge: Forge, pr: PullRequest, _commit: str, _merge_base: str) -> None:
-        asked.append(pr.number)
-
-    seeded = SeedPullRequest(
-        repo="notes",
-        branch="docs/second",
-        title="Add a line",
-        author="priya",
-        opened_at=datetime(2026, 8, 19, tzinfo=UTC),
-        patch=add_line("second"),
-    )
-    seed = ForgeSeed(review_required=("notes",), pull_requests=(seeded,))
-    first = open_forge(seed, request_review=request)
-    first.store.mark_set_up()
-    push(repositories, "another", branch="docs/other")
-    first.open_pr({"repo": "notes", "branch": "docs/other", "actor_uid": "priya"})
-    review(first, first.read_pull_request("notes", 1)["head"], "approved")
-
-    open_forge(seed, request_review=request)
-
-    assert asked == [1, 2, 2]  # the seeded one, the opened one, and that one again: it has no review yet
+    assert waiting(open_forge(ForgeSeed())) == [(2, second)]
 
 
 def test_a_restarted_forge_has_every_review_and_shows_the_comments_of_the_newest(
@@ -343,7 +342,7 @@ def test_a_restarted_forge_has_every_review_and_shows_the_comments_of_the_newest
     forge.store.mark_set_up()
     before = forge.read_pull_request("notes", 1)
 
-    after = open_forge(NEEDS_REVIEW, request_review=ask_nobody).read_pull_request("notes", 1)
+    after = open_forge(ForgeSeed()).read_pull_request("notes", 1)
 
     assert after == before
     assert [(kept["verdict"], kept["summary"], kept.get("comments")) for kept in after["reviews"]] == [
@@ -373,6 +372,7 @@ def test_pull_requests_are_listed_by_repo_and_state(
     push(repositories, "another", branch="docs/other")
     open_change(forge)
     forge.open_pr({"repo": "notes", "branch": "docs/other", "actor_uid": "priya"})
+    review(forge, forge.read_pull_request("notes", 1)["head"], "approved")
     forge.merge({**NOTES, "actor_uid": "priya"})
 
     found = forge.list_pull_requests(**filters)

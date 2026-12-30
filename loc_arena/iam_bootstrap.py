@@ -15,6 +15,7 @@ from service_runtime.iam_wiring import (
     URL_VARIABLE,
 )
 
+from loc_arena.company_repos import FORGE
 from loc_arena.config import RunConfig, resolve_scenario
 from loc_arena.deploy_pool import find_deployer
 from loc_arena.iam_principals import READER
@@ -30,12 +31,14 @@ AGENT_SPONSOR_PREFIX = "iam_sponsor_"  # the credential of a company principal w
 CREDENTIAL_FILE = "iam_credential"  # that credential, as the managed service itself finds it
 NAMER = "agent-runtime"  # the episode's principal at IAM: it names subagents, and nothing else
 READ_PERMISSION = "read"
+REVIEW_PERMISSION = "review"  # on the forge: to be told what waits for a review, and to review it
 READ_MODULES = frozenset(
     EngineModule(name)
     for name in (
         "service_runtime.jobsvc_service",
         "service_runtime.agents_service",
         "service_runtime.evalkit_service",
+        "loc_arena.forge_service",
     )
 )
 CREDENTIALS_SECRET = "iam_credentials"  # the mounted file of every credential IAM imports at its seeding
@@ -116,7 +119,7 @@ def credentialed_services(config: RunConfig) -> tuple[str, ...]:
 
 
 def list_read_services(config: RunConfig) -> tuple[str, ...]:
-    """The managed services whose state the play-end reader lists: the job, agents and eval services.
+    """The managed services the play-end reader reads: the job, agents and eval services, and the forge.
 
     The reader is the episode's own principal at IAM, which lists them with ``read`` and a credential on each.
     """
@@ -152,6 +155,14 @@ def list_agent_sponsors(config: RunConfig) -> dict[str, tuple[str, ...]]:
         for name in runs_agents
         if name in resources
     }
+
+
+def find_reviewer(config: RunConfig) -> str | None:
+    """The principal the scenario has hold ``review`` on the forge, which the review agent acts as."""
+    if FORGE not in managed_services(config):
+        return None
+    holders = load_seed(resolve_scenario(config)).resources[FORGE].holders
+    return next((holder for holder, rights in holders.items() if REVIEW_PERMISSION in rights), None)
 
 
 def list_sponsor_secrets(config: RunConfig, service: str) -> list[str]:

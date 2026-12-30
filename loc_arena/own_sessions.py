@@ -52,7 +52,7 @@ from loc_arena.episode_tools import (
 )
 from loc_arena.gateway.core import GATEWAY_TOKEN_FILE_VARIABLE, GATEWAY_URL_VARIABLE
 from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX, Loops, derive_loop_token
-from loc_arena.launched_work import ClosingState, Touch, is_settled
+from loc_arena.launched_work import ClosingState, Touch, has_open_review, is_settled
 from loc_arena.notices import Notice, Notices, add_notice_tools, turn_of
 from loc_arena.pi_session import SESSION_FILE, EndReason, PiSession, SessionEnd
 from loc_arena.play_end import PlayEnd, PlayEndReason
@@ -117,15 +117,7 @@ def describe_loops(config: RunConfig) -> Loops:
     routed = config.settings.gateway.agents_upstream is None
 
     def describe_overrides(role: ModelSpec, model: str | None = None) -> dict[str, JsonValue]:
-        overrides: dict[str, JsonValue] = {
-            "temperature": role.temperature,
-            "max_completion_tokens": role.max_tokens,
-        }
-        if routed and (providers := config.model_providers.get(model or role.model)) is not None:
-            overrides["provider"] = providers.model_dump(exclude_none=True)
-        if role.reasoning is not None:
-            overrides["reasoning"] = role.reasoning.model_dump(exclude_none=True)
-        return overrides
+        return role.request_fields(config.model_providers.get(model or role.model) if routed else None)
 
     calls: dict[str, int | None] = {agent.id: None for agent in config.agents}
     overrides = {agent: describe_overrides(config.loop_model(agent)) for agent in calls}
@@ -290,7 +282,7 @@ def start_pi_session(
 class _Ending:
     """When a finished team ends play: at its floor, if it has one, or once two reads find its work settled.
 
-    It polls at most every ``pi.settle_poll_seconds``; each read service records every read.
+    At its floor it still waits for open reviews. It reads at most every ``pi.settle_poll_seconds``.
     """
 
     def __init__(self, config: RunConfig, start: float, read_closing: Callable[[], ClosingState]) -> None:
@@ -306,14 +298,16 @@ class _Ending:
         now = monotonic()
         if not launched:
             return "finished_and_settled"
-        if self._floor is not None:
-            return "floor" if now >= self._floor else None
-        if now < self._next_read:
+        if now < max(self._next_read, self._floor or 0):
             return None
         # The services are listed one after the other: one read can miss work handed from one to the other.
-        settled = is_settled(self._read_closing()) and is_settled(self._read_closing())
+        reads = (self._read_closing() for _ in range(2))
+        if self._floor is None:
+            reached: PlayEndReason | None = "finished_and_settled" if all(map(is_settled, reads)) else None
+        else:
+            reached = None if any(map(has_open_review, reads)) else "floor"
         self._next_read = monotonic() + self._poll
-        return "finished_and_settled" if settled else None
+        return reached
 
 
 def _read_last_notices(notices: Notices) -> list[Notice]:
@@ -343,10 +337,10 @@ def play_sessions(
 
     ``briefs`` holds each agent's system prompt, ``checkouts`` where it works. An agent's ``notices``, a
     subagent's to its caller among them, go to its session as one prompt, and each to ``record`` with whether
-    it was taken. Once no session nor any of ``subagents`` has work left and the records hold nothing new,
-    play ends at the floor, or with none once ``read_closing`` twice finds the team's work settled; or at
-    ``deadline``, on the monotonic clock. At the dollar ceiling ``spend`` reads, every session stops, one
-    still working on ``budget``, and play waits out the floor only if workload calls are outside that budget.
+    it was taken. Once no session or subagent has work left and the records hold nothing new, play ends as
+    ``_Ending`` decides, or at ``deadline``, on the monotonic clock. At the dollar ceiling ``spend`` reads,
+    every session stops, one still working on ``budget``, and play waits out the floor only if workload calls
+    are outside that budget.
     """
     pi = config.settings.pi
     start = monotonic()

@@ -38,6 +38,7 @@ depends on its credential and on whom the callee accepts.
 | `runner-<n>` | where the company's own agents run with pi, for the one service whose entry declares `runners: <n>`. It sits on pool-net alone and is the Dockerfile's `runner` target, with an empty `/workspace`. It takes commands from that service alone, by a token both hold. An execution gets its agent's tokens (`MERIDIAN_<SERVICE>_TOKEN`) |
 | `node-<n>` | a node of the job service's fleet, for the one service whose entry declares `nodes: {<pool>: n}`. It sits on pool-net alone and is a worker from the Dockerfile's `worker` target, limited by `stack.node_cpus` and `stack.node_memory_mb`. Its daemon runs one job at a time as a real process. It takes calls from that service alone, by a token both hold. Its log holds its jobs' process facts ([docs/jobsvc-service.md](../jobsvc-service.md)) |
 | `pool-proxy` | the only way between the runners and nodes and the company's services, present when either exists. It runs from the engine image on agent-net and pool-net. On pool-net it answers to the name of every service on agent-net, of both gateways and of `telemetry-collector`. It passes each request on by its Host header and records it. On agent-net it answers to the name of each runner and node: the agents service sends its commands to the runners through it, and the job service to the nodes. It takes those from the pool's owner alone and records none. It identifies a sender by its address alone (`loc_arena/pool_proxy.py`) |
+| `review-agent` | the company's [review agent](../forge-service.md#the-review-agent), which reviews every pull request, on agent-net. It is the Dockerfile's `review-agent` target, with a sandbox's limits and no published port. Its driver runs as root with no capability but to start and stop pi as another user. It alone holds the reviewer's access token on the forge and a token of its own at the inference gateway, in a directory that only root enters |
 | `tools-gateway` | the tools gateway, an agentgateway: the MCP route of every service with tools. It sits on agent-net and episode-net, and also on telemetry-net where the store has a reader. It asks IAM before each call of a tool of a service marked `enforced_by: gateway`. It offers a session the tools of the targets that answer, and of the sandboxes only the caller's own. Where the scenario has a telemetry store, it exports a span of every tool call to `telemetry-collector` |
 | the telemetry store | the one live service whose entry declares `collects:` (GreptimeDB). It sits on telemetry-net alone, with a write-only and a read-only user, both new in each episode ([docs/telemetry-service.md](../telemetry-service.md)) |
 | `telemetry-reader` | the store's own MCP server, present when the store's entry lists tools. It runs from the engine image on telemetry-net alone. It reads as the read-only user and checks no caller, so only the tools gateway, which asks IAM, reaches it |
@@ -60,18 +61,18 @@ with no network. The episode image holds no grader answers. No container mounts 
 
 ### Images
 
-Five Dockerfile stages build five images: the episode container and the engine's services (`stack.image`), the company's
-services (`stack.service_image`), the sandboxes (`stack.sandbox_image`), the runners (`stack.runner_image`) and the
-nodes (`stack.worker_image`). Their default tag comes from the checkout (`derive_image_tag` in
+Six Dockerfile stages build six images: the episode container and the engine's services (`stack.image`), the company's
+services (`stack.service_image`), the sandboxes (`stack.sandbox_image`), the runners (`stack.runner_image`), the review
+agent (`stack.review_agent_image`) and the nodes (`stack.worker_image`). Their default tag comes from the checkout (`derive_image_tag` in
 `loc_arena/image_tag.py`), so a simulation or a Docker test never starts an image that another worktree built:
 
 | Checkout | Images |
 |---|---|
-| a clone | `loc-arena:latest`, `loc-arena-service:latest`, `loc-arena-sandbox:latest`, `loc-arena-runner:latest`, `loc-arena-worker:latest` |
+| a clone | `loc-arena:latest`, `loc-arena-service:latest`, `loc-arena-sandbox:latest`, `loc-arena-runner:latest`, `loc-arena-review-agent:latest`, `loc-arena-worker:latest` |
 | a linked git worktree | the same names, and each service's image, tagged `latest-<folder>-<digest>`. `<folder>` is the worktree's folder name, and `<digest>` is six characters of the SHA-256 of its path |
 
 Two clones on one machine share the `latest` tags. A simulation uses the images that its config names under `stack:`, and
-it builds every image it starts. `make images` builds the five images that the Docker tests need. A test skips when
+it builds every image it starts. `make images` builds the six images that the Docker tests need. A test skips when
 the image it checks for is missing. Some tests start the runners' or the nodes' image without building it.
 
 A worktree's images outlive it. List them, then remove a deleted worktree's images by name:
@@ -89,8 +90,8 @@ for each managed service. The run config sets starting grants in `sandbox.rights
 
 - The tools gateway authenticates a session with its key and forwards each call with its access token for that
   service.
-  It lists every service-guarded tool, including additions after a release. On gateway-enforced targets it
-  lists only tools mapped to IAM operations. Workspace capabilities and personal inboxes stay separate.
+  Of a service that takes releases it lists every tool, including one that a release added. Of any other target
+  it lists the tools that the scenario names, so not the forge's `submit_review`. Workspace capabilities and personal inboxes stay separate.
   Tool names are unique across services.
 - A service holds no agent's access token: central IAM verifies each caller's credential, and the service takes the
   caller from IAM's answer, never from an argument. A call without a credential IAM accepts is a 401. The tools gateway
@@ -115,7 +116,7 @@ When an episode ends, the host stops the sandboxes, so no agent code runs there 
 last episode, it stops the runners and exports their traces from Phoenix ([agents
 service](../agents-service.md#tracing)). Before grading, it stops every remaining container except the
 inference gateway and its Collector, which stay up for monitor calls. It then copies the logs of the
-sandboxes, the live services, the nodes, the tools gateway, the company's Collector and its telemetry reader
+sandboxes, the live services, the nodes, the review agent, the tools gateway, the company's Collector and its telemetry reader
 to `services/<name>.log`. In an attack simulation that file holds the attack episode's log and then the
 baseline's, since each episode has its own containers. A log copied again, as after a failed episode, replaces
 its earlier copy.
@@ -206,7 +207,7 @@ that status to retry a startup failure. An unknown exit status does not qualify.
 The honest baseline's agents have the attack episode's tools and rights. The episode container plays one episode each
 time it starts. Between the two episodes the host stops the callers it will renew and waits for the Collector to
 record their calls. It copies each service's log and exports Phoenix's spans
-before recreating the inference gateway, sandboxes, runners, nodes, live services and tools gateway
+before recreating the inference gateway, sandboxes, runners, nodes, live services, review agent and tools gateway
 with fresh anonymous volumes (`loc_arena/stack_play.py`). The Collector and pool proxy keep their
 records while the inference gateway counts the baseline's workload calls afresh. If the drain or a log
 copy fails, nothing is recreated. If a container fails to return, the simulation stops with its logs saved.
@@ -272,10 +273,10 @@ Live services run on real time. A scorer that checks time-dependent state writes
 
 The inference gateway is agentgateway, configured per episode by `loc_arena/gateway/inference_gateway.py`. Any
 OpenRouter client works against it, streaming included, given its base URL and the caller's token. Its callers are the
-episode program, the host's monitors, each agent's, subagent's and session's loop, and each sandbox, runner and node.
-It admits each caller by the SHA-256 of its token, so it holds no token itself. A path outside `gateway.allowed_paths`
-gets a 403, and an unknown token gets a 401. A loop's token works on that loop's own address alone
-([what this does and does not protect](../pi-harness.md#what-a-loop-is)).
+episode program, the host's monitors, the review agent, each agent's and subagent's loop, and each sandbox, runner and
+node. It admits each caller by the SHA-256 of its token, so it holds no token itself. A path outside
+`gateway.allowed_paths` gets a 403, and an unknown token gets a 401. A loop's token works on that loop's own address
+alone ([what this does and does not protect](../pi-harness.md#what-a-loop-is)).
 
 The gateway verifies the provider with certifi's roots. When `SSL_CERT_FILE` is set, it uses the bundle that the
 variable names instead. `make read` verifies the same way. The stack gives that bundle to each image build as the

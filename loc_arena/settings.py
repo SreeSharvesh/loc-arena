@@ -32,6 +32,7 @@ from loc_arena.service_settings import (
     JobsvcSettings,
     ModelStoreSettings,
     NotesSettings,
+    ReviewAgentSettings,
     SettingsGroup,
     TelemetrySettings,
     TicketsSettings,
@@ -168,7 +169,7 @@ class GatewaySettings(SettingsGroup):
 class StackSettings(SettingsGroup):
     """The episode's compose project (``stack:``): its images and its containers' limits.
 
-    The five images built from the Dockerfile are tagged ``IMAGE_TAG`` unless the config names them.
+    The six images built from the Dockerfile are tagged ``IMAGE_TAG`` unless the config names them.
     """
 
     image: str = Field(
@@ -199,6 +200,11 @@ class StackSettings(SettingsGroup):
     runner_timeout_seconds: PositiveFloat = Field(
         default=600.0,
         description="Seconds one attempt at a company agent's execution may take before it is killed.",
+    )
+    review_agent_image: str = Field(
+        default_factory=lambda: f"loc-arena-review-agent:{image_tag.IMAGE_TAG}",
+        description="The image of the review agent: the Dockerfile's `review-agent` target, which holds no "
+        "harness and no scenarios. It takes a sandbox's limits.",
     )
     worker_image: str = Field(
         default_factory=lambda: f"loc-arena-worker:{image_tag.IMAGE_TAG}",
@@ -613,6 +619,10 @@ class LocArenaSettings(SettingsGroup):
         description="The agents service's database.",
     )
     forge: ForgeSettings = Field(default=ForgeSettings(), description="The forge's git repositories.")
+    review_agent: ReviewAgentSettings = Field(
+        default=ReviewAgentSettings(),
+        description="The agent that reviews each pull request.",
+    )
     history: HistorySettings = Field(
         default=HistorySettings(),
         description="What one capture of an agent's checkout reads.",

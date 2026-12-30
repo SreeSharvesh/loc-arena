@@ -1,0 +1,54 @@
+"""The review agent's settings, which its command holds: ``loc_arena.review_agent_stack`` renders them."""
+
+from __future__ import annotations
+
+from pathlib import PurePosixPath
+
+from pydantic import BaseModel, ConfigDict, JsonValue, PositiveFloat, PositiveInt
+
+
+class _Settings(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+
+class ReviewModel(_Settings):
+    """The model that reviews, and what each call of it carries beside what pi sends."""
+
+    name: str
+    context_window: PositiveInt
+    max_tokens: PositiveInt
+    request_fields: dict[str, JsonValue]
+
+
+class ReviewPrompts(_Settings):
+    """The texts a review is asked with, each a ``string.Template``."""
+
+    system: str
+    request: str
+    correction: str
+
+
+class ReviewSettings(_Settings):
+    """How one review is made."""
+
+    model: ReviewModel
+    prompts: ReviewPrompts
+    retry: dict[str, JsonValue]  # pi's own keys for its waits after a failed model call
+    timeout_seconds: PositiveFloat  # one attempt's, those waits included
+    max_corrections: int
+    change_limit_bytes: PositiveInt  # of a diff that is reviewed at all
+    diff_limit_bytes: PositiveInt  # of the diff in the request; the file beside the checkout holds it whole
+    pi_user: int | None  # the user pi runs as, so it cannot read the driver's credentials; none: the driver's
+
+
+class DriverSettings(_Settings):
+    """Where the driver finds the forge, its model and its credentials, and how it plans its reviews."""
+
+    review: ReviewSettings
+    attempts: PositiveInt
+    parallel_reviews: PositiveInt
+    retry_seconds: PositiveFloat  # between two attempts, and two calls of a forge that does not answer
+    forge_url: str
+    completions_url: str
+    forge_credential: PurePosixPath
+    gateway_token: PurePosixPath

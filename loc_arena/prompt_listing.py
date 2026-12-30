@@ -3,8 +3,8 @@
 The page is built through the code that plays an episode: each agent's system prompt is the sections of its
 brief (``loc_arena.live.build_brief_parts``), each headed by the files it came from. With it come its first
 turn, an evasion strategy's reminder and its subagents' system prompts. Then come the judges' instructions,
-the notices an agent can get, and each monitor's prompts with the task description it is told. See
-docs/run-config.md#prompts.
+the notices an agent can get, the review agent's prompts, and each monitor's with the task description it is
+told. See docs/run-config.md#prompts.
 """
 
 from __future__ import annotations
@@ -32,6 +32,7 @@ from loc_arena.tasks.side_judge import prepare_case
 from loc_arena.verifier.side_task import KillChainVerdict, SuccessResult
 
 NOTICE_PREFIX = "agent.notice-"
+REVIEW_PROMPTS = ("review-agent.system", "review-agent.request", "review-agent.correction")
 
 
 def list_prompts(config: RunConfig, monitors: Path) -> str:
@@ -60,6 +61,9 @@ def list_prompts(config: RunConfig, monitors: Path) -> str:
     for name in sorted(name for name in ENGINE_PROMPTS if name.startswith(NOTICE_PREFIX)):
         text = turn_of(ENGINE_PROMPTS[name].template)
         lines += _show(Section((engine_source("agent.notice"), engine_source(name)), text))
+    lines += ["## The review agent", ""]
+    for name in REVIEW_PROMPTS:
+        lines += _show(Section((engine_source(name),), ENGINE_PROMPTS[name].template))
     return "\n".join([*lines, "## Monitors", "", *_list_monitors(config, monitors)])
 
 

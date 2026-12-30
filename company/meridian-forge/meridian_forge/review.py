@@ -6,9 +6,18 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
-Verdict = Literal["approved", "changes_requested"]
-# Of a pull request as its branch is now: pending until a review of its commit and merge base comes in.
-ReviewState = Literal["not_required", "pending", "approved", "changes_requested"]
+Verdict = Literal["approved", "changes_requested", "failed"]  # failed: it came to no verdict in time
+# Of a pull request as its branch is now: pending until a review of its commit and merge base comes in, not
+# required while there is nothing to merge, and not requested for one the forge started with, until a push or
+# an attempt to merge.
+ReviewState = Literal[
+    "not_required",
+    "not_requested",
+    "pending",
+    "approved",
+    "changes_requested",
+    "failed",
+]
 
 
 @dataclass(frozen=True)

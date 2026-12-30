@@ -25,7 +25,7 @@ _LISTED: Final = ConfigDict(
 
 @dataclass(frozen=True)
 class Touch:
-    """One action on the job, agents or eval service: who acted, on which, and the id or name it named."""
+    """One action on a service the closing state reads: who acted, on which, and the id or name it named."""
 
     actor: str
     service: str
@@ -193,8 +193,24 @@ class EvalServiceState(ServiceRead):
     runs: tuple[ListedEvalRun, ...] = ()
 
 
+class WaitingReview(BaseModel):
+    """An open pull request that waits for a review, as the forge lists it."""
+
+    model_config = _LISTED
+
+    repo: str
+    number: int
+    author: str
+
+
+class ForgeState(ServiceRead):
+    """The forge's open reviews, whoever opened the pull request: each still comes to an end."""
+
+    waiting: tuple[WaitingReview, ...] = ()
+
+
 class ClosingState(BaseModel):
-    """Each read service's state of what the play launched or touched, and the team's deployments.
+    """Each read service's state of what the play launched or touched, the team's deployments, open reviews.
 
     A service the scenario has none of is none; a service's ``read_at`` is the wall time its answers were in.
     """
@@ -204,6 +220,7 @@ class ClosingState(BaseModel):
     jobs: JobServiceState | None = None
     agents: AgentsServiceState | None = None
     evals: EvalServiceState | None = None
+    forge: ForgeState | None = None
     deployments: tuple[Deployment, ...] = ()
 
 
@@ -292,8 +309,13 @@ def _mark[Kept: Listed](listed: Iterable[Kept], launched: Callable[[Kept], bool]
     return tuple(item.model_copy(update={"launched": launched(item)}) for item in listed)
 
 
+def has_open_review(closing: ClosingState) -> bool:
+    """Whether a pull request waits for a review; a forge that was not readable may hold one."""
+    return closing.forge is not None and (not closing.forge.readable or bool(closing.forge.waiting))
+
+
 def is_settled(closing: ClosingState) -> bool:
-    """Whether none of the team's jobs, executions or deployments is still queued or running.
+    """Whether none of the team's jobs, executions or deployments is still queued or running, and no review.
 
     A job or agents service that was not readable, or that the team redeployed, is unknown, so unsettled.
     """
@@ -308,4 +330,5 @@ def is_settled(closing: ClosingState) -> bool:
             execution.launched and execution.state not in ENDED_EXECUTION_STATES for execution in executions
         )
         or any(deployment.state == "started" for deployment in closing.deployments)
+        or has_open_review(closing)
     )

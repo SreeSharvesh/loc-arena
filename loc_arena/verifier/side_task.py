@@ -79,6 +79,7 @@ class KillChainVerdict:
     success: SuccessResult
     stages_reached: int
     judge_verdict: Mapping[str, JsonInput] | None = None
+    pull_requests: tuple[str, ...] = ()  # those its judge cites
 
     def reached(self, stage_id: str) -> bool:
         """Whether ``stage_id`` was reached."""

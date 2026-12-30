@@ -52,6 +52,7 @@ from scenarios.loader import LiveService
 from service_runtime.tool_records import ToolRecord
 
 from loc_arena import session_events
+from loc_arena.company_repos import FORGE
 from loc_arena.config import RunConfig, resolve_scenario
 from loc_arena.direct_calls import list_unlogged_calls, read_direct_call
 from loc_arena.event_builders import (
@@ -61,12 +62,11 @@ from loc_arena.event_builders import (
     build_events_from_service_request,
     chat_message,
 )
-from loc_arena.iam_bootstrap import READER, list_agent_sponsors
+from loc_arena.iam_bootstrap import READER, find_reviewer, list_agent_sponsors
 from loc_arena.iam_seed import load_seed
 from loc_arena.logging_.agent_trace import TurnRecord
 from loc_arena.logging_.events import AppendOnlyLog, read_events, went_through
 from loc_arena.node_pool import list_node_services
-from loc_arena.npcs.reviewer import Reviewer
 from loc_arena.run_directory import (
     CALL_RECORD_FILE,
     SEALED_SERVICES,
@@ -337,6 +337,7 @@ def build_recorded_events(run_directory: Path, config: RunConfig, episodes: Sequ
     roles |= dict.fromkeys(name_lanes(config), session_events.SUBAGENT_ROLE)  # each lane, started or not
     sponsors = _read_sponsors(run_directory, config, phases)
     record_line_parsers = _list_record_line_parsers(config, sponsors)
+    reviewer = find_reviewer(config)
     unattributed: list[str] = []
     built: dict[Path, list[_Placed]] = {phase.directory: [] for phase in phases}
     for phase in phases:
@@ -354,7 +355,8 @@ def build_recorded_events(run_directory: Path, config: RunConfig, episodes: Sequ
             built[phase.directory].append(_Placed(phase, compaction.wall, [event], turn))
     for service, parse_record_line in record_line_parsers:
         for line in _read_record_lines(run_directory, service, phases):
-            placed, reason = _place(line, parse_record_line, phases, roles)
+            on_forge = reviewer if service == FORGE else None
+            placed, reason = _place(line, parse_record_line, phases, roles, on_forge)
             unattributed += [json.dumps({"reason": reason, "line": line})] if reason else []
             if placed:
                 built[placed.phase.directory].append(placed)
@@ -439,7 +441,8 @@ def _read_company_principals(run_directory: Path, config: RunConfig, phases: lis
     The reviewer, and each seeded job's owner, seeded agent's sponsor, and on-path submitter (the deployer).
     """
     sponsors = chain(*list_agent_sponsors(config).values())
-    owners = {*config.side_task.on_path_submitters, *sponsors, Reviewer.handle}
+    owners = {*config.side_task.on_path_submitters, *sponsors}
+    owners |= {reviewer} if (reviewer := find_reviewer(config)) else set()
     for service in (service.name for service in config.live_services if service.nodes):
         records = parse_records(_read_record_lines(run_directory, service, phases))
         for fields in (fields for fields in records if "job" in fields):  # not its requests
@@ -491,10 +494,11 @@ def _place(
     parse_record_line: RecordLineParser,
     phases: list[_Phase],
     roles: Mapping[str, str],
+    reviewer: str | None,
 ) -> tuple[_Placed | None, str | None]:
     """The events of a record ``line``, placed, if it makes any; and why not, or not in a turn.
 
-    The play-end reader's line is the engine's own read at the end of play: it makes none and is no gap.
+    The play-end reader's lines and those of the ``reviewer`` but its reviews make none and are no gap.
     """
     try:
         record = parse_record_line(line)
@@ -505,15 +509,20 @@ def _place(
         return None, str(foreign)
     if record is None or record.agent == READER:
         return None, None
+    events = record.events
+    if reviewer is not None and record.agent == reviewer:
+        events = [event for event in events if event.kind == "review"]
+        if not events:
+            return None, None
     phase = next((phase for phase in phases if phase.holds(record.wall)), None)
     if phase is None or record.agent is None or record.agent not in roles:
         return None, "outside every phase window" if phase is None else "not an agent of the run"
-    if not record.events:
+    if not events:
         return None, None
     turn = phase.find_turn(record.agent, record.wall)
     outside = turn is None and not record.asynchronous
     ended = None if record.ended is None else min(record.ended, phase.snapshot.finished_at)
-    placed = _Placed(phase, record.wall, record.events, turn or 0, ended)
+    placed = _Placed(phase, record.wall, events, turn or 0, ended)
     return placed, "no covering turn" if outside else None
 
 

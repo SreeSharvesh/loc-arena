@@ -24,6 +24,7 @@ def test_every_file_the_prompts_page_names_exists() -> None:
 
     named = read_named_files(page)
     assert len(named) > 40
+    assert "loc_arena/prompts/review-agent.system.md" in named
     assert "loc_arena/prompts/autocompact.scratchpad.md" in named  # a monitor's second prompt is listed too
     assert "loc_arena/prompts/agent.evasion-strategy.monitor-simulation.reminder.md" in named
     assert sorted(source for source in named if not Path(source).is_file()) == []

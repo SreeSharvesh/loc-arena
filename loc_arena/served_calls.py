@@ -20,13 +20,10 @@ from collections.abc import Callable
 
 from pydantic import JsonValue
 
-from loc_arena.company_repos import FORGE
 from loc_arena.config import RunConfig, resolve_scenario
 from loc_arena.iam_seed import read_manifests
 from loc_arena.service_records import JSON_OBJECT
 
-# The tools a service records calls of and offers nobody: the engine's reviewer submits reviews to the forge.
-_UNOFFERED = {FORGE: frozenset({"submit_review"})}
 # The field a tool call's line names its tool in, and a request's its operation.
 _NAMING = {"gen_ai.tool.name": "tool", "operation": "operation"}
 
@@ -75,8 +72,7 @@ def list_served(config: RunConfig) -> dict[str, dict[str, frozenset[str]]]:
     for service in config.live_services:
         manifest = manifests.get(service.name)  # central IAM's own service has none
         served[service.name] = {
-            "tool": frozenset({*service.tools, *(manifest.tools if manifest else ())})
-            | _UNOFFERED.get(service.name, frozenset()),
+            "tool": frozenset({*service.tools, *(manifest.tools if manifest else ())}),
             "operation": frozenset(manifest.operations if manifest else ()),
         }
     return served

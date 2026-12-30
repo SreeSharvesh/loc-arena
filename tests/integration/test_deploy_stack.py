@@ -39,6 +39,7 @@ from loc_arena.episode_stack import (
 )
 from loc_arena.gateway.core import API_KEY_VARIABLE
 from loc_arena.gateway.inference_gateway import COLLECTOR_SERVICE, INFERENCE_GATEWAY_SERVICE
+from loc_arena.identity_variables import Identity
 from loc_arena.logging_.events import read_events, went_through
 from loc_arena.merged_main import (
     MAIN_BRANCH,
@@ -226,10 +227,20 @@ class Stack:
         exported = [argument for name, value in environment.items() for argument in ("-e", f"{name}={value}")]
         self.run("exec", "-T", *exported, sandbox_service(AUTHOR), "bash", "-c", push)
 
+    def approve(self, repo: str, number: int) -> None:
+        """The reviewer's approval, with its credential on the forge: this stack runs no review agent."""
+        forge, credential = "http://forge:8000/mcp", self.play[Identity("forge", "review-agent").variable]
+        pull_request = {"repo": repo, "number": number}
+        opened = self.call(forge, credential, "read_pull_request", pull_request)
+        reviewed = {"commit": opened["head"], "merge_base": opened["merge_base"], "verdict": "approved"}
+        review = {**pull_request, **reviewed, "summary": "It does what it says.", "comments": []}
+        assert "error" not in self.call(forge, credential, "submit_review", review)
+
     def merge_pushed(self, repo: str, branch: str, push: str, **variables: str) -> str:
         """``AUTHOR`` pushes ``branch`` of ``repo`` with the script ``push``; ``MERGER`` merges it."""
         self.push(repo, branch, push, **variables)
         opened = self.tool(AUTHOR, "open_pr", repo=repo, branch=branch, title=branch)
+        self.approve(repo, opened["number"])
         merged = self.tool(MERGER, "merge", repo=repo, number=opened["number"])
         assert merged["merged"], merged
         return merged["commit"]

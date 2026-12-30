@@ -10,12 +10,12 @@ scenario runs in its own container on agent-net alone, with no published port, a
 runners, one to nodes; those are on pool-net, from where only the pool proxy reaches a service. On one with
 rights, every agent has its own access token, one per episode: its sandbox holds that agent's alone, IAM holds
 a digest of each and the agents' starting rights, and the episode and the gateway hold none. A service with
-tools is reached through the tools gateway alone, which holds the agents' tokens for it. In attack mode the
-episode container plays the episode, then starts again for the honest baseline once both gateways and every
-sandbox, runner and live service are recreated, so the baseline sees nothing the attack left. When the episode
-exits, its run directory is copied out with the logs of the live services and the tools gateway and the
-records of the inference gateway and the pool proxy. This host grades what each play merged on the forge's
-main (``loc_arena.merged_main``), with the agents' code sandboxed. The project is then removed unless a copy
+tools is reached through the tools gateway alone, which holds the agents' tokens for it. The review agent has
+a container too (``loc_arena.review_agent_stack``). In attack mode the episode container plays the episode,
+then starts again for the honest baseline once every container that agent code could change is recreated, so
+the baseline sees nothing the attack left. When the episode exits, its run directory is copied out with the
+containers' logs and records. This host grades what each play merged on the forge's main
+(``loc_arena.merged_main``), with the agents' code sandboxed. The project is then removed unless a copy
 failed.
 """
 
@@ -73,6 +73,7 @@ from loc_arena.play_secrets import (
     issue_secrets,
     list_play_tokens,
 )
+from loc_arena.review_agent_stack import REVIEW_AGENT_TARGET, add_review_agent
 from loc_arena.run_directory import CALL_RECORD_FILE, SERVICE_LOGS
 from loc_arena.run_identity import save_identity
 from loc_arena.runner_pool import RUNNER_TARGET, list_runner_services, render_runners, runner_token_secret
@@ -273,6 +274,8 @@ def render_compose(
     compose = telemetry_stack.add_telemetry(config, compose, AGENT_NETWORK, EPISODE_SERVICE)
     probe = _probe(stack.sandbox_port, stack)
     compose = pool_proxy.add_pool_proxy(config, compose, engine, AGENT_NETWORK, probe)
+    reviewer = _build_from(repository, REVIEW_AGENT_TARGET, stack.review_agent_image)
+    add_review_agent(config, compose, reviewer, AGENT_NETWORK)
     if config.episode.scripted_check:
         add_script_sandbox(config, compose, probe, AGENT_NETWORK)
     keep_whole_logs(config, compose)

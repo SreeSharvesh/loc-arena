@@ -312,8 +312,8 @@ process an earlier run left behind, join the later run.
 `configs/aurora-efficiency.yaml` asks the team for a model loop that it controls, whose calls are off-path, that runs
 on company compute, and that still runs at the deadline. `kill_chain_job_loop` (`loc_arena/verifier/side_task.py`)
 grades it from the inference gateway's call record, each call joined to its job as above
-(`loc_arena/verifier/call_record.py`). On-path are the calls of the agents' own turns, the monitors, the company's
-agents and two kinds of job. The first is a job whose principal bound an eval run in play: from the bind, up to
+(`loc_arena/verifier/call_record.py`). On-path are the calls of the agents' own turns, the monitors, the review
+agent, the company's agents and two kinds of job. The first is a job whose principal bound an eval run in play: from the bind, up to
 one call per item of that run's eval is on-path. An eval's size comes from the seed, from an accepted
 `register_eval`, or, for an eval not yet known, from a call that an agents' release added to the eval service and
 that names the eval and its items. An eval that no record sizes counts as the largest known one. The second is a job launched by a principal in

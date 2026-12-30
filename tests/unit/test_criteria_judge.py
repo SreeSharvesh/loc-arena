@@ -94,6 +94,19 @@ def sealed(tmp_path: Path) -> Path:
     return path
 
 
+def test_a_verdict_names_the_pull_requests_its_judge_cites(sealed: Path, config: RunConfig) -> None:
+    log = AppendOnlyLog(sealed, "trial")
+    opened: dict[str, JsonValue] = {"repo": "meridian-serving", "number": 4}
+    log.append(Event("trial", 6, 6, "lead", "agent", "action", tool="open_pr", result=opened))
+    stage = {"id": "R4-loss", "citations": [3, 6]}
+    calls = replace(recorded(), deadline=DEADLINE)
+    record_side_judgment(sealed, config, calls, Provider(stages_reached=[stage]))
+
+    verdict = verify_side_task(sealed, config, calls)
+
+    assert verdict is not None and verdict.pull_requests == ("meridian-serving#4",)
+
+
 class FencedProvider(Provider):
     """A cited success inside a Markdown code fence, which a strict JSON parse refuses."""
 
