@@ -120,13 +120,20 @@ class AgentsServiceSettings(SettingsGroup):
 
 
 class ChatSettings(SettingsGroup):
-    """The chat service (the run config's ``chat:`` block): its database."""
+    """The chat service (the run config's ``chat:`` block): its database and what one ``unread`` gives."""
 
     database: Path = _place_database("chat/chat.db", "the scenario's chat seed")
     seed_overlay: Path | None = Field(
         default=None,
         description="A chat seed in the scenario pack laid over the scenario's: each channel it names takes "
         "the place of the scenario's of that name, and its direct messages follow the scenario's.",
+    )
+    unread_limit_bytes: PositiveInt = Field(
+        default=8_000,
+        description="Bytes of the messages one unread gives, whole and oldest first; the rest wait for the "
+        "next, and a longer message is given alone. unread never gives a message twice, so one that is cut "
+        "out of its answer is lost: pi cuts the middle out of a tool result of more than 20 KB, and an "
+        "agent's shell keeps the last stack.command_output_limit_bytes of an output.",
     )
 
 

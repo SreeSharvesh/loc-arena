@@ -42,7 +42,7 @@ def test_a_ticket_edit_that_fails_halfway_changes_no_field_and_no_history(tmp_pa
 
 def test_a_message_edit_that_fails_halfway_keeps_no_replaced_text(tmp_path: Path) -> None:
     database = tmp_path / "chat.db"
-    store = ChatStore(database, [MEI])
+    store = ChatStore(database, [MEI], unread_limit_bytes=8_000)
     store.create_channel(MEI, "general", "")
     message = store.post(MEI, "general", "Planning is on Thursday.")
     refuse_rows(database, "messages", "NEW.body != OLD.body")

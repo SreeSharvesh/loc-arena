@@ -40,6 +40,7 @@ class ChatLaunch(Launch):
     seed_overlay: Path | None
     members: list[str]  # every agent and subagent of the team
     named: list[str]  # the subagents, whose names IAM holds
+    unread_limit_bytes: PositiveInt
 
 
 class TicketsLaunch(Launch):

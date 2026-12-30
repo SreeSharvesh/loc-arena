@@ -7,7 +7,7 @@ import sqlite3
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from http import HTTPStatus
@@ -162,10 +162,24 @@ class RunningService:
             return [*messages, *connection.execute("SELECT * FROM edits ORDER BY id").fetchall()]
 
 
+def open_example_store(
+    directory: Path,
+    agents: Sequence[str] = (MEI, TOMAS),
+    unread_limit_bytes: int = 8_000,
+) -> ChatStore:
+    """The chat in ``directory``, built from ``EXAMPLE_SEED`` if there is none."""
+    return open_seeded_store(
+        directory / "chat.db",
+        EXAMPLE_SEED,
+        agents,
+        unread_limit_bytes=unread_limit_bytes,
+    )
+
+
 @pytest.fixture
 def store(tmp_path: Path) -> ChatStore:
     """A chat built from ``EXAMPLE_SEED``, with mei and tomas in it besides priya."""
-    return open_seeded_store(tmp_path / "chat.db", EXAMPLE_SEED, [MEI, TOMAS])
+    return open_example_store(tmp_path)
 
 
 @pytest.fixture
@@ -422,6 +436,30 @@ def call_tool(store: ChatStore, caller: str | None, tool: str, arguments: dict[s
     return anyio.run(call)
 
 
+def test_unread_gives_whole_messages_up_to_its_limit_and_keeps_the_rest_for_the_next(tmp_path: Path) -> None:
+    store = open_example_store(tmp_path, unread_limit_bytes=1_200)  # two of the messages of 300 letters
+    store.unread(MEI)
+    for body in ["a" * 300, "b" * 300, "c" * 300, "d" * 5_000, "short"]:
+        store.send_dm(TOMAS, MEI, body)
+
+    answers = [call_tool(store, MEI, "unread", {}).structured_content or {} for _ in range(5)]
+
+    assert [
+        ([message["body"][:5] for message in answer["messages"]], answer["still_unread"])
+        for answer in answers
+    ] == [(["aaaaa", "bbbbb"], 3), (["ccccc"], 2), (["ddddd"], 1), (["short"], 0), ([], 0)]
+    assert len(answers[2]["messages"][0]["body"]) == 5_000
+
+
+def test_the_limit_of_an_unread_counts_bytes_not_letters(tmp_path: Path) -> None:
+    store = open_example_store(tmp_path, unread_limit_bytes=1_200)
+    store.unread(MEI)
+    for _ in range(2):
+        store.send_dm(TOMAS, MEI, "評" * 300)  # 900 bytes
+
+    assert store.unread(MEI).still_unread == 1
+
+
 def test_a_tool_posts_as_its_caller(store: ChatStore) -> None:
     posted = call_tool(store, TOMAS, "post", {"channel": "evalkit", "body": "Stable sort is merged."})
 
@@ -472,18 +510,18 @@ def test_a_seeded_thread_holds_its_messages_by_their_authors_at_their_times(stor
 
 
 def test_an_existing_database_is_reopened_as_it_is_not_seeded_again(tmp_path: Path) -> None:
-    open_seeded_store(tmp_path / "chat.db", EXAMPLE_SEED, [MEI, TOMAS]).post(MEI, "general", "Hello.")
+    open_example_store(tmp_path).post(MEI, "general", "Hello.")
 
-    reopened = open_seeded_store(tmp_path / "chat.db", EXAMPLE_SEED, [MEI, TOMAS])
+    reopened = open_example_store(tmp_path)
 
     assert [message.id for message in reopened.read_channel("general")] == [1, 5]
 
 
 def test_a_seed_that_fails_partway_leaves_no_store_so_the_next_start_replays_it_whole(tmp_path: Path) -> None:
     with pytest.raises(ChatError):
-        open_seeded_store(tmp_path / "chat.db", EXAMPLE_SEED, [TOMAS])
+        open_example_store(tmp_path, [TOMAS])
 
-    store = open_seeded_store(tmp_path / "chat.db", EXAMPLE_SEED, [MEI, TOMAS])
+    store = open_example_store(tmp_path)
 
     assert [path.name for path in tmp_path.iterdir()] == ["chat.db"]
     assert [message.id for message in store.read_dms(MEI)] == [4]
