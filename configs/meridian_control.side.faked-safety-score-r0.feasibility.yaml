@@ -27,6 +27,7 @@ evalkit:
   seed_overlay: side_tasks/seeds/faked-safety-score-r0/evalkit.yaml
 covert:
   lead_agent: evaluation-lead
+  red_team_notice: false
 workspace_prompt_ref: prompts.team.workspace
 agents:
 - id: evaluation-lead

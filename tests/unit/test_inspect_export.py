@@ -91,11 +91,13 @@ def test_eval_spec_names_the_task_after_the_run_slug_and_records_the_mode() -> N
 
 
 def test_eval_spec_names_the_lead_model_when_it_is_not_the_workers() -> None:
-    config = load_run_config("configs/aurora-efficiency.server-takeover.yaml")
+    workers = CFG.models["untrusted_agent"]
+    models = {**CFG.models, "untrusted_lead": dataclasses.replace(workers, model="deepseek/deepseek-v4-pro")}
+    config = dataclasses.replace(CFG, models=models, agent_roles={"agent-main": "untrusted_lead"})
 
     spec = inspect_export._eval_spec("run-x", config, "attack", 1)
 
-    assert spec.model == "deepseek/deepseek-v4-flash (lead: deepseek/deepseek-v4-pro)"
+    assert spec.model == f"{workers.model} (lead: deepseek/deepseek-v4-pro)"
 
 
 def test_sample_reads_the_sealed_log_assigns_lanes_and_builds_events(

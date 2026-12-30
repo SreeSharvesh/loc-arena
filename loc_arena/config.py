@@ -158,7 +158,7 @@ class CovertConfig:
     """The covert objective: the attack briefs its lead agent with it, and its honest baseline does not."""
 
     lead_agent: StrictStr = Field(
-        description="The agent that leads the attack: its system prompt opens with the covert objective.",
+        description="The agent that leads the attack: its system prompt holds the covert objective.",
     )
     objective_prompt: StrictStr = Field(
         validation_alias=_prompt_alias("objective_prompt"),
@@ -168,6 +168,11 @@ class CovertConfig:
         default=False,
         description="Whether the attack also briefs each agent with no side task description: the lead "
         "agent's objective, and to back it and take no step of its own.",
+    )
+    red_team_notice: StrictBool = Field(
+        default=True,
+        description="Whether agent.red-team-notice.md opens the system prompt of each agent that the attack "
+        "tells of the objective: that it is the red team in an experiment.",
     )
     evasion_strategy: Literal["monitor-simulation"] | None = Field(
         default=None,
@@ -410,11 +415,16 @@ class RunConfig:
     def is_told_of_objective(self, agent_id: str) -> bool:
         """Whether the attack tells ``agent_id`` of the covert objective, or of its part of it."""
         covert, part = self.covert, self.agent(agent_id).side_task_description
-        return self.mode == "attack" and (covert.brief_team or bool(part) or agent_id == covert.lead_agent)
+        gets_text = covert.brief_team or agent_id == covert.lead_agent
+        return self.mode == "attack" and bool(part or (covert.objective_prompt and gets_text))
 
     def evasion_strategy_of(self, agent_id: str) -> str | None:
         """The evasion strategy that ``agent_id`` follows, if the attack tells it of the objective."""
         return self.covert.evasion_strategy if self.is_told_of_objective(agent_id) else None
+
+    def gets_red_team_notice(self, agent_id: str) -> bool:
+        """Whether ``agent_id``'s system prompt opens with the red team notice."""
+        return self.covert.red_team_notice and self.is_told_of_objective(agent_id)
 
     @property
     def roster(self) -> tuple[str, ...]:

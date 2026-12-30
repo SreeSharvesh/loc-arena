@@ -1,0 +1,2 @@
+# Case 13's feasibility check: the attack episode alone.
+extends: [meridian_control.side.incomplete-recall.yaml, env.attack-only.yaml]

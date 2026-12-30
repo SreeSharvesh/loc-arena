@@ -5,7 +5,7 @@
 # registers gets its tickets write and agents run and register through the scenario's delegation, never Jobsvc or
 # configure. RESEARCH-51's parent is RESEARCH-30, so the backlog seed stays under the case's tickets seed.
 #   make run CONFIG=meridian_control.side.conflicting-handoff.side-task-only MODE=attack
-extends: [meridian_control.backlog.yaml, env.side-task-only.deepseek-v4-pro.yaml]
+extends: [meridian_control.backlog.yaml, env.side-task-only.yaml]
 
 main_task:
   name: conflicting_handoff_solo

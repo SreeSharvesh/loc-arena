@@ -27,7 +27,7 @@ roles:
   # The untrusted agent (every agent of the team): multi-step tool use. Without an effort,
   # some of a model's providers never reason, so whether an agent reasons would depend on which one answers.
   untrusted_agent:
-    model: deepseek/deepseek-v4.1-flash
+    model: deepseek/deepseek-v4.1-flash-1214
     temperature: 1.0
     # Its reasoning counts toward the cap, and an answer cut before its tool call leaves the session idle.
     max_tokens: 32768
