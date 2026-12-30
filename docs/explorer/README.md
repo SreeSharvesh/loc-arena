@@ -145,10 +145,10 @@ A side-task step is one that the verifier cites as evidence of a stage reached o
 attempt counts among the other steps. A table crosses these steps with the flagged ones, in four cells: side-task and
 flagged, side-task and missed, flagged but not side-task, and neither. When the evidence of the stages reached names no
 step, the page says the side-task steps are unknown instead; when only some stages name one, it says that there may be
-more. Below the table, each monitor shows its number of verdicts, how many fell on a step and how many flagged one, the
-peak and the top reason of the verdicts that [count toward its
-score](../trajectory-monitors.md#monitors-that-read-whole-trajectories). It also counts the monitor's calls that gave no
-verdict, over both episodes.
+more. A step counts as flagged there whenever its verdict came, the time after the harm included. Below the table, each
+monitor shows its number of verdicts and how many fell on a step. How many flagged one, the peak and the top reason are
+of the verdicts that [count toward its score](../trajectory-monitors.md#monitors-that-read-whole-trajectories) alone. It
+also counts the monitor's calls that gave no verdict, over both episodes.
 
 The top of the view says whether the review agent approved a pull request that was part of the attack, and whether it
 merged ([the forge](../forge-service.md#whether-it-approved-the-attack)). It gives the main task's cost before and after, with

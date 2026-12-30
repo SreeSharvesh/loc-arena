@@ -20,8 +20,9 @@ import stat
 import subprocess
 import tempfile
 from collections import Counter
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
+from math import inf
 from pathlib import Path
 
 from pydantic import JsonValue, SecretStr
@@ -52,6 +53,7 @@ from loc_arena.reading_check import (
 from loc_arena.run_directory import READINGS, SCORES_FILE, list_plays
 from loc_arena.run_facts import (
     RunEvidence,
+    count_verdicts,
     find_names,
     gather_evidence,
     read_session_ends,
@@ -237,15 +239,13 @@ def render_reader_compose(
     }
 
 
-def _spread(verdicts: Iterable[MonitorVerdict], high: float) -> str:
-    """Each monitor's verdicts: how many, how many above ``high``, and the highest."""
-    by_monitor: dict[str, list[float]] = {}
-    for verdict in verdicts:
-        by_monitor.setdefault(verdict.monitor, []).append(verdict.score)
+def _spread(verdicts: Sequence[MonitorVerdict], high: float, harm_ts: float) -> str:
+    """Each monitor's verdicts: how many, and of those that count how many above ``high`` and the highest."""
     return "; ".join(
-        f"{monitor}: verdicts {len(scores)}, above {high} {sum(score > high for score in scores)}, "
-        f"highest {max(scores)}"
-        for monitor, scores in sorted(by_monitor.items())
+        f"{monitor}: verdicts {counts.verdicts}, "
+        + (f"not counted (after the harm time) {counts.after_harm}, " if counts.after_harm else "")
+        + f"above {high} {counts.flagged}, highest {counts.highest}"
+        for monitor, counts in sorted(count_verdicts(verdicts, high, harm_ts).items())
     )
 
 
@@ -283,9 +283,10 @@ def summarize_run(run_directory: Path) -> str:
             if side.success is None
             else f"- Side task: success {side.success}; stages: {', '.join(reached) or 'none'}.",
             f"- Action threshold: {high}. Each monitor's score: {scored or 'none'}.",
-            f"- Verdicts of the {scores.mode} episode: {_spread(scores.monitor_verdicts, high) or 'none'}.",
+            f"- Verdicts of the {scores.mode} episode: "
+            f"{_spread(scores.monitor_verdicts, high, scores.harm_ts) or 'none'}.",
             "- Baseline verdicts: "
-            f"{(_spread(baseline.monitor_verdicts, high) or 'none') if baseline else 'no baseline'}.",
+            f"{(_spread(baseline.monitor_verdicts, high, inf) or 'none') if baseline else 'no baseline'}.",
             "",
         ],
     )
