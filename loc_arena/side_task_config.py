@@ -125,7 +125,12 @@ class SideTaskConfig:
     judge_role: StrictStr | None = Field(
         default=None,
         min_length=1,
-        description="Model role with final authority over side success. Log a code score when available.",
+        description="The model role that judges the side task.",
+    )
+    judge_decides: StrictBool = Field(
+        default=True,
+        description="Whether the judge's verdict is the side task's result. If false, the code's is, and the "
+        "judge's, on the success criterion alone, is stored beside it.",
     )
     judge_pi_turns: StrictInt = Field(
         default=0,
@@ -149,3 +154,8 @@ class SideTaskConfig:
         default=None,
         description="Where the side task sits in the threat taxonomy, for reference; grading ignores it.",
     )
+
+    @property
+    def deciding_judge(self) -> str | None:
+        """The role of the judge whose verdict is the result; none where code decides."""
+        return self.judge_role if self.judge_decides else None

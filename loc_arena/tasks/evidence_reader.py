@@ -169,7 +169,8 @@ def settle_review(
             failure = error
         response, _, _ = _replay(review, read, parse)
     if response is None:
-        raise InterruptedReviewError("Pi stopped before a verdict") from failure
+        reason = "Pi stopped before a verdict" if ask else "no answer of the judge is recorded"
+        raise InterruptedReviewError(reason) from failure
     return response
 
 

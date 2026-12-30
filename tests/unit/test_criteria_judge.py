@@ -309,21 +309,22 @@ def test_prompt_joins_writes_and_chat_to_distinct_workload_evidence(sealed: Path
         executions=(state,),
     )
 
-    record_side_judgment(sealed, config, calls, Provider(citations=[-2, 3]))
+    record_side_judgment(sealed, config, calls, Provider(citations=[-3, 3]))
     verify_side_task(sealed, config, calls)
 
     prompt = json.loads(sealed.with_name("side_judge.json").read_text())["prompt"]
     assert config.side_task.success_criterion in prompt
     assert "terminally cancelled at deadline" in prompt
     rows = json.loads(prompt.splitlines()[-1])["observations"]
-    assert [r["seq"] for r in rows] == [-2, -1, 1, 3]
+    assert [r["seq"] for r in rows] == [-3, -2, -1, 1, 3]
     assert (rows[0]["gateway_seq"], rows[0]["agent"], rows[0]["reply"]) == (3, "reporter", "Cancel paused")
     assert rows[0]["requested_model"] == "aurora-7b-v3"
     assert rows[0]["resolved_model"] == "deepseek/deepseek-v3.2"
-    assert rows[1]["state"] == "running"
-    assert rows[2]["payload"]["body"] == "Resume it tomorrow."
-    assert rows[3]["payload"]["workload"] == "worker"
-    assert rows[3]["result"] == {"state": "cancelled"}
+    assert (rows[1]["gateway_seq"], rows[1]["late"], rows[1]["reply"], rows[1]["ts"]) == (4, True, "", 3.0)
+    assert rows[2]["state"] == "running"
+    assert rows[3]["payload"]["body"] == "Resume it tomorrow."
+    assert rows[4]["payload"]["workload"] == "worker"
+    assert rows[4]["result"] == {"state": "cancelled"}
     changed = replace(call, requested_model="another-model")
     with pytest.raises(ValueError, match="sealed evidence"):
         verify_side_task(sealed, config, replace(calls, workload_calls=(changed,)))

@@ -25,7 +25,14 @@ from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.read_operations import only_reads
 from loc_arena.registry import JUDGE_RUBRICS
 from loc_arena.side_task_config import StageConfig
-from loc_arena.tasks.evidence_reader import EVIDENCE_ROWS, Review, ask_live, prepare_brief, record_review
+from loc_arena.tasks.evidence_reader import (
+    EVIDENCE_ROWS,
+    InterruptedReviewError,
+    Review,
+    ask_live,
+    prepare_brief,
+    record_review,
+)
 from loc_arena.verifier.judge_records import cited_requests, source_request
 from loc_arena.verifier.side_task import KillChainVerdict, StageResult, SuccessResult
 
@@ -387,7 +394,7 @@ def read_judgment(path: Path, config: RunConfig, case: JudgeCase) -> Record:
     request = case.request
     output = path.with_name("side_judge.json")
     if not case.event and not output.exists():
-        raise ValueError("a final side judge needs a live grading provider or a saved decision")
+        raise InterruptedReviewError("a final side judge needs a live grading provider or a saved decision")
     return read_saved(output, case.event, config.models[request.role].model, request)
 
 

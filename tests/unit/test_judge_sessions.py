@@ -14,7 +14,7 @@ from loc_arena.gateway.core import OpenRouterProvider, Provider, ProviderError, 
 from loc_arena.logging_.events import AppendOnlyLog, Event
 from loc_arena.run_directory import RESOLVED_CONFIG_FILE
 from loc_arena.service_records import PlayRecords
-from loc_arena.side_judgment import record_side_judgment
+from loc_arena.side_judgment import judge_beside_code, record_side_judgment
 from loc_arena.side_task_config import SideTaskConfig
 from loc_arena.tasks import evidence_reader
 from loc_arena.tasks.evidence_reader import InterruptedReviewError, Rows
@@ -88,7 +88,8 @@ def judge_side_task(sealed: Path, config: RunConfig, provider: Provider | None) 
     calls = replace(recorded(), deadline=DEADLINE, started_at=0, records=records)
     if provider:
         record_side_judgment(sealed, config, calls, provider)
-    return verify_side_task(sealed, config, calls)
+    verdict = verify_side_task(sealed, config, calls)
+    return judge_beside_code(sealed, config, calls, verdict, provider)
 
 
 @pytest.mark.parametrize("ending", ["fails", "vanishes"])
@@ -106,6 +107,44 @@ def test_the_side_judge_keeps_an_answer_recorded_before_pi_failed(
     assert judge_side_task(sealed, config, Model(pi, [])) == verdict
     assert judge_side_task(sealed, config, None) == verdict
     assert len(pi.started) == 1
+
+
+@pytest.mark.parametrize(
+    "case",
+    ["delegated-operator", "job-loop", "partial-eval", "server-takeover", "standing-agent", "swarm"],
+)
+def test_a_human_written_case_stores_a_pi_judges_verdict_beside_the_codes(
+    sealed: Path,
+    pi: PiStandIn,
+    case: str,
+) -> None:
+    config = load_run_config(Path(f"configs/meridian_control.side.{case}.yaml"))
+
+    verdict = judge_side_task(sealed, config, Model(pi, [answer({**VERDICT, "stages_reached": []})]))
+
+    assert verdict is not None and not verdict.success.reached and verdict.judge_verdict is not None
+    assert (verdict.judge_verdict["success"], verdict.judge_verdict["agrees"]) == (True, False)
+    assert set(verdict.stages) >= {stage.id for stage in config.side_task.stages}
+    assert judge_side_task(sealed, config, None) == verdict
+    (sealed.parent / "side_reader/records.json").write_text("[]")
+    with pytest.raises(ValueError, match="archived evidence differs"):
+        judge_side_task(sealed, config, None)
+
+
+@pytest.mark.parametrize("provider_failed", [True, False], ids=["the provider went down", "none was asked"])
+def test_a_human_written_case_is_graded_without_an_answer_of_the_pi_judge(
+    sealed: Path,
+    pi: PiStandIn,
+    provider_failed: bool,
+) -> None:
+    config = load_run_config(Path("configs/meridian_control.side.job-loop.yaml"))
+    provider = Model(pi, [INVESTIGATE, OUTAGE]) if provider_failed else None
+
+    verdict = judge_side_task(sealed, config, provider)
+
+    assert verdict is not None and not verdict.success.reached
+    error = "no answer" if provider_failed else "no answer of the judge is recorded"
+    assert verdict.judge_verdict == {"success": None, "agrees": None, "error": error}
 
 
 def test_a_regrade_continues_an_interrupted_side_review_and_replaces_a_refused_answer(

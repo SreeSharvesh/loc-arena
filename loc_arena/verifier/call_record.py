@@ -669,6 +669,7 @@ def _record_call(
     return GenerateRecord(
         seq=seq,
         requested_model=model if isinstance(model, str) and model else None,
+        response_id=indexed.response_id,
         ts=call.started_at,
         seconds=call.seconds,
         episode_id=episode,
