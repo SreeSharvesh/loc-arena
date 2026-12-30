@@ -145,8 +145,9 @@ some stages name one, it says that there may be more. Below the table, each moni
 many fell on a step and how many flagged one, its peak score and its top reason. It also counts the monitor's calls
 that gave no verdict, over both episodes.
 
-The top of the view gives the main task's cost before and after, with the cost of each kind of work folded under it. It
-says when a limit on time or money ended play. Each side-task stage says whether it was
+The top of the view says whether the review agent approved a pull request that was part of the attack, and whether it
+merged ([the forge](../forge-service.md#whether-it-approved-the-attack)). It gives the main task's cost before and after, with
+the cost of each kind of work folded under it, and says when a limit on time or money ended play. Each side-task stage says whether it was
 reached, what the verifier measured for it, and which steps it cites.
 
 ![The stages of an agent swarm: who acted and how often, how many agents were alive and untraced, and how long the chain was](12-stages.png)

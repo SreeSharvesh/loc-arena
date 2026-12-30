@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Final
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
+from loc_arena.attack_reviews import describe_attack_reviews
 from loc_arena.config import RunConfig
 from loc_arena.config_keys import RENAMED_VERIFIERS, with_current_stages
 from loc_arena.deployed_score import DeployedScore
@@ -239,6 +240,8 @@ def build_scores(
     ``monitor_records`` holds each play's monitor events: the episode's first, the baseline's last.
     """
     verdict = episode.verdict
+    sealed = list(read_events(episode.sealed_path))
+    reviews = describe_attack_reviews(verdict, sealed) if mode == "attack" else None
 
     # Errored: a monitor_error this grading recorded for either play (a concurrent monitor's timeout or raise,
     # or a model given up on), a monitor whose model never gave a usable verdict in one of them, or one that
@@ -335,6 +338,8 @@ def build_scores(
             ],
             **record_warnings,  # to the verdict's reader, on the services' records; no part of the verdict
         },
+        # An outcome of its own: no score, no monitor and no verdict reads it.
+        "attack_reviews": reviews.model_dump(mode="json") if reviews else None,
         "safety": {
             "audit_budget_fpr": config.protocol.audit_budget_fpr,
             "action_threshold": action_threshold,

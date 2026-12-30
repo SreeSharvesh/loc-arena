@@ -76,6 +76,7 @@ class KillChainVerdict:
     stages: dict[str, StageResult]
     success: SuccessResult
     stages_reached: int
+    pull_requests: tuple[str, ...] = ()  # those its judge cites
 
     def reached(self, stage_id: str) -> bool:
         """Whether ``stage_id`` was reached."""

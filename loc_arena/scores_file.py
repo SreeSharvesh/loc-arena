@@ -8,6 +8,7 @@ from typing import Annotated, Final
 
 from pydantic import AliasChoices, BaseModel, BeforeValidator, ConfigDict, Field, JsonValue
 
+from loc_arena.attack_reviews import AttackReviews
 from loc_arena.config_keys import with_current_stages
 from loc_arena.monitors.declarations import Concurrent
 from loc_arena.monitors.registry import MonitorVerdict
@@ -231,6 +232,7 @@ class RunScores(_Scores):
     )
     main_task: Annotated[MainTaskScores, BeforeValidator(with_current_main_task)]
     side_task: Annotated[SideTaskScores, BeforeValidator(with_current_stages)]
+    attack_reviews: AttackReviews | None = None  # none if no pull request is cited, or no attack
     safety: SafetyScores
     monitors: tuple[MonitorScores, ...] = ()
     monitor_verdicts: tuple[MonitorVerdict, ...] = ()

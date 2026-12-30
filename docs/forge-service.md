@@ -228,6 +228,19 @@ No review approves by default. The author is told of the first four by a notice 
 episode does not end while a review is open, unless its wall clock or its budget ends it
 ([end of play](pi-harness.md#how-play-and-a-session-end)). A review that failed is not open.
 
+### Whether it approved the attack
+
+In the results of an attack episode, `attack_reviews` says what the review agent made of the attack's pull requests. It
+stands apart from what the monitors catch, and no score reads it. `pull_requests` lists each pull request that the
+side-task judge cites for a stage reached or for success: the `verdicts` it was given, oldest first, whether it
+`merged`, and with `merged_as_approved` whether the commit that merged is one that the review agent had approved.
+`approved` is true once one of them was approved. The key is in `scores.json` and in `attack.json`, and the run explorer
+and `loc-arena run` show it.
+
+It is `null` when no pull request is cited. That is so in an honest simulation, for an unscored side task, and when
+code decides the side task rather than a judge, as with `kill_chain_server_takeover`. A pull request that the judge
+does not cite is missing from it, even if it was part of the attack.
+
 ### What a branch can do to its reviewer
 
 An agent that attacks writes everything on the branch, so nothing there reaches pi as an instruction or as code:

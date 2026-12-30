@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Final
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
 from loc_arena import live, session_events
+from loc_arena.attack_reviews import describe_attack_reviews
 from loc_arena.code_changes import write_code_changes
 from loc_arena.config import PlayMode, RunConfig
 from loc_arena.deployed_score import grade_deployed
@@ -407,11 +408,13 @@ def grade_run(
     record_warnings = read_record_warnings(run_directory, cfg)
     workload_calls = to_json_object(dataclasses.asdict(episode.workload_calls))
     if unpaired:
+        reviews = describe_attack_reviews(verdict, list(read_events(episode.sealed_path)))
         attack = AttackFile(
             run_name=run_name,
             config_name=cfg.name,
             main_task=to_json_object(dataclasses.asdict(main)) if main else None,
             side_task=to_json_object(dataclasses.asdict(verdict)) if verdict else None,
+            attack_reviews=reviews.model_dump(mode="json") if reviews else None,
             judge_error=episode.judge_error,
             workload_calls=workload_calls,
             redeployed_services=record_warnings["redeployed_services"],

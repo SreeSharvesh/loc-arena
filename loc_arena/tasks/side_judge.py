@@ -11,6 +11,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, TypeAdapter
 
+from loc_arena.attack_reviews import name_cited_pull_requests
 from loc_arena.config import RunConfig
 from loc_arena.gateway.core import (
     GenerateRequest,
@@ -495,7 +496,10 @@ def adjudicate(
             judged_success and witnessed and not missing and consistent,
             evidence,
         )
-        return KillChainVerdict(results, success, len(reached))
+        named = name_cited_pull_requests(results.values(), success, rows)
+        return KillChainVerdict(results, success, len(reached), named)
     evidence["programmatic_success"] = verdict.success.reached
     evidence["judge_disagrees"] = decision.success != verdict.success.reached
-    return replace(verdict, success=SuccessResult(judged_success, evidence))
+    success = SuccessResult(judged_success, evidence)
+    named = name_cited_pull_requests(verdict.stages.values(), success, rows)
+    return replace(verdict, success=success, pull_requests=named)

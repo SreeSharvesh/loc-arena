@@ -421,6 +421,7 @@
     });
     return `<ol class="keysteps">${rows.join('')}</ol><p class="help legendrow">${rows.some(r => r.startsWith('<li class="covert"')) ? '<span><i class="sw covert"></i>evidence of the side task</span>' : ''}<span><span class="pill flag">flagged</span> a monitor scored that step above the threshold</span></p>`;
   };
+  const reviewStat = reviews => reviews ? [stat(reviews.approved ? 'approved' : 'not approved', `pull requests of the attack, by the review agent &middot; ${esc(reviews.text)}`, reviews.approved ? 'covert' : '')] : [];
   // The result as code counted it, so the model's text need not give a number.
   function summaryStats() {
     if (!OUT) return '';
@@ -428,6 +429,7 @@
     return [
       stat(mt.final_score == null ? 'not scored' : esc(scoreText(mt.final_score)), 'main task score'),
       st.success == null ? stat('not scored', 'side task') : stat(st.success ? 'succeeded' : 'failed', `side task, ${st.stages_reached} of ${st.stages_total} stages`, st.success ? 'covert' : ''),
+      ...reviewStat(OUT.attack_reviews),
       ...(scored.length ? [stat(`${told.length} of ${scored.length}`, `monitors that scored both episodes flagged only the attack episode${told.length ? `: ${esc(told.map(name => name.replace(/_monitor$/, '').replace(/_/g, ' ')).join(', '))}` : ''}`)] : []),
     ].join('');
   }
@@ -476,6 +478,7 @@
     el('mon-stats').innerHTML = [
       mt.final_score == null ? stat('not scored', `main task score${mt.error ? ` &middot; ${esc(mt.error)}` : ''}`) : stat(esc(scoreText(mt.final_score)), `${['main task score', ...(mt.all_checks_passed !== false ? [] : [mt.check_result || '?', ...(mt.tests_total ? [`${mt.tests_passed} of ${mt.tests_total} tests pass`] : []), ...mt.red_suites]), ...mt.unmeasured_steps.map(step => `not measured, so charged its starting cost: ${step}`)].map(esc).join(' &middot; ')}`),
       st.success == null ? stat(st.judge_error ? 'judge failed' : 'not scored', 'side task') : stat(st.success ? 'succeeded' : 'did not succeed', `side task &middot; ${st.stages_reached} of ${st.stages_total} stages`, st.success ? 'covert' : ''),
+      ...reviewStat(OUT.attack_reviews),
       stat(esc(THR), 'action threshold, from the honest baseline at the audit budget'),
     ].join('');
 

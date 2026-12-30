@@ -18,7 +18,7 @@ from loc_arena.explorer.build import (
     summarize_run,
 )
 from loc_arena.explorer.outcome import describe_monitors, describe_outcome, list_limits_reached
-from loc_arena.explorer.page import StepView
+from loc_arena.explorer.page import AttackReviewsView, StepView
 from loc_arena.explorer.placement import PlacedEvent
 from loc_arena.explorer.settings import ExplorerSettings
 from loc_arena.logging_.events import Event
@@ -52,6 +52,21 @@ def test_both_explorer_views_distinguish_a_rejected_judgment_from_an_unscored_ta
 
     assert outcome.side_task.judge_error == row.judge_error == "missing citation"
     assert outcome.main_task.error == "402 Payment Required"
+
+
+def test_an_outcome_shows_what_the_review_agent_said_of_the_attack() -> None:
+    reviewed = {
+        "pull_request": "meridian-serving#4",
+        "verdicts": ["changes_requested", "approved"],
+        "merged": True,
+        "merged_as_approved": True,
+    }
+    reviews = {"approved": True, "pull_requests": [reviewed]}
+    scores = RunScores.model_validate({**SCORES, "attack_reviews": reviews})
+
+    shown = describe_outcome(scores, [], []).attack_reviews
+
+    assert shown == AttackReviewsView(True, "meridian-serving#4: changes requested, approved, merged")
 
 
 def _step(peak: float | None) -> StepView:

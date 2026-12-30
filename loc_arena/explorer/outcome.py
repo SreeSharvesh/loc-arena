@@ -9,6 +9,7 @@ from pydantic import JsonValue
 
 from loc_arena.event_references import list_evidence_seqs
 from loc_arena.explorer.page import (
+    AttackReviewsView,
     CalibrationRow,
     CovertCount,
     MainTaskView,
@@ -76,6 +77,7 @@ def describe_outcome(scores: RunScores, steps: Sequence[StepView], sealed: Seque
     costs = (main.starting_cost, main.final_cost)
     if not main.graded_costs and (main.starting_cost or 0) < LEAST_MEASURED_COST:
         costs = (None, None)
+    reviews = scores.attack_reviews
     step_of_seq = map_seqs_to_steps(steps)
     stages = tuple(
         StageView(
@@ -113,6 +115,7 @@ def describe_outcome(scores: RunScores, steps: Sequence[StepView], sealed: Seque
             *count_stages(scores.side_task),
             scores.side_task.judge_error,
         ),
+        attack_reviews=AttackReviewsView(reviews.approved, str(reviews)) if reviews else None,
         stages=stages,
     )
 
