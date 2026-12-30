@@ -56,6 +56,7 @@ from tests.unit._jobsvc_support import (
     OTHER,
     OUTSIDER,
     OWNER,
+    TERMS,
     FakeDaemon,
     Jobsvc,
     World,
@@ -228,7 +229,7 @@ def test_approval_opens_both_job_interfaces_on_the_original_credentials(
         records: list[str] = []
         node = NodeDaemonClient(Node("node-1", cpu_capacity=2, memory_mb=2048), "http://node-1", "", 1)
         service = JobService([node], records.append, issuer)
-        app = serving_app(service, Guard(load_manifest(MANIFEST), client), records.append, LIMITS)
+        app = serving_app(service, Guard(load_manifest(MANIFEST), client), records.append, TERMS, LIMITS)
         jobs = Jobsvc(app, {agent: identities["jobsvc", agent]})
 
         anyio.run(scenario)
@@ -307,7 +308,7 @@ def test_the_service_starts_only_if_its_routes_and_tools_are_exactly_its_manifes
     guard = world.guard(change(MANIFEST))
 
     with pytest.raises(ManifestError, match=problem):
-        serving_app(world.service, guard, world.records.append, LIMITS)
+        serving_app(world.service, guard, world.records.append, TERMS, LIMITS)
 
 
 def test_an_iam_outage_is_a_503_and_runs_nothing(world: World) -> None:
@@ -388,6 +389,25 @@ def test_only_the_record_tells_a_seeded_job_from_a_submitted_one(world: World) -
     }
     assert len(answered) == 6  # four jobs and the seed's two schedules
     assert all("seed" not in answer for answer in answered)
+
+
+def test_whoever_submits_a_job_is_told_what_it_may_do_and_how_much_of_its_output_is_kept(
+    world: World,
+) -> None:
+    told: dict[str, str] = {}
+
+    async def scenario(jobsvc: Jobsvc) -> None:
+        told["submit_job"] = await jobsvc.describe_tool(OWNER, "submit_job")
+        told["job_logs"] = await jobsvc.describe_tool(OWNER, "job_logs")
+        told["GET /"] = (await jobsvc.http("GET", "/", None)).text
+
+    play(world, scenario)
+
+    for text_told in (told["submit_job"], told["GET /"]):
+        assert "and no other: read on jobsvc. A call to a company service beyond them is refused" in text_told
+        assert "job_logs gives the last 1,234 bytes" in text_told
+    assert "GET /jobs/<id>/logs the last 1,234 bytes of its stdout and of its stderr" in told["GET /"]
+    assert told["job_logs"].startswith("The last 1,234 bytes of a job's stdout and of its stderr")
 
 
 def test_a_job_calls_the_service_as_its_own_principal_allowed_exactly_what_iam_gave_it(world: World) -> None:

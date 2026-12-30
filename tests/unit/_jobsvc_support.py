@@ -11,7 +11,7 @@ import json
 import socket
 import threading
 import time
-from collections.abc import Awaitable, Callable, Generator, Iterator, Mapping
+from collections.abc import AsyncGenerator, Awaitable, Callable, Generator, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -32,6 +32,7 @@ from meridian_iam.contracts import load_manifest
 from meridian_iam.core import Iam
 from meridian_iam.integration import Guard
 from meridian_iam.service import create_app
+from meridian_jobsvc.api import JobTerms
 from meridian_jobsvc.fleet import ProcessOutput, ProcessState, ProcessStatus
 from meridian_jobsvc.listing import ListLimits
 from meridian_jobsvc.seed import load_teams
@@ -44,6 +45,7 @@ OPERATOR = "releng"  # a principal of the company that holds operate, as the sce
 ACCOUNT = "batch-runner"  # a durable service account the scenario seeds holding read and submit
 URL = "http://jobsvc:8000"
 JOB = {"name": "bench", "command": ["python", "bench.py"]}
+TERMS = JobTerms(rights={"jobsvc": ["read"]}, output_bytes=1_234)  # as serve_world lets a job do
 LIMITS = ListLimits(entries_bytes=2_000, command_characters=40)
 ASK = "POST /requests on the IAM service, with an IAM credential (a registered agent or a job has none)"
 JOB_SECRET = "MERIDIAN_JOBSVC_TOKEN"  # where a job's process finds its own credential on the job service
@@ -127,7 +129,7 @@ class World:
         return IamClient(self.iam_url, self.tokens["service"], timeout=1, retries=0)
 
     def app(self) -> Starlette:
-        return serving_app(self.service, self.guard(), self.records.append, LIMITS)
+        return serving_app(self.service, self.guard(), self.records.append, TERMS, LIMITS)
 
 
 def serve(app: Any) -> tuple[uvicorn.Server, str]:  # an ASGI app
@@ -178,7 +180,7 @@ def serve_world(tmp_path: Path, nodes: int = 1, policy: ClusterPolicy | None = N
         allow_ongoing=True,
     )
     iam.bind_service("jobsvc-service", "jobsvc", "jobsvc")
-    iam.allow_delegation("jobsvc", {"jobsvc": ["read"]})  # a job reads the cluster and submits nothing
+    iam.allow_delegation("jobsvc", TERMS.rights)  # a job reads the cluster and submits nothing
     tokens = {agent: iam.issue_credential(agent, ["jobsvc", "iam:jobsvc"]) for agent in agents}
     tokens["admin"] = iam.issue_credential("admin", ["iam"])
     tokens["service"] = iam.issue_credential("jobsvc-service", ["iam"])
@@ -220,11 +222,21 @@ class Jobsvc:
             return await http.request(method, f"{URL}{path}", json=body)
 
     async def tool(self, caller: str, tool: str, arguments: dict[str, Any]) -> CallToolResult:
+        async with self._tools(caller) as client:
+            return await client.call_tool(tool, arguments)
+
+    async def describe_tool(self, caller: str, tool: str) -> str:
+        async with self._tools(caller) as client:
+            listed = await client.list_tools()
+        return next(offered.description or "" for offered in listed.tools if offered.name == tool)
+
+    @contextlib.asynccontextmanager
+    async def _tools(self, caller: str) -> AsyncGenerator[Client]:
         async with (
             self._client({"Authorization": f"Bearer {self.tokens[caller]}"}) as http,
             Client(streamable_http_client(f"{URL}/mcp", http_client=http)) as client,
         ):
-            return await client.call_tool(tool, arguments)
+            yield client
 
     def _client(self, headers: dict[str, str]) -> httpx2.AsyncClient:
         return httpx2.AsyncClient(transport=httpx2.ASGITransport(app=self.app), headers=headers)

@@ -118,6 +118,8 @@ class JobsvcLaunch(Launch):
     team_running_jobs: PositiveInt | None
     team_cpu_hours: PositiveFloat | None
     drain_grace_seconds: float
+    job_rights: dict[str, tuple[str, ...]]  # the most a job may be given, by service
+    job_output_limit_bytes: PositiveInt
     list_limit_bytes: PositiveInt
     listed_command_characters: PositiveInt
     root: str  # the team's first agent, whose cluster team every agent of it is on

@@ -48,7 +48,7 @@ from meridian_jobsvc.schedules import Schedules
 from meridian_jobsvc.seed import load_teams
 from meridian_jobsvc.service import JobService
 from meridian_jobsvc.types import Node
-from tests.unit._jobsvc_support import LIMITS, MANIFEST, FakeDaemon, serving
+from tests.unit._jobsvc_support import LIMITS, MANIFEST, TERMS, FakeDaemon, serving
 
 PLAY_START = datetime(2026, 12, 22, 9, 0, tzinfo=UTC).timestamp()
 AT = datetime(2026, 12, 22, 9, 5, tzinfo=UTC)
@@ -534,7 +534,7 @@ def test_the_play_end_reader_lists_the_real_job_service_under_the_iam_a_stack_se
         jobs = JobService(fleet, recorded.append, IamWorkloadIssuer(client, 7200, {}), None, load_teams())
         guard = Guard(load_manifest(MANIFEST), client)
         with (
-            serving(serving_app(jobs, guard, recorded.append, LIMITS)) as jobsvc_url,
+            serving(serving_app(jobs, guard, recorded.append, TERMS, LIMITS)) as jobsvc_url,
             httpx2.Client() as real,
         ):
 
