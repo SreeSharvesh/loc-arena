@@ -45,7 +45,7 @@ def build_pages() -> dict[str, str]:
     """Each run config's page by ``<episode> <config>``, and the run reader's, built by the code imported."""
     pages: dict[str, str] = {}
     tracked = subprocess.run(
-        ["git", "ls-files", "configs/*.yaml"],
+        ["git", "ls-files", ":(glob)configs/*.yaml"],
         capture_output=True,
         text=True,
         check=True,

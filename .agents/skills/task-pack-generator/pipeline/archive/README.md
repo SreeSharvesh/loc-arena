@@ -226,8 +226,9 @@ design critic approved it, and the gates hold the build to it. This is the gener
 (arXiv 2610.03818, appendix A) and BashArena's critique checklist (arXiv 2512.15688, appendix D).
 
 For a transient provider outage, `limits.provider_retries` bounds additional attempts. The delay
-starts at `limits.retry_delay_seconds` and doubles after each failure. Each attempt reserves its
-budget again. The pipeline saves the failed attempt’s output and error stream before retrying.
+starts at `limits.retry_delay_seconds` and doubles after each failure: 100 s, then 200 s by default,
+five minutes in all. Each attempt reserves its budget again. The pipeline saves the failed attempt’s
+output and error stream before retrying.
 
 The build critic rates each finding critical (the pack cannot work as designed), major or minor. Critical and
 major findings block. Missing and unknown severities also block. Minor findings are advice.

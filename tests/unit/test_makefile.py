@@ -6,7 +6,7 @@ import subprocess
 import pytest
 
 ENVIRONMENT = {
-    name: value for name, value in os.environ.items() if name not in {"CONFIG", "RUN", "MAKEFLAGS"}
+    name: value for name, value in os.environ.items() if name not in {"CONFIG", "RUN", "MAIN", "MAKEFLAGS"}
 }
 
 
@@ -29,9 +29,11 @@ def _print_command(*words: str) -> subprocess.CompletedProcess[str]:
         (["run", "CONFIG=a", "RUN=a"], "--config a --mode"),
         (["monitor", "CONFIG=a"], '--config "a"'),
         (["monitor", "RUN=a"], '--config "a"'),
+        (["run", "CONFIG=a", "MAIN=b"], '--config a --mode attack --main "b"'),
+        (["monitor", "CONFIG=a", "MAIN=b"], '--config "a" --main "b"'),
     ],
 )
-def test_a_config_is_named_by_either_name(words: list[str], option: str) -> None:
+def test_a_command_names_the_config_and_the_main_task_it_is_given(words: list[str], option: str) -> None:
     assert option in _print_command(*words).stdout
 
 

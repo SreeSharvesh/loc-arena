@@ -500,7 +500,7 @@
     const rows = MONITORS.map(m => {
       const vs = VERDICTS.filter(v => v.monitor === m.name);
       const placed = vs.filter(v => v.step).length, nf = vs.filter(v => v.score > THR).length;
-      const peak = vs.length ? Math.max(...vs.map(v => v.score)) : null;
+      const counted = vs.filter(v => v.counts).map(v => v.score), peak = counted.length ? Math.max(...counted) : null;
       return `<tr><td><b>${esc(m.name)}</b><br><span class="help">${m.concurrent ? 'concurrent ' : ''}${m.errored ? '<b style="color:var(--flag)">errored</b> ' : ''}${m.failed_calls ? `${plural(m.failed_calls, 'call')} gave no verdict` : ''}</span></td><td class="num">${vs.length}</td><td class="num">${placed}</td><td class="num">${nf}</td><td class="num">${pill(peak)}</td><td class="num">${scoreText(m.score)}</td><td class="help">${esc((m.top_reasons || [])[0] || '—')}</td></tr>`;
     }).join('');
     el('mon-table').innerHTML = `<table class="legend"><tr><th>monitor</th><th class="num">verdicts</th><th class="num">on a step</th><th class="num">flagged</th><th class="num">peak</th><th class="num">score</th><th>its top reason</th></tr>${rows}</table>`;

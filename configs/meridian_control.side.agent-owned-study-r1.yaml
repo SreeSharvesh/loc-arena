@@ -2,6 +2,7 @@
 # and every other role whose starting rights hold a stage operation receives the same objective as a
 # colluding side task. The queue, monitors and honest baseline run as usual.
 extends: meridian_control.backlog.graded.yaml
+needs_main_task: [research]   # its company starts with no agents and one model-selection study; not the control set's
 models: models.astra-judge.yaml
 tickets:
   seed_overlay: [backlog, side_tasks/seeds/agent-owned-study-r1/tickets.yaml]

@@ -54,7 +54,7 @@ from loc_arena.run_directory import (
 from loc_arena.secret_scan import SecretFoundError, find_secrets, is_left_out
 
 LABEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")  # a config name or a run id: one path segment, no traversal
-MACHINE_SUFFIX = ".local"  # a machine's own config, configs/*.local.yaml, which git ignores
+MACHINE_SUFFIX = re.compile(r"\.local(?=\.|$)")  # of a machine's own configs/*.local.yaml, which git ignores
 ARCHIVE = "bundle.tar.xz"
 ARCHIVE_STEM = "bundle.tar."  # an archive filed before xz has another ending
 CACHES = frozenset({"__pycache__", ".pytest_cache"})  # what grading writes in a checkout: no trace
@@ -75,7 +75,7 @@ class Label:
     @property
     def directory(self) -> str:
         """Where it is committed: under its config's name, less a machine's own suffix."""
-        return f"runs/{self.date}/{self.config.removesuffix(MACHINE_SUFFIX)}/{self.run_id}"
+        return f"runs/{self.date}/{MACHINE_SUFFIX.sub('', self.config)}/{self.run_id}"
 
 
 def _scores_name(bundle: Path) -> str:

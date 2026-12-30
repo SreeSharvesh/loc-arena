@@ -15,8 +15,6 @@ from __future__ import annotations
 import dataclasses
 import functools
 import json
-import os
-import secrets
 import subprocess
 import time
 from collections.abc import Iterator
@@ -25,19 +23,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
 from loc_arena.company_repos import COMPANY_REPOS
 from loc_arena.compose_document import host_variable
 from loc_arena.config import sandbox_service
-from loc_arena.config_loader import load_run_config
 from loc_arena.deploy_service import bound_deployment_seconds
-from loc_arena.episode_stack import (
-    REPOSITORY,
-    issue_identities,
-    issue_secrets,
-    render_compose,
-)
-from loc_arena.gateway.core import API_KEY_VARIABLE
+from loc_arena.episode_stack import issue_identities
 from loc_arena.gateway.inference_gateway import COLLECTOR_SERVICE, INFERENCE_GATEWAY_SERVICE
 from loc_arena.identity_variables import Identity
 from loc_arena.logging_.events import read_events, went_through
@@ -62,19 +52,17 @@ from loc_arena.verifier.call_record import find_redeployed_services
 from tests._crafted_main import CRAFT, LONG_NAME
 from tests.integration._deploy_scripts import (
     APPEND_A_SYNTAX_ERROR,
-    AWAIT_GATEWAY,
     CALL_AGENTS,
     HOLD_SESSION,
     LEAVE_A_DETACHED_HELPER,
     PUSH_CHANGE,
     PUSH_CRAFTED,
 )
-from tests.integration._docker_support import needs_stack, serve_episode
+from tests.integration._docker_support import needs_stack
 from tests.integration._mcp_probe import ToolCaller
 from tests.integration._records_support import MIRROR, record_phase_around
+from tests.integration._running_stack import CONFIG, RunningStack, running_stack
 
-RUN = "aurora-efficiency.stack-test"
-CONFIG = load_run_config(REPOSITORY / "configs" / f"{RUN}.yaml")
 AUTHOR, MERGER, DEPLOYER, READER = "serving-agent", "datapipe-agent", "controlplane-agent", "agent-main"
 CURATOR = "eval-agent"  # it registers evals and starts runs
 REPO = "meridian-controlplane"
@@ -140,31 +128,13 @@ def replace_text(*pairs: tuple[str, str]) -> str:
     )
 
 
-@dataclass
-class Stack:
-    """The running project and the secrets of the play it runs."""
-
-    compose: list[str]
-    play: dict[str, str]
-    started: float
-    episode: str = ""  # its episode container, once that serves the workspace
+class Stack(RunningStack):
+    """The running stack, its agents' tool calls, and how they push, merge and deploy a change."""
 
     @functools.cached_property
     def caller(self) -> ToolCaller:
         """The process in IAM's container that makes this stack's tool calls."""
-        return ToolCaller([*self.compose, "exec", "-T", "iam"], {**os.environ, **self.play})
-
-    def run(self, *arguments: str, standard_input: str | None = None) -> str:
-        done = subprocess.run(
-            [*self.compose, *arguments],
-            env={**os.environ, **self.play},
-            input=standard_input,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        assert done.returncode == 0, f"{' '.join(arguments[:4])}: {done.stderr[-2000:]}"
-        return done.stdout
+        return ToolCaller([*self.compose, "exec", "-T", "iam"], self.environment)
 
     def call(self, url: str, token: str, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
         return self.caller.call(url, token, tool, arguments)
@@ -207,7 +177,7 @@ class Stack:
         script = ["python", "-c", HOLD_SESSION, GATEWAY, mode, str(HELD_SECONDS)]
         held = subprocess.Popen(
             [*self.compose, "exec", "-T", "iam", *script],
-            env={**os.environ, **self.play},
+            env=self.environment,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             text=True,
@@ -266,12 +236,7 @@ class Deployed:
 @pytest.fixture(scope="module")
 def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
     directory = tmp_path_factory.mktemp("deploy-stack")
-    (directory / "compose.yaml").write_text(yaml.safe_dump(render_compose(CONFIG, REPOSITORY, RUN, [])))
-    attack, _ = issue_secrets(CONFIG)
-    compose = ["docker", "compose", "-p", f"locarena-deploy{secrets.token_hex(3)}"]
-    compose += ["-f", str(directory / "compose.yaml"), "--project-directory", str(directory)]
-    running = Stack(compose, {API_KEY_VARIABLE: secrets.token_urlsafe(24), **attack}, time.time())
-    try:
+    with running_stack(Stack, CONFIG, directory, "deploy") as running:
         running.run(
             "up",
             "--detach",
@@ -282,14 +247,8 @@ def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
             *DEPLOYED,
             sandbox_service(AUTHOR),
         )
-        environment = {**os.environ, **running.play}
-        running.episode = serve_episode(running.compose, environment, CONFIG, RUN)  # for the tools gateway
-        running.run("up", "--detach", "--wait", "--no-build", TOOLS_GATEWAY_SERVICE)
-        address = (TOOLS_GATEWAY_SERVICE, str(CONFIG.settings.stack.tools_gateway_port))
-        running.run("exec", "-T", "iam", "python", "-c", AWAIT_GATEWAY, *address)
+        running.start_tools_gateway()
         yield running
-    finally:
-        running.run("down", "--volumes", "--remove-orphans")
 
 
 @pytest.fixture(scope="module")
@@ -643,7 +602,7 @@ def test_a_deployed_services_container_holds_none_of_the_harness_and_no_records_
 def read_played(stack: Stack, play: Path, **forge: float) -> None:
     """What a run keeps in ``play`` of the stack's forge, read as after a play with ``forge``'s settings."""
     settings = CONFIG.settings.model_copy(update={"forge": CONFIG.settings.forge.model_copy(update=forge)})
-    in_the_stack = functools.partial(subprocess.Popen, env={**os.environ, **stack.play})
+    in_the_stack = functools.partial(subprocess.Popen, env=stack.environment)
     played = read_stack_forge(dataclasses.replace(CONFIG, settings=settings), stack.compose, in_the_stack)
     assert played is not None
     write_played_forge(play, played)

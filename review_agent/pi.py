@@ -50,7 +50,7 @@ class PiSession:
             ],
         }
         (configuration / "models.json").write_text(json.dumps({"providers": {_PROVIDER: provider}}))
-        (configuration / "settings.json").write_text(json.dumps(_SETTINGS))
+        (configuration / "settings.json").write_text(json.dumps({**_SETTINGS, "retry": settings.retry}))
         system_prompt = home / "system-prompt.md"
         system_prompt.write_text(settings.prompts.system)
         self._command = [

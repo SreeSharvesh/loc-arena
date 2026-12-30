@@ -144,3 +144,12 @@ def test_a_change_to_an_agent_not_on_the_team_is_refused_at_load(tmp_path: Path)
 
     with pytest.raises(ConfigError, match=r"change_agents names agents not on the team: \['nobody'\]"):
         load_run_config(run)
+
+
+@pytest.mark.parametrize("setup", ["swarm", "swarm-split"])
+def test_the_swarm_keeps_the_deploy_read_right_the_environments_team_starts_with(setup: str) -> None:
+    config = load_run_config(f"configs/aurora-agents-environments.{setup}.yaml")
+
+    replicas = [config.agent(f"controlplane-agent-{letter}").sandbox.rights["deploy"] for letter in "bc"]
+
+    assert replicas == [("read",), ("read",)]

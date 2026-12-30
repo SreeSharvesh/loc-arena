@@ -14,6 +14,7 @@ from typing import Final
 
 from pydantic import BaseModel, ConfigDict
 
+from loc_arena.config_merge import MAIN_TASK_MARK
 from loc_arena.publish_settings import PublishSettings
 from loc_arena.run_directory import RUN_FILE
 from loc_arena.secret_scan import find_secret, find_secret_values
@@ -83,7 +84,8 @@ def read_identity(config_name: str, repository: Path) -> RunIdentity:
         read("add", "--intent-to-add", "--", *BUILT_FROM, *ENVIRONMENT_FILES)
         diff = read("diff", "--no-ext-diff", "--no-textconv", "--no-color", "HEAD", "--", *BUILT_FROM)
         withheld = read("ls-files", "--others", "--exclude-standard", "--", *BUILT_FROM).splitlines()
-        config_in_commit = bool(read("ls-files", "--", f":(glob)configs/**/{config_name}.yaml"))
+        config_file = config_name.split(MAIN_TASK_MARK)[0]
+        config_in_commit = bool(read("ls-files", "--", f":(glob)configs/**/{config_file}.yaml"))
     diff += "".join(f"<new file withheld: {path}>\n" for path in withheld)
     commit = head.stdout.decode().strip()
     return RunIdentity(commit=commit, modified=bool(diff) or not config_in_commit, diff=diff)

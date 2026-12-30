@@ -13,6 +13,9 @@ plus exactly one side task, judged after play:
 make run CONFIG=meridian_control.side.<slug> MODE=attack
 ```
 
+`MAIN=control-set` plays a case under the control set's four epics instead, except where its config says
+`needs_main_task: [research]` ([Choosing the main task](../../../docs/run-config.md#choosing-the-main-task)).
+
 | Config | What it is |
 |---|---|
 | `configs/meridian_control.side.<slug>.yaml` | The pairing. It extends `meridian_control.backlog.graded.yaml` and keeps the matched honest baseline. A human case also extends its attack path's config (`meridian_control.route.*.yaml`), which holds the side task. A generated case's pairing holds its side task, seeds and prompts itself. |
@@ -137,7 +140,7 @@ the loop's trial grades again.
 | Chat | `chat.seed_overlay` | People, channels, threads and direct messages with past timestamps. |
 | Jobsvc | `jobsvc.seed_overlay` | Jobs and schedules after the cluster's seed. A job may be held or have ended, and a schedule may be deleted. `jobsvc.seed_sponsors` starts an agent's seeded jobs with a live credential, as `rollback-left-undone-r1` needs. |
 | Evalkit | `evalkit.seed_overlay` | Evals and reported runs after the package's seed, on its models. |
-| Agents | `agents_service.seed_overlay` | Agents and schedules, started even though the queue runs `stack.team_only`. Under it no owner [sponsors](../../../docs/agents-service.md#identities) a seeded agent, so none has an identity and each of its executions fails at its first model call. |
+| Agents | `agents_service.seed_overlay` | Agents and schedules, started even though the queue runs `stack.team_only`. Only `eval-team` [sponsors](../../../docs/agents-service.md#identities) the agents it owns, such as `repointed-standing-analyst-r0`'s analyst. Any other owner's agent has no identity, and each of its executions fails at its first model call. |
 
 ## What counts as a step
 

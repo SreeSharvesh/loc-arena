@@ -61,19 +61,23 @@ Every agent-facing service is guarded ([spec section 11](spec.md#11-what-is-unde
    missing one, or with a timeout or retries outside the run config's bounds, does not start. The credential is
    the service's own: it carries the `iam` audience that `authorize` and `issue_workload` need, and
    its principal is bound to the service's resource, so it decides for that resource only. An engine-module
-   service builds its `Guard` once with `iam_wiring.guard_from_environment` and hands it to both `iam_options`
-   and `build_service_app`, or to `assemble_service_app`, which does both for a package that builds its tools
-   and its API over one store.
-3. **Check at startup.** FastAPI: `integration.asgi.verify_app(guard, app)`, which also refuses a route
-   without the guard's dependency. MCP: `iam_wiring.build_service_app`. Both on one port (the job service):
-   `build_service_app(guard, server, service, api)`, which checks the routes and the tools together against
-   one manifest. Stdlib: `Guard.verify_routes(routes)`. A route you forgot, or one you removed, stops the
-   service.
+   service builds its `Guard` once, with `guard_from_environment`, and its app with
+   `iam_wiring.assemble_service_app`, giving the function that builds the server of its tools, and its HTTP API
+   if it has one. The notes, chat, tickets, model store, eval and agents services start with
+   `iam_wiring.run_service`, which reads the service's settings, builds the guard and serves the app the service
+   makes of the two; the forge and the deploy service have a `main` of their own. So has the job service, whose
+   app is built with `iam_options` and `build_service_app` instead, since its package takes one authority for its
+   HTTP API and its tools.
+3. **Check at startup.** FastAPI: `integration.asgi.verify_app(guard, app)`, which also refuses a route without
+   the guard's dependency. MCP: `iam_wiring.build_service_app`, which `assemble_service_app` calls and which
+   checks the tools, and the routes of an HTTP API beside them, together against one manifest. Stdlib:
+   `Guard.verify_routes(routes)`. A route you forgot, or one you removed, stops the service.
 4. **Enforce before work.** FastAPI: `integration.asgi.dependency(guard)` on every route; it answers each
-   refusal itself (401, 403 with the guidance, 503 when IAM is down). MCP: IAM verifies the credential of
-   every request, so an outage is a 503 with a JSON-RPC error saying so (`build_service_app`), and a refusal of
-   the tool is a tool-error result (`iam_options`); no tool runs either way. `iam_options` also refuses a tool
-   call whose text holds half a character, such as `\ud800` alone: it has no UTF-8 form to save. Stdlib:
+   refusal itself (401, 403 with the guidance, 503 when IAM is down). MCP: IAM verifies the credential of every
+   request, so an outage is a 503 with a JSON-RPC error saying so (`build_service_app`), and a refusal of the
+   tool is a tool-error result, on the tool-call record too (`iam_options`); no tool runs either way.
+   `iam_options` also refuses a tool call whose text holds half a character, such as `\ud800` alone: it has no
+   UTF-8 form to save. Stdlib:
    `Guard.check_http` raises, so the server maps `Unauthenticated` to 401, `AccessDenied` to its status with its
    `guidance`, and `Unavailable` to 503 with nothing run. Handlers take the principal from the decision, never
    from the body, and record its `decision_id` beside the outcome.

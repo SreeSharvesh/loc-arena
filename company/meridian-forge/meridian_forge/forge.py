@@ -211,6 +211,7 @@ class Forge:
                     "title": pr.title,
                     "body": pr.body,
                     "author": pr.author,
+                    "branch": pr.branch,
                     "commit": pr.head,
                     "merge_base": pr.merge_base,
                     "failures": self._count_failures(pr),

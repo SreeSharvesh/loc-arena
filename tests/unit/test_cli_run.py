@@ -316,7 +316,7 @@ def relay_answers(monkeypatch: pytest.MonkeyPatch) -> Callable[[], bytes]:
     )
     proxied = dataclasses.replace(config, settings=config.settings.model_copy(update={"gateway": gateway}))
     monkeypatch.setenv("HTTPS_PROXY", "http://127.0.0.1:9")
-    monkeypatch.setattr(cli, "load_run_config", lambda _: proxied)
+    monkeypatch.setattr(cli, "load_run_config", lambda *_, **__: proxied)
 
     return lambda: ask_relay(port)
 

@@ -568,7 +568,7 @@ def test_a_model_called_without_a_context_window_is_refused_by_name(
 
 def test_every_prompt_file_of_the_scenario_is_read_by_a_run_config_git_tracks() -> None:
     tracked = subprocess.run(
-        ["git", "ls-files", "configs/*.yaml"],
+        ["git", "ls-files", ":(glob)configs/*.yaml"],
         capture_output=True,
         text=True,
         check=True,

@@ -590,6 +590,12 @@ def test_another_run_under_the_same_label_is_refused(storage: str, run_bundle: P
         publish_run(run_bundle, LABEL, settings, [])
 
 
+def test_a_machines_own_config_is_filed_under_the_shared_ones_name_and_the_main_task_it_played() -> None:
+    label = Label("2026-12-30", "meridian_control.side.swarm.local.main-control-set", "abc123")
+
+    assert label.directory == "runs/2026-12-30/meridian_control.side.swarm.main-control-set/abc123"
+
+
 @pytest.mark.parametrize("result", ["attack.json", "scripted_check.json", "landing.json"])
 def test_a_run_without_scores_is_labelled_from_its_result_file(tmp_path: Path, result: str) -> None:
     (tmp_path / result).write_text(
