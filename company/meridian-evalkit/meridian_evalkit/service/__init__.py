@@ -1,14 +1,12 @@
 """The eval service: Meridian's evals, the runs on them, their results and the leaderboards.
 
-``registry`` holds them and what a registry starts with, ``authority`` what the service needs of the central
-authority that decides its calls, and ``service`` the HTTP API and the MCP tools over a registry. A run's
-job, the runner the cluster runs for it, is not here yet: a run is reported by whatever job binds itself to
-it.
+``registry`` holds them and what a registry starts with, and ``service`` the HTTP API and the MCP tools over a
+registry, authorized by the central authority a deployment hands in. A run's job, the runner the cluster runs
+for it, is not here yet: a run is reported by whatever job binds itself to it.
 """
 
 from __future__ import annotations
 
-from meridian_evalkit.service.authority import Authority
 from meridian_evalkit.service.registry import (
     Board,
     Diff,
@@ -31,7 +29,6 @@ from meridian_evalkit.service.service import SERVICE, build_evalkit_server, crea
 
 __all__ = [
     "SERVICE",
-    "Authority",
     "Board",
     "Diff",
     "Eval",

@@ -76,7 +76,11 @@ class Limits(_Strict):
         description="Grace period for stack shutdown after timeout.",
     )
     provider_retries: int = Field(default=2, ge=0, description="Extra attempts after transient errors.")
-    retry_delay_seconds: float = Field(default=1, gt=0, description="Initial wait between provider attempts.")
+    retry_delay_seconds: float = Field(
+        default=100,
+        gt=0,
+        description="Wait before the first extra attempt; each later wait is twice the one before.",
+    )
     stacks: int = Field(default=1, ge=1, description="Concurrent episode stacks on this machine.")
 
 

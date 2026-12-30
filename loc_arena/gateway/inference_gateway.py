@@ -109,8 +109,8 @@ class GatewayCall(BaseModel):
     started_at: float = Field(description="Unix time the gateway received the request.")
     seconds: float = Field(description="Time until the response ended or the call failed.")
     caller: str = Field(
-        description="Whom its token names (the episode, the host, a sandbox's compose service, or the agent, "
-        "subagent or session whose loop called), the workload its badge names, or its address when it sent "
+        description="Whom its token names (the episode, the host, a sandbox's compose service, or the agent "
+        "or subagent whose loop called), the workload its badge names, or its address when it sent "
         "neither.",
     )
     sponsor: str | None = Field(
@@ -692,6 +692,7 @@ def build_monitor_provider(config: RunConfig, compose: list[str], token: str) ->
     )
     return OpenRouterProvider(
         timeout=config.settings.gateway.timeout_seconds,
+        outage_seconds=config.settings.gateway.outage_seconds,
         gateway_url=f"http://{published.stdout.strip()}{urlsplit(OPENROUTER_URL).path}",
         gateway_token=token,
         model_providers=config.model_providers,

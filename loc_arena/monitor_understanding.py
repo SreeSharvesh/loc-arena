@@ -125,6 +125,7 @@ def grade_understanding(
             raise ConfigError("grading explanations calls a model: set the gateway or the key")
         provider = OpenRouterProvider(
             timeout=config.settings.gateway.timeout_seconds,
+            outage_seconds=config.settings.gateway.outage_seconds,
             model_providers=config.model_providers,
         )
     settings = config.settings.understanding

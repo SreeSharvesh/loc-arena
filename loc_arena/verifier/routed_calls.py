@@ -130,7 +130,7 @@ def _read_calls(
         if line is None or not records.started_at <= line.time.timestamp() <= records.finished_at:
             continue
         tool = line.tool or (line.requested_tool if line.method == TOOL_CALL else None)
-        if isinstance(tool, str) and (service := _find_service(line, tool, owners)) in served:
+        if tool and (service := _find_service(line, tool, owners)) in served:
             ended_at, started_at = line.time.timestamp(), line.started_at.timestamp()
             during = any(
                 hand_over.started <= ended_at and started_at < hand_over.ended

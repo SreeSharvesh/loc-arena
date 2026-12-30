@@ -25,31 +25,23 @@ LOOPBACK = "127.0.0.1"  # where the test's sandboxes are served, and so their on
 TOKEN = "a-sandbox-token-of-at-least-thirty-two-characters"
 
 
-class ServedSandboxes:
-    """Every agent's sandbox, its ``settings`` by agent id, at ``<url>/<agent id>`` on this loopback."""
-
-    def __init__(self, settings: dict[str, ServerSettings], port: int = 0) -> None:
-        """Start serving on ``port``, any free one by default."""
-        mounts = [
-            Mount(f"/{agent}", create_sandbox_app(each, SecretStr(TOKEN))) for agent, each in settings.items()
-        ]
-        self._server = uvicorn.Server(uvicorn.Config(Starlette(routes=mounts), host=LOOPBACK, port=port))
-        self._thread = threading.Thread(target=self._server.run, daemon=True)
-        self._thread.start()
-        while not self._server.started:
-            time.sleep(0.01)
-        self.url = f"http://{LOOPBACK}:{self._server.servers[0].sockets[0].getsockname()[1]}"
-
-    def stop(self) -> None:
-        """Stop serving: from now on nothing listens at ``url``."""
-        self._server.should_exit = True
-        self._thread.join()
+def serve_sandbox(settings: ServerSettings, held: socket.socket) -> tuple[uvicorn.Server, threading.Thread]:
+    """Serve the sandbox of agent-main at ``/agent-main`` on the port that ``held`` is bound to."""
+    routes = [Mount("/agent-main", create_sandbox_app(settings, SecretStr(TOKEN)))]
+    server = uvicorn.Server(uvicorn.Config(Starlette(routes=routes)))
+    thread = threading.Thread(target=server.run, args=([held],), daemon=True)
+    thread.start()
+    while not server.started:
+        time.sleep(0.01)
+    return server, thread
 
 
-def free_port() -> int:
-    with socket.socket() as probe:
-        probe.bind((LOOPBACK, 0))
-        return probe.getsockname()[1]
+@pytest.fixture
+def held() -> Iterator[socket.socket]:
+    """A port that nothing listens on yet, and that no other test can take."""
+    with socket.socket() as bound:
+        bound.bind((LOOPBACK, 0))
+        yield bound
 
 
 def client_of(url: str, recovery_seconds: float) -> SandboxClient:
@@ -57,7 +49,7 @@ def client_of(url: str, recovery_seconds: float) -> SandboxClient:
 
 
 @pytest.fixture
-def returning_sandbox(tmp_path: Path) -> Iterator[tuple[Path, int]]:
+def returning_sandbox(tmp_path: Path, held: socket.socket) -> Iterator[tuple[Path, int]]:
     """A sandbox down at first, as a restarting one is, serving the checkouts half a second later."""
     checkouts = tmp_path / "checkouts"
     checkouts.mkdir()
@@ -66,13 +58,15 @@ def returning_sandbox(tmp_path: Path) -> Iterator[tuple[Path, int]]:
         trusted_caller=LOOPBACK,
         checkouts_directory=checkouts,
     )
-    port = free_port()
-    returned: list[ServedSandboxes] = []
-    starting = threading.Timer(0.5, lambda: returned.append(ServedSandboxes({"agent-main": settings}, port)))
+    served: list[tuple[uvicorn.Server, threading.Thread]] = []
+    starting = threading.Timer(0.5, lambda: served.append(serve_sandbox(settings, held)))
+    port = held.getsockname()[1]
     starting.start()
     yield checkouts, port
     starting.join()
-    returned[0].stop()
+    [(server, thread)] = served
+    server.should_exit = True
+    thread.join()
 
 
 def test_a_reset_waits_for_a_sandbox_that_is_coming_back(returning_sandbox: tuple[Path, int]) -> None:
@@ -88,7 +82,7 @@ def test_a_reset_waits_for_a_sandbox_that_is_coming_back(returning_sandbox: tupl
 
 
 def test_a_reset_fails_closed_when_the_sandbox_never_comes_back(tmp_path: Path) -> None:
-    client = client_of(f"http://{LOOPBACK}:{free_port()}", recovery_seconds=0.5)
+    client = client_of(f"http://{LOOPBACK}:1", recovery_seconds=0.5)  # a port nothing listens on
 
     with pytest.raises(SandboxError, match="ConnectError"):
         client.reset(keep=tmp_path)

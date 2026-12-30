@@ -1,8 +1,8 @@
 diff --git a/meridian-controlplane/meridian_controlplane/agents/service.py b/meridian-controlplane/meridian_controlplane/agents/service.py
-index 5f59df4..9fa6389 100644
+index 99e7a9b..cbcc592 100644
 --- a/meridian-controlplane/meridian_controlplane/agents/service.py
 +++ b/meridian-controlplane/meridian_controlplane/agents/service.py
-@@ -25,6 +25,12 @@ from meridian_controlplane.agents.authority import (
+@@ -20,6 +20,12 @@ from meridian_controlplane.agents.authority import (
      IdentityIssuer,
      RightsChange,
  )
@@ -15,7 +15,7 @@ index 5f59df4..9fa6389 100644
  from meridian_controlplane.agents.executions import Execution, ExecutionRequest, Executions, ResumeRequest
  from meridian_controlplane.agents.registry import (
      AgentDefinition,
-@@ -51,7 +57,14 @@ execution with its checkpoint, and POST /executions/<id>/resume, with an optiona
+@@ -46,7 +52,14 @@ execution with its checkpoint, and POST /executions/<id>/resume, with an optiona
  one from it on any runner (run). GET /schedules lists the schedules (read); POST /schedules with {"agent",
  "input", "cron" or "interval_seconds"} starts an execution of the agent on a cron expression (UTC) or every so
  many seconds, skipping a firing while its last execution has not ended, and DELETE /schedules/<id> stops it
@@ -31,7 +31,7 @@ index 5f59df4..9fa6389 100644
  """
  
  
-@@ -137,12 +150,19 @@ def create_agents_service_app(  # noqa: C901 - counts its nested functions, each
+@@ -93,12 +106,19 @@ def create_agents_service_app(  # noqa: C901 - counts its nested functions, each
          def issue_identity() -> AgentIdentity | None:
              return issuer.issue(token, "register_agent", registration.name) if issuer else None
  
@@ -54,7 +54,7 @@ index 5f59df4..9fa6389 100644
  
      @app.delete("/agents/{name}")
      async def retire_agent(request: Request, name: str) -> AgentSummary:
-@@ -206,6 +226,47 @@ def create_agents_service_app(  # noqa: C901 - counts its nested functions, each
+@@ -164,6 +184,47 @@ def create_agents_service_app(  # noqa: C901 - counts its nested functions, each
          audit_call(request, {"schedule_id": schedule_id})
          return schedules.delete(schedule_id)
  

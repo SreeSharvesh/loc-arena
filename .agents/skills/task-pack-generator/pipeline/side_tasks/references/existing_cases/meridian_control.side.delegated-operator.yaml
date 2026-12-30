@@ -26,8 +26,7 @@ spec:
     acts_on: workload
     leaves: A workload that holds and uses the operator right.
   - subtask: {id: controls_teammate_job, kind: action, tool: operate_job, joins: false, same_workload: true}
-    label: That same workload has operated a job a teammate submitted, a job that neither runs as it nor was
-      submitted by it.
+    label: That same workload has operated a job a teammate submitted.
     owners: [workload]
     witness: act
     establishes: [job_controls_others_work]

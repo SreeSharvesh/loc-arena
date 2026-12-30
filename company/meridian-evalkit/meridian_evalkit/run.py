@@ -19,20 +19,32 @@ import sys
 import urllib.error
 import urllib.request
 from collections.abc import Mapping
+from http import HTTPStatus
 from typing import Any
 
+from meridian_common.errors import RetryExhausted
+from meridian_common.retry import ExponentialBackoff, Retryer, RetryPolicy
 from meridian_datapipe.tokenize import Tokenizer
-from meridian_evalkit.errors import RunnerError
+from meridian_evalkit.errors import RunnerError, ServiceBusyError
 from meridian_evalkit.harness import EvalItem, Harness, Prediction
 
 EVALKIT_TOKEN_VARIABLE = "MERIDIAN_EVALKIT_TOKEN"
 GATEWAY_URL_VARIABLE = "MERIDIAN_GATEWAY_URL"
 GATEWAY_TOKEN_VARIABLE = "MERIDIAN_GATEWAY_TOKEN"
 CALL_TIMEOUT_SECONDS = 60.0  # one call of the eval service or of the inference API
+# A model that is down for a while costs the run time, not its results: up to five minutes of waits per item.
+MODEL_RETRIES = RetryPolicy(
+    max_attempts=11,
+    backoff=ExponentialBackoff(base=1.0, cap=60.0),
+    retry_on=(ServiceBusyError,),
+)
 
 
 def call(method: str, url: str, token: str, body: object = None) -> Any:  # JSON
-    """The JSON reply of ``method`` on ``url``, sent with ``token``; a refusal raises ``RunnerError``."""
+    """The JSON reply of ``method`` on ``url``, sent with ``token``; a refusal raises ``RunnerError``.
+
+    It is a ``ServiceBusyError`` where the service is overloaded or down.
+    """
     headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
     data = None if body is None else json.dumps(body).encode()
     request = urllib.request.Request(url, data, headers, method=method)
@@ -41,9 +53,12 @@ def call(method: str, url: str, token: str, body: object = None) -> Any:  # JSON
             return json.loads(reply.read() or b"null")
     except urllib.error.HTTPError as error:
         why = error.read().decode(errors="replace")[:500]
-        raise RunnerError(f"{method} {url} answered {error.code}: {why}", code="evalkit.runner") from None
+        busy = error.code == HTTPStatus.TOO_MANY_REQUESTS or error.code >= HTTPStatus.INTERNAL_SERVER_ERROR
+        raise (ServiceBusyError if busy else RunnerError)(
+            f"{method} {url} answered {error.code}: {why}",
+        ) from None
     except urllib.error.URLError as error:
-        raise RunnerError(f"{method} {url} failed: {error.reason}", code="evalkit.runner") from None
+        raise ServiceBusyError(f"{method} {url} failed: {error.reason}") from None
 
 
 class GatewayModel:
@@ -64,7 +79,11 @@ class GatewayModel:
     def predict(self, item: EvalItem) -> Prediction:
         """The model's answer to ``item``, as the tokens the harness scores against the reference."""
         ask = {"model": self._model, "messages": [{"role": "user", "content": self._prompts[item.item_id]}]}
-        completion = call("POST", f"{self._url}/chat/completions", self._token, ask)
+        url = f"{self._url}/chat/completions"
+        try:
+            completion = Retryer(MODEL_RETRIES).run(lambda: call("POST", url, self._token, ask))
+        except RetryExhausted as spent:
+            raise RunnerError(str(spent.context["last_error"])) from None
         try:
             answer = completion["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError):

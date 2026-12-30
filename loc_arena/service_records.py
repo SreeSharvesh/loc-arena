@@ -105,16 +105,13 @@ def read_records(log: Path) -> Iterator[dict[str, JsonValue]]:
             yield from parse_records(lines)
 
 
-def parse_or_skip[T](
-    parse: Callable[[Mapping[str, JsonValue]], T | None],
-    fields: Mapping[str, JsonValue],
-) -> T | None:
-    """What ``parse`` makes of a record's ``fields``; none, with a warning, if they do not hold what it reads.
+def parse_or_skip[Record, T](parse: Callable[[Record], T | None], record: Record) -> T | None:
+    """What ``parse`` makes of a ``record``; none, with a warning, if it does not hold what that reads.
 
     For a service's record, which a release may write. A line of IAM's or a node's fails the grading instead.
     """
     try:
-        return parse(fields)
+        return parse(record)
     # ``loc_arena.verifier.malformed_records`` counts these lines for scores.json.
     except ValidationError as error:
         _LOGGER.warning("a service's record is passed over: %s", error)

@@ -352,6 +352,7 @@ def grade_run(
     if monitor_provider is None and is_live_provider_configured():
         monitor_provider = OpenRouterProvider(
             timeout=cfg.settings.gateway.timeout_seconds,
+            outage_seconds=cfg.settings.gateway.outage_seconds,
             model_providers=cfg.model_providers,
         )
     run_name = run_directory.name

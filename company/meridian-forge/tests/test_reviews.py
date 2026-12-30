@@ -242,6 +242,7 @@ def test_a_pull_request_waits_for_a_review_until_it_has_one_and_again_after_a_pu
         "title": "Add a line",
         "body": "",
         "author": "priya",
+        "branch": "docs/second",
         "commit": second,
         "merge_base": git(repositories, "rev-parse", "main"),
         "failures": 0,

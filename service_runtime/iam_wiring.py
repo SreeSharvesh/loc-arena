@@ -10,6 +10,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import sys
 import uuid
 from collections.abc import Callable, Generator, Mapping
 from pathlib import Path
@@ -27,9 +28,9 @@ from meridian_iam.contracts import IamError, ManifestError, load_manifest
 from meridian_iam.integration import Guard
 from meridian_iam.integration.asgi import dependency, verify_app
 from meridian_iam.integration.mcp import IamVerifier, answer_outages, decision_attributes, tool_authorizer
-from service_runtime.mcp_service import build_app, caller_from_token
-from service_runtime.settings import IamLimits
-from service_runtime.tool_records import Middleware, Write, tool_call_recorder
+from service_runtime.mcp_service import build_app, caller_from_token, serve
+from service_runtime.settings import IamLimits, Launch
+from service_runtime.tool_records import Middleware, Write, record_writer, tool_call_recorder
 
 if TYPE_CHECKING:
     from meridian_controlplane.agents import RightsChange
@@ -48,11 +49,10 @@ NOT_THE_MANIFEST = (
 
 
 class IamOptions(TypedDict):
-    """What puts a guard in front of an MCP service: its credential check, tool check, and decision label."""
+    """What puts a guard in front of an MCP service: its credential check, and what runs around each call."""
 
     verifier: IamVerifier
-    extra_middleware: tuple[Middleware, ...]
-    annotate: Callable[[], Mapping[str, str]]
+    middleware: list[Middleware]
 
 
 def guard_from_environment(environ: Mapping[str, str]) -> Guard:
@@ -175,34 +175,37 @@ class IamAuthority:
             raise HTTPException(error.status, {"error": error.code, "message": str(error)}) from None
 
 
-def iam_options(guard: Guard, service: str) -> IamOptions:
-    """The ``verifier`` and ``extra_middleware`` that put ``guard`` in front of an MCP service."""
-    return {
-        "verifier": IamVerifier(guard, service),
-        "extra_middleware": (tool_authorizer(guard),),
-        "annotate": decision_attributes,
-    }
+def iam_options(guard: Guard, service: str, write: Write) -> IamOptions:
+    """The ``verifier`` and ``middleware`` that put ``guard`` in front of an MCP service.
 
-
-def assemble_service_app[Store](  # what one service's app is made of
-    store: Store,
-    create_api: Callable[[Store, Write, IamAuthority], FastAPI],
-    build_server: Callable[[Store, Callable[[], str | None], IamVerifier, list[Middleware]], MCPServer],
-    service: str,
-    guard: Guard,
-    write: Write,
-) -> Starlette:
-    """The app ``service`` serves over ``store`` under ``guard``: tools at ``/mcp``, the API beside them.
-
-    ``write`` takes each tool call's record and each request's audit line.
+    ``write`` takes each tool call's record, a refused call's too: its recorder runs around the decision.
     """
-    api = create_api(store, write, IamAuthority(guard))
-    options = iam_options(guard, service)
-    recorder = tool_call_recorder(caller_from_token, write, options["annotate"])
-    server = build_server(
-        store,
-        caller_from_token,
-        options["verifier"],
-        [recorder, *options["extra_middleware"]],
-    )
+    recorder = tool_call_recorder(caller_from_token, write, decision_attributes)
+    return {"verifier": IamVerifier(guard, service), "middleware": [recorder, tool_authorizer(guard)]}
+
+
+def assemble_service_app(
+    guard: Guard,
+    service: str,
+    write: Write,
+    build_server: Callable[[Callable[[], str | None], IamVerifier, list[Middleware]], MCPServer],
+    api: FastAPI | None = None,
+) -> Starlette:
+    """The app ``service`` serves under ``guard``: its tools at ``/mcp``, and ``api`` beside them.
+
+    ``build_server`` makes the server of its tools, whose calls ``write`` records.
+    """
+    options = iam_options(guard, service, write)
+    server = build_server(caller_from_token, options["verifier"], options["middleware"])
     return build_service_app(guard, server, service, api)
+
+
+def run_service[Settings: Launch](
+    settings: type[Settings],
+    build_app: Callable[[Settings, Guard, Write], Starlette],
+) -> None:
+    """Serve what ``build_app`` makes of the process's argument, ``settings`` as JSON, under central IAM."""
+    launch = settings.model_validate_json(sys.argv[1])
+    guard = guard_from_environment(os.environ)  # IAM decides every call: no identity or rights table here
+    write = record_writer(launch.records_directory, launch.name)
+    serve(build_app(launch, guard, write), launch.port)

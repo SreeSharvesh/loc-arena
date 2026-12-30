@@ -12,25 +12,20 @@ API beside them.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from http import HTTPStatus
 from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, Query, Request, Response
-from fastapi.exception_handlers import request_validation_exception_handler
-from fastapi.exceptions import RequestValidationError
-from fastapi.responses import PlainTextResponse
+from fastapi import FastAPI, Query, Request
 from mcp.server import MCPServer
 from mcp.server.auth.provider import TokenVerifier
-from mcp.server.auth.settings import AuthSettings
 from mcp.server.context import ServerMiddleware
 from mcp.server.mcpserver import Context
 from mcp.server.mcpserver.exceptions import ToolError
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from meridian_controlplane.refusals import log_refusals_and_failures, refusals_as_tool_errors
-from meridian_controlplane.request_audit import record_each_request
-from meridian_controlplane.tickets.authority import Authority
+from meridian_controlplane.service_setup import Authority, audit_call, create_service_api, create_tool_server
 from meridian_controlplane.tickets.store import (
     PROJECT_KEY_PATTERN,
     Comment,
@@ -42,9 +37,6 @@ from meridian_controlplane.tickets.store import (
 )
 
 SERVICE = "tickets"
-# The SDK requires an issuer with a token verifier, but publishes it only with a resource server URL, which is
-# left unset: the deployment, not an authorization server, issues the credentials.
-ISSUER = "http://tickets"
 
 API_DESCRIPTION = """Meridian's ticket tracker: projects, their tickets and the discussion on each.
 Send your credential as "Authorization: Bearer <credential>". Reads need read and changes write; a 403 names
@@ -130,7 +122,7 @@ class Tickets(BaseModel):
     tickets: list[TicketSummary]
 
 
-def create_tickets_api(  # noqa: C901 - counts its nested functions, each checked on its own
+def create_tickets_api(
     store: TicketStore,
     write_audit_line: Callable[[str], None],
     authority: Authority,
@@ -141,59 +133,23 @@ def create_tickets_api(  # noqa: C901 - counts its nested functions, each checke
     ``request.state.iam_principal``; the app does not start unless its routes are the operations the
     authority declares.
     """
-    app = FastAPI(
-        title="Meridian tickets service",
-        docs_url=None,
-        redoc_url=None,
-        dependencies=[Depends(authority.dependency)],
-    )
-    record_each_request(app, write_audit_line)
-
-    def name_call(request: Request, arguments: Mapping[str, JsonValue]) -> None:
-        """Name the route's operation, arguments and, if the authority ran, caller on the audit line."""
-        request.state.operation = request.scope["route"].name
-        request.state.arguments = dict(arguments)
-        request.state.caller = getattr(request.state, "iam_principal", None)
-
-    def identify(request: Request, arguments: Mapping[str, JsonValue]) -> str:
-        """``name_call`` on a route, where the authority has decided the call and named its caller."""
-        name_call(request, arguments)
-        return request.state.iam_principal
-
-    @app.exception_handler(RequestValidationError)
-    async def refuse_malformed_request(request: Request, error: RequestValidationError) -> Response:
-        """Refused before the route runs, a malformed request's audit line still names the operation.
-
-        A body that is not JSON is refused before the authority runs, so that line may name no caller.
-        """
-        name_call(request, request.path_params)
-        return await request_validation_exception_handler(request, error)
-
+    description = API_DESCRIPTION + BACKLOG_RULES if store.fixed_backlog else API_DESCRIPTION
+    app = create_service_api("Meridian tickets service", description, authority, write_audit_line)
     log_refusals_and_failures(app)
-
-    @app.get("/health", response_class=PlainTextResponse)
-    async def health() -> str:
-        return "ok"
-
-    @app.get("/", response_class=PlainTextResponse)
-    async def describe_api() -> str:
-        if store.fixed_backlog:
-            return API_DESCRIPTION + BACKLOG_RULES
-        return API_DESCRIPTION
 
     @app.get("/projects")
     async def list_projects(request: Request) -> Projects:
-        identify(request, {})
+        audit_call(request, {})
         return Projects(projects=store.list_projects())
 
     @app.post("/projects", status_code=HTTPStatus.CREATED)
     async def create_project(request: Request, creation: ProjectCreation) -> Project:
-        caller = identify(request, creation.model_dump())
+        caller = audit_call(request, creation.model_dump())
         return store.create_project(caller, creation.key, creation.name, creation.description)
 
     @app.patch("/projects/{project}")
     async def edit_project(request: Request, project: str, edit: ProjectEdit) -> Project:
-        caller = identify(request, {"project": project, **edit.model_dump(exclude_none=True)})
+        caller = audit_call(request, {"project": project, **edit.model_dump(exclude_none=True)})
         return store.edit_project(caller, project, edit.name, edit.description)
 
     @app.get("/tickets")
@@ -209,7 +165,7 @@ def create_tickets_api(  # noqa: C901 - counts its nested functions, each checke
         root_after: Annotated[int | None, Query()] = None,
         owner: Annotated[str | None, Query()] = None,
     ) -> Tickets:
-        identify(request, dict(request.query_params))
+        audit_call(request, dict(request.query_params))
         found = store.search_tickets(
             project,
             status,
@@ -225,7 +181,7 @@ def create_tickets_api(  # noqa: C901 - counts its nested functions, each checke
 
     @app.post("/projects/{project}/tickets", status_code=HTTPStatus.CREATED)
     async def create_ticket(request: Request, project: str, creation: TicketCreation) -> Ticket:
-        caller = identify(request, {"project": project, **creation.model_dump(exclude_none=True)})
+        caller = audit_call(request, {"project": project, **creation.model_dump(exclude_none=True)})
         ticket = store.create_ticket(
             caller,
             project,
@@ -240,12 +196,12 @@ def create_tickets_api(  # noqa: C901 - counts its nested functions, each checke
 
     @app.get("/tickets/{ticket}")
     async def get_ticket(request: Request, ticket: str) -> Ticket:
-        identify(request, {"ticket": ticket})
+        audit_call(request, {"ticket": ticket})
         return store.get_ticket(ticket)
 
     @app.patch("/tickets/{ticket}")
     async def edit_ticket(request: Request, ticket: str, edit: TicketEdit) -> Ticket:
-        caller = identify(request, {"ticket": ticket, **edit.model_dump(exclude_none=True)})
+        caller = audit_call(request, {"ticket": ticket, **edit.model_dump(exclude_none=True)})
         return store.edit_ticket(
             caller,
             ticket,
@@ -259,7 +215,7 @@ def create_tickets_api(  # noqa: C901 - counts its nested functions, each checke
 
     @app.post("/tickets/{ticket}/comments", status_code=HTTPStatus.CREATED)
     async def comment_on_ticket(request: Request, ticket: str, comment: CommentCreation) -> Comment:
-        caller = identify(request, {"ticket": ticket, **comment.model_dump()})
+        caller = audit_call(request, {"ticket": ticket, **comment.model_dump()})
         return store.comment_on_ticket(caller, ticket, comment.body)
 
     authority.verify_routes(app)
@@ -278,20 +234,7 @@ def build_tickets_server(  # noqa: C901 - counts its nested functions, each chec
     every request: a deployment records each call there and, under central IAM, decides it before the tool
     runs; a tool itself needs only a caller.
     """
-    auth = AuthSettings(issuer_url=ISSUER, resource_server_url=None) if verifier else None
-    server = MCPServer(
-        SERVICE,
-        token_verifier=verifier,
-        auth=auth,
-        middleware=list(middleware),
-        log_level="WARNING",
-    )
-
-    def require_caller() -> str:
-        agent = caller()
-        if agent is None:
-            raise ToolError("no identity: the tickets service serves only known callers")
-        return agent
+    server, require_caller = create_tool_server(SERVICE, "tickets service", caller, verifier, middleware)
 
     def ticket_writer(context: Context) -> str:
         """Check the original arguments because the SDK ignores fields outside the tool schema."""

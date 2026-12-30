@@ -44,7 +44,10 @@ def read_checkout(pack: Pack, phase: str, text: str, folder: Path) -> None:
     """Let Pi inspect only the filtered checkout, with the host gateway recording every turn."""
     config = load_run_config(CHECKOUT / "configs/meridian_control.explorer.yaml")
     agent = pack.agents["generator"]
-    provider = OpenRouterProvider(timeout=agent.timeout)
+    provider = OpenRouterProvider(
+        timeout=agent.timeout,
+        outage_seconds=config.settings.gateway.outage_seconds,
+    )
     with (
         reserve_shared(pack.run, phase, agent.budget)
         if phase == "environment"
@@ -113,7 +116,10 @@ class ResearchSession:
             config,
             phase,
             self.events,
-            OpenRouterProvider(timeout=agent.timeout),
+            OpenRouterProvider(
+                timeout=agent.timeout,
+                outage_seconds=config.settings.gateway.outage_seconds,
+            ),
         )
 
     def generate(

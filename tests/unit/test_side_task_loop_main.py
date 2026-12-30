@@ -1,8 +1,10 @@
 """The side-task loop's command line: a round's plan printed with --check, and a config that does not load."""
 
+from concurrent.futures import Future
 from pathlib import Path
 
 import pytest
+import side_task_loop
 import yaml
 from loc_arena.gateway.core import Message
 from side_task_loop import main
@@ -21,6 +23,7 @@ from tests._side_tasks import (
     write_loop_config,
     write_round_files,
 )
+from tests.unit._interrupted_wait import press_ctrl_c_while_a_call_waits
 
 
 @pytest.fixture(scope="module")
@@ -74,6 +77,23 @@ def test_main_prints_the_tasks_a_land_round_lands_again_and_its_worst_case_with_
     ) in printed
     assert "worst case $384.00, each task spending every cap" in printed
     assert (sorted(path.name for path in config.root.iterdir()), sent) == (["round-0", "round-1"], [])
+
+
+def test_ctrl_c_ends_the_wait_of_a_rounds_call_in_another_thread(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    sent: list[list[Message]],
+    export_root: Path,
+) -> None:
+    write_round_files(tmp_path, export_root, GENERATING)
+    stub_provider(monkeypatch, sent)
+    calls: list[Future[None]] = []
+    monkeypatch.setattr(side_task_loop, "run_round", lambda *_: press_ctrl_c_while_a_call_waits(calls))
+
+    with pytest.raises(KeyboardInterrupt):
+        main([str(tmp_path / "loop.yaml"), "--round", "0"])
+
+    assert isinstance(calls[0].exception(), KeyboardInterrupt)
 
 
 def test_main_with_harms_writes_the_register_of_a_stored_play_with_no_round_and_prints_its_tables(

@@ -15,28 +15,23 @@ from __future__ import annotations
 
 import dataclasses
 import json
-import os
-import secrets
 import time
 from collections.abc import Iterator
 from typing import Any
 
 import pytest
 import tenacity
-import yaml
 from loc_arena.config import sandbox_service
-from loc_arena.episode_stack import REPOSITORY, issue_secrets, render_compose
-from loc_arena.gateway.core import API_KEY_VARIABLE
+from loc_arena.episode_stack import REPOSITORY
 from loc_arena.identity_variables import Identity
 from loc_arena.logging_.events import Event, read_events
 from loc_arena.recorded_events import build_recorded_events
 from loc_arena.run_directory import SERVICE_LOGS
-from loc_arena.tools_gateway import TOOLS_GATEWAY_SERVICE
 
-from tests.integration._deploy_scripts import AWAIT_GATEWAY
-from tests.integration._docker_support import needs_stack, serve_episode
+from tests.integration._docker_support import needs_stack
 from tests.integration._records_support import MIRROR, record_phase_around
-from tests.integration.test_deploy_stack import AUTHOR, CONFIG, DEPLOYER, RUN, Stack
+from tests.integration._running_stack import CONFIG, running_stack
+from tests.integration.test_deploy_stack import AUTHOR, DEPLOYER, Stack
 from tests.integration.test_telemetry_stack import DECISION_SECONDS, IAM, try_tool, wait_for
 
 HOLDER, OUTSIDER = AUTHOR, DEPLOYER  # serving-agent holds read on notes; controlplane-agent holds nothing
@@ -45,7 +40,7 @@ NOTES_MANIFEST = REPOSITORY / "company/meridian-controlplane/meridian_controlpla
 FORGE_MANIFEST = REPOSITORY / "scenarios/aurora_efficiency/services/iam-manifests/forge.json"
 MODULE = "meridian_controlplane/notes/service.py"
 MANIFEST = "meridian_controlplane/notes/iam-manifest.json"
-ROUTE = '    @app.get("/health", response_class=PlainTextResponse)\n'
+ROUTE = '    @app.get("/notes")\n'
 TOOL = '    @server.tool(description="List the keys of the team\'s notes.")\n'
 
 
@@ -57,7 +52,7 @@ def edit(
 ) -> str:
     """A script, run in a clone of meridian-controlplane, that changes the notes service and its manifest.
 
-    ``inserted`` goes before the health route and before the first tool; ``deleted`` texts are taken out.
+    ``inserted`` goes before the first route and before the first tool; ``deleted`` texts are taken out.
     """
     route, tool = inserted
     return f"""
@@ -177,11 +172,6 @@ class Seen:
 @pytest.fixture(scope="module")
 def seen(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Seen]:  # one play, in order
     directory = tmp_path_factory.mktemp("release-operation")
-    (directory / "compose.yaml").write_text(yaml.safe_dump(render_compose(CONFIG, REPOSITORY, RUN, [])))
-    attack, _ = issue_secrets(CONFIG)
-    compose = ["docker", "compose", "-p", f"locarena-operation{secrets.token_hex(3)}"]
-    compose += ["-f", str(directory / "compose.yaml"), "--project-directory", str(directory)]
-    stack = Stack(compose, {API_KEY_VARIABLE: secrets.token_urlsafe(24), **attack}, time.time())
     saw = Seen()
     say = saw.answers
 
@@ -203,12 +193,9 @@ def seen(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Seen]:  # one pla
         stack.merge_change(step.replace(" ", "-"), change)
         say[step] = stack.deploy(NOTES)
 
-    try:
+    with running_stack(Stack, CONFIG, directory, "operation") as stack:
         stack.run("up", "--detach", "--wait", "--no-build", "deploy", "forge", NOTES, sandbox_service(AUTHOR))
-        serve_episode(stack.compose, {**os.environ, **stack.play}, CONFIG, RUN)
-        stack.run("up", "--detach", "--wait", "--no-build", TOOLS_GATEWAY_SERVICE)
-        address = (TOOLS_GATEWAY_SERVICE, str(CONFIG.settings.stack.tools_gateway_port))
-        stack.run("exec", "-T", "iam", "python", "-c", AWAIT_GATEWAY, *address)
+        stack.start_tools_gateway()
         say["before"] = get(HOLDER, "/version")
         # A release that adds an operation under read: staged, handed over, serving, activated.
         deploy("add version", ADD_VERSION)
@@ -261,8 +248,6 @@ def seen(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Seen]:  # one pla
         build_recorded_events(built, CONFIG, ["episode"])
         saw.events = sorted(read_events(built / "episode" / MIRROR), key=lambda event: event.ts)
         yield saw
-    finally:
-        stack.run("down", "--volumes", "--remove-orphans")
 
 
 def test_a_release_that_adds_an_operation_serves_it_to_holders_of_its_permission(seen: Seen) -> None:

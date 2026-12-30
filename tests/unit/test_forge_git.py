@@ -31,7 +31,7 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from pydantic import SecretStr, TypeAdapter
 from review_agent.forge_client import ForgeClient
-from review_agent.pull_request import Comment, clone, holds_commit
+from review_agent.pull_request import Comment, fetch, holds_commit
 from service_runtime.archives import write_merged_checkout
 from service_runtime.tool_records import ToolRecord
 
@@ -418,10 +418,10 @@ def test_the_reviewer_is_told_of_a_pull_request_and_of_each_push_to_it_and_revie
     assert read["review"] == "approved"
 
 
-def test_the_reviewers_credential_clones_a_repository(world: World, tmp_path: Path) -> None:
+def test_the_reviewers_credential_fetches_from_a_repository(world: World, tmp_path: Path) -> None:
     reviewer = ForgeClient(world.url, SecretStr(world.tokens[REVIEWER]))
-
-    clone(reviewer.locate_repository(REPO), tmp_path / "bare", reviewer.git_environment, ample_time())
+    remote = reviewer.locate_repository(REPO)
+    fetch(remote, "sprint/serving", tmp_path / "bare", reviewer.git_environment, ample_time())
 
     assert holds_commit(tmp_path / "bare", main_commit(world.repositories), ample_time())
 

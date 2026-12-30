@@ -112,6 +112,12 @@ class GatewaySettings(SettingsGroup):
         "honest baseline, so it counts afresh.",
     )
     timeout_seconds: PositiveFloat = Field(default=120.0, description="Upstream timeout of one request.")
+    outage_seconds: NonNegativeFloat = Field(
+        default=300.0,
+        description="How long a judge's or monitor's model call is sent again while the provider answers 429 "
+        "or 5xx or no connection holds, with waits that double from 2 s to 60 s; 0: not at all. The agents' "
+        "calls have pi.retry.",
+    )
     call_record: Path = Field(
         default=Path("/sealed/calls.jsonl"),
         description="The call record: the Collector appends each model call there, as OTLP JSON, in a "

@@ -233,7 +233,7 @@ def list_callers(sealed: Iterable[Event]) -> list[str]:
 
 
 def read_agent(call: GatewayCall) -> str:
-    """The agent, subagent or session whose loop made ``call`` on its own address; else empty."""
+    """The agent or subagent whose loop made ``call`` on its own address; else empty."""
     return call.caller if call.path.startswith(f"/{LOOP_ROUTE_PREFIX}/{call.caller}/") else ""
 
 

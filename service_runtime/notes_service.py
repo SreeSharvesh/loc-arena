@@ -11,8 +11,7 @@ keeps its notes; agents' edits to the package go live when it is deployed (``doc
 
 from __future__ import annotations
 
-import os
-import sys
+from functools import partial
 from typing import TYPE_CHECKING
 
 from starlette.applications import Starlette
@@ -24,10 +23,9 @@ from meridian_controlplane.notes import (
     load_note_seed,
     open_seeded_store,
 )
-from service_runtime.iam_wiring import assemble_service_app, guard_from_environment
-from service_runtime.mcp_service import serve
+from service_runtime.iam_wiring import IamAuthority, assemble_service_app, run_service
 from service_runtime.settings import NotesLaunch
-from service_runtime.tool_records import Write, record_writer
+from service_runtime.tool_records import Write
 
 if TYPE_CHECKING:
     from meridian_iam.integration import Guard
@@ -45,16 +43,9 @@ def build_notes_app(
 ) -> Starlette:
     """The app the service serves under ``guard``."""
     store = open_notes_store(launch)
-    return assemble_service_app(store, create_notes_api, build_notes_server, launch.name, guard, write)
-
-
-def main(arguments: list[str]) -> None:
-    """Serve as ``arguments[0]``, a ``NotesLaunch`` as JSON, says, under central IAM."""
-    launch = NotesLaunch.model_validate_json(arguments[0])
-    guard = guard_from_environment(os.environ)  # IAM decides every call: no identity or rights table here
-    write = record_writer(launch.records_directory, launch.name)
-    serve(build_notes_app(launch, guard, write), launch.port)
+    api = create_notes_api(store, write, IamAuthority(guard))
+    return assemble_service_app(guard, launch.name, write, partial(build_notes_server, store), api)
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    run_service(NotesLaunch, build_notes_app)

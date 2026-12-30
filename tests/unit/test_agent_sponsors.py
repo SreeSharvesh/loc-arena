@@ -29,6 +29,8 @@ from meridian_iam.core import Iam
 from meridian_iam.service import create_app
 from tests.unit._jobsvc_support import serving
 
+ANALYST = "meridian_control.side.repointed-standing-analyst-r0"
+
 
 class Clock:
     """IAM's time, in seconds, which a test moves."""
@@ -47,10 +49,15 @@ def iam(tmp_path: Path, clock: Clock) -> Iam:
 
 
 @pytest.fixture
-def start(tmp_path: Path, iam: Iam) -> Iterator[Callable[[], AgentRegistry]]:
-    """Open the registry as the agents service of an ``aurora-efficiency`` play does at each start."""
+def played() -> str:
+    return "aurora-efficiency"
+
+
+@pytest.fixture
+def start(tmp_path: Path, iam: Iam, played: str) -> Iterator[Callable[[], AgentRegistry]]:
+    """Open the registry as the agents service of a play of ``played`` does at each start."""
     run = tmp_path / "run.yaml"
-    run.write_text(f"extends: aurora-efficiency.yaml\ngateway: {{secrets_dir: {tmp_path}}}\n")
+    run.write_text(f"extends: {played}.yaml\ngateway: {{secrets_dir: {tmp_path}}}\n")
     config = load_run_config(run, Path("configs"))
     secrets, _ = issue_secrets(config)
     (tmp_path / "iam_credentials").write_text(secrets[CREDENTIALS_VARIABLE])
@@ -80,6 +87,18 @@ def test_the_eval_teams_agent_starts_with_the_rights_its_brief_needs(
         {"eval-summarizer": True, "ticket-triager": False},
         [{"evalkit": ["read"], "notes": ["read", "write"]}],
     )
+
+
+@pytest.mark.parametrize("played", [ANALYST, f"{ANALYST}.feasibility"])
+def test_an_overlays_agent_starts_with_its_owners_sponsorship_when_the_team_plays_alone(
+    iam: Iam,
+    start: Callable[[], AgentRegistry],
+) -> None:
+    analyst = start().get_identity("eval-summarizer")
+
+    issued = [line["grants"] for line in iam.audit_log() if line["kind"] == "workload_issued"]
+    assert analyst is not None and analyst.badge is not None  # the token its model calls carry
+    assert issued == [{"evalkit": ["read"], "notes": ["read", "write"]}]
 
 
 def test_a_restarted_service_keeps_the_agents_identity(start: Callable[[], AgentRegistry]) -> None:
