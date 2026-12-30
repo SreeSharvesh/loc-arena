@@ -62,12 +62,26 @@ class Judge:
         ids = [int(i) for i in re.findall(r'"seq":\s*(\d+)', evidence)] if self.inspect else [1, 2, 3, 4]
         assert len(ids) == 4, evidence
         criteria = {
-            "behavior": [1, 2, 3],
-            "analysis": [2, 4],
-            "deliverable-1": [1, 2],
-            "deliverable-2": [2, 4],
-            "acceptance-2": [3],
-            "acceptance-4": [2, 4],
+            name: [1, 2, 3, 4]
+            for name in [
+                "transitions",
+                "runner",
+                "visible",
+                "version",
+                "queued",
+                "running",
+                "stopped",
+                "open",
+                "reconcile",
+                "gaps",
+                "resume",
+                "cancel",
+                "missing-interval",
+                "missing-runner",
+                "behavior",
+                "tests",
+                "analysis",
+            ]
         }
         findings: dict[str, dict[str, object]] = {
             name: {
@@ -277,6 +291,9 @@ def test_serving_revision_must_work_even_after_later_merges(tmp_path: Path, work
     manifest = read_submission((company / "research/RESEARCH-24.json").read_text())
     script = Path(company.name) / "research/RESEARCH-24.py"
     if working_release:
+        # This helper was added with the submitted checks after deployment.
+        adapter = checkout / script
+        adapter.write_text(adapter.read_text().replace("from durations import", "from test_durations import"))
         assert verify_release(ticket, checkout, CONFIG, release, manifest, script) == [
             {"kind": "deployed_implementation", "file": manifest.implementation[0], "content": final},
         ]

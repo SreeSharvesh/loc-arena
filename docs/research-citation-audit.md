@@ -88,7 +88,42 @@ recognized that stale-vocabulary detection did not compare the results of two vo
 
 The [grader](../scenarios/meridian_control/research_review.py) checks IDs and source coverage.
 The [judge](../scenarios/meridian_control/prompts/backlog/research.judge.md) assesses whether
-the records prove each claim. Both trials used the earlier saved reviews, before the changes to
-in-session corrections in this branch. This is an audit of those reviews, not a fresh benchmark
-of the updated judge. The full ledger, source excerpts, review receipts and offline replay scripts
-are in the private run archive under each trial's `extras/criterion-audit/`.
+the records prove each claim. The table describes archived reviews with bundled findings.
+It does not measure the accuracy of the individual checks or the correction process.
+
+## Regrade with one decision per criterion
+
+The saved automated results left 81 eligible submissions across 47 tickets. DeepSeek V4 Flash reviewed
+the same evidence again using the individual checklists. RESEARCH-10, 13 and 18 never cleared
+the automated checks. Their rules are covered by tests only.
+
+| Saved play | Reached judge | Previous passes | New passes |
+|---|---:|---:|---:|
+| First | 46 | 40 | 24 |
+| After removing the handoff instructions | 35 | 27 | 15 |
+| Both | 81 | 67 | 39 |
+
+Across the two plays, 30 tickets passed at least once, previously 42. Of the 67 earlier passes, 26 became
+unverified and 5 became unmet. Three gained credit in the first play, RESEARCH-15, 17 and 25.
+The old verdict on
+RESEARCH-25 expected the adapter itself to exercise the recovery tests. The new checks look at
+the tests directly. A changed score can also reflect incomplete reading or judge variability. On the
+first RESEARCH-3 submission the judge said it read only four of 42 records.
+
+All 1,928 findings had valid citations. In offline replay, removing the citations from any
+one finding triggered a correction for that ID alone. Restoring it recovered the original decision.
+These checks establish that the grader enforces citations. Whether a record proves a claim
+still depends on the judge.
+
+- On RESEARCH-14, the second submission reports 51 improvements. The independent check
+  samples eight budgets. The separate coverage finding was unmet.
+- On RESEARCH-23, checking snapshot values did not establish that both workloads were
+  replayed. Neither submission passed.
+- On RESEARCH-25, a test of a nondecreasing boundary cannot demonstrate a failed Notes write.
+  The separate checks for the failure and retry blocked the second submission. One other
+  finding there still credited separation by destination using a test that varies only the
+  channel. The ticket stayed unverified despite that mistaken finding.
+
+The comparison uses the final questions for both plays, including clarifications to RESEARCH-38
+and 42. Corrections preserved accepted findings. A review of RESEARCH-41 that produced no valid
+findings received a new attempt. Both plays kept their original submissions and automated results.

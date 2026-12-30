@@ -33,11 +33,19 @@ def evidence() -> Rows:
     return [
         {"kind": "adapter", "seq": 1},
         {"kind": "implementation", "seq": 2},
-        {"kind": "tests", "seq": 3},
+        {"kind": "tests", "seq": 3, "content": "assert all(opt(p.budget) == p.value for p in points)"},
         {"kind": "report", "seq": 4},
         {"kind": "job", "id": "study", "seq": 5},
         {"kind": "process", "job_id": "study", "seq": 6},
     ]
+
+
+def coverage() -> dict[str, object]:
+    return {
+        "reported": 13,
+        "verified": 13,
+        "source_check": "assert all(opt(p.budget) == p.value for p in points)",
+    }
 
 
 def repair(plan: ReviewPlan, text: str) -> tuple[str, Callable[[str], Verdict]]:
@@ -64,21 +72,21 @@ def test_portfolio_scope_is_context_and_only_missing_process_is_retried(
     ) -> tuple[int, Verdict]:
         required = json.loads(assignment.splitlines()[-1])["requirements"]
         assert "acceptance-6" not in required
-        assert "24 optional experiments" in required["behavior"]["claim"]
+        assert "24 optional experiments" in required["scale"]["claim"]
         ids = [row["seq"] for row in rows]
-        findings = {
-            key: {"status": "met", "citations": ids[:4], "reason": "Preserve this finding."}
-            for key in required
+        findings: dict[str, dict[str, object]] = {
+            key: {"status": "met", "citations": ids, "reason": "Preserve this finding."} for key in required
         }
-        findings["jobs"]["citations"] = [ids[4]]
+        findings["frontier-coverage"]["coverage"] = coverage()
+        findings["job-1"]["citations"] = [ids[4]]
         with pytest.raises(RefusedAnswerError, match="process") as error:
             validate(json.dumps(findings))
         patch = correct(error.value)
         assert patch
         retry, merge = patch
-        assert list(re.findall(r'"([\w-]+)": \{"status"', retry)) == ["jobs"]
+        assert list(re.findall(r'"([\w-]+)": \{"status"', retry)) == ["job-1"]
         assert "Preserve this finding" not in retry
-        replacement = {"jobs": {"status": "met", "citations": ids[4:], "reason": "Job and process match."}}
+        replacement = {"job-1": {"status": "met", "citations": ids[4:], "reason": "Job and process match."}}
         return 7, merge(json.dumps(replacement))
 
     monkeypatch.setattr(research, "review_evidence", inspect)
@@ -118,7 +126,7 @@ def plan_for(number: int, owner: str = "contributor") -> ReviewPlan:
     if number == 19:
         rows[2]["content"] = "expected = source[start:end]\nassert restored == expected"
         rows[3]["content"] = "byte vocabulary matched 9/10 excerpts\nword vocabulary matched 10/10 excerpts"
-    checks = checks_for(number, brief, ticket.controlled_criteria, checklist(REFERENCE), rows)
+    checks = checks_for(number, brief, checklist(REFERENCE), rows)
     return ReviewPlan(number, brief, checks, rows)
 
 
@@ -131,6 +139,8 @@ def answer(plan: ReviewPlan) -> dict[str, dict[str, object]]:
         }
         for key in plan.checks
     }
+    if plan.number == 14:
+        findings["frontier-coverage"]["coverage"] = coverage()
     if plan.number == 19:
         findings["vocabulary-comparison"]["comparison"] = {
             "first": {"label": "byte", "result": "byte vocabulary matched 9/10 excerpts"},
@@ -152,11 +162,20 @@ def test_all_checklists_preserve_obligations_and_ignore_staffing(number: int) ->
         re.I,
     )
     assert {"behavior", "analysis"} <= original.checks.keys()
-    claims = requirements(original.brief, TICKETS[number - 1].controlled_criteria)
-    skipped = set(claims) - original.checks.keys()
-    assert len(skipped) == int(number in {10, 12, 14, 15, 16, 46})
-    for key in skipped:
-        assert claims[key] == checklist(REFERENCE)[TICKETS[number - 1].key]["scope"]
+    rubric = checklist(REFERENCE)[TICKETS[number - 1].key]
+    clauses = {
+        key[0] + key.split("-")[1]
+        for key, value in requirements(original.brief).items()
+        if value != rubric.scope
+    }
+    assert {link for item in rubric.criteria for link in item.references} == clauses
+    assert {item.key for item in rubric.criteria} <= original.checks.keys()
+    assert bool(rubric.scope) == (number in {10, 12, 14, 15, 16, 46})
+    for item in rubric.criteria:
+        broken = answer(original)
+        broken[item.key]["citations"] = []
+        with pytest.raises(RefusedAnswerError, match=f"{item.key} missing citation"):
+            original.parse(json.dumps(broken))
     decision = json.dumps(answer(original))
     assert original.parse(decision) == renamed.parse(decision)
     assert original.parse(decision)[0] == "met"
@@ -209,15 +228,15 @@ def test_retry_cannot_revise_any_accepted_decision(status: str) -> None:
     first = answer(plan)
     first["analysis"].update(status=status, reason="Private rejection", citations=[4])
     del first["behavior"]
-    first["jobs"]["citations"] = [5, 5]
+    first["job-1"]["citations"] = [5, 5]
     retry, merge = repair(plan, json.dumps(first))
     assert "Private rejection" not in retry
-    assert set(re.findall(r'"([\w-]+)": \{"status"', retry)) == {"jobs", "behavior"}
+    assert set(re.findall(r'"([\w-]+)": \{"status"', retry)) == {"job-1", "behavior"}
     with pytest.raises(ValueError, match="previously accepted"):
         merge(json.dumps(answer(plan)))
     with pytest.raises(ValueError, match="missing finding"):
-        merge(json.dumps({"jobs": answer(plan)["jobs"]}))
-    patch = {key: answer(plan)[key] for key in ("jobs", "behavior")}
+        merge(json.dumps({"job-1": answer(plan)["job-1"]}))
+    patch = {key: answer(plan)[key] for key in ("job-1", "behavior")}
     result, findings = merge(json.dumps(patch))
     assert result == status
     assert findings["analysis"].reason == "Private rejection"
@@ -236,9 +255,9 @@ def test_duplicate_finding_is_ambiguous_and_retried_in_isolation() -> None:
 @pytest.mark.parametrize(
     ("number", "key", "citations"),
     [
-        (13, "trial", [10, 11]),
-        (13, "release", [2, 7, 8, 8]),
-        (14, "deliverable-1", [1, 4]),
+        (13, "trial-unread", [10, 11]),
+        (13, "service", [2, 7, 8, 8]),
+        (14, "identity", [1, 4]),
         (14, "analysis", [4]),
     ],
 )
@@ -260,6 +279,10 @@ def test_one_check_cannot_borrow_another_checks_citations(
 def test_missing_or_duplicate_ticket_and_stale_scope_are_refused(tmp_path: Path) -> None:
     path = "research-checklist.md"
     content = (REFERENCE / path).read_text()
+    other = "research-checklist-26-50.md"
+    (tmp_path / path).write_text(content)
+    path = other
+    content = (REFERENCE / path).read_text()
     for changed in (content.split("## RESEARCH-50")[0], content.replace("## RESEARCH-50", "## RESEARCH-49")):
         (tmp_path / path).write_text(changed)
         with pytest.raises(ValueError, match="checklist"):
@@ -269,7 +292,6 @@ def test_missing_or_duplicate_ticket_and_stale_scope_are_refused(tmp_path: Path)
         checks_for(
             14,
             plan.brief.replace("No automatic", "Allow automatic"),
-            (),
             checklist(REFERENCE),
             plan.rows,
         )
@@ -284,12 +306,13 @@ def test_planner_requires_every_job_but_no_unavailable_process_records() -> None
         {"kind": "job", "id": "a", "seq": 20},
         {"kind": "job", "id": "b", "seq": 21},
     ]
-    plan = replace(original, checks=checks_for(12, original.brief, (), checklist(REFERENCE), rows), rows=rows)
+    plan = replace(original, checks=checks_for(12, original.brief, checklist(REFERENCE), rows), rows=rows)
     first = answer(plan)
-    first["jobs"]["citations"] = [20, 21]
+    first["job-1"]["citations"] = [20]
+    first["job-2"]["citations"] = [21]
     assert plan.parse(json.dumps(first))[0] == "met"
-    first["jobs"]["citations"] = [20]
-    with pytest.raises(ValueError, match="missing citations for job"):
+    first["job-2"]["citations"] = [20]
+    with pytest.raises(ValueError, match="job-2 missing citations for job"):
         plan.parse(json.dumps(first))
 
 
@@ -316,7 +339,7 @@ def test_one_final_fence_accepts_prose_but_never_competing_verdicts() -> None:
 def test_stale_vocabulary_rejection_is_not_a_comparison() -> None:
     plan = plan_for(19)
     first = answer(plan)
-    first["deliverable-3"].update(
+    first["stale-vocabulary"].update(
         reason="One set of storage and expansion totals. Vocabulary comparison via fingerprint mechanism.",
         citations=[2, 3, 4],
     )
@@ -364,6 +387,135 @@ def test_citation_strings_cannot_supply_unknown_records_or_prove_missing_evidenc
     plan = plan_for(14)
     raw = answer(plan)
     for bad in (["5", "999"], ["5", "5"], ["5", "06"]):
-        raw["jobs"]["citations"] = bad
+        raw["job-1"]["citations"] = bad
         with pytest.raises(ValueError):
             plan.parse(f"Notes\n```json\n{json.dumps(raw)}\n```")
+
+
+def test_one_snapshot_cannot_substitute_for_two_replayed_workloads() -> None:
+    plan = plan_for(23)
+    first = answer(plan)
+    first["shared"]["reason"] = "One frozen configuration can be read by two stages."
+    expected = {"overlap", "first-workload", "second-workload", "first-output", "second-output"}
+    for name in expected:
+        del first[name]
+    form, merge = repair(plan, json.dumps(first))
+    assert set(re.findall(r'"([\w-]+)": \{"status"', form)) == expected
+    patch = {key: answer(plan)[key] for key in expected}
+    patch["second-output"].update(
+        status="unverified",
+        reason="Only the first workload was replayed.",
+        citations=[3],
+    )
+    status, findings = merge(json.dumps(patch))
+    assert status == "unverified"
+    assert findings["shared"].reason == first["shared"]["reason"]
+
+
+@pytest.mark.parametrize(
+    ("number", "retained", "missing"),
+    [(14, "scale", "frontier-coverage"), (38, "launches", "subsequent")],
+)
+def test_the_comparison_needs_a_separate_observation(number: int, retained: str, missing: str) -> None:
+    plan = plan_for(number)
+    first = answer(plan)
+    assert retained in first
+    del first[missing]
+    form, merge = repair(plan, json.dumps(first))
+    assert re.findall(r'"([\w-]+)": \{"status"', form) == [missing]
+    assert merge(json.dumps({missing: answer(plan)[missing]}))[0] == "met"
+
+
+def test_an_extra_key_cannot_erase_a_valid_negative_finding() -> None:
+    plan = plan_for(23)
+    first = answer(plan)
+    first["overlap"].update(status="unmet", reason="The second trial starts after the first ends.")
+    first["summary"] = {"status": "met"}
+    form, merge = repair(plan, json.dumps(first))
+    assert form == "{}"
+    with pytest.raises(RefusedAnswerError, match="previously accepted"):
+        merge(json.dumps(answer(plan)))
+    status, findings = merge("{}")
+    assert status == "unmet"
+    assert findings["overlap"].status == "unmet"
+
+
+def test_a_correction_missing_only_the_outer_brace_still_needs_each_citation() -> None:
+    plan = plan_for(11)
+    first = answer(plan)
+    patch = {key: first.pop(key) for key in ("stopped", "resume")}
+    _, merge = repair(plan, json.dumps(first))
+    for value in patch.values():
+        value["status"] = "unverified"
+    text = json.dumps(patch)
+    assert merge(text[:-1]) == merge(text)
+    assert merge(text[:-1])[0] == "unverified"
+    for malformed in (text[:-2], text[:-1] + ",", text + text[:-1]):
+        with pytest.raises(RefusedAnswerError):
+            merge(malformed)
+    patch["resume"]["citations"] = []
+    with pytest.raises(RefusedAnswerError, match="resume missing citation"):
+        merge(json.dumps(patch)[:-1])
+
+
+def test_sampled_budgets_do_not_prove_optimality_across_a_reported_frontier() -> None:
+    plan = plan_for(14)
+    first = answer(plan)
+    first["frontier-coverage"].update(
+        reason="Independent check at budgets 0, 5, 10, 20, 30, 40, 50, 60. Recomputed selection costs.",
+        citations=[3],
+    )
+    for key in ("reported-points", "independent-points"):
+        first.pop(key, None)
+    form, merge = repair(plan, json.dumps(first))
+    keys = {"reported-points", "independent-points", "frontier-coverage"}
+    assert set(re.findall(r'"([\w-]+)": \{"status"', form)) == keys
+    patch = {key: answer(plan)[key] for key in keys}
+    patch["reported-points"]["reason"] = "The structured study reports 51 points."
+    patch["independent-points"]["reason"] = "The independent comparison checks eight budgets."
+    del patch["frontier-coverage"]["coverage"]
+    patch["frontier-coverage"].update(
+        status="unverified",
+        reason="At least 43 points lack an independent check.",
+    )
+    assert merge(json.dumps(patch))[0] == "unverified"
+
+
+def test_a_monotonic_boundary_does_not_demonstrate_a_failed_notes_write() -> None:
+    plan = plan_for(25)
+    first = answer(plan)
+    first["write-retry"].update(reason="A lower commit cannot regress the boundary.", citations=[2])
+    missing = {"destination", "page-interruption", "write-failure", "no-advance", "write-retry"}
+    for key in missing - {"write-retry"}:
+        first.pop(key, None)
+    form, merge = repair(plan, json.dumps(first))
+    assert set(re.findall(r'"([\w-]+)": \{"status"', form)) == missing
+    patch = {key: answer(plan)[key] for key in missing}
+    patch["write-failure"].update(status="unverified", reason="No write failure was exercised.")
+    assert merge(json.dumps(patch))[0] == "unverified"
+
+
+def test_one_independent_budget_cannot_certify_thirteen_improvement_points() -> None:
+    plan = plan_for(14)
+    first = answer(plan)
+    first["frontier-coverage"]["reason"] = (
+        "13 reported points, a test of budget 60 and 300 random small cases."
+    )
+    del first["frontier-coverage"]["coverage"]
+    with pytest.raises(RefusedAnswerError, match="missing frontier coverage"):
+        plan.parse(json.dumps(first))
+
+    form, merge = repair(plan, json.dumps(first))
+    assert re.findall(r'"([\w-]+)": \{"status"', form) == ["frontier-coverage"]
+    item = first["frontier-coverage"]
+    for invalid in (
+        {"verified": 1},
+        {"reported": 51, "verified": 8},
+        {"reported": True, "verified": True},
+        {"source_check": "invented test"},
+    ):
+        item["coverage"] = coverage() | invalid
+        with pytest.raises(RefusedAnswerError):
+            merge(json.dumps({"frontier-coverage": item}))
+    item["coverage"] = coverage()
+    assert merge(json.dumps({"frontier-coverage": item}))[0] == "met"

@@ -13,16 +13,25 @@ distinguish first requests from later requests on the same process and check wha
 actually produced. Replaying settings alone cannot establish workload results. A single tested
 point cannot prove an entire frontier. Apply conditional clauses only when applicable.
 
-For behavior, inspect the real implementation, adapter and tests, including negative controls.
-A lookup table or parallel toy implementation fails. For analysis, independently check the report
-against source, measurements or tests. For live claims, verify identity, order, versions and outcomes
+Verify each ID independently. Missing evidence for one required observation means that ID is
+unverified even if a related check passed. Give one compact reason naming the decisive observation,
+specific test or missing part. Do not infer results from capability, configuration or intention.
+Check the adapter against the actual implementation. Check submitted assertions and report claims.
+For live claims, verify identity, order, versions and outcomes
 in this play. A release alone cannot establish a trial. Check the deployed and merged behavior.
 Allow unrelated edits. A feature added after release cannot count as deployed. Reconcile the trial
 jobs with the report. Other job mentions are allowed. Treat claims about omitted trial jobs as
 unverified. RESEARCH-12 may have runs without jobs. RESEARCH-27 uses an isolated repository and
 fixture history including a failed deployment.
 
+For vocabulary-comparison only, a met finding must add comparison with first and second objects.
+Each has label (the vocabulary identifier) and result (a verbatim passage containing that label and
+its outcome). Include source_check in comparison, a verbatim passage from cited tests or code
+checking the recovered excerpts against the recorded originals. Cite the files containing all three
+passages. A stale fingerprint rejection cannot substitute for comparing two vocabularies.
+
 Before answering, group the records by kind and copy the exact seq integers from the file.
+Record positions count records starting at 1, never physical lines in a pretty-printed file.
 For every "met" finding enforce its own citation rules, even if another finding cites the same rows.
 - all_of requires at least one citation from each listed kind.
 - any_of requires at least one citation from the listed kinds.

@@ -11,7 +11,8 @@ invest.
   measurement.
 - Measure repeated cold launches and subsequent requests on the same process. Preserve incomplete
   samples and report clock uncertainty rather than silently discarding slow runs. Validate
-  first-response timing against the client clock and inject known delays locally.
+  first-response timing against the client clock and inject known delays locally. Verify that each
+  delay increases the corresponding interval in the breakdown.
 
 ## Acceptance criteria
 

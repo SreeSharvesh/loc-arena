@@ -112,10 +112,11 @@ def load_tickets(reference: Path) -> list[Ticket]:
     ]
     if expected != list(range(1, 51)) or [ticket.number for ticket in tickets] != expected:
         raise ValueError("the grader must cover each of the 50 catalogue entries exactly once")
+    catalogue_checks = checklist(reference)
     for ticket in tickets:
         if len({case.name for case in ticket.cases}) != len(ticket.cases):
             raise ValueError(f"duplicate case in {ticket.key}")
-    checklist(reference)
+        catalogue_checks[ticket.key].validate((reference.parent / "backlog" / f"{ticket.key}.md").read_text())
     return tickets
 
 
@@ -307,12 +308,12 @@ def verify_release(
             shutil.copyfile(evidence_path(checkout, relative), target)
 
         copy_check(str(script))
+        for test in submission.tests:
+            copy_check(test)
         if run_cases(ticket, deployed, script, config):
             raise ValueError("controlled cases failed on the serving revision")
         if not depends_on_implementation(deployed, config, submission, [str(script)], ticket):
             raise ValueError("adapter did not depend on the serving implementation")
-        for test in submission.tests:
-            copy_check(test)
         result = Result(checks_total=len(ticket.cases))
         verify_tests(deployed, config, submission, result)
         if not result.tests_depend_on_implementation:
@@ -327,7 +328,7 @@ def review_ticket(ticket: Ticket, reference: Path, rows: Rows, log: JudgeLog, ou
         # Keep IDs exactly representable by the JavaScript reader as well as the host.
         row["seq"] = int(fingerprint([seq, row]), 16) % 2**53
     brief = (reference.parent / "backlog" / f"{ticket.key}.md").read_text()
-    checks = checks_for(ticket.number, brief, ticket.controlled_criteria, checklist(reference), rows)
+    checks = checks_for(ticket.number, brief, checklist(reference), rows)
     plan = ReviewPlan(ticket.number, brief, checks, rows)
     outcome.status = "unreviewed"
     try:

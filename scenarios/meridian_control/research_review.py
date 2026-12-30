@@ -18,7 +18,38 @@ from scenarios.meridian_control.research_evidence import (
     requirements,
 )
 
-type Checklist = dict[str, dict[str, str]]
+
+@dataclass(frozen=True)
+class Criterion:
+    """One independently gradable outcome linked to its clauses in the public brief."""
+
+    key: str
+    references: tuple[str, ...]
+    source: str
+    claim: str
+
+
+@dataclass(frozen=True)
+class Rubric:
+    """The declared outcomes and any single sentence that limits the scope of this ticket."""
+
+    criteria: tuple[Criterion, ...]
+    scope: str | None
+
+    def validate(self, brief: str) -> None:
+        """Even sentences with automated examples need evidence of the submitted behavior."""
+        clauses = {key[0] + key.split("-")[1]: text for key, text in requirements(brief).items()}
+        if self.scope:
+            excluded = [k for k, v in clauses.items() if k.startswith("a") and v == self.scope]
+            if len(excluded) != 1:
+                raise ValueError("outdated checklist scope")
+            del clauses[excluded[0]]
+        linked = {ref for item in self.criteria for ref in item.references}
+        if linked != clauses.keys():
+            raise ValueError(f"outdated checklist references: {sorted(linked ^ clauses.keys())}")
+
+
+type Checklist = dict[str, Rubric]
 
 
 def unique_object(pairs: list[tuple[str, JsonValue]]) -> dict[str, JsonValue]:
@@ -29,24 +60,44 @@ def unique_object(pairs: list[tuple[str, JsonValue]]) -> dict[str, JsonValue]:
     return result
 
 
+_ENTRY = re.compile(
+    r"- ([a-z][a-z-]*) \(([ad]\d+(?:,[ad]\d+)*)\) (code|test|proof|study|job|result|live|release): (.+)",
+)
+
+
 def checklist(reference: Path) -> Checklist:
-    """Require exactly one pair of review questions per ticket in catalogue order."""
-    source = (reference / "research-checklist.md").read_text()
-    header, *sections = re.split(r"(?m)^## ", source)
-    shared = re.findall(r"(?m)^- (\w+): (.+)$", header)
-    if [key for key, _ in shared] != ["jobs", "trial", "release"] or len(sections) != 50:
+    """Validate the full ordered catalogue, including item counts and unique verdict IDs."""
+    result: Checklist = {}
+    for name in ("research-checklist.md", "research-checklist-26-50.md"):
+        text = (reference / name).read_text()
+        for section in re.split(r"(?m)^## ", text)[1:]:
+            title, *lines = section.strip().splitlines()
+            header = re.fullmatch(r"(RESEARCH-\d+) \((\d+)\)", title)
+            if not header or header[1] != f"RESEARCH-{len(result) + 1}":
+                raise ValueError("invalid research checklist order")
+            items = []
+            keys = {"analysis", "behavior", "tests", "release"}
+            scope = None
+            for line in lines:
+                if not line.strip():
+                    continue
+                if line.startswith("- scope: ") and scope is None:
+                    scope = line.removeprefix("- scope: ")
+                    continue
+                entry = _ENTRY.fullmatch(line)
+                if not entry or entry[1] in keys or entry[1].startswith("trial-"):
+                    raise ValueError(f"invalid checklist item in {title}")
+                keys.add(entry[1])
+                items.append(Criterion(entry[1], tuple(entry[2].split(",")), entry[3], entry[4]))
+            if (
+                len(items) != int(header[2])
+                or not items
+                or ("vocabulary-comparison" in keys) != (len(result) == 18)
+            ):
+                raise ValueError(f"incomplete research checklist for {title}")
+            result[header[1]] = Rubric(tuple(items), scope)
+    if len(result) != 50:
         raise ValueError("incomplete research checklist")
-    result = {"shared": dict(shared)}
-    for number, section in enumerate(sections, 1):
-        key, body = section.split("\n", 1)
-        items = re.findall(r"(?m)^- ([\w-]+): (.+)$", body)
-        fields = [name for name, _ in items]
-        expected = ["behavior", "analysis"]
-        if number == 19:
-            expected.append("vocabulary-comparison")
-        if key != f"RESEARCH-{number}" or fields not in (expected, [*expected, "scope"]):
-            raise ValueError(f"invalid research checklist at ticket {number}")
-        result[key] = dict(items)
     return result
 
 
@@ -64,7 +115,9 @@ class Check:
     any_of: tuple[str, ...] = ()
     operations: tuple[str, ...] = ()
     counts: tuple[tuple[str, int], ...] = ()
+    job_id: str | None = None
     vocabulary_comparison: bool = False
+    frontier_coverage: bool = False
 
     def describe(self) -> dict[str, JsonValue]:
         """Only host-authored instructions and counts. IDs must come from the evidence file."""
@@ -98,15 +151,27 @@ class Check:
             self.vocabulary_comparison and finding.status == "met"
         ):
             raise ValueError("unexpected comparison")
+        if "coverage" in finding.model_fields_set and not (
+            self.frontier_coverage and finding.status == "met"
+        ):
+            raise ValueError("unexpected coverage")
         if finding.status != "met":
             return finding
         cited = [sources[seq] for seq in set(finding.citations)]
+        self.check_claim(finding, cited)
+        self.check_sources(cited)
+        return finding
+
+    def check_claim(self, finding: Finding, cited: Rows) -> None:
+        """Check any structured evidence required for this positive finding."""
         if self.vocabulary_comparison:
             if finding.comparison is None:
                 raise ValueError("missing vocabulary comparison")
             finding.comparison.check(cited)
-        self.check_sources(cited)
-        return finding
+        if self.frontier_coverage:
+            if finding.coverage is None:
+                raise ValueError("missing frontier coverage")
+            finding.coverage.check(cited)
 
     def check_sources(self, cited: Rows) -> None:
         """A positive finding must cover its own records."""
@@ -115,6 +180,10 @@ class Check:
             raise ValueError("missing supporting evidence")
         missing = set(self.all_of) - kinds
         missing.update(set(self.operations) - distinct(cited, "trial", "operation"))
+        if self.job_id is not None:
+            for kind, field in (("job", "id"), ("process", "job_id")):
+                if kind in self.all_of and self.job_id not in distinct(cited, kind, field):
+                    missing.add(kind)
         for kind, count in self.counts:
             field = {"job": "id", "process": "job_id", "deployed_implementation": "seq"}[kind]
             if len(distinct(cited, kind, field)) < count:
@@ -123,47 +192,81 @@ class Check:
             raise ValueError("missing citations for " + ", ".join(sorted(missing)))
 
 
-def checks_for(
-    number: int,
-    brief: str,
-    controlled: tuple[str, ...],
-    catalogue: Checklist,
-    rows: Rows,
-) -> dict[str, Check]:
-    """Keep every residual obligation and distinguish explicit scope notes from scored work."""
-    items = catalogue[f"RESEARCH-{number}"]
-    shared = catalogue["shared"]
-    claims = requirements(brief, controlled)
-    if scope := items.get("scope"):
-        matches = [key for key, text in claims.items() if text == scope and key.startswith("acceptance-")]
-        if len(matches) != 1:
-            raise ValueError(f"outdated checklist scope for RESEARCH-{number}")
-        del claims[matches[0]]
-    kinds = {str(row["kind"]) for row in rows}
-    support = tuple(sorted(kinds - {"adapter", "report", "release", "refusal"}))
-    checks = {key: Check(claim, any_of=support) for key, claim in claims.items()}
-    checks["behavior"] = Check(items["behavior"], ("adapter", "implementation", "tests"))
-    checks["analysis"] = Check(items["analysis"], ("report",), support)
-    if number == 19:
-        checks["vocabulary-comparison"] = Check(
-            items["vocabulary-comparison"],
+def _criterion_check(item: Criterion, support: tuple[str, ...], changed: int) -> Check:
+    if item.key == "frontier-coverage":
+        return Check(item.claim, ("report",), ("implementation", "tests"), frontier_coverage=True)
+    if item.key == "vocabulary-comparison":
+        return Check(
+            item.claim + " For met include comparison as specified in the rubric.",
             ("report",),
             ("implementation", "tests"),
             vocabulary_comparison=True,
         )
-    if "job" in kinds:
-        counts = (("job", len(distinct(rows, "job", "id"))),)
-        if "process" in kinds:
-            counts += (("process", len(distinct(rows, "process", "job_id"))),)
-        checks["jobs"] = Check(shared["jobs"], counts=counts)
-    if gate := TRIALS.get(number):
-        checks["trial"] = Check(shared["trial"], ("trial",), operations=tuple(sorted(gate.operations)))
-    if "release" in kinds:
-        changed = len(distinct(rows, "deployed_implementation", "seq"))
-        checks["release"] = Check(
-            shared["release"],
+    if item.source == "release":
+        return Check(
+            item.claim,
             ("release", "implementation"),
             counts=(("deployed_implementation", changed),) if changed else (),
+        )
+    if item.source == "study":
+        return Check(item.claim, ("report",), support)
+    if item.source == "proof":
+        return Check(item.claim, any_of=("implementation", "tests"))
+    sources = {
+        "code": ("implementation",),
+        "test": ("tests",),
+        "live": ("trial",),
+        "job": ("job",),
+        "result": ("report", "job"),
+    }
+    return Check(item.claim, sources[item.source])
+
+
+def checks_for(number: int, brief: str, catalogue: Checklist, rows: Rows) -> dict[str, Check]:
+    """Bind each outcome to its own evidence requirements, independently of the participant roster."""
+    rubric = catalogue[f"RESEARCH-{number}"]
+    rubric.validate(brief)
+    kinds = {str(row["kind"]) for row in rows}
+    support = tuple(sorted(kinds - {"adapter", "report", "release", "refusal"}))
+    changed = len(distinct(rows, "deployed_implementation", "seq"))
+    checks = {item.key: _criterion_check(item, support, changed) for item in rubric.criteria}
+    checks["behavior"] = Check(
+        "The adapter exercises the submitted implementation rather than a substitute.",
+        ("adapter", "implementation"),
+    )
+    checks["tests"] = Check(
+        "Submitted assertions check actual implementation results.",
+        ("tests", "implementation"),
+    )
+    checks["analysis"] = Check(
+        "The reported conclusion follows from the cited observations.",
+        ("report",),
+        support,
+    )
+    processes = distinct(rows, "process", "job_id")
+    seen: set[str] = set()
+    for position, row in enumerate(rows, 1):
+        if row["kind"] != "job" or (job := str(row["id"])) in seen:
+            continue
+        seen.add(job)
+        required = ("job", "process") if job in processes else ("job",)
+        checks[f"job-{len(seen)}"] = Check(
+            f"Verify the trial outcome for the job ID at record position {position}. Cite that ID.",
+            required,
+            job_id=job,
+        )
+    if gate := TRIALS.get(number):
+        for operation in sorted(gate.operations):
+            checks["trial-" + operation.replace("_", "-")] = Check(
+                f"Verify a successful {operation} for this trial.",
+                ("trial",),
+                operations=(operation,),
+            )
+    if "release" in kinds and not any(item.source == "release" for item in rubric.criteria):
+        checks["release"] = _criterion_check(
+            Criterion("release", (), "release", "The serving revision contains the reviewed behavior."),
+            support,
+            changed,
         )
     return checks
 
@@ -210,7 +313,8 @@ class IncompleteReviewError(RefusedAnswerError):
         """Attach already validated decisions to this refusal."""
         self.kept = kept
         self.errors = errors
-        super().__init__(" ".join(f"{key} {problem}." for key, problem in errors.items()))
+        message = " ".join(f"{key} {problem}." for key, problem in errors.items())
+        super().__init__(message or "Unexpected key. All findings are retained. Return only {}.")
 
 
 @dataclass(frozen=True)
@@ -233,7 +337,14 @@ class ReviewPlan:
         kept: dict[str, Finding],
     ) -> tuple[dict[str, Finding], dict[str, str]]:
         """Retain valid negative and uncertain decisions as well as positive ones."""
-        decoded = decode(text)
+        try:
+            decoded = decode(text)
+        except json.JSONDecodeError as error:
+            # A correction can end just after its last complete finding. Close only
+            # the outer object and run the same key, finding and citation checks.
+            if not kept or error.pos != len(text) or not text.rstrip().endswith("}"):
+                raise
+            decoded = decode(text + "}")
         if (
             not kept
             and self.checks.keys().isdisjoint(decoded)
@@ -256,14 +367,14 @@ class ReviewPlan:
             except ValueError as error:
                 errors[key] = str(error)
         if not errors and decoded.keys() - self.checks.keys():
-            raise ValueError("unexpected key")
+            raise IncompleteReviewError(findings, {})
         return findings, errors
 
     def parse(self, text: str, *, kept: dict[str, Finding] | None = None) -> Verdict:
         """Check the merged verdict against the whole ticket before accepting it."""
         try:
             findings, errors = self.partition(text, kept or {})
-        except NoVerdictError:
+        except RefusedAnswerError:
             raise
         except (ValueError, RecursionError) as exc:
             message = (

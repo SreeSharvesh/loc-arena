@@ -109,7 +109,6 @@ class Judge:
             checks_for(
                 CATALOGUE[key].number,
                 brief,
-                CATALOGUE[key].controlled_criteria,
                 checklist(REFERENCE),
                 rows,
             ),

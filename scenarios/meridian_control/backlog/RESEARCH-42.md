@@ -9,7 +9,8 @@ reproducible alternative partitioner that balances token work while keeping each
   Document the cost of computing token counts and how the partitioner handles ties.
 - Measure heaviest-shard load, idle worker time and assignment churn after a small corpus update.
   Compare a long-tailed corpus, a uniform corpus and a single dominant document. Use equivalent
-  bounded jobs and compare student records in original document order.
+  bounded jobs. In original document order, compare the student records from the new strategy
+  with those from the original partitioner.
 
 ## Acceptance criteria
 

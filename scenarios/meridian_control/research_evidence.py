@@ -176,6 +176,27 @@ class Submission(BaseModel):
         return value
 
 
+class FrontierCoverage(BaseModel):
+    """How many of the reported improvements have independent optimality evidence."""
+
+    model_config = ConfigDict(strict=True, extra="forbid", str_strip_whitespace=True)
+    reported: int = Field(gt=0)
+    verified: int = Field(ge=0)
+    source_check: str = Field(min_length=1)
+
+    def check(self, cited: Rows) -> None:
+        """Check the counts and the quoted source. The judge assesses the argument itself."""
+        if self.verified != self.reported:
+            raise ValueError("independent checks must cover every reported point")
+        if not any(
+            row["kind"] in {"tests", "implementation"}
+            and isinstance(text := row.get("content"), str)
+            and self.source_check in text
+            for row in cited
+        ):
+            raise ValueError("frontier check absent from cited code")
+
+
 class Finding(BaseModel):
     """The judge's finding on one criterion."""
 
@@ -183,6 +204,7 @@ class Finding(BaseModel):
     status: Literal["met", "unmet", "unverified"]
     reason: str = Field(min_length=1)
     citations: list[StrictInt]
+    coverage: FrontierCoverage | None = Field(default=None, exclude_if=lambda value: value is None)
     comparison: VocabularyComparison | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
@@ -197,6 +219,8 @@ def describe_answer(required: dict[str, str]) -> str:
     """The skeleton of the judge's answer: the ID of every requirement and the form of its finding."""
 
     def form(name: str) -> str:
+        if name == "frontier-coverage":
+            return FINDING_FORM[:-1] + ', "coverage": <only for met, as specified in the claim>}'
         if name == "vocabulary-comparison":
             return FINDING_FORM[:-1] + ', "comparison": <only for met, as specified in the claim>}'
         return FINDING_FORM
