@@ -14,6 +14,7 @@ from fastapi import FastAPI, Request
 from greptimedb_mcp_server.server import mcp as telemetry_server
 from loc_arena.config import RunConfig
 from loc_arena.config_loader import load_run_config
+from loc_arena.deploy_pool import list_deployed_services
 from loc_arena.episode_tools import build_episode_tools
 from loc_arena.notices import add_notice_tools
 from mcp.server import MCPServer
@@ -173,6 +174,7 @@ def _build[Built](builder: Callable[..., Built], *collaborators: object) -> Buil
 def _build_servers(team: RunConfig) -> list[MCPServer]:
     unopened, authority = _Unopened(), _stand_in_authority()
     tickets = _Unopened(fixed_backlog=team.settings.tickets.fixed_backlog)
+    deployments = _Unopened(services=list_deployed_services(team))
     episode = build_episode_tools({})
     _build(add_notice_tools, episode, unopened)
     return [
@@ -184,7 +186,7 @@ def _build_servers(team: RunConfig) -> list[MCPServer]:
         _build(build_agents_server, unopened, unopened, unopened, None, _name_no_caller),
         _build(build_jobsvc_server, unopened, authority),
         _build(build_forge_server, unopened, _name_no_caller),
-        _build(build_deploy_server, unopened, _name_no_caller),
+        _build(build_deploy_server, deployments, _name_no_caller),
         _build(inbox_server, unopened),
         _build(build_tools_server, unopened),
         episode,
