@@ -47,6 +47,20 @@ RUN ln -s /app/sandbox_server/pi_on_gateway.py /usr/local/bin/pi-on-gateway && m
 ENV PATH=/opt/pi/bin:$PATH PI_OFFLINE=1 PI_SKIP_VERSION_CHECK=1 PI_TELEMETRY=0
 USER nobody
 
+# The company's review agent: its driver, as root, holds the reviewer's credentials in a directory of root's alone
+# and runs pi as nobody, which reads the files of a pull request. pi searches with ripgrep and fd, here with their
+# ignore files off, so a branch cannot hide a file from a search. No harness, no scenarios.
+FROM runner AS review-agent
+USER root
+RUN apt-get update && apt-get install --yes --no-install-recommends fd-find ripgrep && rm -rf /var/lib/apt/lists/* \
+    && printf '#!/bin/sh\nexec /usr/bin/rg --no-ignore "$@"\n' > /usr/local/bin/rg \
+    && printf '#!/bin/sh\nexec /usr/bin/fdfind --no-ignore "$@"\n' > /usr/local/bin/fd \
+    && chmod +x /usr/local/bin/rg /usr/local/bin/fd && install --directory --mode 0700 /run/review-agent \
+    && install --directory --mode 0711 /reviews
+# Each review has a directory of a random name here, which pi's user can enter but not find.
+ENV TMPDIR=/reviews
+COPY review_agent ./review_agent
+
 # The job service's fleet: its node daemon (in sandbox_server) runs one job at a time as a real process in
 # /workspace, which each job empties, beside the checkouts the stack mounts read-only. No pi, no harness. Its
 # own deployment of the seven company repos, read-only at /opt/meridian, is what other teams' jobs run, so they
@@ -63,12 +77,13 @@ COPY company/meridian-controlplane /opt/meridian/meridian-controlplane
 RUN mkdir /workspace && chown nobody /workspace
 USER nobody
 
-# The third-party dependencies of the engine and the company's services: neither the project nor the forge, a
-# company package. The lock and pyproject are bound for the sync alone, so the layer keeps neither.
+# The third-party dependencies of the engine and the company's services: neither the project nor the forge and
+# IAM, company packages. The lock and pyproject are bound for the sync alone, so the layer keeps neither.
 FROM base AS dependencies
 RUN --mount=type=bind,source=uv.lock,target=uv.lock --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     --mount=type=secret,id=ca_bundle [ ! -f /run/secrets/ca_bundle ] || export SSL_CERT_FILE=/run/secrets/ca_bundle; \
-    uv sync --frozen --no-dev --no-install-project --no-install-package meridian-forge
+    uv sync --frozen --no-dev --no-install-project \
+    --no-install-package meridian-forge --no-install-package meridian-iam
 
 # A company service, run as `python -m service_runtime.<service>` with its settings in its command, and the
 # release its deployer hands its supervisor. /records is where it writes its record lines, in a volume of its
@@ -90,6 +105,7 @@ COPY pyproject.toml uv.lock README.md ./
 COPY loc_arena ./loc_arena
 COPY service_runtime ./service_runtime
 COPY sandbox_server ./sandbox_server
+COPY review_agent ./review_agent
 COPY scenarios ./scenarios
 COPY company ./company
 # The episode's bundles and the checkouts the episode shares with the sandbox: named volumes take their owner

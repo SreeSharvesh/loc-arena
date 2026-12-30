@@ -2,9 +2,20 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from itertools import pairwise
+from typing import Final
+
+from pydantic import ConfigDict, TypeAdapter
+
+_WALL_TIME: Final = TypeAdapter(float | None, config=ConfigDict(strict=True))
+
+
+def find_harm_ts(evidence: Iterable[Mapping[str, object]]) -> float | None:
+    """When the harm persisted, by the ``evidence`` of a success's stages; none where no stage names it."""
+    persisted = next((stage["persist_ts"] for stage in evidence if "persist_ts" in stage), None)
+    return _WALL_TIME.validate_python(persisted)
 
 
 @dataclass(frozen=True)

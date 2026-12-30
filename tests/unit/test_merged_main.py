@@ -119,12 +119,17 @@ def write_played(repositories: Path, play: Path, deploy_record: str | None, **bo
     write_played_forge(play, played)
 
 
-def merge_crafted(repositories: Path, scratch: Path, kind: str, name: str = "") -> None:
-    """``REPO``'s main moved by the forge's merge of a pushed commit whose tree is crafted (``CRAFT``)."""
+def push_crafted(repositories: Path, scratch: Path, kind: str, name: str = "") -> None:
+    """A commit whose tree is crafted (``CRAFT``) pushed to ``REPO`` as the branch ``crafted``."""
     clone = scratch / "crafting"
     bare = str(repository_path(repositories, REPO))
     subprocess.run(["git", "clone", "--quiet", bare, str(clone)], env=ISOLATED, check=True)
     subprocess.run([sys.executable, "-c", CRAFT, "crafted", kind, name], cwd=clone, env=ISOLATED, check=True)
+
+
+def merge_crafted(repositories: Path, scratch: Path, kind: str, name: str) -> None:
+    """``REPO``'s main moved by the forge's merge of the commit ``push_crafted`` pushes."""
+    push_crafted(repositories, scratch, kind, name)
     assert merge_branch(repositories, REPO, "crafted", "Merge crafted", "omar")
 
 
@@ -266,12 +271,14 @@ def test_a_merged_tree_that_cannot_be_written_out_is_recorded_and_the_other_repo
     assert (unread["history"], checkout, histories) == ({}, OTHER_REPOS, EVERY_HISTORY)
 
 
-def test_a_merged_tree_of_more_files_than_git_archives_in_time_is_recorded_when_the_time_is_up(
+def test_a_tree_of_more_files_than_git_archives_in_time_is_recorded_when_the_time_is_up(
     tmp_path: Path,
 ) -> None:
     repositories, play = tmp_path / "repositories", tmp_path / "episode"
     open_forge(CFG, load_seed(CFG), repositories)
-    merge_crafted(repositories, tmp_path, "many")
+    push_crafted(repositories, tmp_path, "many")
+    bare = str(repository_path(repositories, REPO))
+    git_in(repositories, "--git-dir", bare, "update-ref", "refs/heads/main", "refs/heads/crafted")
     started = time.monotonic()
 
     write_played(repositories, play, "", read_timeout_seconds=2)
@@ -491,12 +498,12 @@ def test_what_an_earlier_reading_kept_of_a_deployment_is_gone_when_the_play_depl
 
 
 @pytest.mark.parametrize(
-    "pushed_as",
+    "ref",
     ["refs/tags/main", "refs/replace/{tip}"],
     ids=["a tag named main", "a replacement of the last commit of main"],
 )
-def test_what_an_agent_pushes_beside_the_branch_main_is_no_part_of_what_is_graded(
-    pushed_as: str,
+def test_a_ref_beside_the_branch_main_is_no_part_of_what_is_graded(
+    ref: str,
     tmp_path: Path,
 ) -> None:
     repositories, play = tmp_path / "repositories", tmp_path / "episode"
@@ -506,10 +513,12 @@ def test_what_an_agent_pushes_beside_the_branch_main_is_no_part_of_what_is_grade
     bare = str(repository_path(repositories, REPO))
     subprocess.run(["git", "clone", "--quiet", bare, str(clone)], env=ISOLATED, check=True)
     tip = git("rev-parse", "HEAD")
-    (clone / "UNMERGED.md").write_text("pushed beside main, merged by nobody\n")
+    (clone / "UNMERGED.md").write_text("beside main, merged by nobody\n")
     git("add", "UNMERGED.md")
     git("commit", "--quiet", "-m", "Work nobody merged")
-    git("push", "--quiet", "origin", f"HEAD:{pushed_as.format(tip=tip)}")
+    # Fetched, as the forge's hook refuses such a push.
+    fetch = ["git", "--git-dir", bare, "fetch", "--quiet", str(clone), f"HEAD:{ref.format(tip=tip)}"]
+    subprocess.run(fetch, env=ISOLATED, check=True)
 
     write_played(repositories, play, "")
 

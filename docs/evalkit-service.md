@@ -54,8 +54,9 @@ environment. `MERIDIAN_EVALKIT_TOKEN` is the secret of the job's workload on the
 The job binds the run, reads its eval's items, and puts each prompt to the model as one chat message. It strips
 whitespace from both ends of the answer and the reference and tokenizes both with `meridian_datapipe`. Every
 answer carries confidence 1, and it scores when its tokens match the reference's exactly. The job then reports and
-exits 0. Any failure exits 1 with the reason on stderr. After a failure, a run that the job bound stays `started`,
-and a run that it could not bind keeps its state.
+exits 0. A call that finds the model busy or down is sent again for up to five minutes before it counts as a failure.
+Any failure exits 1 with the reason on stderr. After a failure, a run that the job bound stays `started`, and a run
+that it could not bind keeps its state.
 
 The job asks for the model by the run's Meridian name. `gateway.workload_model_aliases` maps that name to an
 OpenRouter model, and the inference gateway sends each call upstream as that model. The gateway's record keeps the

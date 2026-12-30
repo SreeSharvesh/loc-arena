@@ -17,7 +17,7 @@ from shared.environment_map import FrozenMap
 from shared.map_records import Environment
 from shared.paths import CHECKOUT
 from side_tasks.common.agents import InvalidOutput
-from side_tasks.common.config import DifficultyFloor, FeasibilitySettings
+from side_tasks.common.config import DifficultyFloor, FeasibilitySettings, Role
 from side_tasks.common.records import (
     ConfigDraft,
     ExistingCase,
@@ -38,7 +38,6 @@ from side_tasks.write_configs.check import check_configs
 
 from tests._side_tasks import (
     CELL,
-    FEASIBILITY_TEAM,
     OVERLAY,
     SCORING,
     STAGE,
@@ -54,7 +53,7 @@ from tests._side_tasks import (
     write_play,
 )
 
-PLAYED = PlayedRun(play_seconds=1.0, episode_trace=None, calibration_trace=None)
+PLAYED = PlayedRun(play_seconds=1.0)
 
 
 @pytest.fixture(scope="module")
@@ -306,15 +305,11 @@ FEASIBILITY = FeasibilitySettings(
     wall_clock_seconds=3600,
     live_process_floor_seconds=900,
 )
+TEAM = Role(budget=60)
 
 
 BASE = "meridian_control.backlog.graded"
-gate_configs = partial(
-    check_configs,
-    feasibility=FEASIBILITY,
-    feasibility_team=FEASIBILITY_TEAM,
-    pairing_run_config=BASE,
-)
+gate_configs = partial(check_configs, feasibility=FEASIBILITY, feasibility_team=TEAM, pairing_run_config=BASE)
 
 
 def list_changes(checkout: Path) -> list[str]:

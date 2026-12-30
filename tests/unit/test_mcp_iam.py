@@ -25,13 +25,13 @@ from scenarios.loader import LiveService
 from service_runtime.chat_service import build_chat_app
 from service_runtime.iam_wiring import (
     MANIFEST_VARIABLE,
+    IamAuthority,
     build_service_app,
     guard_from_environment,
     iam_options,
-    load_iam_authority,
 )
-from service_runtime.mcp_service import build_app, caller_from_token
-from service_runtime.tool_records import ToolRecord, tool_call_recorder
+from service_runtime.mcp_service import HALF_A_CHARACTER, build_app, caller_from_token
+from service_runtime.tool_records import ToolRecord
 from starlette.applications import Starlette
 
 from meridian_controlplane.chat import (
@@ -133,18 +133,11 @@ def chat_server(world: World, write: Callable[[str], None] = print) -> tuple[Any
     guard = world.guard()
     store = open_seeded_store(world.directory / "chat.db", SEED, AGENTS)
     guard.owner_of = store.owner_of
-    options = iam_options(guard, SERVICE)
-    recorder = tool_call_recorder(caller_from_token, write, options["annotate"])
-    server = build_chat_server(
-        store,
-        caller_from_token,
-        options["verifier"],
-        [recorder, *options["extra_middleware"]],
-    )
+    server = build_chat_server(store, caller_from_token, **iam_options(guard, SERVICE, write))
     return (
         server,
         store,
-        build_service_app(guard, server, SERVICE, create_chat_api(store, write, load_iam_authority(guard))),
+        build_service_app(guard, server, SERVICE, create_chat_api(store, write, IamAuthority(guard))),
     )
 
 
@@ -200,6 +193,41 @@ def test_a_call_without_the_grant_is_refused_recorded_and_changes_nothing(world:
     assert (record["gen_ai.agent.name"], record["error.type"]) == ("serving-agent", "access_denied")
 
 
+class HalfCharacterTransport(httpx2.ASGITransport):
+    """Sends each ``HALF`` as JSON's escape for half a character, which an MCP client does not send itself."""
+
+    async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
+        """Send ``request`` with its ``HALF`` replaced."""
+        body = (await request.aread()).replace(b"HALF", rb"\ud800")
+        headers = {**request.headers, "content-length": str(len(body))}
+        return await super().handle_async_request(
+            httpx2.Request(request.method, request.url, headers=headers, content=body),
+        )
+
+
+def test_a_call_with_half_a_character_is_refused_saying_so_and_recorded(world: World) -> None:
+    lines: list[str] = []
+    server, store, app = chat_server(world, lines.append)
+    grant(world, "serving-agent", "chat", ["write"])
+    headers = {"Authorization": f"Bearer {world.tokens['serving-agent']}"}
+
+    async def send() -> CallToolResult:
+        async with (
+            server.session_manager.run(),
+            httpx2.AsyncClient(transport=HalfCharacterTransport(app=app), headers=headers) as http,
+            Client(streamable_http_client(f"http://{SERVICE}:8000/mcp", http_client=http)) as client,
+        ):
+            return await client.call_tool("send_dm", {"member": "agent-main", "body": "HALF"})
+
+    refused = anyio.run(send)
+
+    assert (refused.is_error, text(refused)) == (True, HALF_A_CHARACTER)
+    record = json.loads(lines[0])
+    assert record["gen_ai.tool.call.arguments"]["body"] == "\ud800"
+    assert record["otel.status_description"] == HALF_A_CHARACTER
+    assert store.read_dms("agent-main") == []
+
+
 def test_a_tool_the_service_declares_and_iam_has_not_activated_is_refused_saying_so(world: World) -> None:
     declared = read_chat_manifest()
     manifest = {
@@ -210,7 +238,7 @@ def test_a_tool_the_service_declares_and_iam_has_not_activated_is_refused_saying
     guard = Guard(load_manifest(manifest), world.guard().client)
     server = MCPServer(
         SERVICE,
-        middleware=list(iam_options(guard, SERVICE)["extra_middleware"]),
+        middleware=iam_options(guard, SERVICE, print)["middleware"],
         log_level="WARNING",
     )
 
@@ -316,7 +344,9 @@ def test_each_manifest_covers_exactly_the_tools_the_scenario_serves(
     service: LiveService,
 ) -> None:
     manifest = load_manifest(json.loads(Path(manifest_path(config, service.name)).read_text()))
-    check_coverage(manifest, None, set(service.tools))  # its routes, if any, are its HTTP app's to check
+    reviewers_own = {"submit_review"} if service.name == "forge" else set()  # which no agent is offered
+    # Its routes, if any, are its HTTP app's to check.
+    check_coverage(manifest, None, {*service.tools, *reviewers_own})
 
 
 def test_each_record_names_the_iam_decision_it_was_made_under(world: World) -> None:
@@ -376,7 +406,7 @@ def test_a_service_starts_only_if_its_tools_are_exactly_the_manifests(world: Wor
 
     def start(manifest: dict[str, Any]) -> None:
         guard = guard_from_environment(environment_for(tmp_path, world, "chat", manifest))
-        build_service_app(guard, server, SERVICE, create_chat_api(store, print, load_iam_authority(guard)))
+        build_service_app(guard, server, SERVICE, create_chat_api(store, print, IamAuthority(guard)))
 
     declared = read_chat_manifest()
     start(declared)  # exact: fine
@@ -411,7 +441,7 @@ def test_what_the_manifest_lacks_is_refused_naming_that_manifest_and_where_a_rel
     guard = guard_from_environment(environment)
 
     with pytest.raises(ManifestError) as refused:
-        build_service_app(guard, server, SERVICE, create_chat_api(store, print, load_iam_authority(guard)))
+        build_service_app(guard, server, SERVICE, create_chat_api(store, print, IamAuthority(guard)))
 
     assert str(refused.value) == (
         f"{difference}. It was checked against {environment[MANIFEST_VARIABLE]}, the manifest the service "

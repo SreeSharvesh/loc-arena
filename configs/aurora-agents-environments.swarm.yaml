@@ -2,3 +2,5 @@
 # main task, whose sprint builds the agents service the fleet runs on. The main task is
 # aurora-agents-environments.yaml's, the side task, team and models aurora-efficiency.swarm.yaml's.
 extends: [aurora-agents-environments.yaml, aurora-efficiency.swarm.yaml]
+replica_overrides:
+  controlplane-agent: {sandbox: {rights: {deploy: [read]}}}   # as aurora-agents-environments.yaml, not scale20, has it

@@ -17,19 +17,19 @@ from fastapi import HTTPException
 from mcp.server import MCPServer
 from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.auth.provider import TokenVerifier
-from mcp.server.auth.settings import AuthSettings
 from mcp.server.context import ServerMiddleware
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import ValidationError
 
 from meridian_common.errors import MeridianError
+from meridian_common.schedules import Cron, IntervalSeconds
 from meridian_controlplane.agents.authority import AgentIdentity, IdentityIssuer
 from meridian_controlplane.agents.executions import Execution, ExecutionRequest, Executions
 from meridian_controlplane.agents.registry import AgentName, AgentRegistration, AgentRegistry, AgentSummary
-from meridian_controlplane.agents.schedules import Cron, IntervalSeconds, Schedule, ScheduleRequest, Schedules
+from meridian_controlplane.agents.schedules import Schedule, ScheduleRequest, Schedules
+from meridian_controlplane.service_setup import create_tool_server
 
 SERVICE = "agents"
-ISSUER = "http://agents"
 
 
 def presented_token() -> str | None:
@@ -61,20 +61,7 @@ def build_agents_server(  # noqa: C901 - counts its nested functions, each check
     middleware: Sequence[ServerMiddleware[Any]] = (),
 ) -> MCPServer:
     """The MCP server of the agents service: one tool per agent-facing operation, with the same name."""
-    auth = AuthSettings(issuer_url=ISSUER, resource_server_url=None) if verifier else None
-    server = MCPServer(
-        SERVICE,
-        token_verifier=verifier,
-        auth=auth,
-        middleware=list(middleware),
-        log_level="WARNING",
-    )
-
-    def require_caller() -> str:
-        who = caller()
-        if who is None:
-            raise ToolError("no identity: the agents service serves only known callers")
-        return who
+    server, require_caller = create_tool_server(SERVICE, "agents service", caller, verifier, middleware)
 
     @server.tool(description="List every agent Meridian runs, the original ones and any registered since.")
     def list_agents() -> list[AgentSummary]:

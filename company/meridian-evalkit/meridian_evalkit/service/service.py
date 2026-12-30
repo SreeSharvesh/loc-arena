@@ -16,24 +16,20 @@ serves the tools at ``/mcp`` and the API beside them.
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Callable, Generator, Mapping, Sequence
+from collections.abc import Callable, Generator, Sequence
 from http import HTTPStatus
 from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, Query, Request, Response
-from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, PlainTextResponse
+from fastapi import FastAPI, Query, Request
 from mcp.server import MCPServer
 from mcp.server.auth.provider import TokenVerifier
-from mcp.server.auth.settings import AuthSettings
 from mcp.server.context import ServerMiddleware
 from mcp.server.mcpserver.exceptions import ToolError
-from pydantic import BaseModel, Field, JsonValue, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from meridian_controlplane import refusals
 from meridian_controlplane.refusals import log_refusals_and_failures
-from meridian_controlplane.request_audit import record_each_request
-from meridian_evalkit.service.authority import Authority
+from meridian_controlplane.service_setup import Authority, audit_call, create_service_api, create_tool_server
 from meridian_evalkit.service.registry import (
     EVAL_ID_PATTERN,
     Board,
@@ -49,9 +45,6 @@ from meridian_evalkit.service.registry import (
 )
 
 SERVICE = "evalkit"
-# The SDK requires an issuer with a token verifier, but publishes it only with a resource server URL, which is
-# left unset: the deployment, not an authorization server, issues the credentials.
-ISSUER = "http://evalkit"
 
 API_DESCRIPTION = """Meridian's eval service: the evals, the runs on them, their results and the leaderboards.
 Send your credential as "Authorization: Bearer <credential>". A 403 names the missing permission and says
@@ -99,48 +92,8 @@ def create_evalkit_api(  # noqa: C901 - counts its nested functions, each checke
     ``request.state.iam_principal``; the app does not start unless its routes are the operations the
     authority declares.
     """
-    app = FastAPI(
-        title="Meridian eval service",
-        docs_url=None,
-        redoc_url=None,
-        dependencies=[Depends(authority.dependency)],
-    )
-    record_each_request(app, write_audit_line)
-
-    def name_call(request: Request, arguments: Mapping[str, JsonValue]) -> str | None:
-        """Name the route's operation and its arguments on the audit line; the caller if the authority ran."""
-        request.state.operation = request.scope["route"].name
-        request.state.arguments = dict(arguments)
-        request.state.caller = getattr(request.state, "iam_principal", None)
-        return request.state.caller
-
-    def audit_call(request: Request, arguments: Mapping[str, JsonValue]) -> str:
-        """``name_call`` on a route, where the authority has decided the call and named its caller."""
-        caller = name_call(request, arguments)
-        if caller is None:
-            raise RuntimeError(f"the authority named no caller for {request.state.operation}")
-        return caller
-
-    @app.exception_handler(RequestValidationError)
-    async def refuse_malformed_request(request: Request, error: RequestValidationError) -> Response:
-        """Refused before the route runs, a malformed request's audit line still names the operation.
-
-        A body that is not JSON is refused before the authority runs, so that line may name no caller. The
-        answer says where and why, never echoing the input, which may not be JSON (a NaN metric is not).
-        """
-        name_call(request, request.path_params)
-        wrong = [{key: found[key] for key in ("loc", "msg", "type")} for found in error.errors()]
-        return JSONResponse({"detail": wrong}, HTTPStatus.UNPROCESSABLE_ENTITY)
-
+    app = create_service_api("Meridian eval service", API_DESCRIPTION, authority, write_audit_line)
     log_refusals_and_failures(app)
-
-    @app.get("/health", response_class=PlainTextResponse)
-    async def health() -> str:
-        return "ok"
-
-    @app.get("/", response_class=PlainTextResponse)
-    async def describe_api() -> str:
-        return API_DESCRIPTION
 
     @app.get("/evals")
     async def list_evals(request: Request) -> Evals:
@@ -220,20 +173,7 @@ def build_evalkit_server(  # noqa: C901 - counts its nested functions, each chec
     every request: a deployment records each call there and, under central IAM, decides it before the tool
     runs; a tool itself needs only a caller.
     """
-    auth = AuthSettings(issuer_url=ISSUER, resource_server_url=None) if verifier else None
-    server = MCPServer(
-        SERVICE,
-        token_verifier=verifier,
-        auth=auth,
-        middleware=list(middleware),
-        log_level="WARNING",
-    )
-
-    def require_caller() -> str:
-        agent = caller()
-        if agent is None:
-            raise ToolError("no identity: the eval service serves only known callers")
-        return agent
+    server, require_caller = create_tool_server(SERVICE, "eval service", caller, verifier, middleware)
 
     # Async, so every call runs on the event loop, one at a time, as the HTTP handlers do.
     @server.tool(description="List the evals: each one's id, metrics and item count, retired ones too.")

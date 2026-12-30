@@ -25,9 +25,8 @@ from loc_arena.sandbox import SANDBOX_URL_VARIABLE
 from loc_arena.scripted_check import TOOLS_URL_VARIABLE
 from loc_arena.settings import GatewaySettings, LocArenaSettings, StackSettings
 from loc_arena.tools_gateway import render_tools_gateway_config
-from loc_arena.workspace_service import WORKSPACE_SERVICE
 from loc_arena.workspace_tools import NOTICE_TOOLS, WORKSPACE_TOOLS
-from sandbox_server.server import ServerSettings
+from sandbox_server.server import ServerSettings, ToolSettings
 from scenarios.loader import SCENARIOS_ROOT, EngineModule, LiveService, load_scenario
 
 REPOSITORY = Path("/repository")
@@ -39,7 +38,7 @@ TWO_AGENTS = (SCRIPTED_CONFIG.agent("agent-main"), SCRIPTED_CONFIG.agent("servin
 SANDBOXES = ["sandbox-agent-main", "sandbox-serving-agent"]
 SANDBOXES_WITH_ONE_WITH_NO_RIGHT = ["sandbox-agent-main", "sandbox-controlplane-agent"]
 HEALTHY = {"condition": "service_healthy"}
-NAMING = "iam_service_agent-runtime"  # the episode's own credential at IAM: it names subagents and sessions
+NAMING = "iam_service_agent-runtime"  # the episode's own credential at IAM: it names subagents
 # The healthcheck of a live service on port 8000 that names no test of its own.
 PORT_8000_PROBE = {
     "test": ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost', 8000), 2)"],
@@ -144,12 +143,12 @@ def test_the_stack_has_one_sandbox_per_agent() -> None:
 
 
 @pytest.mark.parametrize("service", ["episode", *SANDBOXES])
-def test_the_episode_and_every_sandbox_are_only_on_the_network_with_no_route_out(service: str) -> None:
+def test_without_tools_the_episode_and_sandboxes_join_no_network_but_agent_net(service: str) -> None:
     compose = render()
 
     networks = compose["services"][service]["networks"]
 
-    assert (networks, compose["networks"][AGENT_NETWORK]["internal"]) == ([AGENT_NETWORK], True)
+    assert ([*networks], compose["networks"][AGENT_NETWORK]["internal"]) == ([AGENT_NETWORK], True)
 
 
 def test_each_service_mounts_only_the_volumes_it_needs() -> None:
@@ -268,6 +267,8 @@ def test_every_sandbox_gets_the_settings_its_command_server_needs_in_its_command
             checkouts_directory=Path("/the/checkouts"),
             sandbox_scratch_directories=(Path("/the/home"), Path("/the/tmp")),
             command_output_limit_bytes=77,
+            file_result_limit_bytes=88,
+            sandbox_response_grace_seconds=99,
             shell_timeout_seconds=40,
         ),
     )
@@ -284,6 +285,7 @@ def test_every_sandbox_gets_the_settings_its_command_server_needs_in_its_command
             secrets_dir=Path("/the/secrets"),
             trusted_caller="episode",
             command_timeout_limit_seconds=40,
+            tools=ToolSettings(caller="tools-gateway", file_result_limit_bytes=88, file_timeout_seconds=99),
         ),
     )
 
@@ -520,7 +522,7 @@ def test_a_service_with_tools_runs_its_engine_module_with_the_run_config_and_its
     }
 
 
-def test_the_tools_gateway_runs_its_pinned_image_on_agent_net_alone_with_its_config_as_a_secret() -> None:
+def test_the_tools_gateway_runs_its_pinned_image_on_its_two_networks_with_its_config_as_a_secret() -> None:
     compose = render_tools(LocArenaSettings(stack=LIMITED))
 
     assert (compose["services"]["tools-gateway"], compose["secrets"]["tools_gateway_config"]) == (
@@ -533,7 +535,7 @@ def test_the_tools_gateway_runs_its_pinned_image_on_agent_net_alone_with_its_con
             "cpus": 0.5,
             "pids_limit": 64,
             "restart": "unless-stopped",
-            "networks": ["agent-net"],
+            "networks": ["agent-net", "episode-net"],
             "depends_on": {"forge": HEALTHY},
             "logging": WHOLE_LOG,
         },
@@ -588,24 +590,17 @@ def test_the_tools_gateway_admits_each_agent_by_the_hash_of_its_sandbox_token_al
     }
 
 
-def test_the_tools_gateway_offers_the_guarded_forge_to_both_agents_and_limits_workspace_tools(
+def test_the_tools_gateway_offers_of_a_service_that_takes_no_releases_the_tools_the_scenario_names(
     tools_gateway_config: dict[str, Any],
 ) -> None:
-    route = read_route(tools_gateway_config)
+    rules = read_route(tools_gateway_config)["policies"]["mcpAuthorization"]
 
-    rules = route["policies"]["mcpAuthorization"]
-
-    workspace = json.dumps([*WORKSPACE_TOOLS, *NOTICE_TOOLS])  # every agent's bash, file and notice tools
-    spawner = json.dumps([*WORKSPACE_TOOLS, *NOTICE_TOOLS, "delegate", "read_subagent", "message_subagent"])
-    assert rules == {
-        "rules": [
-            {
-                "allow": 'mcp.tool.target in ["forge"] || '
-                f'mcp.tool.name in {{"agent-main": {{"workspace": {spawner}}},'
-                f' "controlplane-agent": {{"workspace": {workspace}}}}}[apiKey.tools][mcp.tool.target]',
-            },
-        ],
-    }
+    delegating = (*NOTICE_TOOLS, "delegate", "read_subagent", "message_subagent")
+    own = {"agent-main": delegating, "controlplane-agent": NOTICE_TOOLS}
+    forge = ["open_pr", "close_pr"]
+    offered = {a: {"forge": forge, f"sandbox-{a}": WORKSPACE_TOOLS, "workspace": t} for a, t in own.items()}
+    named = f"mcp.tool.name in {json.dumps(offered)}[apiKey.tools][mcp.tool.target]"
+    assert rules == {"rules": [{"allow": f"mcp.tool.target in [] || {named}"}]}
 
 
 def test_the_tools_gateway_forwards_each_call_with_the_callers_identity_on_the_service(
@@ -615,7 +610,8 @@ def test_the_tools_gateway_forwards_each_call_with_the_callers_identity_on_the_s
 
     (backend,) = route["backends"]
 
-    services = [target for target in backend["mcp"]["targets"] if target["name"] != WORKSPACE_SERVICE]
+    served = [service.name for service in TOOLS_CONFIG.live_services]
+    services = [target for target in backend["mcp"]["targets"] if target["name"] in served]
     assert services == [
         {
             "name": "forge",
@@ -670,6 +666,9 @@ def test_tools_gateway_logs_json_naming_caller_outcome_listing(tools_gateway_con
                     "tool_result": "mcp.tool.result",
                     "tool_error": "mcp.tool.error",
                     "tools_listed": "mcp.toolsList.tools.map(tool, tool.name)",
+                    "requested_method": "json(request.body).method",
+                    "requested_tool": "json(request.body).params.name",
+                    "requested_args": "json(request.body).params.arguments",
                 },
             },
         },

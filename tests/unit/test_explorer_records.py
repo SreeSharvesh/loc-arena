@@ -69,10 +69,6 @@ def test_explorer_observations_follow_the_clock_and_keep_the_last_successful_map
         call(1, "list_notes", {}, {"result": ["guide"]}),
     )
     write_log(
-        run / "episode/records/workspace.jsonl",
-        call(2, "list_dir", {"path": "/skills"}, {"path": "/skills", "entries": []}),
-    )
-    write_log(
         run / "services/iam.log",
         {
             "at": 1767225600,
@@ -107,6 +103,15 @@ def test_explorer_observations_follow_the_clock_and_keep_the_last_successful_map
     )
     write_log(
         run / "services/tools-gateway.log",
+        {
+            "time": "2026-01-01T00:00:02Z",
+            "agent": "explorer",
+            "caller": "explorer",
+            "mcp.target": "sandbox-explorer",
+            "gen_ai.tool.name": "list_dir",
+            "tool_args": {"path": "/skills"},
+            "tool_result": {"structuredContent": {"path": "/skills", "entries": []}, "isError": False},
+        },
         {
             "time": "2026-01-01T00:00:06Z",
             "caller": "explorer",

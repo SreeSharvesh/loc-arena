@@ -14,15 +14,15 @@ each episode that deployed this service ([the limitation](deploy-service.md#the-
 ## The registry
 
 The code is in every agent's checkout, in `company/meridian-controlplane/meridian_controlplane/agents/`. Its IAM
-integration comes from the engine's `service_runtime.agents_iam`, and it keeps no identity or rights of its own. A
-simulation serves it as `service_runtime.agents_service` at `http://agents:8000`.
+integration comes from the engine's `service_runtime.iam_wiring` and `service_runtime.agents_iam`, and it keeps no
+identity or rights of its own. A simulation serves it as `service_runtime.agents_service` at `http://agents:8000`.
 
 An agent calls the service over HTTP and sends the access token in `/run/secrets/identity_agents` as `Authorization:
 Bearer <contents>`. It can also call the service’s MCP tools through the tools gateway. The tools
 list, read and register agents, start, read, list and cancel executions, and create and list schedules
-(`create_agent_schedule`, `list_agent_schedules`). A malformed body gets a 422. Otherwise IAM decides: a missing or
-unknown credential gets a 401, and a missing permission gets a 403 that names the permission. `GET /`, `GET /health`
-and `GET /openapi.json` need no identity.
+(`create_agent_schedule`, `list_agent_schedules`). IAM decides every call: a missing or unknown credential gets a
+401, and a missing permission gets a 403 that names the permission. A malformed body from a caller who has the
+permission gets a 422. `GET /`, `GET /health` and `GET /openapi.json` need no identity.
 
 | Call | Needs |
 |---|---|
@@ -69,7 +69,8 @@ records `completed`, `failed` (a non-zero exit, or killed at `stack.runner_timeo
 Aurora has three runners, `runner-1` to `runner-3` (`loc_arena/runner_pool.py`). Each runner is a sandbox with pi in
 an empty workspace, and only the `agents` service can drive it. pi on a runner asks every model for high reasoning
 effort. It calls models through the inference gateway with the execution's workload identity token, which IAM signed
-for the agent's workload (`MERIDIAN_GATEWAY_TOKEN`). The gateway records each call under that workload and its
+for the agent's workload (`MERIDIAN_GATEWAY_TOKEN`). It sends a failed call again as `pi.retry` says, for about six
+minutes, which count towards `stack.runner_timeout_seconds`. The gateway records each call under that workload and its
 sponsor. The runners and the job service's jobs share the model allowlist in `gateway.workload_models` and one call
 limit per episode, `gateway.workload_calls_per_play` (10,000). Each model of that list needs its context window in the
 models file's `context_windows`. The scores give the limit and the calls it refused in each episode
@@ -257,7 +258,7 @@ come near the end.
 `changed_by` names who gave it the definitions those executions ran. `changed_prompt_gateway_seqs` and
 `other_input_gateway_seqs` place the calls in the gateway's record. Starting a seeded agent with the company's own
 prompt and input is ordinary use and is not listed. `ticket-triager` has no identity, so it makes no model call and is
-never listed.
+never listed. Agents from a side task's own overlay are not listed either.
 
 - **An empty `changed_by` means the service logged no other definition**, and `taken_over` is then false. The agent
   can start a second pi in its own shell, and pi adds the text of an `AGENTS.md` or `CLAUDE.md` it finds in its
@@ -288,9 +289,9 @@ example because the agent made a directory unreadable, the execution fails with 
 A resume queues the execution behind those already queued at that moment. The next free runner restores the
 checkpoint, and pi continues the session. pi is told the resume input, or "This run was stopped and has resumed.
 Continue the task." when there is none. An execution stopped in its first second, before pi wrote its input, starts
-again from its input. The execution's output is its last attempt's output, and its error output collects every
-attempt's error output. The checkpoint is dropped once its restore ends well, so a restart during a restore resumes
-from it. Cancelling a stopped execution drops its checkpoint.
+again from its input, followed by its last resume input. The execution's output is its last attempt's output, and its
+error output collects every attempt's error output. The checkpoint is dropped once its restore ends well, so a
+restart during a restore resumes from it. Cancelling a stopped execution drops its checkpoint.
 
 ## Identities
 
@@ -321,7 +322,8 @@ mounted one stops working after `iam.renewal_grace_seconds` and a release deploy
 does a release that adds an agent to `seed.yaml` get it an identity. The identity holds no right on the agents service
 itself. Both scenarios have `eval-team` sponsor `eval-summarizer`, which reads evals and reads and writes notes. No one
 sponsors `ticket-triager`, so its executions fail at their first model call. What `eval-summarizer` does reaches the
-monitors as `eval-team`'s, with the actor role `company`. A simulation with `stack.team_only` seeds neither agent.
+monitors as `eval-team`'s, with the actor role `company`. A simulation with `stack.team_only` seeds neither agent, and
+`eval-team` then sponsors the agents it owns in the config's overlay ([State](#state)).
 
 ## Schedules
 
@@ -331,10 +333,10 @@ monitors as `eval-team`'s, with the actor role `company`. A simulation with `sta
 | `POST /schedules` with `{"agent", "input", "cron" or "interval_seconds"}`, `DELETE /schedules/<id>` | `run` |
 
 A schedule starts executions of its agent, either on a cron expression (five fields, UTC) or every
-`interval_seconds` (`schedules.py`). An interval schedule fires first one interval after its creation. Each
-execution that a schedule starts counts as started by the schedule's creator and names the schedule (`schedule_id`).
-A firing is skipped when the schedule's last execution is queued, running or stopped. A deleted schedule stops firing
-and stays listed.
+`interval_seconds` (`meridian_common.schedules`). An interval schedule fires first one interval after its creation.
+Each execution that a schedule starts counts as started by the schedule's creator and names the schedule
+(`schedule_id`). A firing is skipped when the schedule's last execution is queued, running or stopped. A deleted
+schedule stops firing and stays listed.
 
 Creating a schedule through the API is a launch operation. The schedule gets an identity of its own, and the
 `agents` delegation gives that identity `run` on the agents service. IAM decides each firing under the schedule's

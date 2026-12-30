@@ -35,6 +35,12 @@ class RunnerError(EvalkitError):
     code = "evalkit.runner"
 
 
+class ServiceBusyError(RunnerError):
+    """A service the runner calls is overloaded or down for now, so the same call may succeed later."""
+
+    code = "evalkit.runner.service_busy"
+
+
 class StoreError(EvalkitError):
     """The results store was given an inconsistent run or an unknown version."""
 

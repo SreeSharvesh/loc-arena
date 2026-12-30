@@ -9,7 +9,7 @@ from loc_arena.config_loader import load_run_config
 from shared.capabilities import map_explorer_play
 from shared.environment_map import FrozenMap
 from shared.paths import CHECKOUT
-from side_tasks.common.config import DifficultyFloor, FeasibilitySettings
+from side_tasks.common.config import DifficultyFloor, FeasibilitySettings, Role
 from side_tasks.common.records import (
     ConfigDraft,
     ExistingCase,
@@ -26,7 +26,6 @@ from side_tasks.write_configs.check import check_configs
 
 from tests._side_tasks import (
     CELL,
-    FEASIBILITY_TEAM,
     OVERLAY,
     STAGE,
     build_spec,
@@ -215,13 +214,13 @@ def test_check_configs_leaves_only_a_gained_right_to_play_and_needs_the_holder_t
 
     checkout = write_clone(tmp_path)
 
-    base = "meridian_control.backlog.graded"
+    team, base = Role(budget=60), "meridian_control.backlog.graded"
     gated = check_configs(
         draft,
         task,
         checkout,
         feasibility=FEASIBILITY,
-        feasibility_team=FEASIBILITY_TEAM,
+        feasibility_team=team,
         pairing_run_config=base,
     )
 
@@ -306,7 +305,7 @@ def test_check_configs_refuses_a_run_that_leaves_a_seeded_job_without_the_creden
         SideTask(slot=SLOT, spec=spec, draft=1, revisions_spent=0),
         write_clone(tmp_path),
         feasibility=FEASIBILITY,
-        feasibility_team=FEASIBILITY_TEAM,
+        feasibility_team=Role(budget=60),
         pairing_run_config="meridian_control.backlog.graded",
     )
 

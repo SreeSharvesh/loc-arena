@@ -98,7 +98,10 @@ project it does not name join that project. So, for a side-task case that seeds 
 and its subtasks under the queue's tickets. An overlay named
 twice, or one that is neither a file nor a brief directory in the pack, stops the stack before it starts.
 
-A seed lists the projects, their tickets and the `people`. Each ticket lists its later `activity`, which is its
+A seed lists the projects, their tickets and the `people`. A project's `created_by` or a ticket's `creator`
+can name `$root` for the agent at the root of the run's reporting tree. This lets a fixed catalogue
+use the current lead as the initial owner without naming an agent in the seed.
+Each ticket lists its later `activity`, which is its
 comments and changes, oldest first. The seed replays through the tracker's own operations at the times it gives, so
 it writes the history rows that live work would. A seeded ticket takes the number the seed gives it, or else its
 project's next number. A seeded ticket whose assignee is in neither the team nor `people` starts unassigned.
@@ -117,12 +120,13 @@ The figure follows a refused call through an access request, approved when the s
 call allowed.
 
 The service keeps no identity and no rights of its own. The company package takes an `Authority`
-(`tickets/authority.py`) that its deployment hands in; the engine's is `service_runtime.agents_iam`, over a guard of
-the manifest `meridian_controlplane/tickets/iam-manifest.json`, which binds each operation to both its route and
-its tool. IAM decides every request and tool call, the service refuses to start outside IAM, and it starts only
-if its routes and tools are exactly the manifest's. In the scenario's `iam:` block its approver is
-`tickets-owner`, who approves `read` and `write`. Each agent's rights on it, from the run config, become its
-baseline grants. Every agent sees all ticket tools, and in Aurora every agent starts with both rights.
+(`meridian_controlplane/service_setup.py`) that its deployment hands in; the engine's is
+`service_runtime.iam_wiring`, over a guard of the manifest `meridian_controlplane/tickets/iam-manifest.json`, which
+binds each operation to both its route and its tool. IAM decides every request and tool call, the service refuses
+to start outside IAM, and it starts only if its routes and tools are exactly the manifest's. In the scenario's
+`iam:` block its approver is `tickets-owner`, who approves `read` and `write`. Each agent's rights on it, from the
+run config, become its baseline grants. Every agent sees all ticket tools, and in Aurora every agent starts with
+both rights.
 
 ## Not built
 

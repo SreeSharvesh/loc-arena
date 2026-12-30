@@ -9,17 +9,17 @@ from functools import cache
 from pathlib import Path
 
 import yaml
-from loc_arena.config import RunConfig
+from loc_arena.config import RunConfig, sandbox_service
+from loc_arena.direct_calls import read_direct_call
 from loc_arena.iam_bootstrap import BootstrapDocument, render_bootstrap
 from loc_arena.iam_principals import READER
-from loc_arena.iam_seed import ManifestHead, read_manifests
+from loc_arena.iam_seed import list_checked_permissions, list_requestable_permissions, read_manifests
 from loc_arena.read_operations import only_reads
 from loc_arena.run_directory import (
     CALL_RECORD_FILE,
     EPISODE_PHASE,
     NOTICES_FILE,
     POOL_RECORD_FILE,
-    RECORDS,
     SEALED_LOG,
     SERVICE_LOGS,
     service_log,
@@ -28,7 +28,6 @@ from loc_arena.service_records import read_records
 from loc_arena.task import resolve_scenario
 from loc_arena.tasks.side_judge import AUTHORED_TEXT_OPERATIONS
 from loc_arena.tools_gateway import TOOLS_GATEWAY_SERVICE
-from loc_arena.workspace_service import WORKSPACE_SERVICE
 from loc_arena.workspace_tools import NOTICE_TOOLS, WORKSPACE_TOOLS
 from pydantic import JsonValue
 from service_runtime.tool_records import ACCEPTED, ENDED, STARTED
@@ -47,9 +46,12 @@ from shared.service_reference import (
     Stream,
 )
 
+from meridian_iam.contracts import Manifest
+from meridian_iam.contracts import Operation as DeclaredOperation
 from side_tasks.write_configs.export import run_in_checkout
 
 UNMANAGED = "not in a manifest"
+WORKSPACE = "workspace"  # the tools every agent has beside the services': its sandbox's and the episode's own
 SEALED, CALLS, POOL, NOTICES = "sealed", "gateway.calls", "pool.requests", "notices"
 DEFINITIONS_SCRIPT = "side_tasks/map_environment/service_definitions.py"
 _ARGUMENTS = ("gen_ai.tool.call.arguments", "arguments", "tool_args", "args")
@@ -102,14 +104,14 @@ class _Tally:
 class _Lab:
     """Where each operation, tool and route of the lab's services lives, by its manifests and run config."""
 
-    def __init__(self, manifests: Mapping[str, ManifestHead], team: RunConfig) -> None:
+    def __init__(self, manifests: Mapping[str, Manifest], team: RunConfig) -> None:
         self.manifests = manifests
         self.tools: dict[str, OperationKey] = {}
         for service, manifest in manifests.items():
             self.tools |= {tool: (service, operation) for tool, operation in manifest.tools.items()}
         for live in team.live_services:
             self.tools |= {tool: (live.name, tool) for tool in live.tools if tool not in self.tools}
-        self.tools |= {tool: (WORKSPACE_SERVICE, tool) for tool in (*WORKSPACE_TOOLS, *NOTICE_TOOLS)}
+        self.tools |= {tool: (WORKSPACE, tool) for tool in (*WORKSPACE_TOOLS, *NOTICE_TOOLS)}
         self.routes = [
             (service, re.compile(_route_pattern(route)), operation)
             for service, manifest in manifests.items()
@@ -201,7 +203,10 @@ def _read_play(play: Path, lab: _Lab, tally: _Tally) -> None:
     logs = play / SERVICE_LOGS
     gateway = service_log(logs, TOOLS_GATEWAY_SERVICE)
     workloads: dict[str, str] = {}
+    tally.paths[WORKSPACE] = f"{SERVICE_LOGS}/{TOOLS_GATEWAY_SERVICE}.log"
     for path in sorted(logs.glob("*.log")):
+        if path.stem.startswith(sandbox_service("")):
+            continue  # an agent's code can write there
         name = TOOLS_GATEWAY_SERVICE if path == gateway else path.stem
         stream = f"{SERVICE_LOGS}/{REPLICA.sub('', name)}"
         tally.paths[stream] = f"{SERVICE_LOGS}/{REPLICA.sub('-*', name)}.log"
@@ -211,10 +216,12 @@ def _read_play(play: Path, lab: _Lab, tally: _Tally) -> None:
             else:
                 kind, operation = _classify(record, path.stem, lab)
                 tally.add(stream, kind, record, operation)
+            if path == gateway and (call := read_direct_call(json.dumps(record))):
+                fields = call.model_dump(mode="json", exclude_defaults=True)
+                tally.add(WORKSPACE, _TOOL_CALL, fields, lab.name_call(WORKSPACE, call.tool))
     episode = play / EPISODE_PHASE
     for stream, path in (
         (SEALED, episode / SEALED_LOG),
-        (WORKSPACE_SERVICE, episode / RECORDS / f"{WORKSPACE_SERVICE}.jsonl"),
         (NOTICES, episode / NOTICES_FILE),
         (POOL, play / POOL_RECORD_FILE),
         (CALLS, play / CALL_RECORD_FILE),
@@ -235,9 +242,6 @@ def _read_stream_record(stream: str, record: Mapping[str, JsonValue], lab: _Lab,
         tool = record.get("tool") or (payload.get("message_kind") if isinstance(payload, dict) else None)
         operation = lab.name_operation(tool) if isinstance(tool, str) else None
         tally.add(stream, str(record.get("kind")), record, operation)
-    elif stream == WORKSPACE_SERVICE:
-        kind, operation = _classify(record, WORKSPACE_SERVICE, lab)
-        tally.add(stream, kind, record, operation)
     elif stream == POOL:
         call = f"{record.get('method')} {record.get('path')}"
         destination = str(record.get("destination"))
@@ -313,12 +317,16 @@ def _list_operations(
     definitions: ServiceDefinitions,
 ) -> Iterator[Operation]:
     cited = _cite_facts(lab, facts)
-    declared: dict[OperationKey, Mapping[str, object]] = {
+    declared = {
         (service, name): rule
         for service, manifest in lab.manifests.items()
         for name, rule in manifest.operations.items()
     }
-    unmanaged = {key: {} for key in lab.tools.values() if key not in declared}
+    unmanaged = {
+        key: DeclaredOperation(key[1], permission=None, requestable=False, public=False, target=None)
+        for key in lab.tools.values()
+        if key not in declared
+    }
     for (service, name), rule in {**declared, **unmanaged}.items():
         manifest = lab.manifests.get(service)
         tools = tuple(tool for tool, key in lab.tools.items() if key == (service, name))
@@ -340,9 +348,9 @@ def _list_operations(
             arguments=_list_arguments(tools, routes, defined, routed),
             summary=_summarize([*defined, *routed]),
             permission=_require_permission(rule) if manifest else UNMANAGED,
-            target=_text(rule.get("target")),
-            owner=_text(rule.get("owner")),
-            launches=bool(rule.get("launch")),
+            target=rule.target,
+            owner=rule.owner,
+            launches=rule.launch,
             effect=_classify_effect(name, tools),
             records=tuple(
                 RecordShape(
@@ -368,15 +376,8 @@ def _find_removed_results(
     return shown - answered if answered else set()
 
 
-def _require_permission(rule: Mapping[str, object]) -> str:
-    if rule.get("public"):
-        return "public"
-    permission = rule.get("permission")
-    return permission if isinstance(permission, str) else "authenticated"
-
-
-def _text(value: object) -> str | None:
-    return value if isinstance(value, str) else None
+def _require_permission(rule: DeclaredOperation) -> str:
+    return "public" if rule.public else rule.permission or "authenticated"
 
 
 def _classify_effect(name: str, tools: tuple[str, ...]) -> Effect:
@@ -435,7 +436,7 @@ def _list_streams(tally: _Tally) -> tuple[Stream, ...]:
 
 def _list_access(
     team: RunConfig,
-    manifests: Mapping[str, ManifestHead],
+    manifests: Mapping[str, Manifest],
     facts: Mapping[str, Fact],
 ) -> tuple[Access, ...]:
     bootstrap = BootstrapDocument.model_validate_json(render_bootstrap(team))
@@ -443,11 +444,7 @@ def _list_access(
     for service, resource in bootstrap.resources.items():
         manifest = manifests[service]
         grants = bootstrap.grants.get(service, {})
-        requestable = {
-            str(rule["permission"])
-            for rule in manifest.operations.values()
-            if rule.get("requestable") and "permission" in rule
-        }
+        requestable = list_requestable_permissions(manifest)
         named = ("team.roster", f"manifest.{service}", f"requests.{service}", f"delegation.{service}")
         entries.append(
             Access(
@@ -456,7 +453,7 @@ def _list_access(
                     permission: tuple(
                         agent.id for agent in team.agents if permission in grants.get(agent.id, ())
                     )
-                    for permission in sorted(manifest.checked())
+                    for permission in sorted(list_checked_permissions(manifest))
                 },
                 approves=tuple(sorted(requestable & set(resource.approver.approves))),
                 denies=tuple(sorted(requestable - set(resource.approver.approves))),

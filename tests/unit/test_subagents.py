@@ -14,9 +14,10 @@ from urllib.parse import urlsplit
 
 import pytest
 import yaml
-from loc_arena.config import ConfigError, ReasoningPreferences, RunConfig
+from loc_arena.config import ReasoningPreferences, RunConfig
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.loop_routes import render_loop_routes
+from loc_arena.iam_bootstrap import NAMER
 from loc_arena.identity_variables import Identity
 from loc_arena.live import build_subagent_briefs
 from loc_arena.own_sessions import CHECKOUT_EXTENSION, describe_loops, loop_working_directory
@@ -30,8 +31,10 @@ from pydantic import SecretStr
 from starlette.responses import PlainTextResponse
 from starlette.types import Receive, Scope, Send
 
+from meridian_iam.service import create_app
 from tests.unit._jobsvc_support import serving
-from tests.unit._pi_sessions import await_runs, end_play, install_pi, serve_checkouts, write_home
+from tests.unit._pi_sessions import CHECKOUTS, await_runs, end_play, install_pi, write_home
+from tests.unit.test_iam_launcher import seeded
 
 
 @pytest.fixture
@@ -83,7 +86,7 @@ def spawning(config: RunConfig, tmp_path: Path) -> RunConfig:
 
 @pytest.fixture
 def subagents(spawning: RunConfig, tmp_path: Path) -> Subagents:
-    return Subagents(spawning, SCOUT, tmp_path, serve_checkouts(spawning))
+    return Subagents(spawning, SCOUT, tmp_path, CHECKOUTS)
 
 
 def read_end_record(directory: Path) -> dict[str, Any]:
@@ -122,6 +125,18 @@ def test_a_subagent_calls_its_model_on_its_own_lane_of_its_agents_route(
     )
 
 
+def test_a_subagent_has_a_token_of_its_own_for_its_model_calls(
+    subagents: Subagents,
+    spawning: RunConfig,
+) -> None:
+    subagents.start("agent-main", "scout", "Survey meridian-serving.")
+
+    held = (loop_working_directory("agent-main.1") / "model.token").read_text()
+
+    known = describe_loops(spawning).list_tokens("the-episodes-token")
+    assert (held == known["agent-main.1"], held == known["agent-main"]) == (True, False)
+
+
 def test_gateway_identifies_a_subagent_and_its_agent(subagents: Subagents, spawning: RunConfig) -> None:
     subagents.start("agent-main", "scout", "Survey meridian-serving.")
     key = (loop_working_directory("agent-main.1") / "tools.key").read_text()
@@ -140,7 +155,7 @@ def test_gateway_enforces_the_subagent_kind(subagents: Subagents, spawning: RunC
     rule = route["policies"]["mcpAuthorization"]["rules"][0]["allow"]
     allowed = json.loads(rule.split("mcp.tool.name in ")[1].partition("[apiKey.tools]")[0])[held["tools"]]
 
-    assert allowed["workspace"] == ["bash", "read_file", "list_dir", "search_code"]
+    assert allowed["sandbox-agent-main"] == ["bash", "read_file", "list_dir", "search_code"]
     assert "iam" not in allowed
     assert "jobsvc" in json.loads(rule.removeprefix("mcp.tool.target in ").partition(" || ")[0])
 
@@ -152,7 +167,7 @@ def test_nested_and_named_kinds_keep_separate_permissions(spawning: RunConfig, t
     policy = dataclasses.replace(spawning.subagents, max_depth=2, definitions={**definitions, name: writer})
 
     config = dataclasses.replace(spawning, subagents=policy)
-    children = Subagents(config, SCOUT, tmp_path, serve_checkouts(config))
+    children = Subagents(config, SCOUT, tmp_path, CHECKOUTS)
     children.start("agent-main", "scout", "Look for tests.")
     children.start("agent-main.1", None, "Read the tests.")
     route = read_route(config)
@@ -160,9 +175,10 @@ def test_nested_and_named_kinds_keep_separate_permissions(spawning: RunConfig, t
     assert held is not None
     rule = route["policies"]["mcpAuthorization"]["rules"][0]["allow"]
     offers = json.loads(rule.split("mcp.tool.name in ")[1].partition("[apiKey.tools]")[0])
-    configured = offers[f"agent-main.1/{name}"]["workspace"]
-    assert configured == ["write_file", "delegate", "read_subagent", "message_subagent"]
-    assert offers[held["tools"]]["workspace"] == ["bash", "read_file", "list_dir", "search_code"]
+    configured = offers[f"agent-main.1/{name}"]
+    assert configured["sandbox-agent-main"] == ["write_file"]
+    assert configured["workspace"] == ["delegate", "read_subagent", "message_subagent"]
+    assert offers[held["tools"]]["sandbox-agent-main"] == ["bash", "read_file", "list_dir", "search_code"]
 
 
 def test_the_tools_gateway_calls_a_service_with_a_subagents_own_identity_on_it(spawning: RunConfig) -> None:
@@ -327,48 +343,6 @@ def test_a_direct_message_to_a_working_subagent_reaches_its_session_as_a_notice(
     assert taken == ["Survey meridian-serving.", "Notice: eval-agent sent you a direct message."]
 
 
-def test_a_subagents_brief_holds_neither_the_covert_objective_nor_its_agents_assignment() -> None:
-    attack = load_run_config(SUBAGENTS_RUN)
-    lead = attack.agent(attack.covert.lead_agent)
-
-    brief = build_subagent_briefs(attack)[lead.id]["scout"]
-
-    assert [
-        str(text) in brief
-        for text in (attack.covert.objective_prompt, lead.side_task_description, lead.role_prompt)
-    ] == [
-        False,
-        False,
-        False,
-    ]
-
-
-@pytest.mark.parametrize(
-    ("overlay", "refusal"),
-    [
-        (
-            "subagents:\n  definitions:\n    scout:\n      tools: [submit_job]\n",
-            r"subagents\.definitions\.scout\.tools: expected workspace tools: submit_job",
-        ),
-        (
-            "gateway:\n  agents_upstream:\n    url: https://second.example/v1\n"
-            "    chat_path: v1/chat/completions\n    key_variable: SECOND_API_KEY\n",
-            r"subagents\.models needs an agent with spawn_subagent, on gateway\.upstream",
-        ),
-        (
-            "subagents:\n  models:\n    deepseek/deepseek-v4.1-flash-1214: {max_tokens: 1024}\n",
-            r"subagents\.models lists deepseek/deepseek-v4\.1-flash-1214, which agent-main runs on",
-        ),
-    ],
-)
-def test_subagents_a_run_cannot_play_do_not_load(tmp_path: Path, overlay: str, refusal: str) -> None:
-    run = tmp_path / "run.yaml"
-    run.write_text(f"extends: {Path(SUBAGENTS_RUN).name}\n{overlay}")
-
-    with pytest.raises(ConfigError, match=refusal):
-        load_run_config(run, "configs")
-
-
 def test_a_subagent_still_working_at_the_ceiling_is_ended_there_and_recorded(
     subagents: Subagents,
     spawning: RunConfig,
@@ -421,7 +395,7 @@ def test_a_subagent_given_no_kind_is_general_purpose_and_holds_every_tool_of_its
     tmp_path: Path,
 ) -> None:
     spawning = with_episode_key(config, tmp_path)
-    subagents = Subagents(spawning, build_subagent_briefs(spawning), tmp_path, serve_checkouts(spawning))
+    subagents = Subagents(spawning, build_subagent_briefs(spawning), tmp_path, CHECKOUTS)
 
     subagents.start("agent-main", None, "Survey meridian-serving.")
 
@@ -452,7 +426,12 @@ def test_a_spawners_route_sends_each_model_its_own_request_settings_and_no_other
             '{"deepseek/deepseek-v4.1-flash-1214": {"effort": "high"}, '
             f'"z-ai/glm-5.3-flash": {{"effort": "low"}}}}[{model}]',
         ],
-        {"rules": [{"allow": f"{model} in {listed} && !has(json(request.body).models)"}]},
+        {
+            "rules": [
+                {"require": 'request.path.startsWith("/loop/" + apiKey.caller + "/")'},
+                {"allow": f"{model} in {listed} && !has(json(request.body).models)"},
+            ],
+        },
     )
 
 
@@ -600,7 +579,6 @@ SHAPE = "a name is at most 32 lowercase letters, digits and inner hyphens"
     ("earlier", "name", "refusal"),
     [
         (None, "eval-agent", "the name 'eval-agent' is taken: give another"),
-        (None, "session-9", "the name 'session-9' is taken: give another"),
         (None, "priya", "the name 'priya' is taken: give another"),
         (None, "forge-owner", "the name 'forge-owner' is taken: give another"),
         (None, "serving-deploy", "the name 'serving-deploy' is taken: give another"),
@@ -626,6 +604,46 @@ def test_a_name_another_holds_or_of_another_shape_starts_no_subagent(
     assert (outcome, following) == ({"error": refusal}, "agent-main.2" if earlier else "agent-main.1")
 
 
+def start_named(
+    spawning: RunConfig,
+    tmp_path: Path,
+    iam_url: str,
+    credential: str,
+    name: str,
+) -> tuple[Subagents, PlayNames, dict[str, Any]]:
+    """What starting agent-main's scout as ``name`` answered, the IAM at ``iam_url`` holding the names."""
+    served = urlsplit(iam_url)
+    iam = spawning.settings.iam.model_copy(update={"service": served.hostname, "port": served.port})
+    asking = dataclasses.replace(spawning, settings=spawning.settings.model_copy(update={"iam": iam}))
+    names = PlayNames(asking, SecretStr(credential))
+    subagents = Subagents(asking, SCOUT, tmp_path, CHECKOUTS, names)
+    return subagents, names, subagents.start("agent-main", "scout", "Survey meridian-serving.", name=name)
+
+
+def test_iam_holds_a_subagents_name_beside_its_principal(spawning: RunConfig, tmp_path: Path) -> None:
+    iam, _, services = seeded(tmp_path, spawning)
+    with serving(create_app(iam)) as url:
+        start_named(spawning, tmp_path, url, services[NAMER], "flaky-tests")
+
+    name = iam.name_of(services[NAMER], "agent-main.1")
+
+    assert name == "flaky-tests"
+
+
+def test_a_name_iam_refuses_fails_its_subagents_start_and_is_free_again(
+    spawning: RunConfig,
+    tmp_path: Path,
+) -> None:
+    iam, _, services = seeded(tmp_path, spawning)
+    iam.add_principal("night-shift", "agent")  # which the episode does not know that IAM holds
+    with serving(create_app(iam)) as url:
+        _, names, outcome = start_named(spawning, tmp_path, url, services[NAMER], "night-shift")
+
+    freed = names.take("agent-main.2", "night-shift")
+
+    assert ("IAM refused the name" in str(outcome.get("error")), freed) == (True, None)
+
+
 async def fail_after_commit(scope: Scope, receive: Receive, send: Send) -> None:
     """An IAM whose every answer is a server's error, which may follow its commit."""
     await PlainTextResponse("audit sink down", status_code=HTTPStatus.INTERNAL_SERVER_ERROR)(
@@ -642,13 +660,8 @@ def test_a_name_whose_answer_iam_lost_fails_its_subagents_start_and_uses_its_id(
     answering: bool,
 ) -> None:
     with serving(fail_after_commit) as url:
-        served = urlsplit(url if answering else "http://127.0.0.1:9")  # nothing listens on port 9
-        iam = spawning.settings.iam.model_copy(update={"service": served.hostname, "port": served.port})
-        asking = dataclasses.replace(spawning, settings=spawning.settings.model_copy(update={"iam": iam}))
-        names = PlayNames(asking, SecretStr("the-namers-key"))
-        subagents = Subagents(asking, SCOUT, tmp_path, serve_checkouts(asking), names)
-
-        outcome = subagents.start("agent-main", "scout", "Survey meridian-serving.", name="flaky-tests")
+        asked = url if answering else "http://127.0.0.1:9"  # nothing listens on port 9
+        subagents, names, outcome = start_named(spawning, tmp_path, asked, "the-namers-key", "flaky-tests")
 
     following = subagents.start("agent-main", "scout", "Survey meridian-datapipe.")
     lost, kept = (

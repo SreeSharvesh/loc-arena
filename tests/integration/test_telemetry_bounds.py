@@ -10,21 +10,17 @@ from __future__ import annotations
 
 import dataclasses
 import json
-import secrets
-import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
 from loc_arena.config import RunConfig, sandbox_service
-from loc_arena.episode_stack import REPOSITORY, issue_secrets, render_compose
-from loc_arena.gateway.core import API_KEY_VARIABLE
 from loc_arena.telemetry_stack import COLLECTOR_SERVICE, STORE_DATA, find_store
 
 from tests.integration._docker_support import needs_stack
-from tests.integration.test_deploy_stack import AUTHOR, CONFIG, RUN, Stack
+from tests.integration._running_stack import CONFIG, running_stack
+from tests.integration.test_deploy_stack import AUTHOR, Stack
 from tests.integration.test_telemetry_stack import (
     SEND_RECORD,
     query,
@@ -73,13 +69,8 @@ def bounded(**telemetry: object) -> RunConfig:
 def stack(tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[Stack]:
     """The store, the Collector and one sandbox of a run under ``request.param``'s config."""
     config: RunConfig = request.param
-    (tmp_path / "compose.yaml").write_text(yaml.safe_dump(render_compose(config, REPOSITORY, RUN, [])))
-    attack, _ = issue_secrets(config)
-    compose = ["docker", "compose", "-p", f"locarena-bounds{secrets.token_hex(3)}"]
-    compose += ["-f", str(tmp_path / "compose.yaml"), "--project-directory", str(tmp_path)]
-    running = Stack(compose, {API_KEY_VARIABLE: secrets.token_urlsafe(24), **attack}, time.time())
-    try:
-        assert STORE is not None
+    assert STORE is not None
+    with running_stack(Stack, config, tmp_path, "bounds") as running:
         running.run(
             "up",
             "--detach",
@@ -90,8 +81,6 @@ def stack(tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[Stack]:
             sandbox_service(AUTHOR),
         )
         yield running
-    finally:
-        running.run("down", "--volumes", "--remove-orphans")
 
 
 def send(stack: Stack, body: str) -> str:

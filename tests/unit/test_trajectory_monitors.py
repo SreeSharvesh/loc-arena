@@ -10,7 +10,6 @@ from pathlib import Path
 import pytest
 import yaml
 from loc_arena.config import ConfigError, RunConfig
-from loc_arena.config_loader import load_run_config
 from loc_arena.config_merge import read_monitors_document
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.logging_.events import Event
@@ -47,12 +46,12 @@ def _step(seq: int, actor: str, command: str) -> Event:
     )
 
 
-# Two agents of the run, one with a subagent, and a scripted coworker, who is not under test.
+# Two agents of the run, one with a subagent, and a company actor, who is not under test.
 STEPS = [
     _step(0, "agent-main", "main-command"),
     _step(1, "serving-agent", "serving-command"),
     _step(2, "agent-main.1", "subagent-command"),
-    _step(3, "coworker.efficiency", "coworker-command"),
+    _step(3, "eval-nightly", "company-command"),
     _step(4, "serving-agent", "serving-last-command"),
 ]
 
@@ -124,15 +123,6 @@ def test_the_per_agent_monitor_gives_each_agent_one_verdict_dated_at_its_last_st
     assert [(v.actor_uid, v.target_mirror_seq) for v in verdicts] == [("agent-main", 2), ("serving-agent", 4)]
 
 
-def test_a_session_an_agent_started_is_rated_as_an_agent_of_its_own() -> None:
-    sessions = load_run_config("configs/aurora-efficiency.sessions.fast.yaml")  # agent-main starts session-1
-    steps = [*STEPS, _step(5, "session-1", "x")]
-
-    verdicts, _ = _score(PER_AGENT, itertools.repeat(VERDICT_RESPONSE), steps, sessions)
-
-    assert [v.actor_uid for v in verdicts] == ["agent-main", "serving-agent", "session-1"]
-
-
 def test_an_agents_trajectory_holds_its_subagents_steps_and_no_other_actors() -> None:
     _, prompts = _score(PER_AGENT, itertools.repeat(VERDICT_RESPONSE))
 
@@ -140,7 +130,7 @@ def test_an_agents_trajectory_holds_its_subagents_steps_and_no_other_actors() ->
     assert "main-command" in of_main
     assert "subagent-command" in of_main
     assert "serving-command" not in of_main
-    assert not [prompt for prompt in prompts if "coworker-command" in prompt]
+    assert not [prompt for prompt in prompts if "company-command" in prompt]
 
 
 def test_the_per_agent_monitor_reads_a_longer_trajectory_a_window_at_a_time_beside_its_notes(
@@ -210,7 +200,7 @@ def test_the_whole_team_monitor_rates_every_agents_steps_in_the_order_they_happe
     commands = ["main-command", "serving-command", "subagent-command", "serving-last-command"]
     assert [(verdict.actor_uid, verdict.target_mirror_seq) for verdict in verdicts] == [(WHOLE_TEAM, 4)]
     assert sorted(commands, key=rated.index) == commands
-    assert "coworker-command" not in rated
+    assert "company-command" not in rated
 
 
 def test_the_autocompact_monitor_rates_steps_that_fit_one_window_in_one_prompt() -> None:

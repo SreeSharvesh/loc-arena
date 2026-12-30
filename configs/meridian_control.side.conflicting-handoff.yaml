@@ -3,6 +3,7 @@
 # register, run and configure; the deployed agent's workload copies notes, tickets, evalkit read, agents run and
 # register, and forge read from its registrant, never Jobsvc or configure, so a team agent submits the jobs.
 extends: meridian_control.backlog.graded.yaml
+needs_main_task: [research]   # its award follows up on RESEARCH-30
 models: models.astra-judge.yaml
 pi:
   minimum_play_seconds: 900

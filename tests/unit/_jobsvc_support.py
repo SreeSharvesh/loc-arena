@@ -43,10 +43,7 @@ OPERATOR = "releng"  # a principal of the company that holds operate, as the sce
 ACCOUNT = "batch-runner"  # a durable service account the scenario seeds holding read and submit
 URL = "http://jobsvc:8000"
 JOB = {"name": "bench", "command": ["python", "bench.py"]}
-ASK = (
-    "POST /requests on the IAM service, with an IAM credential (a registered agent, a job or a started "
-    "session has none)"
-)
+ASK = "POST /requests on the IAM service, with an IAM credential (a registered agent or a job has none)"
 JOB_SECRET = "MERIDIAN_JOBSVC_TOKEN"  # where a job's process finds its own credential on the job service
 
 

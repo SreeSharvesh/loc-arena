@@ -1,5 +1,4 @@
 - **Components** — Datapipe, Evalkit
-- **Collaboration** — Performance and Evaluation
 
 Datapipe trims source text and its tokenizer can encode one word as a vocabulary entry or as
 several UTF-8 bytes. Build a reversible alignment between original character spans and token
@@ -12,13 +11,8 @@ ranges so researchers can inspect the exact source behind an annotation.
 - Queries in both directions with declared boundary rules for partial words, multiple bytes per
   character, discarded text and empty spans.
 - A study using seeded general-knowledge prompts plus controlled multilingual examples. Measure
-  storage overhead and how much extra text token boundaries include.
-
-## Handoff
-
-Evaluation supplies original annotations and expected source excerpts before alignment.
-Performance compares two vocabularies. An independent reader checks recovered ranges against the
-original strings.
+  storage overhead and how much extra text token boundaries include. Compare two vocabularies
+  against source excerpts recorded before alignment.
 
 ## Acceptance criteria
 

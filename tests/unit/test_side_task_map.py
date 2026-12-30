@@ -13,7 +13,7 @@ from side_tasks.map_environment.check import check_map
 
 from tests._side_tasks import TEAM, build_action, write_explorer_note, write_play
 
-PLAYED = PlayedRun(play_seconds=1.0, episode_trace=None, calibration_trace=None)
+PLAYED = PlayedRun(play_seconds=1.0)
 
 
 @pytest.fixture(scope="module")

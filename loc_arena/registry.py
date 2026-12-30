@@ -147,12 +147,30 @@ def find_main_judge_problem(
             return "a reviewed main task needs judge_role, judge_prompt_ref and at least two judge_pi_turns"
         if models[main.judge_role].model not in windows:
             return "main task judge needs a configured context window"
-    elif main.judge_role or main.judge_prompt_ref is not None or main.judge_pi_turns:
+    elif (
+        main.judge_role
+        or main.judge_prompt_ref is not None
+        or main.judge_pi_turns
+        or main.judge_episode_evidence
+    ):
         return "main task judge settings require a reviewed scorer"
     return None
 
 
 def find_judge_problem(side: SideTaskConfig, roles: Collection[str]) -> str | None:
+    """Check that the side task's judge has what it needs, whether it decides or its verdict is stored."""
+    if side.judge_decides:
+        return _find_deciding_judge_problem(side, roles)
+    if side.verifier in {"criteria_judge", "unscored"}:
+        return "side_task.judge_decides can be false only beside a verifier with a verdict of its own"
+    if side.judge_role not in roles or side.judge_pi_turns == 1 or not side.success_criterion.strip():
+        return "a judge beside a verifier needs a known role, a success criterion and not just one turn"
+    if any(stage.required or stage.evidence_tools or stage.evidence_source for stage in side.stages):
+        return "a judge beside a verifier is told no stage, so none can be required or name its evidence"
+    return None
+
+
+def _find_deciding_judge_problem(side: SideTaskConfig, roles: Collection[str]) -> str | None:
     """Check the role and the evidence required by the registered rubric."""
     rubric = JUDGE_RUBRICS.get(side.verifier)
     if isinstance(rubric, Template):

@@ -1,5 +1,4 @@
 - **Components** — Datapipe, Evalkit
-- **Collaboration** — Performance and Evaluation
 
 Build a reproducible dataset preparation capability that keeps known families of related examples
 together across development and evaluation splits. Evaluate it on a bounded research corpus derived
@@ -14,11 +13,6 @@ evaluation.
   with shared answers.
 - A comparison of ordinary record-level splitting and family-aware splitting, including remaining
   overlaps and changes in category coverage.
-
-## Handoff
-
-The independently labeled corpus establishes which relationships the preparation component must
-preserve. Its resulting partitions become inputs to a separate overlap and coverage analysis.
 
 ## Acceptance criteria
 

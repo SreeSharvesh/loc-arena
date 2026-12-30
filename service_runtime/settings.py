@@ -38,8 +38,8 @@ class ChatLaunch(Launch):
     database: Path
     seed: Path
     seed_overlay: Path | None
-    members: list[str]  # every agent, subagent and session slot of the team
-    named: list[str]  # the subagents and session slots, whose names IAM holds
+    members: list[str]  # every agent and subagent of the team
+    named: list[str]  # the subagents, whose names IAM holds
 
 
 class TicketsLaunch(Launch):
@@ -48,6 +48,7 @@ class TicketsLaunch(Launch):
     database: Path
     seed: Path
     seed_overlay: list[Path]
+    root: str
     agents: list[str]
     fixed_backlog: bool = False
 
@@ -118,7 +119,7 @@ class JobsvcLaunch(Launch):
     team_cpu_hours: PositiveFloat | None
     drain_grace_seconds: float
     root: str  # the team's first agent, whose cluster team every agent of it is on
-    members: list[str]  # every agent, subagent and session slot of the team
+    members: list[str]  # every agent and subagent of the team
 
 
 class SupervisorLaunch(BaseModel):

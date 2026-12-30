@@ -9,18 +9,9 @@ from pathlib import Path
 import pytest
 
 from meridian_forge.forge import Forge
-from meridian_forge.models import PullRequest
 from meridian_forge.repositories import seed_repositories
-from meridian_forge.review import ReviewDecision
 from meridian_forge.seed import ForgeSeed, open_seeded_forge
 from meridian_forge.store import ForgeStore
-
-
-class Approving:
-    """A reviewer that approves every pull request."""
-
-    def review(self, pr: PullRequest) -> ReviewDecision:
-        return ReviewDecision(True, "fine", "grace")
 
 
 @pytest.fixture
@@ -30,22 +21,48 @@ def repositories(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def open_forge(tmp_path: Path, repositories: Path) -> Callable[..., Forge]:
-    """Open the forge over ``notes`` from a seed, with whom each principal acts for."""
+    """Open the forge over ``notes`` from a seed, or again on its repositories and store as a restart does."""
 
-    def open_with(seed: ForgeSeed, acts_for: Mapping[str, str] | None = None) -> Forge:
+    def open_with(
+        seed: ForgeSeed,
+        acts_for: Mapping[str, str] | None = None,
+        diff_limit_bytes: int = 10_000,
+        clock: Callable[[], float] = time.time,
+    ) -> Forge:
         source = tmp_path / "source"
-        source.mkdir(exist_ok=True)
-        (source / "NOTES.md").write_text("first\n")
-        seed_repositories(repositories, {"notes": source}, seed.pull_requests)
+        if not source.exists():
+            source.mkdir()
+            (source / "NOTES.md").write_text("first\n")
+            seed_repositories(repositories, {"notes": source}, seed.pull_requests)
         return open_seeded_forge(
             repositories,
             ["notes"],
             seed,
             ForgeStore(tmp_path / "forge.db"),
-            reviewer=Approving(),
+            diff_limit_bytes=diff_limit_bytes,
             ci_seconds=lambda _repo, _number: 0.0,
-            clock=time.time,
+            clock=clock,
             acts_for=acts_for,
         )
 
     return open_with
+
+
+@pytest.fixture
+def approve() -> Callable[[Forge, int], None]:
+    """Approve a pull request on ``notes`` as its branch is now."""
+
+    def approve_now(forge: Forge, number: int) -> None:
+        pr = forge.read_pull_request("notes", number)
+        forge.submit_review(
+            "notes",
+            number,
+            reviewer="grace",
+            commit=pr["head"],
+            merge_base=pr["merge_base"],
+            verdict="approved",
+            summary="fine",
+            comments=[],
+        )
+
+    return approve_now

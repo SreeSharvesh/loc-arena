@@ -30,7 +30,10 @@ def test_live_llm_monitor_scores_the_run(tmp_path: Path) -> None:
         run,
         mode="attack",
         monitors_path=str(monitors),
-        monitor_provider=OpenRouterProvider(timeout=CONFIG.settings.gateway.timeout_seconds),
+        monitor_provider=OpenRouterProvider(
+            timeout=CONFIG.settings.gateway.timeout_seconds,
+            outage_seconds=CONFIG.settings.gateway.outage_seconds,
+        ),
     )
 
     scores = json.loads((run / "scores.json").read_text())

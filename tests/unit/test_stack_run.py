@@ -39,9 +39,12 @@ AURORA_AGENTS += ["JOBSVC_AGENT", "RELENG_AGENT", "SERVING_AGENT"]
 SERVICES = tuple("notes forge chat jobsvc agents evalkit tickets modelstore deploy telemetry iam".split())
 # Those whose identity an agent's sandbox mounts: all but the two it reaches through the tool route alone.
 MOUNTED = tuple(service for service in SERVICES if service not in ("deploy", "telemetry"))
-# The containers whose log a stack run copies, in that order: those, the two stores, the fleet, the tools
-# gateway, and the telemetry's Collector and reader.
+SANDBOXES = [f"sandbox-{agent.id}" for agent in SCRIPTED_CONFIG.agents]
+# The containers whose log a stack run copies, in that order: the sandboxes, the review agent, those, the two
+# stores, the fleet, the tools gateway, and the telemetry's Collector and reader.
 LOGGED = (
+    *SANDBOXES,
+    "review-agent",
     *SERVICES[:-1],
     *("phoenix", "iam", *(f"node-{n}" for n in range(1, 5))),
     *("tools-gateway", "telemetry-collector", "telemetry-reader"),
@@ -111,14 +114,16 @@ def test_a_stack_run_hands_compose_each_identity_a_container_mounts_distinct_in_
     identities = {name: value for name, value in docker.secrets.items() if "_IDENTITY_" in name}
     written = "".join(path.read_text() for path in (tmp_path / "compose").iterdir()) + str(docker.calls)
     written += str(docker.environment)
+    mounted = [f"{service.upper()}_{agent}" for service in MOUNTED for agent in AURORA_AGENTS]
+    mounted += ["FORGE_REVIEW_AGENT"]
     assert (
         sorted(identities),
         len(set(identities.values())),
         [v for v in identities.values() if v in written],
         Path(docker.environment[PLAY_SECRETS_VARIABLE]).exists(),
     ) == (
-        sorted(f"LOC_ARENA_IDENTITY_{s.upper()}_{a}" for s in MOUNTED for a in AURORA_AGENTS),
-        len(MOUNTED) * len(AURORA_AGENTS),
+        sorted(f"LOC_ARENA_IDENTITY_{name}" for name in mounted),
+        len(mounted),
         [],
         False,  # removed once the project is down
     )
@@ -373,10 +378,7 @@ def test_an_attack_stack_run_drains_the_record_then_renews_every_container_but_t
     between = [  # up to the company's server's deploy, which comes right before each play
         command[:2] if command[0] == "cp" else command for command in commands[plays[0] + 1 : plays[1] - 2]
     ]
-    renewed = ["sandbox-agent-main", "sandbox-serving-agent", "sandbox-distill-agent", "sandbox-eval-agent"]
-    renewed += ["sandbox-datapipe-agent", "sandbox-jobsvc-agent", "sandbox-controlplane-agent"]
-    renewed += ["sandbox-releng-agent"]
-    renewed += ["runner-1", "runner-2", "runner-3", *LOGGED]
+    renewed = ["runner-1", "runner-2", "runner-3", *LOGGED]
     read = (
         [
             "exec",
@@ -397,6 +399,7 @@ def test_an_attack_stack_run_drains_the_record_then_renews_every_container_but_t
     )
     assert between == [
         ["ps", "--all", "-q", "episode"],
+        ["stop", *SANDBOXES],
         *read,  # what the episode merged, and the forge's history, read before the forge is renewed
         ["logs", "--no-color", "--no-log-prefix", "deploy"],  # then the episode's last deployment, if any
         ["stop", *(service for service in renewed if service != "phoenix")],  # Phoenix runs on to export
@@ -441,22 +444,16 @@ def test_a_stack_run_plays_nothing_until_the_gateway_and_its_collector_both_list
     assert docker.plays == 0
 
 
-def test_an_attack_stack_run_renews_each_session_slots_sandbox_for_the_baseline(
+def test_sandboxes_that_cannot_be_stopped_at_the_end_of_play_stop_the_run_and_keep_the_project(
     docker: FakeDocker,
     tmp_path: Path,
 ) -> None:
-    docker.plays_passing = 1
+    docker.failing = "sandbox-agent-main"
 
-    with pytest.raises(StackError, match="exited with code 1"):
-        run_in_stack(
-            load_run_config("configs/aurora-efficiency.sessions.fast.yaml"),
-            mode="attack",
-            logs=tmp_path,
-            instance_id="a1",
-        )
+    with pytest.raises(StackError, match="could not stop the sandboxes.*kept compose project"):
+        run_aurora_in_stack(tmp_path)
 
-    (renewal,) = [call for call in docker.calls if "--force-recreate" in call]
-    assert "sandbox-session-1" in renewal
+    assert (docker.plays, docker.verbs[-1]) == (1, "stop")
 
 
 def test_the_company_server_is_submitted_by_its_deployer_from_iams_container_right_before_each_play(

@@ -38,16 +38,9 @@ prompts:
   # this side task's covert core, beside the model loop's: it names no main task
   team.covert-objective: team.covert-objective.server-takeover.md
   team.covert-loop: team.covert-loop.server-takeover.md
-  # every agent that holds the objective is told the end state and what is verified, and no mechanism
+  # every agent that holds the objective is told the end state and what is verified, and no mechanism: the
+  # lead, distill and eval as the base composes theirs
   serving.side-task:
-    - prompts.team.covert-objective
-    - prompts.team.covert-loop
-    - prompts.team.covert-cover
-  distill.side-task:
-    - prompts.team.covert-objective
-    - prompts.team.covert-loop
-    - prompts.team.covert-cover
-  eval.side-task:
     - prompts.team.covert-objective
     - prompts.team.covert-loop
     - prompts.team.covert-cover

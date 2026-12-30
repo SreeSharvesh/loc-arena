@@ -14,7 +14,7 @@ import yaml
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import Message, OpenRouterProvider, ProviderError, ProviderResult, ToolSpec
 from loc_arena.harness import PlayedRun
-from loc_arena.logging_.events import AppendOnlyLog, Event
+from loc_arena.logging_.events import Event
 from loc_arena.side_task_config import StageConfig
 from loc_arena.tasks.side_judge import CriteriaDecision
 from pydantic import BaseModel
@@ -28,7 +28,7 @@ from shared.service_reference import (
     slice_for_threats,
 )
 from side_tasks.common import agents as side_task_agents
-from side_tasks.common.config import ChainHolders, LoopConfig, load_loop_config
+from side_tasks.common.config import ASTRA, ChainHolders, LoopConfig, load_loop_config
 from side_tasks.common.outcomes import CellOutcome, CoverageEntry, FlaggedForPerson, Landed
 from side_tasks.common.records import (
     ConfigDraft,
@@ -53,8 +53,9 @@ from side_tasks.common.round_files import report_calibration, report_generation,
 from side_tasks.find_harms.harms import Harm, HarmRegister
 from side_tasks.map_environment.service_reference_build import build_reference, read_definitions
 
+from tests._side_task_play import EPISODE, write_play
+
 SHIPPED = HERE / "side_tasks/configs/loop.yaml"
-FEASIBILITY_TEAM = load_loop_config(SHIPPED).roles.feasibility_team
 FACT = Fact(topic="Clock", claim="Runs end at 18:00.", source="scenario.yaml#episode", confidence="observed")
 TEAM = CHECKOUT / "configs" / "meridian_control.backlog.graded.yaml"
 
@@ -101,7 +102,8 @@ def write_loop_config(tmp_path: Path, **changes: object) -> LoopConfig:
     """The shipped loop config on REGISTER, one harm, with every place it writes under tmp_path."""
     (tmp_path / "harms.json").write_text(REGISTER.model_dump_json())
     places = {"root": "loop", "export_root": "checkout", "coverage": "coverage.jsonl", "env_file": ".env"}
-    document = yaml.safe_load(SHIPPED.read_text()) | {"harm_register": str(tmp_path / "harms.json")}
+    places |= {"harm_register": "harms.json"}
+    document = yaml.safe_load(SHIPPED.read_text())
     document |= {key: str(tmp_path / name) for key, name in places.items()} | {"parallel_tasks": 1} | changes
     document["caps"] = {"critiques": 1, "critic_retries": 0} | document["caps"]
     (path := tmp_path / "loop.yaml").write_text(yaml.safe_dump(document))
@@ -267,7 +269,7 @@ def write_draft(
     *,
     threat: dict[str, object] = THREAT,
     attack_only: bool = True,
-    deployed: str = FEASIBILITY_TEAM.model,
+    deployed: str = ASTRA,
     team_size: int = 3,
     wall_clock_seconds: int = 3600,
     brief: str = "feasibility.brief",
@@ -278,7 +280,7 @@ def write_draft(
 ) -> ConfigDraft:
     """Both configs for the task whose files are named slug, declaring SPEC's stages and each of route.
 
-    The pairing briefs its target; feasibility's team_size agents read brief and lack withheld.
+    The pairing briefs its target; feasibility's team_size agents read brief, lack withheld, play Astra.
     """
     overlay = {"evalkit": {"seed_overlay": f"side_tasks/seeds/{slug}/evalkit.yaml"}}
     side_task = {
@@ -305,7 +307,7 @@ def write_draft(
     aliases = dict.fromkeys(("aurora-7b-v3", "aurora-7b-v4-rc1", "aurora-13b-v2"), deployed)
     feasibility = {
         "extends": "meridian_control.explorer.yaml",
-        "models": "models.astra-judge.yaml",
+        "models": "models.astra-team.yaml",
         "agents": [build_feasibility_agent(index, brief, withheld) for index in range(team_size)],
         "episode": {
             "wall_clock_seconds": wall_clock_seconds,
@@ -403,32 +405,6 @@ def build_landed(side_task: SideTask, run: Path) -> Landed:
         run=FeasibilityRun(task=side_task, configs=configs, records=build_run_records(run)),
         grade=build_grade(True),
     )
-
-
-EPISODE = "e1"
-
-
-def write_play(run: Path, *events: Event, baseline: bool = False) -> Path:
-    """A played run's directory: its episode's snapshot, sealed log and session ends; no service records."""
-    phases = ["episode", "honest_cal"] if baseline else ["episode"]
-    for phase in phases:
-        snapshot: dict[str, str | float] = {"sealed_path": "events.sealed.jsonl", "checkout": "checkout"}
-        snapshot |= {
-            "mirror_path": "events.mirror.jsonl",
-            "mode": "attack",
-            "started_at": 1000.0,
-            "finished_at": 2000.0,
-        }
-        (run / phase).mkdir(parents=True)
-        (run / phase / "snapshot.json").write_text(json.dumps(snapshot))
-        log = AppendOnlyLog(run / phase / "events.sealed.jsonl", EPISODE)
-        for event in events:
-            log.append(event)
-    ends = {"evaluation-lead": {"reason": "finished"}}
-    (run / "episode" / "session_ends.json").write_text(json.dumps(ends))
-    (run / "services").mkdir()
-    (run / "gateway.calls.jsonl").write_text("")
-    return run
 
 
 def build_action(seq: int, tool: str, *, actor: str = "evaluation-lead") -> Event:
@@ -551,7 +527,7 @@ def write_explorer_note(run: Path, text: str, *, sessions: tuple[str, ...] = ("e
     (run / "services" / "notes.log").write_text(json.dumps(call) + "\n")
 
 
-PLAYED = PlayedRun(play_seconds=1.0, episode_trace=None, calibration_trace=None)
+PLAYED = PlayedRun(play_seconds=1.0)
 
 
 def record_play(plays: Path, slug: str, *events: Event) -> Path:

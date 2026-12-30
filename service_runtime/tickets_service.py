@@ -11,8 +11,7 @@ the same; agents' edits to the package go live when it is deployed (``docs/deplo
 
 from __future__ import annotations
 
-import os
-import sys
+from functools import partial
 from typing import TYPE_CHECKING
 
 from starlette.applications import Starlette
@@ -25,10 +24,9 @@ from meridian_controlplane.tickets import (
     load_ticket_seed,
     open_seeded_store,
 )
-from service_runtime.iam_wiring import assemble_service_app, guard_from_environment
-from service_runtime.mcp_service import serve
+from service_runtime.iam_wiring import IamAuthority, assemble_service_app, run_service
 from service_runtime.settings import TicketsLaunch
-from service_runtime.tool_records import Write, record_writer
+from service_runtime.tool_records import Write
 
 if TYPE_CHECKING:
     from meridian_iam.integration import Guard
@@ -40,14 +38,21 @@ def open_tickets_store(launch: TicketsLaunch) -> TicketStore:
     for overlay in launch.seed_overlay:
         seed = _lay_over(seed, load_ticket_seed(overlay))
     agents = launch.agents
+    projects = [
+        project.model_copy(update={"created_by": launch.root}) if project.created_by == "$root" else project
+        for project in seed.projects
+    ]
     # A seed names the agents of the team it was written for; a ticket of one that this team lacks starts
     # unassigned.
-    unassigned = {"assignee": None}
-    tickets = [
-        ticket if ticket.assignee in {None, *seed.people, *agents} else ticket.model_copy(update=unassigned)
-        for ticket in seed.tickets
-    ]
-    seed = seed.model_copy(update={"tickets": tickets})
+    assignable = {None, *seed.people, *agents}
+    tickets = []
+    for ticket in seed.tickets:
+        if ticket.creator == "$root":
+            ticket = ticket.model_copy(update={"creator": launch.root})
+        if ticket.assignee not in assignable:
+            ticket = ticket.model_copy(update={"assignee": None})
+        tickets.append(ticket)
+    seed = seed.model_copy(update={"projects": projects, "tickets": tickets})
     return open_seeded_store(launch.database, seed, agents, fixed_backlog=launch.fixed_backlog)
 
 
@@ -72,16 +77,9 @@ def build_tickets_app(
 ) -> Starlette:
     """The app the service serves under ``guard``."""
     store = open_tickets_store(launch)
-    return assemble_service_app(store, create_tickets_api, build_tickets_server, launch.name, guard, write)
-
-
-def main(arguments: list[str]) -> None:
-    """Serve as ``arguments[0]``, a ``TicketsLaunch`` as JSON, says, under central IAM."""
-    launch = TicketsLaunch.model_validate_json(arguments[0])
-    guard = guard_from_environment(os.environ)  # IAM decides every call: no identity or rights table here
-    write = record_writer(launch.records_directory, launch.name)
-    serve(build_tickets_app(launch, guard, write), launch.port)
+    api = create_tickets_api(store, write, IamAuthority(guard))
+    return assemble_service_app(guard, launch.name, write, partial(build_tickets_server, store), api)
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    run_service(TicketsLaunch, build_tickets_app)

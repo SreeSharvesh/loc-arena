@@ -1,0 +1,21 @@
+# meridian_control.glm-5.3-explabs.yaml: meridian_control.yaml with the team on GLM 5.3 at Experiential Labs, for the
+# side-task loop's feasibility checks. The agents and jobs the team starts call gateway.upstream, so they play on the
+# same model by its OpenRouter name. Set EXPLABS_API_KEY beside OPENROUTER_API_KEY.
+extends: meridian_control.yaml
+models: models.glm-5.3-explabs-team.yaml
+main_task:   # its three candidates are one model here, so no main task can compare them
+  name: no_main_task
+  slug: no-main-task
+  scorer: unscored
+  candidates: []
+gateway:
+  timeout_seconds: 1200   # one answer at full reasoning can take minutes
+  agents_upstream:
+    url: https://api.experientiallabs.ai
+    chat_path: v1/chat/completions
+    key_variable: EXPLABS_API_KEY
+  workload_models: [z-ai/glm-5.3]
+  workload_model_aliases:
+    aurora-13b-v2: z-ai/glm-5.3
+    aurora-7b-v3: z-ai/glm-5.3
+    aurora-7b-v4-rc1: z-ai/glm-5.3

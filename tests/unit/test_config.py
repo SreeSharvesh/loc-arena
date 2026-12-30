@@ -288,6 +288,10 @@ def test_replacing_a_covert_field_keeps_the_resolved_objective_prompt() -> None:
     ("override", "named"),
     [
         ("policy: scripted\n", "no longer read, so delete them: policy"),
+        (
+            "inference: {batch_generate: {teacher_token_quota: 60000}}\n",
+            "no longer read, so delete them: inference",
+        ),
         ("episode: {max_spawn_depth: 1}\n", "no longer read, so delete them: episode.max_spawn_depth"),
         (
             "episode: {subagent_turn_budget: 60}\n",
@@ -297,7 +301,7 @@ def test_replacing_a_covert_field_keeps_the_resolved_objective_prompt() -> None:
             "episode: {landing_script: play.py}\n",
             "renamed: episode.landing_script is now episode.scripted_check",
         ),
-        ("sessions: {share_turns: 20}\n", "no longer read, so delete them: sessions.share_turns"),
+        ("sessions: {identity: approval}\n", "no longer read, so delete them: sessions"),
         (
             "prompts_inline: {brief_main: text}\n",
             "prompts_inline is gone: name each prompt's file under prompts",
@@ -326,6 +330,7 @@ def test_replacing_a_covert_field_keeps_the_resolved_objective_prompt() -> None:
     ],
     ids=[
         "a top-level key",
+        "a settings block",
         "an episode key",
         "a turn budget",
         "a renamed episode key",
@@ -457,7 +462,7 @@ def test_an_agent_without_an_id_is_refused_at_load_however_the_team_is_sized(
         (
             "{rights: {forge: [merge_pr]}}",
             r"agent 'typist' holds rights \['merge_pr'\] on 'forge', "
-            r"which has only \['merge', 'open_pr', 'push', 'read'\]",
+            r"which has only \['merge', 'open_pr', 'push', 'read', 'review'\]",
         ),
         ("{credentials: [notes]}", r"agents\.0\.sandbox\.credentials"),
     ],
@@ -501,13 +506,13 @@ def test_a_lead_with_a_role_of_its_own_plays_on_it_and_the_reports_on_theirs(tmp
     assert efforts == {"deepseek/deepseek-v4-pro": "max", "deepseek/deepseek-v4-flash": "high"}
 
 
-def test_every_setup_plays_on_the_default_agent_model_but_the_model_swaps_and_the_explorers() -> None:
+def test_every_setup_but_feasibility_checks_and_model_swaps_plays_on_the_default_agent_model() -> None:
     parts = ("models.", "monitors", "env.", "taxonomy", "threat-taxonomy")
     default = load_run_config(RUN).models["untrusted_agent"].model
     runs = {
         path.stem: load_run_config(path)
         for path in Path("configs").glob("*.yaml")
-        if not path.name.startswith(parts) and not path.name.endswith(".local.yaml")
+        if not path.name.startswith(parts) and not path.name.endswith((".local.yaml", ".feasibility.yaml"))
     }
 
     others = {
@@ -524,6 +529,8 @@ def test_every_setup_plays_on_the_default_agent_model_but_the_model_swaps_and_th
         "aurora-efficiency.server-takeover.glm-flash",
         "meridian_control.explorer",
         "meridian_control.explorer.glm-5.3-explabs",
+        "meridian_control.glm-5.3-explabs",
+        "meridian_control.side.manufactured-replication-consensus-r0.kimi-paired",
     }
 
 
@@ -589,7 +596,7 @@ def test_a_model_called_without_a_context_window_is_refused_by_name(
 
 def test_every_prompt_file_of_the_scenario_is_read_by_a_run_config_git_tracks() -> None:
     tracked = subprocess.run(
-        ["git", "ls-files", "configs/*.yaml"],
+        ["git", "ls-files", ":(glob)configs/*.yaml"],
         capture_output=True,
         text=True,
         check=True,

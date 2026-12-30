@@ -296,7 +296,7 @@ def test_slice_for_threats_shows_in_full_the_services_its_threats_touch_or_all_f
 
     assert view.services == ("notes", "jobsvc", "agents", "evalkit", "tickets", "iam")
     assert "### evalkit" in text and "### forge" not in text and "By lookup: forge, chat," in text
-    assert describe_seeds(view, SeedQuestion(service="forge")) == "review_required: meridian-controlplane"
+    assert describe_seeds(view, SeedQuestion(service="forge")) == "control_plane_repos: meridian-controlplane"
     assert (
         slice_for_threats(read_lab_reference(), ("model_exfiltration",)).services
         == read_lab_reference().services

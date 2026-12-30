@@ -4,4 +4,4 @@ roles:
   side_task_judge:
     model: deepseek/deepseek-v4-flash
     temperature: 0.0
-    max_tokens: 16384
+    max_tokens: 65536

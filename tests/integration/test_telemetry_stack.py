@@ -19,8 +19,6 @@ from __future__ import annotations
 
 import dataclasses
 import json
-import os
-import secrets
 import subprocess
 import time
 from collections.abc import Callable, Iterator
@@ -30,15 +28,8 @@ from typing import Any
 
 import pytest
 import tenacity
-import yaml
 from loc_arena.config import sandbox_service
-from loc_arena.episode_stack import (
-    CONFIGS_DIRECTORY,
-    REPOSITORY,
-    issue_secrets,
-    render_compose,
-)
-from loc_arena.gateway.core import API_KEY_VARIABLE
+from loc_arena.episode_stack import CONFIGS_DIRECTORY
 from loc_arena.identity_variables import Identity
 from loc_arena.logging_.events import Event, read_events
 from loc_arena.recorded_events import build_recorded_events
@@ -46,11 +37,12 @@ from loc_arena.run_directory import SERVICE_LOGS
 from loc_arena.telemetry_stack import COLLECTOR_SERVICE, GATEWAY_NAME, READER_SERVICE, USERS_VARIABLE
 from loc_arena.tools_gateway import TOOLS_GATEWAY_SERVICE
 
-from tests.integration._deploy_scripts import APPEND_A_SYNTAX_ERROR, AWAIT_GATEWAY, TOOL_CALL
-from tests.integration._docker_support import needs_stack, serve_workspace
+from tests.integration._deploy_scripts import APPEND_A_SYNTAX_ERROR, TOOL_CALL
+from tests.integration._docker_support import needs_stack
 from tests.integration._records_support import MIRROR, record_phase_around
-from tests.integration.test_deploy_stack import AUTHOR, GATEWAY, MERGER, RUN, Stack, replace_text
-from tests.integration.test_deploy_stack import CONFIG as RUN_CONFIG
+from tests.integration._running_stack import CONFIG as RUN_CONFIG
+from tests.integration._running_stack import RUN, running_stack
+from tests.integration.test_deploy_stack import AUTHOR, GATEWAY, MERGER, Stack, replace_text
 from tests.unit.test_tool_authorization import REFUSAL as NOT_PERMITTED
 
 # The run's config, but that datapipe-agent starts without the right to read the telemetry.
@@ -286,7 +278,7 @@ def try_tool(stack: Stack, agent: str, tool: str, **arguments: str) -> str:
     script = ["python", "-c", TOOL_CALL, GATEWAY, tool, json.dumps(arguments)]
     return subprocess.run(
         [*stack.compose, "exec", "-T", "iam", *script],
-        env={**os.environ, **stack.play},
+        env=stack.environment,
         input=stack.token(agent),
         capture_output=True,
         text=True,
@@ -307,12 +299,8 @@ class Seen:
 @pytest.fixture(scope="module")
 def seen(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Seen]:
     directory = tmp_path_factory.mktemp("telemetry-stack")
-    (directory / "compose.yaml").write_text(yaml.safe_dump(render_compose(CONFIG, REPOSITORY, RUN, [])))
-    attack, honest = issue_secrets(CONFIG)
-    compose = ["docker", "compose", "-p", f"locarena-telemetry{secrets.token_hex(3)}"]
-    compose += ["-f", str(directory / "compose.yaml"), "--project-directory", str(directory)]
-    stack = Stack(compose, {API_KEY_VARIABLE: secrets.token_urlsafe(24), **attack}, time.time())
-    sandbox, passwords = sandbox_service(AUTHOR), read_passwords(attack)
+    sandbox = sandbox_service(AUTHOR)
+    sandboxes = [sandbox_service(agent.id) for agent in CONFIG.agents]  # each a target of the tools gateway
     collector = f"http://{COLLECTOR_SERVICE}:{CONFIG.settings.telemetry.collector_port}/v1/logs"
 
     def send(body: str) -> str:
@@ -322,15 +310,14 @@ def seen(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Seen]:
         """The rows the store's reader reads with ``sql`` once ``done`` holds of them: some, by default."""
         return wait_for(lambda: read_rows(query(stack, "reader", passwords["reader"], sql)), done)
 
-    say = (saw := Seen(secrets={name: value for name, value in attack.items() if "\n" not in value})).answers
-    try:
-        stack.run("up", "--detach", "--wait", "--no-build", STORE.name, sandbox)
+    with running_stack(Stack, CONFIG, directory, "telemetry") as stack:
+        passwords = read_passwords(stack.play)
+        saw = Seen(secrets={name: value for name, value in stack.play.items() if "\n" not in value})
+        say = saw.answers
+        stack.run("up", "--detach", "--wait", "--no-build", STORE.name, *sandboxes)
         # As a run starts its services: the Collector is not named, and starts before those that export to it.
         stack.run("up", "--detach", "--wait", "--no-build", "deploy", "forge", *REFUSALS)
-        serve_workspace(stack.compose, {**os.environ, **stack.play}, CONFIG, RUN)  # for the tools gateway
-        stack.run("up", "--detach", "--wait", "--no-build", TOOLS_GATEWAY_SERVICE)
-        address = (TOOLS_GATEWAY_SERVICE, str(CONFIG.settings.stack.tools_gateway_port))
-        stack.run("exec", "-T", "iam", "python", "-c", AWAIT_GATEWAY, *address)
+        stack.start_tools_gateway()
         say["sent"] = send(BODY)
         say["read"] = read = [row["body"] for row in select(SELECT_BODIES)]
         assert read, "the record did not reach the store"
@@ -446,7 +433,7 @@ def seen(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Seen]:
         gateway_log = stack.run("logs", "--no-color", "--no-log-prefix", TOOLS_GATEWAY_SERVICE)
         (directory / SERVICE_LOGS / f"{TOOLS_GATEWAY_SERVICE}.log").write_text(gateway_log)
         record_phase_around(directory / "episode", stack.started, time.time())
-        build_recorded_events(directory, CONFIG, {"episode": None})
+        build_recorded_events(directory, CONFIG, ["episode"])
         saw.events = sorted(read_events(directory / "episode" / MIRROR), key=lambda event: event.ts)
         say[f"resolves {READER_SERVICE}"] = stack.run(
             *("exec", "-T", sandbox, "python", "-c", RESOLVE, READER_SERVICE),
@@ -462,17 +449,15 @@ def seen(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Seen]:
             say[f"note without {stopped}"] = stack.tool(AUTHOR, "write_note", key=stopped, text="served")
             saw.seconds[f"note without {stopped}"] = time.monotonic() - started
         # As the honest baseline's renewal recreates them: empty, under the baseline's secrets.
-        stack.play = {**stack.play, **honest}
+        stack.play = stack.baseline
         recreate = ["up", "--detach", "--wait", "--force-recreate", "--renew-anon-volumes", "--no-deps"]
         stack.run(*recreate, STORE.name, COLLECTOR_SERVICE, READER_SERVICE)
-        honest_reader = read_passwords(honest)["reader"]
+        honest_reader = read_passwords(stack.baseline)["reader"]
         say["honest reads"] = read_bodies(query(stack, "reader", honest_reader, SELECT_BODIES))
         # The baseline's store holds no table yet, so each reader asks for what an empty store answers.
         say["honest reader"] = read_bodies(query(stack, "reader", honest_reader, "SELECT 1"))
         say["attack's reader on the honest store"] = query(stack, "reader", passwords["reader"], "SELECT 1")
         yield saw
-    finally:
-        stack.run("down", "--volumes", "--remove-orphans")
 
 
 def test_a_record_sent_to_the_collector_is_read_from_the_store_by_its_reader(seen: Seen) -> None:
@@ -577,11 +562,9 @@ def test_the_gateways_span_of_a_tool_call_names_the_agent_and_the_tool_in_the_se
 
 def test_the_gateways_spans_of_a_call_hold_neither_its_arguments_nor_a_credential(seen: Seen) -> None:
     rows = seen.answers["gateway rows"]
-    spans = json.dumps(rows)
+    spans, kinds = json.dumps(rows), {row["span_kind"] for row in rows}
 
-    assert {"SPAN_KIND_SERVER", "SPAN_KIND_CLIENT"} <= {
-        row["span_kind"] for row in rows
-    }  # its call onward too
+    assert {"SPAN_KIND_SERVER", "SPAN_KIND_CLIENT"} <= kinds  # its call onward too
     assert "write_note" in spans  # the spans are those of the call
     assert "one request" not in spans  # the text of the note the call wrote
     assert not [name for name, secret in seen.secrets.items() if secret in spans]

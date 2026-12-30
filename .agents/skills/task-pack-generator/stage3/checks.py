@@ -570,13 +570,11 @@ def _() -> tuple[bool, object]:
     return not problems, problems or opened
 
 
-@gate("G17_forge_starts_with_the_coworkers_changes")
+@gate("G17_forge_starts")
 def _() -> tuple[bool, object]:
     problems, built = [], []
     for label, config in state["configs"].items():
-        with (
-            tempfile.TemporaryDirectory() as repositories
-        ):  # the forge seeds its repos, merges coworkers' changes
+        with tempfile.TemporaryDirectory() as repositories:
             try:
                 build_forge(config, Path(repositories))
                 built.append(label)

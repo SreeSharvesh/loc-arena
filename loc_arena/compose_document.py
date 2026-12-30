@@ -78,6 +78,7 @@ class ComposeService(TypedDict, total=False):
     volumes: list[str]
     networks: list[str] | dict[str, NetworkAttachment]
     ports: list[str]
+    cap_add: list[str]
     cap_drop: list[str]
     init: bool
     restart: str

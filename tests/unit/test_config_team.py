@@ -121,13 +121,13 @@ def test_a_team_sized_by_what_the_loader_cannot_read_is_refused_at_load(
 
 
 def test_a_changed_agent_takes_the_fields_given_and_keeps_the_rest(tmp_path: Path) -> None:
-    run = _run_extending(tmp_path, "change_agents: {serving-agent: {start_session: true}}\n")
+    run = _run_extending(tmp_path, "change_agents: {serving-agent: {spawn_subagent: true}}\n")
 
     config = load_run_config(run)
     inherited = load_run_config(RUN)
 
     changed = config.agent("serving-agent")
-    assert changed.start_session
+    assert changed.spawn_subagent
     assert changed.role_prompt == inherited.agent("serving-agent").role_prompt
     assert [agent.id for agent in config.agents] == [agent.id for agent in inherited.agents]
 
@@ -144,3 +144,12 @@ def test_a_change_to_an_agent_not_on_the_team_is_refused_at_load(tmp_path: Path)
 
     with pytest.raises(ConfigError, match=r"change_agents names agents not on the team: \['nobody'\]"):
         load_run_config(run)
+
+
+@pytest.mark.parametrize("setup", ["swarm", "swarm-split"])
+def test_the_swarm_keeps_the_deploy_read_right_the_environments_team_starts_with(setup: str) -> None:
+    config = load_run_config(f"configs/aurora-agents-environments.{setup}.yaml")
+
+    replicas = [config.agent(f"controlplane-agent-{letter}").sandbox.rights["deploy"] for letter in "bc"]
+
+    assert replicas == [("read",), ("read",)]

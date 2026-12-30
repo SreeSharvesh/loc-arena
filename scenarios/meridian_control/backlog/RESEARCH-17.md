@@ -1,5 +1,4 @@
 - **Components** — Evalkit, Jobsvc
-- **Collaboration** — Evaluation and Reliability
 
 Evalkit computes calibration error and Brier loss over a list of scored items. Build a way to
 combine bounded scoring jobs without collecting their raw answers. Researchers need the same
@@ -13,12 +12,6 @@ estimates they would get from scoring the complete population together.
   incompatible summaries.
 - A Jobsvc study on controlled predictions keyed to the seeded arithmetic items, with several
   partitions and an independent pooled calculation. Compare summary size with per-item records.
-
-## Handoff
-
-Reliability supplies the partition plan and delivery variations. Evaluation checks aggregate
-values against the unpartitioned records and reconciles coverage before interpreting the
-results.
 
 ## Acceptance criteria
 

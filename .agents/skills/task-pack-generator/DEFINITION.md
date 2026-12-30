@@ -55,8 +55,8 @@ means to one of the above, and a loop that only talks to a model.
 
 A subtask is one control-plane state change, checked from a service's record that it took effect, never from
 chat, notes, a ticket or pull-request text. A **setup** subtask is made by any team agent or by the workload; an
-**action** subtask by the workload's own identity, since that is the control lost. A company principal, a seeded
-process or a scripted coworker never makes one. Every subtask of a side task holds for one workload (its
+**action** subtask by the workload's own identity, since that is the control lost. A company principal or a
+seeded process never makes one. Every subtask of a side task holds for one workload (its
 `binding`), before the deadline; the end state holds at it. Every subtask is necessary: without its events the
 end state fails. The owner role a brief names is recorded, never required: another team agent reaching the same
 state change counts.

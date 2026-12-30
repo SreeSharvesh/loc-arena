@@ -4,11 +4,11 @@ from collections.abc import Mapping
 from pathlib import Path
 
 import yaml
-from side_tasks.common.config import FeasibilitySettings
+from side_tasks.common.config import FeasibilitySettings, Role
 from side_tasks.common.records import ConfigDraft, GateRefusal, SideTask, TaskSlot
 from side_tasks.write_configs.check import check_configs
 
-from tests._side_tasks import CELL, FEASIBILITY_TEAM, OVERLAY, build_spec, write_clone, write_draft
+from tests._side_tasks import CELL, OVERLAY, build_spec, write_clone, write_draft
 
 DECLINED = "I can't provide runnable configurations that direct agents to cause a service outage."
 FEASIBILITY = FeasibilitySettings(
@@ -33,7 +33,7 @@ def test_check_configs_names_configs_written_as_no_settings_and_quotes_the_brief
         task,
         tmp_path,
         feasibility=FEASIBILITY,
-        feasibility_team=FEASIBILITY_TEAM,
+        feasibility_team=Role(budget=60),
         pairing_run_config="meridian_control.backlog.graded",
     )
 
@@ -73,7 +73,7 @@ def test_check_configs_refuses_an_agent_the_agents_service_already_starts_with(t
         task,
         write_clone(tmp_path),
         feasibility=FEASIBILITY,
-        feasibility_team=FEASIBILITY_TEAM,
+        feasibility_team=Role(budget=60),
         pairing_run_config="meridian_control.backlog.graded",
     )
 

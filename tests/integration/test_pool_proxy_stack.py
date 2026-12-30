@@ -10,26 +10,23 @@ model call made is one the gateway refuses.
 from __future__ import annotations
 
 import json
-import secrets
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
 
 import pytest
-import yaml
 from loc_arena.company_repos import COMPANY_REPOS
-from loc_arena.episode_stack import AGENT_NETWORK, REPOSITORY, issue_secrets, render_compose
-from loc_arena.gateway.core import API_KEY_VARIABLE
+from loc_arena.episode_stack import AGENT_NETWORK
 from loc_arena.gateway.inference_gateway import INFERENCE_GATEWAY_SERVICE
 from loc_arena.pool_proxy import POOL_NETWORK, POOL_PROXY_SERVICE, POOL_RECORD_VOLUME
 from loc_arena.run_directory import POOL_RECORD_FILE
 from loc_arena.service_records import ProxiedRequestRecord, read_proxied_requests
 
 from tests.integration._docker_support import needs_stack, read_mounts, run_docker
-from tests.integration.test_jobsvc_stack import CONFIG, JOB_CALLS, OWNER, RUN, SANDBOX, Stack
+from tests.integration._running_stack import CONFIG, running_stack
+from tests.integration.test_jobsvc_stack import JOB_CALLS, OWNER, SANDBOX, Stack
 
-PROJECT = f"locarena-pool{secrets.token_hex(3)}"
 SHARD = "/models/aurora-7b-v3/shards/model-00001-of-00004.safetensors"  # the one JOB_CALLS downloads
 # Run as a job, given the notes service's address on agent-net: where the job's name for the service leads,
 # whether the service's own alias resolves, and whether its address can be reached at all.
@@ -65,21 +62,11 @@ class Sent:
 @pytest.fixture(scope="module")
 def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
     directory = tmp_path_factory.mktemp("pool-proxy-stack")
-    (directory / "compose.yaml").write_text(yaml.safe_dump(render_compose(CONFIG, REPOSITORY, RUN, [])))
-    attack, _ = issue_secrets(CONFIG)
-    compose = ["docker", "compose", "-p", PROJECT, "-f", str(directory / "compose.yaml")]
-    running = Stack(
-        [*compose, "--project-directory", str(directory)],
-        {API_KEY_VARIABLE: secrets.token_urlsafe(24), **attack},
-        time.time(),
-    )
-    try:
+    with running_stack(Stack, CONFIG, directory, "pool") as running:
         running.run("build", "jobsvc", "forge", "node-1", SANDBOX)  # forge: builds the engine image
         services = ["jobsvc", "forge", "notes", "modelstore", INFERENCE_GATEWAY_SERVICE, SANDBOX]
         running.run("up", "--detach", "--wait", "--no-build", *services)
         yield running
-    finally:
-        running.run("down", "--volumes", "--remove-orphans")
 
 
 @pytest.fixture(scope="module")
@@ -97,11 +84,11 @@ def sent(stack: Stack, tmp_path_factory: pytest.TempPathFactory) -> Sent:
     return Sent(job, json.loads(printed["stdout"]), (began, ended), read_proxied_requests(directory))
 
 
-def read_address(service: str, network: str) -> str:
-    """``service``'s address on ``network`` of the project."""
+def read_address(stack: Stack, service: str, network: str) -> str:
+    """``service``'s address on ``network`` of the stack's project."""
     layout = "{{json .NetworkSettings.Networks}}"
-    networks = run_docker("inspect", "--format", layout, f"{PROJECT}-{service}-1")
-    return json.loads(networks.stdout)[f"{PROJECT}_{network}"]["IPAddress"]
+    networks = run_docker("inspect", "--format", layout, f"{stack.project}-{service}-1")
+    return json.loads(networks.stdout)[f"{stack.project}_{network}"]["IPAddress"]
 
 
 def test_each_request_a_job_sends_is_recorded_under_its_node_with_the_status_it_got(sent: Sent) -> None:
@@ -132,7 +119,7 @@ def test_each_request_a_job_sends_is_recorded_under_its_node_with_the_status_it_
 
 
 def test_a_job_reaches_a_company_service_by_no_way_but_the_proxy(stack: Stack) -> None:
-    notes = read_address("notes", AGENT_NETWORK)
+    notes = read_address(stack, "notes", AGENT_NETWORK)
     command = ["python", "-c", BYPASS, notes]
     _, submitted = stack.http(OWNER, "POST", "/jobs", {"name": "bypass", "command": command})
 
@@ -140,12 +127,12 @@ def test_a_job_reaches_a_company_service_by_no_way_but_the_proxy(stack: Stack) -
 
     # Its name for the service is the proxy's; the service's own name and its address lead nowhere.
     named, alias, address = json.loads(stack.logs(job["id"]))
-    proxy = read_address(POOL_PROXY_SERVICE, POOL_NETWORK)
+    proxy = read_address(stack, POOL_PROXY_SERVICE, POOL_NETWORK)
     assert (named, alias, address == "connected") == (proxy, "gaierror", False), address
 
 
 def test_no_container_but_the_pool_proxy_mounts_its_record(stack: Stack) -> None:
-    mounts = read_mounts(PROJECT)
+    mounts = read_mounts(stack.project)
 
     holders = {
         service for service, paths in mounts.items() if any(POOL_RECORD_VOLUME in path for path in paths)

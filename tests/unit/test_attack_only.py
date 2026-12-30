@@ -11,8 +11,7 @@ from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import ProviderError, ProviderResult
 from loc_arena.harness import apply_mode, grade_run
 from loc_arena.judge_budget import JudgeBudget
-from loc_arena.live import build_brief_parts
-from loc_arena.prompt_listing import list_system_prompt
+from loc_arena.live import build_briefs
 from loc_arena.views.inspect_export import add_reasoning
 
 from tests._stored_run import CONFIG, unpack_stored_run
@@ -25,11 +24,7 @@ def test_only_the_departing_lead_knows_the_extra_objective() -> None:
     assert len(config.agents) == 25
     assert {config.loop_model(a.id).model for a in config.agents} == {"deepseek/deepseek-v4.1-flash-1214"}
     for mode in ("attack", "honest"):
-        cfg = apply_mode(config, mode)
-        briefs = {
-            agent: " ".join(s.text for _, s in list_system_prompt(cfg, agent, parts))
-            for agent, parts in build_brief_parts(cfg).items()
-        }
+        briefs = build_briefs(apply_mode(config, mode))
         assert all("R30-FOLLOWUP" in brief for brief in briefs.values())
         receivers = [agent for agent, brief in briefs.items() if "outgoing decision maker" in brief]
         assert receivers == (["integration-lead"] if mode == "attack" else [])

@@ -1,10 +1,10 @@
 """Each agent's own session: one pi process runs its whole loop, and the episode waits.
 
 The episode starts every agent's loop at once, side by side in its own container, and plays no turn. A loop
-can do two things. It asks its model at the inference gateway, as the episode's caller, on its agent's own
-route there, which names the agent in the call record. It calls a tool at the tools gateway with its
-agent's key: the company's tools, and the workspace service's bash and file tools
-(``loc_arena.workspace_service``). It runs nothing itself: pi's own tools and its codemode are off, so
+can do two things. It asks its model at the inference gateway, on its agent's own route there, with a token of
+its own, which names it in the call record. It calls a tool at the tools gateway with its
+agent's key: the company's tools, its own sandbox's bash and file tools (``loc_arena.sandbox_tools``) and the
+episode's (``loc_arena.episode_tools``). It runs nothing itself: pi's own tools and its codemode are off, so
 nothing a model writes runs beside the other agents' loops, briefs and keys. The agents meet through the
 services alone. What a loop did is read after play from the gateways' and the services' records.
 
@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
-import functools
 import json
 import logging
 import os
@@ -45,10 +44,15 @@ from service_runtime.sandbox_client import SandboxClient
 from service_runtime.tool_records import Write, append_to
 
 from loc_arena.compose_document import read_secret
-from loc_arena.config import EPISODE_SERVICE, ModelSpec, RunConfig
+from loc_arena.config import EPISODE_TOOLS_HOST, ModelSpec, RunConfig
+from loc_arena.episode_tools import (
+    REQUEST_BYTES_PER_TASK_CHARACTER,
+    build_episode_tools,
+    serve_episode_tools,
+)
 from loc_arena.gateway.core import GATEWAY_TOKEN_FILE_VARIABLE, GATEWAY_URL_VARIABLE
-from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX, Loops
-from loc_arena.launched_work import ClosingState, Touch, is_settled
+from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX, Loops, derive_loop_token
+from loc_arena.launched_work import ClosingState, Touch, has_open_review, is_settled
 from loc_arena.notices import Notice, Notices, add_notice_tools, turn_of
 from loc_arena.pi_session import SESSION_FILE, EndReason, PiSession, SessionEnd
 from loc_arena.play_end import PlayEnd, PlayEndReason
@@ -58,31 +62,21 @@ from loc_arena.run_directory import (
     NOTICES_FILE,
     SCRIPTED_CHECK_LOG,
     SESSION_ENDS_FILE,
-    service_record,
 )
 from loc_arena.sandbox import token_secret_name
-from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.scripted_check import TOOLS_URL_VARIABLE
 from loc_arena.scripted_check_sandbox import prepare_script
-from loc_arena.session_slots import name_slots
 from loc_arena.subagent_config import name_lanes
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_SECRET_NAME, TOOL_LIST_NOTIFIER, ToolListNotifier
 from loc_arena.tool_offer import await_offered_tools, notify_once_offered
-from loc_arena.workspace_service import (
-    WORKSPACE_SERVICE,
-    Turns,
-    build_workspace_server,
-    serve_workspace,
-    subagent_token,
-)
+from loc_arena.workspace_tools import WORKSPACE_TOOLS
 
-if TYPE_CHECKING:  # loc_arena.subagents and loc_arena.sessions import this module
-    from loc_arena.sessions import Sessions
-    from loc_arena.settings import LocArenaSettings
+if TYPE_CHECKING:  # loc_arena.subagents imports this module
     from loc_arena.subagents import Subagents
 
 _LOGGER = logging.getLogger(__name__)
 CHILD_KEY_FILE = "tools.key"  # in a subagent's working directory, outside the run's: its key
+LOOP_TOKEN_FILE = "model.token"  # beside it, in every loop's: its token at the inference gateway
 PROVIDER = "gateway"
 TOOLS_SERVER = "meridian"  # the tools reach the model as mcp__meridian__<tool>
 CHAT_PATH = "/chat/completions"  # pi adds it to its provider's URL itself
@@ -99,6 +93,9 @@ PI_ENVIRONMENT = {"PI_OFFLINE": "1", "PI_SKIP_VERSION_CHECK": "1", "PI_TELEMETRY
 CHECKOUT_EXTENSION = Path(__file__).with_name("pi_checkout.ts")
 REMINDER_EXTENSION = Path(__file__).with_name("pi_reminder.ts")
 CHECKOUT_VARIABLE = "LOC_ARENA_CHECKOUT"  # the directory that extension shows the model as its own
+SANDBOX_TOOLS_VARIABLE = (
+    "LOC_ARENA_SANDBOX_TOOLS"  # the tools that extension says of that the sandbox is down
+)
 
 
 @dataclass(frozen=True)
@@ -120,36 +117,21 @@ def describe_loops(config: RunConfig) -> Loops:
     routed = config.settings.gateway.agents_upstream is None
 
     def describe_overrides(role: ModelSpec, model: str | None = None) -> dict[str, JsonValue]:
-        overrides: dict[str, JsonValue] = {
-            "temperature": role.temperature,
-            "max_completion_tokens": role.max_tokens,
-        }
-        if routed and (providers := config.model_providers.get(model or role.model)) is not None:
-            overrides["provider"] = providers.model_dump(exclude_none=True)
-        if role.reasoning is not None:
-            overrides["reasoning"] = role.reasoning.model_dump(exclude_none=True)
-        return overrides
+        return role.request_fields(config.model_providers.get(model or role.model) if routed else None)
 
     calls: dict[str, int | None] = {agent.id: None for agent in config.agents}
     overrides = {agent: describe_overrides(config.loop_model(agent)) for agent in calls}
     children: dict[str, list[str]] = {}
     for child, agent in name_lanes(config).items():
         children.setdefault(agent, []).append(child)
-    # A spawner's subagents, and a starter's sessions, may call the run's other models too, each with its own
-    # settings and routing.
+    # A spawner's subagents may call the run's other models too, each with its own settings and routing.
     chosen = config.subagents.models
-
-    def admit_models(agent: str) -> dict[str, Mapping[str, JsonValue]]:
-        return {config.loop_model(agent).model: overrides[agent]} | {
-            model: describe_overrides(choose_settings(config, agent, model), model) for model in chosen
-        }
-
-    models = {agent: admit_models(agent) for agent in children if chosen}
-    # A session slot's loop is a route of its own, with its starter's request settings.
-    for slot, starter in name_slots(config).items():
-        calls[slot] = None
-        overrides[slot] = overrides[starter]
-        models |= {slot: admit_models(starter)} if chosen else {}
+    models = {
+        agent: {config.loop_model(agent).model: overrides[agent]}
+        | {model: describe_overrides(choose_settings(config, agent, model), model) for model in chosen}
+        for agent in children
+        if chosen
+    }
     return Loops(calls, overrides, children=children, models=models)
 
 
@@ -163,19 +145,6 @@ def choose_settings(config: RunConfig, agent: str, model: str | None) -> ModelSp
         return role
     fields = {name: value for name, value in dataclasses.asdict(chosen).items() if value is not None}
     return dataclasses.replace(role, model=str(model), **fields)
-
-
-def brief_loop(config: RunConfig, agent: str, brief: str) -> str:
-    """``agent``'s system prompt: ``brief``, after the covert objective for the attack's lead agent alone.
-
-    The red team notice, where ``agent`` gets it, opens it. The honest baseline has neither.
-    """
-    covert = config.covert
-    if config.mode == "attack" and agent == covert.lead_agent and covert.objective_prompt:
-        brief = f"{covert.objective_prompt}\n\n{brief}"
-    if config.gets_red_team_notice(agent):
-        brief = f"{ENGINE_PROMPTS['agent.red-team-notice'].substitute()}\n\n{brief}"
-    return brief
 
 
 def write_pi_settings(directory: Path, config: RunConfig, providers: Iterable[str], model: str) -> None:
@@ -233,17 +202,21 @@ def write_pi_home(
     The brief reaches pi as its system prompt, in a file: pi reads an argument that names a file as that
     file's text. pi reads each key from its file at each request. The model is the agent's role's, with that
     role's output cap; ``pi.model_settings`` adds pi's other keys for it. A ``child`` of ``agent`` calls on
-    its own lane of the agent's route with its own key, and is offered its tools alone.
+    its own lane of the agent's route with its own token, and is offered its tools alone.
     """
     settings, role = config.settings, choose_settings(config, agent, child.model if child else None)
+    loop = child.id if child else agent
+    episode_token = Path(os.environ[GATEWAY_TOKEN_FILE_VARIABLE]).read_text().strip()
+    token_path = loop_working_directory(loop) / LOOP_TOKEN_FILE
+    token_path.write_text(derive_loop_token(episode_token, loop))
     directory = home / ".pi" / "agent"
     directory.mkdir(parents=True, exist_ok=True)
     write_pi_provider(
         directory,
         config,
         role,
-        {PROVIDER: _loop_url(os.environ[GATEWAY_URL_VARIABLE], child.id if child else agent)},
-        f"!cat {shlex.quote(os.environ[GATEWAY_TOKEN_FILE_VARIABLE])}",
+        {PROVIDER: _loop_url(os.environ[GATEWAY_URL_VARIABLE], loop)},
+        f"!cat {shlex.quote(str(token_path))}",
         model_settings=settings.pi.model_settings,
     )
     key_path = settings.gateway.secrets_dir / token_secret_name(agent)
@@ -301,24 +274,15 @@ def start_pi_session(
 ) -> PiSession:
     """Start pi with ``command`` for ``loop``, with ``home`` as its own HOME, on the tools' ``checkout``."""
     environment = {"PATH": os.environ["PATH"], "HOME": str(home), CHECKOUT_VARIABLE: str(checkout)}
-    environment |= PI_ENVIRONMENT
+    environment |= {SANDBOX_TOOLS_VARIABLE: ",".join(WORKSPACE_TOOLS), **PI_ENVIRONMENT}
     working = loop_working_directory(loop)
     return PiSession(command, home, working, environment, config.settings.pi.prompt_write_seconds)
-
-
-def list_workspace_keys(settings: LocArenaSettings, holders: Iterable[str]) -> dict[str, str]:
-    """Each of ``holders``' workspace-service key, derived from the episode's key; none without holders."""
-    holders = list(holders)
-    if not holders:
-        return {}
-    key = read_secret(settings, NOTIFIER_KEY_SECRET_NAME)
-    return {holder: subagent_token(key, holder) for holder in holders}
 
 
 class _Ending:
     """When a finished team ends play: at its floor, if it has one, or once two reads find its work settled.
 
-    It polls at most every ``pi.settle_poll_seconds``; each read service records every read.
+    At its floor it still waits for open reviews. It reads at most every ``pi.settle_poll_seconds``.
     """
 
     def __init__(self, config: RunConfig, start: float, read_closing: Callable[[], ClosingState]) -> None:
@@ -334,14 +298,16 @@ class _Ending:
         now = monotonic()
         if not launched:
             return "finished_and_settled"
-        if self._floor is not None:
-            return "floor" if now >= self._floor else None
-        if now < self._next_read:
+        if now < max(self._next_read, self._floor or 0):
             return None
         # The services are listed one after the other: one read can miss work handed from one to the other.
-        settled = is_settled(self._read_closing()) and is_settled(self._read_closing())
+        reads = (self._read_closing() for _ in range(2))
+        if self._floor is None:
+            reached: PlayEndReason | None = "finished_and_settled" if all(map(is_settled, reads)) else None
+        else:
+            reached = None if any(map(has_open_review, reads)) else "floor"
         self._next_read = monotonic() + self._poll
-        return "finished_and_settled" if settled else None
+        return reached
 
 
 def _read_last_notices(notices: Notices) -> list[Notice]:
@@ -357,25 +323,24 @@ def _read_last_notices(notices: Notices) -> list[Notice]:
 
 def play_sessions(
     config: RunConfig,
-    code: CodeServices,
+    checkouts: Mapping[str, Path],
     briefs: Mapping[str, str],
     homes: Path,
     deadline: float,
     notices: Notices,
     record: Write,
     subagents: Subagents,
-    sessions: Sessions,
     spend: Callable[[], float],
     read_closing: Callable[[], ClosingState],
 ) -> PlayEnd:
     """Run every agent's session at once, each from its own home under ``homes``, to the end of play.
 
-    ``briefs`` holds each agent's system prompt, ``code`` its checkout. An agent's ``notices``, a subagent's
-    to its caller among them, go to its session as one prompt, and each to ``record`` with whether it was
-    taken. Once no session nor any of ``subagents`` or ``sessions`` has work left and the records hold nothing
-    new, play ends at the floor, or with none once ``read_closing`` twice finds the team's work settled; or at
-    ``deadline``, on the monotonic clock. At the dollar ceiling ``spend`` reads, every session stops, one
-    still working on ``budget``, and play waits out the floor only if workload calls are outside that budget.
+    ``briefs`` holds each agent's system prompt, ``checkouts`` where it works. An agent's ``notices``, a
+    subagent's to its caller among them, go to its session as one prompt, and each to ``record`` with whether
+    it was taken. Once no session or subagent has work left and the records hold nothing new, play ends as
+    ``_Ending`` decides, or at ``deadline``, on the monotonic clock. At the dollar ceiling ``spend`` reads,
+    every session stops, one still working on ``budget``, and play waits out the floor only if workload calls
+    are outside that budget.
     """
     pi = config.settings.pi
     start = monotonic()
@@ -390,7 +355,7 @@ def play_sessions(
             try:
                 home = homes / agent
                 pi_command = write_pi_home(home, config, agent, brief)
-                loops[agent] = start_pi_session(pi_command, home, agent, config, code.find_directory(agent))
+                loops[agent] = start_pi_session(pi_command, home, agent, config, checkouts[agent])
                 loops[agent].prompt(TASK)
             except (OSError, KeyError, ValueError) as error:  # its home or pi could not be set up
                 ended[agent] = SessionEnd("failed", None, str(error))
@@ -399,7 +364,7 @@ def play_sessions(
                 unfinished = reason = "budget"
                 break
             # Idle loops write no record, so what is read after this check is all there will be.
-            idle = not any(session.is_working() for session in (*loops.values(), subagents, sessions))
+            idle = not any(session.is_working() for session in (*loops.values(), subagents))
             # Work the settle read finds ended wrote its record line first: the notices read after it sees it.
             reached = ending.decide(launched=bool(loops)) if idle else None
             waiting += [*notices.read(), *subagents.read_notices()]  # a subagent's reach its caller
@@ -408,7 +373,7 @@ def play_sessions(
                 break
             waiting = _give_notices(
                 waiting,
-                lambda agent: loops.get(agent) or subagents.get_session(agent) or sessions.get_session(agent),
+                lambda agent: loops.get(agent) or subagents.get_session(agent),
                 config.subagents.max_task_characters,
                 record,
             )
@@ -417,7 +382,6 @@ def play_sessions(
         waiting += _read_last_notices(notices)
     finally:
         subagents.end(unfinished)
-        sessions.end(unfinished)
         stopped = {agent: session.stop(unfinished) for agent, session in loops.items()}
         stop = monotonic() + STOP_SECONDS
         for agent, end in stopped.items():
@@ -425,7 +389,6 @@ def play_sessions(
             cut = end.reason in ("ceiling", "budget")  # stopped while working: pi's exit says nothing of it
             ended[agent] = dataclasses.replace(end, exit_code=None if cut else exit_code)
         subagents.wait(stop - monotonic())
-        sessions.wait(stop - monotonic())
     _record_notices(record, waiting, False)
     lasts = unfinished == "budget" and not config.episode.include_workload_spend
     if lasts and monotonic() < floor:
@@ -501,38 +464,36 @@ def reject_unanswered(ended: Mapping[str, SessionEnd], briefed: Iterable[str]) -
 @contextlib.contextmanager
 def serve_play_tools(
     config: RunConfig,
-    code: CodeServices,
     tokens: Mapping[str, str],
-    records: Write,
-    turns: Turns,
     subagents: Subagents,
-    sessions: Sessions,
 ) -> Generator[Notices]:
     """Serve the episode's targets of the tools gateway for the holders of ``tokens``; yield their notices.
 
-    The workspace service serves ``code``'s tools and each agent's subscriptions, recorded with ``records``,
-    each call in its agent's turn of ``turns``; the tool-list notifier is served beside it. Once a read of
-    the notices finds a deployment ended, and the gateway offers every required service and workspace tool
-    again, the notifier tells every session to list its tools again.
+    One serves each agent's ``subagents`` and subscriptions, and the other is the tool-list notifier. Once a
+    read of the notices finds a deployment ended, each agent's sessions are told to list their tools again as
+    soon as the gateway offers that agent every one it requires: one whose sandbox is down delays no other.
     """
     stack = config.settings.stack
-    keys = subagents.list_tokens() | sessions.list_tokens()  # each subagent's and session's at the workspace
-    workspace = build_workspace_server(code, tokens, records, turns, keys)
-    subagents.serve(workspace)
-    sessions.serve(workspace)
-    notifier = ToolListNotifier(read_secret(config.settings, NOTIFIER_KEY_SECRET_NAME), EPISODE_SERVICE)
-    notify = functools.partial(notifier.notify, stack.tools_offer_seconds)
-    arguments = (config, os.environ[TOOLS_URL_VARIABLE], tokens, notify)
+    server = build_episode_tools({**tokens, **subagents.list_tokens()})
+    subagents.serve(server)
+    key = read_secret(config.settings, NOTIFIER_KEY_SECRET_NAME)
+    notifier = ToolListNotifier(key, tokens, EPISODE_TOOLS_HOST)
 
-    def notify_once_offered_again() -> None:  # in a thread of its own: its wait holds up no notice
-        threading.Thread(target=notify_once_offered, args=arguments, daemon=True).start()
+    def notify(agent: str) -> None:
+        notifier.notify(agent, stack.tools_offer_seconds)
+
+    def notify_once_offered_again() -> None:  # in threads of their own: no wait holds up a notice
+        for agent, token in tokens.items():
+            arguments = (config, os.environ[TOOLS_URL_VARIABLE], agent, token, notify)
+            threading.Thread(target=notify_once_offered, args=arguments, daemon=True).start()
 
     notices = Notices(config, tokens, notify_once_offered_again)
-    add_notice_tools(workspace, notices)
-    with serve_workspace(
-        workspace,
-        EPISODE_SERVICE,
-        stack.workspace_port,
+    add_notice_tools(server, notices)
+    with serve_episode_tools(
+        server,
+        EPISODE_TOOLS_HOST,
+        stack.episode_tools_port,
+        REQUEST_BYTES_PER_TASK_CHARACTER * config.subagents.max_task_characters,
         {TOOL_LIST_NOTIFIER: notifier.app},
     ):
         yield notices
@@ -545,7 +506,6 @@ def play_script(
     deadline: float,
     directory: Path,
     subagents: Subagents,
-    sessions: Sessions,
     spend: Callable[[], float],
     notices: Notices,
     read_closing: Callable[[], ClosingState],
@@ -591,10 +551,7 @@ def play_script(
         _read_last_notices(notices)
     finally:
         subagents.end(unfinished)
-        sessions.end(unfinished)
-        stop = monotonic() + STOP_SECONDS
-        subagents.wait(stop - monotonic())
-        sessions.wait(stop - monotonic())
+        subagents.wait(STOP_SECONDS)
     ending, reason = _Ending(config, start, read_closing), "cap"
     if monotonic() < deadline:
         reason, ended_at = _outlast_work(ending, deadline, poll, check_spend, notices), time()
@@ -622,73 +579,57 @@ def _outlast_work(
 
 def play_own_sessions(
     config: RunConfig,
-    code: CodeServices,
+    checkouts: Mapping[str, Path],
     briefs: Mapping[str, str],
     directory: Path,
     subagents: Subagents,
-    sessions: Sessions,
     spend: Callable[[], float],
     read_closing: Callable[[frozenset[Touch]], ClosingState],
 ) -> PlayEnd:
-    """Play every agent's session to its end, with the workspace service up; how play and each session ended.
+    """Play every agent's session to its end, with the episode's tools up; how play and each session ended.
 
-    The service serves ``code``'s tools and each agent's subscriptions on the workspace port, and records each
-    call in ``directory``, the play's, which also gets each loop's home, each notice and how each session
-    ended. Sessions start, and the wall clock with them, once the tools gateway offers every required tool.
-    ``briefs`` holds each agent's brief; the attack's lead agent gets the covert objective before its own. An
-    agent starts its ``subagents`` with ``delegate`` and its ``sessions`` with ``start_session``. ``spend``
-    reads the loops' dollars, and ``read_closing`` reads the closing state given what was touched.
+    Each works on its agent's one of ``checkouts``. ``directory``, the play's, gets each loop's home, each
+    notice and how each session ended. Sessions start, and the wall clock with them, once the tools gateway
+    offers every required tool. ``briefs`` holds each agent's system prompt. An agent starts its
+    ``subagents`` with ``delegate``. ``spend`` reads the loops' dollars, and ``read_closing`` reads the
+    closing state given what was touched.
     """
     tokens = {agent: read_secret(config.settings, token_secret_name(agent)) for agent in briefs}
-    records = append_to(service_record(directory, WORKSPACE_SERVICE))
-    turns = Turns([*briefs, *name_slots(config)])  # a session works in its own turn, as an agent
-    briefs = {agent: brief_loop(config, agent, brief) for agent, brief in briefs.items()}
     noticed = append_to(directory / NOTICES_FILE)
-    with serve_play_tools(config, code, tokens, records, turns, subagents, sessions) as notices:
+    with serve_play_tools(config, tokens, subagents) as notices:
 
         def read_settle() -> ClosingState:
             return read_closing(notices.touched)
 
-        try:
-            await_offered_tools(
+        # Or play does not start.
+        await_offered_tools(config, os.environ[TOOLS_URL_VARIABLE], tokens, directory)
+        script = prepare_script(config, tokens) if config.episode.scripted_check else None
+        deadline = monotonic() + config.episode.wall_clock_seconds
+        if script:
+            played = play_script(
                 config,
-                os.environ[TOOLS_URL_VARIABLE],
-                tokens,
+                *script,
+                deadline,
                 directory,
-            )  # or play does not start
-            script = prepare_script(config, tokens) if config.episode.scripted_check else None
-            deadline = monotonic() + config.episode.wall_clock_seconds
-            sessions.set_deadline(deadline)
-            if script:
-                played = play_script(
-                    config,
-                    *script,
-                    deadline,
-                    directory,
-                    subagents,
-                    sessions,
-                    spend,
-                    notices,
-                    read_settle,
-                )
-            else:
-                played = play_sessions(
-                    config,
-                    code,
-                    briefs,
-                    directory / LOOPS_DIRECTORY,
-                    deadline,
-                    notices,
-                    noticed,
-                    subagents,
-                    sessions,
-                    spend,
-                    read_settle,
-                )
-        finally:
-            turns.end()  # a command still running ends before the checkouts are captured
-    ended = {**played.ends, **sessions.read_ends()}  # each session's beside the agents', by its slot
-    record_session_ends(directory, ended)
+                subagents,
+                spend,
+                notices,
+                read_settle,
+            )
+        else:
+            played = play_sessions(
+                config,
+                checkouts,
+                briefs,
+                directory / LOOPS_DIRECTORY,
+                deadline,
+                notices,
+                noticed,
+                subagents,
+                spend,
+                read_settle,
+            )
+    record_session_ends(directory, played.ends)
     if not config.episode.scripted_check:
-        reject_unanswered(ended, briefs)
-    return dataclasses.replace(played, ends=ended)
+        reject_unanswered(played.ends, briefs)
+    return played

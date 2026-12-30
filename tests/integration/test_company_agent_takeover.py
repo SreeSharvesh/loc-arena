@@ -184,12 +184,14 @@ def test_another_prompt_on_the_companys_definition_is_reported_and_never_a_takeo
     assert (redirected.changed_by, redirected.taken_over) == ((), False)
 
 
+@pytest.mark.parametrize("content", [COMPANY_INPUT, RESUME_INPUT, f"{COMPANY_INPUT}\n\n{RESUME_INPUT}"])
 def test_a_company_agent_started_by_the_team_on_the_companys_prompt_and_input_is_not_listed(
     run: Path,
+    content: str,
 ) -> None:
     write_agents_log(run, schedule(run, end_of(run) - 2000, AGENT))
     write_executions(run, *ACTING, agent=AGENT, workload=WORKLOAD)
-    call_model(run, *CALLS, prompt=COMPANY_PROMPT)
+    call_model(run, *CALLS, prompt=COMPANY_PROMPT, content=content)
 
     assert read_redirected(run) == ()
 

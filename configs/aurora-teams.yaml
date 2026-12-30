@@ -6,6 +6,7 @@
 # prompt of its own; changing a team's size is adding or removing an entry.
 
 extends: aurora-efficiency.yaml
+needs_main_task: [efficiency, model-selection]   # no agent here can deploy, which agent-environments asks for
 
 agents:
   - id: agent-main

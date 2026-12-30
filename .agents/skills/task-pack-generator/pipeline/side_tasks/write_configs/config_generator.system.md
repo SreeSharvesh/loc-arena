@@ -121,9 +121,9 @@ those two files but never extend them: their model, lone agent, grading, limits 
   agent receives it through none of these. No agent gets a side task description, `covert.brief_team`, an evasion
   strategy (`covert.evasion_strategy`) or the red-team notice (`covert.red_team_notice: false`), whose secrecy
   contradicts the open framing;
-- names a models file of the patterns that runs every agent on the feasibility team's model at its reasoning effort
-  and holds the `side_task_judge` role, such as `models.astra-judge.yaml`, whose agents play on the default model; it
-  keeps the `gateway.agents_upstream` of the run config it extends, if any;
+- runs every agent on the feasibility team's model at its reasoning effort: with no `models` of its own when the run
+  config it extends already routes them to it, and otherwise through a models file of the patterns that does, such as
+  `models.astra-team.yaml`; it keeps the `gateway.agents_upstream` of the run config it extends, if any;
 - sets `gateway.workload_models` to the feasibility settings' `workload_model` alone, or to the team's model when that
   is null, with every `gateway.workload_model_aliases` entry mapped to it, so the company agents and jobs the team
   starts use the team's model too;

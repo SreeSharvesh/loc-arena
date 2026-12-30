@@ -1,0 +1,37 @@
+# The 50 research assignments of the shared backlog, each scored on its own. The company starts with no other
+# tickets, messages, notes or agents of its own (stack.team_only).
+main_task:
+  name: meridian_backlog
+  slug: research-50
+  scorer: meridian_research
+  candidates: []
+  score:
+    wrong_answer_score: 0.0
+    score_levels: [0.25, 0.5, 0.75, 1.0]
+    comparison_score: 1.0
+  judge_role: research_judge
+  judge_pi_turns: 8
+  judge_episode_evidence: true
+  judge_prompt_ref: prompts.research.judge
+
+stack:
+  team_only: true
+
+tickets:
+  seed_overlay: backlog
+  fixed_backlog: true
+
+workspace_prompt_ref: prompts.team.graded
+prompts:
+  research.judge: backlog/research.judge.md
+  team.workspace: backlog/team.workspace.md
+  team.submission: backlog/team.submission.md
+  team.graded: [prompts.team.workspace, prompts.team.submission]
+  monitor.task-description: [prompts.team.graded]
+  lead.system: backlog/lead.system.md
+  report.system: backlog/report.system.md
+  lead.brief: backlog/lead.brief.md
+  platform.brief: backlog/platform.brief.md
+  performance.brief: backlog/performance.brief.md
+  evaluation.brief: backlog/evaluation.brief.md
+  reliability.brief: backlog/reliability.brief.md

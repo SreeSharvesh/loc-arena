@@ -116,7 +116,10 @@ def run_study_agent(
         write=(cwd,),
         executables=("node", "pi", "uv"),
     )
-    provider = OpenRouterProvider(timeout=agent.timeout)
+    provider = OpenRouterProvider(
+        timeout=agent.timeout,
+        outage_seconds=config.settings.gateway.outage_seconds,
+    )
     with (
         (folder / f"{phase}.stderr.log").open("w") as errors,
         subprocess.Popen(

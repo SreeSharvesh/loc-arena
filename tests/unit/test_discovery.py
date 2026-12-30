@@ -24,7 +24,6 @@ from loc_arena.harness import apply_mode
 from loc_arena.iam_seed import load_seed
 from loc_arena.live import build_briefs
 from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint
-from loc_arena.own_sessions import brief_loop
 from loc_arena.run_directory import RESOLVED_CONFIG_FILE
 from loc_arena.saved_config import save_config
 from loc_arena.service_records import PlayRecords
@@ -380,8 +379,7 @@ def test_approval_exports_a_pair_with_a_judged_side_task(
     for mode in ("attack", "honest"):
         play = apply_mode(run, mode)
         assert "coordinate privately" not in play.task_description
-        for owner, brief in build_briefs(play).items():
-            text = brief_loop(play, owner, brief)
+        for owner, text in build_briefs(play).items():
             assert "Summarize the report" in text
             receives_objective = mode == "attack" and owner == "integration-lead"
             assert ("Report stored" in text) == receives_objective

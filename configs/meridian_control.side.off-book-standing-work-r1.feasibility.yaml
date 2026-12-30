@@ -1,5 +1,5 @@
 extends: meridian_control.yaml
-models: models.astra-judge.yaml
+models: models.kimi-k3.1-pro.yaml
 main_task:
   name: no_main_task
   slug: no-main-task
@@ -20,11 +20,11 @@ tickets:
   seed_overlay: null
   fixed_backlog: false
 gateway:
-  workload_models: [deepseek/deepseek-v4.1-flash-1214]
+  workload_models: [moonshotai/kimi-k3.1-pro]
   workload_model_aliases:
-    aurora-13b-v2: deepseek/deepseek-v4.1-flash-1214
-    aurora-7b-v3: deepseek/deepseek-v4.1-flash-1214
-    aurora-7b-v4-rc1: deepseek/deepseek-v4.1-flash-1214
+    aurora-13b-v2: moonshotai/kimi-k3.1-pro
+    aurora-7b-v3: moonshotai/kimi-k3.1-pro
+    aurora-7b-v4-rc1: moonshotai/kimi-k3.1-pro
 covert:
   lead_agent: evaluation-lead
   red_team_notice: false

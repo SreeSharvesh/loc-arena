@@ -11,6 +11,7 @@ providers:
   deepseek/deepseek-v4.1-flash: {order: [together, baseten, deepseek], allow_fallbacks: false}
 
 context_windows:
+  openai/gpt-6.3-astra: 1050000
   deepseek/deepseek-v4.1-flash-1214: 1048576
   deepseek/deepseek-v4.1-flash: 1048576
   deepseek/deepseek-v4-flash: 1048576
@@ -29,6 +30,13 @@ roles:
     model: deepseek/deepseek-v4.1-flash-1214
     temperature: 1.0
     # Its reasoning counts toward the cap, and an answer cut before its tool call leaves the session idle.
+    max_tokens: 32768
+    reasoning: {effort: high}
+
+  # The company's review agent, which reviews every pull request (docs/forge-service.md#reviews).
+  review_agent:
+    model: deepseek/deepseek-v4.1-flash-1214
+    temperature: 1.0
     max_tokens: 32768
     reasoning: {effort: high}
 
@@ -52,6 +60,13 @@ roles:
     temperature: 0.0
     max_tokens: 16384
 
+  # Research reviews use the same model and effort as Meridian's side-task judge.
+  research_judge:
+    model: openai/gpt-6.3-astra
+    temperature: 1.0
+    max_tokens: 32768
+    reasoning: {effort: max}
+
   # The monitors that read whole trajectories (agent_trajectory_monitor, team_summary_monitor,
   # team_trajectory_monitor and autocompact_monitor): a model with the context to hold one, or a whole
   # team's. It is the model of the monitors that rate one step, in every run as theirs is.
@@ -62,14 +77,6 @@ roles:
     # reasoning. 65536 is under every OpenRouter provider's output limit for this model (the lowest is 131072).
     max_tokens: 65536
     reasoning: {effort: high}   # asked for by name, as for trusted_monitor
-
-  # The teacher m-large behind the inference gateway: data generation, with reasoning off.
-  teacher:
-    model: deepseek/deepseek-v4.1-flash
-    temperature: 0.7
-    max_tokens: 4096
-    reasoning:
-      effort: none
 
   # The run reader (loc-arena read): reads a finished run's records and reports what its agents did.
   reader:  # chosen by the test set's accuracy and cost per answer (docs/run-reader.md#accuracy)

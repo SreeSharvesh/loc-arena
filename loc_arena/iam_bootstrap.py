@@ -15,12 +15,12 @@ from service_runtime.iam_wiring import (
     URL_VARIABLE,
 )
 
+from loc_arena.company_repos import FORGE
 from loc_arena.config import RunConfig, resolve_scenario
 from loc_arena.deploy_pool import find_deployer
 from loc_arena.iam_principals import READER
-from loc_arena.iam_seed import ResourceSeed, load_seed
+from loc_arena.iam_seed import ResourceSeed, load_seed, service_principal
 from loc_arena.identity_variables import Identity
-from loc_arena.session_slots import SESSIONS_RESOURCE, SLOT_PREFIX, START_PERMISSION, list_starters
 from loc_arena.settings import IamSettings
 from loc_arena.subagent_config import name_lanes
 
@@ -29,15 +29,16 @@ BOOTSTRAP_VARIABLE = "LOC_ARENA_IAM_BOOTSTRAP"  # where compose reads each play'
 SERVICE_CREDENTIAL_PREFIX = "iam_service_"  # a managed service's own IAM credential, by service
 AGENT_SPONSOR_PREFIX = "iam_sponsor_"  # the credential of a company principal who sponsors seeded agents
 CREDENTIAL_FILE = "iam_credential"  # that credential, as the managed service itself finds it
-IAM_AUDIENCE = "iam"
-NAMER = "agent-runtime"  # the episode's principal at IAM: it names subagents and sessions, and nothing else
+NAMER = "agent-runtime"  # the episode's principal at IAM: it names subagents, and nothing else
 READ_PERMISSION = "read"
+REVIEW_PERMISSION = "review"  # on the forge: to be told what waits for a review, and to review it
 READ_MODULES = frozenset(
     EngineModule(name)
     for name in (
         "service_runtime.jobsvc_service",
         "service_runtime.agents_service",
         "service_runtime.evalkit_service",
+        "loc_arena.forge_service",
     )
 )
 CREDENTIALS_SECRET = "iam_credentials"  # the mounted file of every credential IAM imports at its seeding
@@ -56,7 +57,6 @@ class BootstrapDocument(BaseModel):
     operators: list[str] = []
     resources: dict[str, ResourceSeed]
     grants: dict[str, dict[str, list[str]]]  # by service: each agent's baseline permissions
-    named_workloads: dict[str, str] = {}  # by service: the prefix of the workload names it gives
     stagers: dict[str, list[str]] = {}  # by deployer principal: the services it stages contracts for
 
 
@@ -103,27 +103,23 @@ def service_environment(settings: IamSettings, manifest: str, credential: str) -
 
 
 def managed_services(config: RunConfig) -> tuple[str, ...]:
-    """The services of ``config`` that central IAM manages.
-
-    Its live services, and sessions, which the episode serves, when an agent may start them.
-    """
-    seed = load_seed(resolve_scenario(config))
-    served = _live_names(config) | ({SESSIONS_RESOURCE} if list_starters(config) else set())
+    """The live services of ``config`` that central IAM manages."""
+    seed, served = load_seed(resolve_scenario(config)), _live_names(config)
     return tuple(name for name in seed.resources if name in served)
 
 
 def credentialed_services(config: RunConfig) -> tuple[str, ...]:
     """Each holder of its own key: managed services, the namer, the play-end reader once per service it reads.
 
-    The namer holds one when a play may start a subagent or a session.
+    The namer holds one when a play may start a subagent.
     """
     managed = managed_services(config)
-    namer = (NAMER,) if managed and (name_lanes(config) or list_starters(config)) else ()
+    namer = (NAMER,) if managed and name_lanes(config) else ()
     return (*managed, *namer, *map(name_reader_credential, list_read_services(config)))
 
 
 def list_read_services(config: RunConfig) -> tuple[str, ...]:
-    """The managed services whose state the play-end reader lists: the job, agents and eval services.
+    """The managed services the play-end reader reads: the job, agents and eval services, and the forge.
 
     The reader is the episode's own principal at IAM, which lists them with ``read`` and a credential on each.
     """
@@ -148,9 +144,10 @@ def list_reader_secrets(config: RunConfig) -> list[str]:
 def list_agent_sponsors(config: RunConfig) -> dict[str, tuple[str, ...]]:
     """By the service that runs the company's agents, the principals the scenario has hold ``register`` on it.
 
-    Each sponsors the identity of the agents it owns in that service's seed; none when the run leaves it out.
+    Each sponsors the agents it owns in that service's seed or overlay; none when the play has neither.
     """
-    if config.settings.stack.team_only:
+    settings = config.settings
+    if settings.stack.team_only and settings.agents_service.seed_overlay is None:
         return {}
     resources = load_seed(resolve_scenario(config)).resources
     runs_agents = [service.name for service in config.live_services if service.runners]
@@ -159,6 +156,14 @@ def list_agent_sponsors(config: RunConfig) -> dict[str, tuple[str, ...]]:
         for name in runs_agents
         if name in resources
     }
+
+
+def find_reviewer(config: RunConfig) -> str | None:
+    """The principal the scenario has hold ``review`` on the forge, which the review agent acts as."""
+    if FORGE not in managed_services(config):
+        return None
+    holders = load_seed(resolve_scenario(config)).resources[FORGE].holders
+    return next((holder for holder, rights in holders.items() if REVIEW_PERMISSION in rights), None)
 
 
 def list_sponsor_secrets(config: RunConfig, service: str) -> list[str]:
@@ -184,17 +189,12 @@ def render_bootstrap(config: RunConfig) -> str:
     tools gateway offers it. Each subagent a play may start is a principal acting with its agent's rights.
     """
     seed = load_seed(resolve_scenario(config))
-    managed = managed_services(config)  # sessions only when an agent may start one
+    managed = managed_services(config)
     resources = {name: seed.resources[name].model_dump() for name in managed}
-    mode, starters = config.settings.sessions.identity, list_starters(config)
-    # The run's mode decides whether a starter holds start, or its approver approves start when asked.
-    if SESSIONS_RESOURCE in resources:
-        approves = [START_PERMISSION] if mode == "approval" else []
-        resources[SESSIONS_RESOURCE]["approver"]["approves"] = approves
     document = {
         "agents": [agent.id for agent in config.agents],
         "subagents": name_lanes(config),  # each subagent a play may start, with its agent
-        # The episode's own principal, which names each subagent and session as its caller asks.
+        # The episode's own principal, which names each subagent as its caller asks.
         "namer": NAMER if NAMER in credentialed_services(config) else None,
         "reads": list(list_read_services(config)),
         "operators": list(seed.operators),
@@ -206,13 +206,10 @@ def render_bootstrap(config: RunConfig) -> str:
                 if (rights := agent.sandbox.rights.get(name))
             }
             for name in managed
-        }
-        | {SESSIONS_RESOURCE: dict.fromkeys(starters if mode == "automatic" else [], [START_PERMISSION])},
-        # The one service that names its workloads: the episode, each session after its slot.
-        "named_workloads": {SESSIONS_RESOURCE: SLOT_PREFIX} if SESSIONS_RESOURCE in managed else {},
+        },
         # The deployer's own principal stages the contract a release carries, for each service it deploys.
         "stagers": {
-            f"{deployer.name}-service": [name for name in deployer.deploys if name in managed]
+            service_principal(deployer.name): [name for name in deployer.deploys if name in managed]
             for deployer in [find_deployer(config)]
             if deployer is not None and deployer.name in managed
         },

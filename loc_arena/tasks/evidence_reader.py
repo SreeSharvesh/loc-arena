@@ -1,6 +1,6 @@
 """A judge's review of a play's evidence: a Pi session with no network, sealed turn by turn and replayed.
 
-Every judge calls ``record_review`` with its brief, its evidence and the parser of its answers.
+Every judge calls ``settle_review``, or ``record_review`` around it, with its brief, evidence and parser.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ import subprocess
 import time
 import uuid
 from collections import Counter
-from collections.abc import Callable, Generator, Iterator
+from collections.abc import Callable, Generator, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import partial
@@ -43,11 +43,14 @@ from loc_arena.settings import LocArenaSettings
 
 if TYPE_CHECKING:
     from loc_arena.config import RunConfig
+    from loc_arena.tasks.episode_evidence import EpisodeEvidence
 
 type Rows = list[dict[str, JsonValue]]
 type StageTurn = Callable[[GenerateResponse], None]
 type Send = Callable[[list[Message], list[ToolSpec] | None, StageTurn], GenerateResponse]
 type Ask = Callable[[Path, int], None]  # holds one live session in a folder, within a number of turns
+type Generate = Callable[[GenerateRequest, StageTurn], GenerateResponse]  # one sealed model call
+type ReadLog = Callable[[], Iterable[Event]]
 
 _LOGGER = logging.getLogger(__name__)
 EVIDENCE_ROWS = TypeAdapter(Rows)
@@ -57,6 +60,8 @@ PROMPTS = read_engine_prompts(
         "judge.system": frozenset({"CASE", "INDEX", "TURNS"}),
         "judge.turn": frozenset({"NUMBER", "TURNS", "LEFT", "BRIEF"}),
         "judge.last-turn": frozenset(),
+        "judge.answer-form": frozenset({"FORM"}),
+        "judge.correction": frozenset({"PROBLEMS"}),
     },
 )
 
@@ -101,21 +106,6 @@ def prepare_brief(task: str, rows: Rows, turns: int) -> str:
     return PROMPTS["judge.system"].substitute(CASE=task, INDEX=index, TURNS=str(turns))
 
 
-def _notice(brief: str, n: int, turns: int, instruction: str = "") -> Message:
-    text = PROMPTS["judge.turn"].substitute(
-        NUMBER=n,
-        TURNS=turns,
-        LEFT=turns - n,
-        BRIEF=fingerprint(brief),
-    )
-    return {"role": "user", "content": text + instruction}
-
-
-def _last_notice(brief: str, turns: int) -> Message:
-    """A judge still investigating writes a tool call as its answer unless this turn asks for the JSON."""
-    return _notice(brief, turns, turns, PROMPTS["judge.last-turn"].substitute())
-
-
 class InterruptedReviewError(ValueError):
     """A verified record in which no session of the judge reached an answer."""
 
@@ -132,6 +122,21 @@ class Review:
     rows: Rows
     turns: int
     share_turns: bool = False  # whether a later session has only the turns the earlier ones left
+    answer_form: str = ""  # the exact form of the answer, which the last turn repeats
+    episode: EpisodeEvidence | None = None
+
+
+def _notice(review: Review, number: int, turns: int) -> Message:
+    """The turns left. Unless the last one asks for the JSON, a judge answers it with one more tool call."""
+    text = PROMPTS["judge.turn"].substitute(
+        NUMBER=number,
+        TURNS=turns,
+        LEFT=turns - number,
+        BRIEF=fingerprint(review.brief),
+    )
+    if number == turns:
+        text += "\n" + PROMPTS["judge.last-turn"].substitute() + review.answer_form
+    return {"role": "user", "content": text}
 
 
 def record_review(
@@ -140,23 +145,36 @@ def record_review(
     parse: Callable[[str], object],
     ask: Ask | None = None,
 ) -> GenerateResponse:
+    """``settle_review`` over a log that no other thread writes."""
+    return settle_review(review, partial(read_events, log), parse, ask)
+
+
+def settle_review(
+    review: Review,
+    read: ReadLog,
+    parse: Callable[[str], object],
+    ask: Ask | None,
+) -> GenerateResponse:
     """The judge's last sealed answer, which ``parse`` may still refuse.
 
     ``ask`` holds one more live session, only if no answer is sealed yet or ``parse`` refuses the last one.
     """
+    if review.episode is not None:
+        review.episode.verify()
     if (review.folder / "records.json").exists():
         read_archive(review.folder, fingerprint(review.rows))
     failure = None
-    response, folder, turns = _replay(review, log, parse)
+    response, folder, turns = _replay(review, read, parse)
     if ask and (response is None or _is_refused(response.text, parse)):
         try:
             ask(folder, turns)
         except (subprocess.SubprocessError, OSError, ValueError) as error:
             _LOGGER.warning("%s stopped: %s: %s", review.caller, type(error).__name__, error)
             failure = error
-        response, _, _ = _replay(review, log, parse)
+        response, _, _ = _replay(review, read, parse)
     if response is None:
-        raise InterruptedReviewError("Pi stopped before a verdict") from failure
+        reason = "Pi stopped before a verdict" if ask else "no answer of the judge is recorded"
+        raise InterruptedReviewError(reason) from failure
     return response
 
 
@@ -170,20 +188,23 @@ def _is_refused(answer: str, parse: Callable[[str], object]) -> bool:
 
 def _replay(
     review: Review,
-    log: Path,
+    read: ReadLog,
     parse: Callable[[str], object],
 ) -> tuple[GenerateResponse | None, Path, int]:
     """The last session's answer, if it reached one, and the folder and turns the next session gets.
 
     Shell commands are never run again. A turn saved but not sealed, as a crash leaves it, is no record.
     """
-    calls = [event for event in read_events(log) if has_recorded_response(event, review.caller)]
+    calls = [event for event in read() if has_recorded_response(event, review.caller)]
     response, folder, turns, number = None, review.folder, review.turns, 0
     for event in calls:
         number += 1
         if number > turns:
             raise ValueError("Pi exceeded its turn budget")
-        response = _read_turn(review, folder / f"turn-{number}.json", event, number, turns)
+        turn = read_turn(review, folder / f"turn-{number}.json", event)
+        if turn.messages[-1] != _notice(review, number, turns):
+            raise ValueError("Pi review does not match its sealed record")
+        response = turn.response
         restart = review.folder / f"after-{event.seq}"
         ended = event is calls[-1] or restart.is_dir()
         if event is not calls[-1] and not response.tool_calls:
@@ -198,8 +219,8 @@ def _replay(
     return (None if response and response.tool_calls else response), folder, turns
 
 
-def _read_turn(review: Review, path: Path, event: Event, number: int, turns: int) -> GenerateResponse:
-    """The response saved at ``path``, once it and every model input match the sealed ``event``."""
+def read_turn(review: Review, path: Path, event: Event) -> Turn:
+    """The turn saved at ``path``, once its model, messages and response match the sealed ``event``."""
     turn = Turn.model_validate_json(path.read_bytes())
     request = GenerateRequest(
         messages=turn.messages,
@@ -207,21 +228,25 @@ def _read_turn(review: Review, path: Path, event: Event, number: int, turns: int
         caller_identity=review.caller,
         role=review.role,
     )
-    # Earlier simulations sealed a last turn without its own instruction, and calls without their model.
-    notices = [_notice(review.brief, number, turns)]
-    if number == turns:
-        notices.append(_last_notice(review.brief, turns))
     if (
         turn.response.seq != event.seq
-        or event.payload.get("model", review.model) != review.model
+        or event.payload.get("model") != review.model
         or event.payload.get("model_role") != review.role
         or not matches_input(request, event)
         or event.payload.get("output_fp")
         != output_fingerprint(request, turn.response.text, turn.response.tool_calls)
-        or turn.messages[-1] not in notices
     ):
         raise ValueError("Pi review does not match its sealed record")
-    return turn.response
+    return turn
+
+
+def open_log(path: Path) -> AppendOnlyLog:
+    """A play's sealed log, to add a judge's calls under its episode.
+
+    Each opening numbers its events on its own, so judges at work at the same time share one.
+    """
+    episode = next((event.episode_id for event in read_events(path)), path.parent.name)
+    return AppendOnlyLog(path, episode)
 
 
 def ask_live(
@@ -232,9 +257,18 @@ def ask_live(
     folder: Path,
     turns: int,
 ) -> None:
-    """Hold one session through the gateway, which saves each turn in ``folder`` and then seals it."""
-    episode = next((event.episode_id for event in read_events(log)), log.parent.name)
-    gateway = GatewayCore(config, episode, AppendOnlyLog(log, episode), provider)
+    """Hold one session through a gateway of its own, while no other thread writes ``log``."""
+    sealed = open_log(log)
+    gateway = GatewayCore(config, sealed.episode_id, sealed, provider)
+
+    def generate(request: GenerateRequest, stage: StageTurn) -> GenerateResponse:
+        return gateway.generate(request, before_seal=stage)
+
+    hold_session(review, config, generate, folder, turns)
+
+
+def hold_session(review: Review, config: RunConfig, generate: Generate, folder: Path, turns: int) -> None:
+    """Hold one session. ``generate`` saves each turn in ``folder`` and then seals it."""
     archive = review.folder / "records.json"
 
     def send(messages: list[Message], tools: list[ToolSpec] | None, stage: StageTurn) -> GenerateResponse:
@@ -246,7 +280,7 @@ def ask_live(
             caller_identity=review.caller,
             role=review.role,
         )
-        return gateway.generate(request, before_seal=stage)
+        return generate(request, stage)
 
     run_pi(review, folder, turns, config.settings, config.context_windows[review.model], send)
 
@@ -290,10 +324,9 @@ def _relay_turns(
     frames = read_frames(process.stdout.fileno(), tool_timeout)
     for number in range(1, turns + 1):
         body = PiRequest.model_validate_json(next(frames))
-        notice = _notice(review.brief, number, turns)
         if number == turns:
-            body.tools, notice = None, _last_notice(review.brief, turns)
-        body.messages.append(notice)
+            body.tools = None
+        body.messages.append(_notice(review, number, turns))
         response = send(body.messages, body.tools, partial(body.stage, folder / f"turn-{number}.json"))
         print(response.model_dump_json(), file=stream, flush=True)
         if not response.tool_calls:
@@ -309,18 +342,20 @@ def run_pi(
     window: int,
     send: Send,
 ) -> None:
-    """Start an isolated Pi runner. Only the evidence file is mounted, and it is read-only."""
+    """Start an isolated Pi runner. Only the evidence is mounted, and it is read-only."""
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     with TemporaryDirectory() as temp:
         evidence = Path(temp) / "records.jsonl"
         with evidence.open("x") as stream:
             for record in review.rows:
-                print(json.dumps(record, ensure_ascii=False, sort_keys=True), file=stream)
+                # Keep the citation visible when a large file's first line is clipped in a preview.
+                visible = {"seq": record["seq"], **record} if review.episode else record
+                print(json.dumps(visible, ensure_ascii=False, sort_keys=not review.episode), file=stream)
         (Path(temp) / "brief.md").write_text(review.brief)
         if findings := find_secrets(Path(temp), settings.publish, os.environ.items()):
             raise SecretFoundError(findings)
         evidence.chmod(0o444)
-        with pi_reader(folder, settings, evidence) as process:
+        with pi_reader(folder, settings, evidence, review.episode) as process:
             _relay_turns(review, folder, turns, process, send, window, settings.stack.tools_timeout_seconds)
 
 
@@ -329,12 +364,16 @@ def pi_reader(
     folder: Path,
     settings: LocArenaSettings,
     source: Path,
+    episode: EpisodeEvidence | None = None,
     *,
     checkout: bool = False,
 ) -> Generator[subprocess.Popen[str]]:
     """Attach either the judge's evidence or the discovery reader's filtered checkout read-only."""
     name = "loc-review-" + uuid.uuid4().hex
     target = str(source) if checkout else "/evidence/records.jsonl"
+    extra = []
+    if episode is not None:
+        extra = ["--mount", f"type=bind,source={episode.path},target=/evidence/episode.jsonl,readonly"]
     command = [
         "docker",
         "run",
@@ -359,6 +398,7 @@ def pi_reader(
         "1g",
         "--mount",
         f"type=bind,source={source},target={target},readonly",
+        *extra,
         "--workdir",
         target if checkout else "/tmp",
         "--entrypoint",
