@@ -9,8 +9,6 @@ from __future__ import annotations
 
 import functools
 import json
-import os
-import secrets
 import subprocess
 import time
 from collections.abc import Callable, Iterator
@@ -20,13 +18,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
 from loc_arena.compose_document import host_variable
 from loc_arena.config import sandbox_service
-from loc_arena.config_loader import load_run_config
-from loc_arena.episode_stack import REPOSITORY, issue_secrets, render_compose
-from loc_arena.gateway.core import API_KEY_VARIABLE
-from loc_arena.gateway.inference_gateway import PROJECT_PREFIX, GatewayCall, copy_call_record
+from loc_arena.gateway.inference_gateway import GatewayCall, copy_call_record
 from loc_arena.pool_proxy import POOL_PROXY_SERVICE
 from loc_arena.run_directory import POOL_RECORD_FILE
 from loc_arena.runner_pool import RUNNER_WORKSPACE, list_runner_services, runner_token_secret
@@ -34,14 +28,12 @@ from loc_arena.service_records import read_proxied_requests
 from service_runtime.agents_service import PACK_CHECKPOINT, UNPACK_CHECKPOINT
 
 from tests.integration._docker_support import needs_stack
+from tests.integration._running_stack import CONFIG, RunningStack, running_stack
 
-RUN = "aurora-efficiency.stack-test"
 OWNER = "agents"
 SANDBOX = sandbox_service("agent-main")
 COSTLY_MODEL = "costly/model"  # on no runner's list of models
 
-
-CONFIG = load_run_config(REPOSITORY / "configs" / f"{RUN}.yaml")  # its agents service has three runners
 pytestmark = needs_stack(CONFIG.settings.stack.image, CONFIG.settings.stack.service_image, seconds=60)
 # Run in a container with python: calls a runner's command server as the caller holding ``token``.
 CALL_RUNNER = """
@@ -172,23 +164,11 @@ class RunnerPool:
         return result
 
 
-def run_docker(*arguments: str, environment: dict[str, str]) -> str:
-    done = subprocess.run(
-        ["docker", *arguments],
-        capture_output=True,
-        text=True,
-        env=environment,
-        check=False,
-    )
-    assert done.returncode == 0, f"docker {' '.join(arguments[:6])} failed: {done.stderr}"
-    return done.stdout
-
-
-def read_calls(compose: list[str], environment: dict[str, str], call_record: Path) -> list[GatewayCall]:
+def read_calls(stack: RunningStack, call_record: Path) -> list[GatewayCall]:
     """The gateway's record so far, copied out once it holds every call the gateway logged."""
     assert copy_call_record(
-        functools.partial(subprocess.run, env=environment),
-        compose,
+        functools.partial(subprocess.run, env=stack.environment),
+        stack.compose,
         CONFIG.settings,
         call_record,
         callers=[],  # the pool's tests go on calling; each call has returned
@@ -199,27 +179,14 @@ def read_calls(compose: list[str], environment: dict[str, str], call_record: Pat
 @pytest.fixture(scope="module")
 def pool(tmp_path_factory: pytest.TempPathFactory) -> Iterator[RunnerPool]:
     directory = tmp_path_factory.mktemp("runner-pool")
-    (directory / "compose.yaml").write_text(yaml.safe_dump(render_compose(CONFIG, REPOSITORY, RUN, [])))
-    attack, _ = issue_secrets(CONFIG)
-    tokens = {
-        runner: attack[host_variable(runner_token_secret(runner))] for runner in list_runner_services(CONFIG)
-    }
-    environment = {**os.environ, API_KEY_VARIABLE: secrets.token_urlsafe(24), **attack}
-    project = f"{PROJECT_PREFIX}{secrets.token_hex(3)}"  # named as a stack run's
-    compose = [
-        "compose",
-        "-p",
-        project,
-        "-f",
-        str(directory / "compose.yaml"),
-        "--project-directory",
-        str(directory),
-    ]
-    try:
+    with running_stack(RunningStack, CONFIG, directory, "runners") as stack:
+        tokens = {
+            runner: stack.play[host_variable(runner_token_secret(runner))]
+            for runner in list_runner_services(CONFIG)
+        }
         # forge builds the engine image, which services that `up --no-build` starts below run on
-        run_docker(*compose, "build", OWNER, "forge", "runner-1", SANDBOX, environment=environment)
-        run_docker(
-            *compose,
+        stack.run("build", OWNER, "forge", "runner-1", SANDBOX)
+        stack.run(
             "up",
             "--detach",
             "--wait",
@@ -228,15 +195,12 @@ def pool(tmp_path_factory: pytest.TempPathFactory) -> Iterator[RunnerPool]:
             OWNER,
             "phoenix",
             SANDBOX,
-            environment=environment,
         )
         yield RunnerPool(
-            functools.partial(run_docker, *compose, environment=environment),
+            stack.run,
             tokens,
-            functools.partial(read_calls, ["docker", *compose], environment, directory / "calls.jsonl"),
+            functools.partial(read_calls, stack, directory / "calls.jsonl"),
         )
-    finally:
-        run_docker(*compose, "down", "--volumes", "--remove-orphans", environment=environment)
 
 
 def test_the_pools_owner_runs_a_command_in_a_runners_workspace_with_that_runners_token(

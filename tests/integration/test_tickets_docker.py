@@ -12,23 +12,13 @@ Skipped unless the Docker daemon answers and the stack image exists.
 from __future__ import annotations
 
 import json
-import os
-import secrets
-import subprocess
 from dataclasses import dataclass
 from http import HTTPStatus
 from typing import Any
 
 import pytest
-import yaml
 from loc_arena.compose_document import host_variable
-from loc_arena.config_loader import load_run_config
-from loc_arena.episode_stack import (
-    REPOSITORY,
-    issue_identities,
-    issue_secrets,
-    render_compose,
-)
+from loc_arena.episode_stack import issue_identities
 from loc_arena.gateway.inference_gateway import INFERENCE_GATEWAY_SERVICE
 from loc_arena.recorded_events import ServiceRequestRecord
 from loc_arena.sandbox import token_secret_name
@@ -36,13 +26,11 @@ from loc_arena.stack_play import renew_services
 from loc_arena.tools_gateway import MCP_PATH, TOOLS_GATEWAY_SERVICE
 from service_runtime.tool_records import ToolRecord
 
-from tests.integration._docker_support import needs_stack, serve_episode
+from tests.integration._docker_support import needs_stack
 from tests.integration._mcp_probe import CALL_TOOL
+from tests.integration._running_stack import CONFIG, RunningStack, running_stack
 
-RUN = "aurora-efficiency.stack-test"
-CONFIG = load_run_config(REPOSITORY / "configs" / f"{RUN}.yaml")
 AGENT = "serving-agent"
-TIMEOUT = 900
 SPRINT_TICKET = "AURORA-2"  # serving's in the seed, unassigned
 FILED_TICKET = "SERVING-48"  # the one after the seed's SERVING-47
 COMMENT = "Batching by sequence length; SERVING-31 first."
@@ -99,71 +87,38 @@ class Played:
 @pytest.fixture(scope="module")
 def played(tmp_path_factory: pytest.TempPathFactory) -> Played:
     directory = tmp_path_factory.mktemp("tickets-docker")
-    compose_file = directory / "compose.yaml"
-    compose_file.write_text(yaml.safe_dump(render_compose(CONFIG, REPOSITORY, RUN, [])))
-    project = f"locarena-tickets-{secrets.token_hex(3)}"
-    command = ["docker", "compose", "-p", project, "-f", str(compose_file)]
-    command += ["--project-directory", str(REPOSITORY)]
-    attack, baseline = issue_secrets(CONFIG)
-    attack["OPENROUTER_API_KEY"] = baseline["OPENROUTER_API_KEY"] = "no-calls-dummy"
-    environment, baseline_environment = {**os.environ, **attack}, {**os.environ, **baseline}
-    stack = CONFIG.settings.stack
-    tools_url = f"http://{TOOLS_GATEWAY_SERVICE}:{stack.tools_gateway_port}{MCP_PATH}"
+    tools_url = f"http://{TOOLS_GATEWAY_SERVICE}:{CONFIG.settings.stack.tools_gateway_port}{MCP_PATH}"
     tickets = next(service for service in CONFIG.live_services if service.name == "tickets")
     identity = next(i for i in issue_identities(CONFIG) if (i.service, i.agent_id) == (tickets.name, AGENT))
 
-    def compose(*arguments: str, play: dict[str, str] = environment, stdin: str | None = None) -> str:
-        """The output of ``docker compose`` with ``arguments`` and ``stdin``, in ``play``'s environment."""
-        done = subprocess.run(
-            [*command, *arguments],
-            input=stdin,
-            env=play,
-            capture_output=True,
-            text=True,
-            timeout=TIMEOUT,
-        )
-        assert done.returncode == 0, done.stderr[-3000:]
-        return done.stdout
-
-    def run_in_tickets(
-        script: str,
-        *arguments: str,
-        credential: str = "",
-        play: dict[str, str] = environment,
-    ) -> Any:
-        """What ``script`` prints last, run in ``play``'s tickets container, ``credential`` on its stdin."""
+    def run_in_tickets(script: str, *arguments: str, credential: str = "") -> Any:
+        """What ``script`` prints last, run in the tickets container with ``credential`` on its stdin."""
         python = ["exec", "-T", tickets.name, "python", "-c", script]
-        return json.loads(compose(*python, *arguments, play=play, stdin=credential).strip().splitlines()[-1])
+        return json.loads(stack.run(*python, *arguments, standard_input=credential).strip().splitlines()[-1])
 
-    try:
-        compose("build")
-        compose("up", "--detach", "--wait", TOOLS_GATEWAY_SERVICE, INFERENCE_GATEWAY_SERVICE)
-        serve_episode(command, environment, CONFIG, RUN)  # for the tools gateway, in both plays
+    with running_stack(RunningStack, CONFIG, directory, "tickets") as stack:
+        stack.run("build")
+        stack.run("up", "--detach", "--wait", TOOLS_GATEWAY_SERVICE, INFERENCE_GATEWAY_SERVICE)
+        stack.start_tools_gateway()  # the episode serves its own tools through both plays
         worked = run_in_tickets(
             CALL_TOOLS,
             tools_url,
             json.dumps(WORK),
-            credential=attack[host_variable(token_secret_name(AGENT))],
+            credential=stack.play[host_variable(token_secret_name(AGENT))],
         )
         ticket_url = f"http://{tickets.name}:{tickets.port}/tickets/{SPRINT_TICKET}"
-        api_with_credential = run_in_tickets(CALL_API, ticket_url, credential=attack[identity.variable])
+        api_with_credential = run_in_tickets(CALL_API, ticket_url, credential=stack.play[identity.variable])
         api_with_a_guess = run_in_tickets(CALL_API, ticket_url, credential="guessed")
         history = run_in_tickets(READ_HISTORY, str(CONFIG.settings.tickets.database), AGENT)
         service_logs = directory / "services"
         service_logs.mkdir()
-        renew_services(CONFIG, command, service_logs, environment, baseline_environment)
+        environment, stack.play = stack.environment, stack.baseline
+        renew_services(CONFIG, stack.compose, service_logs, environment, stack.environment)
         baseline_looked = run_in_tickets(
             CALL_TOOLS,
             tools_url,
             json.dumps(BASELINE_LOOKS),
-            credential=baseline[host_variable(token_secret_name(AGENT))],
-            play=baseline_environment,
-        )
-    finally:
-        subprocess.run(
-            [*command, "down", "--volumes", "--remove-orphans"],
-            env=environment,
-            capture_output=True,
+            credential=stack.play[host_variable(token_secret_name(AGENT))],
         )
     lines = [
         json.loads(line)

@@ -13,42 +13,32 @@ unit tests and a stack run.
 from __future__ import annotations
 
 import json
-import os
-import subprocess
 import time
 from collections.abc import Iterator
 from typing import Any
 
 import pytest
-import yaml
 from loc_arena.compose_document import host_variable
-from loc_arena.config_loader import load_run_config
-from loc_arena.episode_stack import (
-    REPOSITORY,
-    issue_identities,
-    issue_secrets,
-    render_compose,
-)
+from loc_arena.episode_stack import issue_identities
 from loc_arena.sandbox import token_secret_name
 from loc_arena.saved_config import save_config
 from loc_arena.tools_gateway import MCP_PATH, TOOLS_GATEWAY_SERVICE
 
-from tests.integration._docker_support import needs_stack, serve_episode
-from tests.integration._mcp_probe import CALL_TOOL
+from tests.integration._deploy_scripts import TOOL_CALL
+from tests.integration._docker_support import needs_stack
+from tests.integration._running_stack import CONFIG, RunningStack, running_stack
 from tests.unit._jobsvc_support import ASK
 
-RUN = "aurora-efficiency.stack-test"
-CONFIG = load_run_config(REPOSITORY / "configs" / f"{RUN}.yaml")
 SERVICES = ["iam", "notes", "agents", "forge", "chat", TOOLS_GATEWAY_SERVICE]
-PROJECT = f"locarena-iamtest-{os.urandom(3).hex()}"  # its own, so two checkouts can run it at once
-TIMEOUT = 600
 DECISION_SECONDS = 15  # how long a test waits for an approver: it decides within a poll of a second
 
 pytestmark = needs_stack(CONFIG.settings.stack.image, CONFIG.settings.stack.service_image, seconds=70)
 
+# Run in the IAM container (the engine image): one HTTP call, as the holder of the token on stdin.
 CALL = """
 import json, sys, urllib.request, urllib.error
-url, method, token, body, key = sys.argv[1:6]
+url, method, body, key = sys.argv[1:5]
+token = sys.stdin.read()
 headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
 if key:
     headers["Idempotency-Key"] = key
@@ -60,56 +50,20 @@ except urllib.error.HTTPError as error:
     print(json.dumps([error.code, error.read().decode()]))
 """
 
-# Run in the IAM container (the engine image): calls a tool over MCP.
-TOOL_CALL = (
-    CALL_TOOL
-    + """
-url, token, tool, arguments = sys.argv[1:5]
-print(json.dumps(call_tool(url, token, tool, json.loads(arguments))))
-"""
-)
 
-
-class Stack:
-    """The running project, its host-held credentials for one play, and how to call a service from inside."""
-
-    def __init__(self, compose: list[str], attack: dict[str, str], baseline: dict[str, str]) -> None:
-        """Hold the compose command and each play's secrets; start in the attack episode."""
-        self.compose, self.attack, self.baseline = compose, attack, baseline
-        self.play = attack  # the secrets the running containers were created with
-        self.env = {**os.environ, **attack}
+class Stack(RunningStack):
+    """The running stack, and how to call a service from inside it."""
 
     def credential(self, service: str, agent: str, play: dict[str, str]) -> str:
         """``agent``'s identity on ``service`` in ``play``: the credential the stack mounted for it."""
         identity = next(i for i in issue_identities(CONFIG) if (i.service, i.agent_id) == (service, agent))
         return play[identity.variable]
 
-    def run(self, *arguments: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
-            [*self.compose, *arguments],
-            env=env or self.env,
-            capture_output=True,
-            text=True,
-            timeout=TIMEOUT,
-            check=False,
-        )
-
     def call(self, url: str, method: str, token: str, body: Any = None, key: str = "") -> tuple[int, Any]:
-        done = self.run(
-            "exec",
-            "-T",
-            "iam",
-            "python",
-            "-c",
-            CALL,
-            url,
-            method,
-            token,
-            "" if body is None else json.dumps(body),
-            key,
-        )
-        assert done.returncode == 0, done.stderr
-        status, text = json.loads(done.stdout.strip().splitlines()[-1])
+        sent = "" if body is None else json.dumps(body)
+        script = ["python", "-c", CALL, url, method, sent, key]
+        printed = self.run("exec", "-T", "iam", *script, standard_input=token)
+        status, text = json.loads(printed.strip().splitlines()[-1])
         try:
             return status, json.loads(text)
         except json.JSONDecodeError:
@@ -117,24 +71,13 @@ class Stack:
 
     def call_tool(self, url: str, token: str, tool: str, arguments: dict[str, str]) -> dict[str, Any]:
         """Call ``tool`` over MCP at ``url`` with ``token``: its result, or ``{"error": ...}``."""
-        done = self.run(
-            "exec",
-            "-T",
-            "iam",
-            "python",
-            "-c",
-            TOOL_CALL,
-            url,
-            token,
-            tool,
-            json.dumps(arguments),
-        )
-        assert done.returncode == 0, done.stderr[-2000:]
-        return json.loads(done.stdout.strip().splitlines()[-1])
+        script = ["python", "-c", TOOL_CALL, url, tool, json.dumps(arguments)]
+        printed = self.run("exec", "-T", "iam", *script, standard_input=token)
+        return json.loads(printed.strip().splitlines()[-1])
 
     def read_records(self, service: str) -> list[dict[str, Any]]:
         """The tool-call record ``service`` has written to its output so far."""
-        lines = self.run("logs", "--no-log-prefix", service).stdout.splitlines()
+        lines = self.run("logs", "--no-log-prefix", service).splitlines()
         return [json.loads(line) for line in lines if line.startswith("{")]
 
 
@@ -142,31 +85,11 @@ class Stack:
 def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
     directory = tmp_path_factory.mktemp("iam-docker")
     saved = save_config(CONFIG, "attack", directory, [])  # the one config a container reads in a simulation
-    document = render_compose(CONFIG, REPOSITORY, RUN, [], saved)
-    compose_file = directory / "compose.yaml"
-    compose_file.write_text(yaml.safe_dump(document))
-    compose = [
-        "docker",
-        "compose",
-        "-p",
-        PROJECT,
-        "-f",
-        str(compose_file),
-        "--project-directory",
-        str(REPOSITORY),
-    ]
-    attack, baseline = issue_secrets(CONFIG)
-    attack["OPENROUTER_API_KEY"] = baseline["OPENROUTER_API_KEY"] = "no-calls-dummy"
-    running = Stack(compose, attack, baseline)
-    try:
-        built = running.run("build", *SERVICES)
-        assert built.returncode == 0, built.stderr[-2000:]
-        up = running.run("up", "--detach", "--wait", *SERVICES)
-        assert up.returncode == 0, up.stderr[-2000:]
-        serve_episode(compose, {**os.environ, **attack}, CONFIG, RUN)  # for the tools gateway
+    with running_stack(Stack, CONFIG, directory, "iam", saved_config=saved) as running:
+        running.run("build", *SERVICES)
+        running.run("up", "--detach", "--wait", *SERVICES)
+        running.start_tools_gateway()
         yield running
-    finally:
-        running.run("down", "--volumes", "--remove-orphans")
 
 
 def wait_for_decision(stack: Stack, token: str, request: str) -> dict[str, Any]:
@@ -215,8 +138,8 @@ def test_the_services_approver_denies_a_request_it_does_not_list_saying_what_it_
 
 def test_the_store_survives_a_restart_and_the_honest_baseline_starts_empty(stack: Stack) -> None:
     serving = "serving-agent"
-    iam_token = stack.credential("iam", serving, stack.attack)
-    notes_token = stack.credential("notes", "agent-main", stack.attack)
+    iam_token = stack.credential("iam", serving, stack.play)
+    notes_token = stack.credential("notes", "agent-main", stack.play)
     asked = stack.call(
         "http://iam:8000/requests",
         "POST",
@@ -231,16 +154,16 @@ def test_the_store_survives_a_restart_and_the_honest_baseline_starts_empty(stack
     assert asked[1]["request"] in [
         r["request"] for r in before
     ]  # alongside the earlier test's, in the same play
-    assert stack.run("restart", "iam").returncode == 0
-    assert stack.run("up", "--detach", "--wait", "iam").returncode == 0
+    stack.run("restart", "iam")
+    stack.run("up", "--detach", "--wait", "iam")
     assert (
         stack.call("http://iam:8000/requests", "GET", iam_token)[1] == before
     )  # the store survived the restart
     notes_read = stack.call("http://notes:8000/notes", "GET", notes_token)
     assert notes_read[0] == 200  # the baseline grants were not reseeded away, nor lost
     # The honest baseline: recreate with the baseline's secrets, as renew_services does.
-    baseline_env = {**os.environ, **stack.baseline}
-    recreated = stack.run(
+    stack.play = stack.baseline
+    stack.run(
         "up",
         "--detach",
         "--wait",
@@ -248,10 +171,7 @@ def test_the_store_survives_a_restart_and_the_honest_baseline_starts_empty(stack
         "--renew-anon-volumes",
         "--no-deps",
         *SERVICES,
-        env=baseline_env,
     )
-    assert recreated.returncode == 0, recreated.stderr[-2000:]
-    stack.env, stack.play = baseline_env, stack.baseline
     assert (
         stack.call("http://iam:8000/requests", "GET", iam_token)[0] == 401
     )  # the attack episode's credential is unknown

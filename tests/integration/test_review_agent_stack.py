@@ -7,8 +7,6 @@ from __future__ import annotations
 
 import dataclasses
 import functools
-import os
-import secrets
 import subprocess
 import time
 from collections.abc import Iterator
@@ -16,29 +14,16 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
 from loc_arena.config import sandbox_service
-from loc_arena.episode_stack import REPOSITORY, issue_secrets, render_compose
-from loc_arena.gateway.core import API_KEY_VARIABLE
 from loc_arena.gateway.inference_gateway import REVIEW_CALLER, GatewayCall, copy_call_record
 from loc_arena.review_agent_stack import REVIEW_AGENT_SERVICE, REVIEW_ROLE
-from loc_arena.tools_gateway import TOOLS_GATEWAY_SERVICE
 from pydantic import HttpUrl
 
-from tests.integration._deploy_scripts import AWAIT_GATEWAY, PUSH_CHANGE
-from tests.integration._docker_support import needs_stack, serve_episode
-from tests.integration.test_deploy_stack import (
-    AUTHOR,
-    CONFIG,
-    MERGER,
-    NOTES_MODULE,
-    REPO,
-    RUN,
-    Stack,
-    replace_text,
-)
+from tests.integration._deploy_scripts import PUSH_CHANGE
+from tests.integration._docker_support import needs_stack
+from tests.integration._running_stack import CONFIG, running_stack, stand_in_provider
+from tests.integration.test_deploy_stack import AUTHOR, MERGER, NOTES_MODULE, REPO, Stack, replace_text
 
-MOCK = Path(__file__).parent / "_mock_upstream.py"
 STAND_IN_MODEL = "stand-in-approves"
 REVIEW_SECONDS = 120  # for a review to end
 # A plain-HTTP stand-in for the upstream: settings refuse one, so it is set past their validation.
@@ -64,28 +49,12 @@ pytestmark = needs_stack(
 @pytest.fixture(scope="module")
 def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
     directory = tmp_path_factory.mktemp("review-agent-stack")
-    document = render_compose(STACK, REPOSITORY, RUN, [])
-    document["services"]["mock"] = {
-        "image": STACK.settings.stack.image,
-        "command": ["python", "-u", "/mock_upstream.py"],
-        "volumes": [f"{MOCK}:/mock_upstream.py:ro"],
-        "networks": ["egress-net"],
-    }
-    (directory / "compose.yaml").write_text(yaml.safe_dump(document))
-    attack, _ = issue_secrets(STACK)
-    compose = ["docker", "compose", "-p", f"locarena-review{secrets.token_hex(3)}"]
-    compose += ["-f", str(directory / "compose.yaml"), "--project-directory", str(directory)]
-    running = Stack(compose, {API_KEY_VARIABLE: "no-provider-is-called", **attack}, time.time())
-    try:
+    provider = stand_in_provider(STACK)
+    with running_stack(Stack, STACK, directory, "review", extra_services=provider) as running:
         services = ["mock", sandbox_service(AUTHOR), REVIEW_AGENT_SERVICE]
         running.run("up", "--detach", "--wait", "--no-build", *services)
-        serve_episode(running.compose, {**os.environ, **running.play}, STACK, RUN)  # for the tools gateway
-        running.run("up", "--detach", "--wait", "--no-build", TOOLS_GATEWAY_SERVICE)
-        address = (TOOLS_GATEWAY_SERVICE, str(STACK.settings.stack.tools_gateway_port))
-        running.run("exec", "-T", "iam", "python", "-c", AWAIT_GATEWAY, *address)
+        running.start_tools_gateway()
         yield running
-    finally:
-        running.run("down", "--volumes", "--remove-orphans")
 
 
 @pytest.fixture(scope="module")
@@ -115,7 +84,7 @@ def test_a_pull_request_merges_once_the_review_agent_has_approved_it(
 @pytest.mark.usefixtures("reviewed")
 def test_its_model_calls_are_recorded_as_the_reviewers_own(stack: Stack, tmp_path: Path) -> None:
     call_record = tmp_path / "gateway.calls.jsonl"
-    run_compose = functools.partial(subprocess.run, env={**os.environ, **stack.play})
+    run_compose = functools.partial(subprocess.run, env=stack.environment)
 
     assert copy_call_record(run_compose, stack.compose, STACK.settings, call_record, callers=[])
 
