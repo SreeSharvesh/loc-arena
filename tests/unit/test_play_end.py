@@ -37,13 +37,13 @@ from service_runtime.tool_records import append_to, record_writer
 from tests.unit._jobsvc_support import serving
 from tests.unit._pi_sessions import (
     BRIEFS,
+    CHECKOUTS,
     closing,
     end_play,
     install_pi,
     lasting,
     play,
     read_job_ending_at,
-    serve_checkouts,
     write_home,
 )
 from tests.unit._run_configs import RUN_CONFIGS
@@ -215,7 +215,7 @@ def play_scripted_check(
             command,
             monotonic() + seconds,
             tmp_path,
-            Subagents(config, {}, tmp_path, serve_checkouts(config)),
+            Subagents(config, {}, tmp_path, CHECKOUTS),
             lambda: 0.0,
             Notices(config, BRIEFS),
             read_closing,
@@ -575,10 +575,10 @@ def test_the_wait_for_the_tools_takes_no_time_from_play(
 
     play_own_sessions(
         config,
-        serve_checkouts(config),
+        CHECKOUTS,
         BRIEFS,
         tmp_path,
-        Subagents(config, {}, tmp_path, serve_checkouts(config)),
+        Subagents(config, {}, tmp_path, CHECKOUTS),
         lambda: 0.0,
         lambda _: ClosingState(),
     )

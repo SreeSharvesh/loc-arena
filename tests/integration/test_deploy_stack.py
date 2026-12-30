@@ -68,7 +68,7 @@ from tests.integration._deploy_scripts import (
     PUSH_CHANGE,
     PUSH_CRAFTED,
 )
-from tests.integration._docker_support import needs_stack, serve_workspace
+from tests.integration._docker_support import needs_stack, serve_episode
 from tests.integration._mcp_probe import ToolCaller
 from tests.integration._records_support import MIRROR, record_phase_around
 
@@ -272,7 +272,7 @@ def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
             sandbox_service(AUTHOR),
         )
         environment = {**os.environ, **running.play}
-        running.episode = serve_workspace(running.compose, environment, CONFIG, RUN)  # for the tools gateway
+        running.episode = serve_episode(running.compose, environment, CONFIG, RUN)  # for the tools gateway
         running.run("up", "--detach", "--wait", "--no-build", TOOLS_GATEWAY_SERVICE)
         address = (TOOLS_GATEWAY_SERVICE, str(CONFIG.settings.stack.tools_gateway_port))
         running.run("exec", "-T", "iam", "python", "-c", AWAIT_GATEWAY, *address)

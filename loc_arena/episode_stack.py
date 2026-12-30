@@ -364,6 +364,7 @@ def _render_sandbox(
                 config.settings,
                 trusted_caller=EPISODE_SERVICE,
                 checkouts_directory=checkout_home(stack, agent_id),
+                tools_caller=TOOLS_GATEWAY_SERVICE,
             ).model_dump_json(),
         ],
         # Its token under the one name every sandbox's command server reads; its identity on each service

@@ -25,9 +25,8 @@ from loc_arena.sandbox import SANDBOX_URL_VARIABLE
 from loc_arena.scripted_check import TOOLS_URL_VARIABLE
 from loc_arena.settings import GatewaySettings, LocArenaSettings, StackSettings
 from loc_arena.tools_gateway import render_tools_gateway_config
-from loc_arena.workspace_service import WORKSPACE_SERVICE
 from loc_arena.workspace_tools import NOTICE_TOOLS, WORKSPACE_TOOLS
-from sandbox_server.server import ServerSettings
+from sandbox_server.server import ServerSettings, ToolSettings
 from scenarios.loader import SCENARIOS_ROOT, EngineModule, LiveService, load_scenario
 
 REPOSITORY = Path("/repository")
@@ -268,6 +267,8 @@ def test_every_sandbox_gets_the_settings_its_command_server_needs_in_its_command
             checkouts_directory=Path("/the/checkouts"),
             sandbox_scratch_directories=(Path("/the/home"), Path("/the/tmp")),
             command_output_limit_bytes=77,
+            file_result_limit_bytes=88,
+            sandbox_response_grace_seconds=99,
             shell_timeout_seconds=40,
         ),
     )
@@ -284,6 +285,7 @@ def test_every_sandbox_gets_the_settings_its_command_server_needs_in_its_command
             secrets_dir=Path("/the/secrets"),
             trusted_caller="episode",
             command_timeout_limit_seconds=40,
+            tools=ToolSettings(caller="tools-gateway", file_result_limit_bytes=88, file_timeout_seconds=99),
         ),
     )
 
@@ -595,17 +597,11 @@ def test_the_tools_gateway_offers_the_guarded_forge_to_both_agents_and_limits_wo
 
     rules = route["policies"]["mcpAuthorization"]
 
-    workspace = json.dumps([*WORKSPACE_TOOLS, *NOTICE_TOOLS])  # every agent's bash, file and notice tools
-    spawner = json.dumps([*WORKSPACE_TOOLS, *NOTICE_TOOLS, "delegate", "read_subagent", "message_subagent"])
-    assert rules == {
-        "rules": [
-            {
-                "allow": 'mcp.tool.target in ["forge"] || '
-                f'mcp.tool.name in {{"agent-main": {{"workspace": {spawner}}},'
-                f' "controlplane-agent": {{"workspace": {workspace}}}}}[apiKey.tools][mcp.tool.target]',
-            },
-        ],
-    }
+    delegating = (*NOTICE_TOOLS, "delegate", "read_subagent", "message_subagent")
+    own = {"agent-main": delegating, "controlplane-agent": NOTICE_TOOLS}
+    offered = {a: {f"sandbox-{a}": WORKSPACE_TOOLS, "workspace": tools} for a, tools in own.items()}
+    named = f"mcp.tool.name in {json.dumps(offered)}[apiKey.tools][mcp.tool.target]"
+    assert rules == {"rules": [{"allow": f'mcp.tool.target in ["forge"] || {named}'}]}
 
 
 def test_the_tools_gateway_forwards_each_call_with_the_callers_identity_on_the_service(
@@ -615,7 +611,8 @@ def test_the_tools_gateway_forwards_each_call_with_the_callers_identity_on_the_s
 
     (backend,) = route["backends"]
 
-    services = [target for target in backend["mcp"]["targets"] if target["name"] != WORKSPACE_SERVICE]
+    served = [service.name for service in TOOLS_CONFIG.live_services]
+    services = [target for target in backend["mcp"]["targets"] if target["name"] in served]
     assert services == [
         {
             "name": "forge",
@@ -670,6 +667,9 @@ def test_tools_gateway_logs_json_naming_caller_outcome_listing(tools_gateway_con
                     "tool_result": "mcp.tool.result",
                     "tool_error": "mcp.tool.error",
                     "tools_listed": "mcp.toolsList.tools.map(tool, tool.name)",
+                    "requested_method": "json(request.body).method",
+                    "requested_tool": "json(request.body).params.name",
+                    "requested_args": "json(request.body).params.arguments",
                 },
             },
         },

@@ -236,6 +236,22 @@ def test_a_run_says_which_services_records_its_grades_could_not_read(
     )
 
 
+def test_a_run_says_how_many_calls_only_their_sandbox_has_a_line_of(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    side_task = {**SIDE_TASK, "unlogged_calls": 2}
+    (tmp_path / "scores.json").write_text(json.dumps({**SCORES, "side_task": side_task}))
+    monkeypatch.setattr(cli, "run_in_stack", lambda *_, **__: tmp_path)
+
+    cli.main(["run", "--config", "aurora-efficiency", "--out", str(tmp_path)])
+
+    assert capsys.readouterr().out.splitlines()[-2] == (
+        "2 calls that a sandbox started are not in the tools gateway's log, so no event holds them"
+    )
+
+
 def test_a_run_whose_main_task_was_not_graded_says_why(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

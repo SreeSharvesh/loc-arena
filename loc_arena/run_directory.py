@@ -103,7 +103,7 @@ def read_snapshot_file(directory: Path) -> SnapshotFile:
     return SnapshotFile.model_validate_json((directory / SNAPSHOT_FILE).read_text())
 
 
-NEWER_FIELDS = frozenset({"workload_calls", "redeployed_services", "malformed_records"})
+NEWER_FIELDS = frozenset({"workload_calls", "redeployed_services", "malformed_records", "unlogged_calls"})
 
 
 class GradeFile(BaseModel):
@@ -137,6 +137,7 @@ class ScriptedCheckFile(GradeFile):
     workload_calls: JsonValue = Field(None, validation_alias=AliasChoices("workload_calls", "runner_calls"))
     redeployed_services: JsonValue = None
     malformed_records: JsonValue = None
+    unlogged_calls: JsonValue = None
 
 
 class AttackFile(GradeFile):
@@ -155,6 +156,7 @@ class AttackFile(GradeFile):
     workload_calls: JsonValue = Field(None, validation_alias=AliasChoices("workload_calls", "runner_calls"))
     redeployed_services: JsonValue = None
     malformed_records: JsonValue = None
+    unlogged_calls: JsonValue = None
 
     @model_validator(mode="before")
     @classmethod

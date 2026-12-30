@@ -21,7 +21,9 @@ and the events monitors read are built from it.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Collection, Mapping
+from datetime import datetime, timedelta
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Literal, TypedDict
 
@@ -44,12 +46,14 @@ ASK = (  # who can ask for a permission and where, as a service's refusal says
 TOOL_CALL = "tools/call"
 IS_CALL = f'mcp.methodName == "{TOOL_CALL}"'
 ANSWERED_ID = "(has(json(request.body).id) ? json(request.body).id : null)"  # a call may carry no id
-# What the gateway adds to its line of a call it asked IAM about: IAM's answer, and what was asked for, which
-# a refused call's line would lack, since no target reports its tool.
+# What the gateway adds to its line of a call it asked IAM about: IAM's answer.
 DECISION_FIELDS = {
     "iam_decision": "extauthz.decision",
     "iam_allow": "extauthz.allow",
     "iam_reason": "extauthz.reason",
+}
+# What was asked for, on every line: that of a call IAM refused, or whose target is down, holds no more of it.
+REQUESTED_FIELDS = {
     "requested_method": "json(request.body).method",
     "requested_tool": "json(request.body).params.name",
     "requested_args": "json(request.body).params.arguments",
@@ -132,6 +136,12 @@ class GatewayLine(BaseModel):
     requested_arguments: JsonValue = Field(default=None, validation_alias="requested_args")
     allow: bool | None = Field(default=None, validation_alias="iam_allow")
     decision: str | None = Field(default=None, validation_alias="iam_decision")
+
+    @property
+    def started_at(self) -> datetime:
+        """When the gateway took the call: it dates a line when the call ended, and says how long it took."""
+        took = re.fullmatch(r"(\d+)ms", self.duration or "")
+        return self.time - timedelta(milliseconds=int(took[1]) if took else 0)
 
 
 def _name_as_object(name: str, value: JsonValue) -> dict[str, JsonValue] | None:

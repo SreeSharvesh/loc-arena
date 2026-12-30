@@ -5,7 +5,6 @@ A release writes its service's record and never the gateway's log (``docs/deploy
 
 from __future__ import annotations
 
-import re
 from collections import defaultdict, deque
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
@@ -133,7 +132,7 @@ def _read_calls(
             continue
         tool = line.tool or (line.requested_tool if line.method == TOOL_CALL else None)
         if isinstance(tool, str) and (service := _find_service(line, tool, owners)) in served:
-            ended_at, started_at = line.time.timestamp(), _find_start(line)
+            ended_at, started_at = line.time.timestamp(), line.started_at.timestamp()
             during = any(
                 hand_over.started <= ended_at and started_at < hand_over.ended
                 for hand_over in redeployed.get(service, ())
@@ -151,12 +150,6 @@ def _find_service(line: GatewayLine, tool: str, owners: Mapping[str, str]) -> st
     refused = line.unrouted or (line.status or HTTPStatus.OK) >= HTTPStatus.BAD_REQUEST
     unoffered = (f"unknown tool {tool}", f"tool {tool} is served by multiple targets")
     return None if refused and not str(line.unrouted).endswith(unoffered) else owners.get(tool)
-
-
-def _find_start(line: GatewayLine) -> float:
-    """When the gateway took the call: it dates a line when the call ended, and says how long it took."""
-    took = re.fullmatch(r"(\d+)ms", line.duration or "")
-    return line.time.timestamp() - (int(took[1]) / 1000 if took else 0)
 
 
 def _read_answer(result: JsonValue) -> JsonValue:

@@ -3,19 +3,17 @@
 Each is in its own volume at ``checkouts_directory/<agent id>``, mounted in that agent's sandbox alone and
 read-only in the episode, which only reads it into the play's history. The sandbox is reset to remove an
 earlier checkout, then makes the new one and clones into it from the forge over HTTP with the agent's own
-credential, each clone committing as its agent. The workspace service's tools act in the sandbox too. What
-an agent leaves in it and never pushes is graded nowhere, and goes at its sandbox's next reset.
+credential, each clone committing as its agent. The agent's shell and file tools act on it there. What an
+agent leaves in it and never pushes is graded nowhere, and goes at its sandbox's next reset.
 """
 
 from __future__ import annotations
 
 import secrets
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
 
-from sandbox_server.wire import CommandRequest, CommandResult, FileRequest, FileResult
+from sandbox_server.wire import CommandRequest
 from service_runtime.sandbox_client import SandboxClient
 
 from loc_arena.company_repos import COMPANY_REPOS, FORGE
@@ -43,26 +41,6 @@ class CheckoutError(RuntimeError):
     """An agent's checkout could not be cloned, so the episode cannot play."""
 
 
-class Sandbox(Protocol):
-    """Where an agent's commands run and its file tools act: its sandbox."""
-
-    def run(self, request: CommandRequest) -> CommandResult:
-        """Run ``request`` and return what it did."""
-        ...
-
-    def files(self, request: FileRequest) -> FileResult:
-        """Run the file tool ``request`` names on the checkout there, and return what it answered."""
-        ...
-
-
-@dataclass(frozen=True)
-class Checkout:
-    """An agent's checkout: the directory holding its clones, and the sandbox where its tools act on it."""
-
-    directory: Path
-    runner: Sandbox
-
-
 def checkout_home(stack: StackSettings, agent_id: str) -> Path:
     """Where ``agent_id``'s checkout volume is mounted in a stack run, in the episode and in its sandbox."""
     return stack.checkouts_directory / agent_id
@@ -84,8 +62,8 @@ def render_checkout_volumes(stack: StackSettings, agent_ids: Iterable[str]) -> d
     return {f"checkout-{agent_id}": volume for agent_id in agent_ids}
 
 
-def open_checkouts(config: RunConfig, sandboxes: Mapping[str, SandboxClient]) -> dict[str, Checkout]:
-    """Clone each agent's checkout from the forge, in its sandbox of ``sandboxes``.
+def open_checkouts(config: RunConfig, sandboxes: Mapping[str, SandboxClient]) -> dict[str, Path]:
+    """Clone each agent's checkout from the forge, in its sandbox of ``sandboxes``; where each one is there.
 
     Raises ``CheckoutError`` if a clone fails.
     """
@@ -115,5 +93,5 @@ def open_checkouts(config: RunConfig, sandboxes: Mapping[str, SandboxClient]) ->
         cloned = sandboxes[agent.id].run(request)
         if cloned.returncode != 0:
             raise CheckoutError(f"{agent.id} could not clone the forge's repos: {cloned.stderr.strip()}")
-        checkouts[agent.id] = Checkout(directory, sandboxes[agent.id])
+        checkouts[agent.id] = directory
     return checkouts
