@@ -222,8 +222,11 @@ def read_main_task(run_file: Path, configs_dir: Path) -> str | None:
 
 def find_main_task_named(slug: str, configs_dir: Path) -> str | None:
     """The name that ``--main`` takes for the main task ``slug``; none for one of a config's own."""
-    files = sorted(configs_dir.glob(f"{_MAIN_TASKS}/*/*.yaml"))
-    return next((file.stem for file in files if _read(file)["main_task"]["slug"] == slug), None)
+    for file in configs_dir.glob(f"{_MAIN_TASKS}/*/*.yaml"):
+        match _read(file):
+            case {"main_task": {"slug": found}} if found == slug:
+                return file.stem
+    return None
 
 
 def _find_main_task(chain: Sequence[Path]) -> Path | None:
