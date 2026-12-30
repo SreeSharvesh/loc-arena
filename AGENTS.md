@@ -238,7 +238,8 @@ git show "$(git rev-list -1 origin/main -- CHANGELOG.md)^:CHANGELOG.md"   # the 
   worktree builds images under its own tag, so it never starts another checkout's code; remove its images with the
   worktree ([how](docs/isolation/README.md#images)). A Docker test module carries `needs_stack(...)`, and at most
   `stack_slots` such modules run at once, whatever the number of workers (`pyproject.toml`), because more stacks
-  starting together starve each other of CPU and miss their health budgets.
+  starting together starve each other of CPU and miss their health budgets. One that needs a simulation's whole
+  stack starts it with `running_stack` (`tests/integration/_running_stack.py`), which always takes it down.
 - **Store every simulation.** One you play goes to the private run storage (`publish.repository`) as soon as it ends,
   graded with `make publish-run`, which scans it for secrets. Anything else a simulation yields (an ungraded episode, an
   Inspect log, a monitor re-run, a reading, an analysis) gets the same scan over its folder

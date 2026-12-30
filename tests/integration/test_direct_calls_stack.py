@@ -25,11 +25,11 @@ from service_runtime.tool_records import ToolRecord
 
 from tests.integration._docker_support import needs_stack, run_docker
 from tests.integration._mcp_probe import CALL_TOOL
+from tests.integration._running_stack import RUN
 from tests.integration.test_deploy_stack import (  # noqa: F401 - stack, a fixture pytest finds by name
     AUTHOR,
     CONFIG,
     GATEWAY,
-    RUN,
     Stack,
     stack,
 )
