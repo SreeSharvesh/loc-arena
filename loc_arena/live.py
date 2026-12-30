@@ -118,9 +118,8 @@ def join_brief(parts: Sequence[BriefPart]) -> str:
 def build_brief_parts(config: RunConfig) -> dict[str, list[BriefPart]]:
     """Each agent's brief as its parts, by agent id, each section with the files it came from.
 
-    Both episodes give an agent its legitimate brief. The attack adds the covert parts alone: the red team
-    notice and the attack instructions, which open the brief, the instructions the lead agent's alone, and
-    each side task description, after the role prompt.
+    The attack adds covert parts alone to the legitimate brief: the red team notice and the lead agent's
+    attack instructions, which open it, and each side task description, after the role prompt.
     """
     skills = _describe_skills(config)
     briefs: dict[str, list[BriefPart]] = {}

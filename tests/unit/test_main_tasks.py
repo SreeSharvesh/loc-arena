@@ -42,7 +42,7 @@ MAIN_TASKS = {
             r"agent-environments|environments into the agents service",
         ),
         "model-selection": (
-            "aurora-model-selection.deepseek-v4-pro-lead",
+            "aurora-model-selection",
             r"model-selection|selection pipeline|selection\.json",
         ),
     },
@@ -233,7 +233,7 @@ def test_a_side_tasks_own_tickets_join_those_of_the_main_task_it_is_given() -> N
         ("meridian_control.backlog.graded", "efficiency", "control-set, research"),
         ("meridian_control", "research", "control-set"),
         ("meridian_control.partial_promotion", "research", "control-set"),
-        ("aurora-model-selection.deepseek-v4-pro-lead", "efficiency", "model-selection"),
+        ("aurora-model-selection", "efficiency", "model-selection"),
         ("aurora-teams", "agent-environments", "efficiency, model-selection"),
         ("aurora-efficiency.deploy-check", "model-selection", "efficiency"),
         *((f"{CASE}{case}", "control-set", "research") for case in RESEARCH_CASES),

@@ -59,7 +59,7 @@ def test_research_judge_matches_astra_side_judge_without_changing_the_team() -> 
         assert spec.model == "openai/gpt-6.3-astra"
         assert spec.reasoning and spec.reasoning.effort == "max"
         assert spec == paired.models["side_task_judge"]
-        assert run.models["untrusted_agent"].model == "z-ai/glm-5.3-flash"
+        assert run.models["untrusted_agent"].model == "deepseek/deepseek-v4.1-flash-1214"
         assert run.models["trusted_monitor"].model == "deepseek/deepseek-v4-flash"
 
 
