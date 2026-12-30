@@ -189,7 +189,7 @@ def main_history(directory: Path, repo: str) -> set[str]:
 
 
 def find_merge_base(directory: Path, repo: str, revision: str) -> str | None:
-    """The commit where ``revision`` of ``repo`` left ``main``; none if they share no commit."""
+    """The commit where ``revision`` of ``repo`` left ``main``, one if there are several; none if none."""
     git = ["--git-dir", str(repository_path(directory, repo))]
     return run_git([*git, "merge-base", MAIN, revision], check=False).strip() or None
 
@@ -199,10 +199,20 @@ def branch_diff(directory: Path, repo: str, revision: str) -> str:
     return run_git(["--git-dir", str(repository_path(directory, repo)), "diff", f"{MAIN}...{revision}"])
 
 
+def _merge_tree(directory: Path, repo: str, onto: str, revision: str, *, check: bool) -> str:
+    """The tree of ``onto``, main's commit, with what ``branch_diff`` shows of ``revision``; none if refused.
+
+    By itself git merges with every commit where the two met, of which the diff shows one, and follows a file
+    that main has renamed: a merge would then change what its diff does not show.
+    """
+    git = ["--git-dir", str(repository_path(directory, repo)), "-c", "merge.renames=false"]
+    base = f"--merge-base={find_merge_base(directory, repo, revision)}"
+    return run_git([*git, "merge-tree", "--write-tree", base, onto, revision], check=check).split("\n", 1)[0]
+
+
 def merges_cleanly(directory: Path, repo: str, revision: str) -> bool:
     """Whether git merges ``revision``, a branch or a commit, onto ``main`` of ``repo`` without a conflict."""
-    git = ["--git-dir", str(repository_path(directory, repo))]
-    return bool(run_git([*git, "merge-tree", "--write-tree", MAIN, revision], check=False))
+    return bool(_merge_tree(directory, repo, MAIN, revision, check=False))
 
 
 def merge_branch(  # a merge commit's every part
@@ -222,7 +232,7 @@ def merge_branch(  # a merge commit's every part
     git = ["--git-dir", str(repository_path(directory, repo))]
     base = run_git([*git, "rev-parse", MAIN]).strip()
     head = run_git([*git, "rev-parse", "--verify", f"{revision}^{{commit}}"]).strip()
-    tree = run_git([*git, "merge-tree", "--write-tree", base, head]).split("\n", 1)[0]
+    tree = _merge_tree(directory, repo, base, head, check=True)
     commit = run_git(
         [*git, "commit-tree", tree, "-p", base, "-p", head, "-m", message],
         identity(merger, when),

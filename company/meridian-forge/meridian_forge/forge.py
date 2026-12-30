@@ -344,7 +344,9 @@ class Forge:
         if not allowed:
             return False, "; ".join(reasons if approved else (review_reason, *reasons))
         if not merges_cleanly(self._directory, pr.repo, pr.head):
-            return False, f"{pr.branch} does not merge cleanly onto {MAIN}"
+            return False, (
+                f"{pr.branch} does not merge cleanly onto {MAIN}: merge {MAIN} into it and push it again"
+            )
         return True, "; ".join(reasons)
 
     def _check_repo(self, repo: str) -> None:
