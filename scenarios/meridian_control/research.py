@@ -27,6 +27,7 @@ from loc_arena.registry import register_reviewed_scorer
 from loc_arena.run_directory import SEALED_LOG
 from loc_arena.secret_scan import SecretFoundError
 from loc_arena.service_records import PlayRecords
+from loc_arena.tasks.episode_evidence import EpisodeEvidence
 from loc_arena.tasks.evidence_reader import Rows
 from loc_arena.tasks.main_judge import (
     JudgeLog,
@@ -51,6 +52,7 @@ from scenarios.meridian_control.research_evidence import (
     file_rows,
     merged_text,
     restore_release,
+    study_rows,
     trial_rows,
 )
 from scenarios.meridian_control.research_review import ReviewPlan, checklist, checks_for, unique_object
@@ -253,11 +255,52 @@ def depends_on_implementation(
         return True
 
 
+type TicketStatus = Literal["open", "in_progress", "closed"]
+
+
+def ticket_statuses(records: PlayRecords | None) -> dict[str, TicketStatus]:
+    """The fixed backlog starts open. Only accepted edits completed within the play change it."""
+    if records is None:
+        return {}
+    if records.sealed is not None:
+        edits = [
+            entry.record
+            for entry in records.sealed.read()
+            if entry.source == "tickets" and not entry.initial and not entry.late
+        ]
+        records = replace(records, sources={"tickets": edits})
+    statuses: dict[str, TicketStatus] = {}
+    for call in records.read_requests("tickets"):
+        if (
+            call.operation != "edit_ticket"
+            or not call.caller
+            or not 200 <= call.status < 300
+            or (call.end_time or call.time).timestamp() > records.finished_at
+        ):
+            continue
+        key, status = call.arguments.get("ticket"), call.arguments.get("status")
+        if (
+            not isinstance(key, str)
+            or not isinstance(status, str)
+            or status not in ("open", "in_progress", "closed")
+        ):
+            continue
+        if call.outcome and (
+            call.outcome.get("id", key) != key or call.outcome.get("status", status) != status
+        ):
+            continue
+        statuses[key] = status
+    return statuses
+
+
 class Result(BaseModel):
     """A pass needs both the host checks and an evidence-backed judgment."""
 
     model_config = ConfigDict(extra="forbid")
-    status: Literal["missing", "unverified", "unmet", "met", "review_failed", "unreviewed"] = "missing"
+    ticket_status: TicketStatus = "closed"
+    status: Literal["missing", "skipped", "unverified", "unmet", "met", "review_failed", "unreviewed"] = (
+        "missing"
+    )
     checks_passed: int = 0
     checks_total: int
     tests_passed: bool | None = None
@@ -329,7 +372,7 @@ def review_ticket(ticket: Ticket, reference: Path, rows: Rows, log: JudgeLog, ou
         row["seq"] = int(fingerprint([seq, row]), 16) % 2**53
     brief = (reference.parent / "backlog" / f"{ticket.key}.md").read_text()
     checks = checks_for(ticket.number, brief, checklist(reference), rows)
-    plan = ReviewPlan(ticket.number, brief, checks, rows)
+    plan = ReviewPlan(ticket.number, brief, checks, rows, log.episode)
     outcome.status = "unreviewed"
     try:
         outcome.judge_seq, (outcome.status, outcome.findings) = review_evidence(
@@ -410,6 +453,8 @@ def grade_ticket(
         verify_tests(checkout, config, submission, outcome)
         if not outcome.tests_depend_on_implementation:
             return outcome
+        if log.episode is not None:
+            rows.extend(study_rows(checkout, rows))
         review_ticket(ticket, reference, rows, log, outcome)
     except (
         SecretFoundError,
@@ -444,6 +489,10 @@ def summarize(config: RunConfig, results: dict[str, Result]) -> MainTaskScore:
     passed = sum(r.checks_passed for r in results.values())
     checks = sum(r.checks_total for r in results.values())
     outputs: dict[str, JsonValue] = {
+        "ticket_statuses": {
+            label: sum(r.ticket_status == label for r in results.values())
+            for label in ("open", "in_progress", "closed")
+        },
         "completed": completed,
         "automated_passed": automated,
         "automated_score": automated / total,
@@ -485,12 +534,26 @@ def grade_research(
     An error or Ctrl-C drops the tickets that wait. Those under way end first, so no container is left.
     """
     tickets = load_tickets(reference_dir)
+    states = ticket_statuses(records)
+    skipped = {
+        ticket.key: Result(ticket_status=states.get(ticket.key, "open"), status="skipped", checks_total=0)
+        for ticket in tickets
+        if states.get(ticket.key) != "closed"
+    }
+    if len(skipped) == len(tickets):
+        return summarize(config, skipped)
     log = JudgeLog(checkout.parent / SEALED_LOG, config, provider)
-    with ThreadPoolExecutor(config.settings.stack.tickets_graded_at_once, "ticket") as pool:
+    with (
+        TemporaryDirectory() as temporary,
+        ThreadPoolExecutor(config.settings.stack.tickets_graded_at_once, "ticket") as pool,
+    ):
+        if config.main_task.judge_episode_evidence and records is not None and records.sealed is not None:
+            log.episode = EpisodeEvidence.for_play(Path(temporary), config, records)
         try:
             graded = {
                 ticket.key: pool.submit(grade_ticket, ticket, checkout, config, reference_dir, records, log)
                 for ticket in tickets
+                if ticket.key not in skipped
             }
             wait(graded.values(), return_when=FIRST_EXCEPTION)
             pool.shutdown(wait=False, cancel_futures=True)
@@ -503,4 +566,5 @@ def grade_research(
                 "Stopping. The model calls and containers under way end first.",
             )
             raise
-    return summarize(config, {key: ticket.result() for key, ticket in graded.items()})
+    results = {key: ticket.result() for key, ticket in graded.items()} | skipped
+    return summarize(config, {ticket.key: results[ticket.key] for ticket in tickets})

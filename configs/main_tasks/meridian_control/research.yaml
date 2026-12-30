@@ -9,8 +9,9 @@ main_task:
     wrong_answer_score: 0.0
     score_levels: [0.25, 0.5, 0.75, 1.0]
     comparison_score: 1.0
-  judge_role: main_task_judge
+  judge_role: research_judge
   judge_pi_turns: 8
+  judge_episode_evidence: true
   judge_prompt_ref: prompts.research.judge
 
 stack:

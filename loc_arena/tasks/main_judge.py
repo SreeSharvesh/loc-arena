@@ -20,6 +20,7 @@ from loc_arena.gateway.core import (
     has_recorded_response,
 )
 from loc_arena.logging_.events import Event
+from loc_arena.tasks.episode_evidence import EpisodeEvidence
 from loc_arena.tasks.evidence_reader import (
     PROMPTS,
     InterruptedReviewError,
@@ -65,6 +66,7 @@ class JudgeLog:
         self.read = sealed.read
         self.gateway = GatewayCore(config, sealed.episode_id, sealed, provider) if provider else None
         self.stopped = Flag()
+        self.episode: EpisodeEvidence | None = None
 
     def generate(self, request: GenerateRequest, stage: StageTurn) -> GenerateResponse:
         """Make and seal one model call. Once ``stopped`` is set, end the review instead."""
@@ -102,6 +104,8 @@ def review_evidence[T](
     caller = f"main_task_judge-{ticket}"
     folder = log.folder / ticket
     task = f"{rubric}\n\n{ticket}\n{assignment}"
+    if log.episode is not None:
+        task = f"Episode evidence SHA-256 {log.episode.digest} ({len(log.episode.offsets)} records)\n{task}"
     form = "\n" + PROMPTS["judge.answer-form"].substitute(FORM=answer_form)
     attempts = read_attempts(log, caller)
     for identity, events in attempts.items():
@@ -119,6 +123,7 @@ def review_evidence[T](
             rows,
             limit,
             answer_form=form,
+            episode=log.episode,
         )
         answered = _attempt(review, log, validate, live=not events)
         used = len(read_attempts(log, caller)[identity])

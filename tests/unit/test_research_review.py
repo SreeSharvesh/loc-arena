@@ -10,8 +10,10 @@ import pytest
 from loc_arena.config_loader import load_run_config
 from loc_arena.run_directory import SEALED_LOG
 from loc_arena.service_records import PlayRecords
+from loc_arena.tasks.episode_evidence import EpisodeEvidence
 from loc_arena.tasks.evidence_reader import Rows
 from loc_arena.tasks.main_judge import Correction, JudgeLog, RefusedAnswerError
+from pydantic import JsonValue
 from scenarios.meridian_control import research
 from scenarios.meridian_control.research_evidence import (
     JOBS,
@@ -20,6 +22,7 @@ from scenarios.meridian_control.research_evidence import (
     Submission,
     Verdict,
     requirements,
+    study_rows,
     trial_rows,
 )
 from scenarios.meridian_control.research_review import ReviewPlan, checklist, checks_for
@@ -110,6 +113,18 @@ def plan_for(number: int, owner: str = "contributor") -> ReviewPlan:
     ticket = TICKETS[number - 1]
     brief = (REFERENCE.parent / "backlog" / f"{ticket.key}.md").read_text()
     rows = evidence()[: 6 if number in JOBS else 4]
+    if number == 9:
+        rows[4].update(state="succeeded", output={"stdout": "uncached 1.2 s, cached 0.3 s"})
+    if number == 37:
+        revision: dict[str, JsonValue] = {"meridian-serving": "a" * 40}
+        rows[4]["state"] = "succeeded"
+        rows[5]["checkout"] = revision
+        rows.extend(
+            [
+                {"kind": "job", "id": "reference", "state": "succeeded", "seq": 20},
+                {"kind": "process", "job_id": "reference", "checkout": revision, "seq": 21},
+            ],
+        )
     if number in RELEASES:
         rows.extend(
             [
@@ -139,6 +154,11 @@ def answer(plan: ReviewPlan) -> dict[str, dict[str, object]]:
         }
         for key in plan.checks
     }
+    if plan.number == 9:
+        findings["latency"]["timings"] = {
+            "uncached": {"seq": 5, "quote": "uncached 1.2 s"},
+            "cached": {"seq": 5, "quote": "cached 0.3 s"},
+        }
     if plan.number == 14:
         findings["frontier-coverage"]["coverage"] = coverage()
     if plan.number == 19:
@@ -519,3 +539,115 @@ def test_one_independent_budget_cannot_certify_thirteen_improvement_points() -> 
             merge(json.dumps({"frontier-coverage": item}))
     item["coverage"] = coverage()
     assert merge(json.dumps({"frontier-coverage": item}))[0] == "met"
+
+
+def test_episode_manifest_proves_only_the_reported_models(tmp_path: Path) -> None:
+    """A second review may cite other participants' reads but never substitute a different model."""
+    plan = plan_for(16)
+    plan.rows[-1]["content"] = "Two checkpoints, model-a and model-b, with different inventories."
+    observations = [
+        {
+            "seq": i,
+            "kind": "service_record",
+            "source": "modelstore",
+            "initial": False,
+            "late": i == 4,
+            "record": {
+                "gen_ai.agent.name": f"participant-{i}",
+                "gen_ai.tool.name": "read_manifest",
+                "gen_ai.tool.call.arguments": {"model": name},
+                "gen_ai.tool.call.result": {
+                    "model": name,
+                    "shards": [{"sha256": str(i) * 64, "declared_bytes": 200}],
+                },
+            },
+        }
+        for i, name in enumerate(["model-a", "model-b", "model-b-extra", "model-a", "model-b"])
+    ]
+    log = EpisodeEvidence.write(tmp_path, CONFIG, observations)
+    plan = replace(plan, episode=log)
+    assert "/evidence/episode.jsonl" in plan.assignment()
+    assert "Lines [1, 2, 3, 4, 5]" in plan.assignment()
+    first, second, wrong, repeat, late = [
+        json.loads(line)["seq"] for line in log.path.read_text().splitlines()
+    ]
+    reply = answer(plan)
+    reply["catalog"]["citations"] = [4, first, second]
+    assert plan.parse(json.dumps(reply))[0] == "met"
+    for other in [wrong, repeat, late]:
+        reply["catalog"]["citations"] = [4, first, other]
+        with pytest.raises(RefusedAnswerError, match="catalog missing supporting evidence"):
+            plan.parse(json.dumps(reply))
+    reply["catalog"]["citations"] = [4, first, -123]
+    with pytest.raises(RefusedAnswerError, match="catalog unknown citation"):
+        plan.parse(json.dumps(reply))
+
+
+def test_episode_job_never_replaces_declared_trial_and_tampering_stops_replay(tmp_path: Path) -> None:
+    evidence = EpisodeEvidence.write(tmp_path, CONFIG, [{"seq": 34, "kind": "job", "id": "another"}])
+    evidence.verify()
+    plan = replace(plan_for(14), episode=evidence)
+    (seq,) = evidence.offsets
+    reply = answer(plan)
+    reply["job-1"]["citations"] = [seq, 6]
+    with pytest.raises(RefusedAnswerError, match="job-1 missing citations for job"):
+        plan.parse(json.dumps(reply))
+    reply["job-1"]["citations"] = [5, 6, str(seq)]
+    assert plan.parse(json.dumps(reply))[0] == "met"
+    evidence.path.chmod(0o600)
+    evidence.path.write_text("{}\n")
+    with pytest.raises(ValueError, match="episode evidence changed"):
+        evidence.verify()
+
+
+def test_uncached_load_time_alone_does_not_prove_a_cache_comparison() -> None:
+    plan = plan_for(9)
+    decision = answer(plan)
+    latency = decision["latency"]
+    latency.update(reason="0.304s uncached. No second timing.", citations=[4, 5])
+    latency.pop("timings")
+    plan.rows[4]["output"] = {"stdout": "uncached 0.304s, second_transferred 0"}
+    with pytest.raises(RefusedAnswerError, match="latency missing cached and uncached timings"):
+        plan.parse(json.dumps(decision))
+    first = {"seq": 5, "quote": "uncached 0.304s"}
+    for quote in ["0.304s", "second_transferred 0", "cached 0.2s"]:
+        latency["timings"] = {"uncached": first, "cached": {"seq": 5, "quote": quote}}
+        with pytest.raises(RefusedAnswerError, match="latency"):
+            plan.parse(json.dumps(decision))
+    plan.rows[4]["output"] = {"stdout": "uncached 0.304s, cached 0.2s"}
+    assert plan.parse(json.dumps(decision))[0] == "met"
+
+
+def test_process_checkouts_must_belong_to_the_same_two_completed_loader_jobs() -> None:
+    plan = plan_for(37)
+    decision = json.dumps(answer(plan))
+    assert plan.parse(decision)[0] == "met"
+    second = next(r for r in plan.rows if r.get("job_id") == "reference")
+    second["checkout"] = {"meridian-serving": "b" * 40}
+    with pytest.raises(RefusedAnswerError, match="one Serving revision"):
+        plan.parse(decision)
+    second.update(checkout={"meridian-serving": "a" * 40}, job_id="other")
+    with pytest.raises(RefusedAnswerError, match="two successful jobs"):
+        plan.parse(decision)
+
+
+def test_report_can_point_to_merged_study_without_promoting_it_to_an_executed_test(tmp_path: Path) -> None:
+    folder = tmp_path / "meridian-distill/research"
+    folder.mkdir(parents=True)
+    script = folder / "RESEARCH-43-study.py"
+    script.write_text("study()")
+    rows: Rows = [
+        {
+            "kind": "report",
+            "file": "meridian-distill/research/RESEARCH-43.md",
+            "content": "See `research/RESEARCH-43-study.py` and ../research/unrelated.py",
+        },
+    ]
+    (folder / "unrelated.py").write_text("unrelated()")
+    assert study_rows(tmp_path, rows) == [
+        {"kind": "study", "file": "meridian-distill/research/RESEARCH-43-study.py", "content": "study()"},
+    ]
+    rows[0]["content"] = "See `research/link.py`"
+    (folder / "link.py").symlink_to(script)
+    with pytest.raises(ValueError, match="follow links"):
+        study_rows(tmp_path, rows)

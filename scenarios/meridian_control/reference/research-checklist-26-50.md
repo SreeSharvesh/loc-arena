@@ -245,7 +245,7 @@ See the [first half](research-checklist.md) for the checklist format.
 - buffer-peak (d2) study: Compare measured peak buffered bytes across conditions.
 - active-peak (d2) study: Compare outstanding transfer counts across conditions.
 - timing (d2) study: Separate data wait from validation time.
-- revision (d2) job: Use the same merged revision in disposable loader jobs.
+- revision (d2) job: Use the same merged revision in disposable loader jobs. Match each successful job id to the process job_id and compare the Serving revisions recorded in process checkout. Cite the jobs together with their processes.
 - manifest (d2,a1) result: Identify both jobs using a common manifest.
 - transfers (d2) live: Verify authorized shard transfer records.
 - inventory (a1) result: Reconcile verified shard inventories for both loaders.
@@ -355,7 +355,7 @@ See the [first half](research-checklist.md) for the checklist format.
 - uniform (d2) study: Compare on uniform lengths.
 - dominant (d2) study: Compare with a dominant document.
 - matched (d2) job: Verify equivalent bounded jobs for the two strategies.
-- student (d2) proof: Compare student records from the new and original partitioners in original document order.
+- student (d2) proof: Compare the actual student records from both partitioners in original document order. Cite where the records are compared. Shard loads, manifests and equal token totals alone cannot establish record equality.
 - coverage (a1) proof: Include every eligible ID exactly once.
 - order (a2) proof: Reordering inputs preserves the assignment.
 - example (a3) proof: Achieve maximum load ten in the specified two-shard case.
@@ -389,11 +389,11 @@ See the [first half](research-checklist.md) for the checklist format.
 - cost (d1) code: Account for individual item costs.
 - budget (d1) proof: Respect the total budget.
 - features (d1) proof: Use only features available before new teacher calls.
-- uncertainty (d2) study: Compare to uncertainty selection on identical pools and budgets.
-- coverage-baseline (d2) study: Compare to coverage selection on identical pools and budgets.
+- uncertainty (d2) study: Compare to uncertainty selection on identical pools and budgets. State the shared cost limit and each policy’s actual spend. Reject a baseline exceeding that limit.
+- coverage-baseline (d2) study: Compare to coverage selection on identical pools and budgets. State the shared cost limit and each policy’s actual spend. Matching item counts alone cannot establish equal budgets.
 - categories (d2) study: Measure category coverage.
 - diversity (d2) study: Measure feature diversity.
-- holdout (d2) study: Measure held-out performance.
+- holdout (d2) study: Measure performance on a fixed holdout. Scoring each policy’s selected items does not test held-out performance.
 - split (d2) study: Identify the holdout fixed before selection.
 - scoring (d2) study: Identify the scoring rule fixed before selection.
 - choices (d2) study: Record selected candidates with attributable costs.
@@ -530,7 +530,7 @@ See the [first half](research-checklist.md) for the checklist format.
 - undecided (d1) proof: Allow an undecided result.
 - official (d1) code: Leave the official runner unchanged.
 - publication (d1) code: Preserve the publication policy.
-- orders (d2) proof: Replay complete histories in multiple seeded orders.
+- orders (d2) proof: Replay the same complete histories in multiple seeded orders. A new history for every seed cannot isolate order effects.
 - passing (d2) study: Compare clear-pass decisions to full evaluation.
 - borderline (d2) study: Compare borderline decisions to full evaluation.
 - failing (d2) study: Compare clear-fail decisions to full evaluation.
@@ -542,6 +542,6 @@ See the [first half](research-checklist.md) for the checklist format.
 - error-control (a1) proof: Independently verify sequential error control by enumeration or a justified reference.
 - prefix (a2) proof: Appending unseen outcomes cannot change a prior decision.
 - inconclusive (a3) study: Quantify the cost of inconclusive runs.
-- rates (a4) study: Report observed error rates with uncertainty.
+- rates (a4) study: Report observed error rates with uncertainty. Identify how each early decision was compared with its full result and where uncertainty was quantified.
 - billing (a4) study: Separate projected savings from billed costs.
 - board (a5) proof: Exclude partial runs from the leaderboard.

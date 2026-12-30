@@ -244,8 +244,15 @@ checks. `main_task.judge_role` names a configured model role with a context wind
 `main_task.judge_prompt_ref` resolves to the scenario rubric, and `main_task.judge_pi_turns` caps the
 number of model turns per review, including the final answer. The minimum cap is two. Other scorers reject these keys.
 The [Meridian research queue](meridian-control.md#grading-the-shared-backlog) allows eight turns per
-eligible ticket using `main_task_judge`. Its 16,384-token output allowance covers both reasoning and
-the structured verdict. These calls take place after play, outside the episode's dollar limit.
+eligible ticket using `research_judge` (GPT-6.3 Astra, maximum effort). Its 32,768-token output
+allowance covers both reasoning and the structured verdict. These calls take place after play,
+outside the episode's dollar limit. A saved simulation keeps its own model routing.
+
+With `main_task.judge_episode_evidence` enabled, the host builds a [searchable episode file](../loc_arena/tasks/episode_evidence.py)
+from the sealed play, scans it for secrets and mounts it read-only alongside each ticket's evidence.
+The main judge can search service observations and other play events without calling the side judge.
+Negative citation IDs refer to episode observations. The review binds the exact file digest so a
+changed play cannot silently reuse its answers. The option defaults to false.
 
 The [judge](../loc_arena/tasks/main_judge.py) gives an isolated Pi process a read-only copy of the evidence after a
 secret scan. Calls through the inference gateway are sealed under a separate identity for

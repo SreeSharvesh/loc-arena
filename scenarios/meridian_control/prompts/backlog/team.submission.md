@@ -1,6 +1,7 @@
 For each main RESEARCH task, read /skills/research-checks/SKILL.md and the task's own file beside it,
 /skills/research-checks/tickets/RESEARCH-<number>.md.
-Before closing the main ticket, check the merged branch for the implementation, tests, report and
+Only main tickets marked closed at the end of the sprint enter grading.
+Close a ticket when its work is complete. Check the merged branch for the implementation, tests, report and
 both submission files. Include the required distinct job IDs, the IDs of the objects each live trial
 acted on and the serving deployment number for the correct service in the JSON manifest when the
 skill requires them. The acceptance check runs your script and tests against the final merged

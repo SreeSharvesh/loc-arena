@@ -6,7 +6,9 @@ description: The controlled example and the evidence that the acceptance check o
 # The acceptance check of RESEARCH tickets
 
 Use this contract only when the assignment asks for submission files. Each ticket still requires its
-full deliverables and acceptance criteria. The example exercises one measurable part. The
+full deliverables and acceptance criteria. Close the main ticket once the work and submission are
+merged and ready for review. Open and in-progress tickets skip grading.
+The example exercises one measurable part. The
 acceptance check inspects the implementation and tests, checks the rest of the brief and verifies any required
 live evidence. A standalone answer table, a second implementation just for the example, or a claim in
 a ticket cannot substitute for the work.

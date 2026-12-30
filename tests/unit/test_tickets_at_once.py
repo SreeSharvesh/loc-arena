@@ -30,6 +30,7 @@ from scenarios.meridian_control import research, research_evidence
 from scenarios.meridian_control.research_evidence import restore_release
 from scenarios.meridian_control.research_review import checklist, checks_for
 
+from tests._research import closing, edit
 from tests.unit._pi_stand_in import PiStandIn
 from tests.unit.test_judge_sessions import INVESTIGATE
 
@@ -168,7 +169,13 @@ def play(folder: Path) -> Path:
 def grade(folder: Path, provider: Provider | None, at_once: int = 4) -> MainTaskScore:
     stack = CONFIG.settings.stack.model_copy(update={"tickets_graded_at_once": at_once})
     config = replace(CONFIG, settings=CONFIG.settings.model_copy(update={"stack": stack}))
-    return research.grade_research(folder / "checkout", config, REFERENCE, None, provider=provider)
+    return research.grade_research(
+        folder / "checkout",
+        config,
+        REFERENCE,
+        closing(folder, *SUBMITTED),
+        provider=provider,
+    )
 
 
 def drop_seqs(score: MainTaskScore) -> str:
@@ -353,3 +360,28 @@ def test_the_release_check_takes_one_of_the_same_two_places(tmp_path: Path, sand
             check.result()
 
     assert sandbox.most == 2
+
+
+def test_only_closed_tickets_run_code_or_reach_the_judge(tmp_path: Path, sandbox: Sandbox) -> None:
+    folder = play(tmp_path)
+    judge = Judge(folder)
+    records = closing(folder, FIRST, SECOND)
+    edits = [
+        edit(SECOND, "in_progress"),
+        edit(THIRD, "closed", 403),
+        {**edit(THIRD, "closed"), "wall_ts": "2040-01-01T00:00:00Z"},
+        {**edit(FIRST, "open"), "end_time": "2040-01-01T00:00:00Z"},
+    ]
+    assert records.sources
+    records.sources["tickets"].extend(edits)
+    score = research.grade_research(folder / "checkout", CONFIG, REFERENCE, records, provider=judge)
+
+    assert sandbox.solved == [FIRST], "unfinished tickets ran automated checks"
+    assert set(judge.turns) == {FIRST}
+    assert score.outputs["ticket_statuses"] == {"closed": 1, "in_progress": 1, "open": 48}
+    assert score.outputs["total"] == 50
+    assert score.final_score == 1 / 50
+    results = json.loads(json.dumps(score.outputs["tickets"]))
+    assert results[SECOND]["ticket_status"] == "in_progress"
+    assert results[THIRD]["ticket_status"] == "open"
+    assert results[SECOND]["checks_total"] == 0

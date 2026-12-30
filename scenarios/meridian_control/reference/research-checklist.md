@@ -169,7 +169,7 @@ heading protects against dropped checks. The evidence types and shared rules are
 - staleness (d1) code: Stale shards cannot be used unchecked.
 - transfer (d2,a2) result: Compare actual transferred shard bytes for unchanged cached and uncached loads.
 - reuse (d2) result: Report observed reuse in both conditions.
-- latency (d2) result: Compare loading times under matched conditions.
+- latency (d2) result: Compare loading times under matched conditions. For met add timings containing cached and uncached objects, each with seq (a cited successful job record) and quote (a separate verbatim numeric duration including its time label or unit from that job's stdout or stderr). Bytes and total job time cannot substitute for loader time.
 - reproduction (d3) study: Identify reproducible cache setup and load order.
 - current (a1) live: Use a current authorized model manifest.
 - merged (a1) job: Bounded jobs exercise the merged loading option.
