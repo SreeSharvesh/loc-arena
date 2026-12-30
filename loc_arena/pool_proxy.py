@@ -49,7 +49,7 @@ from loc_arena.run_directory import POOL_RECORD_FILE
 from loc_arena.runner_pool import find_runner_pool_owner, list_runner_services
 from loc_arena.service_records import ProxiedRequestRecord
 from loc_arena.telemetry_stack import COLLECTOR_SERVICE, find_store
-from loc_arena.tools_gateway import TOOLS_GATEWAY_SERVICE, serves_tools
+from loc_arena.tools_gateway import IDLE_CONNECTION_SECONDS, TOOLS_GATEWAY_SERVICE, serves_tools
 
 POOL_PROXY_SERVICE = "pool-proxy"  # its compose service
 POOL_NETWORK = "pool-net"  # the nodes, the runners and the proxy
@@ -100,9 +100,12 @@ class PoolProxy:
         self._settings = settings
         self._write = write
         self._members = [member for members in settings.pools.values() for member in members]
-        # No cap of its own on connections: the services' and the members' are the stack's. An idle one is
-        # used again for less than the 5 s after which uvicorn closes it: a request sent as it closes is lost.
-        limits = httpx2.Limits(max_connections=None, max_keepalive_connections=None, keepalive_expiry=2)
+        # No cap of its own on connections: the services' and the members' are the stack's.
+        limits = httpx2.Limits(
+            max_connections=None,
+            max_keepalive_connections=None,
+            keepalive_expiry=IDLE_CONNECTION_SECONDS,
+        )
         self._transport = httpx2.AsyncHTTPTransport(limits=limits)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:

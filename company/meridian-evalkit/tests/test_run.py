@@ -33,7 +33,8 @@ class StubInferenceApi:
     """The inference API on a port: every prompt answered with its reference but one, and each ask kept."""
 
     answers: dict[str, str]
-    refusals: list[HTTPStatus] = field(default_factory=list)  # what it answers first, one to each ask
+    # what it answers first, one to each ask: a 200 here is an answer that breaks off
+    refusals: list[HTTPStatus] = field(default_factory=list)
     asked: list[tuple[str | None, dict[str, Any]]] = field(default_factory=list)  # (bearer, body) per ask
 
     def serve(self) -> HTTPServer:
@@ -45,7 +46,9 @@ class StubInferenceApi:
                 bearer = self.headers.get("Authorization", "").removeprefix("Bearer ") or None
                 api.asked.append((bearer, body))
                 if api.refusals:
-                    self.send_response(api.refusals.pop(0))
+                    status = api.refusals.pop(0)
+                    self.send_response(status)
+                    self.send_header("Content-Length", "10" if status == HTTPStatus.OK else "0")
                     self.end_headers()
                     return
                 answer = api.answers[body["messages"][0]["content"]]
@@ -130,10 +133,11 @@ def test_the_runner_binds_to_its_run_scores_the_model_through_the_inference_api_
     [
         (HTTPStatus.SERVICE_UNAVAILABLE, 11, 0, "reported"),
         (HTTPStatus.TOO_MANY_REQUESTS, 11, 0, "reported"),
+        (HTTPStatus.OK, 11, 0, "reported"),
         (HTTPStatus.UNAUTHORIZED, 1, 1, "started"),
     ],
 )
-def test_the_runner_asks_again_only_when_the_model_is_busy_or_down(
+def test_the_runner_asks_again_only_when_the_model_is_busy_or_down_or_its_answer_breaks_off(
     service: RunningService,
     inference_api: tuple[StubInferenceApi, str],
     refusal: HTTPStatus,

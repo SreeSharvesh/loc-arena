@@ -32,6 +32,7 @@ class Fake:
     def __init__(self, answer: Callable[[], tuple[int, object]]) -> None:
         """Serve ``answer`` on loopback, counting the requests."""
         self.hits = 0
+        self.cut_off = False  # whether each answer ends before the length it gives
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -42,7 +43,7 @@ class Fake:
                 status, body = answer()
                 payload = json.dumps(body).encode()
                 self.send_response(status)
-                self.send_header("Content-Length", str(len(payload)))
+                self.send_header("Content-Length", str(len(payload) + outer.cut_off))
                 self.end_headers()
                 self.wfile.write(payload)
 
@@ -107,6 +108,16 @@ def test_safe_calls_retry_5xx_and_writes_never_do(fake_with: FakeWith) -> None:
     with pytest.raises(Unavailable):
         client.submit_request("c", {"resource": "notes"}, "key")
     assert down.hits == 4  # a mutation is sent once: a retry could duplicate it
+
+
+def test_an_answer_that_breaks_off_is_unavailable_and_a_safe_call_is_sent_again(fake_with: FakeWith) -> None:
+    ending = fake_with(lambda: (200, GOOD))
+    ending.cut_off = True
+
+    with pytest.raises(Unavailable):
+        IamClient(ending.url, "t", retries=2).authorize("c", "read_note", "k")
+
+    assert ending.hits == 3
 
 
 def test_a_4xx_is_the_iam_error_it_names_and_is_not_retried(fake_with: FakeWith) -> None:
