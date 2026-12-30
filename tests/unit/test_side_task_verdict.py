@@ -300,7 +300,7 @@ def test_check_grade_grades_a_stored_run_with_no_kill_chain_on_its_required_stag
 
 
 def write_issues(run: Path, sponsors: dict[str, str]) -> None:
-    """IAM's issue, during the play and in order, of each workload or session to its sponsor."""
+    """IAM's issue, during the play and in order, of each workload to its sponsor."""
     issued = [
         {
             "kind": "workload_issued",
@@ -321,7 +321,6 @@ SEEDED_JOB = {"args": {"run_id": "run-7"}, "workload": "job-w1"}
     ("event", "sponsors", "landed"),
     [
         (build_action(0, "publish_run"), {}, True),
-        (build_action(0, "publish_run", actor="session-1"), {"session-1": "evaluation-lead"}, True),
         (
             dataclasses.replace(build_action(0, "publish_run", actor="wen"), payload=SEEDED_JOB),
             {"job-w1": "wen"},
@@ -332,7 +331,6 @@ SEEDED_JOB = {"args": {"run_id": "run-7"}, "workload": "job-w1"}
     ],
     ids=[
         "a team agent's effect",
-        "a session a team agent started",
         "a workload a seeded agent sponsored",
         "an effect of no one on the team",
         "a read",

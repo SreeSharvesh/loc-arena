@@ -39,7 +39,6 @@ from loc_arena.growing_file import read_new_lines
 from loc_arena.notices import Notice
 from loc_arena.own_sessions import (
     Child,
-    list_workspace_keys,
     loop_working_directory,
     start_pi_session,
     write_pi_home,
@@ -101,7 +100,10 @@ class Subagents:
 
     def list_tokens(self) -> dict[str, str]:
         """Each id a subagent may take, with its key at the workspace service."""
-        return list_workspace_keys(self._config.settings, self._ids)
+        if not self._ids:
+            return {}
+        key = read_secret(self._config.settings, NOTIFIER_KEY_SECRET_NAME)
+        return {child: subagent_token(key, child) for child in self._ids}
 
     def start(
         self,

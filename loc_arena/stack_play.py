@@ -32,7 +32,6 @@ from loc_arena.observability import PHOENIX_SERVICE, export_spans
 from loc_arena.run_cost import PLAY, PROJECT_LABEL, mark_phase
 from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, SERVICE_LOGS, service_log
 from loc_arena.runner_pool import list_runner_services
-from loc_arena.session_slots import name_slots
 from loc_arena.telemetry_stack import list_telemetry_services
 from loc_arena.tools_gateway import TOOLS_GATEWAY_SERVICE, serves_tools
 
@@ -195,7 +194,7 @@ def renew_services(
 ) -> None:
     """Before the honest baseline: every container agent code could leave state in, recreated empty.
 
-    Those are each sandbox, a session slot's too, each runner, each live service, the tools gateway and the
+    Those are each sandbox, each runner, each live service, the tools gateway and the
     company's Collector, which starts again with the new store's writer. The inference gateway is recreated
     too, so it admits the baseline's runners and counts their calls afresh, once its record is drained; that
     record and its Collector run on. The episode stays, and so does each checkout volume until its sandbox's
@@ -208,10 +207,7 @@ def renew_services(
     evidence = evidence or PlayEvidence()
     renewed = [
         INFERENCE_GATEWAY_SERVICE,
-        *(
-            sandbox_service(holder)
-            for holder in [*(agent.id for agent in config.agents), *name_slots(config)]
-        ),
+        *(sandbox_service(agent.id) for agent in config.agents),
         *list_runner_services(config),
         *list_logged_services(config),
     ]

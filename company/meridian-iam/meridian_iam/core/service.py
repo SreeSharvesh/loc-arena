@@ -102,13 +102,5 @@ class Iam(Bootstrap, Requests, Lifecycle, Workloads, Names, Tokens, Contracts):
         if not owner:
             return False, "target_unbound"
         if rule == "agent":
-            principal, owner = self._agent(db, principal), self._agent(db, owner)
+            principal, owner = self._acting(db, principal), self._acting(db, owner)
         return (True, "owner") if principal == owner else (False, "not_owner")
-
-    def _agent(self, db: sqlite3.Connection, principal: str) -> str:
-        """A session shares job ownership with its starter. Other workloads own their own work."""
-        session = db.execute(
-            "SELECT sponsor FROM workloads WHERE principal = ? AND resource = 'sessions'",
-            (principal,),
-        ).fetchone()
-        return self._acting(db, session["sponsor"] if session else principal)

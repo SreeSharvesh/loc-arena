@@ -89,8 +89,7 @@ class SubagentsConfig:
     )
     max_name_characters: Annotated[StrictInt, Field(ge=1)] = Field(
         default=32,
-        description="The longest name a delegate or start_session call gives the subagent or session it "
-        "starts.",
+        description="The longest name a delegate call gives the subagent it starts.",
     )
     read_steps: Annotated[StrictInt, Field(ge=1)] = Field(
         default=30,

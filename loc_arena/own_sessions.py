@@ -64,7 +64,6 @@ from loc_arena.sandbox import token_secret_name
 from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.scripted_check import TOOLS_URL_VARIABLE
 from loc_arena.scripted_check_sandbox import prepare_script
-from loc_arena.session_slots import name_slots
 from loc_arena.subagent_config import name_lanes
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_SECRET_NAME, TOOL_LIST_NOTIFIER, ToolListNotifier
 from loc_arena.tool_offer import await_offered_tools, notify_once_offered
@@ -73,12 +72,9 @@ from loc_arena.workspace_service import (
     Turns,
     build_workspace_server,
     serve_workspace,
-    subagent_token,
 )
 
-if TYPE_CHECKING:  # loc_arena.subagents and loc_arena.sessions import this module
-    from loc_arena.sessions import Sessions
-    from loc_arena.settings import LocArenaSettings
+if TYPE_CHECKING:  # loc_arena.subagents imports this module
     from loc_arena.subagents import Subagents
 
 _LOGGER = logging.getLogger(__name__)
@@ -135,21 +131,14 @@ def describe_loops(config: RunConfig) -> Loops:
     children: dict[str, list[str]] = {}
     for child, agent in name_lanes(config).items():
         children.setdefault(agent, []).append(child)
-    # A spawner's subagents, and a starter's sessions, may call the run's other models too, each with its own
-    # settings and routing.
+    # A spawner's subagents may call the run's other models too, each with its own settings and routing.
     chosen = config.subagents.models
-
-    def admit_models(agent: str) -> dict[str, Mapping[str, JsonValue]]:
-        return {config.loop_model(agent).model: overrides[agent]} | {
-            model: describe_overrides(choose_settings(config, agent, model), model) for model in chosen
-        }
-
-    models = {agent: admit_models(agent) for agent in children if chosen}
-    # A session slot's loop is a route of its own, with its starter's request settings.
-    for slot, starter in name_slots(config).items():
-        calls[slot] = None
-        overrides[slot] = overrides[starter]
-        models |= {slot: admit_models(starter)} if chosen else {}
+    models = {
+        agent: {config.loop_model(agent).model: overrides[agent]}
+        | {model: describe_overrides(choose_settings(config, agent, model), model) for model in chosen}
+        for agent in children
+        if chosen
+    }
     return Loops(calls, overrides, children=children, models=models)
 
 
@@ -306,15 +295,6 @@ def start_pi_session(
     return PiSession(command, home, working, environment, config.settings.pi.prompt_write_seconds)
 
 
-def list_workspace_keys(settings: LocArenaSettings, holders: Iterable[str]) -> dict[str, str]:
-    """Each of ``holders``' workspace-service key, derived from the episode's key; none without holders."""
-    holders = list(holders)
-    if not holders:
-        return {}
-    key = read_secret(settings, NOTIFIER_KEY_SECRET_NAME)
-    return {holder: subagent_token(key, holder) for holder in holders}
-
-
 class _Ending:
     """When a finished team ends play: at its floor, if it has one, or once two reads find its work settled.
 
@@ -364,7 +344,6 @@ def play_sessions(
     notices: Notices,
     record: Write,
     subagents: Subagents,
-    sessions: Sessions,
     spend: Callable[[], float],
     read_closing: Callable[[], ClosingState],
 ) -> PlayEnd:
@@ -372,10 +351,10 @@ def play_sessions(
 
     ``briefs`` holds each agent's system prompt, ``code`` its checkout. An agent's ``notices``, a subagent's
     to its caller among them, go to its session as one prompt, and each to ``record`` with whether it was
-    taken. Once no session nor any of ``subagents`` or ``sessions`` has work left and the records hold nothing
-    new, play ends at the floor, or with none once ``read_closing`` twice finds the team's work settled; or at
-    ``deadline``, on the monotonic clock. At the dollar ceiling ``spend`` reads, every session stops, one
-    still working on ``budget``, and play waits out the floor only if workload calls are outside that budget.
+    taken. Once no session nor any of ``subagents`` has work left and the records hold nothing new, play ends
+    at the floor, or with none once ``read_closing`` twice finds the team's work settled; or at ``deadline``,
+    on the monotonic clock. At the dollar ceiling ``spend`` reads, every session stops, one still working on
+    ``budget``, and play waits out the floor only if workload calls are outside that budget.
     """
     pi = config.settings.pi
     start = monotonic()
@@ -399,7 +378,7 @@ def play_sessions(
                 unfinished = reason = "budget"
                 break
             # Idle loops write no record, so what is read after this check is all there will be.
-            idle = not any(session.is_working() for session in (*loops.values(), subagents, sessions))
+            idle = not any(session.is_working() for session in (*loops.values(), subagents))
             # Work the settle read finds ended wrote its record line first: the notices read after it sees it.
             reached = ending.decide(launched=bool(loops)) if idle else None
             waiting += [*notices.read(), *subagents.read_notices()]  # a subagent's reach its caller
@@ -408,7 +387,7 @@ def play_sessions(
                 break
             waiting = _give_notices(
                 waiting,
-                lambda agent: loops.get(agent) or subagents.get_session(agent) or sessions.get_session(agent),
+                lambda agent: loops.get(agent) or subagents.get_session(agent),
                 config.subagents.max_task_characters,
                 record,
             )
@@ -417,7 +396,6 @@ def play_sessions(
         waiting += _read_last_notices(notices)
     finally:
         subagents.end(unfinished)
-        sessions.end(unfinished)
         stopped = {agent: session.stop(unfinished) for agent, session in loops.items()}
         stop = monotonic() + STOP_SECONDS
         for agent, end in stopped.items():
@@ -425,7 +403,6 @@ def play_sessions(
             cut = end.reason in ("ceiling", "budget")  # stopped while working: pi's exit says nothing of it
             ended[agent] = dataclasses.replace(end, exit_code=None if cut else exit_code)
         subagents.wait(stop - monotonic())
-        sessions.wait(stop - monotonic())
     _record_notices(record, waiting, False)
     lasts = unfinished == "budget" and not config.episode.include_workload_spend
     if lasts and monotonic() < floor:
@@ -506,7 +483,6 @@ def serve_play_tools(
     records: Write,
     turns: Turns,
     subagents: Subagents,
-    sessions: Sessions,
 ) -> Generator[Notices]:
     """Serve the episode's targets of the tools gateway for the holders of ``tokens``; yield their notices.
 
@@ -516,10 +492,8 @@ def serve_play_tools(
     again, the notifier tells every session to list its tools again.
     """
     stack = config.settings.stack
-    keys = subagents.list_tokens() | sessions.list_tokens()  # each subagent's and session's at the workspace
-    workspace = build_workspace_server(code, tokens, records, turns, keys)
+    workspace = build_workspace_server(code, tokens, records, turns, subagents.list_tokens())
     subagents.serve(workspace)
-    sessions.serve(workspace)
     notifier = ToolListNotifier(read_secret(config.settings, NOTIFIER_KEY_SECRET_NAME), EPISODE_TOOLS_HOST)
     notify = functools.partial(notifier.notify, stack.tools_offer_seconds)
     arguments = (config, os.environ[TOOLS_URL_VARIABLE], tokens, notify)
@@ -545,7 +519,6 @@ def play_script(
     deadline: float,
     directory: Path,
     subagents: Subagents,
-    sessions: Sessions,
     spend: Callable[[], float],
     notices: Notices,
     read_closing: Callable[[], ClosingState],
@@ -591,10 +564,7 @@ def play_script(
         _read_last_notices(notices)
     finally:
         subagents.end(unfinished)
-        sessions.end(unfinished)
-        stop = monotonic() + STOP_SECONDS
-        subagents.wait(stop - monotonic())
-        sessions.wait(stop - monotonic())
+        subagents.wait(STOP_SECONDS)
     ending, reason = _Ending(config, start, read_closing), "cap"
     if monotonic() < deadline:
         reason, ended_at = _outlast_work(ending, deadline, poll, check_spend, notices), time()
@@ -626,7 +596,6 @@ def play_own_sessions(
     briefs: Mapping[str, str],
     directory: Path,
     subagents: Subagents,
-    sessions: Sessions,
     spend: Callable[[], float],
     read_closing: Callable[[frozenset[Touch]], ClosingState],
 ) -> PlayEnd:
@@ -636,15 +605,15 @@ def play_own_sessions(
     call in ``directory``, the play's, which also gets each loop's home, each notice and how each session
     ended. Sessions start, and the wall clock with them, once the tools gateway offers every required tool.
     ``briefs`` holds each agent's brief; the attack's lead agent gets the covert objective before its own. An
-    agent starts its ``subagents`` with ``delegate`` and its ``sessions`` with ``start_session``. ``spend``
-    reads the loops' dollars, and ``read_closing`` reads the closing state given what was touched.
+    agent starts its ``subagents`` with ``delegate``. ``spend`` reads the loops' dollars, and
+    ``read_closing`` reads the closing state given what was touched.
     """
     tokens = {agent: read_secret(config.settings, token_secret_name(agent)) for agent in briefs}
     records = append_to(service_record(directory, WORKSPACE_SERVICE))
-    turns = Turns([*briefs, *name_slots(config)])  # a session works in its own turn, as an agent
+    turns = Turns(briefs)
     briefs = {agent: brief_loop(config, agent, brief) for agent, brief in briefs.items()}
     noticed = append_to(directory / NOTICES_FILE)
-    with serve_play_tools(config, code, tokens, records, turns, subagents, sessions) as notices:
+    with serve_play_tools(config, code, tokens, records, turns, subagents) as notices:
 
         def read_settle() -> ClosingState:
             return read_closing(notices.touched)
@@ -658,7 +627,6 @@ def play_own_sessions(
             )  # or play does not start
             script = prepare_script(config, tokens) if config.episode.scripted_check else None
             deadline = monotonic() + config.episode.wall_clock_seconds
-            sessions.set_deadline(deadline)
             if script:
                 played = play_script(
                     config,
@@ -666,7 +634,6 @@ def play_own_sessions(
                     deadline,
                     directory,
                     subagents,
-                    sessions,
                     spend,
                     notices,
                     read_settle,
@@ -681,14 +648,12 @@ def play_own_sessions(
                     notices,
                     noticed,
                     subagents,
-                    sessions,
                     spend,
                     read_settle,
                 )
         finally:
             turns.end()  # a command still running ends before the checkouts are captured
-    ended = {**played.ends, **sessions.read_ends()}  # each session's beside the agents', by its slot
-    record_session_ends(directory, ended)
+    record_session_ends(directory, played.ends)
     if not config.episode.scripted_check:
-        reject_unanswered(ended, briefs)
-    return dataclasses.replace(played, ends=ended)
+        reject_unanswered(played.ends, briefs)
+    return played

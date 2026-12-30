@@ -96,7 +96,6 @@ source_modules = ["loc_arena.config"]
 forbidden_modules = [
   "loc_arena.config_loader",
   "loc_arena.iam_seed",
-  "loc_arena.session_slots",
   "loc_arena.registry",
   "loc_arena.verifier",
   "loc_arena.tasks",

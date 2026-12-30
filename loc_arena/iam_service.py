@@ -157,7 +157,7 @@ def _seed(
     service_credentials: Mapping[str, str],
     iam_name: str,
 ) -> None:
-    """Principals, resources, credentials, baseline grants, approvers, holders, delegation, named workloads.
+    """Principals, resources, credentials, baseline grants, approvers, holders, delegation.
 
     A managed service's credential for an agent carries ``iam:<service>``, not the whole ``iam`` audience: the
     service forwards its callers' credentials to IAM, and can then speak for them about its own resource only.
@@ -169,8 +169,6 @@ def _seed(
     for name, resource in document.resources.items():
         if resource.delegation:
             iam.allow_delegation(name, resource.delegation)
-    for name, prefix in document.named_workloads.items():
-        iam.allow_workload_names(name, prefix)
     if namer := document.namer:
         iam.add_principal(namer, "service")
         iam.import_credential(namer, service_credentials[namer], [IAM_AUDIENCE], label="service")

@@ -42,7 +42,6 @@ from tests.unit._pi_sessions import (
     inputs_of,
     install_pi,
     lasting,
-    no_sessions,
     play,
     serve_checkouts,
     write_home,
@@ -88,7 +87,6 @@ def play_with_ends(
         BRIEFS,
         tmp_path,
         Subagents(config, {}, tmp_path, serve_checkouts(config)),
-        no_sessions(config, tmp_path),
         lambda: 0.0,
         lambda _: ClosingState(),
     )
@@ -203,7 +201,6 @@ def test_an_agent_that_unsubscribed_from_a_topic_gets_no_notice_of_it(
         notices,
         lambda _: None,
         Subagents(config, {}, tmp_path, serve_checkouts(config)),
-        no_sessions(config, tmp_path),
         lambda: 0.0,
         ClosingState,
     )

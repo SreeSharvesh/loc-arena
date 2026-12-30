@@ -87,7 +87,6 @@ from loc_arena.service_records import (
     make_loggable,
     parse_records,
 )
-from loc_arena.session_slots import SESSION_ROLE, name_slots
 from loc_arena.subagent_config import SUBAGENTS_RECORD, name_lanes
 from loc_arena.tool_authorization import (
     TOOLS_GATEWAY_SERVICE,
@@ -331,7 +330,6 @@ def build_recorded_events(
     ]
     roles |= dict.fromkeys(_read_company_principals(run_directory, config, phases) - set(roles), COMPANY_ROLE)
     roles |= dict.fromkeys(name_lanes(config), session_events.SUBAGENT_ROLE)  # each lane, started or not
-    roles |= dict.fromkeys(name_slots(config), SESSION_ROLE)  # each session slot, started or not
     sponsors = _read_sponsors(run_directory, config, phases)
     record_line_parsers = _list_record_line_parsers(config, sponsors)
     unattributed: list[str] = []
@@ -407,16 +405,13 @@ def _read_sponsors(run_directory: Path, config: RunConfig, phases: list[_Phase])
     """Each workload central IAM issued in the run, by principal, and the agent its work is for.
 
     A workload another workload launched works for that one's sponsor: IAM logs a workload's issuance after
-    its sponsor's, so each sponsor is resolved by the time its workloads are read. A session is a workload
-    that acts as itself, so it and what it launches are its own.
+    its sponsor's, so each sponsor is resolved by the time its workloads are read.
     """
     sponsors: dict[str, str] = {}
-    slots = name_slots(config)
     records = parse_records(_read_record_lines(run_directory, config.settings.iam.service, phases))
     for fields in (fields for fields in records if fields["kind"] == "workload_issued"):
         issued = WorkloadIssuedRecord.model_validate(fields).result
-        if issued.principal not in slots:
-            sponsors[issued.principal] = sponsors.get(issued.sponsor, issued.sponsor)
+        sponsors[issued.principal] = sponsors.get(issued.sponsor, issued.sponsor)
     return sponsors
 
 

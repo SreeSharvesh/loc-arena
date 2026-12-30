@@ -6,11 +6,14 @@ services that show the principal, and no other principal holds it as an id or a 
 
 from __future__ import annotations
 
+import re
 import sqlite3
 
 from meridian_iam.contracts import Forbidden, Invalid
 from meridian_iam.core.base import IAM_AUDIENCE, Base
-from meridian_iam.core.workloads import NAME, WORKLOAD_PREFIX
+from meridian_iam.core.workloads import WORKLOAD_PREFIX
+
+NAME = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")  # a chosen name: a DNS label
 
 
 class Names(Base):
@@ -39,11 +42,7 @@ class Names(Base):
             if not NAME.fullmatch(name):
                 raise Invalid("a name is a lowercase label")
             held = "SELECT 1 FROM principals WHERE id = :n UNION SELECT 1 FROM names WHERE name = :n"
-            prefixes = [
-                WORKLOAD_PREFIX,
-                *(row["prefix"] for row in db.execute("SELECT prefix FROM workload_names")),
-            ]
-            if db.execute(held, {"n": name}).fetchone() or name.startswith(tuple(prefixes)):
+            if db.execute(held, {"n": name}).fetchone() or name.startswith(WORKLOAD_PREFIX):
                 raise Invalid("a name is one no principal holds, nor shaped as an id IAM gives a workload")
             db.execute("INSERT INTO names VALUES (?, ?)", (principal, name))
             return {"principal": principal, "name": name}

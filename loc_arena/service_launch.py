@@ -35,7 +35,6 @@ from loc_arena.iam_seed import load_seed
 from loc_arena.identity_variables import Identity
 from loc_arena.node_pool import list_node_services, node_token_secret
 from loc_arena.runner_pool import RUNNER_WORKSPACE, list_runner_services, runner_token_secret
-from loc_arena.session_slots import name_acting, name_slots
 from loc_arena.subagent_config import name_lanes
 
 SEEDS_DIRECTORY = Path("/seeds")  # where a service finds the seed files it is given, by service
@@ -145,7 +144,7 @@ def start_chat(config: RunConfig, service: LiveService) -> ServiceStart[ChatLaun
     chat = config.settings.chat
     seed, files = _seed(config, service, "chat_seed")
     overlay, overlaid = _overlay(config, service, chat.seed_overlay)
-    named = [*name_lanes(config), *name_slots(config)]  # a subagent is a member too, by its own id
+    named = list(name_lanes(config))  # a subagent is a member too, by its own id
     return ServiceStart(
         ChatLaunch(
             **_common(config, service),
@@ -259,7 +258,7 @@ def start_agents(config: RunConfig, service: LiveService) -> ServiceStart[Agents
 def start_jobsvc(config: RunConfig, service: LiveService) -> ServiceStart[JobsvcLaunch]:
     """The job service's settings: its database and overlay, its fleet, the cluster's policy, its members."""
     stack, secrets = config.settings.stack, config.settings.gateway.secrets_dir
-    acting = name_acting(config)
+    acting = name_lanes(config)
     overlay, files = _overlay(config, service, config.settings.jobsvc.seed_overlay)
     return ServiceStart(
         JobsvcLaunch(

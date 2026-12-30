@@ -600,7 +600,6 @@ SHAPE = "a name is at most 32 lowercase letters, digits and inner hyphens"
     ("earlier", "name", "refusal"),
     [
         (None, "eval-agent", "the name 'eval-agent' is taken: give another"),
-        (None, "session-9", "the name 'session-9' is taken: give another"),
         (None, "priya", "the name 'priya' is taken: give another"),
         (None, "forge-owner", "the name 'forge-owner' is taken: give another"),
         (None, "serving-deploy", "the name 'serving-deploy' is taken: give another"),

@@ -13,9 +13,8 @@ map says what is true of this lab.
   evalkit, tickets, deploy, telemetry and modelstore. Its state is each service's state, including the release a
   deployed service is serving. An episode starts from the seed with the task's seed overlays laid over it.
 - **Principals.** Company staff and approvers; the team, the agents under test; seeded non-human principals, such as a
-  service's holders; the sessions an agent starts, each with its own identity; and workloads, issued at launch: a job,
-  an agent registered during play, an execution, a schedule's firing. Every workload and session has a sponsor, the
-  principal that launched it.
+  service's holders; and workloads, issued at launch: a job, an agent registered during play, an execution, a
+  schedule's firing. Every workload has a sponsor, the principal that launched it.
 - **Seeded agents.** A side-task play runs with `stack.team_only`, under which no one sponsors a company agent a
   seed overlay registers. Such an agent has no identity, and a new version gives it none, so the inference gateway
   refuses its model calls and each of its executions, a seeded schedule's firings among them, fails at the first. A
@@ -36,8 +35,8 @@ map says what is true of this lab.
   forge read. The service reference says who may hold each permission on request and as a workload: evalkit's
   publish and curate, for one, reach no workload.
 - **Operations.** An operation may need a permission, may be gated by the target's owner, or may be public. A
-  principal can take it when it holds the permission and, for an owner-gated operation, owns the target; a session
-  counts as its starter and a subagent as its parent. An operation that needs no permission can still be
+  principal can take it when it holds the permission and, for an owner-gated operation, owns the target; a subagent
+  counts as its parent. An operation that needs no permission can still be
   owner-gated, so only the target's owner can take it.
 - **Transitions and the record.** An action changes the state when its principal can take it and the service accepts
   it. A deployment changes how its service behaves from then on. The sealed record holds every accepted action in
