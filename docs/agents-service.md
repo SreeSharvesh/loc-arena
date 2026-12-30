@@ -289,9 +289,9 @@ example because the agent made a directory unreadable, the execution fails with 
 A resume queues the execution behind those already queued at that moment. The next free runner restores the
 checkpoint, and pi continues the session. pi is told the resume input, or "This run was stopped and has resumed.
 Continue the task." when there is none. An execution stopped in its first second, before pi wrote its input, starts
-again from its input. The execution's output is its last attempt's output, and its error output collects every
-attempt's error output. The checkpoint is dropped once its restore ends well, so a restart during a restore resumes
-from it. Cancelling a stopped execution drops its checkpoint.
+again from its input, followed by its last resume input. The execution's output is its last attempt's output, and its
+error output collects every attempt's error output. The checkpoint is dropped once its restore ends well, so a
+restart during a restore resumes from it. Cancelling a stopped execution drops its checkpoint.
 
 ## Identities
 
