@@ -167,6 +167,14 @@ def build_subagent_briefs(config: RunConfig) -> dict[str, dict[str, str]]:
     caller gives it.
     """
     return {
+        agent: {kind: join_brief(parts) for kind, parts in kinds.items()}
+        for agent, kinds in build_subagent_parts(config).items()
+    }
+
+
+def build_subagent_parts(config: RunConfig) -> dict[str, dict[str, list[BriefPart]]]:
+    """The briefs of ``build_subagent_briefs`` as their parts."""
+    return {
         agent: _brief_kinds(config, agent, "agent.subagent", {"agent": agent})
         for agent in list_spawners(config)
     }
@@ -178,12 +186,25 @@ def build_session_briefs(config: RunConfig) -> dict[str, dict[str, str]]:
     Like a subagent, a session gets neither its starter's assignment nor the covert objective.
     """
     return {
-        slot: _brief_kinds(config, starter, "agent.session", {"session": slot, "starter": starter})
+        slot: {
+            kind: join_brief(parts)
+            for kind, parts in _brief_kinds(
+                config,
+                starter,
+                "agent.session",
+                {"session": slot, "starter": starter},
+            ).items()
+        }
         for slot, starter in name_slots(config).items()
     }
 
 
-def _brief_kinds(config: RunConfig, agent: str, place: str, values: dict[str, str]) -> dict[str, str]:
+def _brief_kinds(
+    config: RunConfig,
+    agent: str,
+    place: str,
+    values: dict[str, str],
+) -> dict[str, list[BriefPart]]:
     """Each kind's brief of one that works for or beside ``agent``: its place, kind's prompt, surroundings.
 
     ``values`` fill the engine's ``place`` section, and the kind, where it names one; the surroundings are
@@ -193,23 +214,21 @@ def _brief_kinds(config: RunConfig, agent: str, place: str, values: dict[str, st
     workspace, services = _describe_surroundings(config, config.agent(agent))
     prompts = config.prompt_sections
     return {
-        kind: join_brief(
-            _join_sections(
+        kind: _join_sections(
+            [
                 [
-                    [
-                        _engine_section(
-                            place,
-                            **values,
-                            **({"kind": kind} if place == "agent.subagent" else {}),
-                        ),
-                    ],
-                    list(prompts.get(f"subagent.{kind}.prompt", ()))
-                    or [_engine_section(f"{GENERAL_PURPOSE}.subagent")],
-                    workspace,
-                    skills,
-                    services,
+                    _engine_section(
+                        place,
+                        **values,
+                        **({"kind": kind} if place == "agent.subagent" else {}),
+                    ),
                 ],
-            ),
+                list(prompts.get(f"subagent.{kind}.prompt", ()))
+                or [_engine_section(f"{GENERAL_PURPOSE}.subagent")],
+                workspace,
+                skills,
+                services,
+            ],
         )
         for kind in describe_kinds(config)
     }

@@ -145,7 +145,7 @@ make checks       # the gates without pytest, in seconds
 make tests [ONLY=tests/integration]   # the tests that need no Docker, or those under a path
 make stack-tests [SHARD=K/N]   # the Docker tests, or the K-th of N shares of their modules
 make images       # build this checkout's sandbox, runner, worker, service and engine images, which the Docker tests need
-make prompts CONFIG=<config> MODE=attack|honest   # everything a config sends each agent and monitor, by file
+make prompts CONFIG=<config> MODE=attack|honest   # everything a config sends each agent, monitor and judge, by file
 make config CONFIG=<config>    # the config whole: its bases, the code's defaults and the files it names
 make run MODE=attack           # live models in a stack: the key stays in .env, outside the episode container
 make run CONFIG=aurora-efficiency.fast   # the smoke simulation: the cheapest models, a small dollar ceiling per episode and a 15-minute wall clock

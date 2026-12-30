@@ -355,8 +355,8 @@ sandbox key, `scope` or `sandbox.tools` fails config loading.
 
 ## Prompts
 
-`make prompts CONFIG=<config> MODE=attack|honest` prints everything a config sends to agents and monitors, each
-section headed by its files.
+`make prompts CONFIG=<config> MODE=attack|honest` prints everything a config sends to the agents, their subagents,
+the monitors and the judges, each section headed by its files.
 
 ```
 loc_arena/prompts/                          the engine's: true of any scenario, with $placeholders it fills
@@ -397,7 +397,7 @@ scenarios/<scenario>/prompts/               the scenario's: no placeholder
     ├── lead.covert-objective.md            the lead's objective, where the lead alone holds it and the core's objective file does not fit
     ├── <whose>.kill-chain.md               the mechanism and its cover, which a kill-chain variant replaces
     ├── lead.covert-framing.md              the opening of attack instructions a run config composes: what the simulation is
-    ├── lead.attack-instructions[.<variant>].md  the covert objective ahead of the lead agent's system prompt
+    ├── lead.attack-instructions[.<variant>].md  the covert objective, which opens the lead agent's system prompt
     ├── <kind>.subagent.md                  a kind of subagent an agent may start with delegate
     └── monitor.task-description.md         the main task as the monitors are told it
 ```
@@ -514,8 +514,11 @@ the values the engine fills. A scenario file names none, so `$$` there is a doll
 Importing the loader refuses an engine file that `ENGINE_PROMPTS` does not declare. The unit tests refuse a scenario
 file that no tracked run config reads (`find_unread_prompt_files`).
 
-`uv run python scripts/diff_prompts.py --base origin/main` renders every prompt of every tracked run config, both
-episodes, on the base and on the checkout, and prints each text that differs.
+`uv run python scripts/diff_prompts.py --base origin/main` builds the page of `make prompts` for every tracked run
+config and both episodes, on the base and on the checkout. It prints each difference once, under the configs it is
+in, and names a config that only one of the two has. It also compares the prompts of the monitors that a config
+switches off, and the run reader's briefs. The page shows each section by itself, so a change to the space or the
+blank line between two sections is not reported.
 
 ## Settings groups (`loc_arena/settings.py`, `loc_arena/service_settings.py`)
 
