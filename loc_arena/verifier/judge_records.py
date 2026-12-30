@@ -213,7 +213,7 @@ def _request_row(name: str, call: ServiceRequestRecord) -> Row:
     return row
 
 
-def _source_request(row: Mapping[str, JsonInput]) -> Row | None:
+def source_request(row: Mapping[str, JsonInput]) -> Row | None:
     """Project a sealed source exactly as the host indexed it, excluding initial state and late attempts."""
     if row.get("late") is not False or row.get("initial") is not False:
         return None
@@ -236,7 +236,7 @@ def cited_requests(rows: Sequence[JsonInput], citations: Iterable[int]) -> dict[
         and row.get("kind") == "service_record"
         and isinstance(seq := row.get("seq"), int)
         and seq in cited
-        and (request := _source_request(row)) is not None
+        and (request := source_request(row)) is not None
     }
     if not expected:
         return {}

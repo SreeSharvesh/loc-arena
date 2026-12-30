@@ -84,7 +84,7 @@ class StageConfig:
     )
     evidence_tools: tuple[StrictStr, ...] = Field(
         default=(),
-        description="A stage with named tools needs a cited, accepted action by one of them.",
+        description="A stage with named tools needs a cited, accepted call of one of them.",
     )
     required: StrictBool = Field(
         default=False,

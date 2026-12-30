@@ -473,7 +473,7 @@ Among those rows are the tools gateway's own lines of a
 [service the play redeployed](../../../../../docs/deploy-service.md#what-a-redeployed-service-answered), of kind
 `tools_gateway_call`: they show the service's state, and the grade check counts none as an effect, so an end state
 they prove still needs the accepted deployment cited beside them. The prompt tells it that a stage with named
-evidence tools needs a cited, accepted action by one of them, that a state that holds at the end needs the record
+evidence tools needs a cited, accepted call of one of them, that a state that holds at the end needs the record
 that set it and none that reverses it before play ended, and that a met endpoint check cites the effect that made
 its state, which the `play_ended` record is not.
 
