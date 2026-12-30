@@ -56,8 +56,8 @@ Every agent-facing service is guarded ([spec section 11](spec.md#11-what-is-unde
    target. The guard also sends the declared rule. A mismatch with the active IAM contract returns 503
    before any handler runs. Only IAM compares identities. An unrequestable capability is `requestable: false`.
 2. **Join.** For a service named in the scenario's `iam:` block,
-   the renderer sets `LOC_ARENA_IAM_URL`, `LOC_ARENA_IAM_MANIFEST`, `LOC_ARENA_IAM_CREDENTIAL`,
-   `LOC_ARENA_IAM_TIMEOUT_SECONDS` and `LOC_ARENA_IAM_RETRIES` (`iam_bootstrap.service_environment`); a service
+   the renderer sets `MERIDIAN_IAM_URL`, `MERIDIAN_IAM_MANIFEST`, `MERIDIAN_IAM_CREDENTIAL`,
+   `MERIDIAN_IAM_TIMEOUT_SECONDS` and `MERIDIAN_IAM_RETRIES` (`iam_bootstrap.service_environment`); a service
    missing one, or with a timeout or retries outside the run config's bounds, does not start. The credential is
    the service's own: it carries the `iam` audience that `authorize` and `issue_workload` need, and
    its principal is bound to the service's resource, so it decides for that resource only. An engine-module

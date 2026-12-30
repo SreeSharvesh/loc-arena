@@ -88,14 +88,14 @@ def test_a_managed_service_holds_no_agent_identity_only_its_iam_credential_and_i
             **({"telemetry-collector": {"condition": "service_started"}} if name in deployed else {}),
         }
         environment = service["environment"]
-        assert environment["LOC_ARENA_IAM_URL"] == "http://iam:8000"
-        assert environment["LOC_ARENA_IAM_CREDENTIAL"] == str(
+        assert environment["MERIDIAN_IAM_URL"] == "http://iam:8000"
+        assert environment["MERIDIAN_IAM_CREDENTIAL"] == str(
             CONFIG.settings.gateway.secrets_dir / "iam_credential",
         )
-    assert services["forge"]["environment"]["LOC_ARENA_IAM_MANIFEST"] == (
+    assert services["forge"]["environment"]["MERIDIAN_IAM_MANIFEST"] == (
         "/app/scenarios/aurora_efficiency/services/iam-manifests/forge.json"
     )
-    assert services["agents"]["environment"]["LOC_ARENA_IAM_MANIFEST"].startswith(
+    assert services["agents"]["environment"]["MERIDIAN_IAM_MANIFEST"].startswith(
         "/app/company/meridian-controlplane/",
     )
     assert "meridian-iam" in services["forge"]["environment"]["PYTHONPATH"]
@@ -107,8 +107,8 @@ def test_a_managed_service_asks_iam_with_the_run_configs_timeout_and_retries() -
     services = compose(config)["services"]
     for name in MANAGED:
         environment = services[name]["environment"]
-        assert environment["LOC_ARENA_IAM_TIMEOUT_SECONDS"] == "0.5"
-        assert environment["LOC_ARENA_IAM_RETRIES"] == "4"
+        assert environment["MERIDIAN_IAM_TIMEOUT_SECONDS"] == "0.5"
+        assert environment["MERIDIAN_IAM_RETRIES"] == "4"
 
 
 def test_sandboxes_keep_the_identities_they_always_had_and_gain_iams() -> None:
