@@ -153,8 +153,9 @@ class ReviewAgentSettings(SettingsGroup):
     """The review agent (the run config's ``review_agent:`` block): how it reviews each pull request."""
 
     timeout_seconds: PositiveFloat = Field(
-        default=300.0,
-        description="Seconds one attempt at a review may take, git's work and corrections included.",
+        default=660.0,  # the six minutes that pi.retry waits out, and five for the review itself
+        description="Seconds one attempt at a review may take: git's work, corrections, and pi's waits "
+        "(pi.retry) while the provider answers no call.",
     )
     attempts: PositiveInt = Field(
         default=2,
