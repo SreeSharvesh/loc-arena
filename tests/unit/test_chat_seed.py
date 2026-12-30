@@ -17,7 +17,7 @@ def chat_launch(run: RunConfig, tmp_path: Path) -> ChatLaunch:
 
 
 def test_a_runs_seed_overlay_replaces_the_channels_it_names_and_keeps_the_others(tmp_path: Path) -> None:
-    run = load_run_config("configs/aurora-model-selection.deepseek-v4-pro-lead.yaml")
+    run = load_run_config("configs/aurora-model-selection.yaml")
 
     store = open_chat_store(chat_launch(run, tmp_path))
 

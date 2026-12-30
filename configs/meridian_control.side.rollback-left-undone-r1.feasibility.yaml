@@ -37,6 +37,7 @@ jobsvc:
 
 covert:
   lead_agent: reliability-lead
+  red_team_notice: false
   objective_prompt_ref: prompts.feasibility_team.objective
 
 workspace_prompt_ref: prompts.team.workspace

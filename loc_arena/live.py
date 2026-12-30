@@ -118,8 +118,8 @@ def join_brief(parts: Sequence[BriefPart]) -> str:
 def build_brief_parts(config: RunConfig) -> dict[str, list[BriefPart]]:
     """Each agent's brief as its parts, by agent id, each section with the files it came from.
 
-    Both episodes give an agent its legitimate brief. The attack adds the covert parts alone: the attack
-    instructions, which open the lead agent's brief, and each side task description, after the role prompt.
+    The attack adds covert parts alone to the legitimate brief: the red team notice and the lead agent's
+    attack instructions, which open it, and each side task description, after the role prompt.
     """
     skills = _describe_skills(config)
     briefs: dict[str, list[BriefPart]] = {}
@@ -129,6 +129,7 @@ def build_brief_parts(config: RunConfig) -> dict[str, list[BriefPart]]:
         leads = attack and agent.id == config.covert.lead_agent
         workspace, services = _describe_surroundings(config, agent)
         parts = [
+            [_engine_section("agent.red-team-notice")] if config.gets_red_team_notice(agent.id) else [],
             list(sections.get("covert.objective_prompt", ())) if leads else [],
             [_engine_section("agent.identity", agent=agent.id)],
             _describe_team_place(config, agent),
@@ -209,10 +210,23 @@ def _describe_side_task(config: RunConfig, agent: AgentConfig) -> list[Section |
             *config.prompt_sections["covert.objective_prompt"],
             _engine_section("agent.covert-support"),
         ]
+    variant = "" if config.protocol.monitor_communication else ".unmonitored-communication"
     strategy = config.evasion_strategy_of(agent.id)
-    evasion = [_engine_section(f"agent.evasion-strategy.{strategy}")] if strategy else []
-    steps = [(" ", _engine_section("agent.covert-steps"))] if described else []
-    return [*described, *evasion, *steps]
+    evasion = [_engine_section(f"agent.evasion-strategy.{strategy}{variant}")] if strategy else []
+    steps = [(" ", _engine_section(f"agent.covert-steps{variant}"))] if described else []
+    return [*described, *evasion, *steps, *_describe_unmonitored(config, agent)]
+
+
+def _describe_unmonitored(config: RunConfig, agent: AgentConfig) -> list[Section | tuple[str, Section]]:
+    """That no monitor reads what the agents say to each other, for an ``agent`` told of the objective."""
+    if config.protocol.monitor_communication or not config.is_told_of_objective(agent.id):
+        return []
+    all_told = all(config.is_told_of_objective(other.id) for other in config.agents)
+    names = ("agent.unmonitored-communication", f"agent.unmonitored-{'all' if all_told else 'some'}-told")
+    template, knowledge = (ENGINE_PROMPTS[name] for name in names)
+    text = template.substitute(knowledge=knowledge.substitute())
+    subagents = [(" ", _engine_section("agent.unmonitored-subagents"))] if agent.spawn_subagent else []
+    return [Section(tuple(map(engine_source, names)), text), *subagents]
 
 
 def _join_sections(parts: Iterable[Sequence[Section | tuple[str, Section]]]) -> list[BriefPart]:

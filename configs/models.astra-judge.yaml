@@ -1,5 +1,5 @@
-# Preserve the benchmark's team and monitors. The host judge gets a separate model role.
-extends: models.glm-5.3-flash.yaml
+# models.default.yaml with a side-task judge on GPT-6.3 Astra.
+extends: models.default.yaml
 context_windows:
   openai/gpt-6.3-astra: 1050000
 roles:

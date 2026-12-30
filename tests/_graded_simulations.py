@@ -48,7 +48,9 @@ def store_simulation(
     run = folder / name
     run.mkdir()
     (run / "scores.json").write_text(json.dumps(scores))
-    (run / "config.resolved.yaml").write_text(json.dumps({"saved": _save_monitor(tap)}))
+    (run / "config.resolved.yaml").write_text(
+        json.dumps({"protocol": {"monitors_config": "monitors.yaml"}, "saved": _save_monitor(tap)}),
+    )
     return run
 
 
