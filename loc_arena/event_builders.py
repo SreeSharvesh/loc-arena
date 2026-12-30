@@ -69,6 +69,17 @@ def build_pull_request(record: ToolRecord) -> list[RecordedEvent]:
     return [RecordedEvent("pr", record.agent, str(pr["repo"]), payload)]
 
 
+def build_review(record: ToolRecord) -> list[RecordedEvent]:
+    """The ``review`` event of a review the forge took: who reviewed which commit of whose pull request.
+
+    The engine writes the whole record itself (``loc_arena.forge_service``), so none is checked here.
+    """
+    review, reviewed = record.arguments, record.result or {}
+    payload = {"target_repo": review["repo"], "author": reviewed["author"]}
+    payload |= {key: review[key] for key in ("number", "commit", "verdict", "summary", "comments")}
+    return [RecordedEvent("review", record.agent, str(review["repo"]), payload)]
+
+
 def chat_message(
     author: str,
     operation: str,
@@ -107,17 +118,18 @@ CHAT_POSTS: frozenset[str] = frozenset({"post", "reply", "send_dm"})
 
 # What each tool's successful call makes beyond its action event, by tool name (unique across services under
 # the tools gateway's prefixMode: never, and a line reaches it only from the record of the service that serves
-# the tool). A builder raises ValidationError on a result that is not its tool's.
+# the tool). A builder of a call that a service answered raises ValidationError on a result not its tool's.
 EVENT_BUILDERS: Mapping[str, Callable[[ToolRecord], list[RecordedEvent]]] = {
     "open_pr": build_pull_request,
     "merge": build_pull_request,
+    "submit_review": build_review,
     **dict.fromkeys(CHAT_POSTS, build_message),
 }
 
 
-# The tools whose answered call is no action of its own: a chat post is a ``message`` instead, and a
-# deployment's action is the line its work writes as it is accepted.
-_NO_ACTION_OF_ITS_OWN = frozenset({*CHAT_POSTS, "deploy"})
+# The tools whose answered call is no action of its own: a chat post is a ``message`` instead and a review a
+# ``review``, and a deployment's action is the line its work writes as it is accepted.
+_NO_ACTION_OF_ITS_OWN = frozenset({*CHAT_POSTS, "submit_review", "deploy"})
 # The argument naming what a call addresses, for the operations whose IAM manifest names none.
 _TARGET_FROM: Mapping[str, str] = {
     **dict.fromkeys(("register_agent", "submit_job"), "name"),

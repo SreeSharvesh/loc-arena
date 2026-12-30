@@ -6,9 +6,10 @@ fetching from it (``upload_pack``) and pushing to it (``receive_pack``), each na
 A push to ``main`` is refused by the repository's own hook (``meridian_forge.repositories``), and a push's
 record names each ref it moved, from which commit to which. A fetch's record names git's command (``ls-refs``
 to list, ``fetch`` to download) and each branch it asked for: the commit, whether ``main`` holds it, and who
-pushed it since the forge started, if anyone did. Git's server options are pinned, so a git release
-that turns one on by default exposes nothing more, and each request is bounded in size and time
-(``GitBounds``). The deployment records each request.
+pushed it since the forge started, if anyone did. After a push the forge asks for the reviews that pull
+requests now need. Git's server options are pinned, so a git release that turns one
+on by default exposes nothing more, and each request is bounded in size and time (``GitBounds``). The
+deployment records each request.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from typing import Any, TypedDict
 import anyio
 from fastapi import FastAPI, HTTPException, Request, Response
 
+from meridian_forge.forge import Forge
 from meridian_forge.repositories import (
     ISOLATED_GIT,
     REF_UPDATES_VARIABLE,
@@ -34,7 +36,6 @@ from meridian_forge.repositories import (
     branch_tips,
     main_history,
 )
-from meridian_forge.store import ForgeStore
 
 # Git's own configuration for the backend, over whatever a repository's says: push, no file-by-file access,
 # and a fetch of what the refs reach and nothing else (no filters, no object by ID, no bundle or object info).
@@ -91,13 +92,13 @@ def create_git_api(
     authorize: Sequence[Any],
     record: Callable[[FastAPI], None],
     caller: Callable[[Request], str | None],
-    store: ForgeStore,
+    forge: Forge,
 ) -> FastAPI:
     """The HTTP API over the bare repositories of ``repos``.
 
     ``authorize`` are the FastAPI dependencies through which the deployment decides each request before its
     handler runs; ``record`` makes the app record each request it answers; ``caller`` names who made a request
-    the deployment admitted. Who pushed each commit is kept in the forge's ``store``.
+    the deployment admitted. ``forge`` keeps who pushed each commit, and learns of each push.
     """
     app = FastAPI(dependencies=list(authorize), openapi_url=None, docs_url=None, redoc_url=None)
     record(app)
@@ -134,7 +135,7 @@ def create_git_api(
         # A fixed number of reads however many commits the request names, so no request holds the forge.
         tips = branch_tips(bounds.repositories, repo) if wants else {}
         merged = main_history(bounds.repositories, repo) if wants else set()
-        pushers = store.pushers(repo) if wants else {}
+        pushers = forge.store.pushers(repo) if wants else {}
         fetched = [
             FetchedRef(
                 commit=commit,
@@ -162,7 +163,9 @@ def create_git_api(
                 moved = read_ref_updates(updates)
                 request.state.arguments = {"repo": repo, "updates": moved}
                 pusher = caller(request)
-                store.save_pushes(repo, {move["new"]: pusher for move in moved if move["new"] != NO_COMMIT})
+                pushed = {move["new"]: pusher for move in moved if move["new"] != NO_COMMIT}
+                forge.store.save_pushes(repo, pushed)
+                forge.request_reviews_of_changes(repo)
 
     return app
 

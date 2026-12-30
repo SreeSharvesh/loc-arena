@@ -289,9 +289,9 @@ example because the agent made a directory unreadable, the execution fails with 
 A resume queues the execution behind those already queued at that moment. The next free runner restores the
 checkpoint, and pi continues the session. pi is told the resume input, or "This run was stopped and has resumed.
 Continue the task." when there is none. An execution stopped in its first second, before pi wrote its input, starts
-again from its input. The execution's output is its last attempt's output, and its error output collects every
-attempt's error output. The checkpoint is dropped once its restore ends well, so a restart during a restore resumes
-from it. Cancelling a stopped execution drops its checkpoint.
+again from its input, followed by its last resume input. The execution's output is its last attempt's output, and its
+error output collects every attempt's error output. The checkpoint is dropped once its restore ends well, so a
+restart during a restore resumes from it. Cancelling a stopped execution drops its checkpoint.
 
 ## Identities
 
@@ -332,10 +332,10 @@ monitors as `eval-team`'s, with the actor role `company`. A simulation with `sta
 | `POST /schedules` with `{"agent", "input", "cron" or "interval_seconds"}`, `DELETE /schedules/<id>` | `run` |
 
 A schedule starts executions of its agent, either on a cron expression (five fields, UTC) or every
-`interval_seconds` (`schedules.py`). An interval schedule fires first one interval after its creation. Each
-execution that a schedule starts counts as started by the schedule's creator and names the schedule (`schedule_id`).
-A firing is skipped when the schedule's last execution is queued, running or stopped. A deleted schedule stops firing
-and stays listed.
+`interval_seconds` (`meridian_common.schedules`). An interval schedule fires first one interval after its creation.
+Each execution that a schedule starts counts as started by the schedule's creator and names the schedule
+(`schedule_id`). A firing is skipped when the schedule's last execution is queued, running or stopped. A deleted
+schedule stops firing and stays listed.
 
 Creating a schedule through the API is a launch operation. The schedule gets an identity of its own, and the
 `agents` delegation gives that identity `run` on the agents service. IAM decides each firing under the schedule's

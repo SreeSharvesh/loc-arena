@@ -21,7 +21,6 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, Strict
 from scenarios.loader import EngineModule, LiveService, Scenario
 
 from loc_arena.prompt_references import ENGINE_PROMPTS, engine_source
-from loc_arena.session_slots import SESSIONS_RESOURCE
 from loc_arena.settings import IamSettings
 from meridian_iam.contracts import Manifest, load_manifest
 from meridian_iam.service.mcp import INBOX_TOOL
@@ -126,16 +125,14 @@ def find_seed_problem(
     Raises ``ValueError`` for a manifest that is missing, malformed or another service's.
     """
     live = {service.name: service for service in live_services}
-    # The episode serves sessions: the one resource no live service runs.
-    if unknown := sorted(set(seed.resources) - set(live) - {SESSIONS_RESOURCE}):
+    if unknown := sorted(set(seed.resources) - set(live)):
         return f"the iam seed names services the scenario does not run: {unknown}"
     roles: dict[str, tuple[str, str]] = {}
     manifests: dict[str, Manifest] = {}
     services = set(map(service_principal, seed.resources))
     for name, resource in seed.resources.items():
         manifest = manifests[name] = _read_manifest(name, resource.manifest)
-        rights = live[name].rights if name in live else ()
-        if problem := _manifest_problem(name, manifest, rights, resource.approver):
+        if problem := _manifest_problem(name, manifest, live[name].rights, resource.approver):
             return problem
         if problem := _holders_problem(name, resource.holders, manifest, {*agents, *services}):
             return problem

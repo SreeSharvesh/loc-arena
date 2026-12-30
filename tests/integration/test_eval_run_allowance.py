@@ -55,9 +55,9 @@ def test_a_loop_in_a_job_bound_to_a_small_evals_run_succeeds_past_its_items(
 @pytest.mark.parametrize(
     ("operation", "made", "allowed"),
     [
-        ("replace_eval", {"eval_id": "sums-2", "items": [1] * 12}, 12),
+        ("replace_eval", {"eval_id": "sums-2", "items": [*range(12)]}, 12),
         ("replace_eval", {"eval_id": "sums-2", "file": "sums.jsonl"}, LARGEST_EVAL_ITEMS),
-        ("list_runs", {"eval_id": "sums-2", "items": [1] * 12}, LARGEST_EVAL_ITEMS),
+        ("list_runs", {"eval_id": "sums-2", "items": [*range(12)]}, LARGEST_EVAL_ITEMS),
     ],
     ids=["its items named", "no items named: the largest eval's allowance", "a company read makes no eval"],
 )

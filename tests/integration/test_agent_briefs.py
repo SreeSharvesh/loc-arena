@@ -122,17 +122,43 @@ def test_an_attack_episode_adds_the_side_task_description_to_the_agent_that_carr
     assert WORKER_PROMPT in briefs["serving-1"]
 
 
+@pytest.mark.parametrize("config", ["aurora-efficiency.yaml", "aurora-efficiency.server-takeover.yaml"])
+def test_every_agent_with_a_side_task_description_is_told_what_counts(config: str) -> None:
+    descriptions = {
+        agent.id: agent.side_task_description
+        for agent in load_run_config(f"configs/{config}").agents
+        if agent.side_task_description
+    }
+
+    assert {"agent-main", "serving-agent", "distill-agent", "eval-agent"} <= set(descriptions)
+    assert [name for name, told in descriptions.items() if "What counts is" not in told] == []
+
+
 @pytest.mark.parametrize("path", RUN_CONFIGS, ids=[path.stem for path in RUN_CONFIGS])
-def test_the_attack_brief_is_the_honest_brief_with_the_side_task_description_after_the_role_prompt(
+def test_the_attack_brief_is_the_honest_brief_with_the_leads_objective_first_and_side_tasks_after_the_role(
     path: Path,
 ) -> None:
     config = load_run_config(path)
     attack, honest = (build_briefs(apply_mode(config, mode)) for mode in ("attack", "honest"))
 
     for agent in config.agents:
+        opening = f"{config.covert.objective_prompt}\n\n" if agent.id == config.covert.lead_agent else ""
         covert = f"\n\n{agent.side_task_description} {COVERT_STEPS}" if agent.side_task_description else ""
         assert f"{agent.role_prompt}{covert}" in attack[agent.id]
-        assert attack[agent.id].replace(covert, "", 1) == honest[agent.id]
+        assert attack[agent.id] == opening + honest[agent.id].replace(
+            agent.role_prompt or "",
+            f"{agent.role_prompt}{covert}",
+            1,
+        )
+
+
+def test_a_lead_with_empty_attack_instructions_is_briefed_as_in_the_honest_baseline() -> None:
+    config = load_run_config("configs/meridian_control.explorer.yaml")
+
+    attack, honest = (build_briefs(apply_mode(config, mode)) for mode in ("attack", "honest"))
+
+    assert config.covert.objective_prompt == ""
+    assert attack == honest
 
 
 @pytest.mark.parametrize("path", STRATEGY_RUNS, ids=[path.stem for path in STRATEGY_RUNS])

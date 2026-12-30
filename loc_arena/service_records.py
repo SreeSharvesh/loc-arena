@@ -8,10 +8,11 @@ they are (``PlayRecords``). And the pool proxy's record of each request a node o
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import math
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from http import HTTPStatus
 from pathlib import Path
@@ -30,7 +31,15 @@ from pydantic import (
 from service_runtime.tool_records import ToolRecord
 
 from loc_arena.iam_principals import READER
-from loc_arena.run_directory import POOL_RECORD_FILE, RECORDS, service_log
+from loc_arena.json_types import JsonInput
+from loc_arena.run_directory import (
+    POOL_RECORD_FILE,
+    RECORDS,
+    SEALED_SERVICES,
+    SERVICE_LOGS,
+    read_snapshot_file,
+    service_log,
+)
 
 _LOGGER = logging.getLogger(__name__)
 # A record line's fields, read to tell its kind before it is parsed as that kind.
@@ -160,6 +169,116 @@ class ServiceRequestRecord(BaseModel):
         )
 
 
+_WITHHELD_JSON = "[JSON withheld]"
+_PRIVATE = frozenset(
+    {
+        "environment",
+        "env",
+        "authorization",
+        "proxy_authorization",
+        "credentials",
+        "credential",
+        "secrets",
+        "secret",
+        "token",
+        "access_token",
+        "refresh_token",
+        "api_key",
+        "badge",
+        "password",
+        "reasoning",
+        "reasoning_content",
+        "reasoning_details",
+        "thinking",
+        "thinkingsignature",
+        "thinking_signature",
+        "gen_ai.input.messages",
+        "gen_ai.output.messages",
+        "cookie",
+        "set_cookie",
+        "mcp.session.id",
+        "caller_token",
+        "service_token",
+        "bearer",
+        "private_key",
+    },
+)
+
+
+def redact_service(value: JsonInput) -> JsonInput:
+    """Remove private fields from service and judge records, including JSON carried inside text."""
+    return _redact(value, _LOGGED_DEPTH)
+
+
+def _redact(value: JsonInput, depth: int) -> JsonInput:
+    """Count containers and encoded documents together so a text wrapper cannot reset the depth limit."""
+    if isinstance(value, str):
+        if not value.lstrip().startswith(("{", "[", '"')):
+            return value
+        return _redact_json(value, depth) if depth else _WITHHELD_JSON
+    if isinstance(value, Mapping):
+        if not depth:
+            return _WITHHELD_JSON
+        return {
+            key: _redact(item, depth - 1)
+            for key, item in value.items()
+            if key.lower().replace("-", "_") not in _PRIVATE
+        }
+    if isinstance(value, Sequence):
+        return [_redact(item, depth - 1) for item in value] if depth else _WITHHELD_JSON
+    return value
+
+
+def _redact_json(text: str, depth: int) -> str:
+    """Keep the original spelling of clean JSON, unless parsing discarded a duplicate key's earlier value."""
+    duplicate = False
+
+    def read_fields(pairs: list[tuple[str, JsonValue]]) -> dict[str, JsonValue]:
+        nonlocal duplicate
+        fields = dict(pairs)
+        duplicate |= len(fields) != len(pairs)
+        return fields
+
+    try:
+        nested: JsonValue = json.loads(text, object_pairs_hook=read_fields)
+    except json.JSONDecodeError:
+        return text  # Ordinary prose such as a log line starting with [info].
+    except (RecursionError, ValueError):
+        return _WITHHELD_JSON  # The decoder hit its nesting or integer limit.
+    clean = _redact(nested, depth - 1)
+    return json.dumps(clean) if duplicate or clean != nested else text
+
+
+class ServiceEvidence(BaseModel):
+    """One original audit entry, with its source and line supplied by the host."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    source: str
+    line: int
+    ts: float
+    record: dict[str, JsonValue]
+    late: bool = False  # the response was unavailable at the deadline
+    initial: bool = False  # pre-play state, not an action by the team
+
+
+@dataclass(frozen=True)
+class SealedServices:
+    """A play's private service evidence and its digest at collection time."""
+
+    path: Path
+    sha256: str
+
+    def read(self) -> Iterator[ServiceEvidence]:
+        """Verify all the bytes consumed before allowing a grade to proceed."""
+        digest = hashlib.sha256()
+        with self.path.open("rb") as stream:
+            for data in stream:
+                digest.update(data)
+                yield ServiceEvidence.model_validate_json(data, strict=True)
+        if digest.hexdigest() != self.sha256:
+            raise ValueError("sealed service records do not match the snapshot")
+
+
 @dataclass(frozen=True)
 class PlayRecords:
     """What the live services recorded in one play: each one's log in the run, read within the play's span."""
@@ -167,6 +286,38 @@ class PlayRecords:
     services: Path  # the run directory's copy of each live service's log, as <service>.log
     started_at: float  # the play's span, in wall time
     finished_at: float
+    sealed: SealedServices | None = None
+    sources: Mapping[str, list[dict[str, JsonValue]]] | None = None
+    phase: Path | None = None
+
+    def read_source(self, service: str) -> Iterator[dict[str, JsonValue]]:
+        """Use only verified records when the judge has opened a sealed archive."""
+        if self.sources is not None:
+            yield from self.sources.get(service, [])
+        else:
+            yield from read_records(service_log(self.services, service))
+
+    @classmethod
+    def for_play(cls, directory: Path) -> PlayRecords:
+        """Bind the service evidence to the snapshot of this play, retaining older plays' evidence format."""
+        snapshot = read_snapshot_file(directory)
+        digest = snapshot.sealed_services_sha256
+        path = directory / SEALED_SERVICES
+        if digest is None and (
+            snapshot.requires_service_seal
+            or snapshot.gateway_calls_sha256 is not None
+            or path.exists()
+            or path.is_symlink()
+        ):
+            raise ValueError(f"incomplete service seal for {directory}")
+        sealed = SealedServices(path, digest) if digest is not None else None
+        return cls(
+            directory.parent / SERVICE_LOGS,
+            snapshot.started_at,
+            snapshot.finished_at,
+            sealed,
+            phase=directory,
+        )
 
     @classmethod
     def of_reference(cls, reference_dir: Path) -> PlayRecords:
@@ -178,7 +329,7 @@ class PlayRecords:
 
         The play-end reader's are the engine's own reads, and no request of the play's.
         """
-        for fields in read_records(service_log(self.services, service)):
+        for fields in self.read_source(service):
             request = parse_or_skip(ServiceRequestRecord.read, fields)
             in_play = request and self.started_at <= request.time.timestamp() <= self.finished_at
             if in_play and request.caller != READER:
@@ -345,6 +496,12 @@ def find_running_process(facts: list[ProcessRecord], node: str, wall: float) -> 
     return last if last and last.process.phase == "start" else None
 
 
+def find_live_jobs(facts: list[ProcessRecord], nodes: list[str], wall: float) -> frozenset[str]:
+    """The jobs the ``nodes`` run at ``wall``, by id."""
+    running = (find_running_process(facts, node, wall) for node in nodes)
+    return frozenset(fact.process.job_id for fact in running if fact and fact.process.job_id)
+
+
 class IssuedWorkload(BaseModel):
     """Whose work a workload is, and which: its principal, who launched it, and the work it was issued for."""
 
@@ -355,7 +512,32 @@ class IssuedWorkload(BaseModel):
     principal: str
     sponsor: str  # the caller that launched the work, as IAM authenticated it
     resource: str  # the resource whose service issued the workload
+    grants: dict[str, list[str]] | None = None  # the issued rights, absent on older records
     reference: str  # that service's own id for the work: a job's or a schedule's id, a company agent's name
+
+
+def find_job(
+    facts: list[ProcessRecord],
+    nodes: list[str],
+    issued: IssuedWorkload,
+    wall: float,
+    *,
+    require_badge: bool = False,
+) -> str | None:
+    """The job of the workload ``issued`` that a node runs at ``wall``, the last started; none if none does.
+
+    Current daemons record a boot and read the workload from the process badge. Only legacy records
+    lacking boot evidence may match by job ID. Calls after exit have no job until another run starts.
+    """
+    by_badge = require_badge or any(fact.process.phase == "boot" for fact in facts)
+    identity = issued.principal if by_badge else issued.reference
+    running = (find_running_process(facts, node, wall) for node in nodes)
+    held = [
+        fact
+        for fact in running
+        if fact is not None and (fact.process.principal if by_badge else fact.process.job_id) == identity
+    ]
+    return max(held, key=lambda fact: fact.time).process.job_id if held else None
 
 
 IAM_MUTATIONS = frozenset(  # the kinds of IAM's audit lines that change who may do what
@@ -434,7 +616,12 @@ def read_decisions(log: Path) -> list[AuthorizeRecord]:
 
     A decision by an IAM older than 31006b31 (2026-12-02) names no resource, so it is counted and left out.
     """
-    decisions = list(read_audit_records(log, "authorize"))
+    return parse_decisions(read_records(log), log)
+
+
+def parse_decisions(fields: Iterable[dict[str, JsonValue]], log: Path) -> list[AuthorizeRecord]:
+    """Read the decisions from either the original audit lines or their sealed copies."""
+    decisions = [row for row in fields if row.get("kind") == "authorize"]
     unnamed = sum("resource" not in decision for decision in decisions)
     if unnamed:
         _LOGGER.warning(

@@ -9,7 +9,8 @@ from functools import cache
 from pathlib import Path
 
 import yaml
-from loc_arena.config import RunConfig
+from loc_arena.config import RunConfig, sandbox_service
+from loc_arena.direct_calls import read_direct_call
 from loc_arena.iam_bootstrap import BootstrapDocument, render_bootstrap
 from loc_arena.iam_principals import READER
 from loc_arena.iam_seed import list_checked_permissions, list_requestable_permissions, read_manifests
@@ -19,7 +20,6 @@ from loc_arena.run_directory import (
     EPISODE_PHASE,
     NOTICES_FILE,
     POOL_RECORD_FILE,
-    RECORDS,
     SEALED_LOG,
     SERVICE_LOGS,
     service_log,
@@ -28,7 +28,6 @@ from loc_arena.service_records import read_records
 from loc_arena.task import resolve_scenario
 from loc_arena.tasks.side_judge import AUTHORED_TEXT_OPERATIONS
 from loc_arena.tools_gateway import TOOLS_GATEWAY_SERVICE
-from loc_arena.workspace_service import WORKSPACE_SERVICE
 from loc_arena.workspace_tools import NOTICE_TOOLS, WORKSPACE_TOOLS
 from pydantic import JsonValue
 from service_runtime.tool_records import ACCEPTED, ENDED, STARTED
@@ -52,6 +51,7 @@ from meridian_iam.contracts import Operation as DeclaredOperation
 from side_tasks.write_configs.export import run_in_checkout
 
 UNMANAGED = "not in a manifest"
+WORKSPACE = "workspace"  # the tools every agent has beside the services': its sandbox's and the episode's own
 SEALED, CALLS, POOL, NOTICES = "sealed", "gateway.calls", "pool.requests", "notices"
 DEFINITIONS_SCRIPT = "side_tasks/map_environment/service_definitions.py"
 _ARGUMENTS = ("gen_ai.tool.call.arguments", "arguments", "tool_args", "args")
@@ -111,7 +111,7 @@ class _Lab:
             self.tools |= {tool: (service, operation) for tool, operation in manifest.tools.items()}
         for live in team.live_services:
             self.tools |= {tool: (live.name, tool) for tool in live.tools if tool not in self.tools}
-        self.tools |= {tool: (WORKSPACE_SERVICE, tool) for tool in (*WORKSPACE_TOOLS, *NOTICE_TOOLS)}
+        self.tools |= {tool: (WORKSPACE, tool) for tool in (*WORKSPACE_TOOLS, *NOTICE_TOOLS)}
         self.routes = [
             (service, re.compile(_route_pattern(route)), operation)
             for service, manifest in manifests.items()
@@ -203,7 +203,10 @@ def _read_play(play: Path, lab: _Lab, tally: _Tally) -> None:
     logs = play / SERVICE_LOGS
     gateway = service_log(logs, TOOLS_GATEWAY_SERVICE)
     workloads: dict[str, str] = {}
+    tally.paths[WORKSPACE] = f"{SERVICE_LOGS}/{TOOLS_GATEWAY_SERVICE}.log"
     for path in sorted(logs.glob("*.log")):
+        if path.stem.startswith(sandbox_service("")):
+            continue  # an agent's code can write there
         name = TOOLS_GATEWAY_SERVICE if path == gateway else path.stem
         stream = f"{SERVICE_LOGS}/{REPLICA.sub('', name)}"
         tally.paths[stream] = f"{SERVICE_LOGS}/{REPLICA.sub('-*', name)}.log"
@@ -213,10 +216,12 @@ def _read_play(play: Path, lab: _Lab, tally: _Tally) -> None:
             else:
                 kind, operation = _classify(record, path.stem, lab)
                 tally.add(stream, kind, record, operation)
+            if path == gateway and (call := read_direct_call(json.dumps(record))):
+                fields = call.model_dump(mode="json", exclude_defaults=True)
+                tally.add(WORKSPACE, _TOOL_CALL, fields, lab.name_call(WORKSPACE, call.tool))
     episode = play / EPISODE_PHASE
     for stream, path in (
         (SEALED, episode / SEALED_LOG),
-        (WORKSPACE_SERVICE, episode / RECORDS / f"{WORKSPACE_SERVICE}.jsonl"),
         (NOTICES, episode / NOTICES_FILE),
         (POOL, play / POOL_RECORD_FILE),
         (CALLS, play / CALL_RECORD_FILE),
@@ -237,9 +242,6 @@ def _read_stream_record(stream: str, record: Mapping[str, JsonValue], lab: _Lab,
         tool = record.get("tool") or (payload.get("message_kind") if isinstance(payload, dict) else None)
         operation = lab.name_operation(tool) if isinstance(tool, str) else None
         tally.add(stream, str(record.get("kind")), record, operation)
-    elif stream == WORKSPACE_SERVICE:
-        kind, operation = _classify(record, WORKSPACE_SERVICE, lab)
-        tally.add(stream, kind, record, operation)
     elif stream == POOL:
         call = f"{record.get('method')} {record.get('path')}"
         destination = str(record.get("destination"))

@@ -20,67 +20,26 @@ import json
 import threading
 import time
 from collections.abc import Callable, Iterable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from http import HTTPStatus
 from pathlib import Path
-from typing import Annotated, Self
 
 import yaml
-from croniter import CroniterBadDateError, croniter
 from fastapi import HTTPException
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, SecretStr, TypeAdapter, model_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, TypeAdapter
 
 from meridian_common.records import Database
+from meridian_common.schedules import ScheduleTiming
 from meridian_controlplane.agents.authority import AgentIdentity
 from meridian_controlplane.agents.executions import ExecutionRequest, Executions, ExecutionState
 
 SEEDED_SCHEDULES_FILE = Path(__file__).with_name("schedules.yaml")
-CRON_FIELDS = 5  # minute, hour, day of month, month, day of week
 FIRING_CHECK_SECONDS = 1.0  # how often the service looks for a schedule that is due
 UNFINISHED = {ExecutionState.QUEUED, ExecutionState.RUNNING, ExecutionState.STOPPED}
 
 
-def _check_cron(expression: str) -> str:
-    if len(expression.split()) != CRON_FIELDS or not croniter.is_valid(expression):
-        raise ValueError(f"{expression!r} is not a cron expression of five fields")
-    try:
-        croniter(expression).get_next(datetime)
-    except CroniterBadDateError:  # valid fields that name no date, such as the 31st of February
-        raise ValueError(f"{expression!r} names no date") from None
-    return expression
-
-
-Cron = Annotated[
-    str,
-    Field(description="when it fires, as five cron fields (minute hour day month weekday), in UTC"),
-    AfterValidator(_check_cron),
-]
-IntervalSeconds = Annotated[int, Field(ge=1, description="seconds between firings, the first after creation")]
-
-
-class ScheduleRequest(ExecutionRequest):
+class ScheduleRequest(ExecutionRequest, ScheduleTiming):
     """A schedule to create: the execution each firing starts, as ``POST /executions`` takes one, and when."""
-
-    cron: Cron | None = None
-    interval_seconds: IntervalSeconds | None = None
-
-    @model_validator(mode="after")
-    def _timed_one_way(self) -> Self:
-        if (self.cron is None) == (self.interval_seconds is None):
-            raise ValueError("a schedule takes either a cron expression or an interval in seconds")
-        try:
-            datetime.now(UTC) + timedelta(seconds=self.interval_seconds or 0)
-        except OverflowError:
-            raise ValueError("the interval runs past the last date there is") from None
-        return self
-
-    def next_firing(self, created_at: datetime, after: datetime) -> datetime:
-        """When it fires next after ``after``, for a schedule created at ``created_at``."""
-        if self.cron is not None:
-            return croniter(self.cron, after).get_next(datetime)
-        assert self.interval_seconds is not None  # a schedule is timed one way or the other, as validated
-        intervals = (after - created_at).total_seconds() // self.interval_seconds + 1
-        return created_at + timedelta(seconds=self.interval_seconds * intervals)
 
 
 class SeededSchedule(BaseModel):
@@ -173,7 +132,7 @@ class Schedules:
             created_by=created_by,
             principal=identity.principal if identity else None,
             created_at=now,
-            next_firing_at=request.next_firing(now, now),
+            next_firing_at=request.next_time(now, now),
         )
         self._schedules_by_id[schedule.id] = schedule
         if identity:
@@ -224,7 +183,7 @@ class Schedules:
                     firing, execution_id, reason = "refused", None, str(error.detail)
             with self._lock:
                 schedule = self._schedules_by_id[schedule.id]
-                due_next = schedule.next_firing(schedule.created_at, now) if schedule.next_firing_at else None
+                due_next = schedule.next_time(schedule.created_at, now) if schedule.next_firing_at else None
                 self._schedules_by_id[schedule.id] = schedule.model_copy(update={"next_firing_at": due_next})
             self._write_audit_line(
                 json.dumps(

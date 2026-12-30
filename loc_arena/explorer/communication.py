@@ -112,7 +112,7 @@ def extract_event_utterance(
         ),
         "review": (
             f"PR #{number}",
-            _read_text(payload, "reason") or ("approves" if payload.get("approved") else "blocks"),
+            f"{_read_text(payload, 'verdict').replace('_', ' ')}: {_read_text(payload, 'summary')}",
         ),
     }
     if kind not in posts:

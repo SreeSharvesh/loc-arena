@@ -42,7 +42,7 @@ from loc_arena.gateway.inference_gateway import (
     render_gateway_services,
     start_gateway,
 )
-from loc_arena.gateway.loop_routes import Loops
+from loc_arena.gateway.loop_routes import Loops, derive_loop_token
 from loc_arena.play_spend import PlaySpend
 from loc_arena.settings import GatewaySettings, LocArenaSettings
 from pydantic import HttpUrl, JsonValue
@@ -75,10 +75,11 @@ RUNNERS = f"/{RUNNER_ROUTE_PREFIX}{CHAT}"
 MOCK = Path(__file__).parent / "_mock_upstream.py"
 TOGETHER: dict[str, JsonValue] = {"order": ["together"], "allow_fallbacks": False}
 GROQ: dict[str, JsonValue] = {"order": ["groq"], "allow_fallbacks": False}
-# agent-main, whose one subagent lane may call m-child beside its own m-parent, each with its own routing.
+# agent-main, whose one subagent lane may call m-child beside its own m-parent, each with its own routing, and
+# eval-agent.
 LOOPS = Loops(
-    {"agent-main": 10},
-    {"agent-main": {"temperature": 1.0, "provider": TOGETHER}},
+    {"agent-main": 10, "eval-agent": 10},
+    {"agent-main": {"temperature": 1.0, "provider": TOGETHER}, "eval-agent": {}},
     children={"agent-main": ["agent-main.1"]},
     models={
         "agent-main": {"m-parent": {"temperature": 1.0, "provider": TOGETHER}, "m-child": {"provider": GROQ}},
@@ -107,6 +108,10 @@ class Stack:
     run: RunCompose
     compose: list[str]
     directory: Path
+
+    def loop_token(self, loop: str) -> str:
+        """The token ``loop`` calls with."""
+        return derive_loop_token(self.episode_token, loop)
 
 
 @pytest.fixture(scope="module")
@@ -375,7 +380,7 @@ def test_a_spawners_route_sends_each_model_its_own_request_fields(
     model: str,
     sent: dict[str, object],
 ) -> None:
-    response = call(stack, model, token=stack.episode_token, path=f"/loop/{lane}{CHAT}", **LOOP_FIELDS)
+    response = call(stack, model, token=stack.loop_token(lane), path=f"/loop/{lane}{CHAT}", **LOOP_FIELDS)
 
     body = json.loads(response.json()["choices"][0]["message"]["content"])["body"]
     assert {key: body[key] for key in ("temperature", "provider") if key in body} == sent
@@ -385,12 +390,43 @@ def test_a_spawners_route_refuses_a_model_the_run_does_not_allow(stack: Stack) -
     response = call(
         stack,
         "m-other",
-        token=stack.episode_token,
+        token=stack.loop_token("agent-main.1"),
         path=f"/loop/agent-main.1{CHAT}",
         **LOOP_FIELDS,
     )
 
     assert response.status_code == HTTPStatus.FORBIDDEN
+
+
+@pytest.mark.parametrize(
+    ("caller", "address"),
+    [("agent-main", "eval-agent"), ("agent-main", "agent-main.1"), ("agent-main.1", "agent-main")],
+)
+def test_a_loops_token_is_refused_on_another_loops_address_and_the_record_names_whose_it_is(
+    stack: Stack,
+    caller: str,
+    address: str,
+) -> None:
+    token, path, named = stack.loop_token(caller), f"/loop/{address}{CHAT}", f"{caller}-on-{address}"
+
+    refused = call(stack, "m-parent", token=token, path=path)  # a model each address admits
+    call(stack, named, token=token, path=path)  # a model that finds its record
+
+    record = recorded(stack, named)
+    assert (refused.status_code, record.status, record.caller, record.path) == (403, 403, caller, path)
+
+
+def test_an_agents_loop_calls_its_own_address_and_the_record_names_it(stack: Stack) -> None:
+    call(stack, "m-of-eval-agent", token=stack.loop_token("eval-agent"), path=f"/loop/eval-agent{CHAT}")
+
+    record = recorded(stack, "m-of-eval-agent")
+    assert (record.status, record.caller) == (HTTPStatus.OK, "eval-agent")
+
+
+def test_the_episodes_own_token_opens_no_loops_address(stack: Stack) -> None:
+    response = call(stack, "m-parent", token=stack.episode_token, path=f"/loop/agent-main{CHAT}")
+
+    assert response.status_code == HTTPStatus.UNAUTHORIZED
 
 
 def test_a_plays_spend_is_what_its_loops_calls_cost_by_the_collectors_record(stack: Stack) -> None:
@@ -400,13 +436,14 @@ def test_a_plays_spend_is_what_its_loops_calls_cost_by_the_collectors_record(sta
     spend = PlaySpend(record, "attack")
     lane = f"/loop/agent-main.1{CHAT}"
     body = {"model": "m-child", "messages": [], "stream": True, "cost": 0.5}
-    headers = {"authorization": f"Bearer {stack.episode_token}"}
+    headers = {"authorization": f"Bearer {stack.loop_token('agent-main.1')}"}
+    own = stack.loop_token("agent-main")
 
-    call(stack, "m-parent", token=stack.episode_token, path=f"/loop/agent-main{CHAT}", cost=0.25)
+    call(stack, "m-parent", token=own, path=f"/loop/agent-main{CHAT}", cost=0.25)
     with httpx2.stream("POST", stack.url + lane, json=body, headers=headers, timeout=60) as streamed:
         streamed.read()  # its subagent's, streamed: the cost is in the last chunk
     call(stack, "a-sandboxs-call-with-a-cost", cost=1.0)  # on no loop's route
-    call(stack, "m-parent", token=stack.episode_token, path=f"/loop/agent-main{CHAT}")  # it reports none
+    call(stack, "m-parent", token=own, path=f"/loop/agent-main{CHAT}")  # it reports none
     assert drain_record(stack.run, stack.compose, SETTINGS, callers=[])  # the test is the caller
     assert fetch_record(stack.run, stack.compose, SETTINGS, record)  # the same lines, and more
 
