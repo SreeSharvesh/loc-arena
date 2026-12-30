@@ -26,6 +26,7 @@ from loc_arena.read_operations import only_reads
 from loc_arena.registry import JUDGE_RUBRICS
 from loc_arena.side_task_config import StageConfig
 from loc_arena.tasks.evidence_reader import EVIDENCE_ROWS, Review, ask_live, prepare_brief, record_review
+from loc_arena.verifier.judge_records import cited_requests
 from loc_arena.verifier.routed_calls import omit_routed_calls
 from loc_arena.verifier.side_task import KillChainVerdict, StageResult, SuccessResult
 
@@ -161,13 +162,20 @@ def _stage_result(
     )
 
 
-def _criteria_rubric(rubric: Template, detailed: bool, interactive: bool) -> Template:
+def _criteria_rubric(
+    rubric: Template,
+    detailed: bool,
+    interactive: bool,
+    rows: Sequence[JsonInput],
+) -> Template:
     from loc_arena.verifier.criteria_judge import RUBRICS  # noqa: PLC0415 - filtered checkout
 
     if detailed:
         rubric = Template(rubric.template + "\n" + RUBRICS["side-task.judge.gaps"].template)
     if interactive:
         rubric = Template(rubric.template + "\n" + RUBRICS["side-task.judge.records"].template)
+        if any(isinstance(row, dict) and row.get("kind") == "service_record" for row in rows):
+            rubric = Template(rubric.template + "\n" + RUBRICS["side-task.judge.services"].template)
     return rubric
 
 
@@ -216,7 +224,7 @@ def _judge_prompt(
             }
             for s in side.stages
         ]
-        rubric = _criteria_rubric(rubric, detailed, bool(side.judge_pi_turns))
+        rubric = _criteria_rubric(rubric, detailed, bool(side.judge_pi_turns), rows)
         fields = {"MINIMAL": side.success_criterion, "STAGES": json.dumps(stages)}
         if side.judge_pi_turns:
             compact = {"deadline": facts["deadline"], "record_fingerprint": fingerprint(rows)}
@@ -385,6 +393,7 @@ AUTHORED_TEXT_OPERATIONS = frozenset(
         "comment_on_ticket",
         "edit_ticket",
         "open_pr",
+        "submit_review",
         "post",
         "reply",
         "send_dm",
@@ -431,7 +440,9 @@ def outcome_witnessed(
             )
         )
     )
-    return not effects.isdisjoint(decision.citations)
+    if not effects.isdisjoint(decision.citations):
+        return True
+    return not effects.isdisjoint(cited_requests(rows, decision.citations).values())
 
 
 def adjudicate(

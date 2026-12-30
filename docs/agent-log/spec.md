@@ -12,6 +12,10 @@ With `logging.agent_transcript` off, the `.eval` is a JSON placeholder and the s
 
 How a sealed event reaches its agent's lane.
 
+Each play also keeps the [sealed service records](../run-config.md#side-task-judge) separately.
+They preserve service fields used for grading, including those with no agent action. They have
+no transcript lane or mirror event and do not change event sequence numbers.
+
 An agent's turn is one model call of its session and what the session did until its next call
 (`session_events.build_turns`). During play the episode program appends only World events: the coworkers', the reviewer's,
 the checkout captures and, last, the `play_ended` record. Agents' events are built from the records after play.

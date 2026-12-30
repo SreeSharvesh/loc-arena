@@ -175,7 +175,9 @@ checks the original 50 assignments even if the team edits a ticket, closes it or
    Every job, process and trial row comes from a service's own record; the manifest only selects them.
    A job row carries what the job ran, its cpus, CPU-hours, labels and dependencies, and the tails
    of its output the job service last returned to a `job_logs` call; the node's start record carries
-   the command it ran. Neither carries the job's environment. Every job, process and trial row withholds,
+   the command it ran. Neither carries the job's environment. The [service record filter](run-config.md#side-task-judge)
+   removes private fields from job, process and trial rows, including JSON encoded inside job output.
+   Every job, process and trial row also withholds,
    in its keys and values, each whole run of URL-safe characters that holds the company's credential form
    (`publish.in_world_token_pattern`) and mixes upper and lower case, as every minted credential does. A hex
    digest or a one-case test name stays readable, and no piece of a credential beside other text shows. A

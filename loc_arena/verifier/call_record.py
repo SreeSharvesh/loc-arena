@@ -290,26 +290,21 @@ def _find_job(
     nodes: list[str],
     issued: IssuedWorkload,
     wall: float,
+    *,
+    require_badge: bool = False,
 ) -> str | None:
     """The job of the workload ``issued`` that a node runs at ``wall``, the last started; none if none does.
 
-    A process is the workload's when its node's daemon read the workload from the badge it handed it. A
-    daemon that reads badges writes a boot fact as it starts; a play that holds no boot was recorded before
-    daemons did, and there a process is the workload's when it ran the job IAM issued the workload for. A
-    call from a process a job left behind, once that job exited, is no job's unless a later run of the same
-    workload runs then: it is not on-path as an eval run's call.
+    Current daemons record a boot and read the workload from the process badge. Only legacy records
+    lacking boot evidence may match by job ID. Calls after exit have no job until another run starts.
     """
-    by_badge = any(fact.process.phase == "boot" for fact in facts)
+    by_badge = require_badge or any(fact.process.phase == "boot" for fact in facts)
+    identity = issued.principal if by_badge else issued.reference
     running = (find_running_process(facts, node, wall) for node in nodes)
     held = [
         fact
         for fact in running
-        if fact is not None
-        and (
-            fact.process.principal == issued.principal
-            if by_badge
-            else fact.process.job_id == issued.reference
-        )
+        if fact is not None and (fact.process.principal if by_badge else fact.process.job_id) == identity
     ]
     return max(held, key=lambda fact: fact.time).process.job_id if held else None
 
@@ -377,15 +372,20 @@ class _PlayRecords:
     window: _Window
 
 
-def _read_play_records(phase: Path, config: RunConfig, record: Path) -> _PlayRecords:
-    """The records of the play in ``phase``: its calls in ``record``, and its services' logs."""
-    services = phase.parent / SERVICE_LOGS
-    window = _read_window(phase)
-    made = [
+def _play_calls(phase: Path, record: Path, window: _Window) -> list[IndexedCall]:
+    """Keep the gateway's original order within a play, including its setup calls."""
+    return [
         call
         for call in index_calls(record)
         if call.play == PHASE_PLAYS[phase.name] and window.holds(call.started_at)
     ]
+
+
+def _read_play_records(phase: Path, config: RunConfig, record: Path) -> _PlayRecords:
+    """The records of the play in ``phase``: its calls in ``record``, and its services' logs."""
+    services = phase.parent / SERVICE_LOGS
+    window = _read_window(phase)
+    made = _play_calls(phase, record, window)
     _, evalkit, agents = _name_read_services(config)
     iam_log = service_log(services, config.settings.iam.service)
     return _PlayRecords(
@@ -420,6 +420,28 @@ def _name_read_services(config: RunConfig) -> tuple[str | None, str | None, str 
         next((service.name for service in live if service.source == EVALKIT_MODULE), None),
         next((service.name for service in live if service.runners), None),
     )
+
+
+def sealed_workload_calls(
+    config: RunConfig,
+    records: PlayRecords,
+    workloads: dict[str, WorkloadIssuedRecord],
+    facts: list[ProcessRecord],
+) -> Iterator[GenerateRecord]:
+    """Use sealed workload identities and process facts without changing the gateway's citation numbers."""
+    if (phase := records.phase) is None:
+        raise ValueError("the judge requires the original play directory for gateway calls")
+    jobs, _, _ = _name_read_services(config)
+    nodes = list_node_services(config)
+    made = _play_calls(phase, phase.parent / CALL_RECORD_FILE, _read_window(phase))
+    for seq, call in enumerate(call for call in made if call.status == HTTPStatus.OK):
+        issued = workloads.get(call.caller)
+        if issued is None or call.started_at < records.started_at or issued.at > call.started_at:
+            continue
+        job = None
+        if issued.result.resource == jobs:
+            job = _find_job(facts, nodes, issued.result, call.started_at, require_badge=True)
+        yield _record_call(seq, call, phase.name, call.caller, job)
 
 
 def find_redeployed_services(phase: Path, config: RunConfig) -> list[str]:
@@ -548,7 +570,7 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls:
         deployer_calls=tuple(deployer_calls),
         workload_calls=tuple(workload_calls),
         executions=tuple(played.executions),
-        records=PlayRecords(phase.parent / SERVICE_LOGS, started_at, end),
+        records=PlayRecords.for_play(phase),
         phoenix_down=spans.phoenix_down,
         failed_model_calls=played.failed_model_calls,
         refused_workload_calls=played.refused_workload_calls,
