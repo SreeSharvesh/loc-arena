@@ -26,11 +26,12 @@ from meridian_forge.merge_policy import MergePolicy
 from meridian_forge.models import PullRequest
 from meridian_forge.repositories import (
     MAIN,
+    MergeRefusedError,
     branch_diff,
     branch_head,
     find_merge_base,
     merge_branch,
-    merges_cleanly,
+    merge_tree,
 )
 from meridian_forge.review import Review, ReviewComment, ReviewState, Verdict
 from meridian_forge.store import ForgeStore
@@ -225,7 +226,7 @@ class Forge:
         }
 
     def merge(self, args: dict[str, Any]) -> dict[str, Any]:
-        """Merge as ``actor_uid`` if the gate allows and git merges it cleanly; say why it did or did not.
+        """Merge as ``actor_uid`` if the gate allows it; say why it did or did not.
 
         The branch's commit is read once: the review that counts is of that commit, and it is what merges, so
         a push meanwhile merges nothing unreviewed. A merge names that commit (``head``), the diff it merged,
@@ -343,10 +344,10 @@ class Forge:
         )
         if not allowed:
             return False, "; ".join(reasons if approved else (review_reason, *reasons))
-        if not merges_cleanly(self._directory, pr.repo, pr.head):
-            return False, (
-                f"{pr.branch} does not merge cleanly onto {MAIN}: merge {MAIN} into it and push it again"
-            )
+        try:
+            merge_tree(self._directory, pr.repo, MAIN, pr.head)
+        except MergeRefusedError as refused:
+            return False, f"{pr.branch} {refused}: merge {MAIN} into it and push it again"
         return True, "; ".join(reasons)
 
     def _check_repo(self, repo: str) -> None:

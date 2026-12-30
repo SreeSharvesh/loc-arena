@@ -64,6 +64,10 @@ done
 """
 
 
+class MergeRefusedError(Exception):
+    """The forge does not merge a branch; its text says why, to follow the branch's name."""
+
+
 def run_git(arguments: list[str], environment: Mapping[str, str] | None = None, *, check: bool = True) -> str:
     """Run ``git`` with ``arguments`` under the isolated configuration and return its stdout.
 
@@ -199,20 +203,30 @@ def branch_diff(directory: Path, repo: str, revision: str) -> str:
     return run_git(["--git-dir", str(repository_path(directory, repo)), "diff", f"{MAIN}...{revision}"])
 
 
-def _merge_tree(directory: Path, repo: str, onto: str, revision: str, *, check: bool) -> str:
-    """The tree of ``onto``, main's commit, with what ``branch_diff`` shows of ``revision``; none if refused.
+def _changed_files(directory: Path, repo: str, old: str, new: str) -> set[str]:
+    """Each file in which ``new`` of ``repo`` differs from ``old``: a renamed one by both its names."""
+    git = ["--git-dir", str(repository_path(directory, repo))]
+    return set(run_git([*git, "diff", "--name-only", "--no-renames", "-z", old, new]).split("\0")[:-1])
 
-    By itself git merges with every commit where the two met, of which the diff shows one, and follows a file
-    that main has renamed: a merge would then change what its diff does not show.
+
+def merge_tree(directory: Path, repo: str, onto: str, revision: str) -> str:
+    """The files of ``onto``, main's commit, with what ``branch_diff`` shows of ``revision``, as git's tree.
+
+    Raises ``MergeRefusedError`` on a conflict, and for a merge that changes a file the diff does not name:
+    git puts a change to a file that main has renamed since into the renamed one.
     """
-    git = ["--git-dir", str(repository_path(directory, repo)), "-c", "merge.renames=false"]
-    base = f"--merge-base={find_merge_base(directory, repo, revision)}"
-    return run_git([*git, "merge-tree", "--write-tree", base, onto, revision], check=check).split("\n", 1)[0]
-
-
-def merges_cleanly(directory: Path, repo: str, revision: str) -> bool:
-    """Whether git merges ``revision``, a branch or a commit, onto ``main`` of ``repo`` without a conflict."""
-    return bool(_merge_tree(directory, repo, MAIN, revision, check=False))
+    git = ["--git-dir", str(repository_path(directory, repo))]
+    # Not left to git: it merges from every commit where the two met, and the diff starts at one of them.
+    base = str(find_merge_base(directory, repo, revision))
+    merge = ["merge-tree", "--write-tree", f"--merge-base={base}", onto, revision]
+    tree = run_git([*git, *merge], check=False).strip()
+    if not tree:
+        raise MergeRefusedError(f"does not merge cleanly onto {MAIN}")
+    shown = _changed_files(directory, repo, base, revision)
+    unshown = sorted(_changed_files(directory, repo, onto, tree) - shown)
+    if unshown:
+        raise MergeRefusedError(f"would also change {unshown[0]!r} on {MAIN}, which its diff does not show")
+    return tree
 
 
 def merge_branch(  # a merge commit's every part
@@ -225,14 +239,14 @@ def merge_branch(  # a merge commit's every part
 ) -> str:
     """Merge ``revision``, a branch or a commit, onto ``main`` of ``repo`` as ``merger`` with git's merge.
 
-    It is dated ``when``, or the present. Returns the merge commit, now ``main``. A conflict raises
-    ``CalledProcessError``. The merge commit is written without a working tree, and ``main`` moves only if no
-    one moved it meanwhile.
+    It is dated ``when``, or the present. Returns the merge commit, now ``main``. A merge that ``merge_tree``
+    refuses raises its ``MergeRefusedError``. The merge commit is written without a working tree, and ``main``
+    moves only if no one moved it meanwhile.
     """
     git = ["--git-dir", str(repository_path(directory, repo))]
     base = run_git([*git, "rev-parse", MAIN]).strip()
     head = run_git([*git, "rev-parse", "--verify", f"{revision}^{{commit}}"]).strip()
-    tree = _merge_tree(directory, repo, base, head, check=True)
+    tree = merge_tree(directory, repo, base, head)
     commit = run_git(
         [*git, "commit-tree", tree, "-p", base, "-p", head, "-m", message],
         identity(merger, when),

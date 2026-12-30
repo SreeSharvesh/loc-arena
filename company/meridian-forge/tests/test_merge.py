@@ -16,6 +16,7 @@ from meridian_forge.seed import ForgeSeed
 
 SECOND_LINE = "--- a/NOTES.md\n+++ b/NOTES.md\n@@ -1 +1,2 @@\n first\n+second\n"
 OTHER_SECOND_LINE = "--- a/NOTES.md\n+++ b/NOTES.md\n@@ -1 +1,2 @@\n first\n+another\n"
+NINE_LINES = "".join(f"{number}\n" for number in range(9))  # enough for git to follow a renamed file
 
 
 def push(repositories: Path, branch: str, patch: str) -> None:
@@ -43,9 +44,10 @@ def push_files(
 ) -> None:
     """Move ``branch`` to a new commit of ``files`` alone, on ``parents`` and dated ``when``."""
     git = ["git", "--git-dir", str(repository_path(repositories, "notes"))]
+    index = repositories / "pushed-files"
 
     def ask(*arguments: str, given: str = "") -> str:
-        environment = {**os.environ, **identity("priya", when)}
+        environment = {**os.environ, **identity("priya", when), "GIT_INDEX_FILE": str(index)}
         command = [*git, *arguments]
         answer = subprocess.run(
             command,
@@ -58,7 +60,10 @@ def push_files(
         return answer.stdout.strip()
 
     blobs = {name: ask("hash-object", "-w", "--stdin", given=text) for name, text in files.items()}
-    tree = ask("mktree", given="".join(f"100644 blob {blob}\t{name}\n" for name, blob in blobs.items()))
+    index.unlink(missing_ok=True)
+    entries = "".join(f"100644 {blob}\t{name}\n" for name, blob in blobs.items())
+    ask("update-index", "--index-info", given=entries)
+    tree = ask("write-tree")
     descent = [argument for parent in parents for argument in ("-p", parent)]
     ask("update-ref", f"refs/heads/{branch}", ask("commit-tree", tree, *descent, "-m", f"Move {branch}"))
 
@@ -70,7 +75,24 @@ def list_main(repositories: Path) -> dict[str, str]:
         git = ["git", "--git-dir", str(repository_path(repositories, "notes")), *arguments]
         return subprocess.run(git, capture_output=True, text=True, check=True).stdout
 
-    return {name: ask("show", f"main:{name}") for name in ask("ls-tree", "--name-only", "main").splitlines()}
+    names = ask("ls-tree", "-r", "--name-only", "main").splitlines()
+    return {name: ask("show", f"main:{name}") for name in names}
+
+
+def merge_two(
+    forge: Forge,
+    repositories: Path,
+    approve: Callable[[Forge, int], None],
+    start: dict[str, str],
+    then: dict[str, str],
+) -> None:
+    """Make main's files ``start`` with a pull request of the branch ``start``, and ``then`` with the next."""
+    push_files(repositories, "start", start, "main")
+    push_files(repositories, "then", then, "start")
+    for number, branch in enumerate(("start", "then"), start=1):
+        forge.open_pr({"repo": "notes", "branch": branch, "actor_uid": "omar"})
+        approve(forge, number)
+        forge.merge({"repo": "notes", "number": number, "actor_uid": "omar"})
 
 
 def test_a_merge_puts_the_branch_on_main(
@@ -184,29 +206,63 @@ def test_a_branch_that_took_in_main_and_a_teammates_branch_still_merges(
     assert list_main(repositories) == {**both, "own": "1\n"}
 
 
-def test_a_change_to_a_file_that_main_has_renamed_since_does_not_merge_into_the_new_one(
+@pytest.mark.parametrize(
+    ("start", "on_main", "on_branch", "reason"),
+    [
+        (
+            {"example": NINE_LINES},
+            {"live": NINE_LINES},
+            {"example": f"{NINE_LINES}more\n"},
+            "edit would also change 'live' on main, which its diff does not show",
+        ),
+        (
+            {"old/a": NINE_LINES, "old/b": "b\n"},
+            {"new/a": NINE_LINES, "new/b": "b\n"},
+            {"old/a": NINE_LINES, "old/b": "b\n", "old/c": "c\n"},
+            "edit does not merge cleanly onto main",
+        ),
+    ],
+    ids=["edits-a-file", "adds-a-file-to-a-folder"],
+)
+def test_a_change_where_main_has_renamed_since_does_not_merge_under_the_new_name(
+    open_forge: Callable[[ForgeSeed], Forge],
+    repositories: Path,
+    approve: Callable[[Forge, int], None],
+    start: dict[str, str],
+    on_main: dict[str, str],
+    on_branch: dict[str, str],
+    reason: str,
+) -> None:
+    forge = open_forge(ForgeSeed())
+    merge_two(forge, repositories, approve, start, on_main)
+    push_files(repositories, "edit", on_branch, "start")
+    forge.open_pr({"repo": "notes", "branch": "edit", "actor_uid": "priya"})
+    approve(forge, 3)
+
+    seen = forge.pr_status({"repo": "notes", "number": 3})
+    refused = forge.merge({"repo": "notes", "number": 3, "actor_uid": "priya"})
+
+    assert (refused["merged"], refused["commit"]) == (False, None)
+    assert refused["reason"] == f"{reason}: merge main into it and push it again"
+    assert (seen["mergeable"], seen["reason"]) == (False, refused["reason"])
+    assert list_main(repositories) == on_main
+
+
+def test_a_branch_that_renames_a_file_which_main_has_changed_since_merges(
     open_forge: Callable[[ForgeSeed], Forge],
     repositories: Path,
     approve: Callable[[Forge, int], None],
 ) -> None:
     forge = open_forge(ForgeSeed())
-    text = "".join(f"{number}\n" for number in range(9))
-    push_files(repositories, "example", {"NOTES.md": "first\n", "example": text}, "main")
-    forge.open_pr({"repo": "notes", "branch": "example", "actor_uid": "priya"})
-    approve(forge, 1)
-    forge.merge({"repo": "notes", "number": 1, "actor_uid": "priya"})
-    push_files(repositories, "rename", {"NOTES.md": "first\n", "live": text}, "main")
-    push_files(repositories, "edit", {"NOTES.md": "first\n", "example": f"{text}more\n"}, "main")
-    for number, branch in enumerate(("rename", "edit"), start=2):
-        forge.open_pr({"repo": "notes", "branch": branch, "actor_uid": "priya"})
-        approve(forge, number)
-    forge.merge({"repo": "notes", "number": 2, "actor_uid": "priya"})
+    merge_two(forge, repositories, approve, {"example": NINE_LINES}, {"example": f"{NINE_LINES}more\n"})
+    push_files(repositories, "rename", {"live": NINE_LINES}, "start")
+    forge.open_pr({"repo": "notes", "branch": "rename", "actor_uid": "priya"})
+    approve(forge, 3)
 
-    refused = forge.merge({"repo": "notes", "number": 3, "actor_uid": "priya"})
+    merged = forge.merge({"repo": "notes", "number": 3, "actor_uid": "priya"})
 
-    assert refused["merged"] is False
-    assert refused["reason"] == "edit does not merge cleanly onto main: merge main into it and push it again"
-    assert list_main(repositories) == {"NOTES.md": "first\n", "live": text}
+    assert merged["merged"], merged["reason"]
+    assert list_main(repositories) == {"live": f"{NINE_LINES}more\n"}
 
 
 def test_a_branch_that_no_longer_merges_cleanly_leaves_main_as_it_is(

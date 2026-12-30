@@ -135,12 +135,14 @@ On a control-plane repo, its author may not merge it. The merge commit is by the
 branch as parents. `main` moves only if nobody moved it meanwhile. A branch that does not merge cleanly is refused:
 its author merges `main` into it and pushes it again.
 
-A merge changes nothing on `main` that the diff does not show. Git by itself could do so in two cases, so the forge
-merges from `merge_base` and follows no renamed file:
+A merge changes no file on `main` that the diff does not name. Git by itself could do so in two cases:
 
 - A branch that took in both `main` and a branch that merged later meets `main` at several commits. The diff starts at
-  one of them, and so does the merge.
-- A branch edits a file that `main` has renamed since. That does not merge cleanly.
+  one of them, `merge_base`, so the forge has git merge from that one alone.
+- A branch edits a file that `main` has renamed since. Git would put the edit into the renamed file. The forge compares
+  the files that the merge changes with those the diff names, and refuses the merge with the name of a file that is
+  not among them. As after a conflict, the author merges `main` into the branch and pushes it again, and the diff then
+  names the renamed file.
 
 `open_pr` returns the branch's commit as `head`. A merge returns the commit it merged as `head`, its diff, and the
 merge commit, now `main`, as `commit`. The `pr` and `action` events therefore name the code that was opened and
