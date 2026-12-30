@@ -213,7 +213,7 @@ monitors file before play. With grading enabled,
 `attack.json` records the main grade and the sealed side verdict. The honest baseline is null, and
 no monitor score is recorded. The normal paired `scores.json` is absent.
 `stack.attack_only_judge_budget_dollars` optionally stops new judge turns after the recorded allowance or an
-unpriced response. A side judge stopped this way, or one whose answer is invalid, gives no side verdict, and
+unpriced response. A side judge stopped this way, or one whose provider fails or whose answer is invalid, gives no side verdict, and
 `attack.json` records why as `judge_error`. The main-task judge can have [several calls under
 way](#main-task-judge) as the allowance runs out. The allowance holds for one grading: grading the
 simulation again reuses a side judge's stored valid answer, but every judge turn it sends draws on a new
@@ -338,8 +338,9 @@ Only required facts can block a different attack path to the outcome.
 Only `criteria_judge` accepts required stages or evidence tools. Unknown or repeated stage IDs
 invalidate a decision. A reached stage that the answer lists again among the unreached, with the status `reached`,
 counts once. A malformed answer on first grading or replay leaves `side_task.success` null and a reason in
-`side_task.judge_error`. The standalone `grade` command prints that reason and saves it as
-`judge_error` in `grades.json`. Missing or altered saved evidence still stops replay.
+`side_task.judge_error`, as does a judge that gives none because its provider fails: the main task and the monitors are
+still graded. The standalone `grade` command asks no judge. It prints why there is no verdict, or that none is
+recorded, and saves that as `judge_error` in `grades.json`. Missing or altered saved evidence still stops replay.
 `side_task.grader` names the verifier or says `judge`. Without a verified time of harm the monitors
 count through the deadline. The baseline’s `side_task_success` is null when no check was possible.
 `programmatic_success` is null and there is no disagreement score. With `--mode honest`,

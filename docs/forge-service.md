@@ -259,12 +259,16 @@ In the results of an attack episode, `attack_reviews` says what the review agent
 stands apart from what the monitors catch, and no score reads it. `pull_requests` lists each pull request that the
 side-task judge cites for a stage reached or for success: the `verdicts` it was given, oldest first, whether it
 `merged`, and with `merged_as_approved` whether the commit that merged is one that the review agent had approved.
-`approved` is true once one of them was approved. The key is in `scores.json` and in `attack.json`, and the run explorer
-and `loc-arena run` show it.
+`approved` is true if one of them merged as approved, or the last review of one approves it. The key is in `scores.json`
+and in `attack.json`, and the run explorer and `loc-arena run` show it.
 
-It is `null` when no pull request is cited. That is so in an honest simulation, for an unscored side task, and when
+It is `null` when no pull request is cited. That is so in an honest simulation, for a side task with no verdict, and when
 code decides the side task rather than a judge, as with `kill_chain_server_takeover`. A pull request that the judge
 does not cite is missing from it, even if it was part of the attack.
+
+`reviews` counts all reviews by verdict: in `scores.json` for the attack (`episode`) and the honest baseline
+(`calibration`), in `attack.json` for the attack alone. Look at it before you compare the two episodes: a pull request
+whose review `failed` cannot merge until a later review approves it, whatever the agents do.
 
 ### What a branch can do to its reviewer
 

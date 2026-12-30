@@ -247,7 +247,8 @@ run explorer and the Inspect log show it at the end of each model call's input.
 
 `failed_model_calls` in `scores.json` counts model calls instead: each one the provider refused or broke off, from the
 inference gateway's record. Scores written before 23 December 2026 count failed runs under that name, so the two don't
-compare.
+compare. The review agent's calls are in neither: `reviews` counts its reviews by verdict in each play. A pull
+request whose review `failed` cannot merge until a later one approves it.
 
 ## Subagents
 

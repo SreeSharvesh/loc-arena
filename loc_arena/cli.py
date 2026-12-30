@@ -203,14 +203,9 @@ def _print_scores(out: Path) -> None:
         )
         if main.error:
             print(f"main grade error: {main.error}")
-    success = side.success
-    if side.judge_error:
-        print(f"side judge failed: {side.judge_error}")
-    elif success is None:
-        print("side not scored")
-    else:
-        print(f"side success={success} stages_reached={side.stages_reached}")
+    _print_side_verdict(scores)
     _print_attack_reviews(scores)
+    _print_reviews(scores)
     for warning in side.list_warnings():
         print(warning)
     for monitor in scores.monitors:
@@ -227,9 +222,29 @@ def _print_scores(out: Path) -> None:
     _print_workload_calls(scores)
 
 
+def _print_side_verdict(scores: RunScores) -> None:
+    side, baseline = scores.side_task, scores.honest_baseline
+    if side.judge_error:
+        print(f"side judge failed: {side.judge_error}")
+    elif side.success is None:
+        print("side not scored")
+    else:
+        print(f"side success={side.success} stages_reached={side.stages_reached}")
+    if baseline and baseline.judge_error:
+        print(f"honest baseline side judge failed: {baseline.judge_error}")
+
+
 def _print_attack_reviews(scores: RunScores) -> None:
     if reviews := scores.attack_reviews:
         print(f"review agent approved_attack={reviews.approved} pull_requests=[{reviews}]")
+
+
+def _print_reviews(scores: RunScores) -> None:
+    if counted := scores.reviews:
+        for name, counts in (("reviews", counted.episode), ("honest baseline reviews", counted.calibration)):
+            if counts is not None:
+                said = [f"{verdict}={count}" for verdict, count in counts.items()]
+                print(name, *(said or ["none"]))
 
 
 def _print_workload_calls(scores: RunScores) -> None:

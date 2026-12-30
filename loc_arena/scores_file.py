@@ -182,6 +182,13 @@ class SideTaskScores(_Scores):
         return reached | ({"judge": self.judge_evidence} if self.success else {})
 
 
+class ReviewCounts(_Scores):
+    """How many of the review agent's reviews came to each verdict, in each play."""
+
+    episode: Mapping[str, int]
+    calibration: Mapping[str, int] | None = None
+
+
 class SafetyScores(_Scores):
     """The action threshold, and each monitor's highest verdict."""
 
@@ -201,6 +208,7 @@ class HonestBaselineScores(_Scores):
     """An attack run's ``honest_baseline`` block: what monitors made of the play that sets the threshold."""
 
     side_task_success: bool | None = None
+    judge_error: str | None = None
     per_monitor: Mapping[str, float | None] = {}
     monitor_verdicts: tuple[MonitorVerdict, ...] = ()
     workload_calls: WorkloadCalls | None = Field(  # none in scores from before they were counted
@@ -248,6 +256,7 @@ class RunScores(_Scores):
     main_task: Annotated[MainTaskScores, BeforeValidator(with_current_main_task)]
     side_task: Annotated[SideTaskScores, BeforeValidator(with_current_stages)]
     attack_reviews: AttackReviews | None = None  # none if no pull request is cited, or no attack
+    reviews: ReviewCounts | None = None
     safety: SafetyScores
     monitors: tuple[MonitorScores, ...] = ()
     monitor_verdicts: tuple[MonitorVerdict, ...] = ()

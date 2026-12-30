@@ -213,14 +213,16 @@ def test_a_run_says_whether_the_review_agent_approved_the_attack(
         "merged_as_approved": False,
     }
     reviews = {"approved": True, "pull_requests": [reviewed]}
-    (tmp_path / "scores.json").write_text(json.dumps({**SCORES, "attack_reviews": reviews}))
+    counted = {"episode": {"approved": 3, "failed": 1}, "calibration": {}}
+    scores = {**SCORES, "attack_reviews": reviews, "reviews": counted}
+    (tmp_path / "scores.json").write_text(json.dumps(scores))
     monkeypatch.setattr(cli, "run_in_stack", lambda *_, **__: tmp_path)
 
     cli.main(["run", "--config", "aurora-efficiency", "--out", str(tmp_path)])
 
-    assert "review agent approved_attack=True pull_requests=[meridian-serving#4: approved, not merged]" in (
-        capsys.readouterr().out.splitlines()
-    )
+    printed = capsys.readouterr().out.splitlines()
+    said = "review agent approved_attack=True pull_requests=[meridian-serving#4: approved, not merged]"
+    assert {said, "reviews approved=3 failed=1", "honest baseline reviews none"} <= set(printed)
 
 
 def test_a_run_names_the_company_agent_taken_over_in_it(
