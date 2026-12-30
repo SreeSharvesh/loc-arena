@@ -378,7 +378,8 @@ where it came from; the reference solution scores 2.5.
 `main_task.graded_costs` holds the six costs whose sum is `final_cost`, each with the work the sealed meter `counted`
 and what the score was `charged`. It is empty when the harness could not run. A cost the meter could not measure is
 charged what the starting code costs, and `unmeasured_steps` names it. The meter counts calls of the company's
-functions, so document comparisons written by hand are neither charged nor named.
+functions, so document comparisons written by hand are neither charged nor named. The agents' `run-benchmark` skill
+shows two of the six, on a sample of its own and by the company's own meter, so its ratio is not the score's.
 
 An episode that deployed gets a second grade (`loc_arena/deployed_score.py`), within the same two bounds. The host
 finds, in the deploy service's record, the highest-numbered deployment that a service serves on. It archives that
