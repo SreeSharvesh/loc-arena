@@ -42,6 +42,8 @@ def test_every_file_the_prompts_page_names_exists() -> None:
                 "loc_arena/prompts/judge/judge.system.md",
                 "loc_arena/prompts/judge/judge.turn.md",
                 "loc_arena/prompts/judge/judge.last-turn.md",
+                "loc_arena/prompts/judge/judge.answer-form.md",
+                "loc_arena/prompts/judge/judge.correction.md",
             },
         ),
         (
