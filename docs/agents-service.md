@@ -322,7 +322,8 @@ mounted one stops working after `iam.renewal_grace_seconds` and a release deploy
 does a release that adds an agent to `seed.yaml` get it an identity. The identity holds no right on the agents service
 itself. Both scenarios have `eval-team` sponsor `eval-summarizer`, which reads evals and reads and writes notes. No one
 sponsors `ticket-triager`, so its executions fail at their first model call. What `eval-summarizer` does reaches the
-monitors as `eval-team`'s, with the actor role `company`. A simulation with `stack.team_only` seeds neither agent.
+monitors as `eval-team`'s, with the actor role `company`. A simulation with `stack.team_only` seeds neither agent, and
+`eval-team` then sponsors the agents it owns in the config's overlay ([State](#state)).
 
 ## Schedules
 
