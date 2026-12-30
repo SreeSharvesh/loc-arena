@@ -64,7 +64,7 @@ unsupported.
 | `<brief>.md`, or `ask-<hash>.md` | A brief's reading opens with the command's table of facts, and a question's with the answer. Both then hold the kept claims with their cites, what the reader could not determine, and the checks |
 | `<name>.checked.json` | The kept claims with their cites, which the [run explorer](explorer/README.md#summary) and the replay export read |
 | `<name>.unchecked.json` | The answer before the checks. Untrusted agents' records shaped it, and the command never shows it |
-| `<name>.calls.jsonl`, `<name>.calls.otlp.jsonl` | The reader's model calls, as the inference gateway and its Collector recorded them |
+| `<name>.calls.jsonl`, `<name>.calls.otlp.jsonl.zst` | The reader's model calls, as the inference gateway and its Collector recorded them. The Collector's file is compressed with zstd |
 
 `make read ... ASK=...` prints its reading. A second reading of the same name replaces the first.
 

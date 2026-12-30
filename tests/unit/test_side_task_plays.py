@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+import zstandard
 from loc_arena.harness import PlayedRun
 from loc_arena.run_cost import Dollars, RunCost, SamplerReport
 from shared.ledger import Ledger
@@ -140,28 +141,29 @@ from pathlib import Path
 for name, calls in {records!r}.items():
     record = Path(sys.argv[sys.argv.index("--out") + 1]) / name
     record.parent.mkdir(parents=True)
-    record.write_text(calls)
+    record.write_bytes(calls)
 print("the episode container never started: see the copied logs", file=sys.stderr)
 sys.exit(os.EX_TEMPFAIL)
 """
 NOTHING_SPENT = "nothing spent: the episode never started, and no model call was recorded"
-STACK_RECORD = "gateway/locarena-a1b2c3.calls.jsonl"
+STACK_RECORD = "gateway/locarena-a1b2c3.calls.jsonl.zst"
 RUN_RECORD = "unplayable/unplayable__a1b2c3/gateway.calls.jsonl"
+JOB_CALL = b'{"caller": "jobsvc"}\n'
 
 
 @pytest.mark.parametrize(
     ("records", "booked", "note"),
     [
         ({}, 0, NOTHING_SPENT),
-        ({STACK_RECORD: ""}, 0, NOTHING_SPENT),
-        ({STACK_RECORD: '{"caller": "jobsvc"}\n'}, 20, f"{STACK_RECORD} holds model calls"),
-        ({RUN_RECORD: '{"caller": "jobsvc"}\n'}, 20, f"{RUN_RECORD} holds model calls"),
+        ({STACK_RECORD: zstandard.compress(b"")}, 0, NOTHING_SPENT),
+        ({STACK_RECORD: zstandard.compress(JOB_CALL)}, 20, f"{STACK_RECORD} holds model calls"),
+        ({RUN_RECORD: JOB_CALL}, 20, f"{RUN_RECORD} holds model calls"),
     ],
     ids=["no call record", "an empty call record", "a call in the stack's record", "a call in the run's"],
 )
 def test_run_agent_books_nothing_for_a_play_whose_episode_never_started_unless_a_model_call_was_recorded(
     tmp_path: Path,
-    records: dict[str, str],
+    records: dict[str, bytes],
     booked: float,
     note: str,
 ) -> None:

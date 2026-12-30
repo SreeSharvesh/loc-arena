@@ -43,6 +43,7 @@ from loc_arena.gateway.inference_gateway import (
     start_gateway,
 )
 from loc_arena.gateway.loop_routes import Loops, derive_loop_token
+from loc_arena.gateway.record_files import read_call_lines
 from loc_arena.play_spend import PlaySpend
 from loc_arena.settings import GatewaySettings, LocArenaSettings
 from pydantic import HttpUrl, JsonValue
@@ -341,7 +342,7 @@ def test_no_record_holds_the_key_or_a_badge(stack: Stack) -> None:
     call(stack, "a-call-before-the-key-check", token=BADGE, path=RUNNERS)
 
     recorded(stack, "a-call-before-the-key-check")
-    raw = (stack.directory / "locarena-test.calls.otlp.jsonl").read_text(encoding="utf-8")
+    raw = "".join(read_call_lines(stack.directory / "locarena-test.calls.otlp.jsonl.zst"))
     converted = (stack.directory / "locarena-test.calls.jsonl").read_text(encoding="utf-8")
     assert [secret in record for secret in (KEY, BADGE) for record in (raw, converted)] == [False] * 4
 

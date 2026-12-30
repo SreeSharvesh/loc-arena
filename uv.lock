@@ -873,6 +873,7 @@ dependencies = [
     { name = "tenacity" },
     { name = "uvicorn" },
     { name = "zipfile-zstd" },
+    { name = "zstandard" },
 ]
 
 [package.dev-dependencies]
@@ -932,6 +933,7 @@ requires-dist = [
     { name = "tenacity", specifier = ">=9.2.1" },
     { name = "uvicorn", specifier = ">=0.54.0" },
     { name = "zipfile-zstd", specifier = ">=0.0.4" },
+    { name = "zstandard", specifier = ">=0.25.0" },
 ]
 
 [package.metadata.requires-dev]

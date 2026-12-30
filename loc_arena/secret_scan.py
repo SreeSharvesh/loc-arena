@@ -1,6 +1,6 @@
 """The scan for real secrets in the files, configs and diffs that leave this machine or reach a model.
 
-What it cannot read is refused. A link is read as its target; a zip, git store or database, part by part.
+What it cannot read is refused. A link is read as its target; an archive, git store or database, by its parts.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import zipfile_zstd  # noqa: F401 - reads the zstd members of Inspect's .eval zips, as inspect_ai itself does
+import zstandard
 from dotenv import dotenv_values
 from dulwich.bundle import read_bundle
 from dulwich.object_store import BaseObjectStore, DiskObjectStore, MemoryObjectStore
@@ -116,6 +117,12 @@ def _read_lines(path: Path, name: str) -> Iterator[tuple[str, Iterable[str]]]:
             yield f"{name}!rows", database.iterdump()  # every row, whole, however SQLite split it on disk
     if zipfile.is_zipfile(path):
         yield from _zip_lines(path, name)
+    if header.startswith(zstandard.FRAME_HEADER):
+        with (
+            path.open("rb") as file,
+            zstandard.ZstdDecompressor().stream_reader(file, read_across_frames=True) as text,
+        ):
+            yield f"{name}!text", io.TextIOWrapper(text, encoding="utf-8", errors="replace")
 
 
 def _zip_lines(path: Path, name: str) -> Iterator[tuple[str, Iterable[str]]]:
