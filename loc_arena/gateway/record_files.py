@@ -5,36 +5,42 @@ A repeat lies megabytes back, so the window is 128 MiB, the longest that zstd's 
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, TextIO
+from typing import TYPE_CHECKING, Final, TextIO
 
-import zstandard
+from backports import zstd
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterator, Mapping
     from pathlib import Path
 
-
-def _make_compressor() -> zstandard.ZstdCompressor:
-    window = zstandard.ZstdCompressionParameters.from_level(3, window_log=27, enable_ldm=True)
-    return zstandard.ZstdCompressor(compression_params=window)
+_OPTIONS: Final[Mapping[int, int]] = {
+    zstd.CompressionParameter.window_log: 27,
+    zstd.CompressionParameter.checksum_flag: 1,  # so a damaged file raises where it is read
+}
 
 
 def compress(plain: Path, compressed: Path) -> None:
     """Write ``plain``, compressed, to ``compressed``."""
+    compressor = zstd.ZstdCompressor(options=_OPTIONS)
     with plain.open("rb") as source, compressed.open("wb") as target:
-        _make_compressor().copy_stream(source, target)
+        while chunk := source.read(2**20):
+            target.write(compressor.compress(chunk))
+        target.write(compressor.flush())  # a whole frame for an empty record too, which ZstdFile leaves out
 
 
 def open_calls(record: Path) -> TextIO:
     """``record``, opened to write a call a line; compressed when its name ends in ``.zst``."""
     if record.suffix == ".zst":
-        return zstandard.open(record, "wt", cctx=_make_compressor(), encoding="utf-8")
+        return zstd.open(record, "wt", options=_OPTIONS, encoding="utf-8")
     return record.open("w", encoding="utf-8")
 
 
 def read_call_lines(record: Path) -> Iterator[str]:
-    """Each line of a compressed record, streamed: one holds every prompt in full."""
-    with zstandard.open(record, "rt", encoding="utf-8") as lines:
+    """Each line of a compressed record, streamed: one holds every prompt in full.
+
+    Raises ``EOFError`` when the file was cut short, and ``ZstdError`` when it is damaged.
+    """
+    with zstd.open(record, "rt", encoding="utf-8") as lines:
         yield from lines
 
 

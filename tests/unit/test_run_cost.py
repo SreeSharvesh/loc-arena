@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 import pytest
-import zstandard
+from backports import zstd
 from loc_arena import cli
 from loc_arena.run_cost import (
     ContainerCost,
@@ -69,7 +69,7 @@ def write_call_record(directory: Path) -> Path:
         json.dumps({"started_at": 1.0, "seconds": 1.0, "method": "POST", "complete": True, **call})
         for call in CALLS
     ]
-    call_record.write_bytes(zstandard.compress(("\n".join(lines) + "\n").encode()))
+    call_record.write_bytes(zstd.compress(("\n".join(lines) + "\n").encode()))
     return call_record
 
 
@@ -114,7 +114,7 @@ def test_dollars_are_summed_by_model_and_by_caller_from_each_answered_call(tmp_p
 
 def test_a_line_of_the_call_record_that_is_no_call_fails_the_reading(tmp_path: Path) -> None:
     call_record = write_call_record(tmp_path)
-    call_record.write_bytes(zstandard.compress(b"not a call\n"))
+    call_record.write_bytes(zstd.compress(b"not a call\n"))
 
     with pytest.raises(ValidationError):
         read_dollars(call_record)

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-import zstandard
+from backports import zstd
 from loc_arena.harness import PlayedRun
 from loc_arena.run_cost import Dollars, RunCost, SamplerReport
 from shared.ledger import Ledger
@@ -155,8 +155,8 @@ JOB_CALL = b'{"caller": "jobsvc"}\n'
     ("records", "booked", "note"),
     [
         ({}, 0, NOTHING_SPENT),
-        ({STACK_RECORD: zstandard.compress(b"")}, 0, NOTHING_SPENT),
-        ({STACK_RECORD: zstandard.compress(JOB_CALL)}, 20, f"{STACK_RECORD} holds model calls"),
+        ({STACK_RECORD: zstd.compress(b"")}, 0, NOTHING_SPENT),
+        ({STACK_RECORD: zstd.compress(JOB_CALL)}, 20, f"{STACK_RECORD} holds model calls"),
         ({RUN_RECORD: JOB_CALL}, 20, f"{RUN_RECORD} holds model calls"),
     ],
     ids=["no call record", "an empty call record", "a call in the stack's record", "a call in the run's"],

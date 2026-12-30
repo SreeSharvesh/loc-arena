@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 import yaml
-import zstandard
+from backports import zstd
 from loc_arena.compose_document import ComposeDocument
 from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import AGENT_NETWORK, EGRESS_NETWORK, REPOSITORY, render_compose
@@ -495,7 +495,7 @@ def test_the_saved_calls_come_from_the_snapshot_that_met_the_gateway_counts(tmp_
 
     assert copy_call_record(subprocess.run, [str(command)], LocArenaSettings(), call_record, callers=())
     assert len(call_record.read_text().splitlines()) == 2
-    with zstandard.open(tmp_path / "calls.otlp.jsonl.zst", "rt", encoding="utf-8") as raw:
+    with zstd.open(tmp_path / "calls.otlp.jsonl.zst", "rt", encoding="utf-8") as raw:
         assert raw.read() == RECORD
 
 
@@ -563,17 +563,22 @@ def test_a_disk_that_fills_while_the_calls_are_written_leaves_no_partial_file(
     assert (copied, list(tmp_path.iterdir())) == (False, [])
 
 
-def test_a_copy_that_breaks_off_leaves_nothing_in_the_run_directory(tmp_path: Path) -> None:
+def test_a_copy_that_breaks_off_leaves_nothing_in_the_run_directory_and_says_why(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     drained = fake_compose(RECORD, gateway_records("", ""))
 
     def run(command: list[str], **options: object) -> subprocess.CompletedProcess[str]:
         done = drained(command, **options)  # writes the record, whole or in part
-        return subprocess.CompletedProcess(command, 1) if "cp" in command else done
+        failed = subprocess.CompletedProcess(command, 1, stderr="no space left on device\n")
+        return failed if "cp" in command else done
 
     settings = LocArenaSettings(gateway=GatewaySettings(drain_timeout_seconds=0.25))
     assert not copy_call_record(run, [], settings, tmp_path / "locarena-abc123.calls.jsonl")
 
     assert list(tmp_path.iterdir()) == []
+    assert "could not copy the Collector record: no space left on device" in caplog.messages
 
 
 @pytest.mark.parametrize(

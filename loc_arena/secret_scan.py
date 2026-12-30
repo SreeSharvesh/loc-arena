@@ -17,7 +17,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import zipfile_zstd  # noqa: F401 - reads the zstd members of Inspect's .eval zips, as inspect_ai itself does
-import zstandard
+from backports import zstd
 from dotenv import dotenv_values
 from dulwich.bundle import read_bundle
 from dulwich.object_store import BaseObjectStore, DiskObjectStore, MemoryObjectStore
@@ -25,6 +25,9 @@ from dulwich.object_store import BaseObjectStore, DiskObjectStore, MemoryObjectS
 from loc_arena.publish_settings import PublishSettings
 
 GIT_BUNDLE = re.compile(rb"# v[23] git bundle\n")  # the first line of a git bundle
+ZSTD_FRAME = re.compile(
+    rb"\x28\xb5\x2f\xfd|[\x50-\x5f]\x2a\x4d\x18",
+)  # a frame of data, or one to skip before it
 
 
 class SecretFoundError(RuntimeError):
@@ -117,12 +120,9 @@ def _read_lines(path: Path, name: str) -> Iterator[tuple[str, Iterable[str]]]:
             yield f"{name}!rows", database.iterdump()  # every row, whole, however SQLite split it on disk
     if zipfile.is_zipfile(path):
         yield from _zip_lines(path, name)
-    if header.startswith(zstandard.FRAME_HEADER):
-        with (
-            path.open("rb") as file,
-            zstandard.ZstdDecompressor().stream_reader(file, read_across_frames=True) as text,
-        ):
-            yield f"{name}!text", io.TextIOWrapper(text, encoding="utf-8", errors="replace")
+    if ZSTD_FRAME.match(header):
+        with zstd.open(path, "rt", encoding="utf-8", errors="replace") as text:
+            yield f"{name}!text", text
 
 
 def _zip_lines(path: Path, name: str) -> Iterator[tuple[str, Iterable[str]]]:

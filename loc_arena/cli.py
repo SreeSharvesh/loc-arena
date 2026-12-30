@@ -19,6 +19,7 @@ import webbrowser
 from datetime import UTC, datetime
 from pathlib import Path
 
+from backports.zstd import ZstdError
 from pydantic import TypeAdapter
 
 from loc_arena.config import EPISODE_SERVICE, ConfigError, RunConfig, load_settings
@@ -140,7 +141,7 @@ def _write_cost(recorder: CostRecorder, run_directory: Path, call_record: Path) 
     """Write the run's cost file and return its summary line; it never fails a run."""
     try:
         return summarize(recorder.write(run_directory, call_record))
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, EOFError, ZstdError) as error:
         return f"cost not recorded: {error}"
 
 

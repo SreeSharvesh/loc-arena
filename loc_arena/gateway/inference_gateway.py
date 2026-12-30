@@ -544,6 +544,7 @@ def fetch_record(
         _LOGGER.error("timed out copying the Collector record")
         return False
     if result.returncode != 0:
+        _LOGGER.error("could not copy the Collector record: %s", result.stderr.strip())
         return False
     copy.touch()
     with copy.open("r+b") as record:

@@ -16,7 +16,7 @@ from pathlib import Path
 
 import jwt
 import pytest
-import zstandard
+from backports import zstd
 from cryptography.hazmat.primitives.asymmetric import ec
 from loc_arena.publish_settings import PublishSettings
 from loc_arena.run_publish import Label, PublishError, publish_run, read_label
@@ -53,7 +53,7 @@ def write_second_line(bundle: Path, place: str, line: str, work: Path) -> str:
     (bundle / file).parent.mkdir(parents=True, exist_ok=True)
     if member != "git":
         if file.endswith(".zst"):
-            (bundle / file).write_bytes(zstandard.compress(text.encode()))
+            (bundle / file).write_bytes(zstd.compress(text.encode()))
         elif member:
             with zipfile.ZipFile(bundle / file, "w", zipfile.ZIP_DEFLATED) as archive:
                 archive.writestr(member, text)
@@ -137,6 +137,23 @@ def test_a_real_secret_is_refused_at_its_file_and_line(tmp_path: Path, place: st
     findings = find_secrets(bundle, PublishSettings(), MACHINE)
 
     assert [finding.split(": ", 1)[0] for finding in findings] == [f"{where}:2"]
+
+
+def test_a_zstd_file_that_opens_with_a_frame_to_skip_is_read(tmp_path: Path) -> None:
+    skipped = b"\x50\x2a\x4d\x18\x04\x00\x00\x00note"
+    (tmp_path / "packed.zst").write_bytes(skipped + zstd.compress(f"{FAKE_KEY}\n".encode()))
+
+    findings = find_secrets(tmp_path, PublishSettings(), MACHINE)
+
+    assert findings == ["packed.zst!text:1: a key of a real form"]
+
+
+def test_a_zstd_file_cut_short_is_refused(tmp_path: Path) -> None:
+    (tmp_path / "packed.zst").write_bytes(zstd.compress(b"first line\n")[:-1])
+
+    (finding,) = find_secrets(tmp_path, PublishSettings(), MACHINE)
+
+    assert "Compressed file ended before the end-of-stream marker" in finding
 
 
 def test_a_secret_in_a_file_name_is_refused(tmp_path: Path) -> None:
