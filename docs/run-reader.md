@@ -133,10 +133,10 @@ including an empty list. For a simulation without repository limits, `open_pr` c
 ## Replay export
 
 `make replay RUN_DIR=<run directory, or a folder of them at any depth>` writes `replay.json` in each graded simulation's
-directory. The export first reads the simulation with the `replay` brief, which only the export uses. When that reading
-fails, the export's `reader` field gives the reason, and the export keeps what code shows. The export never
-searches inside a run directory for more of them. It names each simulation it cannot export with the reason, exports the
-rest, and exits 1.
+directory. The export first reads the simulation with the `replay` brief, which only the export uses. It does so each
+time and for each simulation in the folder, in paid model calls. When that reading fails, the export's `reader` field
+gives the reason, and the export keeps what code shows. The export never searches inside a run directory for more of
+them. It names each simulation it cannot export with the reason, exports the rest, and exits 1.
 
 | Part | What it holds |
 |---|---|

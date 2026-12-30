@@ -564,7 +564,8 @@ def _add_readers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
 
     p_replay = sub.add_parser(
         "replay",
-        help="write the replay export of one graded simulation, or of each in a folder",
+        help="write the replay export of one graded simulation, or of each in a folder: each time, the "
+        "reader agent first reads every one of them, in paid model calls",
     )
     p_replay.add_argument("path", help="a run directory, or a folder of them")
     _add_config_option(p_replay, help="the config whose reader to use")
