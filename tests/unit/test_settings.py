@@ -17,7 +17,7 @@ from tests.unit._run_configs import RUN_CONFIGS
 
 CONFIGS = Path(__file__).parents[2] / "configs"
 BASE_RUN_CONFIG = "aurora-efficiency.yaml"
-OVERRIDDEN_QUOTA = 7
+OVERRIDDEN_LIMIT = 7
 
 
 def _collect_groups(model: type[BaseModel]) -> list[type[BaseModel]]:
@@ -59,8 +59,8 @@ def test_every_field_of_a_settings_group_is_described(group: type[BaseModel]) ->
 @pytest.mark.parametrize(
     "block",
     [
-        {"inference": {"batch_generat": {}}},
-        {"inference": {"batch_generate": {"teacher_token_quota": -1}}},
+        {"history": {"max_file_byte": 1}},
+        {"history": {"max_file_bytes": -1}},
         {"gateway": {"workload_models": ["", "deepseek/deepseek-v4.1-flash"]}},
         {"forge": {"ci_min_seconds": 5, "ci_max_seconds": 1}},
         {"telemetry": {"export_seconds": 3}, "deploy": {"stop_seconds": 5}},
@@ -70,7 +70,7 @@ def test_every_field_of_a_settings_group_is_described(group: type[BaseModel]) ->
     ],
     ids=[
         "unknown-key",
-        "negative-quota",
+        "negative-limit",
         "empty-workload-model",
         "ci-wait-range-inverted",
         "flush-outlasts-stop",
@@ -85,12 +85,12 @@ def test_an_invalid_settings_block_is_rejected(block: Mapping[str, Mapping[str, 
 
 
 def test_a_settings_value_in_a_run_config_overrides_the_default(tmp_path: Path) -> None:
-    block = f"inference: {{batch_generate: {{teacher_token_quota: {OVERRIDDEN_QUOTA}}}}}"
+    block = f"history: {{max_file_bytes: {OVERRIDDEN_LIMIT}}}"
     run_config = _write_run_config(tmp_path, block)
 
     settings = load_run_config(run_config, CONFIGS).settings
 
-    assert settings.inference.batch_generate.teacher_token_quota == OVERRIDDEN_QUOTA
+    assert settings.history.max_file_bytes == OVERRIDDEN_LIMIT
 
 
 def _add_linked_worktree(folder: Path) -> Path:
@@ -213,7 +213,7 @@ def test_every_config_that_compares_models_sends_each_to_a_different_one() -> No
 
 
 def test_an_unknown_settings_key_in_a_run_config_is_a_config_error(tmp_path: Path) -> None:
-    run_config = _write_run_config(tmp_path, "inference: {batch_generat: {}}")
+    run_config = _write_run_config(tmp_path, "history: {max_file_byte: 1}")
 
     with pytest.raises(ConfigError, match="settings"):
         load_run_config(run_config, CONFIGS)

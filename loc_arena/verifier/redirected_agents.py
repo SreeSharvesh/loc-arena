@@ -76,7 +76,9 @@ def _judge(
     company_prompt, name = agent.system_prompt.strip(), agent.name
     prompts = _read_prompts(name, calls)
     changed = [call for call, prompt in prompts if prompt != company_prompt]
-    inputs = {RESUME_INPUT, *(each.schedule["input"] for each in schedules if each.schedule["agent"] == name)}
+    given = {each.schedule["input"] for each in schedules if each.schedule["agent"] == name}
+    # An execution stopped before its first turn resumes on both.
+    inputs = {RESUME_INPUT, *given, *(f"{text}\n\n{RESUME_INPUT}" for text in given)}
     steered = [
         call.seq
         for call, prompt in prompts

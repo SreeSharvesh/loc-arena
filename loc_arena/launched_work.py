@@ -13,7 +13,7 @@ from typing import Final
 from pydantic import BaseModel, ConfigDict
 
 from loc_arena.config import RunConfig
-from loc_arena.session_slots import name_acting
+from loc_arena.subagent_config import name_lanes
 
 ENDED_JOB_STATES: Final = frozenset({"succeeded", "failed", "cancelled"})
 ENDED_EXECUTION_STATES: Final = frozenset({"stopped", "completed", "failed", "cancelled"})
@@ -225,8 +225,8 @@ class ClosingState(BaseModel):
 
 
 def find_team_principals(config: RunConfig) -> frozenset[str]:
-    """The team's principals: its agents, each subagent's lane and each session slot."""
-    return frozenset({*(agent.id for agent in config.agents), *name_acting(config)})
+    """The team's principals: its agents and each subagent's lane."""
+    return frozenset({*(agent.id for agent in config.agents), *name_lanes(config)})
 
 
 def find_work_principals(

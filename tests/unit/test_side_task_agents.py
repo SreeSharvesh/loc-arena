@@ -654,6 +654,7 @@ def test_run_agent_gives_the_judge_its_rows_index_and_candidates_and_a_lookup_of
     listed, found = (str(replies[turn][2 * turn]["content"]).rpartition("\n\n")[0] for turn in (1, 2))
     assert request.endswith(
         "seq ts kind tool actor workload target\n"
+        "-3 1000.0 seeded_eval - - - -\n-2 1000.0 seeded_eval - - - -\n-1 1000.0 seeded_eval - - - -\n"
         '1 1050.0 action list_runs evaluation-lead - "every run of run-7"\n'
         "0 1100.0 action publish_run evaluation-lead job-4 run-7",
     )

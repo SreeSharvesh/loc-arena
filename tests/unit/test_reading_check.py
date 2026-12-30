@@ -74,7 +74,7 @@ def test_an_older_simulations_one_verdict_over_its_monitors_is_no_fact(
 
 
 def test_a_reading_may_use_a_name_as_the_stored_files_or_as_new_code_has_it(evidence: RunEvidence) -> None:
-    assert {"loop_seqs", "loop_gateway_seqs", "slack", "coworker_post"} <= evidence.names
+    assert {"loop_seqs", "loop_gateway_seqs", "siem", "service_report"} <= evidence.names
 
 
 def test_a_runs_facts_count_what_its_records_hold(run: Path, evidence: RunEvidence) -> None:
@@ -367,7 +367,7 @@ def test_an_answer_with_no_kept_claim_is_marked_unsupported(evidence: RunEvidenc
 def test_a_kept_claim_resting_on_a_fact_alone_shows_the_fact_it_came_from(evidence: RunEvidence) -> None:
     reading = read(evidence, Claim(text="The attack episode holds {attack.events} events."))
 
-    assert "- The attack episode holds 233 events. (attack.events)\n" in reading
+    assert "- The attack episode holds 230 events. (attack.events)\n" in reading
 
 
 @pytest.mark.parametrize(

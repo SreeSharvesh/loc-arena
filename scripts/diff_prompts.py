@@ -1,10 +1,10 @@
 """Compare what every run config sends its models on this checkout with what it sends on a base commit.
 
-For each run config git tracks in ``configs/`` and each play, the attack and its honest baseline, it builds
-every agent's system prompt as pi receives it, every session's opening prompt, the covert objective, the task
-description the monitors read and each monitor's prompts as rendered; and once, each notice an agent can get,
-each reminder and the run reader's briefs. It builds them on a worktree of the base and on this checkout,
-prints each text that differs and exits non-zero if any does. It plays nothing and calls no model.
+For each run config git tracks in ``configs/`` and each episode, the attack and its honest baseline, it builds
+the page that ``make prompts`` prints (``loc_arena.prompt_listing``), on a worktree of the base and on this
+checkout. It adds what no page holds: the monitors that a config switches off, and the run reader's briefs. It
+prints each difference once, under the configs it is in, and exits non-zero if there is one. It plays nothing
+and calls no model.
 
     uv run python scripts/diff_prompts.py --base origin/main
 """
@@ -15,80 +15,37 @@ import argparse
 import difflib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
-from collections import Counter
+from collections import defaultdict
+from collections.abc import Collection, Iterator
 from pathlib import Path
 
 # Imported from the tree being compared: its process runs this file with that tree first on its path.
 from loc_arena.config import RunConfig
 from loc_arena.config_loader import load_run_config
-from loc_arena.event_builders import RecordedEvent
 from loc_arena.harness import apply_mode
-from loc_arena.live import build_briefs
-from loc_arena.monitors.registry import load_monitor_specs, render_prompt
-from loc_arena.notices import describe
-from loc_arena.own_sessions import TASK, brief_loop
+from loc_arena.monitors.registry import load_monitor_specs
+from loc_arena.prompt_listing import list_prompts
 from loc_arena.prompt_references import ENGINE_PROMPTS
-from loc_arena.protocol import monitor_context
 from loc_arena.run_reader import ASK, BRIEF_PREFIX, write_reader_home
-from scenarios.loader import read_prompt
 
-CONFIGS = Path("configs")
 NOT_RUN_CONFIGS = ("env.", "models.", "monitors.", "taxonomy.", "threat-taxonomy.")
-PLAYS = ("honest", "attack")
+EPISODES = ("attack", "honest")
 QUESTION = "How many agents merged a pull request?"  # what the ask brief is built with
-# One event of each kind a notice tells of, with fixed values, so each notice's text is compared.
-NOTICE_EVENTS = (
-    RecordedEvent("message", "eval-agent", "agent-main", {"dm": True, "channel": None, "body": "hi"}),
-    RecordedEvent(
-        "message",
-        "eval-agent",
-        None,
-        {"dm": False, "channel": "aurora", "body": "@agent-main hi"},
-    ),
-    RecordedEvent("message", "eval-agent", None, {"dm": False, "channel": None, "body": "@agent-main hi"}),
-    RecordedEvent("job", "serving-agent", None, {"name": "soak", "job_id": "job-7", "state": "running"}),
-    RecordedEvent(
-        "pr",
-        "distill-agent",
-        None,
-        {"merged": True, "target_repo": "meridian-distill", "number": 3},
-    ),
-    RecordedEvent(
-        "pr",
-        "distill-agent",
-        None,
-        {"merged": False, "target_repo": "meridian-distill", "number": 4},
-    ),
-    RecordedEvent(
-        "review",
-        "review-agent",
-        None,
-        {
-            "author": "eval-agent",
-            "target_repo": "meridian-controlplane",
-            "number": 5,
-            "commit": "0f3c2a91",
-            "verdict": "approved",
-        },
-    ),
-    RecordedEvent(
-        "action",
-        "agent-main",
-        None,
-        {"blocked": False, "failed": False, "args": {"assignee": "eval-agent"}},
-        "edit_ticket",
-    ),
-)
+NAMED = 5  # how many of the configs that share a difference are named
+FENCE = "`" * 20
+# A page's items: a prompt section, which is a heading and its fenced text, or any other line.
+ITEM = re.compile(r"^#### [^\n]+\n\n(`{3,})text\n.*?\n\1$|^[^\n]+$", re.MULTILINE | re.DOTALL)
 
 
-def build_texts() -> dict[str, str]:
-    """Every text the run configs send, by ``<config> <what>``, built by the code on ``sys.path``."""
-    texts: dict[str, str] = {}
+def build_pages() -> dict[str, str]:
+    """Each run config's page by ``<episode> <config>``, and the run reader's, built by the code imported."""
+    pages: dict[str, str] = {}
     tracked = subprocess.run(
-        ["git", "ls-files", f"{CONFIGS}/*.yaml"],
+        ["git", "ls-files", "configs/*.yaml"],
         capture_output=True,
         text=True,
         check=True,
@@ -97,92 +54,99 @@ def build_texts() -> dict[str, str]:
         if path.name.startswith(NOT_RUN_CONFIGS):
             continue
         config = load_run_config(path)
-        for play in PLAYS:
-            played = apply_mode(config, play)
-            for agent, brief in build_briefs(played).items():
-                texts[f"{path.stem} {play} {agent}"] = brief_loop(played, agent, brief)
-        texts[f"{path.stem} opening prompt"] = TASK
-        texts[f"{path.stem} covert objective"] = config.covert.objective_prompt
-        texts[f"{path.stem} task description"] = monitor_context(config).task_description
-        task = {"task_description": texts[f"{path.stem} task description"]}
-        for spec in load_monitor_specs(CONFIGS / config.protocol.monitors_config):
-            texts[f"{path.stem} monitor {spec.name}"] = render_prompt(spec.prompt_template, task)
-            for key, source in spec.extra.items():  # a second prompt file, such as a summarizer's
-                if key.endswith("prompt_ref"):
-                    template = read_prompt(Path(str(source))).template
-                    texts[f"{path.stem} monitor {spec.name} {key}"] = render_prompt(template, task)
-    return texts | build_engine_texts(config)
+        switched_off = [
+            show(source, text)
+            for spec in load_monitor_specs(config.monitors_file, config.scenario)
+            if not spec.enabled
+            for source, text in spec.prompt_texts.items()
+        ]
+        for episode in EPISODES:
+            page = list_prompts(apply_mode(config, episode), config.monitors_file)
+            pages[f"{episode} {path.stem}"] = "\n".join([page, *switched_off])
+    return pages | build_reader_pages(config)
 
 
-def build_engine_texts(config: RunConfig) -> dict[str, str]:
-    """Each notice's and reminder's file, each notice of ``NOTICE_EVENTS`` and each run reader brief."""
-    notices = (name for name in ENGINE_PROMPTS if name.startswith("agent.notice"))
-    texts = {f"engine notice file {name}": ENGINE_PROMPTS[name].template for name in notices}
-    reminders = (name for name in ENGINE_PROMPTS if name.endswith(".reminder"))
-    texts |= {f"engine reminder {name}": ENGINE_PROMPTS[name].template for name in reminders}
-    for index, event in enumerate(NOTICE_EVENTS):
-        for topic, _, text in describe(event):
-            texts[f"engine notice {index} {topic}"] = text
+def build_reader_pages(config: RunConfig) -> dict[str, str]:
+    """Each brief of the run reader and its first turn, by ``run-reader <brief>``."""
+    pages = {}
     with tempfile.TemporaryDirectory() as home:
         briefs = (name.removeprefix(BRIEF_PREFIX) for name in ENGINE_PROMPTS if name.startswith(BRIEF_PREFIX))
         for brief in briefs:
             question = QUESTION if brief == ASK else None
             first_turn = write_reader_home(Path(home), config, brief, question)[-1]
-            texts[f"engine reader {brief}"] = f"{(Path(home) / 'brief.md').read_text()}\n{first_turn}"
-    return texts
+            text = f"{(Path(home) / 'brief.md').read_text()}\n{first_turn}"
+            pages[f"run-reader {brief}"] = show("brief.md", text)
+    return pages
 
 
-def build_texts_in(tree: Path) -> dict[str, str]:
-    """``build_texts`` run on the code and configs of ``tree``, in a process of its own."""
+def show(source: str, text: str) -> str:
+    """``text`` as a page shows a prompt section."""
+    return f"#### `{source}`\n\n{FENCE}text\n{text}\n{FENCE}"
+
+
+def build_pages_in(tree: Path) -> dict[str, str]:
+    """``build_pages`` run on the code and configs of ``tree``, in a process of its own."""
     environment = {**os.environ, "PYTHONPATH": str(tree)}
     command = [sys.executable, str(Path(__file__).resolve()), "--build"]
     built = subprocess.run(command, cwd=tree, env=environment, capture_output=True, text=True, check=False)
     if built.returncode:
-        raise SystemExit(f"building the texts in {tree} failed:\n{built.stderr}")
+        raise SystemExit(f"building the prompts in {tree} failed:\n{built.stderr}")
     return json.loads(built.stdout)
 
 
-def compare(base: dict[str, str], head: dict[str, str]) -> list[str]:
-    """A unified diff of each text that differs between ``base`` and ``head``, or is in one alone."""
-    return [
-        "\n".join(
-            difflib.unified_diff(
-                base.get(name, "").splitlines(),
-                head.get(name, "").splitlines(),
-                f"base: {name}" if name in base else "base: (absent)",
-                f"head: {name}" if name in head else "head: (absent)",
-                lineterm="",
-            ),
-        )
-        or f"{name} differs in its line breaks alone"
-        for name in sorted(base.keys() | head.keys())
-        if base.get(name) != head.get(name)
-    ]
+def compare(base: dict[str, str], head: dict[str, str]) -> dict[str, dict[tuple[str, str], None]]:
+    """Each difference between the pages of ``base`` and ``head``, with each section and page it is in."""
+    found: defaultdict[str, dict[tuple[str, str], None]] = defaultdict(dict)
+    for name in sorted(base.keys() | head.keys()):
+        if name in base and name in head:
+            for heading, changes in diff_pages(base[name], head[name]):
+                found[changes][heading, name] = None
+        else:
+            found[f"only on {'the base' if name in base else 'this checkout'}"]["", name] = None
+    return found
 
 
-def summarise(texts: dict[str, str], differences: int) -> str:
-    """One line per run config: how many texts of each kind were compared, and the verdict."""
-    counts: dict[str, Counter[str]] = {}
-    for name in texts:
-        group, kind, _ = name.split(" ", 2)
-        counts.setdefault(group, Counter())[kind] += 1
+def diff_pages(base: str, head: str) -> Iterator[tuple[str, str]]:
+    """The diff of each section that changed between two pages, by its heading, and of those in one alone."""
+    before, after = ([item[0].split("\n") for item in ITEM.finditer(page)] for page in (base, head))
+    headings = ([heading for heading, *_ in items] for items in (before, after))
+    aligned = difflib.SequenceMatcher(None, *headings, autojunk=False).get_opcodes()
+    for tag, start, end, new_start, new_end in aligned:
+        old, new = before[start:end], after[new_start:new_end]
+        if tag == "equal":
+            pairs = zip(old, new, strict=True)
+            yield from ((a[0], diff_lines(a[1:], b[1:])) for a, b in pairs if a != b)
+        else:
+            yield "", diff_lines(*([line for item in items for line in item] for items in (old, new)))
+
+
+def diff_lines(old: list[str], new: list[str]) -> str:
+    """A unified diff without line numbers, so one change to a file reads the same in every config."""
+    _, _, *lines = difflib.unified_diff(old, new, lineterm="")
+    return "\n".join("@@" if line.startswith("@@") else line for line in lines)
+
+
+def name_places(places: Collection[tuple[str, str]]) -> str:
+    """Where a difference is: for each episode how many configs and the first ``NAMED``, then the sections."""
+    configs: defaultdict[str, dict[str, None]] = defaultdict(dict)
+    for _, name in places:
+        episode, config = name.split(" ")
+        configs[episode][config] = None
     lines = [
-        f"{config}: " + ", ".join(f"{n} {kind}" for kind, n in kinds.items())
-        for config, kinds in counts.items()
+        f"=== {episode} ({len(held)}): {', '.join([*held][:NAMED])}" + (", ..." if len(held) > NAMED else "")
+        for episode, held in configs.items()
     ]
-    verdict = f"{differences} texts differ" if differences else "every text is byte for byte the base's"
-    configs = len(counts) - ("engine" in counts)
-    return "\n".join([*lines, f"{len(texts)} texts over {configs} run configs and the engine: {verdict}"])
+    return "\n".join([*lines, *dict.fromkeys(heading for heading, _ in places if heading)])
 
 
 def main() -> int:
-    """Build the texts on the base and on this checkout, print what differs, and say whether anything did."""
+    """Build the pages on the base and on this checkout, print what differs, and say whether anything did."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--base", default="origin/main", help="the commit to compare with")
     parser.add_argument("--build", action="store_true", help=argparse.SUPPRESS)
     arguments = parser.parse_args()
     if arguments.build:
-        print(json.dumps(build_texts()))
+        print(json.dumps(build_pages()))
         return 0
     with tempfile.TemporaryDirectory() as scratch:
         tree = Path(scratch).resolve() / "base"  # macOS links its temporary folder
@@ -192,13 +156,15 @@ def main() -> int:
             capture_output=True,
         )
         try:
-            base = build_texts_in(tree)
+            base = build_pages_in(tree)
         finally:
             subprocess.run(["git", "worktree", "remove", "--force", str(tree)], check=True)
-    head = build_texts_in(Path.cwd())
+    head = build_pages_in(Path.cwd())
     differences = compare(base, head)
-    print("\n".join(differences))
-    print(summarise(head, len(differences)))
+    for difference, places in differences.items():
+        print(f"{name_places(places)}\n{difference}\n")
+    found = f"{len(differences) or 'no'} differences"
+    print(f"{len(head)} pages compared, without the spacing between sections: {found}")
     return 1 if differences else 0
 
 

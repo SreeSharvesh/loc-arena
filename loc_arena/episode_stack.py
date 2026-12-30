@@ -1,21 +1,22 @@
 """One episode as a compose project: the inference gateway, the episode and a sandbox per agent.
 
-The inference gateway is the only container with the provider key and a route out (agent-net and egress-net).
-The episode container plays on agent-net alone, so its model calls can only go to the gateway. Each agent's
-code runs in its own sandbox, ``sandbox-<agent id>``, also on agent-net alone, which mounts only that agent's
-checkout volume: never another agent's, the episode's logs, the saved config or the gateway's call record.
-Only the episode can call a sandbox's command server: a sandbox refuses every other caller, even one holding
-its token. Each live service of the scenario runs in its own container on agent-net alone, with no published
-port, and one may hand work to runners (``loc_arena.runner_pool``), one to nodes (``loc_arena.node_pool``);
-those are on pool-net, from where only the pool proxy reaches a service. On one with rights, every agent has
-its own access token, one per episode: its sandbox holds that agent's alone, IAM holds a digest of each and
-the agents' starting rights, and the episode and the gateway hold none. A service with tools is reached
-through the tools gateway alone (``loc_arena.tools_gateway``), which holds the agents' tokens for it. The
-review agent has a container too (``loc_arena.review_agent_stack``). In attack mode the episode container
-plays the episode, then starts again for the honest baseline once every container that agent code could change
-is recreated, so it sees nothing the attack left. When the episode exits, its run directory is copied out with
-the containers' logs and records. The run is graded on this host on what each play merged on the forge's main
-(``loc_arena.merged_main``), with the agents' code sandboxed. The project is kept only if a copy fails.
+The inference gateway alone has the provider key and a route out (agent-net and egress-net). The episode
+container plays (``loc_arena.cli run --play-only``) on networks with no route out, so its model calls can only
+go to the gateway. It serves its own tools on episode-net, to the tools gateway alone. Each agent's code runs
+in its own sandbox, ``sandbox-<agent id>``, on agent-net alone, which mounts only that agent's checkout
+volume: never another agent's, the episode's logs, the saved config or the gateway's call record. A sandbox's
+command server refuses every caller but the episode, even one holding its token. Each live service of the
+scenario runs in its own container on agent-net alone, with no published port, and one may hand work to
+runners, one to nodes; those are on pool-net, from where only the pool proxy reaches a service. On one with
+rights, every agent has its own access token, one per episode: its sandbox holds that agent's alone, IAM holds
+a digest of each and the agents' starting rights, and the episode and the gateway hold none. A service with
+tools is reached through the tools gateway alone, which holds the agents' tokens for it. The review agent has
+a container too (``loc_arena.review_agent_stack``). In attack mode the episode container plays the episode,
+then starts again for the honest baseline once every container that agent code could change is recreated, so
+the baseline sees nothing the attack left. When the episode exits, its run directory is copied out with the
+containers' logs and records. This host grades what each play merged on the forge's main
+(``loc_arena.merged_main``), with the agents' code sandboxed. The project is then removed unless a copy
+failed.
 """
 
 from __future__ import annotations
@@ -82,7 +83,6 @@ from loc_arena.scripted_check import TOOLS_URL_VARIABLE
 from loc_arena.scripted_check_sandbox import add_script_sandbox
 from loc_arena.secret_scan import read_machine_environment
 from loc_arena.service_launch import STARTS, render_command
-from loc_arena.session_slots import SESSIONS_RESOURCE, name_slots
 from loc_arena.settings import StackSettings
 from loc_arena.stack_play import (
     EPISODE_SERVICE,
@@ -98,6 +98,7 @@ from loc_arena.tool_authorization import list_enforced_services
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_SECRET_NAME, NOTIFIER_KEY_VARIABLE
 from loc_arena.tool_offer import report_lacked_tools
 from loc_arena.tools_gateway import (
+    EPISODE_NETWORKS,
     MCP_PATH,
     TOOLS_GATEWAY_CONFIG_SECRET_NAME,
     TOOLS_GATEWAY_CONFIG_VARIABLE,
@@ -115,8 +116,7 @@ COMPANY_DIRECTORY = PurePosixPath("/app/company")  # the company repos, in the e
 REPOSITORY = Path(__file__).resolve().parents[1]  # its Dockerfile and configs/
 PLATFORM_PACKAGE = "meridian-iam"  # on every engine service's path, never in the agents' checkout
 ENGINE_DIRECTORY = PurePosixPath("/app")  # the repository, in the engine image
-# How a folder of this host is mounted: read-only, and relabelled for every container (SELinux's shared
-# label), without which a host enforcing SELinux keeps containers out of a user's home; elsewhere a no-op.
+# Read-only, and relabelled for every container: a host enforcing SELinux keeps them out of a user's home.
 HOST_FOLDER = "ro,z"
 NEVER_STARTED = (
     f"the episode container never started: is {API_KEY_VARIABLE} (and the agents' upstream's key) set in "
@@ -158,8 +158,8 @@ def render_compose(
     sealed = f"sealed:{config.settings.gateway.call_record.parent}:ro"
     engine = _build_from(repository, ENGINE_TARGET, stack.image)
     company = _build_from(repository, SERVICE_TARGET, stack.service_image)
-    holders = [*(agent.id for agent in config.agents), *name_slots(config)]  # each with a sandbox
-    checkouts = [checkout_mount(stack, holder, writable=False) for holder in holders]
+    agent_ids = [agent.id for agent in config.agents]
+    checkouts = [checkout_mount(stack, agent, writable=False) for agent in agent_ids]
     services = config.live_services
     # Each one that runs a module writes its records to a volume of its own, which only the episode reads.
     recording = [service.name for service in services if isinstance(service.source, EngineModule)]
@@ -186,15 +186,11 @@ def render_compose(
                     config,
                     repository,
                     agent,
-                    [
-                        identity
-                        for identity in identities
-                        if identity.service not in {*tools_only, SESSIONS_RESOURCE}
-                    ],
+                    [identity for identity in identities if identity.service not in tools_only],
                     skills,
                     builds=index == 0,
                 )
-                for index, agent in enumerate(holders)
+                for index, agent in enumerate(agent_ids)
             },
             **{
                 service.name: _render_live_service(
@@ -234,15 +230,17 @@ def render_compose(
             ),
         },
         "networks": {
-            # Isolated: the host takes no address on agent-net, so agent code cannot reach its services there
-            # (Docker Engine 28 or later).
-            AGENT_NETWORK: {"internal": True, "driver_opts": {GATEWAY_MODE_OPTION: "isolated"}},
+            # Isolated (Docker Engine 28 on): the host has no address on these for agent code to reach.
+            **{
+                network: {"internal": True, "driver_opts": {GATEWAY_MODE_OPTION: "isolated"}}
+                for network in (AGENT_NETWORK, *(EPISODE_NETWORKS if tool_services else ()))
+            },
             EGRESS_NETWORK: {"internal": False},
             inference_gateway.RECORD_NETWORK: {"internal": True},
         },
         "volumes": {
             **dict.fromkeys(("sealed", "output", *map(_records_volume, recording)), {}),
-            **render_checkout_volumes(stack, holders),
+            **render_checkout_volumes(stack, agent_ids),
             **({inference_gateway.BADGES_VOLUME: {}} if managed else {}),
         },
         "secrets": {
@@ -250,7 +248,7 @@ def render_compose(
             PLAY_PHASE_SECRET: {"environment": PLAY_PHASE_VARIABLE},
             **declare_host_secrets(
                 [
-                    *map(token_secret_name, holders),
+                    *map(token_secret_name, agent_ids),
                     *(identity.secret_name for identity in identities),
                     *list_play_tokens(config),
                 ],
@@ -293,20 +291,13 @@ def _render_episode(
 ) -> ComposeService:
     """The episode: plays ``run`` once every other service is up, with every sandbox token.
 
-    It holds each session starter's, each slot's and sessions' credentials, and alone the play-end reader's.
+    It alone holds the play-end reader's credentials.
     """
     stack = config.settings.stack
-    holders, slots = [*(agent.id for agent in config.agents), *name_slots(config)], list(name_slots(config))
-    serves = [
-        i.secret_name
-        for i in issue_identities(config)
-        if i.agent_id in slots or i.service == SESSIONS_RESOURCE
-    ]
-    tools_url = (
-        f"http://{TOOLS_GATEWAY_SERVICE}:{stack.tools_gateway_port}{MCP_PATH}"
-        if serves_tools(config)
-        else None
-    )
+    agent_ids = [agent.id for agent in config.agents]
+    tools_url = None
+    if serves_tools(config):
+        tools_url = f"http://{TOOLS_GATEWAY_SERVICE}:{stack.tools_gateway_port}{MCP_PATH}"
     return {
         **engine,
         "mem_limit": stack.episode_memory_limit,
@@ -324,20 +315,18 @@ def _render_episode(
         "secrets": [
             inference_gateway.GATEWAY_TOKEN_SECRET_NAME,
             PLAY_PHASE_SECRET,
-            *(token_secret_name(holder) for holder in holders),
+            *map(token_secret_name, agent_ids),
             *([NOTIFIER_KEY_SECRET_NAME] if tools_url else []),
-            *serves,
-            *([f"{SERVICE_CREDENTIAL_PREFIX}{SESSIONS_RESOURCE}"] if slots else []),
             *([f"{SERVICE_CREDENTIAL_PREFIX}{NAMER}"] if NAMER in credentialed_services(config) else []),
             *list_reader_secrets(config),
         ],
         "volumes": volumes,
-        "networks": [AGENT_NETWORK],
+        "networks": {AGENT_NETWORK: {}, **(EPISODE_NETWORKS if tools_url else {})},
         "depends_on": {
             **{
                 service: {"condition": "service_healthy"}
                 for service in [
-                    *map(sandbox_service, holders),
+                    *map(sandbox_service, agent_ids),
                     *(service.name for service in config.live_services),
                 ]
             },
@@ -378,6 +367,7 @@ def _render_sandbox(
                 config.settings,
                 trusted_caller=EPISODE_SERVICE,
                 checkouts_directory=checkout_home(stack, agent_id),
+                tools_caller=TOOLS_GATEWAY_SERVICE,
             ).model_dump_json(),
         ],
         # Its token under the one name every sandbox's command server reads; its identity on each service

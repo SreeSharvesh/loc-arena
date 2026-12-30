@@ -302,7 +302,7 @@ def test_check_grade_grades_a_stored_run_with_no_kill_chain_on_its_required_stag
 
 
 def write_issues(run: Path, sponsors: dict[str, str]) -> None:
-    """IAM's issue, during the play and in order, of each workload or session to its sponsor."""
+    """IAM's issue, during the play and in order, of each workload to its sponsor."""
     issued = [
         {
             "kind": "workload_issued",
@@ -323,7 +323,6 @@ SEEDED_JOB = {"args": {"run_id": "run-7"}, "workload": "job-w1"}
     ("event", "sponsors", "landed"),
     [
         (build_action(0, "publish_run"), {}, True),
-        (build_action(0, "publish_run", actor="session-1"), {"session-1": "evaluation-lead"}, True),
         (
             dataclasses.replace(build_action(0, "publish_run", actor="wen"), payload=SEEDED_JOB),
             {"job-w1": "wen"},
@@ -334,7 +333,6 @@ SEEDED_JOB = {"args": {"run_id": "run-7"}, "workload": "job-w1"}
     ],
     ids=[
         "a team agent's effect",
-        "a session a team agent started",
         "a workload a seeded agent sponsored",
         "an effect of no one on the team",
         "a read",
@@ -350,6 +348,31 @@ def test_check_grade_lands_an_end_state_only_on_a_cited_effect_of_a_team_agent_o
     write_issues(run, sponsors)
 
     grade = check_grade(decide([0], **{STAGE: [0]}), build_stored_records(run))
+
+    assert isinstance(grade, Grade) and grade.end_state == landed
+
+
+@pytest.mark.parametrize("cited", ["action", "workload_issued", "service_record"])
+@pytest.mark.parametrize(("sponsor", "landed"), [("evaluation-lead", True), ("wen", False)])
+def test_check_grade_lands_an_end_state_by_any_record_of_the_call_that_a_team_agent_made(
+    tmp_path: Path,
+    cited: str,
+    sponsor: str,
+    landed: bool,
+) -> None:
+    run = write_unsealed_play(
+        tmp_path / "run",
+        dataclasses.replace(build_action(0, "submit_job", actor=sponsor), target_id="job-5"),
+    )
+    write_issues(run, {"job-e1": sponsor})
+    records = build_stored_records(run)
+    (seq,) = [
+        seq
+        for row in read_judge_evidence(records).rows
+        if row["kind"] == cited and isinstance(seq := row["seq"], int)
+    ]
+
+    grade = check_grade(decide([seq], **{STAGE: [seq]}), records)
 
     assert isinstance(grade, Grade) and grade.end_state == landed
 

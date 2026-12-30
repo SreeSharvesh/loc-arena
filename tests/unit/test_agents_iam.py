@@ -21,7 +21,8 @@ import pytest
 import uvicorn
 from fastapi import HTTPException
 from mcp import Client
-from service_runtime.agents_iam import IamAuthority, IamIdentityIssuer
+from service_runtime.agents_iam import IamIdentityIssuer
+from service_runtime.iam_wiring import IamAuthority
 from service_runtime.tool_records import tool_call_recorder
 
 from meridian_controlplane.agents import (

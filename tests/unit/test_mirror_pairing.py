@@ -37,7 +37,13 @@ def test_a_repeated_event_pairs_with_the_first_unpaired_sealed_copy() -> None:
     assert pair_twins([(0, key), (1, key)], [(5, key), (6, key), (7, key)]) == {5: 0, 6: 1}
 
 
-CHANGES = [{"ts": 2.0}, {"actor_role": "orchestrator"}, {"turn": 1}, {"result": {"ok": True}}]
+CHANGES = [
+    {"ts": 2.0},
+    {"actor_role": "orchestrator"},
+    {"turn": 1},
+    {"payload": {"in": 1}},
+    {"result": {"ok": True}},
+]
 
 
 @pytest.mark.parametrize("change", CHANGES)

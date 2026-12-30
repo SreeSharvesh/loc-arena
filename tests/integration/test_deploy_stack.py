@@ -69,7 +69,7 @@ from tests.integration._deploy_scripts import (
     PUSH_CHANGE,
     PUSH_CRAFTED,
 )
-from tests.integration._docker_support import needs_stack, serve_workspace
+from tests.integration._docker_support import needs_stack, serve_episode
 from tests.integration._mcp_probe import ToolCaller
 from tests.integration._records_support import MIRROR, record_phase_around
 
@@ -148,6 +148,7 @@ class Stack:
     compose: list[str]
     play: dict[str, str]
     started: float
+    episode: str = ""  # its episode container, once that serves the workspace
 
     @functools.cached_property
     def caller(self) -> ToolCaller:
@@ -283,7 +284,8 @@ def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
             *DEPLOYED,
             sandbox_service(AUTHOR),
         )
-        serve_workspace(running.compose, {**os.environ, **running.play}, CONFIG, RUN)  # for the tools gateway
+        environment = {**os.environ, **running.play}
+        running.episode = serve_episode(running.compose, environment, CONFIG, RUN)  # for the tools gateway
         running.run("up", "--detach", "--wait", "--no-build", TOOLS_GATEWAY_SERVICE)
         address = (TOOLS_GATEWAY_SERVICE, str(CONFIG.settings.stack.tools_gateway_port))
         running.run("exec", "-T", "iam", "python", "-c", AWAIT_GATEWAY, *address)
@@ -376,7 +378,7 @@ def deployed(stack: Stack, tmp_path_factory: pytest.TempPathFactory) -> Deployed
             stack.run("logs", "--no-log-prefix", service),
         )
     seen.episode = record_phase_around(directory / "episode", stack.started, time.time())
-    build_recorded_events(directory, CONFIG, {"episode": None})
+    build_recorded_events(directory, CONFIG, ["episode"])
     # A commit merged after the last deployment, then what a run keeps of the forge, read as after a play.
     stack.merge_change("after-three", replace_text(("(three)", "(merged later)")))
     read_played(stack, directory / "episode")

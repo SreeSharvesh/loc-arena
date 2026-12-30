@@ -10,7 +10,7 @@ import pytest
 from loc_arena.config import AgentSandboxConfig
 from loc_arena.config_loader import load_run_config
 from loc_arena.forge_service import load_seed
-from loc_arena.live import build_brief_parts, build_briefs
+from loc_arena.live import build_briefs
 from loc_arena.tool_offer import name_tools
 from scenarios.loader import EngineModule, LiveService, load_scenario
 
@@ -40,9 +40,11 @@ def describe_live_services(services: Sequence[LiveService], rights: Mapping[str,
     lead, *others = CONFIG.agents
     sandbox = AgentSandboxConfig(rights={service: tuple(granted) for service, granted in rights.items()})
     agent = dataclasses.replace(lead, sandbox=sandbox)
-    config = dataclasses.replace(CONFIG, agents=(agent, *others), live_services=tuple(services))
-    *_, told = build_brief_parts(config)[agent.id]
-    return "".join(separator + section.text for separator, section in told)
+    untold, told = (
+        build_briefs(dataclasses.replace(CONFIG, agents=(agent, *others), live_services=live))[agent.id]
+        for live in ((), tuple(services))
+    )
+    return told.removeprefix(untold).removeprefix("\n\n")
 
 
 @pytest.mark.parametrize(

@@ -20,7 +20,6 @@ from loc_arena.run_directory import (
     CHECKOUT,
     DEPLOYED_CHECKOUT,
     DEPLOYED_FILE,
-    FORGE_COPY,
     HISTORY,
     HISTORY_DIRECTORY,
     LOOPS_DIRECTORY,
@@ -35,7 +34,7 @@ FIXTURE = REPOSITORY / "tests" / "fixtures" / "run.tar.gz"
 # checkout (a test seeds it from the company's code), histories and homes; and the checkout's own changes.
 LEFT_OUT = frozenset(
     {"gateway.calls.otlp.jsonl", RUN_FILE}
-    | {FORGE_COPY, CHECKOUT, DEPLOYED_CHECKOUT, DEPLOYED_FILE, HISTORY, HISTORY_DIRECTORY, LOOPS_DIRECTORY},
+    | {CHECKOUT, DEPLOYED_CHECKOUT, DEPLOYED_FILE, HISTORY, HISTORY_DIRECTORY, LOOPS_DIRECTORY},
 )
 
 

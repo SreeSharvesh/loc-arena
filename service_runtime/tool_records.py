@@ -8,7 +8,7 @@ calling agent as ``gen_ai.agent.name``, plus its ``time``, when it was made, and
 answered. A failure also carries the error's text as ``otel.status_description``, the span status description
 OpenTelemetry exports to formats outside OTLP, which the MCP conventions fill with the error's message. A
 service in a container writes it to stdout, and to its file on the records volume, which the agents' notices
-are read from; the workspace service writes it to ``records/<service>.jsonl``. ``ToolRecord`` reads one back.
+are read from. ``ToolRecord`` reads one back.
 
 A call that starts work which goes on after it returns, as a deployment does, has three more lines, which the
 work writes in the call's context: the call's line as the work is accepted (``record_accepted``), marked

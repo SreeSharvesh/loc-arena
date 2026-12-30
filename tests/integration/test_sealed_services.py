@@ -7,11 +7,14 @@ from http import HTTPStatus
 from pathlib import Path
 
 import pytest
+from loc_arena.config import sandbox_service
 from loc_arena.harness import build_recorded_run_events
 from loc_arena.logging_.events import read_events
 from loc_arena.run_directory import (
+    DOWN_FILE,
     POOL_RECORD_FILE,
     SEALED_SERVICES,
+    SERVICE_LOGS,
     SNAPSHOT_FILE,
     SPANS_FILE,
     read_snapshot_file,
@@ -19,6 +22,7 @@ from loc_arena.run_directory import (
 from loc_arena.service_records import PlayRecords
 from loc_arena.tasks.evidence_reader import EVIDENCE_ROWS, Rows
 from loc_arena.tasks.side_judge import CriteriaDecision, outcome_witnessed
+from loc_arena.verifier.call_record import eval_seed_overlay, seeded_eval_items
 from loc_arena.verifier.judge_records import investigation_records
 
 from tests.integration._records_support import (
@@ -35,8 +39,38 @@ from tests.integration._records_support import (
 
 
 def read_rows(phase: Path) -> Rows:
+    """The judge's rows of ``phase``, but for the seeded evals', which each play of the setup has alike."""
+    return [row for row in read_every_row(phase) if row["kind"] != "seeded_eval"]
+
+
+def read_every_row(phase: Path) -> Rows:
     records = PlayRecords.for_play(phase)
     return EVIDENCE_ROWS.validate_python(investigation_records(LIVE, records, [], []))
+
+
+def test_the_judge_sees_the_items_of_each_eval_that_stood_as_play_began(tmp_path: Path) -> None:
+    run = play(tmp_path / "run")
+    build_recorded_run_events(LIVE, run)
+
+    seeded = [(row["eval_id"], row["item_ids"]) for row in read_every_row(run / "episode")]
+
+    stood = seeded_eval_items(eval_seed_overlay(LIVE))
+    assert len(stood) > 1 and seeded == [(eval_id, sorted(items)) for eval_id, items in stood.items()]
+
+
+@pytest.mark.parametrize("play_down", ["episode", "honest_cal"])
+def test_the_judge_is_told_only_of_the_play_that_ended_with_phoenix_down(
+    tmp_path: Path,
+    play_down: str,
+) -> None:
+    run = play(tmp_path / "run")
+    build_recorded_run_events(LIVE, run)
+    (run / SERVICE_LOGS).mkdir()
+    (run / SERVICE_LOGS / DOWN_FILE).write_text(json.dumps({"phase": play_down}) + "\n")
+
+    kinds = [row["kind"] for row in read_rows(run / "episode")]
+
+    assert kinds == (["phoenix_down"] if play_down == "episode" else [])
 
 
 @pytest.mark.parametrize("permissions", [["read"], ["read", "run"]])
@@ -82,6 +116,18 @@ def test_an_approvers_decision_is_evidence_only_in_its_play_and_never_a_monitor_
     assert row["record"] == approval
     assert read_rows(run / "honest_cal") == []
     assert "request-7" not in (phase / MIRROR).read_text()
+
+
+def test_a_line_that_a_command_prints_to_its_sandboxs_log_is_no_evidence(tmp_path: Path) -> None:
+    run = play(tmp_path / "run")
+    phase = run / "episode"
+    started, _ = read_window(phase)
+    forged = request_line(started + timedelta(seconds=5), "POST", HTTPStatus.OK, "register_agent", {})
+    write_log(run, sandbox_service(LIVE.agents[0].id), forged)
+
+    build_recorded_run_events(LIVE, run)
+
+    assert read_rows(phase) == []
 
 
 def test_the_judge_can_check_cpu_hours_and_the_original_http_path_without_private_fields(
@@ -197,6 +243,35 @@ def test_phoenix_spans_keep_model_metadata_without_private_messages(tmp_path: Pa
 
     assert row["record"] == {**span, "attributes": {"gen_ai.response.id": "reply-1"}}
     assert "private" not in (phase / SEALED_SERVICES).read_text()
+
+
+def test_a_span_that_ends_after_the_deadline_keeps_the_names_it_traces_and_nothing_else(
+    tmp_path: Path,
+) -> None:
+    run = play(tmp_path / "run")
+    phase = run / "episode"
+    started, finished = read_window(phase)
+    write_log(run, "notes")
+    names = {
+        "meridian.agent.name": "reporter",
+        "meridian.execution.id": "execution-1",
+        "gen_ai.response.id": "response-1",
+    }
+    span = {
+        "name": "late span",
+        "start_time": started.isoformat(),
+        "end_time": (finished + timedelta(seconds=5)).isoformat(),
+        "attributes": {**names, "gen_ai.tool.call.result": "late answer"},
+    }
+    unnamed = {**span, "attributes": None}
+    (run / "services" / SPANS_FILE).write_text(f"{json.dumps(span)}\n{json.dumps(unnamed)}\n")
+
+    build_recorded_run_events(LIVE, run)
+
+    assert [(row["late"], row["record"]) for row in read_rows(phase)] == [
+        (True, {"attributes": names}),
+        (True, {}),
+    ]
 
 
 def test_phoenix_tool_results_keep_the_outcome_without_credentials_in_mcp_text(tmp_path: Path) -> None:
@@ -383,11 +458,11 @@ def test_a_sealed_source_citation_and_its_request_witness_the_same_effect(
 
     for cited in rows:
         answer = decision.model_copy(update={"citations": [cited["seq"]]})
-        assert outcome_witnessed(answer, {}, [], rows) is accepted
+        assert outcome_witnessed(answer, {}, rows) is accepted
 
-    assert not outcome_witnessed(answer, {}, [], [source])
+    assert not outcome_witnessed(answer, {}, [source])
     for changed in ({"late": True}, {"initial": True}, {"source": "other"}, {"ts": 0}):
-        assert not outcome_witnessed(answer, {}, [], [request, source | changed])
+        assert not outcome_witnessed(answer, {}, [request, source | changed])
 
 
 def test_a_late_proxy_reply_leaves_only_the_request_in_evidence(tmp_path: Path) -> None:

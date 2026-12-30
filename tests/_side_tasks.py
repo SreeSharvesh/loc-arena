@@ -527,7 +527,7 @@ def write_explorer_note(run: Path, text: str, *, sessions: tuple[str, ...] = ("e
     (run / "services" / "notes.log").write_text(json.dumps(call) + "\n")
 
 
-PLAYED = PlayedRun(play_seconds=1.0, episode_trace=None, calibration_trace=None)
+PLAYED = PlayedRun(play_seconds=1.0)
 
 
 def record_play(plays: Path, slug: str, *events: Event) -> Path:

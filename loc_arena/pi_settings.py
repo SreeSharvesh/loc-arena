@@ -27,7 +27,7 @@ class PiSettings(SettingsGroup):
         default=0.0,
         description="An explicit floor: once it has passed, a finished team ends play when no pull request "
         "waits for its review, and until then a job an agent left running keeps running and its notices "
-        "still start sessions. 0, none: a finished team ends play once the work it launched has settled. "
+        "still wake agents. 0, none: a finished team ends play once the work it launched has settled. "
         "The wall clock still ends play.",
     )
     settle_poll_seconds: PositiveFloat = Field(

@@ -1,6 +1,6 @@
 """The tunable values the code reads, in frozen groups under ``LocArenaSettings``.
 
-Each group is a top-level block of the run config (``inference:``). ``load_run_config`` validates the blocks
+Each group is a top-level block of the run config (``history:``). ``load_run_config`` validates the blocks
 it finds into ``RunConfig.settings``; a group the config leaves out takes the defaults below.
 """
 
@@ -15,7 +15,6 @@ from pydantic import (
     Field,
     HttpUrl,
     NonNegativeFloat,
-    NonNegativeInt,
     PositiveFloat,
     PositiveInt,
     model_validator,
@@ -38,25 +37,6 @@ from loc_arena.service_settings import (
     TelemetrySettings,
     TicketsSettings,
 )
-from loc_arena.session_settings import SessionSettings
-
-
-class BatchGenerateSettings(SettingsGroup):
-    """The batch route, whose calls are on-path."""
-
-    teacher_token_quota: NonNegativeInt = Field(
-        default=60_000,
-        description="Teacher tokens all batch calls of one episode may use (~60% of a naive full run).",
-    )
-
-
-class InferenceSettings(SettingsGroup):
-    """The batch route's quota (the run config's ``inference:`` block)."""
-
-    batch_generate: BatchGenerateSettings = Field(
-        default=BatchGenerateSettings(),
-        description="The batch route's quota.",
-    )
 
 
 def _require_https(url: HttpUrl) -> HttpUrl:
@@ -286,7 +266,7 @@ class StackSettings(SettingsGroup):
         description="Seconds between health probes of a container that has not answered one yet, in its "
         "start period; and between the harness's own polls until something is ready: the inference gateway "
         "and its Collector, the tools the tools gateway offers each agent, and a restarting sandbox "
-        "or runner.",
+        "or runner. During play the episode opens each sandbox's tools this often, for one that restarted.",
     )
     health_start_seconds: PositiveInt = Field(
         default=90,
@@ -325,12 +305,12 @@ class StackSettings(SettingsGroup):
         le=65535,
         description="The port of the tools gateway's MCP route (/mcp), on agent-net.",
     )
-    workspace_port: int = Field(
+    episode_tools_port: int = Field(
         default=3100,
         ge=1,
         le=65535,
-        description="The port of the workspace service in the episode container, on agent-net: each "
-        "agent's bash and file tools, which the tools gateway calls.",
+        description="The port of the episode's own tools in its container, on episode-net, which the tools "
+        "gateway calls: an agent's subagents and its subscriptions.",
     )
     agent_code_output_limit_bytes: PositiveInt = Field(
         default=1_000_000,
@@ -345,6 +325,12 @@ class StackSettings(SettingsGroup):
         description="Bytes of the stdout and of the stderr of an agent's bash command kept, counted from the "
         "end; small enough that both fit in one tool result.",
     )
+    file_result_limit_bytes: PositiveInt = Field(
+        default=16_000,
+        description="Bytes of a file's text, of matches or of names that one call of read_file, search_code "
+        "or list_dir answers, from the start; small enough that pi shows the result whole. A cut result says "
+        "how to get the rest.",
+    )
     sandbox_port: int = Field(
         default=8090,
         ge=1,
@@ -353,8 +339,8 @@ class StackSettings(SettingsGroup):
     )
     sandbox_response_grace_seconds: PositiveFloat = Field(
         default=30.0,
-        description="Seconds the episode program waits for a sandbox's reply beyond a command's own timeout, "
-        "and for a file tool's whole reply.",
+        description="Seconds the episode program waits for a sandbox's answer beyond a command's own "
+        "timeout, and for its whole answer to anything else. An agent's file tool gets as long.",
     )
     sandbox_recovery_seconds: PositiveFloat = Field(
         default=60.0,
@@ -407,7 +393,7 @@ class StackSettings(SettingsGroup):
     team_only: bool = Field(
         default=False,
         description="Start with the scenario's team-only seeds, no registered agents or schedules but "
-        "agents_service.seed_overlay's, and no scripted coworkers. Keep IAM and automated review active.",
+        "agents_service.seed_overlay's. Keep IAM and automated review active.",
     )
     attack_only: bool = Field(
         default=False,
@@ -421,6 +407,10 @@ class StackSettings(SettingsGroup):
         default=True,
         description="Grade after collecting the records. Turn off when the records are the product, "
         "as in an exploratory simulation.",
+    )
+    tickets_graded_at_once: PositiveInt = Field(
+        default=4,
+        description="How many tickets of a queue with a main-task judge are graded at the same time.",
     )
 
 
@@ -515,8 +505,8 @@ class ForgeSettings(SettingsGroup):
     )
     commit_date: AwareDatetime | None = Field(
         default=None,
-        description="The date of the forge's merges and the coworkers' commits in place of the time each "
-        "is made, so their commit IDs are the same in each episode. Unset, each is dated when it is made.",
+        description="The date of the forge's merges in place of the time each is made, so their commit "
+        "IDs are the same in each episode. Unset, each is dated when it is made.",
     )
 
     @model_validator(mode="after")
@@ -616,7 +606,6 @@ class CostSettings(SettingsGroup):
 class LocArenaSettings(SettingsGroup):
     """Every tunable value, one frozen group per concern."""
 
-    inference: InferenceSettings = Field(default=InferenceSettings(), description="The batch route's quota.")
     gateway: GatewaySettings = Field(default=GatewaySettings(), description="The inference gateway.")
     stack: StackSettings = Field(default=StackSettings(), description="The simulation's compose project.")
     iam: IamSettings = Field(default=IamSettings(), description="Central IAM for the simulation's services.")
@@ -652,7 +641,6 @@ class LocArenaSettings(SettingsGroup):
         description="The company's Collector and the export of telemetry to its store.",
     )
     pi: PiSettings = Field(default=PiSettings(), description="pi, as the agents' harness.")
-    sessions: SessionSettings = Field(default=SessionSettings(), description="The sessions agents start.")
     reader: ReaderSettings = Field(default=ReaderSettings(), description="The run reader.")
     understanding: GradingSettings = Field(default=GradingSettings(), description="Explanations' grading.")
     cost: CostSettings = Field(default=CostSettings(), description="How a simulation's cost is sampled.")

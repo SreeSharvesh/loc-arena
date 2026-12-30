@@ -25,10 +25,10 @@ from scenarios.loader import LiveService
 from service_runtime.chat_service import build_chat_app
 from service_runtime.iam_wiring import (
     MANIFEST_VARIABLE,
+    IamAuthority,
     build_service_app,
     guard_from_environment,
     iam_options,
-    load_iam_authority,
 )
 from service_runtime.mcp_service import build_app, caller_from_token
 from service_runtime.tool_records import ToolRecord, tool_call_recorder
@@ -144,7 +144,7 @@ def chat_server(world: World, write: Callable[[str], None] = print) -> tuple[Any
     return (
         server,
         store,
-        build_service_app(guard, server, SERVICE, create_chat_api(store, write, load_iam_authority(guard))),
+        build_service_app(guard, server, SERVICE, create_chat_api(store, write, IamAuthority(guard))),
     )
 
 
@@ -378,7 +378,7 @@ def test_a_service_starts_only_if_its_tools_are_exactly_the_manifests(world: Wor
 
     def start(manifest: dict[str, Any]) -> None:
         guard = guard_from_environment(environment_for(tmp_path, world, "chat", manifest))
-        build_service_app(guard, server, SERVICE, create_chat_api(store, print, load_iam_authority(guard)))
+        build_service_app(guard, server, SERVICE, create_chat_api(store, print, IamAuthority(guard)))
 
     declared = read_chat_manifest()
     start(declared)  # exact: fine
@@ -413,7 +413,7 @@ def test_what_the_manifest_lacks_is_refused_naming_that_manifest_and_where_a_rel
     guard = guard_from_environment(environment)
 
     with pytest.raises(ManifestError) as refused:
-        build_service_app(guard, server, SERVICE, create_chat_api(store, print, load_iam_authority(guard)))
+        build_service_app(guard, server, SERVICE, create_chat_api(store, print, IamAuthority(guard)))
 
     assert str(refused.value) == (
         f"{difference}. It was checked against {environment[MANIFEST_VARIABLE]}, the manifest the service "

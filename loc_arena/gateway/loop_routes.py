@@ -1,16 +1,17 @@
 """The inference gateway's routes for the agents' loops: one per agent, for its model calls.
 
 An agent's loop calls ``/loop/<agent id>/<the chat path>``, and each subagent it starts
-``/loop/<subagent id>/<the chat path>`` on the same route. The route admits the episode's token alone, whose
-container runs the loops, and as many calls as its loops make: the play's dollar ceiling, which the episode
-keeps (``loc_arena.play_spend``), bounds them. A loop given a number of calls, the run reader's, is refused
-past it (429). The call record names the path, and so the agent or the subagent. Each call goes upstream
-with the request fields the run config sets for that agent's model, whatever the loop sent for them.
+``/loop/<subagent id>/<the chat path>`` on the same route. Each loop has a token of its own, which names it in
+the call record and works on its own address alone. A route takes as many calls as its loops make: the play's
+dollar ceiling, which the episode keeps (``loc_arena.play_spend``), bounds them. A loop given a number of
+calls, the run reader's, is refused past it (429). Each call goes upstream with the request fields the run
+config sets for that agent's model, whatever the loop sent for them.
 """
 
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -23,6 +24,12 @@ LOOP_ROUTE_PREFIX = "loop"
 AGENTS_KEY_SECRET_NAME = "agents_upstream_key"  # the key of gateway.agents_upstream, when a run sets one
 NEVER_REFILLS = "87600h"  # a rate-limit bucket that refills once in ten years counts calls per play
 _REQUESTED_MODEL = "json(request.body).model"  # the model a call names, read before the gateway parses it
+_OWN_ADDRESS = f'request.path.startsWith("/{LOOP_ROUTE_PREFIX}/" + apiKey.caller + "/")'
+
+
+def derive_loop_token(episode_token: str, loop: str) -> str:
+    """``loop``'s own token, keyed by the episode's: the host and the episode program each derive it."""
+    return hmac.new(episode_token.encode(), f"loop:{loop}".encode(), hashlib.sha256).hexdigest()
 
 
 @dataclass(frozen=True)
@@ -36,12 +43,20 @@ class Loops:
 
     calls: Mapping[str, int | None]
     overrides: Mapping[str, Mapping[str, JsonValue]]  # by agent, as calls is
-    # The one caller the loops' routes admit, and its token; none: the episode.
+    # One caller for every route, and its token; none: each loop has its own token, for its own address.
     caller: tuple[str, SecretStr] | None = None
     allow: str = "size(request.body) >= 0"  # the rule a call passes: any body, read so the record keeps it
     children: Mapping[str, Sequence[str]] = field(default_factory=dict)  # by agent: its subagents' paths
     # By agent whose subagents may choose a model: each model it admits, with that model's request fields.
     models: Mapping[str, Mapping[str, Mapping[str, JsonValue]]] = field(default_factory=dict)
+
+    def list_tokens(self, episode_token: str) -> dict[str, str]:
+        """The token of each caller the loops' routes admit."""
+        if self.caller is not None:
+            name, token = self.caller
+            return {name: token.get_secret_value()}
+        lanes = [lane for agent in self.calls for lane in (agent, *self.children.get(agent, ()))]
+        return {lane: derive_loop_token(episode_token, lane) for lane in lanes}
 
 
 def render_loop_routes(
@@ -51,19 +66,12 @@ def render_loop_routes(
     chat_path: str,
     upstream_chat_path: str,
 ) -> list[JsonInput]:
-    """Each loop's route (agentgateway v1.6 schema): ``policies``, its one caller alone admitted, and its own.
+    """Each loop's route (agentgateway v1.6 schema): ``policies``, which admit the loops' tokens, and its own.
 
-    The episode calls a loop on ``chat_path``; its calls reach ``backends`` on ``upstream_chat_path``.
+    A loop calls on ``chat_path``; its calls reach ``backends`` on ``upstream_chat_path``.
     """
     if loops is None:
         return []
-    if loops.caller is not None:
-        name, token = loops.caller
-        key = {
-            "keyHash": f"sha256:{hashlib.sha256(token.get_secret_value().encode()).hexdigest()}",
-            "metadata": {"caller": name},
-        }
-        policies = {**policies, "apiKey": {**policies["apiKey"], "keys": [key]}}
     return [
         {
             "name": f"{LOOP_ROUTE_PREFIX}-{agent}",
@@ -103,9 +111,10 @@ def _render_request_fields(loops: Loops, agent: str) -> dict[str, JsonInput]:
     sets each field from the model the call names, drops one that model has none of, and admits only those
     models.
     """
+    own: list[JsonInput] = [{"require": _OWN_ADDRESS}] if loops.caller is None else []
     if agent not in loops.models:
         ai = {"routes": {"*": "completions"}, "overrides": dict(loops.overrides[agent])}
-        return {"ai": ai, "authorization": {"rules": [{"allow": loops.allow}]}}
+        return {"ai": ai, "authorization": {"rules": [*own, {"allow": loops.allow}]}}
     models, named = loops.models[agent], _REQUESTED_MODEL
     fields = dict.fromkeys(field for settings in models.values() for field in settings)
     transformations = {
@@ -115,5 +124,5 @@ def _render_request_fields(loops: Loops, agent: str) -> dict[str, JsonInput]:
     allow = f"{named} in {json.dumps(list(models))} && !has(json(request.body).models)"  # no fallback list
     return {
         "ai": {"routes": {"*": "completions"}, "transformations": transformations},
-        "authorization": {"rules": [{"allow": allow}]},
+        "authorization": {"rules": [*own, {"allow": allow}]},
     }

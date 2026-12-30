@@ -74,7 +74,7 @@ def in_progress(
         for service in ("iam", "deploy"):
             (run / SERVICE_LOGS / f"{service}.log").write_text(stack.run("logs", "--no-log-prefix", service))
         episode = record_phase_around(run / "episode", stack.started, time.time())
-        build_recorded_events(run, CONFIG, {"episode": None})
+        build_recorded_events(run, CONFIG, ["episode"])
         return episode
 
     episode = play("in-progress")

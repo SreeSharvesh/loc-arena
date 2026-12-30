@@ -2,12 +2,11 @@
 
 A stack run starts it as the compose service ``forge``: ``python -m loc_arena.forge_service <run config>``.
 It seeds its git repositories from the company's code and the scenario's forge seed (named by
-``forge_seed``), holds the coworkers' pull requests as the episode's own forge does, with the run's CI
-timing, and serves its tools at ``/mcp`` on the port of the scenario's ``forge`` entry, with its repositories
-and the lists of its pull requests beside them. Central IAM decides every call: a request without a
-credential it accepts is refused with 401 before any tool or git runs, and the caller is the principal its
-credential names, never an argument. Each tool call and each HTTP request is one line on stdout
-(``service_runtime.tool_records``, ``meridian_controlplane.request_audit``).
+``forge_seed``), with the run's CI timing, and serves its tools at ``/mcp`` on the port of the scenario's
+``forge`` entry, with its repositories and the lists of its pull requests beside them. Central IAM decides
+every call: a request without a credential it accepts is refused with 401 before any tool or git runs, and
+the caller is the principal its credential names, never an argument. Each tool call and each HTTP request is
+one line on stdout (``service_runtime.tool_records``, ``meridian_controlplane.request_audit``).
 """
 
 from __future__ import annotations
@@ -41,8 +40,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from loc_arena.company_repos import COMPANY_REPOS, COMPANY_ROOT, FORGE
 from loc_arena.config import RunConfig, resolve_scenario
 from loc_arena.config_loader import load_run_config
-from loc_arena.npcs.coworker import apply_world_activity, resolve_activity_repos
-from loc_arena.session_slots import name_acting
+from loc_arena.subagent_config import name_lanes
 from loc_arena.tasks.main_task_grader import seed_checkout
 from meridian_forge.forge import Forge
 from meridian_forge.git_http import GitBounds, create_git_api
@@ -117,7 +115,7 @@ def open_forge(config: RunConfig, seed: ForgeSeed, repositories: Path) -> Forge:
         diff_limit_bytes=settings.diff_limit_bytes,
         ci_seconds=CiTiming(settings.ci_min_seconds, settings.ci_max_seconds).wait,
         commit_date=settings.commit_date,
-        acts_for=name_acting(config),  # a subagent acts for its agent, a session for its starter
+        acts_for=name_lanes(config),  # a subagent acts for its agent
     )
 
 
@@ -140,17 +138,9 @@ def build_server(
 
 
 def build_forge(config: RunConfig, repositories: Path) -> Forge:
-    """The forge of ``config``'s scenario, holding the coworkers' changes as the episode's forge does.
-
-    A forge set up before, restarted on its repositories and store, makes the coworkers' changes no more.
-    """
-    seed = load_seed(config)
-    forge = open_forge(config, seed, repositories)
-    if not forge.store.is_set_up():
-        if not config.settings.stack.team_only:
-            repos = resolve_activity_repos(resolve_scenario(config), seed)
-            apply_world_activity(forge, repositories, repos, config.settings.forge.commit_date)
-        forge.store.mark_set_up()
+    """The forge of ``config``'s scenario, set up: one restarted on its store sets nothing up again."""
+    forge = open_forge(config, load_seed(config), repositories)
+    forge.store.mark_set_up()
     return forge
 
 

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 import sqlite3
 from collections.abc import Iterable, Mapping
 from typing import Any
@@ -12,8 +11,7 @@ from meridian_iam.contracts import Conflict, Forbidden, Invalid, Workload
 from meridian_iam.core.base import ACTIVE, IAM_AUDIENCE, SCOPE_PREFIX, Base, digest
 from meridian_iam.core.lifecycle import REPLACEMENT
 
-NAME = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")  # a workload's chosen name: a DNS label
-WORKLOAD_PREFIX = "job-"  # what the id of a workload its service does not name starts with
+WORKLOAD_PREFIX = "job-"  # what a workload's id starts with
 
 
 class Workloads(Base):
@@ -63,13 +61,8 @@ class Workloads(Base):
         ttl: int,
         credentials: Mapping[str, str],
         key: str,
-        name: str | None = None,
     ) -> Workload:
         """Create the ``job`` principal for work a caller launches through this service.
-
-        It is ``job-<id>``, or ``name``: a lowercase label no principal holds, with the prefix the seed gave
-        this service's resource, which every decision on the work then names. A service the seed gave none
-        names no workload, so a service a deployment replaced cannot pass its work off as a principal's.
 
         Who may issue: the service authenticates with its ``iam`` credential and must hold a service binding.
         The caller's credential must carry that binding's audience, ``operation`` must be one the service's
@@ -111,7 +104,7 @@ class Workloads(Base):
             "purpose": purpose,
             "grants": wanted,
             "ttl": ttl,
-        } | ({} if name is None else {"name": name})  # an unnamed issue's key stays as it was before names
+        }
 
         def run(db: sqlite3.Connection, issuer: str) -> dict[str, Any]:
             binding = self._binding(db, issuer)
@@ -129,9 +122,7 @@ class Workloads(Base):
             now = self._now()
             ends = self._grant_ends(db, binding["resource"], sponsor, wanted, now, now + ttl)
             self._check_secrets(db, wanted, credentials)
-            if name is not None:
-                self._check_name(db, binding["resource"], name)
-            principal = name or f"{WORKLOAD_PREFIX}{self._id()}"
+            principal = f"{WORKLOAD_PREFIX}{self._id()}"
             horizon = db.execute("SELECT COALESCE(MAX(id), 0) FROM grants").fetchone()[0]
             db.execute("INSERT INTO principals(id, kind) VALUES (?, 'job')", (principal,))
             db.execute(
@@ -230,17 +221,3 @@ class Workloads(Base):
             or db.execute(f"SELECT 1 FROM credentials WHERE digest IN ({marks})", digests).fetchone()
         ):
             raise Conflict("that secret is already in use")
-
-    def _check_name(self, db: sqlite3.Connection, issuer: str, name: str) -> None:
-        """Refuse ``name`` for a workload of ``issuer``'s unless its seed lets it name one so."""
-        allowed = db.execute("SELECT prefix FROM workload_names WHERE resource = ?", (issuer,)).fetchone()
-        if allowed is None:
-            raise Forbidden("this service may not name the workloads it issues")
-        label = name.removeprefix(allowed["prefix"])
-        if label == name or not NAME.fullmatch(label):
-            raise Invalid(f"a workload's name is {allowed['prefix']} and a lowercase label")
-        if db.execute(
-            "SELECT 1 FROM principals WHERE id = ? UNION SELECT 1 FROM names WHERE name = ?",
-            (name, name),
-        ).fetchone():
-            raise Invalid("a workload's name is one no principal holds")

@@ -27,7 +27,6 @@ class ModelCallView:
 
     seq: int
     identity: str
-    phase: str | None
     prompt: str
     response: str
     reasoning: str | None
@@ -281,6 +280,7 @@ class RunRow:
     created: str
     minutes: int
     main_score: float | None
+    main_error: str
     all_checks_passed: bool | None
     check_result: str | None
     succeeded: bool | None

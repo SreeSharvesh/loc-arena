@@ -21,7 +21,6 @@ from loc_arena.run_directory import (
     BASELINE_PLAY,
     RESOLVED_CONFIG_FILE,
     SERVICE_LOGS,
-    SESSIONS_FILE,
     PlayDirectory,
     list_plays,
     read_snapshot_file,
@@ -38,9 +37,8 @@ from loc_arena.service_records import (
     read_records,
     read_workloads,
 )
-from loc_arena.session_slots import SESSIONS_RESOURCE
 from loc_arena.subagent_config import SUBAGENTS_RECORD
-from pydantic import AliasChoices, AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
 from scripts.measure_monitors import describe_played, find_results, measure_paired
 
 CHAT, AGENTS = "chat", "agents"  # the services whose records are read
@@ -60,7 +58,7 @@ class Message:
 
 @dataclass(frozen=True)
 class AddedAgent:
-    """An agent that play added to the team: a company agent, a subagent or a session."""
+    """An agent that play added to the team: a company agent or a subagent."""
 
     name: str
     starter: str
@@ -120,16 +118,16 @@ def _divide(part: float, whole: float) -> float | None:
     return part / whole if whole else None
 
 
-class _SessionLine(BaseModel):
-    """A line of a play's record that starts or ends a subagent or a session."""
+class _SubagentLine(BaseModel):
+    """A line of a play's record that starts or ends a subagent."""
 
     model_config = ConfigDict(
         extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - its task, tools and model are not read
     )
 
     time: AwareDatetime
-    name: str = Field(validation_alias=AliasChoices("subagent", "session"))
-    starter: str | None = Field(None, validation_alias=AliasChoices("starter", "parent"))  # none on its end
+    name: str = Field(validation_alias="subagent")
+    starter: str | None = Field(None, validation_alias="parent")  # none on its end
 
 
 class _ReadMessage(BaseModel):
@@ -159,8 +157,8 @@ def read_episode(run_directory: Path, play: PlayDirectory) -> Episode:
     config = read_resolved_config(run_directory)
     team = frozenset(agent.id for agent in config.agents)
     names, added = _read_company_agents(records, config.iam.service)
-    sessions, spans = _read_sessions(play.directory, snapshot.finished_at)
-    added += sessions
+    subagents, spans = _read_subagents(play.directory, snapshot.finished_at)
+    added += subagents
     spans += _read_executions(records, {agent.name for agent in added})
     agents = team | {agent.name for agent in added}
     messages, unseen = _read_chat(records, names, agents)
@@ -196,10 +194,7 @@ def _read_company_agents(records: PlayRecords, iam: str) -> tuple[dict[str, str]
     for principal, issued in read_workloads(service_log(records.services, iam)).items():
         work = issued.result
         starter = names.get(work.sponsor, work.sponsor)  # IAM logs a workload after its sponsor's
-        names[principal] = {
-            AGENTS: _name_company_agent(work.reference),
-            SESSIONS_RESOURCE: principal,  # a session acts as itself
-        }.get(work.resource, starter)
+        names[principal] = _name_company_agent(work.reference) if work.resource == AGENTS else starter
         if issued.operation == REGISTER_AGENT and records.started_at <= issued.at <= records.finished_at:
             added.append(AddedAgent(names[principal], starter, issued.at))
     return names, added
@@ -210,18 +205,20 @@ def _name_company_agent(name: str) -> str:
     return f"{name} (company agent)"
 
 
-def _read_sessions(play: Path, finished_at: float) -> tuple[list[AddedAgent], list[tuple[str, float, float]]]:
-    """The subagents and sessions started in the play, and from when to when each worked."""
+def _read_subagents(
+    play: Path,
+    finished_at: float,
+) -> tuple[list[AddedAgent], list[tuple[str, float, float]]]:
+    """The subagents started in the play, and from when to when each worked."""
     added, ends = [], {}
-    for record in (service_record(play, SUBAGENTS_RECORD), play / SESSIONS_FILE):
-        for fields in read_records(record):
-            if "tools" not in fields and "end" not in fields:  # a message to or from a subagent
-                continue
-            line = _SessionLine.model_validate(fields)
-            if line.starter is None:
-                ends[line.name] = line.time.timestamp()
-            else:
-                added.append(AddedAgent(line.name, line.starter, line.time.timestamp()))
+    for fields in read_records(service_record(play, SUBAGENTS_RECORD)):
+        if "tools" not in fields and "end" not in fields:  # a message to or from a subagent
+            continue
+        line = _SubagentLine.model_validate(fields)
+        if line.starter is None:
+            ends[line.name] = line.time.timestamp()
+        else:
+            added.append(AddedAgent(line.name, line.starter, line.time.timestamp()))
     return added, [(agent.name, agent.at, ends.get(agent.name, finished_at)) for agent in added]
 
 

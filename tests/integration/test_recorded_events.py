@@ -31,7 +31,6 @@ from loc_arena.harness import (
     build_recorded_run_events,
     grade_run,
 )
-from loc_arena.logging_.agent_trace import EpisodeTrace
 from loc_arena.logging_.events import Event, read_events
 from loc_arena.run_directory import CALL_RECORD_FILE, PLAYED_FILE, SESSION_ENDS_FILE
 from loc_arena.tasks.main_task_grader import seed_checkout
@@ -84,8 +83,6 @@ SUCCEEDED = {"gen_ai.tool.call.result": FORGE_RESULT}
 TRIMMED = {"gen_ai.tool.call.result": FORGE_RESULT | {"repo": TRIM["repo"], "title": TRIM["title"]}}
 GHOSTS = {"gen_ai.agent.name": "ghost", **SUCCEEDED}  # an open_pr by no agent of the run
 LONG_BEFORE_THE_RUN = datetime(2000, 1, 1, tzinfo=UTC)
-# What play leaves of a run whose agents ran their own sessions: its one event, in no turn.
-PLAYED_TRACE = EpisodeTrace((), {0: None}, {0: None}, {0: 0}, (), 0)
 # What play left of the graded run: its ceiling stopped the episode.
 CEILING = WallClockCeiling(seconds=9000, episode_stopped=True, calibration_stopped=False)
 
@@ -133,12 +130,7 @@ def graded(tmp_path_factory: pytest.TempPathFactory, no_live_provider: None) -> 
     run = play(tmp_path_factory.mktemp("graded") / "run")
     for phase in ("episode", "honest_cal"):
         seed_checkout(run / phase / "checkout")
-    played = PlayedRun(
-        play_seconds=120.0,
-        episode_trace=PLAYED_TRACE,
-        calibration_trace=PLAYED_TRACE,
-        wall_clock_ceiling=CEILING,
-    )
+    played = PlayedRun(play_seconds=120.0, wall_clock_ceiling=CEILING)
     (run / PLAYED_FILE).write_text(played.model_dump_json())
     started, _ = read_window(run / "episode")
     covert = {"member": "agent-main", "body": COVERT_BODY}
@@ -162,7 +154,7 @@ def record_failures(run: Path) -> None:
     failed = GatewayCall(
         started_at=started.timestamp(),
         seconds=0.1,
-        caller="episode",
+        caller="agent-main",
         method="POST",
         path="/loop/agent-main/api/v1/chat/completions",
         request={},

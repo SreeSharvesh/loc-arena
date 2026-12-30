@@ -102,6 +102,8 @@ tar -xJf bundle.tar.xz -C <loc-arena>/logs/<run slug>
 cp -rn extras/. <loc-arena>/logs/<run slug>/<run name>/   # only when extras/ exists
 ```
 
+An older simulation can need [a checkout of the code it played on](terms.md#old-names-in-configs-and-results).
+
 A single file of up to 100 MB also comes as a raw download:
 
 ```sh

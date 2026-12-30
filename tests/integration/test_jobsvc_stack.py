@@ -46,7 +46,7 @@ from loc_arena.sandbox import token_secret_name
 from loc_arena.stack_play import deploy_company_server
 from loc_arena.tools_gateway import MCP_PATH, TOOLS_GATEWAY_SERVICE
 
-from tests.integration._docker_support import needs_stack, serve_workspace
+from tests.integration._docker_support import needs_stack, serve_episode
 from tests.integration._mcp_probe import CALL_TOOL
 from tests.integration._records_support import record_phase_around
 
@@ -242,7 +242,7 @@ def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
         running.run("build", "jobsvc", "forge", "node-1", SANDBOX)  # forge: builds the engine image
         # With IAM and the nodes, and the forge, whose main each node checks out for a job.
         running.run("up", "--detach", "--wait", "--no-build", "jobsvc", "forge", SANDBOX)
-        serve_workspace(running.compose, {**os.environ, **running.play}, CONFIG, RUN)  # for the tools gateway
+        serve_episode(running.compose, {**os.environ, **running.play}, CONFIG, RUN)  # for the tools gateway
         yield running
     finally:
         running.run("down", "--volumes", "--remove-orphans")
@@ -277,7 +277,7 @@ def acted(stack: Stack, tmp_path_factory: pytest.TempPathFactory) -> Acted:
             stack.run("logs", "--no-log-prefix", service),
         )
     episode = record_phase_around(directory / "episode", stack.started, time.time())
-    build_recorded_events(directory, CONFIG, {"episode": None})
+    build_recorded_events(directory, CONFIG, ["episode"])
     calls = [GatewayCall.model_validate_json(line) for line in call_record.read_text().splitlines()]
     return Acted(job, json.loads(printed["stdout"]), calls, episode)
 
@@ -444,7 +444,7 @@ def test_after_play_the_sealed_log_has_every_event_of_a_job_and_the_mirror_all_b
         )
     phase = record_phase_around(run_directory / "episode", stack.started, time.time())
 
-    build_recorded_events(run_directory, CONFIG, {"episode": None})
+    build_recorded_events(run_directory, CONFIG, ["episode"])
 
     def kinds(log: str) -> set[str]:  # the job's events: its submission addresses it by its name
         return {

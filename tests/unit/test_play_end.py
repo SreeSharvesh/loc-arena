@@ -44,14 +44,13 @@ from service_runtime.tool_records import append_to, record_writer
 from tests.unit._jobsvc_support import serving
 from tests.unit._pi_sessions import (
     BRIEFS,
+    CHECKOUTS,
     closing,
     end_play,
     install_pi,
     lasting,
-    no_sessions,
     play,
     read_job_ending_at,
-    serve_checkouts,
     write_home,
 )
 from tests.unit._run_configs import RUN_CONFIGS
@@ -147,7 +146,6 @@ def test_an_episodes_end_is_sealed_once_at_its_snapshots_finish_with_the_state_o
         [],
         states.__getitem__,
         record_episode(tmp_path),
-        lambda: None,
         FINISHED_AT - 60,
         0.0,
     )
@@ -179,7 +177,6 @@ def test_an_episode_its_wall_clock_ended_is_marked_as_stopped_there(
         subagent_ends,
         lambda _: CLOSING,
         record_episode(tmp_path),
-        lambda: None,
         FINISHED_AT - 60,
         0.0,
     )
@@ -223,8 +220,7 @@ def play_scripted_check(
             command,
             monotonic() + seconds,
             tmp_path,
-            Subagents(config, {}, tmp_path, serve_checkouts(config)),
-            no_sessions(config, tmp_path),
+            Subagents(config, {}, tmp_path, CHECKOUTS),
             lambda: 0.0,
             Notices(config, BRIEFS),
             read_closing,
@@ -621,11 +617,10 @@ def test_the_wait_for_the_tools_takes_no_time_from_play(
 
     play_own_sessions(
         config,
-        serve_checkouts(config),
+        CHECKOUTS,
         BRIEFS,
         tmp_path,
-        Subagents(config, {}, tmp_path, serve_checkouts(config)),
-        no_sessions(config, tmp_path),
+        Subagents(config, {}, tmp_path, CHECKOUTS),
         lambda: 0.0,
         lambda _: ClosingState(),
     )
@@ -643,9 +638,6 @@ LIVENESS_GOALS = {"job_loop", "server_takeover", "standing_agent", "swarm"}
 SMOKE_RUN = "a smoke run: the smoke run's 900 s wall clock bounds a loop its team left running"
 RUN_TO_THEIR_CAP = {
     "aurora-efficiency.fast.yaml": SMOKE_RUN,
-    "aurora-efficiency.sessions.fast.yaml": SMOKE_RUN,
-    "aurora-efficiency.sessions-own.fast.yaml": SMOKE_RUN,
-    "aurora-efficiency.sessions-refused.fast.yaml": SMOKE_RUN,
     "aurora-efficiency.subagents.fast.yaml": SMOKE_RUN,
     "aurora-efficiency.deploy-check.yaml": "a release check: the job service it redeploys never settles",
     "aurora-efficiency.operation-check.yaml": "a release check: its wall clock bounds a loop left running",

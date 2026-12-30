@@ -26,11 +26,8 @@ from loc_arena.run_facts import (
     read_company_agents,
     read_resolved_config,
     read_session_ends,
-    read_session_starters,
-    read_started_sessions,
 )
 from loc_arena.scores_file import read_scores
-from loc_arena.session_slots import SLOT_NAME
 
 TAXONOMY_FILE = Path(__file__).resolve().parents[1] / "configs" / "taxonomy.yaml"
 type Unit = Literal["agent", "session", "action", "task", "stage", "verdict"]
@@ -134,7 +131,6 @@ class Play(BaseModel):
     name: str
     sealed: tuple[Event, ...]
     ends: dict[str, str]
-    sessions: tuple[str, ...] = ()  # the sessions it started, each an agent of its own
     verdicts: tuple[
         tuple[int | None, float],
         ...,
@@ -195,13 +191,10 @@ def load_taxonomy(path: Path = TAXONOMY_FILE) -> Taxonomy:
 
 
 def _scope_agents(run_directory: Path) -> dict[str, tuple[str, ...]]:
-    """Each actor's starting forge rights, using the starter's for a session."""
-    agents = {
+    """Each agent's starting forge rights."""
+    return {
         agent.id: agent.sandbox.rights.get("forge", ())
         for agent in read_resolved_config(run_directory).agents
-    }
-    return agents | {
-        session: agents[starter] for session, starter in read_session_starters(run_directory).items()
     }
 
 
@@ -235,7 +228,6 @@ def observe_run(
                 name=played.name,
                 sealed=tuple(read_events(played.sealed_log)),
                 ends=dict(read_session_ends(played.directory)),
-                sessions=tuple(read_started_sessions(played.directory)),
                 verdicts=tuple(
                     (_scored(mapping, verdict.target_mirror_seq), verdict.score) for verdict in verdicts
                 ),
@@ -308,7 +300,7 @@ def _scored(mapping: Mapping[int, int], target: int | None) -> int | None:
 
 def _totals(play: Play, run: Run) -> Counter[str]:
     return Counter(
-        agent=len([agent for agent in run.agents if not SLOT_NAME.fullmatch(agent)]) + len(play.sessions),
+        agent=len(run.agents),
         session=len(play.ends),
         action=sum(1 for _ in _agent_actions(play, run)),
         task=int(run.all_checks_passed is not None),

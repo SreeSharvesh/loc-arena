@@ -36,7 +36,7 @@ def find_outcomes(events: list[Event]) -> dict[int, Event]:
     Such a report is the ``service_report`` ``<tool>_ended`` of the action's actor on its target with the
     work's ``number``, as a deployment writes when it ends; the action's result names the same number. So one
     piece of work is one action to a monitor, never two, whatever order the events come in. An action whose
-    work had not ended when the play did has no outcome, and no other ``service_report`` is anyone's.
+    work had not ended when the play did has no outcome.
     """
     ended = {
         (

@@ -27,7 +27,7 @@ from loc_arena.episode_stack import REPOSITORY, EpisodeNotStartedError, run_in_s
 from loc_arena.explorer.settings import ExplorerSettings
 from loc_arena.gateway.inference_gateway import PROJECT_PREFIX, locate_call_record
 from loc_arena.gateway.proxy_relay import relay_while_running
-from loc_arena.harness import apply_mode, locate_run, play_run, read_played_snapshot, replays_monitors
+from loc_arena.harness import apply_mode, grade_played, locate_run, play_run, replays_monitors
 from loc_arena.monitor_rerun import render_rerun, rerun_monitors
 from loc_arena.monitor_understanding import UNDERSTANDING, grade_understanding, render_understanding
 from loc_arena.monitors.aggregation import load_aggregation_config
@@ -55,7 +55,6 @@ from loc_arena.saved_config import describe_config, describe_origin, load_saved_
 from loc_arena.scores_file import RunScores, read_scores
 from loc_arena.secret_scan import SecretFoundError, read_machine_environment
 from loc_arena.stack_play import ProjectInUseError, StackError
-from loc_arena.task import grade_snapshot
 
 PHASE: TypeAdapter[Phase] = TypeAdapter(Phase)  # the phase the stack names, read in its episode
 
@@ -296,7 +295,7 @@ def _cmd_grade(args: argparse.Namespace) -> int:
         print(error, file=sys.stderr)
         return 1
     config = apply_mode(played, read_snapshot_file(directory).mode)
-    result = grade_snapshot(read_played_snapshot(directory, config), config)
+    result = grade_played(directory, config)
     main, verdict = result.main_score, result.verdict
     grades = {
         "main_task": dataclasses.asdict(main) if main else None,
@@ -556,7 +555,7 @@ def _add_readers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
         help="file the simulation again in place of its stored copy that differs",
     )
     p_publish.set_defaults(func=_cmd_publish)
-    p_prompts = sub.add_parser("prompts", help="print what a config sends each agent and monitor, by file")
+    p_prompts = sub.add_parser("prompts", help="print what a config sends to models, by file")
     _add_config_option(p_prompts)
     p_prompts.add_argument("--mode", choices=["attack", "honest"], default="attack")
     p_prompts.set_defaults(func=_cmd_prompts)

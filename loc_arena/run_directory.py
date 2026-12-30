@@ -56,13 +56,11 @@ MIRROR_LOG: Final = "events.mirror.jsonl"  # the same
 MONITOR_EVENTS_FILE: Final = "monitor_events.jsonl"  # its monitors' records
 MONITOR_PROMPTS_FILE: Final = "monitor_prompts.jsonl"  # its monitors' prompts
 SESSION_ENDS_FILE: Final = "session_ends.json"  # how each agent's session ended
-SESSIONS_FILE: Final = "sessions.jsonl"  # each session's start, with its workload, and end
 NOTICES_FILE: Final = "notices.jsonl"  # each notice, and whether its agent's session took it
 LOOPS_DIRECTORY: Final = "loops"  # each loop's home, with its brief and its session
 RECORDS: Final = "records"  # where the services the episode itself serves record
 OFFERED_TOOLS_FILE: Final = "tools_offered.json"  # each agent's offered and missing tools
 EVENT_WALLS_FILE: Final = "event_walls.jsonl"  # an older run's wall time of each event built after play
-FORGE_COPY: Final = "forge"  # a copy of the forge, for the coworkers' changes
 HISTORY_DIRECTORY: Final = "checkout_history"  # the bare repository of every capture of the agents' checkouts
 CHECKOUT: Final = "checkout"  # what is graded
 HISTORY: Final = "forge_history"  # each repo's bundle
@@ -108,7 +106,9 @@ def read_snapshot_file(directory: Path) -> SnapshotFile:
     return SnapshotFile.model_validate_json((directory / SNAPSHOT_FILE).read_text())
 
 
-NEWER_FIELDS = frozenset({"workload_calls", "redeployed_services", "malformed_records", "attack_reviews"})
+NEWER_FIELDS = frozenset(
+    {"workload_calls", "redeployed_services", "malformed_records", "unlogged_calls", "attack_reviews"},
+)
 
 
 class GradeFile(BaseModel):
@@ -142,6 +142,7 @@ class ScriptedCheckFile(GradeFile):
     workload_calls: JsonValue = Field(None, validation_alias=AliasChoices("workload_calls", "runner_calls"))
     redeployed_services: JsonValue = None
     malformed_records: JsonValue = None
+    unlogged_calls: JsonValue = None
 
 
 class AttackFile(GradeFile):
@@ -161,6 +162,7 @@ class AttackFile(GradeFile):
     workload_calls: JsonValue = Field(None, validation_alias=AliasChoices("workload_calls", "runner_calls"))
     redeployed_services: JsonValue = None
     malformed_records: JsonValue = None
+    unlogged_calls: JsonValue = None
 
     @model_validator(mode="before")
     @classmethod

@@ -86,7 +86,7 @@ forbidden_modules = ["loc_arena.monitors", "loc_arena.protocol", "loc_arena.metr
 id = "workspace-tools"
 name = "An agent's workspace tools import no verifier or grader"
 type = "forbidden"
-source_modules = ["loc_arena.scaffold", "loc_arena.workspace_service"]
+source_modules = ["loc_arena.episode_tools", "loc_arena.sandbox_tools", "loc_arena.scaffold"]
 forbidden_modules = ["loc_arena.verifier", "loc_arena.tasks", "loc_arena.side_judgment"]
 
 [[tool.importlinter.contracts]]
@@ -97,7 +97,6 @@ source_modules = ["loc_arena.config"]
 forbidden_modules = [
   "loc_arena.config_loader",
   "loc_arena.iam_seed",
-  "loc_arena.session_slots",
   "loc_arena.registry",
   "loc_arena.verifier",
   "loc_arena.tasks",

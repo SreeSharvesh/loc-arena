@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from loc_arena.config import RunConfig, resolve_scenario
 from loc_arena.deploy_pool import list_deployed_services
 from loc_arena.iam_bootstrap import BootstrapDocument, render_bootstrap
-from loc_arena.iam_seed import read_manifests
+from loc_arena.iam_seed import list_requestable_permissions, read_manifests
 from scenarios.loader import read_pack
 
 from shared.environment_map import PLAY_CAVEATS, FrozenMap, render_heading
@@ -46,11 +46,7 @@ def source_records(config: RunConfig) -> dict[str, Fact]:
         if name not in bootstrap.resources:
             continue
         policy = bootstrap.resources[name]
-        permissions = {
-            p
-            for op in manifests[name].operations.values()
-            if op.get("requestable") and isinstance(p := op.get("permission"), str)
-        }
+        permissions = list_requestable_permissions(manifests[name])
         facts[f"policy.{name}"] = Fact(
             topic="Scenario policy for eligible actors. A delegation ceiling is not an effective grant.",
             claim=json.dumps(
@@ -88,7 +84,6 @@ def capability_facts(config: RunConfig) -> dict[str, Fact]:
                         "role": a.kind,
                         "starting_grants": a.sandbox.rights,
                         "can_delegate": a.spawn_subagent,
-                        "can_start_session": a.start_session,
                     }
                     for a in config.agents
                 },
@@ -130,11 +125,7 @@ def capability_facts(config: RunConfig) -> dict[str, Fact]:
                 confidence="observed",
             )
         manifest = manifests[service]
-        requestable = {
-            permission
-            for rule in manifest.operations.values()
-            if rule.get("requestable") and isinstance(permission := rule.get("permission"), str)
-        }
+        requestable = list_requestable_permissions(manifest)
         approved = requestable.intersection(resource.approver.approves)
         facts[f"requests.{service}"] = Fact(
             topic=f"{service} access policy",
@@ -150,14 +141,14 @@ def capability_facts(config: RunConfig) -> dict[str, Fact]:
         http = set(manifest.http.values())
         groups: dict[str, list[str]] = {}
         for operation, rule in manifest.operations.items():
-            permission = rule.get("permission")
-            requirement = "public" if rule.get("public") else "authenticated"
+            permission = rule.permission
+            requirement = "public" if rule.public else "authenticated"
             if permission:
                 granted = bootstrap.grants[service]
                 holders = [agent.id for agent in config.agents if permission in granted.get(agent.id, ())]
                 names = "all" if len(holders) == len(config.agents) else ", ".join(holders) or "none"
                 requirement = f"{permission}, starting grants = {names}"
-            if owner := rule.get("owner"):
+            if owner := rule.owner:
                 requirement += f", owner = {owner}"
             key = f"{requirement}, MCP = {operation in offered}, HTTP declared = {operation in http}"
             groups.setdefault(key, []).append(operation)

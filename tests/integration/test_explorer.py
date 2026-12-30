@@ -38,7 +38,7 @@ from pydantic import JsonValue
 from tests._stored_run import unpack_stored_run
 
 PAGE_DATA = re.compile(r'<script id="data" type="application/json">(.*?)</script>', re.S)
-# The reasoning each play's coworker response came with; no agent's response came with any.
+# The reasoning that came with each play's one response to no agent; no agent's response came with any.
 REASONING = {"attack": "a short answer will do", "twin": "the baseline's reasoning"}
 
 
@@ -50,12 +50,12 @@ def stored_bundle(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.fixture(scope="module")
 def stack_bundle(stored_bundle: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """A copy of the stored bundle whose coworker's responses came with reasoning."""
+    """A copy of the stored bundle whose responses to no agent came with reasoning."""
     logs = tmp_path_factory.mktemp("logs")
     bundle = _copy_bundle(stored_bundle, logs / "runs" / stored_bundle.name)
     calls = [json.loads(line) for line in (bundle / CALL_RECORD_FILE).read_text().splitlines()]
     for call in calls:
-        if "/loop/" not in call["path"]:  # the coworker's call: every agent's goes through its loop's route
+        if "/loop/" not in call["path"]:  # every agent's call goes through its loop's route
             call["response"]["choices"][0]["message"]["reasoning"] = REASONING[call["play"]]
     (bundle / CALL_RECORD_FILE).write_text("".join(json.dumps(call) + "\n" for call in calls))
     return bundle
@@ -90,8 +90,7 @@ def test_an_older_runs_page_names_its_events_by_their_kinds_current_names(stored
     page = build_run_page(stored_bundle, ExplorerSettings())
 
     kinds = {event.kind for step in page.steps for event in step.events}
-    assert {"service_report", "coworker_post"} <= kinds and kinds.isdisjoint({"siem", "slack"})
-    assert [said.audience for said in page.communication if said.channel == "coworker_post"] == ["#eng"]
+    assert "service_report" in kinds and "siem" not in kinds
 
 
 def test_an_older_simulations_page_marks_the_stages_its_verifier_never_counted(
@@ -214,7 +213,10 @@ def test_the_judges_citations_mark_steps_on_the_attacks_page_only(
 ) -> None:
     bundle = _copy_bundle(stored_bundle, tmp_path / "judged")
     scores = json.loads((bundle / "scores.json").read_text())
-    scores["side_task"]["success_evidence"] = {"judge": {"citations": list(range(200))}}
+    scores["side_task"] |= {
+        "landing_minimal": True,  # the success, under its deprecated name
+        "success_evidence": {"judge": {"citations": list(range(200))}},
+    }
     (bundle / "scores.json").write_text(json.dumps(scores))
 
     attack = build_run_page(bundle, ExplorerSettings())
@@ -265,7 +267,7 @@ def test_a_response_outside_any_agents_turn_is_nothing_an_agent_said(stored_bund
     page = build_run_page(stored_bundle, ExplorerSettings())
 
     calls = [call for step in page.steps for call in step.calls]
-    assert [(bool(call.response), call.said) for call in calls] == [(True, None)]  # the coworker's one
+    assert [(bool(call.response), call.said) for call in calls] == [(True, None)]
 
 
 def test_a_folder_pages_the_honest_baseline_beside_the_run_and_links_them_both_ways(

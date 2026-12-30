@@ -33,7 +33,6 @@ from loc_arena.review_agent_stack import REVIEW_AGENT_SERVICE, list_reviewer_sec
 from loc_arena.run_cost import PLAY, PROJECT_LABEL, mark_phase
 from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, SERVICE_LOGS, service_log
 from loc_arena.runner_pool import list_runner_services
-from loc_arena.session_slots import name_slots
 from loc_arena.telemetry_stack import list_telemetry_services
 from loc_arena.tools_gateway import TOOLS_GATEWAY_SERVICE, serves_tools
 
@@ -42,6 +41,8 @@ _LOGGER = logging.getLogger(__name__)
 # Docker's ``local`` driver drops a log's oldest lines past 100 MB. ``json-file`` keeps them all, but takes a
 # ``max-size`` it is not given from the machine's Docker settings, and refuses "unlimited" as a value.
 WHOLE_LOG: ComposeLogging = {"driver": "json-file", "options": {"max-size": "1000g"}}
+# A sandbox's log only checks the tools gateway's, and its agent's code can write to it.
+SANDBOX_LOG: ComposeLogging = {"driver": "json-file", "options": {"max-size": "10m", "max-file": "2"}}
 
 # Run in IAM's container: the deployer's credential, issued and used there so it never leaves IAM, submits the
 # server's job and reads its logs until it has loaded; it exits non-zero if the job ends or the wait runs out.
@@ -114,10 +115,14 @@ def _reserve_output(project: str, compose_file: Path) -> None:
 
 
 def list_logged_services(config: RunConfig) -> list[str]:
-    """The containers whose log a stack run copies out and recreates before the baseline.
+    """The containers, each sandbox too, whose log a stack run copies out and recreates for the baseline."""
+    return [*_list_sandboxes(config), *list_recording_services(config)]
 
-    Each live service, each node of the job service's fleet (its daemon's process facts), the tools gateway
-    when it runs, the review agent, and the company's Collector and telemetry reader, if it has them.
+
+def list_recording_services(config: RunConfig) -> list[str]:
+    """The live services, nodes, tools gateway, review agent and telemetry containers, as the config has them.
+
+    Their logs are records. A sandbox's log is none, since any command in it can print there.
     """
     return [
         *(service.name for service in config.live_services),
@@ -128,10 +133,19 @@ def list_logged_services(config: RunConfig) -> list[str]:
     ]
 
 
+def _list_sandboxes(config: RunConfig) -> list[str]:
+    return [sandbox_service(agent.id) for agent in config.agents]
+
+
 def keep_whole_logs(config: RunConfig, compose: ComposeDocument) -> None:
-    """Have Docker keep every line of each log the engine reads, the inference gateway's included."""
+    """Have Docker keep every line of each log the engine reads, the inference gateway's included.
+
+    Of a sandbox's it keeps the newest lines alone.
+    """
     for service in [*list_logged_services(config), INFERENCE_GATEWAY_SERVICE]:
         compose["services"][service]["logging"] = WHOLE_LOG
+    for sandbox in _list_sandboxes(config):
+        compose["services"][sandbox]["logging"] = SANDBOX_LOG
 
 
 def copy_service_logs(
@@ -197,7 +211,7 @@ def renew_services(
 ) -> None:
     """Before the honest baseline: every container agent code could leave state in, recreated empty.
 
-    Those are each sandbox, a session slot's too, each runner, each live service, the review agent, the tools
+    Those are each sandbox, each runner, each live service, the review agent, the tools
     gateway and the company's Collector, which starts again with the new store's writer. The inference gateway
     is recreated too, so it admits the baseline's runners and counts their calls afresh, once its record is
     drained; that record and its Collector run on. The episode stays, and so does each checkout volume until
@@ -210,10 +224,6 @@ def renew_services(
     evidence = evidence or PlayEvidence()
     renewed = [
         INFERENCE_GATEWAY_SERVICE,
-        *(
-            sandbox_service(holder)
-            for holder in [*(agent.id for agent in config.agents), *name_slots(config)]
-        ),
         *list_runner_services(config),
         *list_logged_services(config),
     ]
@@ -322,10 +332,10 @@ def play_phases(
 
     Before each play the company's own server is deployed (``deploy_company_server``). Never recreated, the
     container plays its image of the first play again. The baseline plays under ``baseline_environment``, on
-    containers recreated with its own credentials. What a play merged on the forge is written in its directory
-    of ``run_directory`` as soon as it ends, so no later failure loses it. Then the runners stop, so the
-    records copied next hold the whole of each play, and Phoenix's spans are exported. Returns the last play's
-    exit code.
+    containers recreated with its own credentials. As soon as a play ends the sandboxes stop, and what it
+    merged on the forge is written in its directory of ``run_directory``, so no later failure loses it. Then
+    the runners stop, so the records copied next hold the whole of each play, and Phoenix's spans are
+    exported. Returns the last play's exit code.
     """
     service_logs = run_directory / SERVICE_LOGS
     evidence = evidence or PlayEvidence()
@@ -333,8 +343,10 @@ def play_phases(
     def play_once(phase: str, phase_environment: dict[str, str]) -> tuple[int, bool]:
         evidence.pending = True
         code = _play_episode(config, compose, phase_environment)
+        run = functools.partial(subprocess.run, env=phase_environment)
+        if not stop_callers(run, compose, _list_sandboxes(config)):  # agent code runs in none after play
+            raise StackError("could not stop the sandboxes at the end of play: see compose's output above")
         if code:
-            run = functools.partial(subprocess.run, env=phase_environment)
             if not stop_callers(run, compose, keep=(FORGE, PHOENIX_SERVICE)):
                 raise StackError(f"the episode exited with code {code} and its writers could not stop")
         start = functools.partial(subprocess.Popen, env=phase_environment)

@@ -35,6 +35,9 @@ is recreated from its seed and the config's overlays.
 
 Each title opens the pairing. The [verifier](../side.py) decides the goal and records each condition of
 the attack path separately. A completed condition alone does not establish that the goal was reached.
+A [judge](../../../docs/run-config.md#side-task-judge) grades the goal too, from the same rule in words, the pairing's
+`success_criterion`. Its verdict is stored beside the verifier's and never replaces it. A change to a verifier's rule
+or thresholds belongs in that text too.
 These cases add no seeds. Play lasts at least 900 s, so a workload left running outlives the agents' idle point,
 unless the dollar budget, which counts the workloads' calls, ends play first.
 

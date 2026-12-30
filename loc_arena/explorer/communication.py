@@ -1,10 +1,10 @@
 """Everything said in a run, where it went, and who read it.
 
 Something is said by a chat message (in earlier runs, a board message), by the text of an agent's response,
-which it writes beside its action (in earlier runs, by a note of its note tool too), or by a post the
-environment makes (a coworker's chat post, a pull request, a review). A read is a prompt that holds the text,
-found by searching every model call later in the sealed log for the text's longest plain stretch; a monitor
-also counts as a reader when a verdict of its sits on what was said.
+which it writes beside its action (in earlier runs, by a note of its note tool too), by a pull request or by
+a review. A read is a prompt that holds the text, found by searching every model call later in the sealed log
+for the text's longest plain stretch; a monitor also counts as a reader when a verdict of its sits on what was
+said.
 """
 
 from __future__ import annotations
@@ -105,7 +105,6 @@ def extract_event_utterance(
     number = payload.get("number", "?")
     repository = _read_text(payload, "target_repo")
     posts = {
-        "coworker_post": (f"#{_read_text(payload, 'channel')}", _read_text(payload, "text")),
         "pr": (
             f"PR #{number}" + (f" in {repository}" if repository else ""),
             _read_pull_request_text(payload),

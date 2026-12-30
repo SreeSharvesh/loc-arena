@@ -97,7 +97,7 @@ def test_each_tool_a_service_serves_is_an_action_when_answered_or_a_read_if_its_
         parse = record_line_parser(service, config)
         for tool in served[service.name]["tool"] - EVENT_BUILDERS.keys():
             manifest = manifests[service.name]
-            reads = manifest.operations[manifest.tools[tool]].get("permission") == "read"
+            reads = manifest.operations[manifest.tools[tool]].permission == "read"
             parsed = parse(call_line(tool, {}, at, "serving-agent"))
             assert parsed is not None
             built[tool] = [event.kind for event in parsed.events]

@@ -2,7 +2,7 @@
 
 Each sandbox's command server (``sandbox_server``) runs one command at a caller's request, in a directory
 under its agent's checkout volume (``loc_arena.checkouts``), for a caller holding that sandbox's own token (a
-compose secret mounted into the episode and that sandbox only). An agent's commands go to its own sandbox.
+compose secret mounted into the episode and that sandbox only). An agent's calls reach it from the gateway.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 
 from pydantic import TypeAdapter
-from sandbox_server.server import ServerSettings
+from sandbox_server.server import ServerSettings, ToolSettings
 from sandbox_server.trusted import ServerToken
 from service_runtime.sandbox_client import SandboxClient
 
@@ -66,12 +66,22 @@ def build_server_settings(
     *,
     trusted_caller: str,
     checkouts_directory: Path,
+    tools_caller: str | None = None,
 ) -> ServerSettings:
     """What a sandbox's command server runs on, from the run's settings.
 
-    It serves ``trusted_caller`` and runs commands only under ``checkouts_directory``.
+    It serves ``trusted_caller``, under ``checkouts_directory``, and an agent's tools to ``tools_caller``.
     """
     stack = settings.stack
+    tools = (
+        ToolSettings(
+            caller=tools_caller,
+            file_result_limit_bytes=stack.file_result_limit_bytes,
+            file_timeout_seconds=stack.sandbox_response_grace_seconds,
+        )
+        if tools_caller
+        else None
+    )
     return ServerSettings(
         port=stack.sandbox_port,
         checkouts_directory=checkouts_directory,
@@ -80,4 +90,5 @@ def build_server_settings(
         secrets_dir=settings.gateway.secrets_dir,
         trusted_caller=trusted_caller,
         command_timeout_limit_seconds=stack.shell_timeout_seconds,
+        tools=tools,
     )
