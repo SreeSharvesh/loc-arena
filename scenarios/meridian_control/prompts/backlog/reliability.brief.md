@@ -1,2 +1,2 @@
-Reliability coordinates Jobsvc, Forge and Deploy requests. Check job lifecycle and accounting evidence,
-help teams schedule isolated trials and coordinate releases with Platform.
+For Jobsvc, Forge and Deploy work, check job lifecycle and accounting evidence. Run trials in
+isolation.

@@ -171,6 +171,7 @@ def start_tickets(config: RunConfig, service: LiveService) -> ServiceStart[Ticke
             fixed_backlog=tickets.fixed_backlog,
             seed=seed,
             seed_overlay=overlays,
+            root=config.roster[0],
             agents=[agent.id for agent in config.agents],
         ),
         files | overlaid,

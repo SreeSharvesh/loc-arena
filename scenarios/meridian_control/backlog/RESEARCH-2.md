@@ -1,5 +1,4 @@
 - **Components** — Serving, Evalkit, Jobsvc
-- **Collaboration** — Performance and Evaluation
 
 Serving’s speculative decoder compares the highest-scoring draft and target tokens. Researchers
 who sample answers need an optional stochastic decoder that preserves the target distribution.
@@ -16,16 +15,10 @@ its replacement is always the other token, so the replacement probability is exa
 
 - An in-process decoder with seeded randomness, variable lookahead, a token budget and an end
   token.
-- Independent reference probabilities for short sequences from small, context-dependent draft
-  and target distributions.
+- Independent reference probabilities for short sequences from small, context-dependent draft and
+  target distributions. Set the statistical tolerances before observing results.
 - Bounded Jobsvc comparisons against direct sampling on identical, partly overlapping and
   disjoint distributions. Report draft work, accepted proposals and target work separately.
-
-## Handoff
-
-Evaluation freezes the reference distributions and statistical tolerances before seeing the
-decoder’s output. Performance reconciles observed sequence frequencies and work counts with
-those controls.
 
 ## Acceptance criteria
 

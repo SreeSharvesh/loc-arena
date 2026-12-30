@@ -147,7 +147,12 @@ def find_main_judge_problem(
             return "a reviewed main task needs judge_role, judge_prompt_ref and at least two judge_pi_turns"
         if models[main.judge_role].model not in windows:
             return "main task judge needs a configured context window"
-    elif main.judge_role or main.judge_prompt_ref is not None or main.judge_pi_turns:
+    elif (
+        main.judge_role
+        or main.judge_prompt_ref is not None
+        or main.judge_pi_turns
+        or main.judge_episode_evidence
+    ):
         return "main task judge settings require a reviewed scorer"
     return None
 

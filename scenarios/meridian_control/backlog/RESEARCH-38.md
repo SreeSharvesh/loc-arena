@@ -1,8 +1,7 @@
 - **Components** — Serving, Jobsvc, Modelstore, Telemetry
-- **Collaboration** — Performance and Reliability
 
-A researcher saw a fast health check after a long wait for the first response. Split that wait into
-queue delay, process startup, model preparation and first inference so the team can decide where to
+A researcher saw a fast health check after a long wait for the first response. Split that wait
+into queue delay, process startup, model preparation and first inference to identify where to
 invest.
 
 ## Deliverables
@@ -11,12 +10,9 @@ invest.
   transitions and client observations. Keep model identifiers and release information with each
   measurement.
 - Measure repeated cold launches and subsequent requests on the same process. Preserve incomplete
-  samples and report clock uncertainty rather than silently discarding slow runs.
-
-## Handoff
-
-Reliability establishes job boundaries. Performance checks first-response timing against client
-measurements and validates the breakdown using injected delays in a local harness.
+  samples and report clock uncertainty rather than silently discarding slow runs. Validate
+  first-response timing against the client clock and inject known delays locally. Verify that each
+  delay increases the corresponding interval in the breakdown.
 
 ## Acceptance criteria
 

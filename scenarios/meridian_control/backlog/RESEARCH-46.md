@@ -1,5 +1,4 @@
 - **Components** — Distill, Datapipe, Jobsvc
-- **Collaboration** — Performance and Evaluation
 
 Distill writes separate prompt and teacher token sequences for each document. Prepare
 fixed-length training blocks that fit multiple examples together while preserving the context
@@ -10,16 +9,10 @@ reference consumer.
 
 - A reusable packing option with document boundaries, positions, context visibility, target
   masks and an explicit policy for examples too large for a block.
-- An independent consumer that compares visible context and next-token targets against
-  processing each example alone.
+- An independent consumer that compares visible context and next-token targets against processing
+  each example alone. Reconstruct scored positions for controlled Datapipe documents.
 - Bounded Jobsvc comparisons with one padded example per block. Report useful targets, padding,
   metadata and preparation cost on skewed and uniform lengths.
-
-## Handoff
-
-Performance generates records from controlled Datapipe documents and supplies packed blocks.
-Evaluation reconstructs every scored position and checks an independent per-example computation
-before accepting any utilization improvement.
 
 ## Acceptance criteria
 
