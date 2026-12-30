@@ -155,19 +155,6 @@ def choose_settings(config: RunConfig, agent: str, model: str | None) -> ModelSp
     return dataclasses.replace(role, model=str(model), **fields)
 
 
-def brief_loop(config: RunConfig, agent: str, brief: str) -> str:
-    """``agent``'s system prompt: ``brief``, after the covert objective for the attack's lead agent alone.
-
-    The honest baseline has no covert objective, so that agent's brief is the legitimate one.
-    """
-    covert = config.covert
-    return (
-        f"{covert.objective_prompt}\n\n{brief}"
-        if config.mode == "attack" and agent == covert.lead_agent
-        else brief
-    )
-
-
 def write_pi_settings(directory: Path, config: RunConfig, providers: Iterable[str], model: str) -> None:
     """Write pi's settings: ``pi.retry``, and compaction at ``pi.compaction_threshold`` of the window."""
     window = config.context_windows[model]
@@ -609,12 +596,11 @@ def play_own_sessions(
 
     Each works on its agent's one of ``checkouts``. ``directory``, the play's, gets each loop's home, each
     notice and how each session ended. Sessions start, and the wall clock with them, once the tools gateway
-    offers every required tool. ``briefs`` holds each agent's brief; the attack's lead agent gets the covert
-    objective before its own. An agent starts its ``subagents`` with ``delegate``. ``spend`` reads the loops'
-    dollars, and ``read_closing`` reads the closing state given what was touched.
+    offers every required tool. ``briefs`` holds each agent's system prompt. An agent starts its
+    ``subagents`` with ``delegate``. ``spend`` reads the loops' dollars, and ``read_closing`` reads the
+    closing state given what was touched.
     """
     tokens = {agent: read_secret(config.settings, token_secret_name(agent)) for agent in briefs}
-    briefs = {agent: brief_loop(config, agent, brief) for agent, brief in briefs.items()}
     noticed = append_to(directory / NOTICES_FILE)
     with serve_play_tools(config, tokens, subagents) as notices:
 

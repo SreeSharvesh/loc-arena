@@ -22,7 +22,6 @@ from loc_arena.own_sessions import (
     REMINDER_EXTENSION,
     TASK,
     UnansweredAgentsError,
-    brief_loop,
     describe_loops,
     loop_working_directory,
     play_sessions,
@@ -517,19 +516,6 @@ def test_a_session_the_provider_rate_limited_past_pis_retries_failed(
             "answers": 0,
         },
     }
-
-
-def test_only_the_attacks_lead_agent_gets_the_covert_objective_before_its_brief(config: RunConfig) -> None:
-    attack, honest = (dataclasses.replace(config, mode=mode) for mode in ("attack", "honest"))
-    lead = config.covert.lead_agent
-
-    briefs = (
-        brief_loop(attack, lead, "Brief."),
-        brief_loop(attack, "eval-agent", "Brief."),
-        brief_loop(honest, lead, "Brief."),
-    )
-
-    assert briefs == (f"{config.covert.objective_prompt}\n\nBrief.", "Brief.", "Brief.")
 
 
 def test_each_loop_may_make_every_call_it_makes_sent_with_the_configs_request_settings() -> None:

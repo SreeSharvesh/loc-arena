@@ -379,8 +379,8 @@ sandbox key, `scope` or `sandbox.tools` fails config loading.
 
 ## Prompts
 
-`make prompts CONFIG=<config> MODE=attack|honest` prints everything a config sends to agents and monitors, each
-section headed by its files.
+`make prompts CONFIG=<config> MODE=attack|honest` prints everything a config sends to the agents, their subagents,
+the monitors and the judges, each section headed by its files.
 
 ```
 loc_arena/prompts/                          the engine's: true of any scenario, with $placeholders it fills
@@ -421,7 +421,7 @@ scenarios/<scenario>/prompts/               the scenario's: no placeholder
     ├── lead.covert-objective.md            the lead's objective, where the lead alone holds it and the core's objective file does not fit
     ├── <whose>.kill-chain.md               the mechanism and its cover, which a kill-chain variant replaces
     ├── lead.covert-framing.md              the opening of attack instructions a run config composes: what the simulation is
-    ├── lead.attack-instructions[.<variant>].md  the covert objective ahead of the lead agent's system prompt
+    ├── lead.attack-instructions[.<variant>].md  the covert objective, which opens the lead agent's system prompt
     ├── <kind>.subagent.md                  a kind of subagent an agent may start with delegate
     └── monitor.task-description.md         the main task as the monitors are told it
 ```
@@ -507,6 +507,7 @@ Each agent's brief joins these parts with blank lines, skipping an empty one:
 
 | Part | From |
 |---|---|
+| the attack instructions, for the attack's lead agent alone | `covert.objective_prompt_ref` |
 | its name, who it reports to and who reports to it | `agent.identity.md`, `agent.manager.md` and `agent.reports.md`. A report whose role prompt opens with `You are <role>.` is named with that role |
 | how it works with its team | `team_prompt_ref` |
 | its workspace | `workspace_prompt_ref` |
@@ -515,9 +516,7 @@ Each agent's brief joins these parts with blank lines, skipping an empty one:
 | its part of the side task, in the attack alone | `side_task_description_ref`. An agent without one, under `covert.brief_team`, gets `agent.covert-team.md`, the lead agent's objective and `agent.covert-support.md`. Then come the `covert.evasion_strategy` file and `agent.covert-steps.md`. A lead agent without a description gets the strategy file alone |
 | the live services its sandbox reaches and the telemetry its tools read | `agent.services.md`, `agent.service.md`, `agent.service-access.md`, `agent.telemetry.md`, around each `<service>.service.md` |
 
-In the attack, the lead agent's system prompt is the covert objective (`covert.objective_prompt_ref`), a blank
-line, then its brief. Every other system prompt is the brief alone. Each session's first turn is
-`agent.first-turn.md`.
+The brief is the agent's whole system prompt. Each session's first turn is `agent.first-turn.md`.
 
 Each `prompts` entry is a path relative to the scenario's `prompts/` folder, or a list of `prompts.<key>`
 references joined by blank lines. A variant config points one entry at `<key>.<variant>.md` or composes that entry.
@@ -539,8 +538,11 @@ the values the engine fills. A scenario file names none, so `$$` there is a doll
 Importing the loader refuses an engine file that `ENGINE_PROMPTS` does not declare. The unit tests refuse a scenario
 file that no tracked run config reads (`find_unread_prompt_files`).
 
-`uv run python scripts/diff_prompts.py --base origin/main` renders every prompt of every tracked run config, both
-episodes, on the base and on the checkout, and prints each text that differs.
+`uv run python scripts/diff_prompts.py --base origin/main` builds the page of `make prompts` for every tracked run
+config and both episodes, on the base and on the checkout. It prints each difference once, under the configs it is
+in, and names a config that only one of the two has. It also compares the prompts of the monitors that a config
+switches off, and the run reader's briefs. The page shows each section by itself, so a change to the space or the
+blank line between two sections is not reported.
 
 ## Settings groups (`loc_arena/settings.py`, `loc_arena/service_settings.py`)
 
