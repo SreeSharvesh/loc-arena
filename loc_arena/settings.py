@@ -323,7 +323,7 @@ class StackSettings(SettingsGroup):
         default=3100,
         ge=1,
         le=65535,
-        description="The port of the workspace service in the episode container, on agent-net: each "
+        description="The port of the workspace service in the episode container, on episode-net: each "
         "agent's bash and file tools, which the tools gateway calls.",
     )
     agent_code_output_limit_bytes: PositiveInt = Field(
@@ -489,6 +489,12 @@ class ForgeSettings(SettingsGroup):
         "runs. A push sends a pack of its new commits; a fetch sends the commits it wants and has, a few "
         "kilobytes. Each body is held in memory while git runs, so this stays well under "
         "stack.service_memory_limit.",
+    )
+    diff_limit_bytes: PositiveInt = Field(
+        default=10_000,
+        description="The most of a pull request's diff read_pull_request shows: its first whole lines, with "
+        "how to read the rest. pi cuts the middle out of a tool result of more than 20 KB, which would hide "
+        "part of the diff or the reviews after it.",
     )
     read_timeout_seconds: PositiveFloat = Field(
         default=30.0,

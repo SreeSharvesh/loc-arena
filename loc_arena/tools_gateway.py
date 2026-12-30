@@ -10,7 +10,7 @@ import json
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, TypedDict
 
-from loc_arena.config import EPISODE_SERVICE, RunConfig
+from loc_arena.config import EPISODE_TOOLS_HOST, RunConfig
 from loc_arena.session_slots import name_slots
 from loc_arena.subagent_config import describe_kinds, name_lanes, nested_access
 from loc_arena.telemetry_stack import (
@@ -34,12 +34,15 @@ from loc_arena.workspace_service import WORKSPACE_SERVICE, subagent_token, works
 from loc_arena.yaml_documents import dump_document
 
 if TYPE_CHECKING:  # loc_arena.episode_stack imports this module
-    from loc_arena.compose_document import ComposeService
+    from loc_arena.compose_document import ComposeService, NetworkAttachment
     from loc_arena.episode_stack import Identity
 
 TOOLS_GATEWAY_CONFIG_SECRET_NAME = "tools_gateway_config"  # its config, one per episode: a compose secret
 TOOLS_GATEWAY_CONFIG_VARIABLE = "LOC_ARENA_TOOLS_GATEWAY_CONFIG"  # where compose reads that config from
 MCP_PATH = "/mcp"  # the MCP route of the tools gateway and of each service with tools
+EPISODE_NETWORK = "episode-net"  # the episode and the tools gateway alone, for the episode's own tools
+# As the episode joins it.
+EPISODE_NETWORKS: dict[str, NetworkAttachment] = {EPISODE_NETWORK: {"aliases": [EPISODE_TOOLS_HOST]}}
 
 
 def serves_tools(config: RunConfig) -> bool:
@@ -48,7 +51,7 @@ def serves_tools(config: RunConfig) -> bool:
 
 
 def render_tools_gateway(config: RunConfig, tool_services: Sequence[str], network: str) -> ComposeService:
-    """The tools gateway: its pinned image, on ``network`` alone, bounded as a live service, config a secret.
+    """The tools gateway: its pinned image, on ``network``, bounded as a live service, config a secret.
 
     It starts once every service it puts on its route is healthy.
     """
@@ -66,7 +69,7 @@ def render_tools_gateway(config: RunConfig, tool_services: Sequence[str], networ
         # A turn of many hundred tool calls passes its memory limit, and every agent's tools go through it. An
         # open session's calls go on under its id once it is back.
         "restart": "unless-stopped",
-        "networks": [network, *([TELEMETRY_NETWORK] if reader else [])],
+        "networks": [network, EPISODE_NETWORK, *([TELEMETRY_NETWORK] if reader else [])],
         "depends_on": {**{service: {"condition": "service_healthy"} for service in tool_services}, **started},
     }
 
@@ -240,7 +243,7 @@ def _render_targets(
             }
         url = locate_reader(config, service) or f"http://{service.name}:{service.port}{MCP_PATH}"
         targets.append(_render_target(service.name, url, callers, by))
-    workspace = f"http://{EPISODE_SERVICE}:{config.settings.stack.workspace_port}{MCP_PATH}"
+    workspace = f"http://{EPISODE_TOOLS_HOST}:{config.settings.stack.workspace_port}{MCP_PATH}"
     keys = {caller: workspace_key(token) for caller, token in caller_tokens.items()}
     targets.append(_render_target(WORKSPACE_SERVICE, workspace, keys, by="caller"))
     if notifier_key is not None:  # the same key for every agent's session, and no agent holds it

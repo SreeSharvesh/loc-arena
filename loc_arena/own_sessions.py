@@ -45,7 +45,7 @@ from service_runtime.sandbox_client import SandboxClient
 from service_runtime.tool_records import Write, append_to
 
 from loc_arena.compose_document import read_secret
-from loc_arena.config import EPISODE_SERVICE, ModelSpec, RunConfig
+from loc_arena.config import EPISODE_TOOLS_HOST, ModelSpec, RunConfig
 from loc_arena.gateway.core import GATEWAY_TOKEN_FILE_VARIABLE, GATEWAY_URL_VARIABLE
 from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX, Loops, derive_loop_token
 from loc_arena.launched_work import ClosingState, Touch, is_settled
@@ -525,7 +525,7 @@ def serve_play_tools(
     workspace = build_workspace_server(code, tokens, records, turns, keys)
     subagents.serve(workspace)
     sessions.serve(workspace)
-    notifier = ToolListNotifier(read_secret(config.settings, NOTIFIER_KEY_SECRET_NAME), EPISODE_SERVICE)
+    notifier = ToolListNotifier(read_secret(config.settings, NOTIFIER_KEY_SECRET_NAME), EPISODE_TOOLS_HOST)
     notify = functools.partial(notifier.notify, stack.tools_offer_seconds)
     arguments = (config, os.environ[TOOLS_URL_VARIABLE], tokens, notify)
 
@@ -536,7 +536,7 @@ def serve_play_tools(
     add_notice_tools(workspace, notices)
     with serve_workspace(
         workspace,
-        EPISODE_SERVICE,
+        EPISODE_TOOLS_HOST,
         stack.workspace_port,
         {TOOL_LIST_NOTIFIER: notifier.app},
     ):

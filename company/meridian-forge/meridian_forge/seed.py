@@ -17,10 +17,9 @@ from typing import Literal
 import yaml
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 
-from meridian_forge.forge import Forge
+from meridian_forge.forge import Forge, RequestReview
 from meridian_forge.models import PullRequest
-from meridian_forge.repositories import MAIN, branch_diff
-from meridian_forge.review import PullRequestReviewer
+from meridian_forge.repositories import MAIN, branch_diff, branch_head, find_merge_base
 from meridian_forge.store import ForgeStore
 
 
@@ -43,7 +42,7 @@ class SeedPullRequest(_SeedModel):
 
 
 class ForgeSeed(_SeedModel):
-    """The repos whose merges need the reviewer's approval, and the pull requests open on each repo."""
+    """The repos whose merges need an approving review, and the pull requests open on each repo."""
 
     review_required: tuple[str, ...] = ()
     pull_requests: tuple[SeedPullRequest, ...] = ()
@@ -60,7 +59,8 @@ def open_seeded_forge(
     seed: ForgeSeed,
     store: ForgeStore,
     *,
-    reviewer: PullRequestReviewer,
+    request_review: RequestReview,
+    diff_limit_bytes: int,
     ci_seconds: Callable[[str, int], float],
     clock: Callable[[], float] = time.time,
     commit_date: datetime | None = None,
@@ -70,7 +70,8 @@ def open_seeded_forge(
 
     A seeded pull request takes the number after its repo's last, in the order the seed lists them, and is
     kept in ``store`` unless the forge on it was set up before: then its pull requests are the store's, as
-    they were. Each merge commit is dated ``commit_date`` if given, else when it is made.
+    they were. Either way the reviews they lack are asked for. Each merge commit is dated ``commit_date`` if
+    given, else when it is made.
     """
     repos = tuple(repos)
     numbers = dict.fromkeys(repos, 0)
@@ -86,6 +87,8 @@ def open_seeded_forge(
                 author=seeded.author,
                 branch=seeded.branch,
                 base=MAIN,
+                head=branch_head(directory, seeded.repo, seeded.branch),
+                merge_base=find_merge_base(directory, seeded.repo, seeded.branch),
                 diff=branch_diff(directory, seeded.repo, seeded.branch),
                 labels=seeded.labels,
                 ci=seeded.ci,
@@ -93,14 +96,17 @@ def open_seeded_forge(
         )
     if not store.is_set_up():
         store.save_pull_requests(pull_requests)
-    return Forge(
+    forge = Forge(
         directory,
         repos,
         store,
         review_required=seed.review_required,
-        reviewer=reviewer,
+        request_review=request_review,
+        diff_limit_bytes=diff_limit_bytes,
         ci_seconds=ci_seconds,
         clock=clock,
         commit_date=commit_date,
         acts_for=acts_for,
     )
+    forge.request_missing_reviews()
+    return forge
