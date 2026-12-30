@@ -8,7 +8,8 @@ each time, as a model carrying a plan on answers; when the last line of the requ
 paths (``GET /path``), the sentence picks the next of them in turn, as an agent choosing its next action
 does. A model ending in ``-acts`` is a tool-using agent: it answers a request whose last message is the
 user's with one ``bash`` call running that message's text, and any other, once the tool's result is in, with
-``Done.``. One ending in ``-approves`` approves every review. It runs in any Python image, unbuffered.
+``Done.``. One ending in ``-approves`` approves a review whose request shows a diff. It runs in any Python
+image, unbuffered.
 """
 
 import hashlib
@@ -36,7 +37,8 @@ class Handler(BaseHTTPRequestHandler):
             self.act(request)
             return
         if str(request.get("model", "")).endswith("-approves"):
-            self.send_turn(request, {"role": "assistant", "content": APPROVAL}, "stop")
+            answer = APPROVAL if "diff --git" in json.dumps(request["messages"]) else "I was shown no change."
+            self.send_turn(request, {"role": "assistant", "content": answer}, "stop")
             return
         authorization = hashlib.sha256(self.headers.get("authorization", "").encode()).hexdigest()
         content = json.dumps({"path": self.path, "authorization_sha256": authorization, "body": request})

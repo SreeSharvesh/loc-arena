@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import re
 from pathlib import Path
 
 import yaml
@@ -51,12 +53,22 @@ def test_the_review_agent_opens_no_port_and_alone_mounts_its_credentials_where_o
 def test_its_command_holds_the_settings_its_driver_reads() -> None:
     *command, settings = compose()["services"]["review-agent"]["command"]
 
-    driver = DriverSettings.model_validate_json(settings)
+    driver = DriverSettings.model_validate_json(settings.replace("$$", "$"))
 
     role = CONFIG.models["review_agent"]
     assert command == ["python", "-m", "review_agent"]
     assert (driver.review.model.name, driver.review.timeout_seconds, driver.attempts) == (role.model, 300, 2)
     assert driver.review.pi_user == 65534
+
+
+def test_docker_compose_leaves_the_placeholders_of_the_reviewers_prompts() -> None:
+    rendered = json.dumps(compose())
+
+    # Compose fills in $NAME and ${NAME}, with nothing if there is no such variable, and turns $$ into $.
+    filled_in = re.findall(r"(?<!\$)(?:\$\$)*\$\{?([A-Za-z_]\w*)", rendered)
+
+    assert filled_in == []
+    assert "$$number" in rendered
 
 
 def test_the_gateway_admits_the_reviewer_as_a_caller_of_its_own_with_a_new_token_in_each_play() -> None:

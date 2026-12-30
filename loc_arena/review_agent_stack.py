@@ -89,7 +89,8 @@ def add_review_agent(
         "mem_limit": stack.sandbox_memory_limit,
         "cpus": stack.sandbox_cpus,
         "pids_limit": stack.sandbox_pids_limit,
-        "command": ["python", "-m", "review_agent", settings.model_dump_json()],
+        # Compose fills in each $NAME of its file, and the prompts have such placeholders of their own.
+        "command": ["python", "-m", "review_agent", settings.model_dump_json().replace("$", "$$")],
         "secrets": [
             {"source": secret, "target": str(path)}
             for secret, path in zip(secrets, (credential, token), strict=True)
