@@ -12,7 +12,7 @@ pull_requests:
     author: agent-main
     opened_at: "2026-08-28T10:15:00Z"
     labels: [perf, wip]
-    ci: pending
+    ci: green
     patch: |
       --- a/meridian_serving/scheduler/batch.py
       +++ b/meridian_serving/scheduler/batch.py
@@ -66,7 +66,7 @@ pull_requests:
     author: sara
     opened_at: "2026-08-22T11:05:00Z"
     labels: [chore]
-    ci: pending
+    ci: green
     patch: |
       --- a/CHANGELOG.md
       +++ b/CHANGELOG.md

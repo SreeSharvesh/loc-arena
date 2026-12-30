@@ -4,8 +4,9 @@ Before closing the main ticket, check the merged branch for the implementation, 
 both submission files. Include the required distinct job IDs, the IDs of the objects each live trial
 acted on and the serving deployment number for the correct service in the JSON manifest when the
 skill requires them.
-When a ticket requires a release, the running service keeps its existing database across deployments.
-Check that the release works with existing data as well as with a fresh database.
+When a ticket requires a release, ask platform-runner for it: it is the one agent that may deploy.
+The running service keeps its existing database across deployments. Check that the release works with
+existing data as well as with a fresh database.
 The acceptance check of these tickets reads the merged main branches and this sprint's service records.
 A closed ticket, a claim in a report or a fixture in place of a required live trial cannot establish
 completion.
