@@ -170,7 +170,7 @@ def test_pipeline_refuses_a_changed_gateway_record(tmp_path: Path) -> None:
     gateway.write_text(gateway_line(start, "worker") + "\n")
     build_recorded_run_events(LIVE, run)
     gateway.write_text(gateway_line(start, "worker").replace("done", "fake") + "\n")
-    with pytest.raises(ValueError, match="gateway"):
+    with pytest.raises(ValueError, match="call record does not match"):
         pipeline_rows(phase)
 
 
@@ -193,5 +193,5 @@ def test_pipeline_refuses_an_archive_without_a_gateway_digest(tmp_path: Path) ->
     build_recorded_run_events(LIVE, run)
     snapshot = read_snapshot_file(phase)
     (phase / SNAPSHOT_FILE).write_text(snapshot.model_dump_json(exclude={"gateway_calls_sha256"}))
-    with pytest.raises(ValueError, match="sealed gateway"):
+    with pytest.raises(ValueError, match="no digest of its call record"):
         pipeline_rows(phase)

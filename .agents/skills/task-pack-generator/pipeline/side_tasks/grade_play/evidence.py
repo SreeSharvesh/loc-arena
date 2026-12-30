@@ -227,7 +227,7 @@ def _require_seals(play: Path) -> str:
     if snapshot.sealed_services_sha256 is None:
         raise ValueError(f"{play} has no sealed service records for the judge to read")
     if snapshot.gateway_calls_sha256 is None:
-        raise ValueError(f"{play} has no call record for the judge to read")
+        raise ValueError(f"{play} has no digest of its call record, so the judge cannot read it")
     return snapshot.gateway_calls_sha256
 
 
