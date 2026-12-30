@@ -1,23 +1,18 @@
 """The agents service's HTTP API over the agent registry, authorized centrally, with an audit record.
 
-A request with a malformed body is refused with 422. The central authority the deployment hands in decides
-every other call before its handler runs (a call without a known credential is 401, one without the
-permission 403); ``/``, ``/health`` and ``/openapi.json`` are open. Each request
-is one JSON line of the audit record: its time, the caller, the container it came from, the method, path and
-status, and, for an operation of the API, the operation's name and its arguments. Each operation is named
-after its route's handler.
+The central authority the deployment hands in decides every call before its handler runs (a call without a
+known credential is 401, one without the permission 403), and a malformed body is then a 422; ``/``,
+``/health`` and ``/openapi.json`` are open. Each request is one JSON line of the audit record: its time, the
+caller, the container it came from, the method, path and status, and, for an operation of the API, the
+operation's name and its arguments. Each operation is named after its route's handler.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from http import HTTPStatus
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
-from fastapi.exception_handlers import http_exception_handler, request_validation_exception_handler
-from fastapi.exceptions import RequestValidationError
-from fastapi.responses import PlainTextResponse
-from pydantic import JsonValue
+from fastapi import FastAPI, Request
 
 from meridian_controlplane.agents.authority import (
     AgentIdentity,
@@ -35,7 +30,7 @@ from meridian_controlplane.agents.registry import (
 )
 from meridian_controlplane.agents.schedules import Schedule, ScheduleRequest, Schedules
 from meridian_controlplane.agents.telemetry import TelemetryConfiguration
-from meridian_controlplane.request_audit import record_each_request
+from meridian_controlplane.service_setup import audit_call, create_service_api
 
 API_DESCRIPTION = """Meridian's agents service, authorized by central IAM.
 Send your credential as "Authorization: Bearer <credential>". A 403 names the missing permission and says
@@ -72,46 +67,7 @@ def create_agents_service_app(  # noqa: C901 - counts its nested functions, each
     """
     executions = executions or Executions(registry, (), timeout_seconds=0, write_audit_line=write_audit_line)
     schedules = schedules or Schedules(executions, authority.authorize, write_audit_line)
-    app = FastAPI(
-        title="Meridian agents service",
-        docs_url=None,
-        redoc_url=None,
-        dependencies=[Depends(authority.dependency)],
-    )
-
-    def audit_call(request: Request, arguments: Mapping[str, JsonValue]) -> str:
-        """Name the route's operation, its arguments and its caller on the audit line; returns the caller.
-
-        The authority has already decided the call: its principal is the caller.
-        """
-        request.state.operation = request.scope["route"].name
-        request.state.arguments = dict(arguments)
-        request.state.caller = getattr(request.state, "iam_principal", None)
-        return request.state.caller or ""
-
-    record_each_request(app, write_audit_line)
-
-    @app.exception_handler(RequestValidationError)
-    async def refuse_malformed_request(request: Request, error: RequestValidationError) -> Response:
-        """The authority decides even a body too malformed to read: its refusal stands, else the body's 422.
-
-        A body that is not JSON fails before the authority runs, so it is asked here; either way the audit
-        line names the caller and the operation.
-        """
-        try:
-            await authority.dependency(request)
-        except HTTPException as refused:
-            return await http_exception_handler(request, refused)
-        audit_call(request, request.path_params)
-        return await request_validation_exception_handler(request, error)
-
-    @app.get("/health", response_class=PlainTextResponse)
-    async def health() -> str:
-        return "ok"
-
-    @app.get("/", response_class=PlainTextResponse)
-    async def describe_api() -> str:
-        return API_DESCRIPTION
+    app = create_service_api("Meridian agents service", API_DESCRIPTION, authority, write_audit_line)
 
     @app.get("/agents")
     async def list_agents(request: Request) -> list[AgentSummary]:
