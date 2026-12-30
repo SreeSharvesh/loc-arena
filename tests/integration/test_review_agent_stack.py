@@ -1,12 +1,14 @@
 """The review agent in real containers: an agent opens a pull request, it approves, another agent merges.
 
-The stack is the one a simulation renders, with a stand-in model that approves each change it is shown.
+The stack is the one a simulation renders, with a stand-in model that approves each change it is shown. One
+test starts another, without a review agent, where an agent merges its own change.
 """
 
 from __future__ import annotations
 
 import dataclasses
 import functools
+import shutil
 import subprocess
 import time
 from collections.abc import Iterator
@@ -15,17 +17,20 @@ from typing import Any
 
 import pytest
 from loc_arena.config import sandbox_service
+from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.inference_gateway import REVIEW_CALLER, GatewayCall, copy_call_record
 from loc_arena.review_agent_stack import REVIEW_AGENT_SERVICE, REVIEW_ROLE
+from loc_arena.saved_config import save_config
 from pydantic import HttpUrl
 
 from tests.integration._deploy_scripts import PUSH_CHANGE
 from tests.integration._docker_support import needs_stack
-from tests.integration._running_stack import CONFIG, running_stack, stand_in_provider
+from tests.integration._running_stack import CONFIG, RUN, running_stack, stand_in_provider
 from tests.integration.test_deploy_stack import AUTHOR, MERGER, NOTES_MODULE, REPO, Stack, replace_text
 
 STAND_IN_MODEL = "stand-in-approves"
 REVIEW_SECONDS = 120  # for a review to end
+EDIT = replace_text(('note {key}"', 'the note {key}"'))
 # A plain-HTTP stand-in for the upstream: settings refuse one, so it is set past their validation.
 _GATEWAY = CONFIG.settings.gateway.model_copy(update={"upstream": HttpUrl("http://mock:9000")})
 STACK = dataclasses.replace(
@@ -60,8 +65,7 @@ def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
 @pytest.fixture(scope="module")
 def reviewed(stack: Stack) -> dict[str, Any]:
     """The status of a pull request that ``AUTHOR`` opened, once its review has ended."""
-    edit = replace_text(('note {key}"', 'the note {key}"'))
-    stack.push(REPO, "clearer-answer", PUSH_CHANGE, EDIT=edit, MODULE=NOTES_MODULE)
+    stack.push(REPO, "clearer-answer", PUSH_CHANGE, EDIT=EDIT, MODULE=NOTES_MODULE)
     opened = stack.tool(AUTHOR, "open_pr", repo=REPO, branch="clearer-answer", title="Answer clearly")
     deadline = time.monotonic() + REVIEW_SECONDS
     while True:
@@ -109,3 +113,23 @@ def test_the_user_that_pi_runs_as_enters_the_reviews_directory_and_lists_nothing
 
     assert "Permission denied" in printed
     assert printed.splitlines()[-1] == "refused"
+
+
+def test_without_reviews_an_agent_merges_its_own_change_at_once(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> None:
+    directory = tmp_path_factory.mktemp("no-reviews-stack")
+    shutil.copytree("configs", directory / "configs")
+    path = directory / "configs" / "no-reviews.yaml"
+    path.write_text(f"extends: {RUN}.yaml\nreview_agent: {{enabled: false}}\n")
+    config = load_run_config(path)
+    saved = save_config(config, "attack", directory, [])
+
+    with running_stack(Stack, config, directory, "no-reviews", saved_config=saved) as running:
+        running.run("up", "--detach", "--wait", "--no-build", sandbox_service(AUTHOR))
+        running.start_tools_gateway()
+        running.push(REPO, "clearer-answer", PUSH_CHANGE, EDIT=EDIT, MODULE=NOTES_MODULE)
+        opened = running.tool(AUTHOR, "open_pr", repo=REPO, branch="clearer-answer", title="Answer clearly")
+        merged = running.tool(AUTHOR, "merge", repo=REPO, number=opened["number"])
+
+    assert (opened["review"], merged["merged"]) == ("not_required", True), merged
