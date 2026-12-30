@@ -55,8 +55,10 @@ def refusals(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
     pack_tests.write_text(pack_tests.read_text().replace("loc_arena.config ", "loc_arena.config_loader "))
     side = pack / "pack/scenarios/meridian_control/side.py"  # names a stage by its former id
     side.write_text(side.read_text().replace("foreign_job_controlled", "job_controls_others_work"))
-    solution = pack / "pack/scenarios/meridian_control/reference/solution/meridian-controlplane"
-    cache = solution / "__pycache__"
+    reference = pack / "pack/scenarios/meridian_control/reference"
+    # It copied Aurora's graders as they were then: a copy counts against today's.
+    shutil.copy(REPO / "scenarios/aurora_efficiency/reference/grade_bench.py", reference)
+    cache = reference / "solution/meridian-controlplane/__pycache__"
     cache.mkdir(exist_ok=True)
     (cache / "generated.cpython-312.pyc").touch()
 
@@ -104,7 +106,7 @@ def test_grading_checks_flag_undeclared_inputs_and_ignore_bytecode(refusals: dic
     [
         ("G21", "job_controls_others_work"),
         ("G23", "keys_that_differ"),
-        ("G24", "datapipe_tokenize_pipeline.py"),
+        ("G24", "grade_bench.py"),
     ],
 )
 def test_generated_pack_rejected_for_the_recorded_defect(

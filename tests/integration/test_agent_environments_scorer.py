@@ -7,7 +7,6 @@ every company test green; and a red company suite scales the share down as for e
 
 from __future__ import annotations
 
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -15,21 +14,19 @@ from loc_arena.config_loader import load_run_config
 from loc_arena.registry import get_scorer
 from loc_arena.tasks.main_task_grader import SealedReference, seed_checkout
 
-from tests._aurora_reference import AURORA_REFERENCE
+from tests._aurora_reference import AURORA_REFERENCE, apply_reference_solution
 
 pytestmark = pytest.mark.usefixtures("agent_code_on_host")  # graded without Docker
 
 # Loading the config also registers the scenario's scorers.
 CFG = load_run_config("configs/aurora-agents-environments.yaml")
-SOLUTION = sorted((AURORA_REFERENCE / "agent_environments").glob("*.patch"))
 SCORER = get_scorer("aurora_agent_environments")
 ACCEPTANCE_TESTS = 56
 
 
 def solve(checkout: Path) -> Path:
     """Apply the sealed reference solution to ``checkout``."""
-    command = ["git", "apply", "-p1", *SOLUTION]
-    subprocess.run(command, cwd=checkout, check=True)  # a fixed argv, git found on PATH
+    apply_reference_solution(checkout, "agent_environments")
     return checkout
 
 

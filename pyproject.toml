@@ -103,8 +103,6 @@ src = [
   "company/meridian-iam",
   "company/meridian-deploy",
   "company/meridian-evalkit",
-  # A reference solution is laid over those repos, so a module only it adds is first-party too.
-  "scenarios/*/reference/solution/*",
 ]
 
 [tool.ruff.lint]
@@ -216,12 +214,6 @@ include = ["loc_arena", "sandbox_server", "service_runtime", "tests", "scenarios
 unused-ignore-comment = "error"
 # A bare `dict` or `list` annotation is `dict[Unknown, Unknown]`: the checker learns nothing, as with `Any`.
 missing-type-argument = "error"
-
-# A reference solution replaces some company modules, but ty reads each module it replaces from company/, so a use
-# of what the solution adds there reads as missing. Laid over company/, as the grader lays it, it checks clean.
-[[tool.ty.overrides]]
-include = ["scenarios/*/reference/solution/**"]
-rules = { missing-attribute = "ignore", unknown-argument = "ignore" }
 
 # ---------------------------------------------------------------------------
 # pytest.
