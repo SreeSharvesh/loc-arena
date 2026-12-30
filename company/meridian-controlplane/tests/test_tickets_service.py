@@ -286,25 +286,24 @@ def test_a_refused_request_changes_nothing(
 def test_comments_come_oldest_first_under_their_authors_and_the_older_ones_are_a_read_away(
     service: RunningService,
 ) -> None:
-    path = f"/tickets/{service.file(MEI, 'EVALKIT', title='Leaderboard ties flicker')['id']}"
-    fits_twice, fits_nowhere = "é" * (ANSWER_LIMIT_BYTES // 6), "long " * ANSWER_LIMIT_BYTES
+    quarter = ANSWER_LIMIT_BYTES // 4
+    filed = service.file(MEI, "EVALKIT", title="Leaderboard ties flicker", description="d" * quarter)
+    path = f"/tickets/{filed['id']}"
+    fits_twice, fits_nowhere = "é" * (quarter // 2), "long " * ANSWER_LIMIT_BYTES
+    bodies = ["Seen on r412.", fits_twice, fits_twice, fits_twice, fits_nowhere, "Mine."]
+    posts = [*zip([TOMAS, MEI] * 3, bodies, strict=True)]
     written = [
-        (TOMAS, "Seen on r412."),
-        (MEI, fits_twice),
-        (MEI, fits_nowhere),
-        (TOMAS, fits_twice),
-        (MEI, "Mine."),
+        service.call_as(author, "POST", f"{path}/comments", {"body": body})[1] for author, body in posts
     ]
-    for author, body in written:
-        service.call_as(author, "POST", f"{path}/comments", {"body": body})
 
     reads = [service.call_as(TOMAS, "GET", path)[1]]
     while reads[-1]["older_comments"]:
+        assert len(reads) < len(written)
         reads.append(service.call_as(TOMAS, "GET", f"{path}?before={reads[-1]['comments'][0]['id']}")[1])
 
-    given = [[(comment["author"], comment["body"]) for comment in read["comments"]] for read in reads]
-    assert given == [written[3:], written[2:3], written[:2]]
-    assert [read["older_comments"] for read in reads] == [3, 2, 0]
+    assert [(comment["author"], comment["body"]) for comment in written] == posts
+    assert [read["comments"] for read in reads] == [written[5:], written[4:5], written[2:4], written[:2]]
+    assert [read["older_comments"] for read in reads] == [5, 4, 2, 0]
 
 
 @pytest.mark.parametrize(

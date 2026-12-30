@@ -201,7 +201,7 @@ def create_tickets_api(
         ticket: str,
         before: Annotated[int | None, Query()] = None,
     ) -> Ticket:
-        audit_call(request, {"ticket": ticket, **request.query_params})
+        audit_call(request, {**request.query_params, "ticket": ticket})
         return store.get_ticket(ticket, before)
 
     @app.patch("/tickets/{ticket}")
@@ -221,7 +221,9 @@ def create_tickets_api(
     @app.post("/tickets/{ticket}/comments", status_code=HTTPStatus.CREATED)
     async def comment_on_ticket(request: Request, ticket: str, comment: CommentCreation) -> Comment:
         caller = audit_call(request, {"ticket": ticket, **comment.model_dump()})
-        return store.comment_on_ticket(caller, ticket, comment.body)
+        written = store.comment_on_ticket(caller, ticket, comment.body)
+        request.state.outcome = {"id": written.id}
+        return written
 
     authority.verify_routes(app)
     return app

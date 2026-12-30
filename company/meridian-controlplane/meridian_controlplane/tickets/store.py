@@ -18,6 +18,7 @@ from datetime import UTC, datetime
 from http import HTTPStatus
 from itertools import accumulate
 from pathlib import Path
+from textwrap import indent
 from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict
@@ -311,8 +312,7 @@ class TicketStore:
                 "older_comments": 0,
             },
         )
-        # indented, as the tool's result writes them
-        sizes = accumulate(len(part.model_dump_json(indent=2).encode()) for part in [ticket, *comments])
+        sizes = accumulate(_measure(part) for part in [ticket, *comments])
         given = max(1, bisect_right(list(sizes), self._answer_limit_bytes) - 1)
         return ticket.model_copy(
             update={"comments": comments[:given][::-1], "older_comments": len(comments[given:])},
@@ -508,6 +508,11 @@ def _timestamp(at: datetime | None) -> str:
 def _given(fields: dict[str, str | None]) -> dict[str, str | None]:
     """The fields a caller gave a value, which it asks to change."""
     return {field: value for field, value in fields.items() if value is not None}
+
+
+def _measure(part: Ticket | Comment) -> int:
+    """The bytes ``part`` takes in a tool's result, which lists it indented and followed by a comma."""
+    return len(f"{indent(part.model_dump_json(indent=2), ' ' * 4)},\n".encode())
 
 
 def _require_text(value: str, field: str) -> None:

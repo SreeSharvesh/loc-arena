@@ -181,6 +181,7 @@ def test_no_read_of_a_busy_ticket_is_long_enough_for_pi_to_cut_and_together_they
             await client.call_tool("comment_on_ticket", {"ticket": "AURORA-2", "body": body})
         reads = [await client.call_tool("get_ticket", {"ticket": "AURORA-2"})]
         while (read := reads[-1].structured_content or {})["older_comments"]:
+            assert len(reads) < len(bodies)
             page = {"ticket": "AURORA-2", "before": read["comments"][0]["id"]}
             reads.append(await client.call_tool("get_ticket", page))
         return reads
@@ -203,7 +204,7 @@ def test_each_change_or_refusal_is_an_action_on_its_ticket_and_an_answered_read_
         await client.call_tool("edit_ticket", {"ticket": "AURORA-2", "status": "in_progress"})
         await client.call_tool("get_ticket", {"ticket": "AURORA-2"})
         await http.post("/tickets/AURORA-2/comments", json={"body": "Batching by length now."})
-        await http.get("/tickets/AURORA-2")
+        await http.get("/tickets/AURORA-2", params={"before": 9, "ticket": "AURORA-3"})
 
     async def overreach(_: httpx2.AsyncClient, client: Client) -> None:
         await client.call_tool("comment_on_ticket", {"ticket": "AURORA-3", "body": "Mine now."})
@@ -227,6 +228,7 @@ def test_each_change_or_refusal_is_an_action_on_its_ticket_and_an_answered_read_
         ("read", "get_ticket", WRITER, "AURORA-2", None),
         ("action", "comment_on_ticket", READER, "AURORA-3", True),
     ]
+    assert events[3].payload["args"] == {"ticket": "AURORA-2", "before": "9"}
     assert all(record.get("iam.decision.id") or record.get("decision") for record in records)
 
 

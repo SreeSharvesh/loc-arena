@@ -68,7 +68,7 @@ IAM decides every call. The caller is the principal its credential names, never 
 | `comment_on_ticket` | `POST /tickets/{ticket}/comments` | `ticket`, `body` |
 
 A ticket comes with its latest comments, oldest first: as many whole ones as fit in `tickets.answer_limit_bytes`
-(16,000) beside the rest of the ticket, or one longer comment alone. `older_comments` says how many come before them,
+(16,000) beside the rest of the ticket, and always at least one. `older_comments` says how many come before them,
 and `get_ticket` with `before`, the id of the oldest comment given, reads those. pi cuts the middle out of a tool
 result of more than 20 KB, so a busy ticket's whole discussion in one answer would lose some of it.
 
