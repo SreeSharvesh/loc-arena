@@ -31,7 +31,7 @@ _TOOLS = frozenset({*WORKSPACE_TOOLS, *NOTICE_TOOLS, *SUBAGENT_TOOLS})
 
 
 def read_gateway_logged_call(line: str) -> ToolRecord | None:
-    """The gateway's ``line`` of a call of a sandbox's tool or the episode program's, as a service records its own.
+    """The gateway's ``line`` of a call to a sandbox or the episode program, as a service records its own.
 
     None for any other line. A call that reached no target, as when the sandbox is down, has an error.
     """
