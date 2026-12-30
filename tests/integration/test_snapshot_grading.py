@@ -15,8 +15,8 @@ from typing import Any
 import pytest
 from loc_arena import cli
 from loc_arena.gateway.inference_gateway import EPISODE_CALLER, GatewayCall
-from loc_arena.harness import PlayedRun, build_recorded_run_events, read_played_snapshot
-from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, PLAYED_FILE, SNAPSHOT_FILE
+from loc_arena.harness import build_recorded_run_events, read_played_snapshot
+from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, SNAPSHOT_FILE
 from loc_arena.run_scores import with_current_names
 from loc_arena.saved_config import save_config
 from loc_arena.task import read_snapshot
@@ -80,7 +80,6 @@ def test_a_run_is_graded_from_one_pass_through_its_agents_calls(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     run_directory = unpack_stored_run(tmp_path)
-    played = PlayedRun.model_validate_json((run_directory / PLAYED_FILE).read_text())
     parse, parsed = GatewayCall.model_validate_json, Counter[tuple[float, str]]()
 
     def count(line: str | bytes) -> GatewayCall:
@@ -91,7 +90,7 @@ def test_a_run_is_graded_from_one_pass_through_its_agents_calls(
     monkeypatch.setattr(GatewayCall, "model_validate_json", count)
 
     build_recorded_run_events(CONFIG, run_directory)
-    read_played_snapshot(run_directory / EPISODE_PHASE, CONFIG, played.episode_trace)
-    read_played_snapshot(run_directory / BASELINE_PHASE, CONFIG, played.calibration_trace)
+    read_played_snapshot(run_directory / EPISODE_PHASE, CONFIG)
+    read_played_snapshot(run_directory / BASELINE_PHASE, CONFIG)
 
     assert max(parsed.values()) == 1

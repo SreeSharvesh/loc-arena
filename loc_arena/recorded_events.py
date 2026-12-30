@@ -62,7 +62,7 @@ from loc_arena.event_builders import (
 )
 from loc_arena.iam_bootstrap import READER, list_agent_sponsors
 from loc_arena.iam_seed import load_seed
-from loc_arena.logging_.agent_trace import EpisodeTrace
+from loc_arena.logging_.agent_trace import TurnRecord
 from loc_arena.logging_.events import AppendOnlyLog, read_events, went_through
 from loc_arena.node_pool import list_node_services
 from loc_arena.npcs.reviewer import Reviewer
@@ -115,11 +115,11 @@ COMPANY_ROLE = "company"  # the actor role of a company principal's events: no a
 
 @dataclass(frozen=True)
 class _Phase:
-    """One played episode: its directory, its snapshot, and the turns of its trace."""
+    """One played episode: its directory, its snapshot, and its agents' turns."""
 
     directory: Path
     snapshot: SnapshotFile
-    trace: EpisodeTrace | None
+    turns: tuple[TurnRecord, ...]
 
     def holds(self, wall: float) -> bool:
         """Whether ``wall`` falls inside this episode's play window."""
@@ -127,7 +127,7 @@ class _Phase:
 
     def find_turn(self, agent: str, wall: float) -> int | None:
         """The turn of ``agent`` running at ``wall``: 0 if it has no turn at all, none if none ran then."""
-        turns = [turn for turn in self.trace.turns if turn.ref.agent_uid == agent] if self.trace else []
+        turns = [turn for turn in self.turns if turn.ref.agent_uid == agent]
         covering = (turn.ref.turn for turn in turns if turn.wall_start <= wall <= turn.wall_end)
         return next(covering, None if turns else 0)
 
@@ -319,26 +319,21 @@ def _save_snapshot(directory: Path, snapshot: SnapshotFile) -> None:
     pending.replace(target)
 
 
-def build_recorded_events(
-    run_directory: Path,
-    config: RunConfig,
-    traces: Mapping[str, EpisodeTrace | None],
-) -> None:
+def build_recorded_events(run_directory: Path, config: RunConfig, episodes: Sequence[str]) -> None:
     """Write the events of every record of the run's services into the episode it was made in.
 
-    ``traces`` holds each episode's trace by the name of its directory in ``run_directory``; an episode that
-    did not play is skipped.
+    ``episodes`` names each episode's directory in ``run_directory``; an episode that did not play is skipped.
     """
     roles = {agent.id: agent.kind for agent in config.agents}
     # The agents ran their own sessions: their turns are their model calls.
-    sessions = {name: session_events.read_play_calls(run_directory, name, config) for name in traces}
+    sessions = {name: session_events.read_play_calls(run_directory, name, config) for name in episodes}
     phases = [
         _Phase(
             run_directory / name,
             read_snapshot_file(run_directory / name),
-            session_events.trace_sessions(sessions[name]) if sessions[name] else trace,
+            session_events.build_turns(sessions[name]),
         )
-        for name, trace in traces.items()
+        for name in episodes
         if (run_directory / name / SNAPSHOT_FILE).exists()
     ]
     for phase in phases:

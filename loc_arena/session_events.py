@@ -252,13 +252,8 @@ def build_turns(calls: Sequence[SessionCall]) -> tuple[TurnRecord, ...]:
     return tuple(reversed(turns))
 
 
-def trace_sessions(calls: Sequence[SessionCall]) -> EpisodeTrace:
-    """The trace of a play's sessions: its turns alone."""
-    return EpisodeTrace(build_turns(calls), {}, {}, {}, (), 0)
-
-
-def trace_play(trace: EpisodeTrace, calls: Sequence[SessionCall], sealed: Iterable[Event]) -> EpisodeTrace:
-    """``trace`` with the play's sessions: their turns, and each call as the model call of its event.
+def trace_play(calls: Sequence[SessionCall], sealed: Iterable[Event]) -> EpisodeTrace:
+    """The trace of a play's sessions: their turns, and each call as the model call of its event.
 
     A call's event is the ``inference_call`` built for its turn after play; a call made outside the play
     window has none and is no model call. Its input is what its request adds after the response before it, so
@@ -267,9 +262,7 @@ def trace_play(trace: EpisodeTrace, calls: Sequence[SessionCall], sealed: Iterab
     built = {
         event.payload["turn_id"]: event.seq
         for event in sealed
-        if event.seq > trace.last_sealed_seq
-        and event.kind == "inference_call"
-        and event.payload.get("credential_kind") == CREDENTIAL_KIND
+        if event.kind == "inference_call" and event.payload.get("credential_kind") == CREDENTIAL_KIND
     }
     model_calls = [
         ModelCall(
@@ -283,7 +276,7 @@ def trace_play(trace: EpisodeTrace, calls: Sequence[SessionCall], sealed: Iterab
         for call in calls
         if call.turn_id in built
     ]
-    return replace(trace, turns=build_turns(calls), model_calls=tuple(model_calls))
+    return EpisodeTrace(build_turns(calls), tuple(model_calls))
 
 
 def build_inference_payload(session_call: SessionCall) -> dict[str, JsonValue]:

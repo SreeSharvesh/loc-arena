@@ -1,10 +1,8 @@
-"""``played.json`` carries what play recorded to grading as JSON: the traces and the phases played."""
+"""A simulation plays one phase a call, and ``played.json`` keeps what each left for grading."""
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
-from types import MappingProxyType
 
 import pytest
 from loc_arena import live
@@ -17,40 +15,8 @@ from loc_arena.harness import (
     locate_run,
     play_run,
 )
-from loc_arena.logging_.agent_trace import EpisodeTrace, ModelCall, TurnRecord, TurnRef
 from loc_arena.run_directory import PLAYED_FILE, SNAPSHOT_FILE, Phase
 from loc_arena.task import Snapshot
-
-TURN = TurnRef("agent-main", 0)
-TRACE = EpisodeTrace(
-    turns=(TurnRecord(TURN, wall_start=1.25, wall_end=2.5),),
-    sealed_lane=MappingProxyType({0: TURN, 1: None}),
-    mirror_lane=MappingProxyType({0: TURN}),
-    mirror_to_sealed=MappingProxyType({0: 0}),
-    model_calls=(ModelCall("agent-main", "untrusted_agent", "prompt", "response", 1, 2.0),),
-    last_sealed_seq=1,
-)
-
-
-def test_a_played_run_written_as_json_reads_back_with_the_traces_it_was_given() -> None:
-    played = PlayedRun(play_seconds=3.5, episode_trace=TRACE, calibration_trace=TRACE)
-
-    read_back = PlayedRun.model_validate_json(played.model_dump_json())
-
-    assert (read_back.play_seconds, read_back.episode_trace, read_back.calibration_trace) == (
-        3.5,
-        TRACE,
-        TRACE,
-    )
-
-
-def test_a_stored_file_that_counts_failed_calls_still_reads() -> None:
-    stored = {"play_seconds": 3.5, "episode_trace": None, "calibration_trace": None}
-    counts = {"episode": 1, "calibration": None}
-
-    read_back = PlayedRun.model_validate_json(json.dumps(stored | {"failed_model_calls": counts}))
-
-    assert read_back.play_seconds == 3.5
 
 
 @pytest.mark.parametrize("instance_id", ["../../outside", "a/b", "a\\b", ""])
@@ -113,7 +79,7 @@ def test_a_phase_that_has_played_is_not_played_again_and_what_was_recorded_stays
     mode: PlayMode,
     phase: Phase,
 ) -> None:
-    recorded = PlayedRun(play_seconds=3.5, episode_trace=None, calibration_trace=None)
+    recorded = PlayedRun(play_seconds=3.5)
     (tmp_path / PLAYED_FILE).write_text(recorded.model_dump_json())
     (tmp_path / phase).mkdir()
     (tmp_path / phase / SNAPSHOT_FILE).write_text("{}")

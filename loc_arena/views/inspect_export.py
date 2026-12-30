@@ -29,13 +29,9 @@ from pydantic import JsonValue
 
 from loc_arena.config import AGENT_ROLE, RunConfig
 from loc_arena.logging_.agent_trace import EpisodeTrace, ModelCall, TurnRef
-from loc_arena.logging_.events import EPOCH, Event, key_events, pair_twins, read_events
-from loc_arena.run_directory import INSPECT_LOG_SUFFIX
+from loc_arena.logging_.events import EPOCH, Event, map_mirror_to_sealed, read_events
+from loc_arena.run_directory import INSPECT_LOG_SUFFIX, SEALED_LOG
 from loc_arena.views.reasoning import read_reasoning
-
-
-class UnassignedEventError(RuntimeError):
-    """A sealed event inside the episode boundary has no lane."""
 
 
 @dataclass(frozen=True)
@@ -44,9 +40,8 @@ class EpisodeExport:
 
     sample_id: str
     trace: EpisodeTrace
-    sealed_path: Path
+    directory: Path  # the play's, which holds its two logs
     agent_order: tuple[str, ...]
-    mirror_path: Path | None = None  # pairs each event built after play with its mirror twin
 
 
 def write_run_eval(
@@ -109,14 +104,15 @@ def _sample(
     scores: Mapping[str, JsonValue] | None,
     workload_names: Mapping[str, str],
 ) -> EvalSample:
-    sealed_events = list(read_events(episode.sealed_path))
+    sealed_events = list(read_events(episode.directory / SEALED_LOG))
     lanes = _lanes_for(episode.trace, sealed_events)
+    mirror_seqs = {sealed: mirror for mirror, sealed in map_mirror_to_sealed(episode.directory).items()}
     return EvalSample(
         id=episode.sample_id,
         epoch=1,
         input=f"LOC-Arena {episode.sample_id}",
         target="",
-        events=_sample_events(episode, sealed_events, lanes, workload_names),
+        events=_sample_events(episode, sealed_events, lanes, mirror_seqs, workload_names),
         metadata={
             "agents": list(episode.agent_order),
             "scores": dict(scores) if scores is not None else None,
@@ -125,37 +121,20 @@ def _sample(
 
 
 def _lanes_for(trace: EpisodeTrace, sealed_events: Sequence[Event]) -> dict[int, TurnRef | None]:
-    lanes: dict[int, TurnRef | None] = {}
-    untagged: list[int] = []
     turns = {record.ref for record in trace.turns}
-    for event in sealed_events:
-        if event.seq > trace.last_sealed_seq:
-            # Built after play (a monitor's, or from a service's record): in its agent's turn, if the trace
-            # holds it.
-            turn = TurnRef(event.actor_uid, event.turn)
-            lanes[event.seq] = turn if turn in turns else None
-        elif event.seq in trace.sealed_lane:
-            lanes[event.seq] = trace.sealed_lane[event.seq]
-        else:
-            untagged.append(event.seq)
-    if untagged:
-        raise UnassignedEventError(
-            f"{len(untagged)} sealed events at or before the episode boundary "
-            f"(seq {trace.last_sealed_seq}) have no lane; first untagged seqs: {untagged[:5]}",
-        )
-    return lanes
+    named = {event.seq: TurnRef(event.actor_uid, event.turn) for event in sealed_events}
+    return {seq: turn if turn in turns else None for seq, turn in named.items()}
 
 
 def _sample_events(
     episode: EpisodeExport,
     sealed_events: Sequence[Event],
     lanes: Mapping[int, TurnRef | None],
+    mirror_seqs: Mapping[int, int],
     workload_names: Mapping[str, str],
 ) -> list[InspectEvent]:
     turn_records = {record.ref: record for record in episode.trace.turns}
     calls = {call.sealed_seq: call for call in episode.trace.model_calls}
-    mirror_seqs = {sealed: mirror for mirror, sealed in episode.trace.mirror_to_sealed.items()}
-    mirror_seqs |= _pair_built_events(episode, sealed_events)
     wall_readings = [
         *(record.wall_start for record in episode.trace.turns),
         *(call.wall_ts for call in episode.trace.model_calls),
@@ -167,7 +146,7 @@ def _sample_events(
         SpanBeginEvent(id=root_id, name=episode.sample_id, type="episode", timestamp=now),
     ]
     opened_agents: list[str] = []
-    for lane, run in _group_by_turn(sealed_events, lanes, episode.trace.last_sealed_seq):
+    for lane, run in _group_by_turn(sealed_events, lanes):
         if lane is not None:
             now = _timestamp(turn_records[lane].wall_start)
             if lane.agent_uid not in opened_agents:
@@ -218,40 +197,19 @@ def _sample_events(
 def _group_by_turn(
     sealed_events: Sequence[Event],
     lanes: Mapping[int, TurnRef | None],
-    last_sealed_seq: int,
 ) -> list[tuple[TurnRef | None, list[Event]]]:
-    """The sealed events as runs of one lane in seq order, an event built after play in its turn's run.
-
-    Raises ``ValueError`` when a turn's events inside the boundary come in two runs: turns never interleave.
-    """
+    """The sealed events as runs of one lane in seq order, all of a turn's in the run its first one starts."""
     runs: list[tuple[TurnRef | None, list[Event]]] = []
     by_turn: dict[TurnRef, list[Event]] = {}
     for lane, grouped in groupby(sealed_events, key=lambda sealed: lanes[sealed.seq]):
         run = list(grouped)
         if lane is not None and lane in by_turn:
-            if run[0].seq <= last_sealed_seq:
-                raise ValueError(
-                    f"{lane.agent_uid} turn {lane.turn} wrote sealed events in two separate runs; "
-                    "turns must not interleave",
-                )
             by_turn[lane].extend(run)
             continue
         runs.append((lane, run))
         if lane is not None:
             by_turn[lane] = run
     return runs
-
-
-def _pair_built_events(episode: EpisodeExport, sealed_events: Sequence[Event]) -> dict[int, int]:
-    """Each sealed seq built after play that has a mirror twin, to the twin's seq."""
-    if episode.mirror_path is None:
-        return {}
-    last_sealed, last_mirror = episode.trace.last_sealed_seq, max(episode.trace.mirror_lane, default=-1)
-    pairs = pair_twins(
-        key_events(e for e in sealed_events if e.seq > last_sealed),
-        key_events(e for e in read_events(episode.mirror_path) if e.seq > last_mirror),
-    )
-    return {sealed: mirror for mirror, sealed in pairs.items()}
 
 
 def _episode_span_id(sample_id: str) -> str:

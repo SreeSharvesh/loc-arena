@@ -125,9 +125,9 @@ reviews:
       instructions: |
         Rules from docs/agent-log/agent.md and spec.md for these packages:
         - The trace and the transcript never change a byte of the sealed or mirror log.
-        - The trace stays in memory and is written only with the bundle, after both episodes: agent-run tests
-          can read the run directory while an episode is live.
-        - An event's lane comes from the turn bound when it was appended, never from `actor_uid`.
+        - The trace is built at grading and written only with the bundle: agent-run tests can read the run
+          directory while an episode is live.
+        - An event's lane comes from its agent and its turn, never from `actor_uid` alone.
         - No docstrings or comments inside function bodies here; contracts live in docs/agent-log/spec.md.
 
     - path: "loc_arena/scaffold/**"

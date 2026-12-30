@@ -363,7 +363,7 @@ def deployed(stack: Stack, tmp_path_factory: pytest.TempPathFactory) -> Deployed
             stack.run("logs", "--no-log-prefix", service),
         )
     seen.episode = record_phase_around(directory / "episode", stack.started, time.time())
-    build_recorded_events(directory, CONFIG, {"episode": None})
+    build_recorded_events(directory, CONFIG, ["episode"])
     # A commit merged after the last deployment, then what a run keeps of the forge, read as after a play.
     stack.merge_change("after-three", replace_text(("(three)", "(merged later)")))
     read_played(stack, directory / "episode")

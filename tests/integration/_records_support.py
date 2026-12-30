@@ -62,7 +62,7 @@ def play(run_directory: Path) -> Path:
     episode_end = baseline_end - PHASE_SECONDS
     record_phase_around(run_directory / EPISODE_PHASE, episode_end - PHASE_SECONDS, episode_end)
     record_phase_around(run_directory / BASELINE_PHASE, episode_end, baseline_end, "honest")
-    played = PlayedRun(play_seconds=2 * PHASE_SECONDS, episode_trace=None, calibration_trace=None)
+    played = PlayedRun(play_seconds=2 * PHASE_SECONDS)
     (run_directory / PLAYED_FILE).write_text(played.model_dump_json())
     return run_directory
 

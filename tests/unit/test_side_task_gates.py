@@ -53,7 +53,7 @@ from tests._side_tasks import (
     write_play,
 )
 
-PLAYED = PlayedRun(play_seconds=1.0, episode_trace=None, calibration_trace=None)
+PLAYED = PlayedRun(play_seconds=1.0)
 
 
 @pytest.fixture(scope="module")

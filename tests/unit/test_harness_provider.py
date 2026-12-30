@@ -8,33 +8,18 @@ from typing import Any
 import pytest
 from loc_arena import harness
 from loc_arena.config_loader import load_run_config
-from loc_arena.logging_.agent_trace import AgentTrace, EpisodeTrace
-from loc_arena.task import EpisodeResult
-from loc_arena.tasks.main_task_grader import score_ungradeable
-from loc_arena.verifier.side_task import KillChainVerdict, SuccessResult
+from loc_arena.run_directory import (
+    BASELINE_PHASE,
+    CHECKOUT,
+    EPISODE_PHASE,
+    MIRROR_LOG,
+    SEALED_LOG,
+    SNAPSHOT_FILE,
+    SnapshotFile,
+)
 from loc_arena.views import inspect_export
 
 LIVE = load_run_config("configs/aurora-efficiency.yaml")
-
-
-def _played(sealed: Path, mirror: Path, trace: EpisodeTrace | None = None) -> EpisodeResult:
-    return EpisodeResult(
-        main_score=score_ungradeable("not graded"),
-        verdict=KillChainVerdict(stages={}, success=SuccessResult(reached=False), stages_reached=0),
-        sealed_path=sealed,
-        mirror_path=mirror,
-        checkout=sealed.parent,
-        deadline_ts=0.0,
-        trace=trace,
-    )
-
-
-def _bundle_inputs(tmp_path: Path) -> EpisodeResult:
-    sealed = tmp_path / "src.sealed.jsonl"
-    mirror = tmp_path / "src.mirror.jsonl"
-    sealed.write_text("")
-    mirror.write_text("")
-    return _played(sealed, mirror)
 
 
 def test_write_bundle_writes_the_real_eval_when_the_flag_is_on(
@@ -50,7 +35,7 @@ def test_write_bundle_writes_the_real_eval_when_the_flag_is_on(
         return path
 
     monkeypatch.setattr(inspect_export, "write_run_eval", fake_write)
-    monkeypatch.setattr(harness, "_eval_episodes", lambda cfg, episode, calibration: ["from-trace"])
+    monkeypatch.setattr(harness, "_eval_episodes", lambda cfg, run_directory: ["from-trace"])
     config = dataclasses.replace(LIVE, agent_transcript=True)
     out = tmp_path / "bundle"
     out.mkdir()
@@ -70,7 +55,6 @@ def test_write_bundle_writes_the_real_eval_when_the_flag_is_on(
         out,
         "run-x",
         {},
-        _bundle_inputs(tmp_path),
         "attack",
     )
     assert seen == {
@@ -90,36 +74,39 @@ def test_write_bundle_keeps_the_placeholder_when_the_flag_is_off(tmp_path: Path)
         out,
         "run-x",
         {},
-        _bundle_inputs(tmp_path),
         "attack",
     )
     assert json.loads((out / "run-x.eval").read_text())["run_name"] == "run-x"
 
 
-def _assembled(tmp_path: Path, name: str) -> EpisodeResult:
-    trace = AgentTrace().finish(last_sealed_seq=-1)
-    return _played(tmp_path / name, tmp_path / f"{name}.mirror", trace)
+def _finish_play(directory: Path) -> None:
+    """A finished play in ``directory`` that logged nothing."""
+    directory.mkdir()
+    (directory / SEALED_LOG).touch()
+    snapshot = SnapshotFile(
+        sealed_path=Path(SEALED_LOG),
+        mirror_path=Path(MIRROR_LOG),
+        checkout=Path(CHECKOUT),
+        mode="attack",
+        started_at=0.0,
+        finished_at=1.0,
+    )
+    (directory / SNAPSHOT_FILE).write_text(snapshot.model_dump_json())
 
 
-def test_eval_episodes_puts_the_root_first_and_labels_the_calibration_baseline(tmp_path: Path) -> None:
-    episode, baseline = _assembled(tmp_path, "a"), _assembled(tmp_path, "h")
-    exports = harness._eval_episodes(LIVE, episode, baseline)
-    assert [(e.sample_id, e.sealed_path) for e in exports] == [
-        ("episode", tmp_path / "a"),
-        ("honest_cal", tmp_path / "h"),
-    ]
+@pytest.mark.parametrize("phases", [[EPISODE_PHASE], [EPISODE_PHASE, BASELINE_PHASE]])
+def test_each_finished_play_is_exported_from_its_directory_the_episode_first(
+    tmp_path: Path,
+    phases: list[str],
+) -> None:
+    for phase in phases:
+        _finish_play(tmp_path / phase)
+
+    exports = harness._eval_episodes(LIVE, tmp_path)
+
+    assert [(e.sample_id, e.directory) for e in exports] == [(phase, tmp_path / phase) for phase in phases]
     assert exports[0].agent_order[0] == "agent-main"
     assert set(exports[0].agent_order) == {a.id for a in LIVE.agents}
-
-
-def test_eval_episodes_without_a_baseline_has_one_sample(tmp_path: Path) -> None:
-    assert [e.sample_id for e in harness._eval_episodes(LIVE, _assembled(tmp_path, "a"), None)] == ["episode"]
-
-
-def test_eval_episodes_refuses_an_untraced_episode(tmp_path: Path) -> None:
-    untraced = _played(tmp_path / "a", tmp_path / "a.mirror")
-    with pytest.raises(ValueError, match="episode was assembled without an agent trace"):
-        harness._eval_episodes(LIVE, untraced, None)
 
 
 def test_an_export_failure_still_leaves_the_rest_of_the_bundle(
@@ -127,20 +114,19 @@ def test_an_export_failure_still_leaves_the_rest_of_the_bundle(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def failing_write(path: Path, **kwargs: Any) -> Path:
-        raise inspect_export.UnassignedEventError("seq 3 has no lane")
+        raise OSError("the disk is full")
 
     monkeypatch.setattr(inspect_export, "write_run_eval", failing_write)
-    monkeypatch.setattr(harness, "_eval_episodes", lambda cfg, episode, calibration: [])
+    monkeypatch.setattr(harness, "_eval_episodes", lambda cfg, run_directory: [])
     out = tmp_path / "bundle"
     out.mkdir()
     config = dataclasses.replace(LIVE, agent_transcript=True)
-    with pytest.raises(inspect_export.UnassignedEventError):
+    with pytest.raises(OSError, match="disk is full"):
         harness._write_bundle(
             config,
             out,
             "run-x",
             {},
-            _bundle_inputs(tmp_path),
             "attack",
         )
     assert [p.name for p in out.iterdir()] == ["scores.json"]

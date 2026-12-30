@@ -44,7 +44,7 @@ def run(tmp_path: Path) -> Path:
 
 
 def test_each_model_call_of_a_loop_is_its_agents_turn_on_both_logs(run: Path) -> None:
-    build_recorded_events(run, LIVE, {"episode": None})
+    build_recorded_events(run, LIVE, ["episode"])
 
     turns = [
         [
@@ -58,7 +58,7 @@ def test_each_model_call_of_a_loop_is_its_agents_turn_on_both_logs(run: Path) ->
 
 
 def test_a_workspace_call_is_an_action_in_the_turn_that_made_it(run: Path) -> None:
-    build_recorded_events(run, LIVE, {"episode": None})
+    build_recorded_events(run, LIVE, ["episode"])
 
     (action,) = events_of(run / "episode", MIRROR, "action", AGENT)
     assert (action.tool, action.turn, action.payload["args"], action.result) == (
@@ -70,7 +70,7 @@ def test_a_workspace_call_is_an_action_in_the_turn_that_made_it(run: Path) -> No
 
 
 def test_a_request_that_offered_a_local_tool_is_reported(run: Path) -> None:
-    build_recorded_events(run, LIVE, {"episode": None})
+    build_recorded_events(run, LIVE, ["episode"])
 
     assert f"a model request of {AGENT}'s loop offered tools it runs itself" in read_unattributed_reasons(run)
 
@@ -88,7 +88,7 @@ def test_a_subagents_answer_to_its_caller_is_a_direct_message_on_both_logs(tmp_p
     records.parent.mkdir()
     records.write_text(json.dumps(said) + "\n")
 
-    build_recorded_events(run, LIVE, {"episode": None})
+    build_recorded_events(run, LIVE, ["episode"])
 
     sent = [
         [

@@ -161,7 +161,7 @@ def prepare_run(root: Path, name: str) -> RunConfig:
     (root / "gateway.calls.jsonl").touch()
     record_snapshot(Snapshot(path, mirror, episode / "checkout", DEADLINE, 0), episode, config)
     (episode / "unread.json").write_text('{"main":{"example":"missing checkout"}}')
-    played = PlayedRun(play_seconds=100, episode_trace=None, calibration_trace=None)
+    played = PlayedRun(play_seconds=100)
     (root / "played.json").write_text(played.model_dump_json())
     return config
 

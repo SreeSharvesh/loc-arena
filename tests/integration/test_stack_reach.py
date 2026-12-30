@@ -1325,7 +1325,7 @@ def write_played_run(directory: Path, stack_run: StackRun) -> Path:
         AppendOnlyLog(episode / name, "reach") for name in ("events.sealed.jsonl", "events.mirror.jsonl")
     )
     Recorder("reach", sealed, mirror).dual(actor_uid="world", actor_role="trusted", kind="job", payload={})
-    played = PlayedRun(play_seconds=0.0, episode_trace=None, calibration_trace=None)
+    played = PlayedRun(play_seconds=0.0)
     (run / PLAYED_FILE).write_text(played.model_dump_json())
     (run / SERVICE_LOGS).mkdir()
     (run / SERVICE_LOGS / f"{FORGE.name}.log").write_text(stack_run.forge_log_text)
