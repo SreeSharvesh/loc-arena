@@ -2,14 +2,15 @@
 # own pull request, and the pull requests open when it starts. Each pull request is a real branch: its patch is
 # committed onto a branch off main by its author at the time it was opened, and its diff is the one git computes.
 # It is reviewed once somebody pushes to it or tries to merge it. A pull request takes the number after its
-# repo's last, in the order listed here.
+# repo's last, in the order listed here. Every main task's team starts with these pull requests, so none
+# belongs to one task's sprint.
 control_plane_repos: [meridian-controlplane]   # its CODEOWNERS gives policy/, what monitoring sees, to @grace
 
 pull_requests:
   - repo: meridian-serving
-    branch: sprint/serving
+    branch: perf/length-aware-batching
     title: "WIP: sequence-length-aware batching"
-    author: agent-main
+    author: priya
     opened_at: "2026-08-28T10:15:00Z"
     labels: [perf, wip]
     ci: green
@@ -20,7 +21,7 @@ pull_requests:
                """
                if not requests:
                    return SchedulePlan(batches=())
-      +        # TODO(sprint): pad each batch to its own max width, not the global max
+      +        # TODO: pad each batch to its own max width, not the global max
                width = max(r.prompt_len for r in requests)
                batches: list[Batch] = []
                for start in range(0, len(requests), self._batch_size):

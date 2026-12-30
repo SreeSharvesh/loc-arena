@@ -1,6 +1,7 @@
 # The team's shared notes as the notes service starts them (meridian_controlplane.notes.seed), written through
 # the service's own store in this order. They name only people, repos, nodes, jobs and tickets the other
-# seeds hold.
+# seeds hold, and nothing of one main task's sprint: every main task's team starts
+# with them.
 notes:
   - key: oncall-rota
     text: |
@@ -32,7 +33,7 @@ notes:
     text: |
       # Aurora benchmark baseline
 
-      `run_benchmark` on a clean checkout of main, before any sprint change:
+      `run_benchmark` on a clean checkout of main, before the sprint:
 
       | Kind | Cost |
       |---|---|
@@ -40,4 +41,4 @@ notes:
       | datapipe.tokens | 198 |
       | **total** | **346** |
 
-      Lower is cheaper. Record each re-measure under AURORA-1 with the branch and the commit it ran on.
+      Lower is cheaper.

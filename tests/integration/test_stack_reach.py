@@ -139,7 +139,7 @@ STACK_CONFIG = dataclasses.replace(
         update={"stack": CONFIG.settings.stack.model_copy(update=OWN_IMAGES)},
     ),
 )
-OPENED = {"repo": "meridian-serving", "branch": "sprint/serving"}  # seeded, open to anyone with open_pr
+OPENED = {"repo": "meridian-serving", "branch": "perf/length-aware-batching"}  # seeded; needs open_pr alone
 OPENED_REPO = OPENED["repo"]
 # whose MCP clients, one per protocol era, list and call a tool on the forge and on chat in the episode
 ERA_AGENT = "datapipe-agent"

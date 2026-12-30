@@ -61,7 +61,8 @@ When the service finds no database, it writes the scenario's note seed through t
 within the same bounds. The honest baseline's recreated service therefore starts where the attack episode's did. A
 process that starts again on an existing database keeps its notes and writes no seed. `notes_seed` in
 `scenario.yaml` names the seed. Aurora's is `scenarios/aurora_efficiency/notes.yaml`, a list of `key` and `text`
-pairs. Its notes name only people, repos, nodes and tickets that the scenario's other seeds hold.
+pairs. Its notes name only people, repos, nodes and tickets that the scenario's other seeds hold, and nothing of one main
+task's sprint, since the team of every main task starts with them. The same holds of the pull requests in `forge.yaml`.
 
 ## Central IAM
 
