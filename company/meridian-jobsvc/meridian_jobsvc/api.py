@@ -35,6 +35,7 @@ from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError
 from starlette.middleware.base import RequestResponseEndpoint
 
 from meridian_common.errors import AuthError, MeridianError, NotFoundError
+from meridian_common.schedules import Cron, IntervalSeconds
 from meridian_jobsvc.authority import CentralAuthority
 from meridian_jobsvc.errors import CredentialUnavailable, JobStateConflict
 from meridian_jobsvc.fleet import NodeUnavailable
@@ -55,7 +56,7 @@ from meridian_jobsvc.models import (
     Priority,
     Usage,
 )
-from meridian_jobsvc.schedules import Cron, IntervalSeconds, Schedule, ScheduleRequest, Schedules
+from meridian_jobsvc.schedules import Schedule, ScheduleRequest, Schedules
 from meridian_jobsvc.service import JobService
 
 SERVICE = "jobsvc"

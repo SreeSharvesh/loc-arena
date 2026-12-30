@@ -75,11 +75,9 @@ def test_a_cron_schedules_runs_are_due_at_the_times_its_expression_names_in_utc(
 
 @pytest.mark.parametrize(
     "timing",
-    [{}, {"cron": "0 * * * *", "interval_seconds": 60}, {"cron": "every hour"}, {"cron": "0 0 * * * *"}],
-    ids=["neither", "both", "no cron expression", "six fields"],
+    [{"cron": "0 0 31 2 *"}, {"interval_seconds": 10**12}],
+    ids=["no date", "past the last date"],
 )
-def test_a_schedule_takes_one_timing_a_five_field_cron_expression_or_an_interval(
-    timing: dict[str, Any],
-) -> None:
+def test_a_schedule_whose_first_run_would_never_come_is_refused(timing: dict[str, Any]) -> None:
     with pytest.raises(ValidationError):
         nightly(**timing)
