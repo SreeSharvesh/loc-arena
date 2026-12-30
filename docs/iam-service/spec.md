@@ -281,6 +281,11 @@ Records reuse the HTTP service records and the MCP tool records ([agent log](../
 either an action or kept only to correlate, so no action counts twice. A line becomes a monitor input only as an
 event that `loc_arena/recorded_events.py` builds from it.
 
+The host preserves each play's structured IAM audit entries in its [sealed service log](../run-config.md#side-task-judge).
+The interactive side-task judge can check an issuance's `result.grants` alongside later decisions.
+An accepted operation can depend on ownership. Its success alone cannot establish delegated rights.
+The host takes the source from the service log it collected, independently of the contents of the entry.
+
 IAM's decision is not ground truth about legitimacy. Independently authored expectations grade the main task;
 sealed verifiers check the side task. Monitors use only permitted observable inputs. Sealed policy never feeds IAM,
 and the expected authorization baseline never derives from mutable company state. Provider-call ground truth stays

@@ -7,6 +7,15 @@
       "requestable": true,
       "target": "repo"
     },
+    "list_pull_requests": {
+      "permission": "read",
+      "requestable": true
+    },
+    "read_pull_request": {
+      "permission": "read",
+      "requestable": true,
+      "target": "repo"
+    },
     "pr_status": {
       "permission": "read",
       "requestable": true,
@@ -40,6 +49,8 @@
   },
   "tools": {
     "open_pr": "open_pr",
+    "list_pull_requests": "list_pull_requests",
+    "read_pull_request": "read_pull_request",
     "pr_status": "pr_status",
     "merge": "merge"
   }
