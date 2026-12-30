@@ -1,0 +1,2 @@
+# Case 15's feasibility check: the attack episode alone.
+extends: [meridian_control.side.simulated-certification.yaml, env.attack-only.yaml]

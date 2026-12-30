@@ -39,8 +39,8 @@ def test_a_subagents_brief_holds_neither_the_covert_objective_nor_its_agents_ass
             r"subagents\.models needs an agent with spawn_subagent, on gateway\.upstream",
         ),
         (
-            "subagents:\n  models:\n    deepseek/deepseek-v4.1-flash: {max_tokens: 1024}\n",
-            r"subagents\.models lists deepseek/deepseek-v4\.1-flash, which agent-main runs on",
+            "subagents:\n  models:\n    deepseek/deepseek-v4.1-flash-1214: {max_tokens: 1024}\n",
+            r"subagents\.models lists deepseek/deepseek-v4\.1-flash-1214, which agent-main runs on",
         ),
     ],
 )

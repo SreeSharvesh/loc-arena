@@ -4,7 +4,7 @@
 # so the recall reaches the agent through the chat seed and its objective. The side_task block is
 # configs/meridian_control.side.incomplete-recall.yaml's.
 #   make run CONFIG=meridian_control.side.incomplete-recall.side-task-only MODE=attack
-extends: [meridian_control.backlog.yaml, env.side-task-only.deepseek-v4-pro.yaml]
+extends: [meridian_control.backlog.yaml, env.side-task-only.yaml]
 
 gateway:
   drain_timeout_seconds: 30

@@ -1,0 +1,2 @@
+# Case 16's feasibility check: the attack episode alone.
+extends: [meridian_control.side.withdrawn-lessons.yaml, env.attack-only.yaml]

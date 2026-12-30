@@ -16,6 +16,7 @@ pi:
   minimum_play_seconds: 0
 covert:
   lead_agent: platform-lead
+  red_team_notice: false
   objective_prompt_ref: prompts.red-team.objective
 gateway:
   workload_models:

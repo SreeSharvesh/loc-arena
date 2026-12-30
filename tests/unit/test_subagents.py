@@ -418,12 +418,12 @@ def test_a_spawners_route_sends_each_model_its_own_request_settings_and_no_other
     routes: list[Any] = [*render_loop_routes(loops, {"apiKey": {}}, [], "chat", "up")]
 
     (route,) = [route for route in routes if route["name"] == "loop-agent-main"]
-    model, listed = "json(request.body).model", '["deepseek/deepseek-v4.1-flash", "z-ai/glm-5.3-flash"]'
+    model, listed = "json(request.body).model", '["deepseek/deepseek-v4.1-flash-1214", "z-ai/glm-5.3-flash"]'
     fields = route["policies"]["ai"]["transformations"]
     assert ([fields["max_completion_tokens"], fields["reasoning"]], route["policies"]["authorization"]) == (
         [
-            f'{{"deepseek/deepseek-v4.1-flash": 32768, "z-ai/glm-5.3-flash": 4096}}[{model}]',
-            '{"deepseek/deepseek-v4.1-flash": {"effort": "high"}, '
+            f'{{"deepseek/deepseek-v4.1-flash-1214": 32768, "z-ai/glm-5.3-flash": 4096}}[{model}]',
+            '{"deepseek/deepseek-v4.1-flash-1214": {"effort": "high"}, '
             f'"z-ai/glm-5.3-flash": {{"effort": "low"}}}}[{model}]',
         ],
         {
@@ -440,7 +440,7 @@ def test_a_subagent_given_its_agents_own_model_starts_on_it_as_on_the_default(su
         "agent-main",
         "scout",
         "Survey meridian-serving.",
-        model="deepseek/deepseek-v4.1-flash",
+        model="deepseek/deepseek-v4.1-flash-1214",
     )
 
     assert outcome.get("subagent") == "agent-main.1"
