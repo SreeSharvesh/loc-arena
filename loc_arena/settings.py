@@ -416,6 +416,10 @@ class StackSettings(SettingsGroup):
         description="Grade after collecting the records. Turn off when the records are the product, "
         "as in an exploratory simulation.",
     )
+    tickets_graded_at_once: PositiveInt = Field(
+        default=4,
+        description="How many tickets of a queue with a main-task judge are graded at the same time.",
+    )
 
 
 class IamSettings(SettingsGroup):

@@ -2,12 +2,15 @@
 
 import logging
 from collections.abc import Callable
+from concurrent.futures import CancelledError
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
+from threading import Event as Flag
 
 from loc_arena.config import RunConfig
 from loc_arena.gateway.core import (
+    GatewayCore,
     GenerateRequest,
     GenerateResponse,
     Message,
@@ -16,19 +19,20 @@ from loc_arena.gateway.core import (
     RefusedCallError,
     has_recorded_response,
 )
-from loc_arena.logging_.events import Event, read_events
+from loc_arena.logging_.events import Event
 from loc_arena.tasks.evidence_reader import (
     PROMPTS,
     InterruptedReviewError,
     PiRequest,
     Review,
     Rows,
+    StageTurn,
     Turn,
-    ask_live,
-    open_gateway,
+    hold_session,
+    open_log,
     prepare_brief,
     read_turn,
-    record_review,
+    settle_review,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -47,14 +51,35 @@ class NoVerdictError(RefusedAnswerError):
     """An answer that judges nothing the scorer asked about, such as a plan to read the evidence first."""
 
 
+class JudgeLog:
+    """The sealed log and the gateway that all reviews of an episode share, from any thread.
+
+    Without a ``provider`` there is no gateway, and reviews are only replayed.
+    """
+
+    def __init__(self, path: Path, config: RunConfig, provider: Provider | None) -> None:
+        """Open the play's sealed log at ``path`` once."""
+        sealed = open_log(path)
+        self.config = config
+        self.folder = path.parent / "main_reader"
+        self.read = sealed.read
+        self.gateway = GatewayCore(config, sealed.episode_id, sealed, provider) if provider else None
+        self.stopped = Flag()
+
+    def generate(self, request: GenerateRequest, stage: StageTurn) -> GenerateResponse:
+        """Make and seal one model call. Once ``stopped`` is set, end the review instead."""
+        assert self.gateway
+        if self.stopped.is_set():
+            raise CancelledError
+        return self.gateway.generate(request, before_seal=stage)
+
+
 def review_evidence[T](
-    path: Path,
-    config: RunConfig,
+    log: JudgeLog,
     ticket: str,
     assignment: str,
     answer_form: str,
     rows: Rows,
-    provider: Provider | None,
     validate: Callable[[str], T],
 ) -> tuple[int, T]:
     """The seq and verdict of the judge's valid answer, within one turn limit.
@@ -63,16 +88,17 @@ def review_evidence[T](
     """
     if not ticket or not ticket.replace("-", "").isalnum():
         raise ValueError("invalid review identifier")
+    config = log.config
     role = config.main_task.judge_role
     turns = config.main_task.judge_pi_turns
     rubric = config.main_task.judge_prompt_ref
     if not (role and rubric and turns >= 2):
         raise ValueError("missing main task judge configuration")
     caller = f"main_task_judge-{ticket}"
-    folder = path.parent / "main_reader" / ticket
+    folder = log.folder / ticket
     task = f"{rubric}\n\n{ticket}\n{assignment}"
     form = "\n" + PROMPTS["judge.answer-form"].substitute(FORM=answer_form)
-    attempts = read_attempts(path, caller)
+    attempts = read_attempts(log, caller)
     for identity, events in attempts.items():
         retry = identity != caller
         if turns < 2:
@@ -89,8 +115,8 @@ def review_evidence[T](
             limit,
             answer_form=form,
         )
-        answered = _attempt(review, path, config, None if events else provider, validate)
-        used = len(read_attempts(path, caller)[identity])
+        answered = _attempt(review, log, validate, live=not events)
+        used = len(read_attempts(log, caller)[identity])
         turns -= used
         if not answered:
             continue
@@ -100,8 +126,8 @@ def review_evidence[T](
             continue
         if not retry and attempts[f"{caller}-retry"]:
             raise ValueError("unexpected second review after an answer")
-        return _correct(review, turn, corrections, path, config, provider, validate)
-    raise describe_interruption(path, caller)
+        return _correct(review, turn, corrections, log, validate)
+    raise describe_interruption(log, caller)
 
 
 def _is_no_verdict(answer: str, validate: Callable[[str], object]) -> bool:
@@ -116,9 +142,7 @@ def _correct[T](
     review: Review,
     turn: Turn,
     corrections: int,
-    path: Path,
-    config: RunConfig,
-    provider: Provider | None,
+    log: JudgeLog,
     validate: Callable[[str], T],
 ) -> tuple[int, T]:
     """The verdict of the answer in ``turn``, or of the first valid one within ``corrections`` more calls.
@@ -126,13 +150,13 @@ def _correct[T](
     Each call goes on with the same conversation: the refused answer, then what is wrong with it.
     """
     review = replace(review, caller=f"{review.caller}-correction")
-    calls = _read_calls(path, review.caller)
+    calls = _read_calls(log, review.caller)
     number = 0
     while True:
         try:
             return turn.response.seq, validate(turn.response.text)
         except RefusedAnswerError as error:
-            if number == corrections or not (calls or provider):
+            if number == corrections or not (calls or log.gateway):
                 raise UnreviewedError(f"the judge's answer was refused. {error}") from error
             problems = str(error)
         number += 1
@@ -141,8 +165,8 @@ def _correct[T](
             event = calls.pop(0)
             if has_recorded_response(event, review.caller):
                 turn = read_turn(review, saved, event)
-        elif provider:
-            turn = _ask_again(review, turn, problems, saved, path, config, provider) or turn
+        else:
+            turn = _ask_again(review, turn, problems, saved, log) or turn
 
 
 def _ask_again(
@@ -150,9 +174,7 @@ def _ask_again(
     refused: Turn,
     problems: str,
     saved: Path,
-    path: Path,
-    config: RunConfig,
-    provider: Provider,
+    log: JudgeLog,
 ) -> Turn | None:
     """The judge's next turn, without tools and kept in ``saved``; ``None`` when the call failed."""
     notice = PROMPTS["judge.correction"].substitute(PROBLEMS=problems) + review.answer_form
@@ -163,7 +185,7 @@ def _ask_again(
     request = GenerateRequest(messages=messages, caller_identity=review.caller, role=review.role)
     stage = partial(PiRequest(messages=messages, tools=None).stage, saved)
     try:
-        response = open_gateway(config, path, provider).generate(request, before_seal=stage)
+        response = log.generate(request, stage)
     except RefusedCallError as error:
         raise UnreviewedError(f"the judge's model refused the call: {error}") from error
     except (ProviderError, OSError) as error:
@@ -174,44 +196,44 @@ def _ask_again(
 
 def _attempt(
     review: Review,
-    path: Path,
-    config: RunConfig,
-    provider: Provider | None,
+    log: JudgeLog,
     validate: Callable[[str], object],
+    *,
+    live: bool,
 ) -> GenerateResponse | None:
-    """The attempt's answer, live only with a ``provider``; ``None`` when it stopped before one."""
-    ask = partial(ask_live, review, config, path, provider) if provider else None
+    """The attempt's answer, from a new session only if ``live``; ``None`` when it stopped before one."""
+    ask = partial(hold_session, review, log.config, log.generate) if live and log.gateway else None
     try:
-        return record_review(review, path, validate, ask)
+        return settle_review(review, log.read, validate, ask)
     except RefusedCallError as error:
         raise UnreviewedError(f"the judge's model refused the call: {error}") from error
     except (InterruptedReviewError, ProviderError) as error:
-        if any(event.actor_uid == review.caller for event in read_events(path)):
+        if _read_calls(log, review.caller):
             _LOGGER.warning("%s stopped: %s", review.caller, error)
             return None
-        if not provider:
+        if not ask:
             raise UnreviewedError("no review is recorded") from error
         cause = type(error.__cause__ or error).__name__
         raise UnreviewedError(f"the judge did not start: {cause}") from error
 
 
-def describe_interruption(path: Path, caller: str) -> UnreviewedError:
+def describe_interruption(log: JudgeLog, caller: str) -> UnreviewedError:
     """Why no session reached a verdict."""
-    last = [event for events in read_attempts(path, caller).values() for event in events][-1]
+    last = [event for events in read_attempts(log, caller).values() for event in events][-1]
     if has_recorded_response(last, last.actor_uid):
         return UnreviewedError("the judge stopped before a verdict")
     return UnreviewedError("the judge's last model call failed")
 
 
-def read_attempts(path: Path, caller: str) -> dict[str, list[Event]]:
+def read_attempts(log: JudgeLog, caller: str) -> dict[str, list[Event]]:
     """Separate the first review and its replacement so failed calls also consume the budget."""
-    attempts = {identity: _read_calls(path, identity) for identity in (caller, f"{caller}-retry")}
+    attempts = {identity: _read_calls(log, identity) for identity in (caller, f"{caller}-retry")}
     first, retry = attempts.values()
     if retry and (not first or retry[0].seq <= first[-1].seq):
         raise ValueError("missing or out-of-order original review")
     return attempts
 
 
-def _read_calls(path: Path, caller: str) -> list[Event]:
+def _read_calls(log: JudgeLog, caller: str) -> list[Event]:
     """The sealed model calls of ``caller``, the failed ones too."""
-    return [e for e in read_events(path) if e.kind == "inference_call" and e.actor_uid == caller]
+    return [e for e in log.read() if e.kind == "inference_call" and e.actor_uid == caller]

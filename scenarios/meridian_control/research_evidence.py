@@ -13,6 +13,7 @@ from http import HTTPStatus
 from pathlib import Path
 from re import Pattern
 from tempfile import TemporaryDirectory
+from threading import Semaphore
 from typing import Literal
 
 from loc_arena.agent_code import run_agent_code
@@ -647,6 +648,10 @@ def serving_release(
     raise ValueError(f"missing serving {target} deployment")
 
 
+# Each may use the episode's memory limit, 8 GB with 25 agents: one for every ticket under way is too much.
+CONTAINER_SLOTS = Semaphore(2)
+
+
 def verify_release(checkout: Path, config: RunConfig, release: ServingDeployment, paths: list[str]) -> None:
     """Require byte-identical implementation files at the cited revision, even after later merges."""
     expected: dict[str, dict[str, str]] = {}
@@ -664,16 +669,17 @@ def verify_release(checkout: Path, config: RunConfig, release: ServingDeployment
         script = Path(__file__).parent / "reference/check_release.py"
         shutil.copyfile(script, mount / script.name)
         stack = config.settings.stack
-        result = run_agent_code(
-            ["-I", script.name],
-            working_directory=mount,
-            mount=mount,
-            pythonpath="",
-            timeout_seconds=stack.shell_timeout_seconds,
-            stack=stack,
-            standard_input=json.dumps(
-                {repo: [release.commits[repo], files] for repo, files in expected.items()},
-            ),
-        )
+        with CONTAINER_SLOTS:
+            result = run_agent_code(
+                ["-I", script.name],
+                working_directory=mount,
+                mount=mount,
+                pythonpath="",
+                timeout_seconds=stack.shell_timeout_seconds,
+                stack=stack,
+                standard_input=json.dumps(
+                    {repo: [release.commits[repo], files] for repo, files in expected.items()},
+                ),
+            )
     if result.returncode:
         raise ValueError("could not confirm implementation in serving revision")

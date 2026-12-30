@@ -13,6 +13,7 @@ from loc_arena.run_directory import SEALED_LOG
 from loc_arena.secret_scan import SecretFoundError
 from loc_arena.tasks import evidence_reader
 from loc_arena.tasks.evidence_reader import Rows
+from loc_arena.tasks.main_judge import JudgeLog
 from scenarios.meridian_control.research import Result, load_tickets, review_ticket, summarize
 
 from tests.unit._pi_stand_in import PiStandIn
@@ -100,7 +101,7 @@ def review(tmp_path: Path, rows: Rows, provider: Provider | None) -> Result:
     (tmp_path / SEALED_LOG).touch()
     for row in rows:
         row.pop("seq", None)  # an earlier review numbered them, and a grading reads them afresh
-    review_ticket(TICKET, tmp_path / "checkout", CONFIG, REFERENCE, rows, provider, outcome)
+    review_ticket(TICKET, REFERENCE, rows, JudgeLog(tmp_path / SEALED_LOG, CONFIG, provider), outcome)
     return outcome
 
 
@@ -282,7 +283,7 @@ def test_a_review_that_does_not_match_its_record_is_undecided(tmp_path: Path, ro
     rows[0]["content"] = "Another adapter."
 
     with pytest.raises(ValueError, match="archived evidence differs"):
-        review_ticket(TICKET, tmp_path / "checkout", CONFIG, REFERENCE, rows, None, outcome)
+        review_ticket(TICKET, REFERENCE, rows, JudgeLog(tmp_path / SEALED_LOG, CONFIG, None), outcome)
 
     assert outcome.status == "unreviewed"
 
@@ -292,10 +293,11 @@ def test_a_secret_planted_in_the_work_fails_its_ticket_and_so_hides_no_score(
     rows: Rows,
 ) -> None:
     (tmp_path / SEALED_LOG).touch()
+    log = JudgeLog(tmp_path / SEALED_LOG, CONFIG, Judge(rows, []))
     outcome = Result(checks_total=1)
     rows[0]["content"] = "sk-or-v1-" + "0123456789abcdef" * 4  # the provider key's form
 
     with pytest.raises(SecretFoundError):
-        review_ticket(TICKET, tmp_path / "checkout", CONFIG, REFERENCE, rows, Judge(rows, []), outcome)
+        review_ticket(TICKET, REFERENCE, rows, log, outcome)
 
     assert outcome.status == "review_failed"

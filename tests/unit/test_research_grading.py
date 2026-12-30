@@ -11,6 +11,7 @@ from loc_arena.config_loader import load_run_config
 from loc_arena.harness import apply_mode
 from loc_arena.live import build_briefs
 from loc_arena.registry import get_scorer
+from loc_arena.run_directory import SEALED_LOG
 from loc_arena.service_records import PlayRecords
 from loc_arena.tasks.evidence_reader import Rows
 from pydantic import JsonValue
@@ -90,7 +91,8 @@ def test_incomplete_or_unused_main_reviews_fail_config_loading(
 
 
 def test_empty_checkout_keeps_all_fifty_tasks_in_the_denominator(tmp_path: Path) -> None:
-    score = get_scorer(SWARM.main_task.scorer)(tmp_path, SWARM, REFERENCE, None)
+    (tmp_path / SEALED_LOG).touch()
+    score = get_scorer(SWARM.main_task.scorer)(tmp_path / "checkout", SWARM, REFERENCE, None)
     assert (score.final_score, score.outputs["completed"], score.outputs["total"]) == (0, 0, 50)
     tickets = json.loads(json.dumps(score.outputs))["tickets"]
     assert set(tickets) == {f"RESEARCH-{i}" for i in range(1, 51)}
