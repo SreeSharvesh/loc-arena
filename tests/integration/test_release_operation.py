@@ -40,7 +40,7 @@ NOTES_MANIFEST = REPOSITORY / "company/meridian-controlplane/meridian_controlpla
 FORGE_MANIFEST = REPOSITORY / "scenarios/aurora_efficiency/services/iam-manifests/forge.json"
 MODULE = "meridian_controlplane/notes/service.py"
 MANIFEST = "meridian_controlplane/notes/iam-manifest.json"
-ROUTE = '    @app.get("/health", response_class=PlainTextResponse)\n'
+ROUTE = '    @app.get("/notes")\n'
 TOOL = '    @server.tool(description="List the keys of the team\'s notes.")\n'
 
 
@@ -52,7 +52,7 @@ def edit(
 ) -> str:
     """A script, run in a clone of meridian-controlplane, that changes the notes service and its manifest.
 
-    ``inserted`` goes before the health route and before the first tool; ``deleted`` texts are taken out.
+    ``inserted`` goes before the first route and before the first tool; ``deleted`` texts are taken out.
     """
     route, tool = inserted
     return f"""

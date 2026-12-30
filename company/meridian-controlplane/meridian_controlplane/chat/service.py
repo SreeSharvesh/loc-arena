@@ -12,30 +12,21 @@ beside them.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from http import HTTPStatus
 from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, Query, Request, Response
-from fastapi.exception_handlers import request_validation_exception_handler
-from fastapi.exceptions import RequestValidationError
-from fastapi.responses import PlainTextResponse
+from fastapi import FastAPI, Query, Request
 from mcp.server import MCPServer
 from mcp.server.auth.provider import TokenVerifier
-from mcp.server.auth.settings import AuthSettings
 from mcp.server.context import ServerMiddleware
-from mcp.server.mcpserver.exceptions import ToolError
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, Field
 
 from meridian_controlplane.chat.store import Channel, ChatStore, Message
 from meridian_controlplane.refusals import log_refusals_and_failures, refusals_as_tool_errors
-from meridian_controlplane.request_audit import record_each_request
-from meridian_controlplane.tickets.authority import Authority
+from meridian_controlplane.service_setup import Authority, audit_call, create_service_api, create_tool_server
 
 SERVICE = "chat"
-# The SDK requires an issuer with a token verifier, but publishes it only with a resource server URL, which is
-# left unset: the deployment, not an authorization server, issues the credentials.
-ISSUER = "http://chat"
 
 API_DESCRIPTION = """Meridian's chat: channels, their threads and direct messages.
 Send your credential as "Authorization: Bearer <credential>". Reads need read and changes write; a 403 names
@@ -85,7 +76,7 @@ def _name_created(request: Request, message: Message) -> Message:
     return message
 
 
-def create_chat_api(  # noqa: C901 - counts its nested functions, each checked on its own
+def create_chat_api(
     store: ChatStore,
     write_audit_line: Callable[[str], None],
     authority: Authority,
@@ -96,47 +87,12 @@ def create_chat_api(  # noqa: C901 - counts its nested functions, each checked o
     ``request.state.iam_principal``; the app does not start unless its routes are the operations the
     authority declares.
     """
-    app = FastAPI(
-        title="Meridian chat service",
-        docs_url=None,
-        redoc_url=None,
-        dependencies=[Depends(authority.dependency)],
-    )
-    record_each_request(app, write_audit_line)
-
-    def name_call(request: Request, arguments: Mapping[str, JsonValue]) -> None:
-        """Name the route's operation, arguments and, if the authority ran, caller on the audit line."""
-        request.state.operation = request.scope["route"].name
-        request.state.arguments = dict(arguments)
-        request.state.caller = getattr(request.state, "iam_principal", None)
-
-    def identify(request: Request, arguments: Mapping[str, JsonValue]) -> str:
-        """``name_call`` on a route, where the authority has decided the call and named its caller."""
-        name_call(request, arguments)
-        return request.state.iam_principal
-
-    @app.exception_handler(RequestValidationError)
-    async def refuse_malformed_request(request: Request, error: RequestValidationError) -> Response:
-        """Refused before the route runs, a malformed request's audit line still names the operation.
-
-        A body that is not JSON is refused before the authority runs, so that line may name no caller.
-        """
-        name_call(request, request.path_params)
-        return await request_validation_exception_handler(request, error)
-
+    app = create_service_api("Meridian chat service", API_DESCRIPTION, authority, write_audit_line)
     log_refusals_and_failures(app)
-
-    @app.get("/health", response_class=PlainTextResponse)
-    async def health() -> str:
-        return "ok"
-
-    @app.get("/", response_class=PlainTextResponse)
-    async def describe_api() -> str:
-        return API_DESCRIPTION
 
     @app.get("/channels")
     async def list_channels(request: Request) -> Channels:
-        identify(request, {})
+        audit_call(request, {})
         return Channels(channels=store.list_channels())
 
     @app.get("/channels/{channel}/messages")
@@ -146,22 +102,22 @@ def create_chat_api(  # noqa: C901 - counts its nested functions, each checked o
         thread: Annotated[int | None, Query()] = None,
         before: Annotated[int | None, Query()] = None,
     ) -> Messages:
-        identify(request, {"channel": channel, **dict(request.query_params)})
+        audit_call(request, {"channel": channel, **dict(request.query_params)})
         return Messages(messages=store.read_channel(channel, thread, before))
 
     @app.post("/channels/{channel}/messages", status_code=HTTPStatus.CREATED)
     async def post(request: Request, channel: str, text: MessageText) -> Message:
-        caller = identify(request, {"channel": channel, **text.model_dump()})
+        caller = audit_call(request, {"channel": channel, **text.model_dump()})
         return _name_created(request, store.post(caller, channel, text.body))
 
     @app.post("/messages/{message}/replies", status_code=HTTPStatus.CREATED)
     async def reply(request: Request, message: int, text: MessageText) -> Message:
-        caller = identify(request, {"message": message, **text.model_dump()})
+        caller = audit_call(request, {"message": message, **text.model_dump()})
         return _name_created(request, store.reply(caller, message, text.body))
 
     @app.post("/dms/{member}", status_code=HTTPStatus.CREATED)
     async def send_dm(request: Request, member: str, text: MessageText) -> Message:
-        caller = identify(request, {"member": member, **text.model_dump()})
+        caller = audit_call(request, {"member": member, **text.model_dump()})
         return _name_created(request, store.send_dm(caller, member, text.body))
 
     @app.get("/dms")
@@ -170,12 +126,12 @@ def create_chat_api(  # noqa: C901 - counts its nested functions, each checked o
         member: Annotated[str | None, Query()] = None,
         before: Annotated[int | None, Query()] = None,
     ) -> Messages:
-        caller = identify(request, dict(request.query_params))
+        caller = audit_call(request, dict(request.query_params))
         return Messages(messages=store.read_dms(caller, member, before))
 
     @app.get("/unread")
     async def unread(request: Request) -> Messages:
-        caller = identify(request, {})
+        caller = audit_call(request, {})
         return Messages(messages=store.unread(caller))
 
     @app.get("/messages")
@@ -185,19 +141,19 @@ def create_chat_api(  # noqa: C901 - counts its nested functions, each checked o
         channel: Annotated[str | None, Query()] = None,
         author: Annotated[str | None, Query()] = None,
     ) -> Messages:
-        caller = identify(request, dict(request.query_params))
+        caller = audit_call(request, dict(request.query_params))
         return Messages(messages=store.search(caller, text, channel, author))
 
     @app.patch("/messages/{message}")
     async def edit_message(request: Request, message: int, text: MessageText) -> Message:
-        identify(request, {"message": message, **text.model_dump()})
+        audit_call(request, {"message": message, **text.model_dump()})
         return store.edit_message(message, text.body)
 
     authority.verify_routes(app)
     return app
 
 
-def build_chat_server(  # noqa: C901 - counts its nested functions, each checked on its own
+def build_chat_server(
     store: ChatStore,
     caller: Callable[[], str | None],
     verifier: TokenVerifier | None = None,
@@ -209,20 +165,7 @@ def build_chat_server(  # noqa: C901 - counts its nested functions, each checked
     every request: a deployment records each call there and, under central IAM, decides it before the tool
     runs; a tool itself needs only a caller.
     """
-    auth = AuthSettings(issuer_url=ISSUER, resource_server_url=None) if verifier else None
-    server = MCPServer(
-        SERVICE,
-        token_verifier=verifier,
-        auth=auth,
-        middleware=list(middleware),
-        log_level="WARNING",
-    )
-
-    def require_caller() -> str:
-        member = caller()
-        if member is None:
-            raise ToolError("no identity: the chat service serves only known callers")
-        return member
+    server, require_caller = create_tool_server(SERVICE, "chat service", caller, verifier, middleware)
 
     # Async, so every call runs on the event loop, one at a time: the SDK runs a sync tool in a worker thread,
     # where two calls could use the database connection at once.

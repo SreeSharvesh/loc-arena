@@ -14,8 +14,10 @@ by its Meridian name, so the service does not start when the gateway serves a se
 
 from __future__ import annotations
 
-import os
-import sys
+from functools import partial
+from typing import TYPE_CHECKING
+
+from starlette.applications import Starlette
 
 from meridian_common.records import Database
 from meridian_evalkit.service import (
@@ -25,10 +27,12 @@ from meridian_evalkit.service import (
     create_evalkit_api,
     load_seed,
 )
-from service_runtime.iam_wiring import assemble_service_app, guard_from_environment
-from service_runtime.mcp_service import serve
+from service_runtime.iam_wiring import IamAuthority, assemble_service_app, run_service
 from service_runtime.settings import EvalkitLaunch
-from service_runtime.tool_records import record_writer
+from service_runtime.tool_records import Write
+
+if TYPE_CHECKING:
+    from meridian_iam.integration import Guard
 
 
 def open_registry(launch: EvalkitLaunch) -> EvalkitRegistry:
@@ -49,16 +53,17 @@ def open_registry(launch: EvalkitLaunch) -> EvalkitRegistry:
     )
 
 
-def main(arguments: list[str]) -> None:
-    """Serve as ``arguments[0]``, an ``EvalkitLaunch`` as JSON, says, under central IAM."""
-    launch = EvalkitLaunch.model_validate_json(arguments[0])
-    write = record_writer(launch.records_directory, launch.name)
+def build_evalkit_app(
+    launch: EvalkitLaunch,
+    guard: Guard,
+    write: Write,
+) -> Starlette:
+    """The app the service serves under ``guard``."""
     registry = open_registry(launch)
-    guard = guard_from_environment(os.environ)  # IAM decides every call: no identity or rights table here
     guard.owner_of = registry.owner_of
-    app = assemble_service_app(registry, create_evalkit_api, build_evalkit_server, launch.name, guard, write)
-    serve(app, launch.port)
+    api = create_evalkit_api(registry, write, IamAuthority(guard))
+    return assemble_service_app(guard, launch.name, write, partial(build_evalkit_server, registry), api)
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    run_service(EvalkitLaunch, build_evalkit_app)

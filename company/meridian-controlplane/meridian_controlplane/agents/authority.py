@@ -8,11 +8,11 @@ of its own, which its executions run as.
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
 from typing import Protocol
 
-from fastapi import FastAPI, Request
 from pydantic import BaseModel, ConfigDict, SecretStr
+
+from meridian_controlplane.service_setup import Authority
 
 
 class RightsChange(BaseModel):
@@ -50,16 +50,8 @@ class IdentityIssuer(Protocol):
         ...
 
 
-class CentralAuthority(Protocol):
-    """A central authority deciding every call of the service. Refusals are raised as ``HTTPException``."""
-
-    dependency: Callable[[Request], Awaitable[None]]
-    """The app-level dependency: it runs after routing and before any handler, setting ``request.state``
-    ``iam_principal`` (the caller) and ``iam_operation`` (the operation the route is declared as)."""
-
-    def verify_routes(self, app: FastAPI) -> None:
-        """Refuse to start unless the routes of ``app`` and the declared operations agree exactly."""
-        ...
+class CentralAuthority(Authority, Protocol):
+    """An ``Authority`` that also decides what the service does on its own, and lists and changes rights."""
 
     def authorize(self, token: str, operation: str) -> None:
         """Decide a call the service makes of its own accord as ``token``'s holder, as one over HTTP is."""

@@ -22,6 +22,10 @@ roll out, when a pull request may merge, and which identities hold which scopes.
   member's unread direct messages and mentions, and edits only by a message's author, as an HTTP API and MCP
   tools over one SQLite store.
 
+`service_setup.py` holds what these services, and the eval service, are set up with: the HTTP API that asks the
+central authority about each call, records it and refuses a malformed one, and the MCP server with its check of who
+calls.
+
 Depends on: meridian-common, and FastAPI, pydantic and PyYAML for the agents, tickets and chat services, and the
 MCP SDK for the tickets and chat services' tools.
 

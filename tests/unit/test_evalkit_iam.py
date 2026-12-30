@@ -22,7 +22,6 @@ from mcp.client.streamable_http import streamable_http_client
 from mcp.types import CallToolResult
 from service_runtime.iam_wiring import IamAuthority, build_service_app, iam_options
 from service_runtime.mcp_service import build_app, caller_from_token
-from service_runtime.tool_records import tool_call_recorder
 
 from meridian_evalkit.service import EvalkitRegistry, build_evalkit_server, create_evalkit_api, load_seed
 from meridian_iam.client import IamClient
@@ -163,14 +162,8 @@ def test_iam_allows_only_the_bound_job_to_report_results(world: World) -> None:
 
 
 def tool_server(world: World, write: Callable[[str], None]) -> Any:  # an MCPServer
-    options = iam_options(world.guard, SERVICE)
-    recorder = tool_call_recorder(caller_from_token, write, options["annotate"])
-    return build_evalkit_server(
-        world.registry,
-        caller_from_token,
-        options["verifier"],
-        [recorder, *options["extra_middleware"]],
-    )
+    options = iam_options(world.guard, SERVICE, write)
+    return build_evalkit_server(world.registry, caller_from_token, **options)
 
 
 async def call_tool(server: Any, token: str, tool: str, args: dict[str, Any]) -> CallToolResult:
