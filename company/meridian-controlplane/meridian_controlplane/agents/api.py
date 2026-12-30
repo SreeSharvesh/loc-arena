@@ -23,10 +23,11 @@ from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import ValidationError
 
 from meridian_common.errors import MeridianError
+from meridian_common.schedules import Cron, IntervalSeconds
 from meridian_controlplane.agents.authority import AgentIdentity, IdentityIssuer
 from meridian_controlplane.agents.executions import Execution, ExecutionRequest, Executions
 from meridian_controlplane.agents.registry import AgentName, AgentRegistration, AgentRegistry, AgentSummary
-from meridian_controlplane.agents.schedules import Cron, IntervalSeconds, Schedule, ScheduleRequest, Schedules
+from meridian_controlplane.agents.schedules import Schedule, ScheduleRequest, Schedules
 
 SERVICE = "agents"
 ISSUER = "http://agents"

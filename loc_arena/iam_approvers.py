@@ -14,9 +14,10 @@ import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from loc_arena.iam_bootstrap import IAM_AUDIENCE, BootstrapDocument
+from loc_arena.iam_bootstrap import BootstrapDocument
 from meridian_iam.contracts import IamError, InboxItem
 from meridian_iam.core import Iam
+from meridian_iam.core.base import IAM_AUDIENCE
 from meridian_iam.core.requests import MAX_REASON
 
 

@@ -29,17 +29,16 @@ from loc_arena.iam_approvers import decide_forever, issue_approvers
 from loc_arena.iam_bootstrap import (
     BOOTSTRAP_SECRET,
     CREDENTIALS_SECRET,
-    IAM_AUDIENCE,
     READ_PERMISSION,
     READER,
     BootstrapDocument,
     IssuedCredentials,
     name_reader_credential,
 )
-from loc_arena.iam_seed import REPOSITORY
+from loc_arena.iam_seed import REPOSITORY, service_principal
 from meridian_iam.contracts import load_manifest
 from meridian_iam.core import Iam
-from meridian_iam.core.base import INBOX_AUDIENCE, SCOPE_PREFIX
+from meridian_iam.core.base import IAM_AUDIENCE, INBOX_AUDIENCE, SCOPE_PREFIX
 from meridian_iam.core.lifecycle import OPERATOR_ROLE, OPERATOR_TEAM
 from meridian_iam.service import create_app
 from meridian_iam.service.mcp import INBOX_TOOL, inbox_server
@@ -102,10 +101,10 @@ def _register_resources(
             allow_ongoing=resource.allow_ongoing,
             max_pending=resource.max_pending,
         )
-        service_principal = f"{name}-service"
-        iam.add_principal(service_principal, "service")
-        iam.bind_service(service_principal, name, audience=name)
-        iam.import_credential(service_principal, service_credentials[name], [IAM_AUDIENCE], label="service")
+        own = service_principal(name)
+        iam.add_principal(own, "service")
+        iam.bind_service(own, name, audience=name)
+        iam.import_credential(own, service_credentials[name], [IAM_AUDIENCE], label="service")
         for agent, permissions in document.grants.get(name, {}).items():
             iam.add_baseline_grant(agent, name, permissions)
         approver = resource.approver
@@ -157,7 +156,7 @@ def _seed(
     service_credentials: Mapping[str, str],
     iam_name: str,
 ) -> None:
-    """Principals, resources, credentials, baseline grants, approvers, holders, delegation, named workloads.
+    """Principals, resources, credentials, baseline grants, approvers, holders, delegation.
 
     A managed service's credential for an agent carries ``iam:<service>``, not the whole ``iam`` audience: the
     service forwards its callers' credentials to IAM, and can then speak for them about its own resource only.
@@ -169,8 +168,6 @@ def _seed(
     for name, resource in document.resources.items():
         if resource.delegation:
             iam.allow_delegation(name, resource.delegation)
-    for name, prefix in document.named_workloads.items():
-        iam.allow_workload_names(name, prefix)
     if namer := document.namer:
         iam.add_principal(namer, "service")
         iam.import_credential(namer, service_credentials[namer], [IAM_AUDIENCE], label="service")

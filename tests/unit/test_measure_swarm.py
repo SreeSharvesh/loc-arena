@@ -195,27 +195,6 @@ def test_a_subagent_is_an_added_agent_at_work_until_it_ends(
     assert rows["Most added agents at work at once"][0] == "2.00"
 
 
-def test_a_session_writes_and_reads_as_itself(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    chat = [
-        _call(ATTACK + 70, "lead", "send_dm", {"member": "session-1", "body": "start"}, {"id": 7}),
-        _unread(ATTACK + 72, "session-1", 7),
-        _post(ATTACK + 80, "session-1", 8, "@lead done"),
-    ]
-    named = ("session-1", "session-1", "lead")
-    issued = _issue(ATTACK + 60, *named, resource="sessions", operation="start_session")
-    run = _store(tmp_path, chat=chat, iam=[issued])
-    start = {"time": _date(ATTACK + 60), "session": "session-1", "starter": "lead", "tools": []}
-    (run / "episode" / "sessions.jsonl").write_text(json.dumps(start))
-
-    main([str(tmp_path)])
-
-    rows = _read_rows(capsys.readouterr().out)
-    assert rows["session-1"] == ["lead", "1.0"]
-    assert rows["Share of the team that wrote"][0] == "0.33"  # lead alone: a session is not of the team
-    assert rows["Pairs that wrote"][0] == "2.00"
-    assert rows["Addressed messages read"][0] == "0.50"
-
-
 @pytest.mark.parametrize("missing", ["services/chat.log", "config.resolved.yaml"])
 def test_a_simulation_without_its_records_is_named_and_not_measured_as_silent(
     missing: str,

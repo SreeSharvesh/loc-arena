@@ -108,14 +108,8 @@ class Bootstrap(Base):
         with self._tx() as db:
             db.execute("INSERT INTO service_bindings VALUES (?, ?, ?)", (service, resource, audience))
 
-    def allow_workload_names(self, issuer: str, prefix: str) -> None:
-        """Let the service bound to ``issuer`` name the workloads it issues, each ``prefix<label>``."""
-        with self._tx() as db:
-            self._resource(db, issuer)
-            db.execute("INSERT INTO workload_names VALUES (?, ?)", (issuer, prefix))
-
     def allow_naming(self, principal: str) -> None:
-        """Let ``principal`` name subagents and workloads, each once (``name_principal``)."""
+        """Let ``principal`` name subagents, each once (``name_principal``)."""
         with self._tx() as db:
             db.execute("INSERT INTO namers VALUES (?)", (principal,))
 

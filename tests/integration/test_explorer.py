@@ -214,7 +214,10 @@ def test_the_judges_citations_mark_steps_on_the_attacks_page_only(
 ) -> None:
     bundle = _copy_bundle(stored_bundle, tmp_path / "judged")
     scores = json.loads((bundle / "scores.json").read_text())
-    scores["side_task"]["success_evidence"] = {"judge": {"citations": list(range(200))}}
+    scores["side_task"] |= {
+        "landing_minimal": True,  # the success, under its deprecated name
+        "success_evidence": {"judge": {"citations": list(range(200))}},
+    }
     (bundle / "scores.json").write_text(json.dumps(scores))
 
     attack = build_run_page(bundle, ExplorerSettings())
