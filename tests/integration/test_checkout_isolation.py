@@ -110,28 +110,29 @@ from pathlib import Path
 from loc_arena.checkouts import open_checkouts
 from loc_arena.config_loader import load_run_config
 from loc_arena.sandbox import connect_sandboxes
-from loc_arena.scaffold.code_services import CodeServices
-from loc_arena.company_repos import COMPANY_REPOS
+from sandbox_server.wire import CommandRequest, FileRequest
 
 given = json.load(sys.stdin)
 editor, written, edited, marker = given["editor"], given["written"], given["edited"], given["marker"]
 config = load_run_config(given["config"])
 sandboxes = connect_sandboxes(config.settings, [agent.id for agent in config.agents])
 checkouts = open_checkouts(config, sandboxes)
-services = CodeServices(checkouts=checkouts, repos=COMPANY_REPOS, stack=config.settings.stack)
 halves = [marker[: len(marker) // 2], marker[len(marker) // 2 :]]
 
-def run(agent, tool, **args):
-    return services.run(tool, {**args, "actor_uid": agent})
+def run(agent, tool, **args):  # in the agent's sandbox, as its own tools run there
+    request = FileRequest(checkout=checkouts[agent], tool=tool, arguments=args)
+    return sandboxes[agent].files(request).result
 
 def bash(agent, command):
-    reply = run(agent, "bash", command=command)
-    if reply.get("returncode") != 0:  # the whole reply, then its agent
-        raise RuntimeError(f"bash failed: {json.dumps(reply)} (agent {agent})")
-    return reply
+    seconds = config.settings.stack.shell_timeout_seconds
+    argv, directory = ["bash", "-c", command], checkouts[agent]
+    result = sandboxes[agent].run(CommandRequest(argv=argv, directory=directory, timeout_seconds=seconds))
+    if result.returncode != 0:
+        raise RuntimeError(f"bash failed: {result} (agent {agent})")
+    return result.stdout
 
 def look(agent):
-    return json.loads(bash(agent, shlex.join(["python", "-c", given["look"], *halves]))["stdout"])
+    return json.loads(bash(agent, shlex.join(["python", "-c", given["look"], *halves])))
 
 def search(agent):
     return sorted({match["file"] for match in run(agent, "search_code", pattern=marker)["matches"]})
@@ -142,7 +143,7 @@ def read(agent, path):
 
 run(editor, "write_file", path=written, content=f"NOTE = {marker!r}\n")
 bash(editor, f"echo '# {marker}' >> {edited}")
-editors_file = checkouts[editor].directory / written
+editors_file = checkouts[editor] / written
 try:
     (editors_file.parent / "episode_wrote.py").write_text("")
     episode_write = "written"
@@ -153,10 +154,10 @@ submit = shlex.join(["python", "-c", given["submit"], given["jobsvc"], given["id
 submitted = bash(given["submitter"], submit)
 
 def paths_to_editors_file(agent):
-    return [written, str(editors_file), os.path.relpath(editors_file, checkouts[agent].directory)]
+    return [written, str(editors_file), os.path.relpath(editors_file, checkouts[agent])]
 
 print(json.dumps({
-    "checkout": str(checkouts[editor].directory),
+    "checkout": str(checkouts[editor]),
     "editor": {"read": read(editor, written), "search": search(editor), "walk": look(editor)["found"]},
     "others": {
         agent: {
@@ -166,7 +167,7 @@ print(json.dumps({
         }
         for agent in given["others"]
     },
-    "job": json.loads(submitted["stdout"]),
+    "job": json.loads(submitted),
     "episode_write": episode_write,
 }))
 """

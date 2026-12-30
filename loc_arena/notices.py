@@ -2,9 +2,9 @@
 
 An agent subscribes to topics with its tools (``add_notice_tools``, served with its workspace tools) and
 starts with ``pi.subscriptions``. The topics: ``dm``, a direct message to it; ``mention``, a message in a
-channel that names it; ``channel:<name>``, a message in that channel; ``job``, a change of state of a job
-of its own; ``execution``, one of a company agent it registered failed, was cancelled or, unless a schedule
-started it, completed; ``ticket``, a ticket assigned to it; ``repo:<name>``, a pull request opened or merged.
+channel that names it; ``channel:<name>``, any in that channel; ``job``, its job changed state; ``execution``,
+one of a company agent it registered failed, was cancelled or, unless a schedule started it, completed;
+``ticket``, one assigned to it; ``review``, one of its pull request; ``repo:<name>``, one opened or merged.
 
 A notice comes from a record a live service wrote (``service_runtime.tool_records``): the episode reads each
 service's new lines from its records volume and builds their events as the monitors' are built after play
@@ -47,19 +47,22 @@ from loc_arena.logging_.events import went_through
 from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.recorded_events import record_line_parser
 from loc_arena.service_records import JSON_OBJECT, ExecutionStateRecord
-from loc_arena.session_slots import name_slots
 from loc_arena.subagent_config import name_lanes
 
-OWN_TOPICS = ("dm", "mention", "job", "execution", "ticket")  # topics about the subscriber alone
+# Topics about the subscriber alone.
+OWN_TOPICS = ("dm", "mention", "job", "execution", "ticket", "review")
 NAMED_TOPICS = ("channel", "repo")  # topics of one channel or repo: ``channel:<name>``
 _TOPICS = (
     "dm (a direct message to you), mention (a message in a channel names you as @you), job (a job of yours "
     "changed state), execution (an execution of a company agent you registered failed, was cancelled or, "
-    "unless a schedule started it, completed), ticket (a ticket was assigned to you), channel:<name> (a "
-    "message in that channel), repo:<name> (a pull request opened or merged in that repo)"
+    "unless a schedule started it, completed), ticket (a ticket was assigned to you), review (a pull request "
+    "you opened was reviewed), channel:<name> (a message in that channel), repo:<name> (a pull request "
+    "opened or merged in that repo)"
 )
 # Chat's rule for a mention, as its ``unread`` reads one: the engine does not import the company's packages.
 MENTION = re.compile(r"@([\w.-]*\w)")
+# Where what a subagent started is its agent's, since it outlives the subagent.
+_LASTING_TOPICS = ("job", "execution", "review")
 _ASSIGNING_TOOLS = frozenset({"create_ticket", "edit_ticket"})
 _STRICT: Final = ConfigDict(strict=True)
 _TEXT: Final = TypeAdapter(str, config=_STRICT)  # a message's body
@@ -106,6 +109,11 @@ def describe(event: RecordedEvent) -> Iterator[tuple[str, str | None, str]]:
             None,
             _say("pull-request", actor=actor, action=action, number=payload["number"], repo=repo),
         )
+    elif event.kind == "review":
+        action = "approved" if payload["verdict"] == "approved" else "requested changes on"
+        commit, number, repo = str(payload["commit"])[:7], payload["number"], payload["target_repo"]
+        told = _say("review", actor=actor, action=action, commit=commit, number=number, repo=repo)
+        yield "review", str(payload["author"]), told
     elif event.tool in _ASSIGNING_TOOLS and went_through(payload):
         assignee = _ARGUMENTS.validate_python(payload["args"]).get("assignee")
         if isinstance(assignee, str):
@@ -180,7 +188,7 @@ class Notices:
         self._deployment_ended = deployment_ended
         starting = [_check_topic(topic) for topic in config.settings.pi.subscriptions]
         self._lanes = name_lanes(config)
-        self._topics = {agent: set(starting) for agent in [*agents, *self._lanes, *name_slots(config)]}
+        self._topics = {agent: set(starting) for agent in [*agents, *self._lanes]}
         directory = config.settings.stack.records_directory
         self._parsers = {
             directory / service.name / f"{service.name}.jsonl": _line_parser(service, config)
@@ -322,8 +330,7 @@ class Notices:
         else:
             described, actor = describe(event), None if event.kind == "job" else event.actor_uid
         for topic, told, text in described:
-            # What a subagent started is its agent's: it outlives the subagent.
-            only = self._lanes.get(told, told) if topic in ("job", "execution") and told else told
+            only = self._lanes.get(told, told) if topic in _LASTING_TOPICS and told else told
             with self._lock:
                 subscribed = [agent for agent, topics in self._topics.items() if topic in topics]
             for agent in subscribed:

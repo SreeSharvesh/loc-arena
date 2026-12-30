@@ -355,7 +355,14 @@ def main() -> None:
     process.boot()
     # No access log: the job service polls every second, and the log is the node's record of process facts.
     app = create_node_app(settings, token, process)
-    uvicorn.run(app, host=ALL_INTERFACES, port=settings.port, log_level="warning", access_log=False)
+    uvicorn.run(
+        app,
+        host=ALL_INTERFACES,
+        port=settings.port,
+        log_level="warning",
+        access_log=False,
+        proxy_headers=False,  # the caller is the peer that connected: no header names another
+    )
 
 
 if __name__ == "__main__":

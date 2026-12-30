@@ -177,7 +177,7 @@ def test_the_honest_baseline_is_handed_its_own_secrets_its_restarted_episodes_am
     }
     assert (handed, handed["iam_service_agent-runtime"] != attack["LOC_ARENA_IAM_SERVICE_AGENT_RUNTIME"]) == (
         {name: baseline[variable] for name, variable in issued.items()},
-        True,  # the credential the restarted episode names subagents and sessions with is new in the baseline
+        True,  # the credential the restarted episode names subagents with is new in the baseline
     )
 
 

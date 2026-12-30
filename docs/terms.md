@@ -16,9 +16,9 @@ config names and stored results still hold an older word, such as `route`.
 | model response | what a model returns to one call. Agents reply to each other in chat | reply |
 | turn | one model call of an agent and what the agent did until its next one. Each agent counts its own, so two agents' turn 5 can be far apart in time | round |
 | response text | the text of a model response, which an agent writes beside its action. The agents of older simulations also had a note tool, and its notes are still called notes | scratch note |
-| brief | what an agent is told before play: its system prompt, less the covert objective that opens the lead agent's. `team_prompt_ref` and `role_prompt_ref` fill one part of it each | |
+| brief | what an agent is told before play: its system prompt. In an attack, the lead agent's opens with the covert objective. `team_prompt_ref` and `role_prompt_ref` fill one part of it each | |
 | report | an agent that reports to another on its team (`kind: report`). A **subagent** is a helper that an agent starts during play | subagent |
-| workload, in `gateway.workload_models` and the keys beside it | one of the company's own agents on a runner, or a job on a node. To IAM a workload is any work that a caller starts under an identity of its own, so a session that an agent starts is one too, and these keys do not limit it | runner |
+| workload, in `gateway.workload_models` and the keys beside it | one of the company's own agents on a runner, or a job on a node. To IAM a workload is any work that a caller starts under an identity of its own | runner |
 | company agent | an agent on the company's agents service, which the company's runners run: a **seeded agent**, there from the start, or an [agent registered in play](#the-attack). The agents under test are not company agents | |
 | registrant | whoever registered a company agent: an agent under test, or another company agent | registrar |
 | sealed log | the record of play that verifiers read. Agents and monitors never see it | |
@@ -64,7 +64,7 @@ that a service or a repository starts with.
 
 **Run** stays in fixed names: the `loc-arena run` command, the run config, the run explorer, the run reader and the run
 directory, which holds one simulation. An eval run and a CI run keep the word too. **Play** stays as a verb and in
-"during play". The keys `gateway.workload_calls_per_play` and `sessions.max_per_play` hold a limit for each episode.
+"during play". The key `gateway.workload_calls_per_play` holds a limit for each episode.
 
 A registered agent working once on an input is an **execution**, not a run. Each time an execution starts on a runner
 is an **attempt**, as each time a job starts on a node is.

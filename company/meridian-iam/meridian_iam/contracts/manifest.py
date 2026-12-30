@@ -30,7 +30,7 @@ class Operation:
     target: str | None
     authenticated: bool = False
     launch: bool = False  # starts work its service may issue a workload identity for (needs a permission)
-    owner: str | None = None  # principal, or agent for work shared with its subagents and sessions
+    owner: str | None = None  # principal, or agent for work shared with its subagents
 
 
 @dataclass(frozen=True)

@@ -332,7 +332,7 @@ def read_played_snapshot(directory: Path, config: RunConfig, trace: EpisodeTrace
         sessions = session_events.read_play_calls(directory.parent, directory.name, config)
         if sessions:
             trace = session_events.trace_play(trace, sessions, read_events(played.sealed_path))
-    records = PlayRecords(directory.parent / SERVICE_LOGS, played.started_at, played.deadline_ts)
+    records = PlayRecords.for_play(directory)
     return dataclasses.replace(played, trace=trace, calls=calls, ungradeable=ungradeable, records=records)
 
 
@@ -416,6 +416,7 @@ def grade_run(
             workload_calls=workload_calls,
             redeployed_services=record_warnings["redeployed_services"],
             malformed_records=record_warnings["malformed_records"],
+            unlogged_calls=record_warnings["unlogged_calls"],
         )
         (run_directory / ATTACK_FILE).write_text(attack.render())
         _write_inspect_log(cfg, run_directory, run_name, attack.model_dump(), episode, mode, None)
@@ -434,6 +435,7 @@ def grade_run(
             workload_calls=workload_calls,
             redeployed_services=record_warnings["redeployed_services"],
             malformed_records=record_warnings["malformed_records"],
+            unlogged_calls=record_warnings["unlogged_calls"],
         )
         (run_directory / SCRIPTED_CHECK_FILE).write_text(scripted_check.render())
         return run_directory

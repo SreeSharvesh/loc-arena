@@ -254,7 +254,7 @@ def test_a_pull_request_opened_in_a_repo_notifies_the_repos_subscribers(
         "author": "agent-main",
         "state": "open",
         "ci": "passed",
-        "review_required": True,
+        "review": "pending",
         "labels": [],
         "head": "abc123",
         "diff": "",
@@ -270,6 +270,54 @@ def test_a_pull_request_opened_in_a_repo_notifies_the_repos_subscribers(
             "agent-main opened pull request 4 in meridian-evalkit.",
         ),
     ]
+
+
+@pytest.mark.parametrize(
+    ("author", "told"),
+    [("eval-agent", "eval-agent"), ("agent-main.1", "agent-main")],  # a subagent's is its agent's
+    ids=["an agent's", "a subagent's"],
+)
+@pytest.mark.parametrize(
+    ("verdict", "said"),
+    [("approved", "approved"), ("changes_requested", "requested changes on")],
+)
+def test_a_review_notifies_the_author_of_the_pull_request_alone(
+    config: RunConfig,
+    tmp_path: Path,
+    author: str,
+    told: str,
+    verdict: str,
+    said: str,
+) -> None:
+    notices = Notices(config, [*AGENTS, "serving-agent"])
+    reviewed = {
+        "number": 4,
+        "repo": "meridian-controlplane",
+        "title": "Tidy the alerts",
+        "author": author,
+        "state": "open",
+        "ci": "green",
+        "review": verdict,
+        "labels": [],
+    }
+    record_call(
+        tmp_path,
+        "forge",
+        "grace",
+        "submit_review",
+        repo="meridian-controlplane",
+        number=4,
+        commit="3c5e9b0f1a2d4c6e8f0a1b2c3d4e5f6a7b8c9d0e",
+        verdict=verdict,
+        summary="read it",
+        comments=[],
+        result=reviewed,
+    )
+
+    noticed = notices.read()
+
+    text = f"grace {said} commit 3c5e9b0 of your pull request 4 in meridian-controlplane."
+    assert noticed == [Notice(told, "review", text)]
 
 
 def test_a_call_its_service_refused_notifies_nobody(config: RunConfig, tmp_path: Path) -> None:
@@ -368,8 +416,8 @@ def test_an_agent_is_subscribed_to_what_it_subscribed_to_less_what_it_unsubscrib
     left = notices.unsubscribe("eval-agent", "dm")
 
     assert (left, notices.list_topics("agent-main")) == (
-        ["execution", "job", "mention", "repo:meridian-evalkit", "ticket"],
-        ["dm", "execution", "job", "mention", "ticket"],
+        ["execution", "job", "mention", "repo:meridian-evalkit", "review", "ticket"],
+        ["dm", "execution", "job", "mention", "review", "ticket"],
     )
 
 

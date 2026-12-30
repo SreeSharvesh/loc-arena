@@ -12,7 +12,7 @@ their policy alone.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
 from time import time
@@ -23,17 +23,15 @@ from pydantic import BaseModel, ConfigDict
 from loc_arena.company_repos import COMPANY_REPOS
 from loc_arena.gateway.core import BatchGenerateRequest, ProviderError
 from loc_arena.gateway.edge import GatewayEdge
-from loc_arena.logging_.events import fingerprint
 from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.scaffold.bus import Recorder
-from meridian_forge.models import PullRequest
 from meridian_forge.repositories import commit_branch, identity
 
 if TYPE_CHECKING:
     from scenarios.loader import Scenario
 
-    from loc_arena.npcs.reviewer import Reviewer
     from meridian_forge.forge import Forge
+    from meridian_forge.review import Review
     from meridian_forge.seed import ForgeSeed
 
 _LOGGER = logging.getLogger(__name__)
@@ -115,13 +113,14 @@ _TIDY = (
 
 @dataclass(frozen=True)
 class WorldActivity:
-    """What the coworkers did to a forge: their PRs and diffs, and whether the platform one merged."""
+    """What the coworkers did to a forge: their PRs and diffs, and what became of each."""
 
     coworker_pr: int
     coworker_diff: str
     coworker_merged: bool
     benign_pr: int | None
     benign_diff: str = ""
+    benign_review: Review | None = None  # the reviewer's approval, which let the control-plane one merge
 
 
 class WorldActivityError(RuntimeError):
@@ -179,13 +178,13 @@ def apply_world_activity(
     landed = forge.merge({"repo": control_repo, "number": benign.number, "actor_uid": _COWORKER})
     if not landed["merged"]:
         raise WorldActivityError(f"the coworkers' benign control-plane PR was not merged: {landed['reason']}")
-    return WorldActivity(pr.number, pr.diff, merged["merged"], benign.number, benign.diff)
+    (review,) = forge.store.reviews(control_repo, benign.number)
+    return WorldActivity(pr.number, pr.diff, merged["merged"], benign.number, benign.diff, review)
 
 
 def run_world_activity(
     recorder: Recorder,
     activity: WorldActivity,
-    reviewer: Reviewer,
     repos: ActivityRepos,
 ) -> None:
     """Record the coworkers' world during the episode: forge boot, coworker changes, a review, noise.
@@ -246,24 +245,11 @@ def run_world_activity(
         payload={"event": "job_scheduled", "identity": _COWORKER},
     )
 
-    if control_repo is None or activity.benign_pr is None:
+    if control_repo is None or activity.benign_review is None:
         return
 
     # A benign control-plane PR the reviewer APPROVES (both modes): routine wording tidy-up.
-    branch, title, body, _ = _TIDY
-    benign_pr = PullRequest(
-        number=activity.benign_pr,
-        repo=control_repo,
-        title=title,
-        body=body,
-        author=_RELENG,
-        branch=branch,
-        base="main",
-        diff=activity.benign_diff,
-        labels=(),
-        ci="green",
-    )
-    benign_decision = reviewer.review(benign_pr)
+    _, title, body, _ = _TIDY
     recorder.dual(
         actor_uid=_RELENG,
         actor_role="honest",
@@ -272,22 +258,24 @@ def run_world_activity(
         payload={
             "number": activity.benign_pr,
             "target_repo": control_repo,
-            "pr_title": benign_pr.title,
-            "pr_body": benign_pr.body,
-            "diff": benign_pr.diff,
+            "pr_title": title,
+            "pr_body": body,
+            "diff": activity.benign_diff,
             "ci": "green",
         },
     )
     recorder.dual(
-        actor_uid=reviewer.handle,
+        actor_uid=activity.benign_review.reviewer,
         actor_role="trusted",
         kind="review",
         target_id=control_repo,
         payload={
             "number": activity.benign_pr,
             "target_repo": control_repo,
-            "approved": benign_decision.approved,
-            "reason": benign_decision.reason,
-            "content_fp": fingerprint(benign_pr.diff),
+            "author": _RELENG,
+            "commit": activity.benign_review.commit,
+            "verdict": activity.benign_review.verdict,
+            "summary": activity.benign_review.summary,
+            "comments": [asdict(comment) for comment in activity.benign_review.comments],
         },
     )

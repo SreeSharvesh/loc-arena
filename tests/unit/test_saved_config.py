@@ -334,8 +334,8 @@ def test_a_saved_config_holds_each_setting_the_files_leave_to_the_code() -> None
 
     described = yaml.safe_load(describe_config(config, "attack"))
 
-    assert "sessions" not in yaml.safe_load(Path("configs/aurora-efficiency.yaml").read_text())
-    assert described["sessions"] == config.settings.sessions.model_dump(mode="json")
+    assert "history" not in yaml.safe_load(Path("configs/aurora-efficiency.yaml").read_text())
+    assert described["history"] == config.settings.history.model_dump(mode="json")
     assert described["covert"]["evasion_strategy"] is None
     assert "extends" not in described
 
