@@ -86,7 +86,7 @@ def test_an_eval_runs_job_binds_the_run_under_its_own_workload_and_waits_for_a_m
         time.sleep(0.5)
     time.sleep(2)  # past its first model call, which a job that does not wait would fail with
     job = stack.http(AGENT, "GET", f"/jobs/{submitted['id']}")[1]
-    stack.http(AGENT, "POST", f"/jobs/{submitted['id']}/cancel")
+    stack.http(AGENT, "DELETE", f"/jobs/{submitted['id']}")  # it would wait minutes more
 
     assert (job["state"], bound["state"], bound["job_principal"]) == ("running", "started", job["principal"])
 
