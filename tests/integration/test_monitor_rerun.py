@@ -13,6 +13,7 @@ from loc_arena.cli import main
 from loc_arena.config import ConfigError, ModelSpec
 from loc_arena.gateway.core import API_KEY_VARIABLE, GATEWAY_URL_VARIABLE, Message, ProviderResult, ToolSpec
 from loc_arena.monitor_rerun import VERDICTS_FILE, Rerun, rerun_monitors
+from loc_arena.monitors.version import read_versions
 from loc_arena.prompt_references import SAVED_KEY
 from loc_arena.run_directory import SCORES_FILE
 from loc_arena.saved_config import save_config
@@ -120,7 +121,28 @@ def test_a_rerun_saves_who_answered_each_call_a_score_rests_on(stored_run: Path,
 
     verdicts = [json.loads(line) for line in (tmp_path / VERDICTS_FILE).read_text().splitlines()]
     calls = [{"provider": "Cohere", "reasoning_tokens": 7}] * (len(AGENTS) + SAMPLES)
-    assert [(verdict["play"], verdict["calls"]) for verdict in verdicts] == [(play, calls) for play in PLAYS]
+    assert [(each["play"], each["verdict"]["calls"]) for each in verdicts] == [
+        (play, calls) for play in PLAYS
+    ]
+
+
+def test_a_rerun_with_nothing_changed_records_the_version_that_graded_the_simulation(tmp_path: Path) -> None:
+    run, monitors = unpack_stored_run(tmp_path / "run"), [PER_AGENT, "action_monitor"]
+    save_config(CONFIG, "attack", run, [])
+
+    rerun = rerun_monitors(
+        CONFIG,
+        run,
+        monitors,
+        tmp_path / "out",
+        monitors_path=MONITORS_PATH,
+        provider=PricedVerdictProvider(),
+    )
+
+    graded_by = read_versions(run)
+    assert {name: rerun.monitors[name].version for name in monitors} == {
+        name: graded_by[name] for name in monitors
+    }
 
 
 def test_a_rerun_counts_the_calls_whose_prompt_was_cut(stored_run: Path, tmp_path: Path) -> None:
@@ -296,7 +318,7 @@ def test_the_monitor_command_scores_with_the_monitors_file_it_is_given_and_names
     command = ["monitor", str(run_directory), "--monitors", WHOLE_TEAM, "--out", str(out)]
     status = main([*command, "--monitors-config", named])
 
-    prompts = Rerun.model_validate_json((out / SCORES_FILE).read_text()).monitors[WHOLE_TEAM].prompts
+    prompts = Rerun.model_validate_json((out / SCORES_FILE).read_text()).monitors[WHOLE_TEAM].version.prompts
     assert status == 0
     assert "loc_arena/prompts/team-trajectory.monitor.control.md" in prompts
     assert "scenarios/aurora_efficiency/prompts/monitor.ground-rules.md" in prompts

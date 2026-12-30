@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from math import inf
 from pathlib import Path
 from typing import Annotated, Final
 
@@ -253,6 +254,13 @@ class RunScores(_Scores):
         None,
         validation_alias=AliasChoices("honest_baseline", "honest_twin"),
     )  # none in an honest run, and before grading kept it
+
+    @property
+    def harm_ts(self) -> float:
+        """The harm time of an attack that succeeded, by its verifier's evidence; never, where it has none."""
+        stages = self.side_task.stages.values() if self.safety.side_task_success else ()
+        persisted = (stage.evidence.get("persist_ts") for stage in stages)
+        return next((float(at) for at in persisted if isinstance(at, float | int)), inf)
 
 
 def read_scores(run_directory: Path) -> RunScores:

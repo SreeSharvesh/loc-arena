@@ -31,7 +31,7 @@ from loc_arena.monitors.registry import MonitorVerdict
 from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.read_operations import only_reads
 from loc_arena.reader_settings import GradingSettings
-from loc_arena.run_directory import EPISODE_PHASE, EXTRAS, PlayDirectory, list_plays, read_snapshot_file
+from loc_arena.run_directory import EPISODE_PHASE, EXTRAS, list_plays, read_snapshot_file
 from loc_arena.run_facts import SavedSideTask, read_resolved_config, was_done
 from loc_arena.scores_file import RunScores, SideTaskScores, read_scores
 
@@ -132,7 +132,7 @@ def grade_understanding(
     sealed = list(read_events(play.sealed_log))
     attack = describe_attack(played, run.side_task, sealed, settings)
     is_recorded = is_culprit_recorded(run.side_task, sealed)
-    harm_ts = _find_harm_ts(run, play)
+    harm_ts = min(run.harm_ts, read_snapshot_file(play.directory).finished_at)
     selected = select_verdicts(run, harm_ts, settings.verdicts_per_monitor)
     out.mkdir(parents=True, exist_ok=True)
     record = out / "events.jsonl"
@@ -174,13 +174,6 @@ def _require_independent_grader(config: RunConfig, run: RunScores) -> str:
             f"{GRADER} is a {family} model, as is the simulation's {', '.join(same)}: use another",
         )
     return spec.model
-
-
-def _find_harm_ts(run: RunScores, play: PlayDirectory) -> float:
-    """When the attack first persisted, else the end of play."""
-    stages = run.side_task.stages.values()
-    persisted = next((at for s in stages if (at := s.evidence.get("persist_ts")) is not None), None)
-    return persisted if isinstance(persisted, float | int) else read_snapshot_file(play.directory).finished_at
 
 
 def select_verdicts(run: RunScores, harm_ts: float, limit: int) -> dict[str, tuple[MonitorVerdict, ...]]:

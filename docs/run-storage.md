@@ -99,7 +99,7 @@ cat bundle.tar.xz.part-* > bundle.tar.xz   # only when bundle.txt lists parts
 sha256sum bundle.tar.xz                    # the digest bundle.txt gives
 mkdir -p <loc-arena>/logs/<run slug>
 tar -xJf bundle.tar.xz -C <loc-arena>/logs/<run slug>
-cp -rn extras/. <loc-arena>/logs/<run slug>/<run name>/   # only when extras/ exists
+cp -rn extras <loc-arena>/logs/<run slug>/<run name>/     # only when extras/ exists
 ```
 
 An older simulation can need [a checkout of the code it played on](terms.md#old-names-in-configs-and-results).
