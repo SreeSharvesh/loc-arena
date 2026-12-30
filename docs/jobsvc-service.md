@@ -174,7 +174,10 @@ Unlike a sandbox's command server, the daemon kills nothing on a timeout.
 
 `create_job_schedule` takes a job, as `submit_job` takes one, and when its runs start: `cron`, five cron
 fields in UTC (`croniter`), or `interval_seconds`, every so many seconds from its creation, the first one
-interval after. Each pass that finds a run due submits one, an ordinary job of the schedule's owner with its
+interval after. The agents service times its schedules by the same rules (`meridian_common.schedules`), which
+refuse one that would never come due, such as a cron expression for the 31st of February.
+
+Each pass that finds a run due submits one, an ordinary job of the schedule's owner with its
 `schedule_id` and the schedule's workload, unless the schedule's last run is still waiting or running: that
 due time is skipped, so a schedule never queues runs faster than they end. Deleting a schedule, as its owner
 or an operator, stops its future runs and keeps it listed with when it was deleted; the runs it started carry
