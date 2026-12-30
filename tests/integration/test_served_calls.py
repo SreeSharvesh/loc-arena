@@ -82,7 +82,8 @@ def test_no_two_services_serve_one_name_but_the_public_operations_each_serves(co
     manifests = read_manifests(resolve_scenario(config))
 
     def public_in(service: str, name: str) -> bool:
-        return service in manifests and bool(manifests[service].operations.get(name, {}).get("public"))
+        declared = manifests[service].operations.get(name) if service in manifests else None
+        return declared is not None and declared.public
 
     shared = {name: sorted(served) for name, served in owners.items() if len(served) > 1}
     assert {name: s for name, s in shared.items() if not all(public_in(one, name) for one in s)} == {}

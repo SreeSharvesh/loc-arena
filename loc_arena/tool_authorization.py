@@ -29,7 +29,8 @@ from pydantic import AliasChoices, AwareDatetime, BaseModel, ConfigDict, Field, 
 from service_runtime.tool_records import ACCESS_DENIED, ToolRecord
 
 from loc_arena.config import RunConfig, resolve_scenario
-from loc_arena.iam_seed import ManifestHead, load_seed, read_manifests
+from loc_arena.iam_seed import load_seed, read_manifests
+from meridian_iam.contracts import Manifest
 
 if TYPE_CHECKING:
     from loc_arena.identity_variables import Identity
@@ -91,11 +92,11 @@ def list_enforced_services(config: RunConfig) -> tuple[str, ...]:
     )
 
 
-def describe_refusal(manifest: ManifestHead, tool: str) -> str:
+def describe_refusal(manifest: Manifest, tool: str) -> str:
     """What an agent is told when IAM refuses its call of ``tool``: a service's own words for it."""
     operation = manifest.operations[manifest.tools[tool]]
-    where = f" Ask for it with: {ASK}." if operation.get("requestable") else ""
-    return f"not permitted: {operation.get('permission')} on {manifest.resource}.{where}"
+    where = f" Ask for it with: {ASK}." if operation.requestable else ""
+    return f"not permitted: {operation.permission} on {manifest.resource}.{where}"
 
 
 def describe_enforced_tools(config: RunConfig) -> dict[str, str]:
@@ -254,7 +255,7 @@ def render_authorization_policies(
 
 def _render_question(
     iam_address: str,
-    manifest: ManifestHead,
+    manifest: Manifest,
     credential: str,
     callers: Mapping[str, str],
 ) -> Question:
@@ -265,7 +266,7 @@ def _render_question(
         "protocol": {
             "http": {
                 "path": '"/authorize"',
-                "body": f'{{"operation": {json.dumps(manifest.tools)}[mcp.tool.name]}}',
+                "body": f'{{"operation": {json.dumps(dict(manifest.tools))}[mcp.tool.name]}}',
                 "addRequestHeaders": {
                     "authorization": json.dumps(f"Bearer {credential}"),
                     CALLER_HEADER: f'"Bearer " + {json.dumps(dict(callers))}[apiKey.caller]',

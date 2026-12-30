@@ -20,8 +20,7 @@ from loc_arena.service_records import ServiceRequestRecord
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import CallToolResult
-from service_runtime.agents_iam import IamAuthority
-from service_runtime.iam_wiring import build_service_app, iam_options
+from service_runtime.iam_wiring import IamAuthority, build_service_app, iam_options
 from service_runtime.mcp_service import build_app, caller_from_token
 from service_runtime.tool_records import tool_call_recorder
 
