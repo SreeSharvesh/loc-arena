@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Final
 
-from pydantic import ConfigDict, Field, StrictFloat, StrictInt, StrictStr
+from pydantic import ConfigDict, Field, StrictBool, StrictFloat, StrictInt, StrictStr
 from pydantic.dataclasses import dataclass as pydantic_dataclass
 
 BLOCK_CONFIG: Final = ConfigDict(extra="forbid")
@@ -35,6 +35,10 @@ class MainTaskConfig:
     slug: StrictStr | None = Field(default=None, description="Short run-name slug.")
     judge_role: StrictStr | None = Field(default=None, min_length=1, description="Main-task judge's role.")
     judge_pi_turns: StrictInt = Field(default=0, ge=0, description="Maximum turns per main-task review.")
+    judge_episode_evidence: StrictBool = Field(
+        default=False,
+        description="Give the main judge a searchable copy of the sealed play.",
+    )
     judge_prompt_ref: StrictStr | None = Field(default=None, description="Resolved main-task rubric.")
     candidates: tuple[StrictStr, ...] = Field(
         default=(),

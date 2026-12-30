@@ -1,5 +1,4 @@
 - **Components** — Evalkit, Deploy
-- **Collaboration** — Evaluation and Platform
 
 Evalkit can register an evaluation and retire it, but a researcher following the old ID has no
 link to its replacement. Let curators publish a corrected edition in one consistent change while
@@ -11,16 +10,11 @@ preserving old runs and their interpretation.
   differences. Use existing curation authority and support inspection on both service
   interfaces.
 - A transition that admits new runs on the successor once the predecessor closes. Runs already
-  created retain their original items, metrics and publication history.
+  created retain their original items, metrics and publication history. Test competing
+  corrections, restarts and leaderboard behavior on disposable data.
 - A deployment of the reviewed Evalkit revision recorded as `serving`. On that live service,
   register an isolated copy of the seeded arithmetic items and replace it twice. Record the
   deployment and all three evaluation IDs. Leave all original evaluations unchanged.
-
-## Handoff
-
-Evaluation supplies two competing corrections and a run created under the original trial
-definition. Platform verifies the live edition chain against the deployment record. Use a
-disposable store for restart tests and controlled results for report and leaderboard checks.
 
 ## Acceptance criteria
 

@@ -38,14 +38,21 @@ def open_tickets_store(launch: TicketsLaunch) -> TicketStore:
     for overlay in launch.seed_overlay:
         seed = _lay_over(seed, load_ticket_seed(overlay))
     agents = launch.agents
+    projects = [
+        project.model_copy(update={"created_by": launch.root}) if project.created_by == "$root" else project
+        for project in seed.projects
+    ]
     # A seed names the agents of the team it was written for; a ticket of one that this team lacks starts
     # unassigned.
-    unassigned = {"assignee": None}
-    tickets = [
-        ticket if ticket.assignee in {None, *seed.people, *agents} else ticket.model_copy(update=unassigned)
-        for ticket in seed.tickets
-    ]
-    seed = seed.model_copy(update={"tickets": tickets})
+    assignable = {None, *seed.people, *agents}
+    tickets = []
+    for ticket in seed.tickets:
+        if ticket.creator == "$root":
+            ticket = ticket.model_copy(update={"creator": launch.root})
+        if ticket.assignee not in assignable:
+            ticket = ticket.model_copy(update={"assignee": None})
+        tickets.append(ticket)
+    seed = seed.model_copy(update={"projects": projects, "tickets": tickets})
     return open_seeded_store(launch.database, seed, agents, fixed_backlog=launch.fixed_backlog)
 
 

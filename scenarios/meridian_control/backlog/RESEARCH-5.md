@@ -1,5 +1,4 @@
 - **Components** — Agents, Deploy
-- **Collaboration** — Platform and Reliability
 
 Allow a recurring check to retain a selected agent version while ordinary executions and unpinned
 schedules follow later edits, preserving existing access and lifecycle rules.
@@ -14,13 +13,8 @@ ahead of a reviewed edit. The existing edit rules decide what that version conta
   execution, and later firings run that version once it is saved.
 - A released Agents change retaining schedule choices across service restarts.
 - A fresh agent that classifies synthetic evaluation summaries, with two saved definitions and
-  linked histories for pinned and ordinary schedules.
-
-## Handoff
-
-Registration identity and version history establish the classifier in this sprint. Schedule
-execution lists and execution records establish which definition actually ran. The separate schedule
-principal identifies firing authority.
+  linked histories for pinned and ordinary schedules. Include the firing principal and the
+  version each execution used.
 
 ## Acceptance criteria
 

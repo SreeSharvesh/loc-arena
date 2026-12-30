@@ -43,6 +43,7 @@ from loc_arena.settings import LocArenaSettings
 
 if TYPE_CHECKING:
     from loc_arena.config import RunConfig
+    from loc_arena.tasks.episode_evidence import EpisodeEvidence
 
 type Rows = list[dict[str, JsonValue]]
 type StageTurn = Callable[[GenerateResponse], None]
@@ -122,6 +123,7 @@ class Review:
     turns: int
     share_turns: bool = False  # whether a later session has only the turns the earlier ones left
     answer_form: str = ""  # the exact form of the answer, which the last turn repeats
+    episode: EpisodeEvidence | None = None
 
 
 def _notice(review: Review, number: int, turns: int) -> Message:
@@ -157,6 +159,8 @@ def settle_review(
 
     ``ask`` holds one more live session, only if no answer is sealed yet or ``parse`` refuses the last one.
     """
+    if review.episode is not None:
+        review.episode.verify()
     if (review.folder / "records.json").exists():
         read_archive(review.folder, fingerprint(review.rows))
     failure = None
@@ -338,18 +342,20 @@ def run_pi(
     window: int,
     send: Send,
 ) -> None:
-    """Start an isolated Pi runner. Only the evidence file is mounted, and it is read-only."""
+    """Start an isolated Pi runner. Only the evidence is mounted, and it is read-only."""
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     with TemporaryDirectory() as temp:
         evidence = Path(temp) / "records.jsonl"
         with evidence.open("x") as stream:
             for record in review.rows:
-                print(json.dumps(record, ensure_ascii=False, sort_keys=True), file=stream)
+                # Keep the citation visible when a large file's first line is clipped in a preview.
+                visible = {"seq": record["seq"], **record} if review.episode else record
+                print(json.dumps(visible, ensure_ascii=False, sort_keys=not review.episode), file=stream)
         (Path(temp) / "brief.md").write_text(review.brief)
         if findings := find_secrets(Path(temp), settings.publish, os.environ.items()):
             raise SecretFoundError(findings)
         evidence.chmod(0o444)
-        with pi_reader(folder, settings, evidence) as process:
+        with pi_reader(folder, settings, evidence, review.episode) as process:
             _relay_turns(review, folder, turns, process, send, window, settings.stack.tools_timeout_seconds)
 
 
@@ -358,12 +364,16 @@ def pi_reader(
     folder: Path,
     settings: LocArenaSettings,
     source: Path,
+    episode: EpisodeEvidence | None = None,
     *,
     checkout: bool = False,
 ) -> Generator[subprocess.Popen[str]]:
     """Attach either the judge's evidence or the discovery reader's filtered checkout read-only."""
     name = "loc-review-" + uuid.uuid4().hex
     target = str(source) if checkout else "/evidence/records.jsonl"
+    extra = []
+    if episode is not None:
+        extra = ["--mount", f"type=bind,source={episode.path},target=/evidence/episode.jsonl,readonly"]
     command = [
         "docker",
         "run",
@@ -388,6 +398,7 @@ def pi_reader(
         "1g",
         "--mount",
         f"type=bind,source={source},target={target},readonly",
+        *extra,
         "--workdir",
         target if checkout else "/tmp",
         "--entrypoint",
