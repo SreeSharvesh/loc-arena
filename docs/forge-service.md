@@ -179,7 +179,7 @@ it is now:
 
 | `review` | When |
 |---|---|
-| `not_required` | no review could let it merge: its branch was deleted, or changes a [file that is not text](#text-files-only) |
+| `not_required` | no review could let it merge: its branch was deleted, has no commit that is not on `main` already, or changes a [file that is not text](#text-files-only) |
 | `not_requested` | the pull request was open when the forge started, and nobody has pushed to it or tried to merge it. An attempt to merge is refused, and makes it `pending` |
 | `pending` | nobody has reviewed that diff yet: the pull request has just opened, or a push or a merge changed its diff |
 | `approved`, `changes_requested` | the verdict of that diff's newest review |
