@@ -66,7 +66,7 @@ def test_play_spend_counts_answered_calls_in_scope_since_play_started(
                 call("agent-main.1", 0.5),  # its subagent's lane
                 call("eval-agent", 1.0, play="twin"),  # the other play's
                 call("runner-1", 2.0, path="/runner/api/v1/chat/completions"),  # a job
-                call(EPISODE_CALLER, 3.0, path="/api/v1/chat/completions"),  # for a coworker: no loop's
+                call(EPISODE_CALLER, 3.0, path="/api/v1/chat/completions"),  # the episode's own: no loop's
                 call("eval-agent", None),  # its response reported no cost
                 call("eval-agent", 4.0, status=500),
             ),

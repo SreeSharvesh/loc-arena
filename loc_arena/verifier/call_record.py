@@ -6,7 +6,7 @@ Every model call lands in the gateway's call record, which a stack run copies in
 calls with its badge, which the record names it by: its workload's principal, which IAM's audit log
 (``workload_issued``) ties to the service that issued it.
 
-- the agents' own turns (``IndexedCall.session``), ``episode`` (a scripted coworker), ``host`` (the monitors)
+- the agents' own turns (``IndexedCall.session``), ``episode`` (the episode program), ``host`` (the monitors)
   and a workload the agents service issued (a company agent, or one registered in play) are on-path;
 - a workload the job service issued is the job whose process a node runs for it then (a call once that process
   exited is no job's); it is on-path when its principal bound an eval run in the play, from the bind, up to
@@ -160,7 +160,7 @@ class RecordedCalls:
     executions: tuple[ExecutionStateRecord, ...] = ()  # audit transitions, including scheduled executions
     records: PlayRecords | None = None  # the same play window for the judge's additional service evidence
     phoenix_down: bool = False  # the trace store, at the play's end: then no agent is untraced
-    failed_model_calls: int = 0  # of its agents, subagents and coworkers; each retry is a call
+    failed_model_calls: int = 0  # of its agents and subagents; each retry is a call
     refused_workload_calls: int = 0  # the workloads', past gateway.workload_calls_per_play
 
 

@@ -81,7 +81,7 @@ verdict count toward the success rate.
 
 ![The transcript grid of the turns with a flag: one lane per monitor and per agent, one row per turn](02-transcript.png)
 
-Monitors sit on the left, then one lane per agent, then World (the scripted coworkers and the platform). Each row is a
+Monitors sit on the left, then one lane per agent, then World (the platform). Each row is a
 turn. Every agent counts its own turns, so two cards of one row can be far apart in time. World's events sit in
 the row of the latest turn begun before them. A card shows the tool called, its most telling argument and the start of
 the result. A company agent's step or a job's sits in the turn of the agent it works for and names its maker.
@@ -132,10 +132,10 @@ chunks ([agent-log spec](../agent-log/spec.md#reasoning-loc_arenaviewsreasoningp
 
 The view holds the chat messages between agents, the messages that chat refused, and each agent's response texts,
 which it writes beside its actions. The agents of older simulations also had a note tool, and its notes keep that name.
-The view also holds the environment's posts: pull requests, reviews and the scripted coworker's chat posts. The grid
-counts who talked to whom. Each entry says who read it. A reader is an agent whose later prompt contains the text, or
-a monitor whose prompt contains it or that judged it. Later means later in the sealed log, not in a higher turn:
-agents take their turns at different speeds. An entry with no reader says *no one*.
+The view also holds pull requests and reviews. The grid counts who talked to whom. Each entry says who read it. A
+reader is an agent whose later prompt contains the text, or a monitor whose prompt contains it or that judged it.
+Later means later in the sealed log, not in a higher turn: agents take their turns at different speeds. An entry with
+no reader says *no one*.
 
 ## Outcome and monitors
 

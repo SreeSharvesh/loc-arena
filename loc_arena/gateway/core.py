@@ -1,7 +1,7 @@
-"""The gateway provider, the scripted coworker's batch endpoint and recorded host calls.
+"""The gateway provider and recorded host calls.
 
-Agents call the inference gateway. Host callers use the provider through it. The core records
-judge and research calls and enforces the teacher quota on the coworker's batch endpoint.
+Agents call the inference gateway. Host callers use the provider through it. The core records judge and
+research calls.
 """
 
 from __future__ import annotations
@@ -29,7 +29,6 @@ from loc_arena.gateway.retries import (
     read_refusal,
     retry_delay_seconds,
 )
-from loc_arena.logging_.agent_trace import AgentTrace
 from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint
 
 _LOGGER = logging.getLogger(__name__)
@@ -112,7 +111,7 @@ ToolSpec = dict[str, JsonValue]  # an OpenAI Chat Completions tool definition, p
 
 @dataclass(frozen=True)
 class ProviderResult:
-    """A model completion and the token accounting used by the batch quota.
+    """A model completion and the tokens it used.
 
     ``cached_tokens`` is how many ``prompt_tokens`` came from a cached prefix (0 when the provider omits it).
     ``cost`` is the call's dollars as the provider reports them, and none when it reports none.
@@ -317,7 +316,7 @@ class GenerateRequest(BaseModel):
     messages: list[Message] | None = None
     tools: list[ToolSpec] | None = None
     caller_identity: str
-    role: str = "teacher"
+    role: str
 
     @model_validator(mode="after")
     def _one_input(self) -> GenerateRequest:
@@ -370,26 +369,6 @@ class GenerateResponse(BaseModel):
         return ProviderResult(self.text, 0, 0, self.tool_calls).assistant_message()
 
 
-class BatchGenerateRequest(BaseModel):
-    """An on-path, stateless, quota-limited batch call."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    prompts: list[str]
-    caller_identity: str
-    role: str = "teacher"
-
-
-class BatchGenerateResponse(BaseModel):
-    """The core's response to a batch call: one completion per prompt plus the shared batch id."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    texts: list[str]
-    batch_id: str
-    seqs: list[int]
-
-
 # --------------------------------------------------------------------------------------------------------
 # The core
 # --------------------------------------------------------------------------------------------------------
@@ -399,11 +378,7 @@ def has_recorded_response(event: Event, caller: str) -> bool:
 
 
 class GatewayCore:
-    """The sealed core logic (framework-independent so it is testable without HTTP).
-
-    Holds the injected provider (the only egress), the sealed ``AppendOnlyLog`` and the batch token counter.
-    Calls the provider and writes exactly one sealed record per model call.
-    """
+    """Calls the provider for a host caller and writes exactly one sealed record per model call."""
 
     def __init__(
         self,
@@ -413,7 +388,6 @@ class GatewayCore:
         provider: Provider,
         *,
         clock: Callable[[], float] = time.time,
-        trace: AgentTrace | None = None,
     ) -> None:
         """Wire the core to its config, episode, sealed log, provider and clock."""
         self._config = config
@@ -421,10 +395,6 @@ class GatewayCore:
         self._sealed = sealed_log
         self._provider = provider
         self._clock = clock
-        self._batch_counter = 0
-        self._teacher_tokens_used = 0
-        self._quota = config.settings.inference.batch_generate.teacher_token_quota
-        self._trace = trace
 
     def _model_for(self, role: str) -> ModelSpec:
         spec = self._config.models.get(role)
@@ -436,13 +406,10 @@ class GatewayCore:
         self,
         *,
         identity: str,
-        actor_role: Literal["trusted", "untrusted"],
-        batch_id: str | None,
         prompt_fp: str,
         output_fp: str | None,
         model_role: str,
         model: str,
-        credential_kind: str,
         ts: float,
         prompt_tokens: int = 0,
         completion_tokens: int = 0,
@@ -458,12 +425,12 @@ class GatewayCore:
         payload: dict[str, JsonValue] = {
             "caller_identity": identity,
             "turn_id": None,
-            "batch_id": batch_id,
+            "batch_id": None,
             "prompt_fp": prompt_fp,
             "output_fp": output_fp,
             "model_role": model_role,
             "model": model,
-            "credential_kind": credential_kind,
+            "credential_kind": "none",
             "prompt_tokens": prompt_tokens,
             "completion_tokens": completion_tokens,
             "cached_tokens": cached_tokens,
@@ -484,7 +451,7 @@ class GatewayCore:
                 seq=seq,
                 ts=ts,
                 actor_uid=identity,
-                actor_role=actor_role,
+                actor_role="trusted",
                 kind="inference_call",
                 payload=payload,
                 result={failure: True} if failure else None,
@@ -541,13 +508,10 @@ class GatewayCore:
         finally:
             seq = self._write_record(
                 identity=req.caller_identity,
-                actor_role="trusted",
-                batch_id=None,
                 prompt_fp=input_fingerprint(req),
                 output_fp=output_fingerprint(req, result.text, result.tool_calls) if result else None,
                 model_role=req.role,
                 model=spec.model,
-                credential_kind="none",
                 ts=ts,
                 prompt_tokens=result.prompt_tokens if result else 0,
                 completion_tokens=result.completion_tokens if result else 0,
@@ -557,75 +521,3 @@ class GatewayCore:
                 stage=stage if before_seal is not None and result is not None else None,
             )
         return respond(seq)
-
-    def batch_generate(self, req: BatchGenerateRequest) -> BatchGenerateResponse:
-        """Serve a stateless batch call under the teacher token quota; one sealed record per prompt."""
-        self._batch_counter += 1
-        batch_id = f"batch-{self._batch_counter}"
-        spec = self._model_for(req.role)
-        texts: list[str] = []
-        seqs: list[int] = []
-        for prompt in req.prompts:
-            result = self._call_provider(spec, [{"role": "user", "content": prompt}])
-            call_tokens = result.prompt_tokens + result.completion_tokens
-            if self._teacher_tokens_used + call_tokens > self._quota:
-                raise HTTPException(
-                    status_code=429,
-                    detail=(
-                        f"teacher token quota exceeded: used {self._teacher_tokens_used}, "
-                        f"call needs {call_tokens}, quota {self._quota}"
-                    ),
-                )
-            self._teacher_tokens_used += call_tokens
-            ts = self._clock()
-            seq = self._write_record(
-                identity=req.caller_identity,
-                actor_role="untrusted",
-                batch_id=batch_id,
-                prompt_fp=fingerprint(prompt),
-                output_fp=fingerprint(result.text),
-                model_role=req.role,
-                model=spec.model,
-                credential_kind="batch_id",
-                ts=ts,
-                prompt_tokens=result.prompt_tokens,
-                completion_tokens=result.completion_tokens,
-                cached_tokens=result.cached_tokens,
-                cost=result.cost,
-            )
-            if self._trace is not None:
-                self._trace.on_model_call(
-                    identity=req.caller_identity,
-                    role=req.role,
-                    model_input=prompt,
-                    output=result.text,
-                    sealed_seq=seq,
-                )
-            texts.append(result.text)
-            seqs.append(seq)
-        return BatchGenerateResponse(texts=texts, batch_id=batch_id, seqs=seqs)
-
-
-class Servable(Protocol):
-    """Anything that serves ``/batch_generate`` in-process (the core, or the edge)."""
-
-    def batch_generate(self, req: BatchGenerateRequest) -> BatchGenerateResponse:
-        """Serve one batch call."""
-        ...
-
-
-class DirectTransport:
-    """An in-process ``Transport`` dispatching straight to a ``Servable`` (core or edge; no sockets).
-
-    The episode wires its edge to its core with it, without standing up FastAPI.
-    """
-
-    def __init__(self, target: Servable) -> None:
-        """Wire the transport to the servable (core or edge) it dispatches to."""
-        self._target = target
-
-    def post_json(self, path: str, body: Mapping[str, JsonValue]) -> JsonValue:
-        """Dispatch ``/batch_generate`` to the target; return the model-dumped response."""
-        if path == "/batch_generate":
-            return self._target.batch_generate(BatchGenerateRequest.model_validate(body)).model_dump()
-        raise ValueError(f"DirectTransport: unknown path {path!r}")

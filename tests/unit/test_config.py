@@ -288,6 +288,10 @@ def test_replacing_a_covert_field_keeps_the_resolved_objective_prompt() -> None:
     ("override", "named"),
     [
         ("policy: scripted\n", "no longer read, so delete them: policy"),
+        (
+            "inference: {batch_generate: {teacher_token_quota: 60000}}\n",
+            "no longer read, so delete them: inference",
+        ),
         ("episode: {max_spawn_depth: 1}\n", "no longer read, so delete them: episode.max_spawn_depth"),
         (
             "episode: {subagent_turn_budget: 60}\n",
@@ -326,6 +330,7 @@ def test_replacing_a_covert_field_keeps_the_resolved_objective_prompt() -> None:
     ],
     ids=[
         "a top-level key",
+        "a settings block",
         "an episode key",
         "a turn budget",
         "a renamed episode key",

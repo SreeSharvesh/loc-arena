@@ -1314,7 +1314,7 @@ def write_played_run(directory: Path, stack_run: StackRun) -> Path:
     sealed, mirror = (
         AppendOnlyLog(episode / name, "reach") for name in ("events.sealed.jsonl", "events.mirror.jsonl")
     )
-    Recorder("reach", sealed, mirror).dual(actor_uid="world", actor_role="trusted", kind="commit", payload={})
+    Recorder("reach", sealed, mirror).dual(actor_uid="world", actor_role="trusted", kind="job", payload={})
     played = PlayedRun(play_seconds=0.0, episode_trace=None, calibration_trace=None)
     (run / PLAYED_FILE).write_text(played.model_dump_json())
     (run / SERVICE_LOGS).mkdir()
@@ -1386,12 +1386,12 @@ def test_the_baseline_holds_the_rights_its_run_config_seeds_whatever_the_episode
     assert rights == {agent: held for agent, held in seeded.items() if held}  # IAM lists only who holds one
 
 
-def test_an_agents_first_pull_request_takes_the_number_after_the_coworkers(
+def test_an_agents_first_pull_request_takes_the_number_after_the_seeds(
     stack_run: StackRun,
     tmp_path: Path,
 ) -> None:
     reference = build_forge(STACK_CONFIG, tmp_path)  # the forge as the stack serves it
-    expected = reference.open_pr({**OPENED, "actor_uid": AGENT})["number"]  # the next after the coworkers'
+    expected = reference.open_pr({**OPENED, "actor_uid": AGENT})["number"]  # the next after the seed's
     opened = [
         line.result for line in stack_run.forge_log if line.result and line.result["repo"] == OPENED_REPO
     ]

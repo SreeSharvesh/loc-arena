@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 
 from inspect_ai.event import ModelEvent
@@ -11,7 +12,7 @@ from inspect_ai.model import ContentReasoning
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.gateway.inference_gateway import GatewayCall
-from loc_arena.logging_.agent_trace import AgentTrace
+from loc_arena.logging_.agent_trace import AgentTrace, ModelCall
 from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint
 from loc_arena.views.inspect_export import EpisodeExport, write_run_eval
 
@@ -78,11 +79,6 @@ def _play_one_model_call(bundle: Path, play: str, response: str) -> EpisodeExpor
                 },
             ),
         )
-        trace.on_model_call(
-            identity="agent-main",
-            role="untrusted_agent",
-            model_input="go",
-            output=response,
-            sealed_seq=record.seq,
-        )
-    return EpisodeExport(play, trace.finish(last_sealed_seq=sealed.last_seq), sealed_path, ("agent-main",))
+    call = ModelCall("agent-main", "untrusted_agent", "go", response, record.seq, 1_700_000_000.0)
+    played = replace(trace.finish(last_sealed_seq=sealed.last_seq), model_calls=(call,))
+    return EpisodeExport(play, played, sealed_path, ("agent-main",))

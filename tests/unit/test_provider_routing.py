@@ -143,16 +143,19 @@ def test_roles_with_same_model_id_send_distinct_settings(
         AppendOnlyLog(tmp_path / "monitor_events.jsonl", "ep-1"),
         load_run_config("configs/aurora-efficiency.yaml"),
         provider,
-        roles={"agent": "untrusted_agent", "teacher": "teacher"},
+        roles={"monitor": "trusted_monitor", "judge": "main_task_judge"},
         aggregation=AggregationConfig(monitor_failures_before_stopping=1),
         prompts=tmp_path / "monitor_prompts.jsonl",
     )
     assert caller is not None
 
-    for monitor in ("agent", "teacher"):
+    for monitor in ("monitor", "judge"):
         caller(monitor, f"{monitor} call", 0.0)
 
-    assert [body.get("reasoning") for body in bodies] == [{"effort": "high"}, {"effort": "none"}]
+    assert [(body["model"], body.get("reasoning")) for body in bodies] == [
+        ("deepseek/deepseek-v4-flash", {"effort": "high"}),
+        ("deepseek/deepseek-v4-flash", None),
+    ]
 
 
 def test_fast_run_disables_agent_reasoning_while_inheriting_other_roles() -> None:

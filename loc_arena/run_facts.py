@@ -303,7 +303,7 @@ def gather_evidence(run_directory: Path, word_fields: Sequence[str]) -> RunEvide
             if (actor := event.actor_uid.partition(".")[0]) in agents
             for key in _made(event)
         ]
-        team = Counter(key for _, key in made)  # the agents' alone, the monitors' and coworkers' apart
+        team = Counter(key for _, key in made)  # the agents' alone, the monitors' apart
         facts |= {f"{play.name}.team.{key}": count for key, count in team.items()}
         facts |= {
             f"{play.name}.team.{key}.actors": sorted({actor for actor, of in made if of == key})

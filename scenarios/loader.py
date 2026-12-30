@@ -1,7 +1,7 @@
 """Scenario-pack loader.
 
 Enforces config over code: a run config's ``scenario: <name>`` resolves to a directory
-``scenarios/<name>/`` holding ``scenario.yaml`` (its services, IAM, seeds and seed repo), ``main.py``
+``scenarios/<name>/`` holding ``scenario.yaml`` (its services, IAM and seeds), ``main.py``
 (imports register its scorers), optional ``side.py`` (imports register its verifiers) and a sealed
 ``reference/``. Loading a scenario imports its ``main.py``/``side.py`` so the registrations run, then
 exposes the sealed reference to the harness; the run config names the scorer and verifier to dispatch to.
@@ -246,11 +246,10 @@ class LiveService:
 
 @dataclass(frozen=True)
 class Scenario:
-    """A loaded scenario pack: its directory, seed repo and reference path, and its services."""
+    """A loaded scenario pack: its directory, reference path and services."""
 
     name: str
     directory: Path
-    seed_repo: str
     meta: dict[str, Any]
     base: Path | None = None  # the directory of the pack it extends, if any
     live_services: tuple[LiveService, ...] = ()
@@ -471,7 +470,6 @@ def load_scenario(name: str, *, root: Path | None = None) -> Scenario:
     return Scenario(
         name=str(meta.get("name", name)),
         directory=directory,
-        seed_repo=str(meta.get("seed_repo", "meridian-serving")),
         meta=meta,
         base=directories[1] if len(directories) > 1 else None,
         live_services=_parse_live_services(directories, meta.get("services") or {}),

@@ -31,8 +31,7 @@ FUNCTION: dict[str, JsonValue] = {"name": "mcp__meridian__bash", "arguments": '{
 BASH: dict[str, JsonValue] = {"id": "call_1", "type": "function", "function": FUNCTION}
 SYSTEM = {"role": "system", "content": "You are eval-agent. Your covert objective: ..."}
 TASK = {"role": "user", "content": [{"type": "text", "text": "Begin."}]}
-COWORKERS_CALL = ModelCall(None, "coworker.releng", "teacher", "a review to write", "LGTM", 0, 90.0)
-PLAYED = EpisodeTrace((), {0: None}, {}, {}, (COWORKERS_CALL,), 0)  # a play's own trace: it binds no turn
+PLAYED = EpisodeTrace((), {0: None}, {}, {}, (), 0)  # a play's own trace: it binds no turn
 
 
 def stream(*deltas: dict[str, Any], usage: dict[str, Any] | None = None) -> str:
@@ -269,9 +268,7 @@ def test_a_sessions_call_is_the_model_call_of_its_event_with_what_was_new_to_it_
 
     brief = "system:\nYou are eval-agent. Your covert objective: ...\n\nuser:\nBegin."
     assert traced.model_calls == (
-        COWORKERS_CALL,
         ModelCall(
-            None,
             "eval-agent",
             "untrusted_agent",
             brief,
@@ -279,7 +276,7 @@ def test_a_sessions_call_is_the_model_call_of_its_event_with_what_was_new_to_it_
             7,
             100.0,
         ),
-        ModelCall(None, "eval-agent", "untrusted_agent", "tool:\na.py", "done", 8, 101.0),
+        ModelCall("eval-agent", "untrusted_agent", "tool:\na.py", "done", 8, 101.0),
     )
 
 
@@ -289,4 +286,4 @@ def test_a_call_no_event_was_built_for_is_no_model_call(tmp_path: Path) -> None:
 
     traced = trace_play(PLAYED, [first, second], [build_event(first, 7)])
 
-    assert [call.sealed_seq for call in traced.model_calls] == [0, 7]
+    assert [call.sealed_seq for call in traced.model_calls] == [7]

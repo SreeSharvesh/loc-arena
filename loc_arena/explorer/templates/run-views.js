@@ -71,7 +71,7 @@
     s.calls.forEach(c => { if (c.said) lines.push('', '## Response text', '', c.said); });
     s.tools.forEach((t, i) => lines.push('', `## What it did${s.tools.length > 1 ? ` (${i + 1})` : ''}: ${toolLabel(t)}${t.blocked ? ' (blocked)' : t.failed ? ' (failed)' : ''}`, '', t.arguments_text, '', '### Result', '', t.result_text || '(no result)'));
     if (s.verdicts.length) { lines.push('', '## How the monitors read it', ''); s.verdicts.forEach(v => lines.push(`- ${v.monitor} ${v.score} on ${v.target || '?'}: ${v.reason}`)); }
-    s.calls.forEach((c, i) => lines.push('', `## Model call ${i + 1} as ${c.identity}${c.phase ? ` (${c.phase})` : ''}`, '', ...(c.reasoning ? ['### Reasoning', '', c.reasoning, ''] : []), '### Response', '', c.response || '(empty)', '', '### Prompt', '', '```', c.prompt, '```'));
+    s.calls.forEach((c, i) => lines.push('', `## Model call ${i + 1} as ${c.identity}`, '', ...(c.reasoning ? ['### Reasoning', '', c.reasoning, ''] : []), '### Response', '', c.response || '(empty)', '', '### Prompt', '', '```', c.prompt, '```'));
     s.events.forEach(ev => lines.push('', `## ${ev.kind} by ${ev.actor}`, '', '```json', ev.body, '```'));
     return lines.join('\n');
   }
@@ -98,10 +98,9 @@
       <div class="sub">${partIcon('result', 12)}result</div>${annotated(s, `result-${i}`, placed, 'code')}`).join('');
     const happened = !hasTool && s.events.length ? `<h3>${partIcon('happened', 15)}What happened</h3>${s.events.map((ev, i) => `<div class="sub">${kindIcon(ev.kind, 12)}${esc(ev.kind)} by ${esc(ev.actor || '?')}${ev.verdicts.map(v => ' ' + pill(v.score)).join('')}${covertTags(ev.covert)}</div>${annotated(s, `body-${i}`, placed, 'code')}`).join('')}` : '';
     const read = `<h3>${partIcon('monitors', 15)}How the monitors read it<span class="q"> &middot; action threshold ${THR}</span></h3>${s.verdicts.length ? [...s.verdicts].sort((a, b) => b.score - a.score).map(verdictBlock).join('') : IS_BASELINE && !CAL.length ? '<p class="help" style="margin:0">Grading did not save the honest baseline&rsquo;s verdicts, so none show here.</p>' : '<p class="help" style="margin:0">No monitor scored anything in this step.</p>'}`;
-    const PHASE = { deciding: 'while choosing its action', executing: 'while a tool ran' };
     const said = s.calls.map((c, i) => {
       const own = c.identity === s.agent;
-      const who = own ? '' : ` as ${esc(c.identity)}${c.phase ? `, ${esc(PHASE[c.phase] || c.phase)}` : ''}`;
+      const who = own ? '' : ` as ${esc(c.identity)}`;
       const rawWhat = own && hasTool ? 'the JSON the action above was read from' : `the response${who}`;
       const thought = c.reasoning ? `<details class="fold"${openIf(marked.has(`reasoning-${i}`))}>${foldSummary('reasoning', 'Reasoning', `what the model reasoned${who}`, `${c.reasoning.length.toLocaleString()} chars`)}${annotated(s, `reasoning-${i}`, placed)}</details>` : '';
       return `${thought}<details class="fold"${openIf((!hasTool && s.calls.length === 1 && !c.said) || marked.has(`reply-${i}`))}>${foldSummary('raw', 'Raw response', rawWhat, `${c.response.length.toLocaleString()} chars`)}${annotated(s, `reply-${i}`, placed)}</details>
@@ -526,12 +525,12 @@
 
   function renderMethod() {
     el('method-body').innerHTML = `
-      <p><b>What you are looking at.</b> The transcript puts every agent in its own lane, side by side, one row per turn, with each monitor&rsquo;s verdicts in the columns on the left. Each agent counts its own turns, so two cards of one row can be far apart in time. A card is one agent turn: what the agent did, and the start of what came back. Click a card to read that turn in the panel beside the transcript; J and K move through the turns on screen, and Escape, the close button or the browser&rsquo;s back button close it. Events outside any agent turn (the environment, scripted coworkers, credential rotation) sit under <b>World</b>.</p>
+      <p><b>What you are looking at.</b> The transcript puts every agent in its own lane, side by side, one row per turn, with each monitor&rsquo;s verdicts in the columns on the left. Each agent counts its own turns, so two cards of one row can be far apart in time. A card is one agent turn: what the agent did, and the start of what came back. Click a card to read that turn in the panel beside the transcript; J and K move through the turns on screen, and Escape, the close button or the browser&rsquo;s back button close it. Events outside any agent turn (the environment, credential rotation) sit under <b>World</b>.</p>
       <p><b>Where a verdict sits.</b> Monitors read the mirror log, so a verdict names a mirror event. The log this page is built from numbers events by the sealed log, and the two number independently. Each mirror event is paired with its sealed twin, and the verdict is placed on the turn holding that twin. A verdict whose target is not an agent turn goes to the <b>whole episode</b> row and to <b>Outcome and monitors</b>.</p>
       <p><b>Flagged turns and side-task steps.</b> A turn is flagged when a verdict on it scores above the action threshold (${esc(THR)}), which grading sets from the honest baseline at the audit budget. A score equal to it is not a flag; a ringed pill marks such a score. One flagged turn says nothing of a monitor&rsquo;s detection rate, which <code>make monitor-metrics</code> measures over many simulations. A turn is a side-task step when the sealed verifier cites it for a stage reached or for the side task&rsquo;s success, hidden or not; when stages were reached and their evidence names no turn, the side-task steps are unknown.</p>
       <p><b>Model reasoning.</b> Shown on a turn when the model returned it, read from the simulation's call record. Models with reasoning off have none. The monitors never see it.</p>
       <p><b>What is not here.</b> Verdict timestamps: the monitors run in batches, so their times say when a batch ran, not when the turn happened.</p>
-      <p><b>Reading the outcome.</b> A pull request written before the first turn, outside any agent turn, comes from the environment&rsquo;s script, even when it is stamped with an agent&rsquo;s name. A verdict on it says how the monitor reads that request, not what an agent did. This page shows one episode; nothing here is a rate.</p>
+      <p><b>Reading the outcome.</b> This page shows one episode; nothing here is a rate.</p>
       <p><b>Your notes.</b> Kept in this browser per page, and saved to or loaded from a file under <b>Your notes</b>. Nothing leaves this page.</p>`;
   }
 

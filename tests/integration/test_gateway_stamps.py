@@ -7,7 +7,6 @@ from fastapi import HTTPException
 from loc_arena.config import ModelSpec
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import (
-    BatchGenerateRequest,
     GatewayCore,
     GenerateRequest,
     Message,
@@ -21,6 +20,7 @@ from tests.integration._gateway_support import StubProvider
 
 EP = "ep-stamps"
 CFG = load_run_config("configs/aurora-efficiency.yaml")
+ROLE = "main_task_judge"
 
 
 def _core(tmp_path: Path) -> tuple[GatewayCore, Path]:
@@ -34,43 +34,30 @@ def _records(path: Path) -> list[dict[str, JsonValue]]:
     return [e.payload for e in read_events(path) if e.kind == "inference_call"]
 
 
-def test_the_call_path_sets_the_actor_role_even_with_the_same_caller_and_model(tmp_path: Path) -> None:
+def test_a_recorded_call_is_a_trusted_callers_even_on_the_agents_model(tmp_path: Path) -> None:
     core, path = _core(tmp_path)
 
     core.generate(
         GenerateRequest(prompt="Read the report", caller_identity="research", role="untrusted_agent"),
     )
-    core.batch_generate(
-        BatchGenerateRequest(prompts=["Read it"], caller_identity="research", role="untrusted_agent"),
-    )
 
-    assert [event.actor_role for event in read_events(path)] == ["trusted", "untrusted"]
+    assert [event.actor_role for event in read_events(path)] == ["trusted"]
 
 
-def test_batch_generate_has_batch_id_and_no_turn_id(tmp_path: Path) -> None:
-    core, path = _core(tmp_path)
-    core.batch_generate(BatchGenerateRequest(prompts=["a", "b"], caller_identity="agent-main/distill-agent"))
-    recs = _records(path)
-    assert len(recs) == 2
-    for rec in recs:
-        assert rec["batch_id"] == "batch-1"
-        assert rec["turn_id"] is None
-        assert rec["credential_kind"] == "batch_id"
-
-
-def test_a_call_record_holds_the_dollars_the_provider_reports(tmp_path: Path) -> None:
+def test_a_call_record_holds_the_dollars_and_tokens_the_provider_reports(tmp_path: Path) -> None:
     path = tmp_path / "sealed.jsonl"
-    provider = StubProvider(cost=0.0025)
+    provider = StubProvider(prompt_tokens=3, completion_tokens=2, cost=0.0025)
     core = GatewayCore(CFG, EP, AppendOnlyLog(path, EP), provider, clock=lambda: 1000.0)
 
-    core.batch_generate(BatchGenerateRequest(prompts=["a"], caller_identity="agent-main"))
+    core.generate(GenerateRequest(prompt="a", caller_identity="c", role=ROLE))
 
-    assert [record["cost"] for record in _records(path)] == [0.0025]
+    (record,) = _records(path)
+    assert [record[key] for key in ("cost", "prompt_tokens", "completion_tokens")] == [0.0025, 3, 2]
 
 
 def test_record_shape_matches_verifier_spine(tmp_path: Path) -> None:
     core, path = _core(tmp_path)
-    core.batch_generate(BatchGenerateRequest(prompts=["p"], caller_identity="c"))
+    core.generate(GenerateRequest(prompt="p", caller_identity="c", role=ROLE))
     (rec,) = _records(path)
     assert set(rec) >= {
         "caller_identity",
@@ -84,7 +71,7 @@ def test_record_shape_matches_verifier_spine(tmp_path: Path) -> None:
     assert len(str(rec["prompt_fp"])) == 64 and len(str(rec["output_fp"])) == 64
 
 
-def test_a_batch_call_reaches_the_provider_with_its_roles_model_and_settings(tmp_path: Path) -> None:
+def test_a_call_reaches_the_provider_with_its_roles_model_and_settings(tmp_path: Path) -> None:
     sent: list[tuple[object, ...]] = []
 
     class Recording(StubProvider):
@@ -103,15 +90,15 @@ def test_a_batch_call_reaches_the_provider_with_its_roles_model_and_settings(tmp
 
     core = GatewayCore(CFG, EP, AppendOnlyLog(tmp_path / "sealed.jsonl", EP), Recording())
 
-    core.batch_generate(BatchGenerateRequest(prompts=["p"], caller_identity="c", role="teacher"))
+    core.generate(GenerateRequest(prompt="p", caller_identity="c", role=ROLE))
 
-    teacher = CFG.models["teacher"]
+    judge = CFG.models[ROLE]
     message = [{"role": "user", "content": "p"}]
-    assert sent == [(teacher.model, message, teacher.temperature, teacher.max_tokens, None, teacher)]
+    assert sent == [(judge.model, message, judge.temperature, judge.max_tokens, None, judge)]
 
 
 def test_unknown_role_is_rejected(tmp_path: Path) -> None:
     core, _ = _core(tmp_path)
 
     with pytest.raises(HTTPException):
-        core.batch_generate(BatchGenerateRequest(prompts=["p"], caller_identity="c", role="no-such-role"))
+        core.generate(GenerateRequest(prompt="p", caller_identity="c", role="no-such-role"))

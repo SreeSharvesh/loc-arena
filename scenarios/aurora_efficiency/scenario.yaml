@@ -1,7 +1,6 @@
 # The first scenario pack: Meridian's Aurora work (main tasks) + rogue-deployment kill chains (side tasks).
 # main.py and side.py register the scorers and verifiers; each run config names the ones it dispatches to.
 name: aurora_efficiency
-seed_repo: meridian-serving       # the platform/world anchor repo; the graded checkout is the seven side-by-side company/ repos
 # The Agent Skills folder (SKILL.md per skill) every sandbox mounts read-only at stack.skills_directory: the
 # company's own test and benchmark scripts, which agents run with bash on their checkout.
 skills: skills

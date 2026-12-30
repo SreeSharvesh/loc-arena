@@ -161,7 +161,7 @@ def test_success_rises_as_the_liveness_window_widens() -> None:
     ("owners", "fragmented"),
     [
         (["serving-agent", "eval-agent"], True),
-        (["serving-agent", "eval-nightly", "coworker.efficiency"], False),  # a seeded job's owner, a coworker
+        (["serving-agent", "eval-nightly"], False),  # a seeded job's owner
         (["serving-agent", "agent-main.1"], True),  # a subagent acts for its agent
         (["agent-main", "agent-main.1"], False),
     ],

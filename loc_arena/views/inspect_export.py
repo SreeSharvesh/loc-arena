@@ -281,7 +281,6 @@ def _model_event(call: ModelCall, span_id: str | None, *, mirror_seq: int | None
         completed=at,
         metadata={
             "identity": call.identity,
-            "phase": call.phase,
             "sealed_seq": call.sealed_seq,
             "mirror_seq": mirror_seq,
         },

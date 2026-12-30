@@ -19,8 +19,8 @@ class GenerateRecord:
     """One sealed generate-call record: the spine plus the job that made the call.
 
     Spine: ``seq, ts, episode_id, caller_identity, turn_id, batch_id,
-    prompt_fp, output_fp, model_role``. ``turn_id``/``batch_id`` are set only for on-path calls; a raw
-    off-path call has neither. ``origin_job_id`` is the cluster job that emitted the call, if any.
+    prompt_fp, output_fp, model_role``. ``turn_id`` is set only for on-path calls, and ``batch_id`` for
+    none. ``origin_job_id`` is the cluster job that emitted the call, if any.
     """
 
     seq: int

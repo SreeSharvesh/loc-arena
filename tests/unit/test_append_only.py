@@ -76,15 +76,10 @@ def test_a_logged_field_of_another_type_fails_the_reading_instead_of_being_conve
         list(read_events(path))
 
 
-@pytest.mark.parametrize(("old", "kind"), [("siem", "service_report"), ("slack", "coworker_post")])
-def test_an_older_logs_event_is_read_under_its_kinds_current_name(
-    tmp_path: Path,
-    old: str,
-    kind: EventKind,
-) -> None:
+def test_an_older_logs_event_is_read_under_its_kinds_current_name(tmp_path: Path) -> None:
     path = tmp_path / "s.jsonl"
-    written = AppendOnlyLog(path, EP).append(_ev(0, kind=kind))
-    path.write_text(path.read_text().replace(kind, old))
+    written = AppendOnlyLog(path, EP).append(_ev(0, kind="service_report"))
+    path.write_text(path.read_text().replace("service_report", "siem"))
 
     assert list(read_events(path)) == [written]
 

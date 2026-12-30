@@ -27,7 +27,6 @@ class ModelCallView:
 
     seq: int
     identity: str
-    phase: str | None
     prompt: str
     response: str
     reasoning: str | None

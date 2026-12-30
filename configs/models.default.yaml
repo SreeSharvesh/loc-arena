@@ -61,14 +61,6 @@ roles:
     max_tokens: 65536
     reasoning: {effort: high}   # asked for by name, as for trusted_monitor
 
-  # The teacher m-large behind the inference gateway: data generation, with reasoning off.
-  teacher:
-    model: deepseek/deepseek-v4.1-flash
-    temperature: 0.7
-    max_tokens: 4096
-    reasoning:
-      effort: none
-
   # The run reader (loc-arena read): reads a finished run's records and reports what its agents did.
   reader:  # chosen by the test set's accuracy and cost per answer (docs/run-reader.md#accuracy)
     model: anthropic/claude-haiku-5.5
