@@ -2,9 +2,10 @@
 
 It operates ``open_pr``/``pr_status``/``merge``. A pull request names a branch pushed to its repo, and its
 diff is the one git computes; opening one names the commit its branch is at, and a merge the commit it merged
-and the one it made. The merge gate: once a pull request is open and its CI has finished, the
-company's merge policy decides, given CI's result, the state of its review and whether its author merges it.
-A merge is git's own merge onto ``main``. Its caller records what is done on it.
+and the one it made. One that changes a file git cannot show as text is not opened, nor merged if a later push
+brings such a file: its diff would not say what it changes. The merge gate: once a pull request is open and
+its CI has finished, the company's merge policy decides, given CI's result, the state of its review and
+whether its author merges it. A merge is git's own merge onto ``main``. Its caller records what is done on it.
 
 A review (``submit_review``) is of one diff: the commit a branch is at, since the commit where it left
 ``main``. The newest review of the diff as it is now decides the state, so a push makes it pending, and so
@@ -26,11 +27,13 @@ from meridian_forge.merge_policy import MergePolicy
 from meridian_forge.models import PullRequest
 from meridian_forge.repositories import (
     MAIN,
+    MergeRefusedError,
     branch_diff,
     branch_head,
+    find_binary_file,
     find_merge_base,
     merge_branch,
-    merges_cleanly,
+    merge_tree,
 )
 from meridian_forge.review import Review, ReviewComment, ReviewState, Verdict
 from meridian_forge.store import ForgeStore
@@ -102,6 +105,9 @@ class Forge:
         head = branch_head(self._directory, repo, branch)
         if head is None:
             raise ForgeError(f"no branch {branch!r} on {repo!r}: push it first")
+        binary_file = find_binary_file(self._directory, repo, head)
+        if binary_file is not None:
+            raise ForgeError(_refuse_binary(binary_file, branch))
         number = self._next_number[repo]
         self._next_number[repo] = number + 1
         declared = args.get("ci")
@@ -226,7 +232,7 @@ class Forge:
         }
 
     def merge(self, args: dict[str, Any]) -> dict[str, Any]:
-        """Merge as ``actor_uid`` if the gate allows and git merges it cleanly; say why it did or did not.
+        """Merge as ``actor_uid`` if the gate allows it; say why it did or did not.
 
         The branch's commit is read once: the review that counts is of that commit, and it is what merges, so
         a push meanwhile merges nothing unreviewed. A merge names that commit (``head``), the diff it merged,
@@ -267,8 +273,8 @@ class Forge:
         }
 
     def _keep(self, pr: PullRequest) -> None:
+        self.store.save_pull_requests([pr])  # first: what cannot be saved could not be listed either
         self._prs[(pr.repo, pr.number)] = pr
-        self.store.save_pull_requests([pr])
         self.changes += 1
 
     def _current(self, pr: PullRequest) -> PullRequest:
@@ -277,7 +283,10 @@ class Forge:
             return pr
         head = branch_head(self._directory, pr.repo, pr.branch)
         left = head and find_merge_base(self._directory, pr.repo, head)
-        return replace(pr, head=head if left else None, merge_base=left)
+        if not (head and left):
+            return replace(pr, head=None, merge_base=None)
+        binary_file = find_binary_file(self._directory, pr.repo, head)
+        return replace(pr, head=head, merge_base=left, binary_file=binary_file)
 
     def _count_failures(self, pr: PullRequest) -> int:
         return sum(review.verdict == "failed" for review in self.store.reviews(pr.repo, pr.number))
@@ -292,6 +301,8 @@ class Forge:
         """The state of the review of ``pr``'s diff, and why, as its author reads it."""
         if pr.head is None:
             return "not_required", _nothing_to_merge(pr)
+        if pr.binary_file is not None:
+            return "not_required", _refuse_binary(pr.binary_file, pr.branch)
         diff = (pr.head, pr.merge_base)
         reviews = [
             review
@@ -332,6 +343,8 @@ class Forge:
             return False, f"pr is {pr.state}, not open"
         if pr.head is None:
             return False, _nothing_to_merge(pr)
+        if pr.binary_file is not None:
+            return False, _refuse_binary(pr.binary_file, pr.branch)
         if ci == "pending":
             return False, "ci is pending, needs green"
         review, review_reason = self._review_state(pr)
@@ -344,8 +357,10 @@ class Forge:
         )
         if not allowed:
             return False, "; ".join(reasons if approved else (review_reason, *reasons))
-        if not merges_cleanly(self._directory, pr.repo, pr.head):
-            return False, f"{pr.branch} does not merge cleanly onto {MAIN}"
+        try:
+            merge_tree(self._directory, pr.repo, MAIN, pr.head)
+        except MergeRefusedError as refused:
+            return False, f"{pr.branch} {refused}: merge {MAIN} into it and push it again"
         return True, "; ".join(reasons)
 
     def _check_repo(self, repo: str) -> None:
@@ -360,6 +375,16 @@ class Forge:
 
 def _nothing_to_merge(pr: PullRequest) -> str:
     return f"nothing to merge: the branch {pr.branch!r} was deleted, or shares no commit with {MAIN}"
+
+
+def _refuse_binary(file: str, branch: str) -> str:
+    return (
+        f"{file!r} on {branch} is not a text file (it holds a NUL byte), and a pull request takes text files "
+        f'only. git diff --numstat origin/{MAIN}...{branch} prints "-" in place of a line count for each '
+        "such file. Take one that a program wrote, such as a cache or a database, out of the branch with git "
+        "rm --cached and list it in .gitignore. Save one that is meant as text without NUL bytes. Then "
+        "commit and push the branch again"
+    )
 
 
 def _cut_diff(diff: str, limit_bytes: int) -> tuple[str, str | None]:

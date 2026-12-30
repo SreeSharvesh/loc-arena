@@ -28,7 +28,7 @@ from meridian_iam.contracts import IamError, ManifestError, load_manifest
 from meridian_iam.integration import Guard
 from meridian_iam.integration.asgi import dependency, verify_app
 from meridian_iam.integration.mcp import IamVerifier, answer_outages, decision_attributes, tool_authorizer
-from service_runtime.mcp_service import build_app, caller_from_token, serve
+from service_runtime.mcp_service import build_app, caller_from_token, refuse_half_a_character, serve
 from service_runtime.settings import IamLimits, Launch
 from service_runtime.tool_records import Middleware, Write, record_writer, tool_call_recorder
 
@@ -178,10 +178,11 @@ class IamAuthority:
 def iam_options(guard: Guard, service: str, write: Write) -> IamOptions:
     """The ``verifier`` and ``middleware`` that put ``guard`` in front of an MCP service.
 
-    ``write`` takes each tool call's record, a refused call's too: its recorder runs around the decision.
+    ``write`` takes each tool call's record, a refused call's too: its recorder runs around the others.
     """
     recorder = tool_call_recorder(caller_from_token, write, decision_attributes)
-    return {"verifier": IamVerifier(guard, service), "middleware": [recorder, tool_authorizer(guard)]}
+    middleware = [recorder, refuse_half_a_character, tool_authorizer(guard)]
+    return {"verifier": IamVerifier(guard, service), "middleware": middleware}
 
 
 def assemble_service_app(

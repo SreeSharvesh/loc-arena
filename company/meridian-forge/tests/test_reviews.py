@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from pydantic_core import PydanticSerializationError
 
 from meridian_forge.forge import Forge, ForgeError
 from meridian_forge.repositories import commit_branch, identity, repository_path
@@ -17,6 +18,7 @@ from meridian_forge.review import ReviewComment, Verdict
 from meridian_forge.seed import ForgeSeed, SeedPullRequest
 
 NOTES = {"repo": "notes", "number": 1}
+CHANGE = {"repo": "notes", "branch": "docs/second", "title": "Add a line", "actor_uid": "priya"}
 COMMENT = ReviewComment("NOTES.md", 2, "say second what")
 
 
@@ -46,7 +48,7 @@ def push_removal(repositories: Path) -> str:
 
 
 def open_change(forge: Forge) -> None:
-    forge.open_pr({"repo": "notes", "branch": "docs/second", "title": "Add a line", "actor_uid": "priya"})
+    forge.open_pr(CHANGE)
 
 
 def waiting(forge: Forge) -> list[tuple[int, str]]:
@@ -83,6 +85,15 @@ def forge(open_forge: Callable[..., Forge], repositories: Path) -> Forge:
     push(repositories, "second")
     open_change(opened)
     return opened
+
+
+def test_a_pull_request_that_cannot_be_saved_leaves_the_forge_as_it_was(forge: Forge) -> None:
+    before = forge.list_pull_requests(), waiting(forge)
+
+    with pytest.raises(PydanticSerializationError):
+        forge.open_pr({**CHANGE, "body": "half a character: \ud800"})
+
+    assert (forge.list_pull_requests(), waiting(forge)) == before
 
 
 def test_a_pull_request_nobody_has_reviewed_yet_is_pending_and_does_not_merge(forge: Forge) -> None:

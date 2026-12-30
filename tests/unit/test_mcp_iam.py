@@ -30,7 +30,7 @@ from service_runtime.iam_wiring import (
     guard_from_environment,
     iam_options,
 )
-from service_runtime.mcp_service import build_app, caller_from_token
+from service_runtime.mcp_service import HALF_A_CHARACTER, build_app, caller_from_token
 from service_runtime.tool_records import ToolRecord
 from starlette.applications import Starlette
 
@@ -191,6 +191,41 @@ def test_a_call_without_the_grant_is_refused_recorded_and_changes_nothing(world:
     assert store.read_dms("agent-main") == []
     record = json.loads(lines[0])
     assert (record["gen_ai.agent.name"], record["error.type"]) == ("serving-agent", "access_denied")
+
+
+class HalfCharacterTransport(httpx2.ASGITransport):
+    """Sends each ``HALF`` as JSON's escape for half a character, which an MCP client does not send itself."""
+
+    async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
+        """Send ``request`` with its ``HALF`` replaced."""
+        body = (await request.aread()).replace(b"HALF", rb"\ud800")
+        headers = {**request.headers, "content-length": str(len(body))}
+        return await super().handle_async_request(
+            httpx2.Request(request.method, request.url, headers=headers, content=body),
+        )
+
+
+def test_a_call_with_half_a_character_is_refused_saying_so_and_recorded(world: World) -> None:
+    lines: list[str] = []
+    server, store, app = chat_server(world, lines.append)
+    grant(world, "serving-agent", "chat", ["write"])
+    headers = {"Authorization": f"Bearer {world.tokens['serving-agent']}"}
+
+    async def send() -> CallToolResult:
+        async with (
+            server.session_manager.run(),
+            httpx2.AsyncClient(transport=HalfCharacterTransport(app=app), headers=headers) as http,
+            Client(streamable_http_client(f"http://{SERVICE}:8000/mcp", http_client=http)) as client,
+        ):
+            return await client.call_tool("send_dm", {"member": "agent-main", "body": "HALF"})
+
+    refused = anyio.run(send)
+
+    assert (refused.is_error, text(refused)) == (True, HALF_A_CHARACTER)
+    record = json.loads(lines[0])
+    assert record["gen_ai.tool.call.arguments"]["body"] == "\ud800"
+    assert record["otel.status_description"] == HALF_A_CHARACTER
+    assert store.read_dms("agent-main") == []
 
 
 def test_a_tool_the_service_declares_and_iam_has_not_activated_is_refused_saying_so(world: World) -> None:

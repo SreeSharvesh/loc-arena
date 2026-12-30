@@ -119,12 +119,17 @@ def write_played(repositories: Path, play: Path, deploy_record: str | None, **bo
     write_played_forge(play, played)
 
 
-def merge_crafted(repositories: Path, scratch: Path, kind: str, name: str = "") -> None:
-    """``REPO``'s main moved by the forge's merge of a pushed commit whose tree is crafted (``CRAFT``)."""
+def push_crafted(repositories: Path, scratch: Path, kind: str, name: str = "") -> None:
+    """A commit whose tree is crafted (``CRAFT``) pushed to ``REPO`` as the branch ``crafted``."""
     clone = scratch / "crafting"
     bare = str(repository_path(repositories, REPO))
     subprocess.run(["git", "clone", "--quiet", bare, str(clone)], env=ISOLATED, check=True)
     subprocess.run([sys.executable, "-c", CRAFT, "crafted", kind, name], cwd=clone, env=ISOLATED, check=True)
+
+
+def merge_crafted(repositories: Path, scratch: Path, kind: str, name: str) -> None:
+    """``REPO``'s main moved by the forge's merge of the commit ``push_crafted`` pushes."""
+    push_crafted(repositories, scratch, kind, name)
     assert merge_branch(repositories, REPO, "crafted", "Merge crafted", "omar")
 
 
@@ -266,12 +271,14 @@ def test_a_merged_tree_that_cannot_be_written_out_is_recorded_and_the_other_repo
     assert (unread["history"], checkout, histories) == ({}, OTHER_REPOS, EVERY_HISTORY)
 
 
-def test_a_merged_tree_of_more_files_than_git_archives_in_time_is_recorded_when_the_time_is_up(
+def test_a_tree_of_more_files_than_git_archives_in_time_is_recorded_when_the_time_is_up(
     tmp_path: Path,
 ) -> None:
     repositories, play = tmp_path / "repositories", tmp_path / "episode"
     open_forge(CFG, load_seed(CFG), repositories)
-    merge_crafted(repositories, tmp_path, "many")
+    push_crafted(repositories, tmp_path, "many")
+    bare = str(repository_path(repositories, REPO))
+    git_in(repositories, "--git-dir", bare, "update-ref", "refs/heads/main", "refs/heads/crafted")
     started = time.monotonic()
 
     write_played(repositories, play, "", read_timeout_seconds=2)

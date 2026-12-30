@@ -7,12 +7,18 @@ never an argument.
 
 from __future__ import annotations
 
+import json
+
 import uvicorn
 from mcp.server import MCPServer
 from mcp.server.auth.middleware.auth_context import get_access_token
+from mcp.server.context import CallNext, HandlerResult
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.applications import Starlette
 from starlette.types import ASGIApp
+
+from meridian_iam.integration.mcp import refusal
+from service_runtime.tool_records import TOOL_CALL, MiddlewareContext
 
 ALL_ADDRESSES = "0.0.0.0"  # agent-net is its only network
 # uvicorn's own logging, and a root logger with no handler. An MCP server gives the root one that writes each
@@ -21,11 +27,26 @@ ALL_ADDRESSES = "0.0.0.0"  # agent-net is its only network
 # stderr.
 LOGGING = {**uvicorn.config.LOGGING_CONFIG, "root": {"handlers": []}}  # the level stays the MCP server's
 
+HALF_A_CHARACTER = "no tool ran: a text of the call holds half a character (\\ud800 to \\udfff alone)"
+
 
 def caller_from_token() -> str | None:
     """The agent whose identity the current request carries, or ``None`` outside an admitted request."""
     token = get_access_token()
     return None if token is None else token.client_id
+
+
+async def refuse_half_a_character(ctx: MiddlewareContext, call_next: CallNext) -> HandlerResult:
+    """A middleware that refuses a tool call with a text that has no UTF-8 form: no service can keep it.
+
+    JSON can write half of a character by its number, and Python reads it as a text of its own.
+    """
+    if ctx.method == TOOL_CALL:
+        try:
+            json.dumps(ctx.params, ensure_ascii=False).encode()
+        except UnicodeEncodeError:
+            return refusal(HALF_A_CHARACTER)
+    return await call_next(ctx)
 
 
 def build_app(server: MCPServer, service: str) -> Starlette:

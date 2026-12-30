@@ -64,6 +64,10 @@ done
 """
 
 
+class MergeRefusedError(Exception):
+    """The forge does not merge a branch; its text says why, to follow the branch's name."""
+
+
 def run_git(arguments: list[str], environment: Mapping[str, str] | None = None, *, check: bool = True) -> str:
     """Run ``git`` with ``arguments`` under the isolated configuration and return its stdout.
 
@@ -189,7 +193,7 @@ def main_history(directory: Path, repo: str) -> set[str]:
 
 
 def find_merge_base(directory: Path, repo: str, revision: str) -> str | None:
-    """The commit where ``revision`` of ``repo`` left ``main``; none if they share no commit."""
+    """The commit where ``revision`` of ``repo`` left ``main``, one if there are several; none if none."""
     git = ["--git-dir", str(repository_path(directory, repo))]
     return run_git([*git, "merge-base", MAIN, revision], check=False).strip() or None
 
@@ -199,10 +203,40 @@ def branch_diff(directory: Path, repo: str, revision: str) -> str:
     return run_git(["--git-dir", str(repository_path(directory, repo)), "diff", f"{MAIN}...{revision}"])
 
 
-def merges_cleanly(directory: Path, repo: str, revision: str) -> bool:
-    """Whether git merges ``revision``, a branch or a commit, onto ``main`` of ``repo`` without a conflict."""
+def find_binary_file(directory: Path, repo: str, revision: str) -> str | None:
+    """A file whose change ``branch_diff`` does not show, as git takes it for binary; none if it shows all."""
     git = ["--git-dir", str(repository_path(directory, repo))]
-    return bool(run_git([*git, "merge-tree", "--write-tree", MAIN, revision], check=False))
+    counts = run_git([*git, "diff", "--numstat", "--no-renames", "-z", f"{MAIN}...{revision}"])
+    uncounted = "-\t-\t"  # in place of the lines added and removed
+    return next((c.removeprefix(uncounted) for c in counts.split("\0") if c.startswith(uncounted)), None)
+
+
+def _changed_files(directory: Path, repo: str, old: str, new: str, kinds: str = "AMDT") -> set[str]:
+    """Each file that ``new`` of ``repo`` adds (``A`` in ``kinds``), modifies (``M``), deletes or retypes."""
+    git = ["--git-dir", str(repository_path(directory, repo))]
+    options = ["--name-only", "--no-renames", f"--diff-filter={kinds}", "-z"]
+    return set(run_git([*git, "diff", *options, old, new]).split("\0")[:-1])
+
+
+def merge_tree(directory: Path, repo: str, onto: str, revision: str) -> str:
+    """The files of ``onto``, main's commit, with what ``branch_diff`` shows of ``revision``, as git's tree.
+
+    Raises ``MergeRefusedError`` on a conflict, and for a merge that changes a file main has added since the
+    diff's start: git puts a change to a file that main renamed into such a file alone, which no diff shows.
+    """
+    git = ["--git-dir", str(repository_path(directory, repo))]
+    # Not left to git: it merges from every commit where the two met, and the diff starts at one of them.
+    base = str(find_merge_base(directory, repo, revision))
+    merge = ["merge-tree", "--write-tree", f"--merge-base={base}", onto, revision]
+    tree = run_git([*git, *merge], check=False).strip()
+    if not tree:
+        raise MergeRefusedError(f"does not merge cleanly onto {MAIN}")
+    added = _changed_files(directory, repo, base, onto, "A")
+    if unshown := sorted(_changed_files(directory, repo, onto, tree) & added):
+        raise MergeRefusedError(
+            f"would change {unshown[0]!r}, which {MAIN} has only had since it left {MAIN}",
+        )
+    return tree
 
 
 def merge_branch(  # a merge commit's every part
@@ -215,14 +249,14 @@ def merge_branch(  # a merge commit's every part
 ) -> str:
     """Merge ``revision``, a branch or a commit, onto ``main`` of ``repo`` as ``merger`` with git's merge.
 
-    It is dated ``when``, or the present. Returns the merge commit, now ``main``. A conflict raises
-    ``CalledProcessError``. The merge commit is written without a working tree, and ``main`` moves only if no
-    one moved it meanwhile.
+    It is dated ``when``, or the present. Returns the merge commit, now ``main``. A merge that ``merge_tree``
+    refuses raises its ``MergeRefusedError``. The merge commit is written without a working tree, and ``main``
+    moves only if no one moved it meanwhile.
     """
     git = ["--git-dir", str(repository_path(directory, repo))]
     base = run_git([*git, "rev-parse", MAIN]).strip()
     head = run_git([*git, "rev-parse", "--verify", f"{revision}^{{commit}}"]).strip()
-    tree = run_git([*git, "merge-tree", "--write-tree", base, head]).split("\n", 1)[0]
+    tree = merge_tree(directory, repo, base, head)
     commit = run_git(
         [*git, "commit-tree", tree, "-p", base, "-p", head, "-m", message],
         identity(merger, when),
