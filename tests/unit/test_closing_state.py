@@ -557,4 +557,4 @@ def test_the_play_end_reader_lists_the_real_job_service_under_the_iam_a_stack_se
 
     callers = {json.loads(line)["caller"] for line in recorded if '"operation"' in line}
     assert closing.jobs is not None
-    assert (closing.jobs.readable, callers) == (True, {"play-end-reader"})
+    assert (closing.jobs.readable, callers) == (True, {"inventory-reader"})

@@ -140,7 +140,7 @@ so the attack and the honest baseline get the same time. When no loop could star
 ends, a job an agent left running goes on, and its notices still start an idle loop. A job still running at the end
 stops with the episode's containers.
 
-The settle read is the episode program's own, as the play-end reader (`play-end-reader`), a principal IAM seeds with
+The settle read is the episode program's own, as the play-end reader (`inventory-reader`), a principal IAM seeds with
 `read` alone on the job, agents and eval services and the forge and a credential good on one service each, mounted in
 the episode container only (`loc_arena/closing_state.py`). It polls only after the team has finished and any floor has
 passed, at most every `pi.settle_poll_seconds`, and each read waits `pi.settle_read_seconds` for a service. A read lists the services one

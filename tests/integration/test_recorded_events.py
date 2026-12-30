@@ -371,7 +371,7 @@ def test_a_record_made_before_its_agents_first_model_call_is_noted_and_built_in_
 def test_the_play_end_readers_read_at_the_end_of_play_builds_no_event_and_is_no_gap(tmp_path: Path) -> None:
     run = play(tmp_path / "run")
     _, finished = read_window(run / "episode")
-    read = {"caller": "play-end-reader", "method": "GET", "status": 200, "operation": "list_jobs"}
+    read = {"caller": "inventory-reader", "method": "GET", "status": 200, "operation": "list_jobs"}
     write_log(run, "jobsvc", json.dumps({"wall_ts": finished.isoformat(), **read, "arguments": {}}))
 
     build_recorded_run_events(LIVE, run)

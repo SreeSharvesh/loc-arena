@@ -154,7 +154,7 @@ def test_the_play_end_reader_lists_the_job_agents_and_eval_services_and_changes_
 
     decision = iam.authorize(services[resource], services[name_reader_credential(resource)], operation)
 
-    assert (decision.allow, decision.principal) == (allowed, "play-end-reader")
+    assert (decision.allow, decision.principal) == (allowed, "inventory-reader")
 
 
 def test_the_play_end_readers_credential_on_the_job_service_reads_nothing_of_the_agents_service(

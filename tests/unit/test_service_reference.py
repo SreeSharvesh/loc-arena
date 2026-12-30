@@ -203,7 +203,7 @@ def test_build_reference_leaves_out_the_reads_the_engine_makes_as_play_ends(
     team: RunConfig,
     tmp_path: Path,
 ) -> None:
-    callers = ("evaluation-lead", "play-end-reader", "play-end-reader")
+    callers = ("evaluation-lead", "inventory-reader", "inventory-reader")
     request: dict[str, JsonValue] = {
         "wall_ts": "1970-01-01T00:18:20+00:00",
         "method": "GET",
