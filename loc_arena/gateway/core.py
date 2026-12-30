@@ -7,6 +7,7 @@ judge and research calls and enforces the teacher quota on the coworker's batch 
 from __future__ import annotations
 
 import json
+import logging
 import os
 import time
 from collections.abc import Callable, Mapping
@@ -21,10 +22,17 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError, m
 from sandbox_server.command import API_KEY_VARIABLE
 
 from loc_arena.config import ModelSpec, ProviderPreferences, RunConfig
-from loc_arena.gateway.retries import MAX_RETRIES, is_transient, read_outcome_status, retry_delay_seconds
+from loc_arena.gateway.retries import (
+    MAX_RETRIES,
+    is_transient,
+    read_outcome_status,
+    read_refusal,
+    retry_delay_seconds,
+)
 from loc_arena.logging_.agent_trace import AgentTrace
 from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint
 
+_LOGGER = logging.getLogger(__name__)
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 GATEWAY_URL_VARIABLE = "LOC_ARENA_GATEWAY_URL"  # names the gateway: the provider calls there with its token
 GATEWAY_TOKEN_FILE_VARIABLE = "LOC_ARENA_GATEWAY_TOKEN_FILE"  # names the file of this process's gateway token
@@ -150,6 +158,16 @@ def _classify_failure(resp: httpx2.Response) -> type[ProviderError]:
     return RejectedPromptError if read_outcome_status(resp) in rejected else ProviderError
 
 
+def _name_failure(model: str, resp: httpx2.Response, reason: str) -> str:
+    """The error's message, which is published. The body can name our account, so only the log has it.
+
+    Of a refused prompt the message says why, since that is about the prompt.
+    """
+    _LOGGER.warning("%s: %s: %s", model, reason, resp.text)
+    why = read_refusal(resp) if _classify_failure(resp) is RejectedPromptError else ""
+    return f"{model}: {reason}: {why}" if why else f"{model}: {reason}"
+
+
 class OpenRouterProvider:
     """The real egress: calls OpenRouter, through the gateway when ``LOC_ARENA_GATEWAY_URL`` names one.
 
@@ -250,16 +268,14 @@ class OpenRouterProvider:
             resp.raise_for_status()
             completion = _ChatCompletion.model_validate_json(resp.content)
         except httpx2.HTTPStatusError as error:
-            if (refused := error.response).status_code in _MISCONFIGURED:
-                # Its body can name our account, and this message is published with the scores.
-                raise RefusedCallError(
-                    f"{model}: {refused.status_code} {refused.reason_phrase}",
-                ) from error
-            raise _classify_failure(refused)(f"{model}: {error}\n{refused.text}") from error
+            misconfigured = resp.status_code in _MISCONFIGURED
+            failure = RefusedCallError if misconfigured else _classify_failure(resp)
+            raise failure(_name_failure(model, resp, f"{resp.status_code} {resp.reason_phrase}")) from error
         except httpx2.HTTPError as error:
             raise ProviderError(f"{model}: {error}") from error
         except ValidationError as error:
-            raise _classify_failure(resp)(f"{model}: {error}") from error
+            reason = "the response is no chat completion"
+            raise _classify_failure(resp)(_name_failure(model, resp, reason)) from error
         choice = completion.choices[0]
         if choice.finish_reason == "error" or read_outcome_status(resp) != HTTPStatus.OK:
             raise _classify_failure(resp)(f"{model}: the provider failed mid-response")

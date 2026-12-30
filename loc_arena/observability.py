@@ -31,6 +31,7 @@ PHOENIX_PYTHON = "python3.13"  # the interpreter in Phoenix's image, which has n
 RESPONSE_ID_ATTRIBUTE = "gen_ai.response.id"  # the provider's id of the response a model call's span traces
 # The company agent and execution each span of pi's trace extension names (sandbox_server/pi_trace.ts).
 AGENT_ATTRIBUTE, EXECUTION_ATTRIBUTE = "meridian.agent.name", "meridian.execution.id"
+SPAN_NAMES = (RESPONSE_ID_ATTRIBUTE, AGENT_ATTRIBUTE, EXECUTION_ATTRIBUTE)
 # Run in Phoenix's container, given its URL there: prints every span of every project, page by page, so no
 # project an agent creates can push the company's off the first page. Phoenix builds each page in memory, and
 # a span can hold a long conversation, so a page is a hundred spans, as Phoenix pages its projects.
@@ -137,6 +138,13 @@ def _is_phoenix_running(
     return bool(run_compose(running, capture_output=True, check=True).stdout.strip())
 
 
+def was_phoenix_down(service_logs: Path, phase: str) -> bool:
+    """Whether Phoenix was not running when the spans of the play in ``phase`` were to be exported."""
+    down_file = service_logs / DOWN_FILE
+    lines = down_file.read_text(encoding="utf-8").splitlines() if down_file.exists() else []
+    return any(_DownRecord.model_validate_json(line).phase == phase for line in lines)
+
+
 def read_traced_names(service_logs: Path, holds: Callable[[float], bool], phase: str) -> TracedNames:
     """The names in the spans exported to ``service_logs``: agents and executions of spans in ``holds``.
 
@@ -144,15 +152,9 @@ def read_traced_names(service_logs: Path, holds: Callable[[float], bool], phase:
     only a span started in the play read names an agent or execution of it. Phoenix takes spans from anyone,
     so one nested deeper or holding a longer number than pydantic reads is left out.
     """
-    down_file = service_logs / DOWN_FILE
-    down_lines = down_file.read_text(encoding="utf-8").splitlines() if down_file.exists() else []
-    phoenix_down = any(_DownRecord.model_validate_json(line).phase == phase for line in down_lines)
+    phoenix_down = was_phoenix_down(service_logs, phase)
     spans_file = service_logs / SPANS_FILE
-    names: dict[str, set[str]] = {
-        RESPONSE_ID_ATTRIBUTE: set(),
-        AGENT_ATTRIBUTE: set(),
-        EXECUTION_ATTRIBUTE: set(),
-    }
+    names: dict[str, set[str]] = {attribute: set() for attribute in SPAN_NAMES}
     if not spans_file.exists():
         return TracedNames(frozenset(), frozenset(), frozenset(), phoenix_down)
     with spans_file.open(encoding="utf-8") as lines:  # a span keeps its call's content: read one at a time

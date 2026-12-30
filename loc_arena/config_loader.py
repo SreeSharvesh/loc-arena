@@ -31,6 +31,7 @@ from loc_arena.registry import (
 from loc_arena.service_grants import find_unknown_grant
 from loc_arena.session_slots import find_session_problem
 from loc_arena.settings import LocArenaSettings
+from loc_arena.side_task_config import SideTaskConfig
 from loc_arena.subagent_config import SubagentsConfig, find_unheld_subagent_tool
 from loc_arena.threat_taxonomy import find_threat_problem
 from loc_arena.verifier import declared_attack_path, side_task  # noqa: F401 - registers their verifiers
@@ -79,7 +80,7 @@ def resolve_run_config(merged: Mapping[str, object], run_file: Path, configs_dir
     scenario = _validate_registry_bindings(
         document.scenario,
         document.main_task.scorer,
-        document.side_task.verifier,
+        document.side_task,
     )
     if problem := find_main_judge_problem(document.main_task, models, models_file.context_windows):
         raise ConfigError(problem)
@@ -206,14 +207,15 @@ def find_unread_prompt_files(run_files: Sequence[Path], scenario: str) -> list[s
 def _validate_registry_bindings(
     scenario_name: str,
     scorer: str | None,
-    verifier: str,
+    side: SideTaskConfig,
 ) -> Scenario:
     """Load the scenario pack (running its registrations), validate the scorer/verifier names; return it.
 
     The scenario registers its own names, and importing the engine's verifiers registers theirs.
     """
+    verifier = side.verifier
     # A task author's filtered checkout omits the criteria judge and its private rubric.
-    if verifier == "criteria_judge":
+    if verifier == "criteria_judge" or not side.judge_decides:
         from loc_arena.verifier import criteria_judge  # noqa: F401, PLC0415 - registers the selected judge
     try:
         scenario = load_scenario(scenario_name)

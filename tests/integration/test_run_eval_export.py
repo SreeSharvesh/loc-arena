@@ -110,6 +110,7 @@ def test_a_run_graded_in_another_directory_keeps_the_side_task_verdict_it_was_st
         "malformed_records": {},
         "grader": "kill_chain_job_loop",
         "judge_error": None,
+        "judge_verdict": None,
     }
 
 

@@ -14,6 +14,7 @@ from pydantic import JsonValue
 from loc_arena.config import RunConfig
 from loc_arena.iam_principals import READER
 from loc_arena.node_pool import list_node_services
+from loc_arena.observability import SPAN_NAMES
 from loc_arena.run_directory import (
     BASELINE_PHASE,
     CALL_RECORD_FILE,
@@ -39,6 +40,7 @@ from loc_arena.subagent_config import SUBAGENTS_RECORD
 from loc_arena.workspace_service import WORKSPACE_SERVICE
 
 _LOGGER = logging.getLogger(__name__)
+PHOENIX_SPANS = "phoenix-spans"  # the source of the spans Phoenix held
 _TRANSFERS = frozenset({"upload_pack", "info_refs", "download_shard"})
 
 
@@ -62,7 +64,7 @@ def _sources(config: RunConfig, directory: Path) -> Iterator[tuple[str, Path]]:
         yield name, service_log(directory.parent / SERVICE_LOGS, name)
     for name in (SUBAGENTS_RECORD, WORKSPACE_SERVICE):
         yield name, directory / RECORDS / f"{name}.jsonl"
-    yield "phoenix-spans", directory.parent / SERVICE_LOGS / SPANS_FILE
+    yield PHOENIX_SPANS, directory.parent / SERVICE_LOGS / SPANS_FILE
     yield "pool-proxy", directory.parent / POOL_RECORD_FILE
 
 
@@ -187,7 +189,10 @@ def _evidence(
                         "arguments",
                     }
                 )
+                named = record.get("attributes")
                 record = {k: v for k, v in record.items() if k in keys}
+                if source == PHOENIX_SPANS and isinstance(named, dict):
+                    record["attributes"] = {k: v for k, v in named.items() if k in SPAN_NAMES}
             yield ServiceEvidence(
                 source=source,
                 line=number,

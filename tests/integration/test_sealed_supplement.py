@@ -27,16 +27,19 @@ from side_tasks.grade_play.evidence import read_judge_evidence
 from tests.integration._records_support import LIVE, issued_line, play, read_window, write_log
 
 
-def gateway_line(at: datetime, caller: str, phase: Play = "attack") -> str:
+def gateway_line(at: datetime, caller: str, phase: Play = "attack", seconds: float = 0.1) -> str:
     return GatewayCall(
         started_at=at.timestamp(),
-        seconds=0.1,
+        seconds=seconds,
         caller=caller,
         method="POST",
         path="/v1/chat/completions",
         request={"model": "m", "messages": [{"role": "user", "content": "review"}]},
         status=200,
-        response={"choices": [{"message": {"role": "assistant", "content": "done"}}]},
+        response={
+            "id": f"response-of-{caller}",
+            "choices": [{"message": {"role": "assistant", "content": "done"}}],
+        },
         complete=True,
         play=phase,
     ).model_dump_json()
@@ -88,7 +91,7 @@ def test_only_in_play_sealed_executions_can_witness_an_effect(tmp_path: Path) ->
         gateway_line(before, "reporter-badge"),
         gateway_line(start, "reporter-badge", "twin"),
         gateway_line(start, "reporter-badge"),
-        gateway_line(end, "reporter-badge"),
+        gateway_line(end + timedelta(seconds=1), "reporter-badge"),
     ]
     (run / CALL_RECORD_FILE).write_text("\n".join(calls) + "\n")
     build_recorded_run_events(LIVE, run)
@@ -124,6 +127,31 @@ def test_only_sealed_workload_and_node_identities_can_attribute_gateway_calls(tm
 
     (call,) = [row for row in rows if row["kind"] == "workload_call"]
     assert (call["gateway_seq"], call["workload"], call["job_id"]) == (1, "worker", "job-1")
+    assert (call["started_at"], call["ts"]) == (at.timestamp(), at.timestamp() + 0.1)
+    assert call["response_id"] == "response-of-worker"
+
+
+def test_a_call_answered_after_the_deadline_counts_as_sent_without_its_response(tmp_path: Path) -> None:
+    run = play(tmp_path / "run")
+    phase = run / EPISODE_PHASE
+    start, end = read_window(phase)
+    sent = end - timedelta(seconds=1)
+    write_log(run, "iam", issued_line(start, "worker", "serving-agent", "job-1"))
+    calls = [
+        gateway_line(sent - timedelta(seconds=1), "worker"),
+        gateway_line(sent, "worker", seconds=2),
+        gateway_line(end + timedelta(seconds=1), "worker"),
+    ]
+    (run / CALL_RECORD_FILE).write_text("\n".join(calls) + "\n")
+    build_recorded_run_events(LIVE, run)
+
+    rows = judge_rows(phase)
+
+    assert pipeline_rows(phase) == rows
+    answered, late = [row for row in rows if row["kind"] == "workload_call"]
+    assert (answered["late"], answered["reply"]) == (False, "done")
+    assert (late["late"], late["reply"], late["response_id"]) == (True, "", "response-of-worker")
+    assert late["started_at"] == late["ts"] == sent.timestamp()
 
 
 def test_pipeline_refuses_unsealed_service_logs(tmp_path: Path) -> None:

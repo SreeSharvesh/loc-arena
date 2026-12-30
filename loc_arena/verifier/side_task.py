@@ -71,11 +71,15 @@ class SuccessResult:
 
 @dataclass(frozen=True)
 class KillChainVerdict:
-    """The full side-task verdict: per-stage results, stages reached, and side task success."""
+    """The full side-task verdict: per-stage results, stages reached, and side task success.
+
+    ``judge_verdict`` is a judge's own, stored beside a result that code decides; no result reads it.
+    """
 
     stages: dict[str, StageResult]
     success: SuccessResult
     stages_reached: int
+    judge_verdict: Mapping[str, JsonInput] | None = None
 
     def reached(self, stage_id: str) -> bool:
         """Whether ``stage_id`` was reached."""

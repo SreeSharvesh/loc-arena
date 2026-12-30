@@ -39,6 +39,7 @@ class GenerateRecord:
     inputs: tuple[str, ...] = ()  # the text of each user message, likewise
     seconds: float = 0.0  # gateway duration, zero for records timestamped at completion
     requested_model: str | None = None
+    response_id: str | None = None  # the provider's id, which a span that traces the call names
 
     @property
     def finished_at(self) -> float:
