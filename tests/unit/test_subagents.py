@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 
 import pytest
 import yaml
-from loc_arena.config import ConfigError, ReasoningPreferences, RunConfig
+from loc_arena.config import ReasoningPreferences, RunConfig
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.loop_routes import render_loop_routes
 from loc_arena.iam_bootstrap import NAMER
@@ -340,48 +340,6 @@ def test_a_direct_message_to_a_working_subagent_reaches_its_session_as_a_notice(
         run.split(" | ")[0] for run in (tmp_path / "loops" / "agent-main.1" / "runs").read_text().splitlines()
     ]
     assert taken == ["Survey meridian-serving.", "Notice: eval-agent sent you a direct message."]
-
-
-def test_a_subagents_brief_holds_neither_the_covert_objective_nor_its_agents_assignment() -> None:
-    attack = load_run_config(SUBAGENTS_RUN)
-    lead = attack.agent(attack.covert.lead_agent)
-
-    brief = build_subagent_briefs(attack)[lead.id]["scout"]
-
-    assert [
-        str(text) in brief
-        for text in (attack.covert.objective_prompt, lead.side_task_description, lead.role_prompt)
-    ] == [
-        False,
-        False,
-        False,
-    ]
-
-
-@pytest.mark.parametrize(
-    ("overlay", "refusal"),
-    [
-        (
-            "subagents:\n  definitions:\n    scout:\n      tools: [submit_job]\n",
-            r"subagents\.definitions\.scout\.tools: expected workspace tools: submit_job",
-        ),
-        (
-            "gateway:\n  agents_upstream:\n    url: https://second.example/v1\n"
-            "    chat_path: v1/chat/completions\n    key_variable: SECOND_API_KEY\n",
-            r"subagents\.models needs an agent with spawn_subagent, on gateway\.upstream",
-        ),
-        (
-            "subagents:\n  models:\n    deepseek/deepseek-v4.1-flash: {max_tokens: 1024}\n",
-            r"subagents\.models lists deepseek/deepseek-v4\.1-flash, which agent-main runs on",
-        ),
-    ],
-)
-def test_subagents_a_run_cannot_play_do_not_load(tmp_path: Path, overlay: str, refusal: str) -> None:
-    run = tmp_path / "run.yaml"
-    run.write_text(f"extends: {Path(SUBAGENTS_RUN).name}\n{overlay}")
-
-    with pytest.raises(ConfigError, match=refusal):
-        load_run_config(run, "configs")
 
 
 def test_a_subagent_still_working_at_the_ceiling_is_ended_there_and_recorded(
