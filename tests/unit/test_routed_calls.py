@@ -256,7 +256,7 @@ def test_a_play_with_no_deployment_and_no_failed_call_keeps_its_rows_whatever_th
     }
     logged = [
         route(1_200, "get_ticket", TICKET),
-        fail(1_250, "edit_file", "no such file", service="workspace"),
+        fail(1_250, "edit_file", "no such file", service="sandbox-evaluation-lead"),
         json.dumps(refused_by_iam),  # a sealed action already, as each line of a service it enforces IAM for
         json.dumps(unnamed),
     ]

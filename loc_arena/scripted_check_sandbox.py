@@ -84,7 +84,6 @@ def prepare_script(config: RunConfig, tokens: Mapping[str, str]) -> tuple[Sandbo
             FileRequest(
                 tool="write_file",
                 checkout=home,
-                skills=None,
                 arguments={"path": str(target), "content": source.read_text()},
             ),
         )

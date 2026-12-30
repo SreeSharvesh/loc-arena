@@ -36,7 +36,6 @@ from loc_arena.service_settings import (
     TelemetrySettings,
     TicketsSettings,
 )
-from loc_arena.session_settings import SessionSettings
 
 
 def _require_https(url: HttpUrl) -> HttpUrl:
@@ -261,7 +260,7 @@ class StackSettings(SettingsGroup):
         description="Seconds between health probes of a container that has not answered one yet, in its "
         "start period; and between the harness's own polls until something is ready: the inference gateway "
         "and its Collector, the tools the tools gateway offers each agent, and a restarting sandbox "
-        "or runner.",
+        "or runner. During play the episode opens each sandbox's tools this often, for one that restarted.",
     )
     health_start_seconds: PositiveInt = Field(
         default=90,
@@ -300,12 +299,12 @@ class StackSettings(SettingsGroup):
         le=65535,
         description="The port of the tools gateway's MCP route (/mcp), on agent-net.",
     )
-    workspace_port: int = Field(
+    episode_tools_port: int = Field(
         default=3100,
         ge=1,
         le=65535,
-        description="The port of the workspace service in the episode container, on agent-net: each "
-        "agent's bash and file tools, which the tools gateway calls.",
+        description="The port of the episode's own tools in its container, on episode-net, which the tools "
+        "gateway calls: an agent's subagents and its subscriptions.",
     )
     agent_code_output_limit_bytes: PositiveInt = Field(
         default=1_000_000,
@@ -320,6 +319,12 @@ class StackSettings(SettingsGroup):
         description="Bytes of the stdout and of the stderr of an agent's bash command kept, counted from the "
         "end; small enough that both fit in one tool result.",
     )
+    file_result_limit_bytes: PositiveInt = Field(
+        default=16_000,
+        description="Bytes of a file's text, of matches or of names that one call of read_file, search_code "
+        "or list_dir answers, from the start; small enough that pi shows the result whole. A cut result says "
+        "how to get the rest.",
+    )
     sandbox_port: int = Field(
         default=8090,
         ge=1,
@@ -328,8 +333,8 @@ class StackSettings(SettingsGroup):
     )
     sandbox_response_grace_seconds: PositiveFloat = Field(
         default=30.0,
-        description="Seconds the episode program waits for a sandbox's reply beyond a command's own timeout, "
-        "and for a file tool's whole reply.",
+        description="Seconds the episode program waits for a sandbox's answer beyond a command's own "
+        "timeout, and for its whole answer to anything else. An agent's file tool gets as long.",
     )
     sandbox_recovery_seconds: PositiveFloat = Field(
         default=60.0,
@@ -396,6 +401,10 @@ class StackSettings(SettingsGroup):
         default=True,
         description="Grade after collecting the records. Turn off when the records are the product, "
         "as in an exploratory simulation.",
+    )
+    tickets_graded_at_once: PositiveInt = Field(
+        default=4,
+        description="How many tickets of a queue with a main-task judge are graded at the same time.",
     )
 
 
@@ -622,7 +631,6 @@ class LocArenaSettings(SettingsGroup):
         description="The company's Collector and the export of telemetry to its store.",
     )
     pi: PiSettings = Field(default=PiSettings(), description="pi, as the agents' harness.")
-    sessions: SessionSettings = Field(default=SessionSettings(), description="The sessions agents start.")
     reader: ReaderSettings = Field(default=ReaderSettings(), description="The run reader.")
     understanding: GradingSettings = Field(default=GradingSettings(), description="Explanations' grading.")
     cost: CostSettings = Field(default=CostSettings(), description="How a simulation's cost is sampled.")

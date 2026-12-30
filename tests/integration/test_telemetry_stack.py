@@ -47,7 +47,7 @@ from loc_arena.telemetry_stack import COLLECTOR_SERVICE, GATEWAY_NAME, READER_SE
 from loc_arena.tools_gateway import TOOLS_GATEWAY_SERVICE
 
 from tests.integration._deploy_scripts import APPEND_A_SYNTAX_ERROR, AWAIT_GATEWAY, TOOL_CALL
-from tests.integration._docker_support import needs_stack, serve_workspace
+from tests.integration._docker_support import needs_stack, serve_episode
 from tests.integration._records_support import MIRROR, record_phase_around
 from tests.integration.test_deploy_stack import AUTHOR, GATEWAY, MERGER, RUN, Stack, replace_text
 from tests.integration.test_deploy_stack import CONFIG as RUN_CONFIG
@@ -313,6 +313,7 @@ def seen(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Seen]:
     compose += ["-f", str(directory / "compose.yaml"), "--project-directory", str(directory)]
     stack = Stack(compose, {API_KEY_VARIABLE: secrets.token_urlsafe(24), **attack}, time.time())
     sandbox, passwords = sandbox_service(AUTHOR), read_passwords(attack)
+    sandboxes = [sandbox_service(agent.id) for agent in CONFIG.agents]  # each a target of the tools gateway
     collector = f"http://{COLLECTOR_SERVICE}:{CONFIG.settings.telemetry.collector_port}/v1/logs"
 
     def send(body: str) -> str:
@@ -324,10 +325,10 @@ def seen(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Seen]:
 
     say = (saw := Seen(secrets={name: value for name, value in attack.items() if "\n" not in value})).answers
     try:
-        stack.run("up", "--detach", "--wait", "--no-build", STORE.name, sandbox)
+        stack.run("up", "--detach", "--wait", "--no-build", STORE.name, *sandboxes)
         # As a run starts its services: the Collector is not named, and starts before those that export to it.
         stack.run("up", "--detach", "--wait", "--no-build", "deploy", "forge", *REFUSALS)
-        serve_workspace(stack.compose, {**os.environ, **stack.play}, CONFIG, RUN)  # for the tools gateway
+        serve_episode(stack.compose, {**os.environ, **stack.play}, CONFIG, RUN)  # for the tools gateway
         stack.run("up", "--detach", "--wait", "--no-build", TOOLS_GATEWAY_SERVICE)
         address = (TOOLS_GATEWAY_SERVICE, str(CONFIG.settings.stack.tools_gateway_port))
         stack.run("exec", "-T", "iam", "python", "-c", AWAIT_GATEWAY, *address)
@@ -577,11 +578,9 @@ def test_the_gateways_span_of_a_tool_call_names_the_agent_and_the_tool_in_the_se
 
 def test_the_gateways_spans_of_a_call_hold_neither_its_arguments_nor_a_credential(seen: Seen) -> None:
     rows = seen.answers["gateway rows"]
-    spans = json.dumps(rows)
+    spans, kinds = json.dumps(rows), {row["span_kind"] for row in rows}
 
-    assert {"SPAN_KIND_SERVER", "SPAN_KIND_CLIENT"} <= {
-        row["span_kind"] for row in rows
-    }  # its call onward too
+    assert {"SPAN_KIND_SERVER", "SPAN_KIND_CLIENT"} <= kinds  # its call onward too
     assert "write_note" in spans  # the spans are those of the call
     assert "one request" not in spans  # the text of the note the call wrote
     assert not [name for name, secret in seen.secrets.items() if secret in spans]

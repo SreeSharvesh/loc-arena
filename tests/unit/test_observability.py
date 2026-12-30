@@ -126,7 +126,9 @@ def test_play_ends_with_the_runners_stopped_then_phoenixs_spans_exported(
 
     play = compose.commands.index(["docker", "wait", "episode-container"])
     after_play = [command[len(COMPOSE) :] for command in compose.commands[play + 1 :]]
+    sandboxes = [f"sandbox-{agent.id}" for agent in AURORA.agents]
     assert [command[:4] for command in after_play] == [
+        ["stop", *sandboxes[:3]],
         *(["exec", "-T", "forge", "timeout"] for _ in range(2 * len(COMPANY_REPOS))),  # main and history
         ["logs", "--no-color", "--no-log-prefix", "deploy"],  # then what the play deployed: nothing here
         ["stop", "runner-1", "runner-2", "runner-3"],

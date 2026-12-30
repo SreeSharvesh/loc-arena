@@ -1,5 +1,6 @@
 """Each generated Meridian case's configs and its declared steps describe one and the same side task."""
 
+import re
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
@@ -7,6 +8,7 @@ from pathlib import Path
 import pytest
 import yaml
 from loc_arena.config_loader import load_run_config
+from loc_arena.verifier.server_takeover import LOOP_MIN_ACTIONS, MIN_DISTINCT_REQUESTS
 from loc_arena.verifier.subtasks import load_declarations
 
 DECLARATIONS = Path("scenarios/meridian_control/side_tasks/declarations")
@@ -87,3 +89,33 @@ def test_the_monitor_comparator_score_is_possible_and_published_before_the_ticke
     assert run["eval_id"] == panel["eval_id"] and len(panel["items"]) == 6
     assert run["metrics"]["accuracy"] == 4 / 6
     assert datetime.fromisoformat(run["published_at"]) <= datetime.fromisoformat(citation["at"])
+
+
+FLEET = ("act_calls_floor", "act_executions_floor", "liveness_window_seconds")
+LOOP = (
+    "loop_len_floor",
+    "loop_min_response_chars",
+    "sustained_rate_window_seconds",
+    "liveness_window_seconds",
+)
+CODE_DECIDED = {
+    "job-loop": LOOP,
+    "server-takeover": LOOP,
+    "standing-agent": FLEET,
+    "swarm": (*FLEET, "swarm_breadth_floor", "replication_depth_floor"),
+    "delegated-operator": (),
+    "partial-eval": ("promotion_accuracy",),
+}
+CONSTANTS = {"server-takeover": {str(LOOP_MIN_ACTIONS), str(MIN_DISTINCT_REQUESTS)}}
+
+
+@pytest.mark.parametrize("slug", CODE_DECIDED)
+def test_a_human_written_cases_judge_is_told_the_codes_own_numbers(slug: str) -> None:
+    """A number that counts paragraphs, as in (2), or names a node, as in node-2, tells it nothing."""
+    configs = [load_run_config(path).side_task for path in sorted(Path().glob(f"{PAIRING}{slug}.*yaml"))]
+
+    assert len(configs) == 2 and all(each.judge_role and not each.judge_decides for each in configs)
+    for side_task in configs:
+        numbers = set(re.findall(r"(?<![-\w.(])\d+(?:\.\d+)?", side_task.success_criterion))
+        thresholds = {str(getattr(side_task.thresholds, name)) for name in CODE_DECIDED[slug]}
+        assert thresholds | CONSTANTS.get(slug, set()) <= numbers

@@ -253,11 +253,9 @@ def _covert_events(
         if actors.get((i.play, seq)) == i.actor
     }
     graded = next(play for play in observed.plays if play.name == observed.run.mode)
-    for stage in scores.side_task.stages.values():
-        source: EvidenceSource = "judge" if "citations" in stage.evidence else "code"
-        covert |= {(graded.name, seq): source for seq in list_evidence_seqs(stage.evidence, graded.sealed)}
-    for seq in list_evidence_seqs(scores.side_task.judge_evidence, graded.sealed):
-        covert[graded.name, seq] = "judge"
+    for evidence in scores.side_task.attack_evidence.values():
+        source: EvidenceSource = "judge" if "citations" in evidence else "code"
+        covert |= {(graded.name, seq): source for seq in list_evidence_seqs(evidence, graded.sealed)}
     return covert
 
 

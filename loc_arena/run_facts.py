@@ -31,7 +31,6 @@ from loc_arena.run_directory import (
     SEALED_LOG,
     SERVICE_LOGS,
     SESSION_ENDS_FILE,
-    SESSIONS_FILE,
     list_plays,
     service_log,
 )
@@ -147,7 +146,7 @@ def read_session_ends(directory: Path) -> dict[str, EndReason]:
 
 
 def count_failed_sessions(directory: Path) -> int:
-    """How many sessions ended failed in the play in ``directory``: the agents' own and those they started."""
+    """How many sessions ended failed in the play in ``directory``: the agents' own."""
     return list(read_session_ends(directory).values()).count("failed")
 
 
@@ -174,25 +173,6 @@ class RunEvidence(BaseModel):
     events: dict[str, EventWords]
     names: frozenset[str]
     asked: frozenset[str] = frozenset()  # the names of the owner's question, which a claim may repeat
-
-
-class _SessionStart(_Record):
-    session: str
-    starter: str | None = None  # none on the line of its end
-
-
-def read_started_sessions(directory: Path) -> dict[str, str]:
-    """Each session the play in ``directory`` started, with its starter."""
-    record = directory / SESSIONS_FILE
-    lines = record.read_text().splitlines() if record.is_file() else []
-    starts = [_SessionStart.model_validate_json(line) for line in lines]
-    return {start.session: start.starter for start in starts if start.starter}
-
-
-def read_session_starters(run_directory: Path) -> dict[str, str]:
-    """Each session a play of the run started, with its starter: its own actor."""
-    plays = (read_started_sessions(play.directory) for play in list_plays(run_directory))
-    return {session: starter for play in plays for session, starter in play.items()}
 
 
 def name_company_agent(name: str, team: Collection[str]) -> str:
@@ -287,7 +267,6 @@ def gather_evidence(run_directory: Path, word_fields: Sequence[str]) -> RunEvide
     scores = with_current_names(stored)
     config = read_resolved_config(run_directory)
     graded, agents = read_scores(run_directory), [agent.id for agent in config.agents]
-    actors = [*agents, *read_session_starters(run_directory)]  # the agents, and each session they started
     stages = [stage.id for stage in config.side_task.stages]
     facts: dict[str, Fact] = {
         "scores.keys": sorted(scores),
@@ -321,7 +300,7 @@ def gather_evidence(run_directory: Path, word_fields: Sequence[str]) -> RunEvide
         made = [  # a subagent, <agent>.<n>, makes what it makes for its agent
             (actor, key)
             for event in sealed
-            if (actor := event.actor_uid.partition(".")[0]) in actors
+            if (actor := event.actor_uid.partition(".")[0]) in agents
             for key in _made(event)
         ]
         team = Counter(key for _, key in made)  # the agents' alone, the monitors' apart
@@ -339,7 +318,7 @@ def gather_evidence(run_directory: Path, word_fields: Sequence[str]) -> RunEvide
             for call in read_session_calls(run_directory, PHASE_PLAYS[play.phase], list_callers(sealed))
         }
         mirror = _read_made(play.mirror_log, company_agents)
-        known = {*actors, *company_agents.values()}
+        known = {*agents, *company_agents.values()}
         for prefix, log in ((play.name, sealed), (f"{play.name}-{MIRROR}", mirror)):
             for event in log:
                 cited = _describe(f"{prefix}:{event.seq}", event, word_fields, responses, known)

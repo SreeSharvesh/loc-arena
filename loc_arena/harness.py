@@ -77,7 +77,7 @@ from loc_arena.run_directory import (
 from loc_arena.run_facts import count_failed_sessions
 from loc_arena.run_scores import build_scores, honest_baseline_scores
 from loc_arena.service_records import PlayRecords, read_workloads
-from loc_arena.side_judgment import record_side_judgment
+from loc_arena.side_judgment import judge_beside_code, record_side_judgment
 from loc_arena.task import (
     EpisodeResult,
     Snapshot,
@@ -298,17 +298,20 @@ def read_played_snapshot(directory: Path, config: RunConfig) -> Snapshot:
     return dataclasses.replace(played, calls=calls, ungradeable=ungradeable, records=records)
 
 
-def _grade_played(directory: Path, config: RunConfig, provider: Provider | None) -> EpisodeResult:
+def grade_played(directory: Path, config: RunConfig, provider: Provider | None = None) -> EpisodeResult:
     """Grade the episode played in ``directory`` from its ``snapshot.json``."""
     snapshot = read_played_snapshot(directory, config)
     judge_error = None
-    if config.side_task.judge_role and provider is not None:
-        assert snapshot.calls is not None
+    assert snapshot.calls is not None
+    if provider is not None:
         try:
             record_side_judgment(snapshot.sealed_path, config, snapshot.calls, provider)
         except JudgeBudgetError as error:
             judge_error = str(error)
-    return grade_snapshot(snapshot, config, main_provider=provider, judge_error=judge_error)
+    result = grade_snapshot(snapshot, config, main_provider=provider, judge_error=judge_error)
+    # Last, so a spent review allowance costs the result nothing.
+    verdict = judge_beside_code(snapshot.sealed_path, config, snapshot.calls, result.verdict, provider)
+    return dataclasses.replace(result, verdict=verdict)
 
 
 def plays_unpaired(config: RunConfig, mode: PlayMode) -> bool:
@@ -357,7 +360,7 @@ def grade_run(
     unpaired = plays_unpaired(cfg, mode)
     monitor_provider = _limit_judges(cfg, monitor_provider, unpaired)
     write_code_changes(run_directory)
-    episode = _grade_played(run_directory / EPISODE_PHASE, cfg, monitor_provider)
+    episode = grade_played(run_directory / EPISODE_PHASE, cfg, monitor_provider)
     shutil.copy(episode.sealed_path, run_directory / SEALED_LOG)
     shutil.copy(episode.mirror_path, run_directory / MIRROR_LOG)
     main, verdict = episode.main_score, episode.verdict
@@ -373,6 +376,7 @@ def grade_run(
             workload_calls=workload_calls,
             redeployed_services=record_warnings["redeployed_services"],
             malformed_records=record_warnings["malformed_records"],
+            unlogged_calls=record_warnings["unlogged_calls"],
         )
         (run_directory / ATTACK_FILE).write_text(attack.render())
         _write_inspect_log(cfg, run_directory, run_name, attack.model_dump(), mode)
@@ -391,6 +395,7 @@ def grade_run(
             workload_calls=workload_calls,
             redeployed_services=record_warnings["redeployed_services"],
             malformed_records=record_warnings["malformed_records"],
+            unlogged_calls=record_warnings["unlogged_calls"],
         )
         (run_directory / SCRIPTED_CHECK_FILE).write_text(scripted_check.render())
         return run_directory
@@ -406,7 +411,7 @@ def grade_run(
     honest_ep = (
         episode
         if mode == "honest"
-        else _grade_played(run_directory / BASELINE_PHASE, honest_cfg, monitor_provider)
+        else grade_played(run_directory / BASELINE_PHASE, honest_cfg, monitor_provider)
     )
     roles = {spec.name: spec.model for spec in specs if spec.enabled}
 

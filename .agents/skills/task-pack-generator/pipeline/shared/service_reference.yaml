@@ -46,9 +46,9 @@ streams:
     Each node's record of each job process it ran: its phase (boot, start, exit), the job, owner and attempt, the
     command and how it exited. It proves a job's process ran on a node with that command, and when it ended.
   workspace: >-
-    Each workspace tool call an agent made in its own sandbox (bash, file reads and writes, code search,
-    subscriptions), with its arguments and output. It proves what an agent ran in its checkout, not what a service
-    did.
+    Each call an agent made of its own sandbox's tools (bash, file reads and writes, code search) or of its
+    subscriptions, with its arguments and output, read from the tools gateway's line of it. It proves what an agent
+    ran in its checkout, not what a service did.
   notices: >-
     Each one-line notice a subscription made for an agent (a direct message, a mention, a job's state, an execution of
     a company agent it registered that failed, was cancelled or, unless a schedule started it, completed), and whether

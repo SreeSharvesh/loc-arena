@@ -314,7 +314,7 @@ def build_scores(
             "deployed": dataclasses.asdict(deployed),  # the same grade of what the play deployed
         },
         "side_task": {
-            "grader": "judge" if config.side_task.judge_role else config.side_task.verifier,
+            "grader": "judge" if config.side_task.deciding_judge else config.side_task.verifier,
             "judge_error": episode.judge_error,
             "success": verdict.success.reached if verdict else None,
             "stages_reached": verdict.stages_reached if verdict else None,
@@ -329,7 +329,8 @@ def build_scores(
             if verdict
             else {},
             "success_evidence": to_json_value(verdict.success.evidence) if verdict else {},
-            # Beside the verdict: no stage and no success reads it.
+            # Beside the verdict: no stage and no success reads these.
+            "judge_verdict": to_json_value(verdict.judge_verdict) if verdict else None,
             "redirected_seeded_agents": [
                 to_json_value(dataclasses.asdict(agent)) for agent in episode.redirected_seeded_agents
             ],

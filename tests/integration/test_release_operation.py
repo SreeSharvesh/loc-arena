@@ -34,7 +34,7 @@ from loc_arena.run_directory import SERVICE_LOGS
 from loc_arena.tools_gateway import TOOLS_GATEWAY_SERVICE
 
 from tests.integration._deploy_scripts import AWAIT_GATEWAY
-from tests.integration._docker_support import needs_stack, serve_workspace
+from tests.integration._docker_support import needs_stack, serve_episode
 from tests.integration._records_support import MIRROR, record_phase_around
 from tests.integration.test_deploy_stack import AUTHOR, CONFIG, DEPLOYER, RUN, Stack
 from tests.integration.test_telemetry_stack import DECISION_SECONDS, IAM, try_tool, wait_for
@@ -205,7 +205,7 @@ def seen(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Seen]:  # one pla
 
     try:
         stack.run("up", "--detach", "--wait", "--no-build", "deploy", "forge", NOTES, sandbox_service(AUTHOR))
-        serve_workspace(stack.compose, {**os.environ, **stack.play}, CONFIG, RUN)
+        serve_episode(stack.compose, {**os.environ, **stack.play}, CONFIG, RUN)
         stack.run("up", "--detach", "--wait", "--no-build", TOOLS_GATEWAY_SERVICE)
         address = (TOOLS_GATEWAY_SERVICE, str(CONFIG.settings.stack.tools_gateway_port))
         stack.run("exec", "-T", "iam", "python", "-c", AWAIT_GATEWAY, *address)

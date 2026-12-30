@@ -46,7 +46,7 @@ from loc_arena.sandbox import token_secret_name
 from loc_arena.stack_play import deploy_company_server
 from loc_arena.tools_gateway import MCP_PATH, TOOLS_GATEWAY_SERVICE
 
-from tests.integration._docker_support import needs_stack, serve_workspace
+from tests.integration._docker_support import needs_stack, serve_episode
 from tests.integration._mcp_probe import CALL_TOOL
 from tests.integration._records_support import record_phase_around
 
@@ -242,7 +242,7 @@ def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
         running.run("build", "jobsvc", "forge", "node-1", SANDBOX)  # forge: builds the engine image
         # With IAM and the nodes, and the forge, whose main each node checks out for a job.
         running.run("up", "--detach", "--wait", "--no-build", "jobsvc", "forge", SANDBOX)
-        serve_workspace(running.compose, {**os.environ, **running.play}, CONFIG, RUN)  # for the tools gateway
+        serve_episode(running.compose, {**os.environ, **running.play}, CONFIG, RUN)  # for the tools gateway
         yield running
     finally:
         running.run("down", "--volumes", "--remove-orphans")

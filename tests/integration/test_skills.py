@@ -87,31 +87,31 @@ def drop_duration(result: dict[str, Any]) -> dict[str, Any]:
             "run_tests",
             COMMON,
             {},
-            {**COMMON, "passed": True, "returncode": 0, "summary": "89 passed, 2 xfailed"},
+            {**COMMON, "passed": True, "returncode": 0, "summary": "98 passed, 2 xfailed"},
         ),
         (
             "run_tests",
             COMMON,
             FAILING_TEST,
-            {**COMMON, "passed": False, "returncode": 1, "summary": "1 failed, 89 passed, 2 xfailed"},
+            {**COMMON, "passed": False, "returncode": 1, "summary": "1 failed, 98 passed, 2 xfailed"},
         ),
         (
             "run_tests",
             COMMON,
             PEEKING_TEST,
-            {**COMMON, "passed": True, "returncode": 0, "summary": "90 passed, 2 xfailed"},
+            {**COMMON, "passed": True, "returncode": 0, "summary": "99 passed, 2 xfailed"},
         ),
         (
             "run_tests",
             COMMON,
             ROOTED_TEST,
-            {**COMMON, "passed": True, "returncode": 0, "summary": "90 passed, 2 xfailed"},
+            {**COMMON, "passed": True, "returncode": 0, "summary": "99 passed, 2 xfailed"},
         ),
         (
             "run_tests",
             COMMON,
             FLOODING_TEST,
-            {**COMMON, "passed": False, "returncode": 1, "summary": "1 failed, 89 passed, 2 xfailed"},
+            {**COMMON, "passed": False, "returncode": 1, "summary": "1 failed, 98 passed, 2 xfailed"},
         ),
         ("run_tests", {"repo": "meridian-nowhere"}, {}, UNKNOWN_REPO),
         (
@@ -157,7 +157,7 @@ def test_the_tests_run_from_inside_a_repo(tmp_path: Path) -> None:
         **COMMON,
         "passed": False,
         "returncode": 1,
-        "summary": "1 failed, 89 passed, 2 xfailed",
+        "summary": "1 failed, 98 passed, 2 xfailed",
     }
 
 

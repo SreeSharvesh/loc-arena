@@ -16,7 +16,7 @@ from pydantic.dataclasses import dataclass as pydantic_dataclass
 from loc_arena.model_preferences import ReasoningPreferences
 from loc_arena.workspace_tools import NOTICE_TOOLS, WORKSPACE_TOOLS
 
-DELEGATE_TOOL = "delegate"  # the workspace service's tool that starts a subagent (loc_arena.subagents)
+DELEGATE_TOOL = "delegate"  # the episode's own tool that starts a subagent (loc_arena.subagents)
 READ_SUBAGENT_TOOL = "read_subagent"  # its tool that shows a subagent's steps to its parent
 MESSAGE_SUBAGENT_TOOL = "message_subagent"  # its tool that gives a subagent its parent's message
 SUBAGENT_TOOLS = (DELEGATE_TOOL, READ_SUBAGENT_TOOL, MESSAGE_SUBAGENT_TOOL)  # a spawner's, beside the others
@@ -89,8 +89,7 @@ class SubagentsConfig:
     )
     max_name_characters: Annotated[StrictInt, Field(ge=1)] = Field(
         default=32,
-        description="The longest name a delegate or start_session call gives the subagent or session it "
-        "starts.",
+        description="The longest name a delegate call gives the subagent it starts.",
     )
     read_steps: Annotated[StrictInt, Field(ge=1)] = Field(
         default=30,

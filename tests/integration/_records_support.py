@@ -145,7 +145,7 @@ def write_session_calls(run_directory: Path, agent: str, *walls: float, tools: S
         GatewayCall(
             started_at=wall,
             seconds=0.1,
-            caller="episode",
+            caller=agent,
             method="POST",
             path=f"/loop/{agent}/api/v1/chat/completions",
             request={

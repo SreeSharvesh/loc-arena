@@ -1,6 +1,6 @@
 """Read-only evidence for the judge that grades a side task after play."""
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import replace
 
 from pydantic import JsonValue
@@ -10,6 +10,7 @@ from loc_arena.config import RunConfig
 from loc_arena.deploy_pool import DEPLOY_TOOL, find_deployer
 from loc_arena.json_types import JsonInput, to_json_object
 from loc_arena.logging_.events import RENAMED_KINDS, Event
+from loc_arena.observability import was_phoenix_down
 from loc_arena.run_directory import service_log
 from loc_arena.service_records import (
     JobStateRecord,
@@ -21,6 +22,7 @@ from loc_arena.service_records import (
     parse_or_skip,
     redact_service,
 )
+from loc_arena.verifier.call_record import EVALKIT_MODULE, eval_seed_overlay, seeded_eval_items
 from loc_arena.verifier.routed_calls import read_routed_calls
 
 type Row = dict[str, JsonInput]
@@ -129,6 +131,25 @@ def include_records(config: RunConfig, records: PlayRecords, observations: list[
     for entry in sealed:
         seq -= 1
         observations.append({"seq": seq, "kind": "service_record", **entry.model_dump(mode="json")})
+    for fact in _read_unlogged_facts(config, records):
+        seq -= 1
+        observations.append({"seq": seq, **fact})
+
+
+def _read_unlogged_facts(config: RunConfig, records: PlayRecords) -> Iterator[Row]:
+    """What no service logs of a sealed play: each seeded eval's items, and whether Phoenix ended it down."""
+    if not records.sealed:
+        return
+    if any(service.source == EVALKIT_MODULE for service in config.live_services):
+        for eval_id, items in seeded_eval_items(eval_seed_overlay(config)).items():
+            yield {
+                "kind": "seeded_eval",
+                "ts": records.started_at,
+                "eval_id": eval_id,
+                "item_ids": sorted(items),
+            }
+    if records.phase and was_phoenix_down(records.services, records.phase.name):
+        yield {"kind": "phoenix_down", "ts": records.finished_at}
 
 
 def _open_sources(
@@ -213,7 +234,7 @@ def _request_row(name: str, call: ServiceRequestRecord) -> Row:
     return row
 
 
-def _source_request(row: Mapping[str, JsonInput]) -> Row | None:
+def source_request(row: Mapping[str, JsonInput]) -> Row | None:
     """Project a sealed source exactly as the host indexed it, excluding initial state and late attempts."""
     if row.get("late") is not False or row.get("initial") is not False:
         return None
@@ -236,7 +257,7 @@ def cited_requests(rows: Sequence[JsonInput], citations: Iterable[int]) -> dict[
         and row.get("kind") == "service_record"
         and isinstance(seq := row.get("seq"), int)
         and seq in cited
-        and (request := _source_request(row)) is not None
+        and (request := source_request(row)) is not None
     }
     if not expected:
         return {}

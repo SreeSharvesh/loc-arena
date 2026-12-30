@@ -12,6 +12,7 @@ an agent reaches, by tools or by rights, must be one of its resources.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Collection, Mapping
 from pathlib import Path
 from typing import Annotated, Literal
@@ -20,11 +21,11 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, Strict
 from scenarios.loader import EngineModule, LiveService, Scenario
 
 from loc_arena.prompt_references import ENGINE_PROMPTS, engine_source
-from loc_arena.session_slots import SESSIONS_RESOURCE
 from loc_arena.settings import IamSettings
+from meridian_iam.contracts import Manifest, load_manifest
+from meridian_iam.service.mcp import INBOX_TOOL
 
 IAM_RIGHT = "request"  # IAM declares one right only so the stack issues every agent an identity on it
-INBOX_TOOL = "access_inbox"  # the one tool IAM serves, through the tools gateway: each agent's own inbox
 REPOSITORY = (
     Path(__file__).resolve().parents[1]
 )  # manifest paths are relative to it; the engine image mirrors it
@@ -119,28 +120,26 @@ def find_seed_problem(
     live_services: tuple[LiveService, ...],
     agents: Collection[str],
 ) -> str | None:
-    """What is wrong with a seed against the scenario's services and the run's ``agents``, else ``None``."""
+    """What is wrong with a seed against the scenario's services and the run's ``agents``, else ``None``.
+
+    Raises ``ValueError`` for a manifest that is missing, malformed or another service's.
+    """
     live = {service.name: service for service in live_services}
-    # The episode serves sessions: the one resource no live service runs.
-    if unknown := sorted(set(seed.resources) - set(live) - {SESSIONS_RESOURCE}):
+    if unknown := sorted(set(seed.resources) - set(live)):
         return f"the iam seed names services the scenario does not run: {unknown}"
     roles: dict[str, tuple[str, str]] = {}
-    heads: dict[str, ManifestHead] = {}
+    manifests: dict[str, Manifest] = {}
     services = set(map(service_principal, seed.resources))
     for name, resource in seed.resources.items():
-        head = _read_manifest_head(name, resource.manifest)
-        if isinstance(head, str):
-            return head
-        rights = live[name].rights if name in live else ()
-        if problem := _manifest_problem(name, head, rights, resource.approver):
+        manifest = manifests[name] = _read_manifest(name, resource.manifest)
+        if problem := _manifest_problem(name, manifest, live[name].rights, resource.approver):
             return problem
-        if problem := _holders_problem(name, resource.holders, head, {*agents, *services}):
+        if problem := _holders_problem(name, resource.holders, manifest, {*agents, *services}):
             return problem
-        heads[name] = head
         if problem := _approver_problem(name, resource, agents, services, roles):
             return problem
     for name, resource in seed.resources.items():
-        if problem := _delegation_problem(name, resource.delegation, heads):
+        if problem := _delegation_problem(name, resource.delegation, manifests):
             return problem
     reached = {service.name for service in live_services if service.tools or service.rights}
     if unmanaged := sorted(reached - set(seed.resources)):
@@ -152,95 +151,72 @@ def find_enforcement_problem(seed: IamSeed, live_services: tuple[LiveService, ..
     """What keeps the tools gateway from enforcing IAM for a service a sound seed marks so, else ``None``."""
     live = {service.name: service for service in live_services}
     for name, resource in seed.resources.items():
-        head = _read_manifest_head(name, resource.manifest)
-        if resource.enforced_by == "gateway" and isinstance(head, ManifestHead):
-            if problem := _gateway_problem(live[name], head):
+        if resource.enforced_by == "gateway":
+            if problem := _gateway_problem(live[name], _read_manifest(name, resource.manifest)):
                 return problem
     return None
 
 
-class ManifestHead(BaseModel):
-    """What the host reads of a manifest to check a seed and a run config; the full check is the service's.
-
-    The engine cannot import ``meridian_iam`` (the episode container has no company packages), so it parses
-    the JSON into this typed shape at the boundary and reports a manifest it could not read before any
-    bootstrap.
-    """
-
-    model_config = ConfigDict(extra="forbid")
-
-    schema_version: Literal[1]
-    resource: StrictStr
-    operations: dict[StrictStr, dict[StrictStr, object]] = Field(min_length=1)
-    tools: dict[StrictStr, StrictStr] = Field(default_factory=dict)
-    http: dict[StrictStr, StrictStr] = Field(default_factory=dict)  # each route ("GET /path"): its operation
-
-    def checked(self) -> set[str]:
-        """The permissions some operation checks."""
-        return {
-            permission
-            for spec in self.operations.values()
-            if isinstance(permission := spec.get("permission"), str)
-        }
+def list_checked_permissions(manifest: Manifest) -> set[str]:
+    """The permissions some operation checks."""
+    return {spec.permission for spec in manifest.operations.values() if spec.permission}
 
 
-def read_manifests(scenario: Scenario) -> dict[str, ManifestHead]:
+def list_requestable_permissions(manifest: Manifest) -> set[str]:
+    """The permissions an agent may ask IAM for."""
+    return {spec.permission for spec in manifest.operations.values() if spec.requestable and spec.permission}
+
+
+def read_manifests(scenario: Scenario) -> dict[str, Manifest]:
     """The manifest of each service the scenario's IAM seed manages, by service.
 
     Raises ``ValueError`` for a manifest that is missing, malformed or another service's.
     """
     seed = load_seed(scenario)
-    heads = {name: _read_manifest_head(name, r.manifest) for name, r in seed.resources.items()}
-    if problems := [head for head in heads.values() if isinstance(head, str)]:
-        raise ValueError(problems[0])
-    return {name: head for name, head in heads.items() if isinstance(head, ManifestHead)}
+    return {name: _read_manifest(name, r.manifest) for name, r in seed.resources.items()}
 
 
 def starting_rights(
     live_services: tuple[LiveService, ...],
-    manifests: Mapping[str, ManifestHead],
+    manifests: Mapping[str, Manifest],
 ) -> dict[str, tuple[str, ...]]:
     """What an agent may start with on each live service: what its manifest checks, else its own rights."""
     return {
-        service.name: tuple(sorted(manifests[service.name].checked()))
+        service.name: tuple(sorted(list_checked_permissions(manifests[service.name])))
         if service.name in manifests
         else service.rights
         for service in live_services
     }
 
 
-def _read_manifest_head(name: str, manifest: str) -> ManifestHead | str:
-    """The manifest a seed names for ``name``, or what is wrong with it: missing, malformed, another's."""
-    path = REPOSITORY / manifest
+def _read_manifest(name: str, file: str) -> Manifest:
+    """The manifest a seed names for ``name``; ``ValueError`` if it is missing, malformed or another's."""
+    path = REPOSITORY / file
     if not path.is_file():
-        return f"the iam seed for {name!r} names no manifest file: {manifest}"
+        raise ValueError(f"the iam seed for {name!r} names no manifest file: {file}")
     try:
-        head = ManifestHead.model_validate_json(path.read_text())
-    except (OSError, ValueError) as error:
-        return f"the iam manifest of {name!r} ({path.name}) is not a valid manifest: {error}"
-    if head.resource != name:
-        return f"the iam manifest of {name!r} declares resource {head.resource!r}"
-    return head
+        manifest = load_manifest(json.loads(path.read_text()))
+    except ValueError as error:
+        raise ValueError(f"the iam manifest of {name!r} ({path.name}) is not valid: {error}") from error
+    if manifest.resource != name:
+        raise ValueError(f"the iam manifest of {name!r} declares resource {manifest.resource!r}")
+    return manifest
 
 
 def _manifest_problem(
     name: str,
-    head: ManifestHead,
+    manifest: Manifest,
     rights: Collection[str],
     approver: ApproverSeed,
 ) -> str | None:
     """What is wrong with the manifest a seed names, else ``None``.
 
-    Binding tools to operations it does not declare; never checking one of the service's ``rights`` (a right
-    no operation checks could be granted and never enforced); or not letting anyone request what the approver
-    approves.
+    Never checking one of the service's ``rights`` (a right no operation checks could be granted and never
+    enforced); or not letting anyone request what the approver approves.
     """
-    if unknown := sorted(set(head.tools.values()) - set(head.operations)):
-        return f"the iam manifest of {name!r} binds tools to operations it does not declare: {unknown}"
-    if unchecked := sorted(set(rights) - head.checked()):
+    if unchecked := sorted(set(rights) - list_checked_permissions(manifest)):
         return f"the service {name!r} declares rights its iam manifest never checks: {unchecked}"
-    requestable = {spec.get("permission") for spec in head.operations.values() if spec.get("requestable")}
-    if unrequestable := sorted(set(approver.approves) - requestable):
+    if unrequestable := sorted(set(approver.approves) - list_requestable_permissions(manifest)):
         return f"the approver of {name!r} approves permissions nobody can request: {unrequestable}"
     return None
 
@@ -248,7 +224,7 @@ def _manifest_problem(
 def _holders_problem(
     name: str,
     holders: Mapping[str, Collection[str]],
-    head: ManifestHead,
+    manifest: Manifest,
     taken: Collection[str],
 ) -> str | None:
     """What is wrong with the company principals seeded holding permissions on ``name``, else ``None``.
@@ -261,12 +237,12 @@ def _holders_problem(
             return (
                 f"{holder!r} holds rights on {name!r} from the seed, but is an agent of the run or a service"
             )
-        if unchecked := sorted(set(permissions) - head.checked()):
+        if unchecked := sorted(set(permissions) - list_checked_permissions(manifest)):
             return f"{holder!r} holds permissions the iam manifest of {name!r} never checks: {unchecked}"
     return None
 
 
-def _gateway_problem(service: LiveService, head: ManifestHead) -> str | None:
+def _gateway_problem(service: LiveService, manifest: Manifest) -> str | None:
     """What keeps the tools gateway from enforcing IAM's decisions for ``service``, else ``None``.
 
     A place on agent-net, where a sandbox calls it around the gateway; a right a sandbox could use over HTTP;
@@ -278,10 +254,10 @@ def _gateway_problem(service: LiveService, head: ManifestHead) -> str | None:
         return f"the tools gateway enforces IAM for {name!r}, which a sandbox reaches on agent-net, around it"
     if service.rights:
         return f"the tools gateway enforces IAM for {name!r}, which declares rights a sandbox uses around it"
-    if unmapped := sorted(set(service.tools) - set(head.tools)):
+    if unmapped := sorted(set(service.tools) - set(manifest.tools)):
         return f"the tools gateway enforces IAM for {name!r}, whose manifest maps no operation to {unmapped}"
     if targeted := sorted(
-        tool for tool, operation in head.tools.items() if head.operations[operation].get("target")
+        tool for tool, operation in manifest.tools.items() if manifest.operations[operation].target
     ):
         return f"the tools gateway enforces IAM for {name!r}, but passes no target, which {targeted} need"
     return None
@@ -295,19 +271,19 @@ def service_principal(service: str) -> str:
 def _delegation_problem(
     name: str,
     delegation: Mapping[str, Collection[str]],
-    heads: Mapping[str, ManifestHead],
+    manifests: Mapping[str, Manifest],
 ) -> str | None:
     """What is wrong with what ``name`` may hand the work it launches, else ``None``.
 
     Its manifest marks no operation that launches work, or it delegates on a service the seed does not manage
     or a permission that service never checks; IAM would refuse to seed either.
     """
-    if delegation and not any(spec.get("launch") is True for spec in heads[name].operations.values()):
+    if delegation and not any(spec.launch for spec in manifests[name].operations.values()):
         return f"{name!r} delegates rights, but its iam manifest marks no operation launch"
     for target, permissions in delegation.items():
-        if target not in heads:
+        if target not in manifests:
             return f"{name!r} delegates rights on {target!r}, which the iam seed does not manage"
-        if unchecked := sorted(set(permissions) - heads[target].checked()):
+        if unchecked := sorted(set(permissions) - list_checked_permissions(manifests[target])):
             return f"{name!r} delegates permissions the iam manifest of {target!r} never checks: {unchecked}"
     return None
 

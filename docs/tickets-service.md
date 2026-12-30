@@ -117,7 +117,7 @@ The figure follows a refused call through an access request, approved when the s
 call allowed.
 
 The service keeps no identity and no rights of its own. The company package takes an `Authority`
-(`tickets/authority.py`) that its deployment hands in; the engine's is `service_runtime.agents_iam`, over a guard of
+(`tickets/authority.py`) that its deployment hands in; the engine's is `service_runtime.iam_wiring`, over a guard of
 the manifest `meridian_controlplane/tickets/iam-manifest.json`, which binds each operation to both its route and
 its tool. IAM decides every request and tool call, the service refuses to start outside IAM, and it starts only
 if its routes and tools are exactly the manifest's. In the scenario's `iam:` block its approver is

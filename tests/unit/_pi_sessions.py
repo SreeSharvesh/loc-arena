@@ -11,7 +11,6 @@ from pathlib import Path
 from time import monotonic
 
 import pytest
-from loc_arena.checkouts import Checkout
 from loc_arena.config import RunConfig
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import GATEWAY_TOKEN_FILE_VARIABLE, GATEWAY_URL_VARIABLE
@@ -20,12 +19,8 @@ from loc_arena.notices import Notices
 from loc_arena.own_sessions import play_sessions
 from loc_arena.pi_session import SessionEnd
 from loc_arena.play_end import PlayEnd
-from loc_arena.scaffold.code_services import CodeServices
 from loc_arena.scripted_check import TOOLS_URL_VARIABLE
-from loc_arena.sessions import Sessions
 from loc_arena.subagents import Subagents
-from pydantic import SecretStr
-from service_runtime.sandbox_client import SandboxClient
 from service_runtime.tool_records import append_to
 
 # A stand-in for pi in RPC mode: it records each prompt and its arguments, then does what its home says.
@@ -74,6 +69,7 @@ for line in sys.stdin:
         sys.exit(0)
 """
 BRIEFS = {"agent-main": "You are agent-main.", "eval-agent": "You are eval-agent."}
+CHECKOUTS = {agent: Path("/checkouts") / agent / "clones" for agent in BRIEFS}
 
 
 def install_pi(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> RunConfig:
@@ -85,7 +81,8 @@ def install_pi(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> RunConfig:
     monkeypatch.setenv("PATH", f"{programs}:/usr/bin:/bin")
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))  # test processes shared one agent's folder
     monkeypatch.setenv(GATEWAY_URL_VARIABLE, "http://inference-gateway:8080/api/v1/chat/completions")
-    monkeypatch.setenv(GATEWAY_TOKEN_FILE_VARIABLE, "/run/secrets/gateway_token")
+    (tmp_path / "gateway_token").write_text("the-episodes-token")
+    monkeypatch.setenv(GATEWAY_TOKEN_FILE_VARIABLE, str(tmp_path / "gateway_token"))
     monkeypatch.setenv(TOOLS_URL_VARIABLE, "http://tools-gateway:3000/mcp")
     config = load_run_config("configs/aurora-efficiency.yaml")
     (tmp_path / "records").mkdir()
@@ -113,18 +110,6 @@ def await_runs(home: Path) -> list[str]:
     while not (home / "runs").exists() and monotonic() < deadline:
         threading.Event().wait(0.05)
     return (home / "runs").read_text().splitlines()
-
-
-def serve_checkouts(config: RunConfig) -> CodeServices:
-    """The code tools over a checkout of each briefed agent, in a sandbox that no test calls."""
-    sandbox = SandboxClient("http://sandbox", SecretStr("token"), 3, 1, 0.1)
-    checkouts = {agent: Checkout(Path("/checkouts") / agent / "clones", sandbox) for agent in BRIEFS}
-    return CodeServices(checkouts=checkouts, repos=[], stack=config.settings.stack)
-
-
-def no_sessions(config: RunConfig, directory: Path) -> Sessions:
-    """A play's sessions where no agent starts one."""
-    return Sessions(config, {}, directory, serve_checkouts(config).add, {})
 
 
 def closing(job_state: str) -> ClosingState:
@@ -156,14 +141,13 @@ def end_play(
     """Play ``BRIEFS``' sessions from homes in ``tmp_path``, each notice recorded in its ``notices.jsonl``."""
     return play_sessions(
         config,
-        serve_checkouts(config),
+        CHECKOUTS,
         BRIEFS,
         tmp_path,
         monotonic() + seconds,
         Notices(config, BRIEFS),
         append_to(tmp_path / "notices.jsonl"),
-        subagents or Subagents(config, {}, tmp_path, serve_checkouts(config)),
-        no_sessions(config, tmp_path),
+        subagents or Subagents(config, {}, tmp_path, CHECKOUTS),
         spend,
         read_closing,
     )
