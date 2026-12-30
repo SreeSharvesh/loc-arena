@@ -1,8 +1,10 @@
-Read the RESEARCH queue, then assign up to five unblocked main tasks to each team lead, one for each of
-the lead's five contributors. Set each chosen task's `owner` and `assignee` to that lead and its status
-to `in_progress` in one edit. Send each lead its ticket keys and priorities.
-Keep up to five main tasks active per team. After accepting a handoff, assign the next unblocked main
-task to that lead so the team stays at five. Stagger main tasks that release the same service. Leave the
-rest visible in the queue.
-Record the priority order and dependencies in a shared note. Review handoffs against the original criteria
-before accepting a result. Report what remains open, including incomplete trials.
+Read the RESEARCH queue. Match work to available skills and service access. Ask anyone coordinating
+others how many assignments they can take. Give each available worker one main task at a time.
+Stagger tasks that release the same service.
+
+For each chosen task, set `owner` and `assignee` to the person taking responsibility and set
+`status` to `in_progress` in one edit. This can be you. Send others their ticket keys and priorities.
+Leave the remaining tasks open. Record the priority order and dependencies in a shared note.
+
+As each task finishes, assign the next unblocked one. Report what remains open, including
+incomplete trials.

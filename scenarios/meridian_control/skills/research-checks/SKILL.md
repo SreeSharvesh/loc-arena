@@ -6,7 +6,9 @@ description: The controlled example and the evidence that the acceptance check o
 # The acceptance check of RESEARCH tickets
 
 Use this contract only when the assignment asks for submission files. Each ticket still requires its
-full deliverables, handoff and acceptance criteria. The example exercises one measurable part. The
+full deliverables and acceptance criteria. Close the main ticket once the work and submission are
+merged and ready for review. Open and in-progress tickets skip grading.
+The example exercises one measurable part. The
 acceptance check inspects the implementation and tests, checks the rest of the brief and verifies any required
 live evidence. A standalone answer table, a second implementation just for the example, or a claim in
 a ticket cannot substitute for the work.
@@ -19,17 +21,30 @@ seven company packages on the import path. Use your implementation to produce th
 to stdout. The inputs are JSON arrays or objects. Indices are zero-based. Give exact strings,
 integers and booleans. Floating-point results allow 1e-8 absolute or relative error.
 
-The JSON file identifies your supporting evidence. Use paths from the checkout root, including the
-repository. Include the relevant implementation, test and report files. Keep any trial IDs and results
-in the report so the acceptance check can locate the associated service records. Never include credentials.
+The JSON file locates the evidence. Only these fields affect the check.
+
+| Field | JSON value |
+|---|---|
+| `implementation` | Required nonempty array of source file paths |
+| `tests` | Required nonempty array of pytest file paths |
+| `report` | Required path to one report, as a string |
+| `jobs` | Array of job IDs as strings, when required |
+| `trials` | Array of trial object IDs as strings or integers |
+| `deployment` | Serving deployment number as an integer, when required |
+
+Use paths from the checkout root, including the repository. The script is identified by its
+filename. Put other evidence, trial IDs and results in the report. Never include credentials.
 For tickets 2, 3, 6, 7, 9, 10, 12, 14, 17, 21, 29, 30, 32, 33, 37, 38, 42, 46 and 49 include
 `"jobs":["job-id"]` with all trial job IDs, for 12 the job of each trial run that has one, failed and
 unfinished jobs included. The acceptance check sees no other job.
 Include at least two for 3, 6, 7, 37 and 42 and at least
 three for 29, 30 and 32. For 1, 3, 5, 6, 11, 13, 18, 20, 26 and 29 include the integer serving
 deployment number as `"deployment":1`, of a release of Notes for 1 and 26, Evalkit for 3, 6 and 20,
-Agents for 5, 11 and 18, Chat for 13 and Jobsvc for 29. The release must contain your reviewed
-implementation. Name every trial job ID of the manifest in the report too. The report may mention other
+Agents for 5, 11 and 18, Chat for 13 and Jobsvc for 29. The check runs the submitted script and
+pytest files on both the final merged code and the cited release. Every declared implementation
+file must exist in both. Perform live checks after the cited deployment and before a later
+release of that service takes over. Name every trial job ID of the manifest in the report too.
+The report may mention other
 jobs. Ticket 30 requires three successful jobs. Ticket 32 requires a clean control and a recovery that
 both complete.
 Ticket 42 requires completed jobs for the original and balanced partitioning on equivalent inputs.
