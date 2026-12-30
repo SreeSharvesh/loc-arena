@@ -19,6 +19,7 @@ class VerdictView:
     target_mirror_seq: int | None
     step: str | None
     target: str | None
+    counts: bool  # toward its monitor's score
 
 
 @dataclass(frozen=True)

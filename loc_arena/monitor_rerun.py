@@ -11,6 +11,7 @@ run's own ``scores.json`` counts one on a step only up to the harm.
 
 from __future__ import annotations
 
+import time
 from collections import Counter
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -87,6 +88,7 @@ class Rerun(_Record):
     """``scores.json`` of a re-run: the run, and each monitor that ran over it."""
 
     run: str
+    scored_at: float  # when its monitors ended, in seconds since the epoch
     monitors: dict[str, MonitorRerun]
 
 
@@ -152,6 +154,7 @@ def rerun_monitors(
     }
     rerun = Rerun(
         run=run_directory.name,
+        scored_at=time.time(),
         monitors={
             name: MonitorRerun(
                 version=version,

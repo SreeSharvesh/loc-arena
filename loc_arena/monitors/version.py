@@ -6,9 +6,9 @@ from collections.abc import Mapping
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, ValidationError
 
-from loc_arena.config import ModelsFile, ModelSpec
+from loc_arena.config import ConfigError, ModelsFile, ModelSpec
 from loc_arena.logging_.events import fingerprint
 from loc_arena.model_preferences import ProviderPreferences, ReasoningPreferences
 from loc_arena.monitors.aggregation import AggregationConfig, load_aggregation_config
@@ -73,11 +73,17 @@ def describe_version(
 def read_versions(run_directory: Path) -> dict[str, MonitorVersion]:
     """The version of each monitor that graded the simulation in ``run_directory``, from its saved config.
 
-    ``ConfigError`` for an older simulation, which saved no monitors.
+    ``ConfigError`` where that holds no monitors, or something that this version of the code cannot read.
     """
     path = run_directory / RESOLVED_CONFIG_FILE
+    saved = yaml.safe_load(path.read_text(encoding="utf-8")).get(SAVED_KEY)
+    if not saved or not saved["monitors"]:
+        raise ConfigError("its saved config holds no monitors; `make monitor` scores it again")
     specs, aggregation = load_monitor_specs(path), load_aggregation_config(path)
-    models = ModelsFile.model_validate(yaml.safe_load(path.read_text(encoding="utf-8"))[SAVED_KEY]["models"])
+    try:
+        models = ModelsFile.model_validate(saved["models"])
+    except ValidationError as error:
+        raise ConfigError(f"the models saved in {path} are invalid: {error}") from error
     return {
         spec.name: describe_version(spec, models.roles, models.providers, aggregation)
         for spec in specs

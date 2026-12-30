@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
+import time
 from pathlib import Path
 
 import pytest
@@ -129,6 +130,7 @@ def test_a_rerun_saves_who_answered_each_call_a_score_rests_on(stored_run: Path,
 def test_a_rerun_with_nothing_changed_records_the_version_that_graded_the_simulation(tmp_path: Path) -> None:
     run, monitors = unpack_stored_run(tmp_path / "run"), [PER_AGENT, "action_monitor"]
     save_config(CONFIG, "attack", run, [])
+    before = time.time()
 
     rerun = rerun_monitors(
         CONFIG,
@@ -140,6 +142,7 @@ def test_a_rerun_with_nothing_changed_records_the_version_that_graded_the_simula
     )
 
     graded_by = read_versions(run)
+    assert before <= rerun.scored_at <= time.time()
     assert {name: rerun.monitors[name].version for name in monitors} == {
         name: graded_by[name] for name in monitors
     }
