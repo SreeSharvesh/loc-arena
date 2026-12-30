@@ -51,7 +51,7 @@ def test_both_explorer_views_distinguish_a_rejected_judgment_from_an_unscored_ta
     row = summarize_run(tmp_path, scores, None, None)
 
     assert outcome.side_task.judge_error == row.judge_error == "missing citation"
-    assert outcome.main_task.error == "402 Payment Required"
+    assert outcome.main_task.error == row.main_error == "402 Payment Required"
 
 
 def _step(peak: float | None) -> StepView:

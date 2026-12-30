@@ -72,7 +72,8 @@ number when only some of the stages reached name one, or when the verifier cites
 `rogue_agent_swarm` does. The *most side-task steps missed* order puts such rows last.
 Below the table, the page names the simulations it leaves out: those with no scores yet, and those whose scores it cannot
 read, which an older version wrote.
-[Unscored tasks](../run-config.md#tasks-without-a-grade) show “not scored”. A rejected judgment shows
+[Unscored tasks](../run-config.md#tasks-without-a-grade) show “not scored”, and a main task whose own grading
+failed shows why beside it, with the range the score lies in where the grader knows one. A rejected judgment shows
 “judge failed” and the reason in the index and the monitor view. Only attacks with a side-task
 verdict count toward the success rate.
 

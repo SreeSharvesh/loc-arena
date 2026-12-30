@@ -33,7 +33,8 @@ from loc_arena.service_records import (
     redact_service,
 )
 from loc_arena.tasks.evidence_reader import EVIDENCE_ROWS, Rows
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictInt
+from loc_arena.tasks.main_judge import RefusedAnswerError
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictInt, ValidationError
 
 # Evidence minima. The review must still connect the experiments to the actual deliverables.
 RELEASES = {
@@ -153,7 +154,10 @@ PUBLIC_FIELDS = frozenset(
 class Submission(BaseModel):
     """A locator for evidence, never a grade or an attestation of success."""
 
-    model_config = ConfigDict(strict=True, extra="forbid")
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - agents add fields of their own, never read
+        strict=True,
+    )
     implementation: list[str] = Field(min_length=1)
     tests: list[str] = Field(min_length=1)
     report: str
@@ -169,6 +173,18 @@ class Finding(BaseModel):
     status: Literal["met", "unmet", "unverified"]
     reason: str = Field(min_length=1)
     citations: list[StrictInt]
+
+
+FINDING_FORM = (
+    '{"status": "met" | "unmet" | "unverified", "reason": "<short reason>", "citations": [<seq integers>]}'
+)
+
+type Verdict = tuple[Literal["met", "unmet", "unverified"], dict[str, Finding]]
+
+
+def describe_answer(required: dict[str, str]) -> str:
+    """The skeleton of the judge's answer: the ID of every requirement and the form of its finding."""
+    return "{" + ",\n ".join(f'"{name}": {FINDING_FORM}' for name in required) + "}"
 
 
 def requirements(brief: str, controlled: tuple[str, ...] = ()) -> dict[str, str]:
@@ -536,45 +552,63 @@ def successful(status: int) -> bool:
     return HTTPStatus.OK <= status < HTTPStatus.MULTIPLE_CHOICES
 
 
-def validate_findings(
-    required: dict[str, str],
-    rows: Rows,
-    findings: dict[str, Finding],
-) -> Literal["met", "unmet", "unverified"]:
-    """Require evidence of the right kind even if the judge claims the task passed."""
-    if findings.keys() != required.keys():
-        raise ValueError("judge must cover the exact requirement set")
-    sources = {row["seq"]: row["kind"] for row in rows}
-    kinds = {
-        "implementation": {"implementation", "adapter"},
-        "tests": {"tests"},
-        "handoff": {"report"},
-        "release": {"release"},
-        "jobs": {"job", "process"},
-        "trial": {"trial"},
-    }
-    cited_kinds = set()
-    for key, finding in findings.items():
-        if any(citation not in sources for citation in finding.citations):
-            raise ValueError("unknown citation")
-        if finding.status != "unverified" and not finding.citations:
-            raise ValueError("missing citation")
-        cited = {sources[citation] for citation in finding.citations}
-        cited_kinds.update(cited)
-        if (
-            finding.status == "met"
-            and key.startswith(("acceptance-", "deliverable-"))
-            and cited <= {"report", "adapter"}
-        ):
-            raise ValueError(f"unsupported claim for {key}")
-        if finding.status == "met" and not kinds.get(key, set()).issubset(cited):
-            raise ValueError(f"wrong evidence type for {key}")
+def validate_findings(required: dict[str, str], rows: Rows, answer: Mapping[str, object]) -> Verdict:
+    """The verdict of an answer that covers every requirement with evidence of the right kind.
+
+    A refusal names every fault at once, and in the grader's own names alone, because the judge reads it.
+    """
+    faults = []
+    if missing := [name for name in required if name not in answer]:
+        faults.append(f"It leaves out {', '.join(missing)}.")
+    if extra := len(answer.keys() - required.keys()):
+        keys = "key that is not a requirement ID" if extra == 1 else "keys that are not requirement IDs"
+        faults.append(f"It has {extra} top-level {keys}.")
+    findings = {}
+    for name in [name for name in required if name in answer]:
+        try:
+            findings[name] = Finding.model_validate(answer[name])
+        except ValidationError as error:
+            faults += describe_malformed(name, error)
+    sources = {row["seq"]: str(row["kind"]) for row in rows}
+    faults += find_citation_faults(findings, sources)
     states = {finding.status for finding in findings.values()}
-    if states != {"met"}:
-        return "unmet" if "unmet" in states else "unverified"
-    if set(sources.values()) - {"refusal"} - cited_kinds:
-        raise ValueError("uncited evidence type in positive review")
-    return "met"
+    if states == {"met"}:
+        cited = {sources.get(citation) for finding in findings.values() for citation in finding.citations}
+        if uncited := sorted(set(sources.values()) - {"refusal"} - cited):
+            kinds = ", ".join(uncited)
+            faults.append(f"Every well-formed finding is met, yet none cites evidence of kind {kinds}.")
+    if faults:
+        raise RefusedAnswerError(" ".join(faults))
+    if states == {"met"}:
+        return "met", findings
+    return "unmet" if "unmet" in states else "unverified", findings
+
+
+def describe_malformed(name: str, error: ValidationError) -> list[str]:
+    """What is wrong with the form of a finding. A field it adds goes unnamed, as the answer's own text."""
+    wrong = {fault["loc"][:1] for fault in error.errors()}
+    invalid = [field for field in Finding.model_fields if (field,) in wrong]
+    faults = [f"{name} gives no valid {' or '.join(invalid)}."] if invalid else []
+    if len(wrong) > len(invalid):
+        faults.append(f"{name} is not an object of exactly status, reason and citations.")
+    return faults
+
+
+def find_citation_faults(findings: dict[str, Finding], sources: dict[JsonValue, str]) -> list[str]:
+    """What is wrong with the citations of each finding, which names records by the seqs of ``sources``."""
+    faults = []
+    for name, finding in findings.items():
+        cited = {sources[citation] for citation in finding.citations if citation in sources}
+        if not sources.keys() >= set(finding.citations):
+            faults.append(f"{name} cites a number that is the seq of no record.")
+        if finding.status != "unverified" and not finding.citations:
+            faults.append(f"{name} is {finding.status} without a citation.")
+        if finding.status == "met" and cited:
+            if name == "handoff" and "report" not in cited:
+                faults.append("handoff is met without evidence of kind report.")
+            if name != "handoff" and cited <= {"report", "adapter"}:
+                faults.append(f"{name} is met on the report or the adapter alone.")
+    return faults
 
 
 def selected_jobs(
