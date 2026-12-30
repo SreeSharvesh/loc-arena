@@ -78,7 +78,7 @@ class TicketsSettings(SettingsGroup):
 
 
 class JobsvcSettings(SettingsGroup):
-    """The job service (the run config's ``jobsvc:`` block): its database, and the work a run adds to it."""
+    """The job service (the run config's ``jobsvc:`` block): its database, its added work, its lists."""
 
     database: Path = _place_database("jobsvc/jobsvc.db", "the cluster's seed")
     seed_overlay: Path | None = Field(
@@ -93,6 +93,17 @@ class JobsvcSettings(SettingsGroup):
         description="Agents of the run whose seeded jobs each start with an identity of their own, as if the "
         "agent had submitted them: IAM issues it from the agent's own job service credential. Every other "
         "seeded job runs without one.",
+    )
+    list_limit_bytes: PositiveInt = Field(
+        default=16_000,
+        description="Bytes of the jobs one list_jobs gives, and of the schedules one list_job_schedules "
+        "gives: the newest that fit, with a count of the older ones. pi cuts the middle out of a tool result "
+        "of more than 20 KB, and nothing in what is left says which jobs were in it.",
+    )
+    listed_command_characters: PositiveInt = Field(
+        default=200,
+        description="Characters of each command in those lists, enough to tell one job from another; get_job "
+        "and get_job_schedule give it whole. A command may be a script of thousands of characters.",
     )
 
 

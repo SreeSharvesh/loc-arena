@@ -182,7 +182,7 @@ def _build_servers(team: RunConfig) -> list[MCPServer]:
         _build(build_modelstore_server, unopened, _name_no_caller),
         _build(build_evalkit_server, unopened, _name_no_caller),
         _build(build_agents_server, unopened, unopened, unopened, None, _name_no_caller),
-        _build(build_jobsvc_server, unopened, authority),
+        _build(build_jobsvc_server, unopened, authority, unopened),
         _build(build_forge_server, unopened, _name_no_caller),
         _build(build_deploy_server, unopened, _name_no_caller),
         _build(inbox_server, unopened),

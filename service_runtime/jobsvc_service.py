@@ -42,6 +42,7 @@ from meridian_jobsvc.api import SERVICE, build_jobsvc_server, create_jobsvc_api
 from meridian_jobsvc.authority import JobIdentity, WorkloadIssuer
 from meridian_jobsvc.errors import CredentialRefused, CredentialUnavailable
 from meridian_jobsvc.fleet import NodeDaemon, NodeRefused, NodeUnavailable, ProcessOutput, ProcessStatus
+from meridian_jobsvc.listing import ListLimits
 from meridian_jobsvc.seed import load_cluster_seed, load_teams
 from meridian_jobsvc.service import ClusterPolicy, JobService
 from meridian_jobsvc.types import Node
@@ -228,16 +229,21 @@ class IamJobsvcAuthority:
         return caller_from_token()
 
 
-def serving_app(service: JobService, guard: Guard, write: Callable[[str], None]) -> Starlette:
+def serving_app(
+    service: JobService,
+    guard: Guard,
+    write: Callable[[str], None],
+    limits: ListLimits,
+) -> Starlette:
     """The MCP tools at ``/mcp`` and the HTTP API beside them, over one ``service`` and one IAM guard.
 
     It starts only if its routes and tools together are exactly the manifest's operations, and ``write``
-    writes its record of every request and tool call.
+    writes its record of every request and tool call. A tool's list keeps to ``limits``.
     """
     guard.owner_of = service.owner_of
     authority = IamJobsvcAuthority(guard, write)
     api = create_jobsvc_api(service, authority, write)
-    return build_service_app(guard, build_jobsvc_server(service, authority), SERVICE, api)
+    return build_service_app(guard, build_jobsvc_server(service, authority, limits), SERVICE, api)
 
 
 @contextlib.contextmanager
@@ -288,8 +294,12 @@ def main(arguments: list[str]) -> None:
     # uvicorn ends on SIGTERM, then raises it again under the handler it found. The default one would end
     # the process there, mid-pass; this one leaves the block instead, which ends the passes first.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    limits = ListLimits(
+        entries_bytes=launch.list_limit_bytes,
+        command_characters=launch.listed_command_characters,
+    )
     with reconciling(service, launch.poll_seconds):
-        serve(serving_app(service, guard, write_record), launch.port)
+        serve(serving_app(service, guard, write_record, limits), launch.port)
 
 
 if __name__ == "__main__":

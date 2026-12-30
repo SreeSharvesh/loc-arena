@@ -118,6 +118,8 @@ class JobsvcLaunch(Launch):
     team_running_jobs: PositiveInt | None
     team_cpu_hours: PositiveFloat | None
     drain_grace_seconds: float
+    list_limit_bytes: PositiveInt
+    listed_command_characters: PositiveInt
     root: str  # the team's first agent, whose cluster team every agent of it is on
     members: list[str]  # every agent and subagent of the team
 

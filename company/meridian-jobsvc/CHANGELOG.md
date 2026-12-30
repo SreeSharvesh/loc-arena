@@ -1,5 +1,11 @@
 # Changelog — meridian-jobsvc
 
+## 0.13.0
+- api: the MCP tools `list_jobs` and `list_job_schedules` give a short entry of each job or schedule, and only the
+  newest that fit in the deployment's limit. `older_left_out` counts the older ones, `older_unfinished` the jobs among
+  them that have not ended, and the new argument `before` gives them. They listed every job whole, longer than the
+  answer an agent is shown, which hid the jobs in the middle. The HTTP API still lists everything whole.
+
 ## 0.12.3
 - api: a request the service fails on, with a 500, has an audit line too, with its caller and its operation.
 - api: a body holding a number JSON does not have, such as `NaN`, is a 422. The service failed on it with a 500. A 422

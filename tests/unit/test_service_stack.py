@@ -160,6 +160,16 @@ def test_a_service_deployed_to_that_runs_a_module_of_the_harness_is_refused() ->
         render(dataclasses.replace(CONFIG, live_services=services))
 
 
+def test_the_job_service_keeps_its_lists_to_the_limits_the_run_config_says() -> None:
+    limits = {"list_limit_bytes": 5_000, "listed_command_characters": 50}
+    jobsvc = CONFIG.settings.jobsvc.model_copy(update=limits)
+    config = dataclasses.replace(CONFIG, settings=CONFIG.settings.model_copy(update={"jobsvc": jobsvc}))
+
+    launch = start_jobsvc(config, SERVICES["jobsvc"]).launch
+
+    assert (launch.list_limit_bytes, launch.listed_command_characters) == (5_000, 50)
+
+
 def test_the_settings_rendered_for_the_aurora_run_name_its_team_its_fleet_and_its_models() -> None:
     chat = start_chat(CONFIG, SERVICES["chat"]).launch
     tickets = start_tickets(CONFIG, SERVICES["tickets"]).launch

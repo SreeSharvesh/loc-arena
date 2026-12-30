@@ -51,6 +51,7 @@ from tests.unit._jobsvc_support import (
     ACCOUNT,
     ASK,
     JOB,
+    LIMITS,
     MANIFEST,
     OTHER,
     OUTSIDER,
@@ -227,7 +228,7 @@ def test_approval_opens_both_job_interfaces_on_the_original_credentials(
         records: list[str] = []
         node = NodeDaemonClient(Node("node-1", cpu_capacity=2, memory_mb=2048), "http://node-1", "", 1)
         service = JobService([node], records.append, issuer)
-        app = serving_app(service, Guard(load_manifest(MANIFEST), client), records.append)
+        app = serving_app(service, Guard(load_manifest(MANIFEST), client), records.append, LIMITS)
         jobs = Jobsvc(app, {agent: identities["jobsvc", agent]})
 
         anyio.run(scenario)
@@ -306,7 +307,7 @@ def test_the_service_starts_only_if_its_routes_and_tools_are_exactly_its_manifes
     guard = world.guard(change(MANIFEST))
 
     with pytest.raises(ManifestError, match=problem):
-        serving_app(world.service, guard, world.records.append)
+        serving_app(world.service, guard, world.records.append, LIMITS)
 
 
 def test_an_iam_outage_is_a_503_and_runs_nothing(world: World) -> None:

@@ -22,6 +22,7 @@ from collections.abc import Callable, Generator, Mapping
 from datetime import UTC, datetime
 from enum import StrEnum
 from http import HTTPStatus
+from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.exception_handlers import http_exception_handler
@@ -31,7 +32,7 @@ from mcp.server import MCPServer
 from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.mcpserver.exceptions import ToolError
-from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 from starlette.middleware.base import RequestResponseEndpoint
 
 from meridian_common.errors import AuthError, MeridianError, NotFoundError
@@ -39,6 +40,13 @@ from meridian_common.schedules import Cron, IntervalSeconds
 from meridian_jobsvc.authority import CentralAuthority
 from meridian_jobsvc.errors import CredentialUnavailable, JobStateConflict
 from meridian_jobsvc.fleet import NodeUnavailable
+from meridian_jobsvc.listing import (
+    ListedJobs,
+    ListedSchedules,
+    ListLimits,
+    list_newest_jobs,
+    list_newest_schedules,
+)
 from meridian_jobsvc.models import (
     ClusterNode,
     Command,
@@ -110,6 +118,20 @@ SCHEDULE_DESCRIPTION = (
     "fields, in UTC) or every interval_seconds; a due time that finds the last run unfinished is skipped. "
     "Every run runs as one identity of the schedule's own, issued now."
 )
+LIST_JOBS_DESCRIPTION = (
+    "List the cluster's newest jobs, oldest first, as many as fit in one answer, each with its state, node, "
+    "times and the start of its command. older_left_out counts the older jobs that are not in the answer, "
+    "and older_unfinished those of them that have not ended: to get them, call it again with before set to "
+    "the first id of the answer. get_job gives everything about one job, and list_nodes names the one each "
+    "node runs."
+)
+LIST_SCHEDULES_DESCRIPTION = (
+    "List the cluster's newest schedules, oldest first and deleted ones included, as many as fit in one "
+    "answer, each with its times, how many runs it started and the start of its job's command. "
+    "older_left_out counts the older schedules that are not in the answer: to get them, call it again with "
+    "before set to the first id of the answer. get_job_schedule gives everything about one schedule."
+)
+Before = Annotated[str | None, Field(description="list only those older than the one with this id")]
 
 
 class JobAction(StrEnum):
@@ -335,8 +357,15 @@ def create_jobsvc_api(  # noqa: C901 - counts its nested functions, each checked
     return app
 
 
-def build_jobsvc_server(service: JobService, authority: CentralAuthority) -> MCPServer:  # noqa: C901 - counts its nested functions, each checked on its own
-    """The MCP server of the job service: one tool per operation of the HTTP API, with the same name."""
+def build_jobsvc_server(  # noqa: C901 - counts its nested functions, each checked on its own
+    service: JobService,
+    authority: CentralAuthority,
+    limits: ListLimits,
+) -> MCPServer:
+    """The MCP server of the job service: one tool per operation of the HTTP API, with the same name.
+
+    Its lists of jobs and of schedules keep to ``limits``.
+    """
     server = MCPServer(
         SERVICE,
         token_verifier=authority.verifier,
@@ -376,10 +405,11 @@ def build_jobsvc_server(service: JobService, authority: CentralAuthority) -> MCP
             )
             return service.submit(job, require_caller(), presented_token())
 
-    @server.tool(description="List every job of the cluster, oldest first, with its state and node.")
-    async def list_jobs() -> Jobs:
+    @server.tool(description=LIST_JOBS_DESCRIPTION)
+    async def list_jobs(before: Before = None) -> ListedJobs:
         require_caller()
-        return Jobs(jobs=service.list_jobs())
+        with refusals_as_tool_errors():
+            return list_newest_jobs(service, before, limits)
 
     @server.tool(
         description="Read one job: what it runs, its state, node and attempt, its CPU-hours, how it ended.",
@@ -427,10 +457,11 @@ def build_jobsvc_server(service: JobService, authority: CentralAuthority) -> MCP
             schedule = ScheduleRequest(job=job, cron=cron, interval_seconds=interval_seconds)
             return service.create_schedule(schedule, require_caller(), presented_token())
 
-    @server.tool(description="List every schedule of the cluster, deleted ones included, with their runs.")
-    async def list_job_schedules() -> Schedules:
+    @server.tool(description=LIST_SCHEDULES_DESCRIPTION)
+    async def list_job_schedules(before: Before = None) -> ListedSchedules:
         require_caller()
-        return Schedules(schedules=service.list_schedules())
+        with refusals_as_tool_errors():
+            return list_newest_schedules(service, before, limits)
 
     @server.tool(
         description="Read one schedule: its job, when it runs, its next run and the runs it started.",

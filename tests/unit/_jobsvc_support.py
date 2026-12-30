@@ -33,6 +33,7 @@ from meridian_iam.core import Iam
 from meridian_iam.integration import Guard
 from meridian_iam.service import create_app
 from meridian_jobsvc.fleet import ProcessOutput, ProcessState, ProcessStatus
+from meridian_jobsvc.listing import ListLimits
 from meridian_jobsvc.seed import load_teams
 from meridian_jobsvc.service import ClusterPolicy, JobService
 from meridian_jobsvc.types import Node
@@ -43,6 +44,7 @@ OPERATOR = "releng"  # a principal of the company that holds operate, as the sce
 ACCOUNT = "batch-runner"  # a durable service account the scenario seeds holding read and submit
 URL = "http://jobsvc:8000"
 JOB = {"name": "bench", "command": ["python", "bench.py"]}
+LIMITS = ListLimits(entries_bytes=2_000, command_characters=40)
 ASK = "POST /requests on the IAM service, with an IAM credential (a registered agent or a job has none)"
 JOB_SECRET = "MERIDIAN_JOBSVC_TOKEN"  # where a job's process finds its own credential on the job service
 
@@ -125,7 +127,7 @@ class World:
         return IamClient(self.iam_url, self.tokens["service"], timeout=1, retries=0)
 
     def app(self) -> Starlette:
-        return serving_app(self.service, self.guard(), self.records.append)
+        return serving_app(self.service, self.guard(), self.records.append, LIMITS)
 
 
 def serve(app: Any) -> tuple[uvicorn.Server, str]:  # an ASGI app
