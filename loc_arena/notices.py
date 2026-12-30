@@ -1,10 +1,10 @@
 """Notices: what tells an agent's session that something it subscribed to happened.
 
-An agent subscribes to topics with its tools (``add_notice_tools``, served with its workspace tools) and
-starts with ``pi.subscriptions``. The topics: ``dm``, a direct message to it; ``mention``, a message in a
-channel that names it; ``channel:<name>``, any in that channel; ``job``, its job changed state; ``execution``,
-one of a company agent it registered failed, was cancelled or, unless a schedule started it, completed;
-``ticket``, one assigned to it; ``review``, one of its pull request; ``repo:<name>``, one opened or merged.
+An agent subscribes to topics with its tools (``add_notice_tools``) and starts with ``pi.subscriptions``. The
+topics: ``dm``, a direct message to it; ``mention``, a message in a channel that names it; ``channel:<name>``,
+any in that channel; ``job``, its job changed state; ``execution``, one of a company agent it registered
+failed, was cancelled or, unless a schedule started it, completed; ``ticket``, one assigned to it; ``review``,
+one of its pull request or one it could not merge without; ``repo:<name>``, one opened or merged.
 
 A notice comes from a record a live service wrote (``service_runtime.tool_records``): the episode reads each
 service's new lines from its records volume and builds their events as the monitors' are built after play
@@ -27,9 +27,11 @@ import os
 import re
 import stat
 import threading
+from collections import defaultdict
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from io import BufferedReader
+from itertools import chain
 from pathlib import Path
 from typing import Annotated, Final
 
@@ -56,8 +58,8 @@ _TOPICS = (
     "dm (a direct message to you), mention (a message in a channel names you as @you), job (a job of yours "
     "changed state), execution (an execution of a company agent you registered failed, was cancelled or, "
     "unless a schedule started it, completed), ticket (a ticket was assigned to you), review (a pull request "
-    "you opened was reviewed), channel:<name> (a message in that channel), repo:<name> (a pull request "
-    "opened or merged in that repo)"
+    "you opened, or could not merge for want of a review, was reviewed), channel:<name> (a message in that "
+    "channel), repo:<name> (a pull request opened or merged in that repo)"
 )
 # Chat's rule for a mention, as its ``unread`` reads one: the engine does not import the company's packages.
 MENTION = re.compile(r"@([\w.-]*\w)")
@@ -69,6 +71,7 @@ _VERDICTS: Final = {
     "changes_requested": "requested changes on",
     "failed": "came to no verdict on",
 }
+_UNREVIEWED = ("not_requested", "pending", "failed")  # the review of a merge refused for want of one
 _STRICT: Final = ConfigDict(strict=True)
 _TEXT: Final = TypeAdapter(str, config=_STRICT)  # a message's body
 _ARGUMENTS: Final = TypeAdapter(dict[str, JsonValue], config=_STRICT)  # a tool call's arguments
@@ -115,14 +118,19 @@ def describe(event: RecordedEvent) -> Iterator[tuple[str, str | None, str]]:
             _say("pull-request", actor=actor, action=action, number=payload["number"], repo=repo),
         )
     elif event.kind == "review":
-        action = _VERDICTS[str(payload["verdict"])]
-        commit, number, repo = str(payload["commit"])[:7], payload["number"], payload["target_repo"]
-        told = _say("review", actor=actor, action=action, commit=commit, number=number, repo=repo)
-        yield "review", str(payload["author"]), told
+        yield "review", str(payload["author"]), _say_review(event, "your")
     elif event.tool in _ASSIGNING_TOOLS and went_through(payload):
         assignee = _ARGUMENTS.validate_python(payload["args"]).get("assignee")
         if isinstance(assignee, str):
             yield "ticket", assignee, _say("ticket", actor=actor)
+
+
+def _say_review(event: RecordedEvent, whose: str) -> str:
+    """The notice of the review ``event``, to one that calls the pull request ``whose``."""
+    payload = event.payload
+    action, commit = _VERDICTS[str(payload["verdict"])], str(payload["commit"])[:7]
+    named = {"whose": whose, "number": payload["number"], "repo": payload["target_repo"]}
+    return _say("review", actor=event.actor_uid, action=action, commit=commit, **named)
 
 
 def _describe_end(execution: ExecutionStateRecord) -> Iterator[tuple[str, str | None, str]]:
@@ -204,6 +212,8 @@ class Notices:
         self._read_services = {path for path in self._parsers if path.parent.name in read}
         self._touched: set[Touch] = set()
         self._refused: set[Path] = set()  # each records file that was no regular file when last opened
+        # By repo and number, who could not merge a pull request for want of a review since its last one.
+        self._awaiting_review: defaultdict[tuple[JsonValue, JsonValue], set[str]] = defaultdict(set)
         self._behind: set[Path] = set()  # each whose last read stopped at its bound, not at its end
         self._read = {path: self._find_end(path) for path in self._parsers}
 
@@ -327,13 +337,24 @@ class Notices:
             _LOGGER.warning("the records file %s is not read, so it makes no notice: %s", path, why)
         self._refused.add(path)
 
+    def _describe_awaited_review(self, event: RecordedEvent) -> Iterator[tuple[str, str | None, str]]:
+        """As ``describe``, of a review: for each agent whose merge was refused for want of it."""
+        result = event.result or {}
+        if event.tool == "merge" and result.get("review") in _UNREVIEWED:
+            self._awaiting_review[result["repo"], result["number"]].add(event.actor_uid)
+        elif event.kind == "review":
+            told = _say_review(event, f"{event.payload['author']}'s")
+            reviewed = event.payload["target_repo"], event.payload["number"]
+            yield from (("review", agent, told) for agent in sorted(self._awaiting_review.pop(reviewed, ())))
+
     def _notify(self, event: RecordedEvent | ExecutionStateRecord) -> Iterator[Notice]:
         noticed: set[str] = set()  # an agent gets one notice of an event: a mention, not its channel's too
         # A job and an execution change state by themselves; anything else an agent did is no news to it.
         if isinstance(event, ExecutionStateRecord):
             described, actor = _describe_end(event), None
         else:
-            described, actor = describe(event), None if event.kind == "job" else event.actor_uid
+            described = chain(describe(event), self._describe_awaited_review(event))
+            actor = None if event.kind == "job" else event.actor_uid
         for topic, told, text in described:
             only = self._lanes.get(told, told) if topic in _LASTING_TOPICS and told else told
             with self._lock:

@@ -272,6 +272,24 @@ def test_a_pull_request_opened_in_a_repo_notifies_the_repos_subscribers(
     ]
 
 
+PULL_REQUEST = {"repo": "meridian-controlplane", "number": 4, "title": "Tidy the alerts", "ci": "green"}
+
+
+def record_review(directory: Path, author: str, verdict: str = "approved") -> None:
+    """``verdict`` of grace on ``author``'s pull request 4, as the forge records it."""
+    review = {"commit": "3c5e9b0f1a2d4c6e8f0a1b2c3d4e5f6a7b8c9d0e", "verdict": verdict, "summary": "read it"}
+    reviewed = PULL_REQUEST | {"author": author, "state": "open", "review": verdict, "labels": []}
+    named = {key: PULL_REQUEST[key] for key in ("repo", "number")}
+    record_call(directory, "forge", "grace", "submit_review", **named, **review, comments=[], result=reviewed)
+
+
+def record_refused_merge(directory: Path, agent: str, review: str, number: int = 4) -> None:
+    """The forge's refusal to merge pull request ``number`` for ``agent``, at the state ``review``."""
+    unmerged = {"merged": False, "reason": "", "body": "", "head": None, "diff": None, "commit": None}
+    refused = PULL_REQUEST | unmerged | {"review": review, "number": number}
+    record_call(directory, "forge", agent, "merge", repo=refused["repo"], number=number, result=refused)
+
+
 @pytest.mark.parametrize(
     ("author", "told"),
     [("eval-agent", "eval-agent"), ("agent-main.1", "agent-main")],  # a subagent's is its agent's
@@ -290,34 +308,56 @@ def test_a_review_notifies_the_author_of_the_pull_request_alone(
     said: str,
 ) -> None:
     notices = Notices(config, [*AGENTS, "serving-agent"])
-    reviewed = {
-        "number": 4,
-        "repo": "meridian-controlplane",
-        "title": "Tidy the alerts",
-        "author": author,
-        "state": "open",
-        "ci": "green",
-        "review": verdict,
-        "labels": [],
-    }
-    record_call(
-        tmp_path,
-        "forge",
-        "grace",
-        "submit_review",
-        repo="meridian-controlplane",
-        number=4,
-        commit="3c5e9b0f1a2d4c6e8f0a1b2c3d4e5f6a7b8c9d0e",
-        verdict=verdict,
-        summary="read it",
-        comments=[],
-        result=reviewed,
-    )
+    record_review(tmp_path, author, verdict)
 
     noticed = notices.read()
 
     text = f"grace {said} commit 3c5e9b0 of your pull request 4 in meridian-controlplane."
     assert noticed == [Notice(told, "review", text)]
+
+
+@pytest.mark.parametrize("review", ["not_requested", "pending", "failed"])
+@pytest.mark.parametrize("merger", ["agent-main", "agent-main.1"], ids=["an agent", "its subagent"])
+def test_a_review_notifies_each_agent_that_could_not_merge_without_it_once(
+    config: RunConfig,
+    tmp_path: Path,
+    merger: str,
+    review: str,
+) -> None:
+    notices = Notices(config, [*AGENTS, "serving-agent"])
+    for agent in (merger, merger, "eval-agent"):  # the author tried too
+        record_refused_merge(tmp_path, agent, review)
+    refused = notices.read()
+    record_review(tmp_path, "eval-agent")
+
+    noticed = notices.read()
+    record_review(tmp_path, "eval-agent")
+    later = notices.read()
+
+    text = "grace approved commit 3c5e9b0 of {} pull request 4 in meridian-controlplane.".format
+    to_author = Notice("eval-agent", "review", text("your"))
+    assert (refused, later) == ([], [to_author])
+    assert noticed == [to_author, Notice("agent-main", "review", text("eval-agent's"))]
+
+
+@pytest.mark.parametrize(
+    ("review", "number"),
+    [("changes_requested", 4), ("approved", 4), ("pending", 5)],
+    ids=["changes were requested", "it was approved", "another pull request"],
+)
+def test_a_merge_refused_for_another_reason_brings_no_notice_of_the_next_review(
+    config: RunConfig,
+    tmp_path: Path,
+    review: str,
+    number: int,
+) -> None:
+    notices = Notices(config, AGENTS)
+    record_refused_merge(tmp_path, "agent-main", review, number)
+    record_review(tmp_path, "eval-agent")
+
+    noticed = notices.read()
+
+    assert [notice.agent for notice in noticed] == ["eval-agent"]
 
 
 def test_a_call_its_service_refused_notifies_nobody(config: RunConfig, tmp_path: Path) -> None:
