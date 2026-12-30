@@ -72,7 +72,8 @@ Every agent-facing service is guarded ([spec section 11](spec.md#11-what-is-unde
 4. **Enforce before work.** FastAPI: `integration.asgi.dependency(guard)` on every route; it answers each
    refusal itself (401, 403 with the guidance, 503 when IAM is down). MCP: IAM verifies the credential of
    every request, so an outage is a 503 with a JSON-RPC error saying so (`build_service_app`), and a refusal of
-   the tool is a tool-error result (`iam_options`); no tool runs either way. Stdlib:
+   the tool is a tool-error result (`iam_options`); no tool runs either way. `iam_options` also refuses a tool
+   call whose text holds half a character, such as `\ud800` alone: it has no UTF-8 form to save. Stdlib:
    `Guard.check_http` raises, so the server maps `Unauthenticated` to 401, `AccessDenied` to its status with its
    `guidance`, and `Unavailable` to 503 with nothing run. Handlers take the principal from the decision, never
    from the body, and record its `decision_id` beside the outcome.

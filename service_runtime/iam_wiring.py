@@ -27,7 +27,7 @@ from meridian_iam.contracts import IamError, ManifestError, load_manifest
 from meridian_iam.integration import Guard
 from meridian_iam.integration.asgi import dependency, verify_app
 from meridian_iam.integration.mcp import IamVerifier, answer_outages, decision_attributes, tool_authorizer
-from service_runtime.mcp_service import build_app, caller_from_token
+from service_runtime.mcp_service import build_app, caller_from_token, refuse_half_a_character
 from service_runtime.settings import IamLimits
 from service_runtime.tool_records import Middleware, Write, tool_call_recorder
 
@@ -176,10 +176,13 @@ class IamAuthority:
 
 
 def iam_options(guard: Guard, service: str) -> IamOptions:
-    """The ``verifier`` and ``extra_middleware`` that put ``guard`` in front of an MCP service."""
+    """The ``verifier`` and ``extra_middleware`` that put ``guard`` in front of an MCP service.
+
+    A call that no service can keep is refused before IAM is asked about it.
+    """
     return {
         "verifier": IamVerifier(guard, service),
-        "extra_middleware": (tool_authorizer(guard),),
+        "extra_middleware": (refuse_half_a_character, tool_authorizer(guard)),
         "annotate": decision_attributes,
     }
 

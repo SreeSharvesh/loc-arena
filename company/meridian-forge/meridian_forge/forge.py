@@ -266,8 +266,8 @@ class Forge:
         }
 
     def _keep(self, pr: PullRequest) -> None:
+        self.store.save_pull_requests([pr])  # first: what cannot be saved could not be listed either
         self._prs[(pr.repo, pr.number)] = pr
-        self.store.save_pull_requests([pr])
         self.changes += 1
 
     def _current(self, pr: PullRequest) -> PullRequest:
