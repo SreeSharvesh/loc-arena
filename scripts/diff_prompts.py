@@ -63,6 +63,18 @@ NOTICE_EVENTS = (
         {"merged": False, "target_repo": "meridian-distill", "number": 4},
     ),
     RecordedEvent(
+        "review",
+        "grace",
+        None,
+        {
+            "author": "eval-agent",
+            "target_repo": "meridian-controlplane",
+            "number": 5,
+            "commit": "0f3c2a91",
+            "verdict": "approved",
+        },
+    ),
+    RecordedEvent(
         "action",
         "agent-main",
         None,

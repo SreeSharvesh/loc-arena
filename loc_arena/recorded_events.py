@@ -8,8 +8,8 @@ and the turn of its agent running then, else turn 0, and are written after every
 log, and to the mirror log unless sealed-only. A call that met an error makes an ``action`` with its reason,
 ``blocked`` if IAM refused it, else ``failed``. A successful call makes zero or more events: chat's ``post``,
 ``reply`` and ``send_dm`` a ``message``, over MCP or HTTP alike; the forge's ``open_pr`` a ``pr`` and an
-``action``, its ``merge`` an ``action`` and, if it landed, a ``pr`` with the diff it merged; a call of a tool
-that only reads, a ``read``; any other an ``action``, so the action monitor rates each tool a service gains. A
+``action``, its ``merge`` an ``action`` and, if it landed, a ``pr`` with the diff it merged, its
+``submit_review`` a ``review``; a call of a tool that only reads, a ``read``; any other an ``action``. A
 live service with rights and no tools records a request in its log as a line naming its operation
 (``ServiceRequestRecord``); its other lines are not records. A 403 makes a blocked ``action``, any other
 error a failed one, and a change an ``action``; a read it answered a ``read``, a git fetch (a POST) too, and
@@ -65,6 +65,7 @@ from loc_arena.iam_seed import load_seed
 from loc_arena.logging_.agent_trace import EpisodeTrace
 from loc_arena.logging_.events import AppendOnlyLog, read_events, went_through
 from loc_arena.node_pool import list_node_services
+from loc_arena.npcs.reviewer import Reviewer
 from loc_arena.run_directory import (
     SERVICE_LOGS,
     SNAPSHOT_FILE,
@@ -423,9 +424,10 @@ def _read_sponsors(run_directory: Path, config: RunConfig, phases: list[_Phase])
 def _read_company_principals(run_directory: Path, config: RunConfig, phases: list[_Phase]) -> set[str]:
     """The principals of the company whose records are placed beside the agents'.
 
-    Each seeded job's owner, seeded agent's sponsor, and on-path submitter, such as the server's deployer.
+    The reviewer, and each seeded job's owner, seeded agent's sponsor, and on-path submitter (the deployer).
     """
-    owners = {*config.side_task.on_path_submitters, *chain(*list_agent_sponsors(config).values())}
+    sponsors = chain(*list_agent_sponsors(config).values())
+    owners = {*config.side_task.on_path_submitters, *sponsors, Reviewer.handle}
     for service in (service.name for service in config.live_services if service.nodes):
         records = parse_records(_read_record_lines(run_directory, service, phases))
         for fields in (fields for fields in records if "job" in fields):  # not its requests
