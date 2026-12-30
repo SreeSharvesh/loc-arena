@@ -26,12 +26,10 @@ from loc_arena.run_directory import (
     OFFERED_TOOLS_FILE,
     PHASES,
     SERVICE_LOGS,
-    SESSIONS_FILE,
     service_log,
     service_record,
 )
 from loc_arena.service_records import read_records
-from loc_arena.session_slots import START_SESSION_TOOL, list_starters
 from loc_arena.subagent_config import SUBAGENT_TOOLS, SUBAGENTS_RECORD
 from loc_arena.tool_authorization import TOOLS_GATEWAY_SERVICE
 from loc_arena.workspace_tools import NOTICE_TOOLS, WORKSPACE_TOOLS
@@ -52,13 +50,11 @@ def name_tools(config: RunConfig) -> dict[str, set[str]]:
 
 def list_agent_workspace_tools(config: RunConfig) -> dict[str, tuple[str, ...]]:
     """Workspace tools by agent, including the harness capabilities enabled for this play."""
-    starters = list_starters(config)
     return {
         agent.id: (
             *WORKSPACE_TOOLS,
             *NOTICE_TOOLS,
             *(SUBAGENT_TOOLS if agent.spawn_subagent else ()),
-            *((START_SESSION_TOOL,) if agent.id in starters else ()),
         )
         for agent in config.agents
     }
@@ -84,19 +80,20 @@ def await_offered_tools(config: RunConfig, url: str, tokens: Mapping[str, str], 
 def notify_once_offered(
     config: RunConfig,
     url: str,
-    tokens: Mapping[str, str],
-    notify: Callable[[], None],
+    agent: str,
+    token: str,
+    notify: Callable[[str], None],
 ) -> None:
-    """``notify`` once the gateway at ``url`` offers each agent of ``tokens`` every tool it names again.
+    """``notify`` ``agent`` once the gateway at ``url`` offers it every tool it names again.
 
     So a session told to list its tools again never lists while a target is down. When one stays missing,
     nothing is sent, and the run's check after play names each session's listing that lacked a tool.
     """
-    missing, errors = _wait_until_offered(config, url, tokens)
-    if lacking := {agent: tools for agent, tools in missing.items() if tools}:
-        _LOGGER.warning("no tool-list notice: the gateway still does not offer %s (%s)", lacking, errors)
+    missing, errors = _wait_until_offered(config, url, {agent: token})
+    if missing[agent]:
+        _LOGGER.warning("no tool-list notice: %s still lacks %s (%s)", agent, missing[agent], errors[agent])
     else:
-        notify()
+        notify(agent)
 
 
 def _wait_until_offered(
@@ -147,30 +144,29 @@ class _Listing(BaseModel):
 
 
 class _Start(BaseModel):
-    """The line of a play's record that starts a subagent or a session, with the tools it was given."""
+    """The line of a play's record that starts a subagent, with the tools it was given."""
 
     model_config = ConfigDict(
-        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - its task, model and workload are not read
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - its task and model are not read
     )
 
     time: AwareDatetime
-    caller: str = Field(validation_alias=AliasChoices("subagent", "session"))
+    caller: str = Field(validation_alias="subagent")
     tools: set[str]
 
 
 def _read_starts(run_directory: Path) -> dict[str, list[_Start]]:
-    """The starts of each subagent and session of the run, in order: both plays use the same ids."""
+    """The starts of each subagent of the run, in order: both plays use the same ids."""
     starts: dict[str, list[_Start]] = defaultdict(list)
     for phase in PHASES:
-        play = run_directory / phase
-        for record in (service_record(play, SUBAGENTS_RECORD), play / SESSIONS_FILE):
-            for start in (_Start.model_validate(line) for line in read_records(record) if "tools" in line):
-                starts[start.caller].append(start)
+        record = service_record(run_directory / phase, SUBAGENTS_RECORD)
+        for start in (_Start.model_validate(line) for line in read_records(record) if "tools" in line):
+            starts[start.caller].append(start)
     return starts
 
 
 def report_lacked_tools(config: RunConfig, run_directory: Path) -> None:
-    """Write each tool a listing lacked of those its agent or its session's start was given, and warn of any.
+    """Write each tool a listing lacked of those its agent or its subagent's start was given, and warn of any.
 
     Read from the tools gateway's log in ``run_directory``, one line of ``LACKED_TOOLS_FILE`` per agent, tool
     and time. A listing outside a session is a check's, before play or before a notice: no agent held it.

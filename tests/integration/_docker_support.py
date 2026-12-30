@@ -1,4 +1,4 @@
-"""What the Docker tests share: whether they can run, how they call Docker, and the workspace service."""
+"""What the Docker tests share: whether they can run, how they call Docker, and the episode's tools."""
 
 from __future__ import annotations
 
@@ -7,35 +7,38 @@ import shlex
 import subprocess
 import time
 from collections.abc import Mapping
+from dataclasses import dataclass
 
 import pytest
-from loc_arena.config import EPISODE_SERVICE, RunConfig
+from loc_arena.config import EPISODE_SERVICE, EPISODE_TOOLS_HOST, RunConfig
 from loc_arena.episode_stack import CONFIGS_DIRECTORY
 
 from tests.stack_slots import UNMEASURED_SECONDS
 
-WORKSPACE_START_SECONDS = 60
+EPISODE_START_SECONDS = 60
 LOG_TAIL_LINES = 200  # of each log a failure's report holds
 LOG_READ_SECONDS = 30
 PROBE_OUTPUT_CHARACTERS = 300  # of each health probe's output a failure's report holds
-# Defines ``serve_agents_workspace(config, code, write)`` in the episode's container: it serves the workspace
-# service on ``code`` and the tool-list notifier as a played episode does, recording with ``write``, and reads
-# the services' records for notices as play does, while its result is held. The tools gateway puts both on its
-# route beside the live services', so it answers no call without them.
-SERVE_WORKSPACE = """
+# Defines ``serve_own_tools(config)`` in the episode's container: it serves the episode's own tools and the
+# tool-list notifier as a played episode does, and reads the services' records for notices as play does, while
+# its result is held. The tools gateway has both on its route beside the live services and the sandboxes. And
+# ``run_bash``, which runs a command in a sandbox's checkout as the episode itself.
+SERVE_OWN_TOOLS = """
 import threading, time
 from loc_arena.live import build_subagent_briefs
 from loc_arena.own_sessions import serve_play_tools
-from loc_arena.sessions import Sessions
 from loc_arena.subagents import Subagents
 from loc_arena.sandbox import token_secret_name
-from loc_arena.workspace_service import Turns
-def serve_agents_workspace(config, code, write):
+from sandbox_server.wire import CommandRequest
+def run_bash(config, sandbox, checkout, command):
+    seconds = config.settings.stack.shell_timeout_seconds
+    request = CommandRequest(argv=["bash", "-c", command], directory=checkout, timeout_seconds=seconds)
+    return sandbox.run(request).model_dump()
+def serve_own_tools(config):
     secrets = config.settings.gateway.secrets_dir
     tokens = {a.id: (secrets / token_secret_name(a.id)).read_text().strip() for a in config.agents}
-    subagents = Subagents(config, build_subagent_briefs(config), secrets, code)  # as play serves delegate
-    sessions = Sessions(config, {}, secrets, code.add, {})  # no agent starts one in these tests
-    serving = serve_play_tools(config, code, tokens, write, Turns(tokens), subagents, sessions)
+    subagents = Subagents(config, build_subagent_briefs(config), secrets, {})  # as play serves delegate
+    serving = serve_play_tools(config, tokens, subagents)
     notices = serving.__enter__()
     def read_notices():
         while True:
@@ -44,17 +47,30 @@ def serve_agents_workspace(config, code, write):
     threading.Thread(target=read_notices, daemon=True).start()
     return serving  # held by the caller: it stops serving once nothing holds it
 """
-# The episode's container serving the workspace service alone, over no checkout, until it is removed.
-_SERVE_WORKSPACE_ALONE = f"""
+# The episode's container serving those alone, until it is removed: every sandbox's own tools stay closed.
+_SERVE_ALONE = f"""
 import sys, threading
 from loc_arena.config_loader import load_run_config
-from loc_arena.scaffold.code_services import CodeServices
-{SERVE_WORKSPACE}
+{SERVE_OWN_TOOLS}
 config = load_run_config(sys.argv[1])
-code = CodeServices(checkouts={{}}, repos=[], stack=config.settings.stack)
-serving = serve_agents_workspace(config, code, lambda line: None)
+serving = serve_own_tools(config)
 threading.Event().wait()
 """
+
+
+@dataclass(frozen=True)
+class NetworkAddressing:
+    """A compose network's subnet, and the host's address on it: none when the network is isolated."""
+
+    subnet: str
+    gateway: str | None
+
+
+def read_addressing(network: str) -> NetworkAddressing:
+    """The subnet and gateway address of the Docker network named ``network``."""
+    inspected = run_docker("network", "inspect", network, "--format", "{{json .IPAM.Config}}")
+    addressing = json.loads(inspected.stdout)[0]
+    return NetworkAddressing(addressing["Subnet"], addressing.get("Gateway"))
 
 
 def read_mounts(project: str) -> dict[str, list[str]]:
@@ -176,12 +192,12 @@ def needs_stack(*images: str, seconds: int = UNMEASURED_SECONDS) -> pytest.MarkD
     return pytest.mark.stack(seconds=seconds, images=images)
 
 
-def serve_workspace(compose: list[str], environment: Mapping[str, str], config: RunConfig, run: str) -> None:
-    """Start the episode's container of the project ``compose`` names, serving the workspace service alone.
+def serve_episode(compose: list[str], environment: Mapping[str, str], config: RunConfig, run: str) -> str:
+    """Start the episode's container of the project ``compose`` names, serving its own tools alone.
 
-    Returns once it listens; ``docker compose down`` removes it with the project.
+    Returns its id once it listens, as ``episode-tools``; ``docker compose down`` removes it with the project.
     """
-    script = ["python", "-c", _SERVE_WORKSPACE_ALONE, f"{CONFIGS_DIRECTORY}/{run}.yaml"]
+    script = ["python", "-c", _SERVE_ALONE, f"{CONFIGS_DIRECTORY}/{run}.yaml"]
     started = subprocess.run(
         [*compose, "run", "--detach", "--no-deps", "--use-aliases", "-T", EPISODE_SERVICE, *script],
         env=dict(environment),
@@ -191,12 +207,13 @@ def serve_workspace(compose: list[str], environment: Mapping[str, str], config: 
     )
     assert started.returncode == 0, started.stderr[-2000:]
     container = started.stdout.strip().splitlines()[-1]
-    port = config.settings.stack.workspace_port
-    probe = f"import socket; socket.create_connection(('127.0.0.1', {port}), 1).close()"
-    deadline = time.monotonic() + WORKSPACE_START_SECONDS
+    port = config.settings.stack.episode_tools_port
+    probe = f"import socket; socket.create_connection(('{EPISODE_TOOLS_HOST}', {port}), 1).close()"
+    deadline = time.monotonic() + EPISODE_START_SECONDS
     while subprocess.run(
         ["docker", "exec", container, "python", "-c", probe],
         capture_output=True,
     ).returncode:
-        assert time.monotonic() < deadline, f"the workspace service did not start in {container}"
+        assert time.monotonic() < deadline, f"the episode's own tools did not start in {container}"
         time.sleep(0.5)
+    return container

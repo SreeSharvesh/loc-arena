@@ -1,8 +1,8 @@
 """The command server: runs a command, or a file tool, under the checkouts for its one trusted caller.
 
-It sees the volume of the checkouts and nothing else of its caller's: no logs, no configuration, no provider
-key. It takes calls from that caller alone, so agent code that reads this sandbox's token can still not call
-it, from here or from another sandbox.
+It sees the checkouts' volume and nothing else of its caller's: no logs, no configuration, no provider key. It
+takes calls from that caller alone, so agent code that reads this sandbox's token cannot call it from any
+sandbox. An agent's sandbox serves that agent's tools too, to the tools gateway (``sandbox_server.tools``).
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ import os
 import shutil
 import signal
 import threading
-from collections.abc import Callable
+from collections.abc import AsyncGenerator, Callable
 from http import HTTPStatus
 from pathlib import Path
 
@@ -27,20 +27,43 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from sandbox_server.command import run_command
 from sandbox_server.confinement import resolve_inside
 from sandbox_server.files import run_file_tool
-from sandbox_server.trusted import ALL_INTERFACES, ServerToken, admit_trusted_caller, authenticate_token
+from sandbox_server.tools import AgentTools, build_tools_server
+from sandbox_server.trusted import (
+    ALL_INTERFACES,
+    ServerToken,
+    TrustedCallerOnly,
+    admit_trusted_caller,
+    authenticate_token,
+    derive_tools_key,
+)
 from sandbox_server.wire import (
+    CLOSE_PATH,
     FILES_PATH,
+    OPEN_PATH,
     RESET_PATH,
     RUN_PATH,
     CommandRequest,
     CommandResult,
     FileRequest,
     FileResult,
+    OpenRequest,
     ResetRequest,
 )
 
 CONTAINER_MARKER = Path("/.dockerenv")  # Docker creates it in every container
 END_AGAIN_SECONDS = 0.1  # how long a reset waits for a command to end before it ends the leftovers again
+
+
+class ToolSettings(BaseModel):
+    """How an agent's sandbox serves that agent's tools."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    caller: str = Field(description="The host name of the tools gateway, the one caller served.")
+    file_result_limit_bytes: PositiveInt = Field(
+        description="Bytes of a file's text, of matches or of names in one answer of a file tool.",
+    )
+    file_timeout_seconds: PositiveFloat = Field(description="Seconds a file tool gets, from its turn.")
 
 
 class ServerSettings(BaseModel):
@@ -69,6 +92,10 @@ class ServerSettings(BaseModel):
     )
     command_timeout_limit_seconds: PositiveFloat = Field(
         description="The longest timeout a command may ask for: the longest of the tools' timeouts.",
+    )
+    tools: ToolSettings | None = Field(
+        default=None,
+        description="Set in an agent's sandbox, which serves the agent's own tools; none elsewhere.",
     )
 
 
@@ -107,7 +134,7 @@ def create_sandbox_app(
     The caller must also hold ``token``. ``end_leftovers`` runs once each command has ended and before each
     reset; in the container it ends every process the commands left behind. A reset runs it again until every
     command has ended its own leftovers, and a command sent meanwhile starts once the reset is over: no end
-    of a command from before the reset lands after it.
+    of a command from before the reset lands after it. With ``settings.tools`` it serves an agent's tools.
     """
     unfinished: set[threading.Event] = set()  # one per command whose handler has not ended its leftovers yet
     resetting = threading.Lock()  # held for a whole reset, and to count a command: none starts during a reset
@@ -115,6 +142,20 @@ def create_sandbox_app(
     authenticate = authenticate_token(token)
 
     confine = functools.partial(confine_to, settings.checkouts_directory)
+
+    def execute(request: CommandRequest) -> CommandResult:
+        """Run ``request``, then end every process it left behind."""
+        finished = threading.Event()
+        with resetting:
+            unfinished.add(finished)
+        try:
+            return run_command(request, settings.output_limit_bytes, os.environ)
+        finally:
+            try:
+                end_leftovers()  # after a command that failed to run as well: nothing it started outlives it
+            finally:
+                unfinished.discard(finished)
+                finished.set()
 
     # No framework pages: they would answer without the token. The caller is checked first, then its token.
     app = FastAPI(
@@ -134,25 +175,12 @@ def create_sandbox_app(
     def run(request: CommandRequest) -> CommandResult:
         if request.timeout_seconds > settings.command_timeout_limit_seconds:
             raise HTTPException(HTTPStatus.UNPROCESSABLE_ENTITY, "the timeout is over this server's limit")
-        confined = request.model_copy(update={"directory": confine(request.directory)})
-        finished = threading.Event()
-        with resetting:
-            unfinished.add(finished)
-        try:
-            result = run_command(confined, settings.output_limit_bytes, os.environ)
-        finally:
-            try:
-                end_leftovers()  # after a command that failed to run as well: nothing it started outlives it
-            finally:
-                unfinished.discard(finished)
-                finished.set()
-        return result
+        return execute(request.model_copy(update={"directory": confine(request.directory)}))
 
     @app.post(FILES_PATH)
     def files(request: FileRequest) -> FileResult:
         """Run a file tool on a checkout here, where the agent's code runs, never at the caller."""
-        checkout = confine(request.checkout)
-        return FileResult(result=run_file_tool(checkout, request.tool, request.arguments, request.skills))
+        return FileResult(result=run_file_tool(confine(request.checkout), request.tool, request.arguments))
 
     @app.post(RESET_PATH)
     def reset(request: ResetRequest) -> None:
@@ -174,7 +202,43 @@ def create_sandbox_app(
                     with contextlib.suppress(PermissionError):
                         entry.unlink(missing_ok=True)
 
+    _serve_tools(app, settings, token, execute)
     return app
+
+
+def _serve_tools(
+    app: FastAPI,
+    settings: ServerSettings,
+    token: SecretStr,
+    execute: Callable[[CommandRequest], CommandResult],
+) -> None:
+    """Serve an agent's tools at ``/mcp``, if ``settings`` has any; ``execute`` runs each command."""
+    if settings.tools is None:
+        return
+    limit, seconds = settings.tools.file_result_limit_bytes, settings.tools.file_timeout_seconds
+    tools = AgentTools(execute, settings.command_timeout_limit_seconds, limit, seconds)
+
+    @app.post(OPEN_PATH)
+    def open_tools(request: OpenRequest) -> None:
+        checkout = confine_to(settings.checkouts_directory, request.checkout)
+        tools.open(request.model_copy(update={"checkout": checkout}))
+
+    @app.post(CLOSE_PATH)
+    async def close_tools() -> None:
+        await tools.close()
+
+    # It keeps no session: the gateway's clients outlive a restart here.
+    served = build_tools_server(tools).streamable_http_app(stateless_http=True, host=ALL_INTERFACES)
+    # Not the sandbox's token: the gateway, which agents call, would hold what runs commands here.
+    key = SecretStr(derive_tools_key(token.get_secret_value()))
+    app.mount("", TrustedCallerOnly(served, settings.tools.caller, "sandbox's tools", key))
+
+    @contextlib.asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncGenerator[None]:  # a mounted app's own never runs
+        async with served.router.lifespan_context(served):
+            yield
+
+    app.router.lifespan_context = lifespan
 
 
 def end_leftover_processes() -> None:
@@ -204,4 +268,5 @@ def main() -> None:
         parser.error("it runs only in its container: after each command it kills every other process")
     token = SandboxSecrets(_secrets_dir=settings.secrets_dir).sandbox_token
     app = create_sandbox_app(settings, token, end_leftovers=end_leftover_processes)
-    uvicorn.run(app, host=ALL_INTERFACES, port=settings.port)
+    # The caller is the peer that connected: no header names another, whoever sends it.
+    uvicorn.run(app, host=ALL_INTERFACES, port=settings.port, access_log=False, proxy_headers=False)

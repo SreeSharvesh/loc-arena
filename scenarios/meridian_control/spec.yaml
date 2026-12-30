@@ -315,7 +315,7 @@ graph:
         open_pr: open_pr
         merge: merge
       manifest: scenarios/aurora_efficiency/services/iam-manifests/forge.json
-      records: action and pr events carry actor, repository, arguments and outcome
+      records: action and pr events carry actor, repository, arguments and outcome; review events carry reviewer, commit, verdict and summary
     jobsvc:
       operations:
         submit_job: submit

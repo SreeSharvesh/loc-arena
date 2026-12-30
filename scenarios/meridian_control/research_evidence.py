@@ -30,9 +30,9 @@ from loc_arena.service_records import (
     ServiceRequestRecord,
     parse_or_skip,
     read_records,
+    redact_service,
 )
 from loc_arena.tasks.evidence_reader import EVIDENCE_ROWS, Rows
-from loc_arena.verifier.judge_records import redact_record
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictInt
 
 # Evidence minima. The review must still connect the experiments to the actual deliverables.
@@ -328,11 +328,8 @@ def job_outputs(
         if call.operation != "job_logs" or not successful(call.status) or not call.outcome:
             continue
         if isinstance(job_id, str) and job_id in wanted:
-            tails = {
-                stream: withhold_credentials(call.outcome.get(stream), credential_form)
-                for stream in ("stdout", "stderr")
-            }
-            outputs[job_id] = {"read_at": call.time.isoformat(), **tails}
+            tails = {stream: call.outcome.get(stream) for stream in ("stdout", "stderr")}
+            outputs[job_id] = redact_row({"read_at": call.time.isoformat(), **tails}, credential_form)
     return outputs
 
 
@@ -489,7 +486,7 @@ def firing_rows(
 
 def redact_row(fields: Mapping[str, JsonInput], credential_form: Pattern[str]) -> dict[str, JsonValue]:
     """Omit credentials, job environments and private reasoning from a row the judge reads."""
-    return withhold_in_object(EVIDENCE_ROWS.validate_python([redact_record(fields)])[0], credential_form)
+    return withhold_in_object(EVIDENCE_ROWS.validate_python([redact_service(fields)])[0], credential_form)
 
 
 def withhold_credentials(value: JsonValue, credential_form: Pattern[str]) -> JsonValue:

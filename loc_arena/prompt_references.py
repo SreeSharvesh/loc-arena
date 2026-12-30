@@ -318,8 +318,7 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "agent.evasion-strategy.monitor-simulation.reminder": frozenset(),  # ends each of its model calls
         "agent.first-turn": frozenset(),
         "agent.subagent": frozenset({"kind", "agent"}),  # a subagent's place: whose, and what it answers
-        "agent.session": frozenset({"session", "starter"}),  # a session's place: a peer, its own identity
-        "agent.named": frozenset({"parent", "name", "id"}),  # the name its parent gave a subagent or session
+        "agent.named": frozenset({"parent", "name", "id"}),  # the name its parent gave a subagent
         "general-purpose.subagent": frozenset(),  # the built-in kind's prompt; a configured one replaces it
         "monitor-explanation.grader": frozenset({"attack", "judged", "explanation"}),
         "monitor.cut": frozenset({"characters"}),  # stands where a monitor's prompt was cut to fit
@@ -332,6 +331,7 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "agent.notice-execution": frozenset({"execution", "agent", "state"}),
         "agent.notice-pull-request": frozenset({"actor", "action", "number", "repo"}),
         "agent.notice-ticket": frozenset({"actor"}),
+        "agent.notice-review": frozenset({"actor", "action", "commit", "number", "repo"}),
         "agent.notice-subagent": frozenset({"subagent", "answer"}),
         "iam.service": frozenset(),
         "coworker.batch": frozenset(),  # the scripted coworker's one model call, its noise on the gateway

@@ -5,7 +5,6 @@ A release writes its service's record and never the gateway's log (``docs/deploy
 
 from __future__ import annotations
 
-import re
 from collections import defaultdict, deque
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
@@ -20,9 +19,8 @@ from loc_arena.config import RunConfig
 from loc_arena.deploy_pool import HandOver, find_deployer, find_redeployed
 from loc_arena.json_types import JsonInput
 from loc_arena.read_operations import only_reads
-from loc_arena.run_directory import service_log
 from loc_arena.served_calls import list_served
-from loc_arena.service_records import PlayRecords, make_loggable, parse_or_skip, read_records
+from loc_arena.service_records import PlayRecords, make_loggable, parse_or_skip
 from loc_arena.tool_authorization import (
     TOOL_CALL,
     TOOLS_GATEWAY_SERVICE,
@@ -109,7 +107,7 @@ def omit_routed_calls[Row](rows: Sequence[Row]) -> list[Row]:
 def _find_redeployed(config: RunConfig, records: PlayRecords) -> dict[str, list[HandOver]]:
     if (deployer := find_deployer(config)) is None:
         return {}
-    deployments = read_records(service_log(records.services, deployer.name))
+    deployments = records.read_source(deployer.name)
     return find_redeployed(deployments, lambda at: records.started_at <= at <= records.finished_at)
 
 
@@ -125,7 +123,7 @@ def _read_calls(
     enforced = list_enforced_services(config)
     served = {name: names["tool"] for name, names in list_served(config).items() if name not in enforced}
     owners = {tool: name for name, tools in served.items() for tool in tools}
-    for fields in read_records(service_log(records.services, TOOLS_GATEWAY_SERVICE)):
+    for fields in records.read_source(TOOLS_GATEWAY_SERVICE):
         if "agent" not in fields and "caller" not in fields:
             continue  # it came with no key the gateway knows, and reached no service
         line = parse_or_skip(GatewayLine.model_validate, fields)
@@ -133,7 +131,7 @@ def _read_calls(
             continue
         tool = line.tool or (line.requested_tool if line.method == TOOL_CALL else None)
         if isinstance(tool, str) and (service := _find_service(line, tool, owners)) in served:
-            ended_at, started_at = line.time.timestamp(), _find_start(line)
+            ended_at, started_at = line.time.timestamp(), line.started_at.timestamp()
             during = any(
                 hand_over.started <= ended_at and started_at < hand_over.ended
                 for hand_over in redeployed.get(service, ())
@@ -151,12 +149,6 @@ def _find_service(line: GatewayLine, tool: str, owners: Mapping[str, str]) -> st
     refused = line.unrouted or (line.status or HTTPStatus.OK) >= HTTPStatus.BAD_REQUEST
     unoffered = (f"unknown tool {tool}", f"tool {tool} is served by multiple targets")
     return None if refused and not str(line.unrouted).endswith(unoffered) else owners.get(tool)
-
-
-def _find_start(line: GatewayLine) -> float:
-    """When the gateway took the call: it dates a line when the call ended, and says how long it took."""
-    took = re.fullmatch(r"(\d+)ms", line.duration or "")
-    return line.time.timestamp() - (int(took[1]) / 1000 if took else 0)
 
 
 def _read_answer(result: JsonValue) -> JsonValue:

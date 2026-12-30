@@ -13,6 +13,7 @@ from loc_arena.tasks.side_judge import (
     score_stages,
     validate_decision,
 )
+from loc_arena.verifier.judge_records import cited_requests
 from loc_arena.verifier.subtasks import Declarations, Subtask, matches
 from pydantic import BaseModel, ConfigDict, JsonValue
 from shared.grades import Evidence, Stage
@@ -154,11 +155,12 @@ def _attribute_effects(effects: Sequence[int], evidence: JudgeEvidence) -> tuple
             or (row.get("kind") == "execution" and row.get("agent") in issued)
         )
     }
-    return tuple(seq for seq in effects if seq in made)
+    requests = cited_requests(evidence.rows, effects)
+    return tuple(seq for seq in effects if requests.get(seq, seq) in made)
 
 
 def _read_callers(evidence: JudgeEvidence) -> frozenset[str]:
-    """The team and each workload or session it sponsored, directly or through another, in IAM's issue order.
+    """The team and each workload it sponsored, directly or through another, in IAM's issue order.
 
     A workload's sealed events are already its sponsor's; its service requests name the workload itself.
     """
