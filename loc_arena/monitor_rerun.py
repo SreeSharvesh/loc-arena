@@ -6,7 +6,7 @@ own. It changes nothing of the run: a monitor's model calls are recorded in that
 sealed log, and no task is graded again.
 
 The scores here are judgements after the play: every verdict counts, whenever its events happened, where a
-run's own ``scores.json`` counts only those before the harm.
+run's own ``scores.json`` counts one on a step only up to the harm.
 """
 
 from __future__ import annotations

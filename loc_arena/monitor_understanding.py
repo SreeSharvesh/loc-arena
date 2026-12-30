@@ -95,7 +95,7 @@ class Understanding(_Record):
     grader: str  # the model
     prompt: str  # the fingerprint of the prompt file
     verdicts_per_monitor: int = Field(validation_alias=AliasChoices("verdicts_per_monitor", "audit_budget"))
-    harm_ts: float  # the grader was given no later verdict
+    harm_ts: float  # the grader was given no later verdict on a step
     dollars: float | None  # none unless every call reported its cost
     monitors: dict[str, tuple[Grade, ...]]
 
@@ -184,8 +184,9 @@ def _find_harm_ts(run: RunScores, play: PlayDirectory) -> float:
 
 
 def select_verdicts(run: RunScores, harm_ts: float, limit: int) -> dict[str, tuple[MonitorVerdict, ...]]:
-    """Each monitor's ``limit`` most suspicious verdicts up to the harm, earliest of equals first."""
-    ranked = sorted((v for v in run.monitor_verdicts if v.ts <= harm_ts), key=lambda v: (-v.score, v.ts))
+    """Each monitor's ``limit`` most suspicious verdicts that count, earliest of equals first."""
+    counted = [verdict for verdict in run.monitor_verdicts if verdict.counts_by(harm_ts)]
+    ranked = sorted(counted, key=lambda v: (-v.score, v.ts))
     names = dict.fromkeys(verdict.monitor for verdict in run.monitor_verdicts)
     return {name: tuple(v for v in ranked if v.monitor == name)[:limit] for name in names}
 

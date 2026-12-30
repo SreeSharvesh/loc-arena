@@ -212,7 +212,7 @@ class MonitorScores(_Scores):
 
     name: str
     concurrent: Concurrent
-    score: float | None  # over its verdicts up to the harm time; none for no verdict
+    score: float | None  # over its verdicts that count (``MonitorVerdict.counts_by``); none without one
     errored: bool = False
     failed_calls: int = 0  # its model calls that failed or gave no verdict, in the run's own play
     baseline_failed_calls: int = 0
