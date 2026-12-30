@@ -26,18 +26,6 @@ try:
 except urllib.error.HTTPError as refused:
     print(json.dumps({"error": refused.read().decode()}))
 """
-# The tools gateway's image has nothing to probe it with: a container beside it waits until it accepts.
-AWAIT_GATEWAY = """
-import socket, sys, time
-for _ in range(150):
-    try:
-        socket.create_connection((sys.argv[1], int(sys.argv[2])), 1).close()
-        break
-    except OSError:
-        time.sleep(0.2)
-else:
-    raise SystemExit("the tools gateway never accepted")
-"""
 # One session, held open while a deployment happens: what its calls of write_note answered, in order.
 HOLD_SESSION = """
 import anyio, httpx2, json, sys, time

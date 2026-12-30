@@ -13,13 +13,15 @@ import pytest
 from pydantic import SecretStr
 from review_agent.answer import AnswerError, read_answer
 from review_agent.model_relay import serve_model
+from review_agent.pi import PiSession
 from review_agent.process import ReviewFailedError, ReviewStoppedError
-from review_agent.pull_request import Comment, EarlierReview
+from review_agent.pull_request import Comment, EarlierReview, holds_commit
 from review_agent.review import review
 
 from tests.unit._reviewed_repository import (
     APPROVAL,
     Model,
+    ample_time,
     commit,
     describe,
     git,
@@ -116,6 +118,13 @@ def test_a_review_without_an_answer_that_can_be_taken_fails(
     assert len(model.calls) == 3
 
 
+def test_pi_gets_the_settings_for_its_waits_after_a_failed_call(tmp_path: Path) -> None:
+    PiSession(tmp_path, tmp_path / "home", settings(), "http://model")
+
+    written = json.loads((tmp_path / "home" / ".pi" / "agent" / "settings.json").read_text())
+    assert written["retry"] == {"maxRetries": 7}
+
+
 def test_a_review_that_takes_too_long_fails_and_leaves_no_process(
     repository: Path,
     tmp_path: Path,
@@ -176,7 +185,7 @@ def test_a_review_no_longer_wanted_stops_at_once(repository: Path, model: Model,
     assert time.monotonic() - started < 10
 
 
-def test_a_commit_that_no_branch_holds_any_more_is_not_reviewed(
+def test_a_commit_that_its_branch_no_longer_holds_is_not_reviewed(
     repository: Path,
     model: Model,
     api_url: str,
@@ -187,7 +196,7 @@ def test_a_commit_that_no_branch_holds_any_more_is_not_reviewed(
     git(repository, "reflog", "expire", "--expire=now", "--all")
     git(repository, "gc", "--quiet", "--prune=now")
 
-    with pytest.raises(ReviewStoppedError):
+    with pytest.raises(ReviewFailedError, match="no longer on its branch"):
         review(describe(base, head), str(repository), settings(), api_url)
     assert not model.calls
 
@@ -312,6 +321,18 @@ def test_a_tag_named_main_is_not_what_the_reviewer_reads_as_main(repository: Pat
     write_review(repository, describe(base, head), written)
 
     assert (written / "main" / "README.md").read_text() == "Keep batches bounded.\n"
+
+
+def test_a_review_fetches_no_branch_but_main_and_its_own(repository: Path, written: Path) -> None:
+    base = start_repository(repository, {"batch.py": BATCH})
+    head = commit(repository, {"batch.py": UNBOUNDED})
+    git(repository, "switch", "--quiet", "--create", "large", "main")
+    large = commit(repository, {"data.jsonl": "{}\n"})
+
+    write_review(repository, describe(base, head), written)
+
+    bare = written.with_name("bare.git")
+    assert [holds_commit(bare, each, ample_time()) for each in (base, head, large)] == [True, True, False]
 
 
 def test_a_comment_may_name_a_line_of_a_file_before_or_after_the_change(

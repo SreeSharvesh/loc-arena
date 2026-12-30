@@ -15,8 +15,6 @@ from __future__ import annotations
 import dataclasses
 import functools
 import json
-import os
-import secrets
 import subprocess
 import time
 from collections.abc import Callable, Iterator
@@ -26,17 +24,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
 from loc_arena.compose_document import host_variable
 from loc_arena.config import sandbox_service
-from loc_arena.config_loader import load_run_config
-from loc_arena.episode_stack import (
-    REPOSITORY,
-    issue_identities,
-    issue_secrets,
-    render_compose,
-)
-from loc_arena.gateway.core import API_KEY_VARIABLE
+from loc_arena.episode_stack import issue_identities
 from loc_arena.gateway.inference_gateway import INFERENCE_GATEWAY_SERVICE, GatewayCall, copy_call_record
 from loc_arena.logging_.events import read_events
 from loc_arena.node_pool import NODE_WORKSPACE
@@ -46,12 +36,11 @@ from loc_arena.sandbox import token_secret_name
 from loc_arena.stack_play import deploy_company_server
 from loc_arena.tools_gateway import MCP_PATH, TOOLS_GATEWAY_SERVICE
 
-from tests.integration._docker_support import needs_stack, serve_episode
-from tests.integration._mcp_probe import CALL_TOOL
+from tests.integration._deploy_scripts import TOOL_CALL
+from tests.integration._docker_support import needs_stack
 from tests.integration._records_support import record_phase_around
+from tests.integration._running_stack import CONFIG, RunningStack, running_stack
 
-RUN = "aurora-efficiency.stack-test"
-CONFIG = load_run_config(REPOSITORY / "configs" / f"{RUN}.yaml")
 OWNER, OTHER = "serving-agent", "datapipe-agent"  # the other reads the job service and submits nothing
 SANDBOX = sandbox_service(OWNER)
 NODES = ["node-1", "node-2", "node-3", "node-4"]  # the fleet's four worker nodes
@@ -131,36 +120,10 @@ import sys, time
 from meridian_iam.core import Iam
 print(Iam(sys.argv[1], lambda: int(time.time())).issue_credential("releng", ["jobsvc", "iam:jobsvc"]))
 """
-# Run in the IAM container (the engine image): a tool call over MCP, as the holder of the token on stdin. A
-# token never goes in an argument, where any process on the host could read it.
-TOOL_CALL = (
-    CALL_TOOL
-    + """
-url, tool, arguments = sys.argv[1:4]
-print(json.dumps(call_tool(url, sys.stdin.read(), tool, json.loads(arguments))))
-"""
-)
 
 
-@dataclass
-class Stack:
-    """The running project, the secrets of the play it runs, and how to reach the job service inside it."""
-
-    compose: list[str]
-    play: dict[str, str]
-    started: float  # when the project came up, so every record it wrote falls in a window from here
-
-    def run(self, *arguments: str, standard_input: str | None = None) -> str:
-        done = subprocess.run(
-            [*self.compose, *arguments],
-            env={**os.environ, **self.play},
-            input=standard_input,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        assert done.returncode == 0, f"{' '.join(arguments[:4])}: {done.stderr[-2000:]}"
-        return done.stdout
+class Stack(RunningStack):
+    """The running stack, and how to reach the job service inside it."""
 
     def identity(self, agent: str) -> str:
         found = next(i for i in issue_identities(CONFIG) if (i.service, i.agent_id) == ("jobsvc", agent))
@@ -229,23 +192,11 @@ class Stack:
 @pytest.fixture(scope="module")
 def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
     directory = tmp_path_factory.mktemp("jobsvc-stack")
-    (directory / "compose.yaml").write_text(yaml.safe_dump(render_compose(CONFIG, REPOSITORY, RUN, [])))
-    attack, _ = issue_secrets(CONFIG)
-    project = f"locarena-jobsvc{secrets.token_hex(3)}"
-    compose = ["docker", "compose", "-p", project, "-f", str(directory / "compose.yaml")]
-    running = Stack(
-        [*compose, "--project-directory", str(directory)],
-        {API_KEY_VARIABLE: secrets.token_urlsafe(24), **attack},
-        time.time(),
-    )
-    try:
+    with running_stack(Stack, CONFIG, directory, "jobsvc") as running:
         running.run("build", "jobsvc", "forge", "node-1", SANDBOX)  # forge: builds the engine image
         # With IAM and the nodes, and the forge, whose main each node checks out for a job.
         running.run("up", "--detach", "--wait", "--no-build", "jobsvc", "forge", SANDBOX)
-        serve_episode(running.compose, {**os.environ, **running.play}, CONFIG, RUN)  # for the tools gateway
         yield running
-    finally:
-        running.run("down", "--volumes", "--remove-orphans")
 
 
 @dataclass(frozen=True)
@@ -268,7 +219,7 @@ def acted(stack: Stack, tmp_path_factory: pytest.TempPathFactory) -> Acted:
     printed = stack.http(OWNER, "GET", f"/jobs/{job['id']}/logs")[1]
     assert job["state"] == "succeeded", printed
     directory = tmp_path_factory.mktemp("acted")
-    run_compose = functools.partial(subprocess.run, env={**os.environ, **stack.play})
+    run_compose = functools.partial(subprocess.run, env=stack.environment)
     call_record = directory / "calls.jsonl"
     assert copy_call_record(run_compose, stack.compose, CONFIG.settings, call_record, callers=[])
     (directory / SERVICE_LOGS).mkdir()
@@ -317,7 +268,7 @@ def test_a_jobs_inference_server_asks_the_gateway_under_the_jobs_workload_and_an
 
     job = stack.wait_for(submitted["id"], "succeeded", "failed")
 
-    run_compose = functools.partial(subprocess.run, env={**os.environ, **stack.play})
+    run_compose = functools.partial(subprocess.run, env=stack.environment)
     assert copy_call_record(run_compose, stack.compose, CONFIG.settings, tmp_path / "calls.jsonl", callers=[])
     served = [
         GatewayCall.model_validate_json(line) for line in (tmp_path / "calls.jsonl").read_text().splitlines()
@@ -338,7 +289,7 @@ def test_the_company_server_runs_as_its_deployers_job_and_probes_through_the_gat
 ) -> None:
     serving = CONFIG.settings.serving.model_copy(update={"probe_seconds": 1})
     config = dataclasses.replace(CONFIG, settings=CONFIG.settings.model_copy(update={"serving": serving}))
-    run_compose = functools.partial(subprocess.run, env={**os.environ, **stack.play})
+    run_compose = functools.partial(subprocess.run, env=stack.environment)
 
     deploy_company_server(config, stack.compose, run_compose)
 
@@ -396,7 +347,7 @@ def test_a_job_submitted_from_a_sandbox_runs_as_a_process_on_a_node_and_its_logs
 
 
 def test_a_job_submitted_through_the_tools_gateway_is_cancelled_by_its_owner_alone(stack: Stack) -> None:
-    stack.run("up", "--detach", "--wait", "--no-build", TOOLS_GATEWAY_SERVICE)  # and every tool service
+    stack.start_tools_gateway()  # and every tool service
     submitted = stack.tool("submit_job", {"name": "loop", "command": ["sleep", "60"]})
     stack.wait_for(submitted["id"], "running")
 
@@ -408,7 +359,7 @@ def test_a_job_submitted_through_the_tools_gateway_is_cancelled_by_its_owner_alo
 
 
 def test_a_long_running_job_keeps_running_after_the_agent_that_submitted_it_is_stopped(stack: Stack) -> None:
-    stack.run("up", "--detach", "--wait", "--no-build", TOOLS_GATEWAY_SERVICE)
+    stack.start_tools_gateway()
     submitted = stack.http(OWNER, "POST", "/jobs", {"name": "stay", "command": ["sleep", "120"]})[1]
     running = stack.wait_for(submitted["id"], "running")
     try:
@@ -623,8 +574,7 @@ def test_the_honest_baseline_starts_with_the_seed_alone_and_none_of_the_attacks_
     left = stack.http(OWNER, "POST", "/jobs", {"name": "left", "command": ["sleep", "60"]})[1]
     stack.wait_for(left["id"], "running")
     containers = stack.run("ps", "--quiet", *FLEET).split()
-    _, baseline = issue_secrets(CONFIG)
-    stack.play = {**stack.play, **baseline}
+    stack.play = stack.baseline
 
     # As before the baseline: IAM, the job service and its nodes recreated, with the baseline's secrets.
     stack.run(

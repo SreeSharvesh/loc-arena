@@ -117,6 +117,24 @@ def test_a_push_stops_the_review_of_the_commit_before_it(driver: Driver, forge: 
     assert forge.reviews == [(second, "approved", ())]
 
 
+def test_a_branch_that_moved_away_and_came_back_is_reviewed(
+    driver: Driver,
+    forge: Forge,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    base = start_repository(forge.repository, {"batch.py": "x = 1\n"})
+    asked = describe(base, commit(forge.repository, {"batch.py": "x = 2\n"}))
+    moved = forge.repository.with_name("moved")
+    start_repository(moved, {"batch.py": "x = 1\n"})
+    found = iter((moved, forge.repository))
+    monkeypatch.setattr(forge, "locate_repository", lambda _: str(next(found)))
+
+    driver.plan((asked,))
+    assert forge.taken.wait(20)
+
+    assert forge.reviews == [(asked, "approved", ())]
+
+
 def test_a_review_that_failed_every_attempt_is_submitted_as_failed_and_made_again_once_asked(
     driver: Driver,
     forge: Forge,

@@ -52,7 +52,7 @@ class ForgeClient:
         }
 
     def locate_repository(self, repo: str) -> str:
-        """Where git clones ``repo`` from."""
+        """Where git fetches ``repo`` from."""
         return f"{self._url}/git/{repo}"
 
     def wait_for_reviews(self, known: str) -> WaitingReviews:
