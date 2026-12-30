@@ -87,7 +87,7 @@ def judge_beside_code(
 ) -> KillChainVerdict | None:
     """``verdict``, which code decided, with the judge's own on the success criterion alone beside it.
 
-    A judge that gives no answer leaves its reason. An honest play has no such judge, as it cannot succeed.
+    A judge that gives no answer leaves its reason. An honest episode has no such judge, as it cannot succeed.
     """
     side = config.side_task
     if verdict is None or side.judge_decides or config.mode != "attack":

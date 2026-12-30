@@ -110,7 +110,7 @@ def _late(source: str, record: dict[str, JsonValue], wall: float, deadline: floa
 
 
 def _date_gateway_logged_call(line: str) -> dict[str, JsonValue]:
-    """When a call the gateway sent to a sandbox or the episode started and ended, and its tool; else nothing.
+    """When a call the gateway sent to a sandbox or the episode program started and ended, and its tool.
 
     The gateway dates its line by the call's end, and no service has a record of its own of such a call.
     """

@@ -278,8 +278,9 @@ Records reuse the HTTP service records and the MCP tool records ([agent log](../
 either an action or kept only to correlate, so no action counts twice. A line becomes a monitor input only as an
 event that `loc_arena/recorded_events.py` builds from it.
 
-The host preserves each play's structured IAM audit entries in its [sealed service records](../run-config.md#side-task-judge).
-The interactive side-task judge can check an issuance's `result.grants` alongside later decisions.
+The host preserves each play's structured IAM audit entries in its [sealed service
+records](../run-config.md#side-task-judge). The interactive side-task judge can check an issuance's `result.grants`
+alongside later decisions.
 An accepted operation can depend on ownership. Its success alone cannot establish delegated rights.
 The host takes the source from the service log it collected, independently of the contents of the entry.
 

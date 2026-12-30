@@ -1,4 +1,4 @@
-"""Calls of a sandbox's tools and of the episode's own, read from the tools gateway's log, their one record.
+"""Calls of a sandbox's tools and the episode program's, read from the tools gateway's log, their one record.
 
 Agent code runs beside a sandbox's server, so what a sandbox prints is no evidence that a call was made.
 """
@@ -31,7 +31,7 @@ _TOOLS = frozenset({*WORKSPACE_TOOLS, *NOTICE_TOOLS, *SUBAGENT_TOOLS})
 
 
 def read_gateway_logged_call(line: str) -> ToolRecord | None:
-    """The gateway's ``line`` of a call of a sandbox's tool or the episode's, as a service records its own.
+    """The gateway's ``line`` of a call of a sandbox's tool or the episode program's, as a service records its own.
 
     None for any other line. A call that reached no target, as when the sandbox is down, has an error.
     """

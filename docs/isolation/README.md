@@ -110,7 +110,7 @@ for each managed service. The run config sets starting grants in `sandbox.rights
 A service built on the official MCP SDK writes one JSON line per tool call to stdout, in OpenTelemetry's names
 for an MCP tool call (`service_runtime/tool_records.py`). It holds the tool, its arguments, its result or
 error, the agent and the time. The tools gateway logs the same calls with the caller. Its log is the one
-record of the calls of a sandbox's tools and of the episode's own.
+record of the calls of a sandbox's tools and of the episode program's.
 
 When an episode ends, the host stops the sandboxes, so no agent code runs there after play. At the end of the
 last episode, it stops the runners and exports their traces from Phoenix ([agents

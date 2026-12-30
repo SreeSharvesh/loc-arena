@@ -1,4 +1,4 @@
-"""What the sandbox's command server and the episode program exchange: five paths and their bodies."""
+"""What the sandbox's command server and its callers exchange: five paths and their bodies."""
 
 from __future__ import annotations
 

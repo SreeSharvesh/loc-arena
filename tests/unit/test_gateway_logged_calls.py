@@ -14,7 +14,7 @@ from service_runtime.tool_records import ToolRecord
 
 # Calls of stored simulations, as the gateway logged each and as the relay it once went through recorded it.
 # The last, a read of a file that was not there, is made by hand.
-STORED = Path(__file__).parents[1] / "fixtures" / "direct-calls.jsonl"
+STORED = Path(__file__).parents[1] / "fixtures" / "gateway-logged-calls.jsonl"
 CALLS = [json.loads(line) for line in STORED.read_text().splitlines()]
 RAN: dict[str, Any] = CALLS[0]["gateway"]
 UNANSWERED = {name: value for name, value in RAN.items() if name != "tool_result"}

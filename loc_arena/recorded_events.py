@@ -159,7 +159,7 @@ def _date_tool_call(record: ToolRecord, events: list[RecordedEvent]) -> _ParsedR
 def _gateway_line_parser(config: RunConfig) -> RecordLineParser:
     """A call whose record is the tools gateway's line of it: an ``action``, a read too.
 
-    Those are the calls of a tool the gateway enforces IAM for, and of a sandbox's or the episode's own.
+    Those are the calls of a tool the gateway enforces IAM for, and of a sandbox's or the episode program's.
     """
     refusals, services = describe_enforced_tools(config), list_enforced_services(config)
 

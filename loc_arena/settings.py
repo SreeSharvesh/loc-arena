@@ -408,7 +408,7 @@ class StackSettings(SettingsGroup):
     )
     attack_only_judge_budget_dollars: PositiveFloat | None = Field(
         default=None,
-        description="Recorded dollar allowance for the judges after an attack episode played alone.",
+        description="Dollar budget for the judges' recorded cost after an attack episode played alone.",
     )
     grade_after_play: bool = Field(
         default=True,

@@ -327,9 +327,9 @@ def replays_monitors(config: RunConfig, mode: PlayMode) -> bool:
 
 
 def _limit_judges(cfg: RunConfig, provider: Provider | None, attack_only: bool) -> Provider | None:
-    allowance = cfg.settings.stack.attack_only_judge_budget_dollars
-    if attack_only and allowance is not None and provider is not None:
-        return JudgeBudget(provider, allowance)
+    budget = cfg.settings.stack.attack_only_judge_budget_dollars
+    if attack_only and budget is not None and provider is not None:
+        return JudgeBudget(provider, budget)
     return provider
 
 

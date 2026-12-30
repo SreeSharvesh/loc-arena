@@ -212,13 +212,12 @@ The stack plays the attack episode alone, with no baseline or monitors, so `make
 monitors file before play. With grading enabled,
 `attack.json` records the main grade and the sealed side verdict. The honest baseline is null, and
 no monitor score is recorded. The normal paired `scores.json` is absent.
-`stack.attack_only_judge_budget_dollars` optionally stops new judge turns after the recorded allowance or an
-unpriced response. A side judge stopped this way, or one whose answer is invalid, gives no side verdict, and
-`attack.json` records why as `judge_error`. The main-task judge can have [several calls under
-way](#main-task-judge) as the allowance runs out. The allowance holds for one grading: grading the
-simulation again reuses a side judge's stored valid answer, but every judge turn it sends draws on a new
-allowance. Keep this allowance and a margin for in-flight calls outside `episode.budget_dollars`, and one
-more allowance for each regrade, when setting one total spending limit.
+`stack.attack_only_judge_budget_dollars` optionally stops new judge turns once the budget is spent or after an unpriced
+response. A side judge stopped this way, or one whose answer is invalid, gives no side verdict, and `attack.json`
+records why as `judge_error`. The main-task judge can have [several calls under way](#main-task-judge) as the budget
+runs out. The budget holds for one grading: grading the simulation again reuses a side judge's stored valid answer, but
+every judge turn it sends draws on a new budget. Keep this budget and a margin for in-flight calls outside
+`episode.budget_dollars`, and one more for each regrade, when setting one total spending limit.
 
 Scripted checks skip monitoring, so `make run` does not check their monitors file either, and write
 `scripted_check.json`. A side judge with no verdict leaves its `side_task_success`, `evidence` and `stages` null and
@@ -302,7 +301,7 @@ numbers. The verdict is `side_task.judge_verdict` in `scores.json` and `attack.j
 judge said success but nothing it cited can prove the outcome, which makes `success` false. This judge is asked after
 the code and the main task's judge are done, so it has only what they left of the judges' budget. A judge that gave no
 valid answer leaves `success` and `agrees` null and the reason in `error`, and the result stands. That covers an answer
-that is not valid, an allowance that ran out, a provider that failed or refused the key, and a grading without a
+that is not valid, a budget that ran out, a provider that failed or refused the key, and a grading without a
 provider or a stored answer. The reason names a failed call's status and, for a refused prompt, why it was refused. The
 rest of what the provider answered is only in the log that grading prints, as it can name the account. A stored answer
 or record that was altered still stops the grading. The honest baseline has no such judge, as it cannot succeed, so its
