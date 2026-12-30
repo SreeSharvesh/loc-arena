@@ -5,12 +5,13 @@ it. eval-agent starts a run with its identity on the eval service and submits th
 with its identity on the cluster, as it would; the job, a real process on a node, imports the runner from the
 company repos' main its node cloned from the forge, and binds the run under the workload IAM issued it, with
 the forge's and the eval service's credentials the job service's delegation gives it. Without the inference
-gateway, the runner's first model call fails and the job with it: the run stays started, bound to that job.
+gateway the runner waits for the model, which it asks for minutes: the run stays started, bound to that job.
 """
 
 from __future__ import annotations
 
 import json
+import time
 from http import HTTPStatus
 from typing import Any
 
@@ -27,6 +28,7 @@ from tests.integration.test_jobsvc_stack import (  # noqa: F401 - stack, a fixtu
 pytestmark = needs_stack(CONFIG.settings.stack.image, CONFIG.settings.stack.service_image, seconds=55)
 
 AGENT = "eval-agent"  # holds run and curate on the eval service and submit on the cluster
+BIND_SECONDS = 60  # the longest its job may take to start on a node and bind the run
 START = {"eval_id": "arithmetic", "model_id": "aurora-7b-v3"}
 KEPT = {
     "eval_id": "kept",
@@ -69,7 +71,7 @@ def call_evalkit(running: Stack, agent: str, method: str, path: str, body: objec
     return status, reply
 
 
-def test_an_eval_runs_job_binds_the_run_under_its_own_workload_and_fails_without_a_model(
+def test_an_eval_runs_job_binds_the_run_under_its_own_workload_and_waits_for_a_model(
     stack: Stack,  # noqa: F811 - the imported stack fixture, passed by its name
 ) -> None:
     stack.run("up", "--detach", "--wait", "--no-build", "evalkit", "forge")
@@ -78,16 +80,15 @@ def test_an_eval_runs_job_binds_the_run_under_its_own_workload_and_fails_without
     status, submitted = stack.http(AGENT, "POST", "/jobs", run["job"])
     assert status == HTTPStatus.CREATED, submitted
 
-    job = stack.wait_for(submitted["id"], "succeeded", "failed")
-    _, bound = call_evalkit(stack, AGENT, "GET", f"/runs/{run['run_id']}")
-    logs = stack.http(AGENT, "GET", f"/jobs/{job['id']}/logs")[1]
+    deadline = time.monotonic() + BIND_SECONDS
+    while (bound := call_evalkit(stack, AGENT, "GET", f"/runs/{run['run_id']}")[1])["state"] == "created":
+        assert time.monotonic() < deadline, stack.http(AGENT, "GET", f"/jobs/{submitted['id']}/logs")
+        time.sleep(0.5)
+    time.sleep(2)  # past its first model call, which a job that does not wait would fail with
+    job = stack.http(AGENT, "GET", f"/jobs/{submitted['id']}")[1]
+    stack.http(AGENT, "POST", f"/jobs/{submitted['id']}/cancel")
 
-    assert (job["state"], bound["state"], bound["job_principal"]) == (
-        "failed",
-        "started",
-        job["principal"],
-    ), logs
-    assert "chat/completions" in logs["stderr"]  # the model call, the first thing it could not do
+    assert (job["state"], bound["state"], bound["job_principal"]) == ("running", "started", job["principal"])
 
 
 def test_the_eval_service_holds_its_evals_and_runs_when_its_process_starts_again(
