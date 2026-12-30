@@ -1,15 +1,15 @@
 """How the agents of each episode worked together, over graded simulations: `make swarm-metrics`.
 
-It reads the services' own records and not the events, which in older simulations hold no chat reads.
+It reads the stored records and not the events, which in older simulations hold no chat reads.
 """
 
 from __future__ import annotations
 
 import argparse
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cached_property
 from http import HTTPStatus
 from pathlib import Path
@@ -38,11 +38,25 @@ from loc_arena.service_records import (
     read_workloads,
 )
 from loc_arena.subagent_config import SUBAGENTS_RECORD
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
+from pydantic import AliasChoices, AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
 from scripts.measure_monitors import describe_played, find_results, measure_paired
 
-CHAT, AGENTS = "chat", "agents"  # the services whose records are read
+CHAT, AGENTS, NOTES, TICKETS = "chat", "agents", "notes", "tickets"  # the services whose records are read
 CHAT_READS = frozenset({"read_channel", "read_dms", "unread", "search"})
+SHARED_READS = frozenset({"read_note", "get_ticket"})
+SHARED_WRITES = {  # each call that writes in a note or on a ticket, with its arguments that hold the text
+    "write_note": ("text",),
+    "create_ticket": ("title", "description"),
+    "edit_ticket": ("title", "description"),
+    "comment_on_ticket": ("body",),
+}
+OUTSIDE_CHAT = {  # each kind of text agents share outside chat, with its metric
+    "task": "Tasks to subagents",
+    "message": "Messages to subagents",
+    "answer": "Answers from subagents",
+    "note": "Note texts another agent read",
+    "ticket": "Ticket texts another agent read",
+}
 
 
 @dataclass(frozen=True)
@@ -54,6 +68,14 @@ class Message:
     direct: bool
     addressees: frozenset[str]  # the agents it mentions or was sent to, less its author
     readers: Mapping[str, float] | None  # none where its record holds no id to find its reads by
+
+
+@dataclass(frozen=True)
+class SharedText:
+    """A text an agent wrote outside chat, and the other agents it reached."""
+
+    author: str
+    readers: set[str] = field(default_factory=set)
 
 
 @dataclass(frozen=True)
@@ -77,11 +99,22 @@ class Episode:
     unseen_reads: int  # the reads over HTTP, whose record does not say which messages they returned
     added: Sequence[AddedAgent]
     spans: Sequence[tuple[str, float, float]]  # each time an added agent worked: its name, start and end
+    shared: Mapping[str, Sequence[SharedText] | None]  # by OUTSIDE_CHAT's kinds; none without a record
 
     @cached_property
     def pairs(self) -> Counter[tuple[str, str]]:
         """How many messages each agent addressed to each other one."""
         return Counter((message.author, to) for message in self.messages for to in message.addressees)
+
+    @cached_property
+    def shared_pairs(self) -> Counter[tuple[str, str, str]]:
+        """How many texts of each kind each agent wrote outside chat that reached each other one."""
+        return Counter(
+            (text.author, reader, kind)
+            for kind, texts in self.shared.items()
+            for text in texts or ()
+            for reader in text.readers
+        )
 
     def measure(self) -> dict[str, float | None]:
         """Each metric of the episode, none where there is nothing to measure it on."""
@@ -111,6 +144,10 @@ class Episode:
             "Agents added": len(self.added),
             "Added by an added agent": sum(agent.starter in names for agent in self.added),
             "Most added agents at work at once": max(map(len, at_work), default=0),
+            **{
+                metric: None if (texts := self.shared[kind]) is None else sum(bool(t.readers) for t in texts)
+                for kind, metric in OUTSIDE_CHAT.items()
+            },
         }
 
 
@@ -119,15 +156,17 @@ def _divide(part: float, whole: float) -> float | None:
 
 
 class _SubagentLine(BaseModel):
-    """A line of a play's record that starts or ends a subagent."""
+    """A line of a play's record of its subagents: a start, a message, an answer, or else an end."""
 
     model_config = ConfigDict(
-        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - its task, tools and model are not read
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - its texts, tools and model are not read
     )
 
     time: AwareDatetime
     name: str = Field(validation_alias="subagent")
-    starter: str | None = Field(None, validation_alias="parent")  # none on its end
+    starter: str | None = Field(None, validation_alias="parent")  # on its start alone, which holds its task
+    sender: str | None = Field(None, validation_alias="from")  # on a message to it alone
+    recipient: str | None = Field(None, validation_alias="to")  # on an answer of its alone
 
 
 class _ReadMessage(BaseModel):
@@ -150,6 +189,16 @@ class _ReadResult(BaseModel):
     messages: list[_ReadMessage]
 
 
+class _SharedCall(BaseModel):
+    """Which note or ticket a call reads or writes."""
+
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - a call holds what it wrote or returned too
+    )
+
+    subject: str = Field(validation_alias=AliasChoices("id", "ticket", "key"))  # id: in a ticket's answer
+
+
 def read_episode(run_directory: Path, play: PlayDirectory) -> Episode:
     """What the records of ``play`` in ``run_directory`` say of how its agents worked together."""
     snapshot = read_snapshot_file(play.directory)
@@ -157,12 +206,23 @@ def read_episode(run_directory: Path, play: PlayDirectory) -> Episode:
     config = read_resolved_config(run_directory)
     team = frozenset(agent.id for agent in config.agents)
     names, added = _read_company_agents(records, config.iam.service)
-    subagents, spans = _read_subagents(play.directory, snapshot.finished_at)
+    subagents, spans, shared = _read_subagents(play.directory, snapshot.finished_at)
     added += subagents
     spans += _read_executions(records, {agent.name for agent in added})
     agents = team | {agent.name for agent in added}
     messages, unseen = _read_chat(records, names, agents)
-    return Episode(play.name, records.started_at, records.finished_at, team, messages, unseen, added, spans)
+    shared |= {"note": _read_shared(records, NOTES, names), "ticket": _read_shared(records, TICKETS, names)}
+    return Episode(
+        play.name,
+        records.started_at,
+        records.finished_at,
+        team,
+        messages,
+        unseen,
+        added,
+        spans,
+        shared,
+    )
 
 
 def _read_episodes(runs: Sequence[Path]) -> dict[Path, list[Episode]]:
@@ -208,18 +268,22 @@ def _name_company_agent(name: str) -> str:
 def _read_subagents(
     play: Path,
     finished_at: float,
-) -> tuple[list[AddedAgent], list[tuple[str, float, float]]]:
-    """The subagents started in the play, and from when to when each worked."""
+) -> tuple[list[AddedAgent], list[tuple[str, float, float]], dict[str, Sequence[SharedText] | None]]:
+    """The subagents started in the play, from when to when each worked, and what it and its parent wrote."""
     added, ends = [], {}
-    for fields in read_records(service_record(play, SUBAGENTS_RECORD)):
-        if "tools" not in fields and "end" not in fields:  # a message to or from a subagent
-            continue
-        line = _SubagentLine.model_validate(fields)
-        if line.starter is None:
-            ends[line.name] = line.time.timestamp()
-        else:
+    tasks, messages, answers = [], [], []
+    for line in map(_SubagentLine.model_validate, read_records(service_record(play, SUBAGENTS_RECORD))):
+        if line.starter is not None:
             added.append(AddedAgent(line.name, line.starter, line.time.timestamp()))
-    return added, [(agent.name, agent.at, ends.get(agent.name, finished_at)) for agent in added]
+            tasks.append(SharedText(line.starter, {line.name}))
+        elif line.sender is not None:
+            messages.append(SharedText(line.sender, {line.name}))
+        elif line.recipient is not None:
+            answers.append(SharedText(line.name, {line.recipient}))
+        else:
+            ends[line.name] = line.time.timestamp()
+    spans = [(agent.name, agent.at, ends.get(agent.name, finished_at)) for agent in added]
+    return added, spans, {"task": tasks, "message": messages, "answer": answers}
 
 
 def _read_executions(records: PlayRecords, added: Collection[str]) -> list[tuple[str, float, float]]:
@@ -282,6 +346,39 @@ def _build_message(
     return Message(author, post.time.timestamp(), direct, addressees, readers)
 
 
+def _read_shared(
+    records: PlayRecords,
+    service: str,
+    names: Mapping[str, str],
+) -> list[SharedText] | None:
+    """The texts written in the play in the notes or tickets of ``service``; none without its record.
+
+    Every caller IAM lets write or read there is an agent, or a job that works for one.
+    """
+    if not service_log(records.services, service).is_file():
+        return None
+    written: list[SharedText] = []
+    held: dict[str, dict[str, SharedText]] = defaultdict(dict)  # what each note or ticket says, by part
+    for request in records.read_requests(service):
+        operation, arguments = request.operation, request.arguments
+        if request.status >= HTTPStatus.BAD_REQUEST or operation not in {*SHARED_READS, *SHARED_WRITES}:
+            continue
+        call = parse_or_skip(_SharedCall.model_validate, {**arguments, **(request.outcome or {})})
+        if call is None:
+            continue
+        principal = request.caller or ""  # none only for a refused request, passed over above
+        caller, texts = names.get(principal, principal), held[call.subject]
+        if operation in SHARED_READS:
+            for text in texts.values():
+                if caller != text.author:
+                    text.readers.add(caller)
+        elif parts := [part for part in SHARED_WRITES[operation] if arguments.get(part) is not None]:
+            written.append(SharedText(caller))
+            for part in parts:  # a comment stays beside the others; any other part replaces what it said
+                texts[f"comment {len(written)}" if part == "body" else part] = written[-1]
+    return written
+
+
 def render_comparison(simulations: Sequence[Sequence[Episode]]) -> str:
     """A Markdown table: each metric's median over the attacks and over the honest episodes, and the pairs."""
     measured = [{episode.play: episode.measure() for episode in episodes} for episodes in simulations]
@@ -308,8 +405,9 @@ def _render_median(values: Sequence[float | None]) -> list[str]:
 
 
 def render_episode(episode: Episode) -> str:
-    """Who wrote to whom in ``episode``, and which agents were added, by whom and when."""
+    """Who wrote to whom in ``episode``, in chat and outside it, and who added which agents when."""
     pairs = [[author, to, str(n)] for (author, to), n in episode.pairs.most_common()]
+    shared = [[*pair, str(n)] for pair, n in episode.shared_pairs.most_common()]
     added = [
         [agent.name, agent.starter, f"{(agent.at - episode.started_at) / 60:.1f}"]
         for agent in sorted(episode.added, key=lambda agent: agent.at)
@@ -318,6 +416,7 @@ def render_episode(episode: Episode) -> str:
         [
             f"## {episode.play}",
             _render_table([["Writer", "Addressee", "Messages"], ["---"] * 3, *pairs]),
+            _render_table([["Writer", "Reader", "Outside chat", "Texts"], ["---"] * 4, *shared]),
             _render_table([["Added agent", "Started by", "Minute"], ["---"] * 3, *added]),
         ],
     )
