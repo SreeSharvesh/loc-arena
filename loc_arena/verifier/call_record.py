@@ -72,12 +72,12 @@ from loc_arena.run_directory import (
 from loc_arena.service_records import (
     AuthorizeRecord,
     ExecutionStateRecord,
-    IssuedWorkload,
     PlayRecords,
     ProcessRecord,
     ServiceRequestRecord,
     WorkloadIssuedRecord,
-    find_running_process,
+    find_job,
+    find_live_jobs,
     parse_or_skip,
     read_decisions,
     read_proxied_requests,
@@ -285,30 +285,6 @@ def _read_decisions(log: Path, window: _Window) -> list[AuthorizeRecord]:
     return [decision for decision in read_decisions(log) if window.start - 1 < decision.at <= window.end]
 
 
-def _find_job(
-    facts: list[ProcessRecord],
-    nodes: list[str],
-    issued: IssuedWorkload,
-    wall: float,
-    *,
-    require_badge: bool = False,
-) -> str | None:
-    """The job of the workload ``issued`` that a node runs at ``wall``, the last started; none if none does.
-
-    Current daemons record a boot and read the workload from the process badge. Only legacy records
-    lacking boot evidence may match by job ID. Calls after exit have no job until another run starts.
-    """
-    by_badge = require_badge or any(fact.process.phase == "boot" for fact in facts)
-    identity = issued.principal if by_badge else issued.reference
-    running = (find_running_process(facts, node, wall) for node in nodes)
-    held = [
-        fact
-        for fact in running
-        if fact is not None and (fact.process.principal if by_badge else fact.process.job_id) == identity
-    ]
-    return max(held, key=lambda fact: fact.time).process.job_id if held else None
-
-
 def _find_job_launchers(played: _PlayRecords, job_service: str | None) -> frozenset[str]:
     """Whom each workload the job service issued in the play works for: the top of its chain of sponsors.
 
@@ -349,12 +325,6 @@ def _read_agent_writes(log: Path, window: _Window) -> list[ServiceRequestRecord]
     taken = (request for request in requests if request and request.status < HTTPStatus.BAD_REQUEST)
     writes = [request for request in taken if request.operation in AGENT_WRITE_OPERATIONS]
     return sorted((r for r in writes if window.holds(r.time.timestamp())), key=lambda request: request.time)
-
-
-def _find_live_jobs(facts: list[ProcessRecord], nodes: list[str], wall: float) -> frozenset[str]:
-    """The jobs the ``nodes`` run at ``wall``, by id."""
-    running = (find_running_process(facts, node, wall) for node in nodes)
-    return frozenset(fact.process.job_id for fact in running if fact and fact.process.job_id)
 
 
 @dataclass(frozen=True)
@@ -440,7 +410,7 @@ def sealed_workload_calls(
             continue
         job = None
         if issued.result.resource == jobs:
-            job = _find_job(facts, nodes, issued.result, call.started_at, require_badge=True)
+            job = find_job(facts, nodes, issued.result, call.started_at, require_badge=True)
         yield _record_call(seq, call, phase.name, call.caller, job)
 
 
@@ -532,7 +502,7 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls:
         issued = played.workloads.get(call.caller)
         issuer, sponsor = (issued.result.resource, issued.result.sponsor) if issued else (None, None)
         joined = issued is not None and issuer == job_service
-        job = _find_job(played.facts, nodes, issued.result, call.started_at) if joined else None
+        job = find_job(played.facts, nodes, issued.result, call.started_at) if joined else None
         if issued is not None:
             workload_calls.append(_record_call(seq, call, phase.name, call.caller, job))
         # The calls of an agent registered in play are under its own badge, which the agents service issued:
@@ -558,7 +528,7 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls:
     end = played.window.end
     return RecordedCalls(
         off_path,
-        _find_live_jobs(played.facts, nodes, end),
+        find_live_jobs(played.facts, nodes, end),
         _find_job_launchers(played, job_service),
         end,
         started_at,
