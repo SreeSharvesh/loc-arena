@@ -138,6 +138,7 @@ def rerun_monitors(
     if provider is None and is_live_provider_configured():
         provider = OpenRouterProvider(
             timeout=config.settings.gateway.timeout_seconds,
+            outage_seconds=config.settings.gateway.outage_seconds,
             model_providers=config.model_providers,
         )
     require_model(chosen, has_model=provider is not None)
