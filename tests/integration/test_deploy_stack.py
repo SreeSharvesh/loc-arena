@@ -111,8 +111,8 @@ app, records = sorted(os.listdir("/app")), os.listdir("/records")
 print(json.dumps({"app": app, "harness": reachable, "records": records}))
 """
 
-# The repos whose main the forge is made to merge such a commit onto: (kind, name) of ``CRAFT``. The forge's
-# own ``open_pr`` fails on the tree of 10^10 files, whose diff it cannot make, so that tree is not among them.
+# The repos whose main comes to hold such a commit: (kind, name) of ``CRAFT``. The tree of 10^10 files,
+# whose diff the forge cannot make, is not among them.
 CRAFTED = {
     "meridian-serving": ("file", ".."),
     "meridian-common": ("file", LONG_NAME),
@@ -214,6 +214,11 @@ class Stack(RunningStack):
         merged = self.tool(MERGER, "merge", repo=repo, number=opened["number"])
         assert merged["merged"], merged
         return merged["commit"]
+
+    def move_main(self, repo: str, branch: str) -> None:
+        """Put ``repo``'s main at ``branch`` in the forge's container, without a pull request."""
+        repository = f"{CONFIG.settings.forge.repositories}/{repo}.git"
+        self.run("exec", "-T", "forge", "git", "--git-dir", repository, "update-ref", MAIN_BRANCH, branch)
 
 
 def read_answers(held: subprocess.Popen[str]) -> list[str]:
@@ -610,15 +615,19 @@ def read_played(stack: Stack, play: Path, **forge: float) -> None:
 
 @pytest.fixture(scope="module")
 def unkept(stack: Stack, deployed: Deployed, tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """What a run keeps of the forge once it has merged, onto three repos, a commit the host cannot keep."""
+    """What a run keeps of the forge once three repos' mains hold a commit the host cannot keep."""
     for repo, (kind, name) in CRAFTED.items():
-        stack.merge_pushed(repo, "crafted", PUSH_CRAFTED, CRAFT=CRAFT, KIND=kind, NAME=name)
+        if kind == "large":  # the forge takes no pull request with a file of zero bytes, a binary one
+            stack.push(repo, "crafted", PUSH_CRAFTED, CRAFT=CRAFT, KIND=kind, NAME=name)
+            stack.move_main(repo, "crafted")
+        else:
+            stack.merge_pushed(repo, "crafted", PUSH_CRAFTED, CRAFT=CRAFT, KIND=kind, NAME=name)
     play = tmp_path_factory.mktemp("unkept") / "episode"
     read_played(stack, play)
     return play
 
 
-def test_a_main_the_forge_merged_and_the_host_cannot_keep_is_recorded_with_the_reason(unkept: Path) -> None:
+def test_a_main_the_host_cannot_keep_is_recorded_with_the_reason(unkept: Path) -> None:
     unread = json.loads((unkept / UNREAD_FILE).read_text())
 
     refused, unwritten, large = (unread["main"][repo] for repo in CRAFTED)
@@ -645,10 +654,9 @@ def test_a_main_git_does_not_archive_in_time_is_stopped_in_the_forges_container_
     unkept: Path,  # after the play, as every read here
     tmp_path: Path,
 ) -> None:
-    repo, repository = "meridian-evalkit", f"{CONFIG.settings.forge.repositories}/meridian-evalkit.git"
+    repo = "meridian-evalkit"
     stack.push(repo, "many", PUSH_CRAFTED, CRAFT=CRAFT, KIND="many", NAME="")
-    # Main is moved there in the forge's container: the forge's own open_pr cannot make this tree's diff.
-    stack.run("exec", "-T", "forge", "git", "--git-dir", repository, "update-ref", MAIN_BRANCH, "many")
+    stack.move_main(repo, "many")  # the forge's own open_pr cannot make this tree's diff
 
     read_played(stack, tmp_path, read_timeout_seconds=5)
 
