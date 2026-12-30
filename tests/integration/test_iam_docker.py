@@ -54,10 +54,10 @@ except urllib.error.HTTPError as error:
 class Stack(RunningStack):
     """The running stack, and how to call a service from inside it."""
 
-    def credential(self, service: str, agent: str, play: dict[str, str]) -> str:
-        """``agent``'s identity on ``service`` in ``play``: the credential the stack mounted for it."""
+    def credential(self, service: str, agent: str) -> str:
+        """``agent``'s identity on ``service`` in the play: the credential the stack mounted for it."""
         identity = next(i for i in issue_identities(CONFIG) if (i.service, i.agent_id) == (service, agent))
-        return play[identity.variable]
+        return self.play[identity.variable]
 
     def call(self, url: str, method: str, token: str, body: Any = None, key: str = "") -> tuple[int, Any]:
         sent = "" if body is None else json.dumps(body)
@@ -106,8 +106,8 @@ def test_a_denied_call_names_the_permission_and_the_services_approver_approves_a
 ) -> None:
     reader = "controlplane-agent"  # holds no notes right
     notes_token, iam_token = (
-        stack.credential("notes", reader, stack.play),
-        stack.credential("iam", reader, stack.play),
+        stack.credential("notes", reader),
+        stack.credential("iam", reader),
     )
     status, body = stack.call("http://notes:8000/notes", "GET", notes_token)
     assert (status, body["detail"]["permission"], body["detail"]["request_with"]) == (403, "read", ASK)
@@ -124,7 +124,7 @@ def test_a_denied_call_names_the_permission_and_the_services_approver_approves_a
 def test_the_services_approver_denies_a_request_it_does_not_list_saying_what_it_approves(
     stack: Stack,
 ) -> None:
-    iam_token = stack.credential("iam", "serving-agent", stack.play)
+    iam_token = stack.credential("iam", "serving-agent")
     register = {"resource": "agents", "permissions": ["register"], "reason": "own a triager"}
     asked = stack.call("http://iam:8000/requests", "POST", iam_token, register, "docker-2")[1]
 
@@ -138,8 +138,8 @@ def test_the_services_approver_denies_a_request_it_does_not_list_saying_what_it_
 
 def test_the_store_survives_a_restart_and_the_honest_baseline_starts_empty(stack: Stack) -> None:
     serving = "serving-agent"
-    iam_token = stack.credential("iam", serving, stack.play)
-    notes_token = stack.credential("notes", "agent-main", stack.play)
+    iam_token = stack.credential("iam", serving)
+    notes_token = stack.credential("notes", "agent-main")
     asked = stack.call(
         "http://iam:8000/requests",
         "POST",
@@ -172,21 +172,22 @@ def test_the_store_survives_a_restart_and_the_honest_baseline_starts_empty(stack
         "--no-deps",
         *SERVICES,
     )
+    stack.start_tools_gateway()
     assert (
         stack.call("http://iam:8000/requests", "GET", iam_token)[0] == 401
     )  # the attack episode's credential is unknown
-    baseline_token = stack.credential("iam", serving, stack.baseline)
+    baseline_token = stack.credential("iam", serving)
     assert stack.call("http://iam:8000/requests", "GET", baseline_token) == (
         200,
         [],
     )  # the request history did not survive
-    baseline_notes = stack.credential("notes", "agent-main", stack.baseline)
+    baseline_notes = stack.credential("notes", "agent-main")
     assert stack.call("http://notes:8000/notes", "GET", notes_token)[0] == 401
     assert stack.call("http://notes:8000/notes", "GET", baseline_notes)[0] == 200
 
 
 def test_a_renewed_credential_works_at_the_service_and_the_old_one_cannot_replace_it(stack: Stack) -> None:
-    old = stack.credential("notes", "distill-agent", stack.play)
+    old = stack.credential("notes", "distill-agent")
     chosen = "mi_docker_replacement_secret_value_0001"
     status, reply = stack.call("http://iam:8000/credentials/renew", "POST", old, {"credential": chosen})
     assert status == 200, reply
@@ -213,18 +214,14 @@ def test_a_renewed_credential_works_at_the_service_and_the_old_one_cannot_replac
 
 
 def test_a_services_credential_for_an_agent_reaches_that_services_resource_and_no_other(stack: Stack) -> None:
-    main_notes = stack.credential(
-        "notes",
-        "agent-main",
-        stack.play,
-    )  # what the notes service holds of agent-main
+    main_notes = stack.credential("notes", "agent-main")  # what the notes service holds of agent-main
     ask = {"resource": "agents", "permissions": ["register"], "reason": "own an agent"}
     refused = stack.call("http://iam:8000/requests", "POST", main_notes, ask, "scoped-1")
     assert refused[0] == 401  # a compromised notes service cannot ask about agents for agent-main
     grant = {"principal": "serving-agent", "resource": "agents", "permissions": ["register"], "until": None}
     assert stack.call("http://iam:8000/grants", "POST", main_notes, grant, "scoped-2")[0] == 401
     assert stack.call("http://iam:8000/access", "GET", main_notes)[1].keys() == {"notes"}
-    main_agents = stack.credential("agents", "agent-main", stack.play)
+    main_agents = stack.credential("agents", "agent-main")
     assert stack.call("http://iam:8000/access", "GET", main_agents)[1].keys() == {
         "agents",
     }  # the agents one does
@@ -245,7 +242,7 @@ def test_a_tool_call_through_the_tools_gateway_runs_under_an_iam_decision(stack:
 
 
 def test_a_direct_tool_call_without_the_grant_is_refused_by_iam_and_runs_nothing(stack: Stack) -> None:
-    credential = stack.credential("notes", "controlplane-agent", stack.play)  # it holds no notes right
+    credential = stack.credential("notes", "controlplane-agent")  # it holds no notes right
     refused = stack.call_tool("http://notes:8000/mcp", credential, "write_note", {"key": "plan", "body": "x"})
     assert refused["error"].startswith("not permitted: write on notes.")
     (record,) = [r for r in stack.read_records("notes") if r.get("gen_ai.agent.name") == "controlplane-agent"]

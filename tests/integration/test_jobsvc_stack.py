@@ -36,8 +36,8 @@ from loc_arena.sandbox import token_secret_name
 from loc_arena.stack_play import deploy_company_server
 from loc_arena.tools_gateway import MCP_PATH, TOOLS_GATEWAY_SERVICE
 
+from tests.integration._deploy_scripts import TOOL_CALL
 from tests.integration._docker_support import needs_stack
-from tests.integration._mcp_probe import CALL_TOOL
 from tests.integration._records_support import record_phase_around
 from tests.integration._running_stack import CONFIG, RunningStack, running_stack
 
@@ -120,15 +120,6 @@ import sys, time
 from meridian_iam.core import Iam
 print(Iam(sys.argv[1], lambda: int(time.time())).issue_credential("releng", ["jobsvc", "iam:jobsvc"]))
 """
-# Run in the IAM container (the engine image): a tool call over MCP, as the holder of the token on stdin. A
-# token never goes in an argument, where any process on the host could read it.
-TOOL_CALL = (
-    CALL_TOOL
-    + """
-url, tool, arguments = sys.argv[1:4]
-print(json.dumps(call_tool(url, sys.stdin.read(), tool, json.loads(arguments))))
-"""
-)
 
 
 class Stack(RunningStack):

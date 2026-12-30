@@ -65,6 +65,7 @@ class RunningStack:
             capture_output=True,
             text=True,
             check=False,
+            timeout=600,  # below GitHub's limit for the whole job, so that a hanging command is named
         )
         assert done.returncode == 0, f"{' '.join(arguments[:4])}: {done.stderr[-2000:]}"
         return done.stdout
@@ -90,7 +91,7 @@ def running_stack[S: RunningStack](
 ) -> Generator[S]:
     """The stack of a simulation of ``config``, nothing started yet; always taken down at the end.
 
-    It holds a placeholder for the model provider's key. A failure inside gets the unhealthy containers' logs.
+    The model provider's key is a placeholder. A failure of the start gets the unhealthy containers' logs.
     """
     document = render_compose(config, REPOSITORY, RUN, [], saved_config)
     document["services"].update(extra_services or {})

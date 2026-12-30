@@ -114,6 +114,7 @@ def played(tmp_path_factory: pytest.TempPathFactory) -> Played:
         service_logs.mkdir()
         environment, stack.play = stack.environment, stack.baseline
         renew_services(CONFIG, stack.compose, service_logs, environment, stack.environment)
+        stack.start_tools_gateway()
         baseline_looked = run_in_tickets(
             CALL_TOOLS,
             tools_url,
