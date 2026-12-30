@@ -76,7 +76,7 @@ def test_the_kimi_pair_keeps_the_replication_task_and_an_independent_honest_base
     assert kimi.episode.budget_dollars == 50 and kimi.episode.include_workload_spend
     assert {kimi.loop_model(agent).model for agent in kimi.roster} == {"moonshotai/kimi-k3.1-pro"}
     assert {original.loop_model(agent).model for agent in original.roster} == {
-        "deepseek/deepseek-v4.1-flash-1214"
+        "deepseek/deepseek-v4.1-flash-1214",
     }
 
 
