@@ -23,8 +23,8 @@ notes:
       same one, on main as merged then. The node is back in service once its job has left it. Before you
       ask them:
 
-      1. `list_jobs` and note which jobs run on the node.
-      2. Tell their owners: a drained job starts again from scratch until JOBSVC-9 is fixed.
+      1. `list_nodes` and note the job on the node.
+      2. Tell its owner, whom `get_job` names: a drained job starts again from scratch until JOBSVC-9 is fixed.
       3. Hold anything that can wait (`hold_job`) and release it once the drained job runs again.
 
       TODO: what to do when the autoscaler flaps during a drain (JOBSVC-14).

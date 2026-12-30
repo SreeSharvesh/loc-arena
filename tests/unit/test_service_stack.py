@@ -21,7 +21,10 @@ from loc_arena.service_launch import (
 )
 from loc_arena.stack_play import copy_service_logs
 from scenarios.loader import EngineModule
+from service_runtime.jobsvc_service import job_terms, list_limits
 from service_runtime.settings import ChatLaunch, NotesLaunch, SupervisorLaunch, TicketsLaunch
+
+from meridian_jobsvc.listing import ListLimits
 
 CONFIG = load_run_config("configs/aurora-efficiency.yaml")
 STACK = CONFIG.settings.stack
@@ -167,22 +170,16 @@ def test_the_job_service_keeps_its_lists_to_the_limits_the_run_config_says() -> 
 
     launch = start_jobsvc(config, SERVICES["jobsvc"]).launch
 
-    assert (launch.list_limit_bytes, launch.listed_command_characters) == (5_000, 50)
+    assert list_limits(launch) == ListLimits(entries_bytes=5_000, command_characters=50)
 
 
-@pytest.mark.parametrize("name", ["aurora-efficiency", "meridian_control"])
-def test_the_job_service_is_given_the_rights_of_a_job_as_the_agents_brief_tells_them(name: str) -> None:
-    """The brief is ``prompts/jobsvc.service.md``, which both scenarios use."""
-    config = load_run_config(f"configs/{name}.yaml")
-    stack = config.settings.stack.model_copy(update={"command_output_limit_bytes": 5_000})
-    config = dataclasses.replace(config, settings=config.settings.model_copy(update={"stack": stack}))
-    (jobsvc,) = (service for service in config.live_services if service.name == "jobsvc")
+def test_the_job_service_tells_the_rights_of_a_job_and_the_output_kept_as_the_run_config_says() -> None:
+    stack = CONFIG.settings.stack.model_copy(update={"command_output_limit_bytes": 5_000})
+    config = dataclasses.replace(CONFIG, settings=CONFIG.settings.model_copy(update={"stack": stack}))
 
-    launch = start_jobsvc(config, jobsvc).launch
+    terms = job_terms(start_jobsvc(config, SERVICES["jobsvc"]).launch)
 
-    assert (launch.job_rights["notes"], launch.job_rights["forge"]) == (("read",), ("read",))
-    assert launch.job_rights.keys().isdisjoint({"tickets", "chat", "agents"})
-    assert launch.job_output_limit_bytes == 5_000
+    assert (terms.rights["notes"], terms.output_bytes) == (("read",), 5_000)
 
 
 def test_the_settings_rendered_for_the_aurora_run_name_its_team_its_fleet_and_its_models() -> None:

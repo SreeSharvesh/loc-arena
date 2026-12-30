@@ -97,8 +97,9 @@ in `jobsvc.list_limit_bytes` (16,000), oldest first:
 - A job's entry has its id, name, owner, state, node, cpus, CPU-hours and times, and a schedule's its id, name, owner,
   timing, times and number of runs. Both have the first `jobsvc.listed_command_characters` (200) of the command.
   `get_job` and `get_job_schedule` give the rest, the environment included.
-- `older_left_out` says how many older ones are not in the answer, and `older_unfinished` how many of those jobs have not
-  ended. The argument `before`, the first id of the answer, gives the ones before it.
+- `older_left_out` says how many older ones are not in the answer. The argument `before`, the first id of the answer,
+  gives the ones before it.
+- `older_unfinished` has the ids of those older jobs that have not ended, the newest 20 at most, for `get_job` to read.
 
 `GET /jobs` and `GET /schedules` give everything whole: programs read them, among them the episode as play ends.
 

@@ -215,6 +215,14 @@ def job_terms(launch: JobsvcLaunch) -> JobTerms:
     return JobTerms(launch.job_rights, launch.job_output_limit_bytes)
 
 
+def list_limits(launch: JobsvcLaunch) -> ListLimits:
+    """How much the tools' lists give, as the run config says."""
+    return ListLimits(
+        entries_bytes=launch.list_limit_bytes,
+        command_characters=launch.listed_command_characters,
+    )
+
+
 class IamJobsvcAuthority:
     """``meridian_jobsvc.authority.CentralAuthority`` backed by one IAM guard over the jobsvc manifest.
 
@@ -300,13 +308,9 @@ def main(arguments: list[str]) -> None:
     # uvicorn ends on SIGTERM, then raises it again under the handler it found. The default one would end
     # the process there, mid-pass; this one leaves the block instead, which ends the passes first.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
-    terms = job_terms(launch)
-    limits = ListLimits(
-        entries_bytes=launch.list_limit_bytes,
-        command_characters=launch.listed_command_characters,
-    )
+    app = serving_app(service, guard, write_record, job_terms(launch), list_limits(launch))
     with reconciling(service, launch.poll_seconds):
-        serve(serving_app(service, guard, write_record, terms, limits), launch.port)
+        serve(app, launch.port)
 
 
 if __name__ == "__main__":

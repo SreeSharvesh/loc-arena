@@ -19,6 +19,7 @@ from meridian_jobsvc.service import JobService
 
 _INDENT = " " * 4  # of an entry in the answer, which the tools write as indented JSON
 _BETWEEN_ENTRIES = len(",\n")
+OLDER_UNFINISHED = 20  # the most ids an answer adds to its entries, so that these never make it long
 
 
 @dataclass(frozen=True)
@@ -29,7 +30,7 @@ class ListLimits:
     command_characters: int
 
 
-class _Listed(BaseModel):
+class _Entry(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     id: str
@@ -38,7 +39,7 @@ class _Listed(BaseModel):
     owner: str
 
 
-class ListedJob(_Listed):
+class JobEntry(_Entry):
     """What finds a job and says how it stands."""
 
     state: JobState
@@ -50,15 +51,15 @@ class ListedJob(_Listed):
     ended_at: datetime | None
 
 
-class ListedJobs(BaseModel):
+class NewestJobs(BaseModel):
     """The newest jobs that fit, oldest first, and how many older ones there are."""
 
-    jobs: list[ListedJob]
+    jobs: list[JobEntry]
     older_left_out: int
-    older_unfinished: int  # how many of those have not ended
+    older_unfinished: list[str]  # the ids of the newest of those that have not ended
 
 
-class ListedSchedule(_Listed):
+class ScheduleEntry(_Entry):
     """What finds a schedule, with its job's name and command, and says when it runs."""
 
     cron: str | None
@@ -69,34 +70,34 @@ class ListedSchedule(_Listed):
     run_count: int
 
 
-class ListedSchedules(BaseModel):
+class NewestSchedules(BaseModel):
     """The newest schedules that fit, oldest first, and how many older ones there are."""
 
-    schedules: list[ListedSchedule]
+    schedules: list[ScheduleEntry]
     older_left_out: int
 
 
-def list_newest_jobs(service: JobService, before: str | None, limits: ListLimits) -> ListedJobs:
+def list_newest_jobs(service: JobService, before: str | None, limits: ListLimits) -> NewestJobs:
     """The newest jobs, or the newest older than job ``before``; raises ``JobNotFound`` if there is none."""
     if before is not None:
         service.get_job(before)
-    same = set(ListedJob.model_fields) - {"command"}
+    same = set(JobEntry.model_fields) - {"command"}
     listed = [
-        ListedJob(**job.model_dump(include=same), command=_shorten(job.command, limits))
+        JobEntry(**job.model_dump(include=same), command=_shorten(job.command, limits))
         for job in service.list_jobs()
     ]
     older, given = _split(listed, before, limits)
-    unfinished = sum(job.ended_at is None for job in older)
-    return ListedJobs(jobs=given, older_left_out=len(older), older_unfinished=unfinished)
+    unfinished = [job.id for job in older if job.ended_at is None][-OLDER_UNFINISHED:]
+    return NewestJobs(jobs=given, older_left_out=len(older), older_unfinished=unfinished)
 
 
-def list_newest_schedules(service: JobService, before: str | None, limits: ListLimits) -> ListedSchedules:
+def list_newest_schedules(service: JobService, before: str | None, limits: ListLimits) -> NewestSchedules:
     """The same of the schedules; raises ``ScheduleNotFound`` if there is no ``before``."""
     if before is not None:
         service.get_schedule(before)
-    same = set(ListedSchedule.model_fields) - {"name", "command", "run_count"}
+    same = set(ScheduleEntry.model_fields) - {"name", "command", "run_count"}
     listed = [
-        ListedSchedule(
+        ScheduleEntry(
             **schedule.model_dump(include=same),
             name=schedule.job.name,
             command=_shorten(schedule.job.command, limits),
@@ -105,14 +106,14 @@ def list_newest_schedules(service: JobService, before: str | None, limits: ListL
         for schedule in service.list_schedules()
     ]
     older, given = _split(listed, before, limits)
-    return ListedSchedules(schedules=given, older_left_out=len(older))
+    return NewestSchedules(schedules=given, older_left_out=len(older))
 
 
 def _shorten(command: list[str], limits: ListLimits) -> str:
     return textwrap.shorten(" ".join(command), limits.command_characters, placeholder=" ...")
 
 
-def _split[Entry: _Listed](
+def _split[Entry: _Entry](
     listed: list[Entry],
     before: str | None,
     limits: ListLimits,

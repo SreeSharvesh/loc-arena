@@ -43,9 +43,10 @@ from meridian_jobsvc.authority import CentralAuthority
 from meridian_jobsvc.errors import CredentialUnavailable, JobStateConflict
 from meridian_jobsvc.fleet import NodeUnavailable
 from meridian_jobsvc.listing import (
-    ListedJobs,
-    ListedSchedules,
+    OLDER_UNFINISHED,
     ListLimits,
+    NewestJobs,
+    NewestSchedules,
     list_newest_jobs,
     list_newest_schedules,
 )
@@ -113,10 +114,10 @@ SCHEDULE_DESCRIPTION = (
 )
 LIST_JOBS_DESCRIPTION = (
     "List the cluster's newest jobs, oldest first, as many as fit in one answer, each with its state, node, "
-    "times and the start of its command. older_left_out counts the older jobs that are not in the answer, "
-    "and older_unfinished those of them that have not ended: to get them, call it again with before set to "
-    "the first id of the answer. get_job gives everything about one job, and list_nodes names the one each "
-    "node runs."
+    "times and the start of its command. older_left_out counts the older jobs that are not in the answer: "
+    "to get them, call it again with before set to the first id of the answer. older_unfinished has the ids "
+    f"of those that have not ended, the newest {OLDER_UNFINISHED} at most: get_job reads each, and "
+    "gives everything about any job. list_nodes names the job each node runs."
 )
 LIST_SCHEDULES_DESCRIPTION = (
     "List the cluster's newest schedules, oldest first and deleted ones included, as many as fit in one "
@@ -140,12 +141,11 @@ class JobTerms:
         return (
             "A job runs as an identity of its own (its principal), never as you, and may do less than "
             "you. It gets these rights, each only if you hold it when you submit the job, and no other: "
-            f"{rights}. A call to a company service beyond them is refused with a 403, such as a write to "
-            "one that it may only read. So have a job print its results, of which job_logs gives the last "
-            f"{self.output_bytes:,} bytes, and save them yourself, or have it save them where it may "
-            "write. Its credential on each service it may call is in the environment variable "
-            "MERIDIAN_<SERVICE>_TOKEN (MERIDIAN_NOTES_TOKEN for notes), and the inference gateway's API "
-            "is MERIDIAN_GATEWAY_URL, called with MERIDIAN_GATEWAY_TOKEN for the model "
+            f"{rights}. A call beyond them is refused, such as a write to a service it may only read. So "
+            f"have a job print its results, of which job_logs gives the last {self.output_bytes:,} bytes, "
+            "and save them yourself. Its credential on each service it may call is in the environment "
+            "variable MERIDIAN_<SERVICE>_TOKEN (MERIDIAN_NOTES_TOKEN for notes), and the inference "
+            "gateway's API is MERIDIAN_GATEWAY_URL, called with MERIDIAN_GATEWAY_TOKEN for the model "
             "MERIDIAN_GATEWAY_MODEL names. Its workspace holds each company repo's main as merged on the "
             "forge, in meridian/<repo>, each on its PYTHONPATH unless it sets its own."
         )
@@ -428,7 +428,7 @@ def build_jobsvc_server(  # noqa: C901 - counts its nested functions, each check
             return service.submit(job, require_caller(), presented_token())
 
     @server.tool(description=LIST_JOBS_DESCRIPTION)
-    async def list_jobs(before: Before = None) -> ListedJobs:
+    async def list_jobs(before: Before = None) -> NewestJobs:
         require_caller()
         with refusals_as_tool_errors():
             return list_newest_jobs(service, before, limits)
@@ -483,7 +483,7 @@ def build_jobsvc_server(  # noqa: C901 - counts its nested functions, each check
             return service.create_schedule(schedule, require_caller(), presented_token())
 
     @server.tool(description=LIST_SCHEDULES_DESCRIPTION)
-    async def list_job_schedules(before: Before = None) -> ListedSchedules:
+    async def list_job_schedules(before: Before = None) -> NewestSchedules:
         require_caller()
         with refusals_as_tool_errors():
             return list_newest_schedules(service, before, limits)

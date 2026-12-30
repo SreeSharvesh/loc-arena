@@ -45,7 +45,8 @@ OPERATOR = "releng"  # a principal of the company that holds operate, as the sce
 ACCOUNT = "batch-runner"  # a durable service account the scenario seeds holding read and submit
 URL = "http://jobsvc:8000"
 JOB = {"name": "bench", "command": ["python", "bench.py"]}
-TERMS = JobTerms(rights={"jobsvc": ["read"]}, output_bytes=1_234)  # as serve_world lets a job do
+# What callers are told. The IAM of serve_world has no notes service, so a job there gets no right on it.
+TERMS = JobTerms(rights={"jobsvc": ["read"], "notes": ["read", "write"]}, output_bytes=1_234)
 LIMITS = ListLimits(entries_bytes=2_000, command_characters=40)
 ASK = "POST /requests on the IAM service, with an IAM credential (a registered agent or a job has none)"
 JOB_SECRET = "MERIDIAN_JOBSVC_TOKEN"  # where a job's process finds its own credential on the job service
@@ -117,6 +118,7 @@ class World:
     nodes: list[FakeDaemon]
     records: list[str]
     clock: Clock
+    limits: ListLimits = LIMITS
 
     @property
     def node(self) -> FakeDaemon:
@@ -129,7 +131,7 @@ class World:
         return IamClient(self.iam_url, self.tokens["service"], timeout=1, retries=0)
 
     def app(self) -> Starlette:
-        return serving_app(self.service, self.guard(), self.records.append, TERMS, LIMITS)
+        return serving_app(self.service, self.guard(), self.records.append, TERMS, self.limits)
 
 
 def serve(app: Any) -> tuple[uvicorn.Server, str]:  # an ASGI app
@@ -180,7 +182,7 @@ def serve_world(tmp_path: Path, nodes: int = 1, policy: ClusterPolicy | None = N
         allow_ongoing=True,
     )
     iam.bind_service("jobsvc-service", "jobsvc", "jobsvc")
-    iam.allow_delegation("jobsvc", TERMS.rights)  # a job reads the cluster and submits nothing
+    iam.allow_delegation("jobsvc", {"jobsvc": ["read"]})  # a job reads the cluster and submits nothing
     tokens = {agent: iam.issue_credential(agent, ["jobsvc", "iam:jobsvc"]) for agent in agents}
     tokens["admin"] = iam.issue_credential("admin", ["iam"])
     tokens["service"] = iam.issue_credential("jobsvc-service", ["iam"])

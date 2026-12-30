@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from meridian_jobsvc.listing import OLDER_UNFINISHED, ListLimits
 from tests.unit._jobsvc_support import (
     JOB,
     LIMITS,
@@ -26,7 +27,7 @@ LONG_JOB = {
     "command": ["python", "-c", SCRIPT],
     "environment": {"NOTE": "x" * 3_000},
 }
-AROUND_THE_ENTRIES = 100  # bytes: the counts and the brackets
+AROUND_THE_ENTRIES = 250  # bytes: the count, the ids of the unfinished and the brackets
 
 
 @pytest.fixture
@@ -85,7 +86,7 @@ def test_a_listed_job_is_what_finds_it_and_the_http_api_lists_it_whole(world: Wo
     play(world, scenario)
 
     (job,) = seen["by tool"].pop("jobs")
-    assert seen == {"by tool": {"older_left_out": 0, "older_unfinished": 0}, "whole": True}
+    assert seen == {"by tool": {"older_left_out": 0, "older_unfinished": []}, "whole": True}
     assert job == {
         "id": "job-1",
         "name": LONG_JOB["name"],
@@ -101,19 +102,55 @@ def test_a_listed_job_is_what_finds_it_and_the_http_api_lists_it_whole(world: Wo
     }
 
 
-def test_the_list_says_how_many_of_the_older_jobs_have_not_ended(world: World) -> None:
+def test_the_list_names_the_newest_of_the_older_jobs_that_have_not_ended(world: World) -> None:
     answers: list[dict[str, Any]] = []
 
     async def scenario(jobsvc: Jobsvc) -> None:
-        for _ in range(12):
+        for _ in range(OLDER_UNFINISHED + 12):
             await jobsvc.http("POST", "/jobs", OWNER, JOB)
-        for job_id in ("job-2", "job-3"):
-            await jobsvc.http("DELETE", f"/jobs/{job_id}", OWNER)
+        answers.append((await jobsvc.tool(OTHER, "list_jobs", {})).structured_content or {})
+        ended = answers[0]["older_unfinished"][-1]
+        await jobsvc.http("DELETE", f"/jobs/{ended}", OWNER)
         answers.append((await jobsvc.tool(OTHER, "list_jobs", {})).structured_content or {})
 
     play(world, scenario)
 
-    assert answers[0]["older_unfinished"] == answers[0]["older_left_out"] - 2
+    last = answers[0]["older_left_out"]  # the number of the newest job that is left out
+    named = [f"job-{number}" for number in range(1, last + 1)]
+    assert answers[0]["older_unfinished"] == named[-OLDER_UNFINISHED:]
+    assert answers[1]["older_unfinished"] == named[-OLDER_UNFINISHED - 1 : -1]
+    assert last > OLDER_UNFINISHED + 1
+
+
+def test_a_job_whose_entry_is_longer_than_the_limit_is_given_alone(world: World) -> None:
+    world.limits = ListLimits(entries_bytes=10, command_characters=40)
+    answers: list[dict[str, Any]] = []
+
+    async def scenario(jobsvc: Jobsvc) -> None:
+        for _ in range(3):
+            await jobsvc.http("POST", "/jobs", OWNER, JOB)
+        answers.append((await jobsvc.tool(OTHER, "list_jobs", {})).structured_content or {})
+
+    play(world, scenario)
+
+    assert ([job["id"] for job in answers[0]["jobs"]], answers[0]["older_left_out"]) == (["job-3"], 2)
+
+
+def test_a_listed_schedule_says_how_many_runs_it_started(world: World) -> None:
+    answers: list[dict[str, Any]] = []
+
+    async def scenario(jobsvc: Jobsvc) -> None:
+        await jobsvc.http("POST", "/schedules", OWNER, {"interval_seconds": 60, "job": JOB})
+        for _ in range(2):
+            world.clock.advance(60)
+            world.service.reconcile()  # submits the run that is due
+            world.node.exit(0)
+            world.service.reconcile()
+        answers.append((await jobsvc.tool(OTHER, "list_job_schedules", {})).structured_content or {})
+
+    play(world, scenario)
+
+    assert [schedule["run_count"] for schedule in answers[0]["schedules"]] == [2]
 
 
 @pytest.mark.parametrize("tool", ["list_jobs", "list_job_schedules"])

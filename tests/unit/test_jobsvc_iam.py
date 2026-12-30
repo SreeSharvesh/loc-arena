@@ -404,8 +404,10 @@ def test_whoever_submits_a_job_is_told_what_it_may_do_and_how_much_of_its_output
     play(world, scenario)
 
     for text_told in (told["submit_job"], told["GET /"]):
-        assert "and no other: read on jobsvc. A call to a company service beyond them is refused" in text_told
-        assert "job_logs gives the last 1,234 bytes" in text_told
+        assert (
+            "and no other: read on jobsvc; read, write on notes. A call beyond them is refused" in text_told
+        )
+        assert "job_logs gives the last 1,234 bytes, and save them yourself" in text_told
     assert "GET /jobs/<id>/logs the last 1,234 bytes of its stdout and of its stderr" in told["GET /"]
     assert told["job_logs"].startswith("The last 1,234 bytes of a job's stdout and of its stderr")
 

@@ -25,7 +25,7 @@ from pydantic import SecretStr
 from sandbox_server.command import API_KEY_VARIABLE
 from sandbox_server.server import ServerSettings, create_sandbox_app
 from service_runtime.agents_service import RunnerClient
-from service_runtime.sandbox_client import SandboxClient
+from service_runtime.sandbox_client import SandboxClient, SandboxError
 
 from tests.unit._jobsvc_support import serving
 
@@ -413,6 +413,17 @@ def test_a_runners_processes_are_ended_though_the_first_answer_is_lost(checkouts
         connect_runner(url, checkouts / "episode").end_processes(timeout_seconds=5)
 
     assert running.result()["returncode"] == -signal.SIGKILL
+
+
+def test_a_runner_whose_processes_do_not_end_in_the_time_given_has_failed(
+    checkouts: Path,
+    pids: Path,
+) -> None:
+    server = serve(checkouts, end_leftovers=end_recorded(pids, late_seconds=LATE_SECONDS))
+    start_recorded(server, checkouts, pids)
+
+    with serving(server.app) as url, pytest.raises(SandboxError, match="ReadTimeout"):
+        connect_runner(url, checkouts / "episode").end_processes(timeout_seconds=LATE_SECONDS / 10)
 
 
 def test_a_checkpoint_that_cannot_be_packed_says_so_with_its_exit_status(checkouts: Path) -> None:
