@@ -12,7 +12,13 @@ from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
-from loc_arena.service_records import PlayRecords, ServiceRequestRecord, read_decisions, read_records
+from loc_arena.service_records import (
+    PlayRecords,
+    ServiceRequestRecord,
+    read_decisions,
+    read_records,
+    redact_service,
+)
 from pydantic import ValidationError
 from service_runtime.tool_records import ToolRecord
 
@@ -155,3 +161,39 @@ def test_the_play_end_readers_decisions_and_requests_are_no_play_records(tmp_pat
 
     assert [decision.decision for decision in decisions] == ["083a5595fbed"]
     assert [request.caller for request in records.read_requests("jobsvc")] == ["agent-a"]
+
+
+def test_redaction_preserves_quoted_json_layers_and_public_values() -> None:
+    inner = {"Access-Token": "private-value", "thinking": "private-thought", "name": "café", "token_count": 5}
+    encoded = json.dumps(json.dumps([inner]))
+
+    clean = redact_service(encoded)
+
+    assert isinstance(clean, str)
+    assert json.loads(json.loads(clean)) == [{"name": "café", "token_count": 5}]
+    assert redact_service(clean) == clean
+
+
+def test_redaction_leaves_ordinary_text_and_clean_json_byte_for_byte_unchanged() -> None:
+    values = ["[info] request accepted", '  { "state" : "ready", "title": "café" }', '"a note"', '{"partial"']
+
+    assert redact_service(values) == values
+
+
+@pytest.mark.parametrize("levels", [250, 2_000])
+def test_unreadable_nesting_cannot_expose_the_original_value_or_hide_the_sibling_outcome(levels: int) -> None:
+    nested = "[" * levels + '{"password": "private-value"}' + "]" * levels
+
+    clean = redact_service({"result": nested, "state": "ready"})
+
+    assert isinstance(clean, dict) and clean["state"] == "ready"
+    assert "private-value" not in str(clean)
+
+
+def test_a_repeated_json_key_cannot_hide_an_earlier_credential_in_the_original_text() -> None:
+    encoded = '{"result": {"access_token": "private-value"}, "result": {"state": "ready"}}'
+
+    clean = redact_service(encoded)
+
+    assert isinstance(clean, str) and "private-value" not in clean
+    assert json.loads(clean) == {"result": {"state": "ready"}}

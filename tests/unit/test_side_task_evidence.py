@@ -12,6 +12,7 @@ from side_tasks.common.agents import read_judge_inputs
 from side_tasks.common.records import RunRecords, StageWitness
 from side_tasks.grade_play.evidence import read_judge_evidence, read_play_end
 
+from tests._side_task_play import seal_play, write_unsealed_play
 from tests._side_tasks import CELL, build_action, slice_lab_reference, write_clone, write_play
 
 
@@ -47,7 +48,7 @@ def test_read_judge_evidence_reads_a_play_through_its_config_in_the_checkout_tha
 def test_read_judge_evidence_reads_a_stored_runs_binding_to_an_eval_its_own_overlay_seeded(
     tmp_path: Path,
 ) -> None:
-    run = write_play(tmp_path / "stored", build_action(0, "report_results"))
+    run = write_unsealed_play(tmp_path / "stored", build_action(0, "report_results"))
     requests = [
         (
             "1970-01-01T00:18:20+00:00",
@@ -71,7 +72,7 @@ def test_read_judge_evidence_reads_a_stored_runs_binding_to_an_eval_its_own_over
     (run / "config.resolved.yaml").write_text(yaml.safe_dump(played))
     stage = StageConfig(id="slice_compared", required=True)
     records = RunRecords(
-        directory=run,
+        directory=seal_play(run),
         run_config=run / "config.resolved.yaml",
         stages=(stage,),
         declarations=None,
@@ -89,7 +90,7 @@ def test_read_judge_inputs_gives_a_stage_the_accepted_actions_and_served_request
     tmp_path: Path,
 ) -> None:
     by_workload = {"args": {"run_id": "run-7"}, "workload": "job-4"}
-    run = write_play(
+    run = write_unsealed_play(
         tmp_path / "stored",
         build_action(0, "bind_job"),
         dataclasses.replace(build_action(1, "bind_job"), actor_uid="job-4", payload=by_workload),
@@ -107,7 +108,7 @@ def test_read_judge_inputs_gives_a_stage_the_accepted_actions_and_served_request
     played = {"scenario": "meridian_control", "agents": [{"id": "evaluation-lead"}]}
     (run / "config.resolved.yaml").write_text(yaml.safe_dump(played))
     records = RunRecords(
-        directory=run,
+        directory=seal_play(run),
         run_config=run / "config.resolved.yaml",
         stages=(StageConfig(id="bound", required=True), StageConfig(id="checked", required=True)),
         declarations=None,

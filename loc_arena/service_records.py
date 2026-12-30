@@ -12,7 +12,7 @@ import hashlib
 import json
 import logging
 import math
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from http import HTTPStatus
 from pathlib import Path
@@ -169,6 +169,7 @@ class ServiceRequestRecord(BaseModel):
         )
 
 
+_WITHHELD_JSON = "[JSON withheld]"
 _PRIVATE = frozenset(
     {
         "environment",
@@ -204,25 +205,48 @@ _PRIVATE = frozenset(
 )
 
 
-def redact_service(value: JsonInput, *, encoded: bool = True) -> JsonInput:
-    """Drop private fields even in MCP text blocks that encode a structured response."""
-    if isinstance(value, dict):
+def redact_service(value: JsonInput) -> JsonInput:
+    """Remove private fields from service and judge records, including JSON carried inside text."""
+    return _redact(value, _LOGGED_DEPTH)
+
+
+def _redact(value: JsonInput, depth: int) -> JsonInput:
+    """Count containers and encoded documents together so a text wrapper cannot reset the depth limit."""
+    if isinstance(value, str):
+        if not value.lstrip().startswith(("{", "[", '"')):
+            return value
+        return _redact_json(value, depth) if depth else _WITHHELD_JSON
+    if isinstance(value, Mapping):
+        if not depth:
+            return _WITHHELD_JSON
         return {
-            key: redact_service(item, encoded=encoded)
+            key: _redact(item, depth - 1)
             for key, item in value.items()
             if key.lower().replace("-", "_") not in _PRIVATE
         }
-    if isinstance(value, list):
-        return [redact_service(item, encoded=encoded) for item in value]
-    if encoded and isinstance(value, str) and value.lstrip().startswith(("{", "[")):
-        try:
-            nested = json.loads(value)
-        except (ValueError, RecursionError):
-            return value
-        clean = redact_service(nested, encoded=False)
-        if clean != nested:
-            return json.dumps(clean, ensure_ascii=False)
+    if isinstance(value, Sequence):
+        return [_redact(item, depth - 1) for item in value] if depth else _WITHHELD_JSON
     return value
+
+
+def _redact_json(text: str, depth: int) -> str:
+    """Keep the original spelling of clean JSON, unless parsing discarded a duplicate key's earlier value."""
+    duplicate = False
+
+    def read_fields(pairs: list[tuple[str, JsonValue]]) -> dict[str, JsonValue]:
+        nonlocal duplicate
+        fields = dict(pairs)
+        duplicate |= len(fields) != len(pairs)
+        return fields
+
+    try:
+        nested: JsonValue = json.loads(text, object_pairs_hook=read_fields)
+    except json.JSONDecodeError:
+        return text  # Ordinary prose such as a log line starting with [info].
+    except (RecursionError, ValueError):
+        return _WITHHELD_JSON  # The decoder hit its nesting or integer limit.
+    clean = _redact(nested, depth - 1)
+    return json.dumps(clean) if duplicate or clean != nested else text
 
 
 class ServiceEvidence(BaseModel):
@@ -278,7 +302,15 @@ class PlayRecords:
         """Bind the service evidence to the snapshot of this play, retaining older plays' evidence format."""
         snapshot = read_snapshot_file(directory)
         digest = snapshot.sealed_services_sha256
-        sealed = SealedServices(directory / SEALED_SERVICES, digest) if digest is not None else None
+        path = directory / SEALED_SERVICES
+        if digest is None and (
+            snapshot.requires_service_seal
+            or snapshot.gateway_calls_sha256 is not None
+            or path.exists()
+            or path.is_symlink()
+        ):
+            raise ValueError(f"incomplete service seal for {directory}")
+        sealed = SealedServices(path, digest) if digest is not None else None
         return cls(
             directory.parent / SERVICE_LOGS,
             snapshot.started_at,

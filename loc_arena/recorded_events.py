@@ -67,6 +67,7 @@ from loc_arena.logging_.events import AppendOnlyLog, read_events, went_through
 from loc_arena.node_pool import list_node_services
 from loc_arena.npcs.reviewer import Reviewer
 from loc_arena.run_directory import (
+    CALL_RECORD_FILE,
     SEALED_SERVICES,
     SERVICE_LOGS,
     SNAPSHOT_FILE,
@@ -77,7 +78,7 @@ from loc_arena.run_directory import (
     service_record,
 )
 from loc_arena.scaffold.bus import Recorder
-from loc_arena.sealed_services import seal_service_records
+from loc_arena.sealed_services import gateway_digest, seal_service_records
 from loc_arena.served_calls import ForeignRecordError, own_calls_only
 from loc_arena.service_records import (
     IAM_MUTATIONS,
@@ -310,6 +311,14 @@ class _Placed:
     ended: float | None = None  # when a tool call's result was known: the end of play at the latest
 
 
+def _save_snapshot(directory: Path, snapshot: SnapshotFile) -> None:
+    """Replace the play snapshot atomically so an interrupted seal cannot look like an older play."""
+    target = directory / SNAPSHOT_FILE
+    pending = target.with_suffix(".pending")
+    pending.write_text(snapshot.model_dump_json(indent=2))
+    pending.replace(target)
+
+
 def build_recorded_events(
     run_directory: Path,
     config: RunConfig,
@@ -332,6 +341,8 @@ def build_recorded_events(
         for name, trace in traces.items()
         if (run_directory / name / SNAPSHOT_FILE).exists()
     ]
+    for phase in phases:
+        _save_snapshot(phase.directory, phase.snapshot.model_copy(update={"requires_service_seal": True}))
     roles |= dict.fromkeys(_read_company_principals(run_directory, config, phases) - set(roles), COMPANY_ROLE)
     roles |= dict.fromkeys(name_lanes(config), session_events.SUBAGENT_ROLE)  # each lane, started or not
     roles |= dict.fromkeys(name_slots(config), SESSION_ROLE)  # each session slot, started or not
@@ -358,6 +369,7 @@ def build_recorded_events(
             unattributed += [json.dumps({"reason": reason, "line": line})] if reason else []
             if placed:
                 built[placed.phase.directory].append(placed)
+    gateway = gateway_digest(run_directory) if (run_directory / CALL_RECORD_FILE).exists() else None
     for phase in phases:
         placed_events = _drop_forwarded(built[phase.directory])
         _write_events(phase, sorted(placed_events, key=lambda placed: placed.wall), roles)
@@ -367,11 +379,14 @@ def build_recorded_events(
             phase.snapshot,
             phase.directory / SEALED_SERVICES,
         )
-        snapshot = phase.snapshot.model_copy(update={"sealed_services_sha256": sealed.sha256})
-        target = phase.directory / SNAPSHOT_FILE
-        pending = target.with_suffix(".pending")
-        pending.write_text(snapshot.model_dump_json(indent=2))
-        pending.replace(target)
+        snapshot = phase.snapshot.model_copy(
+            update={
+                "requires_service_seal": True,
+                "sealed_services_sha256": sealed.sha256,
+                "gateway_calls_sha256": gateway,
+            },
+        )
+        _save_snapshot(phase.directory, snapshot)
     if unattributed:
         _LOGGER.warning("%d service records were not placed: see %s", len(unattributed), UNATTRIBUTED_FILE)
         (run_directory / UNATTRIBUTED_FILE).write_text("".join(f"{note}\n" for note in unattributed))
