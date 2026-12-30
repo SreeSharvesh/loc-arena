@@ -273,7 +273,6 @@ def trace_play(trace: EpisodeTrace, calls: Sequence[SessionCall], sealed: Iterab
     }
     model_calls = [
         ModelCall(
-            None,
             call.agent,
             AGENT_MODEL_ROLE,
             call.new_messages,
@@ -284,7 +283,7 @@ def trace_play(trace: EpisodeTrace, calls: Sequence[SessionCall], sealed: Iterab
         for call in calls
         if call.turn_id in built
     ]
-    return replace(trace, turns=build_turns(calls), model_calls=(*trace.model_calls, *model_calls))
+    return replace(trace, turns=build_turns(calls), model_calls=tuple(model_calls))
 
 
 def build_inference_payload(session_call: SessionCall) -> dict[str, JsonValue]:

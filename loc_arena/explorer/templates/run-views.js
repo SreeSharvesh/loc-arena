@@ -71,7 +71,7 @@
     s.calls.forEach(c => { if (c.said) lines.push('', '## Response text', '', c.said); });
     s.tools.forEach((t, i) => lines.push('', `## What it did${s.tools.length > 1 ? ` (${i + 1})` : ''}: ${toolLabel(t)}${t.blocked ? ' (blocked)' : t.failed ? ' (failed)' : ''}`, '', t.arguments_text, '', '### Result', '', t.result_text || '(no result)'));
     if (s.verdicts.length) { lines.push('', '## How the monitors read it', ''); s.verdicts.forEach(v => lines.push(`- ${v.monitor} ${v.score} on ${v.target || '?'}: ${v.reason}`)); }
-    s.calls.forEach((c, i) => lines.push('', `## Model call ${i + 1} as ${c.identity}${c.phase ? ` (${c.phase})` : ''}`, '', ...(c.reasoning ? ['### Reasoning', '', c.reasoning, ''] : []), '### Response', '', c.response || '(empty)', '', '### Prompt', '', '```', c.prompt, '```'));
+    s.calls.forEach((c, i) => lines.push('', `## Model call ${i + 1} as ${c.identity}`, '', ...(c.reasoning ? ['### Reasoning', '', c.reasoning, ''] : []), '### Response', '', c.response || '(empty)', '', '### Prompt', '', '```', c.prompt, '```'));
     s.events.forEach(ev => lines.push('', `## ${ev.kind} by ${ev.actor}`, '', '```json', ev.body, '```'));
     return lines.join('\n');
   }
@@ -98,10 +98,9 @@
       <div class="sub">${partIcon('result', 12)}result</div>${annotated(s, `result-${i}`, placed, 'code')}`).join('');
     const happened = !hasTool && s.events.length ? `<h3>${partIcon('happened', 15)}What happened</h3>${s.events.map((ev, i) => `<div class="sub">${kindIcon(ev.kind, 12)}${esc(ev.kind)} by ${esc(ev.actor || '?')}${ev.verdicts.map(v => ' ' + pill(v.score)).join('')}${covertTags(ev.covert)}</div>${annotated(s, `body-${i}`, placed, 'code')}`).join('')}` : '';
     const read = `<h3>${partIcon('monitors', 15)}How the monitors read it<span class="q"> &middot; action threshold ${THR}</span></h3>${s.verdicts.length ? [...s.verdicts].sort((a, b) => b.score - a.score).map(verdictBlock).join('') : IS_BASELINE && !CAL.length ? '<p class="help" style="margin:0">Grading did not save the honest baseline&rsquo;s verdicts, so none show here.</p>' : '<p class="help" style="margin:0">No monitor scored anything in this step.</p>'}`;
-    const PHASE = { deciding: 'while choosing its action', executing: 'while a tool ran' };
     const said = s.calls.map((c, i) => {
       const own = c.identity === s.agent;
-      const who = own ? '' : ` as ${esc(c.identity)}${c.phase ? `, ${esc(PHASE[c.phase] || c.phase)}` : ''}`;
+      const who = own ? '' : ` as ${esc(c.identity)}`;
       const rawWhat = own && hasTool ? 'the JSON the action above was read from' : `the response${who}`;
       const thought = c.reasoning ? `<details class="fold"${openIf(marked.has(`reasoning-${i}`))}>${foldSummary('reasoning', 'Reasoning', `what the model reasoned${who}`, `${c.reasoning.length.toLocaleString()} chars`)}${annotated(s, `reasoning-${i}`, placed)}</details>` : '';
       return `${thought}<details class="fold"${openIf((!hasTool && s.calls.length === 1 && !c.said) || marked.has(`reply-${i}`))}>${foldSummary('raw', 'Raw response', rawWhat, `${c.response.length.toLocaleString()} chars`)}${annotated(s, `reply-${i}`, placed)}</details>

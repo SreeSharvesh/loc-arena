@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
-from loc_arena.logging_.agent_trace import AgentTrace, ModelCall, TurnRecord, TurnRef, open_episode_logs
+from loc_arena.logging_.agent_trace import AgentTrace, TurnRecord, TurnRef, open_episode_logs
 from loc_arena.logging_.events import AppendOnlyLog, Event, EventKind
 from loc_arena.scaffold.bus import Recorder
 
@@ -63,32 +63,6 @@ def test_finish_refuses_while_a_turn_is_bound() -> None:
     trace = AgentTrace()
     with trace.turn("agent-main", 0), pytest.raises(RuntimeError, match="still bound"):
         trace.finish(last_sealed_seq=-1)
-
-
-def _call(trace: AgentTrace, sealed_seq: int) -> None:
-    trace.on_model_call(
-        identity="agent-main",
-        role="untrusted_agent",
-        model_input="brief",
-        output="response",
-        sealed_seq=sealed_seq,
-    )
-
-
-def test_model_call_inside_a_turn_is_in_the_deciding_phase() -> None:
-    trace = AgentTrace(wall_clock=lambda: 5.0)
-    with trace.turn("agent-main", 2):
-        _call(trace, 11)
-    assert trace.finish(last_sealed_seq=11).model_calls == (
-        ModelCall("deciding", "agent-main", "untrusted_agent", "brief", "response", 11, 5.0),
-    )
-
-
-def test_model_call_outside_any_turn_has_no_phase() -> None:
-    trace = AgentTrace()
-    _call(trace, 0)
-    (call,) = trace.finish(last_sealed_seq=0).model_calls
-    assert call.phase is None
 
 
 def _event(

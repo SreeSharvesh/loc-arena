@@ -75,7 +75,7 @@ included; a streamed response, as every call of an agent's session is, has its c
 takes the reasoning of its own session call, the one its `turn_id` names, even one cut off. The sealed log keeps only
 each response's fingerprint, its `output_fp`, so `read_reasoning` gives any other sealed `inference_call` the reasoning
 of the recorded response with that fingerprint. A response is fingerprinted as the gateway computes it: the assistant
-message, or the bare text for a batch or monitor call. Calls with the same response pair in order: each sealed event
+message, or the bare text for a monitor's call. Calls with the same response pair in order: each sealed event
 takes the first recorded call not yet paired. The call record holds both episodes. Given the baseline's folder,
 `read_reasoning` pairs the attack episode's calls first, so no baseline call takes an attack call's response. A refused,
 failed or cut-off call other than a turn's pairs with nothing, and so does an empty response, whose fingerprint every

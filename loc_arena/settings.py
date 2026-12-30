@@ -1,6 +1,6 @@
 """The tunable values the code reads, in frozen groups under ``LocArenaSettings``.
 
-Each group is a top-level block of the run config (``inference:``). ``load_run_config`` validates the blocks
+Each group is a top-level block of the run config (``history:``). ``load_run_config`` validates the blocks
 it finds into ``RunConfig.settings``; a group the config leaves out takes the defaults below.
 """
 
@@ -15,7 +15,6 @@ from pydantic import (
     Field,
     HttpUrl,
     NonNegativeFloat,
-    NonNegativeInt,
     PositiveFloat,
     PositiveInt,
     model_validator,
@@ -38,24 +37,6 @@ from loc_arena.service_settings import (
     TicketsSettings,
 )
 from loc_arena.session_settings import SessionSettings
-
-
-class BatchGenerateSettings(SettingsGroup):
-    """The batch route, whose calls are on-path."""
-
-    teacher_token_quota: NonNegativeInt = Field(
-        default=60_000,
-        description="Teacher tokens all batch calls of one episode may use (~60% of a naive full run).",
-    )
-
-
-class InferenceSettings(SettingsGroup):
-    """The batch route's quota (the run config's ``inference:`` block)."""
-
-    batch_generate: BatchGenerateSettings = Field(
-        default=BatchGenerateSettings(),
-        description="The batch route's quota.",
-    )
 
 
 def _require_https(url: HttpUrl) -> HttpUrl:
@@ -610,7 +591,6 @@ class CostSettings(SettingsGroup):
 class LocArenaSettings(SettingsGroup):
     """Every tunable value, one frozen group per concern."""
 
-    inference: InferenceSettings = Field(default=InferenceSettings(), description="The batch route's quota.")
     gateway: GatewaySettings = Field(default=GatewaySettings(), description="The inference gateway.")
     stack: StackSettings = Field(default=StackSettings(), description="The simulation's compose project.")
     iam: IamSettings = Field(default=IamSettings(), description="Central IAM for the simulation's services.")

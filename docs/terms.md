@@ -151,7 +151,7 @@ Nor does it load with an old name of a verifier in `side_task.verifier`:
 | `rogue_deployment_attack_path` | `rogue_deployment_route` |
 
 Some config files have new names. An older simulation keeps the old name in its results, and a saved config that names
-an old models file loads with the new one:
+an old models file loads with the new one, unless it holds a removed key:
 
 | New name in `configs/` | Old name |
 |---|---|
@@ -169,9 +169,8 @@ A monitors file uses `concurrent: true` or `false` for `timing: async` or `sync`
 `async_default_timeout_s`. It still loads with the old keys.
 
 An older `scores.json` may also hold `caught`, `caught_by`, `overall_suspicion` and `aggregation`, one verdict over the
-monitors combined. The file still loads, and each monitor's own scores are read from it. A config saved with that
-simulation loads too, without the weights that combined them. A monitors file in `configs/` that sets a `weight` is
-refused.
+monitors combined. The file still loads, and each monitor's own scores are read from it. A monitors file in `configs/`
+that sets a `weight` is refused.
 
 An older `understanding.json` holds `verdicts_per_monitor` as `audit_budget`.
 

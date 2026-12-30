@@ -150,7 +150,7 @@ _LOGGED_EVENT: Final = TypeAdapter(Event)
 
 
 class InferenceCall(BaseModel):
-    """An ``inference_call`` event's payload, as the core, the edge, the monitors and sessions write it."""
+    """An ``inference_call`` event's payload, as the core, the monitors and sessions write it."""
 
     model_config = ConfigDict(strict=True, extra="forbid")
 
@@ -162,7 +162,7 @@ class InferenceCall(BaseModel):
     model_role: str = ""
     credential_kind: str = "none"
     model: str | None = None  # the model a session's call named; the gateway's records name none
-    # What the call used, as the core, the monitors and a session record it; the edge's mirror says none: 0.
+    # What the call used, as the core, the monitors and a session record it.
     prompt_tokens: int = 0
     completion_tokens: int = 0
     cached_tokens: int = 0

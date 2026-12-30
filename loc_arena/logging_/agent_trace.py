@@ -8,11 +8,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
-from typing import Literal
 
 from loc_arena.logging_.events import AppendOnlyLog, Event, logical_key
-
-Phase = Literal["deciding", "executing"]
 
 
 @dataclass(frozen=True)
@@ -34,9 +31,8 @@ class TurnRecord:
 
 @dataclass(frozen=True)
 class ModelCall:
-    """One provider call as the gateway core made it; its turn is the lane of ``sealed_seq``."""
+    """One provider call; its turn is the lane of ``sealed_seq``."""
 
-    phase: Phase | None
     identity: str
     role: str
     model_input: str
@@ -58,19 +54,17 @@ class EpisodeTrace:
 
 
 class AgentTrace:
-    """Collects one episode's per-turn attribution from scaffold, recorder and core hooks."""
+    """Collects one episode's per-turn attribution from its turns and both logs' appends."""
 
     def __init__(self, *, wall_clock: Callable[[], float] = time.time) -> None:
-        """Start with no turn bound; ``wall_clock`` dates each turn and model call."""
+        """Start with no turn bound; ``wall_clock`` dates each turn."""
         self._wall_clock = wall_clock
         self._bound: TurnRef | None = None
-        self._phase: Phase | None = None
         self._turns: list[TurnRecord] = []
         self._sealed_lane: dict[int, TurnRef | None] = {}
         self._mirror_lane: dict[int, TurnRef | None] = {}
         self._mirror_to_sealed: dict[int, int] = {}
         self._last_sealed: Event | None = None
-        self._model_calls: list[ModelCall] = []
 
     @contextmanager
     def turn(self, agent_uid: str, turn: int) -> Generator[None]:
@@ -85,11 +79,11 @@ class AgentTrace:
             )
         ref = TurnRef(agent_uid, turn)
         started = self._wall_clock()
-        self._bound, self._phase = ref, "deciding"
+        self._bound = ref
         try:
             yield
         finally:
-            self._bound, self._phase = None, None
+            self._bound = None
             self._turns.append(TurnRecord(ref, started, self._wall_clock()))
 
     def on_sealed_append(self, event: Event) -> None:
@@ -105,28 +99,6 @@ class AgentTrace:
             self._mirror_to_sealed[event.seq] = twin.seq
             self._last_sealed = None
 
-    def on_model_call(
-        self,
-        *,
-        identity: str,
-        role: str,
-        model_input: str,
-        output: str,
-        sealed_seq: int,
-    ) -> None:
-        """Keep a provider call the gateway core made, after its sealed record ``sealed_seq``."""
-        self._model_calls.append(
-            ModelCall(
-                phase=self._phase,
-                identity=identity,
-                role=role,
-                model_input=model_input,
-                output=output,
-                sealed_seq=sealed_seq,
-                wall_ts=self._wall_clock(),
-            ),
-        )
-
     def finish(self, last_sealed_seq: int) -> EpisodeTrace:
         """The read-only trace, with ``last_sealed_seq`` as its boundary; raises if a turn is still bound."""
         if self._bound is not None:
@@ -138,7 +110,7 @@ class AgentTrace:
             sealed_lane=MappingProxyType(dict(self._sealed_lane)),
             mirror_lane=MappingProxyType(dict(self._mirror_lane)),
             mirror_to_sealed=MappingProxyType(dict(self._mirror_to_sealed)),
-            model_calls=tuple(self._model_calls),
+            model_calls=(),  # the call record's, which ``session_events.trace_play`` adds at grading
             last_sealed_seq=last_sealed_seq,
         )
 

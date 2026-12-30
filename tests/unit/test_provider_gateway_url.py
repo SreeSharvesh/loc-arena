@@ -33,6 +33,14 @@ def posted(monkeypatch: pytest.MonkeyPatch) -> list[httpx2.Request]:
     return sent
 
 
+def test_a_provider_with_neither_a_gateway_nor_a_key_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(core.API_KEY_VARIABLE, raising=False)
+    monkeypatch.delenv(core.GATEWAY_URL_VARIABLE, raising=False)
+
+    with pytest.raises(RuntimeError, match=core.API_KEY_VARIABLE):
+        core.OpenRouterProvider(timeout=TIMEOUT_SECONDS)
+
+
 def test_a_provider_behind_the_gateway_posts_to_the_gateway(
     monkeypatch: pytest.MonkeyPatch,
     posted: list[httpx2.Request],

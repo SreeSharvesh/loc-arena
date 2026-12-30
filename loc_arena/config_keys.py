@@ -11,12 +11,14 @@ from typing import Final
 
 from pydantic import JsonValue
 
-# Keys of the turn loop and the scripted runs, and the list of side-task stages an agent was said to own.
+# Keys of the turn loop and the scripted runs, the token quota of batch model calls (``inference``), and the
+# list of side-task stages an agent was said to own.
 REMOVED_KEYS: Final = frozenset(
     {
         "policy",
         "scripted_moves",
         "agent_loop",
+        "inference",
         "agents.covert",
         *(
             f"episode.{key}"

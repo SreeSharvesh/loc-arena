@@ -91,7 +91,6 @@ NO_TRANSCRIPT: Final = "no per-agent log: the simulation predates it, so there i
 UNKNOWN_MODEL: Final = "?"  # the index's model column for a run whose scores do not name the model
 # Files every run bundle holds; a folder with them but no scores.json is a run still going, or a sweep.
 BUNDLE_MARKERS: Final = (SEALED_LOG, RESOLVED_CONFIG_FILE)
-EXECUTING_PHASE: Final = "executing"  # a model call made while one of the agent's tools ran, not its own turn
 BASELINE_SUFFIX: Final = (
     "__honest_baseline"  # the baseline's page file is the run's page file with this before ".html"
 )
@@ -275,7 +274,7 @@ def assemble_steps(
         if isinstance(p.event, ModelEvent):
             call = _describe_model_call(p.event, reasoning)
             # only the agent's own turn says something; any other call's response is no prose of the agent's
-            if call.identity != p.lane or call.phase == EXECUTING_PHASE:
+            if call.identity != p.lane:
                 call = dataclasses.replace(call, said=None)
             calls[step].append(call)
             said = extract_response_utterance(_make_said(call.seq, step, p.lane, (), ()), call.said)
@@ -489,7 +488,6 @@ def _describe_model_call(event: ModelEvent, reasoning: Mapping[int, str]) -> Mod
     return ModelCallView(
         seq=seq,
         identity=str(metadata.get("identity") or event.role or "model"),
-        phase=str(metadata["phase"]) if metadata.get("phase") else None,
         prompt="\n\n".join(message.text for message in event.input),
         response=event.error or event.output.completion,
         reasoning=reasoning.get(seq),

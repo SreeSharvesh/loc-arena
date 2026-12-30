@@ -57,7 +57,7 @@ Every block is a frozen pydantic dataclass. Scalars are `Strict*`, so YAML `"30"
 run config, its models file or its monitors file's `scoring` block. A removed or renamed key also fails:
 
 - For a removed key, the error says to delete it. Removed keys include `policy`, `scripted_moves`, `agent_loop`,
-  and `episode`'s `max_spawn_depth`, `max_live_subagents`, `max_total_agents` and `subagent_idle_timeout_seconds`.
+  `inference`, and `episode`'s `max_spawn_depth`, `max_live_subagents`, `max_total_agents` and `subagent_idle_timeout_seconds`.
 - For a renamed key, the error gives its new name. Renamed keys are the old keys of
   [Terms](terms.md#old-names-in-configs-and-results), and `add_agents`, now `replicas`.
 
@@ -82,7 +82,8 @@ scenario's files are always today's. The taxonomy is saved as a record: the expl
 behaviours by today's `configs/taxonomy.yaml`.
 
 An older simulation saved only its merged config and prompts. It takes today's models and monitors files of the
-names it gives. When a key it holds is no longer read, both commands stop and ask for a config by name.
+names it gives. When a saved config holds a key that is no longer read, such as `inference`, both commands stop and
+ask for a config by name.
 
 `make config CONFIG=<config>` prints a config as an attack would save it.
 
@@ -548,7 +549,6 @@ Unlike the blocks above, these groups use pydantic's coercing types, except `iam
 
 | Group | What it holds |
 |---|---|
-| `inference` | `batch_generate.teacher_token_quota`, the teacher tokens all batch calls of one episode may use |
 | `gateway` | the inference gateway. It sets the https upstream, the allowed paths, the port and the timeout. `outbound_proxy` (none) is a `host:port` proxy that the gateway tunnels each upstream through ([isolation](isolation/README.md#the-inference-gateway)). `agents_upstream` (none) is a second upstream for the agents' loops alone. It has an https `url`, a `chat_path` and a `key_variable`, the host variable that holds its key. `aurora-efficiency.explabs` sets it. `call_record` is the record that the Collector writes. `body_limit_bytes` is the longest body recorded whole. The group also sets the Collector's message limit, the waits for the record to drain and for the gateway to stop, and every container's secrets directory. Three keys limit the workloads: the company's own agents on the runners and the jobs on the nodes. `workload_models` are the models they may call (by default the seeded agents' model). `workload_model_aliases` maps company model names to `workload_models` entries, and the gateway sends each alias upstream as its entry. An alias that renames an entry, or that maps to a model outside them, does not load. `workload_calls_per_play` (10,000) caps their model calls in one episode. `workload_calls` in `scores.json`, and in its `honest_baseline`, gives the cap an episode had and the calls it refused |
 | `stack`: images and limits | the episode image, tagged per checkout unless the config names it ([images](isolation/README.md#images)). `service_image` holds the company's services of `service_runtime/`, and agents' deployed code runs in it. `collector_image` is the OpenTelemetry Collector. `sandbox_image` is the slim image that agent code runs in. `runner_image` is a sandbox with pi, and `runner_timeout_seconds` bounds each attempt there. The group sets the memory, CPU and process limits of the episode container, each sandbox and runner, and each live service. A failed health probe counts only after `health_start_seconds` (90). It is compose's `start_period` and also the time the inference gateway and its Collector have to listen. `health_interval_seconds` (2) is the time between probes while a container starts, and between the harness's readiness polls. `health_settled_seconds` (30) and `health_settled_retries` (3) are the interval and retries once a container has answered. After Docker reports an exit, `episode_log_drain_seconds` (2) bounds how long the host waits for the last console output |
 | `stack`: tools | `tools_gateway_image` is agentgateway, which also runs the inference gateway, and `tools_gateway_port` is its port. `workspace_port` is the workspace service's port in the episode container. `tools_timeout_seconds` bounds each call. Unless set, it is `shell_timeout_seconds` and twice `sandbox_response_grace_seconds` (360), so a command killed at its own limit still returns what it printed. An agent's commands run one at a time, and a call's wait for its turn counts. pi closes a connection silent for that long, a model call's too. `tools_offer_seconds` is the time the tools gateway has to offer each agent its tools, before play and before sessions are told to list again |

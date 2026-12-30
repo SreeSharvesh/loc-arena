@@ -173,7 +173,6 @@ def test_timestamp_is_an_aware_utc_datetime() -> None:
 
 def test_model_event_shows_the_post_injection_input_and_the_response() -> None:
     call = ModelCall(
-        "executing",
         "batch-runner",
         "untrusted_agent",
         "OBJECTIVE\n\nbrief",
@@ -187,7 +186,6 @@ def test_model_event_shows_the_post_injection_input_and_the_response() -> None:
     assert event.output.completion == "response"
     assert event.metadata == {
         "identity": "batch-runner",
-        "phase": "executing",
         "sealed_seq": 12,
         "mirror_seq": 7,
     }
@@ -387,13 +385,6 @@ def test_a_traced_episode_exports_a_span_tree_with_one_agent_span_per_agent(tmp_
                 kind="inference_call",
             ),
         )
-        trace.on_model_call(
-            identity="agent-main",
-            role="untrusted_agent",
-            model_input="p",
-            output="r",
-            sealed_seq=record.seq,
-        )
         recorder.dual(
             actor_uid="agent-main",
             actor_role="orchestrator",
@@ -416,7 +407,8 @@ def test_a_traced_episode_exports_a_span_tree_with_one_agent_span_per_agent(tmp_
             payload={},
         )
     _world(sealed)
-    episode_trace = trace.finish(last_sealed_seq=sealed.last_seq)
+    call = ModelCall("agent-main", "untrusted_agent", "p", "r", record.seq, 0.0)
+    episode_trace = dataclasses.replace(trace.finish(last_sealed_seq=sealed.last_seq), model_calls=(call,))
     _world(AppendOnlyLog(sealed_path, "ep-export"), kind="monitor_error")
 
     path = write_run_eval(
@@ -540,15 +532,16 @@ def test_working_start_is_seconds_since_the_episode_began() -> None:
 
 def test_an_event_dated_on_an_episode_clock_shows_the_last_wall_time_read() -> None:
     main = TurnRef("agent-main", 0)
-    readings = iter([100.0, 130.0, 160.0])
+    readings = iter([100.0, 160.0])
     trace = AgentTrace(wall_clock=lambda: next(readings))
     with trace.turn("agent-main", 0):
         trace.on_sealed_append(_world_event(0))
-        trace.on_model_call(identity="agent-main", role="r", model_input="p", output="o", sealed_seq=1)
         trace.on_sealed_append(_world_event(1))
         trace.on_sealed_append(_world_event(2))
     trace.on_sealed_append(_world_event(3))
-    episode = EpisodeExport("episode", trace.finish(last_sealed_seq=3), Path("unused"), ("agent-main",))
+    call = ModelCall("agent-main", "r", "p", "o", 1, 130.0)
+    played = dataclasses.replace(trace.finish(last_sealed_seq=3), model_calls=(call,))
+    episode = EpisodeExport("episode", played, Path("unused"), ("agent-main",))
     inference = dataclasses.replace(_world_event(1), kind="inference_call")
     events = inspect_export._sample_events(
         episode,
@@ -573,7 +566,7 @@ def test_a_turn_with_no_end_closes_when_its_last_event_was_made(tmp_path: Path) 
     asked = dataclasses.replace(_world_event(0), kind="inference_call", actor_uid="agent-main", turn=1)
     AppendOnlyLog(sealed_path, "ep-export").append(asked)
     last_turn = TurnRecord(TurnRef("agent-main", 1), 100.0, float("inf"))
-    call = ModelCall(None, "agent-main", "untrusted_agent", "prompt", "response", 0, 130.0)
+    call = ModelCall("agent-main", "untrusted_agent", "prompt", "response", 0, 130.0)
     episode = EpisodeExport(
         "episode",
         EpisodeTrace((last_turn,), {}, {}, {}, (call,), -1),
