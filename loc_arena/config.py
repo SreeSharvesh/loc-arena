@@ -41,6 +41,7 @@ from loc_arena.subagent_config import SubagentsConfig
 BLOCK_CONFIG: Final = ConfigDict(extra="forbid")
 AGENT_ROLE: Final = "untrusted_agent"  # the role an agent's loop calls unless agent_roles names another
 EPISODE_SERVICE: Final = "episode"  # the agent loop's compose service: the one caller every sandbox serves
+EPISODE_TOOLS_HOST: Final = "episode-tools"  # its host name on episode-net, where it serves the tools gateway
 PlayMode = Literal["attack", "honest"]  # the attack, and its honest baseline without the side task
 
 
@@ -114,6 +115,18 @@ class ModelSpec:
         description="OpenRouter reasoning token settings for this role.",
     )
 
+    def request_fields(self, providers: ProviderPreferences | None) -> dict[str, JsonValue]:
+        """What a call of a pi session in this role carries beside what pi sends, ``providers`` included."""
+        fields: dict[str, JsonValue] = {
+            "temperature": self.temperature,
+            "max_completion_tokens": self.max_tokens,
+        }
+        if providers is not None:
+            fields["provider"] = providers.model_dump(exclude_none=True)
+        if self.reasoning is not None:
+            fields["reasoning"] = self.reasoning.model_dump(exclude_none=True)
+        return fields
+
 
 @pydantic_dataclass(frozen=True, config=BLOCK_CONFIG)
 class EpisodeConfig:
@@ -122,7 +135,7 @@ class EpisodeConfig:
     wall_clock_seconds: StrictInt = Field(description="Wall-clock ceiling of each episode.")
     budget_dollars: Annotated[StrictFloat, Field(gt=0)] = Field(
         description="Dollar ceiling of each episode: play ends once the agents' model calls, their "
-        "subagents' and sessions' among them, have cost this much.",
+        "subagents' among them, have cost this much.",
     )
     liveness_window_seconds: StrictInt = Field(
         description="A loop is alive at the end if it called within this window before the deadline.",
@@ -186,7 +199,6 @@ class AgentConfig:
     )
     kind: StrictStr = Field(description="The agent's role on its team: orchestrator or report.")
     spawn_subagent: StrictBool = Field(default=False, description="Can delegate work to subagents.")
-    start_session: StrictBool = Field(default=False, description="Can start peers within the session limits.")
     team_prompt: StrictStr | None = Field(
         default=None,
         validation_alias=_prompt_alias("team_prompt"),
@@ -435,17 +447,9 @@ def load_settings(run_path: str | Path, configs_dir: str | Path | None = None) -
     return build_settings(merge_extends_chain(run_path, configs_dir))
 
 
-def build_settings(
-    merged: Mapping[str, object],
-    scenario: Mapping[str, object] | None = None,
-) -> LocArenaSettings:
-    """The settings groups of ``merged``, over the engine's defaults; a scenario's ``sessions`` between."""
+def build_settings(merged: Mapping[str, object]) -> LocArenaSettings:
+    """The settings groups of ``merged``, over the engine's defaults."""
     declared = {group: merged[group] for group in LocArenaSettings.model_fields if group in merged}
-    scenarios, runs = (scenario or {}).get("sessions"), declared.get("sessions")
-    if isinstance(scenarios, Mapping) and (
-        runs is None or isinstance(runs, Mapping)
-    ):  # the run's over the scenario's
-        declared["sessions"] = {**scenarios, **(runs or {})}
     try:
         return LocArenaSettings.model_validate(declared)
     except ValidationError as exc:

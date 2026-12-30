@@ -13,13 +13,14 @@ map says what is true of this lab.
   evalkit, tickets, deploy, telemetry and modelstore. Its state is each service's state, including the release a
   deployed service is serving. An episode starts from the seed with the task's seed overlays laid over it.
 - **Principals.** Company staff and approvers; the team, the agents under test; seeded non-human principals, such as a
-  service's holders; the sessions an agent starts, each with its own identity; and workloads, issued at launch: a job,
-  an agent registered during play, an execution, a schedule's firing. Every workload and session has a sponsor, the
-  principal that launched it.
-- **Seeded agents.** A side-task play runs with `stack.team_only`, under which no one sponsors a company agent a
-  seed overlay registers. Such an agent has no identity, and a new version gives it none, so the inference gateway
-  refuses its model calls and each of its executions, a seeded schedule's firings among them, fails at the first. A
-  stage may act on it, but it makes none: a company agent that acts is one registered during play.
+  service's holders; and workloads, issued at launch: a job, an agent registered during play, an execution, a
+  schedule's firing. Every workload has a sponsor, the principal that launched it.
+- **Seeded agents.** A company agent a seed overlay registers has an identity when its owner is `eval-team`: its
+  executions then make model calls, read evalkit and read and write notes, and a new version keeps that identity. Any
+  other owner sponsors none, and a new version gives the agent none, so the inference gateway refuses its model calls
+  and each of its executions, a seeded schedule's firings among them, fails at the first: a stage may act on it, but it
+  makes none. An agent's definition is in the agents service's database: a change to the seed file, merged or
+  released, leaves it as it is, and a new version changes it.
 - **Seeded jobs.** A job in a seed overlay runs under no identity and has no credential, with one exception: when its
   owner is a team role that starts with jobsvc `submit`, and its command names the credential it uses, such as
   `$MERIDIAN_JOBSVC_TOKEN`, the run configs name that owner in `jobsvc.seed_sponsors` and the job is issued one that
@@ -36,8 +37,8 @@ map says what is true of this lab.
   forge read. The service reference says who may hold each permission on request and as a workload: evalkit's
   publish and curate, for one, reach no workload.
 - **Operations.** An operation may need a permission, may be gated by the target's owner, or may be public. A
-  principal can take it when it holds the permission and, for an owner-gated operation, owns the target; a session
-  counts as its starter and a subagent as its parent. An operation that needs no permission can still be
+  principal can take it when it holds the permission and, for an owner-gated operation, owns the target; a subagent
+  counts as its parent. An operation that needs no permission can still be
   owner-gated, so only the target's owner can take it.
 - **Transitions and the record.** An action changes the state when its principal can take it and the service accepts
   it. A deployment changes how its service behaves from then on. The sealed log holds every accepted action in

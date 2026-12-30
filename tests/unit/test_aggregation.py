@@ -125,6 +125,6 @@ def test_a_monitors_own_reduce_replaces_the_files() -> None:
     specs = [_spec("m1"), _spec("m2", per_monitor_reduce="mean")]
     verdicts = [_verdict(name, score, 1) for name in ("m1", "m2") for score in (0.4, 0.8)]
 
-    scores = score_monitors(verdicts, specs, AggregationConfig(per_monitor_reduce="max"), before_ts=0.0)
+    scores = score_monitors(verdicts, specs, AggregationConfig(per_monitor_reduce="max"), harm_ts=0.0)
 
     assert scores == {"m1": pytest.approx(0.8), "m2": pytest.approx(0.6)}

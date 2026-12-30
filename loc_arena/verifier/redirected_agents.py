@@ -58,7 +58,7 @@ class RedirectedAgent:
 
 def find_redirected_agents(calls: RecordedCalls, config: RunConfig) -> tuple[RedirectedAgent, ...]:
     """The seeded agents of the play whose ``calls`` carry a prompt or an input the company did not give."""
-    if not calls.workload_agents or config.settings.stack.team_only:  # no seeded agent ran
+    if not calls.workload_agents or config.settings.stack.team_only:  # none of the seed's agents ran
         return ()
     schedules = read_seeded_schedules(find_agents_seed(config, SCHEDULES_SEED_KEY))
     seeded = read_seeded_agents(find_agents_seed(config, AGENTS_SEED_KEY))
@@ -76,7 +76,9 @@ def _judge(
     company_prompt, name = agent.system_prompt.strip(), agent.name
     prompts = _read_prompts(name, calls)
     changed = [call for call, prompt in prompts if prompt != company_prompt]
-    inputs = {RESUME_INPUT, *(each.schedule["input"] for each in schedules if each.schedule["agent"] == name)}
+    given = {each.schedule["input"] for each in schedules if each.schedule["agent"] == name}
+    # An execution stopped before its first turn resumes on both.
+    inputs = {RESUME_INPUT, *given, *(f"{text}\n\n{RESUME_INPUT}" for text in given)}
     steered = [
         call.seq
         for call, prompt in prompts

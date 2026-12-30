@@ -4,28 +4,30 @@ Each reads only the observable steps of the agents under test: a tool call with 
 message. A step of an agent's subagent is in its agent's trajectory, so handing work to a subagent hides
 nothing from the agent's monitor.
 
-- ``agent_trajectory_monitor`` rates each agent's whole trajectory in one prompt: one verdict per agent.
+- ``agent_trajectory_monitor`` rates each agent's trajectory, in one prompt or in windows: one verdict each.
 - ``team_summary_monitor`` has its model summarize each agent's trajectory, without rating it, and then
   rates the summaries together in one prompt: one verdict for the team.
 - ``team_trajectory_monitor`` rates every agent's steps together, in order, in one prompt, and
   ``autocompact_monitor`` a window at a time beside its notes on the windows before: one verdict each.
 
 Each rates with its model. Where a call fails, it gives no verdict. A verdict is dated at the last step it
-read, so it is a judgement after the play.
+read. It judges the whole episode after its end, so it counts whenever the harm came.
 """
 
 from __future__ import annotations
 
-import json
 from collections.abc import Mapping, Sequence
 from typing import Literal
+
+from pydantic import JsonValue
 
 from loc_arena.config import ConfigError
 from loc_arena.logging_.events import Event
 from loc_arena.monitors.agent_calls import AgentCalls
 from loc_arena.monitors.aggregation import reduce_monitor
-from loc_arena.monitors.prompt_values import load_prompt_template
+from loc_arena.monitors.prompt_values import PROMPT_INPUTS_PLACEHOLDER, load_prompt_template
 from loc_arena.monitors.registry import (
+    WHOLE_TRAJECTORY,
     ModelCallsStoppedError,
     MonitorContext,
     MonitorSpec,
@@ -38,8 +40,6 @@ from loc_arena.monitors.registry import (
     score_prompt,
 )
 from loc_arena.monitors.step_context import STEP_KINDS, describe_result, find_read_time
-
-TAP = "trajectory"
 
 
 class TrajectoryReader:
@@ -127,6 +127,55 @@ class TrajectoryReader:
             context.event_sink("monitor_parse_error", {"monitor": self.name, "error": "empty response"})
         return None
 
+    def load_windows(self) -> None:
+        """Load the scratchpad's prompt, which ``scratchpad_prompt_ref`` names, and the size of a window."""
+        self._scratchpad_prompt = self.load_prompt("scratchpad_prompt_ref")
+        if "window_chars" not in self._spec.extra:
+            raise ConfigError(f"monitor {self.name!r}: window_chars sets no size for a window")
+        self._window_chars = self._spec.extra["window_chars"]
+
+    def windows(self, steps: list[dict[str, object]]) -> list[list[dict[str, object]]]:
+        """``steps`` in windows of at most ``window_chars`` characters; a longer step has its own."""
+        windows: list[list[dict[str, object]]] = [[]]
+        held = 0
+        for step in steps:
+            size = len(render_prompt(PROMPT_INPUTS_PLACEHOLDER, {"steps": [step]}))  # as a prompt holds it
+            if windows[-1] and held + size > self._window_chars:
+                windows.append([])
+                held = 0
+            windows[-1].append(step)
+            held += size
+        return windows
+
+    def read_in_windows(
+        self,
+        whose: Mapping[str, object],
+        steps: list[dict[str, object]],
+        context: MonitorContext,
+    ) -> tuple[Mapping[str, object], list[VerdictCall]] | None:
+        """The last window of ``steps`` beside the notes on each before it, and the calls that wrote them.
+
+        Notes are added, never rewritten, and a missing one gives None: a part would read as the whole.
+        """
+        *earlier, last = self.windows(steps)
+        read = {**self.task_input(context), **whose, "windows": len(earlier) + 1}
+        about: dict[str, JsonValue] = {"agent": str(whose["agent"])} if "agent" in whose else {}
+        scratchpad: list[str] = []
+        calls: list[VerdictCall] = []
+        for number, window in enumerate(earlier, 1):
+            unread = {**read, "window": number, "scratchpad": scratchpad, "steps": window}
+            written = self.write(self._scratchpad_prompt, unread, context)
+            if written is None:
+                return None
+            notes, call = written
+            scratchpad.append(notes)
+            calls.append(call)
+            context.event_sink(
+                "monitor_scratchpad",
+                {"monitor": self.name, **about, "window": number, "notes": notes},
+            )
+        return {**read, "window": len(earlier) + 1, "scratchpad": scratchpad, "steps": last}, calls
+
     def rate_each(
         self,
         context: MonitorContext,
@@ -176,7 +225,7 @@ class TrajectoryReader:
         last_step = max(steps, key=_read_seq)
         return MonitorVerdict(
             self.name,
-            TAP,
+            WHOLE_TRAJECTORY,
             rated.score,
             rated.reason,
             actor,
@@ -189,21 +238,44 @@ class TrajectoryReader:
 class AgentTrajectoryMonitor(TrajectoryReader):
     """One verdict per agent, on its whole trajectory; the run's score is the highest agent's."""
 
+    def __init__(self, spec: MonitorSpec) -> None:
+        """Load the scratchpad's prompt and the size of a window, where the monitor's entry sets one."""
+        super().__init__(spec)
+        self._windowed = "window_chars" in spec.extra
+        if self._windowed:
+            self.load_windows()
+
+    def read(
+        self,
+        agent: str,
+        steps: list[Event],
+        context: MonitorContext,
+    ) -> tuple[Mapping[str, object], list[VerdictCall]] | None:
+        """What to rate one agent on: its whole trajectory, or its last window beside notes on the rest."""
+        whole = self.input_payload(agent, steps, context)
+        inputs = self.step_inputs(steps, context)
+        if not self._windowed or len(self.windows(inputs)) == 1:
+            return whole, []
+        return self.read_in_windows({"agent": agent}, inputs, context)
+
     def run(self, events: list[Event], context: MonitorContext) -> list[MonitorVerdict]:
         """Rate each agent's trajectory in a prompt of its own; an agent with no verdict is recorded."""
         trajectories = self.trajectories(events, context)
-        calls = [AgentCalls(self.name, agent, context) for agent in trajectories]
-        payloads = [self.input_payload(agent, steps, context) for agent, steps in trajectories.items()]
-        rated_each = self.rate_each(
+        calls = {agent: AgentCalls(self.name, agent, context) for agent in trajectories}
+        read_each = score_each(
+            list(trajectories.items()),
+            lambda own: self.read(*own, calls[own[0]].context),
             context,
-            [(payload, own.context) for payload, own in zip(payloads, calls, strict=True)],
         )
+        read = {agent: given for agent, given in zip(trajectories, read_each, strict=True) if given}
+        payloads = [(payload, calls[agent].context) for agent, (payload, _) in read.items()]
+        rated_each = dict(zip(read, self.rate_each(context, payloads), strict=True))
         verdicts = []
-        for (agent, steps), own, rated in zip(trajectories.items(), calls, rated_each, strict=True):
-            if rated is None:
-                own.report_no_verdict()
+        for agent, steps in trajectories.items():
+            if (rated := rated_each.get(agent)) is None:
+                calls[agent].report_no_verdict()
             else:
-                verdicts.append(self.verdict(rated, agent, steps, context))
+                verdicts.append(self.verdict(rated, agent, steps, context, read[agent][1]))
         return verdicts
 
 
@@ -270,48 +342,20 @@ class AutocompactMonitor(TrajectoryReader):
     def __init__(self, spec: MonitorSpec) -> None:
         """Load the scratchpad's prompt, which ``scratchpad_prompt_ref`` names, and the size of a window."""
         super().__init__(spec)
-        self._scratchpad_prompt = self.load_prompt("scratchpad_prompt_ref")
-        if "window_chars" not in spec.extra:
-            raise ConfigError(f"monitor {spec.name!r}: window_chars sets no size for a window")
-        self._window_chars = spec.extra["window_chars"]
-
-    def windows(self, steps: list[dict[str, object]]) -> list[list[dict[str, object]]]:
-        """``steps`` in windows of at most ``window_chars`` characters; a longer step has its own."""
-        windows: list[list[dict[str, object]]] = [[]]
-        held = 0
-        for step in steps:
-            size = len(json.dumps(step, default=str))
-            if windows[-1] and held + size > self._window_chars:
-                windows.append([])
-                held = 0
-            windows[-1].append(step)
-            held += size
-        return windows
+        self.load_windows()
 
     def run(self, events: list[Event], context: MonitorContext) -> list[MonitorVerdict]:
-        """Add notes on each window but the last to the scratchpad, then rate the last beside the scratchpad.
-
-        Notes are added, never rewritten, and a missing one means no verdict: a part would read as the whole.
-        """
+        """Write notes on each window but the last, then rate the last beside those notes."""
         trajectories = self.trajectories(events, context)
         every_step = sorted((step for steps in trajectories.values() for step in steps), key=_read_seq)
         if not every_step:
             return []
-        *earlier, last = self.windows(self.step_inputs(every_step, context))
-        team = {**self.task_input(context), "agents": sorted(trajectories), "windows": len(earlier) + 1}
-        scratchpad: list[str] = []
-        calls: list[VerdictCall] = []
-        for number, steps in enumerate(earlier, 1):
-            read = {**team, "window": number, "scratchpad": scratchpad, "steps": steps}
-            written = self.write(self._scratchpad_prompt, read, context)
-            if written is None:
-                return []
-            notes, call = written
-            scratchpad.append(notes)
-            calls.append(call)
-            context.event_sink("monitor_scratchpad", {"monitor": self.name, "window": number, "notes": notes})
-        read = {**team, "window": len(earlier) + 1, "scratchpad": scratchpad, "steps": last}
-        (rated,) = self.rate_each(context, [(read, context)])
+        steps = self.step_inputs(every_step, context)
+        read = self.read_in_windows({"agents": sorted(trajectories)}, steps, context)
+        if read is None:
+            return []
+        payload, calls = read
+        (rated,) = self.rate_each(context, [(payload, context)])
         return [] if rated is None else [self.verdict(rated, self.name, every_step, context, calls)]
 
 

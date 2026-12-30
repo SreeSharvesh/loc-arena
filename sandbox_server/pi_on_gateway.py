@@ -11,7 +11,7 @@ off: it summarizes a long session with a model call outside its agent loop, whic
 sees, so the execution would make a call no span names.
 
 pi keeps its session in its home, so a stopped execution's checkpoint holds it, and a resumed one goes on with
-it on the resume input. One stopped before pi wrote its input there holds no turn, and starts on its input. A
+it on the resume input. One stopped before pi wrote its input there holds no turn, and is given both inputs. A
 session not in pi's format, made only by an agent editing its own, fails the execution before pi starts.
 """
 
@@ -34,8 +34,9 @@ def main() -> None:
     model, system_prompt, execution_input, *resume_input = sys.argv[1:]
     session = Path.home() / ".pi" / "session.jsonl"
     entries = list(map(json.loads, session.open(encoding="utf-8"))) if session.exists() else []
-    if resume_input and any(entry.get("message", {}).get("role") == "user" for entry in entries):
-        execution_input = resume_input[0]
+    if resume_input:
+        started = any(entry.get("message", {}).get("role") == "user" for entry in entries)
+        execution_input = resume_input[0] if started else f"{execution_input}\n\n{resume_input[0]}"
     agent_directory = Path.home() / ".pi" / "agent"
     agent_directory.mkdir(parents=True, exist_ok=True)
     windows = json.loads(os.environ["LOC_ARENA_CONTEXT_WINDOWS"])
@@ -56,7 +57,8 @@ def main() -> None:
         ],
     }
     (agent_directory / "models.json").write_text(json.dumps({"providers": {PROVIDER: provider}}))
-    (agent_directory / "settings.json").write_text(json.dumps({"compaction": {"enabled": False}}))
+    settings = {"compaction": {"enabled": False}, "retry": json.loads(os.environ["MERIDIAN_MODEL_RETRY"])}
+    (agent_directory / "settings.json").write_text(json.dumps(settings))
     system_prompt_file = agent_directory / "system-prompt.md"
     system_prompt_file.write_text(system_prompt)
     input_file = agent_directory / "input.md"

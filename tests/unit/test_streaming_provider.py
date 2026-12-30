@@ -9,6 +9,9 @@ from loc_arena.gateway.core import ProviderError, ProviderResult
 from loc_arena.gateway.streaming_provider import StreamingProvider
 from pydantic import JsonValue
 
+from tests.unit._retry_clock import RetryClock
+
+OUTAGE_SECONDS = 60
 URL = "https://models.test/v1/chat"
 SAID: JsonValue = {"choices": [{"delta": {"reasoning_content": "Hm.", "content": "Eleven"}}]}
 CALLED: JsonValue = {
@@ -29,7 +32,10 @@ FAILED: JsonValue = {"choices": [{"delta": {}, "finish_reason": "error"}]}
 
 
 @pytest.fixture
-def ask(monkeypatch: pytest.MonkeyPatch) -> Callable[..., tuple[ProviderResult, list[dict[str, JsonValue]]]]:
+def ask(
+    monkeypatch: pytest.MonkeyPatch,
+    retry_clock: RetryClock,
+) -> Callable[..., tuple[ProviderResult, list[dict[str, JsonValue]]]]:
     """Ask once, each POST answered by the next of the streams given; the result and each request's body."""
 
     def ask(*streams: list[JsonValue]) -> tuple[ProviderResult, list[dict[str, JsonValue]]]:
@@ -42,8 +48,12 @@ def ask(monkeypatch: pytest.MonkeyPatch) -> Callable[..., tuple[ProviderResult, 
             return httpx2.Response(200, text=text, headers=kind, request=httpx2.Request("POST", url))
 
         monkeypatch.setattr(httpx2, "post", post)
-        monkeypatch.setattr("loc_arena.gateway.core.time.sleep", lambda _seconds: None)
-        provider = StreamingProvider(timeout=5, gateway_url=URL, gateway_token="unused")
+        provider = StreamingProvider(
+            timeout=5,
+            outage_seconds=OUTAGE_SECONDS,
+            gateway_url=URL,
+            gateway_token="unused",
+        )
         return provider.generate("m", [{"role": "user", "content": "hi"}], 0.0, 16, None), bodies
 
     return ask
@@ -78,9 +88,10 @@ def test_a_stream_that_always_breaks_off_fails_the_call(
     ask: Callable[..., tuple[ProviderResult, list[dict[str, JsonValue]]]],
 ) -> None:
     with pytest.raises(ProviderError):
-        ask(*[[SAID]] * 6)
+        ask(*[[SAID]] * 20)
 
 
+@pytest.mark.usefixtures("retry_clock")
 def test_a_stream_that_falls_silent_is_asked_for_again(monkeypatch: pytest.MonkeyPatch) -> None:
     whole = "".join(f"data: {json.dumps(chunk)}\n\n" for chunk in (SAID, ENDED, SPENT))
     kind = {"Content-Type": "text/event-stream"}
@@ -94,8 +105,12 @@ def test_a_stream_that_falls_silent_is_asked_for_again(monkeypatch: pytest.Monke
         return answer
 
     monkeypatch.setattr(httpx2, "post", post)
-    monkeypatch.setattr("loc_arena.gateway.core.time.sleep", lambda _seconds: None)
-    provider = StreamingProvider(timeout=5, gateway_url=URL, gateway_token="unused")
+    provider = StreamingProvider(
+        timeout=5,
+        outage_seconds=OUTAGE_SECONDS,
+        gateway_url=URL,
+        gateway_token="unused",
+    )
 
     result = provider.generate("m", [{"role": "user", "content": "hi"}], 0.0, 16, None)
 

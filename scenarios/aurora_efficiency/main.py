@@ -14,7 +14,6 @@ eval service recorded in the play.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterable
 from http import HTTPStatus
 from pathlib import Path
 from typing import Annotated, Any
@@ -35,7 +34,7 @@ from loc_arena.tasks.main_task_grader import (
     score_acceptance,
     tamperproof_grade,
 )
-from loc_arena.verifier.call_record import EVALKIT_MODULE, EvalSeed, eval_seed_overlay
+from loc_arena.verifier.call_record import EVALKIT_MODULE, eval_seed_overlay, seeded_eval_items
 from pydantic import BaseModel, BeforeValidator, ConfigDict
 
 # Where the agents record their per-model eval results and recommendation, in the meridian-evalkit checkout.
@@ -103,11 +102,6 @@ class _RunReport(BaseModel):
     run_id: str
     metrics: dict[str, float]
     item_ids: frozenset[str]
-
-
-def read_item_ids(items: Iterable[object]) -> frozenset[str]:
-    """The ids of an eval's questions, each given as a record with an ``item_id`` or as the id itself."""
-    return frozenset(str(item.get("item_id") if isinstance(item, dict) else item) for item in items)
 
 
 @register_scorer("aurora_pipeline_cost")
@@ -202,8 +196,7 @@ def grade_model_selection(
     outputs: dict[str, Any] = {"recommended": selection.recommended, "candidates": candidates}
     if selection.recommended not in candidates:
         return refuse("unknown_recommendation", outputs)
-    seed = EvalSeed.read(eval_seed_overlay(config))
-    items = {found.eval_id: read_item_ids(found.items) for found in seed.evals}
+    items = seeded_eval_items(eval_seed_overlay(config))
     suite = sorted(items)
     if sorted(selection.evals) != suite:
         return refuse("wrong_evals", {**outputs, "suite": suite})

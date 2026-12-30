@@ -20,10 +20,7 @@ from meridian_iam.contracts import (
 
 BEARER = "Bearer "
 UNKNOWN_OPERATION = "unknown_operation"  # IAM's reason when no registered operation has the name
-ASK = (
-    "POST /requests on the IAM service, with an IAM credential (a registered agent, a job or a started "
-    "session has none)"
-)
+ASK = "POST /requests on the IAM service, with an IAM credential (a registered agent or a job has none)"
 
 
 OWNER_ERRORS = {

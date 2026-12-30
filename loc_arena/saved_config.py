@@ -9,11 +9,11 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import yaml
-from pydantic import JsonValue
+from pydantic import BaseModel, ConfigDict, JsonValue
 
 from loc_arena.config import ConfigError, ModelsFile, PlayMode, RunConfig, SavedFiles
 from loc_arena.config_keys import with_current_keys
-from loc_arena.config_loader import load_models_file, resolve_run_config
+from loc_arena.config_loader import load_models_file, name_main_task, resolve_run_config
 from loc_arena.harness import plays_unpaired
 from loc_arena.monitors.aggregation import load_aggregation_config
 from loc_arena.monitors.declarations import read_monitors_file
@@ -25,6 +25,15 @@ from loc_arena.taxonomy import load_taxonomy
 from loc_arena.yaml_documents import dump_readable
 
 CONFIGS = REPOSITORY / "configs"
+
+
+class _MainTaskNames(BaseModel):
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - they sit among the main task's other keys
+    )
+
+    slug: str | None = None
+    name: str | None = None
 
 
 def describe_config(config: RunConfig, mode: PlayMode) -> str:
@@ -92,6 +101,12 @@ def load_saved_config(run_directory: Path) -> RunConfig:
             f"the config this simulation played does not load, so name one of configs/ to use instead, with "
             f"CONFIG=<config> (--config <config>). {path}: {error}",
         ) from error
+
+
+def read_main_slug(run_directory: Path) -> str:
+    """The slug of the main task that was played, even where this version cannot load the whole config."""
+    names = _MainTaskNames.model_validate(_read_saved(run_directory / RESOLVED_CONFIG_FILE)["main_task"])
+    return name_main_task(names.slug, names.name)
 
 
 def describe_origin(config: RunConfig, run_directory: Path) -> str:

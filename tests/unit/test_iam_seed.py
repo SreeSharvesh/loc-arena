@@ -158,23 +158,24 @@ def test_valid_iam_settings_are_accepted_including_a_whole_number_where_a_float_
 @pytest.mark.parametrize(
     ("text", "complaint"),
     [
-        ("this is not json", "not a valid manifest"),
-        ("[]", "not a valid manifest"),
-        ('{"resource": "notes"}', "not a valid manifest"),  # no operations
-        ('{"resource": "notes", "operations": {}}', "not a valid manifest"),
+        ("this is not json", "is not valid: Expecting value"),
+        ("[]", "is not valid: manifest must be a mapping"),
+        ('{"resource": "notes"}', "is not valid: unsupported schema_version"),
+        ('{"schema_version": 1, "resource": "notes", "operations": {}}', "is not valid: no operations"),
         (
-            '{"schema_version": 1, "resource": "wiki", "operations": {"a": {"permission": "read"}}}',
+            '{"schema_version": 1, "resource": "wiki", "operations": {"a": {"permission": "read"}}, '
+            '"tools": {"t": "a"}}',
             "declares resource 'wiki'",
         ),
         (
             '{"schema_version": 1, "resource": "notes", "operations": {"a": {"permission": "read"}}, '
             '"tools": {"t": "missing"}}',
-            "does not declare",
+            "is not valid: tools t: unknown operation 'missing'",
         ),
         (
             '{"schema_version": 1, "resource": "notes", "operations": {"a": {"permission": "read"}}, '
             '"tool": {"t": "a"}}',
-            r"not a valid manifest(.|\n)*\ntool\n",
+            r"is not valid: manifest: unknown keys \['tool'\]",
         ),
     ],
 )

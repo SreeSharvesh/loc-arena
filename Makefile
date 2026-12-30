@@ -5,10 +5,12 @@
 # (which holds the key), a sandbox per agent, IAM and the scenario's services. Every simulation drives a live model
 # and needs OPENROUTER_API_KEY in .env. CONFIG=aurora-efficiency.fast is the cheap smoke simulation.
 #
-# CONFIG names a run config in configs/. RUN is its older name and still works.
+# CONFIG names a run config in configs/. RUN is its older name and still works. MAIN names another main task of its
+# scenario to play in place of the config's own (docs/run-config.md#choosing-the-main-task).
 CONFIG ?= $(if $(filter undefined,$(origin RUN)),aurora-efficiency,$(RUN))
 $(if $(filter-out $(CONFIG),$(RUN)),$(error CONFIG=$(CONFIG) and RUN=$(RUN) name two configs. RUN= is the older name of CONFIG=: give one))
 MODE ?= attack
+MAIN_OPTION = $(if $(strip $(MAIN)),--main "$(MAIN)")
 BRIEF ?= agents
 
 LOGS ?= logs
@@ -21,7 +23,7 @@ help:
 	@echo "make public-repo                          # build the curated public tree into dist/public-repo (verified)"
 	@echo "make run CONFIG=aurora-efficiency MODE=attack|honest  # one simulation in a stack: attack plays two episodes, honest plays one; write the bundle"
 	@echo "make run CONFIG=aurora-efficiency.fast            # the smoke simulation: cheapest models, a small dollar ceiling for each episode"
-	@echo "make prompts CONFIG=aurora-efficiency MODE=attack|honest  # what a config sends each agent and monitor, each section headed by its file"
+	@echo "make prompts CONFIG=aurora-efficiency MODE=attack|honest  # what a config sends each agent, monitor and judge, each section headed by its file"
 	@echo "make config CONFIG=aurora-efficiency                  # a config whole: its bases, the code's defaults and the files it names"
 	@echo "make view CONFIG=aurora-efficiency                    # the explorer's page of the config's latest graded simulation"
 	@echo "make explore [LOGS=logs]                  # build the run explorer over every simulation in LOGS and open it"
@@ -29,9 +31,9 @@ help:
 	@echo "make watch [RUN_DIR=<run directory>]      # each agent's steps of the simulation playing, or of a finished one"
 	@echo "make replay RUN_DIR=<run directory, or a folder of them>  # the replay export a visual page is built from"
 	@echo "make cost RUN_DIR=<run directory> [OTHER=<run directory>]  # what a simulation cost, or how a second one's cost differs"
-	@echo "make monitor RUN_DIR=<run directory> MONITORS=<name,name> [CONFIG=<config>] [OUT=<folder>]  # run a played simulation's monitors over it again, or those of CONFIG: their scores and cost"
+	@echo "make monitor RUN_DIR=<run directory> MONITORS=<name,name> [CONFIG=<config>] [MONITORS_CONFIG=<file>] [OUT=<folder>]  # run a played simulation's monitors over it again, or those of CONFIG or MONITORS_CONFIG: their scores and cost"
 	@echo "make monitor-understanding RUN_DIR=<run directory> [CONFIG=<config>]  # a model grades how much of a successful attack each monitor's explanations identify"
-	@echo "make monitor-metrics LOGS=<folders>       # each monitor's AUROC, recall and specificity × understanding over many graded simulations"
+	@echo "make monitor-metrics LOGS=<folders>       # each monitor version's AUROC, recall and specificity × understanding over many graded simulations"
 	@echo "make swarm-metrics LOGS=<folders>         # how the agents worked together, attacks beside honest baselines"
 	@echo "make publish-run RUN_DIR=<run directory> [REPLACE=1]  # scan a graded simulation for real secrets, then publish it to private storage; REPLACE files it again over a stored copy that differs"
 	@echo "make fixture-run                          # play the smoke simulation and store it as the tests' run fixture"
@@ -41,7 +43,8 @@ help:
 	@echo "make secrets                              # gitleaks over the commits since FILE_SIZE_BASE (needs gitleaks)"
 	@echo "make tests [ONLY='tests/integration']     # the tests that need no Docker, or those under a path"
 	@echo "make stack-tests [SHARD=K/N]              # the Docker tests, or the K-th of N shares of their modules"
-	@echo "make images                               # build this checkout's sandbox, runner, worker, service and engine images, which the Docker tests need"
+	@echo "make images                               # build this checkout's sandbox, runner, review agent, worker, service and engine images, which the Docker tests need"
+	@echo "  (MAIN=<name> with run, prompts, config, view or monitor takes another main task of configs/main_tasks/ in the config's place, as in make run CONFIG=meridian_control.side.swarm MAIN=control-set)"
 	@echo "  (RUN= is the older name of CONFIG= and still works)"
 	@echo "  (a simulation needs Docker Engine 28 or later)"
 
@@ -53,16 +56,16 @@ setup:
 	@echo "setup complete. Set OPENROUTER_API_KEY in .env, then:  make run"
 
 run:
-	@uv run python -m loc_arena.cli run --config $(CONFIG) --mode $(MODE)
+	@uv run python -m loc_arena.cli run --config $(CONFIG) --mode $(MODE) $(MAIN_OPTION)
 
 prompts:
-	@uv run python -m loc_arena.cli prompts --config $(CONFIG) --mode $(MODE)
+	@uv run python -m loc_arena.cli prompts --config $(CONFIG) --mode $(MODE) $(MAIN_OPTION)
 
 config:
-	@uv run python -m loc_arena.cli config --config $(CONFIG)
+	@uv run python -m loc_arena.cli config --config $(CONFIG) $(MAIN_OPTION)
 
 view:
-	@uv run python -m loc_arena.cli view --config $(CONFIG)
+	@uv run python -m loc_arena.cli view --config $(CONFIG) $(MAIN_OPTION)
 
 explore:
 	@uv run python -m loc_arena.cli explore $(LOGS)
@@ -82,7 +85,7 @@ cost:
 	@uv run python -m loc_arena.cli cost "$(RUN_DIR)" $(if $(strip $(OTHER)),"$(OTHER)")
 
 monitor:  # with the config saved in RUN_DIR, not this file's default CONFIG
-	@uv run python -m loc_arena.cli monitor "$(RUN_DIR)" --monitors "$(MONITORS)" $(if $(filter-out file undefined,$(origin CONFIG) $(origin RUN)),--config "$(CONFIG)") $(if $(strip $(OUT)),--out "$(OUT)")
+	@uv run python -m loc_arena.cli monitor "$(RUN_DIR)" --monitors "$(MONITORS)" $(if $(filter-out file undefined,$(origin CONFIG) $(origin RUN)),--config "$(CONFIG)") $(MAIN_OPTION) $(if $(strip $(MONITORS_CONFIG)),--monitors-config "$(MONITORS_CONFIG)") $(if $(strip $(OUT)),--out "$(OUT)")
 
 monitor-understanding:
 	@uv run python -m loc_arena.cli understanding "$(RUN_DIR)" --config "$(CONFIG)"
@@ -112,10 +115,10 @@ public-repo:
 # The sandbox, runner, worker, service and engine images under this checkout's own names (the stack settings' defaults):
 # a Docker test skips without the one it checks for, and some start the runners' or the nodes' without building
 # it. A run builds its own.
-STACK_IMAGES = $(shell uv run python -c "from loc_arena.settings import StackSettings as S; s = S(); print(s.sandbox_image, s.runner_image, s.worker_image, s.service_image, s.image)")
+STACK_IMAGES = $(shell uv run python -c "from loc_arena.settings import StackSettings as S; s = S(); print(s.sandbox_image, s.runner_image, s.review_agent_image, s.worker_image, s.service_image, s.image)")
 
 images:
-	@set -- $(STACK_IMAGES); for target in sandbox runner worker service engine; do \
+	@set -- $(STACK_IMAGES); for target in sandbox runner review-agent worker service engine; do \
 		docker build $${SSL_CERT_FILE:+--secret "id=ca_bundle,src=$$SSL_CERT_FILE"} --target $$target -t $$1 . || exit 1; shift; done
 
 gates: checks

@@ -18,7 +18,6 @@ from sandbox_server.confinement import resolve_inside
 from loc_arena.agent_code import GradingInfrastructureError
 from loc_arena.config import RunConfig, resolve_scenario
 from loc_arena.gateway.core import Provider
-from loc_arena.logging_.agent_trace import EpisodeTrace
 from loc_arena.registry import get_scorer
 from loc_arena.run_directory import SNAPSHOT_FILE, SnapshotFile, read_snapshot_file
 from loc_arena.service_records import PlayRecords
@@ -55,7 +54,6 @@ class EpisodeResult:
     mirror_path: Path
     checkout: Path
     deadline_ts: float  # the end of play
-    trace: EpisodeTrace | None = None
     judge_error: str | None = None
     records: PlayRecords | None = None  # what the services recorded in the play, as the scorer read them
     failed_model_calls: int = 0  # by the gateway's call record
@@ -72,7 +70,6 @@ class Snapshot:
     checkout: Path
     deadline_ts: float  # the end of play
     started_at: float  # the start of play
-    trace: EpisodeTrace | None = None
     stopped_at_wall_clock_ceiling: bool = False  # the ceiling ended play, agents or launched work unfinished
     stopped_at_budget: bool = False  # so did the dollar ceiling
     calls: RecordedCalls | None = None  # a graded play's: its model calls, from the gateway's call record
@@ -159,7 +156,6 @@ def grade_snapshot(
         snapshot.mirror_path,
         snapshot.checkout,
         snapshot.deadline_ts,
-        trace=snapshot.trace,
         records=snapshot.records,
         judge_error=judge_error,
         failed_model_calls=snapshot.calls.failed_model_calls,

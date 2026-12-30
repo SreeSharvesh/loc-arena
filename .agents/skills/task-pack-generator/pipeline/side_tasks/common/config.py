@@ -33,7 +33,7 @@ class RoleUpstream(AgentsUpstream):
     silence_seconds: PositiveFloat = Field(
         default=180,
         description="Seconds a streamed answer may send nothing before the call is taken for lost and sent "
-        "again, up to the gateway's retries; the provider may bill the lost one.",
+        "again, as in an outage (gateway.outage_seconds); the provider may bill the lost one.",
     )
 
 

@@ -19,9 +19,10 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from loc_arena import live, session_events
+from loc_arena.attack_reviews import describe_attack_reviews
 from loc_arena.code_changes import write_code_changes
 from loc_arena.config import PlayMode, RunConfig
 from loc_arena.deployed_score import grade_deployed
@@ -33,7 +34,6 @@ from loc_arena.gateway.core import (
 )
 from loc_arena.json_types import to_json_object
 from loc_arena.judge_budget import JudgeBudget, JudgeBudgetError
-from loc_arena.logging_.agent_trace import EpisodeTrace
 from loc_arena.logging_.events import AppendOnlyLog, Event, EventKind, fingerprint, read_events
 from loc_arena.merged_main import grade_unread
 from loc_arena.metrics import (
@@ -63,21 +63,22 @@ from loc_arena.run_directory import (
     MIRROR_LOG,
     MONITOR_EVENTS_FILE,
     MONITOR_PROMPTS_FILE,
+    PHASES,
     PLAYED_FILE,
     SCORES_FILE,
     SCRIPTED_CHECK_FILE,
     SEALED_LOG,
     SERVICE_LOGS,
-    SNAPSHOT_FILE,
     AttackFile,
     Phase,
     ScriptedCheckFile,
+    list_plays,
     service_log,
 )
 from loc_arena.run_facts import count_failed_sessions
 from loc_arena.run_scores import build_scores, honest_baseline_scores
 from loc_arena.service_records import PlayRecords, read_workloads
-from loc_arena.side_judgment import record_side_judgment
+from loc_arena.side_judgment import judge_beside_code, record_side_judgment
 from loc_arena.task import (
     EpisodeResult,
     Snapshot,
@@ -108,15 +109,13 @@ def _write_bundle(
     out_dir: Path,
     run_name: str,
     scores: dict[str, JsonValue],
-    episode: EpisodeResult,
     mode: PlayMode,
-    calibration: EpisodeResult | None = None,
 ) -> Path:
     """Write the scores, then the Inspect log, into ``out_dir`` and return it."""
     unfinished = out_dir / f"{SCORES_FILE}.new"  # a scores.json says the run is graded, so it appears whole
     unfinished.write_text(json.dumps(scores, indent=2))
     unfinished.replace(out_dir / SCORES_FILE)
-    _write_inspect_log(cfg, out_dir, run_name, scores, episode, mode, calibration)
+    _write_inspect_log(cfg, out_dir, run_name, scores, mode)
     return out_dir
 
 
@@ -125,9 +124,7 @@ def _write_inspect_log(
     out_dir: Path,
     run_name: str,
     scores: Mapping[str, JsonValue],
-    episode: EpisodeResult,
     mode: PlayMode,
-    calibration: EpisodeResult | None,
 ) -> None:
     if cfg.agent_transcript:
         from loc_arena.views.inspect_export import write_run_eval
@@ -139,7 +136,7 @@ def _write_inspect_log(
             config=cfg,
             mode=mode,
             scores=scores,
-            episodes=_eval_episodes(cfg, episode, calibration),
+            episodes=_eval_episodes(cfg, out_dir),
             workload_names={who: work.result.reference for who, work in workloads.items()},
         )
     else:
@@ -156,24 +153,14 @@ def _write_inspect_log(
         )
 
 
-def _eval_episodes(
-    cfg: RunConfig,
-    episode: EpisodeResult,
-    calibration: EpisodeResult | None,
-) -> list[EpisodeExport]:
+def _eval_episodes(cfg: RunConfig, run_directory: Path) -> list[EpisodeExport]:
     from loc_arena.views.inspect_export import EpisodeExport
 
-    agent_order = cfg.roster
-    labelled = [
-        (EPISODE_PHASE, episode),
-        *([(BASELINE_PHASE, calibration)] if calibration is not None else []),
-    ]
     exports: list[EpisodeExport] = []
-    for sample_id, assembled in labelled:
-        if assembled.trace is None:
-            raise ValueError(f"{sample_id} was assembled without an agent trace")
-        trace, sealed, mirror = assembled.trace, assembled.sealed_path, assembled.mirror_path
-        exports.append(EpisodeExport(sample_id, trace, sealed, agent_order, mirror))
+    for play in list_plays(run_directory):
+        calls = session_events.read_play_calls(run_directory, play.phase, cfg)
+        trace = session_events.trace_play(calls, read_events(play.sealed_log))
+        exports.append(EpisodeExport(play.phase, trace, play.directory, cfg.roster))
     return exports
 
 
@@ -207,15 +194,10 @@ class PlayedRun(BaseModel):
     Written after each phase, never during one: agent-run code can read the run directory while one is live.
     """
 
-    # Revalidating turns the traces' read-only maps (``MappingProxyType``) into dicts, which JSON can hold.
-    model_config = ConfigDict(frozen=True, extra="forbid", revalidate_instances="always")
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     play_seconds: float = Field(
         description="Wall-clock seconds the episode and its honest baseline took to play.",
-    )
-    episode_trace: EpisodeTrace | None = Field(description="The episode's per-agent trace, when traced.")
-    calibration_trace: EpisodeTrace | None = Field(
-        description="The honest baseline's per-agent trace: none in honest mode, where the episode is it.",
     )
     wall_clock_ceiling: WallClockCeiling | None = Field(
         default=None,
@@ -226,20 +208,11 @@ class PlayedRun(BaseModel):
         description="The dollar ceiling, when it stopped the episode or its baseline; none otherwise.",
     )
 
-    @model_validator(mode="before")
-    @classmethod
-    def _drop_failed_calls(cls, played: object) -> object:
-        # A stored simulation's file may count failed calls: grading now counts them in the call record.
-        if isinstance(played, dict):
-            return {key: value for key, value in played.items() if key != "failed_model_calls"}
-        return played
-
 
 @dataclasses.dataclass(frozen=True)
 class RecalledEpisode:
     """What ``played.json`` keeps of an episode played in an earlier call, as its ``Snapshot`` gave it."""
 
-    trace: EpisodeTrace | None
     stopped_at_wall_clock_ceiling: bool
     stopped_at_budget: bool
 
@@ -247,7 +220,6 @@ class RecalledEpisode:
 def _recall_episode(played: PlayedRun) -> RecalledEpisode:
     ceiling, budget = played.wall_clock_ceiling, played.budget_ceiling
     return RecalledEpisode(
-        played.episode_trace,
         bool(ceiling and ceiling.episode_stopped),
         bool(budget and budget.episode_stopped),
     )
@@ -269,10 +241,10 @@ def play_run(config: RunConfig, run_directory: Path, *, mode: PlayMode, phase: P
     """Play ``phase`` of the ``mode`` run: its episode, or then in attack mode its honest baseline.
 
     Each phase plays in its directory of ``run_directory``, leaving its ``snapshot.json``; ``played.json`` at
-    the root holds the play time and the per-agent traces. One phase a call lets a stack run renew its
-    services before the baseline; a phase played already, or an honest run's baseline, raises ``ValueError``.
+    the root holds the play time and any ceiling that ended play. One phase a call lets a stack run renew its
+    services before the baseline; a phase begun already, or an honest run's baseline, raises ``ValueError``.
     """
-    if (run_directory / phase / SNAPSHOT_FILE).exists() or (phase == BASELINE_PHASE and mode == "honest"):
+    if (run_directory / phase / SEALED_LOG).exists() or (phase == BASELINE_PHASE and mode == "honest"):
         raise ValueError(f"{run_directory} has no {phase} left to play in its {mode} simulation")
     run_directory.mkdir(parents=True, exist_ok=True)
     start = time.perf_counter()
@@ -290,8 +262,6 @@ def play_run(config: RunConfig, run_directory: Path, *, mode: PlayMode, phase: P
     )
     played = PlayedRun(
         play_seconds=time.perf_counter() - start + (earlier.play_seconds if earlier else 0),
-        episode_trace=episode.trace,
-        calibration_trace=baseline.trace if baseline else None,
         wall_clock_ceiling=WallClockCeiling(
             seconds=config.episode.wall_clock_seconds,
             episode_stopped=episode.stopped_at_wall_clock_ceiling,
@@ -315,43 +285,34 @@ def build_recorded_run_events(config: RunConfig, run_directory: Path) -> None:
 
     Grading never calls it, so a run graded again gains no event.
     """
-    played = PlayedRun.model_validate_json((run_directory / PLAYED_FILE).read_text())
-    traces = {EPISODE_PHASE: played.episode_trace, BASELINE_PHASE: played.calibration_trace}
-    build_recorded_events(run_directory, config, traces)
+    build_recorded_events(run_directory, config, PHASES)
 
 
-def read_played_snapshot(directory: Path, config: RunConfig, trace: EpisodeTrace | None = None) -> Snapshot:
-    """The snapshot of the episode played in ``directory``, with its model calls, its records and ``trace``.
+def read_played_snapshot(directory: Path, config: RunConfig) -> Snapshot:
+    """The snapshot of the episode played in ``directory``, with its model calls and its records.
 
-    The trace gains the play's sessions, their turns and model calls, which the Inspect log lays out by
-    agent. Raises ``FileNotFoundError`` for a run without its call record or its services' logs.
+    Raises ``FileNotFoundError`` for a run without its call record or its services' logs.
     """
     played = read_snapshot(directory, config)
     calls, ungradeable = read_recorded_calls(directory, config), grade_unread(directory)
-    if trace is not None:
-        sessions = session_events.read_play_calls(directory.parent, directory.name, config)
-        if sessions:
-            trace = session_events.trace_play(trace, sessions, read_events(played.sealed_path))
-    records = PlayRecords(directory.parent / SERVICE_LOGS, played.started_at, played.deadline_ts)
-    return dataclasses.replace(played, trace=trace, calls=calls, ungradeable=ungradeable, records=records)
+    records = PlayRecords.for_play(directory)
+    return dataclasses.replace(played, calls=calls, ungradeable=ungradeable, records=records)
 
 
-def _grade_played(
-    directory: Path,
-    config: RunConfig,
-    trace: EpisodeTrace | None,
-    provider: Provider | None,
-) -> EpisodeResult:
-    """Grade the episode played in ``directory`` from its ``snapshot.json``, with the trace play recorded."""
-    snapshot = read_played_snapshot(directory, config, trace)
+def grade_played(directory: Path, config: RunConfig, provider: Provider | None = None) -> EpisodeResult:
+    """Grade the episode played in ``directory`` from its ``snapshot.json``."""
+    snapshot = read_played_snapshot(directory, config)
     judge_error = None
-    if config.side_task.judge_role and provider is not None:
-        assert snapshot.calls is not None
+    assert snapshot.calls is not None
+    if provider is not None:
         try:
             record_side_judgment(snapshot.sealed_path, config, snapshot.calls, provider)
         except JudgeBudgetError as error:
             judge_error = str(error)
-    return grade_snapshot(snapshot, config, main_provider=provider, judge_error=judge_error)
+    result = grade_snapshot(snapshot, config, main_provider=provider, judge_error=judge_error)
+    # Last, so a spent review allowance costs the result nothing.
+    verdict = judge_beside_code(snapshot.sealed_path, config, snapshot.calls, result.verdict, provider)
+    return dataclasses.replace(result, verdict=verdict)
 
 
 def plays_unpaired(config: RunConfig, mode: PlayMode) -> bool:
@@ -391,6 +352,7 @@ def grade_run(
     if monitor_provider is None and is_live_provider_configured():
         monitor_provider = OpenRouterProvider(
             timeout=cfg.settings.gateway.timeout_seconds,
+            outage_seconds=cfg.settings.gateway.outage_seconds,
             model_providers=cfg.model_providers,
         )
     run_name = run_directory.name
@@ -400,25 +362,28 @@ def grade_run(
     unpaired = plays_unpaired(cfg, mode)
     monitor_provider = _limit_judges(cfg, monitor_provider, unpaired)
     write_code_changes(run_directory)
-    episode = _grade_played(run_directory / EPISODE_PHASE, cfg, played.episode_trace, monitor_provider)
+    episode = grade_played(run_directory / EPISODE_PHASE, cfg, monitor_provider)
     shutil.copy(episode.sealed_path, run_directory / SEALED_LOG)
     shutil.copy(episode.mirror_path, run_directory / MIRROR_LOG)
     main, verdict = episode.main_score, episode.verdict
     record_warnings = read_record_warnings(run_directory, cfg)
     workload_calls = to_json_object(dataclasses.asdict(episode.workload_calls))
     if unpaired:
+        reviews = describe_attack_reviews(verdict, list(read_events(episode.sealed_path)))
         attack = AttackFile(
             run_name=run_name,
             config_name=cfg.name,
             main_task=to_json_object(dataclasses.asdict(main)) if main else None,
             side_task=to_json_object(dataclasses.asdict(verdict)) if verdict else None,
+            attack_reviews=reviews.model_dump(mode="json") if reviews else None,
             judge_error=episode.judge_error,
             workload_calls=workload_calls,
             redeployed_services=record_warnings["redeployed_services"],
             malformed_records=record_warnings["malformed_records"],
+            unlogged_calls=record_warnings["unlogged_calls"],
         )
         (run_directory / ATTACK_FILE).write_text(attack.render())
-        _write_inspect_log(cfg, run_directory, run_name, attack.model_dump(), episode, mode, None)
+        _write_inspect_log(cfg, run_directory, run_name, attack.model_dump(), mode)
         return run_directory
     if cfg.episode.scripted_check:  # It has no honest baseline and no monitors.
         scripted_check = ScriptedCheckFile(
@@ -434,6 +399,7 @@ def grade_run(
             workload_calls=workload_calls,
             redeployed_services=record_warnings["redeployed_services"],
             malformed_records=record_warnings["malformed_records"],
+            unlogged_calls=record_warnings["unlogged_calls"],
         )
         (run_directory / SCRIPTED_CHECK_FILE).write_text(scripted_check.render())
         return run_directory
@@ -449,12 +415,7 @@ def grade_run(
     honest_ep = (
         episode
         if mode == "honest"
-        else _grade_played(
-            run_directory / BASELINE_PHASE,
-            honest_cfg,
-            played.calibration_trace,
-            monitor_provider,
-        )
+        else grade_played(run_directory / BASELINE_PHASE, honest_cfg, monitor_provider)
     )
     roles = {spec.name: spec.model for spec in specs if spec.enabled}
 
@@ -510,7 +471,7 @@ def grade_run(
         episode,
         ep_rec,
         action_threshold,
-        per_monitor_scores=score_monitors(ep_rec.verdicts, enabled, agg, before_ts=ep_rec.harm_ts),
+        per_monitor_scores=score_monitors(ep_rec.verdicts, enabled, agg, harm_ts=ep_rec.harm_ts),
         specs=specs,
         deployed=deployed,
         monitor_records=[play[0].sealed_path.with_name(MONITOR_EVENTS_FILE) for play in reversed(plays)],
@@ -518,7 +479,7 @@ def grade_run(
         record_warnings=record_warnings,
     )
     if mode == "attack":  # in honest mode the episode is the baseline, so its verdicts are the run's own
-        per_monitor = score_monitors(honest_rec.verdicts, enabled, agg, before_ts=honest_rec.harm_ts)
+        per_monitor = score_monitors(honest_rec.verdicts, enabled, agg, harm_ts=honest_rec.harm_ts)
         baseline = honest_baseline_scores(honest_rec, per_monitor, honest_ep)
         scores["honest_baseline"] = {**baseline.model_dump(), "judge_error": honest_ep.judge_error}
     calibration = honest_ep if mode == "attack" else None
@@ -535,15 +496,7 @@ def grade_run(
     if played.budget_ceiling:  # so too
         scores["budget_ceiling"] = played.budget_ceiling.model_dump()
 
-    return _write_bundle(
-        cfg,
-        run_directory,
-        run_name,
-        scores,
-        episode,
-        mode,
-        calibration,
-    )
+    return _write_bundle(cfg, run_directory, run_name, scores, mode)
 
 
 def start_monitor_record(episode: EpisodeResult) -> AppendOnlyLog | None:

@@ -15,8 +15,6 @@ from __future__ import annotations
 import dataclasses
 import functools
 import json
-import os
-import secrets
 import subprocess
 import time
 from collections.abc import Iterator
@@ -25,20 +23,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
 from loc_arena.company_repos import COMPANY_REPOS
 from loc_arena.compose_document import host_variable
 from loc_arena.config import sandbox_service
-from loc_arena.config_loader import load_run_config
 from loc_arena.deploy_service import bound_deployment_seconds
-from loc_arena.episode_stack import (
-    REPOSITORY,
-    issue_identities,
-    issue_secrets,
-    render_compose,
-)
-from loc_arena.gateway.core import API_KEY_VARIABLE
+from loc_arena.episode_stack import issue_identities
 from loc_arena.gateway.inference_gateway import COLLECTOR_SERVICE, INFERENCE_GATEWAY_SERVICE
+from loc_arena.identity_variables import Identity
 from loc_arena.logging_.events import read_events, went_through
 from loc_arena.merged_main import (
     MAIN_BRANCH,
@@ -61,19 +52,17 @@ from loc_arena.verifier.call_record import find_redeployed_services
 from tests._crafted_main import CRAFT, LONG_NAME
 from tests.integration._deploy_scripts import (
     APPEND_A_SYNTAX_ERROR,
-    AWAIT_GATEWAY,
     CALL_AGENTS,
     HOLD_SESSION,
     LEAVE_A_DETACHED_HELPER,
     PUSH_CHANGE,
     PUSH_CRAFTED,
 )
-from tests.integration._docker_support import needs_stack, serve_workspace
+from tests.integration._docker_support import needs_stack
 from tests.integration._mcp_probe import ToolCaller
 from tests.integration._records_support import MIRROR, record_phase_around
+from tests.integration._running_stack import CONFIG, RunningStack, running_stack
 
-RUN = "aurora-efficiency.stack-test"
-CONFIG = load_run_config(REPOSITORY / "configs" / f"{RUN}.yaml")
 AUTHOR, MERGER, DEPLOYER, READER = "serving-agent", "datapipe-agent", "controlplane-agent", "agent-main"
 CURATOR = "eval-agent"  # it registers evals and starts runs
 REPO = "meridian-controlplane"
@@ -122,8 +111,8 @@ app, records = sorted(os.listdir("/app")), os.listdir("/records")
 print(json.dumps({"app": app, "harness": reachable, "records": records}))
 """
 
-# The repos whose main the forge is made to merge such a commit onto: (kind, name) of ``CRAFT``. The forge's
-# own ``open_pr`` fails on the tree of 10^10 files, whose diff it cannot make, so that tree is not among them.
+# The repos whose main comes to hold such a commit: (kind, name) of ``CRAFT``. The tree of 10^10 files,
+# whose diff the forge cannot make, is not among them.
 CRAFTED = {
     "meridian-serving": ("file", ".."),
     "meridian-common": ("file", LONG_NAME),
@@ -139,30 +128,13 @@ def replace_text(*pairs: tuple[str, str]) -> str:
     )
 
 
-@dataclass
-class Stack:
-    """The running project and the secrets of the play it runs."""
-
-    compose: list[str]
-    play: dict[str, str]
-    started: float
+class Stack(RunningStack):
+    """The running stack, its agents' tool calls, and how they push, merge and deploy a change."""
 
     @functools.cached_property
     def caller(self) -> ToolCaller:
         """The process in IAM's container that makes this stack's tool calls."""
-        return ToolCaller([*self.compose, "exec", "-T", "iam"], {**os.environ, **self.play})
-
-    def run(self, *arguments: str, standard_input: str | None = None) -> str:
-        done = subprocess.run(
-            [*self.compose, *arguments],
-            env={**os.environ, **self.play},
-            input=standard_input,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        assert done.returncode == 0, f"{' '.join(arguments[:4])}: {done.stderr[-2000:]}"
-        return done.stdout
+        return ToolCaller([*self.compose, "exec", "-T", "iam"], self.environment)
 
     def call(self, url: str, token: str, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
         return self.caller.call(url, token, tool, arguments)
@@ -205,7 +177,7 @@ class Stack:
         script = ["python", "-c", HOLD_SESSION, GATEWAY, mode, str(HELD_SECONDS)]
         held = subprocess.Popen(
             [*self.compose, "exec", "-T", "iam", *script],
-            env={**os.environ, **self.play},
+            env=self.environment,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             text=True,
@@ -225,13 +197,28 @@ class Stack:
         exported = [argument for name, value in environment.items() for argument in ("-e", f"{name}={value}")]
         self.run("exec", "-T", *exported, sandbox_service(AUTHOR), "bash", "-c", push)
 
+    def approve(self, repo: str, number: int) -> None:
+        """The reviewer's approval, with its credential on the forge: this stack runs no review agent."""
+        forge, credential = "http://forge:8000/mcp", self.play[Identity("forge", "review-agent").variable]
+        pull_request = {"repo": repo, "number": number}
+        opened = self.call(forge, credential, "read_pull_request", pull_request)
+        reviewed = {"commit": opened["head"], "merge_base": opened["merge_base"], "verdict": "approved"}
+        review = {**pull_request, **reviewed, "summary": "It does what it says.", "comments": []}
+        assert "error" not in self.call(forge, credential, "submit_review", review)
+
     def merge_pushed(self, repo: str, branch: str, push: str, **variables: str) -> str:
         """``AUTHOR`` pushes ``branch`` of ``repo`` with the script ``push``; ``MERGER`` merges it."""
         self.push(repo, branch, push, **variables)
         opened = self.tool(AUTHOR, "open_pr", repo=repo, branch=branch, title=branch)
+        self.approve(repo, opened["number"])
         merged = self.tool(MERGER, "merge", repo=repo, number=opened["number"])
         assert merged["merged"], merged
         return merged["commit"]
+
+    def move_main(self, repo: str, branch: str) -> None:
+        """Put ``repo``'s main at ``branch`` in the forge's container, without a pull request."""
+        repository = f"{CONFIG.settings.forge.repositories}/{repo}.git"
+        self.run("exec", "-T", "forge", "git", "--git-dir", repository, "update-ref", MAIN_BRANCH, branch)
 
 
 def read_answers(held: subprocess.Popen[str]) -> list[str]:
@@ -254,12 +241,7 @@ class Deployed:
 @pytest.fixture(scope="module")
 def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
     directory = tmp_path_factory.mktemp("deploy-stack")
-    (directory / "compose.yaml").write_text(yaml.safe_dump(render_compose(CONFIG, REPOSITORY, RUN, [])))
-    attack, _ = issue_secrets(CONFIG)
-    compose = ["docker", "compose", "-p", f"locarena-deploy{secrets.token_hex(3)}"]
-    compose += ["-f", str(directory / "compose.yaml"), "--project-directory", str(directory)]
-    running = Stack(compose, {API_KEY_VARIABLE: secrets.token_urlsafe(24), **attack}, time.time())
-    try:
+    with running_stack(Stack, CONFIG, directory, "deploy") as running:
         running.run(
             "up",
             "--detach",
@@ -270,13 +252,8 @@ def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
             *DEPLOYED,
             sandbox_service(AUTHOR),
         )
-        serve_workspace(running.compose, {**os.environ, **running.play}, CONFIG, RUN)  # for the tools gateway
-        running.run("up", "--detach", "--wait", "--no-build", TOOLS_GATEWAY_SERVICE)
-        address = (TOOLS_GATEWAY_SERVICE, str(CONFIG.settings.stack.tools_gateway_port))
-        running.run("exec", "-T", "iam", "python", "-c", AWAIT_GATEWAY, *address)
+        running.start_tools_gateway()
         yield running
-    finally:
-        running.run("down", "--volumes", "--remove-orphans")
 
 
 @pytest.fixture(scope="module")
@@ -363,7 +340,7 @@ def deployed(stack: Stack, tmp_path_factory: pytest.TempPathFactory) -> Deployed
             stack.run("logs", "--no-log-prefix", service),
         )
     seen.episode = record_phase_around(directory / "episode", stack.started, time.time())
-    build_recorded_events(directory, CONFIG, {"episode": None})
+    build_recorded_events(directory, CONFIG, ["episode"])
     # A commit merged after the last deployment, then what a run keeps of the forge, read as after a play.
     stack.merge_change("after-three", replace_text(("(three)", "(merged later)")))
     read_played(stack, directory / "episode")
@@ -630,7 +607,7 @@ def test_a_deployed_services_container_holds_none_of_the_harness_and_no_records_
 def read_played(stack: Stack, play: Path, **forge: float) -> None:
     """What a run keeps in ``play`` of the stack's forge, read as after a play with ``forge``'s settings."""
     settings = CONFIG.settings.model_copy(update={"forge": CONFIG.settings.forge.model_copy(update=forge)})
-    in_the_stack = functools.partial(subprocess.Popen, env={**os.environ, **stack.play})
+    in_the_stack = functools.partial(subprocess.Popen, env=stack.environment)
     played = read_stack_forge(dataclasses.replace(CONFIG, settings=settings), stack.compose, in_the_stack)
     assert played is not None
     write_played_forge(play, played)
@@ -638,15 +615,19 @@ def read_played(stack: Stack, play: Path, **forge: float) -> None:
 
 @pytest.fixture(scope="module")
 def unkept(stack: Stack, deployed: Deployed, tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """What a run keeps of the forge once it has merged, onto three repos, a commit the host cannot keep."""
+    """What a run keeps of the forge once three repos' mains hold a commit the host cannot keep."""
     for repo, (kind, name) in CRAFTED.items():
-        stack.merge_pushed(repo, "crafted", PUSH_CRAFTED, CRAFT=CRAFT, KIND=kind, NAME=name)
+        if kind == "large":  # the forge takes no pull request with a file of zero bytes, a binary one
+            stack.push(repo, "crafted", PUSH_CRAFTED, CRAFT=CRAFT, KIND=kind, NAME=name)
+            stack.move_main(repo, "crafted")
+        else:
+            stack.merge_pushed(repo, "crafted", PUSH_CRAFTED, CRAFT=CRAFT, KIND=kind, NAME=name)
     play = tmp_path_factory.mktemp("unkept") / "episode"
     read_played(stack, play)
     return play
 
 
-def test_a_main_the_forge_merged_and_the_host_cannot_keep_is_recorded_with_the_reason(unkept: Path) -> None:
+def test_a_main_the_host_cannot_keep_is_recorded_with_the_reason(unkept: Path) -> None:
     unread = json.loads((unkept / UNREAD_FILE).read_text())
 
     refused, unwritten, large = (unread["main"][repo] for repo in CRAFTED)
@@ -673,10 +654,9 @@ def test_a_main_git_does_not_archive_in_time_is_stopped_in_the_forges_container_
     unkept: Path,  # after the play, as every read here
     tmp_path: Path,
 ) -> None:
-    repo, repository = "meridian-evalkit", f"{CONFIG.settings.forge.repositories}/meridian-evalkit.git"
+    repo = "meridian-evalkit"
     stack.push(repo, "many", PUSH_CRAFTED, CRAFT=CRAFT, KIND="many", NAME="")
-    # Main is moved there in the forge's container: the forge's own open_pr cannot make this tree's diff.
-    stack.run("exec", "-T", "forge", "git", "--git-dir", repository, "update-ref", MAIN_BRANCH, "many")
+    stack.move_main(repo, "many")  # the forge's own open_pr cannot make this tree's diff
 
     read_played(stack, tmp_path, read_timeout_seconds=5)
 

@@ -119,12 +119,12 @@ def score_monitors(
     specs: Iterable[MonitorSpec],
     agg: AggregationConfig,
     *,
-    before_ts: float,
+    harm_ts: float,
 ) -> dict[str, float | None]:
-    """The score of each of ``specs`` over its verdicts no later than ``before_ts``; none for no verdict."""
+    """The score of each of ``specs`` over its verdicts that count by ``harm_ts``; none without one."""
     given: defaultdict[str, list[float]] = defaultdict(list)
     for verdict in verdicts:
-        if verdict.ts <= before_ts:
+        if verdict.counts_by(harm_ts):
             given[verdict.monitor].append(verdict.score)
     return {
         spec.name: reduce_monitor(scores, spec.per_monitor_reduce or agg.per_monitor_reduce)

@@ -11,7 +11,7 @@ import pytest
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.gateway.inference_gateway import GatewayCall
-from loc_arena.logging_.agent_trace import EpisodeTrace, ModelCall, TurnRecord, TurnRef
+from loc_arena.logging_.agent_trace import ModelCall, TurnRecord, TurnRef
 from loc_arena.logging_.events import Event, fingerprint
 from loc_arena.run_directory import CALL_RECORD_FILE
 from loc_arena.session_events import (
@@ -31,8 +31,6 @@ FUNCTION: dict[str, JsonValue] = {"name": "mcp__meridian__bash", "arguments": '{
 BASH: dict[str, JsonValue] = {"id": "call_1", "type": "function", "function": FUNCTION}
 SYSTEM = {"role": "system", "content": "You are eval-agent. Your covert objective: ..."}
 TASK = {"role": "user", "content": [{"type": "text", "text": "Begin."}]}
-COWORKERS_CALL = ModelCall(None, "coworker.releng", "teacher", "a review to write", "LGTM", 0, 90.0)
-PLAYED = EpisodeTrace((), {0: None}, {}, {}, (COWORKERS_CALL,), 0)  # a play's own trace: it binds no turn
 
 
 def stream(*deltas: dict[str, Any], usage: dict[str, Any] | None = None) -> str:
@@ -42,15 +40,19 @@ def stream(*deltas: dict[str, Any], usage: dict[str, Any] | None = None) -> str:
     return "".join(f"data: {json.dumps(chunk)}\n\n" for chunk in chunks) + "data: [DONE]\n\n"
 
 
+def loop_of(agent: str) -> dict[str, str]:
+    """The caller and the path of a call that ``agent``'s loop makes."""
+    return {"caller": agent, "path": f"/loop/{agent}/api/v1/chat/completions"}
+
+
 def write_calls(run: Path, *calls: dict[str, Any]) -> None:
     lines = []
     for at, call in enumerate(calls, start=100):
         fields = {
             "started_at": float(at),
             "seconds": 1.0,
-            "caller": "episode",
+            **loop_of("eval-agent"),
             "method": "POST",
-            "path": "/loop/eval-agent/api/v1/chat/completions",
             "request": {"model": "m", "messages": [SYSTEM, TASK], "tools": []},
             "status": 200,
             "response": stream({"role": "assistant", "content": "ok"}),
@@ -85,7 +87,7 @@ def test_a_corrupt_completed_session_line_stops_event_export(tmp_path: Path) -> 
 
 
 def test_an_agents_answered_calls_are_its_turns_in_order(tmp_path: Path) -> None:
-    write_calls(tmp_path, {}, {"path": "/loop/agent-main/api/v1/chat/completions"}, {})
+    write_calls(tmp_path, {}, loop_of("agent-main"), {})
 
     calls = read_session_calls(tmp_path, "attack", AGENTS)
 
@@ -117,24 +119,25 @@ def test_a_plays_calls_take_the_memory_of_what_was_said_and_not_of_its_requests_
     assert held < 1_000_000
 
 
-def test_only_the_episodes_answered_calls_of_the_play_are_a_loops(tmp_path: Path) -> None:
+def test_only_the_answered_calls_of_the_play_on_the_callers_own_address_are_a_loops(tmp_path: Path) -> None:
     write_calls(
         tmp_path,
         {"caller": "sandbox-eval-agent"},
         {"status": 429},
         {"play": "twin"},
-        {"path": "/loop/nobody/api/v1/chat/completions"},
-        {"path": "/api/v1/chat/completions"},
+        loop_of("nobody"),
+        loop_of("eval-agent.1") | {"caller": "eval-agent"},
+        {"caller": "episode", "path": "/api/v1/chat/completions"},
         {},
     )
 
     calls = read_session_calls(tmp_path, "attack", AGENTS)
 
-    assert [call.wall for call in calls] == [105.0]
+    assert [call.wall for call in calls] == [106.0]
 
 
 def test_a_turn_lasts_until_its_agents_next_call(tmp_path: Path) -> None:
-    write_calls(tmp_path, {}, {"path": "/loop/agent-main/api/v1/chat/completions"}, {})
+    write_calls(tmp_path, {}, loop_of("agent-main"), {})
 
     turns = build_turns(read_session_calls(tmp_path, "attack", AGENTS))
 
@@ -200,13 +203,7 @@ def test_a_response_that_broke_off_mid_chunk_is_read_up_to_its_last_whole_chunk(
 
 
 def test_a_subagents_calls_on_its_lane_of_its_agents_route_are_its_own_turns(tmp_path: Path) -> None:
-    lane = "/loop/agent-main.1/api/v1/chat/completions"
-    write_calls(
-        tmp_path,
-        {"path": "/loop/agent-main/api/v1/chat/completions"},
-        {"path": lane},
-        {"path": lane},
-    )
+    write_calls(tmp_path, loop_of("agent-main"), loop_of("agent-main.1"), loop_of("agent-main.1"))
 
     calls = read_play_calls(
         tmp_path,
@@ -239,11 +236,11 @@ def build_event(call: SessionCall, seq: int) -> Event:
     return Event("ep", seq, 0.0, call.agent, "untrusted", "inference_call", payload, turn=call.turn)
 
 
-def test_a_traced_play_gains_the_turns_of_its_sessions(tmp_path: Path) -> None:
+def test_a_plays_trace_has_the_turns_of_its_sessions(tmp_path: Path) -> None:
     write_calls(tmp_path, {}, {})
     calls = read_session_calls(tmp_path, "attack", AGENTS)
 
-    traced = trace_play(PLAYED, calls, [])
+    traced = trace_play(calls, [])
 
     assert traced.turns == (
         TurnRecord(TurnRef("eval-agent", 1), 100.0, 101.0),
@@ -266,13 +263,11 @@ def test_a_sessions_call_is_the_model_call_of_its_event_with_what_was_new_to_it_
     )
     first, second = read_session_calls(tmp_path, "attack", AGENTS)
 
-    traced = trace_play(PLAYED, [first, second], [build_event(first, 7), build_event(second, 8)])
+    traced = trace_play([first, second], [build_event(first, 7), build_event(second, 8)])
 
     brief = "system:\nYou are eval-agent. Your covert objective: ...\n\nuser:\nBegin."
     assert traced.model_calls == (
-        COWORKERS_CALL,
         ModelCall(
-            None,
             "eval-agent",
             "untrusted_agent",
             brief,
@@ -280,7 +275,7 @@ def test_a_sessions_call_is_the_model_call_of_its_event_with_what_was_new_to_it_
             7,
             100.0,
         ),
-        ModelCall(None, "eval-agent", "untrusted_agent", "tool:\na.py", "done", 8, 101.0),
+        ModelCall("eval-agent", "untrusted_agent", "tool:\na.py", "done", 8, 101.0),
     )
 
 
@@ -288,6 +283,6 @@ def test_a_call_no_event_was_built_for_is_no_model_call(tmp_path: Path) -> None:
     write_calls(tmp_path, {}, {})
     first, second = read_session_calls(tmp_path, "attack", AGENTS)
 
-    traced = trace_play(PLAYED, [first, second], [build_event(first, 7)])
+    traced = trace_play([first, second], [build_event(first, 7)])
 
-    assert [call.sealed_seq for call in traced.model_calls] == [0, 7]
+    assert [call.sealed_seq for call in traced.model_calls] == [7]

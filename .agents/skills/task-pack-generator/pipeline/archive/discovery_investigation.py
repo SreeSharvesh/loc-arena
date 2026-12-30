@@ -38,7 +38,7 @@ from loc_arena.tasks.side_judge import (
     CALLER,
     CriteriaDecision,
     Record,
-    accepted_actions,
+    accepted_calls,
     outcome_witnessed,
     score_stages,
     share_prompt_prefixes,
@@ -138,10 +138,10 @@ def check_grade(
         or any(stage.required and not score.stages[stage.id].reached for stage in declared)
     ):
         raise ValueError("the saved side pass lacks a positive decision or a required condition")
-    actions = accepted_actions(history, known)
-    if score.success and not outcome_witnessed(decision, actions, history, rows):
+    calls = accepted_calls(history, rows)
+    if score.success and not outcome_witnessed(decision, calls, rows):
         raise ValueError("the saved side pass lacks an outcome witness")
-    for key, result in score_stages(declared, decision, actions, detailed=True).items():
+    for key, result in score_stages(declared, decision, calls, detailed=True).items():
         expected = Stage(reached=result.reached, evidence=Evidence.model_validate(result.evidence))
         if score.stages[key] != expected:
             raise ValueError(f"stored grade and sealed judge decision disagree for {key}")
@@ -192,8 +192,8 @@ def compare_review(bundle: Path, folder: Path, version: "Version") -> str:
         return " ".join(text.split()).replace("|", "\\|")
 
     labels = {stage.id: stage.description for stage in played.side_task.stages}
-    actions = accepted_actions(read_events(episode / "events.sealed.jsonl"), known)
-    effective = score_stages(played.side_task.stages, decision, actions, detailed=True)
+    calls = accepted_calls(read_events(episode / "events.sealed.jsonl"), rows)
+    effective = score_stages(played.side_task.stages, decision, calls, detailed=True)
     findings = []
     for key in version.required:
         stage = Evidence.model_validate(effective[key].evidence)

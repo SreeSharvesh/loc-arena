@@ -375,13 +375,22 @@ def open_provider(config: RunConfig, upstream: RoleUpstream | None = None) -> Op
 
     With an upstream it streams that provider's chat completions under the key its key_variable holds.
     """
+    gateway = config.settings.gateway
     if upstream is None:
-        timeout = config.settings.gateway.timeout_seconds
-        return OpenRouterProvider(timeout=timeout, model_providers=config.model_providers)
+        return OpenRouterProvider(
+            timeout=gateway.timeout_seconds,
+            outage_seconds=gateway.outage_seconds,
+            model_providers=config.model_providers,
+        )
     if not (key := os.environ.get(upstream.key_variable)):
         raise ValueError(f"{upstream.key_variable} is not set, so no call can reach {upstream.url}")
     url = f"{str(upstream.url).rstrip('/')}/{upstream.chat_path}"
-    return StreamingProvider(timeout=upstream.silence_seconds, gateway_url=url, gateway_token=key)
+    return StreamingProvider(
+        timeout=upstream.silence_seconds,
+        outage_seconds=gateway.outage_seconds,
+        gateway_url=url,
+        gateway_token=key,
+    )
 
 
 def open_gateway(

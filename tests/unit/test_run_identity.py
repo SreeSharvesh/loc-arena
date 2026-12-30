@@ -15,8 +15,8 @@ from tests.unit._engine_checkout import CONFIG, commit_engine, write
 
 @pytest.mark.parametrize(
     ("config", "modified"),
-    [(CONFIG, False), (f"{CONFIG}.local", True)],
-    ids=["a config in the commit", "a config of its own"],
+    [(CONFIG, False), (f"{CONFIG}.main-efficiency", False), (f"{CONFIG}.local", True)],
+    ids=["a config in the commit", "under another main task", "a config of its own"],
 )
 def test_an_unchanged_checkout_is_its_commit_unless_the_config_is_not_in_it(
     tmp_path: Path,

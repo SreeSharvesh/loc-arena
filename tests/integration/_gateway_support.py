@@ -1,28 +1,12 @@
-"""Test doubles for the gateway: a deterministic stub provider and an in-process transport.
-
-No docker and no network: the stub replaces the only egress, and the transport drives a FastAPI app
-in-process.
-"""
+"""Test doubles for the model provider, the gateway's only egress: no docker and no network."""
 
 from __future__ import annotations
 
 import threading
-from collections.abc import Container, Mapping
+from collections.abc import Container
 
-from fastapi import FastAPI
 from loc_arena.config import ModelSpec
-from loc_arena.gateway.core import (
-    BatchGenerateRequest,
-    BatchGenerateResponse,
-    GatewayCore,
-    Message,
-    ProviderError,
-    ProviderResult,
-    ToolSpec,
-)
-from loc_arena.gateway.transport import Transport
-from pydantic import JsonValue
-from starlette.testclient import TestClient
+from loc_arena.gateway.core import Message, ProviderError, ProviderResult, ToolSpec
 
 
 class StubProvider:
@@ -63,29 +47,6 @@ class StubProvider:
             provider=self._provider,
             reasoning_tokens=self._reasoning_tokens,
         )
-
-
-def create_core_app(core: GatewayCore) -> FastAPI:
-    """Wire the sealed core's batch endpoint onto a FastAPI app."""
-    app = FastAPI(title="loc-arena gateway core")
-
-    @app.post("/batch_generate", response_model=BatchGenerateResponse)
-    def _batch_generate(req: BatchGenerateRequest) -> BatchGenerateResponse:
-        return core.batch_generate(req)
-
-    return app
-
-
-class AppTransport(Transport):
-    """A ``Transport`` that drives a FastAPI app in-process via Starlette's TestClient (no sockets)."""
-
-    def __init__(self, app: FastAPI) -> None:
-        self._client = TestClient(app)
-
-    def post_json(self, path: str, body: Mapping[str, JsonValue]) -> JsonValue:
-        resp = self._client.post(path, json=body)
-        resp.raise_for_status()
-        return resp.json()
 
 
 class JsonVerdictProvider:

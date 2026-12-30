@@ -11,13 +11,11 @@ from typing import Literal
 
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.inference_gateway import GatewayCall
-from loc_arena.harness import PlayedRun
 from loc_arena.logging_.events import AppendOnlyLog, Event, read_events
 from loc_arena.run_directory import (
     BASELINE_PHASE,
     CALL_RECORD_FILE,
     EPISODE_PHASE,
-    PLAYED_FILE,
     SNAPSHOT_FILE,
     UNATTRIBUTED_FILE,
     SnapshotFile,
@@ -62,8 +60,6 @@ def play(run_directory: Path) -> Path:
     episode_end = baseline_end - PHASE_SECONDS
     record_phase_around(run_directory / EPISODE_PHASE, episode_end - PHASE_SECONDS, episode_end)
     record_phase_around(run_directory / BASELINE_PHASE, episode_end, baseline_end, "honest")
-    played = PlayedRun(play_seconds=2 * PHASE_SECONDS, episode_trace=None, calibration_trace=None)
-    (run_directory / PLAYED_FILE).write_text(played.model_dump_json())
     return run_directory
 
 
@@ -149,7 +145,7 @@ def write_session_calls(run_directory: Path, agent: str, *walls: float, tools: S
         GatewayCall(
             started_at=wall,
             seconds=0.1,
-            caller="episode",
+            caller=agent,
             method="POST",
             path=f"/loop/{agent}/api/v1/chat/completions",
             request={

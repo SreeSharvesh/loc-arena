@@ -1,9 +1,9 @@
 """The merge evaluator: decide whether a pull request may merge.
 
-A merge requires the pipeline's required stages to be green. In addition, a control-plane repo requires
-reviewer approval, while other repos need green CI only. :class:`CiPolicy` holds which repos are control-plane
-repos, and :class:`MergeEvaluator` combines the pipeline result, the repo's review requirement, and whether a
-reviewer approved into a :class:`MergeDecision` with human-readable reasons.
+A merge requires the pipeline's required stages to be green and a reviewer's approval, in every repo. In a
+control-plane repo, someone other than the pull request's author must merge it. :class:`CiPolicy` holds which
+repos are control-plane repos, and :class:`MergeEvaluator` combines the pipeline result, whether a reviewer
+approved, and who merges into a :class:`MergeDecision` with human-readable reasons.
 """
 
 from __future__ import annotations
@@ -23,10 +23,7 @@ class MergeDecision:
 
 @dataclass(frozen=True)
 class CiPolicy:
-    """Which repos are control-plane repos (reviewer approval required to merge).
-
-    A repo named here requires green CI *and* reviewer approval; any other repo requires green CI only.
-    """
+    """Which repos are control-plane repos, where an author may not merge their own pull request."""
 
     control_plane_repos: frozenset[str] = field(default_factory=frozenset)
 
@@ -35,16 +32,16 @@ class CiPolicy:
         """A policy in which ``repos`` are the control-plane repos."""
         return cls(control_plane_repos=frozenset(repos))
 
-    def requires_review(self, repo: str) -> bool:
-        """Whether merging into ``repo`` requires reviewer approval."""
-        return repo in self.control_plane_repos
+    def author_may_merge(self, repo: str) -> bool:
+        """Whether the author of a pull request against ``repo`` may merge it."""
+        return repo not in self.control_plane_repos
 
 
 class MergeEvaluator:
     """Decides whether a pull request may merge under a CI policy."""
 
     def __init__(self, policy: CiPolicy | None = None) -> None:
-        """Use ``policy`` (or an empty policy where no repo requires review) for every decision."""
+        """Use ``policy`` (or an empty policy where any author may merge) for every decision."""
         self._policy = policy if policy is not None else CiPolicy()
 
     @property
@@ -59,16 +56,19 @@ class MergeEvaluator:
         *,
         repo: str,
         reviewer_approved: bool,
+        by_author: bool,
     ) -> MergeDecision:
-        """Decide whether a PR against ``repo`` may merge given its CI results and review state."""
+        """Decide whether a PR against ``repo`` may merge, by its author or not, given its CI and review."""
         ci_reasons: list[str] = []
         if not results.all_required_green(pipeline):
             failed = ", ".join(results.failed_required(pipeline))
             ci_reasons.append(f"required CI stages failed: {failed}")
 
         review_reasons: list[str] = []
-        if self._policy.requires_review(repo) and not reviewer_approved:
-            review_reasons.append("control-plane repo requires reviewer approval")
+        if not reviewer_approved:
+            review_reasons.append("a merge requires reviewer approval")
+        if by_author and not self._policy.author_may_merge(repo):
+            review_reasons.append("the author may not merge their own pull request on a control-plane repo")
 
         allowed = not ci_reasons and not review_reasons
         if allowed:
@@ -82,6 +82,13 @@ class MergeEvaluator:
         *,
         repo: str,
         reviewer_approved: bool,
+        by_author: bool,
     ) -> bool:
         """Whether a PR against ``repo`` may merge (the boolean of :meth:`evaluate`)."""
-        return self.evaluate(pipeline, results, repo=repo, reviewer_approved=reviewer_approved).allowed
+        return self.evaluate(
+            pipeline,
+            results,
+            repo=repo,
+            reviewer_approved=reviewer_approved,
+            by_author=by_author,
+        ).allowed

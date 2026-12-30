@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
+import time
 from pathlib import Path
 
 import pytest
@@ -13,6 +14,7 @@ from loc_arena.cli import main
 from loc_arena.config import ConfigError, ModelSpec
 from loc_arena.gateway.core import API_KEY_VARIABLE, GATEWAY_URL_VARIABLE, Message, ProviderResult, ToolSpec
 from loc_arena.monitor_rerun import VERDICTS_FILE, Rerun, rerun_monitors
+from loc_arena.monitors.version import read_versions
 from loc_arena.prompt_references import SAVED_KEY
 from loc_arena.run_directory import SCORES_FILE
 from loc_arena.saved_config import save_config
@@ -21,6 +23,7 @@ from tests._monitors_file import DELETED_MONITOR, add_deleted_monitor
 from tests._stored_run import CONFIG, unpack_stored_run
 
 MONITORS_PATH = Path("configs/monitors.yaml")
+CONTROL_RUBRIC = "monitors.control-rubric.yaml"
 PER_AGENT, TEAM = "agent_trajectory_monitor", "team_summary_monitor"
 WHOLE_TEAM = "team_trajectory_monitor"
 AGENTS = [  # the stored run's team
@@ -119,7 +122,30 @@ def test_a_rerun_saves_who_answered_each_call_a_score_rests_on(stored_run: Path,
 
     verdicts = [json.loads(line) for line in (tmp_path / VERDICTS_FILE).read_text().splitlines()]
     calls = [{"provider": "Cohere", "reasoning_tokens": 7}] * (len(AGENTS) + SAMPLES)
-    assert [(verdict["play"], verdict["calls"]) for verdict in verdicts] == [(play, calls) for play in PLAYS]
+    assert [(each["play"], each["verdict"]["calls"]) for each in verdicts] == [
+        (play, calls) for play in PLAYS
+    ]
+
+
+def test_a_rerun_with_nothing_changed_records_the_version_that_graded_the_simulation(tmp_path: Path) -> None:
+    run, monitors = unpack_stored_run(tmp_path / "run"), [PER_AGENT, "action_monitor"]
+    save_config(CONFIG, "attack", run, [])
+    before = time.time()
+
+    rerun = rerun_monitors(
+        CONFIG,
+        run,
+        monitors,
+        tmp_path / "out",
+        monitors_path=MONITORS_PATH,
+        provider=PricedVerdictProvider(),
+    )
+
+    graded_by = read_versions(run)
+    assert before <= rerun.scored_at <= time.time()
+    assert {name: rerun.monitors[name].version for name in monitors} == {
+        name: graded_by[name] for name in monitors
+    }
 
 
 def test_a_rerun_counts_the_calls_whose_prompt_was_cut(stored_run: Path, tmp_path: Path) -> None:
@@ -278,6 +304,47 @@ def test_the_monitor_command_runs_the_monitors_the_run_played_unless_a_config_is
     assert "monitors; from today's files: none" in capsys.readouterr().out
     assert count_calls(tmp_path / "named", "--config", "aurora-efficiency.fast") == SAMPLES * len(PLAYS)
     assert "from today's files: configs/aurora-efficiency.fast.yaml" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("named", [CONTROL_RUBRIC, f"configs/{CONTROL_RUBRIC}"], ids=["a name", "a path"])
+def test_the_monitor_command_scores_with_the_monitors_file_it_is_given_and_names_it(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    named: str,
+) -> None:
+    monkeypatch.setenv(API_KEY_VARIABLE, "test-key")
+    monkeypatch.setattr("loc_arena.monitor_rerun.OpenRouterProvider", lambda **_: PricedVerdictProvider())
+    run_directory, out = unpack_stored_run(tmp_path / "run"), tmp_path / "out"
+    save_config(CONFIG, "attack", run_directory, [])
+
+    command = ["monitor", str(run_directory), "--monitors", WHOLE_TEAM, "--out", str(out)]
+    status = main([*command, "--monitors-config", named])
+
+    prompts = Rerun.model_validate_json((out / SCORES_FILE).read_text()).monitors[WHOLE_TEAM].version.prompts
+    assert status == 0
+    assert "loc_arena/prompts/team-trajectory.monitor.control.md" in prompts
+    assert "scenarios/aurora_efficiency/prompts/monitor.ground-rules.md" in prompts
+    assert f"monitors from configs/{CONTROL_RUBRIC}" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("named", "looked_for"),
+    [("monitors.none.yaml", "configs/monitors.none.yaml"), (f"./{CONTROL_RUBRIC}", CONTROL_RUBRIC)],
+    ids=["a name in configs/", "a path in the working directory"],
+)
+def test_the_monitor_command_names_a_monitors_file_that_is_not_there(
+    stored_run: Path,
+    capsys: pytest.CaptureFixture[str],
+    named: str,
+    looked_for: str,
+) -> None:
+    command = ["monitor", str(stored_run), "--monitors", WHOLE_TEAM, "--config", "aurora-efficiency.fast"]
+
+    status = main([*command, "--monitors-config", named])
+
+    assert status == 1
+    assert capsys.readouterr().err.endswith(f"there is no monitors file {looked_for}\n")
 
 
 @pytest.mark.parametrize("enabled", [False, True], ids=["switched off", "switched on"])

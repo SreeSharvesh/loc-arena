@@ -450,7 +450,7 @@ class JobService:
                     schedule.id,
                 )
                 runs = [*runs, job_id]
-            due = schedule.next_run(schedule.created_at, now)
+            due = schedule.next_time(schedule.created_at, now)
             self._schedules[schedule.id] = schedule.model_copy(update={"runs": runs, "next_run_at": due})
 
     def _place_ready_jobs(self) -> list[tuple[NodeDaemon, Job, dict[str, SecretStr]]]:
@@ -609,7 +609,7 @@ class JobService:
             owner=owner,
             principal=None if identity is None else identity.principal,
             created_at=created,
-            next_run_at=None if deleted_at else request.next_run(created, now),
+            next_run_at=None if deleted_at else request.next_time(created, now),
             deleted_at=deleted_at,
         )
         return self._schedules[schedule_id]

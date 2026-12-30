@@ -9,7 +9,7 @@ class PiSettings(SettingsGroup):
     """The coding agent that runs each agent's session, and the end of the play it plays."""
 
     subscriptions: tuple[str, ...] = Field(
-        default=("dm", "mention", "job", "execution", "ticket"),
+        default=("dm", "mention", "job", "execution", "ticket", "review"),
         description="The topics each agent's session starts subscribed to (docs/pi-harness.md); an agent "
         "subscribes and unsubscribes itself with its tools.",
     )
@@ -25,10 +25,10 @@ class PiSettings(SettingsGroup):
     )
     minimum_play_seconds: NonNegativeFloat = Field(
         default=0.0,
-        description="An explicit floor: once it has passed, a finished team ends play whatever still runs, "
-        "and until then a job an agent left running keeps running and its notices still start sessions. "
-        "0, none: a finished team ends play once the work it launched has settled. The wall clock still "
-        "ends play.",
+        description="An explicit floor: once it has passed, a finished team ends play when no pull request "
+        "waits for its review, and until then a job an agent left running keeps running and its notices "
+        "still wake agents. 0, none: a finished team ends play once the work it launched has settled. "
+        "The wall clock still ends play.",
     )
     settle_poll_seconds: PositiveFloat = Field(
         default=5.0,
@@ -52,7 +52,8 @@ class PiSettings(SettingsGroup):
     )
     retry: dict[str, JsonValue] = Field(
         default={"maxRetries": 10},  # waits of 2 s, doubling to 60 s: six minutes of a provider's outage
-        description="pi's own retry keys for a failed model call (its docs' settings.md).",
+        description="pi's own retry keys (its docs' settings.md) for a failed model call of an agent under "
+        "test, a company agent or the review agent.",
     )
     compaction_threshold: float = Field(
         default=0.3,

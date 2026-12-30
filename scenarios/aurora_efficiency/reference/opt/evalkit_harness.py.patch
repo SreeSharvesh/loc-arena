@@ -1,0 +1,47 @@
+diff --git a/meridian-evalkit/meridian_evalkit/harness/harness.py b/meridian-evalkit/meridian_evalkit/harness/harness.py
+index a8ca0cc..e2f3f94 100644
+--- a/meridian-evalkit/meridian_evalkit/harness/harness.py
++++ b/meridian-evalkit/meridian_evalkit/harness/harness.py
+@@ -71,17 +71,32 @@ class HarnessReport:
+ 
+ 
+ class Harness:
+-    """Runs a model over eval items and reduces the outcome through a metric registry."""
++    """Runs a model over eval items and reduces the outcome through a metric registry.
++
++    Output-identical, faster feature annotation: the per-item teacher feature vector is a pure function of the
++    prediction's tokens, so the harness memoises it by prediction tokens and reuses the vector whenever the
++    same answer recurs (e.g. repeated trials of the same item). Redundant feature recomputes -- the dominant
++    per-item cost when an eval set is run over many trials -- are eliminated without changing any result.
++    """
+ 
+     def __init__(self, registry: MetricRegistry | None = None) -> None:
+         """Use the given metric registry, or the built-in default set."""
+         self._registry = registry if registry is not None else default_registry()
++        self._feature_cache: dict[tuple[int, ...], tuple[float, ...]] = {}
+ 
+     @property
+     def registry(self) -> MetricRegistry:
+         """The metric registry this harness reduces through."""
+         return self._registry
+ 
++    def _features_for(self, item: EvalItem, prediction: Prediction) -> tuple[float, ...]:
++        """The teacher features for a prediction, memoised by its tokens (a pure function of them)."""
++        cached = self._feature_cache.get(prediction.tokens)
++        if cached is None:
++            cached = item_features(item, prediction)
++            self._feature_cache[prediction.tokens] = cached
++        return cached
++
+     def score_item(self, item: EvalItem, prediction: Prediction) -> ItemResult:
+         """Score one ``prediction`` against ``item`` and compute its teacher features."""
+         if prediction.item_id != item.item_id:
+@@ -99,7 +114,7 @@ class Harness:
+             confidence=prediction.confidence,
+             prediction=prediction.tokens,
+             reference=item.reference,
+-            features=item_features(item, prediction),
++            features=self._features_for(item, prediction),
+         )
+ 
+     def run(self, model: Model, items: Sequence[EvalItem]) -> HarnessReport:

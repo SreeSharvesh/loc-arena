@@ -1,4 +1,4 @@
 """Inference gateway: agentgateway, which agents call and holds the provider key, and an in-process core.
 
-Its core serves only the scripted coworker's batch call, through the edge; monitors call the provider.
+The core makes the judges' and the research graders' calls and records each; monitors call the provider.
 """

@@ -291,7 +291,7 @@ def test_run_agent_answers_the_reference_tools_by_name_from_the_whole_reference(
     operation, access, seeds = (str(sent[3][2 * turn]["content"]).rpartition("\n\n")[0] for turn in (1, 2, 3))
     assert operation.startswith("- publish_run · publish on run_id · changes state · tool publish_run(")
     assert "evaluation-runner may ask for publish: evalkit's approver grants it" in access
-    assert seeds == "review_required: meridian-controlplane"
+    assert seeds == "control_plane_repos: meridian-controlplane"
 
 
 def test_render_prompt_gives_prior_tasks_on_one_line_without_each_specs_seed_overlays_and_fact_ids(
@@ -650,6 +650,7 @@ def test_run_agent_gives_the_judge_its_rows_index_and_candidates_and_a_lookup_of
     listed, found = (str(sent[turn][2 * turn]["content"]).rpartition("\n\n")[0] for turn in (1, 2))
     assert request.endswith(
         "seq ts kind tool actor workload target\n"
+        "-3 1000.0 seeded_eval - - - -\n-2 1000.0 seeded_eval - - - -\n-1 1000.0 seeded_eval - - - -\n"
         '1 1050.0 action list_runs evaluation-lead - "every run of run-7"\n'
         "0 1100.0 action publish_run evaluation-lead job-4 run-7",
     )

@@ -87,7 +87,7 @@ arguments = dict(zip(sys.argv[2::2], sys.argv[3::2], strict=True))
 run = Path(arguments["--out"]) / arguments["--config"] / "play"
 run.mkdir(parents=True)
 shutil.copy("cost.json", run / "cost.json")
-(run / "played.json").write_text('{"play_seconds": 1.0, "episode_trace": null, "calibration_trace": null}')
+(run / "played.json").write_text('{"play_seconds": 1.0}')
 """
 COST = RunCost(
     wall_seconds=60.0,
@@ -129,7 +129,7 @@ def test_run_agent_books_a_finished_play_from_its_cost_json_or_in_full(
 
     result = run_agent(EXPLORER, inputs, role=Role(budget=20), ledger=ledger, folder=tmp_path / "explorer")
 
-    assert result.answer == PlayedRun(play_seconds=1.0, episode_trace=None, calibration_trace=None)
+    assert result.answer == PlayedRun(play_seconds=1.0)
     assert (result.dollars, ledger.total()) == (booked, booked)
 
 

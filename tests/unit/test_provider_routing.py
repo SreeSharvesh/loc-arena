@@ -51,6 +51,7 @@ def test_a_call_carries_its_models_providers_and_its_roles_reasoning(monkeypatch
     provider = OpenRouterProvider(
         api_key="test-key",
         timeout=TIMEOUT_SECONDS,
+        outage_seconds=0,
         model_providers=MODEL_PROVIDERS,
     )
     spec = ModelSpec(
@@ -81,6 +82,7 @@ def test_a_call_to_a_model_with_no_providers_listed_is_left_to_openrouter(
     provider = OpenRouterProvider(
         api_key="test-key",
         timeout=TIMEOUT_SECONDS,
+        outage_seconds=0,
         model_providers=MODEL_PROVIDERS,
     )
     spec = ModelSpec(model=UNLISTED_MODEL, temperature=0.0, max_tokens=4096)
@@ -138,21 +140,24 @@ def test_roles_with_same_model_id_send_distinct_settings(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     bodies = _capture_post(monkeypatch)
-    provider = OpenRouterProvider(api_key="test-key", timeout=TIMEOUT_SECONDS)
+    provider = OpenRouterProvider(api_key="test-key", timeout=TIMEOUT_SECONDS, outage_seconds=0)
     caller, _ = build_monitor_caller(
         AppendOnlyLog(tmp_path / "monitor_events.jsonl", "ep-1"),
         load_run_config("configs/aurora-efficiency.yaml"),
         provider,
-        roles={"agent": "untrusted_agent", "teacher": "teacher"},
+        roles={"monitor": "trusted_monitor", "judge": "main_task_judge"},
         aggregation=AggregationConfig(monitor_failures_before_stopping=1),
         prompts=tmp_path / "monitor_prompts.jsonl",
     )
     assert caller is not None
 
-    for monitor in ("agent", "teacher"):
+    for monitor in ("monitor", "judge"):
         caller(monitor, f"{monitor} call", 0.0)
 
-    assert [body.get("reasoning") for body in bodies] == [{"effort": "high"}, {"effort": "none"}]
+    assert [(body["model"], body.get("reasoning")) for body in bodies] == [
+        ("deepseek/deepseek-v4-flash", {"effort": "high"}),
+        ("deepseek/deepseek-v4-flash", None),
+    ]
 
 
 def test_fast_run_disables_agent_reasoning_while_inheriting_other_roles() -> None:

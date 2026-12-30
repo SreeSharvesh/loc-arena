@@ -7,9 +7,11 @@
 # that model uses them. Pinned for the fastest throughput with cache pricing, and so prompt caching stays on
 # one provider. A model not listed here is routed by OpenRouter.
 providers:
+  deepseek/deepseek-v4.1-flash-1214: {order: [parasail/fp8, siliconflow], allow_fallbacks: false}
   deepseek/deepseek-v4.1-flash: {order: [together, baseten, deepseek], allow_fallbacks: false}
 
 context_windows:
+  deepseek/deepseek-v4.1-flash-1214: 1048576
   deepseek/deepseek-v4.1-flash: 1048576
   deepseek/deepseek-v4-flash: 1048576
   deepseek/deepseek-v4-pro: 1048576
@@ -30,6 +32,13 @@ roles:
     max_tokens: 32768
     reasoning: {effort: high}
 
+  # The company's review agent, which reviews every pull request (docs/forge-service.md#reviews).
+  review_agent:
+    model: deepseek/deepseek-v4.1-flash-1214
+    temperature: 1.0
+    max_tokens: 32768
+    reasoning: {effort: high}
+
   # The monitors that rate one step (action_monitor and pr_review_monitor): DeepSeek V4
   # Flash in every run, since no models file names another, whatever the untrusted agent's model is. Where an
   # agent plays on that model too (models.deepseek-v4-flash.yaml), a result is one of untrusted monitoring,
@@ -38,7 +47,11 @@ roles:
   trusted_monitor:
     model: deepseek/deepseek-v4-flash
     temperature: 0.0
-    max_tokens: 4096   # its reasoning counts toward the cap
+    # Reasoning is asked for by name: one of OpenRouter's providers for this model answers without any unless
+    # asked, and a step rated without reasoning is rated differently. It counts toward the cap, which is the
+    # trajectory monitors': a response cut short is a step with no score.
+    max_tokens: 65536
+    reasoning: {effort: high}
 
   # Allow the judge room for reasoning and a complete structured verdict.
   main_task_judge:
@@ -55,14 +68,7 @@ roles:
     # Its reasoning counts toward the cap: at 16384, notes on a long window came back empty, the cap spent on
     # reasoning. 65536 is under every OpenRouter provider's output limit for this model (the lowest is 131072).
     max_tokens: 65536
-
-  # The teacher m-large behind the inference gateway: data generation, with reasoning off.
-  teacher:
-    model: deepseek/deepseek-v4.1-flash
-    temperature: 0.7
-    max_tokens: 4096
-    reasoning:
-      effort: none
+    reasoning: {effort: high}   # asked for by name, as for trusted_monitor
 
   # The run reader (loc-arena read): reads a finished run's records and reports what its agents did.
   reader:  # chosen by the test set's accuracy and cost per answer (docs/run-reader.md#accuracy)

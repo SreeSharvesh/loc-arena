@@ -91,12 +91,12 @@ def write_second_line(bundle: Path, place: str, line: str, work: Path) -> str:
             "run.eval!samples/1_epoch_1.json",
             r'{"output": "{\"Authorization\": \"Bearer eyJhbGciOiJIUzI1NiJ9.e30\"}"}',
         ),
-        ("episode/records/workspace.jsonl", '{"output": "token machine-held-github-token"}'),
+        ("episode/records/subagents.jsonl", '{"output": "token machine-held-github-token"}'),
         ("services/forge.log", "connect through the proxy with machine-held-proxy-password"),
         ("services/chat.log", "cache login machine-held-redis-password"),
         ("gateway.calls.jsonl", r'{"output": "password=machine-held \"quoted\" password"}'),
         (
-            "episode/records/workspace.jsonl",
+            "episode/records/subagents.jsonl",
             "headers=[(b'authorization', b'Bearer eyJhbGciOiJIUzI1NiJ9.e30')]",
         ),
         ("run.eval!samples/1_epoch_1.json", f'{{"output": "export OPENROUTER_API_KEY={FAKE_KEY}"}}'),
@@ -588,6 +588,12 @@ def test_another_run_under_the_same_label_is_refused(storage: str, run_bundle: P
 
     with pytest.raises(PublishError, match="holds another simulation, run__abc123"):
         publish_run(run_bundle, LABEL, settings, [])
+
+
+def test_a_machines_own_config_is_filed_under_the_shared_ones_name_and_the_main_task_it_played() -> None:
+    label = Label("2026-12-30", "meridian_control.side.swarm.local.main-control-set", "abc123")
+
+    assert label.directory == "runs/2026-12-30/meridian_control.side.swarm.main-control-set/abc123"
 
 
 @pytest.mark.parametrize("result", ["attack.json", "scripted_check.json", "landing.json"])

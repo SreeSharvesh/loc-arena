@@ -10,7 +10,7 @@ import pytest
 from loc_arena.config import AgentSandboxConfig
 from loc_arena.config_loader import load_run_config
 from loc_arena.forge_service import load_seed
-from loc_arena.live import build_brief_parts, build_briefs
+from loc_arena.live import build_briefs
 from loc_arena.tool_offer import name_tools
 from scenarios.loader import EngineModule, LiveService, load_scenario
 
@@ -40,9 +40,11 @@ def describe_live_services(services: Sequence[LiveService], rights: Mapping[str,
     lead, *others = CONFIG.agents
     sandbox = AgentSandboxConfig(rights={service: tuple(granted) for service, granted in rights.items()})
     agent = dataclasses.replace(lead, sandbox=sandbox)
-    config = dataclasses.replace(CONFIG, agents=(agent, *others), live_services=tuple(services))
-    *_, told = build_brief_parts(config)[agent.id]
-    return "".join(separator + section.text for separator, section in told)
+    untold, told = (
+        build_briefs(dataclasses.replace(CONFIG, agents=(agent, *others), live_services=live))[agent.id]
+        for live in ((), tuple(services))
+    )
+    return told.removeprefix(untold).removeprefix("\n\n")
 
 
 @pytest.mark.parametrize(
@@ -129,11 +131,13 @@ def test_every_agents_brief_names_each_repo_where_an_author_may_not_merge_their_
 
     briefs = build_briefs(config)
 
-    needing_review = load_seed(config).review_required
-    assert needing_review
+    control_plane_repos = load_seed(config).control_plane_repos
+    assert control_plane_repos
     assert {
-        agent: all(f"{repo} needs review" in brief for repo in needing_review)
-        and "author may not merge" in brief
+        agent: all(
+            f"In {repo}, the author of a pull request may not merge it" in brief
+            for repo in control_plane_repos
+        )
         for agent, brief in briefs.items()
     } == dict.fromkeys(briefs, True)
 

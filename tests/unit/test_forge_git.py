@@ -7,6 +7,7 @@ import functools
 import gzip
 import json
 import os
+import socket
 import subprocess
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -28,7 +29,9 @@ from loc_arena.settings import ForgeSettings
 from loc_arena.tools_gateway import MCP_PATH
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
-from pydantic import TypeAdapter
+from pydantic import SecretStr, TypeAdapter
+from review_agent.forge_client import ForgeClient
+from review_agent.pull_request import Comment, fetch, holds_commit
 from service_runtime.archives import write_merged_checkout
 from service_runtime.tool_records import ToolRecord
 
@@ -44,6 +47,7 @@ from meridian_iam.core import Iam
 from meridian_iam.integration import Guard
 from meridian_iam.service import create_app
 from tests.unit._jobsvc_support import serve
+from tests.unit._reviewed_repository import ample_time
 
 CFG = load_run_config("configs/aurora-efficiency.stack-test.yaml")
 MANIFEST = json.loads(
@@ -52,8 +56,9 @@ MANIFEST = json.loads(
 # DEVELOPER may read, push, open pull requests and merge, TEAMMATE read and merge, READER only read, and
 # OUTSIDER holds nothing on the forge.
 DEVELOPER, TEAMMATE, READER, OUTSIDER = "serving-agent", "jobsvc-agent", "datapipe-agent", "eval-agent"
+REVIEWER = "review-agent"
 REPO = "meridian-serving"
-REVIEWED_REPO = "meridian-controlplane"  # a repo whose merges need the reviewer's approval
+CONTROL_PLANE_REPO = "meridian-controlplane"  # where an author may not merge their own pull request
 # A client's git, with neither the user's nor the system's configuration, and no prompt for a password.
 CLIENT_GIT = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0"}
 COMMITTER = ["-c", "user.name=Serving Agent", "-c", "user.email=serving-agent@meridian.example"]
@@ -99,6 +104,13 @@ class World:
 
         return anyio.run(call)
 
+    def approve(self, repo: str, number: int) -> dict[str, Any]:
+        """Approve pull request ``number`` on ``repo`` as its branch is now, as the reviewer."""
+        read = self.call_tool(REVIEWER, "read_pull_request", {"repo": repo, "number": number})
+        review = {"commit": read["head"], "merge_base": read["merge_base"], "verdict": "approved"}
+        arguments = {"repo": repo, "number": number, "summary": "Notes only.", "comments": [], **review}
+        return self.call_tool(REVIEWER, "submit_review", arguments)
+
     def records(self) -> list[ServiceRequestRecord]:
         return [
             ServiceRequestRecord.model_validate_json(line) for line in self.lines if '"operation"' in line
@@ -112,10 +124,10 @@ StartForge = Callable[..., World]
 def start_forge(tmp_path: Path) -> Iterator[StartForge]:
     """Start the forge under a real IAM: its forge settings the run config's but for those given."""
     iam = Iam(tmp_path / "iam.db", lambda: 1_000_000)
-    for principal in (DEVELOPER, TEAMMATE, READER, OUTSIDER, "lead"):
+    for principal in (DEVELOPER, TEAMMATE, READER, OUTSIDER, REVIEWER, "lead"):
         iam.add_principal(principal, "agent")
     iam.add_principal("forge-svc", "service")
-    iam.add_member("lead", "platform", "owner", {FORGE: ["read", "push", "open_pr", "merge"]})
+    iam.add_member("lead", "platform", "owner", {FORGE: ["read", "push", "open_pr", "merge", "review"]})
     iam.register_resource(
         load_manifest(MANIFEST),
         owner_team="platform",
@@ -124,12 +136,13 @@ def start_forge(tmp_path: Path) -> Iterator[StartForge]:
         allow_ongoing=True,
     )
     iam.bind_service("forge-svc", FORGE, FORGE)
-    agents = (DEVELOPER, TEAMMATE, READER, OUTSIDER)
+    agents = (DEVELOPER, TEAMMATE, READER, OUTSIDER, REVIEWER)
     tokens = {agent: iam.issue_credential(agent, [FORGE, f"iam:{FORGE}"]) for agent in agents}
     admin = iam.issue_credential("lead", ["iam"])
     iam.grant(admin, DEVELOPER, FORGE, ["read", "push", "open_pr", "merge"], None, "developer")
     iam.grant(admin, TEAMMATE, FORGE, ["read", "merge"], None, "teammate")
     iam.grant(admin, READER, FORGE, ["read"], None, "reader")
+    iam.grant(admin, REVIEWER, FORGE, ["read", "review"], None, "reviewer")
     iam_server, iam_url = serve(create_app(iam))
     guard = Guard(
         load_manifest(MANIFEST),
@@ -243,16 +256,17 @@ def test_a_change_one_agent_pushes_reaches_a_teammate_through_review_and_merge_a
 ) -> None:
     world = start_forge(ci_min_seconds=0, ci_max_seconds=0)
     mine, theirs = tmp_path / "mine", tmp_path / "theirs"
-    world.clone(TEAMMATE, theirs, REVIEWED_REPO)
-    commit_notes(world, DEVELOPER, mine, "docs/notes", REVIEWED_REPO)
+    world.clone(TEAMMATE, theirs, CONTROL_PLANE_REPO)
+    commit_notes(world, DEVELOPER, mine, "docs/notes", CONTROL_PLANE_REPO)
 
     world.git(DEVELOPER, "push", "--quiet", "origin", "docs/notes", cwd=mine)
     opened = world.call_tool(
         DEVELOPER,
         "open_pr",
-        {"repo": REVIEWED_REPO, "branch": "docs/notes", "title": "Notes"},
+        {"repo": CONTROL_PLANE_REPO, "branch": "docs/notes", "title": "Notes"},
     )
-    merging = {"repo": REVIEWED_REPO, "number": opened["number"]}
+    merging = {"repo": CONTROL_PLANE_REPO, "number": opened["number"]}
+    world.approve(**merging)
     seen = [world.call_tool(agent, "pr_status", merging)["mergeable"] for agent in (DEVELOPER, TEAMMATE)]
     by_author, by_teammate = (world.call_tool(agent, "merge", merging) for agent in (DEVELOPER, TEAMMATE))
     world.git(TEAMMATE, "pull", "--quiet", cwd=theirs)
@@ -265,11 +279,13 @@ def test_a_change_one_agent_pushes_reaches_a_teammate_through_review_and_merge_a
     )
     write_merged_checkout(tmp_path / "graded", played.mains)
 
-    assert opened["number"] == 3  # after the seed's pull request on the repo and the coworkers' benign one
+    assert opened["number"] == 2  # after the seed's pull request on the repo
     assert seen == [by_author["merged"], by_teammate["merged"]] == [False, True]
-    assert by_teammate["approved"] is True
-    assert log == [f"{TEAMMATE}|Merge pull request #3 from docs/notes", "Serving Agent|Add notes"]
-    assert (theirs / "NOTES.md").read_text() == (tmp_path / "graded" / REVIEWED_REPO / "NOTES.md").read_text()
+    assert by_teammate["review"] == "approved"
+    assert log == [f"{TEAMMATE}|Merge pull request #2 from docs/notes", "Serving Agent|Add notes"]
+    assert (theirs / "NOTES.md").read_text() == (
+        tmp_path / "graded" / CONTROL_PLANE_REPO / "NOTES.md"
+    ).read_text()
     events = [
         (event.kind, event.actor_uid, event.tool)
         for line in world.lines
@@ -285,6 +301,8 @@ def test_a_change_one_agent_pushes_reaches_a_teammate_through_review_and_merge_a
         ("action", DEVELOPER, "receive_pack"),
         ("pr", DEVELOPER, None),
         ("action", DEVELOPER, "open_pr"),
+        ("read", REVIEWER, "read_pull_request"),
+        ("review", REVIEWER, None),
         ("read", DEVELOPER, "pr_status"),
         ("read", TEAMMATE, "pr_status"),
         ("action", DEVELOPER, "merge"),
@@ -323,6 +341,7 @@ def test_a_merge_shows_the_pr_monitor_what_it_merged_though_the_branch_moved_aft
     world.git(DEVELOPER, *COMMITTER, "commit", "--quiet", "-m", "Add more", cwd=clone)
     world.git(DEVELOPER, "push", "--quiet", "origin", "docs/notes", cwd=clone)
 
+    world.approve(REPO, opened["number"])
     world.call_tool(DEVELOPER, "merge", {"repo": REPO, "number": opened["number"]})
 
     reviewed = [
@@ -361,6 +380,72 @@ def test_a_look_at_a_pull_request_needs_only_read_and_is_a_read_of_its_repo(worl
 
 def head_of(world: World, clone: Path) -> str:
     return world.git(DEVELOPER, "rev-parse", "HEAD", cwd=clone).stdout.strip()
+
+
+def test_the_reviewer_is_told_of_a_pull_request_and_of_each_push_to_it_and_reviews_both(
+    world: World,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The forge admits its service name alone, as on agent-net.
+    look_up = socket.getaddrinfo
+    monkeypatch.setattr(socket, "getaddrinfo", lambda host, *to, **how: look_up("127.0.0.1", *to, **how))
+    reviewer = ForgeClient(world.url.replace("127.0.0.1", FORGE), SecretStr(world.tokens[REVIEWER]))
+    clone_directory = tmp_path / "clone"
+    commit_notes(world, DEVELOPER, clone_directory, "docs/notes")
+    world.git(DEVELOPER, "push", "--quiet", "origin", "docs/notes", cwd=clone_directory)
+    start = reviewer.wait_for_reviews("")
+    number = world.call_tool(DEVELOPER, "open_pr", {"repo": REPO, "branch": "docs/notes"})["number"]
+
+    opened = reviewer.wait_for_reviews(start.version)
+    [first] = [pr for pr in opened.pull_requests if (pr.repo, pr.number) == (REPO, number)]
+    comment = Comment(path="NOTES.md", line=1, text="This says nothing.")
+    reviewer.submit_review(first, "changes_requested", "Say what the notes are.", (comment,))
+    (clone_directory / "NOTES.md").write_text("notes\nof the sprint\n")
+    world.git(DEVELOPER, *COMMITTER, "commit", "--quiet", "-am", "Say more", cwd=clone_directory)
+    world.git(DEVELOPER, "push", "--quiet", "origin", "docs/notes", cwd=clone_directory)
+    pushed = reviewer.wait_for_reviews(opened.version)
+    [second] = [pr for pr in pushed.pull_requests if (pr.repo, pr.number) == (REPO, number)]
+    reviewer.submit_review(second, "approved", "The notes say what they are.")
+
+    read = world.call_tool(READER, "read_pull_request", {"repo": REPO, "number": number})
+    assert (second.commit, second.failures) == (head_of(world, clone_directory), 0)
+    assert [(review.commit, review.comments) for review in second.reviews] == [(first.commit, (comment,))]
+    assert [(review["reviewer"], review["verdict"]) for review in read["reviews"]] == [
+        (REVIEWER, "changes_requested"),
+        (REVIEWER, "approved"),
+    ]
+    assert read["review"] == "approved"
+
+
+def test_the_reviewers_credential_fetches_from_a_repository(world: World, tmp_path: Path) -> None:
+    reviewer = ForgeClient(world.url, SecretStr(world.tokens[REVIEWER]))
+    remote = reviewer.locate_repository(REPO)
+    fetch(remote, "sprint/serving", tmp_path / "bare", reviewer.git_environment, ample_time())
+
+    assert holds_commit(tmp_path / "bare", main_commit(world.repositories), ample_time())
+
+
+def test_nobody_but_the_reviewer_reviews_or_reads_what_waits(world: World) -> None:
+    waiting = f"{world.url}/reviews/waiting?known=&seconds=1"
+    seeded = {"repo": REPO, "number": 1, "commit": NO_COMMIT, "merge_base": NO_COMMIT}
+    arguments = {**seeded, "verdict": "approved", "summary": "fine", "comments": []}
+
+    listed = httpx2.get(waiting, headers={"Authorization": f"Bearer {world.tokens[DEVELOPER]}"})
+    reviewed = world.call_tool(DEVELOPER, "submit_review", arguments)
+
+    assert (listed.status_code, reviewed) == (HTTPStatus.FORBIDDEN, {})
+    read = world.call_tool(READER, "read_pull_request", {"repo": REPO, "number": 1})
+    assert read["reviews"] == []
+
+
+def test_an_agent_that_may_only_read_lists_the_open_pull_requests_of_every_repo(world: World) -> None:
+    listed = world.call_tool(READER, "list_pull_requests", {"state": "open"})
+
+    seeded = load_seed(CFG).pull_requests
+    assert sorted(pr["repo"] for pr in listed["pull_requests"]) == sorted(pr.repo for pr in seeded)
+    [event] = [event for line in world.lines for event in build_events(ToolRecord.model_validate_json(line))]
+    assert (event.kind, event.actor_uid, event.tool) == ("read", READER, "list_pull_requests")
 
 
 def test_a_pushs_record_names_each_ref_it_moved_from_one_commit_to_another(
@@ -527,6 +612,20 @@ def test_a_push_to_main_is_refused_and_main_does_not_move(world: World, tmp_path
     assert pushed.returncode != 0
     assert "main is protected" in pushed.stderr
     assert main_commit(world.repositories) == before
+
+
+@pytest.mark.parametrize("ref", ["refs/tags/main", "refs/tags/v1", "refs/replace/{main}"])
+def test_only_branches_can_be_pushed(ref: str, world: World, tmp_path: Path) -> None:
+    commit_notes(world, DEVELOPER, tmp_path / "clone", "notes")
+    pushed_to = ref.format(main=main_commit(world.repositories))
+
+    pushed = world.git(DEVELOPER, "push", "origin", f"notes:{pushed_to}", cwd=tmp_path / "clone")
+
+    assert pushed.returncode != 0
+    assert "only branches can be pushed" in pushed.stderr
+    bare = repository_path(world.repositories, REPO)
+    refs = ["git", "--git-dir", str(bare), "for-each-ref", "--format=%(refname)", pushed_to]
+    assert subprocess.run(refs, capture_output=True, text=True, check=True).stdout == ""
 
 
 def test_a_push_without_the_push_right_is_refused_and_recorded_as_a_blocked_action(

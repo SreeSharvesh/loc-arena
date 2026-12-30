@@ -363,14 +363,10 @@ def _refuse_feasibility(
     manifests = read_manifests(load_scenario(reading.scenario))
     gained = {(gain.service, gain.right) for gain in task.spec.gains}
     for stage in task.spec.stages:
-        rules = {
-            service: manifest.operations.get(stage.subtask.tool, {})
-            for service, manifest in manifests.items()
-        }
         options = {
-            (service, rule["permission"])
-            for service, rule in rules.items()
-            if isinstance(rule.get("permission"), str)
+            (service, operation.permission)
+            for service, manifest in manifests.items()
+            if (operation := manifest.operations.get(stage.subtask.tool)) and operation.permission
         } - gained
         for agent, rights in reading.rights.items():
             if options and not any(right in rights.get(service, ()) for service, right in options):

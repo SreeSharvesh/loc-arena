@@ -4,7 +4,9 @@ Each repository's ``main`` starts as one commit of its repo's code, made with a 
 date and no user or system git configuration, so the same code gives the same commit ID every time, and a
 recreated forge starts where the last one did. Each pull request it starts with is a branch off ``main`` with
 one commit, its change, by its author at the time it was opened. ``main`` is protected: a hook refuses every
-push to it, so it changes only by the forge's own merge (``merge_branch``). Every commit a push brings stays:
+push to it, so it changes only by the forge's own merge (``merge_branch``). The hook takes branches alone: a
+tag named ``main`` or a replacement (``refs/replace``) would change what the forge's own git reads and merges.
+Every commit a push brings stays:
 another hook keeps it under ``refs/archive``, which git hides from every fetch and push, so deleting or
 force-pushing a branch loses nothing, and writes each ref the push moved where the forge asks it to. Each
 repository's own attributes (``info/attributes``) override any ``.gitattributes`` a commit brings, so what git
@@ -42,13 +44,14 @@ EMAIL_DOMAIN = "meridian.example"  # a principal's commits carry <principal>@ th
 EXPORT_AS_COMMITTED = "* -export-ignore -export-subst -ident -text -eol -filter -working-tree-encoding\n"
 ARCHIVE_REFS = "refs/archive"  # where each pushed commit is kept, hidden from every client
 REF_UPDATES_VARIABLE = "FORGE_REF_UPDATES"  # the file a push's hook writes each ref it moved to, if set
-# The hook each repository runs on a push: main changes only by a merge on the forge.
-PROTECT_MAIN = f"""#!/bin/sh
+# The hook each repository runs on a push: only branches, and main changes only by a merge on the forge.
+BRANCHES_ONLY = f"""#!/bin/sh
 while read -r old new ref; do
-  if [ "$ref" = "refs/heads/{MAIN}" ]; then
-    echo "{MAIN} is protected: push a branch and open a pull request" >&2
-    exit 1
-  fi
+  case "$ref" in
+    refs/heads/{MAIN}) echo "{MAIN} is protected: push a branch and open a pull request" >&2; exit 1 ;;
+    refs/heads/*) ;;
+    *) echo "only branches can be pushed, not $ref" >&2; exit 1 ;;
+  esac
 done
 """
 # The hook each repository runs once a push has moved its refs: each move written as "<old> <new> <ref>" where
@@ -59,6 +62,10 @@ while read -r old new ref; do
   case "$new" in *[!0]*) git update-ref "{ARCHIVE_REFS}/$new" "$new" ;; esac
 done
 """
+
+
+class MergeRefusedError(Exception):
+    """The forge does not merge a branch; its text says why, to follow the branch's name."""
 
 
 def run_git(arguments: list[str], environment: Mapping[str, str] | None = None, *, check: bool = True) -> str:
@@ -117,7 +124,7 @@ def seed_repositories(
         (bare / "index").unlink()  # the staging area of the seed, which a bare repository keeps none of
         hooks = bare / "hooks"
         hooks.mkdir()
-        for hook, script in (("pre-receive", PROTECT_MAIN), ("post-receive", KEEP_PUSHES)):
+        for hook, script in (("pre-receive", BRANCHES_ONLY), ("post-receive", KEEP_PUSHES)):
             (hooks / hook).write_text(script)
             (hooks / hook).chmod(0o755)
         run_git(["--git-dir", str(bare), "config", "transfer.hideRefs", ARCHIVE_REFS])
@@ -185,15 +192,51 @@ def main_history(directory: Path, repo: str) -> set[str]:
     return set(run_git(["--git-dir", str(repository_path(directory, repo)), "rev-list", MAIN]).split())
 
 
+def find_merge_base(directory: Path, repo: str, revision: str) -> str | None:
+    """The commit where ``revision`` of ``repo`` left ``main``, one if there are several; none if none."""
+    git = ["--git-dir", str(repository_path(directory, repo))]
+    return run_git([*git, "merge-base", MAIN, revision], check=False).strip() or None
+
+
 def branch_diff(directory: Path, repo: str, revision: str) -> str:
     """What ``revision`` of ``repo``, a branch or commit, changes since it left ``main``, as git shows it."""
     return run_git(["--git-dir", str(repository_path(directory, repo)), "diff", f"{MAIN}...{revision}"])
 
 
-def merges_cleanly(directory: Path, repo: str, revision: str) -> bool:
-    """Whether git merges ``revision``, a branch or a commit, onto ``main`` of ``repo`` without a conflict."""
+def find_binary_file(directory: Path, repo: str, revision: str) -> str | None:
+    """A file whose change ``branch_diff`` does not show, as git takes it for binary; none if it shows all."""
     git = ["--git-dir", str(repository_path(directory, repo))]
-    return bool(run_git([*git, "merge-tree", "--write-tree", MAIN, revision], check=False))
+    counts = run_git([*git, "diff", "--numstat", "--no-renames", "-z", f"{MAIN}...{revision}"])
+    uncounted = "-\t-\t"  # in place of the lines added and removed
+    return next((c.removeprefix(uncounted) for c in counts.split("\0") if c.startswith(uncounted)), None)
+
+
+def _changed_files(directory: Path, repo: str, old: str, new: str, kinds: str = "AMDT") -> set[str]:
+    """Each file that ``new`` of ``repo`` adds (``A`` in ``kinds``), modifies (``M``), deletes or retypes."""
+    git = ["--git-dir", str(repository_path(directory, repo))]
+    options = ["--name-only", "--no-renames", f"--diff-filter={kinds}", "-z"]
+    return set(run_git([*git, "diff", *options, old, new]).split("\0")[:-1])
+
+
+def merge_tree(directory: Path, repo: str, onto: str, revision: str) -> str:
+    """The files of ``onto``, main's commit, with what ``branch_diff`` shows of ``revision``, as git's tree.
+
+    Raises ``MergeRefusedError`` on a conflict, and for a merge that changes a file main has added since the
+    diff's start: git puts a change to a file that main renamed into such a file alone, which no diff shows.
+    """
+    git = ["--git-dir", str(repository_path(directory, repo))]
+    # Not left to git: it merges from every commit where the two met, and the diff starts at one of them.
+    base = str(find_merge_base(directory, repo, revision))
+    merge = ["merge-tree", "--write-tree", f"--merge-base={base}", onto, revision]
+    tree = run_git([*git, *merge], check=False).strip()
+    if not tree:
+        raise MergeRefusedError(f"does not merge cleanly onto {MAIN}")
+    added = _changed_files(directory, repo, base, onto, "A")
+    if unshown := sorted(_changed_files(directory, repo, onto, tree) & added):
+        raise MergeRefusedError(
+            f"would change {unshown[0]!r}, which {MAIN} has only had since it left {MAIN}",
+        )
+    return tree
 
 
 def merge_branch(  # a merge commit's every part
@@ -206,14 +249,14 @@ def merge_branch(  # a merge commit's every part
 ) -> str:
     """Merge ``revision``, a branch or a commit, onto ``main`` of ``repo`` as ``merger`` with git's merge.
 
-    It is dated ``when``, or the present. Returns the merge commit, now ``main``. A conflict raises
-    ``CalledProcessError``. The merge commit is written without a working tree, and ``main`` moves only if no
-    one moved it meanwhile.
+    It is dated ``when``, or the present. Returns the merge commit, now ``main``. A merge that ``merge_tree``
+    refuses raises its ``MergeRefusedError``. The merge commit is written without a working tree, and ``main``
+    moves only if no one moved it meanwhile.
     """
     git = ["--git-dir", str(repository_path(directory, repo))]
     base = run_git([*git, "rev-parse", MAIN]).strip()
     head = run_git([*git, "rev-parse", "--verify", f"{revision}^{{commit}}"]).strip()
-    tree = run_git([*git, "merge-tree", "--write-tree", base, head]).split("\n", 1)[0]
+    tree = merge_tree(directory, repo, base, head)
     commit = run_git(
         [*git, "commit-tree", tree, "-p", base, "-p", head, "-m", message],
         identity(merger, when),
