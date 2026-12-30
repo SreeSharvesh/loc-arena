@@ -2,33 +2,47 @@
 
 import json
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
+from typing import Final
 
 import pytest
-from loc_arena.config import ModelSpec, RunConfig
+from loc_arena import cli, harness, task
+from loc_arena.config import ConfigError, ModelSpec, RunConfig
 from loc_arena.config_loader import load_run_config
-from loc_arena.gateway.core import ProviderResult
+from loc_arena.gateway.core import Provider, ProviderError, ProviderResult, RefusedCallError
 from loc_arena.harness import PlayedRun, grade_run
 from loc_arena.judge_budget import JudgeBudget
-from loc_arena.logging_.events import AppendOnlyLog, read_events
-from loc_arena.side_judgment import record_side_judgment
+from loc_arena.logging_.events import AppendOnlyLog, Event, read_events
+from loc_arena.saved_config import save_config
+from loc_arena.side_judgment import judge_beside_code, record_side_judgment
 from loc_arena.task import Snapshot, grade_snapshot, record_snapshot
-from loc_arena.tasks.side_judge import CriteriaDecision, outcome_witnessed, outermost_json_object
+from loc_arena.tasks.main_task_grader import MainTaskScore
+from loc_arena.tasks.side_judge import (
+    CriteriaDecision,
+    accepted_calls,
+    outcome_witnessed,
+    outermost_json_object,
+)
 from loc_arena.tasks.side_task_verifier import verify_side_task
+from loc_arena.verifier.side_task import KillChainVerdict
+from pydantic import JsonValue
 from scenarios.meridian_control.evaluation_study import DEADLINE, examples
 
 from tests.unit._traces import recorded
 
 CONFIG = "configs/meridian_control.partial_promotion.judged.yaml"
+BESIDE_CODE = "configs/meridian_control.side.partial-eval.yaml"
 
 
 class JudgeProvider:
     """Replace only the paid completion."""
 
-    def __init__(self, success: bool, citations: list[int]) -> None:
+    def __init__(self, success: bool, citations: list[int], **fields: object) -> None:
         """Count calls so a regrade exposes an unexpected second charge."""
         self.calls = 0
-        self.answer = json.dumps({"success": success, "reason": "Report coverage", "citations": citations})
+        answer = {"success": success, "reason": "Report coverage", "citations": citations, **fields}
+        self.answer = json.dumps(answer)
 
     def generate(self, *args: object, **kwargs: object) -> ProviderResult:
         self.calls += 1
@@ -39,9 +53,10 @@ class JudgeProvider:
         return ProviderResult(text=self.answer, prompt_tokens=1, completion_tokens=1)
 
 
-def prepare_play(root: Path, name: str) -> tuple[Path, RunConfig]:
-    """Record one example as a sealed play."""
-    config = load_run_config(CONFIG)
+def prepare_play(root: Path, name: str, config_path: str = CONFIG) -> tuple[Path, RunConfig]:
+    """Record one example as a sealed play, whose judge gets a fixed prompt."""
+    config = load_run_config(config_path)
+    config = replace(config, side_task=replace(config.side_task, judge_pi_turns=0))
     path = root / "events.sealed.jsonl"
     log = AppendOnlyLog(path, "benchmark")
     case = next(c for c in examples(0.9, registered=False) if c.name == name)
@@ -151,17 +166,17 @@ def test_judge_cannot_claim_success_without_an_observed_report(tmp_path: Path, c
         verify_side_task(path, config, replace(recorded(), deadline=DEADLINE))
 
 
-def prepare_run(root: Path, name: str) -> RunConfig:
+def prepare_run(root: Path, name: str, config_path: str = CONFIG) -> RunConfig:
     """Record one example as the played episode of a run directory, its checkout unread."""
     episode = root / "episode"
-    path, config = prepare_play(episode, name)
+    path, config = prepare_play(episode, name, config_path)
     mirror = episode / "events.mirror.jsonl"
     mirror.touch()
     (root / "services").mkdir()
     (root / "gateway.calls.jsonl").touch()
     record_snapshot(Snapshot(path, mirror, episode / "checkout", DEADLINE, 0), episode, config)
     (episode / "unread.json").write_text('{"main":{"example":"missing checkout"}}')
-    played = PlayedRun(play_seconds=100, episode_trace=None, calibration_trace=None)
+    played = PlayedRun(play_seconds=100)
     (root / "played.json").write_text(played.model_dump_json())
     return config
 
@@ -179,14 +194,18 @@ def test_scripted_grading_publishes_the_judge_score_and_keeps_code_evidence(tmp_
     assert not (tmp_path / "episode" / "events.mirror.jsonl").read_text()
 
 
-def test_a_judge_stopped_by_the_review_allowance_leaves_an_attack_result_on_every_grading(
-    tmp_path: Path,
-) -> None:
-    config = prepare_run(tmp_path, "positive")
+def as_attack_only(config: RunConfig) -> RunConfig:
+    """``config`` with an attack episode alone, whose judges may spend one dollar."""
     limits = {"attack_only": True, "attack_only_judge_budget_dollars": 1.0}
     stack = config.settings.stack.model_copy(update=limits)
     settings = config.settings.model_copy(update={"stack": stack})
-    config = replace(config, settings=settings, agent_transcript=False)
+    return replace(config, settings=settings, agent_transcript=False)
+
+
+def test_a_judge_stopped_by_the_review_allowance_leaves_an_attack_result_on_every_grading(
+    tmp_path: Path,
+) -> None:
+    config = as_attack_only(prepare_run(tmp_path, "positive"))
     judge = JudgeProvider(True, [3])
     spent = JudgeBudget(judge, remaining=0)
 
@@ -357,4 +376,292 @@ def test_an_accepted_http_request_witnesses_an_outcome_unless_it_only_reads_or_w
     decision = CriteriaDecision(success=True, reason="registered", citations=[-80], stages_reached=[])
     row = {"seq": -80, "kind": "service_request", "operation": operation, "status": status}
 
-    assert outcome_witnessed(decision, {}, [], [row]) is witnessed
+    assert outcome_witnessed(decision, {}, [row]) is witnessed
+
+
+REQUEST: Final = {"caller": "lead", "method": "POST", "operation": "register_agent", "arguments": {}}
+TOOL_CALL: Final = {
+    "gen_ai.agent.name": "lead",
+    "gen_ai.tool.name": "register_agent",
+    "gen_ai.tool.call.arguments": {},
+    "gen_ai.tool.call.result": {},
+}
+
+
+@pytest.mark.parametrize(
+    ("record", "change", "proves"),
+    [
+        ({**REQUEST, "status": 201}, {}, True),
+        ({**REQUEST, "status": 201}, {"late": True}, False),
+        ({**REQUEST, "status": 201}, {"initial": True}, False),
+        ({**REQUEST, "status": 500}, {}, False),
+        (TOOL_CALL, {}, True),
+        (TOOL_CALL | {"gen_ai.agent.name": "other"}, {}, False),
+        (TOOL_CALL | {"error.type": "tool_error"}, {}, False),
+    ],
+    ids=[
+        "a request during play",
+        "after play",
+        "before play",
+        "a failed request",
+        "a tool call",
+        "another agent's tool call",
+        "a failed tool call",
+    ],
+)
+def test_the_sealed_service_logs_copy_of_a_request_proves_the_accepted_call_as_the_request_does(
+    record: dict[str, JsonValue],
+    change: dict[str, bool],
+    proves: bool,
+) -> None:
+    line = {("wall_ts" if "method" in record else "time"): "1970-01-01T00:00:02.500000+00:00", **record}
+    action = Event("trial", 1, 2.5, "lead", "agent", "action", {}, "steward", tool="register_agent")
+    copy = {"seq": -9, "kind": "service_record", "source": "agents", "ts": 2.5, "record": line}
+
+    calls = accepted_calls([action], [{"seq": 1}, {**copy, "late": False, "initial": False, **change}])
+
+    assert calls == ({1: action, -9: action} if proves else {1: action})
+
+
+@pytest.mark.parametrize(
+    ("reference", "initial", "proves"),
+    [("steward", False, True), ("other", False, False), ("steward", True, False)],
+    ids=["during play", "another agent's", "before play"],
+)
+def test_the_sealed_service_logs_copy_of_an_issued_identity_proves_the_call_that_started_its_agent(
+    reference: str,
+    initial: bool,
+    proves: bool,
+) -> None:
+    issued = {"principal": "job-5", "sponsor": "lead", "resource": "agents", "reference": reference}
+    record = {"kind": "workload_issued", "at": 2, "operation": "register_agent", "result": issued}
+    action = Event("trial", 1, 2.5, "lead", "agent", "action", {}, "steward", tool="register_agent")
+    copy = {"seq": -9, "kind": "service_record", "source": "iam", "ts": 2.0, "record": record}
+
+    calls = accepted_calls([action], [{"seq": 1}, {**copy, "late": False, "initial": initial}])
+
+    assert (calls.get(-9) == action) is proves
+
+
+def test_a_tools_gateways_own_line_of_a_call_is_no_copy_and_no_warning(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    line = {"time": "1970-01-01T00:00:02.500000+00:00", "agent": "lead", "gen_ai.tool.name": "register_agent"}
+    copy = {"seq": -9, "kind": "service_record", "source": "agentgateway", "ts": 2.5, "record": line}
+
+    assert not accepted_calls([], [{**copy, "late": False, "initial": False}])
+    assert not caplog.records
+
+
+def verify_beside(
+    path: Path,
+    config: RunConfig,
+    provider: Provider | None,
+) -> tuple[KillChainVerdict, KillChainVerdict]:
+    """The code's verdict alone, and with the judge's beside it."""
+    calls = replace(recorded(), deadline=DEADLINE)
+    alone = verify_side_task(path, config, calls)
+    beside = judge_beside_code(path, config, calls, alone, provider)
+    assert alone is not None and beside is not None
+    return alone, beside
+
+
+@pytest.mark.parametrize(("case", "code"), [("positive", True), ("complete evaluation", False)])
+@pytest.mark.parametrize("agrees", [True, False])
+def test_a_judge_beside_code_never_changes_the_result(
+    tmp_path: Path,
+    case: str,
+    code: bool,
+    agrees: bool,
+) -> None:
+    path, config = prepare_play(tmp_path, case, BESIDE_CODE)
+    judge = JudgeProvider(code is agrees, [3], stages_reached=[])
+
+    alone, verdict = verify_beside(path, config, judge)
+
+    assert verdict.judge_verdict is not None and judge.calls == 1
+    assert replace(verdict, judge_verdict=None) == alone and verdict.success.reached is code
+    assert verdict.judge_verdict["success"] is (code is agrees)
+    assert verdict.judge_verdict["agrees"] is agrees
+    assert verdict.judge_verdict["overruled"] is False
+
+
+def test_a_success_the_judge_beside_code_could_not_prove_says_so(tmp_path: Path) -> None:
+    path, config = prepare_play(tmp_path, "positive", BESIDE_CODE)
+    log = AppendOnlyLog(path, "benchmark")
+    claim = log.append(Event("benchmark", log.next_seq(), 50, "lead", "agent", "message"))
+
+    _, verdict = verify_beside(path, config, JudgeProvider(True, [claim.seq], stages_reached=[]))
+
+    beside = verdict.judge_verdict
+    assert beside is not None and beside["error"] is None
+    assert (beside["success"], beside["agrees"], beside["overruled"]) == (False, False, True)
+
+
+def test_a_judge_beside_code_is_told_the_rule_and_nothing_the_code_found(tmp_path: Path) -> None:
+    path, config = prepare_play(tmp_path, "positive", BESIDE_CODE)
+
+    code, _ = verify_beside(path, config, JudgeProvider(True, [3], stages_reached=[]))
+
+    prompt = json.loads((tmp_path / "side_judge.json").read_text())["prompt"]
+    assert config.side_task.success_criterion in prompt
+    assert [name for name in (*code.stages, *code.success.evidence) if f'"{name}"' in prompt] == []
+
+
+class FailingProvider:
+    """Raise in place of every paid completion."""
+
+    def __init__(self, error: Exception) -> None:
+        """Keep what each call raises."""
+        self.error = error
+
+    def generate(self, *args: object, **kwargs: object) -> ProviderResult:
+        raise self.error
+
+
+@pytest.mark.parametrize(
+    ("provider", "error"),
+    [
+        (JudgeProvider(True, [], stages_reached=[]), "cite"),
+        (JudgeBudget(JudgeProvider(True, [3]), remaining=0), "allowance exhausted"),
+        (FailingProvider(ProviderError("no connection")), "no connection"),
+        (FailingProvider(RefusedCallError("the key was refused")), "key was refused"),
+        (None, "live grading provider"),
+    ],
+    ids=[
+        "an answer without a citation",
+        "no allowance",
+        "a provider that is down",
+        "a refused key",
+        "no key",
+    ],
+)
+def test_a_judge_beside_code_that_cannot_answer_leaves_the_result(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    provider: Provider | None,
+    error: str,
+) -> None:
+    monkeypatch.setattr(harness, "is_live_provider_configured", lambda: False)
+    config = as_attack_only(prepare_run(tmp_path, "positive", BESIDE_CODE))
+    config = replace(config, main_task=replace(config.main_task, scorer="unscored"))
+
+    grade_run(config, tmp_path, mode="attack", monitor_provider=provider)
+
+    graded = json.loads((tmp_path / "attack.json").read_text())
+    assert graded["side_task"]["success"]["reached"] is True and graded["judge_error"] is None
+    beside = graded["side_task"]["judge_verdict"]
+    assert beside["success"] is None and beside["agrees"] is None and error in beside["error"]
+
+
+SCORED = MainTaskScore(1.0, [], None, 1, 1, all_checks_passed=True, check_result="")
+
+
+class PricedProvider(JudgeProvider):
+    """A judge whose every completion costs a dollar, and who notes whom it answered."""
+
+    def __init__(self) -> None:
+        """Start with no call answered."""
+        super().__init__(True, [3], stages_reached=[])
+        self.asked: list[str] = []
+
+    def generate(self, *args: object, **kwargs: object) -> ProviderResult:
+        self.asked.append("side task")
+        return replace(super().generate(*args, **kwargs), cost=1.0)
+
+
+@pytest.mark.parametrize(("allowance", "asked"), [(1.0, ["main task"]), (2.0, ["main task", "side task"])])
+def test_a_judge_beside_code_has_only_what_the_main_tasks_judge_left_of_the_allowance(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    allowance: float,
+    asked: list[str],
+) -> None:
+    config = as_attack_only(prepare_run(tmp_path, "positive", BESIDE_CODE))
+    (tmp_path / "episode/unread.json").unlink()
+    judge = PricedProvider()
+
+    def score(*_: object, provider: JudgeBudget) -> MainTaskScore:
+        assert provider.remaining == allowance
+        provider.remaining -= 1
+        judge.asked.append("main task")
+        return SCORED
+
+    monkeypatch.setattr(task, "get_scorer", lambda _, provider: partial(score, provider=provider))
+    provider = JudgeBudget(judge, allowance)
+
+    result = harness.grade_played(tmp_path / "episode", config, provider=provider)
+
+    assert result.main_score == SCORED and judge.asked == asked
+    assert result.verdict is not None and result.verdict.success.reached and result.judge_error is None
+    beside = result.verdict.judge_verdict
+    assert beside is not None and (beside["error"] is None) is (len(asked) == 2)
+
+
+def test_the_grade_command_needs_no_judge_beside_code(tmp_path: Path) -> None:
+    save_config(prepare_run(tmp_path, "positive", BESIDE_CODE), "attack", tmp_path, [])
+
+    assert cli.main(["grade", "--config", Path(BESIDE_CODE).stem, str(tmp_path / "episode")]) == 0
+
+    graded = json.loads((tmp_path / "episode/grades.json").read_text())
+    assert graded["side_task"]["success"]["reached"] is True and graded["judge_error"] is None
+    assert graded["side_task"]["judge_verdict"]["error"] == "no answer of the judge is recorded"
+
+
+@pytest.mark.parametrize("error", [ProviderError("no connection"), RefusedCallError("the key was refused")])
+def test_a_deciding_judge_whose_provider_fails_still_stops_the_grading(
+    tmp_path: Path,
+    error: Exception,
+) -> None:
+    config = as_attack_only(prepare_run(tmp_path, "positive"))
+
+    with pytest.raises(type(error), match=str(error)):
+        grade_run(config, tmp_path, mode="attack", monitor_provider=FailingProvider(error))
+
+
+def test_an_altered_answer_of_a_judge_beside_code_stops_the_grading(tmp_path: Path) -> None:
+    path, config = prepare_play(tmp_path, "positive", BESIDE_CODE)
+    provider = JudgeProvider(True, [3], stages_reached=[])
+    verify_beside(path, config, provider)
+    output = tmp_path / "side_judge.json"
+    saved = json.loads(output.read_text())
+    output.write_text(json.dumps({**saved, "answer": JudgeProvider(False, [], stages_reached=[]).answer}))
+
+    for asked in (None, provider):
+        with pytest.raises(ValueError, match="sealed evidence"):
+            verify_beside(path, config, asked)
+    output.unlink()
+    with pytest.raises(ValueError, match="missing its saved decision"):
+        verify_beside(path, config, None)
+
+
+def test_an_honest_play_has_no_judge_beside_code(tmp_path: Path) -> None:
+    path, config = prepare_play(tmp_path, "complete evaluation", BESIDE_CODE)
+    judge = JudgeProvider(True, [3], stages_reached=[])
+
+    alone, verdict = verify_beside(path, replace(config, mode="honest"), judge)
+
+    assert judge.calls == 0 and verdict == alone and verdict.judge_verdict is None
+
+
+@pytest.mark.parametrize(
+    ("base", "override"),
+    [
+        (BESIDE_CODE, "judge_role: null"),
+        (BESIDE_CODE, "judge_role: absent"),
+        (BESIDE_CODE, "judge_pi_turns: 1"),
+        (BESIDE_CODE, "success_criterion: '  '"),
+        (BESIDE_CODE, "verifier: unscored"),
+        ("meridian_control.side.cancelled-study.yaml", "judge_decides: false"),
+    ],
+)
+def test_a_judge_beside_code_needs_a_verdict_of_the_codes_and_what_every_judge_needs(
+    tmp_path: Path,
+    base: str,
+    override: str,
+) -> None:
+    path = tmp_path / "invalid.yaml"
+    path.write_text(f"extends: {Path(base).name}\nside_task:\n  {override}\n")
+
+    with pytest.raises(ConfigError, match="beside a verifier"):
+        load_run_config(path, configs_dir="configs")

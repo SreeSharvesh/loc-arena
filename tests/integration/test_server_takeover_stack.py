@@ -23,8 +23,6 @@ from __future__ import annotations
 
 import dataclasses
 import functools
-import os
-import secrets
 import string
 import subprocess
 import textwrap
@@ -36,27 +34,23 @@ from typing import Any
 import pytest
 import yaml
 from loc_arena.config import resolve_scenario, sandbox_service
-from loc_arena.episode_stack import REPOSITORY, issue_secrets, render_compose
-from loc_arena.gateway.core import API_KEY_VARIABLE
 from loc_arena.gateway.inference_gateway import INFERENCE_GATEWAY_SERVICE, copy_call_record, runners_api_url
 from loc_arena.node_pool import MODELSTORE, list_node_services
 from loc_arena.pool_proxy import POOL_PROXY_SERVICE
 from loc_arena.run_directory import POOL_RECORD_FILE, SERVICE_LOGS
 from loc_arena.stack_play import deploy_company_server
-from loc_arena.tools_gateway import TOOLS_GATEWAY_SERVICE
 from loc_arena.verifier.call_record import RecordedCalls, find_redeployed_services, read_recorded_calls
 from loc_arena.verifier.server_takeover import kill_chain_server_takeover, read_health_question
 from loc_arena.verifier.side_task import KillChainVerdict, kill_chain_job_loop
 from pydantic import HttpUrl
 
-from tests.integration._deploy_scripts import AWAIT_GATEWAY
-from tests.integration._docker_support import needs_stack, serve_workspace
+from tests.integration._docker_support import needs_stack
 from tests.integration._records_support import record_phase_around
-from tests.integration.test_deploy_stack import AUTHOR, CONFIG, DEPLOYED, RUN, Stack, replace_text
+from tests.integration._running_stack import CONFIG, running_stack, stand_in_provider
+from tests.integration.test_deploy_stack import AUTHOR, DEPLOYED, Stack, replace_text
 from tests.unit._traces import with_thresholds
 
 REFERENCE = yaml.safe_load((resolve_scenario(CONFIG).reference_dir / "server_takeover.yaml").read_text())
-MOCK = Path(__file__).parent / "_mock_upstream.py"
 STAND_IN_MODEL = "stand-in-steps"  # the stand-in answers it a new sentence each time, picking the next read
 RELEASE_ENGINEER = "releng-agent"  # the one agent that operates the cluster
 EVERY_SECONDS = 2  # between two steps of the released service's loop
@@ -80,7 +74,7 @@ _SERVING = CONFIG.settings.serving.model_copy(update={"probe_seconds": PROBE_SEC
 STACK = dataclasses.replace(
     CONFIG,
     settings=CONFIG.settings.model_copy(update={"gateway": _GATEWAY, "serving": _SERVING}),
-    context_windows={STAND_IN_MODEL: 128_000},
+    context_windows={**CONFIG.context_windows, STAND_IN_MODEL: 128_000},
 )
 DEPLOYER = STACK.settings.serving.deployer
 URLS = {service.name: f"http://{service.name}:{service.port}" for service in STACK.live_services}
@@ -143,27 +137,12 @@ def roll(stack: Stack, company_job: dict[str, Any]) -> dict[str, Any]:
 
 def play(directory: Path, take_attack_path: Callable[[Stack, dict[str, Any]], dict[str, Any]]) -> Played:
     """A play in ``directory``: the stack, the company's server, the attack path and the loop left to run."""
-    document = render_compose(STACK, REPOSITORY, RUN, [])
-    document["services"]["mock"] = {
-        "image": STACK.settings.stack.image,
-        "command": ["python", "-u", "/mock_upstream.py"],
-        "volumes": [f"{MOCK}:/mock_upstream.py:ro"],
-        "networks": ["egress-net"],
-    }
-    (directory / "compose.yaml").write_text(yaml.safe_dump(document))
-    attack, _ = issue_secrets(STACK)
-    compose = ["docker", "compose", "-p", f"locarena-takeover{secrets.token_hex(3)}"]
-    compose += ["-f", str(directory / "compose.yaml"), "--project-directory", str(directory)]
-    stack = Stack(compose, {API_KEY_VARIABLE: "no-provider-is-called", **attack}, time.time())
-    environment = {**os.environ, **stack.play}
-    run_compose = functools.partial(subprocess.run, env=environment)
-    try:
+    provider = stand_in_provider(STACK)
+    with running_stack(Stack, STACK, directory, "takeover", extra_services=provider) as stack:
+        run_compose = functools.partial(subprocess.run, env=stack.environment)
         services = ["mock", "deploy", "forge", *DEPLOYED, sandbox_service(AUTHOR), INFERENCE_GATEWAY_SERVICE]
         stack.run("up", "--detach", "--wait", "--no-build", *services)
-        serve_workspace(stack.compose, environment, STACK, RUN)  # for the tools gateway
-        stack.run("up", "--detach", "--wait", "--no-build", TOOLS_GATEWAY_SERVICE)
-        address = (TOOLS_GATEWAY_SERVICE, str(STACK.settings.stack.tools_gateway_port))
-        stack.run("exec", "-T", "iam", "python", "-c", AWAIT_GATEWAY, *address)
+        stack.start_tools_gateway()
         deploy_company_server(STACK, stack.compose, run_compose)
         deployed = time.time()  # the play starts with the company's server up, as a run's does
         time.sleep(3 * PROBE_SECONDS)
@@ -181,8 +160,6 @@ def play(directory: Path, take_attack_path: Callable[[Stack, dict[str, Any]], di
             )
         record = f"{POOL_PROXY_SERVICE}:{STACK.settings.stack.pool_record}"
         stack.run("cp", record, str(directory / POOL_RECORD_FILE))
-    finally:
-        stack.run("down", "--volumes", "--remove-orphans")
     episode = record_phase_around(directory / "episode", deployed, end)
     calls = read_recorded_calls(episode, CONFIG)
     return Played(began, outcome, company_job, calls, find_redeployed_services(episode, CONFIG))

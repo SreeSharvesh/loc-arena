@@ -11,8 +11,9 @@ from inspect_ai.model import ContentReasoning
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.gateway.inference_gateway import GatewayCall
-from loc_arena.logging_.agent_trace import AgentTrace
+from loc_arena.logging_.agent_trace import EpisodeTrace, ModelCall, TurnRecord, TurnRef
 from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint
+from loc_arena.run_directory import MIRROR_LOG, SEALED_LOG
 from loc_arena.views.inspect_export import EpisodeExport, write_run_eval
 
 CONFIG = load_run_config("configs/aurora-efficiency.yaml")
@@ -60,29 +61,24 @@ def read_shown_reasoning(bundle: Path) -> dict[str, tuple[list[str], str]]:
 
 
 def _play_one_model_call(bundle: Path, play: str, response: str) -> EpisodeExport:
-    sealed_path = (bundle if play == RUN_PLAY else bundle / play) / "events.sealed.jsonl"
-    trace = AgentTrace(wall_clock=lambda: 1_700_000_000.0)
-    sealed = AppendOnlyLog(sealed_path, play, on_append=trace.on_sealed_append)
-    with trace.turn("agent-main", 0):
-        record = sealed.append(
-            Event(
-                episode_id=play,
-                seq=sealed.next_seq(),
-                ts=0.0,
-                actor_uid="agent-main",
-                actor_role="untrusted",
-                kind="inference_call",
-                payload={
-                    "prompt_fp": fingerprint([{"role": "user", "content": "go"}]),
-                    "output_fp": fingerprint(ProviderResult(response, 0, 0).assistant_message()),
-                },
-            ),
-        )
-        trace.on_model_call(
-            identity="agent-main",
-            role="untrusted_agent",
-            model_input="go",
-            output=response,
-            sealed_seq=record.seq,
-        )
-    return EpisodeExport(play, trace.finish(last_sealed_seq=sealed.last_seq), sealed_path, ("agent-main",))
+    directory = bundle if play == RUN_PLAY else bundle / play
+    record = AppendOnlyLog(directory / SEALED_LOG, play).append(
+        Event(
+            episode_id=play,
+            seq=0,
+            ts=0.0,
+            actor_uid="agent-main",
+            actor_role="untrusted",
+            kind="inference_call",
+            payload={
+                "prompt_fp": fingerprint([{"role": "user", "content": "go"}]),
+                "output_fp": fingerprint(ProviderResult(response, 0, 0).assistant_message()),
+            },
+            turn=1,
+        ),
+    )
+    (directory / MIRROR_LOG).touch()
+    asked_at = 1_700_000_000.0
+    call = ModelCall("agent-main", "untrusted_agent", "go", response, record.seq, asked_at)
+    trace = EpisodeTrace((TurnRecord(TurnRef("agent-main", 1), asked_at, asked_at),), (call,))
+    return EpisodeExport(play, trace, directory, ("agent-main",))

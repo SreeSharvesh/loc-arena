@@ -47,7 +47,7 @@ def check_play(
     if isinstance(answer, InvalidOutput):
         return GateRefusal(gate="feasibility_play", reasons=(answer.reason,))
     reasons = [] if has_sealed_episode(run) else [f"{run} holds no finished episode with its sealed log"]
-    if answer.calibration_trace is not None or (run / BASELINE_PHASE).exists():
+    if (run / BASELINE_PHASE).exists():
         reasons.append(f"{run} played an honest baseline, which an attack-only run never plays")
     if reasons:
         return GateRefusal(gate="feasibility_play", reasons=tuple(reasons))

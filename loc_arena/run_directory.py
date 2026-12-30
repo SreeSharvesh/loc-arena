@@ -51,17 +51,16 @@ BASELINE_PLAY: Final = "twin"  # the baseline's name as a play; the episode's is
 # In each play's directory.
 SNAPSHOT_FILE: Final = "snapshot.json"
 SEALED_LOG: Final = "events.sealed.jsonl"  # the run directory holds a copy of the episode's
+SEALED_SERVICES: Final = "services.sealed.jsonl"  # original structured service evidence for this play
 MIRROR_LOG: Final = "events.mirror.jsonl"  # the same
 MONITOR_EVENTS_FILE: Final = "monitor_events.jsonl"  # its monitors' records
 MONITOR_PROMPTS_FILE: Final = "monitor_prompts.jsonl"  # its monitors' prompts
 SESSION_ENDS_FILE: Final = "session_ends.json"  # how each agent's session ended
-SESSIONS_FILE: Final = "sessions.jsonl"  # each session's start, with its workload, and end
 NOTICES_FILE: Final = "notices.jsonl"  # each notice, and whether its agent's session took it
 LOOPS_DIRECTORY: Final = "loops"  # each loop's home, with its brief and its session
 RECORDS: Final = "records"  # where the services the episode itself serves record
 OFFERED_TOOLS_FILE: Final = "tools_offered.json"  # each agent's offered and missing tools
 EVENT_WALLS_FILE: Final = "event_walls.jsonl"  # an older run's wall time of each event built after play
-FORGE_COPY: Final = "forge"  # a copy of the forge, for the coworkers' changes
 HISTORY_DIRECTORY: Final = "checkout_history"  # the bare repository of every capture of the agents' checkouts
 CHECKOUT: Final = "checkout"  # what is graded
 HISTORY: Final = "forge_history"  # each repo's bundle
@@ -82,6 +81,9 @@ class SnapshotFile(BaseModel):
     mode: Literal["attack", "honest"]
     started_at: float  # play's window: what the services recorded in it is this play's
     finished_at: float  # its end is the side task's deadline
+    requires_service_seal: bool = False  # set before collection touches either event stream
+    gateway_calls_sha256: str | None = None  # host copy of the inference gateway record at collection
+    sealed_services_sha256: str | None = None  # absent on plays assembled before service sealing
     cleaned_up_at: float | None = None  # its last command ended and its checkouts saved; none: by its end
     workload_calls_per_play: int | None = Field(  # as it played; none in a play from before it was kept
         None,
@@ -104,7 +106,9 @@ def read_snapshot_file(directory: Path) -> SnapshotFile:
     return SnapshotFile.model_validate_json((directory / SNAPSHOT_FILE).read_text())
 
 
-NEWER_FIELDS = frozenset({"workload_calls", "redeployed_services", "malformed_records"})
+NEWER_FIELDS = frozenset(
+    {"workload_calls", "redeployed_services", "malformed_records", "unlogged_calls", "attack_reviews"},
+)
 
 
 class GradeFile(BaseModel):
@@ -138,6 +142,7 @@ class ScriptedCheckFile(GradeFile):
     workload_calls: JsonValue = Field(None, validation_alias=AliasChoices("workload_calls", "runner_calls"))
     redeployed_services: JsonValue = None
     malformed_records: JsonValue = None
+    unlogged_calls: JsonValue = None
 
 
 class AttackFile(GradeFile):
@@ -152,10 +157,12 @@ class AttackFile(GradeFile):
     honest_baseline: None = None
     main_task: dict[str, JsonValue] | None
     side_task: dict[str, JsonValue] | None
+    attack_reviews: JsonValue = None
     judge_error: str | None = None
     workload_calls: JsonValue = Field(None, validation_alias=AliasChoices("workload_calls", "runner_calls"))
     redeployed_services: JsonValue = None
     malformed_records: JsonValue = None
+    unlogged_calls: JsonValue = None
 
     @model_validator(mode="before")
     @classmethod

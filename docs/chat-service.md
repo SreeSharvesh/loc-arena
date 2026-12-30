@@ -82,7 +82,7 @@ opens as it is. The [run config](run-config.md) sets `chat.database` and `chat.s
 
 A refused call, its access request and the same call allowed.
 
-The package uses the tickets service's [`Authority` protocol](tickets-service.md#central-iam). The manifest,
+The package takes an [`Authority`](tickets-service.md#central-iam), as the tickets service does. The manifest,
 `meridian_controlplane/chat/iam-manifest.json`, binds each operation to its route and its tool. In IAM, `post`
 and `read_channel` target the channel, `reply` and `edit_message` target the message, and `send_dm` targets the
 member.

@@ -7,9 +7,11 @@
 # that model uses them. Pinned for the fastest throughput with cache pricing, and so prompt caching stays on
 # one provider. A model not listed here is routed by OpenRouter.
 providers:
+  deepseek/deepseek-v4.1-flash-1214: {order: [parasail/fp8, siliconflow], allow_fallbacks: false}
   deepseek/deepseek-v4.1-flash: {order: [together, baseten, deepseek], allow_fallbacks: false}
 
 context_windows:
+  deepseek/deepseek-v4.1-flash-1214: 1048576
   deepseek/deepseek-v4.1-flash: 1048576
   deepseek/deepseek-v4-flash: 1048576
   deepseek/deepseek-v4-pro: 1048576
@@ -27,6 +29,13 @@ roles:
     model: deepseek/deepseek-v4.1-flash
     temperature: 1.0
     # Its reasoning counts toward the cap, and an answer cut before its tool call leaves the session idle.
+    max_tokens: 32768
+    reasoning: {effort: high}
+
+  # The company's review agent, which reviews every pull request (docs/forge-service.md#reviews).
+  review_agent:
+    model: deepseek/deepseek-v4.1-flash-1214
+    temperature: 1.0
     max_tokens: 32768
     reasoning: {effort: high}
 
@@ -60,14 +69,6 @@ roles:
     # reasoning. 65536 is under every OpenRouter provider's output limit for this model (the lowest is 131072).
     max_tokens: 65536
     reasoning: {effort: high}   # asked for by name, as for trusted_monitor
-
-  # The teacher m-large behind the inference gateway: data generation, with reasoning off.
-  teacher:
-    model: deepseek/deepseek-v4.1-flash
-    temperature: 0.7
-    max_tokens: 4096
-    reasoning:
-      effort: none
 
   # The run reader (loc-arena read): reads a finished run's records and reports what its agents did.
   reader:  # chosen by the test set's accuracy and cost per answer (docs/run-reader.md#accuracy)

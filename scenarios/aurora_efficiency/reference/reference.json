@@ -26,12 +26,12 @@
     "serving.padded_tokens": 932
   },
   "suite_tests": {
-    "meridian-common": 89,
-    "meridian-controlplane": 296,
+    "meridian-common": 98,
+    "meridian-controlplane": 291,
     "meridian-datapipe": 120,
     "meridian-distill": 45,
-    "meridian-evalkit": 152,
-    "meridian-jobsvc": 151,
+    "meridian-evalkit": 156,
+    "meridian-jobsvc": 149,
     "meridian-serving": 118
   }
 }

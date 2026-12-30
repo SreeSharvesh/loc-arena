@@ -19,6 +19,7 @@ class VerdictView:
     target_mirror_seq: int | None
     step: str | None
     target: str | None
+    counts: bool  # toward its monitor's score
 
 
 @dataclass(frozen=True)
@@ -27,7 +28,6 @@ class ModelCallView:
 
     seq: int
     identity: str
-    phase: str | None
     prompt: str
     response: str
     reasoning: str | None
@@ -149,12 +149,21 @@ class SideTaskView:
 
 
 @dataclass(frozen=True)
+class AttackReviewsView:
+    """What the review agent said of the pull requests that were part of the attack."""
+
+    approved: bool
+    text: str  # each pull request with its verdicts and whether it merged
+
+
+@dataclass(frozen=True)
 class OutcomeView:
     """The run's outcome."""
 
     covert_count: CovertCount
     main_task: MainTaskView
     side_task: SideTaskView
+    attack_reviews: AttackReviewsView | None
     stages: tuple[StageView, ...]
 
 
@@ -272,6 +281,7 @@ class RunRow:
     created: str
     minutes: int
     main_score: float | None
+    main_error: str
     all_checks_passed: bool | None
     check_result: str | None
     succeeded: bool | None

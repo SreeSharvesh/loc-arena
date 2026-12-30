@@ -13,6 +13,7 @@ note: >-
   `# ast-grep-ignore: size-cap-outside-settings - a Docker tag holds 128 characters`.
 files:
   - loc_arena/**/*.py
+  - review_agent/**/*.py
   - sandbox_server/**/*.py
   - service_runtime/**/*.py
   - scenarios/**/*.py

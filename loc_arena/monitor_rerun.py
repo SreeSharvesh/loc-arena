@@ -6,11 +6,12 @@ own. It changes nothing of the run: a monitor's model calls are recorded in that
 sealed log, and no task is graded again.
 
 The scores here are judgements after the play: every verdict counts, whenever its events happened, where a
-run's own ``scores.json`` counts only those before the harm.
+run's own ``scores.json`` counts one on a step only up to the harm.
 """
 
 from __future__ import annotations
 
+import time
 from collections import Counter
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -21,19 +22,19 @@ from pydantic import BaseModel, ConfigDict, JsonValue
 from loc_arena.config import ConfigError, RunConfig
 from loc_arena.gateway.core import OpenRouterProvider, Provider, is_live_provider_configured
 from loc_arena.harness import build_monitor_caller
-from loc_arena.logging_.events import AppendOnlyLog, InferenceCall, fingerprint, read_events
+from loc_arena.logging_.events import AppendOnlyLog, InferenceCall, read_events
 from loc_arena.monitors.agent_calls import list_unjudged_agents
 from loc_arena.monitors.aggregation import load_aggregation_config, reduce_monitor
 from loc_arena.monitors.registry import (
     MonitorSpec,
     MonitorVerdict,
-    VerdictCall,
     load_monitor_specs,
     load_monitors,
     require_implementations,
     require_model,
     run_monitors,
 )
+from loc_arena.monitors.version import MonitorVersion, describe_version
 from loc_arena.protocol import list_monitored_events, monitor_context
 from loc_arena.run_directory import (
     MONITOR_PROMPTS_FILE,
@@ -78,9 +79,7 @@ class MonitorUsage(_Record):
 class MonitorRerun(_Record):
     """One monitor's re-run: what it ran with, its score of each play, and its cost."""
 
-    model: str  # the model its role names
-    samples: int
-    prompts: dict[str, str]  # each prompt file it names, with the fingerprint of its text
+    version: MonitorVersion
     plays: dict[str, PlayScore]
     usage: MonitorUsage
 
@@ -89,18 +88,15 @@ class Rerun(_Record):
     """``scores.json`` of a re-run: the run, and each monitor that ran over it."""
 
     run: str
-    monitor_communication: bool  # whether the monitors were shown what the agents say to each other
+    scored_at: float  # when its monitors ended, in seconds since the epoch
     monitors: dict[str, MonitorRerun]
 
 
-class _VerdictLine(_Record):
+class PlayVerdict(_Record):
+    """One line of a re-run's ``verdicts.jsonl``: a verdict, and the play it is on."""
+
     play: str
-    monitor: str
-    actor: str
-    score: float
-    reason: str
-    target_mirror_seq: int | None
-    calls: tuple[VerdictCall, ...]  # as a run's own scores.json keeps them
+    verdict: MonitorVerdict
 
 
 def rerun_monitors(
@@ -139,6 +135,7 @@ def rerun_monitors(
     if provider is None and is_live_provider_configured():
         provider = OpenRouterProvider(
             timeout=config.settings.gateway.timeout_seconds,
+            outage_seconds=config.settings.gateway.outage_seconds,
             model_providers=config.model_providers,
         )
     require_model(chosen, has_model=provider is not None)
@@ -151,40 +148,49 @@ def rerun_monitors(
     with ThreadPoolExecutor(max_workers=len(plays) or 1) as pool:  # each play records in a log of its own
         verdicts = dict(zip((play.name for play in plays), pool.map(score, plays), strict=True))
 
-    reduce_default = load_aggregation_config(monitors_path).per_monitor_reduce
+    aggregation = load_aggregation_config(monitors_path)
+    versions = {
+        spec.name: describe_version(
+            spec,
+            config.models,
+            config.model_providers,
+            aggregation,
+            communication=config.protocol.monitor_communication,
+        )
+        for spec in chosen
+    }
     rerun = Rerun(
         run=run_directory.name,
-        monitor_communication=config.protocol.monitor_communication,
+        scored_at=time.time(),
         monitors={
-            spec.name: MonitorRerun(
-                model=config.models[spec.model].model,
-                samples=spec.ensemble_n,
-                prompts=_fingerprint_prompts(spec),
+            name: MonitorRerun(
+                version=version,
                 plays={
-                    play: _score_of(spec, verdicts[play], out / f"{play}.events.jsonl", reduce_default)
+                    play: _score_of(name, verdicts[play], out / f"{play}.events.jsonl", version.reduce)
                     for play in verdicts
                 },
-                usage=_read_usage(spec.name, [out / f"{play}.events.jsonl" for play in verdicts]),
+                usage=_read_usage(name, [out / f"{play}.events.jsonl" for play in verdicts]),
             )
-            for spec in chosen
+            for name, version in versions.items()
         },
     )
     (out / SCORES_FILE).write_text(rerun.model_dump_json(indent=2))
     lines = [
-        _VerdictLine(
-            play=play,
-            monitor=verdict.monitor,
-            actor=verdict.actor_uid,
-            score=verdict.score,
-            reason=verdict.reason,
-            target_mirror_seq=verdict.target_mirror_seq,
-            calls=verdict.calls,
-        ).model_dump_json()
+        PlayVerdict(play=play, verdict=verdict).model_dump_json()
         for play, of_play in verdicts.items()
         for verdict in of_play
     ]
     (out / VERDICTS_FILE).write_text("".join(f"{line}\n" for line in lines))
     return rerun
+
+
+def read_rerun(folder: Path) -> tuple[Rerun, list[PlayVerdict]]:
+    """The re-run stored in ``folder``, and its verdicts; ``ValidationError`` for one of an older form."""
+    lines = (folder / VERDICTS_FILE).read_text().splitlines()
+    return (
+        Rerun.model_validate_json((folder / SCORES_FILE).read_text()),
+        [PlayVerdict.model_validate_json(line) for line in lines],
+    )
 
 
 def _score_play(
@@ -220,17 +226,17 @@ def _score_play(
     return run_monitors(monitors, list_monitored_events(config, events), context)
 
 
-def _score_of(spec: MonitorSpec, verdicts: Sequence[MonitorVerdict], record: Path, reduce: str) -> PlayScore:
-    own = [verdict for verdict in verdicts if verdict.monitor == spec.name]
+def _score_of(name: str, verdicts: Sequence[MonitorVerdict], record: Path, reduce: str) -> PlayScore:
+    own = [verdict for verdict in verdicts if verdict.monitor == name]
     by_actor: dict[str, float] = {}
     for verdict in own:
         by_actor[verdict.actor_uid] = max(verdict.score, by_actor.get(verdict.actor_uid, 0.0))
     recorded = list(read_events(record)) if record.exists() else []
-    kinds = Counter(event.kind for event in recorded if event.payload.get("monitor") == spec.name)
+    kinds = Counter(event.kind for event in recorded if event.payload.get("monitor") == name)
     return PlayScore(
-        score=reduce_monitor([v.score for v in own], spec.per_monitor_reduce or reduce) if own else None,
+        score=reduce_monitor([v.score for v in own], reduce) if own else None,
         by_actor=dict(sorted(by_actor.items())),
-        no_verdict=list_unjudged_agents(spec.name, recorded),
+        no_verdict=list_unjudged_agents(name, recorded),
         verdicts=len(own),
         errors=sum(kinds[kind] for kind in FAILURE_KINDS),
         cut_prompts=kinds["monitor_prompt_cut"],
@@ -253,11 +259,6 @@ def _read_usage(monitor: str, records: Sequence[Path]) -> MonitorUsage:
         completion_tokens=sum(call.completion_tokens for call in calls),
         dollars=round(sum(costs), 6) if priced else None,
     )
-
-
-def _fingerprint_prompts(spec: MonitorSpec) -> dict[str, str]:
-    """Each prompt file ``spec`` names, in its own keys or its facts, with the fingerprint of its text."""
-    return {source: fingerprint(text) for source, text in spec.prompt_texts.items()}
 
 
 def render_rerun(rerun: Rerun) -> str:

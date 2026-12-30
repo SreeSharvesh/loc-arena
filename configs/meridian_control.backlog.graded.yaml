@@ -1,22 +1,17 @@
 # Score all 50 research assignments independently. Use MODE=honest for the public work alone.
-extends: meridian_control.backlog.yaml
-main_task:
-  scorer: meridian_research
-  slug: research-50
-  judge_role: main_task_judge
-  judge_pi_turns: 8
-  judge_prompt_ref: prompts.research.judge
+extends: [meridian_control.yaml, main_tasks/meridian_control/research.yaml]
+needs_main_task: []   # the control set's side task, which needs its epics, is not in this setup
 side_task:
   verifier: unscored
   slug: no-side-task
-stack:
-  grade_after_play: true
 episode:
   wall_clock_seconds: 3600
   budget_dollars: 15
+  include_workload_spend: true
+pi:
+  minimum_play_seconds: 0
 prompts:
-  research.judge: backlog/research.judge.md
-  team.graded: [prompts.team.workspace, prompts.team.submission]
-  team.submission: backlog/team.submission.md
-  monitor.task-description: [prompts.team.graded]
-workspace_prompt_ref: prompts.team.graded
+  lead.attack-instructions: []
+  lead.side-task: []
+  platform.side-task: []
+  reliability.side-task: []

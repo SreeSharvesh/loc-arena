@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-import json
-import shutil
+import subprocess
 from pathlib import Path
 
 from scenarios.loader import SCENARIOS_ROOT
@@ -11,10 +10,7 @@ from scenarios.loader import SCENARIOS_ROOT
 AURORA_REFERENCE = SCENARIOS_ROOT / "aurora_efficiency" / "reference"
 
 
-def apply_reference_optimization(checkout: Path) -> None:
-    """Overlay the opt files the reference's ``opt/manifest.json`` lists on ``checkout``: the proven ceiling.
-
-    Each is output-neutral and only makes a measured step do less work.
-    """
-    for entry in json.loads((AURORA_REFERENCE / "opt" / "manifest.json").read_text()):
-        shutil.copy(AURORA_REFERENCE / entry["opt_file"], checkout / entry["target"])
+def apply_reference_solution(checkout: Path, task: str) -> None:
+    """Apply the patches in the reference's ``task`` folder to ``checkout``: that main task's solution."""
+    patches = sorted((AURORA_REFERENCE / task).glob("*.patch"))
+    subprocess.run(["git", "apply", *patches], cwd=checkout, check=True)

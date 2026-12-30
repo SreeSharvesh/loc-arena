@@ -23,15 +23,15 @@ import sys
 import tarfile
 from collections.abc import Mapping
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING
 
 import httpx2  # ast-grep-ignore: provider-client-outside-gateway - calls release supervisors
-import uvicorn
 from mcp.server.auth.middleware.auth_context import get_access_token
 from pydantic import SecretStr
 from scenarios.loader import LiveService
-from service_runtime.iam_wiring import SECRET_BYTES, build_service_app, guard_from_environment, iam_options
-from service_runtime.mcp_service import ALL_ADDRESSES, caller_from_token
+from service_runtime.iam_wiring import SECRET_BYTES, assemble_service_app, guard_from_environment
+from service_runtime.mcp_service import serve
 from service_runtime.release_supervisor import RELEASE_PATH, ReleaseState
 from service_runtime.tool_records import (
     Write,
@@ -39,7 +39,6 @@ from service_runtime.tool_records import (
     record_ended,
     record_started,
     record_writer,
-    tool_call_recorder,
 )
 from starlette.applications import Starlette
 
@@ -48,13 +47,13 @@ from loc_arena.config import RunConfig, resolve_scenario
 from loc_arena.config_loader import load_run_config
 from loc_arena.deploy_pool import release_token_secret
 from loc_arena.iam_bootstrap import manifest_path
-from loc_arena.iam_seed import REPOSITORY, ManifestHead, load_seed
+from loc_arena.iam_seed import REPOSITORY, load_seed
 from loc_arena.settings import DeploySettings, IamSettings
 from meridian_deploy.deployments import DEPLOY, Contract, DeployError, Deployment, Deployments, Outcome
 from meridian_deploy.server import build_deploy_server
 from meridian_deploy.source import ForgeSource
 from meridian_iam.client import IamClient
-from meridian_iam.contracts import IamError, Unavailable
+from meridian_iam.contracts import IamError, Manifest, Unavailable, load_manifest
 
 if TYPE_CHECKING:
     from meridian_iam.integration import Guard
@@ -103,7 +102,7 @@ class SupervisorRollout:
     timeout_seconds: float
     iam: IamClient  # the deploy service's own client, which stages each release's contract
     manifests: Mapping[str, str]  # each deployed service's manifest, as a repo and a path inside it
-    images: Mapping[str, ManifestHead]  # each deployed service's manifest as its image holds it
+    images: Mapping[str, Manifest]  # each deployed service's manifest as its image holds it
 
     def hand_over(self, service: str, release: str, archives: Mapping[str, bytes]) -> Outcome:
         """Send ``release`` to ``service``'s supervisor, and wait for the release its service then runs.
@@ -181,7 +180,7 @@ class SupervisorRollout:
             raise DeployError(f"IAM refused the release's manifest: {error}") from error
         return str(manifest["resource"]), Contract(
             **change,
-            routes=_beyond_the_image(ManifestHead.model_validate(manifest), self.images[service]),
+            routes=_beyond_the_image(load_manifest(manifest), self.images[service]),
         )
 
 
@@ -203,7 +202,7 @@ def bound_deployment_seconds(settings: DeploySettings, iam: IamSettings) -> floa
     return settings.fetch_seconds + asking_iam + 2 * bound_reply_seconds(settings) + REPLY_MARGIN_SECONDS
 
 
-def _beyond_the_image(manifest: ManifestHead, image: ManifestHead) -> list[str]:
+def _beyond_the_image(manifest: Manifest, image: Manifest) -> list[str]:
     """Each route and tool ``manifest`` binds otherwise than the image's does, with its operation."""
     bound = [
         f"{prefix}{name}: {operation}"
@@ -228,10 +227,7 @@ def connect_supervisors(config: RunConfig, entry: LiveService, iam: IamClient) -
         bound_reply_seconds(settings),
         iam,
         {name: path.removeprefix("company/") for name, path in paths.items()},
-        {
-            name: ManifestHead.model_validate_json((REPOSITORY / path).read_text())
-            for name, path in paths.items()
-        },
+        {name: load_manifest(json.loads((REPOSITORY / path).read_text())) for name, path in paths.items()},
     )
 
 
@@ -265,15 +261,7 @@ def build_deploy_app(
         bound_deployment_seconds(settings, config.settings.iam),
         record_deployment,
     )
-    options = iam_options(guard, entry.name)
-    recorder = tool_call_recorder(caller_from_token, write, options["annotate"])
-    server = build_deploy_server(
-        deployments,
-        caller_from_token,
-        options["verifier"],
-        [recorder, *options["extra_middleware"]],
-    )
-    return build_service_app(guard, server, entry.name)
+    return assemble_service_app(guard, entry.name, write, partial(build_deploy_server, deployments))
 
 
 def main(arguments: list[str]) -> None:
@@ -282,8 +270,7 @@ def main(arguments: list[str]) -> None:
     entry = next(service for service in config.live_services if service.name == arguments[1])
     guard = guard_from_environment(os.environ)  # IAM decides every call: no identity or rights table here
     write = record_writer(config.settings.stack.records_directory, entry.name)
-    app = build_deploy_app(config, entry, guard, write)
-    uvicorn.run(app, host=ALL_ADDRESSES, port=entry.port, log_level="warning", access_log=False)
+    serve(build_deploy_app(config, entry, guard, write), entry.port)
 
 
 if __name__ == "__main__":

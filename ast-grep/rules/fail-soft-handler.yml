@@ -13,6 +13,7 @@ note: >-
   <reason>`. A broad `except Exception` is ruff's BLE001 and S110.
 files:
   - loc_arena/**/*.py
+  - review_agent/**/*.py
   - sandbox_server/**/*.py
   - service_runtime/**/*.py
   - scenarios/**/*.py

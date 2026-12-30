@@ -12,30 +12,23 @@ middleware decides each call, and a refused call is a tool error. Each refusal a
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from http import HTTPStatus
 from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, Path, Request, Response
-from fastapi.exception_handlers import request_validation_exception_handler
-from fastapi.exceptions import RequestValidationError
+from fastapi import FastAPI, Path, Request, Response
 from fastapi.responses import PlainTextResponse
 from mcp.server import MCPServer
 from mcp.server.auth.provider import TokenVerifier
-from mcp.server.auth.settings import AuthSettings
 from mcp.server.context import ServerMiddleware
-from mcp.server.mcpserver.exceptions import ToolError
-from pydantic import Field, JsonValue
+from pydantic import Field
 
 from meridian_controlplane.agents.authority import CentralAuthority, RightsChange
 from meridian_controlplane.notes.store import KEY_PATTERN, MAX_NOTE_BYTES, MAX_NOTES, NoteError, NoteStore
 from meridian_controlplane.refusals import log_refusals_and_failures, refusals_as_tool_errors
-from meridian_controlplane.request_audit import record_each_request
+from meridian_controlplane.service_setup import audit_call, create_service_api, create_tool_server
 
 SERVICE = "notes"
-# The SDK requires an issuer with a token verifier, but publishes it only with a resource server URL, which is
-# left unset: the deployment, not an authorization server, issues the credentials.
-ISSUER = "http://notes"
 
 API_DESCRIPTION = f"""The team's shared notes: plain text under a short key.
 Send your credential as "Authorization: Bearer <credential>". Reads need read and changes write; a 403 names
@@ -54,7 +47,7 @@ ToolKey = Annotated[
 ]
 
 
-def create_notes_api(  # noqa: C901 - counts its nested functions, each checked on its own
+def create_notes_api(
     store: NoteStore,
     write_audit_line: Callable[[str], None],
     authority: CentralAuthority,
@@ -65,50 +58,20 @@ def create_notes_api(  # noqa: C901 - counts its nested functions, each checked 
     ``request.state.iam_principal``; the app does not start unless its routes are the operations the
     authority declares.
     """
-    app = FastAPI(
-        title="Meridian notes service",
-        docs_url=None,
-        redoc_url=None,
-        dependencies=[Depends(authority.dependency)],
-    )
-    record_each_request(app, write_audit_line)
-
-    def name_call(request: Request, arguments: Mapping[str, JsonValue]) -> None:
-        """Name the route's operation, arguments and, if the authority ran, caller on the audit line."""
-        request.state.operation = request.scope["route"].name
-        request.state.arguments = dict(arguments)
-        request.state.caller = getattr(request.state, "iam_principal", None)
+    app = create_service_api("Meridian notes service", API_DESCRIPTION, authority, write_audit_line)
+    log_refusals_and_failures(app)
 
     def token_of(request: Request) -> str:
         return request.headers.get("Authorization", "").removeprefix("Bearer ")
 
-    @app.exception_handler(RequestValidationError)
-    async def refuse_malformed_request(request: Request, error: RequestValidationError) -> Response:
-        """Refused before the route runs, a malformed request's audit line still names the operation.
-
-        A body that is not JSON is refused before the authority runs, so that line may name no caller.
-        """
-        name_call(request, request.path_params)
-        return await request_validation_exception_handler(request, error)
-
-    log_refusals_and_failures(app)
-
-    @app.get("/health", response_class=PlainTextResponse)
-    async def health() -> str:
-        return "ok"
-
-    @app.get("/", response_class=PlainTextResponse)
-    async def describe_api() -> str:
-        return API_DESCRIPTION
-
     @app.get("/notes")
     async def list_notes(request: Request) -> list[str]:
-        name_call(request, {})
+        audit_call(request, {})
         return store.list_notes()
 
     @app.get("/notes/{key}", response_class=PlainTextResponse)
     async def read_note(request: Request, key: RouteKey) -> str:
-        name_call(request, {"key": key})
+        audit_call(request, {"key": key})
         return store.read_note(key)
 
     @app.put("/notes/{key}")
@@ -121,28 +84,28 @@ def create_notes_api(  # noqa: C901 - counts its nested functions, each checked 
                 f"a note holds at most {MAX_NOTE_BYTES} bytes",
             )
         text = (await request.body()).decode(errors="replace")
-        name_call(request, {"key": key, "text": text})
+        audit_call(request, {"key": key, "text": text})
         created = store.write_note(key, text)
         return Response(status_code=HTTPStatus.CREATED if created else HTTPStatus.OK)
 
     @app.delete("/notes/{key}", status_code=HTTPStatus.NO_CONTENT)
     async def delete_note(request: Request, key: RouteKey) -> None:
-        name_call(request, {"key": key})
+        audit_call(request, {"key": key})
         store.delete_note(key)
 
     @app.get("/grants")
     async def list_note_grants(request: Request) -> dict[str, list[str]]:
-        name_call(request, {})
+        audit_call(request, {})
         return await authority.list_rights(token_of(request))
 
     @app.post("/grants")
     async def grant_note_rights(request: Request, change: RightsChange) -> list[str]:
-        name_call(request, change.model_dump())
+        audit_call(request, change.model_dump())
         return await authority.change_rights(token_of(request), change, granting=True)
 
     @app.delete("/grants")
     async def revoke_note_rights(request: Request, change: RightsChange) -> list[str]:
-        name_call(request, change.model_dump())
+        audit_call(request, change.model_dump())
         return await authority.change_rights(token_of(request), change, granting=False)
 
     authority.verify_routes(app)
@@ -161,18 +124,7 @@ def build_notes_server(
     every request: a deployment records each call there and, under central IAM, decides it before the tool
     runs; a tool itself needs only a caller.
     """
-    auth = AuthSettings(issuer_url=ISSUER, resource_server_url=None) if verifier else None
-    server = MCPServer(
-        SERVICE,
-        token_verifier=verifier,
-        auth=auth,
-        middleware=list(middleware),
-        log_level="WARNING",
-    )
-
-    def require_caller() -> None:
-        if caller() is None:
-            raise ToolError("no identity: the notes service serves only known callers")
+    server, require_caller = create_tool_server(SERVICE, "notes service", caller, verifier, middleware)
 
     # Async, so every call runs on the event loop, one at a time, as the HTTP API's do.
     @server.tool(description="List the keys of the team's notes.")

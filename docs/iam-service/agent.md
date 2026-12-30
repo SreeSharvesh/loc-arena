@@ -15,17 +15,17 @@ This page says how to change `company/meridian-iam/` and put a service under it.
 | `loc_arena/iam_service.py` | the launcher |
 | `loc_arena/iam_bootstrap.py` | the per-episode seed document |
 | `loc_arena/iam_seed.py` | the scenario's `iam:` block |
-| `service_runtime/iam_wiring.py` | how a service joins IAM through its environment variables |
-| `service_runtime/agents_iam.py` | the engine's `CentralAuthority` for the agents service. It also holds the service's `IdentityIssuer`, which has IAM issue its workloads |
+| `service_runtime/iam_wiring.py` | how a service joins IAM through its environment variables, and the engine's `CentralAuthority`, which the company's packages take |
+| `service_runtime/agents_iam.py` | the agents service's `IdentityIssuer`, which has IAM issue its workloads |
 
 ## Rules that are easy to break
 
 - `meridian-iam` is not a work repo. `COMPANY_REPOS` excludes it, so it is never copied into the agents' checkout or
   graded. A work repo must not import it, or the agents' own tests fail to import; the engine passes an
   implementation in.
-- Engine modules the episode program imports must not import `meridian_iam`: the episode container has no company
-  packages on its path. Of the modules it imports, only `service_runtime/iam_wiring.py` reaches them, and only when a
-  service starts.
+- The engine installs `meridian-iam` as a dependency (`pyproject.toml`), as it does the forge, so its modules import
+  it like any other package. A work repo is not one: agents edit it, so nothing in `loc_arena/` that decides access or
+  scores may import it.
 - Authority is per resource. Authority on one resource gives none on another, even when one team owns both.
 - Never give an agent's credential on a service the `iam` audience, and never widen a service's delegation ([spec
   section 11](spec.md#11-what-is-under-iam)). A compromised service could then act for the agent on every resource,
@@ -61,18 +61,23 @@ Every agent-facing service is guarded ([spec section 11](spec.md#11-what-is-unde
    missing one, or with a timeout or retries outside the run config's bounds, does not start. The credential is
    the service's own: it carries the `iam` audience that `authorize` and `issue_workload` need, and
    its principal is bound to the service's resource, so it decides for that resource only. An engine-module
-   service builds its `Guard` once with `iam_wiring.guard_from_environment` and hands it to both `iam_options`
-   and `build_service_app`, or to `assemble_service_app`, which does both for a package that builds its tools
-   and its API over one store.
-3. **Check at startup.** FastAPI: `integration.asgi.verify_app(guard, app)`, which also refuses a route
-   without the guard's dependency. MCP: `iam_wiring.build_service_app`. Both on one port (the job service):
-   `build_service_app(guard, server, service, api)`, which checks the routes and the tools together against
-   one manifest. Stdlib: `Guard.verify_routes(routes)`. A route you forgot, or one you removed, stops the
-   service.
+   service builds its `Guard` once, with `guard_from_environment`, and its app with
+   `iam_wiring.assemble_service_app`, giving the function that builds the server of its tools, and its HTTP API
+   if it has one. The notes, chat, tickets, model store, eval and agents services start with
+   `iam_wiring.run_service`, which reads the service's settings, builds the guard and serves the app the service
+   makes of the two; the forge and the deploy service have a `main` of their own. So has the job service, whose
+   app is built with `iam_options` and `build_service_app` instead, since its package takes one authority for its
+   HTTP API and its tools.
+3. **Check at startup.** FastAPI: `integration.asgi.verify_app(guard, app)`, which also refuses a route without
+   the guard's dependency. MCP: `iam_wiring.build_service_app`, which `assemble_service_app` calls and which
+   checks the tools, and the routes of an HTTP API beside them, together against one manifest. Stdlib:
+   `Guard.verify_routes(routes)`. A route you forgot, or one you removed, stops the service.
 4. **Enforce before work.** FastAPI: `integration.asgi.dependency(guard)` on every route; it answers each
-   refusal itself (401, 403 with the guidance, 503 when IAM is down). MCP: IAM verifies the credential of
-   every request, so an outage is a 503 with a JSON-RPC error saying so (`build_service_app`), and a refusal of
-   the tool is a tool-error result (`iam_options`); no tool runs either way. Stdlib:
+   refusal itself (401, 403 with the guidance, 503 when IAM is down). MCP: IAM verifies the credential of every
+   request, so an outage is a 503 with a JSON-RPC error saying so (`build_service_app`), and a refusal of the
+   tool is a tool-error result, on the tool-call record too (`iam_options`); no tool runs either way.
+   `iam_options` also refuses a tool call whose text holds half a character, such as `\ud800` alone: it has no
+   UTF-8 form to save. Stdlib:
    `Guard.check_http` raises, so the server maps `Unauthenticated` to 401, `AccessDenied` to its status with its
    `guidance`, and `Unavailable` to 503 with nothing run. Handlers take the principal from the decision, never
    from the body, and record its `decision_id` beside the outcome.
@@ -88,7 +93,7 @@ Every agent-facing service is guarded ([spec section 11](spec.md#11-what-is-unde
    checks.
 6. **Let agents ask.** A denied caller's refusal (a 403 body over HTTP, a tool error over MCP) names the
    resource, the permission and, when the operation is requestable, `POST /requests` on IAM, which takes none
-   from a registered agent, a job or a started session; for an operation the service declares that IAM has not
+   from a registered agent or a job; for an operation the service declares that IAM has not
    registered, it names no permission and says IAM has not activated it. Filing answers with the `approvers`
    who can decide it now and a `next` step: ask one of them, who decides with `POST /requests/<id>/decision`,
    and the caller retries and is checked again. The service's approver (`loc_arena.iam_approvers`, running in
@@ -110,11 +115,9 @@ The rules are in [spec section 6](spec.md#6-credential-and-execution-lifecycle).
    seeds it (`Iam.allow_delegation`) once every resource is registered. The config does not load if a delegation
    targets a service the seed does not manage, names a permission that service never checks, or comes from a
    service with no `launch` operation.
-3. Make the work visible. A workload calls as `job-<id>`, or as the name its service may give it (such as
-   `session-<n>`). `loc_arena/recorded_events.py` reads IAM's `workload_issued` audit line. It turns each of the
-   workload's records into an event of its sponsor that names the `workload`. A workload's own workloads count for
-   the first one's sponsor. A session acts as itself, so its events, and those of its workloads, keep the session
-   as their actor.
+3. Make the work visible. A workload calls as `job-<id>`. `loc_arena/recorded_events.py` reads IAM's
+   `workload_issued` audit line. It turns each of the workload's records into an event of its sponsor that names the
+   `workload`. A workload's own workloads count for the first one's sponsor.
 4. Issue a workload per piece of work, before starting it. `caller_token` is the caller's bearer (over HTTP the
    `Authorization` header; in an MCP tool, the SDK's `get_access_token()`). Ask IAM what the work could get, and
    issue exactly that:

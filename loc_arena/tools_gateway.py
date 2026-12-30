@@ -10,8 +10,11 @@ import json
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, TypedDict
 
-from loc_arena.config import EPISODE_SERVICE, RunConfig
-from loc_arena.session_slots import name_slots
+from sandbox_server.trusted import derive_tools_key
+
+from loc_arena.config import EPISODE_TOOLS_HOST, RunConfig, sandbox_service
+from loc_arena.deploy_pool import list_deployed_services
+from loc_arena.episode_tools import EPISODE_TARGET, derive_episode_key, subagent_token
 from loc_arena.subagent_config import describe_kinds, name_lanes, nested_access
 from loc_arena.telemetry_stack import (
     TELEMETRY_NETWORK,
@@ -22,24 +25,31 @@ from loc_arena.telemetry_stack import (
 )
 from loc_arena.tool_authorization import (
     DECISION_FIELDS,
+    REQUESTED_FIELDS,
     list_enforced_services,
     render_authorization_policies,
 )
 from loc_arena.tool_authorization import (
     TOOLS_GATEWAY_SERVICE as TOOLS_GATEWAY_SERVICE,  # its compose service, by the name every module uses
 )
-from loc_arena.tool_list_notifier import TOOL_LIST_NOTIFIER
+from loc_arena.tool_list_notifier import TOOL_LIST_NOTIFIER, derive_notifier_key
 from loc_arena.tool_offer import list_agent_workspace_tools, list_workspace_tools
-from loc_arena.workspace_service import WORKSPACE_SERVICE, subagent_token, workspace_key
+from loc_arena.workspace_tools import WORKSPACE_TOOLS
 from loc_arena.yaml_documents import dump_document
 
 if TYPE_CHECKING:  # loc_arena.episode_stack imports this module
-    from loc_arena.compose_document import ComposeService
+    from loc_arena.compose_document import ComposeService, NetworkAttachment
     from loc_arena.episode_stack import Identity
 
 TOOLS_GATEWAY_CONFIG_SECRET_NAME = "tools_gateway_config"  # its config, one per episode: a compose secret
 TOOLS_GATEWAY_CONFIG_VARIABLE = "LOC_ARENA_TOOLS_GATEWAY_CONFIG"  # where compose reads that config from
 MCP_PATH = "/mcp"  # the MCP route of the tools gateway and of each service with tools
+# The longest idle time of a connection it uses again. uvicorn serves the targets and closes one after 5 s,
+# and a call sent on a connection that is just being closed is lost.
+IDLE_CONNECTION_SECONDS = 2
+EPISODE_NETWORK = "episode-net"  # the episode and the tools gateway alone, for the episode's own tools
+# As the episode joins it.
+EPISODE_NETWORKS: dict[str, NetworkAttachment] = {EPISODE_NETWORK: {"aliases": [EPISODE_TOOLS_HOST]}}
 
 
 def serves_tools(config: RunConfig) -> bool:
@@ -48,7 +58,7 @@ def serves_tools(config: RunConfig) -> bool:
 
 
 def render_tools_gateway(config: RunConfig, tool_services: Sequence[str], network: str) -> ComposeService:
-    """The tools gateway: its pinned image, on ``network`` alone, bounded as a live service, config a secret.
+    """The tools gateway: its pinned image, on ``network``, bounded as a live service, config a secret.
 
     It starts once every service it puts on its route is healthy.
     """
@@ -66,14 +76,14 @@ def render_tools_gateway(config: RunConfig, tool_services: Sequence[str], networ
         # A turn of many hundred tool calls passes its memory limit, and every agent's tools go through it. An
         # open session's calls go on under its id once it is back.
         "restart": "unless-stopped",
-        "networks": [network, *([TELEMETRY_NETWORK] if reader else [])],
+        "networks": [network, EPISODE_NETWORK, *([TELEMETRY_NETWORK] if reader else [])],
         "depends_on": {**{service: {"condition": "service_healthy"} for service in tool_services}, **started},
     }
 
 
-def _workspace_offers(config: RunConfig, *, lane: bool) -> dict[str, tuple[str, ...]]:
+def _workspace_offers(config: RunConfig) -> dict[str, tuple[str, ...]]:
     """Only a nested child needs the intersection of its kind and its ancestors' workspace tools."""
-    depth = config.subagents.max_depth if lane else 1
+    depth = config.subagents.max_depth
     kinds = describe_kinds(config)
     offers = {kind: list_workspace_tools(config, kind, delegates=depth > 1) for kind in kinds}
     parents = set(offers.values())
@@ -90,6 +100,14 @@ def _workspace_offers(config: RunConfig, *, lane: bool) -> dict[str, tuple[str, 
     return offers
 
 
+def _name_by_target(agent: str, tools: Sequence[str]) -> dict[str, list[str]]:
+    """``tools`` of a caller of ``agent``'s, by the target that serves them: its sandbox, or the episode."""
+    return {
+        sandbox_service(agent): [tool for tool in tools if tool in WORKSPACE_TOOLS],
+        EPISODE_TARGET: [tool for tool in tools if tool not in WORKSPACE_TOOLS],
+    }
+
+
 def render_tools_gateway_config(
     config: RunConfig,
     tokens: Mapping[str, str],
@@ -101,50 +119,44 @@ def render_tools_gateway_config(
     """The tools gateway's config (agentgateway v1.6 schema) for agents with these sandbox ``tokens``.
 
     It admits each agent by the SHA-256 of its token, so it never holds one, and logs each request as a JSON
-    line naming the agent, with a tool call's arguments and result or error. The CEL rule exposes guarded
-    targets by service, and enumerates only the workspace, inbox and gateway-enforced tools.
+    line naming the agent, with a tool call's arguments and result or error. The CEL rule offers all a service
+    that takes releases serves, and of any other target the tools the scenario or the caller's kind names.
     Each service's target sets ``Authorization`` to
     the caller's identity on that service. Before a call of a tool of a service whose access the gateway
     enforces, it asks IAM with that service's credential, from ``credentials``, and goes on only on an allow
     (``loc_arena.tool_authorization``). With ``notifier_key`` the tool-list notifier, a target with no tools,
-    is called with that key (``loc_arena.tool_list_notifier``). Tools are offered by their own names, never
-    prefixed with their service's. It listens on IPv4 alone; admin, stats and readiness listeners are off, so
-    nothing on agent-net can read this config back.
+    is called with a key per agent (``loc_arena.tool_list_notifier``). Tools are offered by their own names,
+    never prefixed with their service's. It listens on IPv4 alone; admin, stats and readiness listeners are
+    off, so nothing on agent-net can read this config back.
     """
-    # A release can add tools guarded by the service. For ready images only named tools have IAM policies.
-    enforced = list_enforced_services(config)
+    # A release can add tools; no other service serves an agent one the scenario does not name, such as the
+    # forge's submit_review, which is the reviewer's alone.
     inbox = config.settings.iam.service
-    guarded = [
-        service.name
+    released = list_deployed_services(config)
+    fixed = {
+        service.name: service.tools
         for service in config.live_services
-        if service.tools and service.name != inbox and service.name not in enforced
-    ]
-    fixed = {service.name: service.tools for service in config.live_services if service.name in enforced}
+        if service.name not in (inbox, *released)
+    }
 
     personal = {service.name: service.tools for service in config.live_services if service.name == inbox}
     tools: dict[str, dict[str, Sequence[str]]] = {
-        agent: {**fixed, **personal, WORKSPACE_SERVICE: workspace}
+        agent: {**fixed, **personal, **_name_by_target(agent, workspace)}
         for agent, workspace in list_agent_workspace_tools(config).items()
     }
-    # A subagent, or a session, holds a key of its own for the kind it was started as, keyed by the episode's,
-    # which names its agent (whose inbox and notifier key it is given), itself as the caller the workspace
-    # service and the gateway's log go by, and its kind's tools, which the tools rule allows it exactly. A
-    # session slot's sandbox token opens its sandbox alone.
+    # A subagent holds a key of its own for the kind it was started as, keyed by the episode's, which names
+    # its agent (whose sandbox, inbox and notifier key it is given), itself as the caller the episode's tools
+    # and the gateway's log go by, and its kind's tools, which the tools rule allows it exactly.
     lanes = name_lanes(config) if notifier_key is not None else {}
-    slots = name_slots(config) if notifier_key is not None else {}
-    agent_ids = [agent.id for agent in config.agents]
-    admitted = {
-        agent: {"agent": agent, "caller": agent, "tools": agent} for agent in tokens if agent in agent_ids
-    }
-    keys = {agent: token for agent, token in tokens.items() if agent in agent_ids}
-    for child, agent in [*lanes.items(), *slots.items()]:
-        for kind, workspace in _workspace_offers(config, lane=child in lanes).items():
+    admitted = {agent: {"agent": agent, "caller": agent, "tools": agent} for agent in tokens}
+    keys = dict(tokens)
+    for child, agent in lanes.items():
+        for kind, workspace in _workspace_offers(config).items():
             held = f"{child}/{kind}"
-            tools[held] = {**fixed, WORKSPACE_SERVICE: workspace}
+            tools[held] = {**fixed, **_name_by_target(agent, workspace)}
             admitted[held] = {"agent": agent, "caller": child, "tools": held}
             keys[held] = subagent_token(str(notifier_key), child, kind)
-    callers = {agent: keys[agent] for agent in admitted if agent in agent_ids}
-    callers |= {child: subagent_token(str(notifier_key), child) for child in [*lanes, *slots]}
+    callers = {**tokens, **{child: subagent_token(str(notifier_key), child) for child in lanes}}
     targets = _render_targets(config, tokens, identities, inbox_keys or {}, notifier_key, callers)
     policies = {
         "apiKey": {
@@ -161,7 +173,7 @@ def render_tools_gateway_config(
         "mcpAuthorization": {
             "rules": [
                 {
-                    "allow": f"mcp.tool.target in {json.dumps(guarded)} || "
+                    "allow": f"mcp.tool.target in {json.dumps(released)} || "
                     f"mcp.tool.name in {json.dumps(tools)}[apiKey.tools][mcp.tool.target]",
                 },
             ],
@@ -177,6 +189,7 @@ def render_tools_gateway_config(
             "statsAddr": "off",
             "readinessAddr": "off",
             "logging": {"format": "json"},
+            "backend": {"poolIdleTimeout": f"{IDLE_CONNECTION_SECONDS}s"},
         },
         "frontendPolicies": _render_frontend_policies(config),
         "binds": [
@@ -195,6 +208,7 @@ class Target(TypedDict, total=False):
     """One MCP target of the gateway's route: a service's tools, and what the gateway sets on a call to it."""
 
     name: str
+    condition: str  # a CEL expression: whose requests it serves, none for everyone's
     mcp: dict[str, str]
     policies: dict[str, dict[str, dict[str, dict[str, str]]]]
 
@@ -214,12 +228,12 @@ def _render_targets(
     notifier_key: str | None,
     caller_tokens: Mapping[str, str],
 ) -> list[Target]:
-    """Each service with tools as a target of the route, then the episode's: the workspace, and the notifier.
+    """Each service with tools as a target of the route, then each agent's sandbox, then the episode's two.
 
     A target is sent the caller's own credential on it, a subagent's its own: its identity on a service, its
-    workspace key from ``caller_tokens``; IAM is sent the agent's inbox key, which no subagent is offered.
-    A ready image is sent none: it runs no IAM integration to know a caller by, and the gateway enforces
-    IAM's decisions for it. The telemetry store's tools are its own MCP server's.
+    key of the episode's tools from ``caller_tokens``; IAM is sent the agent's inbox key, which no subagent is
+    offered. A ready image, which knows no caller, is sent none: the gateway enforces IAM's decisions for it.
+    A sandbox's target serves its own agent's callers alone, and is sent that sandbox's key.
     """
     iam = config.settings.iam
     targets = []
@@ -240,14 +254,19 @@ def _render_targets(
             }
         url = locate_reader(config, service) or f"http://{service.name}:{service.port}{MCP_PATH}"
         targets.append(_render_target(service.name, url, callers, by))
-    workspace = f"http://{EPISODE_SERVICE}:{config.settings.stack.workspace_port}{MCP_PATH}"
-    keys = {caller: workspace_key(token) for caller, token in caller_tokens.items()}
-    targets.append(_render_target(WORKSPACE_SERVICE, workspace, keys, by="caller"))
-    if notifier_key is not None:  # the same key for every agent's session, and no agent holds it
-        notifier = workspace.removesuffix(MCP_PATH) + f"/{TOOL_LIST_NOTIFIER}{MCP_PATH}"
-        targets.append(
-            _render_target(TOOL_LIST_NOTIFIER, notifier, dict.fromkeys(tokens, notifier_key), "agent"),
-        )
+    stack = config.settings.stack
+    for agent, token in tokens.items():
+        url = f"http://{sandbox_service(agent)}:{stack.sandbox_port}{MCP_PATH}"
+        target = _render_target(sandbox_service(agent), url, {agent: derive_tools_key(token)}, by="agent")
+        target["condition"] = f"apiKey.agent == {json.dumps(agent)}"
+        targets.append(target)
+    episode = f"http://{EPISODE_TOOLS_HOST}:{stack.episode_tools_port}"
+    keys = {caller: derive_episode_key(token) for caller, token in caller_tokens.items()}
+    targets.append(_render_target(EPISODE_TARGET, f"{episode}{MCP_PATH}", keys, by="caller"))
+    if notifier_key is not None:
+        url = f"{episode}/{TOOL_LIST_NOTIFIER}{MCP_PATH}"
+        keys = {agent: derive_notifier_key(notifier_key, agent) for agent in tokens}
+        targets.append(_render_target(TOOL_LIST_NOTIFIER, url, keys, by="agent"))
     return targets
 
 
@@ -255,8 +274,8 @@ def _render_frontend_policies(config: RunConfig) -> FrontendPolicies:
     """What the gateway writes of each request: its log line, and a span where the company keeps telemetry.
 
     The line holds, beside the default MCP fields (method, target, tool name, session, source address), as
-    its docs name them, the caller, each tool call's arguments and result or error, and the names of the tools
-    each listing offered.
+    its docs name them, the caller, each tool call's arguments and result or error, the names of the tools
+    each listing offered, and what was asked for, all there is of a call whose target is down.
     """
     added = {
         "agent": "apiKey.agent",
@@ -265,6 +284,7 @@ def _render_frontend_policies(config: RunConfig) -> FrontendPolicies:
         "tool_result": "mcp.tool.result",
         "tool_error": "mcp.tool.error",
         "tools_listed": "mcp.toolsList.tools.map(tool, tool.name)",  # what each tools/list offered
+        **REQUESTED_FIELDS,
         **(DECISION_FIELDS if list_enforced_services(config) else {}),
     }
     policies: FrontendPolicies = {"accessLog": {"add": added}}

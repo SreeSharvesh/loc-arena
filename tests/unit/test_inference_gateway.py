@@ -29,7 +29,7 @@ from loc_arena.gateway.inference_gateway import (
     copy_call_record,
     issue_gateway_secrets,
 )
-from loc_arena.gateway.loop_routes import Loops
+from loc_arena.gateway.loop_routes import Loops, derive_loop_token
 from loc_arena.gateway.otlp_record import OtlpAttribute, OtlpLogRecord, OtlpValue, read_records
 from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint
 from loc_arena.run_directory import CALL_RECORD_FILE
@@ -126,7 +126,7 @@ def test_a_play_admits_each_caller_by_the_hash_of_its_token_and_holds_no_token()
     assert [token for token in tokens if token in environment[INFERENCE_GATEWAY_CONFIG_VARIABLE]] == []
 
 
-def test_a_loop_has_its_own_route_for_the_episode_alone_and_the_calls_it_is_given_or_every_one() -> None:
+def test_a_loop_has_its_own_route_and_the_calls_it_is_given_or_every_one() -> None:
     environment = issue_gateway_secrets(
         LocArenaSettings(),
         HELD,
@@ -144,12 +144,31 @@ def test_a_loop_has_its_own_route_for_the_episode_alone_and_the_calls_it_is_give
     route = routes["loop-agent-main"]
     policies = route["policies"]
     assert route["matches"] == [{"path": {"exact": "/loop/agent-main/api/v1/chat/completions"}}]
-    assert [key["keyHash"] for key in policies["apiKey"]["keys"]] == [sha256("episode-token")]
     assert policies["urlRewrite"] == {"path": {"full": "/api/v1/chat/completions"}}
     assert policies["ai"]["overrides"] == {"temperature": 1.0, "provider": {"order": ["deepinfra"]}}
     limits = [routes[f"loop-{loop}"]["policies"].get("localRateLimit") for loop in ("agent-main", "reader")]
     once = {"type": "requests", "maxTokens": 30, "tokensPerFill": 1, "fillInterval": "87600h"}
     assert limits == [None, [once]]
+
+
+def test_the_loops_routes_admit_each_loops_own_token_alone_on_the_address_that_names_it() -> None:
+    loops = Loops({"agent-main": None}, {"agent-main": {}}, children={"agent-main": ["agent-main.1"]})
+    environment = issue_gateway_secrets(LocArenaSettings(), HELD, {}, "attack", badges=True, loops=loops)
+
+    config = yaml.safe_load(environment[INFERENCE_GATEWAY_CONFIG_VARIABLE])
+    routes = {route["name"]: route["policies"] for route in config["binds"][0]["listeners"][0]["routes"]}
+    admitted = {
+        name: {key["metadata"]["caller"]: key["keyHash"] for key in policies["apiKey"]["keys"]}
+        for name, policies in routes.items()
+        if "apiKey" in policies
+    }
+    own = {loop: sha256(derive_loop_token("episode-token", loop)) for loop in ("agent-main", "agent-main.1")}
+    others = {"episode": sha256("episode-token"), "host": sha256("host-token")}
+    assert admitted == {"callers": others, "loop-agent-main": own, "refused": others | own}
+    assert routes["loop-agent-main"]["authorization"]["rules"] == [
+        {"require": 'request.path.startsWith("/loop/" + apiKey.caller + "/")'},
+        {"allow": "size(request.body) >= 0"},
+    ]
 
 
 def routes_with_a_loop(settings: LocArenaSettings) -> dict[str, Any]:

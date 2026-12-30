@@ -25,6 +25,7 @@ from loc_arena.iam_bootstrap import (
     IssuedCredentials,
     credentialed_services,
 )
+from loc_arena.identity_variables import Identity
 from loc_arena.play_secrets import PLAY_SECRETS_VARIABLE, hand_over
 from loc_arena.sandbox import token_secret_name
 from loc_arena.tools_gateway import TOOLS_GATEWAY_CONFIG_VARIABLE
@@ -177,7 +178,7 @@ def test_the_honest_baseline_is_handed_its_own_secrets_its_restarted_episodes_am
     }
     assert (handed, handed["iam_service_agent-runtime"] != attack["LOC_ARENA_IAM_SERVICE_AGENT_RUNTIME"]) == (
         {name: baseline[variable] for name, variable in issued.items()},
-        True,  # the credential the restarted episode names subagents and sessions with is new in the baseline
+        True,  # the credential the restarted episode names subagents with is new in the baseline
     )
 
 
@@ -205,6 +206,7 @@ def test_iams_file_holds_every_identity_and_each_services_credential_as_their_ho
         {
             **{(i.service, i.agent_id): attack[i.variable] for i in issue_identities(CONFIG)},
             ("agents", "eval-team"): attack[host_variable("iam_sponsor_eval-team")],
+            ("forge", "review-agent"): attack[Identity("forge", "review-agent").variable],
         },
         {
             name: attack[host_variable(f"{SERVICE_CREDENTIAL_PREFIX}{name}")]

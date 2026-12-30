@@ -1,5 +1,17 @@
 # Changelog — meridian-jobsvc
 
+## 0.12.3
+- api: a request the service fails on, with a 500, has an audit line too, with its caller and its operation.
+- api: a body holding a number JSON does not have, such as `NaN`, is a 422. The service failed on it with a 500. A 422
+  no longer repeats the body.
+- api: a body that cannot be parsed at all, such as one not in UTF-8, is refused for its caller first, and its audit
+  line names the caller. It was a 400 to anyone, with no caller on the line.
+- api: the authority is asked once about a body of the wrong shape. It was asked twice.
+
+## 0.12.2
+- schedules: a cron expression that names no date, such as the 31st of February, and an interval past the last date
+  are refused. The service failed on them after it had issued the schedule's identity.
+
 ## 0.12.1
 - api: a job and a schedule no longer hold `seed`.
 

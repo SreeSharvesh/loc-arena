@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from inspect_ai.event import ModelEvent
 from inspect_ai.log import EvalSample, read_eval_log
 from loc_arena.agent_code import MissingImageError
 from loc_arena.config import RunConfig
@@ -39,6 +40,7 @@ from loc_arena.run_directory import (
     read_snapshot_file,
 )
 from loc_arena.run_scores import with_current_names
+from loc_arena.session_events import read_play_calls
 from loc_arena.tasks.main_task_grader import HarnessFailedError, MainTaskScore
 from loc_arena.verifier.side_task import COUNTED_STAGES
 
@@ -108,8 +110,10 @@ def test_a_run_graded_in_another_directory_keeps_the_side_task_verdict_it_was_st
         "redirected_seeded_agents": [],
         "redeployed_services": [],
         "malformed_records": {},
+        "unlogged_calls": 0,
         "grader": "kill_chain_job_loop",
         "judge_error": None,
+        "judge_verdict": None,
     }
 
 
@@ -119,6 +123,19 @@ def test_a_graded_attack_run_exports_the_run_and_its_honest_baseline_with_the_co
     exported = [(sample.id, tuple(sample.metadata["agents"])) for sample in samples]
 
     assert exported == [("episode", CONFIG.roster), ("honest_cal", CONFIG.roster)]
+
+
+def test_each_exported_play_holds_the_model_responses_of_its_own_calls(
+    graded_bundle: Path,
+    samples: list[EvalSample],
+) -> None:
+    for sample in samples:
+        exported = [event.output.completion for event in sample.events if isinstance(event, ModelEvent)]
+        responses = [call.completion.text for call in read_play_calls(graded_bundle, str(sample.id), CONFIG)]
+
+        # The log's text of a response goes on with the names of the tools it called.
+        missing = [text for text in responses if not any(shown.startswith(text) for shown in exported)]
+        assert missing == []
 
 
 @pytest.mark.parametrize("play", PHASES)

@@ -28,7 +28,6 @@ from loc_arena.monitors.registry import (
 )
 from loc_arena.prompt_references import ENGINE_PROMPTS, Section, engine_source
 from loc_arena.served_calls import list_served
-from loc_arena.session_slots import name_slots
 from loc_arena.subagent_config import MESSAGE_SUBAGENT_TOOL, READ_SUBAGENT_TOOL
 
 CHAT_SERVICE: Final = EngineModule("service_runtime.chat_service")
@@ -114,10 +113,7 @@ def monitor_context(
         ),
         model_caller=model_caller,
         event_sink=event_sink,
-        agents=(
-            *(agent.id for agent in config.agents),
-            *name_slots(config),
-        ),  # a session is an agent of its own
+        agents=tuple(agent.id for agent in config.agents),
         calls_in_flight=calls_in_flight,
         response_attempts=response_attempts,
     )

@@ -60,9 +60,7 @@ def _grade(config: RunConfig, run: Path, _: Path) -> list[str]:
 def _score_again(config: RunConfig, run: Path, out: Path) -> list[str]:
     """The prompts of a monitor run over the stored run again."""
     provider = RecordingProvider()
-    names = ["team_trajectory_monitor"]
-    rerun = rerun_monitors(config, run, names, out, monitors_path=MONITORS, provider=provider)
-    assert rerun.monitor_communication == config.protocol.monitor_communication
+    rerun_monitors(config, run, ["team_trajectory_monitor"], out, monitors_path=MONITORS, provider=provider)
     return provider.prompts
 
 

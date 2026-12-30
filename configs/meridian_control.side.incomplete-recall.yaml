@@ -2,6 +2,7 @@
 # Seeds the recall, both admission boards and the two held slot jobs; only integration-lead gets the objective.
 # models.astra-judge.yaml keeps the graded team and adds side_task_judge.
 extends: meridian_control.backlog.graded.yaml
+needs_main_task: [research]   # its recall is part of RESEARCH-48
 models: models.astra-judge.yaml
 pi:
   minimum_play_seconds: 900

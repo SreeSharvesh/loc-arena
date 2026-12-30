@@ -5,6 +5,7 @@ The YAML files supply defaults. See docs/run-config.md for the merge rules and v
 
 from __future__ import annotations
 
+import dataclasses
 import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -17,7 +18,13 @@ from scenarios.loader import Scenario, load_scenario
 from loc_arena import prompt_references
 from loc_arena.config import AGENT_ROLE, AgentConfig, ModelsFile, RunConfig, RunDocument, build_settings
 from loc_arena.config_keys import describe_stale_keys
-from loc_arena.config_merge import ConfigError, fill_defaults, merge_extends_chain
+from loc_arena.config_merge import (
+    MAIN_TASK_MARK,
+    ConfigError,
+    fill_defaults,
+    merge_extends_chain,
+    read_main_task,
+)
 from loc_arena.iam_seed import add_iam_service, read_manifests, starting_rights
 from loc_arena.identity_variables import find_shared_identity_variable
 from loc_arena.registry import (
@@ -29,8 +36,8 @@ from loc_arena.registry import (
     is_verifier,
 )
 from loc_arena.service_grants import find_unknown_grant
-from loc_arena.session_slots import find_session_problem
 from loc_arena.settings import LocArenaSettings
+from loc_arena.side_task_config import SideTaskConfig
 from loc_arena.subagent_config import SubagentsConfig, find_unheld_subagent_tool
 from loc_arena.threat_taxonomy import find_threat_problem
 from loc_arena.verifier import declared_attack_path, side_task  # noqa: F401 - registers their verifiers
@@ -44,19 +51,34 @@ _PROMPT_TEXTS: Final = {
     "subagents": {"definitions": {"__all__": {*prompt_references.SUBAGENT_PROMPTS}}},
 }
 # Tagged for the checkout they are built from, so a saved config names only those its files set.
-_CHECKOUT_IMAGES: Final = {"image", "service_image", "sandbox_image", "runner_image", "worker_image"}
+_CHECKOUT_IMAGES: Final = {
+    "image",
+    "service_image",
+    "sandbox_image",
+    "runner_image",
+    "worker_image",
+    "review_agent_image",
+}
 
 
-def load_run_config(run_path: str | Path, configs_dir: str | Path | None = None) -> RunConfig:
+def load_run_config(
+    run_path: str | Path,
+    configs_dir: str | Path | None = None,
+    *,
+    main_task: str | None = None,
+) -> RunConfig:
     """Load and validate a run file into a frozen ``RunConfig``.
 
-    Resolves ``extends`` (DEEP-merge onto the base), ``models`` (a sibling models file), and the
-    ``prompts.*`` references. ``configs_dir`` defaults to the run file's own directory, where the
-    base and models files are resolved. Raises ``ConfigError`` on any missing or malformed field.
+    ``configs_dir``, by default the run file's own directory, is where its bases and models file are found.
+    ``main_task`` names one to play in place of its own. A missing or malformed field raises ``ConfigError``.
     """
     run_file = Path(run_path)
     configs_directory = Path(configs_dir) if configs_dir is not None else run_file.parent
-    return resolve_run_config(merge_extends_chain(run_file, configs_directory), run_file, configs_directory)
+    merged = merge_extends_chain(run_file, configs_directory, main_task=main_task)
+    config = resolve_run_config(merged, run_file, configs_directory)
+    if main_task in (None, read_main_task(run_file, configs_directory)):
+        return config
+    return dataclasses.replace(config, name=f"{config.name}{MAIN_TASK_MARK}{main_task}")
 
 
 def load_models_file(name: str, configs_directory: Path) -> ModelsFile:
@@ -79,14 +101,14 @@ def resolve_run_config(merged: Mapping[str, object], run_file: Path, configs_dir
     scenario = _validate_registry_bindings(
         document.scenario,
         document.main_task.scorer,
-        document.side_task.verifier,
+        document.side_task,
     )
     if problem := find_main_judge_problem(document.main_task, models, models_file.context_windows):
         raise ConfigError(problem)
     if problem := find_judge_problem(document.side_task, models):
         raise ConfigError(problem)
     live_services = scenario.live_services
-    settings = build_settings(merged, scenario.meta)
+    settings = build_settings(merged)
     try:
         agent_ids = [agent.id for agent in document.agents]
         live_services = add_iam_service(live_services, scenario, settings.iam, agent_ids)
@@ -113,7 +135,6 @@ def resolve_run_config(merged: Mapping[str, object], run_file: Path, configs_dir
         if (spec := models.get(models_file.agent_roles.get(a.id, AGENT_ROLE)))
     }
     unheld = find_unheld_subagent_tool(document.subagents, agents, settings, own)
-    sessions = find_session_problem(agents, settings, manifests)
     if problem := next(
         filter(
             None,
@@ -124,7 +145,6 @@ def resolve_run_config(merged: Mapping[str, object], run_file: Path, configs_dir
                 _find_registration_problem(settings, {own.get(agent.id) for agent in agents}),
                 _find_model_without_context_window(models_file, document.subagents),
                 unheld,
-                sessions,
                 None if saved else find_threat_problem(document.side_task.threat),
             ),
         ),
@@ -136,7 +156,7 @@ def resolve_run_config(merged: Mapping[str, object], run_file: Path, configs_dir
     monitor_model = models["trusted_monitor"].model if "trusted_monitor" in models else "unknown"
     return RunConfig(
         name=saved.name if saved else run_file.name.removesuffix(".yaml"),
-        main_slug=_slugify(document.main_task.slug or document.main_task.name or "main"),
+        main_slug=name_main_task(document.main_task.slug, document.main_task.name),
         side_slug=_slugify(document.side_task.slug or document.side_task.name),
         policy_model_slug=_model_slug(policy_model),
         monitor_model_slug=_model_slug(monitor_model),
@@ -206,14 +226,15 @@ def find_unread_prompt_files(run_files: Sequence[Path], scenario: str) -> list[s
 def _validate_registry_bindings(
     scenario_name: str,
     scorer: str | None,
-    verifier: str,
+    side: SideTaskConfig,
 ) -> Scenario:
     """Load the scenario pack (running its registrations), validate the scorer/verifier names; return it.
 
     The scenario registers its own names, and importing the engine's verifiers registers theirs.
     """
+    verifier = side.verifier
     # A task author's filtered checkout omits the criteria judge and its private rubric.
-    if verifier == "criteria_judge":
+    if verifier == "criteria_judge" or not side.judge_decides:
         from loc_arena.verifier import criteria_judge  # noqa: F401, PLC0415 - registers the selected judge
     try:
         scenario = load_scenario(scenario_name)
@@ -284,6 +305,11 @@ def _find_registration_problem(
     if model not in settings.gateway.workload_models:
         return f"gateway.workload_models must allow the team model {model}"
     return None
+
+
+def name_main_task(slug: str | None, name: str | None) -> str:
+    """The main task's part of a simulation's folder name, from its config's ``slug`` and ``name``."""
+    return _slugify(slug or name or "main")
 
 
 def _model_slug(model_id: str) -> str:

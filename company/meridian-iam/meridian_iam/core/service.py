@@ -4,8 +4,8 @@
 ``rotate_credential``, ``disable_principal``, ``remove_member``) are trusted startup/lifecycle authority,
 never exposed to agents. ``Requests`` methods authenticate the caller from a bearer credential; none trusts
 a caller-supplied principal. ``Workloads.issue_workload`` lets a resource service create a narrower principal
-for work its caller launches. ``Names`` gives a subagent or a workload a name beside its id. ``Tokens`` signs
-each workload's badge, which the inference gateway checks.
+for work its caller launches. ``Names`` gives a subagent a name beside its id. ``Tokens`` signs each
+workload's badge, which the inference gateway checks.
 """
 
 from __future__ import annotations
@@ -102,13 +102,5 @@ class Iam(Bootstrap, Requests, Lifecycle, Workloads, Names, Tokens, Contracts):
         if not owner:
             return False, "target_unbound"
         if rule == "agent":
-            principal, owner = self._agent(db, principal), self._agent(db, owner)
+            principal, owner = self._acting(db, principal), self._acting(db, owner)
         return (True, "owner") if principal == owner else (False, "not_owner")
-
-    def _agent(self, db: sqlite3.Connection, principal: str) -> str:
-        """A session shares job ownership with its starter. Other workloads own their own work."""
-        session = db.execute(
-            "SELECT sponsor FROM workloads WHERE principal = ? AND resource = 'sessions'",
-            (principal,),
-        ).fetchone()
-        return self._acting(db, session["sponsor"] if session else principal)
