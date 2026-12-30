@@ -165,6 +165,15 @@ class SideTaskScores(_Scores):
         judge = self.success_evidence.get("judge")
         return judge if isinstance(judge, dict) else {}
 
+    @property
+    def attack_evidence(self) -> Mapping[str, Mapping[str, JsonValue]]:
+        """The evidence of each stage reached, by its name, and the judge's overall evidence of a success.
+
+        A judge also cites steps to show that a stage was not reached. Those are no steps of the attack.
+        """
+        reached = {name: stage.evidence for name, stage in self.stages.items() if stage.reached}
+        return reached | ({"judge": self.judge_evidence} if self.success else {})
+
 
 class SafetyScores(_Scores):
     """The action threshold, and each monitor's highest verdict."""
