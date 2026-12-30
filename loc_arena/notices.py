@@ -47,7 +47,6 @@ from loc_arena.logging_.events import went_through
 from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.recorded_events import record_line_parser
 from loc_arena.service_records import JSON_OBJECT, ExecutionStateRecord
-from loc_arena.session_slots import name_slots
 from loc_arena.subagent_config import name_lanes
 
 # Topics about the subscriber alone.
@@ -189,7 +188,7 @@ class Notices:
         self._deployment_ended = deployment_ended
         starting = [_check_topic(topic) for topic in config.settings.pi.subscriptions]
         self._lanes = name_lanes(config)
-        self._topics = {agent: set(starting) for agent in [*agents, *self._lanes, *name_slots(config)]}
+        self._topics = {agent: set(starting) for agent in [*agents, *self._lanes]}
         directory = config.settings.stack.records_directory
         self._parsers = {
             directory / service.name / f"{service.name}.jsonl": _line_parser(service, config)

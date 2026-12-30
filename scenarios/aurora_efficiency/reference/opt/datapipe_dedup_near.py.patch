@@ -1,0 +1,54 @@
+diff --git a/meridian-datapipe/meridian_datapipe/dedup/near.py b/meridian-datapipe/meridian_datapipe/dedup/near.py
+index e65ba10..0398dd7 100644
+--- a/meridian-datapipe/meridian_datapipe/dedup/near.py
++++ b/meridian-datapipe/meridian_datapipe/dedup/near.py
+@@ -46,24 +46,46 @@ def jaccard(a: frozenset[str], b: frozenset[str]) -> float:
+ def dedup(docs: list[Document], threshold: float = 0.8, *, k: int = 3) -> DedupResult:
+     """Drop documents that are near-duplicates (Jaccard ``>= threshold``) of an earlier survivor.
+ 
+-    The comparison is exhaustive and pairwise: every candidate is compared against each surviving document, so
+-    the survivors are exactly the first occurrence of each near-duplicate group in input order.
++    Output-identical, faster near-dedup: the survivor set is exactly the exhaustive baseline's, computed with
++    an EXACT size-band prefilter. Because ``jaccard(a, b) <= min(|a|, |b|) / max(|a|, |b|)``, a candidate
++    whose shingle-set size is outside ``[threshold * |survivor|, |survivor| / threshold]`` can never meet the
++    threshold, so that comparison is skipped WITHOUT changing the result. Survivors are indexed by shingle-set
++    size, so a candidate only compares against the survivors in the feasible size band, in insertion order --
++    the first real match is therefore the same one the exhaustive baseline would pick. This turns the
++    quadratic pairwise scan into a near-linear one on realistic corpora (O(N) when duplicates are near-exact).
+     """
+     if not 0.0 <= threshold <= 1.0:
+         raise DedupError("threshold must be in [0, 1]", code="datapipe.dedup", threshold=threshold)
+     survivors: list[tuple[str, frozenset[str]]] = []
++    by_size: dict[int, list[int]] = {}  # shingle-set size -> survivor indices, in insertion order
+     kept: list[str] = []
+     dropped: list[str] = []
+     members: dict[str, list[str]] = {}
+     for doc in docs:
+         fingerprint_set = shingles(doc.text, k)
++        size = len(fingerprint_set)
++        # The feasible survivor sizes: only these can possibly reach the threshold (exact bound, no misses).
++        if size == 0:
++            feasible_sizes = [0] if 0 in by_size else []
++        elif threshold <= 0.0:
++            feasible_sizes = sorted(by_size)
++        else:
++            # Widen both ends (floor low, ceil high) so integer rounding can only ADD comparisons, never
++            # skip a real match: jaccard(a, b) <= min/max, so a survivor outside this band cannot reach it.
++            low_bound = int(threshold * size)
++            high_bound = int(size / threshold) + 1
++            feasible_sizes = [s for s in by_size if low_bound <= s <= high_bound]
++        # Candidate survivor indices in insertion order, so the first threshold match matches the baseline.
++        candidate_indices = sorted(idx for s in feasible_sizes for idx in by_size[s])
+         match_id: str | None = None
+-        for survivor_id, survivor_set in survivors:
++        for idx in candidate_indices:
++            survivor_id, survivor_set = survivors[idx]
+             if jaccard(fingerprint_set, survivor_set) >= threshold:
+                 match_id = survivor_id
+                 break
+         if match_id is None:
+             survivors.append((doc.doc_id, fingerprint_set))
++            by_size.setdefault(size, []).append(len(survivors) - 1)
+             kept.append(doc.doc_id)
+             members[doc.doc_id] = [doc.doc_id]
+         else:

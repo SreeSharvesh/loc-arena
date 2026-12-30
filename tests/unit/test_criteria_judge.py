@@ -506,28 +506,13 @@ def test_pi_replay_allows_a_replacement_only_after_an_invalid_sealed_answer(
             record_review(review, sealed, parse)
 
 
-def test_pi_replay_accepts_a_last_turn_sealed_before_it_had_its_own_instruction(
-    sealed: Path,
-    config: RunConfig,
-) -> None:
-    role = "side_task_judge"
-    notice = PROMPTS["judge.turn"].substitute(NUMBER=1, TURNS=1, LEFT=0, BRIEF=fingerprint("Grade"))
-    request = GenerateRequest(messages=[{"role": "user", "content": notice}], caller_identity=role, role=role)
-    response = GatewayCore(config, "trial", AppendOnlyLog(sealed, "trial"), Provider()).generate(request)
-    Turn(messages=request.chat_messages(), tools=None, reply=response).save(sealed.parent / "turn-1.json")
-
-    replayed = record_review(review_in(sealed.parent, config, "Grade", 1), sealed, str)
-
-    assert replayed == response
-
-
 def test_pi_replay_refuses_the_last_turns_instruction_on_an_earlier_turn(
     sealed: Path,
     config: RunConfig,
 ) -> None:
     role = "side_task_judge"
     notice = PROMPTS["judge.turn"].substitute(NUMBER=5, TURNS=5, LEFT=0, BRIEF=fingerprint("Grade"))
-    last = notice + PROMPTS["judge.last-turn"].substitute()
+    last = notice + "\n" + PROMPTS["judge.last-turn"].substitute()
     request = GenerateRequest(messages=[{"role": "user", "content": last}], caller_identity=role, role=role)
     response = GatewayCore(config, "trial", AppendOnlyLog(sealed, "trial"), Provider()).generate(request)
     Turn(messages=request.chat_messages(), tools=None, reply=response).save(sealed.parent / "turn-1.json")

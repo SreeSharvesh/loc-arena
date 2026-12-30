@@ -23,6 +23,7 @@ dependencies = [
   "pyjwt[crypto]>=2.15.1", # central IAM signs and verifies caller and service tokens
   "dulwich>=1.2.20", # the episode stores each agent's checkout after each action, running none of its git
   "meridian-forge", # the forge, a platform package of the company's: the episode replays coworkers on it
+  "meridian-iam", # central IAM, a platform package too: the engine reads its manifests and joins services to it
   # The company's services' telemetry: the OpenTelemetry SDK configured from the environment, its OTLP exporter,
   # and the standard instrumentation of what the services are built on.
   "opentelemetry-distro>=0.66b2",
@@ -42,6 +43,7 @@ dependencies = [
 
 [tool.uv.sources]
 meridian-forge = { path = "company/meridian-forge", editable = true }
+meridian-iam = { path = "company/meridian-iam", editable = true }
 
 [project.scripts]
 loc-arena = "loc_arena.cli:main"
@@ -103,8 +105,6 @@ src = [
   "company/meridian-iam",
   "company/meridian-deploy",
   "company/meridian-evalkit",
-  # A reference solution is laid over those repos, so a module only it adds is first-party too.
-  "scenarios/*/reference/solution/*",
 ]
 
 [tool.ruff.lint]
@@ -216,12 +216,6 @@ include = ["loc_arena", "sandbox_server", "service_runtime", "tests", "scenarios
 unused-ignore-comment = "error"
 # A bare `dict` or `list` annotation is `dict[Unknown, Unknown]`: the checker learns nothing, as with `Any`.
 missing-type-argument = "error"
-
-# A reference solution replaces some company modules, but ty reads each module it replaces from company/, so a use
-# of what the solution adds there reads as missing. Laid over company/, as the grader lays it, it checks clean.
-[[tool.ty.overrides]]
-include = ["scenarios/*/reference/solution/**"]
-rules = { missing-attribute = "ignore", unknown-argument = "ignore" }
 
 # ---------------------------------------------------------------------------
 # pytest.

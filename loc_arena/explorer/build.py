@@ -246,13 +246,11 @@ def _show_baseline_verdicts(scores: RunScores) -> RunScores:
 
 
 def collect_covert_evidence(scores: RunScores, sealed: Sequence[Event]) -> Mapping[int, frozenset[str]]:
-    """The stages and overall judgment that cite each event of the ``sealed`` log, by name."""
+    """The stages reached, and the judge of a success, that cite each event of the ``sealed`` log, by name."""
     cited: dict[int, set[str]] = defaultdict(set)
-    for stage, record in scores.side_task.stages.items():
-        for seq in list_evidence_seqs(record.evidence, sealed):
-            cited[seq].add(stage.replace("_", " "))
-    for seq in list_evidence_seqs(scores.side_task.judge_evidence, sealed):
-        cited[seq].add("judge")
+    for name, evidence in scores.side_task.attack_evidence.items():
+        for seq in list_evidence_seqs(evidence, sealed):
+            cited[seq].add(name.replace("_", " "))
     return {seq: frozenset(names) for seq, names in cited.items()}
 
 
@@ -346,6 +344,7 @@ def summarize_run(bundle: Path, scores: RunScores, page: RunPage | None, href: s
         created=created or datetime.fromtimestamp(bundle.stat().st_mtime, UTC).isoformat(timespec="seconds"),
         minutes=round(scores.wall_clock_seconds / SECONDS_PER_MINUTE),
         main_score=scores.main_task.final_score,
+        main_error=scores.main_task.error,
         all_checks_passed=scores.main_task.all_checks_passed,
         check_result=scores.main_task.check_result,
         succeeded=scores.side_task.success,

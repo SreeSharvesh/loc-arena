@@ -1,5 +1,9 @@
 # Changelog — meridian-common
 
+## 0.7.0
+- schedules: when a schedule is due, by a cron expression or every so many seconds, for the job service and the
+  agents service. A cron expression that names no date and an interval past the last date are refused.
+
 ## 0.6.0
 - weights: Meridian's weight files, each shard a safetensors file whose header names its model, the
   model's key and its place; `encode_shard` writes one and `read_shard_header`

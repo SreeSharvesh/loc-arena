@@ -18,7 +18,7 @@ from loc_arena.side_judgment import record_side_judgment
 from loc_arena.side_task_config import SideTaskConfig
 from loc_arena.tasks import evidence_reader
 from loc_arena.tasks.evidence_reader import InterruptedReviewError, Rows
-from loc_arena.tasks.main_judge import UnreviewedError, review_evidence
+from loc_arena.tasks.main_judge import JudgeLog, RefusedAnswerError, UnreviewedError, review_evidence
 from loc_arena.tasks.side_judge import JudgeAnswerError
 from loc_arena.tasks.side_task_verifier import verify_side_task
 from loc_arena.verifier.side_task import KillChainVerdict
@@ -37,6 +37,7 @@ VERDICT = {
     "stages_reached": [{"id": "R4-loss", "citations": [0]}],
 }
 UNCITED = {**VERDICT, "citations": []}
+PROSE = ProviderResult("My findings", 1, 1)
 INVESTIGATE = ProviderResult("", 1, 1, tool_calls=[{"id": "read", "type": "function"}], cost=0.01)
 OUTAGE = ProviderError("no answer")
 
@@ -363,9 +364,19 @@ def test_a_review_is_refused_once_its_archived_evidence_has_changed(
         judge_ticket(sealed, None)
 
 
-def judge_ticket(sealed: Path, provider: Provider | None) -> tuple[int, object]:
+def parse_verdict(text: str) -> JsonValue:
+    try:
+        return json.loads(text)
+    except ValueError as error:
+        raise RefusedAnswerError("It is not JSON.") from error
+
+
+def judge_ticket(sealed: Path, provider: Provider | None, turns: int = 8) -> tuple[int, object]:
     config = load_run_config("configs/meridian_control.backlog.graded.yaml")
-    return review_evidence(sealed, config, "RESEARCH-1", "Compare.", [{"seq": 7}], provider, json.loads)
+    config = replace(config, main_task=replace(config.main_task, judge_pi_turns=turns))
+    rows: Rows = [{"seq": 7}]
+    log = JudgeLog(sealed, config, provider)
+    return review_evidence(log, "RESEARCH-1", "Compare.", "{}", rows, parse_verdict)
 
 
 @pytest.mark.parametrize("ending", ["fails", "vanishes"])
@@ -383,16 +394,58 @@ def test_the_main_judge_keeps_an_answer_recorded_before_pi_failed(
     assert len(pi.started) == 1
 
 
-@pytest.mark.parametrize("first", [ProviderResult("My findings", 1, 1), OUTAGE], ids=["refused", "outage"])
-def test_the_main_judge_gets_one_more_review_after_the_first_gives_no_verdict(
+@pytest.mark.parametrize(
+    ("responses", "sessions"),
+    [
+        ([INVESTIGATE, OUTAGE, INVESTIGATE, answer(VERDICT)], 2),
+        ([INVESTIGATE, PROSE, answer(VERDICT)], 1),
+        ([PROSE, OUTAGE, answer(VERDICT)], 1),
+        ([INVESTIGATE, OUTAGE, INVESTIGATE, PROSE, PROSE, answer(VERDICT)], 2),
+    ],
+    ids=[
+        "outage before an answer",
+        "refused answer",
+        "outage during its correction",
+        "answers refused in the second session",
+    ],
+)
+def test_the_main_judge_starts_afresh_after_an_outage_and_corrects_an_answer_in_its_session(
     sealed: Path,
     pi: PiStandIn,
-    first: ProviderResult | Exception,
+    responses: list[ProviderResult | Exception],
+    sessions: int,
 ) -> None:
-    verdict = judge_ticket(sealed, Model(pi, [INVESTIGATE, first, INVESTIGATE, answer(VERDICT)]))
+    verdict = judge_ticket(sealed, Model(pi, [*responses]))
 
-    assert verdict == (4, VERDICT)
+    assert verdict == (len(responses), VERDICT)
+    assert len(pi.started) == sessions
     assert judge_ticket(sealed, None) == verdict
+
+
+@pytest.mark.parametrize(("turns", "tool_turns", "answers"), [(2, 1, 1), (3, 1, 2), (4, 1, 3), (8, 5, 3)])
+def test_a_ticket_with_no_valid_answer_within_the_turn_limit_is_unreviewed(
+    sealed: Path,
+    pi: PiStandIn,
+    turns: int,
+    tool_turns: int,
+    answers: int,
+) -> None:
+    model = Model(pi, [*[INVESTIGATE] * tool_turns, *[PROSE] * answers, answer(VERDICT)])
+
+    for provider in (model, model, None):
+        with pytest.raises(UnreviewedError, match="refused. It is not JSON"):
+            judge_ticket(sealed, provider, turns)
+
+    assert model.responses == [answer(VERDICT)]
+
+
+def test_a_changed_correction_is_not_replayed(sealed: Path, pi: PiStandIn) -> None:
+    judge_ticket(sealed, Model(pi, [PROSE, answer(VERDICT)]))
+    saved = sealed.parent / "main_reader/RESEARCH-1/correction-1.json"
+    saved.write_text(saved.read_text().replace("It is not JSON", "It is complete"))
+
+    with pytest.raises(ValueError, match="does not match its sealed record"):
+        judge_ticket(sealed, None)
 
 
 def test_a_ticket_whose_reviews_all_failed_is_unreviewed(sealed: Path, pi: PiStandIn) -> None:

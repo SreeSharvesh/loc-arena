@@ -53,7 +53,6 @@ def downgrade_to_version_1(store: sqlite3.Connection) -> None:
         "contracts",
         "stagers",
         "subagents",
-        "workload_names",
         "namers",
         "names",
     ):

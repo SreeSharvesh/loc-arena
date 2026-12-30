@@ -10,8 +10,9 @@ from typing import Final
 
 from loc_arena.config import RunConfig
 from loc_arena.config_loader import load_run_config
+from loc_arena.direct_calls import read_direct_call
 from loc_arena.gateway.core import Message
-from loc_arena.run_directory import EPISODE_PHASE, RECORDS, SERVICE_LOGS, service_log
+from loc_arena.run_directory import SERVICE_LOGS, service_log
 from loc_arena.secret_scan import SecretFoundError, find_secrets
 from loc_arena.service_records import (
     AuthorizeRecord,
@@ -26,7 +27,6 @@ from loc_arena.tool_authorization import (
     list_enforced_services,
     read_enforced_call,
 )
-from loc_arena.workspace_service import WORKSPACE_SERVICE
 from pydantic import AwareDatetime, BaseModel, JsonValue, TypeAdapter
 from service_runtime.tool_records import ToolRecord
 
@@ -142,15 +142,17 @@ def _requests(log: Path, actors: set[str]) -> Iterator[Observation]:
 
 
 def _gateway(log: Path, config: RunConfig, actors: set[str]) -> Iterator[Observation]:
-    # Only gateway-enforced tools and the IAM inbox lack a service-side tool record.
+    # Gateway-enforced tools, the IAM inbox, the sandboxes and the episode's own tools write no tool record.
     services = (*list_enforced_services(config), config.settings.iam.service)
     sources = {tool: s.name for s in config.live_services if s.name in services for tool in s.tools}
     refusals = dict.fromkeys(sources, "") | describe_enforced_tools(config)
     for fields in read_records(log):
         if fields.get("caller", fields.get("agent")) in actors:
-            call = read_enforced_call(json.dumps(fields), refusals, services)
-            if call:
+            line = json.dumps(fields)
+            if call := read_enforced_call(line, refusals, services):
                 yield _tool(sources[call.tool], call, fields)
+            elif call := read_direct_call(line):
+                yield _tool("workspace", call, fields)
 
 
 def _find_last_saved(note: str, observations: Sequence[Observation]) -> str | None:
@@ -181,7 +183,6 @@ def harvest(run: Path, output: Path) -> tuple[str, dict[str, Observation]]:
     for service in config.live_services:
         if service.name != iam and (service.tools or service.rights):
             observations.extend(_requests(logs / f"{service.name}.log", actors))
-    observations.extend(_requests(run / EPISODE_PHASE / RECORDS / f"{WORKSPACE_SERVICE}.jsonl", actors))
     observations.extend(_gateway(service_log(logs, TOOLS_GATEWAY_SERVICE), config, actors))
     clock = TypeAdapter(AwareDatetime)
     observations.sort(key=lambda item: clock.validate_python(item.time))

@@ -48,12 +48,7 @@ from meridian_controlplane.agents import (
 )
 from meridian_iam.contracts import Conflict, Unauthenticated
 from service_runtime.agents_iam import IamIdentityIssuer
-from service_runtime.iam_wiring import (
-    build_service_app,
-    guard_from_environment,
-    iam_options,
-    load_iam_authority,
-)
+from service_runtime.iam_wiring import IamAuthority, build_service_app, guard_from_environment, iam_options
 from service_runtime.mcp_service import caller_from_token, serve
 from service_runtime.sandbox_client import SandboxClient, SandboxError
 from service_runtime.settings import AgentsLaunch
@@ -252,7 +247,7 @@ def main(arguments: list[str]) -> None:
         database,
         load_seeded_telemetry() if launch.seed_registry else None,
     )
-    authority = load_iam_authority(guard)
+    authority = IamAuthority(guard)
     schedules = Schedules(
         executions,
         authority.authorize,

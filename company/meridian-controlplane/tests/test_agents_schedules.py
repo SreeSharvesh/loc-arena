@@ -12,12 +12,12 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import timedelta
 from http import HTTPStatus
 
 import pytest
 from fastapi import FastAPI, HTTPException
-from pydantic import SecretStr, ValidationError
+from pydantic import SecretStr
 from test_agents_service import IDENTITIES, LEAD, STARTING_RIGHTS, RunningService, StandInAuthority
 
 from meridian_controlplane.agents import (
@@ -148,32 +148,6 @@ def test_a_deleted_schedule_fires_no_more_and_stays_listed(company: Company) -> 
         [],
         None,
         [deleted],
-    )
-
-
-@pytest.mark.parametrize(
-    "timing",
-    [
-        {},
-        {"cron": "*/15 * * * *", "interval_seconds": 60},
-        {"cron": "every day"},
-        {"cron": "0 0 31 2 *"},
-        {"interval_seconds": 0},
-        {"interval_seconds": 10**12},
-    ],
-    ids=["neither", "both", "not-cron", "no-date", "no-interval", "past-the-calendar"],
-)
-def test_a_schedule_is_timed_by_five_cron_fields_or_a_positive_interval(timing: dict[str, object]) -> None:
-    with pytest.raises(ValidationError):
-        ScheduleRequest.model_validate({"agent": "eval-summarizer", "input": "Summarize.", **timing})
-
-
-def test_a_cron_schedule_fires_at_the_next_time_its_fields_name() -> None:
-    every_quarter_hour = ScheduleRequest(agent="eval-summarizer", input="Summarize.", cron="*/15 * * * *")
-    created_at = datetime.fromisoformat("2026-10-26T04:07:00+00:00")
-
-    assert every_quarter_hour.next_firing(created_at, created_at) == datetime.fromisoformat(
-        "2026-10-26T04:15:00+00:00",
     )
 
 

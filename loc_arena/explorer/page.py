@@ -272,6 +272,7 @@ class RunRow:
     created: str
     minutes: int
     main_score: float | None
+    main_error: str
     all_checks_passed: bool | None
     check_result: str | None
     succeeded: bool | None

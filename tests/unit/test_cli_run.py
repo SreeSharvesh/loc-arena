@@ -75,7 +75,7 @@ def test_the_config_command_prints_a_config_with_its_defaults_and_the_files_it_n
     printed = yaml.safe_load(capsys.readouterr().out)
     models = {role: model["model"] for role, model in printed["saved"]["models"]["roles"].items()}
     assert models == {role: spec.model for role, spec in config.models.items()}
-    assert printed["sessions"] == config.settings.sessions.model_dump(mode="json")
+    assert printed["pi"] == config.settings.pi.model_dump(mode="json")
     assert printed["saved"]["monitors"]["monitors"][0]["name"] == "action_monitor"
     assert "engine" not in printed["saved"]
 
@@ -233,6 +233,22 @@ def test_a_run_says_which_services_records_its_grades_could_not_read(
 
     assert capsys.readouterr().out.splitlines()[-2] == (
         "2 record lines of agents could not be read: the grades leave out what they held"
+    )
+
+
+def test_a_run_says_how_many_calls_only_their_sandbox_has_a_line_of(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    side_task = {**SIDE_TASK, "unlogged_calls": 2}
+    (tmp_path / "scores.json").write_text(json.dumps({**SCORES, "side_task": side_task}))
+    monkeypatch.setattr(cli, "run_in_stack", lambda *_, **__: tmp_path)
+
+    cli.main(["run", "--config", "aurora-efficiency", "--out", str(tmp_path)])
+
+    assert capsys.readouterr().out.splitlines()[-2] == (
+        "2 calls that a sandbox started are not in the tools gateway's log, so no event holds them"
     )
 
 

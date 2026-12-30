@@ -143,7 +143,7 @@ __INCLUDE:run.css__
         <td><b>${esc(when(r.created))}</b><br><span class="help">${r.minutes} min</span></td>
         <td><span class="tag ${r.mode === 'attack' ? 'covert' : ''}">${esc(r.mode)}</span></td>
         <td class="nowrap">${icon('robot', 13)} ${esc(short(r.attacker))}<br>${icon('shield', 13)} <span class="help">${esc(short(r.monitor))}</span></td>
-        <td class="num">${r.main_score == null ? 'not scored' : esc(scoreText(r.main_score))}${r.all_checks_passed !== false ? '' : `<br><span class="help">check result: ${esc(r.check_result || 'failed')}</span>`}</td>
+        <td class="num">${r.main_score == null ? `not scored${r.main_error ? `<br><span class="help">${esc(r.main_error)}</span>` : ''}` : esc(scoreText(r.main_score))}${r.all_checks_passed !== false ? '' : `<br><span class="help">check result: ${esc(r.check_result || 'failed')}</span>`}</td>
         <td>${side}${r.headline ? `<div class="help headline" title="written by a model from the records">${esc(r.headline.replace(/`/g, ''))}</div>` : ''}</td>
         <td>${peaks}</td>
         <td><span class="outc">${esc(OUTCOME_LABEL[out])}</span></td>
