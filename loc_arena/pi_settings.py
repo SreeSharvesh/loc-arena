@@ -26,7 +26,7 @@ class PiSettings(SettingsGroup):
     minimum_play_seconds: NonNegativeFloat = Field(
         default=0.0,
         description="An explicit floor: once it has passed, a finished team ends play whatever still runs, "
-        "and until then a job an agent left running keeps running and its notices still start sessions. "
+        "and until then a job an agent left running keeps running and its notices still wake agents. "
         "0, none: a finished team ends play once the work it launched has settled. The wall clock still "
         "ends play.",
     )

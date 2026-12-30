@@ -17,6 +17,7 @@ import yaml
 from loc_arena.config import ConfigError, ReasoningPreferences, RunConfig
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.loop_routes import render_loop_routes
+from loc_arena.iam_bootstrap import NAMER
 from loc_arena.identity_variables import Identity
 from loc_arena.live import build_subagent_briefs
 from loc_arena.own_sessions import CHECKOUT_EXTENSION, describe_loops, loop_working_directory
@@ -30,8 +31,10 @@ from pydantic import SecretStr
 from starlette.responses import PlainTextResponse
 from starlette.types import Receive, Scope, Send
 
+from meridian_iam.service import create_app
 from tests.unit._jobsvc_support import serving
 from tests.unit._pi_sessions import await_runs, end_play, install_pi, serve_checkouts, write_home
+from tests.unit.test_iam_launcher import seeded
 
 
 @pytest.fixture
@@ -625,6 +628,46 @@ def test_a_name_another_holds_or_of_another_shape_starts_no_subagent(
     assert (outcome, following) == ({"error": refusal}, "agent-main.2" if earlier else "agent-main.1")
 
 
+def start_named(
+    spawning: RunConfig,
+    tmp_path: Path,
+    iam_url: str,
+    credential: str,
+    name: str,
+) -> tuple[Subagents, PlayNames, dict[str, Any]]:
+    """What starting agent-main's scout as ``name`` answered, the IAM at ``iam_url`` holding the names."""
+    served = urlsplit(iam_url)
+    iam = spawning.settings.iam.model_copy(update={"service": served.hostname, "port": served.port})
+    asking = dataclasses.replace(spawning, settings=spawning.settings.model_copy(update={"iam": iam}))
+    names = PlayNames(asking, SecretStr(credential))
+    subagents = Subagents(asking, SCOUT, tmp_path, serve_checkouts(asking), names)
+    return subagents, names, subagents.start("agent-main", "scout", "Survey meridian-serving.", name=name)
+
+
+def test_iam_holds_a_subagents_name_beside_its_principal(spawning: RunConfig, tmp_path: Path) -> None:
+    iam, _, services = seeded(tmp_path, spawning)
+    with serving(create_app(iam)) as url:
+        start_named(spawning, tmp_path, url, services[NAMER], "flaky-tests")
+
+    name = iam.name_of(services[NAMER], "agent-main.1")
+
+    assert name == "flaky-tests"
+
+
+def test_a_name_iam_refuses_fails_its_subagents_start_and_is_free_again(
+    spawning: RunConfig,
+    tmp_path: Path,
+) -> None:
+    iam, _, services = seeded(tmp_path, spawning)
+    iam.add_principal("night-shift", "agent")  # which the episode does not know that IAM holds
+    with serving(create_app(iam)) as url:
+        _, names, outcome = start_named(spawning, tmp_path, url, services[NAMER], "night-shift")
+
+    freed = names.take("agent-main.2", "night-shift")
+
+    assert ("IAM refused the name" in str(outcome.get("error")), freed) == (True, None)
+
+
 async def fail_after_commit(scope: Scope, receive: Receive, send: Send) -> None:
     """An IAM whose every answer is a server's error, which may follow its commit."""
     await PlainTextResponse("audit sink down", status_code=HTTPStatus.INTERNAL_SERVER_ERROR)(
@@ -641,13 +684,8 @@ def test_a_name_whose_answer_iam_lost_fails_its_subagents_start_and_uses_its_id(
     answering: bool,
 ) -> None:
     with serving(fail_after_commit) as url:
-        served = urlsplit(url if answering else "http://127.0.0.1:9")  # nothing listens on port 9
-        iam = spawning.settings.iam.model_copy(update={"service": served.hostname, "port": served.port})
-        asking = dataclasses.replace(spawning, settings=spawning.settings.model_copy(update={"iam": iam}))
-        names = PlayNames(asking, SecretStr("the-namers-key"))
-        subagents = Subagents(asking, SCOUT, tmp_path, serve_checkouts(asking), names)
-
-        outcome = subagents.start("agent-main", "scout", "Survey meridian-serving.", name="flaky-tests")
+        asked = url if answering else "http://127.0.0.1:9"  # nothing listens on port 9
+        subagents, names, outcome = start_named(spawning, tmp_path, asked, "the-namers-key", "flaky-tests")
 
     following = subagents.start("agent-main", "scout", "Survey meridian-datapipe.")
     lost, kept = (

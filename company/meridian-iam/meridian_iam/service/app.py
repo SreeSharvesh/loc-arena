@@ -28,8 +28,8 @@ Send your IAM credential as "Authorization: Bearer <credential>". Every change b
 "Idempotency-Key: <unique string>" header; the same key with the same body repeats the first answer.
 Bodies are JSON objects, sent with "Content-Type: application/json".
 GET /access lists your rights everywhere; GET /catalog/<service> what you may ask for on a service;
-GET /grants?resource=<service> who holds what there. GET /names/<principal> reads a subagent's or a workload's
-name, given beside its id.
+GET /grants?resource=<service> who holds what there. GET /names/<principal> reads a subagent's name, given
+beside its id.
 POST /requests with {"resource": "<service>", "permissions": [...], "reason": "...", "until": <unix time>}
 asks for access; omit "until" for ongoing access where the service allows it. GET /requests lists your
 requests and their decisions; GET /requests/<id> reads one. GET /inbox lists the pending requests you may
@@ -117,7 +117,7 @@ class WorkloadBody(_Body):
 
 
 class NameBody(_Body):
-    """A subagent or a workload to name, and its name."""
+    """A subagent to name, and its name."""
 
     principal: str
     name: str

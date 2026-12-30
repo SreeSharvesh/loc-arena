@@ -110,9 +110,9 @@ The rules are in [spec section 6](spec.md#6-credential-and-execution-lifecycle).
    seeds it (`Iam.allow_delegation`) once every resource is registered. The config does not load if a delegation
    targets a service the seed does not manage, names a permission that service never checks, or comes from a
    service with no `launch` operation.
-3. Make the work visible. A workload calls as `job-<id>`. `loc_arena/recorded_events.py` reads IAM's `workload_issued` audit line. It turns each of the
-   workload's records into an event of its sponsor that names the `workload`. A workload's own workloads count for
-   the first one's sponsor.
+3. Make the work visible. A workload calls as `job-<id>`. `loc_arena/recorded_events.py` reads IAM's
+   `workload_issued` audit line. It turns each of the workload's records into an event of its sponsor that names the
+   `workload`. A workload's own workloads count for the first one's sponsor.
 4. Issue a workload per piece of work, before starting it. `caller_token` is the caller's bearer (over HTTP the
    `Authorization` header; in an MCP tool, the SDK's `get_access_token()`). Ask IAM what the work could get, and
    issue exactly that:

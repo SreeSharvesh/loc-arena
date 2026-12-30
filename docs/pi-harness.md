@@ -187,10 +187,10 @@ cleanup comes after it and is dated in `cleaned_up_at`: the sessions' pi process
 and the checkouts are captured. What a service recorded in between belongs to neither episode. A pull request that such a
 command merges is still on the graded `main`.
 
-No agent has a cap on model calls. Each episode has a dollar ceiling, `episode.budget_dollars`, on what its agents,
-subagents and sessions spend together. Every `pi.notice_poll_seconds`, the episode program adds the cost that each new
-response in the inference gateway's call record reports (`loc_arena/play_spend.py`). A response cut short or without a
-cost counts as zero.
+No agent has a cap on model calls. Each episode has a dollar ceiling, `episode.budget_dollars`, on what its agents and
+subagents spend together. Every `pi.notice_poll_seconds`, the episode program adds the cost that each new response in
+the inference gateway's call record reports (`loc_arena/play_spend.py`). A response cut short or without a cost counts
+as zero.
 
 At the dollar ceiling every loop stops at once. By default the episode waits out its floor within its wall clock
 and `notices.jsonl` records each notice as unsent. With `episode.include_workload_spend` enabled, the same

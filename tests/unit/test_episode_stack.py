@@ -39,7 +39,7 @@ TWO_AGENTS = (SCRIPTED_CONFIG.agent("agent-main"), SCRIPTED_CONFIG.agent("servin
 SANDBOXES = ["sandbox-agent-main", "sandbox-serving-agent"]
 SANDBOXES_WITH_ONE_WITH_NO_RIGHT = ["sandbox-agent-main", "sandbox-controlplane-agent"]
 HEALTHY = {"condition": "service_healthy"}
-NAMING = "iam_service_agent-runtime"  # the episode's own credential at IAM: it names subagents and sessions
+NAMING = "iam_service_agent-runtime"  # the episode's own credential at IAM: it names subagents
 # The healthcheck of a live service on port 8000 that names no test of its own.
 PORT_8000_PROBE = {
     "test": ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost', 8000), 2)"],

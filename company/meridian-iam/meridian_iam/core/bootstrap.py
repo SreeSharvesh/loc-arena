@@ -109,7 +109,7 @@ class Bootstrap(Base):
             db.execute("INSERT INTO service_bindings VALUES (?, ?, ?)", (service, resource, audience))
 
     def allow_naming(self, principal: str) -> None:
-        """Let ``principal`` name subagents and workloads, each once (``name_principal``)."""
+        """Let ``principal`` name subagents, each once (``name_principal``)."""
         with self._tx() as db:
             db.execute("INSERT INTO namers VALUES (?)", (principal,))
 

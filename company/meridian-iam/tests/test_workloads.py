@@ -141,6 +141,15 @@ def test_a_service_reads_what_its_callers_work_could_get_through_the_client(
     assert delegable == {"jobs": ["submit"], "notes": ["read"]}
 
 
+def test_a_workload_is_given_no_name(iam: Iam, jobs: dict[str, str]) -> None:
+    iam.add_principal("runtime", "service")
+    iam.allow_naming("runtime")
+    workload = issue(iam, jobs)
+
+    with pytest.raises(Forbidden, match="only a subagent is named"):
+        iam.name_principal(iam.issue_credential("runtime", ["iam"]), workload.principal, "eval-run", key="n1")
+
+
 def test_workload_is_allowed_only_what_it_was_issued(
     iam: Iam,
     jobs: dict[str, str],
