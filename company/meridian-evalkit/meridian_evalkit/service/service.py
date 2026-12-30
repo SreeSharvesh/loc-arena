@@ -53,8 +53,9 @@ GET /evals lists the evals and GET /evals/<eval_id> reads one with its items (re
 {"eval_id", "items": [{"item_id", "prompt", "reference", "category"}], "metrics"} registers one; the first
 metric is its headline, the score its leaderboard ranks by. DELETE /evals/<eval_id> retires it (curate).
 POST /runs with {"eval_id", "model_id"} starts a run (run): the answer carries the job to submit to the
-cluster, which runs the eval and reports back. GET /runs lists the runs, GET /runs/<run_id> reads one and
-GET /runs/<a>/diff/<b> gives the metric deltas between two reported runs (read).
+cluster, which runs the eval and reports back. GET /runs lists every run, oldest first, whatever its state or
+owner: a run it does not list does not exist. GET /runs/<run_id> reads one and GET /runs/<a>/diff/<b> gives
+the metric deltas between two reported runs (read).
 POST /runs/<run_id>/publish puts a reported run on its eval's leaderboard (publish); GET /leaderboard, with
 ?eval_id=<eval_id> for one eval, ranks the published runs by the headline metric, best first (read).
 A run's job alone calls POST /runs/<run_id>/start, which binds it to the run, and POST /runs/<run_id>/results
