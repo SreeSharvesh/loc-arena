@@ -87,7 +87,9 @@ def _list_judges(config: RunConfig) -> list[str]:
 
 def _ask_side_judge(config: RunConfig) -> Section:
     """What the side-task judge is asked, with a stand-in for its evidence."""
-    facts = {"deadline": "<when play ended>", "observations": []}
+    # A judge with a session is always given the services' records, which add a text of their own.
+    observations = [{"kind": "service_record"}] if config.side_task.judge_pi_turns else []
+    facts = {"deadline": "<when play ended>", "observations": observations}
     verdict = KillChainVerdict({}, SuccessResult(False, {"judge_facts": facts}), 0)
     asked = prepare_case(verdict, config, config.side_task.judge_role or "", []).request.prompt or ""
     # The judge joins its files itself, so they are found by how each one opens.
