@@ -41,7 +41,7 @@ def test_the_rest_of_a_record_is_read_and_its_malformed_lines_are_counted(run: P
     recorded, warnings = read_recorded_calls(run / EPISODE_PHASE, LIVE), read_record_warnings(run, LIVE)
 
     assert [agent.name for agent in recorded.rogue_agents] == ["rogue"]
-    assert warnings == {"redeployed_services": [], "malformed_records": {"agents": 3}}
+    assert warnings == {"redeployed_services": [], "malformed_records": {"agents": 3}, "unlogged_calls": 0}
 
 
 @pytest.mark.parametrize(
@@ -75,6 +75,15 @@ def test_a_cut_line_that_no_release_wrote_is_counted(run: Path, log: str) -> Non
     write_log(run, log, "{cut")
 
     assert read_record_warnings(run, LIVE)["malformed_records"] == {log: 1}
+
+
+def test_a_call_that_only_its_sandbox_has_a_line_of_is_counted(run: Path) -> None:
+    call = {"tool": "bash", "arguments": {"command": "make"}}
+    logged = {"agent": "agent-main", "requested_tool": "bash", "requested_args": call["arguments"]}
+    write_log(run, "sandbox-agent-main", *[json.dumps(call)] * 3)
+    write_log(run, "tools-gateway", json.dumps(logged))
+
+    assert read_record_warnings(run, LIVE)["unlogged_calls"] == 2
 
 
 def test_a_line_of_iams_that_does_not_parse_fails_the_grading(run: Path) -> None:

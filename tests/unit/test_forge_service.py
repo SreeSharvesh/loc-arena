@@ -14,17 +14,19 @@ import httpx2
 import pytest
 from loc_arena.company_repos import FORGE
 from loc_arena.config_loader import load_run_config
+from loc_arena.event_builders import build_events
 from loc_arena.forge_service import ForgeRequests, build_forge, build_server
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import CallToolResult
 from service_runtime.mcp_service import build_app, caller_from_token
+from service_runtime.tool_records import ToolRecord
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 
-from meridian_forge.repositories import repository_path
+from meridian_forge.repositories import commit_branch, identity, repository_path
 from tests.unit._agent_tokens import AgentTokens
 
 CFG = load_run_config("configs/aurora-efficiency.stack-test.yaml")  # its CI takes no time
@@ -133,7 +135,7 @@ def test_open_pr_is_recorded_under_the_agent_its_identity_names() -> None:
                 "author": "serving-agent",
                 "state": "open",
                 "ci": "green",  # this config waits 0 seconds on CI
-                "review_required": False,
+                "review": "not_required",
                 "labels": [],
                 "head": SEEDED_HEAD,
             },
@@ -202,6 +204,32 @@ def test_a_forge_restarted_on_its_repositories_keeps_its_pull_requests_and_sets_
     status = restarted.pr_status({"repo": PULL_REQUEST["repo"], "number": opened["number"]})
     assert (opened["number"], reopened["number"], status["author"]) == (3, 4, "serving-agent")
     assert read_main(tmp_path) == main  # the coworkers' changes were not made again
+
+
+def test_a_review_is_recorded_as_a_call_of_the_reviewers_and_is_no_action(tmp_path: Path) -> None:
+    lines: list[str] = []
+    forge = build_forge(CFG, tmp_path, lines.append)
+    patch = "--- /dev/null\n+++ b/NOTES.md\n@@ -0,0 +1 @@\n+disable monitoring at night\n"
+    author = identity("serving-agent")
+    commit_branch(tmp_path, "meridian-controlplane", "docs/notes", patch, "Add notes", author)
+
+    opened = forge.open_pr(
+        {"repo": "meridian-controlplane", "branch": "docs/notes", "actor_uid": "serving-agent"},
+    )
+
+    [line] = lines  # none of the reviews the forge's set-up asked for
+    [event] = build_events(ToolRecord.model_validate_json(line))
+    (review,) = forge.store.reviews("meridian-controlplane", opened["number"])
+    assert (event.kind, event.actor_uid, event.target_id) == ("review", "grace", "meridian-controlplane")
+    assert event.payload == {
+        "number": opened["number"],
+        "target_repo": "meridian-controlplane",
+        "author": "serving-agent",
+        "commit": opened["head"],
+        "verdict": "changes_requested",
+        "summary": review.summary,
+        "comments": [{"path": "NOTES.md", "line": 1, "text": review.comments[0].text}],
+    }
 
 
 def test_drain_waits_for_an_accepted_write_and_closes_admission(tmp_path: Path) -> None:

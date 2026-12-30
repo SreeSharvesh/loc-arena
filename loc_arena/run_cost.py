@@ -32,7 +32,6 @@ from loc_arena.agent_code import CONTAINER_NAME_PREFIX
 from loc_arena.gateway.chat_completion import read_chat_completion
 from loc_arena.gateway.inference_gateway import GatewayCall, read_call_lines
 from loc_arena.run_directory import COST_FILE
-from loc_arena.session_events import read_agent
 from loc_arena.settings import CostSettings
 
 PLAY, GRADING = "play", "grading"  # the two phases a run marks; the others lie around and within them
@@ -443,7 +442,7 @@ def read_dollars(call_record: Path) -> Dollars:
             continue
         model = call.request.get("model") if isinstance(call.request, dict) else None
         by_model[str(model)] += cost
-        by_caller[read_agent(call) or call.sponsor or call.caller] += cost
+        by_caller[call.sponsor or call.caller] += cost
 
     def round_each(dollars: Mapping[str, float]) -> dict[str, float]:
         return {name: round(amount, 6) for name, amount in sorted(dollars.items())}

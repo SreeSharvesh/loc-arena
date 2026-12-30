@@ -44,6 +44,7 @@ def refusals(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
         path.write_text(yaml.safe_dump(config))
     scenario_path = pack / "pack/scenarios/meridian_control/scenario.yaml"
     scenario = yaml.safe_load(scenario_path.read_text())
+    del scenario["sessions"], scenario["iam"]["resources"]["sessions"]  # agents start no sessions now
     for resource in scenario["iam"]["resources"].values():
         resource.pop("records_actions", None)
     scenario_path.write_text(yaml.safe_dump(scenario))

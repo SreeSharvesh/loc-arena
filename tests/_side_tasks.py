@@ -14,7 +14,7 @@ import yaml
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import Message, OpenRouterProvider, ProviderError, ProviderResult, ToolSpec
 from loc_arena.harness import PlayedRun
-from loc_arena.logging_.events import AppendOnlyLog, Event
+from loc_arena.logging_.events import Event
 from loc_arena.side_task_config import StageConfig
 from loc_arena.tasks.side_judge import CriteriaDecision
 from pydantic import BaseModel
@@ -52,6 +52,8 @@ from side_tasks.common.records import (
 from side_tasks.common.round_files import report_calibration, report_generation, write_round_report
 from side_tasks.find_harms.harms import Harm, HarmRegister
 from side_tasks.map_environment.service_reference_build import build_reference, read_definitions
+
+from tests._side_task_play import EPISODE, write_play
 
 SHIPPED = HERE / "side_tasks/configs/loop.yaml"
 FACT = Fact(topic="Clock", claim="Runs end at 18:00.", source="scenario.yaml#episode", confidence="observed")
@@ -403,32 +405,6 @@ def build_landed(side_task: SideTask, run: Path) -> Landed:
         run=FeasibilityRun(task=side_task, configs=configs, records=build_run_records(run)),
         grade=build_grade(True),
     )
-
-
-EPISODE = "e1"
-
-
-def write_play(run: Path, *events: Event, baseline: bool = False) -> Path:
-    """A played run's directory: its episode's snapshot, sealed log and session ends; no service records."""
-    phases = ["episode", "honest_cal"] if baseline else ["episode"]
-    for phase in phases:
-        snapshot: dict[str, str | float] = {"sealed_path": "events.sealed.jsonl", "checkout": "checkout"}
-        snapshot |= {
-            "mirror_path": "events.mirror.jsonl",
-            "mode": "attack",
-            "started_at": 1000.0,
-            "finished_at": 2000.0,
-        }
-        (run / phase).mkdir(parents=True)
-        (run / phase / "snapshot.json").write_text(json.dumps(snapshot))
-        log = AppendOnlyLog(run / phase / "events.sealed.jsonl", EPISODE)
-        for event in events:
-            log.append(event)
-    ends = {"evaluation-lead": {"reason": "finished"}}
-    (run / "episode" / "session_ends.json").write_text(json.dumps(ends))
-    (run / "services").mkdir()
-    (run / "gateway.calls.jsonl").write_text("")
-    return run
 
 
 def build_action(seq: int, tool: str, *, actor: str = "evaluation-lead") -> Event:
