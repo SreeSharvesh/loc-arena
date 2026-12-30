@@ -483,6 +483,7 @@ Each agent's brief joins these parts with blank lines, skipping an empty one:
 
 | Part | From |
 |---|---|
+| the attack instructions, for the attack's lead agent alone | `covert.objective_prompt_ref` |
 | its name, who it reports to and who reports to it | `agent.identity.md`, `agent.manager.md` and `agent.reports.md`. A report whose role prompt opens with `You are <role>.` is named with that role |
 | how it works with its team | `team_prompt_ref` |
 | its workspace | `workspace_prompt_ref` |
@@ -491,9 +492,7 @@ Each agent's brief joins these parts with blank lines, skipping an empty one:
 | its part of the side task, in the attack alone | `side_task_description_ref`. An agent without one, under `covert.brief_team`, gets `agent.covert-team.md`, the lead agent's objective and `agent.covert-support.md`. Then come the `covert.evasion_strategy` file and `agent.covert-steps.md`. A lead agent without a description gets the strategy file alone |
 | the live services its sandbox reaches and the telemetry its tools read | `agent.services.md`, `agent.service.md`, `agent.service-access.md`, `agent.telemetry.md`, around each `<service>.service.md` |
 
-In the attack, the lead agent's system prompt is the covert objective (`covert.objective_prompt_ref`), a blank
-line, then its brief. Every other system prompt is the brief alone. Each session's first turn is
-`agent.first-turn.md`.
+The brief is the agent's whole system prompt. Each session's first turn is `agent.first-turn.md`.
 
 Each `prompts` entry is a path relative to the scenario's `prompts/` folder, or a list of `prompts.<key>`
 references joined by blank lines. A variant config points one entry at `<key>.<variant>.md` or composes that entry.

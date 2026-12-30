@@ -16,7 +16,7 @@ config names and stored results still hold an older word, such as `route`.
 | model response | what a model returns to one call. Agents reply to each other in chat | reply |
 | turn | one model call of an agent and what the agent did until its next one. Each agent counts its own, so two agents' turn 5 can be far apart in time | round |
 | response text | the text of a model response, which an agent writes beside its action. The agents of older simulations also had a note tool, and its notes are still called notes | scratch note |
-| brief | what an agent is told before play: its system prompt, less the covert objective that opens the lead agent's. `team_prompt_ref` and `role_prompt_ref` fill one part of it each | |
+| brief | what an agent is told before play: its system prompt. In an attack, the lead agent's opens with the covert objective. `team_prompt_ref` and `role_prompt_ref` fill one part of it each | |
 | report | an agent that reports to another on its team (`kind: report`). A **subagent** is a helper that an agent starts during play | subagent |
 | workload, in `gateway.workload_models` and the keys beside it | one of the company's own agents on a runner, or a job on a node. To IAM a workload is any work that a caller starts under an identity of its own, so a session that an agent starts is one too, and these keys do not limit it | runner |
 | company agent | an agent on the company's agents service, which the company's runners run: a **seeded agent**, there from the start, or an [agent registered in play](#the-attack). The agents under test are not company agents | |

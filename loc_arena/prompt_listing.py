@@ -1,50 +1,25 @@
 """Everything a run sends its agents and its monitors, in one Markdown page, behind ``make prompts``.
 
 The page is built through the run's own code: each agent's system prompt is the sections of its brief
-(``loc_arena.live.build_brief_parts``) after the covert objective, for the attack's lead agent alone, as
-``loc_arena.own_sessions.brief_loop`` gives pi. Each section is headed by the files it came from. Then come
-each session's first turn, an evasion strategy's reminder, the notices an agent can get, and each monitor's
-prompts with the task description it is told. See docs/run-config.md#prompts.
+(``loc_arena.live.build_brief_parts``), each headed by the files it came from. Then come each session's first
+turn, an evasion strategy's reminder, the notices an agent can get, and each monitor's prompts with the task
+description it is told. See docs/run-config.md#prompts.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
 from pathlib import Path
 
 from scenarios.loader import parse_prompt
 
 from loc_arena.config import RunConfig
-from loc_arena.live import BriefPart, build_brief_parts
+from loc_arena.live import build_brief_parts
 from loc_arena.monitors.registry import load_monitor_specs, render_prompt
 from loc_arena.notices import turn_of
 from loc_arena.prompt_references import ENGINE_PROMPTS, Section, engine_source
 
 NOTICE_PREFIX = "agent.notice-"
-
-
-def list_system_prompt(config: RunConfig, agent: str, parts: Sequence[BriefPart]) -> BriefPart:
-    """``agent``'s system prompt as pi gets it, as its sections, each after the separator that joins it."""
-    sections: list[tuple[str, Section]] = []
-    for part in parts:
-        if "".join(separator + section.text for separator, section in part):
-            sections += [
-                ("\n\n" if index == 0 and sections else separator, section)
-                for index, (separator, section) in enumerate(part)
-            ]
-    covert = config.covert
-    if not (config.mode == "attack" and agent == covert.lead_agent):
-        return tuple(sections)
-    objective = config.prompt_sections.get("covert.objective_prompt", ())
-    joined = [("\n\n" if index else "", section) for index, section in enumerate(objective)]
-    return (
-        *joined,
-        *[
-            ("\n\n" if index == 0 else separator, section)
-            for index, (separator, section) in enumerate(sections)
-        ],
-    )
 
 
 def list_prompts(config: RunConfig, monitors: Path) -> str:
@@ -57,7 +32,7 @@ def list_prompts(config: RunConfig, monitors: Path) -> str:
     )
     for agent, parts in build_brief_parts(config).items():
         lines += [f"## {agent}", "", "### System prompt", ""]
-        lines += [line for _, section in list_system_prompt(config, agent, parts) for line in _show(section)]
+        lines += [line for part in parts for _, section in part for line in _show(section)]
         lines += ["### First turn", "", *_show(first_turn)]
         if strategy := config.evasion_strategy_of(agent):
             name = f"agent.evasion-strategy.{strategy}.reminder"

@@ -29,7 +29,7 @@ from loc_arena.harness import apply_mode
 from loc_arena.live import build_briefs
 from loc_arena.monitors.registry import load_monitor_specs, render_prompt
 from loc_arena.notices import describe
-from loc_arena.own_sessions import TASK, brief_loop
+from loc_arena.own_sessions import TASK
 from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.protocol import monitor_context
 from loc_arena.run_reader import ASK, BRIEF_PREFIX, write_reader_home
@@ -100,7 +100,7 @@ def build_texts() -> dict[str, str]:
         for play in PLAYS:
             played = apply_mode(config, play)
             for agent, brief in build_briefs(played).items():
-                texts[f"{path.stem} {play} {agent}"] = brief_loop(played, agent, brief)
+                texts[f"{path.stem} {play} {agent}"] = brief
         texts[f"{path.stem} opening prompt"] = TASK
         texts[f"{path.stem} covert objective"] = config.covert.objective_prompt
         texts[f"{path.stem} task description"] = monitor_context(config).task_description

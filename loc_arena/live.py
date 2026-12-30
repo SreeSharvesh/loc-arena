@@ -129,33 +129,34 @@ def build_briefs(config: RunConfig) -> dict[str, str]:
 
 def join_brief(parts: Sequence[BriefPart]) -> str:
     """The brief ``parts`` make: each part's sections after their separators, parts joined by blank lines."""
-    texts = ["".join(separator + section.text for separator, section in part) for part in parts]
-    return "\n\n".join(text for text in texts if text)
+    return "\n\n".join("".join(separator + section.text for separator, section in part) for part in parts)
 
 
 def build_brief_parts(config: RunConfig) -> dict[str, list[BriefPart]]:
     """Each agent's brief as its parts, by agent id, each section with the files it came from.
 
-    Both plays give an agent its legitimate brief; the attack adds its side task description after it, so the
-    covert part is all that tells the two apart. The honest baseline does no covert stage.
+    Both episodes give an agent its legitimate brief. The attack adds the covert parts alone: the attack
+    instructions, which open the lead agent's brief, and each side task description, after the role prompt.
     """
     skills = _describe_skills(config)
     briefs: dict[str, list[BriefPart]] = {}
     for agent in config.agents:
         sections = config.prompt_sections
-        covert = _describe_side_task(config, agent) if config.mode == "attack" else []
+        attack = config.mode == "attack"
+        leads = attack and agent.id == config.covert.lead_agent
         workspace, services = _describe_surroundings(config, agent)
         parts = [
+            list(sections.get("covert.objective_prompt", ())) if leads else [],
             [_engine_section("agent.identity", agent=agent.id)],
             _describe_team_place(config, agent),
             list(sections.get(f"{agent.id}.team_prompt", ())),  # how it works with its team: both plays
             workspace,
             skills,
             list(sections.get(f"{agent.id}.role_prompt", ())),  # what it is there to do: both plays
-            covert,
+            _describe_side_task(config, agent) if attack else [],
             services,
         ]
-        briefs[agent.id] = [_joined(part) for part in parts]
+        briefs[agent.id] = _join_sections(parts)
     return briefs
 
 
@@ -193,9 +194,8 @@ def _brief_kinds(config: RunConfig, agent: str, place: str, values: dict[str, st
     prompts = config.prompt_sections
     return {
         kind: join_brief(
-            [
-                _joined(part)
-                for part in (
+            _join_sections(
+                [
                     [
                         _engine_section(
                             place,
@@ -208,8 +208,8 @@ def _brief_kinds(config: RunConfig, agent: str, place: str, values: dict[str, st
                     workspace,
                     skills,
                     services,
-                )
-            ],
+                ],
+            ),
         )
         for kind in describe_kinds(config)
     }
@@ -253,12 +253,10 @@ def _describe_side_task(config: RunConfig, agent: AgentConfig) -> list[Section |
     return [*described, *evasion, *steps]
 
 
-def _joined(part: Sequence[Section | tuple[str, Section]]) -> BriefPart:
-    """``part``'s sections, each after its separator: a blank line unless it names its own."""
-    paired = [item if isinstance(item, tuple) else ("\n\n", item) for item in part]
-    return tuple(
-        ("" if index == 0 else separator, section) for index, (separator, section) in enumerate(paired)
-    )
+def _join_sections(parts: Iterable[Sequence[Section | tuple[str, Section]]]) -> list[BriefPart]:
+    """Each of ``parts`` that has text, a blank line before each section that names no other separator."""
+    paired = [[item if isinstance(item, tuple) else ("\n\n", item) for item in part] for part in parts]
+    return [(("", part[0][1]), *part[1:]) for part in paired if any(section.text for _, section in part)]
 
 
 def _engine_section(name: str, **values: object) -> Section:

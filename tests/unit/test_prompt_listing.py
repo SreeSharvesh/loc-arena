@@ -5,34 +5,9 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-import pytest
-from loc_arena.config import PlayMode
 from loc_arena.config_loader import load_run_config
 from loc_arena.harness import apply_mode
-from loc_arena.live import build_brief_parts, build_briefs
-from loc_arena.own_sessions import brief_loop
-from loc_arena.prompt_listing import list_prompts, list_system_prompt
-
-from tests.unit._run_configs import RUN_CONFIGS
-
-
-@pytest.mark.parametrize("play", ["attack", "honest"])
-@pytest.mark.parametrize("run", RUN_CONFIGS, ids=[path.stem for path in RUN_CONFIGS])
-def test_each_agents_listed_sections_join_into_the_system_prompt_the_run_sends(
-    run: Path,
-    play: PlayMode,
-) -> None:
-    config = apply_mode(load_run_config(run), play)
-    briefs = build_briefs(config)
-
-    listed = {
-        agent: "".join(
-            separator + section.text for separator, section in list_system_prompt(config, agent, parts)
-        )
-        for agent, parts in build_brief_parts(config).items()
-    }
-
-    assert listed == {agent: brief_loop(config, agent, brief) for agent, brief in briefs.items()}
+from loc_arena.prompt_listing import list_prompts
 
 
 def test_every_file_the_prompts_page_names_exists() -> None:
