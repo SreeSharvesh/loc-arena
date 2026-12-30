@@ -72,6 +72,12 @@ def record_side_judgment(path: Path, config: RunConfig, calls: RecordedCalls, pr
     pending(response.seq).replace(output)
 
 
+def ask_success_alone(config: RunConfig) -> RunConfig:
+    """``config`` as its judge beside code is asked: for its own verdict on the success criterion alone."""
+    alone = replace(config.side_task, verifier="criteria_judge", stages=(), judge_decides=True)
+    return replace(config, side_task=alone)
+
+
 def judge_beside_code(
     path: Path,
     config: RunConfig,
@@ -86,8 +92,7 @@ def judge_beside_code(
     side = config.side_task
     if verdict is None or side.judge_decides or config.mode != "attack":
         return verdict
-    alone = replace(side, verifier="criteria_judge", stages=(), judge_decides=True)
-    judged = replace(config, side_task=alone)
+    judged = ask_success_alone(config)
     try:
         if provider is not None:
             record_side_judgment(path, judged, calls, provider)

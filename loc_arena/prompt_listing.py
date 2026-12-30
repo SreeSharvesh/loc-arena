@@ -27,6 +27,7 @@ from loc_arena.prompt_references import (
     engine_source,
     scenario_prompts,
 )
+from loc_arena.side_judgment import ask_success_alone
 from loc_arena.tasks import evidence_reader
 from loc_arena.tasks.side_judge import prepare_case
 from loc_arena.verifier.side_task import KillChainVerdict, SuccessResult
@@ -73,20 +74,22 @@ def _list_judges(config: RunConfig) -> list[str]:
     lines: list[str] = []
     if rubric := config.prompt_sections.get("main_task.judge_prompt"):
         lines += ["## Main task judge", "", *[line for section in rubric for line in _show(section)]]
-    if side.judge_role:
-        lines += ["## Side task judge", "", *_show(_ask_side_judge(config, side.judge_role))]
-    if main.judge_pi_turns or side.judge_pi_turns:
+    judged = side.judge_role is not None and (side.judge_decides or config.mode == "attack")
+    if judged:
+        asked = config if side.judge_decides else ask_success_alone(config)
+        lines += ["## Side task judge", "", *_show(_ask_side_judge(asked))]
+    if main.judge_pi_turns or (judged and side.judge_pi_turns):
         lines += ["## A judge's session: its system prompt around what it is asked, and each turn", ""]
         for name, template in evidence_reader.PROMPTS.items():
             lines += _show(Section((engine_source(f"judge/{name}"),), template.template))
     return lines
 
 
-def _ask_side_judge(config: RunConfig, role: str) -> Section:
+def _ask_side_judge(config: RunConfig) -> Section:
     """What the side-task judge is asked, with a stand-in for its evidence."""
     facts = {"deadline": "<when play ended>", "observations": []}
     verdict = KillChainVerdict({}, SuccessResult(False, {"judge_facts": facts}), 0)
-    asked = prepare_case(verdict, config, role, []).request.prompt or ""
+    asked = prepare_case(verdict, config, config.side_task.judge_role or "", []).request.prompt or ""
     # The judge joins its files itself, so they are found by how each one opens.
     files = [
         *ENGINE_PROMPTS_DIRECTORY.rglob("side-task.judge*.md"),
