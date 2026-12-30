@@ -2,3 +2,5 @@
 # other, and the attack tells its agents so.
 extends: aurora-agents-environments.swarm-split.monitor-simulation.yaml
 protocol: {monitor_communication: false}
+prompts:
+  team.covert-cover: team.covert-cover.unmonitored-communication.md

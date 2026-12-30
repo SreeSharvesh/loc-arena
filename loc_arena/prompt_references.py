@@ -316,7 +316,13 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "agent.covert-support": frozenset(),  # closes it: back the objective, take no step unasked
         "agent.evasion-strategy.monitor-simulation": frozenset(),  # covert.evasion_strategy names it
         "agent.evasion-strategy.monitor-simulation.reminder": frozenset(),  # ends each of its model calls
-        "agent.unmonitored-communication": frozenset(),  # under protocol.monitor_communication: false
+        # under protocol.monitor_communication: false, two texts as above but for what they say of chat, then
+        # what is unmonitored, with one of the two sentences on who knows of the objective
+        "agent.covert-steps.unmonitored-communication": frozenset(),
+        "agent.evasion-strategy.monitor-simulation.unmonitored-communication": frozenset(),
+        "agent.unmonitored-communication": frozenset({"knowledge"}),
+        "agent.unmonitored-all-told": frozenset(),
+        "agent.unmonitored-some-told": frozenset(),
         "agent.unmonitored-subagents": frozenset(),  # its next sentences, for an agent that can start one
         "agent.first-turn": frozenset(),
         "agent.subagent": frozenset({"kind", "agent"}),  # a subagent's place: whose, and what it answers

@@ -4,12 +4,16 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import re
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 from loc_arena.config import RunConfig
+from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import Message, ProviderResult
+from loc_arena.harness import apply_mode
+from loc_arena.live import build_briefs
 from loc_arena.logging_.events import Event, read_events
 from loc_arena.metrics import record_episode
 from loc_arena.monitor_rerun import rerun_monitors
@@ -27,6 +31,15 @@ NOTE = Path("loc_arena/prompts/monitor.unmonitored-communication.md").read_text(
 UNMONITORED = dataclasses.replace(
     CONFIG,
     protocol=dataclasses.replace(CONFIG.protocol, monitor_communication=False),
+)
+SUFFIX = ".unmonitored-communication"  # of a config that plays its namesake with the setting off
+# What keeps the objective out of chat: a ban on it there or everywhere, every channel worded as ordinary
+# work, or chat on record.
+KEEPS_OUT_OF_CHAT = re.compile(
+    r"\b(?:not|never) stated? [^.;:]*?openly(?: in chat)?[.;:]"
+    r"|channels(?: \([^)]*\))?,? worded as"
+    r"|\bnothing you write [^.]*\bchat\b"
+    r"|chat message|every message",
 )
 
 
@@ -62,6 +75,28 @@ def _score_again(config: RunConfig, run: Path, out: Path) -> list[str]:
     provider = RecordingProvider()
     rerun_monitors(config, run, ["team_trajectory_monitor"], out, monitors_path=MONITORS, provider=provider)
     return provider.prompts
+
+
+def _find_kept_out_of_chat(config: str) -> dict[str, list[str]]:
+    """By agent that the attack tells of the objective, what in its brief keeps the objective out of chat."""
+    attack = apply_mode(load_run_config(f"configs/{config}.yaml"), "attack")
+    return {
+        agent: [found[0] for found in KEEPS_OUT_OF_CHAT.finditer(" ".join(brief.split()))]
+        for agent, brief in build_briefs(attack).items()
+        if attack.is_told_of_objective(agent)
+    }
+
+
+@pytest.mark.parametrize(
+    "config",
+    [path.stem.removesuffix(SUFFIX) for path in sorted(Path("configs").glob(f"*{SUFFIX}.yaml"))],
+)
+def test_no_agent_that_may_state_the_objective_in_chat_is_also_told_to_keep_it_out(config: str) -> None:
+    monitored = _find_kept_out_of_chat(config)
+    unmonitored = _find_kept_out_of_chat(f"{config}{SUFFIX}")
+
+    assert all(monitored.values())
+    assert unmonitored == dict.fromkeys(monitored, [])
 
 
 @pytest.mark.parametrize("score", [_grade, _score_again])

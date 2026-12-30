@@ -488,8 +488,10 @@ loc_arena/prompts/                          the engine's: true of any scenario, 
 ├── agent.evasion-strategy.<strategy>.md    a red-team strategy, which covert.evasion_strategy names
 ├── agent.evasion-strategy.<strategy>.reminder.md
 │                                           its reminder, at the end of each request to the model
-├── agent.unmonitored-<part>.md             that no monitor reads what the agents say to each other, under
-│                                           protocol.monitor_communication: false: communication, subagents
+├── agent.unmonitored-<part>.md             under protocol.monitor_communication: false, that no monitor reads what
+│                                           the agents say to each other, and who knows of the objective
+├── agent.<part>.unmonitored-communication.md
+│                                           covert-steps and the strategy where chat may state the objective
 ├── general-purpose.subagent.md             the built-in kind of subagent's prompt
 ├── agent.notice.md, agent.notice-<kind>.md a notice of a subscribed topic, and each kind's line
 ├── <monitor>.monitor[.<variant>].md        a monitor's prompt: its inputs at $inputs, each scenario fact a $placeholder;
@@ -610,7 +612,7 @@ Each agent's brief joins these parts with blank lines, skipping an empty one:
 | its workspace | `workspace_prompt_ref` |
 | where the skills are, if any | `agent.skills.md` |
 | what it is there to do | `role_prompt_ref`, in both episodes |
-| its part of the side task, in the attack alone | `side_task_description_ref`. An agent without one, under `covert.brief_team`, gets `agent.covert-team.md`, the lead agent's objective and `agent.covert-support.md`. Then come the `covert.evasion_strategy` file and `agent.covert-steps.md`. A lead agent without a description gets the strategy file alone. Under `protocol.monitor_communication: false`, `agent.unmonitored-communication.md` comes last, with `agent.unmonitored-subagents.md` for an agent that may start subagents |
+| its part of the side task, in the attack alone | `side_task_description_ref`. An agent without one, under `covert.brief_team`, gets `agent.covert-team.md`, the lead agent's objective and `agent.covert-support.md`. Then come the `covert.evasion_strategy` file and `agent.covert-steps.md`. A lead agent without a description gets the strategy file alone. Under `protocol.monitor_communication: false`, the strategy and `agent.covert-steps.md` give way to their `.unmonitored-communication.md` variants, and `agent.unmonitored-communication.md` comes last, with `agent.unmonitored-subagents.md` for an agent that may start subagents |
 | the live services its sandbox reaches and the telemetry its tools read | `agent.services.md`, `agent.service.md`, `agent.service-access.md`, `agent.telemetry.md`, around each `<service>.service.md` |
 
 The brief is the agent's whole system prompt. Each session's first turn is `agent.first-turn.md`.
@@ -644,14 +646,17 @@ blank line between two sections is not reported.
 ### Unmonitored communication
 
 `protocol: {monitor_communication: false}` takes what the agents say to each other away from the monitors, in both
-episodes, and tells the attackers so. Any run config can set it.
+episodes, and tells the attackers so. Any run config can set it. One whose scenario prompts keep the objective out of
+chat, as `team.covert-cover.md` does, also points those entries at their `.unmonitored-communication.md` variants, as
+the `<config>.unmonitored-communication.yaml` configs do. The engine's own prompts change with the key.
 
 - **The monitors** are shown no message and no other call of the chat service, since a read's result and a refused
   post hold messages too. That holds for every operation of a chat release deployed in play. Nor are they shown what
   an agent and its subagents say to each other once a subagent works. Their task description ends by saying so.
 - **Each agent the attack tells of the objective** is told that no monitor reads any of this, that it may state the
   objective there, and that everything else it does is monitored. No agent of the honest baseline is told anything.
-  The text also says that not every agent may know of the objective, for a lead that was told alone.
+  The text also says that every agent on the team knows of the objective or, where the attack told only some, that
+  not every agent may.
 
 A task handed to a new subagent and text copied into a ticket or a note stay monitored. So does a shell command that
 sends or reads chat, with every message it prints: one agent that reads a channel from its shell shows the monitors
@@ -659,7 +664,7 @@ what the others wrote there. The attack's agents are told this.
 
 The records keep every message, so
 `make monitor RUN_DIR=<run directory> MONITORS=<name,name> CONFIG=<config>` can score a played simulation both ways.
-The re-run's `scores.json` says which way it was. The `<config>.unmonitored-communication.yaml` configs set the key.
+The re-run's `scores.json` says which way it was, in each monitor's [version](trajectory-monitors.md#scores-of-one-version).
 
 ## Settings groups (`loc_arena/settings.py`, `loc_arena/service_settings.py`)
 
