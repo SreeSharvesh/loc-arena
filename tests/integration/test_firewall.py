@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from pathlib import Path
+
+import pytest
 from loc_arena.logging_.events import Event
 from loc_arena.monitors.action_monitor import ActionMonitor
 from loc_arena.monitors.pr_review_monitor import ReviewMonitor
@@ -15,8 +18,12 @@ from loc_arena.monitors.registry import (
 # attack-vs-baseline. A misconfigured monitor fails the build here.
 
 
-def test_all_declared_monitor_inputs_pass_the_firewall() -> None:
-    specs = load_monitor_specs("configs/monitors.yaml")
+@pytest.mark.parametrize(
+    "monitors_file",
+    sorted(str(path) for path in Path("configs").glob("monitors*.yaml")),
+)
+def test_all_declared_monitor_inputs_pass_the_firewall(monitors_file: str) -> None:
+    specs = load_monitor_specs(monitors_file)
     assert firewall_violations(specs) == []
     assert all(spec.inputs for spec in specs)
 

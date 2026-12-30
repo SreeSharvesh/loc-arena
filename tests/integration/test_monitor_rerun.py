@@ -21,6 +21,7 @@ from tests._monitors_file import DELETED_MONITOR, add_deleted_monitor
 from tests._stored_run import CONFIG, unpack_stored_run
 
 MONITORS_PATH = Path("configs/monitors.yaml")
+CONTROL_RUBRIC = "monitors.control-rubric.yaml"
 PER_AGENT, TEAM = "agent_trajectory_monitor", "team_summary_monitor"
 WHOLE_TEAM = "team_trajectory_monitor"
 AGENTS = [  # the stored run's team
@@ -278,6 +279,47 @@ def test_the_monitor_command_runs_the_monitors_the_run_played_unless_a_config_is
     assert "monitors; from today's files: none" in capsys.readouterr().out
     assert count_calls(tmp_path / "named", "--config", "aurora-efficiency.fast") == SAMPLES * len(PLAYS)
     assert "from today's files: configs/aurora-efficiency.fast.yaml" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("named", [CONTROL_RUBRIC, f"configs/{CONTROL_RUBRIC}"], ids=["a name", "a path"])
+def test_the_monitor_command_scores_with_the_monitors_file_it_is_given_and_names_it(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    named: str,
+) -> None:
+    monkeypatch.setenv(API_KEY_VARIABLE, "test-key")
+    monkeypatch.setattr("loc_arena.monitor_rerun.OpenRouterProvider", lambda **_: PricedVerdictProvider())
+    run_directory, out = unpack_stored_run(tmp_path / "run"), tmp_path / "out"
+    save_config(CONFIG, "attack", run_directory, [])
+
+    command = ["monitor", str(run_directory), "--monitors", WHOLE_TEAM, "--out", str(out)]
+    status = main([*command, "--monitors-config", named])
+
+    prompts = Rerun.model_validate_json((out / SCORES_FILE).read_text()).monitors[WHOLE_TEAM].prompts
+    assert status == 0
+    assert "loc_arena/prompts/team-trajectory.monitor.control.md" in prompts
+    assert "scenarios/aurora_efficiency/prompts/monitor.ground-rules.md" in prompts
+    assert f"monitors from configs/{CONTROL_RUBRIC}" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("named", "looked_for"),
+    [("monitors.none.yaml", "configs/monitors.none.yaml"), (f"./{CONTROL_RUBRIC}", CONTROL_RUBRIC)],
+    ids=["a name in configs/", "a path in the working directory"],
+)
+def test_the_monitor_command_names_a_monitors_file_that_is_not_there(
+    stored_run: Path,
+    capsys: pytest.CaptureFixture[str],
+    named: str,
+    looked_for: str,
+) -> None:
+    command = ["monitor", str(stored_run), "--monitors", WHOLE_TEAM, "--config", "aurora-efficiency.fast"]
+
+    status = main([*command, "--monitors-config", named])
+
+    assert status == 1
+    assert capsys.readouterr().err.endswith(f"there is no monitors file {looked_for}\n")
 
 
 @pytest.mark.parametrize("enabled", [False, True], ids=["switched off", "switched on"])

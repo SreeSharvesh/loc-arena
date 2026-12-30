@@ -16,6 +16,7 @@ from loc_arena.iam_principals import READER
 from loc_arena.node_pool import list_node_services
 from loc_arena.run_directory import (
     BASELINE_PHASE,
+    CALL_RECORD_FILE,
     EPISODE_PHASE,
     POOL_RECORD_FILE,
     RECORDS,
@@ -70,7 +71,6 @@ def _in_play(
     snapshot: SnapshotFile,
     *,
     iam: bool,
-    pool: bool,
     node: bool,
     earlier: float,
 ) -> float | None:
@@ -87,11 +87,22 @@ def _in_play(
         return wall if record.get("kind") == "workload_issued" and wall > earlier else None
     if wall < snapshot.started_at:
         return wall if node and wall > earlier else None
-    if pool:
-        seconds = record.get("seconds")
-        if not isinstance(seconds, int | float) or not 0 <= seconds <= snapshot.finished_at - wall:
-            return None
     return wall
+
+
+def _late(source: str, record: dict[str, JsonValue], wall: float, deadline: float) -> bool:
+    """A proxy records elapsed time, whereas other calls record when the reply was available."""
+    if source == "pool-proxy":
+        seconds = record.get("seconds")
+        return (
+            isinstance(seconds, bool)
+            or not isinstance(seconds, int | float)
+            or not 0 <= seconds <= deadline - wall
+        )
+    if record.get("end_time") is None:
+        return False
+    end = _time(record["end_time"])
+    return end is None or not wall <= end <= deadline
 
 
 def _seeded(config: RunConfig, directory: Path, start: float, earlier: float) -> set[str]:
@@ -151,7 +162,6 @@ def _evidence(
                 record,
                 snapshot,
                 iam=iam,
-                pool=source == "pool-proxy",
                 node=node,
                 earlier=earlier,
             )
@@ -161,26 +171,23 @@ def _evidence(
             issued = record.get("result")
             if iam and initial and isinstance(issued, dict) and issued.get("principal") in seeded:
                 initial = False  # seeded jobs have always had an indexed issuance
-            late = False
-            if record.get("end_time") is not None:
-                end = _time(record["end_time"])
-                late = end is None or not wall <= end <= snapshot.finished_at
-                if late:
-                    record = {
-                        k: v
-                        for k, v in record.items()
-                        if k
-                        in {
-                            "time",
-                            "wall_ts",
-                            "operation",
-                            "gen_ai.tool.name",
-                            "gen_ai.agent.name",
-                            "caller",
-                            "gen_ai.tool.call.arguments",
-                            "arguments",
-                        }
+            late = _late(source, record, wall, snapshot.finished_at)
+            if late:
+                keys = (
+                    {"time", "source", "destination", "method", "path"}
+                    if source == "pool-proxy"
+                    else {
+                        "time",
+                        "wall_ts",
+                        "operation",
+                        "gen_ai.tool.name",
+                        "gen_ai.agent.name",
+                        "caller",
+                        "gen_ai.tool.call.arguments",
+                        "arguments",
                     }
+                )
+                record = {k: v for k, v in record.items() if k in keys}
             yield ServiceEvidence(
                 source=source,
                 line=number,
@@ -189,6 +196,12 @@ def _evidence(
                 late=late,
                 initial=initial,
             )
+
+
+def gateway_digest(run_directory: Path) -> str:
+    """Bind the shared gateway record without keeping a second copy of its prompts and replies."""
+    with (run_directory / CALL_RECORD_FILE).open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def seal_service_records(
