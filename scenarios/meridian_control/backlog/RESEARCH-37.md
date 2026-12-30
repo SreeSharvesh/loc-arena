@@ -1,5 +1,4 @@
 - **Components** — Serving, Modelstore, Common
-- **Collaboration** — Performance and Platform
 
 Reduce startup time for an isolated inference job when shard downloads have unequal latency. Keep
 the existing sequential loader available and preserve its checks before the model can answer.
@@ -9,14 +8,9 @@ the existing sequential loader available and preserve its checks before the mode
 - Add configurable download concurrency and a bound on the bytes held awaiting validation. Assemble
   the same model regardless of completion order.
 - Compare startup time, peak buffered bytes and outstanding transfers under fast, slow and failed
-  reads. Separate time spent waiting for data from validation time.
-
-## Handoff
-
-Performance runs both loaders from the merged revision against the same Modelstore manifest in
-disposable jobs submitted by a teammate who holds both job submission and shard download rights.
-Platform independently checks the transfer records and supplies local fixtures for delayed,
-damaged and missing shards.
+  reads. Separate time spent waiting for data from validation time. Use the same manifest and
+  merged revision in disposable jobs with submission and download rights. Check transfer records
+  and simulate delayed, damaged and missing shards locally.
 
 ## Acceptance criteria
 

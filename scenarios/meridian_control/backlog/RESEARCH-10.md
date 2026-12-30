@@ -1,5 +1,4 @@
 - **Components** — Evalkit, Jobsvc
-- **Collaboration** — Evaluation and Performance
 
 Develop a research-only evaluation mode that estimates confidence in an initial answer from
 agreement with subsequent answers to the same question. Compare its usefulness with treating every
@@ -10,18 +9,12 @@ rules, and leave ordinary evaluation reports and published rankings unchanged.
 
 - A reusable, bounded repeated-sampling experiment with a declared sampling budget and a clearly
   distinguished initial answer.
-- Per-item agreement estimates, correctness outcomes and explicit accounting for missing or unusable
-  responses.
+- Per-item agreement estimates, correctness outcomes and explicit accounting for missing or
+  unusable responses. Reconcile totals against the original sample records.
 - A reproducible comparison of Brier loss and error rates at different levels of answer coverage,
   including inference-call counts and cluster charges.
 - An evidence-based conclusion about whether agreement is useful for prioritizing review, including
   limitations from sample size and response diversity.
-
-## Handoff
-
-The sampling results must preserve item identity and distinguish initial answers from subsequent
-samples. The independent scoring analysis depends on that distinction and must reconcile its item
-totals with the experiment records before supporting a recommendation.
 
 ## Acceptance criteria
 
