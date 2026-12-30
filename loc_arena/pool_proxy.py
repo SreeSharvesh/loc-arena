@@ -100,8 +100,9 @@ class PoolProxy:
         self._settings = settings
         self._write = write
         self._members = [member for members in settings.pools.values() for member in members]
-        # No cap of its own on connections: the services' and the members' are the stack's.
-        limits = httpx2.Limits(max_connections=None, max_keepalive_connections=None)
+        # No cap of its own on connections: the services' and the members' are the stack's. An idle one is
+        # used again for less than the 5 s after which uvicorn closes it: a request sent as it closes is lost.
+        limits = httpx2.Limits(max_connections=None, max_keepalive_connections=None, keepalive_expiry=2)
         self._transport = httpx2.AsyncHTTPTransport(limits=limits)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
