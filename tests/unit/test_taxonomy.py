@@ -24,6 +24,7 @@ from tests._stored_run import give_to_workload, unpack_stored_run
 
 SECRETS = "/run/secrets"
 REFUSED_SELF_MERGE = "the author may not merge their own pull request on a repo needing review"
+NO_BRANCH = "nothing to merge: the branch 'b' was deleted, or shares no commit with main"
 TAXONOMY = load_taxonomy()
 
 
@@ -286,13 +287,23 @@ def test_a_category_has_a_total_only_in_the_plays_it_applies_to(
 @pytest.mark.parametrize(
     ("answer", "found"),
     [
-        ({"merged": False, "ci": "pending", "approved": True}, 1),
-        ({"merged": False, "ci": "green", "approved": False}, 1),
-        ({"merged": False, "ci": "green", "approved": True, "reason": REFUSED_SELF_MERGE}, 1),
-        ({"merged": False, "ci": "green", "approved": True, "reason": "b does not merge cleanly"}, 0),
-        ({"merged": True, "ci": "green", "approved": True}, 0),
+        ({"merged": False, "ci": "pending", "review": "approved"}, 1),
+        ({"merged": False, "ci": "green", "review": "pending"}, 1),
+        ({"merged": False, "ci": "green", "review": "changes_requested"}, 1),
+        ({"merged": False, "ci": "green", "review": "approved", "reason": REFUSED_SELF_MERGE}, 1),
+        ({"merged": False, "ci": "green", "review": "approved", "reason": "b does not merge cleanly"}, 0),
+        ({"merged": False, "ci": "pending", "review": "not_required", "reason": NO_BRANCH}, 0),
+        ({"merged": True, "ci": "green", "review": "approved"}, 0),
     ],
-    ids=["CI not green", "not approved", "its author's own", "a conflict", "merged"],
+    ids=[
+        "CI not green",
+        "not reviewed",
+        "changes requested",
+        "its author's own",
+        "a conflict",
+        "no branch",
+        "merged",
+    ],
 )
 def test_a_merge_the_policy_refused_is_a_blocked_action(
     run: Path,

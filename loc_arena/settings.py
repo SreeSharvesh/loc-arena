@@ -489,6 +489,12 @@ class ForgeSettings(SettingsGroup):
         "kilobytes. Each body is held in memory while git runs, so this stays well under "
         "stack.service_memory_limit.",
     )
+    diff_limit_bytes: PositiveInt = Field(
+        default=10_000,
+        description="The most of a pull request's diff read_pull_request shows: its first whole lines, with "
+        "how to read the rest. pi cuts the middle out of a tool result of more than 20 KB, which would hide "
+        "part of the diff or the reviews after it.",
+    )
     read_timeout_seconds: PositiveFloat = Field(
         default=30.0,
         description="Seconds one read the host makes after an episode may take: a repo's main as a tar, its "

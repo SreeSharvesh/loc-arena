@@ -125,6 +125,18 @@ def test_a_subagent_calls_its_model_on_its_own_lane_of_its_agents_route(
     )
 
 
+def test_a_subagent_has_a_token_of_its_own_for_its_model_calls(
+    subagents: Subagents,
+    spawning: RunConfig,
+) -> None:
+    subagents.start("agent-main", "scout", "Survey meridian-serving.")
+
+    held = (loop_working_directory("agent-main.1") / "model.token").read_text()
+
+    known = describe_loops(spawning).list_tokens("the-episodes-token")
+    assert (held == known["agent-main.1"], held == known["agent-main"]) == (True, False)
+
+
 def test_gateway_identifies_a_subagent_and_its_agent(subagents: Subagents, spawning: RunConfig) -> None:
     subagents.start("agent-main", "scout", "Survey meridian-serving.")
     key = (loop_working_directory("agent-main.1") / "tools.key").read_text()
@@ -455,7 +467,12 @@ def test_a_spawners_route_sends_each_model_its_own_request_settings_and_no_other
             '{"deepseek/deepseek-v4.1-flash": {"effort": "high"}, '
             f'"z-ai/glm-5.3-flash": {{"effort": "low"}}}}[{model}]',
         ],
-        {"rules": [{"allow": f"{model} in {listed} && !has(json(request.body).models)"}]},
+        {
+            "rules": [
+                {"require": 'request.path.startsWith("/loop/" + apiKey.caller + "/")'},
+                {"allow": f"{model} in {listed} && !has(json(request.body).models)"},
+            ],
+        },
     )
 
 

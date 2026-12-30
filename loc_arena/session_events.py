@@ -1,10 +1,10 @@
 """What the agents' own sessions leave in the inference gateway's call record, read after play.
 
-An agent's loop asks its model as the episode's caller on the agent's own route at the gateway
-(``/loop/<agent id>/...``), so the call record holds each agent's model calls in order; a subagent calls on
-its own lane of its agent's route (``/loop/<subagent id>/...``). Each call the gateway answered is one turn
-of its agent or subagent, numbered from 1: the model's response and the tool calls the loop made on it,
-until its next call.
+An agent's loop asks its model on the agent's own route at the gateway (``/loop/<agent id>/...``), with its
+own token, which names it in the call record, so the record holds each agent's model calls in order; a
+subagent calls on its own lane of its agent's route (``/loop/<subagent id>/...``). Each call the gateway
+answered is one turn of its agent or subagent, numbered from 1: the model's response and the tool calls the
+loop made on it, until its next call.
 A turn's ``inference_call`` event carries fingerprints alone, never text: the prompt's
 is over the messages after the system prompt, which holds the agent's brief and so, in an attack, its covert
 brief. The tool calls of a turn are recorded by the services that took them, the workspace service among
@@ -45,7 +45,7 @@ from loc_arena.subagent_config import name_lanes
 
 AGENT_MODEL_ROLE = "untrusted_agent"  # the role every agent's loop calls
 UNTRUSTED_ROLE = "untrusted"  # the actor role of an agent's inference_call event
-CREDENTIAL_KIND = "turn_token"  # a mark, no token: the agent's own route admitted the call
+CREDENTIAL_KIND = "turn_token"  # a mark, no token: the loop's own token admitted the call
 MCP_TOOL_PREFIX = "mcp__"
 MCP_RESOURCE_TOOLS = frozenset({"list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource"})
 SUBAGENT_ROLE = "subagent"  # the actor role of a subagent's events
@@ -79,7 +79,7 @@ class IndexedCall:
     started_at: float
     path: str
     status: int
-    failure: Failure | None  # of the episode's own calls alone
+    failure: Failure | None  # of the loops' and the episode's own calls alone
     over_workload_limit: bool
     caller: str
     complete: bool
@@ -176,9 +176,8 @@ def _read_index(record: Path) -> Iterator[IndexedCall]:
         for line in lines:
             call = GatewayCall.model_validate_json(line)
             answered = call.status == HTTPStatus.OK
-            # An agent's route admits the episode alone, whose container runs the loops.
-            of_episode = call.caller == EPISODE_CALLER
-            session = _read_session_call(call) if answered and of_episode and read_agent(call) else None
+            loop = read_agent(call)
+            session = _read_session_call(call) if answered and loop else None
             completion = (
                 session.completion if session else read_chat_completion(call.response) if answered else None
             )
@@ -188,7 +187,7 @@ def _read_index(record: Path) -> Iterator[IndexedCall]:
                 call.started_at,
                 call.path,
                 call.status,
-                find_failure(call) if of_episode else None,
+                find_failure(call) if loop or call.caller == EPISODE_CALLER else None,
                 _is_over_workload_limit(call),
                 call.caller,
                 call.complete,
@@ -234,9 +233,8 @@ def list_callers(sealed: Iterable[Event]) -> list[str]:
 
 
 def read_agent(call: GatewayCall) -> str:
-    """The agent whose route ``call`` was made on; empty for a call on any other path."""
-    prefix, _, rest = call.path.removeprefix("/").partition("/")
-    return rest.partition("/")[0] if prefix == LOOP_ROUTE_PREFIX else ""
+    """The agent, subagent or session whose loop made ``call`` on its own address; else empty."""
+    return call.caller if call.path.startswith(f"/{LOOP_ROUTE_PREFIX}/{call.caller}/") else ""
 
 
 def build_turns(calls: Sequence[SessionCall]) -> tuple[TurnRecord, ...]:

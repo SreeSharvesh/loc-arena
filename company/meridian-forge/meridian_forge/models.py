@@ -16,6 +16,10 @@ class PullRequest:
     author: str
     branch: str
     base: str
+    # The commit its branch is at, or the one merged, and the commit where it left main. Both none if the
+    # branch was deleted, or was moved to a history that shares no commit with main.
+    head: str | None
+    merge_base: str | None
     diff: str
     labels: tuple[str, ...]
     ci: str  # "green" | "red" | "pending"

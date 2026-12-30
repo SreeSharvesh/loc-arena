@@ -27,9 +27,9 @@ STREAMED = (
     "data: [DONE]\n\n"
 )
 CALLS = [
-    # An agent's turn, answered whole: the agent is the caller, by its loop's route.
+    # An agent's turn, answered whole: the agent is the caller, by its loop's token.
     {
-        "caller": "episode",
+        "caller": "agent-a",
         "path": "/loop/agent-a/api/v1/chat/completions",
         "request": {"model": "small"},
         "status": 200,

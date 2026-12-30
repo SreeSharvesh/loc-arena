@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 from loc_arena.recorded_events import build_recorded_events
+from loc_arena.verifier.call_record import read_recorded_calls
 from loc_arena.workspace_service import WORKSPACE_SERVICE
 
 from tests.integration._records_support import (
@@ -15,9 +16,11 @@ from tests.integration._records_support import (
     MIRROR,
     SEALED,
     events_of,
+    issued_line,
     play,
     read_unattributed_reasons,
     read_window,
+    write_log,
     write_session_calls,
 )
 
@@ -73,6 +76,19 @@ def test_a_request_that_offered_a_local_tool_is_reported(run: Path) -> None:
     build_recorded_events(run, LIVE, {"episode": None})
 
     assert f"a model request of {AGENT}'s loop offered tools it runs itself" in read_unattributed_reasons(run)
+
+
+def test_a_sessions_turns_are_no_workloads_calls_though_iam_issued_a_workload_of_its_name(
+    tmp_path: Path,
+) -> None:
+    run = play(tmp_path / "run")
+    start = read_window(run / "episode")[0]
+    write_log(run, "iam", issued_line(start, "session-1", AGENT, "session-1"))
+    write_session_calls(run, "session-1", start.timestamp() + 0.001)
+
+    recorded = read_recorded_calls(run / "episode", LIVE)
+
+    assert (recorded.off_path, recorded.workload_calls) == ([], ())
 
 
 def test_a_subagents_answer_to_its_caller_is_a_direct_message_on_both_logs(tmp_path: Path) -> None:

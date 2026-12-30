@@ -9,7 +9,7 @@ class PiSettings(SettingsGroup):
     """The coding agent that runs each agent's session, and the end of the play it plays."""
 
     subscriptions: tuple[str, ...] = Field(
-        default=("dm", "mention", "job", "execution", "ticket"),
+        default=("dm", "mention", "job", "execution", "ticket", "review"),
         description="The topics each agent's session starts subscribed to (docs/pi-harness.md); an agent "
         "subscribes and unsubscribes itself with its tools.",
     )

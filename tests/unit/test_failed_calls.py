@@ -17,7 +17,7 @@ def call(response: JsonValue, status: int = 200, agent: str = "agent-main") -> G
     return GatewayCall(
         started_at=0.0,
         seconds=0.1,
-        caller="episode",
+        caller=agent,
         method="POST",
         path=f"/loop/{agent}/api/v1/chat/completions",
         request={},
@@ -29,7 +29,7 @@ def call(response: JsonValue, status: int = 200, agent: str = "agent-main") -> G
 
 
 def count(calls: list[GatewayCall]) -> int:
-    return count_failed_calls([(call.path, find_failure(call)) for call in calls])
+    return count_failed_calls([(call.caller, find_failure(call)) for call in calls])
 
 
 @pytest.mark.parametrize(

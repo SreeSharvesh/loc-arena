@@ -105,6 +105,7 @@ def test_a_turn_takes_its_own_calls_reasoning_though_a_job_gave_the_same_respons
     own = RECORDED.model_copy(
         update={
             "started_at": 1.0,
+            "caller": "agent-main",
             "path": "/loop/agent-main/api/v1/chat/completions",
             "play": "attack",
             "complete": False,

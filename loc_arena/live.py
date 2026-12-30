@@ -42,7 +42,6 @@ from loc_arena.npcs.coworker import (
     run_coworker,
     run_world_activity,
 )
-from loc_arena.npcs.reviewer import Reviewer
 from loc_arena.own_sessions import play_own_sessions
 from loc_arena.pi_session import SessionEnd
 from loc_arena.play_end import PlayEnd, seal_play_end
@@ -297,7 +296,7 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
         forge = open_forge(config, seed, workdir / FORGE_COPY)
         activity = apply_world_activity(forge, workdir / FORGE_COPY, repos, config.settings.forge.commit_date)
         run_coworker(edge, recorder)
-        run_world_activity(recorder, activity, Reviewer(), repos)
+        run_world_activity(recorder, activity, repos)
 
     subagents = _open_subagents(config, workdir, code_services)
     spend = PlaySpend(
