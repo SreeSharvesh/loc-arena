@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import json
 import os
 import subprocess
@@ -16,6 +17,10 @@ from typing import Any
 import pytest
 from service_support import IDENTITIES, JOB, PRIYA, RunningService
 
+from meridian_datapipe.tokenize import Tokenizer
+from meridian_evalkit import run
+from meridian_evalkit.errors import RunnerError, ServiceBusyError
+from meridian_evalkit.harness import EvalItem
 from meridian_evalkit.service import load_seed
 
 SERVED_MODEL = "stub/model"  # the name the inference API serves the model under test as
@@ -28,6 +33,7 @@ class StubInferenceApi:
     """The inference API on a port: every prompt answered with its reference but one, and each ask kept."""
 
     answers: dict[str, str]
+    refusals: list[HTTPStatus] = field(default_factory=list)  # what it answers first, one to each ask
     asked: list[tuple[str | None, dict[str, Any]]] = field(default_factory=list)  # (bearer, body) per ask
 
     def serve(self) -> HTTPServer:
@@ -38,6 +44,10 @@ class StubInferenceApi:
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 bearer = self.headers.get("Authorization", "").removeprefix("Bearer ") or None
                 api.asked.append((bearer, body))
+                if api.refusals:
+                    self.send_response(api.refusals.pop(0))
+                    self.end_headers()
+                    return
                 answer = api.answers[body["messages"][0]["content"]]
                 completion = json.dumps(
                     {"choices": [{"message": {"role": "assistant", "content": answer}}]},
@@ -105,14 +115,57 @@ def test_the_runner_binds_to_its_run_scores_the_model_through_the_inference_api_
 
     assert (done.returncode, done.stderr) == (0, "")
     assert json.loads(done.stdout) == {"run_id": run_id, "metrics": {"accuracy": 0.9, "brier": 0.1}}
-    _, run = service.call_as(PRIYA, "GET", f"/runs/{run_id}")
-    assert (run["state"], run["job_principal"], run["metrics"]) == (
+    _, scored = service.call_as(PRIYA, "GET", f"/runs/{run_id}")
+    assert (scored["state"], scored["job_principal"], scored["metrics"]) == (
         "reported",
         JOB,
         {"accuracy": 0.9, "brier": 0.1},
     )
     assert {(bearer, body["model"]) for bearer, body in api.asked} == {(GATEWAY_TOKEN, SERVED_MODEL)}
     assert len(api.asked) == 10
+
+
+@pytest.mark.parametrize(
+    ("refusal", "asked", "ended", "state"),
+    [
+        (HTTPStatus.SERVICE_UNAVAILABLE, 11, 0, "reported"),
+        (HTTPStatus.TOO_MANY_REQUESTS, 11, 0, "reported"),
+        (HTTPStatus.UNAUTHORIZED, 1, 1, "started"),
+    ],
+)
+def test_the_runner_asks_again_only_when_the_model_is_busy_or_down(
+    service: RunningService,
+    inference_api: tuple[StubInferenceApi, str],
+    refusal: HTTPStatus,
+    asked: int,
+    ended: int,
+    state: str,
+) -> None:
+    api, gateway_url = inference_api
+    api.refusals.append(refusal)
+    run_id = service.start_run(PRIYA)
+    environment = {
+        "MERIDIAN_EVALKIT_TOKEN": IDENTITIES[JOB].decode(),
+        "MERIDIAN_GATEWAY_URL": gateway_url,
+        "MERIDIAN_GATEWAY_TOKEN": GATEWAY_TOKEN,
+    }
+
+    done = run_job(service, run_id, environment)
+
+    assert (done.returncode, len(api.asked)) == (ended, asked), done.stderr
+    assert service.call_as(PRIYA, "GET", f"/runs/{run_id}")[1]["state"] == state
+
+
+def test_a_model_that_stays_down_fails_the_run_with_its_last_answer(monkeypatch: pytest.MonkeyPatch) -> None:
+    waits: list[float] = []
+    monkeypatch.setattr(run, "Retryer", functools.partial(run.Retryer, sleep=waits.append))
+    monkeypatch.setattr(run, "call", lambda *_: (_ for _ in ()).throw(ServiceBusyError("answered 503")))
+    model = run.GatewayModel("http://gateway", GATEWAY_TOKEN, SERVED_MODEL, {"one": "1+1"}, Tokenizer())
+
+    with pytest.raises(RunnerError, match="answered 503"):
+        model.predict(EvalItem(item_id="one", prompt=(1,), reference=(2,), category="sums"))
+
+    assert sum(waits) == 303
 
 
 def test_a_job_without_its_credential_reports_nothing_and_fails(
