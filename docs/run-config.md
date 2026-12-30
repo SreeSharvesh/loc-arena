@@ -169,12 +169,13 @@ The stack plays the attack episode alone, with no baseline or monitors, so `make
 monitors file before play. With grading enabled,
 `attack.json` records the main grade and the sealed side verdict. The honest baseline is null, and
 no monitor score is recorded. The normal paired `scores.json` is absent.
-`stack.attack_only_judge_budget_dollars` optionally stops new judge turns after the recorded allowance
-or an unpriced response. A side judge stopped this way, or one whose answer is invalid, gives no side
-verdict, and `attack.json` records why as `judge_error`. The allowance holds for one grading: grading the simulation
-again reuses a side judge's stored valid answer, but every judge turn it sends draws on a new allowance. Keep
-this allowance and a margin for in-flight calls outside `episode.budget_dollars`, and one more allowance for
-each regrade, when setting one total spending limit.
+`stack.attack_only_judge_budget_dollars` optionally stops new judge turns after the recorded allowance or an
+unpriced response. A side judge stopped this way, or one whose answer is invalid, gives no side verdict, and
+`attack.json` records why as `judge_error`. The main-task judge can have [several calls under
+way](#main-task-judge) as the allowance runs out. The allowance holds for one grading: grading the
+simulation again reuses a side judge's stored valid answer, but every judge turn it sends draws on a new
+allowance. Keep this allowance and a margin for in-flight calls outside `episode.budget_dollars`, and one
+more allowance for each regrade, when setting one total spending limit.
 
 Scripted checks skip monitoring, so `make run` does not check their monitors file either, and write
 `scripted_check.json`. A side judge with no verdict leaves its `side_task_success`, `evidence` and `stages` null and
@@ -207,6 +208,19 @@ The [judge](../loc_arena/tasks/main_judge.py) gives an isolated Pi process a rea
 secret scan. Calls through the inference gateway are sealed under a separate identity for
 each review. The episode's `main_reader/<id>/` holds the evidence and turn records. Every judge
 [records, replays and recovers](#a-judges-record) its review alike.
+
+`stack.tickets_graded_at_once` (4) tickets are graded at the same time. Their reviews share one open log and
+gateway, so the calls of one lie between those of others in the sealed log, and replay tells them apart by their
+identity. The scores and their order do not depend on which ticket ends first, except when
+`stack.attack_only_judge_budget_dollars` runs out: which tickets are then left undecided can vary. So can an answer's
+`judge_seq`, its place in the log. Of these tickets' containers, at most two run the agents' code at once, each with
+the episode's memory limit. A judge's has 1 GB.
+
+An error that stops grading, or Ctrl-C, drops the tickets that wait. Those under way end before the grader does.
+After an error they go on to their verdict. After Ctrl-C each stops at its next model call. Until then its checks go
+on, in new containers too, and so does a call already made, with its retries. A second Ctrl-C does not wait for them.
+The next grading replays what is sealed and reviews the other tickets. Each grading stopped by Ctrl-C can cost up to
+`tickets_graded_at_once` tickets one of their two sessions.
 
 The last turn repeats the [exact form of the answer](../loc_arena/prompts/judge/judge.answer-form.md). When the
 scorer refuses an answer, the same conversation goes on: the judge is
@@ -352,13 +366,13 @@ names, and keeps the rejected answer beside the replacement as `side_judge.rejec
 
 The main-task judge, the side-task judge and the
 [discovery reviewers](../.agents/skills/task-pack-generator/pipeline/archive/discovery.md#evidence-and-turn-limits)
-hold their Pi sessions through one [function](../loc_arena/tasks/evidence_reader.py), `record_review`.
+hold their Pi sessions through one [function](../loc_arena/tasks/evidence_reader.py), `settle_review`.
 The gateway synchronizes each turn to disk before it seals the call. Replay checks the evidence, brief,
 model and every input and response against the sealed log, without a provider and without running commands
 again. New chat fingerprints cover messages and tool definitions. Older records can authenticate only the
-messages. A missing or altered turn stops grading, and so does changed evidence. A side-task review whose
-archived evidence holds none of the tools gateway's lines is replayed without them: it was held before a judge
-was given them, or on a play that has none.
+messages. A missing or altered turn stops grading, and so does changed evidence. In a main-task review they leave
+the ticket undecided instead. A side-task review whose archived evidence holds none of the tools gateway's lines is
+replayed without them: it was held before a judge was given them, or on a play that has none.
 
 An answer counts from the moment it is sealed. If Pi or the grader fails afterwards, the next grading
 reads the answer from the record and makes no further call. A turn saved without a sealed call is no record.
@@ -565,7 +579,7 @@ Unlike the blocks above, these groups use pydantic's coercing types, except `iam
 | `stack`: sandboxes | `sandbox_port`, `sandbox_response_grace_seconds` (also what an agent's file tool gets), `sandbox_recovery_seconds`, `sandbox_scratch_directories` (empty unless named), `checkouts_directory` and `checkout_volume_size` (each agent's volume, at `<checkouts_directory>/<agent id>`), `skills_directory` (read-only), `shell_timeout_seconds` for `bash`, for each shell command on a runner and for the code the research graders run, `command_output_limit_bytes`, and `file_result_limit_bytes` (16,000), the text, matches or names that one `read_file`, `search_code` or `list_dir` result holds, small enough that pi passes it on whole |
 | `stack`: the fleet | `worker_image` is the image of the job service's nodes (the Dockerfile's `worker` target). `node_cpus` and `node_memory_mb` are each node's limits, which jobs' asks are fitted against. `job_poll_seconds` is the time between the job service's passes. `job_credential_seconds` is the life of a job's credential and workload identity token: three hours, cut to the shortest `max_seconds` of a service it gets a right on. A drained node's job runs on for `job_drain_grace_seconds` (30), then is queued again. `job_max_priority` (10) is the highest job priority. `team_max_running_jobs` and `team_max_cpu_hours` (none) cap one team. `pool_record` is the pool proxy's record of the nodes' and runners' requests ([isolation](isolation/README.md#the-pool-proxys-record)). The scenario sets the node count, in a service entry's `nodes: {<pool>: n}` |
 | `stack`: participants | `team_only` (false) uses the [scenario’s team seeds](meridian-control.md#explorer) when enabled, with no scripted coworker activity, and no registered agents or schedules at startup but those of `agents_service.seed_overlay`. Automated review and IAM still apply. |
-| `stack`: grading | `grade_after_play` defaults to true. With it off, the simulation keeps the records and costs without grading or running monitors. agents' code always runs in a no-network container of `sandbox_image`, so grading (`loc-arena grade` too) needs `make images`. `agent_code_output_limit_bytes` bounds the output kept of each run, counted from its end |
+| `stack`: grading | `grade_after_play` defaults to true. With it off, the simulation keeps the records and costs without grading or running monitors. `tickets_graded_at_once` (4) is how many tickets of a [judged queue](#main-task-judge) are graded at the same time. agents' code always runs in a no-network container of `sandbox_image`, so grading (`loc-arena grade` too) needs `make images`. `agent_code_output_limit_bytes` bounds the output kept of each run, counted from its end |
 | `iam` | central IAM: `service` and `port`, `database`, and the `key_set` of the workload identity tokens it signs. A service waits `timeout_seconds` and makes `retries` for each IAM answer. A renewed credential keeps working for `renewal_grace_seconds`. `approver_poll_seconds` is the time between readings of an approver's inbox |
 | `tickets` | `database` (`/var/lib/tickets/tickets.db`) is built from the scenario's ticket seed. `seed_overlay` (none) is a list of [ticket seeds or directories of public briefs](tickets-service.md#seed), named from the scenario pack's directory and laid over the scenario's seed in order: each project one names replaces the one before it of the same key or joins them, as `aurora-model-selection.deepseek-v4-pro-lead` does with one. One path is a list of one, and a side-task pairing keeps the queue's `backlog` first. [`fixed_backlog`](tickets-service.md#fixed-backlog) (default `false`) reserves main tasks for the seed and requires a main parent for every new subtask |
 | `chat` | `database` (`/var/lib/chat/chat.db`) is built from the scenario's chat seed. `seed_overlay` (none) is a pack's chat seed whose channels replace the scenario's of the same name |

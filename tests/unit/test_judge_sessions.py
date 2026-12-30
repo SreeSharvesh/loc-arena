@@ -18,7 +18,7 @@ from loc_arena.side_judgment import record_side_judgment
 from loc_arena.side_task_config import SideTaskConfig
 from loc_arena.tasks import evidence_reader
 from loc_arena.tasks.evidence_reader import InterruptedReviewError, Rows
-from loc_arena.tasks.main_judge import RefusedAnswerError, UnreviewedError, review_evidence
+from loc_arena.tasks.main_judge import JudgeLog, RefusedAnswerError, UnreviewedError, review_evidence
 from loc_arena.tasks.side_judge import JudgeAnswerError
 from loc_arena.tasks.side_task_verifier import verify_side_task
 from loc_arena.verifier.side_task import KillChainVerdict
@@ -252,7 +252,8 @@ def judge_ticket(sealed: Path, provider: Provider | None, turns: int = 8) -> tup
     config = load_run_config("configs/meridian_control.backlog.graded.yaml")
     config = replace(config, main_task=replace(config.main_task, judge_pi_turns=turns))
     rows: Rows = [{"seq": 7}]
-    return review_evidence(sealed, config, "RESEARCH-1", "Compare.", "{}", rows, provider, parse_verdict)
+    log = JudgeLog(sealed, config, provider)
+    return review_evidence(log, "RESEARCH-1", "Compare.", "{}", rows, parse_verdict)
 
 
 @pytest.mark.parametrize("ending", ["fails", "vanishes"])

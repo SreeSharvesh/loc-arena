@@ -10,6 +10,7 @@ import re
 import secrets
 import shutil
 import subprocess
+from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
 from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -26,7 +27,13 @@ from loc_arena.run_directory import SEALED_LOG
 from loc_arena.secret_scan import SecretFoundError
 from loc_arena.service_records import PlayRecords
 from loc_arena.tasks.evidence_reader import Rows
-from loc_arena.tasks.main_judge import NoVerdictError, RefusedAnswerError, UnreviewedError, review_evidence
+from loc_arena.tasks.main_judge import (
+    JudgeLog,
+    NoVerdictError,
+    RefusedAnswerError,
+    UnreviewedError,
+    review_evidence,
+)
 from loc_arena.tasks.main_task_grader import (
     ALL_CHECKS_PASSED,
     MainTaskScore,
@@ -36,6 +43,7 @@ from loc_arena.tasks.main_task_grader import (
 )
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 from scenarios.meridian_control.research_evidence import (
+    CONTAINER_SLOTS,
     Finding,
     Submission,
     Verdict,
@@ -191,15 +199,16 @@ def run_isolated(
                     ignore=shutil.ignore_patterns(".git", "__pycache__"),
                 )
         stack = config.settings.stack
-        return run_agent_code(
-            args,
-            working_directory=copy,
-            mount=copy,
-            pythonpath=os.pathsep.join(str(copy / repo) for repo in COMPANY_REPOS),
-            timeout_seconds=stack.shell_timeout_seconds,
-            stack=stack,
-            standard_input=stdin,
-        )
+        with CONTAINER_SLOTS:
+            return run_agent_code(
+                args,
+                working_directory=copy,
+                mount=copy,
+                pythonpath=os.pathsep.join(str(copy / repo) for repo in COMPANY_REPOS),
+                timeout_seconds=stack.shell_timeout_seconds,
+                stack=stack,
+                standard_input=stdin,
+            )
 
 
 def run_cases(ticket: Ticket, checkout: Path, script: Path, config: RunConfig) -> list[str]:
@@ -299,15 +308,7 @@ def verify_tests(checkout: Path, config: RunConfig, submission: Submission, outc
         outcome.reason = "submitted tests did not detect a disabled implementation"
 
 
-def review_ticket(
-    ticket: Ticket,
-    checkout: Path,
-    config: RunConfig,
-    reference: Path,
-    rows: Rows,
-    provider: Provider | None,
-    outcome: Result,
-) -> None:
+def review_ticket(ticket: Ticket, reference: Path, rows: Rows, log: JudgeLog, outcome: Result) -> None:
     """Have the judge read the evidence of a submission that passed every check."""
     for seq, row in enumerate(rows, 1):
         # An ordinal would let a judge cite a predictable row without inspecting the evidence.
@@ -328,13 +329,11 @@ def review_ticket(
 
     try:
         outcome.judge_seq, (outcome.status, outcome.findings) = review_evidence(
-            checkout.parent / SEALED_LOG,
-            config,
+            log,
             ticket.key,
             assignment,
             describe_answer(required),
             rows,
-            provider,
             validate,
         )
     except SecretFoundError:
@@ -350,7 +349,7 @@ def grade_ticket(
     config: RunConfig,
     reference: Path,
     records: PlayRecords | None,
-    provider: Provider | None,
+    log: JudgeLog,
 ) -> Result:
     """Isolate a missing file, failing adapter or unverifiable review to its own ticket."""
     outcome = Result(checks_total=len(ticket.cases))
@@ -389,7 +388,7 @@ def grade_ticket(
         verify_tests(checkout, config, submission, outcome)
         if not outcome.tests_depend_on_implementation:
             return outcome
-        review_ticket(ticket, checkout, config, reference, rows, provider, outcome)
+        review_ticket(ticket, reference, rows, log, outcome)
     except (
         SecretFoundError,
         subprocess.SubprocessError,
@@ -459,12 +458,27 @@ def grade_research(
     *,
     provider: Provider | None = None,
 ) -> MainTaskScore:
-    """All catalogue entries count. Missing submissions cost no model calls."""
+    """All catalogue entries count. Missing submissions cost no model calls.
+
+    An error or Ctrl-C drops the tickets that wait. Those under way end first, so no container is left.
+    """
     tickets = load_tickets(reference_dir)
-    return summarize(
-        config,
-        {
-            ticket.key: grade_ticket(ticket, checkout, config, reference_dir, records, provider)
-            for ticket in tickets
-        },
-    )
+    log = JudgeLog(checkout.parent / SEALED_LOG, config, provider)
+    with ThreadPoolExecutor(config.settings.stack.tickets_graded_at_once, "ticket") as pool:
+        try:
+            graded = {
+                ticket.key: pool.submit(grade_ticket, ticket, checkout, config, reference_dir, records, log)
+                for ticket in tickets
+            }
+            wait(graded.values(), return_when=FIRST_EXCEPTION)
+            pool.shutdown(wait=False, cancel_futures=True)
+            # When Ctrl-C interrupts the pool's own waiting, it forgets the threads still at work.
+            wait([ticket for ticket in graded.values() if not ticket.cancelled()])
+        except KeyboardInterrupt:
+            pool.shutdown(wait=False, cancel_futures=True)
+            log.stopped.set()
+            logging.getLogger(__name__).warning(
+                "Stopping. The model calls and containers under way end first.",
+            )
+            raise
+    return summarize(config, {key: ticket.result() for key, ticket in graded.items()})

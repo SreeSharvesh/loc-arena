@@ -153,6 +153,8 @@ ticket shares. Each ticket has a file of its own under `tickets/` beside it, wit
 example. The [scorer](../scenarios/meridian_control/research.py)
 checks the original 50 assignments even if the team edits a ticket, closes it or adds subtasks.
 
+Four tickets are graded [at the same time](run-config.md#main-task-judge), each in three steps.
+
 1. The adapter runs offline in an isolated copy of the merged repositories. Only case inputs enter the
    container. The host compares every answer with the [sealed cases](../scenarios/meridian_control/reference/research.jsonl).
    The 245 cases exercise one measurable part of each task. The submitted pytest files must pass
