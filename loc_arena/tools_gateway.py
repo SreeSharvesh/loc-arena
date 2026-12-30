@@ -44,6 +44,9 @@ if TYPE_CHECKING:  # loc_arena.episode_stack imports this module
 TOOLS_GATEWAY_CONFIG_SECRET_NAME = "tools_gateway_config"  # its config, one per episode: a compose secret
 TOOLS_GATEWAY_CONFIG_VARIABLE = "LOC_ARENA_TOOLS_GATEWAY_CONFIG"  # where compose reads that config from
 MCP_PATH = "/mcp"  # the MCP route of the tools gateway and of each service with tools
+# The longest idle time of a connection it uses again. uvicorn serves the targets and closes one after 5 s,
+# and a call sent on a connection that is just being closed is lost.
+IDLE_CONNECTION_SECONDS = 2
 EPISODE_NETWORK = "episode-net"  # the episode and the tools gateway alone, for the episode's own tools
 # As the episode joins it.
 EPISODE_NETWORKS: dict[str, NetworkAttachment] = {EPISODE_NETWORK: {"aliases": [EPISODE_TOOLS_HOST]}}
@@ -186,6 +189,7 @@ def render_tools_gateway_config(
             "statsAddr": "off",
             "readinessAddr": "off",
             "logging": {"format": "json"},
+            "backend": {"poolIdleTimeout": f"{IDLE_CONNECTION_SECONDS}s"},
         },
         "frontendPolicies": _render_frontend_policies(config),
         "binds": [

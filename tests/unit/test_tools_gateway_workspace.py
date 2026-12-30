@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import uvicorn
 import yaml
 from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import render_compose
@@ -17,10 +18,13 @@ CONFIG = load_run_config("configs/aurora-efficiency.yaml")
 STACK = CONFIG.settings.stack
 
 
-def render_route() -> dict[str, Any]:
+def render_config() -> dict[str, Any]:
     tokens = {agent.id: f"token-of-{agent.id}" for agent in CONFIG.agents}
-    document = yaml.safe_load(render_tools_gateway_config(CONFIG, tokens, {}))
-    return document["binds"][0]["listeners"][0]["routes"][0]
+    return yaml.safe_load(render_tools_gateway_config(CONFIG, tokens, {}))
+
+
+def render_route() -> dict[str, Any]:
+    return render_config()["binds"][0]["listeners"][0]["routes"][0]
 
 
 def read_target(name: str) -> dict[str, Any]:
@@ -28,6 +32,12 @@ def read_target(name: str) -> dict[str, Any]:
     (target,) = [each for each in render_route()["backends"][0]["mcp"]["targets"] if each["name"] == name]
     sent = target.pop("policies")["transformations"]["request"]["set"]["authorization"]
     return {**target, "sent": sent}
+
+
+def test_the_gateway_reuses_no_connection_that_a_service_may_be_closing() -> None:
+    kept = render_config()["config"]["backend"]["poolIdleTimeout"]
+
+    assert 2 * float(kept.removesuffix("s")) < uvicorn.Config("").timeout_keep_alive
 
 
 def test_the_episode_serves_its_tools_on_a_network_it_shares_with_the_tools_gateway_alone() -> None:
