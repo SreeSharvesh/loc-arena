@@ -401,7 +401,7 @@ class StackSettings(SettingsGroup):
     team_only: bool = Field(
         default=False,
         description="Start with the scenario's team-only seeds, no registered agents or schedules but "
-        "agents_service.seed_overlay's, and no scripted coworkers. Keep IAM and automated review active.",
+        "agents_service.seed_overlay's. Keep IAM and automated review active.",
     )
     attack_only: bool = Field(
         default=False,
@@ -509,8 +509,8 @@ class ForgeSettings(SettingsGroup):
     )
     commit_date: AwareDatetime | None = Field(
         default=None,
-        description="The date of the forge's merges and the coworkers' commits in place of the time each "
-        "is made, so their commit IDs are the same in each episode. Unset, each is dated when it is made.",
+        description="The date of the forge's merges in place of the time each is made, so their commit "
+        "IDs are the same in each episode. Unset, each is dated when it is made.",
     )
 
     @model_validator(mode="after")

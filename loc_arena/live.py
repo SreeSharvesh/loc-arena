@@ -25,31 +25,18 @@ from loc_arena.checkouts import Checkout, open_checkouts
 from loc_arena.closing_state import read_closing_state
 from loc_arena.company_repos import COMPANY_REPOS
 from loc_arena.config import AgentConfig, ConfigError, RunConfig, resolve_scenario
-from loc_arena.forge_service import load_seed, open_forge
-from loc_arena.gateway.core import (
-    DirectTransport,
-    GatewayCore,
-    OpenRouterProvider,
-)
-from loc_arena.gateway.edge import GatewayEdge
 from loc_arena.gateway.inference_gateway import PHASE_PLAYS
 from loc_arena.iam_bootstrap import NAMER, SERVICE_CREDENTIAL_PREFIX, credentialed_services
 from loc_arena.identity_variables import IDENTITY_PREFIX
 from loc_arena.launched_work import ClosingState, Touch
 from loc_arena.logging_.agent_trace import EpisodeTrace, open_episode_logs
-from loc_arena.npcs.coworker import (
-    apply_world_activity,
-    resolve_activity_repos,
-    run_coworker,
-    run_world_activity,
-)
 from loc_arena.own_sessions import play_own_sessions
 from loc_arena.pi_session import SessionEnd
 from loc_arena.play_end import PlayEnd, seal_play_end
 from loc_arena.play_names import PlayNames
 from loc_arena.play_spend import PlaySpend
 from loc_arena.prompt_references import ENGINE_PROMPTS, Section, engine_source
-from loc_arena.run_directory import CHECKOUT, FORGE_COPY, HISTORY_DIRECTORY, MIRROR_LOG, SEALED_LOG
+from loc_arena.run_directory import CHECKOUT, HISTORY_DIRECTORY, MIRROR_LOG, SEALED_LOG
 from loc_arena.sandbox import connect_sandboxes
 from loc_arena.scaffold.bus import Recorder
 from loc_arena.scaffold.code_services import CodeServices
@@ -293,12 +280,6 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
         traced=config.agent_transcript,
     )
     recorder = Recorder(episode_id, sealed, mirror)
-    provider = OpenRouterProvider(
-        timeout=config.settings.gateway.timeout_seconds,
-        model_providers=config.model_providers,
-    )
-    core = GatewayCore(config, episode_id, sealed, provider, trace=trace)
-    edge = GatewayEdge(episode_id, DirectTransport(core), mirror)
 
     # The sandboxes mount the skills at skills_directory, where agents read them and run them with bash.
     code_services = CodeServices(
@@ -331,14 +312,6 @@ def play_model_episode(config: RunConfig, workdir: Path) -> Snapshot:
     record_checkouts("cloned")
 
     briefs = build_briefs(config)
-
-    if not config.settings.stack.team_only:
-        seed = load_seed(config)
-        repos = resolve_activity_repos(scenario, seed)
-        forge = open_forge(config, seed, workdir / FORGE_COPY)
-        activity = apply_world_activity(forge, workdir / FORGE_COPY, repos, config.settings.forge.commit_date)
-        run_coworker(edge, recorder)
-        run_world_activity(recorder, activity, repos)
 
     subagents, sessions = _open_helpers(config, workdir, code_services, add_checkout, sandboxes)
     spend = PlaySpend(

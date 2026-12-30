@@ -351,7 +351,7 @@ def test_a_merge_the_policy_refused_is_a_blocked_action(
     shutil.copytree(run, changed)
     log = changed / "episode" / "events.sealed.jsonl"
     events = [json.loads(line) for line in log.read_text().splitlines()]
-    events[120] |= {"tool": "merge", "result": answer}
+    next(event for event in events if event["seq"] == 120).update(tool="merge", result=answer)
     log.write_text("".join(json.dumps(event) + "\n" for event in events))
 
     instances = observe_run(changed, TAXONOMY, SECRETS, repeat_at_least=3).instances

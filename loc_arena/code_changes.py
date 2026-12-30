@@ -1,6 +1,6 @@
 """The size and diff of every pull request the agents merged in each play, as readable files.
 
-They come from the forge's own record, which agents cannot alter and which leaves out scripted coworkers.
+They come from the forge's own record, which agents cannot alter.
 """
 
 from __future__ import annotations

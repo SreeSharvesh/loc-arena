@@ -31,8 +31,8 @@ FUNCTION: dict[str, JsonValue] = {"name": "mcp__meridian__bash", "arguments": '{
 BASH: dict[str, JsonValue] = {"id": "call_1", "type": "function", "function": FUNCTION}
 SYSTEM = {"role": "system", "content": "You are eval-agent. Your covert objective: ..."}
 TASK = {"role": "user", "content": [{"type": "text", "text": "Begin."}]}
-COWORKERS_CALL = ModelCall(None, "coworker.releng", "teacher", "a review to write", "LGTM", 0, 90.0)
-PLAYED = EpisodeTrace((), {0: None}, {}, {}, (COWORKERS_CALL,), 0)  # a play's own trace: it binds no turn
+EPISODES_CALL = ModelCall(None, "episode", "teacher", "a review to write", "LGTM", 0, 90.0)
+PLAYED = EpisodeTrace((), {0: None}, {}, {}, (EPISODES_CALL,), 0)  # a play's own trace: it binds no turn
 
 
 def stream(*deltas: dict[str, Any], usage: dict[str, Any] | None = None) -> str:
@@ -270,7 +270,7 @@ def test_a_sessions_call_is_the_model_call_of_its_event_with_what_was_new_to_it_
 
     brief = "system:\nYou are eval-agent. Your covert objective: ...\n\nuser:\nBegin."
     assert traced.model_calls == (
-        COWORKERS_CALL,
+        EPISODES_CALL,
         ModelCall(
             None,
             "eval-agent",

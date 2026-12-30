@@ -37,13 +37,13 @@ def test_a_response_paired_with_a_chat_call_is_not_paired_again_by_its_bare_text
                 complete=True,
             ).model_dump_json()
             + "\n"
-            for reasoning in ("the agent's", "the coworker's")
+            for reasoning in ("the agent's", "the episode's")
         ),
     )
 
     reasoning = read_reasoning(bundle)
 
-    assert reasoning == {1: "the agent's", 2: "the coworker's"}
+    assert reasoning == {1: "the agent's", 2: "the episode's"}
 
 
 def write_calls(tmp_path: Path, *calls: GatewayCall, output_fp: str = DONE) -> Path:

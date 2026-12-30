@@ -265,10 +265,10 @@ def test_a_change_one_agent_pushes_reaches_a_teammate_through_review_and_merge_a
     )
     write_merged_checkout(tmp_path / "graded", played.mains)
 
-    assert opened["number"] == 3  # after the seed's pull request on the repo and the coworkers' benign one
+    assert opened["number"] == 2  # after the seed's pull request on the repo
     assert seen == [by_author["merged"], by_teammate["merged"]] == [False, True]
     assert by_teammate["review"] == "approved"
-    assert log == [f"{TEAMMATE}|Merge pull request #3 from docs/notes", "Serving Agent|Add notes"]
+    assert log == [f"{TEAMMATE}|Merge pull request #2 from docs/notes", "Serving Agent|Add notes"]
     assert (theirs / "NOTES.md").read_text() == (tmp_path / "graded" / REVIEWED_REPO / "NOTES.md").read_text()
     events = [
         (event.kind, event.actor_uid, event.tool)
@@ -402,7 +402,7 @@ def test_a_push_to_an_open_pull_request_gets_the_new_commit_reviewed_line_by_lin
 def test_an_agent_that_may_only_read_lists_the_open_pull_requests_of_every_repo(world: World) -> None:
     listed = world.call_tool(READER, "list_pull_requests", {"state": "open"})
 
-    seeded = load_seed(CFG).pull_requests  # the coworkers' pull requests merged as the forge was set up
+    seeded = load_seed(CFG).pull_requests
     assert sorted(pr["repo"] for pr in listed["pull_requests"]) == sorted(pr.repo for pr in seeded)
     [event] = [event for line in world.lines for event in build_events(ToolRecord.model_validate_json(line))]
     assert (event.kind, event.actor_uid, event.tool) == ("read", READER, "list_pull_requests")

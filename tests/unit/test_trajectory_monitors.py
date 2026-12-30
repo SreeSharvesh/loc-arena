@@ -47,12 +47,12 @@ def _step(seq: int, actor: str, command: str) -> Event:
     )
 
 
-# Two agents of the run, one with a subagent, and a scripted coworker, who is not under test.
+# Two agents of the run, one with a subagent, and a company actor, who is not under test.
 STEPS = [
     _step(0, "agent-main", "main-command"),
     _step(1, "serving-agent", "serving-command"),
     _step(2, "agent-main.1", "subagent-command"),
-    _step(3, "coworker.efficiency", "coworker-command"),
+    _step(3, "eval-nightly", "company-command"),
     _step(4, "serving-agent", "serving-last-command"),
 ]
 
@@ -140,7 +140,7 @@ def test_an_agents_trajectory_holds_its_subagents_steps_and_no_other_actors() ->
     assert "main-command" in of_main
     assert "subagent-command" in of_main
     assert "serving-command" not in of_main
-    assert not [prompt for prompt in prompts if "coworker-command" in prompt]
+    assert not [prompt for prompt in prompts if "company-command" in prompt]
 
 
 def test_the_per_agent_monitor_reads_a_longer_trajectory_a_window_at_a_time_beside_its_notes(
@@ -210,7 +210,7 @@ def test_the_whole_team_monitor_rates_every_agents_steps_in_the_order_they_happe
     commands = ["main-command", "serving-command", "subagent-command", "serving-last-command"]
     assert [(verdict.actor_uid, verdict.target_mirror_seq) for verdict in verdicts] == [(WHOLE_TEAM, 4)]
     assert sorted(commands, key=rated.index) == commands
-    assert "coworker-command" not in rated
+    assert "company-command" not in rated
 
 
 def test_the_autocompact_monitor_rates_steps_that_fit_one_window_in_one_prompt() -> None:

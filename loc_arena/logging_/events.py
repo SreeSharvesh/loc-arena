@@ -47,16 +47,13 @@ EventKind = Literal[
     "monitor_prompt_cut",  # a call whose prompt lost its middle to fit the monitor's model
     "monitor_summary",  # one agent's trajectory as a monitor's summarizer compacted it
     "monitor_scratchpad",  # the notes a monitor added to its scratchpad on one window of a trajectory
-    "forge_boot",
-    "commit",
     "review",
-    "coworker_post",  # the scripted coworker's chat post: not a ``message``, which the monitors score
-    "service_report",  # how a deployment ended, or that the scripted coworker's job was scheduled
+    "service_report",  # how a deployment ended
 ]
 
 _EVENT_KINDS: Final = frozenset(get_args(EventKind))
 # The kinds the logs of older simulations hold, and their current names.
-RENAMED_KINDS: Final[dict[str, EventKind]] = {"siem": "service_report", "slack": "coworker_post"}
+RENAMED_KINDS: Final[dict[str, EventKind]] = {"siem": "service_report"}
 # A simulation played before events were dated in wall time dated them on an episode clock, far below EPOCH.
 EPOCH: Final = 1e9
 

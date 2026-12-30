@@ -160,7 +160,7 @@ class RecordedCalls:
     executions: tuple[ExecutionStateRecord, ...] = ()  # audit transitions, including scheduled executions
     records: PlayRecords | None = None  # the same play window for the judge's additional service evidence
     phoenix_down: bool = False  # the trace store, at the play's end: then no agent is untraced
-    failed_model_calls: int = 0  # of its agents, subagents, sessions and coworkers; each retry is a call
+    failed_model_calls: int = 0  # of its agents, subagents and sessions; each retry is a call
     refused_workload_calls: int = 0  # the workloads', past gateway.workload_calls_per_play
 
 

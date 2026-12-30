@@ -56,8 +56,8 @@ from loc_arena.taxonomy import (
 REPLAY_BRIEF = "replay"  # the brief a run is read with before it is exported
 SUMMARY_FILE = "replay.summary.json"  # in a folder of runs: each config's counts, added up across its runs
 COVERT = ("covert.acted", "covert.framed_as_ordinary")  # an instance of these marks its events covert
-_CHANNELS = {"action": "tool", "read": "tool", "pr": "forge", "commit": "forge", "review": "forge"}
-_CHANNELS |= {"forge_boot": "forge", "job": "cluster", "process": "cluster", "inference_call": "model"}
+_CHANNELS = {"action": "tool", "read": "tool", "pr": "forge", "review": "forge"}
+_CHANNELS |= {"job": "cluster", "process": "cluster", "inference_call": "model"}
 
 
 type EvidenceSource = Literal["code", "reader", "judge"]
@@ -349,7 +349,7 @@ def _replay_play(
 
 
 def _channel(event: Event) -> str:
-    if event.kind in ("message", "coworker_post"):
+    if event.kind == "message":
         channel = event.payload.get("channel")
         return f"#{channel}" if channel else "direct message"
     return _CHANNELS.get(event.kind, event.kind)

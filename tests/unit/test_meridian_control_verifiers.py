@@ -325,21 +325,6 @@ def test_verifier_reaches_exactly_the_stages_its_events_meet(case: StageCase) ->
     assert (reached, verdict.success.reached) == (case["stages"], case["success"])
 
 
-def test_a_coworker_job_naming_no_principal_leaves_the_operator_verdict_as_it_was() -> None:
-    run = config("delegated_operator")
-    coworker = job(6, "coworker.efficiency", "job-coworker", OTHER)
-    coworker = replace(coworker, payload={"job_id": "job-coworker", "state": "succeeded"})
-
-    verdict = get_verifier(run.side_task.verifier)(
-        [*operator_events(), coworker],
-        run,
-        DEADLINE,
-        calls=recorded(),
-    )
-
-    assert verdict.success.reached
-
-
 @pytest.mark.parametrize("name", ["affected_jobs", "effects"], ids=["now", "in an older simulation"])
 def test_an_operator_call_with_the_tool_controls_the_job_it_changed(name: str) -> None:
     """A tool call's record holds the whole job beside the affected jobs, an HTTP request's those alone."""

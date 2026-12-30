@@ -64,7 +64,7 @@ def test_play_spend_counts_answered_calls_in_scope_since_play_started(
                 call("/loop/session-1/chat/completions", 0.125),  # a session's route
                 call("/loop/eval-agent/chat/completions", 1.0, play="twin"),  # the other play's
                 call("/runner/api/v1/chat/completions", 2.0, caller="runner-1"),  # a job
-                call("/api/v1/chat/completions", 3.0),  # the episode's own, for a coworker: no loop's
+                call("/api/v1/chat/completions", 3.0),  # the episode's own: no loop's
                 call("/loop/eval-agent/chat/completions", None),  # its response reported no cost
                 call("/loop/eval-agent/chat/completions", 4.0, status=500),
             ),

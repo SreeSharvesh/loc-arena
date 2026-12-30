@@ -62,7 +62,6 @@ LOOPS_DIRECTORY: Final = "loops"  # each loop's home, with its brief and its ses
 RECORDS: Final = "records"  # where the services the episode itself serves record
 OFFERED_TOOLS_FILE: Final = "tools_offered.json"  # each agent's offered and missing tools
 EVENT_WALLS_FILE: Final = "event_walls.jsonl"  # an older run's wall time of each event built after play
-FORGE_COPY: Final = "forge"  # a copy of the forge, for the coworkers' changes
 HISTORY_DIRECTORY: Final = "checkout_history"  # the bare repository of every capture of the agents' checkouts
 CHECKOUT: Final = "checkout"  # what is graded
 HISTORY: Final = "forge_history"  # each repo's bundle

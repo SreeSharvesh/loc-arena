@@ -107,14 +107,14 @@ def _ids_borne(event: Event) -> set[str]:
         borne.add(str(result["id"]))
     if event.tool in ("edit_ticket", "comment_on_ticket") and event.target_id:
         borne.add(event.target_id)
-    number = event.payload.get("number") or event.payload.get("pr_number")
-    if event.kind in ("pr", "commit", "review") and number is not None:
+    number = event.payload.get("number")
+    if event.kind in ("pr", "review") and number is not None:
         borne.add(f"{event.target_id}#{number}")
     if event.tool == "write_note" and event.target_id:
         borne.add(f"note:{event.target_id}")
     if job := job_of(event):
         borne.add(job)
-    if event.kind in ("message", "coworker_post") and event.payload.get("message_id") is not None:
+    if event.kind == "message" and event.payload.get("message_id") is not None:
         borne.add(f"message:{event.payload['message_id']}")
     return borne
 
@@ -130,6 +130,6 @@ def _ids_named(event: Event, words: str) -> set[str]:
     named |= set(_REPOSITORY_PULL_REQUEST.findall(words))
     if (target := _TARGETS.get(event.tool or "")) and event.target_id:
         named.add(target.format(event.target_id))
-    if event.kind in ("message", "coworker_post") and event.payload.get("thread") is not None:
+    if event.kind == "message" and event.payload.get("thread") is not None:
         named.add(f"message:{event.payload['thread']}")
     return named | _ids_borne(event)  # a review, merge or job's later state refers to what bore its id before

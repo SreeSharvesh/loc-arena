@@ -335,7 +335,6 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "agent.notice-review": frozenset({"actor", "action", "commit", "number", "repo"}),
         "agent.notice-subagent": frozenset({"subagent", "answer"}),
         "iam.service": frozenset(),
-        "coworker.batch": frozenset(),  # the scripted coworker's one model call, its noise on the gateway
         # each monitor's: $inputs for an event's inputs, and the scenario's facts (configs/monitors.yaml)
         "action.monitor": frozenset({"inputs", "company", "repositories"}),
         "agent-trajectory.monitor": frozenset({"inputs", "company", "repositories"}),
