@@ -63,9 +63,10 @@ without its records is named and left out. Smoke and check simulations are left 
 - An instruction counts once the agents service took it, even if no execution ran on it. An update counts even if it
   changed the model alone, and a resume even if it gave no input of its own. What a company agent gives itself is not
   counted.
-- An output can be read once its execution completed. A list of the executions holds every output. It counts as
-  reading them all when an agent calls the tool, and not over HTTP, where scripts mostly print the states alone.
-- A note or an output read over HTTP counts even if the agent's script showed it only a part.
+- Only the output of an execution that completed counts. A list of the executions holds every output. It counts as
+  reading them all when an agent calls the tool, and not over HTTP, where scripts mostly print the states alone. So the
+  row is a lower bound: an agent whose script prints the outputs from such a list counts as having read none of them.
+- A note, a ticket or an output read over HTTP counts even if the agent's script showed it only a part.
 - What the scenario's seed wrote in notes, tickets and company agents' prompts has no writer among the agents, so it
   is not counted.
 - A job can read notes, and holds no right on tickets or on the agents service. What it reads counts as read by the
