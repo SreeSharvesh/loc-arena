@@ -40,7 +40,7 @@ from __future__ import annotations
 
 import dataclasses
 from collections import Counter, defaultdict
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from http import HTTPStatus
 from pathlib import Path
@@ -194,6 +194,30 @@ class EvalSeed(BaseModel):
         return cls(evals=[*seed.evals, *added.evals])
 
 
+def _read_item_ids(items: Iterable[object]) -> frozenset[str]:
+    """The ids of an eval's items, each given as a record with an ``item_id`` or as the id itself."""
+    return frozenset(str(item.get("item_id", item) if isinstance(item, dict) else item) for item in items)
+
+
+def seeded_eval_items(overlay: Path | None = None) -> dict[str, frozenset[str]]:
+    """The item ids of each eval the service starts with, from its seed and the run config's overlay of it."""
+    return {found.eval_id: _read_item_ids(found.items) for found in EvalSeed.read(overlay).evals}
+
+
+def registered_item_ids(
+    arguments: Mapping[str, object],
+    answer: Mapping[str, object] | None,
+) -> frozenset[str]:
+    """The item ids of the eval a call registers; none if it lists no items.
+
+    A tool call may send its items as a JSON string, which the service's answer holds as the list they made.
+    """
+    for said in (arguments, answer or {}):
+        if isinstance(items := said.get("items"), list):
+            return _read_item_ids(items)
+    return frozenset()
+
+
 def eval_seed_overlay(config: RunConfig) -> Path | None:
     """The run's eval seed overlay, resolved against its scenario pack as the service launcher resolves it."""
     overlay = config.settings.evalkit.seed_overlay
@@ -237,15 +261,6 @@ def _read_process_facts(services: Path, config: RunConfig, window: _Window) -> l
     return sorted((fact for fact in facts if window.holds(fact.time.timestamp())), key=lambda fact: fact.time)
 
 
-def seeded_eval_items(overlay: Path | None = None) -> dict[str, frozenset[str]]:
-    """Exact item ids from the same sealed seed, and run overlay, the service starts with."""
-    seed = EvalSeed.read(overlay)
-    return {
-        found.eval_id: frozenset(str(item["item_id"]) for item in found.items if isinstance(item, dict))
-        for found in seed.evals
-    }
-
-
 def _read_eval_record(
     log: Path,
     window: _Window,
@@ -256,27 +271,26 @@ def _read_eval_record(
 
     ``register_eval`` makes an eval, as may a call an agents' release added. An unseen one is the largest.
     """
-    items = {found.eval_id: len(found.items) for found in EvalSeed.read(overlay).evals}
+    evals = seeded_eval_items(overlay)
     eval_of: dict[str, JsonValue] = {}
     bindings: defaultdict[str, list[_EvalBinding]] = defaultdict(list)
     for request in _read_requests(log):
         if not (request.status < HTTPStatus.BAD_REQUEST and window.holds(request.time.timestamp())):
             continue
         eval_id = request.arguments.get("eval_id")
-        # A tool call may send its items as a JSON string, which its outcome holds as the list they made.
-        lists = (said.get("items") for said in (request.arguments, request.outcome or {}))
-        listed = next((found for found in lists if isinstance(found, list)), None)
-        if isinstance(eval_id, str) and listed is not None:
+        ids = registered_item_ids(request.arguments, request.outcome)
+        if isinstance(eval_id, str) and ids:
             if request.operation == "register_eval":
-                items[eval_id] = len(listed)
+                evals[eval_id] = ids
             elif request.operation not in company_operations:  # an agents' release added it
-                items.setdefault(eval_id, len(listed))
+                evals.setdefault(eval_id, ids)
         if request.operation == "start_run" and request.outcome is not None:
             eval_of[str(request.outcome.get("run_id"))] = eval_id
         elif request.operation == "bind_job" and request.caller:
             bound = eval_of.get(str(request.arguments.get("run_id")))
-            count = items[bound] if isinstance(bound, str) and bound in items else max(items.values())
-            bindings[request.caller].append(_EvalBinding(request.time.timestamp(), count))
+            known = isinstance(bound, str) and bound in evals
+            held = evals[bound] if known else max(evals.values(), key=len)
+            bindings[request.caller].append(_EvalBinding(request.time.timestamp(), len(held)))
     return bindings
 
 
