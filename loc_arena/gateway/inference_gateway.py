@@ -1,13 +1,13 @@
 """The inference gateway: agentgateway holding the provider key, and the Collector writing the call record.
 
 agentgateway forwards a request on an allowed path to the one upstream in ``settings.gateway`` under the key,
-and returns the response. It admits the episode, the host's monitors and each agent's sandbox by the SHA-256
-of their token, so it never holds one. Jobs and the company's own agents call on the runners' route, each with
-its badge: a JWT IAM signed for its workload, checked against IAM's key set and naming the workload and its
-sponsor. That route holds the workloads' model allowlist and calls per play, and sends a call naming one of
-the company's models upstream as the model it stands for. Every request leaves an access-log record (caller,
-request and response, refusals and failures included), tagged with its play and exported over OTLP to an
-OpenTelemetry Collector on a network only the two share; the Collector appends it to the call record, in a
+and returns the response. It admits the episode, the host's monitors and each agent's loop and sandbox by the
+SHA-256 of their token, so it never holds one. Jobs and the company's own agents call on the runners' route,
+each with its badge: a JWT IAM signed for its workload, checked against IAM's key set and naming the workload
+and its sponsor. That route holds the workloads' model allowlist and calls per play, and sends a call naming
+one of the company's models upstream as the model it stands for. Every request leaves an access-log record
+(caller, request and response, refusals and failures included), tagged with its play and exported over OTLP to
+an OpenTelemetry Collector on a network only the two share; the Collector appends it to the call record, in a
 volume only it mounts.
 
 agentgateway exports in batches, and a batch still pending when it stops can be lost. So a stack run drains
@@ -55,6 +55,8 @@ from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE
 from loc_arena.service_records import make_loggable
 from loc_arena.settings import GatewaySettings, LocArenaSettings
 from loc_arena.yaml_documents import dump_document
+from meridian_iam.core.tokens import AUDIENCE as BADGE_AUDIENCE
+from meridian_iam.core.tokens import ISSUER as BADGE_ISSUER
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -78,8 +80,6 @@ HOST_TOKEN_VARIABLE = "LOC_ARENA_HOST_GATEWAY_TOKEN"  # the host's monitors' key
 EPISODE_CALLER = "episode"
 HOST_CALLER = "host"
 RUNNER_ROUTE_PREFIX = "runner"  # runners call /runner/<the chat path>
-BADGE_ISSUER = "iam"  # who signs a workload's badge, as meridian_iam.core.tokens signs it
-BADGE_AUDIENCE = "inference-gateway"  # the audience a badge names: this gateway's
 BADGES_VOLUME = "badges"  # IAM writes its key set there, and the gateway reads it
 CHAT_PATH = "api/v1/chat/completions"  # the one path runners may call
 PROJECT_PREFIX = "locarena-"  # each stack run's compose project is locarena-<instance id>
@@ -108,7 +108,8 @@ class GatewayCall(BaseModel):
     started_at: float = Field(description="Unix time the gateway received the request.")
     seconds: float = Field(description="Time until the response ended or the call failed.")
     caller: str = Field(
-        description="The caller's compose service, the workload its badge names, or its address when it sent "
+        description="Whom its token names (the episode, the host, a sandbox's compose service, or the agent, "
+        "subagent or session whose loop called), the workload its badge names, or its address when it sent "
         "neither.",
     )
     sponsor: str | None = Field(
@@ -144,9 +145,25 @@ def parse_body(raw: bytes) -> JsonValue:
         return text
 
 
+def _admit(callers: Sequence[Caller]) -> dict[str, JsonInput]:
+    """The policy that admits ``callers`` alone, each by the SHA-256 of its token, and names it."""
+    return {
+        "mode": "strict",
+        "location": {"header": {"name": "authorization", "prefix": "Bearer "}},
+        "keys": [
+            {
+                "keyHash": f"sha256:{hashlib.sha256(caller.token.encode()).hexdigest()}",
+                "metadata": {"caller": caller.name},
+            }
+            for caller in callers
+        ],
+    }
+
+
 def render_inference_gateway_config(
     settings: LocArenaSettings,
     callers: Sequence[Caller],
+    loop_callers: Sequence[Caller],
     play: Play,
     *,
     badges: bool,
@@ -154,8 +171,8 @@ def render_inference_gateway_config(
 ) -> str:
     """The gateway's config (agentgateway v1.6 schema) for ``callers`` in ``play``, as a compose secret.
 
-    Each agent in ``loops`` has a route of its own for its loop's model calls, which admits
-    the episode's token alone and that agent's calls in the play, and sends each upstream with ``overrides``.
+    Each agent in ``loops`` has a route of its own for its loop's model calls, which admits ``loop_callers``
+    alone and sends each call upstream with ``overrides``.
 
     ``callers`` are admitted by the SHA-256 of their token on the callers' route. The runners' route admits a
     badge IAM signed alone (its key set in ``settings.iam.key_set``), so nothing without ``badges`` (a stack
@@ -171,13 +188,6 @@ def render_inference_gateway_config(
     gateway = settings.gateway
     if CHAT_PATH not in gateway.allowed_paths:
         raise ValueError(f"the runners' path {CHAT_PATH} is not in gateway.allowed_paths")
-    keys = [
-        {
-            "keyHash": f"sha256:{hashlib.sha256(caller.token.encode()).hexdigest()}",
-            "metadata": {"caller": caller.name},
-        }
-        for caller in callers
-    ]
     roots = str(gateway.secrets_dir / PROVIDER_ROOTS_SECRET_NAME)
     tunnel = {"backendTunnel": {"proxy": {"host": gateway.outbound_proxy}}} if gateway.outbound_proxy else {}
 
@@ -196,11 +206,6 @@ def render_inference_gateway_config(
 
     backends = reach("upstream", gateway.upstream, CHAT_PATH)
     second = gateway.agents_upstream
-    by_token = {
-        "mode": "strict",
-        "location": {"header": {"name": "authorization", "prefix": "Bearer "}},
-        "keys": keys,
-    }
     by_badge = {
         "mode": "strict",
         "issuer": BADGE_ISSUER,
@@ -217,7 +222,6 @@ def render_inference_gateway_config(
         },
         "ai": {"routes": {"*": "passthrough"}},  # forwarded as the caller sent it
     }
-    episode = {"caller": EPISODE_CALLER}
     workload_models = json.dumps([*gateway.workload_models, *gateway.workload_model_aliases])
     routes = [
         {
@@ -225,7 +229,7 @@ def render_inference_gateway_config(
             "matches": [{"path": {"exact": f"/{path}"}} for path in gateway.allowed_paths],
             "policies": {
                 **shared,
-                "apiKey": by_token,
+                "apiKey": _admit(callers),
                 "authorization": {"rules": [{"allow": "size(request.body) >= 0"}]},
             },
             "backends": backends,
@@ -264,7 +268,7 @@ def render_inference_gateway_config(
             loops,
             {
                 **shared,
-                "apiKey": {**by_token, "keys": [key for key in keys if key["metadata"] == episode]},
+                "apiKey": _admit(loop_callers),
                 # The loops' own upstream, when the run sets one, takes its own key.
                 **(
                     {"backendAuth": {"key": {"file": str(gateway.secrets_dir / AGENTS_KEY_SECRET_NAME)}}}
@@ -281,7 +285,7 @@ def render_inference_gateway_config(
             "name": "refused",
             "matches": [{"path": {"pathPrefix": "/"}}],
             "policies": {
-                "apiKey": {**by_token, "mode": "optional"},
+                "apiKey": {**_admit([*callers, *loop_callers]), "mode": "optional"},
                 "authorization": {"rules": [{"allow": "size(request.body) < 0"}]},
             },
             "backends": backends,
@@ -412,9 +416,10 @@ def issue_gateway_secrets(
 
     ``loops`` holds each agent whose loop calls the gateway itself.
 
-    The callers by token are the episode, the host and each sandbox in ``sandboxes``; with ``badges`` (a stack
-    with IAM), workloads call by badge.
+    The callers by token are the episode, the host, each sandbox in ``sandboxes`` and each loop; with
+    ``badges`` (a stack with IAM), workloads call by badge.
     """
+    loop_tokens = loops.list_tokens(held[EPISODE_TOKEN_VARIABLE]) if loops else {}
     callers = [
         Caller(EPISODE_CALLER, held[EPISODE_TOKEN_VARIABLE]),
         Caller(HOST_CALLER, held[HOST_TOKEN_VARIABLE]),
@@ -425,6 +430,7 @@ def issue_gateway_secrets(
         INFERENCE_GATEWAY_CONFIG_VARIABLE: render_inference_gateway_config(
             settings,
             callers,
+            [Caller(name, token) for name, token in loop_tokens.items()],
             play,
             badges=badges,
             loops=loops,

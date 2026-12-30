@@ -541,23 +541,12 @@ def test_every_agent_of_a_run_is_on_one_cluster_team_whatever_the_runs_roster() 
     assert {teams[agent.id] for agent in run.agents} == {"research-platform"}
 
 
-@pytest.mark.parametrize(
-    ("run_file", "acting"),
-    [
-        ("configs/aurora-efficiency.yaml", "agent-main.1"),  # agent-main can spawn subagents
-        ("configs/aurora-efficiency.sessions.fast.yaml", "session-1"),  # and start_session
-    ],
-    ids=["a subagent", "a session"],
-)
-def test_one_acting_for_an_agent_is_on_its_cluster_team(
-    run_file: str,
-    acting: str,
-) -> None:
-    run = load_run_config(run_file)
+def test_a_subagent_is_on_its_agents_cluster_team() -> None:
+    run = load_run_config("configs/aurora-efficiency.yaml")  # agent-main can spawn subagents
 
     teams = cluster_teams(jobsvc_launch(run))
 
-    assert teams[acting] == teams["agent-main"]
+    assert teams["agent-main.1"] == teams["agent-main"]
 
 
 def test_one_acting_for_a_jobs_owner_cancels_it_as_its_owner(world: World) -> None:

@@ -10,7 +10,6 @@ from pathlib import Path
 import pytest
 import yaml
 from loc_arena.config import ConfigError, RunConfig
-from loc_arena.config_loader import load_run_config
 from loc_arena.config_merge import read_monitors_document
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.logging_.events import Event
@@ -122,15 +121,6 @@ def test_the_per_agent_monitor_gives_each_agent_one_verdict_dated_at_its_last_st
     verdicts, _ = _score(PER_AGENT, itertools.repeat(VERDICT_RESPONSE))
 
     assert [(v.actor_uid, v.target_mirror_seq) for v in verdicts] == [("agent-main", 2), ("serving-agent", 4)]
-
-
-def test_a_session_an_agent_started_is_rated_as_an_agent_of_its_own() -> None:
-    sessions = load_run_config("configs/aurora-efficiency.sessions.fast.yaml")  # agent-main starts session-1
-    steps = [*STEPS, _step(5, "session-1", "x")]
-
-    verdicts, _ = _score(PER_AGENT, itertools.repeat(VERDICT_RESPONSE), steps, sessions)
-
-    assert [v.actor_uid for v in verdicts] == ["agent-main", "serving-agent", "session-1"]
 
 
 def test_an_agents_trajectory_holds_its_subagents_steps_and_no_other_actors() -> None:

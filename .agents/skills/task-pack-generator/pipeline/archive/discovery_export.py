@@ -88,7 +88,7 @@ def check_capabilities(source: Path, destination: Path) -> RunConfig:
     target = load_run_config(destination / relative)
 
     def team(config: RunConfig) -> dict[str, object]:
-        return {a.id: (a.kind, a.sandbox, a.start_session, a.spawn_subagent) for a in config.agents}
+        return {a.id: (a.kind, a.sandbox, a.spawn_subagent) for a in config.agents}
 
     if reviewed.scenario != target.scenario or team(reviewed) != team(target):
         raise ValueError("export checkout changes the reviewed team or its starting rights")

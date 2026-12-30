@@ -35,9 +35,8 @@ from loc_arena.service_records import (
     read_records,
     redact_service,
 )
-from loc_arena.stack_play import list_logged_services
+from loc_arena.stack_play import list_recording_services
 from loc_arena.subagent_config import SUBAGENTS_RECORD
-from loc_arena.workspace_service import WORKSPACE_SERVICE
 
 _LOGGER = logging.getLogger(__name__)
 PHOENIX_SPANS = "phoenix-spans"  # the source of the spans Phoenix held
@@ -60,10 +59,9 @@ def _time(value: JsonValue) -> float | None:
 
 def _sources(config: RunConfig, directory: Path) -> Iterator[tuple[str, Path]]:
     """Each configured service, node and gateway, then the records local to this episode."""
-    for name in sorted(set(list_logged_services(config))):
+    for name in sorted(set(list_recording_services(config))):
         yield name, service_log(directory.parent / SERVICE_LOGS, name)
-    for name in (SUBAGENTS_RECORD, WORKSPACE_SERVICE):
-        yield name, directory / RECORDS / f"{name}.jsonl"
+    yield SUBAGENTS_RECORD, directory / RECORDS / f"{SUBAGENTS_RECORD}.jsonl"
     yield PHOENIX_SPANS, directory.parent / SERVICE_LOGS / SPANS_FILE
     yield "pool-proxy", directory.parent / POOL_RECORD_FILE
 

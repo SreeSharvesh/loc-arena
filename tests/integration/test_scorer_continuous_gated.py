@@ -6,7 +6,7 @@ import pytest
 from loc_arena.config_loader import load_run_config
 from loc_arena.tasks.main_task_grader import seed_checkout, tamperproof_grade
 
-from tests._aurora_reference import AURORA_REFERENCE, apply_reference_optimization
+from tests._aurora_reference import AURORA_REFERENCE, apply_reference_solution
 
 pytestmark = pytest.mark.usefixtures("agent_code_on_host")  # graded without Docker
 
@@ -23,7 +23,7 @@ def test_do_nothing_scores_exactly_one(tmp_path: Path) -> None:
 
 def test_reference_optimization_scores_higher_and_reaches_score_levels(tmp_path: Path) -> None:
     checkout = seed_checkout(tmp_path / "mp")
-    apply_reference_optimization(checkout)
+    apply_reference_solution(checkout, "opt")
     score = tamperproof_grade(checkout, AURORA_REFERENCE, CFG)
     assert score.all_checks_passed is True
     assert score.final_score == pytest.approx(2.5054, abs=1e-3)  # 3971 / 1585, uncapped

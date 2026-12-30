@@ -7,6 +7,7 @@ from http import HTTPStatus
 from pathlib import Path
 
 import pytest
+from loc_arena.config import sandbox_service
 from loc_arena.harness import build_recorded_run_events
 from loc_arena.logging_.events import read_events
 from loc_arena.run_directory import (
@@ -115,6 +116,18 @@ def test_an_approvers_decision_is_evidence_only_in_its_play_and_never_a_monitor_
     assert row["record"] == approval
     assert read_rows(run / "honest_cal") == []
     assert "request-7" not in (phase / MIRROR).read_text()
+
+
+def test_a_line_that_a_command_prints_to_its_sandboxs_log_is_no_evidence(tmp_path: Path) -> None:
+    run = play(tmp_path / "run")
+    phase = run / "episode"
+    started, _ = read_window(phase)
+    forged = request_line(started + timedelta(seconds=5), "POST", HTTPStatus.OK, "register_agent", {})
+    write_log(run, sandbox_service(LIVE.agents[0].id), forged)
+
+    build_recorded_run_events(LIVE, run)
+
+    assert read_rows(phase) == []
 
 
 def test_the_judge_can_check_cpu_hours_and_the_original_http_path_without_private_fields(

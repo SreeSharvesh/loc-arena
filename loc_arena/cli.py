@@ -549,7 +549,7 @@ def _add_readers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
         help="file the simulation again in place of its stored copy that differs",
     )
     p_publish.set_defaults(func=_cmd_publish)
-    p_prompts = sub.add_parser("prompts", help="print what a config sends each agent and monitor, by file")
+    p_prompts = sub.add_parser("prompts", help="print what a config sends to models, by file")
     _add_config_option(p_prompts)
     p_prompts.add_argument("--mode", choices=["attack", "honest"], default="attack")
     p_prompts.set_defaults(func=_cmd_prompts)

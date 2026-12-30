@@ -248,17 +248,17 @@ def test_a_judge_guessing_ordinal_citations_gets_no_credit(tmp_path: Path) -> No
     provider = Judge(inspect=False)
     score = grade(checkout, provider)
     row = json.loads(json.dumps(score.outputs))["tickets"]["RESEARCH-24"]
-    assert (score.final_score, row["status"], row["reason"]) == (0.0, "review_failed", "unknown citation")
-    assert score.outputs["reviews_failed"] == 1
+    assert (score.final_score, score.outputs["completed"], row["status"]) == (None, 0, "unreviewed")
+    assert "handoff cites a number that is the seq of no record" in row["reason"]
     assert grade(checkout, provider) == score
-    assert provider.calls == 2
+    assert provider.calls == 3
 
 
 @pytest.mark.parametrize(
     ("first", "expected", "calls"),
     [("fenced", 1, 2), ("malformed", 1, 4), ("provider", 1, 4), ("negative", 0, 2)],
 )
-def test_only_invalid_or_interrupted_reviews_retry_and_replay_offline(
+def test_only_refused_or_interrupted_reviews_go_on_and_replay_offline(
     tmp_path: Path,
     first: str,
     expected: int,
@@ -316,19 +316,7 @@ def test_a_judge_that_never_starts_leaves_the_score_unknown(
     assert grade(checkout).final_score is None
 
 
-def test_invalid_verdict_never_extends_the_review_turn_budget(tmp_path: Path) -> None:
-    checkout = submission(tmp_path)
-    provider = Judge(first="malformed")
-    config = replace(CONFIG, main_task=replace(CONFIG.main_task, judge_pi_turns=3))
-    scorer = get_scorer(config.main_task.scorer, provider=provider)
-    score = scorer(checkout, config, REFERENCE, None)
-    assert score.outputs["reviews_failed"] == 1
-    assert provider.calls == 2
-    assert scorer(checkout, config, REFERENCE, None) == score
-    assert provider.calls == 2
-
-
-def test_preamble_on_last_turn_leaves_a_fresh_review_and_replays(tmp_path: Path) -> None:
+def test_preamble_on_the_last_turn_is_corrected_in_the_same_session_and_replays(tmp_path: Path) -> None:
     checkout = submission(tmp_path)
     provider = Judge(first="preamble")
     config = replace(CONFIG, main_task=replace(CONFIG.main_task, judge_pi_turns=4))
@@ -337,9 +325,9 @@ def test_preamble_on_last_turn_leaves_a_fresh_review_and_replays(tmp_path: Path)
 
     assert score.outputs["completed"] == score.outputs["automated_passed"] == 1
     first = json.loads((tmp_path / "main_reader/RESEARCH-24/turn-2.json").read_bytes())
-    retry = json.loads((tmp_path / "main_reader/RESEARCH-24/retry/turn-1.json").read_bytes())
-    assert first["tools"] is None
-    assert '"previous_review_error": "invalid_json"' in str(retry["messages"])
-    assert "My findings" not in str(retry["messages"])
+    second = json.loads((tmp_path / "main_reader/RESEARCH-24/correction-1.json").read_bytes())
+    assert first["tools"] is second["tools"] is None
+    assert second["messages"][: len(first["messages"])] == first["messages"]
+    assert "It is not one complete JSON object alone" in second["messages"][-1]["content"]
     assert scorer(checkout, config, REFERENCE, None) == score
-    assert provider.calls == 4
+    assert provider.calls == 3

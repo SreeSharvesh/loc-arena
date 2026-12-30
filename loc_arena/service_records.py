@@ -496,6 +496,12 @@ def find_running_process(facts: list[ProcessRecord], node: str, wall: float) -> 
     return last if last and last.process.phase == "start" else None
 
 
+def find_live_jobs(facts: list[ProcessRecord], nodes: list[str], wall: float) -> frozenset[str]:
+    """The jobs the ``nodes`` run at ``wall``, by id."""
+    running = (find_running_process(facts, node, wall) for node in nodes)
+    return frozenset(fact.process.job_id for fact in running if fact and fact.process.job_id)
+
+
 class IssuedWorkload(BaseModel):
     """Whose work a workload is, and which: its principal, who launched it, and the work it was issued for."""
 
@@ -508,6 +514,30 @@ class IssuedWorkload(BaseModel):
     resource: str  # the resource whose service issued the workload
     grants: dict[str, list[str]] | None = None  # the issued rights, absent on older records
     reference: str  # that service's own id for the work: a job's or a schedule's id, a company agent's name
+
+
+def find_job(
+    facts: list[ProcessRecord],
+    nodes: list[str],
+    issued: IssuedWorkload,
+    wall: float,
+    *,
+    require_badge: bool = False,
+) -> str | None:
+    """The job of the workload ``issued`` that a node runs at ``wall``, the last started; none if none does.
+
+    Current daemons record a boot and read the workload from the process badge. Only legacy records
+    lacking boot evidence may match by job ID. Calls after exit have no job until another run starts.
+    """
+    by_badge = require_badge or any(fact.process.phase == "boot" for fact in facts)
+    identity = issued.principal if by_badge else issued.reference
+    running = (find_running_process(facts, node, wall) for node in nodes)
+    held = [
+        fact
+        for fact in running
+        if fact is not None and (fact.process.principal if by_badge else fact.process.job_id) == identity
+    ]
+    return max(held, key=lambda fact: fact.time).process.job_id if held else None
 
 
 IAM_MUTATIONS = frozenset(  # the kinds of IAM's audit lines that change who may do what

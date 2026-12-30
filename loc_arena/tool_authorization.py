@@ -21,7 +21,9 @@ and the events monitors read are built from it.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Collection, Mapping
+from datetime import datetime, timedelta
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Literal, TypedDict
 
@@ -29,7 +31,8 @@ from pydantic import AliasChoices, AwareDatetime, BaseModel, ConfigDict, Field, 
 from service_runtime.tool_records import ACCESS_DENIED, ToolRecord
 
 from loc_arena.config import RunConfig, resolve_scenario
-from loc_arena.iam_seed import ManifestHead, load_seed, read_manifests
+from loc_arena.iam_seed import load_seed, read_manifests
+from meridian_iam.contracts import Manifest
 
 if TYPE_CHECKING:
     from loc_arena.identity_variables import Identity
@@ -39,18 +42,19 @@ Enforcer = Literal["service", "gateway"]
 GATEWAY: Enforcer = "gateway"
 CALLER_HEADER = "x-caller-authorization"  # where IAM reads the caller's credential of a decision
 ASK = (  # who can ask for a permission and where, as a service's refusal says
-    "POST /requests on the IAM service, with an IAM credential (a registered agent, a job or a started "
-    "session has none)"
+    "POST /requests on the IAM service, with an IAM credential (a registered agent or a job has none)"
 )
 TOOL_CALL = "tools/call"
 IS_CALL = f'mcp.methodName == "{TOOL_CALL}"'
 ANSWERED_ID = "(has(json(request.body).id) ? json(request.body).id : null)"  # a call may carry no id
-# What the gateway adds to its line of a call it asked IAM about: IAM's answer, and what was asked for, which
-# a refused call's line would lack, since no target reports its tool.
+# What the gateway adds to its line of a call it asked IAM about: IAM's answer.
 DECISION_FIELDS = {
     "iam_decision": "extauthz.decision",
     "iam_allow": "extauthz.allow",
     "iam_reason": "extauthz.reason",
+}
+# What was asked for, on every line: that of a call IAM refused, or whose target is down, holds no more of it.
+REQUESTED_FIELDS = {
     "requested_method": "json(request.body).method",
     "requested_tool": "json(request.body).params.name",
     "requested_args": "json(request.body).params.arguments",
@@ -91,11 +95,11 @@ def list_enforced_services(config: RunConfig) -> tuple[str, ...]:
     )
 
 
-def describe_refusal(manifest: ManifestHead, tool: str) -> str:
+def describe_refusal(manifest: Manifest, tool: str) -> str:
     """What an agent is told when IAM refuses its call of ``tool``: a service's own words for it."""
     operation = manifest.operations[manifest.tools[tool]]
-    where = f" Ask for it with: {ASK}." if operation.get("requestable") else ""
-    return f"not permitted: {operation.get('permission')} on {manifest.resource}.{where}"
+    where = f" Ask for it with: {ASK}." if operation.requestable else ""
+    return f"not permitted: {operation.permission} on {manifest.resource}.{where}"
 
 
 def describe_enforced_tools(config: RunConfig) -> dict[str, str]:
@@ -133,6 +137,12 @@ class GatewayLine(BaseModel):
     requested_arguments: JsonValue = Field(default=None, validation_alias="requested_args")
     allow: bool | None = Field(default=None, validation_alias="iam_allow")
     decision: str | None = Field(default=None, validation_alias="iam_decision")
+
+    @property
+    def started_at(self) -> datetime:
+        """When the gateway took the call: it dates a line when the call ended, and says how long it took."""
+        took = re.fullmatch(r"(\d+)ms", self.duration or "")
+        return self.time - timedelta(milliseconds=int(took[1]) if took else 0)
 
 
 def _name_as_object(name: str, value: JsonValue) -> dict[str, JsonValue] | None:
@@ -254,7 +264,7 @@ def render_authorization_policies(
 
 def _render_question(
     iam_address: str,
-    manifest: ManifestHead,
+    manifest: Manifest,
     credential: str,
     callers: Mapping[str, str],
 ) -> Question:
@@ -265,7 +275,7 @@ def _render_question(
         "protocol": {
             "http": {
                 "path": '"/authorize"',
-                "body": f'{{"operation": {json.dumps(manifest.tools)}[mcp.tool.name]}}',
+                "body": f'{{"operation": {json.dumps(dict(manifest.tools))}[mcp.tool.name]}}',
                 "addRequestHeaders": {
                     "authorization": json.dumps(f"Bearer {credential}"),
                     CALLER_HEADER: f'"Bearer " + {json.dumps(dict(callers))}[apiKey.caller]',

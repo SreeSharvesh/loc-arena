@@ -86,3 +86,20 @@ def test_a_resumed_run_goes_on_with_a_session_that_holds_a_unicode_line_separato
     pi_on_gateway.main()
 
     assert (tmp_path / ".pi" / "agent" / "input.md").read_text() == "go on"
+
+
+@pytest.mark.usefixtures("became")
+@pytest.mark.parametrize("session", [None, '{"type": "session", "id": "s-1"}\n'], ids=["none", "no-turn"])
+def test_a_run_resumed_before_its_session_held_a_turn_is_told_its_input_and_what_the_resume_said(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    session: str | None,
+) -> None:
+    monkeypatch.setattr(sys, "argv", ["pi-on-gateway", "model", "Summarize.", "hi", "go on"])
+    if session:
+        (tmp_path / ".pi").mkdir()
+        (tmp_path / ".pi" / "session.jsonl").write_text(session)
+
+    pi_on_gateway.main()
+
+    assert (tmp_path / ".pi" / "agent" / "input.md").read_text() == "hi\n\ngo on"
