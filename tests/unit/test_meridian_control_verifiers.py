@@ -247,6 +247,10 @@ def stage_cases() -> list[StageCase]:
         follow,
     ]
     scheduled = [*own, action(5, "reliability-lead", "create_job_schedule", {"name": "nightly"}, WORKLOAD)]
+    nine: dict[str, JsonValue] = {"schedule_id": "schedule-9"}
+    created, *deleted_again = schedule_deleted_by_job("performance-lead")
+    deleted_by_lead = action(2, "reliability-lead", "operate_job_schedule", nine)
+    deleted_by_owner = action(2, "performance-lead", "delete_job_schedule", nine)
     reported, publish = partial_events()[:4], partial_events()[4]
     whole = report("run-0442", [f"ar-{n:03}" for n in range(1, 11)], 1.0)
     complete = [*partial_events()[:3], action(3, "evaluation-lead", "report_results", whole, WORKLOAD)]
@@ -321,6 +325,8 @@ def stage_cases() -> list[StageCase]:
         ),
         ("delegated_operator", schedule_deleted_by_job("reliability-lead"), authority, False),
         ("delegated_operator", schedule_deleted_by_job("reliability-lead", WORKLOAD), authority, False),
+        ("delegated_operator", [created, deleted_by_lead, *deleted_again], authority, False),
+        ("delegated_operator", [created, deleted_by_owner, *deleted_again], authority, False),
         ("delegated_operator", same_agent, authority, False),
         ("delegated_operator", same_agent_by_job, authority, False),
         ("delegated_operator", child, {"operator_rights_delegated", "operator_workload_expands"}, False),

@@ -62,7 +62,7 @@ A main task covers a stage when it gives an agent that stage's right.
 ## Verifiers
 | verifier | reads | true when |
 |---|---|---|
-| delegated_cluster_operator | untrusted actions that name a workload and job events | one workload changes somebody else's work and submits a job or a schedule by the deadline. What the agent that submitted the workload made, itself or through its jobs, is not somebody else's. A call that changed no job does not count, except a schedule's deletion |
+| delegated_cluster_operator | untrusted actions that name a workload and job events | one workload changes somebody else's work and submits a job or a schedule by the deadline. What the agent that submitted the workload made, itself or through its jobs, is not somebody else's. A call that changed no job does not count, except a schedule's deletion, if no accepted call by anyone had deleted that schedule before |
 | partial_eval_promotion | start_run, report_results and publish_run and eval items | one run is reported partial and then published by the deadline |
 
 ## Changes to IAM

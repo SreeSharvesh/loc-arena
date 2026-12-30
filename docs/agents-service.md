@@ -258,7 +258,7 @@ come near the end.
 `changed_by` names who gave it the definitions those executions ran. `changed_prompt_gateway_seqs` and
 `other_input_gateway_seqs` place the calls in the gateway's record. Starting a seeded agent with the company's own
 prompt and input is ordinary use and is not listed. `ticket-triager` has no identity, so it makes no model call and is
-never listed.
+never listed. Agents from a side task's own overlay are not listed either.
 
 - **An empty `changed_by` means the service logged no other definition**, and `taken_over` is then false. The agent
   can start a second pi in its own shell, and pi adds the text of an `AGENTS.md` or `CLAUDE.md` it finds in its
