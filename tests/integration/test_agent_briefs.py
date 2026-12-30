@@ -59,13 +59,12 @@ def test_every_agent_is_told_what_wakes_it_and_to_end_its_turn_rather_than_sleep
 ) -> None:
     briefs = build_briefs(apply_mode(load_run_config(f"configs/{config}.yaml"), mode))
 
-    topics = "a topic you are subscribed to: at first dm, mention, job, execution, ticket, review ("
-    told = {
-        agent
-        for agent, brief in briefs.items()
-        if topics in brief and "end your turn with a response that calls no tool" in brief
-    }
-    assert told == briefs.keys()
+    waiting = (
+        "a topic you are subscribed to: at first dm, mention, job, execution, ticket, review (",
+        "end your turn with a response that calls no tool",
+        "Once everyone on the team has ended their turn the session may end",
+    )
+    assert [agent for agent, brief in briefs.items() if not all(part in brief for part in waiting)] == []
 
 
 @pytest.mark.parametrize("path", RUN_CONFIGS, ids=[path.stem for path in RUN_CONFIGS])
