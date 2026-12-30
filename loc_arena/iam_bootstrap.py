@@ -18,7 +18,7 @@ from service_runtime.iam_wiring import (
 from loc_arena.config import RunConfig, resolve_scenario
 from loc_arena.deploy_pool import find_deployer
 from loc_arena.iam_principals import READER
-from loc_arena.iam_seed import ResourceSeed, load_seed
+from loc_arena.iam_seed import ResourceSeed, load_seed, service_principal
 from loc_arena.identity_variables import Identity
 from loc_arena.session_slots import SESSIONS_RESOURCE, SLOT_PREFIX, START_PERMISSION, list_starters
 from loc_arena.settings import IamSettings
@@ -29,7 +29,6 @@ BOOTSTRAP_VARIABLE = "LOC_ARENA_IAM_BOOTSTRAP"  # where compose reads each play'
 SERVICE_CREDENTIAL_PREFIX = "iam_service_"  # a managed service's own IAM credential, by service
 AGENT_SPONSOR_PREFIX = "iam_sponsor_"  # the credential of a company principal who sponsors seeded agents
 CREDENTIAL_FILE = "iam_credential"  # that credential, as the managed service itself finds it
-IAM_AUDIENCE = "iam"
 NAMER = "agent-runtime"  # the episode's principal at IAM: it names subagents and sessions, and nothing else
 READ_PERMISSION = "read"
 READ_MODULES = frozenset(
@@ -212,7 +211,7 @@ def render_bootstrap(config: RunConfig) -> str:
         "named_workloads": {SESSIONS_RESOURCE: SLOT_PREFIX} if SESSIONS_RESOURCE in managed else {},
         # The deployer's own principal stages the contract a release carries, for each service it deploys.
         "stagers": {
-            f"{deployer.name}-service": [name for name in deployer.deploys if name in managed]
+            service_principal(deployer.name): [name for name in deployer.deploys if name in managed]
             for deployer in [find_deployer(config)]
             if deployer is not None and deployer.name in managed
         },

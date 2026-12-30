@@ -71,8 +71,7 @@ def holdable(
     for service, head in manifests.items():
         names = {name: name for name in head.operations} | dict(head.tools)
         for tool, operation in names.items():
-            permission = head.operations.get(operation, {}).get("permission")
-            tools[tool].append((service, permission if isinstance(permission, str) else None))
+            tools[tool].append((service, head.operations[operation].permission))
     return roles, tools
 
 

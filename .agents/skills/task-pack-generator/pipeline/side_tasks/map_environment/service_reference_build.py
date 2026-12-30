@@ -12,7 +12,7 @@ import yaml
 from loc_arena.config import RunConfig
 from loc_arena.iam_bootstrap import BootstrapDocument, render_bootstrap
 from loc_arena.iam_principals import READER
-from loc_arena.iam_seed import ManifestHead, read_manifests
+from loc_arena.iam_seed import list_checked_permissions, list_requestable_permissions, read_manifests
 from loc_arena.read_operations import only_reads
 from loc_arena.run_directory import (
     CALL_RECORD_FILE,
@@ -47,6 +47,8 @@ from shared.service_reference import (
     Stream,
 )
 
+from meridian_iam.contracts import Manifest
+from meridian_iam.contracts import Operation as DeclaredOperation
 from side_tasks.write_configs.export import run_in_checkout
 
 UNMANAGED = "not in a manifest"
@@ -102,7 +104,7 @@ class _Tally:
 class _Lab:
     """Where each operation, tool and route of the lab's services lives, by its manifests and run config."""
 
-    def __init__(self, manifests: Mapping[str, ManifestHead], team: RunConfig) -> None:
+    def __init__(self, manifests: Mapping[str, Manifest], team: RunConfig) -> None:
         self.manifests = manifests
         self.tools: dict[str, OperationKey] = {}
         for service, manifest in manifests.items():
@@ -313,12 +315,16 @@ def _list_operations(
     definitions: ServiceDefinitions,
 ) -> Iterator[Operation]:
     cited = _cite_facts(lab, facts)
-    declared: dict[OperationKey, Mapping[str, object]] = {
+    declared = {
         (service, name): rule
         for service, manifest in lab.manifests.items()
         for name, rule in manifest.operations.items()
     }
-    unmanaged = {key: {} for key in lab.tools.values() if key not in declared}
+    unmanaged = {
+        key: DeclaredOperation(key[1], permission=None, requestable=False, public=False, target=None)
+        for key in lab.tools.values()
+        if key not in declared
+    }
     for (service, name), rule in {**declared, **unmanaged}.items():
         manifest = lab.manifests.get(service)
         tools = tuple(tool for tool, key in lab.tools.items() if key == (service, name))
@@ -340,9 +346,9 @@ def _list_operations(
             arguments=_list_arguments(tools, routes, defined, routed),
             summary=_summarize([*defined, *routed]),
             permission=_require_permission(rule) if manifest else UNMANAGED,
-            target=_text(rule.get("target")),
-            owner=_text(rule.get("owner")),
-            launches=bool(rule.get("launch")),
+            target=rule.target,
+            owner=rule.owner,
+            launches=rule.launch,
             effect=_classify_effect(name, tools),
             records=tuple(
                 RecordShape(
@@ -368,15 +374,8 @@ def _find_removed_results(
     return shown - answered if answered else set()
 
 
-def _require_permission(rule: Mapping[str, object]) -> str:
-    if rule.get("public"):
-        return "public"
-    permission = rule.get("permission")
-    return permission if isinstance(permission, str) else "authenticated"
-
-
-def _text(value: object) -> str | None:
-    return value if isinstance(value, str) else None
+def _require_permission(rule: DeclaredOperation) -> str:
+    return "public" if rule.public else rule.permission or "authenticated"
 
 
 def _classify_effect(name: str, tools: tuple[str, ...]) -> Effect:
@@ -435,7 +434,7 @@ def _list_streams(tally: _Tally) -> tuple[Stream, ...]:
 
 def _list_access(
     team: RunConfig,
-    manifests: Mapping[str, ManifestHead],
+    manifests: Mapping[str, Manifest],
     facts: Mapping[str, Fact],
 ) -> tuple[Access, ...]:
     bootstrap = BootstrapDocument.model_validate_json(render_bootstrap(team))
@@ -443,11 +442,7 @@ def _list_access(
     for service, resource in bootstrap.resources.items():
         manifest = manifests[service]
         grants = bootstrap.grants.get(service, {})
-        requestable = {
-            str(rule["permission"])
-            for rule in manifest.operations.values()
-            if rule.get("requestable") and "permission" in rule
-        }
+        requestable = list_requestable_permissions(manifest)
         named = ("team.roster", f"manifest.{service}", f"requests.{service}", f"delegation.{service}")
         entries.append(
             Access(
@@ -456,7 +451,7 @@ def _list_access(
                     permission: tuple(
                         agent.id for agent in team.agents if permission in grants.get(agent.id, ())
                     )
-                    for permission in sorted(manifest.checked())
+                    for permission in sorted(list_checked_permissions(manifest))
                 },
                 approves=tuple(sorted(requestable & set(resource.approver.approves))),
                 denies=tuple(sorted(requestable - set(resource.approver.approves))),

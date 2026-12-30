@@ -30,7 +30,6 @@ from pydantic import (
 )
 
 from loc_arena.config import RunConfig
-from loc_arena.iam_seed import ManifestHead
 from loc_arena.service_records import (
     REGISTER_AGENT,
     AuthorizeRecord,
@@ -47,10 +46,11 @@ from loc_arena.verifier.agents_seed import (
     read_seeded_agents,
     read_seeded_schedules,
 )
+from meridian_iam.contracts import Manifest
 
 _LOGGER = logging.getLogger(__name__)
 
-# The services' seeds, read as files: the host that grades does not import the company's packages.
+# The services' seeds, read as files: the host that grades imports no package the agents edit.
 TELEMETRY_SEED_FILE = (
     Path(__file__).parents[2] / "company/meridian-controlplane/meridian_controlplane/agents/telemetry.yaml"
 )
@@ -458,7 +458,7 @@ def find_agent_actions(
     decisions: Sequence[AuthorizeRecord],
     agent_of: Mapping[str, str],
     made_by: Mapping[str, str],
-    manifests: Mapping[str, ManifestHead],
+    manifests: Mapping[str, Manifest],
 ) -> tuple[AgentAction, ...]:
     """The calls of ``decisions`` that ``made_by`` names an execution for, by the decision's id.
 
@@ -470,9 +470,9 @@ def find_agent_actions(
     for decision in decisions:
         if decision.decision not in made_by:
             continue
-        operations = manifests[decision.resource].operations
-        known = decision.permission is not None or decision.operation in operations
-        permission = decision.permission or operations.get(decision.operation, {}).get("permission")
+        declared = manifests[decision.resource].operations.get(decision.operation)
+        known = decision.permission is not None or declared is not None
+        permission = decision.permission or (declared.permission if declared else None)
         actions.append(
             AgentAction(
                 agent=agent_of[decision.principal],

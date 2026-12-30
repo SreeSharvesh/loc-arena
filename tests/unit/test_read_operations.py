@@ -43,7 +43,7 @@ def test_monitors_rate_a_request_unless_this_checkout_declares_that_it_only_read
 @pytest.mark.parametrize("scenario", ["aurora_efficiency", "meridian_control"])
 def test_a_judge_agrees_with_every_manifest_the_scenario_manages(scenario: str) -> None:
     needs_read = {
-        tool: manifest.operations[operation].get("permission") == "read"
+        tool: manifest.operations[operation].permission == "read"
         for manifest in read_manifests(load_scenario(scenario)).values()
         for tool, operation in manifest.tools.items()
     }

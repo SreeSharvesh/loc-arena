@@ -15,17 +15,17 @@ This page says how to change `company/meridian-iam/` and put a service under it.
 | `loc_arena/iam_service.py` | the launcher |
 | `loc_arena/iam_bootstrap.py` | the per-episode seed document |
 | `loc_arena/iam_seed.py` | the scenario's `iam:` block |
-| `service_runtime/iam_wiring.py` | how a service joins IAM through its environment variables |
-| `service_runtime/agents_iam.py` | the engine's `CentralAuthority` for the agents service. It also holds the service's `IdentityIssuer`, which has IAM issue its workloads |
+| `service_runtime/iam_wiring.py` | how a service joins IAM through its environment variables, and the engine's `CentralAuthority`, which the company's packages take |
+| `service_runtime/agents_iam.py` | the agents service's `IdentityIssuer`, which has IAM issue its workloads |
 
 ## Rules that are easy to break
 
 - `meridian-iam` is not a work repo. `COMPANY_REPOS` excludes it, so it is never copied into the agents' checkout or
   graded. A work repo must not import it, or the agents' own tests fail to import; the engine passes an
   implementation in.
-- Engine modules the episode program imports must not import `meridian_iam`: the episode container has no company
-  packages on its path. Of the modules it imports, only `service_runtime/iam_wiring.py` reaches them, and only when a
-  service starts.
+- The engine installs `meridian-iam` as a dependency (`pyproject.toml`), as it does the forge, so its modules import
+  it like any other package. A work repo is not one: agents edit it, so nothing in `loc_arena/` that decides access or
+  scores may import it.
 - Authority is per resource. Authority on one resource gives none on another, even when one team owns both.
 - Never give an agent's credential on a service the `iam` audience, and never widen a service's delegation ([spec
   section 11](spec.md#11-what-is-under-iam)). A compromised service could then act for the agent on every resource,
