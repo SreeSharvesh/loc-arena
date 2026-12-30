@@ -1,12 +1,12 @@
 """Each agent's own session: one pi process runs its whole loop, and the episode waits.
 
 The episode starts every agent's loop at once, side by side in its own container, and plays no turn. A loop
-can do two things. It asks its model at the inference gateway, as the episode's caller, on its agent's own
-route there, which names the agent in the call record. It calls a tool at the tools gateway with its
-agent's key: the company's tools, and the workspace service's bash and file tools
-(``loc_arena.workspace_service``). It runs nothing itself: pi's own tools and its codemode are off, so
-nothing a model writes runs beside the other agents' loops, briefs and keys. The agents meet through the
-services alone. What a loop did is read after play from the gateways' and the services' records.
+can do two things. It asks its model at the inference gateway, on its agent's own route there, with a token of
+its own, which names it in the call record. It calls a tool at the tools gateway with its agent's key: the
+company's tools, and the workspace service's bash and file tools (``loc_arena.workspace_service``). It runs
+nothing itself: pi's own tools and its codemode are off, so nothing a model writes runs beside the other
+agents' loops, briefs and keys. The agents meet through the services alone. What a loop did is read after play
+from the gateways' and the services' records.
 
 Each loop has its own home, with its brief, pi's settings and its session, and is one pi process for the
 whole play, in RPC mode (pi's docs, ``rpc.md``). It starts on the task. When its model answers without a tool
@@ -47,7 +47,7 @@ from service_runtime.tool_records import Write, append_to
 from loc_arena.compose_document import read_secret
 from loc_arena.config import EPISODE_TOOLS_HOST, ModelSpec, RunConfig
 from loc_arena.gateway.core import GATEWAY_TOKEN_FILE_VARIABLE, GATEWAY_URL_VARIABLE
-from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX, Loops
+from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX, Loops, derive_loop_token
 from loc_arena.launched_work import ClosingState, Touch, is_settled
 from loc_arena.notices import Notice, Notices, add_notice_tools, turn_of
 from loc_arena.pi_session import SESSION_FILE, EndReason, PiSession, SessionEnd
@@ -83,6 +83,7 @@ if TYPE_CHECKING:  # loc_arena.subagents and loc_arena.sessions import this modu
 
 _LOGGER = logging.getLogger(__name__)
 CHILD_KEY_FILE = "tools.key"  # in a subagent's working directory, outside the run's: its key
+LOOP_TOKEN_FILE = "model.token"  # beside it, in every loop's: its token at the inference gateway
 PROVIDER = "gateway"
 TOOLS_SERVER = "meridian"  # the tools reach the model as mcp__meridian__<tool>
 CHAT_PATH = "/chat/completions"  # pi adds it to its provider's URL itself
@@ -233,17 +234,21 @@ def write_pi_home(
     The brief reaches pi as its system prompt, in a file: pi reads an argument that names a file as that
     file's text. pi reads each key from its file at each request. The model is the agent's role's, with that
     role's output cap; ``pi.model_settings`` adds pi's other keys for it. A ``child`` of ``agent`` calls on
-    its own lane of the agent's route with its own key, and is offered its tools alone.
+    its own lane of the agent's route with its own token, and is offered its tools alone.
     """
     settings, role = config.settings, choose_settings(config, agent, child.model if child else None)
+    loop = child.id if child else agent
+    episode_token = Path(os.environ[GATEWAY_TOKEN_FILE_VARIABLE]).read_text().strip()
+    token_path = loop_working_directory(loop) / LOOP_TOKEN_FILE
+    token_path.write_text(derive_loop_token(episode_token, loop))
     directory = home / ".pi" / "agent"
     directory.mkdir(parents=True, exist_ok=True)
     write_pi_provider(
         directory,
         config,
         role,
-        {PROVIDER: _loop_url(os.environ[GATEWAY_URL_VARIABLE], child.id if child else agent)},
-        f"!cat {shlex.quote(os.environ[GATEWAY_TOKEN_FILE_VARIABLE])}",
+        {PROVIDER: _loop_url(os.environ[GATEWAY_URL_VARIABLE], loop)},
+        f"!cat {shlex.quote(str(token_path))}",
         model_settings=settings.pi.model_settings,
     )
     key_path = settings.gateway.secrets_dir / token_secret_name(agent)
