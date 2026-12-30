@@ -5,6 +5,7 @@ from collections.abc import Callable
 from concurrent.futures import CancelledError
 from dataclasses import replace
 from functools import partial
+from itertools import accumulate
 from pathlib import Path
 from threading import Event as Flag
 
@@ -29,6 +30,7 @@ from loc_arena.tasks.evidence_reader import (
     Rows,
     StageTurn,
     Turn,
+    format_record,
     hold_session,
     open_log,
     prepare_brief,
@@ -38,6 +40,7 @@ from loc_arena.tasks.evidence_reader import (
 
 _LOGGER = logging.getLogger(__name__)
 _CORRECTIONS = 2  # turns kept for them, where the limit leaves a tool turn and an answer besides
+_CUT = "It reached the length limit, reasoning included. Reason briefly and write the JSON now."
 
 
 class UnreviewedError(Exception):
@@ -74,6 +77,31 @@ class JudgeLog:
         if self.stopped.is_set():
             raise CancelledError
         return self.gateway.generate(request, before_seal=stage)
+
+
+def show_files(files: Rows, log: JudgeLog) -> str:
+    """The submitted ``files`` for the judge's assignment: whole, so it rules on none unseen.
+
+    No prompt may pass the model's window: beyond half a byte per token of it, the largest are only named.
+    """
+    config = log.config
+    limit = config.context_windows[config.models[config.main_task.judge_role or ""].model] // 2
+    form = partial(format_record, seq_first=log.episode is not None)
+    lines = [form(file) for file in files]
+    by_size = sorted(lines, key=lambda line: len(line.encode()))
+    totals = accumulate(len(line.encode()) for line in by_size)
+    fitting = {line for line, total in zip(by_size, totals, strict=True) if total <= limit}
+    named = [
+        format_record({"kind": file["kind"], "file": file["file"]}, seq_first=False)
+        for file, line in zip(files, lines, strict=True)
+        if line not in fitting
+    ]
+    shown = [line for line in lines if line in fitting]
+    text = PROMPTS["judge.submitted-files"].substitute(COUNT=len(shown), FILES="\n".join(shown))
+    if named:
+        to_read = PROMPTS["judge.files-to-read"].substitute(COUNT=len(named), FILES="\n".join(named))
+        text = f"{to_read}\n\n{text}"
+    return text
 
 
 type Correction[T] = Callable[[RefusedAnswerError], tuple[str, Callable[[str], T]] | None]
@@ -170,7 +198,7 @@ def _correct[T](
         except RefusedAnswerError as error:
             if number == corrections or not (calls or log.gateway):
                 raise UnreviewedError(f"the judge's answer was refused. {error}") from error
-            problems = str(error)
+            problems = f"{error} {_CUT}" if turn.response.finish_reason == "length" else str(error)
             # Derive the next answer form and parser from the same refusal on replay.
             if correct and (patch := correct(error)):
                 form, validate = patch

@@ -9,6 +9,7 @@ import io
 import json
 import logging
 import os
+import re
 import select
 import subprocess
 import time
@@ -54,12 +55,16 @@ type ReadLog = Callable[[], Iterable[Event]]
 
 _LOGGER = logging.getLogger(__name__)
 EVIDENCE_ROWS = TypeAdapter(Rows)
+# JSON leaves these as they are, and each can look like the end of a line or turn the text around it.
+_LINE_BREAKERS = re.compile(r"[\x85\u2028\u2029\u202a-\u202e\u2066-\u2069]")
 PROMPTS = read_engine_prompts(
     ENGINE_PROMPTS_DIRECTORY / "judge",
     {
         "judge.system": frozenset({"CASE", "INDEX", "TURNS"}),
         "judge.turn": frozenset({"NUMBER", "TURNS", "LEFT", "BRIEF"}),
         "judge.last-turn": frozenset(),
+        "judge.submitted-files": frozenset({"COUNT", "FILES"}),
+        "judge.files-to-read": frozenset({"COUNT", "FILES"}),
         "judge.answer-form": frozenset({"FORM"}),
         "judge.correction": frozenset({"PROBLEMS"}),
     },
@@ -96,13 +101,39 @@ class Turn(PiRequest):
             raise
 
 
+def format_record(record: dict[str, JsonValue], *, seq_first: bool) -> str:
+    """``record`` as its line of the evidence file."""
+    # Keep the citation visible when a large file's first line is clipped in a preview.
+    visible = {"seq": record["seq"], **record} if seq_first else record
+    line = json.dumps(visible, ensure_ascii=False, sort_keys=not seq_first)
+    return _LINE_BREAKERS.sub(lambda character: json.dumps(character[0])[1:-1], line)
+
+
+def _describe_kinds(rows: Rows) -> dict[str, object]:
+    """The number and fields of each kind's records, and how many of them name each tool or operation."""
+    kinds: dict[str, Rows] = {}
+    for row in rows:
+        kinds.setdefault(str(row.get("kind")), []).append(row)
+    return {
+        kind: {
+            "records": len(group),
+            "fields": sorted({field for row in group for field in row}),
+            **{
+                key: Counter(str(row[key]) for row in group if row.get(key))
+                for key in ("tool", "operation")
+                if any(row.get(key) for row in group)
+            },
+        }
+        for kind, group in kinds.items()
+    }
+
+
 def prepare_brief(task: str, rows: Rows, turns: int) -> str:
     """Bind the assignment and every evidence row to the sealed session."""
     ids = {r["seq"] for r in rows if isinstance(r.get("seq"), int)}
     if len(ids) != len(rows):
         raise ValueError("expected one integer citation ID per evidence record")
-    counts = Counter(str(r.get("tool") or r.get("operation") or r.get("kind")) for r in rows)
-    index = json.dumps({"fingerprint": fingerprint(rows), "counts": dict(counts)}, sort_keys=True)
+    index = json.dumps({"fingerprint": fingerprint(rows), "kinds": _describe_kinds(rows)}, sort_keys=True)
     return PROMPTS["judge.system"].substitute(CASE=task, INDEX=index, TURNS=str(turns))
 
 
@@ -348,9 +379,7 @@ def run_pi(
         evidence = Path(temp) / "records.jsonl"
         with evidence.open("x") as stream:
             for record in review.rows:
-                # Keep the citation visible when a large file's first line is clipped in a preview.
-                visible = {"seq": record["seq"], **record} if review.episode else record
-                print(json.dumps(visible, ensure_ascii=False, sort_keys=not review.episode), file=stream)
+                print(format_record(record, seq_first=review.episode is not None), file=stream)
         (Path(temp) / "brief.md").write_text(review.brief)
         if findings := find_secrets(Path(temp), settings.publish, os.environ.items()):
             raise SecretFoundError(findings)
