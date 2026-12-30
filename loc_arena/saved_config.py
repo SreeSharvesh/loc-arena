@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel, JsonValue
+from pydantic import BaseModel, ConfigDict, JsonValue
 
 from loc_arena.config import ConfigError, ModelsFile, PlayMode, RunConfig, SavedFiles
 from loc_arena.config_keys import with_current_keys
@@ -28,6 +28,10 @@ CONFIGS = REPOSITORY / "configs"
 
 
 class _MainTaskNames(BaseModel):
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - they sit among the main task's other keys
+    )
+
     slug: str | None = None
     name: str | None = None
 
