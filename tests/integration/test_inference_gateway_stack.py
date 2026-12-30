@@ -48,6 +48,7 @@ from loc_arena.settings import GatewaySettings, LocArenaSettings
 from pydantic import HttpUrl, JsonValue
 
 from tests.integration._docker_support import needs_stack
+from tests.integration._running_stack import stand_in_provider
 
 KEY = "sk-or-the-test-key"
 SANDBOX_TOKEN = "the-sandbox-token"
@@ -72,7 +73,6 @@ WORKLOAD_MODEL = "deepseek/deepseek-v4.1-flash"
 COMPANY_MODEL = "company-model"  # the company's name for WORKLOAD_MODEL
 CHAT = "/api/v1/chat/completions"
 RUNNERS = f"/{RUNNER_ROUTE_PREFIX}{CHAT}"
-MOCK = Path(__file__).parent / "_mock_upstream.py"
 TOGETHER: dict[str, JsonValue] = {"order": ["together"], "allow_fallbacks": False}
 GROQ: dict[str, JsonValue] = {"order": ["groq"], "allow_fallbacks": False}
 # agent-main, whose one subagent lane may call m-child beside its own m-parent, each with its own routing, and
@@ -124,12 +124,7 @@ def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
     # IAM's key set as a file in place of IAM, which this test does not run.
     services[INFERENCE_GATEWAY_SERVICE]["volumes"] = [f"{key_set}:{SETTINGS.iam.key_set}:ro"]
     services[INFERENCE_GATEWAY_SERVICE]["depends_on"].pop(SETTINGS.iam.service)
-    services["mock"] = {
-        "image": SETTINGS.stack.image,
-        "command": ["python", "-u", "/mock_upstream.py"],
-        "volumes": [f"{MOCK}:/mock_upstream.py:ro"],
-        "networks": ["egress-net"],
-    }
+    services |= stand_in_provider(SETTINGS)
     document = {
         "services": services,
         "networks": {"agent-net": {"internal": True}, "egress-net": {}, "record-net": {"internal": True}},
