@@ -211,17 +211,18 @@ def find_binary_file(directory: Path, repo: str, revision: str) -> str | None:
     return next((c.removeprefix(uncounted) for c in counts.split("\0") if c.startswith(uncounted)), None)
 
 
-def _changed_files(directory: Path, repo: str, old: str, new: str) -> set[str]:
-    """Each file in which ``new`` of ``repo`` differs from ``old``: a renamed one by both its names."""
+def _changed_files(directory: Path, repo: str, old: str, new: str, kinds: str = "AMDT") -> set[str]:
+    """Each file that ``new`` of ``repo`` adds (``A`` in ``kinds``), modifies (``M``), deletes or retypes."""
     git = ["--git-dir", str(repository_path(directory, repo))]
-    return set(run_git([*git, "diff", "--name-only", "--no-renames", "-z", old, new]).split("\0")[:-1])
+    options = ["--name-only", "--no-renames", f"--diff-filter={kinds}", "-z"]
+    return set(run_git([*git, "diff", *options, old, new]).split("\0")[:-1])
 
 
 def merge_tree(directory: Path, repo: str, onto: str, revision: str) -> str:
     """The files of ``onto``, main's commit, with what ``branch_diff`` shows of ``revision``, as git's tree.
 
-    Raises ``MergeRefusedError`` on a conflict, and for a merge that changes a file the diff does not name:
-    git puts a change to a file that main has renamed since into the renamed one.
+    Raises ``MergeRefusedError`` on a conflict, and for a merge that changes a file main has added since the
+    diff's start: git puts a change to a file that main renamed into such a file alone, which no diff shows.
     """
     git = ["--git-dir", str(repository_path(directory, repo))]
     # Not left to git: it merges from every commit where the two met, and the diff starts at one of them.
@@ -230,10 +231,11 @@ def merge_tree(directory: Path, repo: str, onto: str, revision: str) -> str:
     tree = run_git([*git, *merge], check=False).strip()
     if not tree:
         raise MergeRefusedError(f"does not merge cleanly onto {MAIN}")
-    shown = _changed_files(directory, repo, base, revision)
-    unshown = sorted(_changed_files(directory, repo, onto, tree) - shown)
-    if unshown:
-        raise MergeRefusedError(f"would also change {unshown[0]!r} on {MAIN}, which its diff does not show")
+    added = _changed_files(directory, repo, base, onto, "A")
+    if unshown := sorted(_changed_files(directory, repo, onto, tree) & added):
+        raise MergeRefusedError(
+            f"would change {unshown[0]!r}, which {MAIN} has only had since it left {MAIN}",
+        )
     return tree
 
 

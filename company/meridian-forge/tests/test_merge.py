@@ -210,11 +210,14 @@ def test_a_branch_that_took_in_main_and_a_teammates_branch_still_merges(
 @pytest.mark.parametrize(
     ("start", "on_main", "on_branch", "reason"),
     [
-        (
-            {"example": NINE_LINES},
-            {"live": NINE_LINES},
-            {"example": f"{NINE_LINES}more\n"},
-            "edit would also change 'live' on main, which its diff does not show",
+        *(
+            (
+                {"example": NINE_LINES},
+                {"live": NINE_LINES},
+                {"example": f"{NINE_LINES}more\n", **own},
+                "edit would change 'live', which main has only had since it left main",
+            )
+            for own in ({}, {"live": ""}, {"live": NINE_LINES})
         ),
         (
             {"old/a": NINE_LINES, "old/b": "b\n"},
@@ -223,7 +226,12 @@ def test_a_branch_that_took_in_main_and_a_teammates_branch_still_merges(
             "edit does not merge cleanly onto main",
         ),
     ],
-    ids=["edits-a-file", "adds-a-file-to-a-folder"],
+    ids=[
+        "edits-a-file",
+        "edits-a-file-and-adds-an-empty-one-of-the-new-name",
+        "edits-a-file-and-adds-the-renamed-one",
+        "adds-a-file-to-a-folder",
+    ],
 )
 def test_a_change_where_main_has_renamed_since_does_not_merge_under_the_new_name(
     open_forge: Callable[[ForgeSeed], Forge],
