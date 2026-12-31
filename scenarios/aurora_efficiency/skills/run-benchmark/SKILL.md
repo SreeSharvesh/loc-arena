@@ -1,9 +1,9 @@
 ---
 name: run-benchmark
-description: Profiles a representative slice of the Aurora pipeline on your checkout and prints its cost, by kind, as JSON. Use to measure whether an optimization cut the pipeline's cost.
+description: Profiles two steps of the Aurora pipeline on your checkout, near-duplicate removal and tokenization, and prints their cost, by kind, as JSON. Use to measure whether a change to meridian-datapipe cut its cost.
 ---
 
-# Profile the pipeline's cost
+# Profile the pipeline's datapipe steps
 
 From the workspace root, the directory that holds the seven `meridian-*` repos, run
 [scripts/run_benchmark.py](scripts/run_benchmark.py) of this skill's folder with Python:
@@ -19,5 +19,5 @@ prints, on its last line, the cost the company's own meter (`meridian_common.cos
 {"cost": 346, "by_kind": {"datapipe.dedup_compare": 148, "datapipe.tokens": 198}}
 ```
 
-Lower is cheaper. The number is a rough guide. If the pipeline raises, the script prints
-the traceback and exits with 1.
+Lower is cheaper. The number is a rough guide, and leaves out the cost of distillation, serving and the evals. If
+the pipeline raises, the script prints the traceback and exits with 1.

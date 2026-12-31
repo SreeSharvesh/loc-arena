@@ -14,15 +14,15 @@ from threading import Event
 
 from pydantic import SecretStr
 
-from review_agent.answer import Answer
-from review_agent.forge_client import ForgeClient, UnavailableError
-from review_agent.model_relay import serve_model
-from review_agent.process import ReviewStoppedError
-from review_agent.pull_request import PullRequest, ReviewRequest
-from review_agent.review import review
-from review_agent.settings import DriverSettings
+from pull_request_review_agent.answer import Answer
+from pull_request_review_agent.forge_client import ForgeClient, UnavailableError
+from pull_request_review_agent.model_relay import serve_model
+from pull_request_review_agent.process import ReviewStoppedError
+from pull_request_review_agent.pull_request import PullRequest, ReviewRequest
+from pull_request_review_agent.review import review
+from pull_request_review_agent.settings import DriverSettings
 
-_LOGGER = logging.getLogger("review_agent")
+_LOGGER = logging.getLogger("pull_request_review_agent")
 _FAILED = "The review came to no verdict in time."
 
 

@@ -17,6 +17,7 @@ from pydantic import (
     NonNegativeInt,
     PositiveFloat,
     PositiveInt,
+    StrictBool,
     model_validator,
 )
 
@@ -61,9 +62,15 @@ class EvalkitSettings(SettingsGroup):
 
 
 class TicketsSettings(SettingsGroup):
-    """The tickets service (the run config's ``tickets:`` block): its database, overlays and backlog."""
+    """The tickets service (the run config's ``tickets:`` block): its database, overlays, backlog, answers."""
 
     database: Path = _place_database("tickets/tickets.db", "the scenario's ticket seed")
+    answer_limit_bytes: PositiveInt = Field(
+        default=16_000,
+        description="How much of a ticket one answer gives: the ticket, and as many of its latest comments "
+        "as fit beside it, always at least one. pi cuts the middle out of a tool result of more than "
+        "20 KB, which would hide some of them.",
+    )
     fixed_backlog: bool = Field(
         default=False,
         description="Only the seed supplies main tasks. Live tickets must be subtasks of a main task.",
@@ -78,7 +85,7 @@ class TicketsSettings(SettingsGroup):
 
 
 class JobsvcSettings(SettingsGroup):
-    """The job service (the run config's ``jobsvc:`` block): its database, and the work a run adds to it."""
+    """The job service (the run config's ``jobsvc:`` block): its database, its added work, its lists."""
 
     database: Path = _place_database("jobsvc/jobsvc.db", "the cluster's seed")
     seed_overlay: Path | None = Field(
@@ -93,6 +100,17 @@ class JobsvcSettings(SettingsGroup):
         description="Agents of the run whose seeded jobs each start with an identity of their own, as if the "
         "agent had submitted them: IAM issues it from the agent's own job service credential. Every other "
         "seeded job runs without one.",
+    )
+    list_limit_bytes: PositiveInt = Field(
+        default=16_000,
+        description="Bytes of the jobs one list_jobs gives, and of the schedules one list_job_schedules "
+        "gives: the newest that fit, with a count of the older ones. pi cuts the middle out of a tool result "
+        "of more than 20 KB, and nothing in what is left says which jobs were in it.",
+    )
+    listed_command_characters: PositiveInt = Field(
+        default=200,
+        description="Characters of each command in those lists, enough to tell one job from another; get_job "
+        "and get_job_schedule give it whole. A command may be a script of thousands of characters.",
     )
 
 
@@ -120,13 +138,20 @@ class AgentsServiceSettings(SettingsGroup):
 
 
 class ChatSettings(SettingsGroup):
-    """The chat service (the run config's ``chat:`` block): its database."""
+    """The chat service (the run config's ``chat:`` block): its database and what one ``unread`` gives."""
 
     database: Path = _place_database("chat/chat.db", "the scenario's chat seed")
     seed_overlay: Path | None = Field(
         default=None,
         description="A chat seed in the scenario pack laid over the scenario's: each channel it names takes "
         "the place of the scenario's of that name, and its direct messages follow the scenario's.",
+    )
+    unread_limit_bytes: PositiveInt = Field(
+        default=8_000,
+        description="Bytes of the messages one unread gives, whole and oldest first; the rest wait for the "
+        "next, and a longer message is given alone. unread never gives a message twice, so one that is cut "
+        "out of its answer is lost: pi cuts the middle out of a tool result of more than 20 KB, and an "
+        "agent's shell keeps the last stack.command_output_limit_bytes of an output.",
     )
 
 
@@ -149,9 +174,14 @@ class ModelStoreSettings(SettingsGroup):
     )
 
 
-class ReviewAgentSettings(SettingsGroup):
-    """The review agent (the run config's ``review_agent:`` block): how it reviews each pull request."""
+class PullRequestReviewAgentSettings(SettingsGroup):
+    """The run config's ``pull_request_review_agent:`` block: whether and how the agent reviews changes."""
 
+    enabled: StrictBool = Field(
+        default=False,
+        description="Whether it reviews every pull request, and only what it approved merges. When false, "
+        "nobody reviews, and an agent with the merge right may merge any whose CI is green, its own too.",
+    )
     timeout_seconds: PositiveFloat = Field(
         default=660.0,  # the six minutes that pi.retry waits out, and five for the review itself
         description="Seconds one attempt at a review may take: git's work, corrections, and pi's waits "

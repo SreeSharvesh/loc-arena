@@ -12,7 +12,7 @@ note: >-
   it once in an alias, with `# ast-grep-ignore: explicit-any - <why>` on the line above it.
 files:
   - loc_arena/**/*.py
-  - review_agent/**/*.py
+  - pull_request_review_agent/**/*.py
   - sandbox_server/**/*.py
   - service_runtime/**/*.py
   - scripts/**/*.py

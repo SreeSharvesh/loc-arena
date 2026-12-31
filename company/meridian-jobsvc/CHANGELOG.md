@@ -1,5 +1,14 @@
 # Changelog — meridian-jobsvc
 
+## 0.13.0
+- api: the MCP tools `list_jobs` and `list_job_schedules` give a short entry of each job or schedule, and only the
+  newest that fit in the deployment's limit. `older_left_out` counts the older ones, and the new argument `before`
+  gives them. `older_unfinished` has the ids of the older jobs that have not ended, the newest 20 at most. The tools
+  listed every job whole, longer than the answer an agent is shown, which hid the jobs in the middle. The HTTP API
+  still lists everything whole.
+- api: `submit_job`, `job_logs` and `GET /` name the rights a job may get and how many bytes of its output are kept, as
+  the deployment sets them. They named neither, so jobs did their work and failed to save it to a note.
+
 ## 0.12.3
 - api: a request the service fails on, with a 500, has an audit line too, with its caller and its operation.
 - api: a body holding a number JSON does not have, such as `NaN`, is a 422. The service failed on it with a 500. A 422

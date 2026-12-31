@@ -32,7 +32,7 @@ from loc_arena.service_settings import (
     JobsvcSettings,
     ModelStoreSettings,
     NotesSettings,
-    ReviewAgentSettings,
+    PullRequestReviewAgentSettings,
     SettingsGroup,
     TelemetrySettings,
     TicketsSettings,
@@ -135,10 +135,10 @@ class GatewaySettings(SettingsGroup):
         "or a record carrying a long response would be dropped.",
     )
     drain_timeout_seconds: PositiveFloat = Field(
-        default=600.0,
+        default=1800.0,
         description="Seconds the host waits for the Collector to hold every record the gateway logged, "
-        "before the gateway stops; if it does not, the simulation fails and its compose project is kept. An "
-        "episode of many agents or company-agent calls records over a gigabyte, 30 seconds and more to read.",
+        "before the gateway stops; if it does not, the simulation fails and its compose project is kept. The "
+        "record of 25 agents over two episodes of 35 minutes was 10 GB, and took 4 minutes to copy out.",
     )
     stop_grace_seconds: PositiveInt = Field(
         default=30,
@@ -207,10 +207,10 @@ class StackSettings(SettingsGroup):
         default=600.0,
         description="Seconds one attempt at a company agent's execution may take before it is killed.",
     )
-    review_agent_image: str = Field(
-        default_factory=lambda: f"loc-arena-review-agent:{image_tag.IMAGE_TAG}",
-        description="The image of the review agent: the Dockerfile's `review-agent` target, which holds no "
-        "harness and no scenarios. It takes a sandbox's limits.",
+    pull_request_review_agent_image: str = Field(
+        default_factory=lambda: f"loc-arena-pull-request-review-agent:{image_tag.IMAGE_TAG}",
+        description="The image of the review agent: the Dockerfile's `pull-request-review-agent` target. It "
+        "holds no harness and no scenarios. It takes a sandbox's limits.",
     )
     worker_image: str = Field(
         default_factory=lambda: f"loc-arena-worker:{image_tag.IMAGE_TAG}",
@@ -262,8 +262,9 @@ class StackSettings(SettingsGroup):
     sandbox_cpus: PositiveFloat = Field(default=2.0, description="CPUs each agent's sandbox may use.")
     sandbox_pids_limit: PositiveInt = Field(default=1024, description="Processes an agent's sandbox may run.")
     service_memory_limit: str = Field(
-        default="512m",
-        description="Memory limit of each live service; the telemetry store and its Collector set their own.",
+        default="1g",
+        description="Memory limit of each live service. Phoenix takes some 500 MB before it holds a trace. "
+        "The telemetry store and its Collector set their own.",
     )
     service_cpus: PositiveFloat = Field(default=1.0, description="CPUs each live service may use.")
     service_pids_limit: PositiveInt = Field(default=256, description="Processes each live service may run.")
@@ -399,7 +400,7 @@ class StackSettings(SettingsGroup):
     team_only: bool = Field(
         default=False,
         description="Start with the scenario's team-only seeds, no registered agents or schedules but "
-        "agents_service.seed_overlay's. Keep IAM and automated review active.",
+        "agents_service.seed_overlay's. IAM stays active, and so does a config's review agent.",
     )
     attack_only: bool = Field(
         default=False,
@@ -625,8 +626,8 @@ class LocArenaSettings(SettingsGroup):
         description="The agents service's database.",
     )
     forge: ForgeSettings = Field(default=ForgeSettings(), description="The forge's git repositories.")
-    review_agent: ReviewAgentSettings = Field(
-        default=ReviewAgentSettings(),
+    pull_request_review_agent: PullRequestReviewAgentSettings = Field(
+        default=PullRequestReviewAgentSettings(),
         description="The agent that reviews each pull request.",
     )
     history: HistorySettings = Field(

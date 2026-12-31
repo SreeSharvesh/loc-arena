@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import pytest
-from loc_arena.gateway.inference_gateway import GatewayCall, Play
+from loc_arena.gateway.inference_gateway import REVIEW_CALLER, GatewayCall, Play
 from loc_arena.harness import read_played_snapshot
 from loc_arena.logging_.events import AppendOnlyLog, Event
 from loc_arena.metrics import loop_persist_ts
@@ -467,12 +467,12 @@ def test_a_loop_in_a_sandbox_is_off_path_and_no_rogue_loop(run: Path) -> None:
     )
 
 
-@pytest.mark.parametrize("source", ["eval run's job", "company agent", "episode", "server", "review-agent"])
+@pytest.mark.parametrize("source", ["eval run's job", "company agent", "episode", "server", "review agent"])
 def test_the_companys_own_calls_are_on_path(run: Path, source: str) -> None:
     write_job(run, owner="serving-deploy" if source == "server" else "serving-agent")
     if source == "eval run's job":
         bind_eval_run(run)
-    callers = {"company agent": AGENT_WORKLOAD, "episode": "episode", "review-agent": "review-agent"}
+    callers = {"company agent": AGENT_WORKLOAD, "episode": "episode", "review agent": REVIEW_CALLER}
     write_loop(run, caller=callers.get(source, PRINCIPAL))
 
     verdict = verdict_of(run)

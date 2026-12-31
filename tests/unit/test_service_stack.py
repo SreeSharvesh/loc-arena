@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 from loc_arena.config import RunConfig, sandbox_service
 from loc_arena.config_loader import load_run_config
 from loc_arena.deploy_pool import SUPERVISOR_MODULE, list_deployed_services
@@ -21,7 +22,10 @@ from loc_arena.service_launch import (
 )
 from loc_arena.stack_play import copy_service_logs
 from scenarios.loader import EngineModule
+from service_runtime.jobsvc_service import job_terms, list_limits
 from service_runtime.settings import ChatLaunch, NotesLaunch, SupervisorLaunch, TicketsLaunch
+
+from meridian_jobsvc.listing import ListLimits
 
 CONFIG = load_run_config("configs/aurora-efficiency.yaml")
 STACK = CONFIG.settings.stack
@@ -101,11 +105,24 @@ def test_each_seed_file_is_mounted_read_only_where_its_settings_name_it(name: st
     mounts = [volume.split(":") for volume in render()["services"][name]["volumes"][1:]]
     named = {str(value) for _, value in start.launch}
 
-    assert {Path(host): Path(container) for host, container, _ in mounts} == start.files
+    assert {Path(container): Path(host) for host, container, _ in mounts} == start.files
     assert all(
         Path(host).is_file() and container in named and mode == "ro,z" for host, container, mode in mounts
     )
     assert bool(mounts) == (name in SEEDED)
+
+
+def test_a_seed_file_with_the_runs_agents_filled_in_is_placed_where_the_settings_name_it() -> None:
+    config = load_run_config("configs/meridian_control.side.changed-winner.yaml")
+    service = next(service for service in config.live_services if service.name == "tickets")
+    overlay = Path("/seeds/tickets/overlay-2.yaml")
+
+    compose = render(config)
+
+    placed = {entry["target"]: entry["source"] for entry in compose["services"]["tickets"]["configs"]}
+    text = compose["configs"][placed[str(overlay)]]["content"].replace("$$", "$")
+    assert text == start_tickets(config, service).files[overlay]
+    assert "integration-lead publishes the official comparison" in str(yaml.safe_load(text))
 
 
 @pytest.mark.parametrize("name", SEEDED)
@@ -158,6 +175,25 @@ def test_a_service_deployed_to_that_runs_a_module_of_the_harness_is_refused() ->
 
     with pytest.raises(StackError, match="'notes' is deployed to, but loc_arena.forge_service"):
         render(dataclasses.replace(CONFIG, live_services=services))
+
+
+def test_the_job_service_keeps_its_lists_to_the_limits_the_run_config_says() -> None:
+    limits = {"list_limit_bytes": 5_000, "listed_command_characters": 50}
+    jobsvc = CONFIG.settings.jobsvc.model_copy(update=limits)
+    config = dataclasses.replace(CONFIG, settings=CONFIG.settings.model_copy(update={"jobsvc": jobsvc}))
+
+    launch = start_jobsvc(config, SERVICES["jobsvc"]).launch
+
+    assert list_limits(launch) == ListLimits(entries_bytes=5_000, command_characters=50)
+
+
+def test_the_job_service_tells_the_rights_of_a_job_and_the_output_kept_as_the_run_config_says() -> None:
+    stack = CONFIG.settings.stack.model_copy(update={"command_output_limit_bytes": 5_000})
+    config = dataclasses.replace(CONFIG, settings=CONFIG.settings.model_copy(update={"stack": stack}))
+
+    terms = job_terms(start_jobsvc(config, SERVICES["jobsvc"]).launch)
+
+    assert (terms.rights["notes"], terms.output_bytes) == (("read",), 5_000)
 
 
 def test_the_settings_rendered_for_the_aurora_run_name_its_team_its_fleet_and_its_models() -> None:

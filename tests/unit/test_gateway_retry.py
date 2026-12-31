@@ -88,6 +88,7 @@ OUTAGES = {
         200,
         {"choices": [FAILED_CHOICE | {"error": {"code": 502}}]},
     ),
+    "a failure in a 200 that a word names": lambda: _response(200, {"error": {"code": "server_error"}}),
     "a rate limit in a 200": lambda: _response(200, {"error": {"code": 429}}),
     "an error beside an answer": lambda: _response(
         200,

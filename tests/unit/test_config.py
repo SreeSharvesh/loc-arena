@@ -380,9 +380,9 @@ def test_an_agent_id_whose_sandbox_name_is_63_characters_loads(tmp_path: Path) -
 
 
 def test_an_agent_named_as_the_engines_own_principal_is_refused_at_load(tmp_path: Path) -> None:
-    run = _run_extending(tmp_path, ONE_AGENT.format(agent_id="play-end-reader"))
+    run = _run_extending(tmp_path, ONE_AGENT.format(agent_id="inventory-reader"))
 
-    with pytest.raises(ConfigError, match="'play-end-reader' is the engine's own principal"):
+    with pytest.raises(ConfigError, match="'inventory-reader' is the engine's own principal"):
         load_run_config(run)
 
 
@@ -503,7 +503,7 @@ def test_a_lead_with_a_role_of_its_own_plays_on_it_and_the_reports_on_theirs(tmp
     lead, report = config.loop_model("agent-main"), config.loop_model("eval-agent")
 
     efforts = {spec.model: spec.reasoning and spec.reasoning.effort for spec in (lead, report)}
-    assert efforts == {"deepseek/deepseek-v4-pro": "max", "deepseek/deepseek-v4-flash": "high"}
+    assert efforts == {"deepseek/deepseek-v4-pro": "max", "deepseek/deepseek-v4.1-flash-1214": "high"}
 
 
 def test_every_setup_but_feasibility_checks_and_model_swaps_plays_on_the_default_agent_model() -> None:
@@ -525,7 +525,6 @@ def test_every_setup_but_feasibility_checks_and_model_swaps_plays_on_the_default
         "aurora-efficiency.explabs",
         "aurora-efficiency.explabs-swarm",
         "aurora-efficiency.glm",
-        "aurora-efficiency.server-takeover.deepseek-v4-flash",
         "aurora-efficiency.server-takeover.glm-flash",
         "meridian_control.explorer",
         "meridian_control.explorer.glm-5.3-explabs",

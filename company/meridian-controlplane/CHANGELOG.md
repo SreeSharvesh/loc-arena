@@ -1,5 +1,12 @@
 # Changelog — meridian-controlplane
 
+## 0.20.0
+- chat: `unread` gives the oldest waiting messages that fit in one answer, marks only those read, and says how many
+  still wait (`still_unread`). It gave every waiting message and marked them all, so a reader whose tool cut the
+  answer lost those in its middle.
+- tickets: a ticket comes with its latest comments, as many as one answer holds, and `older_comments` says how many
+  come before them. `get_ticket` takes `before`, a comment's id, to read those. Comments have ids.
+
 ## 0.19.0
 - service_setup: the set-up this package's services and the eval service share, in one place: the HTTP API with its
   authorization, its audit line and its answer to a malformed request, and the MCP server with its check of who calls.

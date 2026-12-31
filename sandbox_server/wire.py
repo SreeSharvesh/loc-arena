@@ -1,4 +1,4 @@
-"""What the sandbox's command server and the episode say to each other: five paths and their bodies."""
+"""What the sandbox's command server and the episode say to each other: six paths and their bodies."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, PositiveFloat
 
 RUN_PATH = "/run"
+END_PATH = "/end"
 RESET_PATH = "/reset"
 FILES_PATH = "/files"
 OPEN_PATH = "/open"

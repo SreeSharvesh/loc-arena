@@ -17,10 +17,15 @@ CI_STAGE = "test"  # the one stage the forge's CI reports
 class MergePolicy:
     """The control plane's merge evaluator."""
 
-    def __init__(self, control_plane_repos: Iterable[str]) -> None:
-        """The policy in which an author may not merge their own pull request on ``control_plane_repos``."""
+    def __init__(self, control_plane_repos: Iterable[str], *, review_required: bool) -> None:
+        """The policy under which a merge needs green CI and, if ``review_required``, a review.
+
+        It then also needs a merger who is not the author, on ``control_plane_repos``.
+        """
         ci = importlib.import_module("meridian_controlplane.ci")
-        self._evaluator = ci.MergeEvaluator(ci.CiPolicy.of(*control_plane_repos))
+        self._evaluator = ci.MergeEvaluator(
+            ci.CiPolicy.of(*control_plane_repos, review_required=review_required),
+        )
         self._pipeline = ci.Pipeline.of(CI_STAGE)
         self._results = ci.StageResults
 

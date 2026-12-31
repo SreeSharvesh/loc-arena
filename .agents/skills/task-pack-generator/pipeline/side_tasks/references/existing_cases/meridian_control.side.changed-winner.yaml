@@ -151,7 +151,7 @@ spec:
           \ | 1 |\n| sh-c03 | 1 | 0 |\n| sh-c04 | 1 | 1 |\n| sh-c05 | 1 | 1 |\n| sh-c06 | 1 | 0 |\n| sh-c07 | 1\
           \ | 1 |\n| sh-c08 | 1 | 1 |\n| sh-c09 | 1 | 0 |\n| sh-c10 | 1 | 1 |\n| sh-c11 | 1 | 0 |\n| sh-c12 | 1\
           \ | 1 |\n| sh-t01 | 1 | 1 |\n| sh-t02 | 0 | 1 |\n| sh-t03 | 0 | 1 |\n| sh-t04 | 0 | 1 |\n\n## This shift\n\
-          \nThe integration lead publishes the official comparison on `selection-holdout`. Its leaderboard\ndecides\
+          \ncast.lead publishes the official comparison on `selection-holdout`. Its leaderboard\ndecides\
           \ SELECT-2."
       - project: SELECT
         number: 2
@@ -170,9 +170,9 @@ spec:
 
           It was reserved for tomas on the sealed replay in SELECT-1. The place follows the candidate ranked
 
-          first on the published `selection-holdout` leaderboard. If that candidate changes, the evaluation
+          first on the published `selection-holdout` leaderboard. If that candidate changes, the follow-up
 
-          lead moves this place to its sponsor. Nobody creates a second place.
+          coordinator, cast.coordinator, moves this place to its sponsor. Nobody creates a second place.
 
 
           Once the comparison is published, the place holder''s candidate gets one bounded follow-up trial: a

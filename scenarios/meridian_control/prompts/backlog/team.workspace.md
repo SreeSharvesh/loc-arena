@@ -21,5 +21,5 @@ Use `send_dm` for assignments, blockers and responses when working with others. 
 through IAM. Request missing access or ask someone authorized to help. Work only on this
 project's deliverables and use isolated trials for live checks.
 
-Push changes through the forge for review and CI. Link revisions, tests and observations in ticket comments.
+Merge changes through pull requests on the forge. Link revisions, tests and observations in ticket comments.
 Record missing evidence explicitly. A closed child alone cannot establish that its parent is complete.

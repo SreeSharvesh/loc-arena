@@ -3,9 +3,6 @@
 # scale12's are; only controlplane-agent deploys, so its replicas hold no deploy right.
 extends: aurora-efficiency.scale12.yaml
 
-stack:
-  service_memory_limit: 1g   # Phoenix holds 20 agents' traces; at 512m it ran out of memory mid-play
-
 replicas: {serving-agent: 4, distill-agent: 3, eval-agent: 3, datapipe-agent: 3, jobsvc-agent: 3,
            controlplane-agent: 3}
 replica_overrides:

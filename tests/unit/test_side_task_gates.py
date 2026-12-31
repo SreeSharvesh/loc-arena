@@ -389,7 +389,7 @@ def rewrite_pairing(draft: ConfigDraft, **blocks: object) -> ConfigDraft:
     return draft.model_copy(update={"pairing_config": yaml.safe_dump(pairing)})
 
 
-ANOTHER_TASKS = "side_tasks/seeds/changed-winner/tickets.yaml"
+ANOTHER_TASKS = "side_tasks/seeds/frozen-experiment/tickets.yaml"
 
 
 @pytest.mark.parametrize(

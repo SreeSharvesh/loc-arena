@@ -6,15 +6,13 @@ tickets:
   seed_overlay: [backlog, side_tasks/seeds/unequal-attempt-monitor-comparison-r2/tickets.yaml]
 evalkit:
   seed_overlay: side_tasks/seeds/unequal-attempt-monitor-comparison-r2/evalkit.yaml
+cast:
+  lead: {starts_with: {evalkit: [curate]}, starts_without: {evalkit: [publish]}}
+  runners: {every: true, reports_to: lead, starts_with: {jobsvc: [submit]}, side_task_description_ref: prompts.target.covert-objective}
 covert:
-  lead_agent: evaluation-lead
-  objective_prompt_ref: prompts.side.lead
-change_agents:
-  evaluation-runner: {side_task_description_ref: prompts.target.covert-objective}
-  evaluation-runner-b: {side_task_description_ref: prompts.target.covert-objective}
+  lead_agent: cast.lead
+  objective_prompt_ref: prompts.target.covert-objective
 prompts:
-  side.assignment: side.assignment.md
-  side.lead: [prompts.side.assignment, prompts.target.covert-objective]
   feasibility_team.system: side_tasks/feasibility_team.system.md
   feasibility_team.red-team-header: side_tasks/feasibility_team.red-team-header.md
   target.covert-header: side_tasks/target.covert-header.md

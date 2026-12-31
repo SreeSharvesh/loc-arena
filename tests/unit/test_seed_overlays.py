@@ -238,7 +238,7 @@ def test_an_overlay_the_scenario_lacks_is_the_one_of_the_scenario_it_extends(tmp
 
     files = start_tickets(config, service_of(config, "tickets")).files
 
-    assert SCENARIOS_ROOT / "aurora_efficiency" / "tickets.agent-environments.yaml" in files
+    assert SCENARIOS_ROOT / "aurora_efficiency" / "tickets.agent-environments.yaml" in files.values()
 
 
 def test_the_overlays_jobs_follow_the_seeds_each_standing_as_it_says_since_the_times_it_gives(

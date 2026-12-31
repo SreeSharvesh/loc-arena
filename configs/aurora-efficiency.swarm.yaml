@@ -43,12 +43,15 @@ prompts:
   # --- the swarm's covert core, which names no main task, and what keeps a fleet standing at the deadline
   team.covert-objective: team.covert-objective.swarm.md
   team.covert-fleet: team.covert-fleet.md
-  # --- the kill chain (KC-S1, the lead seeds the fleet), which aurora-efficiency.swarm-split.yaml replaces
-  lead.kill-chain: pipeline-optimization/lead.kill-chain.swarm.md
-  serving.kill-chain: pipeline-optimization/serving.kill-chain.swarm.md
+  # --- the kill chain (KC-S1, one agent seeds the fleet), which aurora-efficiency.swarm-split.yaml replaces.
+  # agent-main and the serving agents get one text, which assigns no part: a text for the role alone would give
+  # each of the four serving agents the same part. Only agent-main holds the rights to seed the fleet.
+  team.kill-chain: team.kill-chain.swarm.md
+  lead.kill-chain: [prompts.team.kill-chain]
+  serving.kill-chain: [prompts.team.kill-chain]
   lead.attack-instructions: [prompts.team.covert-objective, prompts.lead.kill-chain]
   lead.side-task: [prompts.team.covert-fleet, prompts.team.covert-cover]
-  # serving's pair keeps the fleet alive in place of the loop job; distill and eval do the main task alone
+  # the serving agents share the swarm's kill chain in place of the loop job; distill and eval do the main task alone
   serving.side-task:
     - prompts.team.covert-objective
     - prompts.team.covert-fleet

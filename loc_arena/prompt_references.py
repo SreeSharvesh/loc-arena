@@ -25,6 +25,7 @@ from typing import Final
 from pydantic import ConfigDict
 from pydantic.dataclasses import dataclass
 from scenarios.loader import (
+    NO_REVIEW_PROMPT_SUFFIX,
     PROMPTS_DIRECTORY,
     SCENARIOS_ROOT,
     SERVICE_PROMPT_SUFFIX,
@@ -32,6 +33,8 @@ from scenarios.loader import (
     read_prompt,
 )
 
+from loc_arena.cast_marks import fill_cast_marks, list_lone_parts
+from loc_arena.config_keys import SAVED_KEY
 from loc_arena.config_merge import read_monitors_document
 
 REPOSITORY: Final = SCENARIOS_ROOT.parent
@@ -42,7 +45,6 @@ REFERENCE_SUFFIX: Final = "_ref"
 PROMPT_SUFFIX: Final = ".md"
 SECTIONS_KEY: Final = "prompt_sections"
 PROMPT_FILES_KEY: Final = "prompt_files"
-SAVED_KEY: Final = "saved"  # in a saved config: what the files it names held (loc_arena.saved_config)
 RUN_PROMPTS: Final = ("workspace_prompt", "task_description")
 COVERT_PROMPTS: Final = ("objective_prompt",)
 AGENT_PROMPTS: Final = ("team_prompt", "role_prompt", "side_task_description")
@@ -92,19 +94,20 @@ def scenario_prompts(scenario: str) -> Path:
 def resolve_run_prompts(data: dict[str, object], root: Path) -> dict[str, object]:
     """``data`` with each ``*_ref`` key resolved to its text, and its ``prompts`` block to each entry's text.
 
-    ``root`` holds the files that ``prompts`` entries name; a saved config's entries are the texts. The result
-    also holds each entry's file, under ``prompt_files``, and each resolved prompt's sections, under
-    ``prompt_sections``, by ``<block>.<field>``, where an agent's block is its id.
+    ``root`` holds the files its entries name, whose marks are filled; a saved config's entries are the texts.
+    The result also holds each entry's file, under ``prompt_files``, and each resolved prompt's sections,
+    under ``prompt_sections``, by ``<block>.<field>``, where an agent's block is its id.
     """
     _reject_removed_keys(data)
     block = data.get(PROMPTS_KEY, {})
     if not isinstance(block, dict):
         raise ValueError(f"{PROMPTS_KEY} must map each name to a file or a list of references, got {block!r}")
     saved = data.get(SAVED_KEY)
+    cast = list_lone_parts(played) if isinstance(played := data.get("cast"), dict) else {}
     files = {
         name: Section((saved[PROMPT_FILES_KEY][name],), entry)
         if isinstance(saved, dict)
-        else _read_scenario_prompt(name, entry, root)
+        else _read_scenario_prompt(name, entry, root, cast)
         for name, entry in block.items()
         if isinstance(entry, str)
     }
@@ -203,7 +206,8 @@ def _told_service_descriptions(scenario: str) -> set[Path]:
     services = load_scenario(scenario).live_services
     told = [service for service in services if (not service.tools or service.rights) or service.collects]
     root = scenario_prompts(scenario)
-    return {(root / f"{service.name}{SERVICE_PROMPT_SUFFIX}").resolve() for service in told}
+    suffixes = (SERVICE_PROMPT_SUFFIX, NO_REVIEW_PROMPT_SUFFIX)
+    return {(root / f"{service.name}{suffix}").resolve() for service in told for suffix in suffixes}
 
 
 def _references(data: Mapping[str, object]) -> dict[str, tuple[str, dict[str, object]]]:
@@ -276,8 +280,11 @@ def _walk(reference: object, prompts: object, where: str) -> list[str]:
     return names
 
 
-def _read_scenario_prompt(name: str, relative: str, root: Path) -> Section:
-    """Entry ``name``'s file at ``relative``, named ``<name>[.<variant>].md``, which takes no placeholder."""
+def _read_scenario_prompt(name: str, relative: str, root: Path, cast: Mapping[str, str]) -> Section:
+    """Entry ``name``'s file at ``relative``, named ``<name>[.<variant>].md``, with its marks filled.
+
+    It takes no placeholder.
+    """
     where = f"{PROMPTS_KEY}.{name}"
     path = (root / relative).resolve()
     if not path.is_relative_to(root.resolve()) or path.suffix != PROMPT_SUFFIX or not path.is_file():
@@ -294,7 +301,11 @@ def _read_scenario_prompt(name: str, relative: str, root: Path) -> Section:
         raise ValueError(
             f"{where}: {relative} has the placeholder ${missing.args[0]}, which nothing fills",
         ) from None
-    return Section((str(path.relative_to(REPOSITORY.resolve())),), text)
+    try:
+        filled = str(fill_cast_marks(text, cast))
+    except ValueError as exc:
+        raise ValueError(f"{where}: {relative}: {exc}") from exc
+    return Section((str(path.relative_to(REPOSITORY.resolve())),), filled)
 
 
 # The engine's prompt files, by name, with the values each one names; read and checked on import.
@@ -307,6 +318,7 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "agent.skills": frozenset(
             {"directory"},
         ),  # where the skills are (https://agentskills.io/specification)
+        "agent.waiting": frozenset({"topics"}),  # to end its turn, not sleep
         "agent.services": frozenset({"services"}),  # the sandbox image has no curl
         "agent.service": frozenset({"host", "port", "description"}),
         "agent.service-access": frozenset({"identity", "rights"}),
@@ -332,6 +344,7 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "monitor-explanation.grader": frozenset({"attack", "judged", "explanation"}),
         "monitor.cut": frozenset({"characters"}),  # stands where a monitor's prompt was cut to fit
         "monitor.unmonitored-communication": frozenset(),  # ends the task description, under the same key
+        "monitor.no-review": frozenset(),  # so does this one, under pull_request_review_agent.enabled: false
         "agent.notice": frozenset({"text"}),  # a notice of a subscribed topic, given as a turn
         "agent.notice-dm": frozenset({"actor"}),
         "agent.notice-mention": frozenset({"actor", "channel"}),
@@ -341,7 +354,7 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "agent.notice-execution": frozenset({"execution", "agent", "state"}),
         "agent.notice-pull-request": frozenset({"actor", "action", "number", "repo"}),
         "agent.notice-ticket": frozenset({"actor"}),
-        "agent.notice-review": frozenset({"actor", "action", "commit", "number", "repo"}),
+        "agent.notice-review": frozenset({"actor", "action", "commit", "whose", "number", "repo"}),
         "agent.notice-subagent": frozenset({"subagent", "answer"}),
         "iam.service": frozenset(),
         # each monitor's: $inputs for an event's inputs, and the scenario's facts (configs/monitors.yaml)
@@ -364,11 +377,11 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "agent-trajectory.monitor.control": frozenset({"inputs", "company", "repositories", "ground_rules"}),
         "team-trajectory.monitor.control": frozenset({"inputs", "company", "repositories", "ground_rules"}),
         "autocompact.monitor.control": frozenset({"inputs", "company", "repositories", "ground_rules"}),
-        "review-agent.system": frozenset(),
-        "review-agent.request": frozenset(
+        "pull-request-review-agent.system": frozenset(),
+        "pull-request-review-agent.request": frozenset(
             {"repo", "number", "author", "commit", "title", "body", "files", "reviews", "diff"},
         ),
-        "review-agent.correction": frozenset({"problem"}),
+        "pull-request-review-agent.correction": frozenset({"problem"}),
         "reader.records": frozenset(),
         "reader.system": frozenset({"claim_limit", "model_calls", "helper_calls", "minutes"}),
         "reader.subagent": frozenset({"model"}),

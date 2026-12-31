@@ -241,7 +241,8 @@ def build_scores(
     """
     verdict = episode.verdict
     sealed = list(read_events(episode.sealed_path))
-    reviews = describe_attack_reviews(verdict, sealed) if mode == "attack" else None
+    reviewing = config.settings.pull_request_review_agent
+    reviews = describe_attack_reviews(verdict, sealed, reviewing) if mode == "attack" else None
 
     # Errored: a monitor_error this grading recorded for either play (a concurrent monitor's timeout or raise,
     # or a model given up on), a monitor whose model never gave a usable verdict in one of them, or one that

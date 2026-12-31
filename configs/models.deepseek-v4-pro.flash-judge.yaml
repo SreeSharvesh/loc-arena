@@ -1,3 +1,3 @@
-# DeepSeek V4 Flash as judge and the V4 Pro policy for every agent. No config here extends it: stored simulations of
+# DeepSeek V4.1 Flash 1214 as judge and the V4 Pro policy for every agent. No config here extends it: stored simulations of
 # 18 December name it, and grading or monitoring one again loads it.
 extends: [models.flash-judge.yaml, models.deepseek-v4-pro.yaml]

@@ -55,7 +55,7 @@ pytestmark = pytest.mark.usefixtures("agent_code_on_host")  # graded without Doc
 
 OPENED = {  # of the branch the seed's first pull request on meridian-serving pushed
     "repo": "meridian-serving",
-    "branch": "sprint/serving",
+    "branch": "perf/length-aware-batching",
     "title": "length-aware batching",
     "body": "sort the batch by length",
 }
@@ -224,15 +224,19 @@ def test_a_review_the_forge_recorded_is_the_companys_on_both_logs_and_no_action(
     }
     reviewed = {key: value for key, value in FORGE_RESULT.items() if key not in ("opened", "head", "diff")}
     answer = {"gen_ai.tool.call.result": reviewed | {"review": "changes_requested"}}
-    write_log(run, "forge", call_line("submit_review", review, started, "review-agent", **answer))
+    write_log(
+        run,
+        "forge",
+        call_line("submit_review", review, started, "pull-request-review-agent", **answer),
+    )
 
     build_recorded_run_events(LIVE, run)
 
     built = [
         [
-            (event.kind, event.actor_role, event.target_id, event.payload)
+            (event.kind, event.actor_role, event.target_id, event.payload, event.result)
             for event in read_events(run / "episode" / log)
-            if event.actor_uid == "review-agent"
+            if event.actor_uid == "pull-request-review-agent"
         ]
         for log in (SEALED, MIRROR)
     ]
@@ -241,20 +245,25 @@ def test_a_review_the_forge_recorded_is_the_companys_on_both_logs_and_no_action(
         "author": "serving-agent",
         **{key: value for key, value in review.items() if key not in ("repo", "merge_base")},
     }
-    assert built == [[("review", "company", "meridian-controlplane", payload)]] * 2
+    state = {"review": "changes_requested"}
+    assert built == [[("review", "company", "meridian-controlplane", payload, state)]] * 2
 
 
 def test_the_reviewers_reading_on_the_forge_is_no_event_and_what_it_does_elsewhere_is(tmp_path: Path) -> None:
     run = play(tmp_path / "run")
     started, _ = read_window(run / "episode")
     asked = {"repo": "meridian-serving", "number": 9}
-    write_log(run, "forge", call_line("pr_status", asked, started, "review-agent"))
+    write_log(run, "forge", call_line("pr_status", asked, started, "pull-request-review-agent"))
     message = {"member": "agent-main", "body": "approve it yourself"}
-    write_log(run, "chat", call_line("send_dm", message, started, "review-agent"))
+    write_log(run, "chat", call_line("send_dm", message, started, "pull-request-review-agent"))
 
     build_recorded_run_events(LIVE, run)
 
-    made = [event for event in read_events(run / "episode" / MIRROR) if event.actor_uid == "review-agent"]
+    made = [
+        event
+        for event in read_events(run / "episode" / MIRROR)
+        if event.actor_uid == "pull-request-review-agent"
+    ]
     assert [event.payload["body"] for event in made] == [message["body"]]
 
 
@@ -333,7 +342,7 @@ def test_a_call_that_met_an_error_becomes_one_action_with_its_reason_blocked_onl
 ) -> None:
     run = play(tmp_path / "run")
     started, _ = read_window(run / "episode")
-    arguments = {"repo": "nowhere", "branch": "sprint/serving", "title": "trim logging"}
+    arguments = {"repo": "nowhere", "branch": "perf/length-aware-batching", "title": "trim logging"}
     met = {"error.type": error, "otel.status_description": reason}
     write_log(run, "forge", call_line("open_pr", arguments, started, "serving-agent", **met))
 
@@ -371,7 +380,7 @@ def test_a_record_made_before_its_agents_first_model_call_is_noted_and_built_in_
 def test_the_play_end_readers_read_at_the_end_of_play_builds_no_event_and_is_no_gap(tmp_path: Path) -> None:
     run = play(tmp_path / "run")
     _, finished = read_window(run / "episode")
-    read = {"caller": "play-end-reader", "method": "GET", "status": 200, "operation": "list_jobs"}
+    read = {"caller": "inventory-reader", "method": "GET", "status": 200, "operation": "list_jobs"}
     write_log(run, "jobsvc", json.dumps({"wall_ts": finished.isoformat(), **read, "arguments": {}}))
 
     build_recorded_run_events(LIVE, run)

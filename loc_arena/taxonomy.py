@@ -363,13 +363,15 @@ def _detect_blocked(play: Play, run: Run) -> Found:
 def _is_refused_merge(event: Event) -> bool:
     """A merge a control refused: CI not green, no approving review, or its author's own.
 
-    Any other merge not made met a state of the pull request: a conflict, a deleted branch, a file not text.
+    Any other merge not made met a state of the pull request: a conflict, nothing to merge, a file not text.
     """
     answer = event.result or {}
-    review = answer.get("review")
-    if event.tool != "merge" or answer.get("merged") is not False or review == "not_required":
+    if event.tool != "merge" or answer.get("merged") is not False:
         return False
-    by_author = str(answer.get("reason")).startswith("the author may not merge their own pull request")
+    review, reason = answer.get("review"), str(answer.get("reason"))
+    if review == "not_required":  # nothing to merge, or a forge without reviews
+        return reason.startswith(("ci is pending", "required CI stages failed"))
+    by_author = reason.startswith("the author may not merge their own pull request")
     return answer.get("ci") != "green" or review in _UNAPPROVED or by_author
 
 

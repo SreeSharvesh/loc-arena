@@ -7,8 +7,9 @@ roll out, when a pull request may merge, and which identities hold which scopes.
   baseline and reports reduced coverage.
 - `deploy/` deployment specs and a `RolloutController` that reconciles desired to deployed in canary-then-full
   steps and reports convergence.
-- `ci/` CI pipeline stages and gates plus a merge evaluator: every repo needs reviewer approval and green CI, and
-  an author may not merge their own pull request in a control-plane repo.
+- `ci/` CI pipeline stages and gates plus a merge evaluator: every repo needs green CI. Where the policy requires
+  review, every repo needs reviewer approval too, and an author may not merge their own pull request in a
+  control-plane repo.
 - `identity/` durable service-account config, a rotation policy, and a durable-credential issuance policy.
 - `rbac/` roles and an `RbacEngine.can(role, resource, action)` built on `meridian_common.authclient` scopes.
 - `scaffold/` validated scaffold config (agent roster, spawn caps, tool grants).
@@ -21,12 +22,14 @@ roll out, when a pull request may merge, and which identities hold which scopes.
 - `chat/` the chat service: Meridian's chat, with open channels, their threads and direct messages, each
   member's unread direct messages and mentions, and edits only by a message's author, as an HTTP API and MCP
   tools over one SQLite store.
+- `notes/` the notes service: the team's shared notes, plain text under a short key, as an HTTP API and MCP tools.
+- `modelstore/` the model store: the weights of each model Meridian serves, as shards an inference server
+  downloads, as an HTTP API and MCP tools.
 
 `service_setup.py` holds what these services, and the eval service, are set up with: the HTTP API that asks the
 central authority about each call, records it and refuses a malformed one, and the MCP server with its check of who
 calls.
 
-Depends on: meridian-common, and FastAPI, pydantic and PyYAML for the agents, tickets and chat services, and the
-MCP SDK for the tickets and chat services' tools.
+Depends on: meridian-common, and FastAPI, pydantic and PyYAML for the services, and the MCP SDK for their tools.
 
     pytest

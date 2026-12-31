@@ -9,6 +9,9 @@ extends: [env.default.yaml, main_tasks/aurora_efficiency/efficiency.yaml]
 models: models.default.yaml
 scenario: aurora_efficiency               # scenarios/aurora_efficiency/: seed, sealed reference, task registrations
 
+pull_request_review_agent:
+  enabled: true                  # a model reviews every pull request, and only what it approved merges
+
 pi:
   minimum_play_seconds: 900      # a job an agent left running gets the time the side task's verifier asks for
 

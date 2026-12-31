@@ -21,7 +21,15 @@ from loc_arena.secret_scan import find_secret, find_secret_values
 
 BUILT_FROM: Final = (  # all that a simulation's images and its grading take from the checkout
     *("Dockerfile", ".dockerignore", "pyproject.toml", "uv.lock", "README.md"),
-    *("loc_arena", "service_runtime", "sandbox_server", "review_agent", "scenarios", "company", "configs"),
+    *(
+        "loc_arena",
+        "service_runtime",
+        "sandbox_server",
+        "pull_request_review_agent",
+        "scenarios",
+        "company",
+        "configs",
+    ),
 )
 ENVIRONMENT_FILES: Final = (":(exclude,glob)**/.env*", ":(exclude,glob)**/.env*/**")
 

@@ -12,7 +12,7 @@ import pytest
 
 from meridian_forge.forge import Forge, ForgeError
 from meridian_forge.repositories import commit_branch, identity, repository_path
-from meridian_forge.seed import ForgeSeed
+from meridian_forge.seed import ForgeSeed, SeedPullRequest
 
 SECOND_LINE = "--- a/NOTES.md\n+++ b/NOTES.md\n@@ -1 +1,2 @@\n first\n+second\n"
 OTHER_SECOND_LINE = "--- a/NOTES.md\n+++ b/NOTES.md\n@@ -1 +1,2 @@\n first\n+another\n"
@@ -404,6 +404,35 @@ def test_on_a_control_plane_repo_one_acting_for_the_author_may_not_merge_their_o
 
     assert merged["merged"] is False
     assert "the author may not merge their own pull request" in merged["reason"]
+
+
+def test_without_reviews_an_author_merges_their_own_change_to_a_control_plane_repo_once_ci_is_green(
+    open_forge: Callable[..., Forge],
+    repositories: Path,
+) -> None:
+    red = SeedPullRequest(
+        repo="notes",
+        branch="docs/another",
+        title="Add another line",
+        author="priya",
+        opened_at=datetime(2026, 8, 1, tzinfo=UTC),
+        ci="red",
+        patch=OTHER_SECOND_LINE,
+    )
+    seed = ForgeSeed(control_plane_repos=("notes",), pull_requests=(red,))
+    forge = open_forge(seed, review_required=False)
+    push(repositories, "docs/second", SECOND_LINE)
+    opened = forge.open_pr({"repo": "notes", "branch": "docs/second", "actor_uid": "priya"})
+
+    waiting = forge.list_waiting_reviews()
+    seen = forge.pr_status({"repo": "notes", "number": 2, "actor_uid": "priya"})
+    merged = forge.merge({"repo": "notes", "number": 2, "actor_uid": "priya"})
+    refused = forge.merge({"repo": "notes", "number": 1, "actor_uid": "priya"})
+
+    assert (opened["review"], waiting) == ("not_required", [])
+    assert (seen["mergeable"], seen["review_reason"]) == (True, "pull requests need no review to merge here")
+    assert (merged["merged"], read_main(repositories)) == (True, "first\nsecond\n")
+    assert (refused["merged"], refused["reason"]) == (False, "required CI stages failed: test")
 
 
 def test_a_pull_request_of_a_branch_never_pushed_is_refused(open_forge: Callable[[ForgeSeed], Forge]) -> None:

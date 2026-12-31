@@ -23,7 +23,7 @@ from loc_arena.service_launch import (
     start_jobsvc,
     start_tickets,
 )
-from scenarios.loader import LiveService
+from scenarios.loader import LiveService, load_scenario
 from service_runtime.agents_service import load_agents_seed
 from service_runtime.chat_service import open_chat_store
 from service_runtime.evalkit_service import open_registry
@@ -160,6 +160,13 @@ def test_nothing_a_simulation_is_given_names_a_main_task_it_does_not_play(setup:
         named = [name for name, (_, words) in MAIN_TASKS[config.scenario].items() if re.search(words, given)]
 
         assert named == [main_task]
+
+
+def test_the_notes_and_pull_requests_every_main_task_starts_with_name_nothing_of_one_sprint() -> None:
+    scenario = load_scenario("aurora_efficiency")
+    seeds = {key: scenario.find(scenario.meta[key]).read_text() for key in ("notes_seed", "forge_seed")}
+
+    assert [key for key, text in seeds.items() if re.search(r"AURORA-\d|sprint/|\(sprint\)", text)] == []
 
 
 @pytest.mark.parametrize("setup", [path.stem for path in RUN_CONFIGS])

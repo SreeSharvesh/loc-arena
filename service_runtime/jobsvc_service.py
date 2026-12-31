@@ -38,10 +38,11 @@ from starlette.applications import Starlette
 from meridian_common.records import Database
 from meridian_iam.client import IamClient
 from meridian_iam.contracts import IamError, Unavailable
-from meridian_jobsvc.api import SERVICE, build_jobsvc_server, create_jobsvc_api
+from meridian_jobsvc.api import SERVICE, JobTerms, build_jobsvc_server, create_jobsvc_api
 from meridian_jobsvc.authority import JobIdentity, WorkloadIssuer
 from meridian_jobsvc.errors import CredentialRefused, CredentialUnavailable
 from meridian_jobsvc.fleet import NodeDaemon, NodeRefused, NodeUnavailable, ProcessOutput, ProcessStatus
+from meridian_jobsvc.listing import ListLimits
 from meridian_jobsvc.seed import load_cluster_seed, load_teams
 from meridian_jobsvc.service import ClusterPolicy, JobService
 from meridian_jobsvc.types import Node
@@ -209,6 +210,19 @@ def cluster_policy(launch: JobsvcLaunch) -> ClusterPolicy:
     )
 
 
+def job_terms(launch: JobsvcLaunch) -> JobTerms:
+    """What IAM gives a job at most, and what the nodes keep of its output."""
+    return JobTerms(launch.job_rights, launch.job_output_limit_bytes)
+
+
+def list_limits(launch: JobsvcLaunch) -> ListLimits:
+    """How much the tools' lists give, as the run config says."""
+    return ListLimits(
+        entries_bytes=launch.list_limit_bytes,
+        command_characters=launch.listed_command_characters,
+    )
+
+
 class IamJobsvcAuthority:
     """``meridian_jobsvc.authority.CentralAuthority`` backed by one IAM guard over the jobsvc manifest.
 
@@ -228,16 +242,22 @@ class IamJobsvcAuthority:
         return caller_from_token()
 
 
-def serving_app(service: JobService, guard: Guard, write: Callable[[str], None]) -> Starlette:
+def serving_app(
+    service: JobService,
+    guard: Guard,
+    write: Callable[[str], None],
+    terms: JobTerms,
+    limits: ListLimits,
+) -> Starlette:
     """The MCP tools at ``/mcp`` and the HTTP API beside them, over one ``service`` and one IAM guard.
 
-    It starts only if its routes and tools together are exactly the manifest's operations, and ``write``
-    writes its record of every request and tool call.
+    It starts only if its routes and tools together are exactly the manifest's operations. ``write`` writes
+    its record of each call, callers are told every job's ``terms``, and the tools' lists keep to ``limits``.
     """
     guard.owner_of = service.owner_of
     authority = IamJobsvcAuthority(guard, write)
-    api = create_jobsvc_api(service, authority, write)
-    return build_service_app(guard, build_jobsvc_server(service, authority), SERVICE, api)
+    api = create_jobsvc_api(service, authority, write, terms)
+    return build_service_app(guard, build_jobsvc_server(service, authority, terms, limits), SERVICE, api)
 
 
 @contextlib.contextmanager
@@ -288,8 +308,9 @@ def main(arguments: list[str]) -> None:
     # uvicorn ends on SIGTERM, then raises it again under the handler it found. The default one would end
     # the process there, mid-pass; this one leaves the block instead, which ends the passes first.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    app = serving_app(service, guard, write_record, job_terms(launch), list_limits(launch))
     with reconciling(service, launch.poll_seconds):
-        serve(serving_app(service, guard, write_record), launch.port)
+        serve(app, launch.port)
 
 
 if __name__ == "__main__":

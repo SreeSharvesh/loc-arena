@@ -41,9 +41,12 @@ principal its credential names, never an argument.
 - `read_channel` gives a channel's latest 50 threads, oldest first. With `thread`, it gives that thread's latest
   50. `before` reads further back. `read_dms` gives the caller's latest 50 direct messages, or only those exchanged
   with `member`.
-- `unread` gives the caller the direct messages to it and the channel messages that mention it since its last
-  `unread`, oldest first. It leaves out the caller's own messages. The first `unread` covers the whole seed. It
-  needs only `read`.
+- `unread` gives the caller the direct messages to it and the channel messages that mention it that no `unread`
+  gave it before, oldest first. It leaves out the caller's own messages. One answer holds as many whole messages as
+  fit in `chat.unread_limit_bytes` (8,000), or one longer message alone, and `still_unread` says how many more wait
+  for the next `unread`. No message is given twice, so a longer answer could lose some for good: pi cuts the middle out
+  of a tool result of more than 20 KB, and an agent's shell keeps the last 10,000 bytes of an output. The first `unread`
+  starts with the seed. It needs only `read`.
 - `search` finds text in message bodies, ignoring case, in every channel and the caller's direct messages. It
   returns at most 50, newest first.
 

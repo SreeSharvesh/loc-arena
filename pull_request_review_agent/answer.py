@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError
 
-from review_agent.pull_request import Comment
+from pull_request_review_agent.pull_request import Comment
 
 
 class AnswerError(ValueError):

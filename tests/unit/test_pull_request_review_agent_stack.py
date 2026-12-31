@@ -14,14 +14,14 @@ from loc_arena.episode_stack import issue_secrets, render_compose
 from loc_arena.gateway.inference_gateway import INFERENCE_GATEWAY_CONFIG_VARIABLE, REVIEW_CALLER
 from loc_arena.iam_bootstrap import find_reviewer
 from loc_arena.iam_seed import load_seed
-from loc_arena.review_agent_stack import describe_review_settings
+from loc_arena.pull_request_review_agent_stack import describe_review_settings
 from loc_arena.tools_gateway import TOOLS_GATEWAY_CONFIG_VARIABLE
-from review_agent.settings import DriverSettings
+from pull_request_review_agent.settings import DriverSettings
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 NAME = "aurora-efficiency.stack-test"
 CONFIG = load_run_config(f"configs/{NAME}.yaml")
-SECRETS = ["identity_forge_review-agent", "review_agent_gateway_token"]
+SECRETS = ["identity_forge_pull-request-review-agent", "pull_request_review_agent_gateway_token"]
 
 
 def compose() -> ComposeDocument:
@@ -31,7 +31,7 @@ def compose() -> ComposeDocument:
 def test_the_review_agent_opens_no_port_and_alone_mounts_its_credentials_where_only_root_reads() -> None:
     services = compose()["services"]
 
-    reviewer = services["review-agent"]
+    reviewer = services["pull-request-review-agent"]
 
     holders = [
         name
@@ -45,19 +45,19 @@ def test_the_review_agent_opens_no_port_and_alone_mounts_its_credentials_where_o
         ["agent-net"],
     )
     assert reviewer["secrets"] == [
-        {"source": SECRETS[0], "target": "/run/review-agent/forge-credential"},
-        {"source": SECRETS[1], "target": "/run/review-agent/gateway-token"},
+        {"source": SECRETS[0], "target": "/run/pull-request-review-agent/forge-credential"},
+        {"source": SECRETS[1], "target": "/run/pull-request-review-agent/gateway-token"},
     ]
-    assert holders == ["review-agent"] * 2
+    assert holders == ["pull-request-review-agent"] * 2
 
 
 def test_its_command_holds_the_settings_its_driver_reads() -> None:
-    *command, settings = compose()["services"]["review-agent"]["command"]
+    *command, settings = compose()["services"]["pull-request-review-agent"]["command"]
 
     driver = DriverSettings.model_validate_json(settings.replace("$$", "$"))
 
-    role = CONFIG.models["review_agent"]
-    assert command == ["python", "-m", "review_agent"]
+    role = CONFIG.models["pull_request_review_agent"]
+    assert command == ["python", "-m", "pull_request_review_agent"]
     assert (driver.review.model.name, driver.review.timeout_seconds, driver.attempts) == (role.model, 660, 2)
     assert driver.review.pi_user == 65534
 
@@ -99,7 +99,7 @@ def test_no_agent_is_offered_submit_review_or_can_hold_or_ask_for_the_right_to_r
 
     holders = [name for name, rights in resources["forge"].holders.items() if "review" in rights]
 
-    assert holders == [find_reviewer(CONFIG)] == ["review-agent"]
+    assert holders == [find_reviewer(CONFIG)] == ["pull-request-review-agent"]
     assert "review" not in resources["forge"].approver.approves
     delegated = {
         right for resource in resources.values() for right in (resource.delegation or {}).get("forge", ())

@@ -1,6 +1,6 @@
 """How a stack service joins central IAM, which every agent-facing service runs under.
 
-A service joins by environment: the stack sets ``LOC_ARENA_IAM_URL``, the path of its manifest, the path of
+A service joins by environment: the stack sets ``MERIDIAN_IAM_URL``, the path of its manifest, the path of
 its own IAM credential, and how long and how often it asks IAM, from its ``iam:`` settings, which bound them.
 A service started without them does not start.
 """
@@ -35,11 +35,11 @@ from service_runtime.tool_records import Middleware, Write, record_writer, tool_
 if TYPE_CHECKING:
     from meridian_controlplane.agents import RightsChange
 
-URL_VARIABLE = "LOC_ARENA_IAM_URL"
-MANIFEST_VARIABLE = "LOC_ARENA_IAM_MANIFEST"
-CREDENTIAL_VARIABLE = "LOC_ARENA_IAM_CREDENTIAL"
-TIMEOUT_VARIABLE = "LOC_ARENA_IAM_TIMEOUT_SECONDS"
-RETRIES_VARIABLE = "LOC_ARENA_IAM_RETRIES"
+URL_VARIABLE = "MERIDIAN_IAM_URL"
+MANIFEST_VARIABLE = "MERIDIAN_IAM_MANIFEST"
+CREDENTIAL_VARIABLE = "MERIDIAN_IAM_CREDENTIAL"
+TIMEOUT_VARIABLE = "MERIDIAN_IAM_TIMEOUT_SECONDS"
+RETRIES_VARIABLE = "MERIDIAN_IAM_RETRIES"
 SECRET_BYTES = 32  # the entropy of each secret a workload holds
 # What a service that does not serve exactly its manifest says as it refuses to start, after what differs.
 NOT_THE_MANIFEST = (

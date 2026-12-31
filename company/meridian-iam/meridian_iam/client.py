@@ -8,6 +8,7 @@ Token-bearing headers and transport exception text are never put in errors.
 from __future__ import annotations
 
 import dataclasses
+import http.client
 import json
 import secrets
 import urllib.error
@@ -77,7 +78,7 @@ class IamClient:
                     last = Unavailable("IAM unavailable")
                     continue
                 raise self._error(exc) from None
-            except (urllib.error.URLError, OSError, TimeoutError, ValueError):
+            except (OSError, http.client.HTTPException, ValueError):
                 last = Unavailable("IAM unavailable")
         raise last or Unavailable("IAM unavailable")
 

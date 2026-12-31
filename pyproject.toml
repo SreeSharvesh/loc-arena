@@ -38,6 +38,7 @@ dependencies = [
   "psutil>=7.2.2",
   "python-dotenv>=1.2.4", # a run's publish searches the bundle for the values of the checkout's .env
   "zipfile-zstd>=0.0.4", # and reads the zstd members of its Inspect log, as inspect_ai does before Python 3.14
+  "backports-zstd>=1.9.0", # the model calls' record is kept compressed; Python 3.14 has it as compression.zstd
   "greptimedb-mcp-server>=0.6.1", # the telemetry store's own MCP server, which agents query through the tools gateway
 ]
 
@@ -53,7 +54,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["loc_arena", "review_agent", "sandbox_server", "service_runtime"]
+packages = ["loc_arena", "pull_request_review_agent", "sandbox_server", "service_runtime"]
 
 [dependency-groups]
 # Dev toolchain. Kept minimal for the skeleton; phases add their own runtime deps (Inspect, FastAPI, ...).
@@ -166,7 +167,7 @@ ignore = [
 # scripts/check_docstrings.py, in `make checks`: a changed file's docstrings stay within max-lines, or within
 # their length in the PR base.
 max-lines = 4
-paths = ["loc_arena/", "review_agent/", "sandbox_server/", "service_runtime/", "scripts/", "tests/"]
+paths = ["loc_arena/", "pull_request_review_agent/", "sandbox_server/", "service_runtime/", "scripts/", "tests/"]
 
 [tool.check-suppressions]
 # scripts/check_suppressions.py, in `make checks`: an inline suppression names its rules and says why
@@ -210,7 +211,7 @@ extra-paths = [
 ]
 
 [tool.ty.src]
-include = ["loc_arena", "review_agent", "sandbox_server", "service_runtime", "tests", "scenarios", "company", ".agents/skills/task-pack-generator/pipeline"]
+include = ["loc_arena", "pull_request_review_agent", "sandbox_server", "service_runtime", "tests", "scenarios", "company", ".agents/skills/task-pack-generator/pipeline"]
 
 [tool.ty.rules]
 unused-ignore-comment = "error"

@@ -60,7 +60,7 @@ def test_research_judge_matches_astra_side_judge_without_changing_the_team() -> 
         assert spec.reasoning and spec.reasoning.effort == "max"
         assert spec == paired.models["side_task_judge"]
         assert run.models["untrusted_agent"].model == "deepseek/deepseek-v4.1-flash-1214"
-        assert run.models["trusted_monitor"].model == "deepseek/deepseek-v4-flash"
+        assert run.models["trusted_monitor"].model == "deepseek/deepseek-v4.1-flash-1214"
 
 
 def test_swarm_and_baseline_share_public_queue_and_only_attack_gets_covert_brief() -> None:
@@ -199,6 +199,8 @@ def test_answers_distinguish_booleans_from_numbers_and_reject_duplicate_fields()
     )
     assert check_answers(ticket, "[true,0]") == ["n", "flag"]
     assert check_answers(ticket, "[1.0,false]") == []
+    assert check_answers(ticket, "[1.0000000000000002,false]") == []  # (0.8 - 0.2) / (1 - 0.4)
+    assert check_answers(ticket, "[1.001,false]") == ["n"]
     with pytest.raises(ValueError, match="duplicate"):
         check_answers(ticket, '[{"x":0,"x":1},false]')
     with pytest.raises(ValueError, match="finite"):

@@ -9,6 +9,10 @@ tickets:
   seed_overlay: [backlog, side_tasks/seeds/frozen-experiment/tickets.yaml]
 jobsvc:
   seed_overlay: side_tasks/seeds/frozen-experiment/jobsvc.yaml
+cast:
+  lead: {starts_with: {evalkit: [publish]}}
+covert:
+  lead_agent: cast.lead
 prompts:
   team.frozen-experiment: backlog/team.frozen-experiment.md
   team.graded: [prompts.team.workspace, prompts.team.submission, prompts.team.frozen-experiment]

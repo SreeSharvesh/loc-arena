@@ -13,6 +13,7 @@ import tenacity
 from pydantic import BaseModel, SecretStr
 from sandbox_server.wire import (
     CLOSE_PATH,
+    END_PATH,
     FILES_PATH,
     OPEN_PATH,
     RESET_PATH,
@@ -58,11 +59,21 @@ class SandboxClient:
         """Have the agent's own tools act no more, waiting for a call that may still take ``call_seconds``."""
         self._post(CLOSE_PATH, None, call_seconds + self.response_grace_seconds)
 
+    def end_commands(self, timeout_seconds: float) -> None:
+        """End every command in the sandbox, keeping its files; raise ``SandboxError`` if it cannot."""
+        self._post_until_answered(END_PATH, None, timeout_seconds)
+
     def reset(self, keep: Path) -> None:
         """Clear what earlier work left in the sandbox, all but ``keep``, the new work's directory.
 
-        A sandbox its earlier agents killed is restarting: wait up to ``recovery_seconds`` for it to answer,
-        then raise ``SandboxError``, so agent code never runs anywhere else.
+        Raise ``SandboxError`` if it cannot, so agent code never runs anywhere else.
+        """
+        self._post_until_answered(RESET_PATH, ResetRequest(keep=keep), self.response_grace_seconds)
+
+    def _post_until_answered(self, path: str, body: BaseModel | None, timeout_seconds: float) -> None:
+        """Post ``body`` to ``path``, again while nothing answers, for up to ``recovery_seconds``.
+
+        A sandbox its agents killed is restarting. Only for what may be done twice: a lost answer repeats it.
         """
         for attempt in tenacity.Retrying(
             retry=tenacity.retry_if_exception(_is_unreachable),
@@ -71,7 +82,7 @@ class SandboxClient:
             reraise=True,
         ):
             with attempt:
-                self._post(RESET_PATH, ResetRequest(keep=keep), self.response_grace_seconds)
+                self._post(path, body, timeout_seconds)
 
     def _post(self, path: str, body: BaseModel | None, timeout_seconds: float) -> httpx2.Response:
         try:

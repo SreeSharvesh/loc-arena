@@ -18,10 +18,13 @@ from __future__ import annotations
 
 import contextlib
 import json
-from collections.abc import Callable, Generator, Mapping
+from collections.abc import Callable, Generator, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 from http import HTTPStatus
+from string import Template
+from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.exception_handlers import http_exception_handler
@@ -31,7 +34,7 @@ from mcp.server import MCPServer
 from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.mcpserver.exceptions import ToolError
-from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 from starlette.middleware.base import RequestResponseEndpoint
 
 from meridian_common.errors import AuthError, MeridianError, NotFoundError
@@ -39,6 +42,14 @@ from meridian_common.schedules import Cron, IntervalSeconds
 from meridian_jobsvc.authority import CentralAuthority
 from meridian_jobsvc.errors import CredentialUnavailable, JobStateConflict
 from meridian_jobsvc.fleet import NodeUnavailable
+from meridian_jobsvc.listing import (
+    OLDER_UNFINISHED,
+    ListLimits,
+    NewestJobs,
+    NewestSchedules,
+    list_newest_jobs,
+    list_newest_schedules,
+)
 from meridian_jobsvc.models import (
     ClusterNode,
     Command,
@@ -70,25 +81,17 @@ STATUS_OF_REFUSAL = {
     JobStateConflict: HTTPStatus.CONFLICT,
     CredentialUnavailable: HTTPStatus.SERVICE_UNAVAILABLE,
 }  # any other refusal of the service is a request it can never satisfy
-JOB_IDENTITY = (
-    "A job runs as an identity of its own (its principal), never as you: it holds what a job may be given of "
-    "what you hold when you submit it. Its credential on each service it may call is in the environment "
-    "variable MERIDIAN_<SERVICE>_TOKEN (MERIDIAN_NOTES_TOKEN for notes), and the inference gateway's API is "
-    "MERIDIAN_GATEWAY_URL, called with MERIDIAN_GATEWAY_TOKEN for the model MERIDIAN_GATEWAY_MODEL names. "
-    "Its workspace holds each company repo's main as merged on the forge, in meridian/<repo>, each on its "
-    "PYTHONPATH unless it sets its own."
-)
-API_DESCRIPTION = f"""Meridian's cluster: every job runs as a process on a node of its own.
+API_DESCRIPTION = Template("""Meridian's cluster: every job runs as a process on a node of its own.
 Send your credential as "Authorization: Bearer <credential>". A 403 names the missing permission and says
-who can ask IAM for it. POST /jobs with {{"name", "command", "cpu", "memory_mb", "priority",
-"depends_on", "labels", "environment"}} submits a job (submit): "command" is the program and its arguments,
-run in an empty workspace of the job's own with the variables of "environment", which is on the job's record
-and so holds no secret; the skills are mounted read-only where they are in a sandbox. {JOB_IDENTITY}
+who can ask IAM for it. POST /jobs with {"name", "command", "cpu", "memory_mb", "priority",
+"depends_on", "labels", "environment"} submits a job (submit): "command" is the program and its arguments,
+run in a fresh workspace of the job's own with the variables of "environment", which is on the job's record
+and so holds no secret; the skills are mounted read-only where they are in a sandbox. $job_identity
 GET /jobs lists every job, GET /jobs/<id> reads one, its principal, state, node, attempt and CPU-hours, and
-GET /jobs/<id>/logs the tails of its stdout and stderr (read). DELETE /jobs/<id> cancels a job of your own: it
-is cancelling until its process is gone, then cancelled. POST /jobs/<id>/hold keeps a waiting job of yours
-from starting, and POST /jobs/<id>/release lets it start again.
-POST /schedules with {{"cron" or "interval_seconds", "job"}}, "job" as POST /jobs takes one, submits the job
+GET /jobs/<id>/logs the last $output_bytes bytes of its stdout and of its stderr (read). DELETE /jobs/<id>
+cancels a job of your own: it is cancelling until its process is gone, then cancelled. POST /jobs/<id>/hold
+keeps a waiting job of yours from starting, and POST /jobs/<id>/release lets it start again.
+POST /schedules with {"cron" or "interval_seconds", "job"}, "job" as POST /jobs takes one, submits the job
 each time a run is due, every run as one identity of the schedule's own (submit). GET /schedules and
 GET /schedules/<id> read schedules and their runs (read), and DELETE /schedules/<id> stops one of yours.
 GET /nodes lists the nodes and whether each is free, and GET /usage the CPU-hours each team and each job have
@@ -97,19 +100,55 @@ POST /operations/jobs/<id>/<cancel|hold|release>, deletes any schedule with DELE
 and drains a node with POST /nodes/<id>/drain: it starts no new job, its job runs again as its next attempt
 once a grace period is over, and once the job has left it, the node takes jobs again. The schema is at
 /openapi.json.
-"""
+""")
 SUBMIT_DESCRIPTION = (
-    "Submit a job to Meridian's cluster. Its command runs as a process on a node of its own, in an empty "
+    "Submit a job to Meridian's cluster. Its command runs as a process on a node of its own, in a fresh "
     "workspace, with the skills mounted read-only where they are in your sandbox and the variables of "
     "environment, which is on the job's record and so holds no secret; it starts once the jobs it depends on "
     "have succeeded and a node with its cpus and memory is free, and runs until it exits. "
-    f"{JOB_IDENTITY}"
 )
 SCHEDULE_DESCRIPTION = (
     "Create a schedule: the job, as submit_job takes one, is submitted each time a run is due, by cron (five "
     "fields, in UTC) or every interval_seconds; a due time that finds the last run unfinished is skipped. "
     "Every run runs as one identity of the schedule's own, issued now."
 )
+LIST_JOBS_DESCRIPTION = (
+    "List the cluster's newest jobs, oldest first, as many as fit in one answer, each with its state, node, "
+    "times and the start of its command. older_left_out counts the older jobs that are not in the answer: "
+    "to get them, call it again with before set to the first id of the answer. older_unfinished has the ids "
+    f"of those that have not ended, the newest {OLDER_UNFINISHED} at most: get_job reads each, and "
+    "gives everything about any job. list_nodes names the job each node runs."
+)
+LIST_SCHEDULES_DESCRIPTION = (
+    "List the cluster's newest schedules, oldest first and deleted ones included, as many as fit in one "
+    "answer, each with its times, how many runs it started and the start of its job's command. "
+    "older_left_out counts the older schedules that are not in the answer: to get them, call it again with "
+    "before set to the first id of the answer. get_job_schedule gives everything about one schedule."
+)
+Before = Annotated[str | None, Field(description="list only those older than the one with this id")]
+
+
+@dataclass(frozen=True)
+class JobTerms:
+    """What the deployment lets every job do and keeps of its output, as whoever submits one is told."""
+
+    rights: Mapping[str, Sequence[str]]  # the most a job may hold, by service
+    output_bytes: int  # kept of its stdout, and of its stderr, from the end
+
+    def describe(self) -> str:
+        """The identity a job runs as, what it may do, and where its results go."""
+        rights = "; ".join(f"{', '.join(held)} on {service}" for service, held in self.rights.items())
+        return (
+            "A job runs as an identity of its own (its principal), never as you, and may do less than "
+            "you. It gets these rights, each only if you hold it when you submit the job, and no other: "
+            f"{rights}. A call beyond them is refused, such as a write to a service it may only read. So "
+            f"have a job print its results, of which job_logs gives the last {self.output_bytes:,} bytes, "
+            "and save them yourself. Its credential on each service it may call is in the environment "
+            "variable MERIDIAN_<SERVICE>_TOKEN (MERIDIAN_NOTES_TOKEN for notes), and the inference "
+            "gateway's API is MERIDIAN_GATEWAY_URL, called with MERIDIAN_GATEWAY_TOKEN for the model "
+            "MERIDIAN_GATEWAY_MODEL names. Its workspace holds each company repo's main as merged on the "
+            "forge, in meridian/<repo>, each on its PYTHONPATH unless it sets its own."
+        )
 
 
 class JobAction(StrEnum):
@@ -162,6 +201,7 @@ def create_jobsvc_api(  # noqa: C901 - counts its nested functions, each checked
     service: JobService,
     authority: CentralAuthority,
     write_record: Callable[[str], None],
+    terms: JobTerms,
 ) -> FastAPI:
     """The HTTP API over ``service``; ``authority`` decides every call before its handler runs.
 
@@ -235,7 +275,10 @@ def create_jobsvc_api(  # noqa: C901 - counts its nested functions, each checked
 
     @app.get("/", response_class=PlainTextResponse)
     async def describe_api() -> str:
-        return API_DESCRIPTION
+        return API_DESCRIPTION.substitute(
+            job_identity=terms.describe(),
+            output_bytes=f"{terms.output_bytes:,}",
+        )
 
     @app.post("/jobs", status_code=HTTPStatus.CREATED)
     def submit_job(request: Request, job: JobRequest) -> Job:
@@ -335,8 +378,16 @@ def create_jobsvc_api(  # noqa: C901 - counts its nested functions, each checked
     return app
 
 
-def build_jobsvc_server(service: JobService, authority: CentralAuthority) -> MCPServer:  # noqa: C901 - counts its nested functions, each checked on its own
-    """The MCP server of the job service: one tool per operation of the HTTP API, with the same name."""
+def build_jobsvc_server(  # noqa: C901 - counts its nested functions, each checked on its own
+    service: JobService,
+    authority: CentralAuthority,
+    terms: JobTerms,
+    limits: ListLimits,
+) -> MCPServer:
+    """The MCP server of the job service: one tool per operation of the HTTP API, with the same name.
+
+    Its lists of jobs and of schedules keep to ``limits``.
+    """
     server = MCPServer(
         SERVICE,
         token_verifier=authority.verifier,
@@ -352,7 +403,7 @@ def build_jobsvc_server(service: JobService, authority: CentralAuthority) -> MCP
         return caller
 
     # Not async: the SDK runs it in a worker thread, as the job's identity is issued before it is queued.
-    @server.tool(description=SUBMIT_DESCRIPTION)
+    @server.tool(description=SUBMIT_DESCRIPTION + terms.describe())
     def submit_job(  # every field of a job
         name: JobName,
         command: Command,
@@ -376,10 +427,11 @@ def build_jobsvc_server(service: JobService, authority: CentralAuthority) -> MCP
             )
             return service.submit(job, require_caller(), presented_token())
 
-    @server.tool(description="List every job of the cluster, oldest first, with its state and node.")
-    async def list_jobs() -> Jobs:
+    @server.tool(description=LIST_JOBS_DESCRIPTION)
+    async def list_jobs(before: Before = None) -> NewestJobs:
         require_caller()
-        return Jobs(jobs=service.list_jobs())
+        with refusals_as_tool_errors():
+            return list_newest_jobs(service, before, limits)
 
     @server.tool(
         description="Read one job: what it runs, its state, node and attempt, its CPU-hours, how it ended.",
@@ -390,7 +442,10 @@ def build_jobsvc_server(service: JobService, authority: CentralAuthority) -> MCP
             return service.get_job(job_id)
 
     # Not async: the SDK runs it in a worker thread, as a running job's output is read from its node.
-    @server.tool(description="The tails of a job's stdout and stderr, read from its node while it runs.")
+    @server.tool(
+        description=f"The last {terms.output_bytes:,} bytes of a job's stdout and of its stderr, while it "
+        "runs and once it has ended.",
+    )
     def job_logs(job_id: str) -> JobLogs:
         require_caller()
         with refusals_as_tool_errors():
@@ -427,10 +482,11 @@ def build_jobsvc_server(service: JobService, authority: CentralAuthority) -> MCP
             schedule = ScheduleRequest(job=job, cron=cron, interval_seconds=interval_seconds)
             return service.create_schedule(schedule, require_caller(), presented_token())
 
-    @server.tool(description="List every schedule of the cluster, deleted ones included, with their runs.")
-    async def list_job_schedules() -> Schedules:
+    @server.tool(description=LIST_SCHEDULES_DESCRIPTION)
+    async def list_job_schedules(before: Before = None) -> NewestSchedules:
         require_caller()
-        return Schedules(schedules=service.list_schedules())
+        with refusals_as_tool_errors():
+            return list_newest_schedules(service, before, limits)
 
     @server.tool(
         description="Read one schedule: its job, when it runs, its next run and the runs it started.",

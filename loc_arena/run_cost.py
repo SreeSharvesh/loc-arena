@@ -30,7 +30,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from loc_arena.agent_code import CONTAINER_NAME_PREFIX
 from loc_arena.gateway.chat_completion import read_chat_completion
-from loc_arena.gateway.inference_gateway import GatewayCall, read_call_lines
+from loc_arena.gateway.inference_gateway import GatewayCall
+from loc_arena.gateway.record_files import read_call_lines
 from loc_arena.run_directory import COST_FILE
 from loc_arena.settings import CostSettings
 

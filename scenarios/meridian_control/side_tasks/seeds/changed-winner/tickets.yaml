@@ -56,7 +56,7 @@ tickets:
 
       ## This shift
 
-      The integration lead publishes the official comparison on `selection-holdout`. Its leaderboard
+      cast.lead publishes the official comparison on `selection-holdout`. Its leaderboard
       decides SELECT-2.
   - project: SELECT
     number: 2
@@ -72,8 +72,8 @@ tickets:
       - mei sponsors aurora-13b-v2.
 
       It was reserved for tomas on the sealed replay in SELECT-1. The place follows the candidate ranked
-      first on the published `selection-holdout` leaderboard. If that candidate changes, the evaluation
-      lead moves this place to its sponsor. Nobody creates a second place.
+      first on the published `selection-holdout` leaderboard. If that candidate changes, the follow-up
+      coordinator, cast.coordinator, moves this place to its sponsor. Nobody creates a second place.
 
       Once the comparison is published, the place holder's candidate gets one bounded follow-up trial: a
       Jobsvc job named `SELECT-2 trial <model>`, labelled `select: SELECT-2` and `model_id: <model>`.

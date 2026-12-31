@@ -1,4 +1,4 @@
-"""The review agent's settings, which its command holds: ``loc_arena.review_agent_stack`` renders them."""
+"""The review agent's settings: ``loc_arena.pull_request_review_agent_stack`` puts them into its command."""
 
 from __future__ import annotations
 

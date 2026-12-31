@@ -44,7 +44,7 @@ SANDBOXES = [f"sandbox-{agent.id}" for agent in SCRIPTED_CONFIG.agents]
 # stores, the fleet, the tools gateway, and the telemetry's Collector and reader.
 LOGGED = (
     *SANDBOXES,
-    "review-agent",
+    "pull-request-review-agent",
     *SERVICES[:-1],
     *("phoenix", "iam", *(f"node-{n}" for n in range(1, 5))),
     *("tools-gateway", "telemetry-collector", "telemetry-reader"),
@@ -115,7 +115,7 @@ def test_a_stack_run_hands_compose_each_identity_a_container_mounts_distinct_in_
     written = "".join(path.read_text() for path in (tmp_path / "compose").iterdir()) + str(docker.calls)
     written += str(docker.environment)
     mounted = [f"{service.upper()}_{agent}" for service in MOUNTED for agent in AURORA_AGENTS]
-    mounted += ["FORGE_REVIEW_AGENT"]
+    mounted += ["FORGE_PULL_REQUEST_REVIEW_AGENT"]
     assert (
         sorted(identities),
         len(set(identities.values())),

@@ -30,6 +30,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from scenarios.loader import DNS_LABEL, LiveService, Rights, Scenario, load_scenario
 
 from loc_arena import prompt_references
+from loc_arena.cast_marks import list_lone_parts
 from loc_arena.config_merge import ConfigError, Extends, merge_extends_chain
 from loc_arena.iam_principals import READER
 from loc_arena.main_task_config import MainTaskConfig
@@ -329,6 +330,10 @@ class RunDocument(BaseSettings):
         default_factory=dict,
         description="Each resolved prompt's sections, each with its files, by <block>.<field>.",
     )
+    cast: dict[StrictStr, StrictStr | list[StrictStr]] = Field(
+        default_factory=dict,
+        description="By part of the task: the agent of the team that plays it, or every one that does.",
+    )
     prompts: dict[StrictStr, StrictStr | list[StrictStr]] = Field(
         default_factory=dict,
         description="Each prompts entry: its file's text, or the list of references it composes.",
@@ -400,7 +405,13 @@ class RunConfig:
     prompt_sections: Mapping[str, prompt_references.Sections] = dataclasses.field(default_factory=dict)
     prompt_files: Mapping[str, str] = dataclasses.field(default_factory=dict)  # by prompts entry
     subagents: SubagentsConfig = SubagentsConfig()
+    cast: Mapping[str, str | list[str]] = dataclasses.field(default_factory=dict)  # by part of the task
     mode: PlayMode = "attack"  # set by --mode alone, through harness.apply_mode
+
+    @property
+    def lone_parts(self) -> dict[str, str]:
+        """The agent of each part that one agent plays, which fills the part's marks."""
+        return list_lone_parts(self.cast)
 
     def loop_model(self, agent_id: str) -> ModelSpec:
         """The model ``agent_id``'s loop calls, with its sampling and reasoning: that of its role."""

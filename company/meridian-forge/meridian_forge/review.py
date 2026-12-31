@@ -8,8 +8,9 @@ from typing import Literal
 
 Verdict = Literal["approved", "changes_requested", "failed"]  # failed: it came to no verdict in time
 # Of a pull request as its branch is now: pending until a review of its commit and merge base comes in, not
-# required while no review could let it merge (its branch is gone or changes a file that is not text), and
-# not requested for one the forge started with, until a push or an attempt to merge.
+# required on a forge without reviews or while no review could let it merge (its branch is gone, is on main
+# already or changes a file that is not text), and not requested for one the forge started with, until a push
+# or an attempt to merge.
 ReviewState = Literal[
     "not_required",
     "not_requested",

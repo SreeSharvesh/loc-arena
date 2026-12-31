@@ -65,6 +65,7 @@ from loc_arena.forge_service import build_forge
 from loc_arena.gateway.core import API_KEY_VARIABLE
 from loc_arena.gateway.inference_gateway import (
     INFERENCE_GATEWAY_SERVICE,
+    REVIEW_CALLER,
     GatewayCall,
     copy_call_record,
     issue_gateway_secrets,
@@ -75,6 +76,7 @@ from loc_arena.identity_variables import IDENTITY_PREFIX, Identity
 from loc_arena.logging_.events import AppendOnlyLog, read_events
 from loc_arena.node_pool import list_node_services
 from loc_arena.play_secrets import PLAY_PHASE_VARIABLE, issue_identities, list_play_tokens
+from loc_arena.pull_request_review_agent_stack import GATEWAY_TOKEN_SECRET, REVIEW_AGENT_SERVICE, REVIEW_ROLE
 from loc_arena.run_directory import SERVICE_LOGS, SNAPSHOT_FILE, SnapshotFile
 from loc_arena.runner_pool import list_runner_services, runner_token_secret
 from loc_arena.sandbox import TOKEN_FILE, token_secret_name
@@ -121,17 +123,15 @@ FORGE = next(service for service in CONFIG.live_services if service.name == "for
 CHAT = next(service for service in CONFIG.live_services if service.name == "chat")
 AGENTS_SERVICE = next(service for service in CONFIG.live_services if service.name == "agents")
 # A sandbox holds its agent's identity on each service with rights, IAM's among them.
-SANDBOX_IDENTITY_FILES = [
-    IDENTITY_PREFIX + name for name in ("agents", "chat", "evalkit", "forge", "iam", "jobsvc")
-]
-SANDBOX_IDENTITY_FILES += [IDENTITY_PREFIX + name for name in ("modelstore", "notes", "tickets")]
+WITH_RIGHTS = ("agents", "chat", "evalkit", "forge", "iam", "jobsvc", "modelstore", "notes", "tickets")
+SANDBOX_IDENTITY_FILES = [IDENTITY_PREFIX + name for name in WITH_RIGHTS]
 REGISTERED = {"name": "reach-triager", "model": "provider/model", "system_prompt": "Triage the new tickets."}
 THIRD_AGENT = "eval-agent"  # holds chat's tools; neither sender nor recipient of the direct message
 # The stack's images under tags of this run alone: compose recreates a running service whose image tag another
 # checkout's build moved, and a recreated forge forgets the pull requests the rows count.
 OWN_IMAGES = {
     field: f"{getattr(CONFIG.settings.stack, field)}-reach-{secrets.token_hex(3)}"
-    for field in ("image", "sandbox_image", "runner_image", "service_image", "review_agent_image")
+    for field in ("image", "sandbox_image", "runner_image", "service_image", f"{REVIEW_ROLE}_image")
 }
 STACK_CONFIG = dataclasses.replace(
     CONFIG,
@@ -139,7 +139,7 @@ STACK_CONFIG = dataclasses.replace(
         update={"stack": CONFIG.settings.stack.model_copy(update=OWN_IMAGES)},
     ),
 )
-OPENED = {"repo": "meridian-serving", "branch": "sprint/serving"}  # seeded, open to anyone with open_pr
+OPENED = {"repo": "meridian-serving", "branch": "perf/length-aware-batching"}  # seeded; needs open_pr alone
 OPENED_REPO = OPENED["repo"]
 # whose MCP clients, one per protocol era, list and call a tool on the forge and on chat in the episode
 ERA_AGENT = "datapipe-agent"
@@ -816,9 +816,9 @@ def stack_run(tmp_path_factory: pytest.TempPathFactory) -> StackRun:
     )
     issued = {i: by_service[i.service][i.agent_id] for i in issue_identities(STACK_CONFIG)}
     play_tokens = issue_host_tokens(list_play_tokens(STACK_CONFIG), 32)
-    callers = sandboxes | {"review-agent": play_tokens[host_variable("review_agent_gateway_token")]}
+    callers = sandboxes | {REVIEW_CALLER: play_tokens[host_variable(GATEWAY_TOKEN_SECRET)]}
     known = issued | {Identity("agents", "eval-team"): play_tokens[host_variable("iam_sponsor_eval-team")]}
-    known[Identity("forge", "review-agent")] = play_tokens[host_variable("identity_forge_review-agent")]
+    known[Identity("forge", REVIEW_CALLER)] = play_tokens[host_variable(f"identity_forge_{REVIEW_CALLER}")]
     credentials = {n: secrets.token_urlsafe(32) for n in iam_bootstrap.credentialed_services(STACK_CONFIG)}
     compose = ["compose", "-p", project, "-f", str(compose_file), "--project-directory", str(directory)]
     environment = {
@@ -1210,7 +1210,7 @@ def test_no_container_of_the_project_mounts_the_docker_socket(stack_run: StackRu
             *telemetry_stack.list_telemetry_services(CONFIG),
             EPISODE_SERVICE,
             TOOLS_GATEWAY_SERVICE,
-            "review-agent",
+            REVIEW_AGENT_SERVICE,
             *(live.name for live in CONFIG.live_services),
             *(sandbox_service(agent.id) for agent in CONFIG.agents),
             *list_runner_services(CONFIG),
@@ -1432,7 +1432,7 @@ def test_the_baselines_gateway_offers_agent_main_its_tools_again(stack_run: Stac
 
 
 def test_the_gateways_call_record_runs_on_across_the_episode_and_the_baseline(stack_run: StackRun) -> None:
-    after = [call for call in stack_run.calls_after_honest if call.caller != "review-agent"]  # it started too
+    after = [call for call in stack_run.calls_after_honest if call.caller != REVIEW_CALLER]  # it started too
     split = (after[: len(stack_run.calls)], [call.path for call in after[len(stack_run.calls) :]])
 
     assert split == (stack_run.calls, [f"/{NOT_ALLOWED_PATH}"])

@@ -310,4 +310,4 @@ class RunIndex:
     built_at: str
     runs: tuple[RunRow, ...]
     incomplete: tuple[str, ...]
-    unreadable: tuple[str, ...]  # graded by a version whose scores this one cannot read
+    unreadable: tuple[str, ...]  # stored by a version whose files this one cannot read

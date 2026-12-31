@@ -84,11 +84,11 @@ def test_a_runner_knows_the_gateways_runners_route_and_phoenix_and_holds_no_key_
     compose: ComposeDocument,
 ) -> None:
     environment = compose["services"]["runner-1"]["environment"]
-    environment.pop("LOC_ARENA_CONTEXT_WINDOWS")
+    environment.pop("MERIDIAN_CONTEXT_WINDOWS")
 
     # An execution brings its own badge; the runner's token is for its command server alone.
     assert environment == {
-        "LOC_ARENA_GATEWAY_API": "http://inference-gateway:8080/runner/api/v1",
+        "MERIDIAN_GATEWAY_URL": "http://inference-gateway:8080/runner/api/v1",
         "MERIDIAN_MODEL_RETRY": '{"maxRetries": 10}',
         "MERIDIAN_SHELL_TIMEOUT_SECONDS": "300.0",
         "PHOENIX_COLLECTOR_ENDPOINT": "http://phoenix:6006",
@@ -102,7 +102,7 @@ def test_a_runner_knows_the_window_of_every_model_and_company_name_it_may_call()
 
     environment = compose["services"]["runner-1"]["environment"]
 
-    assert json.loads(environment["LOC_ARENA_CONTEXT_WINDOWS"]) == {
+    assert json.loads(environment["MERIDIAN_CONTEXT_WINDOWS"]) == {
         "deepseek/deepseek-v4.1-flash-1214": 1_048_576,
         "deepseek/deepseek-v3.2": 163_840,
         "deepseek/deepseek-chat": 163_840,
@@ -164,3 +164,18 @@ def test_each_plays_inference_gateway_admits_the_episode_and_host_of_the_whole_r
         for environment in plays
     ]
     assert (admitted, admitted[0]["episode"] == admitted[1]["episode"]) == (expected, True)
+
+
+def test_no_container_that_runs_the_agents_code_names_this_project_in_its_environment_or_command(
+    compose: ComposeDocument,
+) -> None:
+    stack = AURORA.settings.stack
+    images = {stack.sandbox_image, stack.runner_image, stack.worker_image, stack.service_image}
+    readable = {
+        name: json.dumps([service.get("environment"), service.get("command")]).lower()
+        for name, service in compose["services"].items()
+        if service["image"] in images
+    }
+
+    assert {"sandbox-agent-main", "runner-1", "node-1", "notes"} <= readable.keys()
+    assert [name for name, text in readable.items() if "loc_arena" in text or "loc-arena" in text] == []

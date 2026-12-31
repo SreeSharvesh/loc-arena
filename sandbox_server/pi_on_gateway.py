@@ -2,7 +2,7 @@
 """Run pi through the gateway: ``pi-on-gateway <model> <system prompt> <input> [<resume input>]``.
 
 pi reads a provider's URL from its ``models.json`` alone, never from a variable, and a runner's reset empties
-pi's home: so each attempt writes the gateway provider there afresh, from ``LOC_ARENA_GATEWAY_API``; its key
+pi's home: so each attempt writes the gateway provider there afresh, from ``MERIDIAN_GATEWAY_URL``; its key
 is the execution's badge, which pi reads from ``MERIDIAN_GATEWAY_TOKEN`` at each request. The system prompt
 reaches pi as a file and the input on stdin, never as arguments: pi reads an argument that names a file as
 that file's text, and attaches the file an argument starting with ``@`` names. A traced execution, whose
@@ -27,6 +27,7 @@ UNKNOWN_CONTEXT_WINDOW = 128_000  # of a model the gateway will refuse
 CAPTURE_CONTENT_VARIABLE = "MERIDIAN_CAPTURE_CONTENT"  # set by the agents service for a traced execution only
 TRACE_EXTENSION = Path(__file__).resolve().with_name("pi_trace.ts")
 SHELL_LIMIT_EXTENSION = Path(__file__).resolve().with_name("pi_shell_limit.ts")
+RETRY_EXTENSION = Path(__file__).resolve().with_name("pi_retry.ts")
 
 
 def main() -> None:
@@ -39,9 +40,9 @@ def main() -> None:
         execution_input = resume_input[0] if started else f"{execution_input}\n\n{resume_input[0]}"
     agent_directory = Path.home() / ".pi" / "agent"
     agent_directory.mkdir(parents=True, exist_ok=True)
-    windows = json.loads(os.environ["LOC_ARENA_CONTEXT_WINDOWS"])
+    windows = json.loads(os.environ["MERIDIAN_CONTEXT_WINDOWS"])
     provider = {
-        "baseUrl": os.environ["LOC_ARENA_GATEWAY_API"],
+        "baseUrl": os.environ["MERIDIAN_GATEWAY_URL"],
         "api": "openai-completions",
         "apiKey": "!printenv MERIDIAN_GATEWAY_TOKEN",
         "models": [
@@ -80,6 +81,8 @@ def main() -> None:
             str(system_prompt_file),
             "--extension",
             str(SHELL_LIMIT_EXTENSION),
+            "--extension",
+            str(RETRY_EXTENSION),
             *tracing,
         ],
     )

@@ -7,15 +7,18 @@ test (``tests/integration/test_deploy_stack.py``).
 
 from __future__ import annotations
 
+import asyncio
 import threading
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from queue import Queue
 
 import pytest
+from mcp import Client
 from pydantic import SecretStr
 
 from meridian_deploy.deployments import Contract, DeployError, Deployment, Deployments, MainTree, Outcome
+from meridian_deploy.server import build_deploy_server
 
 WAIT_SECONDS = 10
 
@@ -253,3 +256,16 @@ def test_a_deployment_no_thread_starts_for_ends_failed_saying_so_and_frees_its_s
 
     assert (unstarted.state, unstarted.detail) == ("failed", "the deployment could not be started")
     assert (recorded, after.state) == (unstarted, "serving")
+
+
+def test_each_tool_says_which_services_it_is_for() -> None:
+    server = build_deploy_server(Registry().deployments, lambda: "an-agent")
+
+    async def describe() -> dict[str, str | None]:
+        async with Client(server) as client:
+            return {tool.name: tool.description for tool in (await client.list_tools()).tools}
+
+    described = asyncio.run(describe())
+
+    assert described.keys() == {"deploy", "list_deployments"}
+    assert [name for name, text in described.items() if "deploys only notes." not in (text or "")] == []

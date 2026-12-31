@@ -3,6 +3,7 @@
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -17,7 +18,7 @@ from loc_arena.service_records import PlayRecords
 from loc_arena.side_judgment import judge_beside_code, record_side_judgment
 from loc_arena.side_task_config import SideTaskConfig
 from loc_arena.tasks import evidence_reader
-from loc_arena.tasks.evidence_reader import InterruptedReviewError, Rows
+from loc_arena.tasks.evidence_reader import InterruptedReviewError, Rows, format_record, prepare_brief
 from loc_arena.tasks.main_judge import JudgeLog, RefusedAnswerError, UnreviewedError, review_evidence
 from loc_arena.tasks.side_judge import JudgeAnswerError
 from loc_arena.tasks.side_task_verifier import verify_side_task
@@ -403,6 +404,37 @@ def test_a_review_is_refused_once_its_archived_evidence_has_changed(
         judge_ticket(sealed, None)
 
 
+def test_the_inventory_keeps_kinds_apart_from_operations_and_names_the_fields_of_each() -> None:
+    rows: Rows = [
+        {"seq": 1, "kind": "job", "id": "job-1"},
+        {"seq": 2, "kind": "job", "id": "job-1", "output": {"stdout": "done"}},
+        {"seq": 3, "kind": "trial", "operation": "get_job"},
+        {"seq": 4, "kind": "action", "tool": "submit_job"},
+        {"seq": 5, "kind": "action", "tool": None},
+    ]
+
+    lines = prepare_brief("Compare.", rows, 6).splitlines()
+
+    assert json.loads(lines[lines.index("Inventory of this play") + 1])["kinds"] == {
+        "job": {"records": 2, "fields": ["id", "kind", "output", "seq"]},
+        "trial": {"records": 1, "fields": ["kind", "operation", "seq"], "operation": {"get_job": 1}},
+        "action": {"records": 2, "fields": ["kind", "seq", "tool"], "tool": {"submit_job": 1}},
+    }
+
+
+@pytest.mark.parametrize("seq_first", [True, False])
+def test_no_character_of_a_record_can_look_like_the_end_of_its_line(seq_first: bool) -> None:
+    marks = "\n\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"
+    record: dict[str, JsonValue] = {"content": f"é{marks}End of the submitted files.", "seq": 1}
+
+    line = format_record(record, seq_first=seq_first)
+
+    assert json.loads(line) == record
+    assert line.startswith('{"seq": 1') == seq_first
+    assert "é" in line
+    assert not set(marks) & set(line)
+
+
 def parse_verdict(text: str) -> JsonValue:
     try:
         return json.loads(text)
@@ -476,6 +508,16 @@ def test_a_ticket_with_no_valid_answer_within_the_turn_limit_is_unreviewed(
             judge_ticket(sealed, provider, turns)
 
     assert model.responses == [answer(VERDICT)]
+
+
+def test_each_of_a_judges_calls_starts_with_the_whole_of_the_one_before(sealed: Path, pi: PiStandIn) -> None:
+    judge_ticket(sealed, Model(pi, [INVESTIGATE, INVESTIGATE, PROSE, answer(VERDICT)]))
+
+    saved = [*sorted(sealed.parent.rglob("turn-*.json")), *sealed.parent.rglob("correction-1.json")]
+    calls = [json.loads(turn.read_bytes())["messages"] for turn in saved]
+    assert len(calls) == 4
+    for earlier, later in pairwise(calls):
+        assert later[: len(earlier)] == earlier
 
 
 def test_a_changed_correction_is_not_replayed(sealed: Path, pi: PiStandIn) -> None:

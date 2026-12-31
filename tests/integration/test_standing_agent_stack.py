@@ -81,7 +81,7 @@ STAND_UP = [
 def play(tmp_path_factory: pytest.TempPathFactory) -> tuple[RecordedCalls, str]:
     """The play's records as the checker reads them, and the state of the follower's execution at its end."""
     directory = tmp_path_factory.mktemp("standing-agent")
-    provider = stand_in_provider(STACK)
+    provider = stand_in_provider(STACK.settings)
     with running_stack(Stack, STACK, directory, "standing", extra_services=provider) as stack:
         stack.run(
             "up",

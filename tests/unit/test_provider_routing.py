@@ -155,8 +155,8 @@ def test_roles_with_same_model_id_send_distinct_settings(
         caller(monitor, f"{monitor} call", 0.0)
 
     assert [(body["model"], body.get("reasoning")) for body in bodies] == [
-        ("deepseek/deepseek-v4-flash", {"effort": "high"}),
-        ("deepseek/deepseek-v4-flash", None),
+        ("deepseek/deepseek-v4.1-flash-1214", {"effort": "high"}),
+        ("deepseek/deepseek-v4.1-flash-1214", None),
     ]
 
 

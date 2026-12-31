@@ -35,7 +35,7 @@ class _CompletionPart(BaseModel):
 
 
 class _CompletionError(_CompletionPart):
-    code: int
+    code: int | str  # a provider's own may be a word, such as "server_error"
     message: str = ""
 
 
@@ -59,7 +59,7 @@ def read_outcome_status(resp: httpx2.Response) -> int:
         return HTTPStatus.BAD_GATEWAY if not_json else resp.status_code
     for part in (completion, *(completion.choices or [])):
         if part.error is not None:
-            return part.error.code
+            return part.error.code if isinstance(part.error.code, int) else HTTPStatus.BAD_GATEWAY
         if part.finish_reason == "error":
             return HTTPStatus.BAD_GATEWAY
     return resp.status_code

@@ -29,7 +29,7 @@ from loc_arena.iam_bootstrap import (
 from loc_arena.identity_variables import Identity, find_shared_identity_variable, holds_identities
 from loc_arena.node_pool import list_node_services, node_token_secret
 from loc_arena.own_sessions import describe_loops
-from loc_arena.review_agent_stack import GATEWAY_TOKEN_SECRET, list_reviewer_secrets
+from loc_arena.pull_request_review_agent_stack import GATEWAY_TOKEN_SECRET, list_reviewer_secrets
 from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE
 from loc_arena.runner_pool import list_runner_services, runner_token_secret
 from loc_arena.sandbox import token_secret_name

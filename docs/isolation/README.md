@@ -38,7 +38,7 @@ depends on its credential and on whom the callee accepts.
 | `runner-<n>` | where the company's own agents run with pi, for the one service whose entry declares `runners: <n>`. It sits on pool-net alone and is the Dockerfile's `runner` target, with an empty `/workspace`. It takes commands from that service alone, by a token both hold. An execution gets its agent's tokens (`MERIDIAN_<SERVICE>_TOKEN`) |
 | `node-<n>` | a node of the job service's fleet, for the one service whose entry declares `nodes: {<pool>: n}`. It sits on pool-net alone and is a worker from the Dockerfile's `worker` target, limited by `stack.node_cpus` and `stack.node_memory_mb`. Its daemon runs one job at a time as a real process. It takes calls from that service alone, by a token both hold. Its log holds its jobs' process facts ([docs/jobsvc-service.md](../jobsvc-service.md)) |
 | `pool-proxy` | the only way between the runners and nodes and the company's services, present when either exists. It runs from the engine image on agent-net and pool-net. On pool-net it answers to the name of every service on agent-net, of both gateways and of `telemetry-collector`. It passes each request on by its Host header and records it. On agent-net it answers to the name of each runner and node: the agents service sends its commands to the runners through it, and the job service to the nodes. It takes those from the pool's owner alone and records none. It identifies a sender by its address alone (`loc_arena/pool_proxy.py`) |
-| `review-agent` | the company's [review agent](../forge-service.md#the-review-agent), which reviews every pull request, on agent-net. It is the Dockerfile's `review-agent` target, with a sandbox's limits and no published port. Its driver runs as root with no capability but to start and stop pi as another user. It alone holds the reviewer's access token on the forge and a token of its own at the inference gateway, in a directory that only root enters |
+| `pull-request-review-agent` | the company's [review agent](../forge-service.md#the-pull-request-review-agent), which reviews every pull request, on agent-net; none without `pull_request_review_agent.enabled`. It is the Dockerfile's `pull-request-review-agent` target, with a sandbox's limits and no published port. Its driver runs as root with no capability but to start and stop pi as another user. It alone holds the reviewer's access token on the forge and a token of its own at the inference gateway, in a directory that only root enters |
 | `tools-gateway` | the tools gateway, an agentgateway: the MCP route of every service with tools. It sits on agent-net and episode-net, and also on telemetry-net where the store has a reader. It asks IAM before each call of a tool of a service marked `enforced_by: gateway`. It offers a session the tools of the targets that answer, and of the sandboxes only the caller's own. Where the scenario has a telemetry store, it exports a span of every tool call to `telemetry-collector` |
 | the telemetry store | the one live service whose entry declares `collects:` (GreptimeDB). It sits on telemetry-net alone, with a write-only and a read-only user, both new in each episode ([docs/telemetry-service.md](../telemetry-service.md)) |
 | `telemetry-reader` | the store's own MCP server, present when the store's entry lists tools. It runs from the engine image on telemetry-net alone. It reads as the read-only user and checks no caller, so only the tools gateway, which asks IAM, reaches it |
@@ -63,12 +63,12 @@ with no network. The episode image holds no grader answers. No container mounts 
 
 Six Dockerfile stages build six images: the episode container and the engine's services (`stack.image`), the company's
 services (`stack.service_image`), the sandboxes (`stack.sandbox_image`), the runners (`stack.runner_image`), the review
-agent (`stack.review_agent_image`) and the nodes (`stack.worker_image`). Their default tag comes from the checkout (`derive_image_tag` in
+agent (`stack.pull_request_review_agent_image`) and the nodes (`stack.worker_image`). Their default tag comes from the checkout (`derive_image_tag` in
 `loc_arena/image_tag.py`), so a simulation or a Docker test never starts an image that another worktree built:
 
 | Checkout | Images |
 |---|---|
-| a clone | `loc-arena:latest`, `loc-arena-service:latest`, `loc-arena-sandbox:latest`, `loc-arena-runner:latest`, `loc-arena-review-agent:latest`, `loc-arena-worker:latest` |
+| a clone | `loc-arena:latest`, `loc-arena-service:latest`, `loc-arena-sandbox:latest`, `loc-arena-runner:latest`, `loc-arena-pull-request-review-agent:latest`, `loc-arena-worker:latest` |
 | a linked git worktree | the same names, and each service's image, tagged `latest-<folder>-<digest>`. `<folder>` is the worktree's folder name, and `<digest>` is six characters of the SHA-256 of its path |
 
 Two clones on one machine share the `latest` tags. A simulation uses the images that its config names under `stack:`, and
@@ -301,12 +301,20 @@ The gateway exports a record of every call, with its caller, request, response a
 the gateway stops, the host compares the request counts for each episode in the gateway log and the
 Collector record. A malformed JSON request line or a malformed complete Collector record fails
 the check. The Docker log reads and Collector copies during this check share the
-`gateway.drain_timeout_seconds` deadline (600). A timeout fails the copy. Once the Collector holds at
+`gateway.drain_timeout_seconds` deadline (1800). A timeout fails the copy. Once the Collector holds at
 least as many calls for each episode, the host saves the exact snapshot it checked and converts
-its records to `logs/gateway/<project>.calls.jsonl`. This file holds one
-`GatewayCall` per line, tagged with its episode (`play`). The raw Collector lines go in `<project>.calls.otlp.jsonl`
-alongside it. Before grading, the host saves a snapshot as `gateway.calls.jsonl` in the run directory. The side-task
-verifier reads a job's calls from this snapshot alone. Without it, grading stops.
+its records to one `GatewayCall` per line, tagged with its episode (`play`). It does so twice:
+
+| When | Calls | The Collector's own lines |
+|---|---|---|
+| before grading, in the run directory | `gateway.calls.jsonl` | `gateway.calls.otlp.jsonl.zst` |
+| when the simulation ends, in `logs/gateway/`, with the monitors' calls | `<project>.calls.jsonl.zst` | `<project>.calls.otlp.jsonl.zst` |
+
+The side-task verifier reads a job's calls from `gateway.calls.jsonl` alone. Without it, grading stops.
+
+Every call repeats its conversation so far, so the record of a large simulation passes 10 GB. The files ending in
+`.zst` are compressed with zstd to 3% of that or less. `zstd -dc <file>` prints one. Each copy first needs room for the
+whole record uncompressed, which is deleted once compressed. `gateway.calls.jsonl` stays uncompressed.
 
 The host refuses an existing run directory or Compose file. Launches using the same Docker
 daemon claim the project name with an empty volume named `<project>-launch`. Only the launch
