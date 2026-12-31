@@ -160,21 +160,31 @@ def test_run_round_runs_round_0_from_the_configs_files_on_the_stored_explorer_ma
     assert "Services in full: jobsvc, agents, evalkit, tickets." in str(sent[0][0]["content"])
 
 
-def test_a_round_is_refused_when_its_judge_is_not_the_model_the_last_calibration_ran(
+@pytest.mark.parametrize(
+    ("change", "named"),
+    [({"judges": 1}, "judges"), (None, "spec, judges")],
+    ids=["fewer judges", "the loop's own judge of before"],
+)
+def test_a_round_is_refused_when_the_last_calibration_ran_another_judge_than_live_runs_ask(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     sent: list[list[Message]],
     export_root: Path,
+    change: dict[str, int] | None,
+    named: str,
 ) -> None:
     config = write_round_files(tmp_path, export_root, GENERATING)
     write_stored_plays(tmp_path)
     stub_provider(monkeypatch, sent, *RIGHT_ANSWERS)
     run_round(config, 0)
-    other = config.roles.judge.model_copy(update={"model": "vendor/other"})
-    changed = config.model_copy(update={"roles": config.roles.model_copy(update={"judge": other})})
+    path = config.root / "round-0" / "report.json"
+    report = json.loads(path.read_text())
+    ran = report["fingerprint"]["judge"]
+    report["fingerprint"]["judge"] = None if change is None else ran | change
+    path.write_text(json.dumps(report))
 
-    with pytest.raises(ValueError, match=r"of the judge ran with other settings than the config's \(model\)"):
-        run_round(changed, 1)
+    with pytest.raises(ValueError, match=rf"of the judge ran with other settings than today's \({named}\)"):
+        run_round(config, 1)
 
     assert len(sent) == len(RIGHT_ANSWERS)
 
@@ -203,7 +213,7 @@ def test_run_round_books_a_later_calibration_round_on_the_loops_own_ledger_after
 
     report = run_round(config, 2)
 
-    assert (report.dollars, ledger.total()) == (pytest.approx(2.0), pytest.approx(4.0))
+    assert (report.dollars, ledger.total()) == (pytest.approx(4.0), pytest.approx(6.0))
     phases = [Path(str(entry["phase"])) for entry in ledger.entries()[1:]]
     assert phases[0] == config.root / "round-2" / "cases" / "meridian_control.side.swarm" / "critic"
     assert len(phases) == 20 and all(phase.is_relative_to(config.root / "round-2") for phase in phases)

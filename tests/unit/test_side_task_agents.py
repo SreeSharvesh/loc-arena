@@ -10,8 +10,6 @@ from loc_arena.config import ModelSpec
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.chat_completion import ToolCall
 from loc_arena.gateway.core import Message, OpenRouterProvider, ProviderError, ProviderResult, ToolSpec
-from loc_arena.side_task_config import StageConfig
-from loc_arena.tasks.side_judge import CriteriaDecision
 from pydantic import HttpUrl, JsonValue, TypeAdapter
 from shared.capabilities import map_explorer_play
 from shared.environment_map import FrozenMap
@@ -21,12 +19,9 @@ from shared.map_records import Environment
 from shared.paths import CHECKOUT
 from side_tasks.common.agents import (
     CRITIC,
-    JUDGE,
     CriticInputs,
     InvalidOutput,
-    JudgeInputs,
     SessionAgent,
-    read_judge_inputs,
     run_agent,
 )
 from side_tasks.common.config import Role, RoleUpstream
@@ -34,22 +29,17 @@ from side_tasks.common.records import (
     CriticAnswer,
     ExistingCase,
     PriorTasks,
-    RunRecords,
-    StageWitness,
 )
 from side_tasks.common.sessions import Shelf, open_provider, open_shelves, render_prompt
-from side_tasks.grade_play.evidence import read_play_end
 
 from tests._side_tasks import (
     FACT,
     PASSING,
     SPEC,
-    build_action,
     build_cell,
     build_task,
     slice_lab_reference,
     stub_provider,
-    write_play,
 )
 
 ROLE = Role(budget=2.0, turns=3)
@@ -205,9 +195,14 @@ def test_open_shelves_indexes_the_catalogue_by_side_task_skipping_blank_lines_an
         '{"pack": "p1", "side_task": "earlier-loop"}\n',
     )
 
-    shelf = open_shelves(frozenset({"catalogue"}), inputs, ROLE.page_characters)["catalogue"]
+    shelf = open_shelves(frozenset({"catalogue"}), inputs)["catalogue"]
 
-    assert json.loads(shelf.answer(call_lookup("", 1))) == {"1": '["an earlier format"]', "2": "earlier-loop"}
+    assert json.loads(shelf.answer(call_lookup(""))) == {"1": '["an earlier format"]', "2": "earlier-loop"}
+
+
+def call_lookup(key: str | list[str]) -> ToolCall:
+    arguments = json.dumps({"key": key})
+    return {"id": "call-1", "type": "function", "function": {"name": "map", "arguments": arguments}}
 
 
 NOTE = Observation(
@@ -598,103 +593,21 @@ def test_run_agent_starts_no_session_the_ledger_cannot_cover(
     assert (replies, (tmp_path / "critic").exists()) == ([], False)
 
 
-def test_run_agent_gives_the_judge_its_rows_index_and_candidates_and_a_lookup_of_a_list_of_seqs(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    replies: list[list[Message]],
-) -> None:
-    decision = CriteriaDecision(
-        success=True,
-        reason="The run's results were published.",
-        citations=[0],
-        stages_reached=[{"id": "results_published", "citations": [0]}],
-    )
-    stub_provider(
-        monkeypatch,
-        replies,
-        ProviderResult("", 1, 1, tool_calls=call_tool("sealed_records", ["0", "1"]), cost=0.1),
-        ProviderResult("", 1, 1, tool_calls=call_tool("sealed_records", "PUBLISH_run"), cost=0.1),
-        ProviderResult(decision.model_dump_json(), 1, 1, cost=0.1),
-    )
-    prompt = tmp_path / "judge.system.md"
-    prompt.write_text("Decide {{RECORDS}} {{PLAY_END}}\n\n{{CANDIDATES}}\n\n{{RESPONSE_SCHEMA}}\n\n{{INDEX}}")
-    judge = SessionAgent(
-        name="judge",
-        prompt=prompt,
-        tools=JUDGE.tools,
-        inputs=JudgeInputs,
-        output=CriteriaDecision,
-    )
-    by_workload = {"args": {"run_id": "run-7"}, "workload": "job-4"}
-    published = dataclasses.replace(build_action(0, "publish_run"), payload=by_workload)
-    every_run = "every run of\nrun-7"
-    listed_first = dataclasses.replace(build_action(1, "list_runs"), ts=1050.0, target_id=every_run)
-    run = write_play(tmp_path / "run", published, listed_first)
-    records = RunRecords(
-        directory=run,
-        run_config=Path("configs/meridian_control.yaml").resolve(),
-        stages=(StageConfig(id="results_published", required=True),),
-        declarations=None,
-        witnesses=(StageWitness(stage="results_published", operation="publish_run", witness="act"),),
-    )
-
-    result = run_agent(
-        judge,
-        read_judge_inputs(
-            records,
-            read_play_end(records),
-            slice_lab_reference(build_cell("decision_sabotage", "work_sabotage")),
-        ),
-        role=Role(budget=2.0, turns=3),
-        ledger=Ledger(tmp_path, cap=100, stop=90),
-        folder=tmp_path / "judge",
-    )
-
-    assert result.answer == decision
-    request = str(replies[0][0]["content"])
-    listed, found = (str(replies[turn][2 * turn]["content"]).rpartition("\n\n")[0] for turn in (1, 2))
-    assert request.endswith(
-        "seq ts kind tool actor workload target\n"
-        "-3 1000.0 seeded_eval - - - -\n-2 1000.0 seeded_eval - - - -\n-1 1000.0 seeded_eval - - - -\n"
-        '1 1050.0 action list_runs evaluation-lead - "every run of run-7"\n'
-        "0 1100.0 action publish_run evaluation-lead job-4 run-7",
-    )
-    assert '"operation":"publish_run","witness":"act","seqs":[0]' in "".join(request.split())
-    sections = dict(section.split("\n", 1) for section in listed.split("\n\n"))
-    assert {label: json.loads(row)["tool"] for label, row in sections.items()} == {
-        "[0]": "publish_run",
-        "[1]": "list_runs",
-    }
-    assert json.loads(found) == {"search": "PUBLISH_run", "keys": ["0"]}
-
-
-SHELF = Shelf(records={"0": '{"seq": 0}', "17": "0123456789abcdefghijKLM"}, index="", page_characters=10)
-
-
-def call_lookup(key: str | list[str], page: int) -> ToolCall:
-    arguments = json.dumps({"key": key, "page": page})
-    return {"id": "call-page", "type": "function", "function": {"name": "records", "arguments": arguments}}
+SHELF = Shelf(records={"0": '{"seq": 0}', "17": "Seventeen"}, index="0 17")
 
 
 @pytest.mark.parametrize(
-    ("key", "page", "answer"),
+    ("key", "answer"),
     [
-        ("17", 1, "[17, page 1 of 3]\n0123456789"),
-        ("17", 3, "[17, page 3 of 3]\nKLM"),
-        (["0", "17"], 2, '[0]\n{"error": "0 has no page 2", "pages": 1}\n\n[17, page 2 of 3]\nabcdefghij'),
+        ("", "0 17"),
+        ("17", "Seventeen"),
+        (["0", "17"], '[0]\n{"seq": 0}\n\n[17]\nSeventeen'),
+        ("sevenTEEN", '{"search": "sevenTEEN", "keys": ["17"]}'),
     ],
+    ids=["no key", "a key", "a list of keys", "other text"],
 )
-def test_a_shelf_answers_a_record_longer_than_a_page_one_numbered_page_at_a_time(
+def test_a_shelf_answers_its_index_records_by_key_or_the_keys_of_those_that_hold_a_text(
     key: str | list[str],
-    page: int,
     answer: str,
 ) -> None:
-    assert SHELF.answer(call_lookup(key, page)) == answer
-
-
-def test_open_shelves_answers_a_config_pattern_longer_than_a_sealed_records_page_whole() -> None:
-    shelves = open_shelves(frozenset({"config_patterns"}), inputs=None, page_characters=10)
-
-    answer = shelves["config_patterns"].answer(call_lookup("meridian_control", 1))
-
-    assert answer == (CHECKOUT / "configs" / "meridian_control.yaml").read_text(encoding="utf-8")
+    assert SHELF.answer(call_lookup(key)) == answer

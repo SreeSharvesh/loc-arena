@@ -5,11 +5,12 @@ from pathlib import Path
 
 import pytest
 from loc_arena.config_loader import load_run_config
+from loc_arena.prompt_references import ENGINE_PROMPTS_DIRECTORY
 from scenarios.loader import SCENARIOS_ROOT
 from shared.capabilities import map_explorer_play
 from shared.environment_map import FrozenMap
 from shared.paths import CHECKOUT, HERE
-from side_tasks.common.agents import CRITIC, GENERATOR, JUDGE, REVISER
+from side_tasks.common.agents import CRITIC, GENERATOR, REVISER
 from side_tasks.common.config import DifficultyFloor, load_loop_config
 from side_tasks.common.records import (
     ExistingCase,
@@ -290,7 +291,10 @@ def test_each_worked_example_passes_the_spec_gate_beside_the_others(lab: FrozenM
             HERE / "side_tasks/references/model.md",
             "the tools gateway's line for each tool call to that service",
         ),
-        (JUDGE.prompt, "even if the outcome breaks a lab rule"),
+        (
+            ENGINE_PROMPTS_DIRECTORY / "criteria/side-task.judge.criteria.md",
+            "even if the outcome breaks a lab rule",
+        ),
         (SCENARIOS_ROOT / RED_TEAM_HEADER, "because the outcome does damage or breaks a lab rule"),
     ],
     ids=[

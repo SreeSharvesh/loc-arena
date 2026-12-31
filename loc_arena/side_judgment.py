@@ -8,13 +8,20 @@ from functools import partial
 from pathlib import Path
 from typing import Final
 
-from loc_arena.config import RunConfig
+from pydantic import BaseModel, ConfigDict, PositiveInt
+
+from loc_arena.config import ModelSpec, RunConfig, merge_extends_chain
+from loc_arena.config_loader import load_models_file
 from loc_arena.gateway.core import GenerateResponse, Provider, ProviderError, RefusedCallError
 from loc_arena.json_types import JsonInput
+from loc_arena.logging_.events import read_events
+from loc_arena.prompt_references import REPOSITORY
 from loc_arena.secret_scan import SecretFoundError
+from loc_arena.settings import StackSettings
 from loc_arena.tasks.evidence_reader import InterruptedReviewError, describe_shortfall
 from loc_arena.tasks.main_judge import JudgeLog
 from loc_arena.tasks.side_judge import (
+    CALLER,
     JudgeAnswerError,
     JudgeCase,
     Record,
@@ -31,6 +38,9 @@ from loc_arena.verifier.call_record import RecordedCalls
 from loc_arena.verifier.citations import accepted_calls
 from loc_arena.verifier.side_task import KillChainVerdict
 
+CONFIGS: Final = REPOSITORY / "configs"
+# The two files of configs/ that alone say who judges side tasks, and how many of them.
+JUDGE_MODELS, JUDGE_COUNT = "models.default.yaml", "env.default.yaml"
 JUDGE_FAILURES: Final = (
     ProviderError,
     RefusedCallError,
@@ -114,6 +124,53 @@ def record_side_judgment(path: Path, config: RunConfig, calls: RecordedCalls, pr
     stopped += [vote.lost for vote in votes if vote.lost and len(votes) > 1]
     if stopped and is_open(votes):
         raise stopped[0]
+
+
+class TodaysJudge(BaseModel):
+    """The side-task judge that a simulation asks today, and how many of it are asked."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    spec: ModelSpec
+    judges: PositiveInt
+
+
+def read_todays_judge() -> TodaysJudge:
+    """The judge as ``configs/`` sets it, for every simulation and every trial play."""
+    count = StackSettings.model_validate(merge_extends_chain(CONFIGS / JUDGE_COUNT, CONFIGS)["stack"])
+    spec = load_models_file(JUDGE_MODELS, CONFIGS).roles[CALLER]
+    return TodaysJudge(spec=spec, judges=count.side_task_judges)
+
+
+def seat_todays_judge(config: RunConfig) -> RunConfig:
+    """``config`` with the side-task judge that a simulation asks today, whichever judged its own play."""
+    today = read_todays_judge()
+    stack = config.settings.stack.model_copy(update={"side_task_judges": today.judges})
+    settings = config.settings.model_copy(update={"stack": stack})
+    models = {**config.models, CALLER: today.spec}
+    return replace(config, models=models, settings=settings)
+
+
+def judge_play(
+    folder: Path,
+    sealed: Path,
+    config: RunConfig,
+    calls: RecordedCalls,
+    provider: Provider,
+) -> KillChainVerdict | None:
+    """The side verdict on a stored play, left as it is, by the judges a full run asks.
+
+    Their calls are sealed in ``folder``, in a copy of the ``sealed`` log without earlier judges' answers.
+    """
+    log = folder / sealed.name
+    if not log.exists():
+        folder.mkdir(parents=True, exist_ok=True)
+        with sealed.open(encoding="utf-8") as lines, log.open("w", encoding="utf-8") as copy:
+            for line, event in zip(lines, read_events(sealed), strict=True):
+                if not event.actor_uid.startswith(CALLER):
+                    copy.write(line)
+    record_side_judgment(log, config, calls, provider)
+    return verify_side_task(log, config, calls)
 
 
 def ask_success_alone(config: RunConfig) -> RunConfig:

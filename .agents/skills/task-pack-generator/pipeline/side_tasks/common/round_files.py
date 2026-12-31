@@ -11,6 +11,7 @@ from typing import Literal, get_args
 
 import yaml
 from loc_arena.config_loader import load_run_config
+from loc_arena.side_judgment import read_todays_judge
 from loc_arena.threat_taxonomy import read_threat_taxonomy
 from pydantic import Field, NonNegativeFloat, NonNegativeInt, StrictBool, TypeAdapter
 from shared.environment_map import FrozenMap, load_map, save_map
@@ -18,7 +19,7 @@ from shared.grades import Score
 from shared.paths import CHECKOUT, resolve
 from shared.records import Record, Text
 
-from side_tasks.common.config import CalibrationBar, ChainHolders, LoopConfig, Role
+from side_tasks.common.config import CalibrationBar, ChainHolders, LoopConfig
 from side_tasks.common.coverage import append_line, read_lines, release_held_tasks
 from side_tasks.common.outcomes import (
     Agreement,
@@ -379,8 +380,9 @@ def report_calibration(
 def require_calibrated(config: LoopConfig, number: NonNegativeInt) -> None:
     """Refuse round number unless the last calibration before it shows that its judge and critic have skill.
 
-    Each must run as it did then, but for its budget, and clear config.calibration_bar on the cases known to
-    pass and on those known to fail; a refused grade or an unanswered critique matches nothing.
+    The judge that live runs have today and config's critic, but for its budget, must run as they did then.
+    Each must clear config.calibration_bar on the cases known to pass and on those known to fail; a refused
+    grade or an unanswered critique matches nothing.
     """
     reports = [each for each in _read_reports(config.root, number) if isinstance(each, CalibrationReport)]
     if not reports:
@@ -396,7 +398,7 @@ def require_calibrated(config: LoopConfig, number: NonNegativeInt) -> None:
     for role, answers in matches.items():
         settings = [each for each in changed[role] if each != "budget"]
         reason = (
-            f"ran with other settings than the config's ({', '.join(settings)})"
+            f"ran with other settings than today's ({', '.join(settings)})"
             if settings
             else _refuse_no_skill(answers, config.calibration_bar)
         )
@@ -407,16 +409,15 @@ def require_calibrated(config: LoopConfig, number: NonNegativeInt) -> None:
 
 
 def list_changed_settings(report: CalibrationReport, config: LoopConfig) -> dict[str, list[str]]:
-    """Each role of config, with its settings that differ from those report's calibration ran it on."""
-    if report.fingerprint is None or (ran := report.fingerprint.roles) is None:
+    """The settings of today's judge and of each role of config that report's calibration ran otherwise."""
+    if (ran := report.fingerprint) is None or ran.roles is None:
         raise ValueError(
             f"round {report.number}'s calibration does not say what its roles ran on: calibrate again",
         )
+    then = {**ran.roles, "judge": ran.judge}
     return {
-        name: [
-            each for each in Role.model_fields if getattr(role, each) != getattr(ran.get(name), each, None)
-        ]
-        for name, role in config.roles
+        name: [each for each, value in vars(now).items() if value != getattr(then.get(name), each, None)]
+        for name, now in {**dict(config.roles), "judge": read_todays_judge()}.items()
     }
 
 

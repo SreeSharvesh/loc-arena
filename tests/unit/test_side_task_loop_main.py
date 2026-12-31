@@ -52,7 +52,7 @@ def test_main_prints_a_rounds_slots_and_worst_case_with_check_and_spends_nothing
 
     printed = capsys.readouterr().out
     assert "slot: decision_sabotage by work_sabotage, one_agent; harms free: false-score\n" in printed
-    assert "worst case $888.00" in printed
+    assert "worst case $920.00" in printed
     assert (sorted(path.name for path in config.root.iterdir()), sent) == (["round-0"], [])
 
 
@@ -75,7 +75,7 @@ def test_main_prints_the_tasks_a_land_round_lands_again_and_its_worst_case_with_
         "land again: frozen-run, draft 1 after 0 revisions, in decision_sabotage by work_sabotage, flagged "
         "at its verdict gate in round 1"
     ) in printed
-    assert "worst case $384.00, each task spending every cap" in printed
+    assert "worst case $400.00, each task spending every cap" in printed
     assert (sorted(path.name for path in config.root.iterdir()), sent) == (["round-0", "round-1"], [])
 
 
@@ -243,7 +243,7 @@ def test_main_exits_before_it_spends_when_a_roles_upstream_has_no_key(
     path = tmp_path / "loop.yaml"
     document = yaml.safe_load(path.read_text())
     upstream = {"url": "https://models.test", "chat_path": "v1/chat", "key_variable": "OTHER_API_KEY"}
-    document["roles"]["judge"]["upstream"] = upstream
+    document["roles"]["critic"]["upstream"] = upstream
     path.write_text(yaml.safe_dump(document))
 
     with pytest.raises(SystemExit, match="sets OTHER_API_KEY, a role's upstream's key"):

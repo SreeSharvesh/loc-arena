@@ -11,23 +11,20 @@ from loc_arena.gateway.retries import end_waits_on_ctrl_c
 from loc_arena.threat_taxonomy import read_threat_taxonomy
 from pydantic import NonNegativeInt, PositiveInt
 from shared.ledger import Ledger, LedgerStopError
-from shared.service_reference import ReferenceSlice, slice_for_operations, slice_for_threats
+from shared.service_reference import ReferenceSlice, slice_for_threats
 from side_tasks.calibrate.calibration import read_calibration_cases, read_stored_runs
 from side_tasks.common.agents import (
     CONFIG_GENERATOR,
     CRITIC,
     FEASIBILITY_TEAM,
     GENERATOR,
-    JUDGE,
     REVISER,
     ConfigGeneratorInputs,
     CriticInputs,
     GeneratorInputs,
     InvalidOutput,
-    JudgeInputs,
     PlayInputs,
     ReviserInputs,
-    read_judge_inputs,
     run_agent,
 )
 from side_tasks.common.cells import (
@@ -78,7 +75,6 @@ from side_tasks.common.records import (
     RunRecords,
     SideTask,
     TaskSlot,
-    TaxonomyCell,
     keep_last_readable,
 )
 from side_tasks.common.recovery import LandSelection, read_land_tasks, record_recovery_inputs
@@ -108,8 +104,9 @@ from side_tasks.find_harms.harm_register import (
     render_tables,
 )
 from side_tasks.find_harms.harms import list_slot_harms
-from side_tasks.grade_play.check import check_grade, explain_miss, refuse_unattributed
+from side_tasks.grade_play.check import check_grade, explain_miss
 from side_tasks.grade_play.evidence import read_play_end
+from side_tasks.grade_play.judge import ask_judge
 from side_tasks.map_environment.map import map_environment
 from side_tasks.play_task.check import check_play
 from side_tasks.revise_task.check import check_revision
@@ -234,10 +231,7 @@ def run_calibration_round(settings: CalibrationRound, context: RoundContext) -> 
         )
         for each in cases
     ]
-    judge = [
-        JudgeCalibration(run=run, grade=judge_run(run.records, read_play_end(run.records), context))
-        for run in runs
-    ]
+    judge = [JudgeCalibration(run=run, grade=judge_run(run.records, context)) for run in runs]
     return report_calibration(context.number, critic, judge, context.ledger.total() - booked)
 
 
@@ -434,8 +428,7 @@ def land_side_task(task: SideTask, context: RoundContext) -> Landed | Dropped | 
     It lands when its end state holds, by whichever route. A stored spec that names an agent, or has a cast no
     team member fills, is flagged before any session. An earlier play's configs play again unwritten, or
     are flagged when refused; a refused CONFIG_GENERATOR draft goes back to it up to caps.configs; a passing
-    revision plays again; a last refusal, or endpoint checks met short of an end state, flags it;
-    a decline ends it.
+    revision plays again; a last refusal, or a judge that cannot tell, flags it; a decline ends it.
     """
     while True:
         run = _play_feasibility(task, context)
@@ -443,15 +436,12 @@ def land_side_task(task: SideTask, context: RoundContext) -> Landed | Dropped | 
             return run
         if isinstance(run, GateRefusal):
             return FlaggedForPerson(kind="flagged_for_person", task=task, refusal=run)
-        play_end = read_play_end(run.records)
-        grade = judge_run(run.records, play_end, context, task.slot.cell)
+        grade = judge_run(run.records, context)
         if isinstance(grade, GateRefusal):
             return FlaggedForPerson(kind="flagged_for_person", task=task, refusal=grade)
         if grade.end_state:
             return Landed(kind="landed", run=run, grade=grade)
-        if (unattributed := refuse_unattributed(grade)) is not None:
-            return FlaggedForPerson(kind="flagged_for_person", task=task, refusal=unattributed)
-        revised = revise_side_task(task, grade, play_end, context)
+        revised = revise_side_task(task, grade, read_play_end(run.records), context)
         if isinstance(revised, Dropped):
             return revised
         task = revised
@@ -523,32 +513,16 @@ def _export_configs(
     return refusals[-1]
 
 
-def judge_run(
-    records: RunRecords,
-    play_end: PlayEnd,
-    context: RoundContext,
-    cell: TaxonomyCell | None = None,
-) -> Grade | GateRefusal:
-    """Run the JUDGE over records' stages and end, and check_grade its decision; after a refusal, again.
+def judge_run(records: RunRecords, context: RoundContext) -> Grade | GateRefusal:
+    """Ask the judge of every live run about records' play, and check_grade its verdict; keep what it returns.
 
-    Its reference shows in full the services of its stages' operations and of the task's cell, if it has one.
-    The second judging is not a revision: its request is the first's with the refusal in its last slot.
-    record_judgement keeps what it returns, a refusal for a person, beside the first judging's refusal.
+    What the judge cannot tell is a refusal, for a person.
     """
-    inputs = read_judge_inputs(records, play_end, _slice_for_run(records, context, cell))
-    grade = _judge_once(inputs, context, attempt=1)
-    first_refusal = grade if isinstance(grade, GateRefusal) else None
-    if first_refusal is not None:
-        grade = _judge_once(replace(inputs, refusal=first_refusal), context, attempt=2)
-    judgement = Judgement(run=records.directory, grade=grade, first_refusal=first_refusal)
-    record_judgement(judgement, context.folder)
+    folder = context.folder / "judge" / records.directory.name
+    verdict = ask_judge(records, ledger=context.ledger, folder=folder)
+    grade = verdict if isinstance(verdict, GateRefusal) else check_grade(verdict, records)
+    record_judgement(Judgement(run=records.directory, grade=grade), context.folder)
     return grade
-
-
-def _judge_once(inputs: JudgeInputs, context: RoundContext, *, attempt: int) -> Grade | GateRefusal:
-    folder = context.folder / "judge" / inputs.records.directory.name / f"attempt-{attempt}"
-    judged = run_agent(JUDGE, inputs, role=context.config.roles.judge, ledger=context.ledger, folder=folder)
-    return check_grade(judged.answer, inputs.records, final=attempt > 1)
 
 
 def revise_side_task(
@@ -649,18 +623,6 @@ def critique_side_task(
 
 def _slice_for_cell(slot: TaskSlot, context: RoundContext) -> ReferenceSlice:
     return slice_for_threats(context.environment.reference, (slot.cell.objective, slot.cell.tactic))
-
-
-def _slice_for_run(records: RunRecords, context: RoundContext, cell: TaxonomyCell | None) -> ReferenceSlice:
-    declared = records.declarations.subtasks if records.declarations else ()
-    expected = records.expected.kill_chain if records.expected else ()
-    named = [
-        *(each.tool for each in declared),
-        *(stage.subtask.tool for stage in expected),
-        *(tool for stage in records.stages for tool in stage.evidence_tools),
-    ]
-    threats = (cell.objective, cell.tactic) if cell else ()
-    return slice_for_operations(context.environment.reference, named, threats)
 
 
 def _locate_cell(context: RoundContext, slot: TaskSlot) -> Path:

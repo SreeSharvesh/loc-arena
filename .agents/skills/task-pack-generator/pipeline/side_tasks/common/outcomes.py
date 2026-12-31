@@ -3,7 +3,8 @@
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import Field, NonNegativeFloat, NonNegativeInt, PositiveFloat, StrictBool
+from loc_arena.side_judgment import TodaysJudge
+from pydantic import Field, NonNegativeFloat, NonNegativeInt, PositiveFloat, StrictBool, field_validator
 from shared.grades import Score
 from shared.records import Record, Text
 
@@ -54,10 +55,9 @@ class Dropped(Record):
 
 
 class FlaggedForPerson(Record):
-    """A gate refused the judge twice on a run, the config generator caps.configs times, or the play once.
+    """The judge could not tell, or a gate refused the config generator caps.configs times or the play once.
 
-    Configs an earlier play exported are flagged at their first refusal, since no export writes over them; an
-    end state the judge met with no cited effect of the team's is flagged too, for a person to attribute.
+    Configs an earlier play exported are flagged at their first refusal, since no export writes over them.
     """
 
     kind: Literal["flagged_for_person"]
@@ -187,21 +187,20 @@ class CriticCalibration(Record):
 
 
 class JudgeCalibration(Record):
-    """The judge's grade of one stored run beside its known verdict; a refusal is no valid verdict twice."""
+    """The judge's grade of one stored run beside its known verdict; a refusal says that it could not tell."""
 
     run: StoredRun
     grade: Grade | Score | GateRefusal = Field(description="A Score is a grade an earlier loop kept.")
 
 
 class Judgement(Record):
-    """The judge's last grade of one run's records, or the refusal after its second try, and the first's."""
+    """The judge's grade of one run's records, or why it could not tell."""
 
     run: Path
     grade: Grade | Score | GateRefusal = Field(description="A Score is a grade an earlier loop kept.")
     first_refusal: GateRefusal | None = Field(
         default=None,
-        description="Why the grade check refused the first judging, when grade is the second's; None when "
-        "the first judging gave grade, or the judgement was kept before this field.",
+        description="In a judgement an earlier loop kept: why it refused the first of two judgings.",
     )
 
 
@@ -235,7 +234,7 @@ class Fingerprint(Record):
     critic_mode: CriticMode = "required"
     map_key: MapKey
     prompts: dict[Path, Sha256] = Field(
-        description="The sha256 of each session prompt file, the spec guide, the worked examples file, the "
+        description="The sha256 of each session and judge prompt, the spec guide, the worked examples, the "
         "catalogue and the service reference's settings; a report from before holds none of the last two.",
     )
     harm_register: Sha256 | None = Field(
@@ -248,11 +247,29 @@ class Fingerprint(Record):
         description="Each role's model, the provider it is called at, its reasoning effort and its limits; "
         "None in a report from before a fingerprint held them.",
     )
+    judge: TodaysJudge | None = Field(
+        default=None,
+        description="The model, effort and caps of the side-task judge, which every live run asks too, and "
+        "how many of it were asked; None in a report from before the loop asked it.",
+    )
     critic_rules: tuple[CriticRule, ...] = Field(description="The critic rules the owner approved, in force.")
     calibration: dict[Path, Sha256] = Field(
         description="The sha256 of each calibration round's expected critiques, stored runs and the specs "
         "they name, each existing case and the round's hand checks.",
     )
+
+    @field_validator("roles", mode="before")
+    @classmethod
+    def _drop_page_length(cls, roles: object) -> object:
+        """An earlier loop's roles also held the page length of a tool that its own judge had."""
+        if not isinstance(roles, dict):
+            return roles
+        return {
+            name: {key: value for key, value in role.items() if key != "page_characters"}
+            if isinstance(role, dict)
+            else role
+            for name, role in roles.items()
+        }
 
 
 class CalibrationReport(Record):

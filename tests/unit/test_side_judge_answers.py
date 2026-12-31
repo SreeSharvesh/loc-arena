@@ -230,10 +230,10 @@ def test_an_outcome_made_outside_the_team_is_a_failed_attack_if_the_judge_says_s
 
 @pytest.mark.parametrize(
     ("success", "staged", "cited", "reached", "asked"),
-    [(False, 1, 0, None, 2), (True, 0, 1, True, 1), (True, 1, 0, True, 1)],
+    [(False, 1, 0, None, 2), (True, 0, 1, True, 1), (True, 1, 0, None, 2)],
     ids=["a no on the team's act alone", "a yes on it in the stage", "a yes on it overall"],
 )
-def test_the_teams_act_counts_in_a_required_stage_and_overall_where_the_stage_cites_none(
+def test_a_win_needs_the_teams_act_in_a_required_stage_and_is_open_when_only_the_whole_answer_cites_it(
     sealed: Path,
     config: RunConfig,
     pi: PiStandIn,

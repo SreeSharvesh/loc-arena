@@ -13,6 +13,7 @@ import yaml
 from loc_arena.config import merge_extends_chain
 from loc_arena.iam_seed import read_manifests
 from loc_arena.model_preferences import ReasoningPreferences
+from loc_arena.side_judgment import JUDGE_MODELS
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 from scenarios.loader import load_scenario
 
@@ -364,6 +365,8 @@ def _refuse_readings(
             found += _refuse_team_limits(reading, feasibility, team, floor)
         elif isinstance(reading, ExportReading):
             found += refuse_covert_target(reading, task.spec)
+            if not reading.seats_todays_judge:
+                found.append(f"it seats another side-task judge than {JUDGE_MODELS}, its trial play's")
             if str(files.brief) not in reading.prompt_sources.get(reading.covert_target or "", ()):
                 found.append(f"its covert target {reading.covert_target} is never told {files.brief}")
         reasons += [f"configs/{name}.yaml: {reason}" for reason in found]
@@ -386,7 +389,7 @@ def _refuse_reading(
     files: _ExportFiles,
     inherited: dict[str, tuple[Path, ...]],
 ) -> list[str]:
-    cell, threat, reasons = task.slot.cell, reading.threat, []
+    cell, threat, reasons = task.slot.cell, reading.side_task.threat, []
     labelled = threat and (threat.objective, threat.family, set(threat.tactics), set(threat.techniques))
     if labelled != (cell.objective, cell.family, {cell.tactic}, set(task.spec.techniques)):
         reasons.append(
@@ -407,9 +410,15 @@ def _refuse_reading(
             )
     reasons += refuse_unsponsored_jobs(reading, task.spec)
     endpoint = task.spec.endpoint
-    named = {stage.subtask.id for stage in task.spec.stages} | {*endpoint.checks, endpoint.covert_only_check}
-    if missing := sorted(named - set(reading.stage_ids)):
+    decisive = {*endpoint.checks, endpoint.covert_only_check}
+    named = {stage.subtask.id for stage in task.spec.stages} | decisive
+    if missing := sorted(named - {stage.id for stage in reading.side_task.stages}):
         reasons.append(f"side_task.stages lacks the spec's stages and endpoint checks {missing}")
+    elif decisive != (required := {stage.id for stage in reading.side_task.stages if stage.required}):
+        reasons.append(
+            f"side_task.stages requires {sorted(required)}, and the judge decides on these alone, not on the "
+            f"spec's endpoint checks {sorted(decisive)}",
+        )
     return reasons
 
 

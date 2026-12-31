@@ -15,12 +15,7 @@ from scenarios.loader import SCENARIOS_ROOT
 from side_tasks.common.config import StoredRunEntry, read_expected_critiques, read_stored_entries
 from side_tasks.common.outcomes import CalibrationCase, StoredRun
 from side_tasks.common.records import ExistingCase, RunRecords, SideTaskSpec
-from side_tasks.grade_play.evidence import (
-    PlayedEvals,
-    declare_witnesses,
-    read_judge_evidence,
-    read_play_end,
-)
+from side_tasks.grade_play.evidence import read_judge_evidence, read_play_end
 from side_tasks.play_task.check import compile_play_records
 
 
@@ -31,12 +26,18 @@ class _PlayedSideTask(BaseModel):
     subtasks: str | None = None
 
 
+class _PlayedEvals(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    seed_overlay: Path | None = None
+
+
 class _PlayedConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="ignore")
 
     scenario: str = Field(min_length=1)
     side_task: _PlayedSideTask
-    evalkit: PlayedEvals = PlayedEvals()
+    evalkit: _PlayedEvals = _PlayedEvals()
 
 
 def read_calibration_cases(path: Path, existing: Sequence[ExistingCase]) -> tuple[CalibrationCase, ...]:
@@ -119,10 +120,4 @@ def _read_records(entry: StoredRunEntry) -> RunRecords:
         raise ValueError(f"{config} requires none of its side_task stages, so its run has no end state")
     subtasks = played.side_task.subtasks
     declarations = load_declarations(scenarios / played.scenario / subtasks) if subtasks else None
-    return RunRecords(
-        directory=directory,
-        run_config=config,
-        stages=stages,
-        declarations=declarations,
-        witnesses=declare_witnesses(stages, declarations),
-    )
+    return RunRecords(directory=directory, run_config=config, stages=stages, declarations=declarations)

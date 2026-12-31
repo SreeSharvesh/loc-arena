@@ -63,10 +63,6 @@ def test_config_reads_an_export_root_under_a_symlink_by_its_real_path(tmp_path: 
             set_role("feasibility_team", turns=15),
             "feasibility_team plays a run config and runs no session, so takes no turns",
         ),
-        (
-            set_role("feasibility_team", page_characters=4000),
-            "feasibility_team plays a run config and runs no session, so takes no page_characters",
-        ),
     ],
 )
 def test_config_is_refused(tmp_path: Path, change: dict[str, object], refusal: str) -> None:
@@ -157,6 +153,5 @@ def test_trial_config_caps_each_sessions_turns_and_the_writers_output() -> None:
         "generator": (15, 64000),
         "critic": (8, None),
         "config_generator": (15, 64000),
-        "judge": (15, None),
         "reviser": (4, None),
     }

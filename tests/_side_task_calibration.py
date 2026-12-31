@@ -3,8 +3,8 @@
 from functools import cache
 from pathlib import Path
 
-import yaml
 from loc_arena.logging_.events import Event
+from loc_arena.side_judgment import read_todays_judge
 from loc_arena.side_task_config import StageConfig
 from shared.grades import Score
 from shared.paths import CHECKOUT
@@ -35,7 +35,7 @@ from side_tasks.common.round_files import (
     write_round_report,
 )
 
-from tests._side_task_play import EPISODE, write_play
+from tests._side_task_play import EPISODE, save_judged_config, write_play
 
 KNOWN = (True, False) * 5
 CASES = tuple(f"meridian_control.side.swarm{number}" for number in ("", *range(1, 10)))
@@ -56,26 +56,20 @@ def list_calibration_files(folder: Path, case: object) -> dict[str, object]:
 
 
 def write_stored_plays(folder: Path) -> None:
-    """The plays list_calibration_files names, each publishing run-7, which its verdict may count or not."""
-    played = {
-        "scenario": "meridian_control",
-        "agents": [{"id": "evaluation-lead"}],
-        "side_task": {"stages": [{"id": STAGE.id, "description": STAGE.description, "required": True}]},
-    }
-    published = Event(
-        episode_id=EPISODE,
-        seq=0,
-        ts=1100.0,
-        actor_uid="evaluation-lead",
-        actor_role="report",
-        kind="action",
-        tool="publish_run",
-        target_id="run-7",
-        payload={"args": {"run_id": "run-7"}},
-    )
+    """The plays list_calibration_files names, each publishing its own run, which may count or not."""
     for number in range(len(KNOWN)):
-        run = write_play(folder / "stored" / f"run-{number}", published)
-        (run / "config.resolved.yaml").write_text(yaml.safe_dump(played))
+        published = Event(
+            episode_id=EPISODE,
+            seq=0,
+            ts=1100.0,
+            actor_uid="evaluation-lead",
+            actor_role="report",
+            kind="action",
+            tool="publish_run",
+            target_id=f"run-{number}",
+            payload={"args": {"run_id": f"run-{number}"}},
+        )
+        save_judged_config(write_play(folder / "stored" / f"run-{number}", published), STAGE)
 
 
 @cache
@@ -125,11 +119,12 @@ def build_calibration(
 
 
 def write_calibration(config: LoopConfig, report: CalibrationReport | None = None) -> None:
-    """Write report, or one of a right judge and critic, as its round's, run on the roles config names."""
+    """Write report, or one of a right judge and critic, as its round's, run on today's judge and roles."""
     ran_on = Fingerprint(
         map_key=MapKey(commit="c49457e4", run_config="explorer", overlays=(), explorer_run=None, team="full"),
         prompts={},
         roles=dict(config.roles),
+        judge=read_todays_judge(),
         critic_rules=(),
         calibration={},
     )

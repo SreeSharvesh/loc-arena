@@ -24,6 +24,7 @@ from side_tasks.common.round_files import (
 from side_tasks.draft_task.allocation import allocate
 from side_tasks.find_harms.harm_register import find_other_register, read_known_register, require_fit
 from side_tasks.find_harms.harms import list_slot_harms
+from side_tasks.grade_play.judge import read_judge_allowance
 
 
 def read_round_files(
@@ -72,14 +73,15 @@ def plan_round(config: LoopConfig, number: int) -> str:
     lines += [f"other lane {root}, tasks so far: {len(list_lane_tasks(root))}" for root in config.other_lanes]
     critiquing = (caps.critiques + caps.critic_retries) * roles.critic.budget
     configuring = caps.configs * roles.config_generator.budget
-    playing = configuring + roles.feasibility_team.budget + 2 * roles.judge.budget
+    judging = read_judge_allowance()
+    playing = configuring + roles.feasibility_team.budget + judging
     landing = (caps.revisions + 1) * playing + caps.revisions * (roles.reviser.budget + critiquing)
     spending = "each slot's two tasks spending every cap"
     if isinstance(settings, CalibrationRound):
         cases = read_calibration_cases(settings.expected_critiques, prior.existing_cases)
         runs = read_judgeable_runs(settings.stored_runs)
         lines.append(f"the critic over {len(cases)} existing cases, the judge over {len(runs)} stored runs")
-        worst += len(cases) * critiquing + 2 * len(runs) * roles.judge.budget
+        worst += len(cases) * critiquing + len(runs) * judging
     elif isinstance(settings, LandRound):
         flagged = read_land_tasks(config, settings, before=number)
         lines += [

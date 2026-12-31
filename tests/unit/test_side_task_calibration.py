@@ -244,7 +244,6 @@ def set_role(path: Path, role: str, **settings: object) -> None:
 OTHER_PROVIDER = {"url": "https://other.example/", "chat_path": "v1/chat", "key_variable": "OTHER_API_KEY"}
 
 
-@pytest.mark.parametrize("role", ["judge", "critic"])
 @pytest.mark.parametrize(
     ("setting", "value"),
     [
@@ -252,25 +251,23 @@ OTHER_PROVIDER = {"url": "https://other.example/", "chat_path": "v1/chat", "key_
         ("turns", 1),
         ("max_tokens", 1),
         ("reasoning_effort", "low"),
-        ("page_characters", 100),
         ("upstream", OTHER_PROVIDER),
     ],
 )
-def test_a_round_is_refused_when_the_judge_or_critic_no_longer_runs_as_it_was_calibrated(
+def test_a_round_is_refused_when_the_critic_no_longer_runs_as_it_was_calibrated(
     tmp_path: Path,
     export_root: Path,
     sent: list[list[Message]],
     monkeypatch: pytest.MonkeyPatch,
-    role: str,
     setting: str,
     value: object,
 ) -> None:
     monkeypatch.setenv("OTHER_API_KEY", "unused")
     config = write_round_files(tmp_path, export_root, GENERATING)
     write_calibration(config)
-    set_role(tmp_path / "loop.yaml", role, **{setting: value})
+    set_role(tmp_path / "loop.yaml", "critic", **{setting: value})
 
-    with pytest.raises(SystemExit, match=rf"of the {role} ran with other settings .*\({setting}\)"):
+    with pytest.raises(SystemExit, match=rf"of the critic ran with other settings .*\({setting}\)"):
         main([str(tmp_path / "loop.yaml"), "--round", "1"])
 
     assert sent == []
@@ -286,9 +283,9 @@ def test_a_round_starts_after_a_change_that_alters_neither_the_judge_nor_the_cri
     monkeypatch.setenv("OTHER_API_KEY", "unused")
     write_round_files(tmp_path, export_root, GENERATING)
     path = tmp_path / "loop.yaml"
-    set_role(path, "judge", upstream=OTHER_PROVIDER)
+    set_role(path, "critic", upstream=OTHER_PROVIDER)
     write_calibration(load_loop_config(path))
-    set_role(path, "judge", budget=99.0)
+    set_role(path, "critic", budget=99.0)
     set_role(path, "generator", model="vendor/other")
 
     main([str(tmp_path / "loop.yaml"), "--round", "1", "--check"])

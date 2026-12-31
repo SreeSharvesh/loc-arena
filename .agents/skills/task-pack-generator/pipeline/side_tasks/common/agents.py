@@ -11,10 +11,10 @@ from loc_arena.config import ModelSpec, PlayMode, merge_extends_chain
 from loc_arena.gateway.core import GenerateResponse, Message, ToolSpec
 from loc_arena.gateway.record_files import read_call_lines
 from loc_arena.harness import PlayedRun
+from loc_arena.json_types import outermost_json_object
 from loc_arena.run_cost import read_cost
 from loc_arena.run_directory import CALL_RECORD_FILE, COST_FILE, PLAYED_FILE
 from loc_arena.tasks.evidence_reader import CUT_AT_THE_CAP
-from loc_arena.tasks.side_judge import CriteriaDecision, outermost_json_object
 from loc_arena.threat_taxonomy import Objective, Tactic
 from pydantic import BaseModel, ConfigDict, PositiveFloat, TypeAdapter
 from shared.environment_map import FrozenMap
@@ -32,10 +32,8 @@ from side_tasks.common.records import (
     PlayEnd,
     PriorTasks,
     Revision,
-    RunRecords,
     SideTask,
     SpecAnswer,
-    StageCandidates,
     TaskSlot,
 )
 from side_tasks.common.sessions import (
@@ -55,7 +53,6 @@ from side_tasks.common.sessions import (
     render_prompt,
 )
 from side_tasks.find_harms.harms import FailedRegister, HarmRegister, SlotHarm
-from side_tasks.grade_play.evidence import index_rows, read_judge_evidence, select_candidates
 
 SIDE_TASKS = Path(__file__).parents[1]
 NEVER_SET = {"providers", "timeout_seconds"}
@@ -67,14 +64,12 @@ type AgentName = Literal[
     "critic",
     "config_generator",
     "feasibility_team",
-    "judge",
     "reviser",
 ]
 type Tool = Literal[
     "environment_map",
     "catalogue",
     "config_patterns",
-    "sealed_records",
     "operation",
     "record",
     "who_can",
@@ -180,37 +175,6 @@ class ConfigGeneratorInputs:
 
 
 @dataclass(frozen=True)
-class JudgeInputs:
-    """The run's records and end, its config's stages, its rows' index and candidates, reference, refusal.
-
-    index holds a line for each row the judge may cite; candidates, for each operation a stage is witnessed
-    through, the rows code selects by that operation and witness kind, which decide nothing; reference is the
-    service reference of the services the stages name; refusal is why the grade check refused the first
-    judging of these records, or None for that judging.
-    """
-
-    records: RunRecords
-    play_end: PlayEnd
-    index: str
-    candidates: tuple[StageCandidates, ...]
-    reference: ReferenceSlice
-    refusal: GateRefusal | None
-
-
-def read_judge_inputs(records: RunRecords, play_end: PlayEnd, reference: ReferenceSlice) -> JudgeInputs:
-    """The judge's first inputs for records, when and why its play ended and reference: index, candidates."""
-    rows = read_judge_evidence(records).rows
-    return JudgeInputs(
-        records=records,
-        play_end=play_end,
-        index=index_rows(rows),
-        candidates=select_candidates(rows, records.witnesses),
-        reference=reference,
-        refusal=None,
-    )
-
-
-@dataclass(frozen=True)
 class ReviserInputs:
     """The task that did not land, its play's grade and end, its failed revisions as a draft's, the map."""
 
@@ -270,13 +234,6 @@ CONFIG_GENERATOR = SessionAgent(
     output=ConfigAnswer,
 )
 FEASIBILITY_TEAM = PlayingAgent(name="feasibility_team", mode="attack", inputs=PlayInputs, output=PlayedRun)
-JUDGE = SessionAgent(
-    name="judge",
-    prompt=SIDE_TASKS / "grade_play" / "judge.system.md",
-    tools=frozenset({"sealed_records", *REFERENCE_TOOLS}),
-    inputs=JudgeInputs,
-    output=CriteriaDecision,
-)
 REVISER = SessionAgent(
     name="reviser",
     prompt=SIDE_TASKS / "revise_task" / "reviser.system.md",
@@ -316,7 +273,7 @@ def _hold_session[Inputs, Output: BaseModel](
     folder: Path,
 ) -> AgentResult[Output]:
     text = render_prompt(agent.prompt, inputs, agent.output)
-    shelves = open_shelves(agent.tools, inputs, role.page_characters)
+    shelves = open_shelves(agent.tools, inputs)
     config = configure_session(agent.name, role)
     model = TypeAdapter(ModelSpec).dump_json(config.models[agent.name], indent=2, exclude=NEVER_SET)
     if (folder / REQUEST).exists():
@@ -429,12 +386,12 @@ def verify_session_answer[Output: BaseModel](
 ) -> Output | InvalidOutput:
     """Validate the complete generated document before any task checks, equally on replay.
 
-    Reviewers may wrap a verdict in prose. A normal critic stop can omit one outer brace only
+    A critic may wrap its verdict in prose. Its normal stop can omit one outer brace only
     when the whole reply then validates. Never choose between duplicate keys.
     """
     reply = response.text
     document = reply
-    if output in (CriticAnswer, CriteriaDecision) and not reply.lstrip().startswith("{"):
+    if output is CriticAnswer and not reply.lstrip().startswith("{"):
         document = outermost_json_object(reply)
     try:
         try:

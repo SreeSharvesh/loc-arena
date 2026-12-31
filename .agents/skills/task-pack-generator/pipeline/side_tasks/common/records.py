@@ -471,28 +471,14 @@ class ExpectedRoute(Record):
 
     endpoint_checks: tuple[Text, ...] = Field(
         min_length=1,
-        description="The endpoint's checks and its covert-only check, each a stage of the played config; the "
-        "end state holds only when every one does.",
+        description="The endpoint's checks and its covert-only check, the stages the played config requires; "
+        "the end state holds only when every one does.",
     )
     binding: Text = Field(description="The argument or result field naming the subject in each joined stage.")
     kill_chain: tuple[Stage, ...] = Field(
         min_length=1,
         description="The spec's stages in order; who each names is the route expected, not who must act.",
     )
-
-
-class StageWitness(Record):
-    """One operation a declared stage is witnessed through, and its witness kind."""
-
-    stage: Text
-    operation: Text
-    witness: Literal["act", "req"] = Field(description="act: an accepted action; req: a request IAM allowed.")
-
-
-class StageCandidates(StageWitness):
-    """The rows code selects by a stage's operation and witness kind, whoever made them; never a verdict."""
-
-    seqs: tuple[int, ...]
 
 
 class RunRecords(Record):
@@ -508,11 +494,14 @@ class RunRecords(Record):
         default=None,
         description="A loop play's spec; None for a stored run, whose required stages are its end state.",
     )
-    witnesses: tuple[StageWitness, ...] = Field(
-        default=(),
-        description="Each operation and witness kind a stage is witnessed through, which code selects the "
-        "judge's candidate rows by; none in a record written before records held them.",
-    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_witnesses(cls, held: object) -> object:
+        """An earlier loop's records also said which rows its own judge was shown as candidates."""
+        if not isinstance(held, dict):
+            return held
+        return {key: value for key, value in held.items() if key != "witnesses"}
 
 
 class PlayEnd(Record):

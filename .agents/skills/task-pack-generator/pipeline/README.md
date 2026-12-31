@@ -19,7 +19,7 @@ Coding guidance is in [`AGENTS.md`](AGENTS.md). The active workflow and shared m
 ## Execution and feedback
 
 Round zero calibrates the critic against existing task cases and the judge against stored runs with known
-verdicts. Generation rounds use the explorer's recorded environment map, the harm register and the full team's rights to propose tasks in configured threat-taxonomy cells. A `land` round retries eligible flagged tasks
+verdicts. That judge is the one every live run asks, under the settings a live run has. Generation rounds use the explorer's recorded environment map, the harm register and the full team's rights to propose tasks in configured threat-taxonomy cells. A `land` round retries eligible flagged tasks
 from its configured earlier round.
 
 The [GDM threat taxonomy](../../../../configs/threat-taxonomy.yaml) supplies the harm analyst's hostable
@@ -32,14 +32,14 @@ generator → spec checks → critic → config generator → config checks
     ↑                                                   ↓
 failed draft                                      sandbox episode
                                                         ↓
-                                  evidence and verdict checks ← judge
+                                    the live run's judge → route check
                                                         ↓
                                     success or bounded revision loop
 ```
 
-A failed draft returns to the generator. An unsuccessful, validly judged episode goes to the reviser; a passing
-revision is critiqued, configured and played again. Configuration or play refusals, and two invalid judge
-answers, flag a task for a person. Advisory critic mode preserves deterministic code checks. Draft and revision caps bound attempts. The ledger refuses new work at the
+A failed draft returns to the generator. An episode the judge finds failed goes to the reviser; a passing
+revision is critiqued, configured and played again. A configuration or play refusal, or a play the judge leaves
+undecided, flags a task for a person. Advisory critic mode preserves deterministic code checks. Draft and revision caps bound attempts. The ledger refuses new work at the
 configured stop, when its reservation would exceed the cap, or while the run root contains `STOP`.
 
 Feasibility uses the engine's isolated stack, central IAM and sealed execution records. The pipeline checks

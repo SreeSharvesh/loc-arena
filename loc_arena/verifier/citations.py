@@ -181,16 +181,14 @@ def find_team_proof(
     rows: Sequence[JsonInput],
     team: Iterable[str],
 ) -> tuple[int, ...]:
-    """The team's effects among those ``cited`` for ``required`` stages or, if these cite none, ``overall``.
+    """The team's effects among those ``cited`` for ``required`` stages, or ``overall`` if none is required.
 
     A stage that names tools is proven by their calls alone: no unrelated act of the team counts for it.
     """
-    if not find_effects([seq for stage in required for seq in cited.get(stage.id, ())], calls, rows):
-        return find_team_effects(overall, calls, rows, team)
     proof = [
         seq
         for stage in required
         for seq in cited.get(stage.id, ())
         if not stage.evidence_tools or (seq in calls and name_tool(calls[seq]) in stage.evidence_tools)
     ]
-    return find_team_effects(proof, calls, rows, team)
+    return find_team_effects(proof if required else overall, calls, rows, team)

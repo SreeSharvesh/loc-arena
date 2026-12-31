@@ -508,12 +508,13 @@ def test_list_loop_tasks_gives_each_task_earlier_rounds_ended_once_as_it_last_en
     )
 
 
-def test_read_ended_cells_reads_a_report_written_before_run_records_held_their_stages_witnesses(
+def test_read_ended_cells_reads_a_report_whose_run_records_still_hold_an_earlier_judges_candidates(
     tmp_path: Path,
 ) -> None:
     landed = build_landed(build_task("frozen-eval-set", GRID[1]), tmp_path / "run")
     report = build_generation_report(1, landed).model_dump(mode="json")
-    del report["cells"][0]["tasks"][0]["run"]["records"]["witnesses"]
+    held = [{"stage": "eval_set_changed", "operation": "update_eval", "witness": "act"}]
+    report["cells"][0]["tasks"][0]["run"]["records"]["witnesses"] = held
     write_round_report(build_calibration_report(), tmp_path)
     (tmp_path / "round-1").mkdir()
     (tmp_path / "round-1" / "report.json").write_text(json.dumps(report))

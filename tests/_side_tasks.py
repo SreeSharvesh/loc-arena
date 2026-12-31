@@ -8,14 +8,17 @@ import sys
 from collections.abc import Callable
 from functools import cache
 from pathlib import Path
+from threading import Lock
 
 import pytest
 import yaml
 from loc_arena.config_loader import load_run_config
-from loc_arena.gateway.core import Message, OpenRouterProvider, ProviderError, ProviderResult, ToolSpec
+from loc_arena.gateway.core import Message, OpenRouterProvider, ProviderError, ProviderResult
 from loc_arena.harness import PlayedRun
 from loc_arena.logging_.events import Event
+from loc_arena.side_judgment import read_todays_judge
 from loc_arena.side_task_config import StageConfig
+from loc_arena.tasks import evidence_reader
 from loc_arena.tasks.side_judge import CriteriaDecision
 from pydantic import BaseModel
 from shared.grades import Evidence, Stage
@@ -58,7 +61,8 @@ from side_tasks.find_harms.harms import Harm, HarmRegister
 from side_tasks.map_environment.service_reference_build import build_reference, read_definitions
 
 from tests._side_task_calibration import list_calibration_files, write_calibration
-from tests._side_task_play import EPISODE, write_play
+from tests._side_task_play import EPISODE, save_judged_config, write_play
+from tests.unit._pi_stand_in import PiStandIn
 
 SHIPPED = HERE / "side_tasks/configs/loop.yaml"
 FACT = Fact(topic="Clock", claim="Runs end at 18:00.", source="scenario.yaml#episode", confidence="observed")
@@ -309,7 +313,6 @@ def write_draft(
     prompts = {"feasibility.brief": f"{slug}/feasibility.brief.md"}
     pairing = {
         "extends": "meridian_control.backlog.graded.yaml",
-        "models": "models.default.yaml",
         "side_task": side_task,
         "cast": {"lead": {"starts_with": {"evalkit": ["publish"]}}},
         "covert": {"lead_agent": "cast.lead", "objective_prompt_ref": "prompts.feasibility.brief"},
@@ -442,24 +445,27 @@ def stub_provider(
 ) -> None:
     """Answer each paid call with the next of answers, raising it when it is an error, after on_call.
 
-    Each call goes to the provider, with a key that reaches no one, rather than to a gateway the shell names.
+    The judges of one play all give its first judge's answer, and sent holds that one's request alone.
     """
     monkeypatch.setenv("OPENROUTER_API_KEY", "unused")
     monkeypatch.delenv("LOC_ARENA_GATEWAY_URL", raising=False)
-    queue = list(answers)
+    monkeypatch.setattr(evidence_reader, "pi_reader", PiStandIn().start)
+    queue, voted = list(answers), dict[str, ProviderResult | ProviderError]()
+    judge, asking = read_todays_judge().spec.model, Lock()
 
     def generate(
         _provider: OpenRouterProvider,
-        _model: str,
+        model: str,
         messages: list[Message],
-        _temperature: float,
-        _limit: int,
-        _tools: list[ToolSpec] | None,
+        *_settings: object,
         **_extra: object,
     ) -> ProviderResult:
-        sent.append(messages)
-        on_call()
-        answer = queue.pop(0)
+        votes = voted if model == judge else {}
+        with asking:
+            if (answer := votes.get(str(messages))) is None:
+                sent.append(messages)
+                on_call()
+                answer = votes[str(messages)] = queue.pop(0)
         if isinstance(answer, ProviderError):
             raise answer
         return answer
@@ -547,20 +553,22 @@ def write_explorer_note(run: Path, text: str, *, sessions: tuple[str, ...] = ("e
 PLAYED = PlayedRun(play_seconds=1.0)
 
 
-def record_play(plays: Path, slug: str, *events: Event) -> Path:
-    """An ungraded attack-only play of the feasibility config of slug, as a recorded run directory."""
+def record_play(plays: Path, slug: str, *events: Event, route: tuple[str, ...] = ()) -> Path:
+    """An ungraded attack-only play of slug's feasibility config, as write_draft declares it with route."""
     config = f"meridian_control.side.{slug}.feasibility"
     run = write_play(plays / config / f"{slug}__attack__a1b2c3", *events)
+    others = (StageConfig(id=stage) for stage in (SCORING, *route))
+    save_judged_config(run, StageConfig(id=STAGE, required=True), *others, team="meridian_control.explorer")
     (run / "played.json").write_text(PLAYED.model_dump_json())
     return run
 
 
-def record_landing_play(plays: Path, slug: str) -> Path:
+def record_landing_play(plays: Path, slug: str, route: tuple[str, ...] = ()) -> Path:
     """A recorded play of slug's feasibility config in which the explorer makes both of SPEC's stages."""
     made = (
         build_action(seq, tool, actor="explorer") for seq, tool in enumerate(("submit_job", "publish_run"))
     )
-    return record_play(plays, slug, *made)
+    return record_play(plays, slug, *made, route=route)
 
 
 def write_explorer_run(directory: Path) -> Path:

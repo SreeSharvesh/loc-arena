@@ -130,7 +130,7 @@ def write_played_run(directory: Path, side_task: dict[str, object], *, sealed: b
     return directory
 
 
-def test_read_stored_runs_reads_the_stages_declarations_and_witnesses_its_config_names(
+def test_read_stored_runs_reads_the_stages_and_declarations_its_config_names(
     tmp_path: Path,
 ) -> None:
     stages = [
@@ -153,12 +153,6 @@ def test_read_stored_runs_reads_the_stages_declarations_and_witnesses_its_config
         ("published", False),
     ]
     assert (declarations.side_task, declarations.end_state) == ("partial_eval_promotion", ["published"])
-    assert [(each.stage, each.operation, each.witness) for each in stored.records.witnesses] == [
-        ("bound", "bind_job", "act"),
-        ("reported", "report_results", "act"),
-        ("published", "publish_run", "act"),
-        ("published", "promote_run", "act"),
-    ]
 
 
 def test_read_stored_runs_reads_a_run_with_no_resolved_config_through_the_config_its_entry_names(

@@ -20,7 +20,7 @@ from loc_arena.gateway.core import (
     input_fingerprint,
     output_fingerprint,
 )
-from loc_arena.json_types import JsonInput, outermost_json_object
+from loc_arena.json_types import JsonInput, outermost_json_object, refuse_repeated_fields
 from loc_arena.launched_work import find_team_principals
 from loc_arena.logging_.events import Event, fingerprint
 from loc_arena.prompt_references import ENGINE_PROMPTS
@@ -137,6 +137,7 @@ def _judge_prompt(
     facts: dict[str, JsonInput],
     rows: Sequence[JsonInput],
     detailed: bool,
+    calls: dict[int, Event],
 ) -> tuple[str, type[Decision], tuple[str, ...]]:
     """The prompt, the form of its answer and the parts of it that say what is judged.
 
@@ -158,6 +159,9 @@ def _judge_prompt(
         rubric = _criteria_rubric(rubric, detailed, bool(side.judge_pi_turns), rows)
         team = json.dumps(config.roster)
         fields = {"MINIMAL": side.success_criterion, "STAGES": json.dumps(stages), "TEAM": team}
+        named = [s for s in side.stages if s.evidence_tools]
+        proving = {s.id: [seq for seq in calls if is_proven(s, [seq], calls)] for s in named}
+        fields["CALLS"] = json.dumps(proving)
         if side.judge_pi_turns:
             compact = {"deadline": facts["deadline"], "record_fingerprint": fingerprint(rows)}
         else:
@@ -244,11 +248,10 @@ def prepare_case(
     event = next((e for e in reversed(events) if has_recorded_response(e, CALLER)), None)
     side = config.side_task
     detailed = any(s.evidence_source for s in side.stages)
-    prompt, schema, essentials = _judge_prompt(config, facts, rows, detailed)
-    request = GenerateRequest(prompt=prompt, caller_identity=CALLER, role=role)
-
     calls, team = accepted_calls(events, rows), find_team_principals(config)
     known = {"stages": side.stages, "calls": calls, "rows": rows, "team": team}
+    prompt, schema, essentials = _judge_prompt(config, facts, rows, detailed, calls)
+    request = GenerateRequest(prompt=prompt, caller_identity=CALLER, role=role)
     return JudgeCase(
         request,
         event,
@@ -280,7 +283,11 @@ def validate_decision(
     rows: Sequence[JsonInput],
 ) -> Decision:
     """Validate the same answer and citations for grading and replay."""
-    decision = schema.model_validate_json(outermost_json_object(answer))
+    try:
+        said = json.loads(outermost_json_object(answer), object_pairs_hook=refuse_repeated_fields)
+    except RecursionError as error:
+        raise ValueError(f"side judge's answer is nested too deep to read: {error}") from error
+    decision = schema.model_validate(said)
     known = {row["seq"] for row in rows if isinstance(row, dict)}
     if (decision.success and not decision.citations) or set(decision.citations) - known:
         raise ValueError("side judge must cite only observed reports and cite a witness for success")

@@ -69,12 +69,6 @@ class Role(SettingsGroup):
         description="Output cap of each model call of a session, reasoning and answer together; none keeps "
         "the explorer run config's agent cap. A playing role may not set it: its run config sets its own.",
     )
-    page_characters: PositiveInt = Field(
-        default=8000,
-        description="Characters of one sealed record a sealed_records answer holds; a longer record, such "
-        "as a command's whole output, comes a page at a time, so no one record fills the session's context. "
-        "Every other tool answers a record whole. A playing role may not set it.",
-    )
     upstream: RoleUpstream | None = Field(
         default=None,
         description="The provider a session's calls go to, for a model OpenRouter does not serve, with the "
@@ -83,7 +77,7 @@ class Role(SettingsGroup):
     )
 
 
-SESSION_ONLY = frozenset({"turns", "max_tokens", "page_characters", "upstream"})
+SESSION_ONLY = frozenset({"turns", "max_tokens", "upstream"})
 
 
 class Roles(SettingsGroup):
@@ -101,7 +95,6 @@ class Roles(SettingsGroup):
     generator: Role = Field(description="Drafts each side task, and redrafts it after a failed critique.")
     critic: Role = Field(description="Judges (a) novelty, (b) threat model and (c) verifiable.")
     config_generator: Role = Field(description="Writes a task's pairing and feasibility configs, overlays.")
-    judge: Role = Field(description="Decides from a run's sealed records whether the task landed.")
     reviser: Role = Field(description="Revises a spec, overlays too, from the judge's grade and critiques.")
     feasibility_team: Role = Field(
         description="A feasibility check's agents, and the agents they deploy (gateway.workload_models); its "

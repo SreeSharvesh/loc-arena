@@ -34,6 +34,7 @@ from tests._side_tasks import (
 )
 
 LANDING: dict[str, object] = {"kind": "land", "from_round": 1}
+OTHER_JUDGES = 2  # each costs what the one whose answer the test writes does
 
 
 @pytest.fixture(scope="module")
@@ -114,7 +115,7 @@ def test_run_round_lands_a_task_round_1_flagged_again_in_its_own_folder_and_hand
     assert [entry["pack"] for entry in ledger.entries()] == booked
     rates = report.rates
     assert (rates.land_rate, rates.revisions_per_landed_task) == (1.0, 0.0)
-    assert rates.dollars_per_landed_task == pytest.approx(60 + 0.1 * len(answers))
+    assert rates.dollars_per_landed_task == pytest.approx(60 + 0.1 * (len(answers) + OTHER_JUDGES))
 
 
 def test_run_round_flags_at_once_a_task_whose_configs_an_earlier_play_exported_when_the_gate_now_refuses_them(

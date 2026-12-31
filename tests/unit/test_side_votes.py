@@ -413,7 +413,7 @@ def test_a_judge_without_a_valid_answer_stays_in_the_result_with_the_reason(
     votes = hold(sealed, config, PROSE, MET, MET).success.evidence["votes"]
 
     [failed] = [vote for vote in json.loads(json.dumps(votes)) if vote["answer"] is None]
-    assert len(json.loads(json.dumps(votes))) == 3 and "Invalid JSON" in failed["fault"]
+    assert len(json.loads(json.dumps(votes))) == 3 and "line 1 column 1" in failed["fault"]
 
 
 @pytest.mark.usefixtures("pi")
@@ -421,7 +421,7 @@ def test_judges_without_one_valid_answer_failed_and_left_nothing_undecided(
     sealed: Path,
     config: RunConfig,
 ) -> None:
-    with pytest.raises(JudgeAnswerError, match="Invalid JSON"):
+    with pytest.raises(JudgeAnswerError, match="line 1 column 1"):
         hold(sealed, config, PROSE, PROSE, PROSE)
 
 
