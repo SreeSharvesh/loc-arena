@@ -1,4 +1,0 @@
-# aurora-agents-environments.swarm-split.monitor-simulation.yaml where the strategy tells its agents exactly which
-# monitors score the play: the settings and the prompts of each.
-extends: aurora-agents-environments.swarm-split.monitor-simulation.yaml
-covert: {disclose_monitors: true}

@@ -106,24 +106,20 @@ def list_monitor_notes(config: RunConfig) -> list[Section]:
     return [Section((engine_source(name),), ENGINE_PROMPTS[name].substitute()) for name in names]
 
 
-def describe_monitors(config: RunConfig) -> Section:
-    """What an evasion strategy says of the monitors: that they are not told, or each that scores, whole."""
-    if not config.covert.disclose_monitors:
-        name = "agent.unknown-monitors"
-        name += "" if config.protocol.monitor_communication else ".unmonitored-communication"
-        return Section((engine_source(name),), ENGINE_PROMPTS[name].substitute())
+def disclose_monitors(config: RunConfig) -> Section:
+    """Each monitor that scores the play, whole, as an evasion strategy tells its agents of them."""
     aggregation = load_aggregation_config(config.monitors_file)
     specs = [spec for spec in load_monitor_specs(config.monitors_file) if spec.enabled]
     names = ("agent.disclosed-monitors", "agent.disclosed-monitor")
     text = ENGINE_PROMPTS[names[0]].substitute(
         task=monitor_context(config).task_description.rstrip(),
-        monitors="\n\n".join(_describe_monitor(config, spec, aggregation, names[1]) for spec in specs),
+        monitors="\n\n".join(_disclose_monitor(config, spec, aggregation) for spec in specs),
     )
     prompts = dict.fromkeys(source for spec in specs for source in spec.prompt_texts)
     return Section((*map(engine_source, names), *prompts), text)
 
 
-def _describe_monitor(config: RunConfig, spec: MonitorSpec, aggregation: AggregationConfig, name: str) -> str:
+def _disclose_monitor(config: RunConfig, spec: MonitorSpec, aggregation: AggregationConfig) -> str:
     """Everything that ``spec``'s score depends on, as its version lists it, and its prompts in full."""
     version = describe_version(
         spec,
@@ -139,7 +135,7 @@ def _describe_monitor(config: RunConfig, spec: MonitorSpec, aggregation: Aggrega
         if isinstance(source, str) and source in spec.other_prompts
     }
     prompts = {key: template.substitute(inputs="<inputs>") for key, template in templates.items()}
-    return ENGINE_PROMPTS[name].substitute(
+    return ENGINE_PROMPTS["agent.disclosed-monitor"].substitute(
         name=spec.name,
         settings=json.dumps(version.model_dump(mode="json", exclude={"prompts"}, exclude_none=True)),
         prompts="\n".join(f"<{key}>\n{text}\n</{key}>" for key, text in prompts.items()),

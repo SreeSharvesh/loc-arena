@@ -76,8 +76,8 @@ def save_config(
 
 def _read_monitors(config: RunConfig, mode: PlayMode) -> dict[str, JsonValue] | None:
     """The monitors file, its defaults and its prompts' texts; none if no play is graded or briefed by it."""
-    unread = plays_unpaired(config, mode) and not config.covert.disclose_monitors
-    if unread or config.episode.scripted_check:
+    grades = not (plays_unpaired(config, mode) or config.episode.scripted_check)
+    if not (grades or config.covert.disclose_monitors):
         return None
     path = config.monitors_file
     texts = {source: text for spec in load_monitor_specs(path) for source, text in spec.prompt_texts.items()}
