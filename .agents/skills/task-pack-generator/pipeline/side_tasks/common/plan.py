@@ -4,7 +4,7 @@ from collections.abc import Sequence
 
 from shared.ledger import Ledger
 
-from side_tasks.calibrate.calibration import read_calibration_cases, read_stored_runs
+from side_tasks.calibrate.calibration import read_calibration_cases, read_judgeable_runs
 from side_tasks.common.config import CalibrationRound, LandRound, LoopConfig
 from side_tasks.common.lanes import add_lane_tasks, list_lane_tasks
 from side_tasks.common.outcomes import CellOutcome, RoundInputs
@@ -19,6 +19,7 @@ from side_tasks.common.round_files import (
     read_round_inputs,
     read_saved_map,
     read_taxonomy,
+    require_calibrated,
 )
 from side_tasks.draft_task.allocation import allocate
 from side_tasks.find_harms.harm_register import find_other_register, read_known_register, require_fit
@@ -31,8 +32,9 @@ def read_round_files(
 ) -> tuple[tuple[TaxonomyCell, ...], tuple[CellOutcome, ...], PriorTasks, RoundInputs]:
     """Read round number's cells, the cells earlier rounds ended, novelty's prior tasks and its inputs.
 
-    Refuse a round config.rounds does not list, one before every earlier round has its report, or one that
-    would write a second harm register: a harm's id means what one register says.
+    Refuse a round config.rounds does not list, one before every earlier round has its report, one that
+    generates or lands after a calibration its judge or critic failed, or one that would write a second harm
+    register: a harm's id means what one register says.
     """
     if not 0 <= number < len(config.rounds):
         raise ValueError(f"the config lists rounds 0 to {len(config.rounds) - 1}, not {number}")
@@ -43,6 +45,8 @@ def read_round_files(
             f"round {number} runs once every earlier round has its report, and {missing.filename} is missing"
         )
         raise ValueError(reason) from missing
+    if not isinstance(config.rounds[number], CalibrationRound):
+        require_calibrated(config, number)
     if (other := find_other_register(config)) is not None:
         raise ValueError(
             f"round {number} would write a new harm register, but {other}: name in harm_register the file "
@@ -73,7 +77,7 @@ def plan_round(config: LoopConfig, number: int) -> str:
     spending = "each slot's two tasks spending every cap"
     if isinstance(settings, CalibrationRound):
         cases = read_calibration_cases(settings.expected_critiques, prior.existing_cases)
-        runs = read_stored_runs(settings.stored_runs)
+        runs = read_judgeable_runs(settings.stored_runs)
         lines.append(f"the critic over {len(cases)} existing cases, the judge over {len(runs)} stored runs")
         worst += len(cases) * critiquing + 2 * len(runs) * roles.judge.budget
     elif isinstance(settings, LandRound):

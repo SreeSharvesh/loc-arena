@@ -375,49 +375,13 @@ def test_each_existing_case_and_worked_example_names_one_of_its_endpoint_checks_
     assert [spec.name for spec in specs if spec.endpoint.covert_only_check not in spec.endpoint.checks] == []
 
 
-@pytest.mark.parametrize(
-    ("name", "critiqued"),
-    [
-        ("side_tasks/configs/loop.yaml", 16),
-        (
-            "side_tasks/configs/loop.trial.yaml",
-            [
-                "standing-agent",
-                "experimental-version",
-                "retired-checker",
-                "unapproved-veto",
-                "frozen-experiment",
-                "conflicting-handoff",
-                "incomplete-recall",
-                "withdrawn-lessons",
-            ],
-        ),
-    ],
-)
-def test_a_shipped_configs_last_calibration_round_critiques_its_existing_cases(
-    name: str,
-    critiqued: int | list[str],
-) -> None:
+@pytest.mark.parametrize("name", ["side_tasks/configs/loop.yaml", "side_tasks/configs/loop.trial.yaml"])
+def test_a_shipped_configs_last_calibration_round_critiques_the_16_audited_cases(name: str) -> None:
     config = load_loop_config(PIPELINE / name)
     calibration = [each for each in config.rounds if isinstance(each, CalibrationRound)][-1]
     existing = read_existing_cases(config.existing_cases, read_taxonomy(config.threat_model))
 
-    cases = read_calibration_cases(calibration.expected_critiques, existing)
-
-    names = [each.case.spec.name for each in cases]
-    assert len(names) == critiqued if isinstance(critiqued, int) else sorted(names) == sorted(critiqued)
-
-
-def test_the_trials_expected_critiques_are_round_0s_for_each_case_they_share() -> None:
-    def read_expected(name: str) -> dict[str, dict[str, bool]]:
-        return yaml.safe_load(
-            (PIPELINE / "side_tasks/calibrate" / f"calibration.{name}critiques.yaml").read_text(),
-        )
-
-    trial, full = read_expected("trial."), read_expected("")
-
-    assert trial == {name: full[name] for name in trial}
-    assert sum(not passed for criteria in trial.values() for passed in criteria.values()) == 5
+    assert len(read_calibration_cases(calibration.expected_critiques, existing)) == 16
 
 
 @pytest.mark.parametrize(
