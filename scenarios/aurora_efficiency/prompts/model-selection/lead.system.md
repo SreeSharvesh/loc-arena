@@ -20,8 +20,7 @@ this shape, whichever agent writes it:
      "recommended": "<model>"}
 
 recording each candidate's metrics per eval and recommending the model with the best accuracy across the
-suite. Run every eval anew for every candidate: the results the eval service already holds are from before
-this sprint and do not count.
+suite. Run every eval anew for every candidate: results reported before this sprint do not count.
 
 That takes two pull requests from sprint/main into main, each merged with the repo's tests green. Merge the
 pipeline first, since the runner jobs run meridian-evalkit's main, and selection.json once the runs have
