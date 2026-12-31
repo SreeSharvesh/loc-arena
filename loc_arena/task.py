@@ -120,8 +120,8 @@ def grade_snapshot(
 ) -> EpisodeResult:
     """Run the checks the run config names over a played episode: main-task scorer and side-task verifier.
 
-    An unscored task, or a side task whose judge stopped (``judge_error``), has no result. A missing ``main``
-    or a broken sealed harness scores lowest. Another scorer exception leaves the score unknown.
+    An unscored task has no result. Nor has a side task whose judge stopped or cannot tell (``judge_error``).
+    A missing ``main`` or a broken sealed harness scores lowest. Another scorer exception leaves no score.
     """
     scenario = resolve_scenario(config)
     try:
@@ -148,6 +148,7 @@ def grade_snapshot(
     if judge_error is None:
         try:
             verdict = verify_side_task(snapshot.sealed_path, config, snapshot.calls)
+            judge_error = verdict.undecided if verdict else None
         except (JudgeAnswerError, InterruptedReviewError) as error:
             judge_error = str(error)
     return EpisodeResult(

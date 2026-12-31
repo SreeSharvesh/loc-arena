@@ -548,7 +548,7 @@ def judge_run(
 def _judge_once(inputs: JudgeInputs, context: RoundContext, *, attempt: int) -> Grade | GateRefusal:
     folder = context.folder / "judge" / inputs.records.directory.name / f"attempt-{attempt}"
     judged = run_agent(JUDGE, inputs, role=context.config.roles.judge, ledger=context.ledger, folder=folder)
-    return check_grade(judged.answer, inputs.records)
+    return check_grade(judged.answer, inputs.records, final=attempt > 1)
 
 
 def revise_side_task(

@@ -36,14 +36,16 @@ from loc_arena.tasks.evidence_reader import (
 )
 from loc_arena.tasks.side_judge import (
     CALLER,
+    RETRY,
+    REVIEW_FOLDER,
     CriteriaDecision,
     Record,
-    accepted_calls,
     outcome_witnessed,
     score_stages,
     share_prompt_prefixes,
     validate_decision,
 )
+from loc_arena.verifier.citations import accepted_calls
 from loc_arena.verifier.judge_records import investigation_records
 from loc_arena.verifier.routed_calls import omit_routed_calls
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictInt, TypeAdapter
@@ -98,11 +100,13 @@ def verify_judge(
     if call.model != model:
         raise ValueError("recorded judge model changed")
     if turns:
-        history = list(events)
+        folder, caller = episode / REVIEW_FOLDER, CALLER
+        if any(event.seq == call.seq and event.actor_uid == f"{CALLER}-{RETRY}" for event in events):
+            folder, caller = folder / RETRY, f"{CALLER}-{RETRY}"  # its first answer went back
         answer = record_review(
-            Review(episode / "side_reader", CALLER, CALLER, model, call.prompt, rows, turns),
+            Review(folder, caller, CALLER, model, call.prompt, rows, turns),
             episode / "events.sealed.jsonl",
-            lambda text: validate_decision(text, CriteriaDecision, stages, rows, history),
+            lambda text: validate_decision(text, CriteriaDecision, stages, rows),
         )
         if answer.seq != call.seq or answer.text != call.answer:
             raise ValueError("Pi verdict and sealed turns disagree")
@@ -128,7 +132,7 @@ def check_grade(
     """Replay the same stage checks before a saved grade can steer a new brief."""
     history = list(events)
     known: set[object] = {r["seq"] for r in rows}
-    decision = validate_decision(call.answer, CriteriaDecision, declared, rows, history)
+    decision = validate_decision(call.answer, CriteriaDecision, declared, rows)
     assert isinstance(decision, CriteriaDecision)
     if {stage.id for stage in declared} != score.stages.keys():
         raise ValueError("recorded grade must cover the task's own declared stages")
@@ -139,7 +143,7 @@ def check_grade(
     ):
         raise ValueError("the saved side pass lacks a positive decision or a required condition")
     calls = accepted_calls(history, rows)
-    if score.success and not outcome_witnessed(decision, calls, rows):
+    if score.success and not outcome_witnessed(decision, calls, rows, declared):
         raise ValueError("the saved side pass lacks an outcome witness")
     for key, result in score_stages(declared, decision, calls, detailed=True).items():
         expected = Stage(reached=result.reached, evidence=Evidence.model_validate(result.evidence))

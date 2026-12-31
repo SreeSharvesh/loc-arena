@@ -47,7 +47,7 @@ from loc_arena.run_facts import (
 )
 from loc_arena.run_identity import RunIdentity
 from loc_arena.run_reader import read_run, settle_reading
-from loc_arena.scores_file import RunScores, read_scores
+from loc_arena.scores_file import RunScores, explain_no_verdict, read_scores
 from loc_arena.settings import LocArenaSettings
 from loc_arena.taxonomy import (
     CategoryId,
@@ -473,8 +473,8 @@ def _outcomes(scores: RunScores, observed: Observation, claims: dict[str, list[K
         for name, step in side.stages.items()
     ]
     if side.judge_error:
-        value = "judge failed"
-        reasons = [Reason(text=side.judge_error, play=graded.name, seqs=[], kind="fact")]
+        value, _, why = explain_no_verdict(side.judge_error).partition(": ")
+        reasons = [Reason(text=why, play=graded.name, seqs=[], kind="fact"), *stages]
     elif side.success is None:
         value, reasons = "not scored", []
     else:

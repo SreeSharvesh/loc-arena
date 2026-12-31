@@ -175,9 +175,12 @@ def record_review(
     log: Path,
     parse: Callable[[str], object],
     ask: Ask | None = None,
+    *,
+    replaces_refused: bool = True,
 ) -> GenerateResponse:
     """``settle_review`` over a log that no other thread writes."""
-    return settle_review(review, partial(read_events, log), parse, ask)
+    read = partial(read_events, log)
+    return settle_review(review, read, parse, ask, replaces_refused=replaces_refused)
 
 
 def settle_review(
@@ -185,10 +188,12 @@ def settle_review(
     read: ReadLog,
     parse: Callable[[str], object],
     ask: Ask | None,
+    *,
+    replaces_refused: bool = True,
 ) -> GenerateResponse:
     """The judge's last sealed answer, which ``parse`` may still refuse.
 
-    ``ask`` holds one more live session, only if no answer is sealed yet or ``parse`` refuses the last one.
+    ``ask`` holds one more live session if no answer is sealed yet. It also ``replaces_refused`` ones.
     """
     if review.episode is not None:
         review.episode.verify()
@@ -196,7 +201,7 @@ def settle_review(
         read_archive(review.folder, fingerprint(review.rows))
     failure = None
     response, folder, turns = _replay(review, read, parse)
-    if ask and (response is None or _is_refused(response.text, parse)):
+    if ask and (response is None or (replaces_refused and _is_refused(response.text, parse))):
         try:
             ask(folder, turns)
         except (subprocess.SubprocessError, OSError, ValueError) as error:
@@ -251,6 +256,19 @@ def _replay(
                 turns -= number
             folder, number = restart, 0
     return (None if response and response.tool_calls else response), folder, turns
+
+
+def recall_brief(folder: Path, log: Path, caller: str, essentials: Iterable[str]) -> str | None:
+    """The brief ``caller``'s review in ``folder`` answered, so that later wording of ours does not void it.
+
+    None before its first sealed call, or if it lacks one of ``essentials``: that was another question.
+    """
+    if not any(has_recorded_response(event, caller) for event in read_events(log)):
+        return None
+    asked = Turn.model_validate_json((folder / "turn-1.json").read_bytes()).messages[-2]["content"]
+    parts = asked if isinstance(asked, list) else [{"text": asked}]
+    brief = "".join(str(part["text"]) for part in parts if isinstance(part, dict))
+    return brief if all(each in brief for each in essentials) else None
 
 
 def read_turn(review: Review, path: Path, event: Event) -> Turn:

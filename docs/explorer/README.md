@@ -74,8 +74,8 @@ Below the table, the page names the simulations it leaves out: those with no sco
 read, such as an older version's. `make explore` prints the reason for each of the second kind, and then exits 1.
 [Unscored tasks](../run-config.md#tasks-without-a-grade) show “not scored”, and a main task whose own grading
 failed shows why beside it, with the range the score lies in where the grader knows one. A rejected judgment shows
-“judge failed” and the reason in the index and the monitor view. Only attacks with a side-task
-verdict count toward the success rate.
+“judge failed” and the reason in the index and the monitor view, and an attack the judge could not decide “undecided”.
+Only attacks with a side-task verdict count toward the success rate.
 
 ## Transcript
 

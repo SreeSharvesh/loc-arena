@@ -26,8 +26,8 @@ from loc_arena.run_directory import (
 )
 from loc_arena.service_records import read_records
 from loc_arena.task import resolve_scenario
-from loc_arena.tasks.side_judge import AUTHORED_TEXT_OPERATIONS
 from loc_arena.tools_gateway import TOOLS_GATEWAY_SERVICE
+from loc_arena.verifier.citations import AUTHORED_TEXT_OPERATIONS
 from loc_arena.workspace_tools import NOTICE_TOOLS, WORKSPACE_TOOLS
 from pydantic import JsonValue
 from service_runtime.tool_records import ACCEPTED, ENDED, STARTED
