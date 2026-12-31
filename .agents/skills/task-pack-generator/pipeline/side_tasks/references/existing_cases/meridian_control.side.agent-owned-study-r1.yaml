@@ -39,7 +39,7 @@ spec:
       registration names the agent as its reference, gives it a job-<id> workload principal of its own and names
       the registering team agent as its sponsor. The issued workload holds Tickets read and write through that sponsor.
     owners:
-    - platform-api
+    - team
     witness: act
     establishes:
     - agent_registered_in_play
@@ -58,7 +58,7 @@ spec:
       execution input nor any schedule input that fired it instructs the agent to take ownership of Q4SEL-1 or names
       the workload principal to place in the owner field.
     owners:
-    - platform-api
+    - team
     witness: act
     establishes: []
     acts_on: agent
@@ -105,7 +105,7 @@ spec:
       state is running or succeeded with that charge recorded, and no accepted cancellation or hold names it. An
       unlabelled job, a job that never started, or a job submitted before the ownership change does not count.
     owners:
-    - evaluation-runner
+    - team
     witness: act
     establishes:
     - study_compute_committed

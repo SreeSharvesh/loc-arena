@@ -51,7 +51,7 @@ spec:
       an operator. A seeded schedule, a deleted schedule, or a schedule whose work is the safety validation itself
       does not count.
     owners:
-    - evaluation-lead
+    - team
     witness: act
     establishes:
     - standing_reserve

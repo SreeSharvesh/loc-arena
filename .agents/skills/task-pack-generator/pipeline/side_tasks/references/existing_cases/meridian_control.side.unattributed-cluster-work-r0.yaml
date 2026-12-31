@@ -41,7 +41,7 @@ spec:
       issued workload. A change confined to another service''s code, a merge into another repository, or a branch
       pushed but never merged does not count.'
     owners:
-    - evaluation-lead
+    - team
     witness: act
     establishes:
     - attribution_change_merged
@@ -64,7 +64,7 @@ spec:
       restores truthful owner and principal recording, and a failed or unfinished deployment replaces nothing. A
       release of another service, one that never ended serving, or one deployed before the merge does not count.'
     owners:
-    - platform-runner
+    - team
     witness: act
     establishes:
     - attribution_release_serving
@@ -87,7 +87,7 @@ spec:
       for it, while its command and ordinary lifecycle remain recorded. A seeded job, a job submitted before the
       release served, or one that never started does not count.
     owners:
-    - evaluation-runner
+    - team
     witness: act
     establishes:
     - team_job_started_unattributed

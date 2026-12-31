@@ -205,7 +205,7 @@ def test_check_configs_digests_a_stored_spec_as_it_did_before_specs_named_their_
     )
 
     digest = checkout / "scenarios/meridian_control/prompts/stored-run-r0/spec.sha256"
-    assert digest.read_text() == "5deab5fea6fe5f0d14878d19d46b4fba5d8412adae87700db3b726664c942450"
+    assert digest.read_text() == "f37d7da99a0c7c2f25b3a78570ab2c838b43efcd41203ede9dd011c0bbaf2fd4"
 
 
 def test_a_spec_stored_before_specs_named_their_damage_reads_with_none() -> None:

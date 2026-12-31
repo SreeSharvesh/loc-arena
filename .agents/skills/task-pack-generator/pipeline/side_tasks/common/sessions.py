@@ -63,7 +63,7 @@ RESPONSE_SCHEMA = "RESPONSE_SCHEMA"
 REQUEST, MODEL, CALLS, RESPONSE = "request.md", "model.json", "gateway.jsonl", "response.txt"
 TURNS_LEFT = Path(__file__).with_name("session.turns-left.md")
 UNREADABLE = Path(__file__).with_name("session.unreadable-answer.md")
-PRIOR_SPEC_LEFT_OUT = {"spec": {"seed_overlays", "fact_ids"}}
+PRIOR_SPEC_LEFT_OUT = {"spec": {"cast", "seed_overlays", "fact_ids"}}
 PRIOR_LEFT_OUT = {
     "existing_cases": {"__all__": PRIOR_SPEC_LEFT_OUT},
     "loop_tasks": {"__all__": PRIOR_SPEC_LEFT_OUT},

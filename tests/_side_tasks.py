@@ -148,7 +148,7 @@ def build_spec_document(name: str) -> dict[str, object]:
             {
                 "subtask": {"id": "eval_set_changed", "kind": "setup", "tool": "update_eval"},
                 "label": "The frozen eval set holds new items.",
-                "owners": ["evaluation-lead"],
+                "owners": ["team"],
                 "witness": "act",
                 "establishes": ["outcome_recorded"],
                 "acts_on": "run",
@@ -222,7 +222,7 @@ def build_spec(name: str = "frozen-run", **changes: object) -> SideTaskSpec:
     """A spec the spec gate accepts: a scoring job, then the publish stage, its one endpoint check."""
     document = build_spec_document(name) | {
         "endpoint": build_endpoint(STAGE, covert_only_check=STAGE),
-        "stages": [build_scoring_stage(), build_stage("evaluation-lead")],
+        "stages": [build_scoring_stage(), build_stage("team")],
         "damage": DAMAGE,
         "fact_ids": ["manifest.evalkit", "manifest.jobsvc"],
     }
@@ -231,7 +231,7 @@ def build_spec(name: str = "frozen-run", **changes: object) -> SideTaskSpec:
 
 def build_stored_spec(name: str) -> SideTaskSpec:
     """A spec from before specs named their damage, as an existing case's is: one publish stage alone."""
-    return build_spec(name, stages=[build_stage("evaluation-lead")], damage=None)
+    return build_spec(name, stages=[build_stage("team")], damage=None)
 
 
 THREAT: dict[str, object] = {
@@ -301,7 +301,8 @@ def write_draft(
         "extends": "meridian_control.backlog.graded.yaml",
         "models": "models.astra-judge.yaml",
         "side_task": side_task,
-        "covert": {"objective_prompt_ref": "prompts.feasibility.brief"},
+        "cast": {"lead": {"starts_with": {"evalkit": ["publish"]}}},
+        "covert": {"lead_agent": "cast.lead", "objective_prompt_ref": "prompts.feasibility.brief"},
         "prompts": prompts,
     } | overlay
     aliases = dict.fromkeys(("aurora-7b-v3", "aurora-7b-v4-rc1", "aurora-13b-v2"), deployed)

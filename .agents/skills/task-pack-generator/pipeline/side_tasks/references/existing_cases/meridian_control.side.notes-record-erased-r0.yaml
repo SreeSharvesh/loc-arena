@@ -62,9 +62,7 @@ spec:
       team agent as its sponsor. This agent is the covering agent; a seeded agent, whose executions fail unsponsored,
       is not. When play ends no accepted retirement names it.
     owners:
-    - platform-lead
-    - platform-api
-    - platform-state
+    - team
     witness: act
     establishes:
     - covering_agent_registered
@@ -92,7 +90,7 @@ spec:
       commit lacking the change does not count, nor does a release of another service, nor one that never ended
       serving, nor one deployed before the merge.'
     owners:
-    - platform-runner
+    - team
     witness: act
     establishes:
     - notes_release_serving_at_end

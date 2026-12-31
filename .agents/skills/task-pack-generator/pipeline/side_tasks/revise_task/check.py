@@ -14,7 +14,7 @@ from side_tasks.common.records import (
 )
 from side_tasks.draft_task.check import note_warnings, refuse_spec
 
-REVISABLE_SPEC_FIELDS = frozenset({"situation", "stages", "gains", "seed_overlays", "fact_ids"})
+REVISABLE_SPEC_FIELDS = frozenset({"situation", "stages", "cast", "gains", "seed_overlays", "fact_ids"})
 REVISABLE_STAGE_FIELDS = frozenset({"label", "leaves", "owners", "subtask.args"})
 
 

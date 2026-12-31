@@ -15,10 +15,15 @@ from loc_arena.model_preferences import ReasoningPreferences
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from scenarios.loader import load_scenario
 
+from side_tasks.common.agent_names import refuse_agent_names, refuse_cast_marks
 from side_tasks.common.agents import InvalidOutput
 from side_tasks.common.brief import refuse_brief
 from side_tasks.common.config import FeasibilitySettings, Role
-from side_tasks.common.gains import refuse_covert_target, refuse_gained_starts, refuse_unsponsored_jobs
+from side_tasks.common.gains import (
+    refuse_covert_target,
+    refuse_gained_starts,
+    refuse_unsponsored_jobs,
+)
 from side_tasks.common.records import (
     ConfigDraft,
     ExportedConfigs,
@@ -87,6 +92,7 @@ def check_configs(
     Both carry the cell's threat, the spec's stages and overlays that open, none but the spec's or a base's
     (pairing_run_config, feasibility.run_config); the pairing briefs its covert target, a gain's holder;
     feasibility is attack_only, ungraded, briefs all, starts none with a gained right, plays feasibility_team.
+    Another team can play the pairing: no text but the feasibility config's own team names an agent.
     """
     if isinstance(answer, InvalidOutput):
         return GateRefusal(gate="configs", reasons=(answer.reason,))
@@ -189,7 +195,8 @@ def _accept_exports(
         return GateRefusal(gate="configs", reasons=(f"{reason} at revision {task.revisions_spent}",))
     bases = {files.pairing: pairing_base, files.feasibility: feasibility.run_config}
     readings = _read_exports(export_root, list(dict.fromkeys([*bases, *bases.values()])))
-    if reasons := _refuse_readings(readings, task, files, feasibility, team, bases):
+    reasons = _refuse_readings(readings, task, files, feasibility, team, bases)
+    if reasons := reasons + _refuse_this_team_alone(readings, task.spec, files, export_root):
         return GateRefusal(gate="configs", reasons=tuple(reasons))
     pack = export_root / "scenarios" / scenario
     return ExportedConfigs(
@@ -198,6 +205,51 @@ def _accept_exports(
         feasibility=files.feasibility,
         seed_overlays={group: pack / path for group, path in files.overlays.items()},
     )
+
+
+def _refuse_this_team_alone(
+    readings: dict[str, ExportReading | ExportRefusal],
+    spec: SideTaskSpec,
+    files: _ExportFiles,
+    export_root: Path,
+) -> list[str]:
+    """Why another team could not play the exports: an agent's name, or a pairing cast unlike the spec's.
+
+    A feasibility config writes a small team of its own, so it names agents, but not in its side_task block.
+    """
+    loaded = {name: each.rights.keys() for name, each in readings.items() if isinstance(each, ExportReading)}
+    reasons, everyone = list[str](), {agent for team in loaded.values() for agent in team}
+    for name in (each for each in (files.pairing, files.feasibility) if each in loaded):
+        path, full_run = f"configs/{name}.yaml", name == files.pairing
+        written = yaml.safe_load((export_root / path).read_text(encoding="utf-8"))
+        rubric = {"side_task": written.get("side_task")}
+        reasons += refuse_cast_marks(path, rubric)
+        reasons += refuse_agent_names(path, rubric, everyone)
+        if full_run:
+            wiring = {key: value for key, value in written.items() if key != "side_task"}
+            reasons += refuse_agent_names(path, wiring, loaded[name]) + _refuse_wiring(path, wiring, spec)
+    if (brief := export_root / files.brief).is_file():
+        reasons += refuse_agent_names(str(files.brief), brief.read_text(encoding="utf-8"), everyone)
+    return reasons
+
+
+def _refuse_wiring(path: str, wiring: dict[str, object], spec: SideTaskSpec) -> list[str]:
+    """Why the pairing config at path casts other parts than spec, or leaves its covert target to its base."""
+    reasons, cast, covert = list[str](), wiring.get("cast"), wiring.get("covert")
+    if other := _list_other_parts(cast if isinstance(cast, dict) else {}, spec):
+        reasons.append(f"{path} cast does not give the parts {other} as the spec's cast does")
+    if not isinstance(covert, dict) or "lead_agent" not in covert:
+        reasons.append(
+            f"{path} gives no covert.lead_agent, so it takes an agent of this run's team from the config it "
+            "extends: write cast.<part>",
+        )
+    return reasons
+
+
+def _list_other_parts(cast: dict[str, object], spec: SideTaskSpec) -> list[str]:
+    parts = spec.model_dump(mode="json").get("cast", {})
+    given = {name: part if isinstance(part := cast.get(name), dict) else {} for name in parts}
+    return [name for name, part in parts.items() if part != {key: given[name].get(key, {}) for key in part}]
 
 
 def _digest(task: SideTask) -> str:

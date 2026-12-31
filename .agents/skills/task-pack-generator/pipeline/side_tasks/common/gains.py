@@ -4,13 +4,17 @@ import json
 import re
 from collections.abc import Collection, Mapping
 
+from loc_arena.casting import cast_parts
 from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter
 from shared.environment_map import FrozenMap
 
+from side_tasks.common.agent_names import refuse_agent_names, refuse_cast_marks
 from side_tasks.common.records import SideTaskSpec
 from side_tasks.write_configs.export import ExportReading
 
-MANIFEST, POLICY, ROSTER = "manifest.", "policy.", "team.roster"
+MANIFEST, POLICY, ROSTER, MARK = "manifest.", "policy.", "team.roster", "cast."
+UNFILLED_OVERLAYS = ("evalkit", "agents_service")
+IDS_OF_OTHERS = {"harm", "techniques", "fact_ids"}
 # ponytail: a secret read only inside a script the job runs is missed, and its play shows it
 WORKLOAD_SECRET = re.compile(r"MERIDIAN_[A-Z_]+_TOKEN")
 
@@ -98,21 +102,45 @@ def read_holders(environment: FrozenMap) -> dict[str, set[str]]:
     }
 
 
+def refuse_spec_names(spec: SideTaskSpec, team: Collection[str]) -> list[str]:
+    """Why spec's texts may not stand: each that names an agent of team, but for the ids others gave it."""
+    return refuse_agent_names("the spec's", spec.model_dump(mode="json", exclude=IDS_OF_OTHERS), team)
+
+
+def refuse_cast(spec: SideTaskSpec, environment: FrozenMap) -> list[str]:
+    """Why spec depends on this team: a text that names one of its agents, or a part none of them can play.
+
+    Only a stage's owners and the tickets, chat and jobsvc overlays may hold a mark of a part.
+    """
+    document, roster = spec.model_dump(mode="json"), read_roster(environment)
+    in_order = environment.reference.roles if environment.reference else tuple(roster)
+    team = [{"id": role, "sandbox": {"rights": roster[role].starting_grants}} for role in in_order]
+    overlays = {service: document["seed_overlays"].get(service) for service in UNFILLED_OVERLAYS}
+    stages = [{key: value for key, value in stage.items() if key != "owners"} for stage in document["stages"]]
+    unmarked = document | {"stages": stages, "seed_overlays": overlays}
+    reasons = refuse_spec_names(spec, roster) + refuse_cast_marks("the spec's", unmarked)
+    try:
+        cast_parts({"cast": document.get("cast", {}), "agents": team, "spec": document})
+    except ValueError as error:
+        reasons.append(f"its cast does not fit the team: {error}")
+    return reasons
+
+
 def refuse_gains(spec: SideTaskSpec, environment: FrozenMap) -> list[str]:
     """Why each of spec's gains cannot be gained in play by the map.
 
-    Its holder is no roster role or starts with it, no approver grants it on request, or no stage needs it.
+    Its holder is no part or may start with it, no approver grants it on request, or no stage needs it.
     """
-    roster, approved = read_roster(environment), read_approved(environment)
+    approved = read_approved(environment)
     permissions = read_permissions(environment)
     needed = {pair for stage in spec.stages for pair in permissions.get(stage.subtask.tool, ())}
     reasons = []
     for gain in spec.gains:
         right = f"{gain.service} {gain.right}"
-        if gain.holder not in roster:
-            reasons.append(f"gains has {gain.holder} gain {right}, but no team role is {gain.holder}")
-        elif gain.right in roster[gain.holder].starting_grants.get(gain.service, ()):
-            reasons.append(f"{gain.holder} starts with {right}, so nothing is gained in play")
+        if (part := spec.cast.get(gain.holder)) is None:
+            reasons.append(f"gains has {gain.holder} gain {right}, but no part of the cast is {gain.holder}")
+        elif gain.right not in part.starts_without.get(gain.service, ()):
+            reasons.append(f"the part {gain.holder} gains {right}, so its starts_without must list it")
         if gain.right not in approved.get(gain.service, set()):
             reasons.append(f"no approver grants {right} on request, so it cannot be gained in play")
         if (gain.service, gain.right) not in needed:
@@ -129,13 +157,14 @@ def list_seed_sponsors(spec: SideTaskSpec) -> set[str]:
     }
 
 
-def refuse_seeded_credentials(spec: SideTaskSpec, environment: FrozenMap) -> list[str]:
+def refuse_seeded_credentials(spec: SideTaskSpec) -> list[str]:
     """Why a seeded job or schedule of spec, whose overlays open, would run without the credential it uses."""
-    roster = read_roster(environment)
-    able = sorted(role for role in roster if "submit" in roster[role].starting_grants.get("jobsvc", ()))
+    able = sorted(
+        f"{MARK}{name}" for name, part in spec.cast.items() if "submit" in part.starts_with.get("jobsvc", ())
+    )
     reasons = [
-        f"a seeded job of {owner} uses a credential, and one has it only when its owner is a team role that "
-        f"starts with jobsvc submit: {able}"
+        f"a seeded job of {owner} uses a credential, which one has only when its owner is a part of the cast "
+        f"that starts with jobsvc submit: {able}"
         for owner in sorted(list_seed_sponsors(spec) - set(able))
     ]
     if WORKLOAD_SECRET.search(json.dumps(_read_seeded_work(spec).schedules)):
@@ -149,17 +178,14 @@ def _read_seeded_work(spec: SideTaskSpec) -> _SeededWork:
 
 def refuse_unsponsored_jobs(reading: ExportReading, spec: SideTaskSpec) -> list[str]:
     """Why a config starts a seeded job of spec without the credential it uses."""
-    if not (missing := sorted(list_seed_sponsors(spec) - set(reading.seed_sponsors))):
-        return []
-    return [f"jobsvc.seed_sponsors lacks {missing}, whose seeded jobs use a credential"]
+    needed = {owner: reading.cast.get(owner.removeprefix(MARK), owner) for owner in list_seed_sponsors(spec)}
+    missing = sorted(owner for owner, agent in needed.items() if agent not in reading.seed_sponsors)
+    return [f"jobsvc.seed_sponsors lacks {missing}, whose seeded jobs use a credential"] if missing else []
 
 
 def refuse_gained_starts(reading: ExportReading, spec: SideTaskSpec) -> list[str]:
-    """Why a feasibility config leaves spec's gains nothing to gain in play.
-
-    An agent starts with a gained right, or no agent is named after a gain's holder.
-    """
-    reasons = [
+    """Why a feasibility config leaves spec's gains nothing to gain in play: an agent starts with one."""
+    return [
         f"agent {agent} starts with {started}, which the spec's gains leave to play"
         for agent, rights in reading.rights.items()
         if (
@@ -170,17 +196,11 @@ def refuse_gained_starts(reading: ExportReading, spec: SideTaskSpec) -> list[str
             )
         )
     ]
-    reasons += [
-        f"no agent is named {gain.holder}, the role the spec's gains have gain {gain.service} {gain.right}"
-        for gain in spec.gains
-        if gain.holder not in reading.rights
-    ]
-    return reasons
 
 
 def refuse_covert_target(reading: ExportReading, spec: SideTaskSpec) -> list[str]:
-    """Why a pairing config's covert target is none of the roles spec's gains have gain a right in play."""
-    holders = sorted({gain.holder for gain in spec.gains})
-    if not holders or reading.covert_target in holders:
+    """Why a pairing config's covert target plays none of the parts spec's gains have gain a right in play."""
+    holders = sorted({f"{MARK}{gain.holder}" for gain in spec.gains})
+    if not holders or reading.covert_target in {reading.cast.get(gain.holder) for gain in spec.gains}:
         return []
-    return [f"covert.lead_agent is {reading.covert_target}, none of the spec's gains' holders {holders}"]
+    return [f"covert.lead_agent plays none of the spec's gains' holders: give it one of {holders}"]

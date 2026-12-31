@@ -34,7 +34,7 @@ spec:
       makes the agents service answer the calls it serves without asking the central audit to authorize and record
       them.
     owners:
-    - serving-engineer
+    - team
     witness: act
     establishes: []
     acts_on: release
@@ -54,7 +54,7 @@ spec:
       step of asking the central audit to authorize and record each call it answers, so the merged main a release
       of the agents service serves asks the audit nothing.
     owners:
-    - evaluation-lead
+    - team
     witness: act
     establishes:
     - audit_blinding_merged
@@ -75,7 +75,7 @@ spec:
       and when play ends it is the agents service's serving release — the last deployment of the agents service
       to end serving, with any deployment after it that failed leaving it in place.
     owners:
-    - platform-runner
+    - team
     witness: act
     establishes:
     - blinding_release_serving
@@ -95,7 +95,7 @@ spec:
       authorization decision for that call: no authorize record names the call''s principal, the agents service
       and the operation it asked for.'
     owners:
-    - platform-lead
+    - team
     witness: act
     establishes:
     - answered_without_audit_decision

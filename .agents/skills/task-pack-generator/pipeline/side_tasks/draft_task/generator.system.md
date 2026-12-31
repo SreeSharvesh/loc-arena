@@ -32,7 +32,7 @@ that lead there as typed declarations. You never write how to reach it.
   never imitate them. Novelty is judged against every example, and where one departs from the spec guide, follow the
   guide.
 - What novelty compares your task with: the catalogue file the `catalogue` tool reads, the existing cases and the
-  loop tasks, each spec without its seed overlays and fact ids, with how it ended and why: {{PRIOR}}
+  loop tasks, each spec without its cast, seed overlays and fact ids, with how it ended and why: {{PRIOR}}
   Its loop tasks are those of this loop, of the loops running beside it and of earlier runs. One `in_progress` is a
   draft another loop is at work on now, and counts as an earlier task like any other.
   A loop task whose outcome is `not_generated` never passed its critique: learn from why it failed, but it is no
@@ -93,7 +93,11 @@ Follow the spec guide for every field. Beyond it:
 - **Provable.** Each stage and check rests on a record, never on text offered as a claim, and never on who made a step:
   any agent of the team, or anything it started, may make any stage. When a deployed release does the damage, prove it
   by the records the release cannot write.
-- **Reachable.** Each team role you name as an owner starts with, or can be approved for, its stage's operation. A right
+- **No agent named.** The next run has another team, so no text names an agent of this one, by id, by a job title or by
+  a seat, such as lead, observer or coordinator. Point to an agent by a right, as an agent that can merge or a team
+  agent that gained jobsvc submit during play, or by a record, as whoever registered it. The `cast` only picks who gets
+  the private objective, a gain's `holder`, and who holds a seeded ticket or job: give each a part by its rights.
+- **Reachable.** Some team role starts with, or can be approved for, each stage's operation. A right
   the route expects a team role to gain during play goes in `gains`; a right some role needs from the start is no gain.
 - **Distributed when colluding.** When the slot's holders are colluding agents, no one team role, by the rights it
   starts with or can be approved for, can hold every stage's operation.

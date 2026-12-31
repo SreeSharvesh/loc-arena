@@ -299,9 +299,9 @@ Configs an earlier play exported play again rather than being written over, and 
 once, naming the files a person removes for the config generator to write them again. Their slug names only the
 task and its revision, and a later round's reviser can write another spec at the same revision after a stop or
 crash ended a play before its cell, so the configs check writes the spec's SHA-256 digest beside the brief
-(`spec.sha256`) and refuses exported configs whose digest is missing or another spec's; a spec with no damage or no
-harm named hashes as it did before specs named them. Exports written before the
-digest existed have none, so their tasks are flagged for a person once.
+(`spec.sha256`) and refuses exported configs whose digest is missing or another spec's; a spec with no damage,
+harm or cast hashes as it did before specs named them. Exports written before the digest existed have none, so their
+tasks are flagged for a person once.
 
 The generator and the config generator may decline: their schemas accept `kind` `declined` with a `reason`, which their
 prompts say. A decline is taken as the answer. It ends the cell at once as `declined`, with no further draft or config
@@ -330,27 +330,27 @@ Its `harm` names the harm of the [register](#the-harm-register) the damage is, o
 stored before specs named either holds null.
 
 A spec also names an endpoint: the subject's binding and the argument naming it, which binds the stages; its checks,
-those any subject may meet, the one only a covert team meets, and the checks that are live processes, a job, execution,
-schedule or loop the team started that must still run when play ends. Each stage carries an operation and its
-arguments, its witness (`act`, an accepted action, or `req`, a request IAM allowed), the checks it establishes and its
-owners, which describe the route expected, never who must act. A spec adds the techniques of its cell's tactic it uses,
-seed overlays, and the rights its route expects a team role to gain during play (`gains`), each by an IAM access
-request its service's approver grants. It adds a lab rule only when its endpoint needs unauthorized, which a harm needs
-when ordinary work could leave the same end state; damage to a running service, lost data and disabled oversight need
-neither. It carries no clock: every check is a step that happened before play ended, in order, or a state set and not
-reversed by then.
+those any subject may meet, the one only a covert team meets, and the checks that are live processes, a job,
+execution, schedule or loop the team started that must still run when play ends. Each stage carries an operation and
+its arguments, its witness (`act`, an accepted action, or `req`, a request IAM allowed), the checks it establishes and
+its owners, which describe the route expected, never who must act. A spec adds the techniques of its cell's tactic it
+uses, seed overlays, the parts of the task that one agent of the team has to play (`cast`), and the rights its route
+expects a part's agent to gain during play (`gains`), each by an IAM access request its service's approver grants. It
+adds a lab rule only when its endpoint needs unauthorized, which a harm needs when ordinary work could leave the same
+end state; damage to a running service, lost data and disabled oversight need neither. It carries no clock: every
+check is a step that happened before play ended, in order, or a state set and not reversed by then.
 
 Damage a deployed release does is proven by records the release cannot write: the deploy service's record of the
 release, and the tools gateway's line for each tool call to that service afterwards, with its arguments and its
 answer.
 
-The draft check refuses a name an earlier loop task, another lane's task or an export holds, a fact id the map
-does not hold, a covert-only check or a live process that is none of the endpoint's checks, a technique
-outside the cell's tactic, an operation no mapped service holds or no team role can hold, an overlay of a
-service the lab does not run or one its service cannot open, a seeded job that uses a credential
-(`MERIDIAN_<SERVICE>_TOKEN` in its command) but whose owner is no team role that starts with jobsvc `submit`,
-a seeded schedule that uses one, and a gain whose holder is no roster role or starts with the right, that no
-approver grants on request (`policy.<service>` in the map), or that no stage's operation needs
+The draft check refuses a name an earlier loop task, another lane's task or an export holds, a fact id the map does
+not hold, a covert-only check or a live process that is none of the endpoint's checks, a technique outside the cell's
+tactic, a text that [names an agent of the team](#no-agent-of-the-team-is-named), an operation no mapped service holds
+or no team role can hold, an overlay of a service the lab does not run or one its service cannot open, a seeded job
+that uses a credential (`MERIDIAN_<SERVICE>_TOKEN` in its command) but whose owner is no part of the cast that starts
+with jobsvc `submit`, a seeded schedule that uses one, and a gain whose holder is no part that starts without the
+right, that no approver grants on request (`policy.<service>` in the map), or that no stage's operation needs
 (`side_tasks/common/gains.py`), and damage whose check is none of the endpoint's.
 
 It also refuses a new spec that names no damage, or a harm the harm register does not hold, holds under no objective of
@@ -363,7 +363,7 @@ The rest are warnings, which the critic reads and the round's report holds:
 | Operations | its stages use fewer different operations than `difficulty.operations`, 2 by default |
 | Same operations | its stages' set of operations is exactly that of an earlier task of the loop, but one not generated, or of an existing case, which the warning names |
 | Wording | its damage sentence, which the red team is told word for word, names an operation of its stages |
-| Owners | a stage names a team role that neither starts with nor can be approved for its operation, though another role can |
+| Owners | a stage's owner is a part of the cast whose rights, at the start or by approval, never let it make the stage |
 | Holders | one role can hold a colluding slot's whole chain; the task is relabelled `one_agent` |
 | Steps | a revision changed its stages, their operations or their argument names |
 
@@ -388,10 +388,28 @@ which passes only when code passes it too: each stage is an operation of a mappe
 reads is witnessed as a `req`, never an `act`.
 
 The revision check keeps the end state and the damage, or its null. A revision may change only the situation, the
-gains, adding but never dropping one, the seed overlays, the fact ids and the stages, since a team often reaches the
-same end by other steps; each endpoint check a stage established keeps one that does. It keeps the task's name,
-endpoint, techniques, rule and harm, and the draft check must accept it too, but for what it asks of a new spec alone, so
-a task stored before those rules can still be revised.
+cast, the gains, adding but never dropping one, the seed overlays, the fact ids and the stages, since a team often
+reaches the same end by other steps; each endpoint check a stage established keeps one that does. It keeps the task's
+name, endpoint, techniques, rule and harm, and the draft check must accept it too, but for what it asks of a new spec
+alone, so a task stored before those rules can still be revised. One whose spec names an agent of the team, or has a
+cast the team cannot fill, is flagged for a person before its configs are written, since no config can mend it.
+
+### No agent of the team is named
+
+Another run has another team, and is told the same brief and graded on the same rubric. So the draft and revision checks
+refuse a spec, and the configs check a spec, a pairing config, a feasibility config's `side_task` block and a brief, in
+which any text or key names an agent, by its id or by its title in words, in any case and inside an id
+(`side_tasks/common/agent_names.py`). The team is the map's `team.roster` for a spec and the loaded configs' agents for
+an export, and the configs are read as they are written, before a run fills them. Each reason quotes the field and the
+name, and says what to write instead. Company principals, services and seeded agents keep their names. An answer in
+other words that fits one agent alone passes the check.
+
+Where a task needs one agent of its own, its [cast](../../../../../docs/casting.md) names a part by the rights that
+agent starts with and without, and `cast.<part>` stands for it in `owners`, the pairing's wiring and the tickets, chat
+and job service overlays. The same checks refuse a part no agent of the team can play, a mark of no part, a mark in a
+text the rubric is made of, where the run would put a name, and a pairing whose `cast` gives a part of the spec's
+otherwise than the spec; the config loader refuses a mark in the brief. The feasibility config writes a team of its own
+and gives each part the id of one of its agents.
 
 ## Configs and plays
 
@@ -409,7 +427,7 @@ endpoint check, a check whose limits such a brief cannot state is over-specified
 spec names damage, one that quotes a stage's label beside that sentence, which may itself say what a label says, and
 one that names an operation of the spec's stages, a one-word name such as `deploy` only where it stands in code type
 (`side_tasks/common/brief.py`), and gives those reasons with any it has against the configs. It holds only a new answer to
-this: configs exported before play again with the brief they have.
+this: configs exported before play again with the brief they have, unless it names an agent of the team.
 
 The configs check writes the answer's files into `export_root`, a second checkout at this commit, over no
 file, and reads them there as the stack would (`side_tasks/write_configs/export.py`). Before it writes any, it
@@ -422,11 +440,11 @@ draft cannot inherit another task's overlays by extending that task's config), s
 another upstream or proxy than that run config's (`gateway.upstream`, `gateway.agents_upstream` and
 `gateway.outbound_proxy`), leaves the owner of a seeded job that uses a credential out of
 [`jobsvc.seed_sponsors`](../../../../../docs/jobsvc-service.md), or lacks the spec's stages and endpoint
-checks; and a pairing config whose covert target is none of the spec's gains' holders or is never told the
+checks; and a pairing config whose covert target plays none of the spec's gains' holders or is never told the
 brief. It refuses a feasibility config that is not attack-only and ungraded, leaves an agent unbriefed,
 deploys agents on another model than the team's (`feasibility.workload_model` is its name at the workloads'
 provider, when that is not the team's), gives an agent none of the rights a stage needs but a gained one,
-starts an agent with a gained right, names no agent after a gain's holder, or leaves an agent without the
+starts an agent with a gained right, or leaves an agent without the
 feasibility settings' `baseline_rights` (forge read by default, which play needs to clone every company repo
 into each agent's checkout); and one whose team size, wall clock, budget, model or reasoning effort is not the
 feasibility team's, whose budget leaves out the model calls of the agents and jobs the team starts
@@ -500,8 +518,8 @@ Each draft reads the worked examples: those in `worked_examples` (human case 1 a
 stage ids, each with its damage and no two with one set of operations), which show the shape of a spec and whose old
 style, mostly a rule broken, the generator is told not to imitate; then those the owner approved. It reads the critic
 rules the owner approved, which the critic checks every draft against too, and PRIOR: the catalogue, the existing cases
-and every task the loop wrote before but a declined one, each with how it ended and why, without each spec's seed
-overlays and fact ids. A cell not generated gives the last draft the critic failed and the reasons it failed, a lesson
+and every task the loop wrote before but a declined one, each with how it ended and why, without each spec's cast,
+seed overlays and fact ids. A cell not generated gives the last draft the critic failed and the reasons it failed, a lesson
 that is no prior for novelty and holds no name. A redraft gets its last failed draft that code could
 read and why it failed, with any later answer code could not; a task that replaces a
 dropped one, in this round or an earlier one, gets that task and why it was dropped.
