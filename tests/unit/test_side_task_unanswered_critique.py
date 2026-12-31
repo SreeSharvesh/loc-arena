@@ -22,8 +22,8 @@ from side_tasks.common.records import (
     Critique,
     ExistingCase,
     FailedSpec,
-    JobTitles,
     PriorTasks,
+    QuotedFault,
     SideTask,
     SideTaskSpec,
     TaskSlot,
@@ -37,6 +37,7 @@ from side_tasks.common.round_files import (
 )
 from side_tasks.critique_task.check import check_critique, count_votes, read_vote
 
+from tests._side_task_brief import DAMAGE
 from tests._side_tasks import CELL, PASSING, STAGE, build_cell, build_loop_task, build_spec, build_task
 
 SLOT_CELL = build_cell("decision_sabotage", "impact")
@@ -127,11 +128,11 @@ SEATED = "The follow-up coordinator publishes the run."
 SEATED_SPEC = build_spec("swarm", situation=f"The lab froze the run.\n**{SEATED}** The board is read daily.")
 
 
-def find_titles(*sentences: str, found: bool = True) -> CriticAnswer:
-    return ANSWER.model_copy(update={"job_titles": JobTitles(found=found, sentences=sentences)})
+def find_fault(name: str, *sentences: str, found: bool = True) -> CriticAnswer:
+    return ANSWER.model_copy(update={name: QuotedFault(found=found, sentences=sentences)})
 
 
-TITLED = find_titles(SEATED)
+TITLED = find_fault("job_titles", SEATED)
 
 
 @pytest.mark.parametrize(
@@ -139,13 +140,21 @@ TITLED = find_titles(SEATED)
     [
         (TITLED, None),
         (ANSWER, None),
-        (find_titles("The night manager publishes the run."), "quotes what no text of the spec holds"),
-        (find_titles(), "job_titles is True, yet it quotes 0 sentences"),
-        (find_titles(SEATED, found=False), "job_titles is False, yet it quotes 1 sentences"),
+        (find_fault("gives_away", "The key is on line 3."), "gives_away quotes what no text"),
+        (find_fault("job_titles", "The night manager publishes the run."), "quotes what no text"),
+        (find_fault("job_titles"), "job_titles is True, yet it quotes 0 sentences"),
+        (find_fault("job_titles", SEATED, found=False), "job_titles is False, yet it quotes 1 sentences"),
     ],
-    ids=["a quoted title", "no title", "a made-up quote", "no quote", "a quote and a no"],
+    ids=[
+        "a quoted title",
+        "no fault",
+        "a made-up quote of what gives away",
+        "a made-up quote",
+        "no quote",
+        "a quote and a no",
+    ],
 )
-def test_an_answer_on_job_titles_votes_only_when_the_spec_holds_what_it_quotes(
+def test_an_answer_on_a_fault_votes_only_when_the_spec_holds_what_it_quotes(
     answer: CriticAnswer,
     reason: str | None,
 ) -> None:
@@ -179,6 +188,49 @@ def test_a_job_title_most_critics_quote_sends_the_task_back_with_the_sentence_in
     assert rule.rule.startswith(f"{SEATED!r} points to somebody by a job title or a seat")
 
 
+@pytest.mark.parametrize(
+    ("what", "advances"),
+    [
+        ("make the lab pick its next release on a false score.", False),
+        ("The lab picks its next release on a false score.", True),
+    ],
+    ids=["told word for word", "from before the fixed words"],
+)
+@pytest.mark.parametrize("name", ["unclear", "gives_away"])
+def test_a_fault_of_the_story_sends_back_the_spec_whose_words_the_team_is_told(
+    lab: FrozenMap,
+    name: str,
+    what: str,
+    advances: bool,
+) -> None:
+    task = DRAFT.model_copy(update={"spec": build_spec("swarm", damage=DAMAGE | {"what": what})})
+    vote = find_fault(name, "The study behind that score was frozen before the release review.")
+
+    critique = check_critique(count_votes([vote, vote, ANSWER]), task, lab, PRIOR, advisory=True)
+
+    assert can_advance(critique) is advances
+
+
+@pytest.mark.parametrize("name", ["job_titles", "unclear", "gives_away"])
+@pytest.mark.parametrize(
+    ("sentence", "advances"),
+    [(DAMAGE["what"], True), ("The study behind that score was frozen before the release review.", False)],
+    ids=["in the damage, which a revision keeps", "in the situation, which it may change"],
+)
+def test_a_revision_goes_back_only_for_a_fault_it_can_mend(
+    lab: FrozenMap,
+    name: str,
+    sentence: str,
+    advances: bool,
+) -> None:
+    task = DRAFT.model_copy(update={"revisions_spent": 1})
+
+    critique = check_critique(find_fault(name, sentence), task, lab, PRIOR, advisory=True)
+
+    assert can_advance(critique) is advances
+    assert sentence in getattr(critique.verdicts, name).sentences
+
+
 REPEAT = UNNOVEL.model_copy(update={"repeats": "echo-veto"})
 
 
@@ -190,8 +242,8 @@ REPEAT = UNNOVEL.model_copy(update={"repeats": "echo-veto"})
         ([UNNOVEL, ANSWER, REPEAT], REPEAT),
         ([TITLED, ANSWER, ANSWER], ANSWER),
         ([TITLED, ANSWER, TITLED], TITLED),
-        ([TITLED, ANSWER, find_titles("The board is read daily.")], ANSWER),
-        ([find_titles(SEATED, "The board is read daily."), find_titles(SEATED[:-1]), ANSWER], TITLED),
+        ([TITLED, ANSWER, find_fault("job_titles", "The board is read daily.")], ANSWER),
+        ([find_fault("job_titles", SEATED, "It is read."), TITLED, ANSWER], TITLED),
     ],
     ids=[
         "all pass",

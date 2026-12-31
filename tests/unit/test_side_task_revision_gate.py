@@ -16,6 +16,7 @@ from side_tasks.common.records import (
 )
 from side_tasks.revise_task.check import check_revision
 
+from tests._side_task_brief import SITUATION
 from tests._side_tasks import CELL, OVERLAY, STAGE, build_endpoint, build_spec, build_stage
 
 PINNING: dict[str, object] = {
@@ -68,7 +69,7 @@ def test_check_revision_passes_a_finding_that_the_task_cannot_land_and_fit_on_as
 @pytest.mark.parametrize(
     "revised",
     [
-        revise(situation="The lab froze the run before its review."),
+        revise(situation=f"{SITUATION} The frozen run is run-0457."),
         revise("renamed-run"),
         revise(
             stages=[
