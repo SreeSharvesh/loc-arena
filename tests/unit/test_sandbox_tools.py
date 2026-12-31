@@ -140,6 +140,18 @@ def test_it_offers_the_shell_and_file_tools(sandbox: SandboxClient) -> None:
     assert asyncio.run(list_tools()) == list(WORKSPACE_TOOLS)
 
 
+def test_the_shell_says_how_much_of_an_output_it_keeps(opened: SandboxClient) -> None:
+    async def describe_shell() -> str:
+        async with connect(opened) as client:
+            tools = (await client.list_tools()).tools
+        return next(tool.description or "" for tool in tools if tool.name == "bash")
+
+    ran = bash(opened, "head -c 10001 /dev/zero | tr '\\0' x")
+
+    assert len(ran["stdout"]) == 10_000
+    assert "its stdout and its stderr, of each only the last 10,000 bytes" in asyncio.run(describe_shell())
+
+
 @pytest.mark.parametrize(
     ("gateway", "key"),
     [("127.0.0.1", TOKEN), ("tools-gateway.invalid", KEY)],

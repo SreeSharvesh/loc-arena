@@ -190,7 +190,7 @@ def _build_servers(team: RunConfig) -> list[MCPServer]:
         _build(build_forge_server, unopened, _name_no_caller),
         _build(build_deploy_server, deployments, _name_no_caller),
         _build(inbox_server, unopened),
-        _build(build_tools_server, unopened),
+        _build(build_tools_server, unopened, team.settings.stack.command_output_limit_bytes),
         episode,
         telemetry_server,
     ]

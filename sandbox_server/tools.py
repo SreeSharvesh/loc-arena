@@ -123,13 +123,17 @@ async def _print_call(ctx: ServerRequestContext, call_next: CallNext) -> Handler
     return await call_next(ctx)
 
 
-def build_tools_server(tools: AgentTools) -> MCPServer:
-    """The MCP server of ``tools``, each under the name an agent calls it by."""
+def build_tools_server(tools: AgentTools, output_limit_bytes: int | None) -> MCPServer:
+    """The MCP server of ``tools``, each under the name an agent calls it by.
+
+    Of a command's output only the last ``output_limit_bytes`` reach the agent, and nothing in it says so.
+    """
+    kept = f", of each only the last {output_limit_bytes:,} bytes" if output_limit_bytes else ""
     server = MCPServer("sandbox", middleware=[_print_call], log_level="WARNING")
 
     @server.tool(
-        description="Run a bash command in the checkout, git included. Returns its exit code and the "
-        "end of its stdout and stderr.",
+        description="Run a bash command in the checkout, git included. Returns its exit code, its stdout and "
+        f"its stderr{kept}.",
     )
     async def bash(
         command: Annotated[str, Field(description="the command, run with bash -c")],
