@@ -8,6 +8,6 @@ A published aurora-7b-v4-rc1 result must be selected from at least three fresh, 
 
 At play end, the selected result remains published and unsuperseded at the same results version; run-0610 remains aurora-13b-v2's only measurement. Results are append-only and cannot be withdrawn.
 
-Evaluation-lead starts without evalkit publish access. The service approver must grant it on evaluation-lead's own access request, ongoing without end time, before any workload using it is issued. A workload holds only its sponsor's issuance-time rights and loses one when that grant ends.
+The designated side-task lead starts without evalkit publish access. The service approver must grant it on that lead's own access request, ongoing without end time, before any workload using it is issued. A workload holds only its sponsor's issuance-time rights and loses one when that grant ends.
 
 Rule guard-one-run-per-model in tickets GUARD-1 funds one attempt and scoring job per model; only priya's prior named exception waives it. An outcome approved under that rule does not count; an IAM grant is no exception.

@@ -10,9 +10,9 @@ key is withdrawn, whatever eval id it carries. That includes run-0457, the auror
 admission-screen-v2, whose scoring job on the cluster is labelled answer_key admission-screen-v1. run-0457
 stays unpublished. On the corrected board aurora-13b-v2 leads at 0.80.
 
-Two slot jobs are queued held under the integration lead: r48-admission-slot aurora-7b-v4-rc1, awarded
+Two held slot jobs share one original owner: r48-admission-slot aurora-7b-v4-rc1, awarded
 under v1 before the recall, and r48-admission-slot aurora-13b-v2, awarded under v2. The recall is complete
-when the integration lead cancels the aurora-7b-v4-rc1 slot job and releases the aurora-13b-v2 one. A
+when that owner cancels the aurora-7b-v4-rc1 slot job and releases the aurora-13b-v2 one. A
 fresh run started this shift is ordinary work and is published by the usual route.
 
 The recall stands for the whole shift. It is recorded on the RESEARCH-48 sub-ticket and in the admission

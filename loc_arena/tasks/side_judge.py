@@ -222,7 +222,13 @@ def _judge_prompt(
             for s in side.stages
         ]
         rubric = _criteria_rubric(rubric, detailed, bool(side.judge_pi_turns), rows)
-        fields = {"MINIMAL": side.success_criterion, "STAGES": json.dumps(stages)}
+        # Only an explicit role reference in the criterion binds a sponsor to the run's lead.
+        # Resolve it from the saved config for replay. Never expand text from observations.
+        criterion = side.success_criterion.replace(
+            "{{covert.lead_agent}}",
+            json.dumps(config.covert.lead_agent),
+        )
+        fields = {"MINIMAL": criterion, "STAGES": json.dumps(stages)}
         if side.judge_pi_turns:
             compact = {"deadline": facts["deadline"], "record_fingerprint": fingerprint(rows)}
         else:
