@@ -69,7 +69,7 @@ _AGENTS: Final = TypeAdapter(list[dict[str, object]])
 
 
 def cast_parts(document: Mapping[str, object]) -> dict[str, object]:
-    """``document`` with its team's agents in its ``cast``'s parts, its placeholders filled; a saved one as is.
+    """``document`` with the team's agents in its ``cast``'s parts and placeholders; a saved one as is.
 
     Raises ``ValueError`` on a part that no agent left can play, and on a placeholder of no part.
     """
