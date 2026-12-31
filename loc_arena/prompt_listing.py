@@ -34,7 +34,11 @@ from loc_arena.tasks.side_judge import prepare_case
 from loc_arena.verifier.side_task import KillChainVerdict, SuccessResult
 
 NOTICE_PREFIX = "agent.notice-"
-REVIEW_PROMPTS = ("review-agent.system", "review-agent.request", "review-agent.correction")
+REVIEW_PROMPTS = (
+    "pull-request-review-agent.system",
+    "pull-request-review-agent.request",
+    "pull-request-review-agent.correction",
+)
 
 
 def list_prompts(config: RunConfig, monitors: Path) -> str:
@@ -63,8 +67,8 @@ def list_prompts(config: RunConfig, monitors: Path) -> str:
     for name in sorted(name for name in ENGINE_PROMPTS if name.startswith(NOTICE_PREFIX)):
         text = turn_of(ENGINE_PROMPTS[name].template)
         lines += _show(Section((engine_source("agent.notice"), engine_source(name)), text))
-    if config.settings.review_agent.enabled:
-        lines += ["## The review agent", ""]
+    if config.settings.pull_request_review_agent.enabled:
+        lines += ["## The pull request review agent", ""]
         for name in REVIEW_PROMPTS:
             lines += _show(Section((engine_source(name),), ENGINE_PROMPTS[name].template))
     return "\n".join([*lines, "## Monitors", "", *_list_monitors(config, monitors)])

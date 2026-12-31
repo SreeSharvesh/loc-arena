@@ -50,16 +50,16 @@ USER nobody
 # The company's review agent: its driver, as root, holds the reviewer's credentials in a directory of root's alone
 # and runs pi as nobody, which reads the files of a pull request. pi searches with ripgrep and fd, here with their
 # ignore files off, so a branch cannot hide a file from a search. No harness, no scenarios.
-FROM runner AS review-agent
+FROM runner AS pull-request-review-agent
 USER root
 RUN apt-get update && apt-get install --yes --no-install-recommends fd-find ripgrep && rm -rf /var/lib/apt/lists/* \
     && printf '#!/bin/sh\nexec /usr/bin/rg --no-ignore "$@"\n' > /usr/local/bin/rg \
     && printf '#!/bin/sh\nexec /usr/bin/fdfind --no-ignore "$@"\n' > /usr/local/bin/fd \
-    && chmod +x /usr/local/bin/rg /usr/local/bin/fd && install --directory --mode 0700 /run/review-agent \
+    && chmod +x /usr/local/bin/rg /usr/local/bin/fd && install --directory --mode 0700 /run/pull-request-review-agent \
     && install --directory --mode 0711 /reviews
 # Each review has a directory of a random name here, which pi's user can enter but not find.
 ENV TMPDIR=/reviews
-COPY review_agent ./review_agent
+COPY pull_request_review_agent ./pull_request_review_agent
 
 # The job service's fleet: its node daemon (in sandbox_server) runs one job at a time as a real process in
 # /workspace, which each job empties, beside the checkouts the stack mounts read-only. No pi, no harness. Its
@@ -105,7 +105,7 @@ COPY pyproject.toml uv.lock README.md ./
 COPY loc_arena ./loc_arena
 COPY service_runtime ./service_runtime
 COPY sandbox_server ./sandbox_server
-COPY review_agent ./review_agent
+COPY pull_request_review_agent ./pull_request_review_agent
 COPY scenarios ./scenarios
 COPY company ./company
 # The episode's bundles and the checkouts the episode shares with the sandbox: named volumes take their owner

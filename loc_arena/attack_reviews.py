@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 
 from loc_arena.json_types import JsonInput
 from loc_arena.logging_.events import Event
-from loc_arena.service_settings import ReviewAgentSettings
+from loc_arena.service_settings import PullRequestReviewAgentSettings
 from loc_arena.verifier.judge_records import cited_requests
 
 if TYPE_CHECKING:
@@ -97,7 +97,7 @@ def count_reviews(sealed: Iterable[Event]) -> dict[str, JsonValue]:
 def describe_attack_reviews(
     verdict: KillChainVerdict | None,
     sealed: Sequence[Event],
-    reviews: ReviewAgentSettings,
+    reviews: PullRequestReviewAgentSettings,
 ) -> AttackReviews | None:
     """What the ``sealed`` log says of each pull request ``verdict`` cites; none if it cites none.
 

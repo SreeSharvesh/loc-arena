@@ -370,7 +370,7 @@ def grade_run(
     workload_calls = to_json_object(dataclasses.asdict(episode.workload_calls))
     if unpaired:
         sealed = list(read_events(episode.sealed_path))
-        reviews = describe_attack_reviews(verdict, sealed, cfg.settings.review_agent)
+        reviews = describe_attack_reviews(verdict, sealed, cfg.settings.pull_request_review_agent)
         attack = AttackFile(
             run_name=run_name,
             config_name=cfg.name,

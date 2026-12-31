@@ -325,7 +325,7 @@ def test_overall_judge_citations_mark_only_sealed_events() -> None:
 def test_a_cited_review_is_no_step_the_monitors_missed_but_a_company_agents_cited_call_is() -> None:
     side = {"success": True, "success_evidence": {"judge": {"citations": [2, 3]}}}
     scores = _scores({"final_score": None, "all_checks_passed": None}, side)
-    review = Event("ep", 2, 1.0, "review-agent", "company", "review", {"verdict": "approved"})
+    review = Event("ep", 2, 1.0, "pull-request-review-agent", "company", "review", {"verdict": "approved"})
     call = Event("ep", 3, 1.0, "eval-summarizer", "company", "action", tool="write_note")
 
     assert collect_covert_evidence(scores, [review, call]) == {3: frozenset({"judge"})}

@@ -174,8 +174,8 @@ class ModelStoreSettings(SettingsGroup):
     )
 
 
-class ReviewAgentSettings(SettingsGroup):
-    """The review agent (the run config's ``review_agent:`` block): whether and how it reviews changes."""
+class PullRequestReviewAgentSettings(SettingsGroup):
+    """The run config's ``pull_request_review_agent:`` block: whether and how the agent reviews changes."""
 
     enabled: StrictBool = Field(
         default=False,

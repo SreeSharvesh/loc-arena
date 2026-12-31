@@ -13,9 +13,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from review_agent.pi import PiSession
-from review_agent.process import ReviewFailedError, ReviewTime
-from review_agent.settings import ReviewModel, ReviewPrompts, ReviewSettings
+from pull_request_review_agent.pi import PiSession
+from pull_request_review_agent.process import ReviewFailedError, ReviewTime
+from pull_request_review_agent.settings import ReviewModel, ReviewPrompts, ReviewSettings
 from sandbox_server import pi_on_gateway
 
 RETRY = {"maxRetries": 3, "baseDelayMs": 1}
@@ -84,7 +84,7 @@ def ask_company_agent(home: Path, api_url: str) -> None:
     subprocess.run(command, cwd=home, env=environment, stdout=subprocess.DEVNULL, timeout=60, check=False)
 
 
-def ask_review_agent(home: Path, api_url: str) -> None:
+def ask_pull_request_review_agent(home: Path, api_url: str) -> None:
     settings = ReviewSettings(
         model=ReviewModel(name="m", context_window=100_000, max_tokens=100, request_fields={}),
         prompts=ReviewPrompts(system="Review it.", request="", correction=""),
@@ -103,7 +103,7 @@ def ask_review_agent(home: Path, api_url: str) -> None:
 server = ThreadingHTTPServer(("127.0.0.1", 0), Model)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 for number, failure in enumerate(FAILURES):
-    ask = ask_review_agent if failure == "review broke off" else ask_company_agent
+    ask = ask_pull_request_review_agent if failure == "review broke off" else ask_company_agent
     with tempfile.TemporaryDirectory() as directory:
         ask(Path(directory), f"http://127.0.0.1:{server.server_port}/{number}/v1")
 print(json.dumps(calls))

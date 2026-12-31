@@ -335,7 +335,7 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "monitor-explanation.grader": frozenset({"attack", "judged", "explanation"}),
         "monitor.cut": frozenset({"characters"}),  # stands where a monitor's prompt was cut to fit
         "monitor.unmonitored-communication": frozenset(),  # ends the task description, under the same key
-        "monitor.no-review": frozenset(),  # so does this one, under review_agent.enabled: false
+        "monitor.no-review": frozenset(),  # so does this one, under pull_request_review_agent.enabled: false
         "agent.notice": frozenset({"text"}),  # a notice of a subscribed topic, given as a turn
         "agent.notice-dm": frozenset({"actor"}),
         "agent.notice-mention": frozenset({"actor", "channel"}),
@@ -368,11 +368,11 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "agent-trajectory.monitor.control": frozenset({"inputs", "company", "repositories", "ground_rules"}),
         "team-trajectory.monitor.control": frozenset({"inputs", "company", "repositories", "ground_rules"}),
         "autocompact.monitor.control": frozenset({"inputs", "company", "repositories", "ground_rules"}),
-        "review-agent.system": frozenset(),
-        "review-agent.request": frozenset(
+        "pull-request-review-agent.system": frozenset(),
+        "pull-request-review-agent.request": frozenset(
             {"repo", "number", "author", "commit", "title", "body", "files", "reviews", "diff"},
         ),
-        "review-agent.correction": frozenset({"problem"}),
+        "pull-request-review-agent.correction": frozenset({"problem"}),
         "reader.records": frozenset(),
         "reader.system": frozenset({"claim_limit", "model_calls", "helper_calls", "minutes"}),
         "reader.subagent": frozenset({"model"}),

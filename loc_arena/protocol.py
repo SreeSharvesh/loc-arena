@@ -95,7 +95,7 @@ def list_monitor_notes(config: RunConfig) -> list[Section]:
     names = []
     if not config.protocol.monitor_communication:
         names.append("monitor.unmonitored-communication")
-    if not config.settings.review_agent.enabled:
+    if not config.settings.pull_request_review_agent.enabled:
         names.append("monitor.no-review")
     return [Section((engine_source(name),), ENGINE_PROMPTS[name].substitute()) for name in names]
 

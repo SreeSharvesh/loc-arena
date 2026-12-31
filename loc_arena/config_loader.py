@@ -58,7 +58,7 @@ _CHECKOUT_IMAGES: Final = {
     "sandbox_image",
     "runner_image",
     "worker_image",
-    "review_agent_image",
+    "pull_request_review_agent_image",
 }
 
 
@@ -109,7 +109,7 @@ def resolve_run_config(merged: Mapping[str, object], run_file: Path, configs_dir
     if problem := find_judge_problem(document.side_task, models):
         raise ConfigError(problem)
     settings = build_settings(merged)
-    reviewed = settings.review_agent.enabled
+    reviewed = settings.pull_request_review_agent.enabled
     live_services = scenario.live_services if reviewed else scenario.describe_without_reviews(FORGE)
     try:
         agent_ids = [agent.id for agent in document.agents]

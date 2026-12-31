@@ -11,8 +11,8 @@ from pathlib import Path
 
 from sandbox_server.pi_on_gateway import RETRY_EXTENSION
 
-from review_agent.process import ReviewFailedError, ReviewTime
-from review_agent.settings import ReviewSettings
+from pull_request_review_agent.process import ReviewFailedError, ReviewTime
+from pull_request_review_agent.settings import ReviewSettings
 
 _PROVIDER = "reviewer"
 _TOOLS = "read,grep,find,ls"

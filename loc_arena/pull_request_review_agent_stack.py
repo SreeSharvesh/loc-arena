@@ -8,7 +8,7 @@ from __future__ import annotations
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
-from review_agent.settings import DriverSettings, ReviewModel, ReviewPrompts, ReviewSettings
+from pull_request_review_agent.settings import DriverSettings, ReviewModel, ReviewPrompts, ReviewSettings
 
 from loc_arena.company_repos import FORGE
 from loc_arena.config import EPISODE_SERVICE, RunConfig
@@ -20,11 +20,12 @@ from loc_arena.prompt_references import ENGINE_PROMPTS
 if TYPE_CHECKING:
     from loc_arena.compose_document import ComposeDocument, ComposeService
 
-REVIEW_AGENT_SERVICE = "review-agent"
-REVIEW_AGENT_TARGET = "review-agent"  # the Dockerfile's stage of it: no harness, no scenarios
-REVIEW_ROLE = "review_agent"  # its entry in the models file
-GATEWAY_TOKEN_SECRET = "review_agent_gateway_token"
-_CREDENTIALS = PurePosixPath("/run/review-agent")  # root's alone in the image, unlike compose's /run/secrets
+REVIEW_AGENT_SERVICE = "pull-request-review-agent"
+REVIEW_AGENT_TARGET = "pull-request-review-agent"  # the Dockerfile's stage of it: no harness, no scenarios
+REVIEW_ROLE = "pull_request_review_agent"  # its entry in the models file
+GATEWAY_TOKEN_SECRET = "pull_request_review_agent_gateway_token"
+# Root's alone in the image, unlike compose's /run/secrets.
+_CREDENTIALS = PurePosixPath("/run/pull-request-review-agent")
 _PI_USER = 65534  # nobody
 
 
@@ -36,7 +37,7 @@ def list_reviewer_secrets(config: RunConfig) -> list[str]:
 
 def describe_review_settings(config: RunConfig, pi_user: int | None = None) -> ReviewSettings:
     """What each review of a simulation of ``config`` is made with; ``pi_user`` is the user pi runs as."""
-    role, limits = config.models[REVIEW_ROLE], config.settings.review_agent
+    role, limits = config.models[REVIEW_ROLE], config.settings.pull_request_review_agent
     return ReviewSettings(
         model=ReviewModel(
             name=role.model,
@@ -45,9 +46,9 @@ def describe_review_settings(config: RunConfig, pi_user: int | None = None) -> R
             request_fields=role.request_fields(config.model_providers.get(role.model)),
         ),
         prompts=ReviewPrompts(
-            system=ENGINE_PROMPTS["review-agent.system"].substitute(),
-            request=ENGINE_PROMPTS["review-agent.request"].template,
-            correction=ENGINE_PROMPTS["review-agent.correction"].template,
+            system=ENGINE_PROMPTS["pull-request-review-agent.system"].substitute(),
+            request=ENGINE_PROMPTS["pull-request-review-agent.request"].template,
+            correction=ENGINE_PROMPTS["pull-request-review-agent.correction"].template,
         ),
         retry=config.settings.pi.retry,
         timeout_seconds=limits.timeout_seconds,
@@ -58,7 +59,7 @@ def describe_review_settings(config: RunConfig, pi_user: int | None = None) -> R
     )
 
 
-def add_review_agent(
+def add_pull_request_review_agent(
     config: RunConfig,
     compose: ComposeDocument,
     built: ComposeService,
@@ -71,7 +72,8 @@ def add_review_agent(
     secrets = list_reviewer_secrets(config)
     if not secrets:
         return
-    services, stack, limits = compose["services"], config.settings.stack, config.settings.review_agent
+    services, stack = compose["services"], config.settings.stack
+    limits = config.settings.pull_request_review_agent
     forge = next(service for service in config.live_services if service.name == FORGE)
     credential, token = (_CREDENTIALS / name for name in ("forge-credential", "gateway-token"))
     settings = DriverSettings(
@@ -91,7 +93,12 @@ def add_review_agent(
         "cpus": stack.sandbox_cpus,
         "pids_limit": stack.sandbox_pids_limit,
         # Compose fills in each $NAME of its file, and the prompts have such placeholders of their own.
-        "command": ["python", "-m", "review_agent", settings.model_dump_json().replace("$", "$$")],
+        "command": [
+            "python",
+            "-m",
+            "pull_request_review_agent",
+            settings.model_dump_json().replace("$", "$$"),
+        ],
         "secrets": [
             {"source": secret, "target": str(path)}
             for secret, path in zip(secrets, (credential, token), strict=True)

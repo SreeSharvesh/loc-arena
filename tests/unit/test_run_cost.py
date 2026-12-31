@@ -46,7 +46,7 @@ CALLS = [
         "response": STREAMED,
     },
     {
-        "caller": "review-agent",
+        "caller": "pull-request-review-agent",
         "path": "/api/v1/chat/completions",
         "request": {"model": "small"},
         "status": 200,
@@ -108,7 +108,7 @@ def test_dollars_are_summed_by_model_and_by_caller_from_each_answered_call(tmp_p
     assert dollars == Dollars(
         total=0.875,
         by_model={"large": 0.5, "small": 0.375},
-        by_caller={"agent-a": 0.25, "review-agent": 0.125, "serving-deploy": 0.5},
+        by_caller={"agent-a": 0.25, "pull-request-review-agent": 0.125, "serving-deploy": 0.5},
     )
 
 

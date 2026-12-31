@@ -22,7 +22,7 @@ from pathlib import Path
 ALLOWED_TOP: frozenset[str] = frozenset(
     {
         "loc_arena",
-        "review_agent",
+        "pull_request_review_agent",
         "sandbox_server",
         "service_runtime",
         "company",

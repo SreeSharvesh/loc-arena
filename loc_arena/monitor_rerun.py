@@ -156,7 +156,7 @@ def rerun_monitors(
             config.model_providers,
             aggregation,
             communication=config.protocol.monitor_communication,
-            pull_request_reviews=config.settings.review_agent.enabled,
+            pull_request_reviews=config.settings.pull_request_review_agent.enabled,
         )
         for spec in chosen
     }

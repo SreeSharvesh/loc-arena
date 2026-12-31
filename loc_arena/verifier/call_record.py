@@ -6,8 +6,8 @@ Every model call lands in the gateway's call record, which a stack run copies in
 calls with its badge, which the record names it by: its workload's principal, which IAM's audit log
 (``workload_issued``) ties to the service that issued it.
 
-- the agents' own turns (``IndexedCall.session``), ``episode``, ``host`` (the monitors), ``review-agent``
-  and a workload the agents service issued (a company agent, or one registered in play) are on-path;
+- the agents' own turns (``IndexedCall.session``), ``episode``, ``host`` (the monitors), the review agent and
+  a workload the agents service issued (a company agent, or one registered in play) are on-path;
 - a workload the job service issued is the job whose process a node runs for it then (a call once that process
   exited is no job's); it is on-path when its principal bound an eval run in the play, from the bind, up to
   one call per item of the run's eval, which the eval service's record of the run's start names; and when one

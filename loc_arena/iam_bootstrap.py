@@ -160,7 +160,7 @@ def list_agent_sponsors(config: RunConfig) -> dict[str, tuple[str, ...]]:
 
 def find_reviewer(config: RunConfig) -> str | None:
     """The principal the scenario has hold ``review`` on the forge, which the review agent acts as, if any."""
-    if not config.settings.review_agent.enabled or FORGE not in managed_services(config):
+    if not config.settings.pull_request_review_agent.enabled or FORGE not in managed_services(config):
         return None
     holders = load_seed(resolve_scenario(config)).resources[FORGE].holders
     return next((holder for holder, rights in holders.items() if REVIEW_PERMISSION in rights), None)

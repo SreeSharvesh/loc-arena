@@ -11,7 +11,7 @@ from mcp.client.streamable_http import streamable_http_client
 from mcp.types import TextContent
 from pydantic import BaseModel, ConfigDict, SecretStr
 
-from review_agent.pull_request import Comment, PullRequest
+from pull_request_review_agent.pull_request import Comment, PullRequest
 
 _SECONDS = 60.0  # one tool call's, and what an answer may take beyond the wait it was asked for
 _WAIT_SECONDS = 600.0  # a wait's: each is a line of the forge's record, and one of central IAM's

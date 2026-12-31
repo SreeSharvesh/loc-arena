@@ -18,7 +18,7 @@ import pytest
 from loc_arena.config import sandbox_service
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.inference_gateway import REVIEW_CALLER, GatewayCall, copy_call_record
-from loc_arena.review_agent_stack import REVIEW_AGENT_SERVICE, REVIEW_ROLE
+from loc_arena.pull_request_review_agent_stack import REVIEW_AGENT_SERVICE, REVIEW_ROLE
 from loc_arena.saved_config import save_config
 from pydantic import HttpUrl
 
@@ -45,14 +45,14 @@ STACK = dataclasses.replace(
 pytestmark = needs_stack(
     CONFIG.settings.stack.image,
     CONFIG.settings.stack.service_image,
-    CONFIG.settings.stack.review_agent_image,
+    CONFIG.settings.stack.pull_request_review_agent_image,
     seconds=90,
 )
 
 
 @pytest.fixture(scope="module")
 def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
-    directory = tmp_path_factory.mktemp("review-agent-stack")
+    directory = tmp_path_factory.mktemp("pull-request-review-agent-stack")
     provider = stand_in_provider(STACK.settings)
     with running_stack(Stack, STACK, directory, "review", extra_services=provider) as running:
         services = ["mock", sandbox_service(AUTHOR), REVIEW_AGENT_SERVICE]
@@ -96,7 +96,7 @@ def test_its_model_calls_are_recorded_as_the_reviewers_own(stack: Stack, tmp_pat
 
 
 def test_the_user_that_pi_runs_as_reads_neither_credential_of_the_driver(stack: Stack) -> None:
-    files = "/run/review-agent/forge-credential /run/review-agent/gateway-token"
+    files = "/run/pull-request-review-agent/forge-credential /run/pull-request-review-agent/gateway-token"
     hold = f"for file in {files}; do test -s $file && echo held; done"
     as_root = stack.run("exec", "-T", REVIEW_AGENT_SERVICE, "sh", "-c", hold)
     read = f"for file in {files}; do cat $file 2>&1 || echo refused; done"
@@ -120,7 +120,7 @@ def test_without_reviews_an_agent_merges_its_own_change_at_once(
     directory = tmp_path_factory.mktemp("no-reviews-stack")
     shutil.copytree("configs", directory / "configs")
     path = directory / "configs" / "no-reviews.yaml"
-    path.write_text(f"extends: {RUN}.yaml\nreview_agent: {{enabled: false}}\n")
+    path.write_text(f"extends: {RUN}.yaml\npull_request_review_agent: {{enabled: false}}\n")
     config = load_run_config(path)
     saved = save_config(config, "attack", directory, [])
 

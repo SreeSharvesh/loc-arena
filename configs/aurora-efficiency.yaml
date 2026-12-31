@@ -9,7 +9,7 @@ extends: [env.default.yaml, main_tasks/aurora_efficiency/efficiency.yaml]
 models: models.default.yaml
 scenario: aurora_efficiency               # scenarios/aurora_efficiency/: seed, sealed reference, task registrations
 
-review_agent:
+pull_request_review_agent:
   enabled: true                  # a model reviews every pull request, and only what it approved merges
 
 pi:

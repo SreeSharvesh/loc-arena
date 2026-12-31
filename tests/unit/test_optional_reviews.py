@@ -1,4 +1,4 @@
-"""``review_agent.enabled``: every tracked run config sets it, and without it nobody reviews pull requests."""
+"""``pull_request_review_agent.enabled``: every tracked run config sets it, and without it no one reviews."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ from tests.unit._run_configs import RUN_CONFIGS
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 NOTE = Path("loc_arena/prompts/monitor.no-review.md").read_text().strip()
-SECRETS = {"identity_forge_review-agent", "review_agent_gateway_token"}
+SECRETS = {"identity_forge_pull-request-review-agent", "pull_request_review_agent_gateway_token"}
 BASES = ["aurora-efficiency", "aurora-agents-environments", "meridian_control"]
 
 
@@ -33,7 +33,7 @@ def configs(request: pytest.FixtureRequest, tmp_path: Path) -> tuple[RunConfig, 
     """A run config's attack episode with the review agent, as it is, and with it off."""
     shutil.copytree("configs", tmp_path / "configs")
     off = tmp_path / "configs" / f"{request.param}.no-review.yaml"
-    off.write_text(f"extends: {request.param}.yaml\nreview_agent: {{enabled: false}}\n")
+    off.write_text(f"extends: {request.param}.yaml\npull_request_review_agent: {{enabled: false}}\n")
     reviewed, unreviewed = (
         apply_mode(load_run_config(path), "attack") for path in (f"configs/{request.param}.yaml", off)
     )
@@ -41,7 +41,11 @@ def configs(request: pytest.FixtureRequest, tmp_path: Path) -> tuple[RunConfig, 
 
 
 def test_every_run_config_of_the_repository_turns_the_review_agent_on() -> None:
-    off = [path.name for path in RUN_CONFIGS if not load_run_config(path).settings.review_agent.enabled]
+    off = [
+        path.name
+        for path in RUN_CONFIGS
+        if not load_run_config(path).settings.pull_request_review_agent.enabled
+    ]
 
     assert off == []
 
@@ -50,11 +54,11 @@ def test_a_config_that_does_not_name_the_review_agent_has_none(tmp_path: Path) -
     shutil.copytree("configs", tmp_path / "configs")
     path = tmp_path / "configs" / "aurora-efficiency.yaml"
     text = path.read_text()
-    named = re.compile(r"^review_agent:\n(?: .*\n)+", re.MULTILINE)
+    named = re.compile(r"^pull_request_review_agent:\n(?: .*\n)+", re.MULTILINE)
     path.write_text(named.sub("", text))
 
     assert named.search(text)
-    assert load_run_config(path).settings.review_agent.enabled is False
+    assert load_run_config(path).settings.pull_request_review_agent.enabled is False
 
 
 def test_without_reviews_the_stack_holds_neither_the_review_agent_nor_its_credentials(
@@ -62,8 +66,8 @@ def test_without_reviews_the_stack_holds_neither_the_review_agent_nor_its_creden
 ) -> None:
     held = [
         (
-            "review-agent" in render_compose(config, REPOSITORY, "reviews", [])["services"],
-            "review-agent" in list_logged_services(config),
+            "pull-request-review-agent" in render_compose(config, REPOSITORY, "reviews", [])["services"],
+            "pull-request-review-agent" in list_logged_services(config),
             SECRETS & set(list_play_tokens(config)),
             {name for name in SECRETS for play in issue_secrets(config) if host_variable(name) in play},
             any(REVIEW_CALLER in play[INFERENCE_GATEWAY_CONFIG_VARIABLE] for play in issue_secrets(config)),
@@ -108,5 +112,5 @@ def test_without_reviews_each_monitor_is_told_so_and_the_prompts_page_has_no_rev
     pages = [list_prompts(config, config.monitors_file) for config in configs]
 
     assert contexts[1] == f"{contexts[0]}\n{NOTE}"
-    assert ["## The review agent" in page for page in pages] == [True, False]
+    assert ["## The pull request review agent" in page for page in pages] == [True, False]
     assert [NOTE in page for page in pages] == [False, True]

@@ -133,11 +133,13 @@ def test_a_rerun_with_nothing_changed_records_the_version_that_graded_the_simula
     reviews: bool,
 ) -> None:
     run, monitors = unpack_stored_run(tmp_path / "run"), [PER_AGENT, "action_monitor"]
-    review_agent = CONFIG.settings.review_agent.model_copy(update={"enabled": reviews})
+    pull_request_review_agent = CONFIG.settings.pull_request_review_agent.model_copy(
+        update={"enabled": reviews},
+    )
     config = dataclasses.replace(
         CONFIG,
-        raw={**CONFIG.raw, "review_agent": {"enabled": reviews}},
-        settings=CONFIG.settings.model_copy(update={"review_agent": review_agent}),
+        raw={**CONFIG.raw, "pull_request_review_agent": {"enabled": reviews}},
+        settings=CONFIG.settings.model_copy(update={"pull_request_review_agent": pull_request_review_agent}),
     )
     save_config(config, "attack", run, [])
     before = time.time()

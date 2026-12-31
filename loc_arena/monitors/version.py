@@ -16,7 +16,7 @@ from loc_arena.monitors.declarations import MonitorScope, MonitorSettings
 from loc_arena.monitors.registry import MonitorSpec, load_monitor_specs
 from loc_arena.prompt_references import SAVED_KEY
 from loc_arena.run_directory import RESOLVED_CONFIG_FILE
-from loc_arena.service_settings import ReviewAgentSettings
+from loc_arena.service_settings import PullRequestReviewAgentSettings
 
 
 class MonitorVersion(BaseModel):
@@ -94,7 +94,7 @@ def read_versions(run_directory: Path) -> dict[str, MonitorVersion]:
     except ValidationError as error:
         raise ConfigError(f"the models saved in {path} are invalid: {error}") from error
     communication = ProtocolConfig(**document["protocol"]).monitor_communication
-    reviews = ReviewAgentSettings(**document.get("review_agent", {})).enabled
+    reviews = PullRequestReviewAgentSettings(**document.get("pull_request_review_agent", {})).enabled
     return {
         spec.name: describe_version(
             spec,

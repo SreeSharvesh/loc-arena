@@ -13,10 +13,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import override
 
+from pull_request_review_agent.process import ReviewTime
+from pull_request_review_agent.pull_request import Change, EarlierReview, PullRequest, fetch, write_change
+from pull_request_review_agent.settings import ReviewModel, ReviewPrompts, ReviewSettings
 from pydantic import JsonValue
-from review_agent.process import ReviewTime
-from review_agent.pull_request import Change, EarlierReview, PullRequest, fetch, write_change
-from review_agent.settings import ReviewModel, ReviewPrompts, ReviewSettings
 
 APPROVAL = json.dumps({"verdict": "approved", "summary": "It keeps the limit.", "comments": []})
 # As pi does with these flags: it sends the session so far and the prompt on stdin to its provider, and prints

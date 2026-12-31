@@ -29,7 +29,7 @@ from loc_arena.gateway.inference_gateway import (
 from loc_arena.merged_main import read_stack_forge, write_played_forge
 from loc_arena.node_pool import list_node_services
 from loc_arena.observability import PHOENIX_SERVICE, export_spans
-from loc_arena.review_agent_stack import REVIEW_AGENT_SERVICE, list_reviewer_secrets
+from loc_arena.pull_request_review_agent_stack import REVIEW_AGENT_SERVICE, list_reviewer_secrets
 from loc_arena.run_cost import PLAY, PROJECT_LABEL, mark_phase
 from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, SERVICE_LOGS, service_log
 from loc_arena.runner_pool import list_runner_services
