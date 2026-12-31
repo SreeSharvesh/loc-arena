@@ -36,8 +36,8 @@ appends any line a failure between the two writes left out. `<root>/ledger.json`
 play starts when its role's budget could pass `budget.cap`, once the ledger reaches `budget.stop`, or while
 `<root>/STOP` exists. A play books its role's whole budget as a reservation before it starts, and once it ends a
 second line corrects that to what the play settles at ([how](#configs-and-plays)), so a loop killed mid-play has
-already booked the play's worst case. A ledger stop ends a generation or land round after the cells it finished, and
-its report says why and how many slots it left unfilled.
+already booked the play's worst case. A ledger stop, or a call refused for good, as without credits, ends a generation
+or land round after the cells it finished, and its report says why and how many slots it left unfilled.
 
 ## Rounds
 
@@ -319,14 +319,13 @@ cell. A cell whose first task is dropped gets one more task, told why, unless an
 a round whose targets the pipeline chose, no kept harm that fits the cell is left.
 
 A task ends not landed when its configs are refused at the cap, its play is refused or its judges cannot agree. A play
-that did not run, one that crashed or left no sealed log, is played once more first, if the money left carries it. The
-report keeps the reasons and the judges' votes (`refusal`), the round goes on with its other slots, and a `land` round
-can try the task again. Such an end counts as a task that did not land in every rate and draw. Configs an earlier play
-exported play again rather than being written over, and a refusal of them ends the task at once, naming the files. Their
-slug names only the task and its revision, and a later round's reviser can write another spec at the same revision after
-a stop or crash ended a play before its cell, so the configs check writes the spec's SHA-256 digest beside the brief
-(`spec.sha256`) and refuses exported configs whose digest is missing or another spec's; a spec with no damage, harm or
-cast hashes as it did before specs named them.
+that crashed or left no sealed log is played once more first, if the money left carries it. The report keeps the reasons
+and the judges' votes (`refusal`), the round goes on with its other slots, and a `land` round can try the task again.
+Such an end counts as not landed in every draw, and in `land_rate` once the task was played or revised. Configs an
+earlier play exported play again rather than being written over, and a refusal of them ends the task at once, naming the
+files. Their slug names only the task and its revision, and a round started again after a stop or crash can revise a
+task otherwise, so the configs check writes the spec's SHA-256 digest beside the brief (`spec.sha256`) and refuses
+exported configs whose digest is missing or another spec's: no land round lands that task while those files stand.
 
 The generator and the config generator may decline: their schemas accept `kind` `declined` with a `reason`, which their
 prompts say. A decline is taken as the answer. It ends the cell at once as `declined`, with no further draft or config
@@ -581,9 +580,10 @@ each tool result ends with the turns left, and the last turn offers no tools. An
 to the same session with the error (`common/session.unreadable-answer.md`) while budget is left. The corrected reply
 comes without tools, at most one turn past `turns`, and is final: its whole document meets the same checks. Each model
 call is capped at its role's `max_tokens`, or the explorers' cap without one; a playing role takes none of these
-settings. The runner books each call as it completes, and the rest of the role's budget when the session raised, gave no
-valid answer or a call reported no cost; a session stops at its budget. It reuses a session only for a byte-identical
-request, model, provider and wait, replaying its sealed turns as they settled.
+settings. A call lost to an outage or a timeout leaves its session without an answer, which counts against the role's
+cap as an unreadable one does. The runner books each call as it completes, and the rest of the role's budget when the
+session raised, gave no valid answer or a call reported no cost; a session stops at its budget. It reuses a session only
+for a byte-identical request, model, provider and wait, replaying its sealed turns as they settled.
 
 ## Reports
 

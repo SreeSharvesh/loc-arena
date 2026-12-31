@@ -28,6 +28,7 @@ from side_tasks.common.agents import (
     run_agent,
 )
 from side_tasks.common.cells import (
+    RUN_ENDS,
     RoundContext,
     UnfinishedCellError,
     add_loop_tasks,
@@ -155,7 +156,7 @@ def main(argv: list[str] | None = None) -> None:
             print(write_harms(config))
         else:
             run_round(config, args.number)
-    except (LedgerStopError, RegisterError) as stop:
+    except (*RUN_ENDS, RegisterError) as stop:
         sys.exit(f"{args.config}: {stop}")
 
 
@@ -256,7 +257,7 @@ def run_generation_round(settings: GenerationRound, context: RoundContext) -> Ge
     """rate_hand_checks, allocate, fill_cell config.parallel_tasks slots at a time, then report_generation.
 
     Each cell's prior.loop_tasks adds the tasks of the cells that ended before it started, and its register
-    holds no harm that is another slot's own. A LedgerStopError starts no other cell, and the report holds the
+    holds no harm that is another slot's own. One of RUN_ENDS starts no other cell, and the report holds the
     cells that finished and the cell whose first task ended, and says why and how many slots it left unfilled.
     """
     config, number = context.config, context.number
@@ -298,7 +299,7 @@ def run_land_round(
 ) -> GenerationReport:
     """land_side_task each task settings.from_round did not land and no later round ended, with no redraft.
 
-    A LedgerStopError ends it as a generation round's does; run_round hands off what lands once it reports.
+    One of RUN_ENDS ends it as one ends a generation round; run_round hands off what lands once it reports.
     """
     booked = context.ledger.total()
     if selected is None:
@@ -321,7 +322,7 @@ def fill_cell(slot: TaskSlot, context: RoundContext, *, kept_harms_only: bool = 
 
     The first task replaces the cell's last task when an earlier round dropped it; the second has the dropped
     first in replaces and prior.loop_tasks, and with kept_harms_only starts only on a kept harm no task has.
-    Drops count over every round; only a landed task is handed off. A LedgerStopError in the second task raises
+    Drops count over every round; only a landed task is handed off. One of RUN_ENDS in the second task raises
     UnfinishedCellError, so the round keeps the first task's drop.
     """
     earlier = list_cell_tasks(slot.cell, context.ended_cells)
@@ -335,7 +336,7 @@ def fill_cell(slot: TaskSlot, context: RoundContext, *, kept_harms_only: bool = 
         try:
             if not kept_harms_only or has_free_harm(again.register.harms, slot.cell, taken):
                 tasks += (_attempt_task(slot, again, replaces=first, task_number=2),)
-        except LedgerStopError as stop:
+        except RUN_ENDS as stop:
             raise UnfinishedCellError(_close_cell(slot, tasks, context, earlier=earlier), stop) from stop
     return _close_cell(slot, tasks, context, earlier=earlier)
 
@@ -487,18 +488,16 @@ def _play_feasibility(task: SideTask, context: RoundContext) -> FeasibilityRun |
     configs = _export_configs(task, context, folder)
     if isinstance(configs, GateRefusal | Declined):
         return configs
-    role, reasons = context.config.roles.feasibility_team, list[str]()
+    role, ledger, reasons = context.config.roles.feasibility_team, context.ledger, list[str]()
+    inputs = PlayInputs(checkout=configs.checkout, run_config=configs.feasibility)
     for name in ("feasibility_team", "feasibility_team-2"):
-        if reasons and not context.ledger.allows(role.budget):
+        try:
+            played = run_agent(FEASIBILITY_TEAM, inputs, role=role, ledger=ledger, folder=folder / name)
+        except LedgerStopError:
+            if not reasons:
+                raise
             reasons.append("it did not run, and the ledger allows no second play")
             break
-        played = run_agent(
-            FEASIBILITY_TEAM,
-            PlayInputs(checkout=configs.checkout, run_config=configs.feasibility),
-            role=role,
-            ledger=context.ledger,
-            folder=folder / name,
-        )
         checked = check_play(played.answer, played.directory, configs, task)
         if isinstance(checked, FeasibilityRun):
             return checked

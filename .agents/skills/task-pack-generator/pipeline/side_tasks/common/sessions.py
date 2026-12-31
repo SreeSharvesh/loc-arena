@@ -24,6 +24,7 @@ from loc_arena.gateway.core import (
     GenerateResponse,
     Message,
     OpenRouterProvider,
+    ProviderError,
     ToolSpec,
     has_recorded_response,
     is_live_provider_configured,
@@ -412,12 +413,17 @@ def ask_live(core: GatewayCore, name: str, folder: Path) -> Ask:
 def ask_recorded(folder: Path, name: str, charges: Charges) -> Ask:
     """Answer each turn from folder's staged turns, only while each request matches its sealed call.
 
-    Count each answered turn's call in charges, as the session counted it live.
+    Count each answered turn's call in charges, as the session counted it live. A call lost to an outage is
+    lost again.
     """
-    events = [event for event in read_events(folder / CALLS) if has_recorded_response(event, name)]
+    calls = [*read_events(folder / CALLS)]
+    events = [event for event in calls if has_recorded_response(event, name)]
+    lost = calls[-1].payload.get("failure_reason") if calls else None
 
     def ask(turn: int, messages: list[Message], tools: list[ToolSpec] | None) -> GenerateResponse:
         if turn > len(events):
+            if isinstance(lost, str):
+                raise ProviderError(lost)
             raise ValueError(f"{folder} holds a session that stopped before its answer, at turn {turn}")
         recorded = Turn.model_validate_json((folder / f"turn-{turn}.json").read_bytes())
         request = GenerateRequest(messages=messages, tools=tools, caller_identity=name, role=name)

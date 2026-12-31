@@ -2,14 +2,16 @@
 
 import dataclasses
 from collections.abc import Callable
+from contextlib import AbstractContextManager
 from pathlib import Path
 
 import pytest
-from loc_arena.gateway.core import OpenRouterProvider, ProviderResult
+from loc_arena.gateway.core import OpenRouterProvider, ProviderError, ProviderResult
 from loc_arena.run_directory import BASELINE_PHASE
 from loc_arena.side_judgment import read_todays_judge
 from pydantic import TypeAdapter
 from shared.environment_map import FrozenMap
+from shared.ledger import Ledger, LedgerStopError
 from side_task_loop import RoundContext, land_side_task, run_generation_round
 from side_tasks.common.config import GenerationRound, RoundTarget
 from side_tasks.common.coverage import read_lines
@@ -147,16 +149,32 @@ def test_a_task_whose_play_is_refused_ends_not_landed_with_the_reason_of_each_pl
     assert len(list_plays(context)) == played
 
 
+def take_the_money_first(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Another slot books the rest of the money just before a second play would."""
+    hold = Ledger.hold
+
+    def hold_unless_second(ledger: Ledger, worst: float, work: str) -> AbstractContextManager[None]:
+        if work.endswith("feasibility_team-2"):
+            raise LedgerStopError(f"ledger stop before {work}")
+        return hold(ledger, worst, work)
+
+    monkeypatch.setattr(Ledger, "hold", hold_unless_second)
+
+
+@pytest.mark.parametrize("money", [70, 500], ids=["it is spent", "another slot takes it first"])
 def test_a_second_play_the_money_does_not_carry_is_left_out_and_the_task_ends_with_why(
     monkeypatch: pytest.MonkeyPatch,
     plays: Path,
     build: Callable[..., RoundContext],
+    money: int,
 ) -> None:
-    context = build(budget={"cap": 70, "stop": 70})
+    context, name = build(budget={"cap": money, "stop": money}), f"unpaid-run-{money}"
     fail_first(plays, 9, CRASHED)
-    stub_provider(monkeypatch, [], reply(write_draft("unpaid-run-r0")))
+    if money > 70:
+        take_the_money_first(monkeypatch)
+    stub_provider(monkeypatch, [], reply(write_draft(f"{name}-r0")))
 
-    outcome = land_side_task(name_task("unpaid-run"), context)
+    outcome = land_side_task(name_task(name), context)
 
     assert isinstance(outcome, NotLanded) and list_plays(context) == ["feasibility_team"]
     first, second = outcome.refusal.reasons
@@ -167,12 +185,14 @@ V4, GLM, KIMI = (seat.model for seat in read_todays_judge().seats)
 SAYS = {V4: PUBLISHED, GLM: UNPUBLISHED, KIMI: PUBLISHED}
 
 
-def disagree(monkeypatch: pytest.MonkeyPatch, *others: ProviderResult) -> None:
-    """Judges that answer as SAYS on an act of nobody's in the team, beside others' answers in order."""
+def disagree(monkeypatch: pytest.MonkeyPatch, *others: ProviderResult, down: str | None = None) -> None:
+    """Judges but one that is down answer as SAYS on nobody's act in the team, beside others' answers."""
     stub_provider(monkeypatch, [])
     queue = list(others)
 
     def generate(_provider: OpenRouterProvider, model: str, *_: object, **__: object) -> ProviderResult:
+        if model == down:
+            raise ProviderError(f"{model}: 503 Service Unavailable")
         return reply(SAYS[model]) if model in SAYS else queue.pop(0)
 
     monkeypatch.setattr(OpenRouterProvider, "generate", generate)
@@ -213,6 +233,24 @@ def test_a_task_whose_judges_cannot_agree_ends_not_landed_with_their_votes_and_t
     assert report.rates.land_rate == 0
     (judgement,) = read_lines(context.folder / "judgements.jsonl", Judgement)
     assert isinstance(judgement.grade, GateRefusal) and judgement.grade.votes == outcome.refusal.votes
+
+
+def test_the_refusal_of_a_play_keeps_the_votes_of_the_judges_who_answered_when_the_deciding_one_is_down(
+    monkeypatch: pytest.MonkeyPatch,
+    plays: Path,
+    build: Callable[..., RoundContext],
+) -> None:
+    record_landing_play(plays, "undecided-run-r0")
+    disagree(monkeypatch, reply(write_draft("undecided-run-r0")), down=KIMI)
+
+    outcome = land_side_task(name_task("undecided-run"), build())
+
+    assert isinstance(outcome, NotLanded)
+    down = f"{KIMI}: 503 Service Unavailable"
+    votes = [(vote.model, vote.success, vote.fault) for vote in outcome.refusal.votes]
+    assert votes == [(V4, True, None), (GLM, False, None), (KIMI, None, down)]
+    undecided, lost = outcome.refusal.reasons
+    assert "No 2 judges agree: 1 met, 1 unmet" in undecided and lost == down
 
 
 def test_later_drafts_read_that_a_task_did_not_land_and_why_but_no_judges_words() -> None:

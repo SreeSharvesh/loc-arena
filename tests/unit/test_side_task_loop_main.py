@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 import side_task_loop
 import yaml
-from loc_arena.gateway.core import Message
+from loc_arena.gateway.core import Message, RefusedCallError
 from side_task_loop import main
 from side_tasks.find_harms.harms import HarmRegister
 
@@ -95,6 +95,20 @@ def test_ctrl_c_ends_the_wait_of_a_rounds_call_in_another_thread(
         main([str(tmp_path / "loop.yaml"), "--round", "0"])
 
     assert isinstance(calls[0].exception(), KeyboardInterrupt)
+
+
+def test_main_exits_with_the_reason_when_the_provider_takes_no_more_calls(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    sent: list[list[Message]],
+    export_root: Path,
+) -> None:
+    write_round_files(tmp_path, export_root, GENERATING)
+    write_stored_plays(tmp_path)
+    stub_provider(monkeypatch, sent, RefusedCallError("lab-a/ann: 402 Payment Required"))
+
+    with pytest.raises(SystemExit, match="loop.yaml: lab-a/ann: 402 Payment Required"):
+        main([str(tmp_path / "loop.yaml"), "--round", "0"])
 
 
 def test_main_with_harms_writes_the_register_of_a_stored_play_with_no_round_and_prints_its_tables(

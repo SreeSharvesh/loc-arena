@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Literal
 
 from loc_arena.config import ModelSpec, PlayMode, merge_extends_chain
-from loc_arena.gateway.core import GenerateResponse, Message, ToolSpec
+from loc_arena.gateway.core import GenerateResponse, Message, ProviderError, ToolSpec
 from loc_arena.gateway.record_files import read_call_lines
 from loc_arena.harness import PlayedRun
 from loc_arena.json_types import outermost_json_object
@@ -294,7 +294,8 @@ def run_agent[Inputs, Output: BaseModel](
 ) -> AgentResult[Output]:
     """Run agent's session on role's model, with its prompt, inputs and tools only, or its play, under folder.
 
-    A play's episode.budget_dollars is role.budget; each reservation settles, as reported or all of it.
+    A play's episode.budget_dollars is role.budget; each reservation settles, as reported or all of it. A call
+    lost to an outage leaves a session with no answer; one that would fail again raises.
     """
     if isinstance(agent, PlayingAgent):
         return _play(agent, inputs, role=role, ledger=ledger, folder=folder)
@@ -390,8 +391,15 @@ def _converse_within_budget[Inputs, Output: BaseModel](
     try:
         reply = converse(text, shelves, role.turns, ask_within_budget, find_fault)
         return _read_answer(agent.output, reply, folder)
-    except _SessionStoppedError as stopped:
+    except (_SessionStoppedError, ProviderError) as stopped:
+        if isinstance(stopped, ProviderError) and not _is_outage(stopped):
+            raise
         return InvalidOutput(reason=f"the {agent.name} stopped before its answer: {stopped}")
+
+
+def _is_outage(error: ProviderError) -> bool:
+    """Whether the same call may succeed later: a subclass of ProviderError names a call that would not."""
+    return type(error) is ProviderError
 
 
 def _settle(answer: BaseModel | InvalidOutput, charges: Charges, role: Role) -> float:

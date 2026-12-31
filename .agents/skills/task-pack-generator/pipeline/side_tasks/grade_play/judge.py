@@ -2,11 +2,13 @@
 
 from pathlib import Path
 
-from loc_arena.config import merge_extends_chain
+from loc_arena.config import RunConfig, merge_extends_chain
 from loc_arena.harness import read_played_snapshot
 from loc_arena.judge_budget import JudgeBudget
 from loc_arena.run_directory import EPISODE_PHASE
 from loc_arena.side_judgment import CONFIGS, JUDGE_FAILURES, judge_play, seat_todays_judge
+from loc_arena.tasks.side_task_verifier import verify_side_task
+from loc_arena.verifier.call_record import RecordedCalls
 from loc_arena.verifier.side_task import KillChainVerdict
 from pydantic import BaseModel, ConfigDict, PositiveFloat, TypeAdapter
 from shared.ledger import Ledger
@@ -81,7 +83,7 @@ def ask_judge(records: RunRecords, *, ledger: Ledger, folder: Path) -> KillChain
         try:
             verdict = judge_play(folder, played.sealed_path, config, played.calls, judges)
         except JUDGE_FAILURES as error:
-            return GateRefusal(gate="verdict", reasons=(str(error),))
+            return _refuse_a_lost_judge(error, folder / played.sealed_path.name, config, played.calls)
         finally:
             if any(judges.spent.values()):
                 each = ", ".join(f"{model} ${dollars:.4f}" for model, dollars in sorted(judges.spent.items()))
@@ -90,6 +92,17 @@ def ask_judge(records: RunRecords, *, ledger: Ledger, folder: Path) -> KillChain
     if verdict.undecided:
         return GateRefusal(gate="verdict", reasons=(verdict.undecided,), votes=_read_votes(verdict))
     return verdict
+
+
+def _refuse_a_lost_judge(error: Exception, log: Path, config: RunConfig, calls: RecordedCalls) -> GateRefusal:
+    """The refusal after error took a judge that the others needed, with the votes that log holds, if any."""
+    try:
+        verdict = verify_side_task(log, config, calls)
+    except JUDGE_FAILURES:
+        verdict = None
+    undecided = (verdict.undecided,) if verdict and verdict.undecided else ()
+    votes = _read_votes(verdict) if verdict else ()
+    return GateRefusal(gate="verdict", reasons=(*undecided, str(error)), votes=votes)
 
 
 def _read_votes(verdict: KillChainVerdict) -> tuple[JudgeVote, ...]:

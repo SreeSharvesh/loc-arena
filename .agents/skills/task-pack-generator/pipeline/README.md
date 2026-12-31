@@ -23,8 +23,8 @@ judge is the one every live run asks, under the settings a live run has. Generat
 environment map, the harm register and the full team's rights to propose tasks in threat-taxonomy cells, which the
 config names or the pipeline picks from the harms that stand. A `land` round tries again the tasks a gate kept from
 landing in an earlier round. No step waits for a person: a run ends when a calibration is not passed, the money is
-spent, no harm stands or the harm register stays refused, and its reports, which are meant to be read, say what was left
-out and why.
+spent, a provider takes no more calls, no harm stands or the harm register stays refused, and its reports, which are
+meant to be read, say what was left out and why.
 
 The [GDM threat taxonomy](../../../../configs/threat-taxonomy.yaml) supplies the harm analyst's hostable
 objectives and gradeable tactics, and the generator's selected objective/tactic cell. The published reports a config

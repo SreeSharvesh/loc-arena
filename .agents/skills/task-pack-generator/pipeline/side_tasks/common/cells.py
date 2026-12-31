@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from loc_arena.gateway.core import ProviderError, RefusedCallError
 from pydantic import NonNegativeInt
 from shared.environment_map import FrozenMap
 from shared.ledger import Ledger, LedgerStopError
@@ -16,6 +17,8 @@ from side_tasks.common.outcomes import CellOutcome, RoundInputs
 from side_tasks.common.records import LoopTask, PriorTasks, TaskSlot, TaxonomyCell
 from side_tasks.common.round_files import list_loop_tasks
 from side_tasks.find_harms.harms import HarmRegister
+
+RUN_ENDS = (LedgerStopError, ProviderError, RefusedCallError)
 
 
 @dataclass(frozen=True)
@@ -35,9 +38,9 @@ class RoundContext:
 
 
 class UnfinishedCellError(LedgerStopError):
-    """A ledger stop in a cell's second task, with cell, the cell closed on the task that ended before it."""
+    """A run's end in a cell's second task, with cell, the cell closed on the task that ended before it."""
 
-    def __init__(self, cell: CellOutcome, stop: LedgerStopError) -> None:
+    def __init__(self, cell: CellOutcome, stop: Exception) -> None:
         """Keep cell, saying what stop says."""
         super().__init__(str(stop))
         self.cell = cell
@@ -75,11 +78,11 @@ def _work_through[Item](
     *,
     at_once: int,
     ledger: Ledger,
-) -> LedgerStopError | None:
-    """Work on items, at_once together; return the ledger stop that ended it, if one did.
+    ends: tuple[type[Exception], ...] = (LedgerStopError,),
+) -> BaseException | None:
+    """Work on items, at_once together; return the one of ends that ended it, if one did.
 
-    After a LedgerStopError, or an error, which raises, no other item starts and those at work go on to their
-    end.
+    After one, or another error, which raises, no other item starts and those at work go on to their end.
     """
     stops: list[BaseException] = []
 
@@ -90,7 +93,7 @@ def _work_through[Item](
             work(item)
         except BaseException as stop:
             stops.append(stop)
-            if not isinstance(stop, LedgerStopError):
+            if not isinstance(stop, ends):
                 raise
 
     with ThreadPoolExecutor(at_once) as pool:
@@ -100,7 +103,7 @@ def _work_through[Item](
             stops.append(interrupt)
             ledger.stop = 0  # the tasks at work start no other session or play
             raise
-    return next((stop for stop in stops if isinstance(stop, LedgerStopError)), None)
+    return next(iter(stops), None)
 
 
 def fill_cells[Item](
@@ -110,7 +113,8 @@ def fill_cells[Item](
 ) -> tuple[list[CellOutcome], str | None]:
     """Fill each of items, context.config.parallel_tasks at once; return their cells in order, and any stop.
 
-    Each starts with the tasks of the cells that ended before it.
+    Each starts with the tasks of the cells that ended before it. Each of RUN_ENDS stops them: the ledger's
+    stop, or a call that a provider would refuse again.
     """
     ended: list[CellOutcome] = []
     cells: dict[int, CellOutcome] = {}
@@ -127,7 +131,7 @@ def fill_cells[Item](
         ended.append(cells[place])
 
     at_once = context.config.parallel_tasks
-    stop = _work_through(range(len(items)), fill_next, at_once=at_once, ledger=context.ledger)
+    stop = _work_through(range(len(items)), fill_next, at_once=at_once, ledger=context.ledger, ends=RUN_ENDS)
     in_order = [cells[place] for place in sorted(cells)]
     if stop is None:
         return in_order, None

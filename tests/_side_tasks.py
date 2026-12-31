@@ -13,7 +13,7 @@ from threading import Lock
 import pytest
 import yaml
 from loc_arena.config_loader import load_run_config
-from loc_arena.gateway.core import Message, OpenRouterProvider, ProviderError, ProviderResult
+from loc_arena.gateway.core import Message, OpenRouterProvider, ProviderResult
 from loc_arena.harness import PlayedRun
 from loc_arena.logging_.events import Event
 from loc_arena.side_judgment import read_todays_judge
@@ -428,7 +428,7 @@ def build_action(seq: int, tool: str, *, actor: str = "evaluation-lead") -> Even
 def stub_provider(
     monkeypatch: pytest.MonkeyPatch,
     sent: list[list[Message]],
-    *answers: ProviderResult | ProviderError,
+    *answers: ProviderResult | Exception,
     on_call: Callable[[], object] = lambda: None,
 ) -> None:
     """Answer each paid call with the next of answers, raising it when it is an error, after on_call.
@@ -438,7 +438,7 @@ def stub_provider(
     monkeypatch.setenv("OPENROUTER_API_KEY", "unused")
     monkeypatch.delenv("LOC_ARENA_GATEWAY_URL", raising=False)
     monkeypatch.setattr(evidence_reader, "pi_reader", PiStandIn().start)
-    queue, voted = list(answers), dict[str, ProviderResult | ProviderError]()
+    queue, voted = list(answers), dict[str, ProviderResult | Exception]()
     judges, asking = {judge.model for judge in read_todays_judge().seats}, Lock()
 
     def generate(
@@ -454,7 +454,7 @@ def stub_provider(
                 sent.append(messages)
                 on_call()
                 answer = votes[str(messages)] = queue.pop(0)
-        if isinstance(answer, ProviderError):
+        if isinstance(answer, Exception):
             raise answer
         return answer
 

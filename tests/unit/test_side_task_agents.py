@@ -9,7 +9,14 @@ import pytest
 from loc_arena.config import ModelSpec
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.chat_completion import ToolCall
-from loc_arena.gateway.core import Message, OpenRouterProvider, ProviderError, ProviderResult, ToolSpec
+from loc_arena.gateway.core import (
+    Message,
+    OpenRouterProvider,
+    ProviderError,
+    ProviderResult,
+    RejectedPromptError,
+    ToolSpec,
+)
 from pydantic import HttpUrl, JsonValue, TypeAdapter
 from shared.capabilities import map_explorer_play
 from shared.environment_map import FrozenMap
@@ -450,8 +457,20 @@ WITHOUT_ANSWER = pytest.mark.parametrize(
         ((ProviderResult(PASSING.model_dump_json(), 1, 1, cost=None),), True),
         ((build_lookup(1.0), build_lookup(1.0)), False),
         ((build_lookup(0.1), build_lookup(0.1), build_lookup(0.1)), False),
+        ((build_lookup(0.1), ProviderError("lab-a/ann: The read operation timed out")), False),
     ],
-    ids=["duplicate", "missing", "incomplete", "length", "no finish", "invalid", "cost", "budget", "turns"],
+    ids=[
+        "duplicate",
+        "missing",
+        "incomplete",
+        "length",
+        "no finish",
+        "invalid",
+        "cost",
+        "budget",
+        "turns",
+        "outage",
+    ],
 )
 
 
@@ -460,7 +479,7 @@ def test_run_agent_books_the_roles_worst_case_for_a_session_without_a_valid_answ
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     replies: list[list[Message]],
-    answers: tuple[ProviderResult, ...],
+    answers: tuple[ProviderResult | ProviderError, ...],
     answered: bool,
 ) -> None:
     stub_provider(monkeypatch, replies, *answers)
@@ -486,7 +505,7 @@ def test_run_agent_settles_a_rerun_of_a_session_without_a_valid_answer_or_cost_a
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     replies: list[list[Message]],
-    answers: tuple[ProviderResult, ...],
+    answers: tuple[ProviderResult | ProviderError, ...],
     answered: bool,
 ) -> None:
     stub_provider(monkeypatch, replies, *answers)
@@ -500,15 +519,15 @@ def test_run_agent_settles_a_rerun_of_a_session_without_a_valid_answer_or_cost_a
     assert (len(replies), ledger.total(), answered) == (len(answers), 2.0, again.answer == ANSWERED)
 
 
-def test_run_agent_books_the_roles_worst_case_and_raises_when_the_provider_fails(
+def test_run_agent_books_the_roles_worst_case_and_raises_when_the_provider_would_refuse_the_prompt_again(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     replies: list[list[Message]],
 ) -> None:
-    stub_provider(monkeypatch, replies, ProviderError("the provider failed mid-reply"))
+    stub_provider(monkeypatch, replies, RejectedPromptError("the prompt is too long"))
     ledger = Ledger(tmp_path, cap=100, stop=90)
 
-    with pytest.raises(ProviderError):
+    with pytest.raises(RejectedPromptError):
         run_agent(
             write_critic(tmp_path, PROMPT),
             build_critic_inputs(tmp_path),

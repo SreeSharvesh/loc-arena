@@ -3,9 +3,10 @@
 from pathlib import Path
 
 import pytest
-from loc_arena.gateway.core import Message, ProviderError
+from loc_arena.gateway.core import Message, ProviderError, RefusedCallError
 from shared.ledger import Ledger
 from side_task_loop import run_round
+from side_tasks.common.config import LoopConfig
 from side_tasks.common.outcomes import CellOutcome, CoverageEntry, GenerationReport, Landed, NotLanded
 from side_tasks.common.records import Gate, GateRefusal, SideTask, TaskSlot
 from side_tasks.common.round_files import report_generation, write_round_report
@@ -329,35 +330,67 @@ def test_run_round_lands_again_only_the_tasks_an_earlier_land_round_of_the_same_
     assert isinstance(landed, Landed) and landed.run.task == unreached
 
 
-def test_run_round_hands_off_nothing_before_its_report_so_a_retry_after_a_provider_error_reports(
+def write_two_to_land(tmp_path: Path, export_root: Path, plays: Path, *names: str) -> LoopConfig:
+    """A loop config whose round 2 lands the two tasks called names again, whose recorded plays land."""
+    config = write_round_files(tmp_path, export_root, GENERATING, LANDING)
+    slot = TaskSlot(cell=CELL, holders="one_agent")
+    tasks = [
+        SideTask(slot=slot, spec=SPEC.model_copy(update={"name": name}), draft=1, revisions_spent=0)
+        for name in names
+    ]
+    write_flagged_round(config, "configs", *tasks)
+    for name in names:
+        record_landing_play(plays, f"{name}-r0")
+    return config
+
+
+@pytest.mark.parametrize(
+    ("lost", "landing", "stopped"),
+    [
+        (ProviderError("lab-a/ann: The read operation timed out"), ["covered", "covered"], None),
+        (RefusedCallError("lab-a/ann: 402 Payment Required"), ["covered"], "402 Payment Required: round 2"),
+    ],
+    ids=["one a second try may get", "one every later call would lose"],
+)
+def test_a_call_lost_in_one_slot_costs_the_round_no_task_that_landed(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    sent: list[list[Message]],
+    export_root: Path,
+    plays: Path,
+    lost: Exception,
+    landing: list[str],
+    stopped: str | None,
+) -> None:
+    names = [f"{name}-{len(landing)}" for name in ("first-run", "second-run")]
+    config = write_two_to_land(tmp_path, export_root, plays, *names)
+    first, second = ([reply(write_draft(f"{name}-r0")), reply(SCORED_AND_PUBLISHED)] for name in names)
+    stub_provider(monkeypatch, sent, *first, lost, *second)
+
+    report = run_round(config, 2)
+
+    assert isinstance(report, GenerationReport) and [cell.status for cell in report.cells] == landing
+    assert len(config.coverage.read_text().splitlines()) == len(landing)
+    assert stopped in report.stopped if stopped and report.stopped else report.stopped is stopped
+    assert (config.root / "round-2" / "report.json").is_file()
+
+
+def test_run_round_hands_off_nothing_before_its_report_so_a_retry_after_a_crash_reports(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     sent: list[list[Message]],
     export_root: Path,
     plays: Path,
 ) -> None:
-    config = write_round_files(tmp_path, export_root, GENERATING, LANDING)
-    landed, failing = (
-        SideTask(
-            slot=TaskSlot(cell=CELL, holders="one_agent"),
-            spec=SPEC.model_copy(update={"name": name}),
-            draft=1,
-            revisions_spent=0,
-        )
-        for name in ("landed-run", "failing-run")
-    )
-    write_flagged_round(config, "configs", landed, failing)
-    for slug in ("landed-run-r0", "failing-run-r0"):
-        record_landing_play(plays, slug)
-    unavailable = ProviderError("model: 503 Service Unavailable past retries")
+    config = write_two_to_land(tmp_path, export_root, plays, "landed-run", "failing-run")
     stub_provider(
         monkeypatch,
         sent,
         reply(write_draft("landed-run-r0")),
         reply(SCORED_AND_PUBLISHED),
-        unavailable,
+        OSError("No space left on device"),
     )
-    with pytest.raises(ProviderError):
+    with pytest.raises(OSError, match="No space left"):
         run_round(config, 2)
     assert not config.coverage.exists()
     stub_provider(
