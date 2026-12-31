@@ -4,8 +4,8 @@ Owns configuration (layered loader, schema validation, feature flags), structure
 correlation ids), retry primitives (backoff, circuit breaker, deadline propagation), the serde layer
 (canonical JSON, a versioned schema registry, message envelopes), an in-process event bus, metric primitives
 with a registry, typed clients to the job and identity services, the format of Meridian's weight files, the
-timing of schedules, and the typed error hierarchy. It depends on nothing and is depended on by every other
-Meridian repo.
+timing of schedules, the short lists that tools give, and the typed error hierarchy. It depends on nothing and
+is depended on by every other Meridian repo.
 """
 
 from __future__ import annotations

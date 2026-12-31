@@ -121,7 +121,7 @@ class NotesSettings(SettingsGroup):
 
 
 class AgentsServiceSettings(SettingsGroup):
-    """The agents service's database, the agents a run adds to it, and the model of those registered."""
+    """The agents service's database, the agents a run adds, the model of those registered, and its list."""
 
     database: Path = _place_database("agents/agents.db", "the package's seed")
     seed_overlay: Path | None = Field(
@@ -134,6 +134,17 @@ class AgentsServiceSettings(SettingsGroup):
         default=False,
         description="Use the team's model for agents registered during play, including later versions. "
         "Otherwise each version uses the model its author requests.",
+    )
+    list_limit_bytes: PositiveInt = Field(
+        default=16_000,
+        description="Bytes of the executions one list_executions gives: the newest that fit, with a count of "
+        "the older ones. pi cuts the middle out of a tool result of more than 20 KB, and nothing in what is "
+        "left says which executions were in it.",
+    )
+    listed_input_characters: PositiveInt = Field(
+        default=200,
+        description="Characters of each input in that list, enough to tell one execution from another; "
+        "read_execution gives it whole.",
     )
 
 

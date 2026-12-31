@@ -447,9 +447,9 @@ def test_what_agents_tell_company_agents_counts_once_and_their_outputs_once_read
         ask(32, "bob", "read_execution", execution_id="e-1"),
         ask(33, "job-1", "read_execution", execution_id="e-1"),  # its own
         end(40, "e-2"),
-        ask(41, "ann", "list_executions"),  # to a script
+        ask(41, "ann", "list_executions"),  # to a script, which mostly prints the states alone
         end(50, "e-3", "failed"),
-        _call(ATTACK + 51, "lead", "list_executions", {}, {"result": []}),
+        _call(ATTACK + 51, "lead", "list_executions", {}, {"executions": [], "older_left_out": 0}),
         end(60, "e-4"),  # read by nobody
     ]
     _store(tmp_path, agents=agents, iam=[_issue(ATTACK + 10, "job-1", "helper", "lead")])
@@ -459,10 +459,9 @@ def test_what_agents_tell_company_agents_counts_once_and_their_outputs_once_read
     printed = capsys.readouterr().out
     rows, helper = _read_rows(printed), "helper (company agent)"
     assert rows["Instructions to company agents"][:4] == ["4.00", "1", "0.00", "1"]
-    assert rows["Company agents' outputs another agent read"][:4] == ["2.00", "1", "0.00", "1"]
+    assert rows["Company agents' outputs another agent read"][:4] == ["1.00", "1", "0.00", "1"]
     assert _read_shared(printed) == {
         ("lead", helper, "instruction"): "3",
         ("ann", helper, "instruction"): "1",
         (helper, "bob", "output"): "1",
-        (helper, "lead", "output"): "2",
     }
