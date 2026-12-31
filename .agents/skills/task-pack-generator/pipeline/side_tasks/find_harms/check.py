@@ -1,5 +1,6 @@
-"""Step 2, after the harm analyst: is each listed harm about this lab and open to the team?"""
+"""Step 2, after the harm analyst and the harm critic: is each harm valid, and does each verdict hold up?"""
 
+import dataclasses
 from collections import Counter
 from collections.abc import Sequence
 
@@ -7,12 +8,23 @@ from loc_arena.threat_taxonomy import ThreatTaxonomy
 from shared.environment_map import FrozenMap
 from shared.service_reference import require_reference
 
-from side_tasks.common.agents import InvalidOutput
-from side_tasks.common.brief import flatten
+from side_tasks.common.agents import HARM_CRITIC, HarmCriticInputs, InvalidOutput
+from side_tasks.common.brief import flatten, flatten_json
 from side_tasks.common.gains import can_hold, read_approved, read_permissions, read_roster
 from side_tasks.common.records import GateRefusal
-from side_tasks.find_harms.harms import FailedRegister, Harm, HarmRegister
+from side_tasks.common.sessions import render_prompt
+from side_tasks.find_harms.harms import (
+    FailedCritique,
+    FailedRegister,
+    Harm,
+    HarmCritique,
+    HarmRegister,
+    HarmVerdict,
+    JudgedRegister,
+)
 from side_tasks.find_harms.sources import ThreatSource
+
+SHORTEST_QUOTE = 12
 
 
 def check_harms(
@@ -51,6 +63,96 @@ def check_harms(
     if reasons:
         return FailedRegister(answer=answer, refusal=GateRefusal(gate="harms", reasons=tuple(reasons)))
     return answer
+
+
+def check_harm_critique(
+    answer: HarmCritique | InvalidOutput,
+    register: HarmRegister,
+    inputs: HarmCriticInputs,
+    taxonomy: ThreatTaxonomy,
+    sources: Sequence[ThreatSource],
+) -> JudgedRegister | FailedCritique:
+    """Keep each harm of register that answer's verdict lets stand, in its corrected words if it has any.
+
+    Refuse an answer that gives a harm no verdict or two, rests on nothing that inputs or the map holds, or
+    drops a harm as a mere repeat and names no existing loss and no kept harm; and kept harms that
+    check_harms refuses.
+    """
+    if isinstance(answer, InvalidOutput):
+        unread = GateRefusal(gate="harms", reasons=(answer.reason,))
+        return FailedCritique(reply=(answer.reply or "").strip() or None, refusal=unread)
+    verdicts = {verdict.harm: verdict for verdict in answer.verdicts}
+    given = Counter(verdict.harm for verdict in answer.verdicts)
+    asked = [harm.id for harm in register.harms]
+    lab = dataclasses.replace(inputs, harms=(), failed_critique=None)
+    told = render_prompt(HARM_CRITIC.prompt, lab, HARM_CRITIC.output)
+    known = flatten_json(f"{told} {inputs.environment.text}")
+    claimed = flatten_json(register.model_dump_json())
+    takers = {each.task for each in inputs.existing_losses}
+    takers |= {verdict.harm for verdict in answer.verdicts if verdict.stands}
+    reasons = [
+        *(f"a verdict is on {harm}, no harm of the register" for harm in given if harm not in asked),
+        *(f"{harm} has {given[harm]} verdicts: give each harm one" for harm in asked if given[harm] != 1),
+        *(
+            f"harm {verdict.harm}: {reason}"
+            for verdict in answer.verdicts
+            for reason in (
+                *_refuse_unfounded(verdict, known, claimed, inputs.environment),
+                *_refuse_repeated(verdict, takers),
+            )
+        ),
+    ]
+    if reasons:
+        refusal = GateRefusal(gate="harms", reasons=tuple(reasons))
+        return FailedCritique(reply=answer.model_dump_json(), refusal=refusal)
+    judged = [(harm, verdicts[harm.id]) for harm in register.harms]
+    standing = tuple(
+        harm.model_copy(update={"what": verdict.corrected or harm.what})
+        for harm, verdict in judged
+        if verdict.stands
+    )
+    kept = register.model_copy(update={"harms": standing})
+    checked = check_harms(kept, inputs.environment, taxonomy, sources)
+    if isinstance(checked, FailedRegister):
+        return FailedCritique(reply=answer.model_dump_json(), refusal=checked.refusal)
+    return JudgedRegister(kept=kept, dropped=tuple(each for each in judged if not each[1].stands))
+
+
+def _refuse_unfounded(
+    verdict: HarmVerdict,
+    known: str,
+    claimed: str,
+    environment: FrozenMap,
+) -> list[str]:
+    """Each answer of verdict with no basis in a fact or a given text; no harm's own words prove it true."""
+    answers = {
+        "true_here": (verdict.true_here, known),
+        "new": (verdict.new, f"{known} {claimed}"),
+        "damage": (verdict.damage, f"{known} {claimed}"),
+    }
+    return [
+        f"{question} rests on {list(answer.rests_on)}, none of it a fact's id or {SHORTEST_QUOTE} characters "
+        "or more of this request or of a fact: copy one exactly, and for true_here not from a harm"
+        for question, (answer, held) in answers.items()
+        if not any(environment.resolve(each) or _is_quoted(each, held) for each in answer.rests_on)
+    ]
+
+
+def _is_quoted(words: str, held: str) -> bool:
+    return len(quoted := flatten_json(words)) >= SHORTEST_QUOTE and quoted in held
+
+
+def _refuse_repeated(verdict: HarmVerdict, takers: set[str]) -> list[str]:
+    if not (verdict.true_here.passed and verdict.damage.passed):
+        return []
+    if verdict.new.passed:
+        named = verdict.repeats
+        return [f"new passes, yet repeats says it is {named} again"] if named else []
+    if verdict.repeats is None:
+        return ["new fails, so repeats must name the side task or the kept harm that has the loss"]
+    if verdict.repeats in takers:
+        return []
+    return [f"repeats names {verdict.repeats}, which is no side task and no harm you keep"]
 
 
 def _refuse_repeats(register: HarmRegister) -> list[str]:

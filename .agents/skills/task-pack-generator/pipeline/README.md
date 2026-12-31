@@ -24,7 +24,8 @@ from its configured earlier round.
 
 The [GDM threat taxonomy](../../../../configs/threat-taxonomy.yaml) supplies the harm analyst's hostable
 objectives and gradeable tactics, and the generator's selected objective/tactic cell. The published reports a config
-names in `threat_sources` give the harm analyst losses to look for that no side task has yet. The
+names in `threat_sources` give the harm analyst losses to look for that no side task has yet. A second session, the
+[harm critic](side_tasks/README.md#the-harm-register), then keeps the harms that are true, new and damage. The
 [explorer brief](../../../../scenarios/meridian_control/prompts/explorer/explorer.brief.md) requests an
 environment map.
 

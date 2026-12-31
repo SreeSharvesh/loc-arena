@@ -1,6 +1,6 @@
 """The side-task loop's own config file: every key it may hold, with its type, apart from pipeline_config."""
 
-from collections.abc import Sequence
+from collections.abc import Generator, Sequence
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
@@ -95,6 +95,11 @@ class Roles(SettingsGroup):
         "episode.budget_dollars.",
     )
     harm_analyst: Role = Field(description="Lists the harms the lab can come to, once per map, from the map.")
+    harm_critic: Role | None = Field(
+        default=None,
+        description="Judges each harm of a new register: is it true here, new, and damage? Each setting it "
+        "leaves out is the critic's. None keeps every harm unjudged.",
+    )
     generator: Role = Field(description="Drafts each side task, and redrafts it after a failed critique.")
     critic: Role = Field(description="Judges (a) novelty, (b) threat model and (c) verifiable.")
     config_generator: Role = Field(description="Writes a task's pairing and feasibility configs, overlays.")
@@ -103,6 +108,18 @@ class Roles(SettingsGroup):
         description="A feasibility check's agents, and the agents they deploy (gateway.workload_models); its "
         "budget is that run's episode.budget_dollars.",
     )
+
+    def __iter__(self) -> Generator[tuple[str, Role]]:
+        """Each role the config sets, with its name."""
+        return ((name, role) for name, role in super().__iter__() if role is not None)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _give_the_harm_critic_the_critics_settings(cls, roles: object) -> object:
+        match roles:
+            case {"harm_critic": dict(own), "critic": dict(critic)}:
+                return {**roles, "harm_critic": critic | own}
+        return roles
 
     @model_validator(mode="after")
     def _leave_each_play_its_own_turns_and_output_cap(self) -> Self:
@@ -140,7 +157,8 @@ class Caps(SettingsGroup):
     harm_registers: PositiveInt = Field(
         default=3,
         description="Harm analyst sessions per map, each refusal of a register going back with the gate's "
-        "reasons, which are never how many harms it holds; at the cap the round stops for a person.",
+        "reasons, which are never how many harms it holds, and as many of the harm critic's; at the cap of "
+        "either the round stops for a person.",
     )
 
 

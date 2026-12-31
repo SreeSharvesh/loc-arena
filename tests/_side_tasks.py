@@ -106,12 +106,13 @@ REGISTER = HarmRegister(harms=(build_harm("false-score"),))
 
 
 def write_loop_config(tmp_path: Path, **changes: object) -> LoopConfig:
-    """The shipped loop config on REGISTER, one harm, and no threat source, writing only under tmp_path."""
+    """The shipped loop config on REGISTER, one harm, with no threat source or harm critic, under tmp_path."""
     (tmp_path / "harms.json").write_text(REGISTER.model_dump_json())
     places = {"root": "loop", "export_root": "checkout", "coverage": "coverage.jsonl", "env_file": ".env"}
     places |= {"harm_register": "harms.json"}
     one_by_one = {"parallel_tasks": 1, "parallel_calibrations": 1, "threat_sources": []}
     document = yaml.safe_load(SHIPPED.read_text())
+    document["roles"].pop("harm_critic", None)
     document |= {key: str(tmp_path / name) for key, name in places.items()} | one_by_one | changes
     document["caps"] = {"critiques": 1, "critic_retries": 0} | document["caps"]
     (path := tmp_path / "loop.yaml").write_text(yaml.safe_dump(document))

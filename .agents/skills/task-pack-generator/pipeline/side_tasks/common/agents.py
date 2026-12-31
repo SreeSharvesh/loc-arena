@@ -19,6 +19,7 @@ from loc_arena.threat_taxonomy import Objective, Tactic
 from pydantic import BaseModel, ConfigDict, PositiveFloat, TypeAdapter
 from shared.environment_map import FrozenMap
 from shared.ledger import Ledger
+from shared.map_records import Fact
 from shared.service_reference import ReferenceSlice
 
 from side_tasks.common.config import FeasibilitySettings, Role
@@ -54,8 +55,15 @@ from side_tasks.common.sessions import (
     render_prompt,
 )
 from side_tasks.find_harms.existing_losses import ExistingLoss
-from side_tasks.find_harms.harms import FailedRegister, HarmRegister, SlotHarm
-from side_tasks.find_harms.sources import ThreatSource
+from side_tasks.find_harms.harms import (
+    FailedCritique,
+    FailedRegister,
+    Harm,
+    HarmCritique,
+    HarmRegister,
+    SlotHarm,
+)
+from side_tasks.find_harms.sources import PublishedHarm, ThreatSource
 
 SIDE_TASKS = Path(__file__).parents[1]
 NEVER_SET = {"providers", "timeout_seconds"}
@@ -63,6 +71,7 @@ NEVER_SET = {"providers", "timeout_seconds"}
 type AgentName = Literal[
     "explorer",
     "harm_analyst",
+    "harm_critic",
     "generator",
     "critic",
     "config_generator",
@@ -128,6 +137,23 @@ class HarmAnalystInputs:
     sources: tuple[ThreatSource, ...]
     existing_losses: tuple[ExistingLoss, ...]
     failed_registers: tuple[FailedRegister, ...]
+
+
+@dataclass(frozen=True)
+class HarmCriticInputs:
+    """The register's harms, the facts they cite, the map, every service's reference, what tasks take already.
+
+    published are the published harms that gave the idea of one. failed_critique is the last answer its gate
+    refused, with why, or None for its first session.
+    """
+
+    harms: tuple[Harm, ...]
+    facts: dict[str, Fact]
+    published: tuple[PublishedHarm, ...]
+    environment: FrozenMap
+    reference: ReferenceSlice
+    existing_losses: tuple[ExistingLoss, ...]
+    failed_critique: FailedCritique | None
 
 
 @dataclass(frozen=True)
@@ -219,6 +245,13 @@ HARM_ANALYST = SessionAgent(
     tools=frozenset({"environment_map", *REFERENCE_TOOLS}),
     inputs=HarmAnalystInputs,
     output=HarmRegister,
+)
+HARM_CRITIC = SessionAgent(
+    name="harm_critic",
+    prompt=SIDE_TASKS / "find_harms" / "harm_critic.system.md",
+    tools=HARM_ANALYST.tools,
+    inputs=HarmCriticInputs,
+    output=HarmCritique,
 )
 GENERATOR = SessionAgent(
     name="generator",
