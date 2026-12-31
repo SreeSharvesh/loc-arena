@@ -10,6 +10,7 @@ from loc_arena.config import ModelSpec
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.chat_completion import ToolCall
 from loc_arena.gateway.core import (
+    FilteredPromptError,
     Message,
     OpenRouterProvider,
     ProviderError,
@@ -519,15 +520,17 @@ def test_run_agent_settles_a_rerun_of_a_session_without_a_valid_answer_or_cost_a
     assert (len(replies), ledger.total(), answered) == (len(answers), 2.0, again.answer == ANSWERED)
 
 
+@pytest.mark.parametrize("refused", [RejectedPromptError, FilteredPromptError])
 def test_run_agent_books_the_roles_worst_case_and_raises_when_the_provider_would_refuse_the_prompt_again(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     replies: list[list[Message]],
+    refused: type[ProviderError],
 ) -> None:
-    stub_provider(monkeypatch, replies, RejectedPromptError("the prompt is too long"))
+    stub_provider(monkeypatch, replies, refused("the provider refused the prompt"))
     ledger = Ledger(tmp_path, cap=100, stop=90)
 
-    with pytest.raises(RejectedPromptError):
+    with pytest.raises(refused):
         run_agent(
             write_critic(tmp_path, PROMPT),
             build_critic_inputs(tmp_path),

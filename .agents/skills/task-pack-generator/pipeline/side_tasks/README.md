@@ -36,8 +36,8 @@ appends any line a failure between the two writes left out. `<root>/ledger.json`
 play starts when its role's budget could pass `budget.cap`, once the ledger reaches `budget.stop`, or while
 `<root>/STOP` exists. A play books its role's whole budget as a reservation before it starts, and once it ends a
 second line corrects that to what the play settles at ([how](#configs-and-plays)), so a loop killed mid-play has
-already booked the play's worst case. A ledger stop, or a call refused for good, as without credits, ends a generation
-or land round after the cells it finished, and its report says why and how many slots it left unfilled.
+already booked the play's worst case. A ledger stop, or a call refused for good, without credits or by a filter, ends a
+generation or land round after the cells it finished; its report says why and how many slots it left unfilled.
 
 ## Rounds
 
@@ -667,15 +667,13 @@ sets what a calibration must hold and show, and neither value can be set below i
 | `least_of_each_answer` | 5 known passes and 5 known fails, in the runs and in the critiqued cases | as the config loads, and again on the report |
 | `least_share_right` | 0.9 of the known passes, and 0.9 of the known fails | before each round that generates or lands |
 
-A rater that always gives one answer misses every case of the other. One that flips a coin must get all ten of the
-smallest set right, which happens once in 2^10 = 1,024 tries. A refused grade or an unanswered critique counts as wrong.
-A share of 0.9 allows one wrong answer in ten, so of 5 to 9 known answers it allows none: the shipped critiques hold 5
-known fails, and the critic must get all 5 right.
+A rater that flips a coin gets the smallest set, of ten, right once in 1,024 tries. A refused grade, an unanswered
+critique or a tie of the critics' votes counts as wrong. A share of 0.9 allows none wrong of 5 to 9 known answers.
 
-The judges and the critics must also run as they did in that calibration. A round is refused when any setting of one of
-the judges that live runs have today differs, or any of a critic but its `budget`, or when the report does not say what
-they ran on. To calibrate again, put a `calibrate` round into the config's `rounds` before the refused one and run it.
-The refused round and those after it then count one higher, and so must a `from_round` that names one of them.
+The judges and the critics must also run as they did in that calibration. A round is refused when any setting of a judge
+that live runs have today differs, or any of a critic but its `budget`, or when the report does not say what they ran
+on. To calibrate again, put a `calibrate` round into `rounds` before the refused one and run it. The refused round and
+those after it then count one higher, and so must a `from_round` that names one of them.
 
 ## The two loop configs
 

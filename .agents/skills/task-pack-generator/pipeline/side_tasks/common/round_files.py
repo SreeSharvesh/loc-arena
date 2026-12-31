@@ -405,10 +405,16 @@ def _read_calls(critique: Critique) -> dict[Criterion, bool | None]:
 
 
 def matches_expected(calibration: CriticCalibration) -> bool:
-    """Whether the critique gives the verdict expected on each criterion its case names."""
+    """Whether the critique gives the verdict expected on each criterion its case names.
+
+    A tie of its votes, which fails a draft, matches neither verdict.
+    """
     verdicts = _index_by_criterion(calibration.critique.verdicts)
+    votes = [_index_by_criterion(vote.answer) for vote in calibration.critique.votes if vote.answer]
     return all(
-        verdicts[criterion].passed == passed for criterion, passed in calibration.case.expected.items()
+        verdicts[criterion].passed == passed
+        and not (votes and 2 * sum(vote[criterion].passed for vote in votes) == len(votes))
+        for criterion, passed in calibration.case.expected.items()
     )
 
 

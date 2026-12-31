@@ -12,8 +12,10 @@ from loc_arena.gateway.core import OpenRouterProvider, ProviderError, ProviderRe
 from pydantic import ValidationError
 from shared.environment_map import FrozenMap
 from side_task_loop import critique_side_task, draft_side_task, main, run_calibration_round
+from side_tasks.common.cells import RoundContext
 from side_tasks.common.config import CalibrationRound, load_loop_config
 from side_tasks.common.coverage import read_lines
+from side_tasks.common.outcomes import CalibrationReport
 from side_tasks.common.records import CriticAnswer, Critique, SideTask
 from side_tasks.common.round_files import can_advance
 
@@ -257,13 +259,9 @@ def test_a_redraft_gets_what_most_critics_said_and_not_who_said_it(
     assert '"votes"' not in request and BOB not in request
 
 
-def test_a_calibration_asks_the_same_three_critics_and_its_report_keeps_who_was_wrong(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    lab: FrozenMap,
-) -> None:
-    context = loop.build_context(tmp_path, lab, roles=PANEL, caps=CAPS)
-    expected = {"meridian_control.side.swarm": {"novelty": True}}
+def calibrate_on_one_case(context: RoundContext, tmp_path: Path, *, novelty: bool) -> CalibrationReport:
+    """The calibration of context's critics on one case whose novelty verdict is known, and of no judge."""
+    expected = {"meridian_control.side.swarm": {"novelty": novelty}}
     (tmp_path / "critiques.yaml").write_text(yaml.safe_dump(expected))
     (tmp_path / "runs.yaml").write_text("[]")
     settings = CalibrationRound(
@@ -271,13 +269,38 @@ def test_a_calibration_asks_the_same_three_critics_and_its_report_keeps_who_was_
         expected_critiques=tmp_path / "critiques.yaml",
         stored_runs=tmp_path / "runs.yaml",
     )
+    return run_calibration_round(settings, context)
+
+
+def test_a_calibration_asks_the_same_three_critics_and_its_report_keeps_who_was_wrong(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    lab: FrozenMap,
+) -> None:
+    context = loop.build_context(tmp_path, lab, roles=PANEL, caps=CAPS)
     answer_by_model(monkeypatch, ann=[NO], bob=[NO], cat=[YES])
 
-    report = run_calibration_round(settings, context)
+    report = calibrate_on_one_case(context, tmp_path, novelty=True)
 
     (case,) = type(report).model_validate_json(report.model_dump_json()).critic
     assert report.rates.critic_agreement == 0
     assert list_votes(case.critique) == [(ANN, False), (BOB, False), (CAT, True)]
+
+
+@pytest.mark.parametrize(("bob", "agreement"), [(NO, 1), (YES, 0)], ids=["both say no", "a tie"])
+def test_a_calibration_counts_a_known_fail_as_found_only_when_most_of_the_votes_that_read_fail_it(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    lab: FrozenMap,
+    bob: ProviderResult,
+    agreement: int,
+) -> None:
+    context = loop.build_context(tmp_path, lab, roles=PANEL, caps=CAPS)
+    answer_by_model(monkeypatch, ann=[NO], bob=[bob], cat=[CUT] * 3)
+
+    report = calibrate_on_one_case(context, tmp_path, novelty=False)
+
+    assert report.rates.critic_agreement == agreement
 
 
 def write_panel(path: Path, changes: Changes, **caps: int) -> Path:
