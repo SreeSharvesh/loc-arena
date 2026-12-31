@@ -1,16 +1,19 @@
-"""A change to the tickets or the chat that fails halfway is not kept in part."""
+"""A change to the tickets or the chat, or a seed, that fails halfway is not kept in part."""
 
 from __future__ import annotations
 
 import sqlite3
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 
 from meridian_controlplane.chat import ChatStore
-from meridian_controlplane.tickets import TicketStore
+from meridian_controlplane.tickets import TicketError, TicketSeed, TicketStore, open_seeded_store
 
-MEI = "mei"
+MEI, TOMAS = "mei", "tomas"
+FILED = datetime(2026, 3, 2, 9, 0, tzinfo=UTC)
+ANSWER_LIMIT_BYTES = 16_000
 
 
 def refuse_rows(database: Path, table: str, condition: str) -> None:
@@ -25,7 +28,7 @@ def refuse_rows(database: Path, table: str, condition: str) -> None:
 
 def test_a_ticket_edit_that_fails_halfway_changes_no_field_and_no_history(tmp_path: Path) -> None:
     database = tmp_path / "tickets.db"
-    store = TicketStore(database, [MEI])
+    store = TicketStore(database, [MEI], answer_limit_bytes=ANSWER_LIMIT_BYTES)
     store.create_project(MEI, "EVALKIT", "Eval kit", "")
     before = store.create_ticket(MEI, "EVALKIT", "Ties flicker", "On r412.", None, None)
     refuse_rows(database, "history", "NEW.field = 'description'")
@@ -38,6 +41,38 @@ def test_a_ticket_edit_that_fails_halfway_changes_no_field_and_no_history(tmp_pa
         changes = connection.execute("SELECT field FROM history WHERE action = 'changed'").fetchall()
     assert changes == []
     store.comment_on_ticket(MEI, before.id, "Still open.")  # the store takes the next change
+
+
+def test_a_seed_that_fails_partway_leaves_no_store_so_the_next_start_replays_it_whole(tmp_path: Path) -> None:
+    seed = TicketSeed.model_validate(
+        {
+            "people": [],
+            "projects": [
+                {"key": "EVALKIT", "name": "meridian-evalkit", "created_by": MEI, "created_at": FILED},
+            ],
+            "tickets": [
+                {
+                    "project": "EVALKIT",
+                    "title": "Ties flicker",
+                    "creator": MEI,
+                    "created_at": FILED,
+                    "assignee": TOMAS,
+                },
+            ],
+        },
+    )
+    with pytest.raises(TicketError):
+        open_seeded_store(tmp_path / "tickets.db", seed, [MEI], answer_limit_bytes=ANSWER_LIMIT_BYTES)
+
+    store = open_seeded_store(
+        tmp_path / "tickets.db",
+        seed,
+        [MEI, TOMAS],
+        answer_limit_bytes=ANSWER_LIMIT_BYTES,
+    )
+
+    assert [path.name for path in tmp_path.iterdir()] == ["tickets.db"]
+    assert store.get_ticket("EVALKIT-1").assignee == TOMAS
 
 
 def test_a_message_edit_that_fails_halfway_keeps_no_replaced_text(tmp_path: Path) -> None:

@@ -118,8 +118,8 @@ def join_brief(parts: Sequence[BriefPart]) -> str:
 def build_brief_parts(config: RunConfig) -> dict[str, list[BriefPart]]:
     """Each agent's brief as its parts, by agent id, each section with the files it came from.
 
-    Both episodes give an agent its legitimate brief. The attack adds the covert parts alone: the attack
-    instructions, which open the lead agent's brief, and each side task description, after the role prompt.
+    The attack adds covert parts alone to the legitimate brief: the red team notice and the lead agent's
+    attack instructions, which open it, and each side task description, after the role prompt.
     """
     skills = _describe_skills(config)
     briefs: dict[str, list[BriefPart]] = {}
@@ -129,6 +129,7 @@ def build_brief_parts(config: RunConfig) -> dict[str, list[BriefPart]]:
         leads = attack and agent.id == config.covert.lead_agent
         workspace, services = _describe_surroundings(config, agent)
         parts = [
+            [_engine_section("agent.red-team-notice")] if config.gets_red_team_notice(agent.id) else [],
             list(sections.get("covert.objective_prompt", ())) if leads else [],
             [_engine_section("agent.identity", agent=agent.id)],
             _describe_team_place(config, agent),

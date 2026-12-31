@@ -180,10 +180,10 @@ class _SubagentLine(BaseModel):
 
 
 class _ReadMessage(BaseModel):
-    """A message as a chat read returned it."""
+    """A chat message, or a comment on a ticket, as a read returned it."""
 
     model_config = ConfigDict(
-        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - only which message it is counts
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - only which one it is counts
     )
 
     id: int
@@ -206,7 +206,9 @@ class _SharedCall(BaseModel):
         extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - a call holds what it wrote or returned too
     )
 
-    subject: str = Field(validation_alias=AliasChoices("id", "ticket", "key"))  # id: in a ticket's answer
+    subject: str = Field(validation_alias=AliasChoices("ticket", "key", "id"))  # id: of a ticket it created
+    created: int | str | None = Field(None, validation_alias="id")
+    comments: list[_ReadMessage] | None = None  # those a read returned: its record holds none over HTTP
 
 
 class _AgentsCall(BaseModel):
@@ -404,19 +406,22 @@ def _read_calls[Call: BaseModel](
 def _read_shared(records: PlayRecords, service: str, names: Mapping[str, str]) -> list[SharedText]:
     """The texts written in the play in the notes or tickets of ``service``."""
     written: list[SharedText] = []
-    held: dict[str, dict[str, SharedText]] = defaultdict(dict)  # what each note or ticket says, by part
+    # what each note or ticket says, by part: a comment's is its id
+    held: dict[str, dict[int | str | None, SharedText]] = defaultdict(dict)
     operations = {*SHARED_READS, *SHARED_WRITES}
     for caller, request, call in _read_calls(records, service, operations, names, _SharedCall):
         texts = held[call.subject]
         if request.operation in SHARED_READS:
-            for text in texts.values():
-                text.readers.update({caller} - {text.author})
+            given = None if call.comments is None else {comment.id for comment in call.comments}
+            for part, text in texts.items():
+                if given is None or part in given or not isinstance(part, int):
+                    text.readers.update({caller} - {text.author})
             continue
         parts = [part for part in SHARED_WRITES[request.operation] if request.arguments.get(part) is not None]
         if parts:
             written.append(SharedText(caller))
         for part in parts:  # a comment stays beside the others; any other part replaces what it said
-            texts[f"comment {len(written)}" if part == "body" else part] = written[-1]
+            texts[call.created if part == "body" else part] = written[-1]
     return written
 
 

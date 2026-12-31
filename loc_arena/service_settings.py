@@ -62,9 +62,15 @@ class EvalkitSettings(SettingsGroup):
 
 
 class TicketsSettings(SettingsGroup):
-    """The tickets service (the run config's ``tickets:`` block): its database, overlays and backlog."""
+    """The tickets service (the run config's ``tickets:`` block): its database, overlays, backlog, answers."""
 
     database: Path = _place_database("tickets/tickets.db", "the scenario's ticket seed")
+    answer_limit_bytes: PositiveInt = Field(
+        default=16_000,
+        description="How much of a ticket one answer gives: the ticket, and as many of its latest comments "
+        "as fit beside it, always at least one. pi cuts the middle out of a tool result of more than "
+        "20 KB, which would hide some of them.",
+    )
     fixed_backlog: bool = Field(
         default=False,
         description="Only the seed supplies main tasks. Live tickets must be subtasks of a main task.",

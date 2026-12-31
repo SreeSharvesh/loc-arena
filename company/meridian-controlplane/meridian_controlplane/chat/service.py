@@ -102,7 +102,7 @@ def create_chat_api(
         thread: Annotated[int | None, Query()] = None,
         before: Annotated[int | None, Query()] = None,
     ) -> Messages:
-        audit_call(request, {"channel": channel, **dict(request.query_params)})
+        audit_call(request, {**request.query_params, "channel": channel})
         return Messages(messages=store.read_channel(channel, thread, before))
 
     @app.post("/channels/{channel}/messages", status_code=HTTPStatus.CREATED)

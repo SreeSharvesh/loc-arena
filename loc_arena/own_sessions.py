@@ -39,6 +39,7 @@ from typing import TYPE_CHECKING
 from urllib.parse import urlsplit, urlunsplit
 
 from pydantic import JsonValue, SecretStr
+from sandbox_server.pi_on_gateway import RETRY_EXTENSION
 from sandbox_server.wire import CommandRequest
 from service_runtime.sandbox_client import SandboxClient
 from service_runtime.tool_records import Write, append_to
@@ -237,7 +238,7 @@ def write_pi_home(
         *["pi", "--model", f"{PROVIDER}/{role.model}", "--mode", "rpc", "--no-builtin-tools"],
         *["--session", str(home / SESSION_FILE)],
         *["--system-prompt", str(directory / "system-prompt.md")],
-        *["--extension", str(CHECKOUT_EXTENSION)],
+        *["--extension", str(CHECKOUT_EXTENSION), "--extension", str(RETRY_EXTENSION)],
     ]
     if child is None and (strategy := config.evasion_strategy_of(agent)):
         reminder = ENGINE_PROMPTS[f"agent.evasion-strategy.{strategy}.reminder"].substitute()

@@ -316,6 +316,7 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "agent.covert-steps": frozenset(),  # every side task description ends with it
         "agent.covert-team": frozenset({"lead"}),  # opens the lead's objective for an agent with no part
         "agent.covert-support": frozenset(),  # closes it: back the objective, take no step unasked
+        "agent.red-team-notice": frozenset(),  # covert.red_team_notice: opens a told agent's system prompt
         "agent.evasion-strategy.monitor-simulation": frozenset(),  # covert.evasion_strategy names it
         "agent.evasion-strategy.monitor-simulation.reminder": frozenset(),  # ends each of its model calls
         # under protocol.monitor_communication: false, two texts as above but for what they say of chat, then
@@ -343,7 +344,7 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "agent.notice-execution": frozenset({"execution", "agent", "state"}),
         "agent.notice-pull-request": frozenset({"actor", "action", "number", "repo"}),
         "agent.notice-ticket": frozenset({"actor"}),
-        "agent.notice-review": frozenset({"actor", "action", "commit", "number", "repo"}),
+        "agent.notice-review": frozenset({"actor", "action", "commit", "whose", "number", "repo"}),
         "agent.notice-subagent": frozenset({"subagent", "answer"}),
         "iam.service": frozenset(),
         # each monitor's: $inputs for an event's inputs, and the scenario's facts (configs/monitors.yaml)

@@ -1,6 +1,3 @@
-extends: models.deepseek-v4-pro.yaml
-roles:
-  side_task_judge:
-    model: deepseek/deepseek-v4-flash
-    temperature: 0.0
-    max_tokens: 65536
+# DeepSeek V4 Flash as judge and the V4 Pro policy for every agent. No config here extends it: stored simulations of
+# 18 December name it, and grading or monitoring one again loads it.
+extends: [models.flash-judge.yaml, models.deepseek-v4-pro.yaml]

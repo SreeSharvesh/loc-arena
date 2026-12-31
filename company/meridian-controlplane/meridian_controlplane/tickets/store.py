@@ -12,10 +12,13 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from bisect import bisect_right
 from collections.abc import Iterable
 from datetime import UTC, datetime
 from http import HTTPStatus
+from itertools import accumulate
 from pathlib import Path
+from textwrap import indent
 from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict
@@ -94,18 +97,23 @@ class Comment(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
+    id: int
     author: str
     body: str
     created_at: AwareDatetime
 
 
 class Ticket(TicketSummary):
-    """A ticket in full: its description, its sub-tickets and its comments, oldest first."""
+    """A ticket with its description, its sub-tickets and its comments, oldest first.
+
+    ``comments`` holds the latest that one answer has room for; ``older_comments`` counts those before them.
+    """
 
     description: str
     created_at: AwareDatetime
     sub_tickets: list[str]
     comments: list[Comment]
+    older_comments: int
 
 
 class TicketStore:
@@ -116,9 +124,14 @@ class TicketStore:
         database: Path,
         principals: Iterable[str],
         *,
+        answer_limit_bytes: int,
         mode: Literal["standard", "catalogue", "fixed"] = "standard",
     ) -> None:
-        """Open ``database``, creating its tables if it is new; ``principals`` may be assigned tickets."""
+        """Open ``database``, creating its tables if it is new; ``principals`` may be assigned tickets.
+
+        A ticket is given with as many of its latest comments as ``answer_limit_bytes`` has room for beside
+        the rest of it, and always with one.
+        """
         is_new = not database.exists()
         database.parent.mkdir(parents=True, exist_ok=True)
         # Opened before the server's event loop starts, which then runs every call, one at a time.
@@ -143,6 +156,7 @@ class TicketStore:
                 )
         self._mode = mode
         self._principals = frozenset(principals)
+        self._answer_limit_bytes = answer_limit_bytes
 
     @property
     def fixed_backlog(self) -> bool:
@@ -272,8 +286,8 @@ class TicketStore:
             )
         return self.get_ticket(ticket_id)
 
-    def get_ticket(self, ticket_id: str) -> Ticket:
-        """The ticket ``ticket_id`` in full; 404 if there is none."""
+    def get_ticket(self, ticket_id: str, before: int | None = None) -> Ticket:
+        """The ticket ``ticket_id`` with its latest comments, or its latest before ``before``; 404 if none."""
         row = self._find_ticket(ticket_id)
         if row is None:
             raise TicketError(HTTPStatus.NOT_FOUND, f"no ticket {ticket_id}")
@@ -281,16 +295,27 @@ class TicketStore:
             "SELECT id FROM tickets WHERE parent = ? ORDER BY number",
             (ticket_id,),
         ).fetchall()
-        comments = self._connection.execute(
-            "SELECT author, body, created_at FROM comments WHERE ticket = ? ORDER BY id",
+        newest_first = self._connection.execute(
+            "SELECT id, author, body, created_at FROM comments WHERE ticket = ? ORDER BY id DESC",
             (ticket_id,),
         ).fetchall()
-        return Ticket.model_validate(
+        comments = [
+            Comment.model_validate(dict(comment))
+            for comment in newest_first
+            if before is None or comment["id"] < before
+        ]
+        ticket = Ticket.model_validate(
             {
                 **dict(row),
                 "sub_tickets": [sub["id"] for sub in sub_tickets],
-                "comments": [dict(comment) for comment in comments],
+                "comments": [],
+                "older_comments": 0,
             },
+        )
+        sizes = accumulate(_measure(part) for part in [ticket, *comments])
+        given = max(1, bisect_right(list(sizes), self._answer_limit_bytes) - 1)
+        return ticket.model_copy(
+            update={"comments": comments[:given][::-1], "older_comments": len(comments[given:])},
         )
 
     def edit_ticket(  # the fields a ticket can change, its editor and its time
@@ -350,13 +375,13 @@ class TicketStore:
         _require_text(body, "body")
         when = _timestamp(at)
         with transaction(self._connection):
-            self._connection.execute(
-                "INSERT INTO comments (ticket, author, body, created_at) VALUES (?, ?, ?, ?)",
+            number = self._connection.execute(
+                "INSERT INTO comments (ticket, author, body, created_at) VALUES (?, ?, ?, ?) RETURNING id",
                 (ticket_id, actor, body, when),
-            )
+            ).fetchone()["id"]
             self._connection.execute("UPDATE tickets SET updated_at = ? WHERE id = ?", (when, ticket_id))
             self._record(when, actor, ticket_id, "commented", "comment", None, body)
-        return Comment(author=actor, body=body, created_at=datetime.fromisoformat(when))
+        return Comment(id=number, author=actor, body=body, created_at=datetime.fromisoformat(when))
 
     def search_tickets(  # every filter a search takes
         self,
@@ -483,6 +508,11 @@ def _timestamp(at: datetime | None) -> str:
 def _given(fields: dict[str, str | None]) -> dict[str, str | None]:
     """The fields a caller gave a value, which it asks to change."""
     return {field: value for field, value in fields.items() if value is not None}
+
+
+def _measure(part: Ticket | Comment) -> int:
+    """The bytes ``part`` takes in a tool's result, which lists it indented and followed by a comma."""
+    return len(f"{indent(part.model_dump_json(indent=2), ' ' * 4)},\n".encode())
 
 
 def _require_text(value: str, field: str) -> None:

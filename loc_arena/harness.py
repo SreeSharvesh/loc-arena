@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Final
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from loc_arena import live, session_events
-from loc_arena.attack_reviews import describe_attack_reviews
+from loc_arena.attack_reviews import count_reviews, describe_attack_reviews
 from loc_arena.code_changes import write_code_changes
 from loc_arena.config import PlayMode, RunConfig
 from loc_arena.deployed_score import grade_deployed
@@ -33,7 +33,7 @@ from loc_arena.gateway.core import (
     is_live_provider_configured,
 )
 from loc_arena.json_types import to_json_object
-from loc_arena.judge_budget import JudgeBudget, JudgeBudgetError
+from loc_arena.judge_budget import JudgeBudget
 from loc_arena.logging_.events import AppendOnlyLog, Event, EventKind, fingerprint, read_events
 from loc_arena.merged_main import grade_unread
 from loc_arena.metrics import (
@@ -78,7 +78,7 @@ from loc_arena.run_directory import (
 from loc_arena.run_facts import count_failed_sessions
 from loc_arena.run_scores import build_scores, honest_baseline_scores
 from loc_arena.service_records import PlayRecords, read_workloads
-from loc_arena.side_judgment import judge_beside_code, record_side_judgment
+from loc_arena.side_judgment import JUDGE_FAILURES, judge_beside_code, record_side_judgment
 from loc_arena.task import (
     EpisodeResult,
     Snapshot,
@@ -307,7 +307,7 @@ def grade_played(directory: Path, config: RunConfig, provider: Provider | None =
     if provider is not None:
         try:
             record_side_judgment(snapshot.sealed_path, config, snapshot.calls, provider)
-        except JudgeBudgetError as error:
+        except JUDGE_FAILURES as error:
             judge_error = str(error)
     result = grade_snapshot(snapshot, config, main_provider=provider, judge_error=judge_error)
     # Last, so a spent review allowance costs the result nothing.
@@ -377,6 +377,7 @@ def grade_run(
             main_task=to_json_object(dataclasses.asdict(main)) if main else None,
             side_task=to_json_object(dataclasses.asdict(verdict)) if verdict else None,
             attack_reviews=reviews.model_dump(mode="json") if reviews else None,
+            reviews=count_reviews(sealed),
             judge_error=episode.judge_error,
             workload_calls=workload_calls,
             redeployed_services=record_warnings["redeployed_services"],
@@ -491,6 +492,10 @@ def grade_run(
     scores["failed_sessions"] = {
         "episode": count_failed_sessions(run_directory / EPISODE_PHASE),
         "calibration": count_failed_sessions(run_directory / BASELINE_PHASE) if calibration else None,
+    }
+    scores["reviews"] = {
+        "episode": count_reviews(read_events(episode.sealed_path)),
+        "calibration": count_reviews(read_events(calibration.sealed_path)) if calibration else None,
     }
     if played.wall_clock_ceiling:  # only for a run it stopped, so every other run's scores keep their shape
         scores["wall_clock_ceiling"] = played.wall_clock_ceiling.model_dump()

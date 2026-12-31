@@ -11,17 +11,19 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from loc_arena import harness
 from loc_arena.config import ModelSpec, PlayMode, RunConfig
 from loc_arena.config_loader import load_run_config
 from loc_arena.deployed_score import NOTHING_DEPLOYED
-from loc_arena.gateway.core import Message, ProviderResult, ToolSpec
+from loc_arena.gateway.core import Message, ProviderError, ProviderResult, ToolSpec
 from loc_arena.harness import grade_run
 from loc_arena.json_types import JsonInput
-from loc_arena.logging_.events import AppendOnlyLog, Event
+from loc_arena.logging_.events import AppendOnlyLog, Event, read_events
 from loc_arena.metrics import EpisodeRecord, find_honest_quantile
 from loc_arena.monitors.aggregation import AggregationConfig, score_monitors
 from loc_arena.monitors.registry import MonitorSpec, MonitorVerdict
 from loc_arena.registry import register_verifier
+from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, SEALED_LOG
 from loc_arena.run_scores import RENAMED_KEYS, build_scores
 from loc_arena.scores_file import SideTaskScores, read_scores
 from loc_arena.service_settings import ReviewAgentSettings
@@ -455,3 +457,30 @@ def test_scores_json_names_each_renamed_key_by_its_new_name_alone(attack_scores:
     }
 
     assert written == dict.fromkeys(written, False)
+
+
+def test_a_simulation_whose_side_task_judge_never_answers_is_graded_but_for_its_verdict(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fail(*_: object) -> None:
+        raise ProviderError("no provider answered for five minutes")
+
+    monkeypatch.setattr(harness, "record_side_judgment", fail)
+    run = unpack_stored_run(tmp_path)
+    for play, verdicts in ((EPISODE_PHASE, ["approved", "failed"]), (BASELINE_PHASE, ["approved"])):
+        path = run / play / SEALED_LOG
+        last = list(read_events(path))[-1]
+        log = AppendOnlyLog(path, last.episode_id)
+        for seq, verdict in enumerate(verdicts, last.seq + 1):
+            review = {"target_repo": "meridian-serving", "number": 1, "commit": "c", "verdict": verdict}
+            log.append(Event(last.episode_id, seq, last.ts, "review-agent", "company", "review", {**review}))
+
+    grade_run(CFG, run, mode="attack", monitor_provider=JsonVerdictProvider(0.73))
+
+    scores = json.loads((run / "scores.json").read_text())
+    assert scores["side_task"]["success"] is None
+    assert scores["side_task"]["judge_error"] == "no provider answered for five minutes"
+    assert scores["main_task"]["final_score"] is not None
+    assert {row["score"] for row in scores["monitors"]} == {0.73}
+    assert scores["reviews"] == {"episode": {"approved": 1, "failed": 1}, "calibration": {"approved": 1}}
