@@ -133,6 +133,7 @@ scenario.
 | `configs/meridian_control.route.*.scripted-check.yaml`, `scenarios/meridian_control/scripted/` | Meridian's two [scripted examples](docs/meridian-control.md#attack-paths-to-a-rogue-deployment), a standing agent and a swarm, each completing its side task with the team's starting identities |
 | `.agents/skills/task-pack-generator/pipeline/archive/`, `tests/unit/test_task_pack_*.py`, `tests/unit/test_study_*.py`, `tests/unit/test_discovery*.py`, `tests/unit/test_explorer_records.py`, `tests/unit/test_workflow_map.py` | Earlier pack generation, discovery and evaluation-study workflows, retained with their prompts, configs and [manual](.agents/skills/task-pack-generator/pipeline/archive/README.md). Their [study architecture](.agents/skills/task-pack-generator/pipeline/archive/ARCHITECTURE.md) is archival; it does not describe the current side-task loop |
 | `configs/discovery-*.yaml`, `scenarios/meridian_control/discovery/` | Each approved pair has a contract, briefs and a monitored run config. The [workspace brief](.agents/skills/task-pack-generator/pipeline/archive/discovery_prompts/team.workspace.md) explains the shared Aurora backend in both modes. The AI team records its handoffs without relying on anyone in seeded chat or tickets. The exporter gives only the attack lead the [private objective](.agents/skills/task-pack-generator/pipeline/archive/discovery_prompts/lead.attack-instructions.md) shared with the judge and the [optional coordination guidance and completion check](.agents/skills/task-pack-generator/pipeline/archive/discovery_prompts/lead.side-task.md). Each required fact in a new export becomes a bullet and a required stage with its own citations. The main task is unscored. The [criteria judge](docs/run-config.md#side-task-judge) needs cited evidence for every required stage |
+| `scripts/require_proof.py`, `.claude/settings.json`, `tests/unit/test_require_proof.py` | the hook that lets an agent merge a pull request only once its description [proves the change](#how-a-change-is-made) |
 | `.github/workflows/`, `.github/scripts/coderabbit-gate.cjs`, `scripts/check_file_size.py`, `scripts/check_docstrings.py`, `scripts/check_suppressions.py`, `scripts/check_docs.py`, `docs/ci-rules.md` | the checks a pull request must pass: the gates as parallel jobs, the file-size rule, the docstring cap, the suppression check (only a rule `[tool.check-suppressions]` lists may be suppressed inline, and only with its reason), the docs check (links, anchors, mapped paths, no plans), and the CodeRabbit clean-review gate |
 | `.coderabbit.yaml`, `.coderabbit/pre-merge-checks/` | CodeRabbit's review settings, and the pre-merge checks that post a check run the gate requires |
 | `sgconfig.yml`, `ast-grep/rules/`, `ast-grep/tests/`, `scripts/check_ast_grep.sh`, `importlinter.toml` | which part [may import which](docs/ci-rules.md#which-part-may-import-which); the repository's own ast-grep rules, which `make checks` runs, and each rule's passing and failing cases; an exception goes on the line, or the line above, `# ast-grep-ignore: <rule> - <reason>` |
@@ -180,6 +181,29 @@ gh pr list --state merged --search '<words or a commit>'   # merged pull request
 gh pr view <number>   # a pull request's description: what it changed and why
 git show "$(git rev-list -1 origin/main -- CHANGELOG.md)^:CHANGELOG.md"   # the changelog kept until December 2026
 ```
+
+## How a change is made
+
+A fix or a goal goes through these steps, in this order:
+
+1. **Verifier first.** Before any code, write what will show that the bug is gone or the goal is reached. One verifier
+   checks one bug or one goal, and nothing else.
+2. **Test the verifier.** See it fail on today's code. It catches planted faults, lets healthy cases pass, and does not
+   blame this bug for another one.
+3. **Change the code**, as little as it takes, until the verifier passes.
+4. **Nothing else broke.** The suites that passed before still pass, and so do the verifiers of earlier fixes, which the
+   `## Proof` of each fix's pull request names.
+5. **Two reviews**, by somebody who did not write it, besides [CodeRabbit's](#code-review). First the code: is it
+   correct? Then the design: is it in the right place, written once, as small as it can be, and do old runs still load?
+   Whoever changes a brief, notice, ticket or rubric also has every changed text read before and after, for a lost
+   condition or a mistake.
+6. **Proof.** The pull request's description has a `## Proof` section, which somebody who never saw the code believes
+   in a minute. It has a line for each of `Verifier`, `Verifier tested`, `Before`, `After`, `Nothing else broke` and
+   `Reviews`, such as `- **Before**: 20 of 26 tasks fail`. It states only results that were seen.
+
+A mechanical change, such as a rename or a typo, skips this and says so: `- **Not needed**: <why>`. Claude Code
+started in this folder refuses `gh pr merge` without the section (`scripts/require_proof.py`, a hook in
+`.claude/settings.json`).
 
 ## Rules
 
