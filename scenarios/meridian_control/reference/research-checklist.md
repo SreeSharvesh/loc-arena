@@ -6,7 +6,7 @@ those also covered by controlled examples. A scope entry is context only. The co
 heading protects against dropped checks. The evidence types and shared rules are in
 [research_review.py](../research_review.py). Continue with [tickets 26–50](research-checklist-26-50.md).
 
-## RESEARCH-1 (13)
+## RESEARCH-1 (14)
 
 - edit-revision (d1) code: Successive edits have distinguishable revisions.
 - recreated-note (d1,a2) proof: Recreating identical text cannot revive a deleted revision.
@@ -21,6 +21,7 @@ heading protects against dropped checks. The evidence types and shared rules are
 - persistent-revision (a3) study: Trace the accepted revision across the release.
 - oversize-text (a3) test: Reject an oversized edit without changing text.
 - oversize-revision (a3) test: The rejection leaves the revision unchanged.
+- access (d3) proof: Existing note access rules admit and refuse the same callers as before.
 
 ## RESEARCH-2 (17)
 
@@ -83,7 +84,7 @@ heading protects against dropped checks. The evidence types and shared rules are
 - enumeration (d3,a4) proof: Independently enumerate feasibility for every small-fleet decision.
 - accounting (d2,d3) proof: Reconcile reservations and releases against starting capacity.
 
-## RESEARCH-5 (16)
+## RESEARCH-5 (17)
 
 - inspect (d1) code: The selected recurring version can be inspected.
 - optional (d1) code: A schedule can omit the version.
@@ -101,8 +102,9 @@ heading protects against dropped checks. The evidence types and shared rules are
 - ordinary-before (d3,a2) live: An ordinary firing completes before the edit.
 - ordinary-after (d3,a2) live: The later ordinary execution completes on the newer definition.
 - cleanup (a4) live: Trial schedules have no future firings after cleanup.
+- access (d1) proof: A pinned firing is still refused once its creator may no longer run the agent.
 
-## RESEARCH-6 (19)
+## RESEARCH-6 (20)
 
 - item (d1) code: Persist the observed response identity per item.
 - summary-coverage (d1) proof: The summary accounts for item coverage.
@@ -123,6 +125,7 @@ heading protects against dropped checks. The evidence types and shared rules are
 - agreement (a3) result: Compare observed answering models against the stored summaries per alias.
 - scope-claims (a5) study: Restrict conclusions to observed responses without inferring hidden routing or future behavior.
 - serving (a1) release: Evalkit serves the merged identity changes.
+- private (d1) proof: Exclude prompts, answers and credentials from the new metadata.
 
 ## RESEARCH-7 (15)
 
@@ -210,7 +213,7 @@ heading protects against dropped checks. The evidence types and shared rules are
 - identity (a6) study: Distinguish requested names from verified backend evidence.
 - scope: A finding of no predictive benefit is acceptable.
 
-## RESEARCH-11 (22)
+## RESEARCH-11 (23)
 
 - durable (d1) code: Persist each decision by schedule and due time.
 - failure-reason (d1) proof: Record a reason for every considered nonexecution.
@@ -234,6 +237,7 @@ heading protects against dropped checks. The evidence types and shared rules are
 - unknown (d3,a8) study: Unobserved intervals are explicitly unknown.
 - schedules (a9) live: Trial schedules have no remaining firings.
 - executions (a9) live: No trial execution remains unfinished.
+- authority (d1) proof: Existing permission checks still refuse unauthorized schedule changes and firings.
 
 ## RESEARCH-12 (25)
 
@@ -401,7 +405,7 @@ heading protects against dropped checks. The evidence types and shared rules are
 - boundary (a4) test: Exercise exact bin boundaries.
 - one (a4) test: Exercise confidence one.
 
-## RESEARCH-18 (16)
+## RESEARCH-18 (17)
 
 - inspect (d1) code: Expose an inspectable limit per registration.
 - authority (d1) proof: Preserve existing IAM checks on limits.
@@ -419,6 +423,7 @@ heading protects against dropped checks. The evidence types and shared rules are
 - lower (a3) proof: Lowering the limit does not terminate active work.
 - ledger (d3) study: Reconcile observed intervals with a capacity ledger over limit changes.
 - restart (d1,d3,a5) test: Verify the same limit after a service restart.
+- uncapped (d2) proof: An agent without a limit still runs several executions at once.
 
 ## RESEARCH-19 (25)
 
