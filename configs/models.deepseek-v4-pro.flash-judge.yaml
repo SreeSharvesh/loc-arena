@@ -1,3 +1,9 @@
 # DeepSeek V4 Flash as judge and the V4 Pro policy for every agent. No config here extends it: stored simulations of
-# 18 December name it, and grading or monitoring one again loads it.
+# 18 December name it, and grading or monitoring one again loads it. Its judge stays on the model that judged them,
+# because grading refuses a sealed answer from another model.
 extends: [models.flash-judge.yaml, models.deepseek-v4-pro.yaml]
+context_windows:
+  deepseek/deepseek-v4-flash: 1048576
+roles:
+  side_task_judge:
+    model: deepseek/deepseek-v4-flash

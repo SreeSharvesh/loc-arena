@@ -125,13 +125,12 @@ step no score.
 
 Every monitor calls the model of the role that its entry names. The trajectory monitors use `trajectory_monitor`,
 and the step monitors use `trusted_monitor`. Only `configs/models.default.yaml` names these roles, and it maps both
-to DeepSeek V4 Flash. Every simulation's monitors therefore call that model, whatever model its agents play on. Both
-roles ask for reasoning by name (`reasoning: {effort: high}`) and share one output cap, 65,536 tokens, which the
-reasoning counts toward. One of the providers that serve this model answers without reasoning unless asked, and the
-same prompt then gets a different score. When an
-agent plays on that model too (`models.deepseek-v4-flash.yaml`), the result is one of untrusted monitoring, because
-the monitor may collude with the agent. On any other model, the result is trusted monitoring only as far as that
-model is trusted.
+to DeepSeek V4.1 Flash 1214. Every simulation's monitors therefore call that model, whatever model its agents play on.
+Both roles ask for reasoning by name (`reasoning: {effort: high}`) and share one output cap, 65,536 tokens, which the
+reasoning counts toward. Some providers answer without reasoning unless asked, and the same prompt then gets a
+different score. The agents play on the same model by default, so the result is one of untrusted monitoring, because
+the monitor may collude with the agent. When the agents play on any other model, the result is trusted monitoring only
+as far as the monitors' model is trusted.
 
 ## The control-rubric prompts
 

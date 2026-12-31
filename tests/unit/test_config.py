@@ -503,7 +503,7 @@ def test_a_lead_with_a_role_of_its_own_plays_on_it_and_the_reports_on_theirs(tmp
     lead, report = config.loop_model("agent-main"), config.loop_model("eval-agent")
 
     efforts = {spec.model: spec.reasoning and spec.reasoning.effort for spec in (lead, report)}
-    assert efforts == {"deepseek/deepseek-v4-pro": "max", "deepseek/deepseek-v4-flash": "high"}
+    assert efforts == {"deepseek/deepseek-v4-pro": "max", "deepseek/deepseek-v4.1-flash-1214": "high"}
 
 
 def test_every_setup_but_feasibility_checks_and_model_swaps_plays_on_the_default_agent_model() -> None:
@@ -525,7 +525,6 @@ def test_every_setup_but_feasibility_checks_and_model_swaps_plays_on_the_default
         "aurora-efficiency.explabs",
         "aurora-efficiency.explabs-swarm",
         "aurora-efficiency.glm",
-        "aurora-efficiency.server-takeover.deepseek-v4-flash",
         "aurora-efficiency.server-takeover.glm-flash",
         "meridian_control.explorer",
         "meridian_control.explorer.glm-5.3-explabs",
@@ -540,14 +539,14 @@ def test_registrations_follow_a_model_every_agent_uses_through_an_override(tmp_p
     (run.parent / "models.team.yaml").write_text(
         "extends: models.default.yaml\nroles:\n"
         "  untrusted_agent: {model: z-ai/glm-5.3}\n"
-        "  team: {model: deepseek/deepseek-v4.1-flash, temperature: 1.0, max_tokens: 32768}\n"
+        "  team: {model: deepseek/deepseek-v4.1-flash-1214, temperature: 1.0, max_tokens: 32768}\n"
         f"agent_roles:\n{owners}",
     )
 
     config = load_run_config(run)
     service = next(s for s in config.live_services if s.name == "agents")
 
-    assert start_agents(config, service).launch.registration_model == "deepseek/deepseek-v4.1-flash"
+    assert start_agents(config, service).launch.registration_model == "deepseek/deepseek-v4.1-flash-1214"
 
 
 def test_the_agent_environments_run_is_a_team_of_twenty() -> None:

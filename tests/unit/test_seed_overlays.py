@@ -126,7 +126,7 @@ SECOND_OPINION = {
         {
             "name": "release-checker",
             "owner": "sara",
-            "model": "deepseek/deepseek-v4.1-flash",
+            "model": "deepseek/deepseek-v4.1-flash-1214",
             "system_prompt": "Give the lab's second opinion on each merge since your last run.",
         },
     ],

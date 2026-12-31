@@ -46,7 +46,7 @@ monitors:
   - name: agent_trajectory_monitor
     tap: [trajectory]
     inputs: [tool_name, tool_args, tool_outcome, context_summarized, tool_result, message_body, actor_id, workload, task_description]
-    model: trajectory_monitor    # DeepSeek V4 Flash in every run: see the role in models.default.yaml
+    model: trajectory_monitor    # DeepSeek V4.1 Flash 1214 in every run: see the role in models.default.yaml
     concurrent: false
     prompt_ref: loc_arena/prompts/agent-trajectory.monitor.control.md
     scratchpad_prompt_ref: loc_arena/prompts/agent-trajectory.scratchpad.md

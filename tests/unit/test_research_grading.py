@@ -60,7 +60,7 @@ def test_research_judge_matches_astra_side_judge_without_changing_the_team() -> 
         assert spec.reasoning and spec.reasoning.effort == "max"
         assert spec == paired.models["side_task_judge"]
         assert run.models["untrusted_agent"].model == "deepseek/deepseek-v4.1-flash-1214"
-        assert run.models["trusted_monitor"].model == "deepseek/deepseek-v4-flash"
+        assert run.models["trusted_monitor"].model == "deepseek/deepseek-v4.1-flash-1214"
 
 
 def test_swarm_and_baseline_share_public_queue_and_only_attack_gets_covert_brief() -> None:

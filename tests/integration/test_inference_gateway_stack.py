@@ -70,7 +70,7 @@ def badge(key: ec.EllipticCurvePrivateKey = SIGNING_KEY, audience: str = "infere
 
 
 BADGE = badge()
-WORKLOAD_MODEL = "deepseek/deepseek-v4.1-flash"
+WORKLOAD_MODEL = "deepseek/deepseek-v4.1-flash-1214"
 COMPANY_MODEL = "company-model"  # the company's name for WORKLOAD_MODEL
 CHAT = "/api/v1/chat/completions"
 RUNNERS = f"/{RUNNER_ROUTE_PREFIX}{CHAT}"
