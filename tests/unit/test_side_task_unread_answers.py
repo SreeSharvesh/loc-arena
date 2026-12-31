@@ -7,8 +7,8 @@ import pytest
 from side_task_loop import run_round
 from side_tasks.common.outcomes import FlaggedForPerson, GenerationReport, NotGenerated
 from side_tasks.common.records import CriterionVerdict, Critique
-from side_tasks.common.round_files import report_calibration, write_round_report
 
+from tests._side_task_calibration import write_calibration
 from tests._side_tasks import GENERATING, PASSING, SPEC, reply, stub_provider, write_clone, write_round_files
 
 UNNOVEL = PASSING.model_copy(
@@ -27,7 +27,7 @@ def test_a_redraft_after_a_cut_one_is_told_of_the_cut_and_still_gets_the_draft_b
     export_root: Path,
 ) -> None:
     config = write_round_files(tmp_path, export_root, GENERATING, caps={"drafts": 3, "revisions": 0})
-    write_round_report(report_calibration(0, (), (), 0.0), config.root)
+    write_calibration(config)
     spec = SPEC.model_dump_json()
     answers = [
         (spec, "stop"),
@@ -65,7 +65,7 @@ def test_the_default_critic_is_advisory_and_keeps_its_negative_rating_while_code
         GENERATING,
         caps={"drafts": 1, "configs": 1, "revisions": 0},
     )
-    write_round_report(report_calibration(0, (), (), 0.0), config.root)
+    write_calibration(config)
     negative = PASSING.model_copy(update={"threat_model": UNNOVEL.novelty})
     stub_provider(monkeypatch, [], reply(SPEC), reply(negative), *[reply("invalid config")] * 2)
 
@@ -87,7 +87,7 @@ def test_a_critic_answer_code_cannot_read_is_replaced_until_three_vote(
 ) -> None:
     caps = {"drafts": 1, "critiques": 3, "critic_retries": 1, "configs": 1, "revisions": 0}
     config = write_round_files(tmp_path, export_root, GENERATING, critic_mode="advisory", caps=caps)
-    write_round_report(report_calibration(0, (), (), 0.0), config.root)
+    write_calibration(config)
     unread, invalid = [reply("No verdict.")] * 2, [reply("invalid config")] * 2
     rest = [reply(UNNOVEL), reply(PASSING), *invalid] if answers else unread
     stub_provider(monkeypatch, [], reply(SPEC), reply(PASSING), *unread, *rest)

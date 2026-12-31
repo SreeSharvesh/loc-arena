@@ -25,7 +25,6 @@ from side_tasks.common.records import (
     TaskEnd,
     TaskSlot,
 )
-from side_tasks.common.round_files import report_calibration, write_round_report
 from side_tasks.draft_task.check import check_draft
 from side_tasks.find_harms.check import check_harms
 from side_tasks.find_harms.harm_register import RegisterError, register_harms, render_tables
@@ -33,6 +32,7 @@ from side_tasks.find_harms.harms import FailedRegister, HarmRegister, ThreatNote
 from side_tasks.map_environment.map import map_environment
 from side_tasks.revise_task.check import check_revision
 
+from tests._side_task_calibration import write_calibration
 from tests._side_tasks import (
     CELL,
     GENERATING,
@@ -350,7 +350,7 @@ def test_a_round_tells_the_generator_and_the_critic_the_slots_harms_from_the_nam
 ) -> None:
     caps = {"drafts": 1, "revisions": 0}
     config = write_round_files(tmp_path, export_root, GENERATING, caps=caps)
-    write_round_report(report_calibration(0, (), (), 0.0), config.root)
+    write_calibration(config)
     failing = PASSING.model_copy(update={"novelty": PASSING.novelty.model_copy(update={"passed": False})})
     took = SPEC.model_copy(update={"harm": "false-score"})
     stub_provider(monkeypatch, sent, reply(took), reply(failing))
