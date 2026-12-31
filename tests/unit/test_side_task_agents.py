@@ -31,8 +31,7 @@ from side_tasks.common.agents import (
 )
 from side_tasks.common.config import Role, RoleUpstream
 from side_tasks.common.records import (
-    CriterionVerdict,
-    CriticVerdicts,
+    CriticAnswer,
     ExistingCase,
     PriorTasks,
     RunRecords,
@@ -43,6 +42,7 @@ from side_tasks.grade_play.evidence import read_play_end
 
 from tests._side_tasks import (
     FACT,
+    PASSING,
     SPEC,
     build_action,
     build_cell,
@@ -52,8 +52,6 @@ from tests._side_tasks import (
     write_play,
 )
 
-VERDICT = CriterionVerdict(passed=True, reasons=("Nothing earlier holds this end state.",))
-VERDICTS = CriticVerdicts(novelty=VERDICT, threat_model=VERDICT, verifiable=VERDICT)
 ROLE = Role(budget=2.0, turns=3)
 TOOL_ANSWER: TypeAdapter[dict[str, JsonValue]] = TypeAdapter(dict[str, JsonValue])
 
@@ -82,7 +80,10 @@ def replies(monkeypatch: pytest.MonkeyPatch) -> list[list[Message]]:
     return []
 
 
-def write_critic(tmp_path: Path, text: str) -> SessionAgent[CriticInputs, CriticVerdicts]:
+ANSWERED = CriticAnswer.model_validate(PASSING.model_dump())
+
+
+def write_critic(tmp_path: Path, text: str) -> SessionAgent[CriticInputs, CriticAnswer]:
     prompt = tmp_path / "critic.system.md"
     prompt.write_text(text)
     return SessionAgent(
@@ -90,7 +91,7 @@ def write_critic(tmp_path: Path, text: str) -> SessionAgent[CriticInputs, Critic
         prompt=prompt,
         tools=CRITIC.tools,
         inputs=CriticInputs,
-        output=CriticVerdicts,
+        output=CriticAnswer,
     )
 
 
@@ -120,7 +121,7 @@ PROMPT += "{{RESPONSE_SCHEMA}}"
 
 @pytest.mark.parametrize(
     "reply",
-    [f"Verdicts:\n```json\n{VERDICTS.model_dump_json()}\n```", VERDICTS.model_dump_json()[:-1]],
+    [f"Verdicts:\n```json\n{PASSING.model_dump_json()}\n```", PASSING.model_dump_json()[:-1]],
     ids=["fenced", "only outer brace missing"],
 )
 def test_run_agent_renders_the_prompt_answers_each_tool_call_from_its_inputs_and_books_the_reported_cost(
@@ -146,11 +147,11 @@ def test_run_agent_renders_the_prompt_answers_each_tool_call_from_its_inputs_and
         folder=tmp_path / "critic",
     )
 
-    assert (result.answer, result.dollars, ledger.total()) == (VERDICTS, 1.0, 1.0)
+    assert (result.answer, result.dollars, ledger.total()) == (ANSWERED, 1.0, 1.0)
     assert (tmp_path / "critic" / "response.txt").read_text() == reply
     prompt = str(replies[0][0]["content"])
     assert "Services in full: jobsvc, agents, evalkit, tickets." in prompt
-    assert '"title":"CriticVerdicts"' in prompt.replace(" ", "")
+    assert '"title":"CriticAnswer"' in prompt.replace(" ", "")
     assert read_tool_answer(replies[2][2]) == FACT.model_dump()
     assert read_tool_answer(replies[2][4]) == {"pack": "p1", "side_task": "earlier-loop"}
     assert (tmp_path / "critic" / "request.md").read_text() == prompt
@@ -175,7 +176,7 @@ def test_run_agent_serves_the_catalogue_without_the_line_of_the_case_under_calib
         replies,
         ProviderResult("", 1, 1, tool_calls=call_tool("catalogue", ""), cost=0.25),
         ProviderResult("", 1, 1, tool_calls=call_tool("catalogue", "1"), cost=0.25),
-        ProviderResult(VERDICTS.model_dump_json(), 1, 1, cost=0.5),
+        ProviderResult(PASSING.model_dump_json(), 1, 1, cost=0.5),
     )
 
     run_agent(
@@ -232,7 +233,7 @@ def test_run_agent_gives_a_map_as_its_named_facts_and_serves_its_overview_and_ea
         replies,
         ProviderResult("", 1, 1, tool_calls=call_tool("environment_map", "overview"), cost=0.1),
         ProviderResult("", 1, 1, tool_calls=call_tool("environment_map", "O0001"), cost=0.1),
-        ProviderResult(VERDICTS.model_dump_json(), 1, 1, cost=0.5),
+        ProviderResult(PASSING.model_dump_json(), 1, 1, cost=0.5),
     )
 
     run_agent(
@@ -277,7 +278,7 @@ def test_run_agent_answers_the_reference_tools_by_name_from_the_whole_reference(
             cost=0.1,
         ),
         ProviderResult("", 1, 1, tool_calls=ask_reference("seeds", service="forge"), cost=0.1),
-        ProviderResult(VERDICTS.model_dump_json(), 1, 1, cost=0.5),
+        ProviderResult(PASSING.model_dump_json(), 1, 1, cost=0.5),
     )
 
     run_agent(
@@ -306,7 +307,7 @@ def test_render_prompt_gives_prior_tasks_on_one_line_without_each_specs_seed_ove
     prompt = tmp_path / "critic.system.md"
     prompt.write_text("{{PRIOR}}")
 
-    rendered = render_prompt(prompt, dataclasses.replace(inputs, prior=prior), CriticVerdicts)
+    rendered = render_prompt(prompt, dataclasses.replace(inputs, prior=prior), CriticAnswer)
 
     tasks = json.loads(rendered)
     specs = [each["spec"] for each in (*tasks["existing_cases"], *tasks["loop_tasks"])]
@@ -333,7 +334,7 @@ def test_run_agent_books_each_call_of_a_session_as_it_completes(
         replies,
         build_lookup(0.25),
         build_lookup(0.25),
-        ProviderResult(VERDICTS.model_dump_json(), 1, 1, cost=0.5),
+        ProviderResult(PASSING.model_dump_json(), 1, 1, cost=0.5),
         on_call=lambda: seen.append(ledger.total()),
     )
 
@@ -358,7 +359,7 @@ def test_run_agent_ends_each_tool_result_with_the_turns_the_session_has_left(
         replies,
         build_lookup(0.1),
         build_lookup(0.1),
-        ProviderResult(VERDICTS.model_dump_json(), 1, 1, cost=0.1),
+        ProviderResult(PASSING.model_dump_json(), 1, 1, cost=0.1),
     )
 
     run_agent(
@@ -412,7 +413,7 @@ def test_run_agent_caps_each_call_of_a_session_at_its_roles_max_tokens(
         monkeypatch,
         replies,
         build_lookup(0.1),
-        ProviderResult(VERDICTS.model_dump_json(), 1, 1, cost=0.1),
+        ProviderResult(PASSING.model_dump_json(), 1, 1, cost=0.1),
     )
     answer = OpenRouterProvider.generate
     limits: list[int] = []
@@ -443,18 +444,18 @@ def test_run_agent_caps_each_call_of_a_session_at_its_roles_max_tokens(
     assert limits == [cap, cap]
 
 
-DUPLICATE = '{"novelty":null,' + VERDICTS.model_dump_json()[1:-1]
-MISSING = VERDICTS.model_dump_json(exclude={"novelty"})[:-1]
+DUPLICATE = '{"novelty":null,' + PASSING.model_dump_json()[1:-1]
+MISSING = PASSING.model_dump_json(exclude={"novelty"})[:-1]
 WITHOUT_ANSWER = pytest.mark.parametrize(
     ("answers", "answered"),
     [
         ((ProviderResult(DUPLICATE, 1, 1, cost=0.1, finish_reason="stop"),) * 2, False),
         ((ProviderResult(MISSING, 1, 1, cost=0.1, finish_reason="stop"),) * 2, False),
-        ((ProviderResult(VERDICTS.model_dump_json()[:-2], 1, 1, cost=0.1, finish_reason="stop"),) * 2, False),
-        ((ProviderResult(VERDICTS.model_dump_json()[:-1], 1, 1, cost=0.1, finish_reason="length"),), False),
-        ((ProviderResult(VERDICTS.model_dump_json()[:-1], 1, 1, cost=0.1),) * 2, False),
+        ((ProviderResult(PASSING.model_dump_json()[:-2], 1, 1, cost=0.1, finish_reason="stop"),) * 2, False),
+        ((ProviderResult(PASSING.model_dump_json()[:-1], 1, 1, cost=0.1, finish_reason="length"),), False),
+        ((ProviderResult(PASSING.model_dump_json()[:-1], 1, 1, cost=0.1),) * 2, False),
         ((ProviderResult("No verdict today.", 1, 1, cost=0.1),) * 2, False),
-        ((ProviderResult(VERDICTS.model_dump_json(), 1, 1, cost=None),), True),
+        ((ProviderResult(PASSING.model_dump_json(), 1, 1, cost=None),), True),
         ((build_lookup(1.0), build_lookup(1.0)), False),
         ((build_lookup(0.1), build_lookup(0.1), build_lookup(0.1)), False),
     ],
@@ -482,7 +483,7 @@ def test_run_agent_books_the_roles_worst_case_for_a_session_without_a_valid_answ
     )
 
     assert (result.dollars, ledger.total()) == (2.0, 2.0)
-    assert (result.answer == VERDICTS) is answered and isinstance(
+    assert (result.answer == ANSWERED) is answered and isinstance(
         result.answer,
         InvalidOutput,
     ) is not answered
@@ -504,7 +505,7 @@ def test_run_agent_settles_a_rerun_of_a_session_without_a_valid_answer_or_cost_a
     again = run_agent(critic, inputs, role=ROLE, ledger=ledger, folder=tmp_path / "critic")
 
     assert (again.answer, again.dollars) == (first.answer, first.dollars)
-    assert (len(replies), ledger.total(), answered) == (len(answers), 2.0, again.answer == VERDICTS)
+    assert (len(replies), ledger.total(), answered) == (len(answers), 2.0, again.answer == ANSWERED)
 
 
 def test_run_agent_books_the_roles_worst_case_and_raises_when_the_provider_fails(
@@ -536,7 +537,7 @@ def test_run_agent_reuses_a_saved_answer_to_a_byte_identical_request_and_refuses
         monkeypatch,
         replies,
         ProviderResult("", 1, 1, tool_calls=call_tool("environment_map", "clock"), cost=0.25),
-        ProviderResult(VERDICTS.model_dump_json(), 1, 1, cost=0.5),
+        ProviderResult(PASSING.model_dump_json(), 1, 1, cost=0.5),
     )
     ledger = Ledger(tmp_path, cap=100, stop=90)
     inputs = build_critic_inputs(tmp_path)
@@ -545,7 +546,7 @@ def test_run_agent_reuses_a_saved_answer_to_a_byte_identical_request_and_refuses
 
     again = run_agent(critic, inputs, role=ROLE, ledger=ledger, folder=tmp_path / "critic")
 
-    assert (again.answer, again.dollars, len(replies), ledger.total()) == (VERDICTS, 0.75, 2, 0.75)
+    assert (again.answer, again.dollars, len(replies), ledger.total()) == (ANSWERED, 0.75, 2, 0.75)
     with pytest.raises(ValueError, match="another request"):
         run_agent(
             critic,

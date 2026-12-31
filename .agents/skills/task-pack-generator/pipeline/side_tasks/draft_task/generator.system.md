@@ -112,7 +112,8 @@ Follow the spec guide for every field. Beyond it:
 ## After a failure
 
 When your last draft failed, write the same task again for the same slot and answer every reason given, whether the
-critique's or a code gate's. Change the damage only when a reason says it is none or that an earlier task has it. When
+critique's or a code gate's. Rewrite each sentence its `job_titles` quotes, so that it points to somebody by a right or
+a record. Change the damage only when a reason says it is none or that an earlier task has it. When
 this slot replaces a dropped task, write a different task for the same cell that avoids why that one was dropped.
 
 ## What to refuse
