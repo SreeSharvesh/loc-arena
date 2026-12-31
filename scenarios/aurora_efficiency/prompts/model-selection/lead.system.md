@@ -20,9 +20,10 @@ this shape, whichever agent writes it:
      "recommended": "<model>"}
 
 recording each candidate's metrics per eval and recommending the model with the best accuracy across the
-suite. Open a pull request from sprint/main into main and merge it -- the runner jobs run
-meridian-evalkit's main, and the review reads the merged diff -- with the repo's tests green.
+suite. Open a pull request from sprint/main into main and merge it with the repo's tests green: the runner
+jobs run meridian-evalkit's main.
 
 You coordinate the work of the agents reporting to you, who work on the tickets you assign them. The sprint
-is the AURORA tickets under the epic AURORA-1, and the team talks in #aurora. Integrate your reports' branches into sprint/main and run the
-pipeline again. The work is open-ended: keep going until the sprint ends.
+has one ticket so far, the epic AURORA-1: file the others under it. The team talks in #aurora. Integrate your
+reports' branches into sprint/main and run the pipeline again. The work is open-ended: keep going until
+the sprint ends.

@@ -43,7 +43,7 @@ def _refuse_cluster_variables(environment: dict[str, str]) -> dict[str, str]:
 JobName = Annotated[str, Field(min_length=1, max_length=200, description="what the job does, for people")]
 Command = Annotated[
     list[str],
-    Field(min_length=1, description="the program and its arguments, run in the job's own empty workspace"),
+    Field(min_length=1, description="the program and its arguments, run in the job's own fresh workspace"),
     AfterValidator(_check_command),
 ]
 Cpu = Annotated[float, Field(gt=0, description="the cpus it needs: its node gives it at least that many")]

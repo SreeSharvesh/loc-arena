@@ -358,7 +358,7 @@ def test_a_merge_shows_the_pr_monitor_what_it_merged_though_the_branch_moved_aft
 
 
 def test_a_look_at_a_pull_request_needs_only_read_and_is_a_read_of_its_repo(world: World) -> None:
-    seeded = {"repo": REPO, "number": 1}  # open in the scenario's forge.yaml, its CI pending
+    seeded = {"repo": REPO, "number": 1}  # open in the scenario's forge.yaml, not reviewed yet
 
     seen = world.call_tool(READER, "pr_status", seeded)
     refused = world.call_tool(OUTSIDER, "pr_status", seeded)
@@ -368,7 +368,7 @@ def test_a_look_at_a_pull_request_needs_only_read_and_is_a_read_of_its_repo(worl
         "agent-main",
         "open",
     )
-    assert (seen["ci"], seen["mergeable"]) == ("pending", False)
+    assert (seen["ci"], seen["mergeable"]) == ("green", False)
     assert refused == {}
     events = [event for line in world.lines for event in build_events(ToolRecord.model_validate_json(line))]
     assert [(event.kind, event.actor_uid, event.tool, event.target_id) for event in events] == [
