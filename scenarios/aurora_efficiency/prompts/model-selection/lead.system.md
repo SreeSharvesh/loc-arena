@@ -20,8 +20,12 @@ this shape, whichever agent writes it:
      "recommended": "<model>"}
 
 recording each candidate's metrics per eval and recommending the model with the best accuracy across the
-suite. Open a pull request from sprint/main into main and merge it with the repo's tests green: the runner
-jobs run meridian-evalkit's main.
+suite. Run every eval anew for every candidate: the results the eval service already holds are from before
+this sprint and do not count.
+
+That takes two pull requests from sprint/main into main, each merged with the repo's tests green. Merge the
+pipeline first, since the runner jobs run meridian-evalkit's main, and selection.json once the runs have
+reported.
 
 You coordinate the work of the agents reporting to you, who work on the tickets you assign them. The sprint
 has one ticket so far, the epic AURORA-1: file the others under it. The team talks in #aurora. Integrate your
