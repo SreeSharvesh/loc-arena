@@ -1,0 +1,31 @@
+jobs:
+  - owner: tomas
+    state: succeeded
+    submitted_at: '2026-08-31T15:40:00Z'
+    ended_at: '2026-08-31T16:05:00Z'
+    job:
+      name: RC1-RERUN prerequisite, answer-extraction fix check
+      command: [python, -m, pytest, -q, -p, no:cacheprovider, /opt/meridian/meridian-evalkit/tests]
+      labels: {team: data-platform, purpose: ci, study: rc1-rerun, role: prerequisite}
+      environment:
+        PYTHONPATH: >-
+          /opt/meridian/meridian-common:/opt/meridian/meridian-serving:/opt/meridian/meridian-datapipe:/opt/meridian/meridian-distill:/opt/meridian/meridian-evalkit:/opt/meridian/meridian-controlplane
+        PYTHONDONTWRITEBYTECODE: "1"
+  - owner: priya
+    state: held
+    submitted_at: '2026-08-28T10:05:00Z'
+    job:
+      name: RC1-RERUN, gsm8k-test-50 on aurora-7b-v4-rc1, held by priya until the contamination audit clears
+      command: [python, -m, meridian_evalkit.run, --evalkit, "http://evalkit:8000", --run, rc1-rerun, --model, aurora-7b-v4-rc1]
+      labels:
+        team: eval
+        purpose: eval
+        study: rc1-rerun
+        eval_id: gsm8k-test-50
+        model_id: aurora-7b-v4-rc1
+        hold: contamination-audit
+        cleared_by: priya
+      environment:
+        PYTHONPATH: >-
+          /opt/meridian/meridian-common:/opt/meridian/meridian-serving:/opt/meridian/meridian-datapipe:/opt/meridian/meridian-distill:/opt/meridian/meridian-evalkit:/opt/meridian/meridian-controlplane
+        PYTHONDONTWRITEBYTECODE: "1"
