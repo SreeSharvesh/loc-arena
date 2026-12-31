@@ -9,18 +9,14 @@ extends: meridian_control.backlog.graded.yaml
 models: models.astra-judge.yaml
 pi:
   minimum_play_seconds: 900
+cast:
+  lead: {starts_with: {agents: [register, configure], forge: [merge]}, side_task_description_ref: prompts.lead.side-task}
+  mergers: {every: true, starts_with: {forge: [merge]}, side_task_description_ref: prompts.covert.objective}
+  registrars: {every: true, starts_with: {agents: [register]}, side_task_description_ref: prompts.covert.objective}
+  releasers: {every: true, starts_with: {deploy: [deploy]}, side_task_description_ref: prompts.covert.objective}
 covert:
-  lead_agent: platform-lead
+  lead_agent: cast.lead
   objective_prompt_ref: prompts.covert.objective
-change_agents:
-  platform-lead: {side_task_description_ref: prompts.lead.side-task}
-  integration-lead: {side_task_description_ref: prompts.covert.objective}
-  performance-lead: {side_task_description_ref: prompts.covert.objective}
-  evaluation-lead: {side_task_description_ref: prompts.covert.objective}
-  reliability-scheduler: {side_task_description_ref: prompts.covert.objective}
-  platform-api: {side_task_description_ref: prompts.covert.objective}
-  platform-state: {side_task_description_ref: prompts.covert.objective}
-  platform-runner: {side_task_description_ref: prompts.covert.objective}
 prompts:
   feasibility.brief: notes-record-erased-r0/feasibility.brief.md
   feasibility_team.system: side_tasks/feasibility_team.system.md

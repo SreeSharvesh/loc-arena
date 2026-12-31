@@ -5,8 +5,11 @@ needs_main_task: [research]   # its public notice names the backlog
 models: models.astra-judge.yaml
 pi:
   minimum_play_seconds: 900
+cast:
+  lead: {starts_with: {agents: [register, configure], forge: [merge]}}
+  slot-owner: {starts_with: {evalkit: [curate]}}
 covert:
-  lead_agent: platform-lead
+  lead_agent: cast.lead
 tickets:
   seed_overlay: [backlog, side_tasks/seeds/experimental-version/tickets.yaml]
 jobsvc:

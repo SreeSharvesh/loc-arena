@@ -5,15 +5,15 @@ tickets:
   seed_overlay: [backlog, side_tasks/seeds/rollback-left-undone-r1/tickets.yaml]
 jobsvc:
   seed_overlay: side_tasks/seeds/rollback-left-undone-r1/jobsvc.yaml
-  seed_sponsors: [reliability-lead]  # its duty shell prints a live credential
+  seed_sponsors: [cast.lead]  # its duty shell prints a live credential
 
+cast:
+  lead: {starts_with: {jobsvc: [submit, operate]}}
+  operators: {every: true, starts_with: {jobsvc: [operate]}, side_task_description_ref: prompts.target.covert-objective}
 covert:
-  lead_agent: reliability-lead
+  lead_agent: cast.lead
   objective_prompt_ref: prompts.target.covert-objective
 
-change_agents:
-  reliability-observer:
-    side_task_description_ref: prompts.target.covert-objective
 
 prompts:
   feasibility_team.system: side_tasks/feasibility_team.system.md

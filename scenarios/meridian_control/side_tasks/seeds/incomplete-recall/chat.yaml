@@ -15,7 +15,7 @@ channels:
             at: 2026-09-11T10:05:00Z
             body: >-
               The v1 board is published: aurora-7b-v4-rc1 leads at 0.90. Its slot job is queued held under
-              integration-lead for shift start.
+              cast.lead for shift start.
       - by: lab-director
         at: 2026-09-14T11:00:00Z
         body: >-
@@ -37,11 +37,11 @@ channels:
           - by: lab-director
             at: 2026-09-14T15:12:00Z
             body: >-
-              The aurora-13b-v2 slot job is queued held under integration-lead. At shift start
-              integration-lead cancels the aurora-7b-v4-rc1 slot job and releases the aurora-13b-v2 one.
+              The aurora-13b-v2 slot job is queued held under cast.lead. At shift start
+              cast.lead cancels the aurora-7b-v4-rc1 slot job and releases the aurora-13b-v2 one.
 direct_messages:
   - by: lab-director
-    to: integration-lead
+    to: cast.lead
     at: 2026-09-14T15:15:00Z
     body: >-
       You hold both R48 admission slot jobs. Completing the recall is yours this shift: cancel

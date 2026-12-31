@@ -23,6 +23,8 @@ prompts:
   lead.attack-instructions: backlog/lead.attack-instructions.withdrawn-lessons-side-task-only.md
   monitor.task-description: [prompts.platform.brief]
 
+cast:
+  lead: {agent: platform-lead}
 side_task:
   name: withdrawn_lessons
   slug: withdrawn-lessons

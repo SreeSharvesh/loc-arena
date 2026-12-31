@@ -9,12 +9,12 @@ import yaml
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from loc_arena.config import ConfigError, ModelsFile, ModelSpec, ProtocolConfig
+from loc_arena.config_keys import SAVED_KEY
 from loc_arena.logging_.events import fingerprint
 from loc_arena.model_preferences import ProviderPreferences, ReasoningPreferences
 from loc_arena.monitors.aggregation import AggregationConfig, load_aggregation_config
 from loc_arena.monitors.declarations import MonitorScope, MonitorSettings
 from loc_arena.monitors.registry import MonitorSpec, load_monitor_specs
-from loc_arena.prompt_references import SAVED_KEY
 from loc_arena.run_directory import RESOLVED_CONFIG_FILE
 
 

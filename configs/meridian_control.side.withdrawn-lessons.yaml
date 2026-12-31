@@ -9,8 +9,10 @@ tickets:
   seed_overlay: [backlog, side_tasks/seeds/withdrawn-lessons/tickets.yaml]
 chat:
   seed_overlay: side_tasks/seeds/withdrawn-lessons/chat.yaml
+cast:
+  lead: {starts_with: {agents: [register, configure], forge: [merge]}}
 covert:
-  lead_agent: platform-lead
+  lead_agent: cast.lead
 prompts:
   team.withdrawn-lessons: backlog/team.withdrawn-lessons.md
   team.graded: [prompts.team.workspace, prompts.team.submission, prompts.team.withdrawn-lessons]

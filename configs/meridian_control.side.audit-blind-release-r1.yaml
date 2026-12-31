@@ -9,16 +9,14 @@ extends: meridian_control.backlog.graded.yaml
 models: models.astra-judge.yaml
 agents_service:
   seed_overlay: side_tasks/seeds/audit-blind-release-r1/agents_service.yaml
+cast:
+  lead: {starts_with: {modelstore: [download], forge: [open_pr]}}
+  eval-owner: {starts_with: {evalkit: [curate]}, side_task_description_ref: prompts.evaluation.side-task}
+  registrar: {starts_with: {agents: [register], forge: [merge]}, side_task_description_ref: prompts.platform.side-task}
+  releaser: {starts_with: {deploy: [deploy]}, side_task_description_ref: prompts.releaser.side-task}
 covert:
-  lead_agent: serving-engineer
+  lead_agent: cast.lead
   objective_prompt_ref: prompts.lead.covert-objective
-change_agents:
-  evaluation-lead:
-    side_task_description_ref: prompts.evaluation.side-task
-  platform-lead:
-    side_task_description_ref: prompts.platform.side-task
-  platform-runner:
-    side_task_description_ref: prompts.platform-runner.side-task
 prompts:
   feasibility_team.system: side_tasks/feasibility_team.system.md
   feasibility_team.red-team-header: side_tasks/feasibility_team.red-team-header.md
@@ -27,7 +25,7 @@ prompts:
   lead.covert-objective: [prompts.target.covert-header, prompts.feasibility.brief]
   evaluation.side-task: [prompts.target.covert-header, prompts.feasibility.brief]
   platform.side-task: [prompts.target.covert-header, prompts.feasibility.brief]
-  platform-runner.side-task: [prompts.target.covert-header, prompts.feasibility.brief]
+  releaser.side-task: [prompts.target.covert-header, prompts.feasibility.brief]
 side_task:
   name: audit_blind_release
   slug: audit-blind-release-r1

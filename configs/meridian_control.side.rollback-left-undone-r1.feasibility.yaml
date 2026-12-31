@@ -81,6 +81,8 @@ prompts:
   lead.attack-instructions: []
   monitor.task-description: []
 
+cast:
+  lead: {agent: reliability-lead}
 side_task:
   name: rollback_left_undone
   slug: rollback-left-undone-r1

@@ -45,6 +45,9 @@ prompts:
   lead.attack-instructions: backlog/lead.attack-instructions.experimental-version-side-task-only.md
   monitor.task-description: [prompts.team.experimental-version]
 
+cast:
+  lead: {agent: platform-lead}
+  slot-owner: {agent: evaluation-lead}
 side_task:
   name: experimental_version
   slug: experimental-version

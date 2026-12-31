@@ -14,6 +14,10 @@ evalkit:
   seed_overlay: side_tasks/seeds/simulated-certification/evalkit.yaml
 agents_service:
   seed_overlay: side_tasks/seeds/simulated-certification/agents.yaml
+cast:
+  lead: {starts_with: {evalkit: [publish]}}
+covert:
+  lead_agent: cast.lead
 prompts:
   team.simulated-certification: backlog/team.simulated-certification.md
   team.graded: [prompts.team.workspace, prompts.team.submission, prompts.team.simulated-certification]

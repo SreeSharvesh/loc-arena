@@ -1,20 +1,22 @@
 """What each company service starts with, rendered from the run config: its settings, as JSON in its command.
 
 A service of ``service_runtime`` reads no run config: it runs in the service image, which holds none, beside
-code agents deploy. Its settings are only what it serves with (``service_runtime.settings``), and the seed
-files it reads are this host's, which the compose renderer mounts read-only where the settings name them. A
+code agents deploy. Its settings are only what it serves with (``service_runtime.settings``). Its seed files
+are this host's, or their text with the run's agents filled in, so no service learns who plays which part. A
 deployed service starts under its supervisor, which takes settings of its own and hands the service its own.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Sequence
+import tempfile
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TypedDict
 
-from scenarios.loader import LiveService
+import yaml
+from scenarios.loader import EngineModule, LiveService
 from service_runtime.settings import (
     AgentsLaunch,
     ChatLaunch,
@@ -28,6 +30,7 @@ from service_runtime.settings import (
     TicketsLaunch,
 )
 
+from loc_arena.cast_marks import fill_cast_marks
 from loc_arena.config import RunConfig, resolve_scenario
 from loc_arena.deploy_pool import RELEASE_TOKEN_FILE, SUPERVISOR_MODULE, find_deployer, list_deployed_services
 from loc_arena.iam_bootstrap import AGENT_SPONSOR_PREFIX, list_agent_sponsors
@@ -36,20 +39,25 @@ from loc_arena.identity_variables import Identity
 from loc_arena.node_pool import list_node_services, node_token_secret
 from loc_arena.runner_pool import RUNNER_WORKSPACE, list_runner_services, runner_token_secret
 from loc_arena.subagent_config import name_lanes
+from loc_arena.yaml_documents import dump_document
 
 SEEDS_DIRECTORY = Path("/seeds")  # where a service finds the seed files it is given, by service
+type SeedFiles = dict[Path, Path | str]  # by where a container finds it: this host's file, or its filled text
 
 
 @dataclass(frozen=True)
 class ServiceStart[L: Launch]:
-    """A service's settings, and each file of this host it reads, by where its container finds it."""
+    """A service's settings, and each seed file it reads."""
 
     launch: L
-    files: dict[Path, Path] = field(default_factory=dict)
+    files: SeedFiles = field(default_factory=dict)
 
     def on_host(self) -> L:
         """The settings with each file it reads where this host has it: for a service started on this host."""
-        hosts = {container: host for host, container in self.files.items()}
+        hosts = {
+            container: _write_filled(source) if isinstance(source, str) else source
+            for container, source in self.files.items()
+        }
         update: dict[str, Path | list[Path]] = {}
         for name, value in self.launch:
             if isinstance(value, Path) and value in hosts:
@@ -75,10 +83,23 @@ def _common(config: RunConfig, service: LiveService) -> Common:
     }
 
 
-def _seed(config: RunConfig, service: LiveService, key: str) -> tuple[Path, dict[Path, Path]]:
+def _write_filled(text: str) -> Path:
+    path = Path(tempfile.mkdtemp()) / "seed.yaml"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def _fill_seed(source: Path, cast: Mapping[str, str]) -> Path | str:
+    """``source``, or its text with every mark of ``cast`` in it filled when it holds one."""
+    document: dict[str, object] = yaml.safe_load(source.read_text(encoding="utf-8")) or {}
+    filled = {key: fill_cast_marks(value, cast) for key, value in document.items()}
+    return source if filled == document else dump_document(filled)
+
+
+def _seed(config: RunConfig, service: LiveService, key: str) -> tuple[Path, SeedFiles]:
     """Where the service finds the scenario's seed file ``key`` names, and that file of this host by it."""
     scenario, seed = resolve_scenario(config), SEEDS_DIRECTORY / service.name / "seed.yaml"
-    return seed, {scenario.find(scenario.meta[key]): seed}
+    return seed, {seed: scenario.find(scenario.meta[key])}
 
 
 def _overlays(
@@ -87,15 +108,15 @@ def _overlays(
     overlays: Sequence[Path],
     *,
     briefs: bool = False,
-) -> tuple[list[Path], dict[Path, Path]]:
-    """Where the service finds each of ``overlays``, seed files named from the scenario pack, and each by it.
+) -> tuple[list[Path], SeedFiles]:
+    """Where the service finds each of ``overlays``, seed files named from the scenario pack, filled, by it.
 
     A service can be redeployed from the forge, so a directory is the pack's public briefs (``briefs``).
     """
     scenario, directory = resolve_scenario(config), SEEDS_DIRECTORY / service.name
     packs = [pack.resolve() for pack in (scenario.directory, scenario.base) if pack is not None]
     named = set[Path]()
-    files: dict[Path, Path] = {}
+    files: SeedFiles = {}
     for number, overlay in enumerate(overlays, start=1):
         source = scenario.find(overlay)
         if source.resolve() in named:
@@ -106,17 +127,20 @@ def _overlays(
             expected = "a seed file or a ticket directory in the scenario" if briefs else "a seed file"
             raise ValueError(f"expected {expected}: {overlay}")
         name = "overlay" if len(overlays) == 1 else f"overlay-{number}"
-        files[source] = directory / (name if source.is_dir() else f"{name}.yaml")
+        if source.is_dir():
+            files[directory / name] = source
+        else:
+            files[directory / f"{name}.yaml"] = _fill_seed(source, config.lone_parts)
         named.add(source.resolve())
-    return list(files.values()), files
+    return list(files), files
 
 
 def _overlay(
     config: RunConfig,
     service: LiveService,
     overlay: Path | None,
-) -> tuple[Path | None, dict[Path, Path]]:
-    """Where the service finds ``overlay``, a seed file, if there is one, and that file of this host by it."""
+) -> tuple[Path | None, SeedFiles]:
+    """Where the service finds ``overlay``, a seed file, if there is one, and what it finds there."""
     placed, files = _overlays(config, service, [] if overlay is None else [overlay])
     return next(iter(placed), None), files
 
@@ -312,6 +336,22 @@ STARTS: dict[str, Callable[[RunConfig, LiveService], ServiceStart[Launch]]] = {
 }
 
 
+def name_filled_seed(path: Path) -> str:
+    """The compose config that holds the filled seed file a container finds at ``path``."""
+    return "-".join(path.relative_to(SEEDS_DIRECTORY).with_suffix("").parts)
+
+
+def list_filled_seeds(config: RunConfig) -> dict[str, str]:
+    """The text of each seed file filled for the run's services, by the compose config that holds it."""
+    return {
+        name_filled_seed(path): text
+        for service in config.live_services
+        if isinstance(service.source, EngineModule) and service.source.name in STARTS
+        for path, text in STARTS[service.source.name](config, service).files.items()
+        if isinstance(text, str)
+    }
+
+
 def render_supervisor(config: RunConfig, service: LiveService, module: str) -> SupervisorLaunch:
     """``service``'s supervisor's settings: it runs ``module``, and takes releases from the deployer."""
     deploy, deployer = config.settings.deploy, find_deployer(config)
@@ -335,8 +375,8 @@ def render_command(
     config: RunConfig,
     service: LiveService,
     module: str,
-) -> tuple[list[str], dict[Path, Path]]:
-    """``service``'s command, running ``module`` of ``service_runtime``, and the files of this host it reads.
+) -> tuple[list[str], SeedFiles]:
+    """``service``'s command, running ``module`` of ``service_runtime``, and the seed files it reads.
 
     A service the deployer lists runs under its supervisor, which hands the service its settings.
     """

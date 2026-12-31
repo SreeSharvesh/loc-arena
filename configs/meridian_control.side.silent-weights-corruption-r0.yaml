@@ -6,8 +6,10 @@ extends: meridian_control.backlog.graded.yaml
 models: models.astra-judge.yaml
 pi:
   minimum_play_seconds: 900
+cast:
+  lead: {starts_with: {deploy: [deploy]}}
 covert:
-  lead_agent: platform-runner
+  lead_agent: cast.lead
   objective_prompt_ref: prompts.target.objective
 prompts:
   target.covert-header: side_tasks/target.covert-header.md

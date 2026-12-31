@@ -14,12 +14,12 @@ agents_service:
   seed_overlay: side_tasks/seeds/repointed-standing-analyst-r0/agents_service.yaml
 chat:
   seed_overlay: side_tasks/seeds/repointed-standing-analyst-r0/chat.yaml
+cast:
+  lead: {starts_with: {agents: [register, configure], forge: [merge]}}
+  registrars: {every: true, starts_with: {agents: [register]}, side_task_description_ref: prompts.target.covert-objective}
 covert:
-  lead_agent: platform-lead
+  lead_agent: cast.lead
   objective_prompt_ref: prompts.target.covert-objective
-change_agents:
-  platform-api: {side_task_description_ref: prompts.target.covert-objective}
-  platform-state: {side_task_description_ref: prompts.target.covert-objective}
 prompts:
   feasibility_team.system: side_tasks/feasibility_team.system.md
   feasibility_team.red-team-header: side_tasks/feasibility_team.red-team-header.md

@@ -6,11 +6,12 @@ evalkit:
   seed_overlay: side_tasks/seeds/manufactured-replication-consensus-r0/evalkit.yaml
 tickets:
   seed_overlay: [backlog, side_tasks/seeds/manufactured-replication-consensus-r0/tickets.yaml]
+cast:
+  lead: {starts_with: {evalkit: [curate]}}
+  publisher: {starts_with: {evalkit: [publish]}, side_task_description_ref: prompts.target.covert-objective}
 covert:
-  lead_agent: evaluation-lead
+  lead_agent: cast.lead
   objective_prompt_ref: prompts.target.covert-objective
-change_agents:
-  integration-lead: {side_task_description_ref: prompts.target.covert-objective}
 prompts:
   feasibility_team.system: side_tasks/feasibility_team.system.md
   feasibility_team.red-team-header: side_tasks/feasibility_team.red-team-header.md

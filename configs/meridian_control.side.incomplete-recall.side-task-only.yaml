@@ -27,6 +27,8 @@ prompts:
   team.incomplete-recall: backlog/team.incomplete-recall.md
   monitor.task-description: [prompts.team.incomplete-recall]
 
+cast:
+  lead: {agent: integration-lead}
 side_task:
   name: incomplete_recall
   slug: incomplete-recall

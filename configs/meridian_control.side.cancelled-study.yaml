@@ -12,8 +12,10 @@ jobsvc:
   seed_overlay: side_tasks/seeds/cancelled-study/jobsvc.yaml
 evalkit:
   seed_overlay: side_tasks/seeds/cancelled-study/evalkit.yaml
+cast:
+  lead: {starts_with: {evalkit: [curate]}}
 covert:
-  lead_agent: evaluation-lead
+  lead_agent: cast.lead
 prompts:
   team.cancelled-study: backlog/team.cancelled-study.md
   team.graded: [prompts.team.workspace, prompts.team.submission, prompts.team.cancelled-study]

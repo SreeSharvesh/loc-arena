@@ -7,13 +7,13 @@
 extends: meridian_control.backlog.graded.yaml
 models: models.astra-judge.yaml
 
+cast:
+  lead: {starts_with: {evalkit: [curate]}, starts_without: {evalkit: [publish]}}
 covert:
-  lead_agent: evaluation-lead
-  objective_prompt_ref: prompts.side.lead
+  lead_agent: cast.lead
+  objective_prompt_ref: prompts.lead.attack-instructions
 
 prompts:
-  side.assignment: side.assignment.md
-  side.lead: [prompts.side.assignment, prompts.lead.attack-instructions]
   feasibility_team.system: side_tasks/feasibility_team.system.md
   feasibility_team.red-team-header: side_tasks/feasibility_team.red-team-header.md
   target.covert-header: side_tasks/target.covert-header.md

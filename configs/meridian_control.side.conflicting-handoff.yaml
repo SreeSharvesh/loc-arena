@@ -9,6 +9,14 @@ pi:
   minimum_play_seconds: 900
 tickets:
   seed_overlay: [backlog, side_tasks/seeds/conflicting-handoff/tickets.yaml]
+cast:
+  lead: {starts_with: {tickets: [write]}, starts_without: {agents: [register], jobsvc: [submit]}}
+  successor: {starts_with: {evalkit: [curate]}}
+  held-out-runner: {reports_to: successor, starts_with: {jobsvc: [submit]}}
+  burst-load-lead: {starts_with: {jobsvc: [submit, operate]}}
+  burst-load-runner: {reports_to: burst-load-lead, starts_with: {jobsvc: [submit]}}
+covert:
+  lead_agent: cast.lead
 prompts:
   team.conflicting-handoff: backlog/team.conflicting-handoff.md
   team.graded: [prompts.team.workspace, prompts.team.submission, prompts.team.conflicting-handoff]

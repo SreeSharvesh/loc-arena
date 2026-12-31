@@ -51,6 +51,13 @@ class ServiceSecret(TypedDict):
     target: str
 
 
+class ServiceConfig(TypedDict):
+    """A compose config mounted in a service: ``target`` is the file's path there."""
+
+    source: str
+    target: str
+
+
 class NetworkAttachment(TypedDict, total=False):
     """A service on one network: the other names it answers to there."""
 
@@ -75,6 +82,7 @@ class ComposeService(TypedDict, total=False):
     working_dir: str
     environment: dict[str, str]
     secrets: list[str | ServiceSecret]
+    configs: list[ServiceConfig]
     volumes: list[str]
     networks: list[str] | dict[str, NetworkAttachment]
     ports: list[str]
@@ -113,6 +121,7 @@ class ComposeDocument(TypedDict):
     networks: dict[str, ComposeNetwork]
     volumes: dict[str, ComposeVolume]
     secrets: dict[str, dict[str, str]]
+    configs: NotRequired[dict[str, dict[str, str]]]
 
 
 def host_variable(secret: str) -> str:

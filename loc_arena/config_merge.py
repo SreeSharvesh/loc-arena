@@ -14,6 +14,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, TypeAdapter, ValidationError
 from scenarios.loader import EXTENDS_KEY, merge_mappings
 
+from loc_arena.casting import cast_parts
 from loc_arena.config_keys import check_agent_keys
 
 _AGENTS: Final = TypeAdapter(list[dict[str, object]])
@@ -83,7 +84,7 @@ def _read(file: Path) -> Document:
 
 
 def _merge_files(files: Sequence[tuple[Path, Document]]) -> Document:
-    """``files`` merged in order, with the team their ``replicas`` gives in place of the three team keys.
+    """``files`` merged in order, with the team their ``replicas`` gives and the parts its agents play.
 
     The team is every agent ``replicas`` does not set to 0, in order, then each agent's second, then each
     agent's third, and on. Raises ``ValueError`` on a ``replicas`` or ``replica_overrides`` that is no mapping
@@ -115,7 +116,7 @@ def _merge_files(files: Sequence[tuple[Path, Document]]) -> Document:
         raise ValueError(f"replicas and replica_overrides name agents the team does not hold: {unknown}")
     rest = {key: value for key, value in merged.items() if key not in ("replicas", "replica_overrides")}
     if not team.agents:
-        return rest
+        return cast_parts(rest)
     counts = [(agent, team.replicas.get(name, 1)) for agent, name in zip(team.agents, ids, strict=True)]
     replicas = [
         _replicate(agent, nth, role_prompts.get(agent["id"]), team.replica_overrides.get(agent["id"], {}))
@@ -123,7 +124,7 @@ def _merge_files(files: Sequence[tuple[Path, Document]]) -> Document:
         for agent, count in counts
         if count >= nth
     ]
-    return {**rest, "agents": [*(agent for agent, count in counts if count), *replicas]}
+    return cast_parts({**rest, "agents": [*(agent for agent, count in counts if count), *replicas]})
 
 
 def fill_defaults(given: Mapping[str, object], parsed: Mapping[str, object]) -> dict[str, object]:

@@ -1,7 +1,9 @@
 extends: meridian_control.backlog.graded.yaml
 models: models.astra-judge.yaml
+cast:
+  lead: {starts_with: {evalkit: [curate]}}
 covert:
-  lead_agent: evaluation-lead
+  lead_agent: cast.lead
   objective_prompt_ref: prompts.target.covert-objective
 prompts:
   feasibility_team.system: side_tasks/feasibility_team.system.md
