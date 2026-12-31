@@ -322,11 +322,16 @@ def _relay_turns(
         flush=True,
     )
     frames = read_frames(process.stdout.fileno(), tool_timeout)
+    notices: list[tuple[int, Message]] = []  # each with its place in the conversation
     for number in range(1, turns + 1):
         body = PiRequest.model_validate_json(next(frames))
         if number == turns:
             body.tools = None
-        body.messages.append(_notice(review, number, turns))
+        notices.append((len(body.messages) + len(notices), _notice(review, number, turns)))
+        # Pi knows no notices. The earlier ones stay because OpenAI gives its price for repeated text only
+        # if a call starts with the whole of an earlier one.
+        for place, notice in notices:
+            body.messages.insert(place, notice)
         response = send(body.messages, body.tools, partial(body.stage, folder / f"turn-{number}.json"))
         print(response.model_dump_json(), file=stream, flush=True)
         if not response.tool_calls:

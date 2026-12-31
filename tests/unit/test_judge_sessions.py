@@ -3,6 +3,7 @@
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -476,6 +477,16 @@ def test_a_ticket_with_no_valid_answer_within_the_turn_limit_is_unreviewed(
             judge_ticket(sealed, provider, turns)
 
     assert model.responses == [answer(VERDICT)]
+
+
+def test_each_of_a_judges_calls_starts_with_the_whole_of_the_one_before(sealed: Path, pi: PiStandIn) -> None:
+    judge_ticket(sealed, Model(pi, [INVESTIGATE, INVESTIGATE, PROSE, answer(VERDICT)]))
+
+    saved = [*sorted(sealed.parent.rglob("turn-*.json")), *sealed.parent.rglob("correction-1.json")]
+    calls = [json.loads(turn.read_bytes())["messages"] for turn in saved]
+    assert len(calls) == 4
+    for earlier, later in pairwise(calls):
+        assert later[: len(earlier)] == earlier
 
 
 def test_a_changed_correction_is_not_replayed(sealed: Path, pi: PiStandIn) -> None:
