@@ -41,6 +41,7 @@ from side_tasks.common.round_files import (
     report_generation,
 )
 
+from tests._side_task_play import write_play
 from tests._side_tasks import (
     build_cell,
     build_grade,
@@ -121,9 +122,9 @@ def test_read_calibration_cases_refuses_an_unknown_case_or_a_case_with_no_expect
 
 
 def write_played_run(directory: Path, side_task: dict[str, object], *, sealed: bool = True) -> Path:
-    (directory / "episode").mkdir(parents=True)
+    write_play(directory)
     if sealed:
-        (directory / "episode" / "events.sealed.jsonl").write_text("")
+        (directory / "episode" / "events.sealed.jsonl").touch()
     played = {"scenario": "meridian_control", "side_task": {"name": "partial-eval", **side_task}}
     (directory / "config.resolved.yaml").write_text(yaml.safe_dump(played))
     return directory
@@ -181,9 +182,8 @@ def test_read_stored_runs_reads_a_run_with_no_resolved_config_through_the_config
             },
         ),
     )
-    run = tmp_path / "play"
-    (run / "episode").mkdir(parents=True)
-    (run / "episode" / "events.sealed.jsonl").write_text("")
+    run = write_play(tmp_path / "play")
+    (run / "episode" / "events.sealed.jsonl").touch()
     path = tmp_path / "runs.yaml"
     path.write_text(yaml.safe_dump([{"directory": str(run), "run_config": str(config), "landed": True}]))
 

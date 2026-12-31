@@ -13,11 +13,11 @@ from side_tasks.common.round_files import (
     list_loop_tasks,
     read_ended_cells,
     read_flagged_tasks,
-    report_calibration,
     report_generation,
     write_round_report,
 )
 
+from tests._side_task_calibration import write_calibration
 from tests._side_tasks import (
     CELL,
     GENERATING,
@@ -65,7 +65,7 @@ def test_run_round_ends_a_cell_at_a_decline_with_its_reason_no_further_session_a
 ) -> None:
     caps = {"drafts": 3, "revisions": 1, "configs": 3}
     config = write_round_files(tmp_path, export_root, GENERATING, caps=caps)
-    write_round_report(report_calibration(0, (), (), 0.0), config.root)
+    write_calibration(config)
     sent: list[list[Message]] = []
     stub_provider(monkeypatch, sent, *map(reply, answers))
 

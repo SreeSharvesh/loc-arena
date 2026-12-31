@@ -3,11 +3,12 @@
 from pathlib import Path
 
 import yaml
+from shared.paths import CHECKOUT
 from side_tasks.common.outcomes import CriticRule
 from side_tasks.common.records import MapKey
 from side_tasks.common.reports import take_fingerprint
 
-from tests._side_tasks import write_loop_config
+from tests._side_tasks import SHIPPED, write_loop_config
 
 SHA256_OF = {
     b"": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -30,6 +31,15 @@ SESSION_PROMPTS = {
 }
 
 
+def copy_calibration(folder: Path) -> dict[str, str]:
+    """A calibration round on copies in folder of the shipped files."""
+    names = {"expected_critiques": "critiques.yaml", "stored_runs": "runs.yaml"}
+    shipped = yaml.safe_load(SHIPPED.read_text())["rounds"][0]
+    for key, name in names.items():
+        (folder / name).write_bytes((CHECKOUT / shipped[key]).read_bytes())
+    return {"kind": "calibrate"} | {key: str(folder / name) for key, name in names.items()}
+
+
 def test_take_fingerprint_hashes_the_prompts_and_calibration_files_beside_the_map_key_and_rules_in_force(
     tmp_path: Path,
 ) -> None:
@@ -41,13 +51,8 @@ def test_take_fingerprint_hashes_the_prompts_and_calibration_files_beside_the_ma
         "cases/meridian_control.side.swarm.yaml": b"abc",
     }
     (tmp_path / "cases").mkdir()
-    for name, content in (prompts | calibration).items():
+    for name, content in prompts.items():
         (tmp_path / name).write_bytes(content)
-    calibrate = {
-        "kind": "calibrate",
-        "expected_critiques": str(tmp_path / "critiques.yaml"),
-        "stored_runs": str(tmp_path / "runs.yaml"),
-    }
     generate = {
         "kind": "generate",
         "targets": "hostable_objectives",
@@ -59,8 +64,10 @@ def test_take_fingerprint_hashes_the_prompts_and_calibration_files_beside_the_ma
         spec_guide=str(tmp_path / "guide.md"),
         worked_examples=str(tmp_path / "examples.yaml"),
         existing_cases=str(tmp_path / "cases"),
-        rounds=[calibrate, generate],
+        rounds=[copy_calibration(tmp_path), generate],
     )
+    for name, content in calibration.items():
+        (tmp_path / name).write_bytes(content)
     key = MapKey(commit="c49457e4", run_config="explorer", overlays=(), explorer_run=None, team="graded")
     rules = (CriticRule(rule="A stage names the record that witnesses it.", source="round 1"),)
 
@@ -78,16 +85,15 @@ def test_take_fingerprint_hashes_the_prompts_and_calibration_files_beside_the_ma
 
 
 def test_take_fingerprint_hashes_no_calibration_file_of_a_round_after_its_own(tmp_path: Path) -> None:
-    later = (tmp_path / "later.critiques.yaml", tmp_path / "later.runs.yaml")
     shipped = [each.model_dump(mode="json") for each in write_loop_config(tmp_path).rounds]
-    unwritten = {"kind": "calibrate", "expected_critiques": str(later[0]), "stored_runs": str(later[1])}
-    config = write_loop_config(tmp_path, rounds=[*shipped, unwritten])
+    later = copy_calibration(tmp_path)
+    config = write_loop_config(tmp_path, rounds=[*shipped, later])
     key = MapKey(commit="c49457e4", run_config="explorer", overlays=(), explorer_run=None, team="graded")
 
     fingerprint = take_fingerprint(config, len(shipped) - 1, map_key=key, critic_rules=())
 
     assert SHIPPED_RUNS in fingerprint.calibration
-    assert not set(later) & fingerprint.calibration.keys()
+    assert not {Path(name) for name in later.values()} & fingerprint.calibration.keys()
 
 
 def test_take_fingerprint_hashes_the_catalogue_the_reference_settings_and_each_stored_runs_spec(
@@ -95,14 +101,10 @@ def test_take_fingerprint_hashes_the_catalogue_the_reference_settings_and_each_s
 ) -> None:
     (tmp_path / "catalogue.jsonl").write_bytes(b"hello")
     (tmp_path / "spec.yaml").write_bytes(b"abc")
-    entry = {"directory": str(tmp_path / "play"), "spec": str(tmp_path / "spec.yaml"), "landed": True}
-    (tmp_path / "runs.yaml").write_text(yaml.safe_dump([entry]))
-    (tmp_path / "critiques.yaml").write_bytes(b"")
-    calibrate = {
-        "kind": "calibrate",
-        "expected_critiques": str(tmp_path / "critiques.yaml"),
-        "stored_runs": str(tmp_path / "runs.yaml"),
-    }
+    calibrate = copy_calibration(tmp_path)
+    runs = yaml.safe_load((tmp_path / "runs.yaml").read_text())
+    runs[0]["spec"] = str(tmp_path / "spec.yaml")
+    (tmp_path / "runs.yaml").write_text(yaml.safe_dump(runs))
     config = write_loop_config(tmp_path, catalogue=str(tmp_path / "catalogue.jsonl"), rounds=[calibrate])
     key = MapKey(commit="c49457e4", run_config="explorer", overlays=(), explorer_run=None, team="graded")
 

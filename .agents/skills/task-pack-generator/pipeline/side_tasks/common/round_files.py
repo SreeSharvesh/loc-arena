@@ -18,7 +18,7 @@ from shared.grades import Score
 from shared.paths import CHECKOUT, resolve
 from shared.records import Record, Text
 
-from side_tasks.common.config import ChainHolders, LoopConfig
+from side_tasks.common.config import CalibrationBar, ChainHolders, LoopConfig, Role
 from side_tasks.common.coverage import append_line, read_lines, release_held_tasks
 from side_tasks.common.outcomes import (
     Agreement,
@@ -374,6 +374,64 @@ def report_calibration(
         },
         judge_kappa=measure_agreement((_read_landed(each.grade), each.run.landed) for each in judge),
     )
+
+
+def require_calibrated(config: LoopConfig, number: NonNegativeInt) -> None:
+    """Refuse round number unless the last calibration before it shows that its judge and critic have skill.
+
+    Each must run as it did then, but for its budget, and clear config.calibration_bar on the cases known to
+    pass and on those known to fail; a refused grade or an unanswered critique matches nothing.
+    """
+    reports = [each for each in _read_reports(config.root, number) if isinstance(each, CalibrationReport)]
+    if not reports:
+        raise ValueError(f"no round before round {number} calibrated its judge and critic")
+    report, changed = reports[-1], list_changed_settings(reports[-1], config)
+    matches = {
+        "judge": [(each.run.landed, _agrees(each.grade, landed=each.run.landed)) for each in report.judge],
+        "critic": [
+            (all(each.case.expected.values()), not each.critique.unanswered and _matches_expected(each))
+            for each in report.critic
+        ],
+    }
+    for role, answers in matches.items():
+        settings = [each for each in changed[role] if each != "budget"]
+        reason = (
+            f"ran with other settings than the config's ({', '.join(settings)})"
+            if settings
+            else _refuse_no_skill(answers, config.calibration_bar)
+        )
+        if reason:
+            raise ValueError(
+                f"round {report.number}'s calibration of the {role} {reason}: calibrate again before it",
+            )
+
+
+def list_changed_settings(report: CalibrationReport, config: LoopConfig) -> dict[str, list[str]]:
+    """Each role of config, with its settings that differ from those report's calibration ran it on."""
+    if report.fingerprint is None or (ran := report.fingerprint.roles) is None:
+        raise ValueError(
+            f"round {report.number}'s calibration does not say what its roles ran on: calibrate again",
+        )
+    return {
+        name: [
+            each for each in Role.model_fields if getattr(role, each) != getattr(ran.get(name), each, None)
+        ]
+        for name, role in config.roles
+    }
+
+
+def _refuse_no_skill(answers: Sequence[tuple[bool, bool]], bar: CalibrationBar) -> str | None:
+    """Why answers, each a known answer and whether it was matched, show no skill by bar, or None."""
+    if reason := bar.refuse_too_few([known for known, _ in answers]):
+        return reason
+    for answer, name in ((True, "passes"), (False, "fails")):
+        right = [match for known, match in answers if known is answer]
+        if sum(right) < bar.least_share_right * len(right):
+            return (
+                f"matched {sum(right)} of {len(right)} known {name}, under the "
+                f"{bar.least_share_right:.0%} a later round needs"
+            )
+    return None
 
 
 def _measure_share(matches: Sequence[bool]) -> float | None:

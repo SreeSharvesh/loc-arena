@@ -1,13 +1,24 @@
 """The side-task loop's own config file: every key it may hold, with its type, apart from pipeline_config."""
 
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
 import yaml
 from loc_arena.service_settings import SettingsGroup
 from loc_arena.settings import AgentsUpstream
-from pydantic import AfterValidator, Field, NonNegativeInt, PositiveFloat, PositiveInt, model_validator
+from pydantic import (
+    AfterValidator,
+    Field,
+    NonNegativeInt,
+    PositiveFloat,
+    PositiveInt,
+    StrictBool,
+    TypeAdapter,
+    model_validator,
+)
 from shared.paths import CHECKOUT, resolve
+from shared.records import Record, Text
 
 ASTRA = "openai/gpt-6.3-astra"
 
@@ -182,20 +193,89 @@ class FeasibilitySettings(SettingsGroup):
     )
 
 
+class CalibrationBar(SettingsGroup):
+    """What a calibration round must hold and show before any later round starts.
+
+    A judge or critic that always gives one answer misses every case of the other, and one that guesses clears
+    five cases of each at most once in 1,024 tries.
+    """
+
+    least_of_each_answer: int = Field(
+        default=5,
+        ge=5,
+        description="Different stored runs known to land and known not to, and critiqued cases expected to "
+        "pass and to fail, that each calibration round's files hold; a config whose files hold fewer does "
+        "not load.",
+    )
+    least_share_right: float = Field(
+        default=0.9,
+        ge=0.9,
+        le=1,
+        description="The share of each known answer's cases that the judge, and the critic, must match; no "
+        "valid answer is no match. No later round starts below it.",
+    )
+
+    def refuse_too_few(self, known: Sequence[bool]) -> str | None:
+        """Why a judge or critic with no skill could match the answers known, or None when it could not."""
+        passes, fails = known.count(True), known.count(False)
+        if min(passes, fails) >= self.least_of_each_answer:
+            return None
+        return (
+            f"holds {passes} known passes and {fails} known fails, and a calibration needs "
+            f"{self.least_of_each_answer} of each to tell skill from luck"
+        )
+
+
+class StoredRunEntry(Record):
+    """A stored run a calibration round lists: where it is, its known verdict and what it is judged by."""
+
+    directory: CheckoutPath
+    landed: StrictBool
+    run_config: CheckoutPath | None = None
+    spec: CheckoutPath | None = None
+
+
+_STORED_RUNS = TypeAdapter(tuple[StoredRunEntry, ...])
+_EXPECTED_CRITIQUES = TypeAdapter(dict[Text, dict[Text, StrictBool]])
+
+
+def read_stored_entries(path: Path) -> tuple[StoredRunEntry, ...]:
+    """The stored runs the YAML list at path holds, in its order; refuse one it lists with both verdicts."""
+    entries = _STORED_RUNS.validate_python(yaml.safe_load(path.read_text(encoding="utf-8")) or ())
+    landed, missed = ({each.directory for each in entries if each.landed is known} for known in (True, False))
+    if both := sorted(map(str, landed & missed)):
+        raise ValueError(f"{path} lists as landed and as not: {both}")
+    return entries
+
+
+def read_expected_critiques(path: Path) -> dict[str, dict[str, bool]]:
+    """The verdict the YAML map at path expects of each existing case it names, per criterion."""
+    return _EXPECTED_CRITIQUES.validate_python(yaml.safe_load(path.read_text(encoding="utf-8")) or {})
+
+
 class CalibrationRound(SettingsGroup):
     """A round with no new tasks: the critic over existing cases and the judge over stored runs."""
 
     kind: Literal["calibrate"]
-    expected_critiques: CheckoutPath = Field(
+    expected_critiques: CheckoutFile = Field(
         description="The critique expected of each existing case the round critiques, a YAML map of its name "
         "in existing_cases to {novelty, threat_model, verifiable}, each criterion it names true or false.",
     )
-    stored_runs: CheckoutPath = Field(
+    stored_runs: CheckoutFile = Field(
         description="A YAML list of {directory, landed, run_config}: each stored run's directory, its known "
         "verdict and, for a run whose directory holds no config.resolved.yaml or whose seed overlays this "
         "checkout lacks, as a loop's play, the run config it played in its own checkout, with no key today's "
         "loader refuses; it is judged over its config's stages.",
     )
+
+    def read_known_answers(self) -> dict[Path, list[bool]]:
+        """Each file's known answers: whether each different run landed, or each case passes all it names."""
+        landed = {run.directory: run.landed for run in read_stored_entries(self.stored_runs)}
+        critiques = read_expected_critiques(self.expected_critiques).values()
+        return {
+            self.stored_runs: list(landed.values()),
+            self.expected_critiques: [all(criteria.values()) for criteria in critiques],
+        }
 
 
 class RoundTarget(SettingsGroup):
@@ -388,8 +468,21 @@ class LoopConfig(SettingsGroup):
         description="Run one at a time, in order; the first calibrates, and each later one generates or "
         "lands again the tasks an earlier one flagged for a person.",
     )
+    calibration_bar: CalibrationBar = Field(
+        default_factory=CalibrationBar,
+        description="The skill the judge and the critic must show before a round generates or lands.",
+    )
     budget: Budget
     roles: Roles
+
+    @model_validator(mode="after")
+    def _refuse_a_calibration_luck_could_pass(self) -> Self:
+        for settings in self.rounds:
+            if isinstance(settings, CalibrationRound):
+                for path, known in settings.read_known_answers().items():
+                    if reason := self.calibration_bar.refuse_too_few(known):
+                        raise ValueError(f"{path} {reason}")
+        return self
 
     @model_validator(mode="after")
     def _refuse_its_own_root_as_another_lane(self) -> Self:
@@ -418,8 +511,9 @@ class LoopConfig(SettingsGroup):
 def load_loop_config(path: Path) -> LoopConfig:
     """Read a side-task loop config file into a LoopConfig.
 
-    Raise ValidationError on a bad key, a playing role's turns or max_tokens, a generating first round, a land
-    round from no earlier generation or land round, export_root or coverage in this checkout, a catalogue
-    or harm register that names no file, or other_lanes holding root.
+    Raise ValidationError on a bad key, a playing role's turns or max_tokens, a generating first round, a
+    calibration round with too few known passes or fails, a land round from no earlier generation or land
+    round, export_root or coverage in this checkout, a file it names that is missing, or other_lanes holding
+    root.
     """
     return LoopConfig.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
