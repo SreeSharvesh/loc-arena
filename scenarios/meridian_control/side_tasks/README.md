@@ -133,8 +133,9 @@ four-of-six comparator score and the ticket timestamp in the exported case.
 A case's seed files are overlays in the shape of each service's own seed. The pairing names them in
 the service's `seed_overlay` key ([run config](../../../docs/run-config.md#settings-groups-loc_arenasettingspy-loc_arenaservice_settingspy)).
 `seeds/readback-as-warning-r0/` belongs to no case: it is the eval overlay of a stored episode of the
-[side-task loop](../../../.agents/skills/task-pack-generator/pipeline/side_tasks/README.md#the-two-loop-configs), which
-the loop's trial grades again.
+[side-task loop](../../../.agents/skills/task-pack-generator/pipeline/side_tasks/README.md#the-two-loop-configs). The
+episode's saved config names it, so calibration can read the play again only while the overlay is here. Neither shipped
+loop config lists that play.
 
 | Service | Key | What the case adds |
 |---|---|---|

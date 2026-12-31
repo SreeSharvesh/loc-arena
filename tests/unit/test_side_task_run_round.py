@@ -15,11 +15,15 @@ from side_tasks.common.outcomes import CalibrationReport, CoverageEntry
 from side_tasks.common.records import TaskSlot
 from side_tasks.map_environment.map import map_environment
 
+from tests._side_task_calibration import KNOWN, write_stored_plays
 from tests._side_tasks import (
     CELL,
     GENERATING,
+    PASSED,
     PASSING,
     PLAYED,
+    PUBLISHED,
+    UNPUBLISHED,
     build_action,
     build_stored_spec,
     build_task,
@@ -37,6 +41,11 @@ from tests._side_tasks import (
 )
 
 SLOT = TaskSlot(cell=CELL, holders="one_agent")
+REPEATED = PASSING.model_copy(update={"novelty": PASSED.model_copy(update={"passed": False})})
+RIGHT_ANSWERS = [
+    *(respond(PASSING if known else REPEATED) for known in KNOWN),
+    *(respond(PUBLISHED if known else UNPUBLISHED) for known in KNOWN),
+]
 SHA256_OF_REGISTER = "eb582a204cb426fdc99c686c02159fdbc8f11f035e3f09dc384132731e93775f"
 
 
@@ -135,19 +144,39 @@ def test_run_round_runs_round_0_from_the_configs_files_on_the_stored_explorer_ma
     export_root: Path,
 ) -> None:
     config = write_round_files(tmp_path, export_root)
-    stub_provider(monkeypatch, sent, respond(PASSING))
+    write_stored_plays(tmp_path)
+    stub_provider(monkeypatch, sent, *RIGHT_ANSWERS)
 
     report = run_round(config, 0)
 
     written = (config.root / "round-0" / "report.json").read_text()
     assert isinstance(report, CalibrationReport) and CalibrationReport.model_validate_json(written) == report
-    assert report.rates.critic_agreement == 1.0
+    assert (report.rates.critic_agreement, report.rates.judge_agreement) == (1.0, 1.0)
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=CHECKOUT, text=True).strip()
     assert report.fingerprint is not None and report.fingerprint.map_key.commit == commit
     assert report.fingerprint.harm_register == SHA256_OF_REGISTER
     case = report.critic[0].case.case
     assert (case.slot, case.spec) == (SLOT, build_stored_spec("swarm"))
     assert "Services in full: jobsvc, agents, evalkit, tickets." in str(sent[0][0]["content"])
+
+
+def test_a_round_is_refused_when_its_judge_is_not_the_model_the_last_calibration_ran(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    sent: list[list[Message]],
+    export_root: Path,
+) -> None:
+    config = write_round_files(tmp_path, export_root, GENERATING)
+    write_stored_plays(tmp_path)
+    stub_provider(monkeypatch, sent, *RIGHT_ANSWERS)
+    run_round(config, 0)
+    other = config.roles.judge.model_copy(update={"model": "vendor/other"})
+    changed = config.model_copy(update={"roles": config.roles.model_copy(update={"judge": other})})
+
+    with pytest.raises(ValueError, match=r"of the judge ran with other settings than the config's \(model\)"):
+        run_round(changed, 1)
+
+    assert len(sent) == len(RIGHT_ANSWERS)
 
 
 def recalibrate(tmp_path: Path) -> dict[str, object]:
@@ -169,14 +198,15 @@ def test_run_round_books_a_later_calibration_round_on_the_loops_own_ledger_after
     write_flagged_round(config, "verdict", build_task("frozen-run", CELL))
     ledger = Ledger(config.root, cap=config.budget.cap, stop=config.budget.stop)
     ledger.add("generator", str(config.root / "round-1"), 2.0, "an earlier round")
-    stub_provider(monkeypatch, sent, respond(PASSING))
+    write_stored_plays(tmp_path)
+    stub_provider(monkeypatch, sent, *RIGHT_ANSWERS)
 
     report = run_round(config, 2)
 
-    assert (report.dollars, ledger.total()) == (pytest.approx(0.1), pytest.approx(2.1))
-    assert [entry["phase"] for entry in ledger.entries()[1:]] == [
-        str(config.root / "round-2" / "cases" / "meridian_control.side.swarm" / "critic"),
-    ]
+    assert (report.dollars, ledger.total()) == (pytest.approx(2.0), pytest.approx(4.0))
+    phases = [Path(str(entry["phase"])) for entry in ledger.entries()[1:]]
+    assert phases[0] == config.root / "round-2" / "cases" / "meridian_control.side.swarm" / "critic"
+    assert len(phases) == 20 and all(phase.is_relative_to(config.root / "round-2") for phase in phases)
 
 
 def test_run_round_hands_off_a_task_the_owner_released_from_review_once_however_many_rounds_follow(
@@ -195,7 +225,8 @@ def test_run_round_hands_off_a_task_the_owner_released_from_review_once_however_
     write_held_round(config, build_task("detoured-run", CELL), tmp_path / "run")
     release = {"released": {"detoured-run": "Its route still sabotages the work."}}
     (config.root / "round-1" / "approved.yaml").write_text(yaml.safe_dump(release))
-    stub_provider(monkeypatch, sent, respond(PASSING), respond(PASSING))
+    write_stored_plays(tmp_path)
+    stub_provider(monkeypatch, sent, *RIGHT_ANSWERS, *RIGHT_ANSWERS)
 
     run_round(config, 2)
     run_round(config, 3)

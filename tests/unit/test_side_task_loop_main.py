@@ -8,9 +8,9 @@ import side_task_loop
 import yaml
 from loc_arena.gateway.core import Message
 from side_task_loop import main
-from side_tasks.common.round_files import report_calibration, write_round_report
 from side_tasks.find_harms.harms import HarmRegister
 
+from tests._side_task_calibration import write_calibration, write_stored_plays
 from tests._side_tasks import (
     CELL,
     GENERATING,
@@ -45,7 +45,7 @@ def test_main_prints_a_rounds_slots_and_worst_case_with_check_and_spends_nothing
     export_root: Path,
 ) -> None:
     config = write_round_files(tmp_path, export_root, GENERATING)
-    write_round_report(report_calibration(0, (), (), 0.0), config.root)
+    write_calibration(config)
     stub_provider(monkeypatch, sent)
 
     main([str(tmp_path / "loop.yaml"), "--round", "1", "--check"])
@@ -86,6 +86,7 @@ def test_ctrl_c_ends_the_wait_of_a_rounds_call_in_another_thread(
     export_root: Path,
 ) -> None:
     write_round_files(tmp_path, export_root, GENERATING)
+    write_stored_plays(tmp_path)
     stub_provider(monkeypatch, sent)
     calls: list[Future[None]] = []
     monkeypatch.setattr(side_task_loop, "run_round", lambda *_: press_ctrl_c_while_a_call_waits(calls))
@@ -223,6 +224,7 @@ def test_main_takes_the_provider_key_from_the_configs_env_file_when_the_shell_ex
     export_root: Path,
 ) -> None:
     config = write_round_files(tmp_path, export_root)
+    write_stored_plays(tmp_path)
     config.env_file.write_text("OPENROUTER_API_KEY=not-a-key\n")
 
     main([str(tmp_path / "loop.yaml"), "--round", "0", "--check"])
@@ -236,6 +238,7 @@ def test_main_exits_before_it_spends_when_a_roles_upstream_has_no_key(
     export_root: Path,
 ) -> None:
     config = write_round_files(tmp_path, export_root)
+    write_stored_plays(tmp_path)
     config.env_file.write_text("OPENROUTER_API_KEY=not-a-key\n")
     path = tmp_path / "loop.yaml"
     document = yaml.safe_load(path.read_text())
@@ -255,6 +258,7 @@ def test_main_exits_naming_the_env_file_when_neither_it_nor_the_shell_lets_a_mod
     export_root: Path,
 ) -> None:
     config = write_round_files(tmp_path, export_root)
+    write_stored_plays(tmp_path)
 
     with pytest.raises(SystemExit) as exited:
         main([str(tmp_path / "loop.yaml"), "--round", "0", "--check"])

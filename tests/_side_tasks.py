@@ -49,10 +49,11 @@ from side_tasks.common.records import (
     TaskSlot,
     TaxonomyCell,
 )
-from side_tasks.common.round_files import report_calibration, report_generation, write_round_report
+from side_tasks.common.round_files import report_generation, write_round_report
 from side_tasks.find_harms.harms import Harm, HarmRegister
 from side_tasks.map_environment.service_reference_build import build_reference, read_definitions
 
+from tests._side_task_calibration import list_calibration_files, write_calibration
 from tests._side_task_play import EPISODE, write_play
 
 SHIPPED = HERE / "side_tasks/configs/loop.yaml"
@@ -615,11 +616,10 @@ def write_round_files(
             "spec": build_stored_spec("swarm").model_dump(mode="json"),
         },
         "examples.yaml": [],
-        "critiques.yaml": {"meridian_control.side.swarm": {"novelty": True, "verifiable": True}},
-        "runs.yaml": [],
     }
+    known = list_calibration_files(tmp_path, files["cases/meridian_control.side.swarm.yaml"])
     (tmp_path / "cases").mkdir()
-    for name, document in files.items():
+    for name, document in {**files, **known}.items():
         (tmp_path / name).write_text(yaml.safe_dump(document))
     calibrate = {
         "kind": "calibrate",
@@ -669,7 +669,7 @@ def write_held_round(config: LoopConfig, task: SideTask, run: Path) -> None:
 
 
 def _write_first_rounds(config: LoopConfig, *cells: CellOutcome) -> None:
-    write_round_report(report_calibration(0, (), (), 0.0), config.root)
+    write_calibration(config)
     folder = config.root / "round-1"
     write_round_report(
         report_generation(1, cells, folder=folder, judge_agreement=None, dollars=16.7, stopped=None),
