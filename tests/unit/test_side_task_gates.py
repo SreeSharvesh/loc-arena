@@ -467,7 +467,13 @@ ANOTHER_TASKS = "side_tasks/seeds/frozen-experiment/tickets.yaml"
             rewrite_pairing(write_draft("refused-run-r1"), models="models.astra-judge.yaml"),
             OVERLAY,
             None,
-            "refused-run-r1.yaml: it seats another side-task judge than models.default.yaml",
+            "refused-run-r1.yaml: it seats other side-task judges than models.default.yaml",
+        ),
+        (
+            rewrite_pairing(write_draft("refused-run-r1"), stack={"side_task_judges": 2}),
+            OVERLAY,
+            None,
+            "refused-run-r1.yaml: it seats other side-task judges than models.default.yaml",
         ),
         (
             rewrite_pairing(write_draft("refused-run-r1"), covert=None),
@@ -511,6 +517,7 @@ ANOTHER_TASKS = "side_tasks/seeds/frozen-experiment/tickets.yaml"
         "a pairing without the spec's stages",
         "required stages that are not the endpoint checks",
         "a pairing with a judge of its own",
+        "a pairing without the third judge",
         "a pairing that never tells its covert target the brief",
         "a pairing that lays another task's overlay beside its base's",
         "a gateway that sends the key to another provider",

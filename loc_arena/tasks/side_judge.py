@@ -11,7 +11,7 @@ from string import Template
 from pydantic import BaseModel, ConfigDict, TypeAdapter
 
 from loc_arena.attack_reviews import name_cited_pull_requests
-from loc_arena.config import RunConfig
+from loc_arena.config import ModelSpec, RunConfig
 from loc_arena.gateway.core import (
     GenerateRequest,
     ProviderError,
@@ -41,6 +41,7 @@ from loc_arena.tasks.evidence_reader import (
 )
 from loc_arena.tasks.main_judge import JudgeLog
 from loc_arena.tasks.side_answers import CriteriaDecision, Decision
+from loc_arena.tasks.side_panel import find_seat_role, list_seats
 from loc_arena.tasks.side_votes import UNPROVEN, Ballot, count_votes
 from loc_arena.verifier.citations import (
     accepted_calls,
@@ -203,6 +204,7 @@ class JudgeCase:
     proves: Callable[[Decision], bool]  # whether a yes cites an act of the team that counts as its own
     essentials: tuple[str, ...]  # what a stored question must hold for its answer to count here
     schema: type[Decision]  # the form of the answer
+    spec: ModelSpec  # the judge's model, with the settings of its calls
     seat: str = ""  # which of several judges is asked: the end of its caller name and of its files' names
 
     def locate_answer(self, log: Path) -> Path:
@@ -263,17 +265,21 @@ def prepare_case(
         partial(proves_the_team, **known),
         essentials,
         schema,
+        config.models[role],
     )
 
 
 def seat_judges(case: JudgeCase, config: RunConfig, events: Sequence[Event]) -> list[JudgeCase]:
-    """``case`` for each judge that votes. All are asked the same, and each has a caller name of its own."""
+    """``case`` for each judge that votes. All are asked the same.
+
+    Each has a caller name of its own, and a role of its own where the config's models name one.
+    """
     seats = []
-    for number in range(1, config.settings.stack.side_task_judges + 1):
-        seat = "" if number == 1 else f"-{number}"
-        request = case.request.model_copy(update={"caller_identity": f"{CALLER}{seat}"})
-        answered = (each for each in reversed(events) if has_recorded_response(each, f"{CALLER}{seat}"))
-        seats.append(replace(case, request=request, event=next(answered, None), seat=seat))
+    for seat in list_seats(config.settings.stack.side_task_judges):
+        caller, role = f"{CALLER}{seat}", find_seat_role(config.models, case.request.role, seat)
+        request = case.request.model_copy(update={"caller_identity": caller, "role": role})
+        event = next((each for each in reversed(events) if has_recorded_response(each, caller)), None)
+        seats.append(replace(case, request=request, event=event, seat=seat, spec=config.models[role]))
     return seats
 
 
@@ -398,8 +404,8 @@ def hold_review(
     addition: str | None = None,
 ) -> Vote:
     """The answer of the judge's first review, or of its second, asked the same with an ``addition``."""
-    role, turns = case.request.role, config.side_task.judge_pi_turns
-    rows, spec = EVIDENCE_ROWS.validate_python(case.rows), config.models[role]
+    spec, turns = case.spec, config.side_task.judge_pi_turns
+    rows = EVIDENCE_ROWS.validate_python(case.rows)
     folder, prompt = path.parent / f"{REVIEW_FOLDER}{case.seat}", case.request.prompt or ""
     caller = case.request.caller_identity
     parse: Callable[[str], object] = case.refuse_faulty
@@ -407,7 +413,7 @@ def hold_review(
         folder, caller, parse = folder / RETRY, f"{caller}-{RETRY}", case.validate
         prompt += addition
     brief = recall_brief(folder, log.read, caller, case.essentials) or prepare_brief(prompt, rows, turns)
-    review = Review(folder, caller, role, spec.model, brief, rows, turns)
+    review = Review(folder, caller, case.request.role, spec.model, brief, rows, turns)
     ask = partial(hold_session, review, config, log.generate) if log.gateway else None
     find_flaw = partial(describe_shortfall, spec=spec)
     response = settle_review(
@@ -452,7 +458,7 @@ def _read_review(path: Path, config: RunConfig, log: JudgeLog, case: JudgeCase) 
     return vote
 
 
-def read_saved(output: Path, event: Event | None, model: str, case: JudgeCase) -> Record:
+def read_saved(output: Path, event: Event | None, case: JudgeCase) -> Record:
     """Recover only the latest sealed answer, including a rename interrupted after sealing.
 
     Its own prompt counts, so that later wording of ours does not void it, if it asks the same question.
@@ -463,7 +469,7 @@ def read_saved(output: Path, event: Event | None, model: str, case: JudgeCase) -
     source = pending if pending.exists() else output
     if not source.exists():
         raise ValueError("sealed side judge call is missing its saved decision")
-    record = Record.model_validate_json(source.read_text())
+    record, model = Record.model_validate_json(source.read_text()), case.spec.model
     request = case.request.model_copy(update={"prompt": record.prompt})
     if (
         record.seq != event.seq
@@ -493,10 +499,9 @@ def read_vote(path: Path, config: RunConfig, log: JudgeLog, case: JudgeCase) -> 
         return vote
     if not case.event and not output.exists():
         raise InterruptedReviewError("a final side judge needs a live grading provider or a saved decision")
-    spec = config.models[case.request.role]
-    record = read_saved(output, case.event, spec.model, case)
+    record = read_saved(output, case.event, case)
     assert case.event
-    return case.weigh(record, describe_shortfall([case.event], spec))
+    return case.weigh(record, describe_shortfall([case.event], case.spec))
 
 
 def read_votes(path: Path, config: RunConfig, seats: Sequence[JudgeCase]) -> list[Vote]:
@@ -506,10 +511,18 @@ def read_votes(path: Path, config: RunConfig, seats: Sequence[JudgeCase]) -> lis
         try:
             votes.append(read_vote(path, config, log, case))
         except InterruptedReviewError as error:
-            votes.append(Vote(fault=str(error)))
+            failure = _find_failure(log.read(), case.request.caller_identity)
+            votes.append(Vote(fault=failure or str(error)))
     if not any(vote.record for vote in votes):
         raise InterruptedReviewError(votes[0].fault)
     return votes
+
+
+def _find_failure(events: Sequence[Event], caller: str) -> str | None:
+    """What the last call of ``caller`` failed on; none if it was answered, or sealed before that was kept."""
+    calls = [event for event in events if event.kind == "inference_call" and event.actor_uid == caller]
+    reason = calls[-1].payload.get("failure_reason") if calls else None
+    return reason if isinstance(reason, str) else None
 
 
 def score_stages(
@@ -541,13 +554,13 @@ def outcome_witnessed(
 
 
 def rule_on(
-    case: JudgeCase,
+    seats: Sequence[JudgeCase],
     votes: Sequence[Vote],
     stages: Sequence[StageConfig],
     calls: dict[int, Event],
 ) -> Ruling:
     """The verdict of the one judge, or of most of several. Judges without one valid answer raise."""
-    valid = list[tuple[Vote, Ballot]]()
+    case, valid = seats[0], list[tuple[Vote, Ballot]]()
     for vote in votes:
         if said := vote.decision:
             valid.append((vote, Ballot(said, vote.worth == 2 and (not said.success or case.proves(said)))))
@@ -578,11 +591,12 @@ def rule_on(
             "judge": _describe_judge(speaker, decision),
             "votes": [
                 {
+                    "model": seat.spec.model,
                     "seq": vote.record.seq if vote.record else None,
                     "fault": vote.fault,
                     "answer": vote.decision.model_dump(mode="json") if vote.decision else None,
                 }
-                for vote in votes
+                for seat, vote in zip(seats, votes, strict=True)
             ],
             "count": tally.count,
             "judges_split": tally.split,
@@ -598,13 +612,13 @@ def rule_on(
 
 
 def leaves_open(
-    case: JudgeCase,
+    seats: Sequence[JudgeCase],
     votes: Sequence[Vote],
     stages: Sequence[StageConfig],
     calls: dict[int, Event],
 ) -> bool:
     """Whether ``votes`` settle nothing yet, or hold no valid answer at all."""
-    return not any(vote.decision for vote in votes) or bool(rule_on(case, votes, stages, calls).undecided)
+    return not any(vote.decision for vote in votes) or bool(rule_on(seats, votes, stages, calls).undecided)
 
 
 def _describe_judge(vote: Vote, decision: Decision) -> dict[str, JsonInput]:
@@ -622,8 +636,8 @@ def adjudicate(
     """Compute the final verdict entirely from recorded evidence."""
     case = prepare_case(verdict, config, role, events)
     side, rows, calls = config.side_task, case.rows, accepted_calls(events, case.rows)
-    votes = read_votes(path, config, seat_judges(case, config, events))
-    ruling = rule_on(case, votes, side.stages, calls)
+    seats = seat_judges(case, config, events)
+    ruling = rule_on(seats, read_votes(path, config, seats), side.stages, calls)
     decision, results = ruling.decision, ruling.results
     evidence = dict(verdict.success.evidence)
     evidence.pop("judge_facts")

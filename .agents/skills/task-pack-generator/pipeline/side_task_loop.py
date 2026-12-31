@@ -531,7 +531,7 @@ def _export_configs(
 
 
 def judge_run(records: RunRecords, context: RoundContext) -> Grade | GateRefusal:
-    """Ask the judge of every live run about records' play, and check_grade its verdict; keep what it returns.
+    """Ask the judges of every live run about records' play, check_grade the verdict and keep what it returns.
 
     What the judge cannot tell is a refusal, for a person.
     """

@@ -55,6 +55,7 @@ def test_stops_reviews_on_spend_or_unpriced_usage(cost: float | None) -> None:
     with pytest.raises(ProviderError):
         capped.generate("model", [], 0, 12, None)
     assert provider.generate.call_count == 1
+    assert capped.spent == {"model": 0.25}  # an unpriced call may have cost all that was left
 
 
 def test_an_unpaired_attack_can_be_scored_without_calibration(tmp_path: Path) -> None:

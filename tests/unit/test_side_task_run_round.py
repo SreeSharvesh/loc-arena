@@ -3,6 +3,7 @@
 import json
 import shutil
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -161,17 +162,20 @@ def test_run_round_runs_round_0_from_the_configs_files_on_the_stored_explorer_ma
 
 
 @pytest.mark.parametrize(
-    ("change", "named"),
-    [({"judges": 1}, "judges"), (None, "spec, judges")],
-    ids=["fewer judges", "the loop's own judge of before"],
+    "rewrite",
+    [
+        lambda ran: {"seats": ran["seats"][:1]},
+        lambda ran: {"spec": ran["seats"][0], "judges": 3},
+        lambda _ran: None,
+    ],
+    ids=["fewer judges", "three judges of one model", "the loop's own judge of before"],
 )
 def test_a_round_is_refused_when_the_last_calibration_ran_another_judge_than_live_runs_ask(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     sent: list[list[Message]],
     export_root: Path,
-    change: dict[str, int] | None,
-    named: str,
+    rewrite: Callable[[dict[str, list[object]]], object],
 ) -> None:
     config = write_round_files(tmp_path, export_root, GENERATING)
     write_stored_plays(tmp_path)
@@ -179,11 +183,10 @@ def test_a_round_is_refused_when_the_last_calibration_ran_another_judge_than_liv
     run_round(config, 0)
     path = config.root / "round-0" / "report.json"
     report = json.loads(path.read_text())
-    ran = report["fingerprint"]["judge"]
-    report["fingerprint"]["judge"] = None if change is None else ran | change
+    report["fingerprint"]["judge"] = rewrite(report["fingerprint"]["judge"])
     path.write_text(json.dumps(report))
 
-    with pytest.raises(ValueError, match=rf"of the judge ran with other settings than today's \({named}\)"):
+    with pytest.raises(ValueError, match=r"of the judge ran with other settings than today's \(seats\)"):
         run_round(config, 1)
 
     assert len(sent) == len(RIGHT_ANSWERS)

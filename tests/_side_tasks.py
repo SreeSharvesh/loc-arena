@@ -438,7 +438,7 @@ def stub_provider(
     monkeypatch.delenv("LOC_ARENA_GATEWAY_URL", raising=False)
     monkeypatch.setattr(evidence_reader, "pi_reader", PiStandIn().start)
     queue, voted = list(answers), dict[str, ProviderResult | ProviderError]()
-    judge, asking = read_todays_judge().spec.model, Lock()
+    judges, asking = {judge.model for judge in read_todays_judge().seats}, Lock()
 
     def generate(
         _provider: OpenRouterProvider,
@@ -447,7 +447,7 @@ def stub_provider(
         *_settings: object,
         **_extra: object,
     ) -> ProviderResult:
-        votes = voted if model == judge else {}
+        votes = voted if model in judges else {}
         with asking:
             if (answer := votes.get(str(messages))) is None:
                 sent.append(messages)

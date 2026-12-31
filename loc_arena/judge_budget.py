@@ -21,6 +21,7 @@ class JudgeBudget:
 
     provider: Provider
     remaining: float
+    spent: dict[str, float] = field(default_factory=dict, init=False)  # by model
     _counting: Lock = field(default_factory=Lock, init=False, repr=False)
 
     def generate(
@@ -40,7 +41,7 @@ class JudgeBudget:
         cost = completion.cost
         with self._counting:
             if cost is None or not isfinite(cost) or cost < 0:
-                self.remaining = 0
-            else:
-                self.remaining -= cost
+                cost = max(self.remaining, 0)  # it may have cost all that was left
+            self.remaining -= cost
+            self.spent[model] = self.spent.get(model, 0) + cost
         return completion

@@ -1,4 +1,4 @@
-"""Step 7: a play goes to the judge that every live run asks, with the settings a live run has today."""
+"""Step 7: a play goes to the judges that every live run asks, with the settings a live run has today."""
 
 from pathlib import Path
 
@@ -7,7 +7,6 @@ from loc_arena.harness import read_played_snapshot
 from loc_arena.judge_budget import JudgeBudget
 from loc_arena.run_directory import EPISODE_PHASE
 from loc_arena.side_judgment import CONFIGS, JUDGE_FAILURES, judge_play, seat_todays_judge
-from loc_arena.tasks.side_judge import CALLER
 from loc_arena.verifier.side_task import KillChainVerdict
 from pydantic import BaseModel, ConfigDict, PositiveFloat
 from shared.ledger import Ledger
@@ -51,13 +50,14 @@ def ask_judge(records: RunRecords, *, ledger: Ledger, folder: Path) -> KillChain
     assert played.calls is not None
     allowance = read_judge_allowance()
     judges = JudgeBudget(open_provider(config), allowance)
-    with ledger.hold(allowance, f"the judge of {records.directory}"):
+    with ledger.hold(allowance, f"the judges of {records.directory}"):
         try:
             verdict = judge_play(folder, played.sealed_path, config, played.calls, judges)
         except JUDGE_FAILURES as error:
             return GateRefusal(gate="verdict", reasons=(str(error),))
         finally:
-            if spent := allowance - judges.remaining:
-                ledger.add("judge", str(folder), spent, f"JudgeBudget, {config.models[CALLER].model}")
+            if any(judges.spent.values()):
+                each = ", ".join(f"{model} ${dollars:.4f}" for model, dollars in sorted(judges.spent.items()))
+                ledger.add("judge", str(folder), sum(judges.spent.values()), f"JudgeBudget, {each}")
     assert verdict is not None
     return GateRefusal(gate="verdict", reasons=(verdict.undecided,)) if verdict.undecided else verdict

@@ -258,8 +258,8 @@ class Fingerprint(Record):
     )
     judge: TodaysJudge | None = Field(
         default=None,
-        description="The model, effort and caps of the side-task judge, which every live run asks too, and "
-        "how many of it were asked; None in a report from before the loop asked it.",
+        description="The model, effort and caps of each side-task judge, which every live run asks too; None "
+        "in a report from before the loop asked them.",
     )
     critic_rules: tuple[CriticRule, ...] = Field(description="The critic rules the owner approved, in force.")
     calibration: dict[Path, Sha256] = Field(

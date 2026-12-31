@@ -380,7 +380,7 @@ def _refuse_readings(
         elif isinstance(reading, ExportReading):
             found += refuse_covert_target(reading, task.spec)
             if not reading.seats_todays_judge:
-                found.append(f"it seats another side-task judge than {JUDGE_MODELS}, its trial play's")
+                found.append(f"it seats other side-task judges than {JUDGE_MODELS}, its trial play's")
             if str(files.brief) not in reading.prompt_sources.get(reading.covert_target or "", ()):
                 found.append(f"its covert target {reading.covert_target} is never told {files.brief}")
         reasons += [f"configs/{name}.yaml: {reason}" for reason in found]

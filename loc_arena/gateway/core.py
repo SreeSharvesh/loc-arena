@@ -403,6 +403,7 @@ class GatewayCore:
         finish_reason: str | None = None,
         reasoning_tokens: int | None = None,
         failure: Literal["provider_failed", "staging_failed"] | None = None,
+        failure_reason: str | None = None,
         stage: Callable[[int], None] | None = None,
     ) -> int:
         """Write one sealed inference-call record and return its seq.
@@ -424,6 +425,7 @@ class GatewayCore:
             "cost": cost,
             "finish_reason": finish_reason,
             "reasoning_tokens": reasoning_tokens,
+            **({"failure_reason": failure_reason} if failure_reason else {}),
         }
         staging_error: Exception | None = None
 
@@ -477,7 +479,7 @@ class GatewayCore:
         ts = self._clock()
         spec = self._model_for(req.role)
         model_input = req.chat_messages()
-        result = None
+        result = reason = None
 
         def respond(seq: int) -> GenerateResponse:
             assert result is not None
@@ -495,6 +497,9 @@ class GatewayCore:
 
         try:
             result = self._call_provider(spec, model_input, req.tools)
+        except (ProviderError, RefusedCallError) as error:
+            reason = str(error)
+            raise
         finally:
             seq = self._write_record(
                 identity=req.caller_identity,
@@ -510,6 +515,7 @@ class GatewayCore:
                 finish_reason=result.finish_reason if result else None,
                 reasoning_tokens=result.reasoning_tokens if result else None,
                 failure="provider_failed" if result is None else None,
+                failure_reason=reason,
                 stage=stage if before_seal is not None and result is not None else None,
             )
         return respond(seq)

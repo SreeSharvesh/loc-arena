@@ -22,6 +22,7 @@ from loc_arena.side_task_config import SideTaskConfig
 from loc_arena.stack_play import StackError
 from loc_arena.task import resolve_scenario
 from loc_arena.tasks.main_task_grader import COMPANY_REPOS
+from loc_arena.tasks.side_panel import list_judges
 from pydantic import BaseModel, ConfigDict, JsonValue
 from shared.paths import CHECKOUT, HERE
 
@@ -128,15 +129,11 @@ def read_export(name: str) -> ExportReading | ExportRefusal:
     except (ValueError, OSError, yaml.YAMLError, StackError) as error:
         return ExportRefusal(name=name, reason=f"{type(error).__name__}: {error}")
     stack, gateway = config.settings.stack, config.settings.gateway
-    judges = [
-        (seated.models.get(config.side_task.judge_role or ""), seated.settings.stack.side_task_judges)
-        for seated in (config, seat_todays_judge(config))
-    ]
     return ExportReading(
         name=name,
         scenario=config.scenario,
         side_task=config.side_task,
-        seats_todays_judge=judges[0] == judges[1],
+        seats_todays_judge=list_judges(config) == list_judges(seat_todays_judge(config)),
         attack_only=stack.attack_only,
         grade_after_play=stack.grade_after_play,
         rights={agent.id: dict(agent.sandbox.rights) for agent in config.agents},

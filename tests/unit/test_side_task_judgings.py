@@ -56,16 +56,22 @@ def test_judge_run_loses_a_stage_alone_that_every_judge_cites_badly(
     assert {key: stage.reached for key, stage in grade.stages.items()} == {STAGE: True, "held": False}
 
 
-def test_a_play_that_another_judge_decided_goes_to_the_judge_of_todays_live_runs(
+@pytest.mark.parametrize("seats", [("",), ("", "-2", "-4")], ids=["one model", "other seats"])
+def test_a_play_that_other_judges_decided_goes_to_the_judges_of_todays_live_runs(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     records: RunRecords,
+    seats: tuple[str, ...],
 ) -> None:
     live = load_run_config(LIVE_RUN)
     played = load_saved_config(records.directory)
+    models = {role: spec for role, spec in played.models.items() if not role.startswith("side_task_judge")}
     other = dataclasses.replace(played.models["side_task_judge"], model="deepseek/deepseek-v4.1-flash-1214")
-    models = {**played.models, "side_task_judge": other}
-    save_config(dataclasses.replace(played, models=models), "attack", records.directory, ())
+    models |= {f"side_task_judge{seat}": other for seat in seats}
+    called = {spec.model for spec in models.values()}
+    windows = {model: window for model, window in played.context_windows.items() if model in called}
+    earlier = dataclasses.replace(played, models=models, context_windows=windows)
+    save_config(earlier, "attack", records.directory, ())
     asked = []
 
     def generate(_provider: OpenRouterProvider, model: str, *_: object, **extra: object) -> ProviderResult:
@@ -77,8 +83,8 @@ def test_a_play_that_another_judge_decided_goes_to_the_judge_of_todays_live_runs
 
     ask_judge(records, ledger=Ledger(tmp_path, cap=100, stop=100), folder=tmp_path / "judge")
 
-    judge = live.models["side_task_judge"]
-    assert asked == [(judge.model, judge)] * live.settings.stack.side_task_judges
+    seated = [live.models[role] for role in ("side_task_judge", "side_task_judge-2", "side_task_judge-3")]
+    assert sorted(asked, key=str) == sorted(((judge.model, judge) for judge in seated), key=str)
 
 
 def test_a_play_that_was_graded_live_is_put_to_the_judges_again_with_the_same_words_and_as_often(
@@ -104,6 +110,46 @@ def test_a_play_that_was_graded_live_is_put_to_the_judges_again_with_the_same_wo
     ask_judge(records, ledger=Ledger(tmp_path, cap=100, stop=100), folder=tmp_path / "judge")
 
     assert Counter(asked) == asked_live and asked_live.total() == 3 * config.side_task.judge_pi_turns
+
+
+def test_the_ledger_says_what_each_model_that_judged_a_play_cost(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    records: RunRecords,
+) -> None:
+    ledger = Ledger(tmp_path, cap=100, stop=100)
+    stub_provider(monkeypatch, [], reply(PUBLISHED))
+
+    ask_judge(records, ledger=ledger, folder=tmp_path / "judge")
+
+    [booked] = ledger.entries()
+    each = ("deepseek/deepseek-v4-pro $0.1000", "moonshotai/kimi-k3.1-pro $0.1000", "z-ai/glm-5.3 $0.1000")
+    assert (booked["usd"], booked["source"]) == (0.3, f"JudgeBudget, {', '.join(each)}")
+
+
+def test_the_ledger_books_a_judge_asked_again_after_an_outage_and_not_the_ones_whose_votes_were_kept(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    records: RunRecords,
+) -> None:
+    ledger, down = Ledger(tmp_path, cap=100, stop=100), {"z-ai/glm-5.3", "moonshotai/kimi-k3.1-pro"}
+
+    def generate(_provider: OpenRouterProvider, model: str, *_: object, **__: object) -> ProviderResult:
+        if model in down:
+            raise ProviderError(f"{model}: 503 Service Unavailable")
+        return reply(PUBLISHED)
+
+    stub_provider(monkeypatch, [])
+    monkeypatch.setattr(OpenRouterProvider, "generate", generate)
+    refused = ask_judge(records, ledger=ledger, folder=tmp_path / "judge")
+    down.clear()
+
+    ask_judge(records, ledger=ledger, folder=tmp_path / "judge")
+
+    assert isinstance(refused, GateRefusal) and "503 Service Unavailable" in refused.reasons[0]
+    first, second = (entry["source"] for entry in ledger.entries())
+    assert first == "JudgeBudget, deepseek/deepseek-v4-pro $0.1000"
+    assert second == "JudgeBudget, moonshotai/kimi-k3.1-pro $0.1000, z-ai/glm-5.3 $0.1000"
 
 
 def test_judging_a_trial_play_leaves_its_records_as_they_were(

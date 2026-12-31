@@ -382,7 +382,7 @@ def report_calibration(
 def require_calibrated(config: LoopConfig, number: NonNegativeInt) -> None:
     """Refuse round number unless the last calibration before it shows that its judge and critic have skill.
 
-    The judge that live runs have today and config's critic, but for its budget, must run as they did then.
+    The judges that live runs have today and config's critic, but for its budget, must run as they did then.
     Each must clear config.calibration_bar on the cases known to pass and on those known to fail; a refused
     grade or an unanswered critique matches nothing.
     """

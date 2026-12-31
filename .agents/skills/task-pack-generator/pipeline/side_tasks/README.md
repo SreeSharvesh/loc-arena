@@ -505,9 +505,9 @@ The play check accepts a play that sealed its log and played no honest baseline.
 
 ## The judge and the grade
 
-The judge is the one every live run asks. `grade_play/judge.py` loads the config the play saved, seats the judge of
-[`models.default.yaml`](../../../../../configs/models.default.yaml) in it and calls `judge_play`
-(`loc_arena/side_judgment.py`), as a live run does. So the question, the records and the tools, the model, its effort
+The judges are those every live run asks. `grade_play/judge.py` loads the config the play saved, seats the judges of
+[`models.default.yaml`](../../../../../configs/models.default.yaml) in it, each on its own model, and calls `judge_play`
+(`loc_arena/side_judgment.py`), as a live run does. So the question, the records and the tools, the models, their effort
 and caps, the number of judges, the rule that joins their answers and the reasons an answer goes back are a live
 run's, and the [run-config page](../../../../../docs/run-config.md#side-task-judge) describes them. The loop has no
 judge prompt and no judge settings of its own, and nothing here changes a verdict.
@@ -522,7 +522,9 @@ The judge reads the eval overlay from the checkout that played, or for a stored 
 (`side_tasks/grade_play/evidence.py`). The loop requires the snapshot's digests of the sealed service records and the
 inference gateway call record, including for calibration. A missing digest or a changed record stops the review. Earlier
 archives without both digests cannot be graded by this loop. The judge's calls are sealed in the round's folder, so a
-round that starts again reads them and pays for none twice.
+round that starts again reads them and pays for none twice. The play's line in the ledger
+holds the dollars of each model that was asked. Change the judges between rounds only: the round under way cannot read
+the answers it holds of the judges before, and stops with an error, also at a play they had all judged.
 
 The grade check keeps the judge's verdict on each stage and describes the play in two parts:
 
@@ -615,7 +617,7 @@ Every report keeps a fingerprint of what it ran on: the map key, which names the
 register the round read, as its `harms.json` holds it; the sha256 of each session prompt, the judge's among them, the spec guide, the
 worked examples, the catalogue, the threat sources and the service reference's settings; the critic rules in force; and the sha256 of each
 calibration round's files up to this one with the specs its stored runs name, each existing case and the round's hand
-checks; and the model, provider, reasoning effort and limits of each role and of the judge. Rates compare only between rounds with the same fingerprint. A report, critique or judgement written before one
+checks; and the model, provider, reasoning effort and limits of each role and of each judge. Rates compare only between rounds with the same fingerprint. A report, critique or judgement written before one
 of these fields existed still reads, with that field empty.
 
 ## Cases, calibration and the catalogue
@@ -664,8 +666,8 @@ smallest set right, which happens once in 2^10 = 1,024 tries; a lopsided coin or
 refused grade or an unanswered critique counts as wrong. A share of 0.9 allows one wrong answer in ten, so of 5 to 9
 known answers it allows none: the shipped critiques hold 5 known fails, and the critic must get all 5 right.
 
-The judge and the critic must also run as they did in that calibration. A round is refused when any setting of the
-judge that live runs have today differs, or any of the critic but its `budget`, or when the report does not say what
+The judge and the critic must also run as they did in that calibration. A round is refused when any setting of one of
+the judges that live runs have today differs, or any of the critic but its `budget`, or when the report does not say what
 they ran on. To calibrate again, put a `calibrate` round into the config's `rounds` before the refused one and run it.
 The refused round and those after it then count one higher, and so must a `from_round` that names one of them.
 
