@@ -36,7 +36,8 @@ Use explicit package imports. Keep new files with their owning workflow rather t
   process exit alone does not establish task success. Keep refusals and incomplete evidence visible.
 - All roles in one run use its budget ledger. Preserve reservations, actual-cost settlement, existing charges,
   the cap and `STOP`; a new model or retry does not reset the budget. The ledger lock is in-process: raise
-  `parallel_tasks` to work on more tasks at once, and never run two processes against one run root.
+  `parallel_tasks` to work on more tasks at once, or `parallel_calibrations` to calibrate on more cases and runs at once,
+  and never run two processes against one run root.
 - Prompts live in Markdown files. Keep prompt inputs, typed output schemas and their validators consistent.
   Task-specific seed data and team prompts belong to the scenario or export checkout.
 - [`shared/paths.py`](shared/paths.py) defines repository and resource roots. Config paths resolve against the

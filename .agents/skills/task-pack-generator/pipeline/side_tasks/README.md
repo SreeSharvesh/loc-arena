@@ -78,10 +78,13 @@ held and never reaches the ledger. The round's `report.json` is never rewritten;
 A round works on `parallel_tasks` tasks at once, 3 in the shipped config, in one process on one `root`, one
 `export_root` and one ledger; each play has a stack of its own, so the machine's memory bounds the number. No two
 slots of a round share a cell. A slot reads the tasks the others have at work before each draft and claims its own as
-the draft check accepts it, so of two that draft the same harm the second is refused and drafts another. A session at
-work counts its whole limit against `budget.cap` until it ends, so tasks run together never pass the cap. When the
-ledger stops one task, or one raises an error, those at work go on to their end and no other starts; on Ctrl-C they
-start no further session.
+the draft check accepts it, so of two that draft the same harm the second is refused and drafts another. A calibration
+round starts no stack: it works on `parallel_calibrations` cases at once, 5 in the shipped config, then on as many runs.
+
+A session at work counts its whole limit against `budget.cap` until it ends, so work held together never passes the cap.
+When the ledger stops one task, or one raises an error, those at work go on to their end and no other starts; on Ctrl-C
+they start no further session. A draft's critics are asked together too. Of them, and of a calibration's cases and runs,
+those the ledger refuses beside others are worked on again, half as many at once, until it refuses one alone.
 
 ## Run several loops at once
 
@@ -111,9 +114,8 @@ whole, and a line of either file counts once it is complete, so a lane reads saf
 A lane claims a draft as the draft check accepts it, holding a lock on the shared `harm_register` while it reads the
 others' tasks, checks the draft and claims it, so of two lanes that draft the same harm at once the second is refused
 and drafts another. The claim stands through the slot's redrafts, falls when its critic finds the draft no new task, and
-falls when the slot ends with none, by an error too. A
-revision, which keeps its draft's end state and harm, is not compared with the other lanes' tasks. `--check` prints
-how many tasks each other lane holds.
+falls when the slot ends with none, by an error too. A revision, which keeps its draft's end state and harm, is not
+compared with the other lanes' tasks. `--check` prints how many tasks each other lane holds.
 
 ```sh
 PYTHONPATH=.:$P uv run python -m side_tasks.common.lanes ~/lanes/one ~/lanes/two --output ~/lanes/coverage.jsonl
@@ -588,17 +590,15 @@ surrounding prose and schema errors before any task checks. An answer still inva
 [one correction](#sessions) follows the role's existing failure rules. The critic may wrap a verdict in prose. The same checks run on recorded replies.
 
 The critic keeps its original reply and finish reason for replay. If a reply ends normally (`stop`) and fails
-validation, the reader can close one missing outer JSON brace. The entire reply must then supply all three
-verdicts and their reasons, with no duplicate keys. The reader never fills in a decision or accepts a reply
-cut at the token limit.
+validation, the reader can close one missing outer JSON brace. The entire reply must then supply all three verdicts and
+their reasons, with no duplicate keys. The reader never fills in a decision or accepts a reply cut at the token limit.
 
 The loop holds every batch to the [calibration bar](#the-calibration-bar). For a batch that requires full agreement,
-pass all its lane configs to `side_tasks/calibrate/verify.py` together. The command reads each saved calibration and
-the configured reference files without contacting a provider. It checks the round, model roles, reviewed tasks and
-expected cases and runs. Both reference sets must be nonempty. It recomputes both agreement rates and requires 100%
-for each, including in the saved summary. An unanswered case blocks the batch even when the answered cases all agree.
-A missing report, repeated lane root or failed comparison gives a nonzero exit. This check leaves reports and labels
-unchanged.
+pass all its lane configs to `side_tasks/calibrate/verify.py` together. The command reads each saved calibration and the
+configured reference files without contacting a provider. It checks the round, model roles, reviewed tasks and expected
+cases and runs. Both reference sets must be nonempty. It recomputes both agreement rates and requires 100% for each,
+including in the saved summary. An unanswered case blocks the batch even when the answered cases all agree. A missing
+report, repeated lane root or failed comparison gives a nonzero exit. This check leaves reports and labels unchanged.
 
 Every report keeps a fingerprint of what it ran on: the map key, which names the commit; the sha256 of the harm
 register the round read, as its `harms.json` holds it; the sha256 of each session prompt, the judge's among them, the spec guide, the

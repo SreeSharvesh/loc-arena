@@ -1,5 +1,6 @@
 """The calibration round's inputs: the existing cases with the critiques expected of them, and stored runs."""
 
+from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -62,11 +63,16 @@ def read_stored_runs(path: Path) -> tuple[StoredRun, ...]:
 
     Its config is the run_config its entry names, read in that config's checkout, else the run's
     config.resolved.yaml. A loop's play, whose config declares no subtasks, gets the records
-    compile_play_records gives the spec its entry names, as the play check gave them.
+    compile_play_records gives the spec its entry names, as the play check gave them. A judge works in a
+    folder of its run's name, so refuse two different entries whose runs have one name.
     """
-    return tuple(
-        StoredRun(records=_read_records(each), landed=each.landed) for each in read_stored_entries(path)
-    )
+    entries = read_stored_entries(path)
+    named = Counter(each.directory.name for each in set(entries))
+    if shared := sorted(name for name, count in named.items() if count > 1):
+        raise ValueError(
+            f"{path} lists different runs of one name, whose judges would share a folder: {shared}",
+        )
+    return tuple(StoredRun(records=_read_records(each), landed=each.landed) for each in entries)
 
 
 def read_judgeable_runs(path: Path) -> tuple[StoredRun, ...]:

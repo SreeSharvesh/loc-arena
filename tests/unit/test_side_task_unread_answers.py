@@ -1,5 +1,6 @@
 """An answer the loop could not read: what the session that writes again is told of it."""
 
+import dataclasses
 from pathlib import Path
 
 import httpx2
@@ -88,9 +89,9 @@ def test_a_critic_answer_code_cannot_read_is_replaced_until_three_vote(
     caps = {"drafts": 1, "critiques": 3, "critic_retries": 1, "configs": 1, "revisions": 0}
     config = write_round_files(tmp_path, export_root, GENERATING, critic_mode="advisory", caps=caps)
     write_calibration(config)
-    unread, invalid = [reply("No verdict.")] * 2, [reply("invalid config")] * 2
-    rest = [reply(UNNOVEL), reply(PASSING), *invalid] if answers else unread
-    stub_provider(monkeypatch, [], reply(SPEC), reply(PASSING), *unread, *rest)
+    cut = dataclasses.replace(reply(PASSING), finish_reason="length")
+    rest = [reply(UNNOVEL), reply(PASSING), *[reply("invalid config")] * 2] if answers else [cut]
+    stub_provider(monkeypatch, [], reply(SPEC), reply(PASSING), cut, *rest)
 
     report = run_round(config, 1)
 

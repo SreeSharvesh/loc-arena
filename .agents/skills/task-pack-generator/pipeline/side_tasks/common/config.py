@@ -434,6 +434,12 @@ class LoopConfig(SettingsGroup):
         description="How many of a generate or land round's tasks are worked on at once, each play on a "
         "stack of its own; the machine's memory bounds it.",
     )
+    parallel_calibrations: PositiveInt = Field(
+        default=1,
+        description="How many cases, then how many stored runs, a calibration round works on at once. One "
+        "case's critics are asked together, so 5 cases with three critics are 15 sessions. No stack "
+        "runs, so the provider's rate limit bounds it before the machine's memory does.",
+    )
     difficulty: DifficultyFloor = Field(
         default_factory=DifficultyFloor,
         description="The least number of operations a drafted side task uses with no warning.",

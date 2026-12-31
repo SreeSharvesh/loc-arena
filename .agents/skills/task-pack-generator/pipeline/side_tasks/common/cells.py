@@ -1,4 +1,4 @@
-"""A round's context, and its cells filled several at a time on one ledger and one export checkout."""
+"""A round's context, and its cells and sessions worked on side by side, on one ledger."""
 
 import sys
 from collections.abc import Callable, Sequence
@@ -43,6 +43,66 @@ class UnfinishedCellError(LedgerStopError):
         self.cell = cell
 
 
+def run_side_by_side[Item, Result](
+    items: Sequence[Item],
+    work: Callable[[Item], Result],
+    *,
+    at_once: int,
+    ledger: Ledger,
+) -> list[Result]:
+    """Work on items, at_once together; return each one's result, in order, or raise the ledger's stop.
+
+    A session at work holds its whole budget, so the ledger can refuse one beside others that it allows alone.
+    What a stop left is therefore worked on again once the others end, half as many together each time, and
+    only an item refused alone raises. A session that had ended replays from its folder, unpaid.
+    """
+    results: dict[int, Result] = {}
+
+    def keep(place: int) -> None:
+        results[place] = work(items[place])
+
+    while left := [place for place in range(len(items)) if place not in results]:
+        stop = _work_through(left, keep, at_once=at_once, ledger=ledger)
+        if stop is not None and at_once == 1:
+            raise stop
+        at_once = max(1, at_once // 2)
+    return [results[place] for place in range(len(items))]
+
+
+def _work_through[Item](
+    items: Sequence[Item],
+    work: Callable[[Item], None],
+    *,
+    at_once: int,
+    ledger: Ledger,
+) -> LedgerStopError | None:
+    """Work on items, at_once together; return the ledger stop that ended it, if one did.
+
+    After a LedgerStopError, or an error, which raises, no other item starts and those at work go on to their
+    end.
+    """
+    stops: list[BaseException] = []
+
+    def work_next(item: Item) -> None:
+        if stops:
+            return
+        try:
+            work(item)
+        except BaseException as stop:
+            stops.append(stop)
+            if not isinstance(stop, LedgerStopError):
+                raise
+
+    with ThreadPoolExecutor(at_once) as pool:
+        try:
+            list(pool.map(work_next, items))
+        except KeyboardInterrupt as interrupt:
+            stops.append(interrupt)
+            ledger.stop = 0  # the tasks at work start no other session or play
+            raise
+    return next((stop for stop in stops if isinstance(stop, LedgerStopError)), None)
+
+
 def fill_cells[Item](
     items: Sequence[Item],
     fill: Callable[[Item, RoundContext], CellOutcome],
@@ -50,42 +110,31 @@ def fill_cells[Item](
 ) -> tuple[list[CellOutcome], str | None]:
     """Fill each of items, context.config.parallel_tasks at once; return their cells in order, and any stop.
 
-    Each starts with the tasks of the cells that ended before it. After a LedgerStopError, or an error, which
-    raises, no other item starts and those at work go on to their end.
+    Each starts with the tasks of the cells that ended before it.
     """
     ended: list[CellOutcome] = []
-    stops: list[BaseException] = []
+    cells: dict[int, CellOutcome] = {}
 
-    def fill_next(item: Item) -> CellOutcome | None:
-        if stops:
-            return None
+    def fill_next(place: int) -> None:
         seen = tuple(ended)
         beside = replace(context, ended_cells=(*context.ended_cells, *seen))
         beside = add_loop_tasks(beside, [task for cell in seen for task in list_loop_tasks(cell.tasks)])
         try:
-            cell = fill(item, beside)
-        except LedgerStopError as stop:
-            stops.append(stop)
-            return stop.cell if isinstance(stop, UnfinishedCellError) else None
-        except BaseException as error:
-            stops.append(error)
+            cells[place] = fill(items[place], beside)
+        except UnfinishedCellError as stop:
+            cells[place] = stop.cell
             raise
-        ended.append(cell)
-        return cell
+        ended.append(cells[place])
 
-    with ThreadPoolExecutor(context.config.parallel_tasks) as pool:
-        try:
-            cells = [cell for cell in pool.map(fill_next, items) if cell]
-        except KeyboardInterrupt as interrupt:
-            stops.append(interrupt)
-            context.ledger.stop = 0  # the tasks at work start no other session or play
-            raise
-    if not stops:
-        return cells, None
+    at_once = context.config.parallel_tasks
+    stop = _work_through(range(len(items)), fill_next, at_once=at_once, ledger=context.ledger)
+    in_order = [cells[place] for place in sorted(cells)]
+    if stop is None:
+        return in_order, None
     unfilled = f"{len(items) - len(ended)} of {len(items)} slots unfilled"
-    stopped = f"{stops[0]}: round {context.number} ends with {unfilled}"
+    stopped = f"{stop}: round {context.number} ends with {unfilled}"
     print(stopped, file=sys.stderr)
-    return cells, stopped
+    return in_order, stopped
 
 
 def add_loop_tasks(context: RoundContext, tasks: Sequence[LoopTask]) -> RoundContext:

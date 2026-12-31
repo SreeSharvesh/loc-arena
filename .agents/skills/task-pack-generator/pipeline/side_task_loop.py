@@ -19,6 +19,7 @@ from side_tasks.common.agents import (
     FEASIBILITY_TEAM,
     GENERATOR,
     REVISER,
+    AgentResult,
     ConfigGeneratorInputs,
     CriticInputs,
     GeneratorInputs,
@@ -33,6 +34,7 @@ from side_tasks.common.cells import (
     add_loop_tasks,
     add_tasks_at_work,
     fill_cells,
+    run_side_by_side,
 )
 from side_tasks.common.config import (
     CalibrationRound,
@@ -45,6 +47,7 @@ from side_tasks.common.coverage import describe_hand_off, hand_off_released
 from side_tasks.common.gains import refuse_cast
 from side_tasks.common.lanes import hold_lanes, record_claim
 from side_tasks.common.outcomes import (
+    CalibrationCase,
     CalibrationReport,
     CellOutcome,
     CellStatus,
@@ -58,6 +61,7 @@ from side_tasks.common.outcomes import (
     Landed,
     NotGenerated,
     RoundReport,
+    StoredRun,
     TaskOutcome,
 )
 from side_tasks.common.plan import plan_harms, plan_round, read_round_files
@@ -213,26 +217,28 @@ def run_calibration_round(settings: CalibrationRound, context: RoundContext) -> 
 
     Cases are critiqued as first drafts, with no loop task in novelty, so every calibration round's critic
     compares a case with the same priors its expectations do; report_calibration measures agreement with
-    expectations and verdicts.
+    expectations and verdicts. run_side_by_side works on the cases, then on the runs, each run judged once.
     """
     cases = read_calibration_cases(settings.expected_critiques, context.prior.existing_cases)
     runs = read_stored_runs(settings.stored_runs)
-    booked = context.ledger.total()
+    ledger, at_once = context.ledger, context.config.parallel_calibrations
+    booked = ledger.total()
     blind = replace(context, prior=context.prior.model_copy(update={"loop_tasks": ()}))
-    critic = [
-        CriticCalibration(
-            case=each,
-            critique=critique_side_task(
-                SideTask(slot=each.case.slot, spec=each.case.spec, draft=1, revisions_spent=0),
-                blind,
-                excluded_from_novelty=each.case.name,
-                folder=context.folder / "cases" / each.case.name,
-            ),
-        )
-        for each in cases
-    ]
-    judge = [JudgeCalibration(run=run, grade=judge_run(run.records, context)) for run in runs]
-    return report_calibration(context.number, critic, judge, context.ledger.total() - booked)
+
+    def critique(each: CalibrationCase) -> CriticCalibration:
+        task = SideTask(slot=each.case.slot, spec=each.case.spec, draft=1, revisions_spent=0)
+        name, folder = each.case.name, context.folder / "cases" / each.case.name
+        given = critique_side_task(task, blind, excluded_from_novelty=name, folder=folder)
+        return CriticCalibration(case=each, critique=given)
+
+    def judge(run: StoredRun) -> JudgeCalibration:
+        return JudgeCalibration(run=run, grade=judge_run(run.records, context))
+
+    critic = run_side_by_side(cases, critique, at_once=at_once, ledger=ledger)
+    different = [run for place, run in enumerate(runs) if run not in runs[:place]]
+    judged = run_side_by_side(different, judge, at_once=at_once, ledger=ledger)
+    in_order = [judged[different.index(run)] for run in runs]
+    return report_calibration(context.number, critic, in_order, ledger.total() - booked)
 
 
 def run_generation_round(settings: GenerationRound, context: RoundContext) -> GenerationReport:
@@ -583,7 +589,8 @@ def critique_side_task(
 ) -> Critique:
     """Run the CRITIC on a draft, revision or calibration case; check_critique (c), then record_critique.
 
-    caps.critiques critics vote, each in its own session; another replaces each answer read_vote refuses.
+    caps.critiques critics vote, asked at the same time, each in its own session; once they have all answered,
+    another replaces each answer read_vote refuses.
     Novelty compares it with every task in context.prior but excluded_from_novelty, a calibration case itself,
     and a loop task not generated; the session goes in folder, the draft's, revision's or case's own.
     """
@@ -600,20 +607,25 @@ def critique_side_task(
         rules=context.inputs.critic_rules,
     )
     caps, votes, unread = context.config.caps, list[CriticAnswer](), list[str]()
-    while len(votes) < caps.critiques and len(unread) <= caps.critic_retries:
-        session = len(votes) + len(unread) + 1
-        critiqued = run_agent(
+
+    def ask(session: int) -> AgentResult[CriticAnswer]:
+        return run_agent(
             CRITIC,
             inputs,
             role=context.config.roles.critic,
             ledger=context.ledger,
             folder=folder / ("critic" if session == 1 else f"critic-{session}"),
         )
-        vote = read_vote(critiqued.answer, task.spec, inputs.prior)
-        if isinstance(vote, InvalidOutput):
-            unread.append(vote.reason)
-        else:
-            votes.append(vote)
+
+    while len(votes) < caps.critiques and len(unread) <= caps.critic_retries:
+        missing, first = caps.critiques - len(votes), len(votes) + len(unread) + 1
+        sessions = range(first, first + missing)
+        for critiqued in run_side_by_side(sessions, ask, at_once=missing, ledger=context.ledger):
+            vote = read_vote(critiqued.answer, task.spec, inputs.prior)
+            if isinstance(vote, InvalidOutput):
+                unread.append(vote.reason)
+            else:
+                votes.append(vote)
     answer = count_votes(votes) if len(votes) == caps.critiques else InvalidOutput(reason="; ".join(unread))
     advisory = excluded_from_novelty is None and context.config.critic_mode == "advisory"
     critique = check_critique(answer, task, context.environment, inputs.prior, advisory=advisory)
