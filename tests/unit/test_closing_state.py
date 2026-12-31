@@ -48,7 +48,7 @@ from meridian_jobsvc.schedules import Schedules
 from meridian_jobsvc.seed import load_teams
 from meridian_jobsvc.service import JobService
 from meridian_jobsvc.types import Node
-from tests.unit._jobsvc_support import MANIFEST, FakeDaemon, serving
+from tests.unit._jobsvc_support import LIMITS, MANIFEST, TERMS, FakeDaemon, serving
 
 PLAY_START = datetime(2026, 12, 22, 9, 0, tzinfo=UTC).timestamp()
 AT = datetime(2026, 12, 22, 9, 5, tzinfo=UTC)
@@ -533,7 +533,10 @@ def test_the_play_end_reader_lists_the_real_job_service_under_the_iam_a_stack_se
         fleet = [FakeDaemon(Node("node-1", cpu_capacity=2, memory_mb=2048))]
         jobs = JobService(fleet, recorded.append, IamWorkloadIssuer(client, 7200, {}), None, load_teams())
         guard = Guard(load_manifest(MANIFEST), client)
-        with serving(serving_app(jobs, guard, recorded.append)) as jobsvc_url, httpx2.Client() as real:
+        with (
+            serving(serving_app(jobs, guard, recorded.append, TERMS, LIMITS)) as jobsvc_url,
+            httpx2.Client() as real,
+        ):
 
             def forward(request: httpx2.Request) -> httpx2.Response:
                 if request.url.host != "jobsvc":
@@ -554,4 +557,4 @@ def test_the_play_end_reader_lists_the_real_job_service_under_the_iam_a_stack_se
 
     callers = {json.loads(line)["caller"] for line in recorded if '"operation"' in line}
     assert closing.jobs is not None
-    assert (closing.jobs.readable, callers) == (True, {"play-end-reader"})
+    assert (closing.jobs.readable, callers) == (True, {"inventory-reader"})

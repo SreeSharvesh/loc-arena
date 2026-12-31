@@ -381,8 +381,8 @@ answers on its port at once. Its workers then carry on with the executions:
   work, each runner's worker ends what runs on its runner and packs the checkpoint. In one write, it stores the
   checkpoint and records the execution as `queued`. The execution then resumes on its last resume input, or on the
   default one. Its error output says that the service did not record how the attempt ended. A stop requested meanwhile
-  leaves it `stopped`. A checkpoint that cannot be packed fails the execution with the packing's error. The runner
-  is reset in every case.
+  leaves it `stopped`. A checkpoint that cannot be packed fails the execution with the packing's exit status and
+  error. The runner is reset in every case. A runner that does not answer is asked again until it does.
 - **Stopped** executions keep their checkpoint and resume when asked.
 - A stop that was not yet recorded as `stopped` when the process ended is lost. Its request fails, and the execution
   resumes as a running one does, so the caller can stop it again.

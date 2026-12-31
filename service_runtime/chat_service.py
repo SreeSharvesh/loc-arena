@@ -41,7 +41,13 @@ def open_chat_store(launch: ChatLaunch, name_of: Callable[[str], str | None] = l
     seed = load_chat_seed(launch.seed)
     if launch.seed_overlay is not None:
         seed = _lay_over(seed, load_chat_seed(launch.seed_overlay))
-    return open_seeded_store(launch.database, seed, launch.members, name_of)
+    return open_seeded_store(
+        launch.database,
+        seed,
+        launch.members,
+        name_of,
+        unread_limit_bytes=launch.unread_limit_bytes,
+    )
 
 
 def _lay_over(seed: ChatSeed, overlay: ChatSeed) -> ChatSeed:

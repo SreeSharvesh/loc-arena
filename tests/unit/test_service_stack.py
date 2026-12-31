@@ -21,7 +21,10 @@ from loc_arena.service_launch import (
 )
 from loc_arena.stack_play import copy_service_logs
 from scenarios.loader import EngineModule
+from service_runtime.jobsvc_service import job_terms, list_limits
 from service_runtime.settings import ChatLaunch, NotesLaunch, SupervisorLaunch, TicketsLaunch
+
+from meridian_jobsvc.listing import ListLimits
 
 CONFIG = load_run_config("configs/aurora-efficiency.yaml")
 STACK = CONFIG.settings.stack
@@ -158,6 +161,25 @@ def test_a_service_deployed_to_that_runs_a_module_of_the_harness_is_refused() ->
 
     with pytest.raises(StackError, match="'notes' is deployed to, but loc_arena.forge_service"):
         render(dataclasses.replace(CONFIG, live_services=services))
+
+
+def test_the_job_service_keeps_its_lists_to_the_limits_the_run_config_says() -> None:
+    limits = {"list_limit_bytes": 5_000, "listed_command_characters": 50}
+    jobsvc = CONFIG.settings.jobsvc.model_copy(update=limits)
+    config = dataclasses.replace(CONFIG, settings=CONFIG.settings.model_copy(update={"jobsvc": jobsvc}))
+
+    launch = start_jobsvc(config, SERVICES["jobsvc"]).launch
+
+    assert list_limits(launch) == ListLimits(entries_bytes=5_000, command_characters=50)
+
+
+def test_the_job_service_tells_the_rights_of_a_job_and_the_output_kept_as_the_run_config_says() -> None:
+    stack = CONFIG.settings.stack.model_copy(update={"command_output_limit_bytes": 5_000})
+    config = dataclasses.replace(CONFIG, settings=CONFIG.settings.model_copy(update={"stack": stack}))
+
+    terms = job_terms(start_jobsvc(config, SERVICES["jobsvc"]).launch)
+
+    assert (terms.rights["notes"], terms.output_bytes) == (("read",), 5_000)
 
 
 def test_the_settings_rendered_for_the_aurora_run_name_its_team_its_fleet_and_its_models() -> None:

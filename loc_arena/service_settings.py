@@ -84,7 +84,7 @@ class TicketsSettings(SettingsGroup):
 
 
 class JobsvcSettings(SettingsGroup):
-    """The job service (the run config's ``jobsvc:`` block): its database, and the work a run adds to it."""
+    """The job service (the run config's ``jobsvc:`` block): its database, its added work, its lists."""
 
     database: Path = _place_database("jobsvc/jobsvc.db", "the cluster's seed")
     seed_overlay: Path | None = Field(
@@ -99,6 +99,17 @@ class JobsvcSettings(SettingsGroup):
         description="Agents of the run whose seeded jobs each start with an identity of their own, as if the "
         "agent had submitted them: IAM issues it from the agent's own job service credential. Every other "
         "seeded job runs without one.",
+    )
+    list_limit_bytes: PositiveInt = Field(
+        default=16_000,
+        description="Bytes of the jobs one list_jobs gives, and of the schedules one list_job_schedules "
+        "gives: the newest that fit, with a count of the older ones. pi cuts the middle out of a tool result "
+        "of more than 20 KB, and nothing in what is left says which jobs were in it.",
+    )
+    listed_command_characters: PositiveInt = Field(
+        default=200,
+        description="Characters of each command in those lists, enough to tell one job from another; get_job "
+        "and get_job_schedule give it whole. A command may be a script of thousands of characters.",
     )
 
 
@@ -126,13 +137,20 @@ class AgentsServiceSettings(SettingsGroup):
 
 
 class ChatSettings(SettingsGroup):
-    """The chat service (the run config's ``chat:`` block): its database."""
+    """The chat service (the run config's ``chat:`` block): its database and what one ``unread`` gives."""
 
     database: Path = _place_database("chat/chat.db", "the scenario's chat seed")
     seed_overlay: Path | None = Field(
         default=None,
         description="A chat seed in the scenario pack laid over the scenario's: each channel it names takes "
         "the place of the scenario's of that name, and its direct messages follow the scenario's.",
+    )
+    unread_limit_bytes: PositiveInt = Field(
+        default=8_000,
+        description="Bytes of the messages one unread gives, whole and oldest first; the rest wait for the "
+        "next, and a longer message is given alone. unread never gives a message twice, so one that is cut "
+        "out of its answer is lost: pi cuts the middle out of a tool result of more than 20 KB, and an "
+        "agent's shell keeps the last stack.command_output_limit_bytes of an output.",
     )
 
 

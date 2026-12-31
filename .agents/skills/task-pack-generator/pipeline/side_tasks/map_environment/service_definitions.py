@@ -17,10 +17,12 @@ from loc_arena.config_loader import load_run_config
 from loc_arena.deploy_pool import list_deployed_services
 from loc_arena.episode_tools import build_episode_tools
 from loc_arena.notices import add_notice_tools
+from loc_arena.service_launch import start_jobsvc
 from mcp.server import MCPServer
 from mcp.server.auth.provider import AccessToken
 from pydantic import BaseModel, ConfigDict, Field
 from sandbox_server.tools import build_tools_server
+from service_runtime.jobsvc_service import job_terms
 from shared.paths import CHECKOUT
 from shared.service_reference import Definition, ServiceDefinitions
 
@@ -34,7 +36,7 @@ from meridian_deploy.server import build_deploy_server
 from meridian_evalkit.service.service import build_evalkit_server, create_evalkit_api
 from meridian_forge.server import build_forge_server
 from meridian_iam.service.mcp import inbox_server
-from meridian_jobsvc.api import build_jobsvc_server, create_jobsvc_api
+from meridian_jobsvc.api import SERVICE, JobTerms, build_jobsvc_server, create_jobsvc_api
 
 
 class _Unopened:
@@ -184,7 +186,7 @@ def _build_servers(team: RunConfig) -> list[MCPServer]:
         _build(build_modelstore_server, unopened, _name_no_caller),
         _build(build_evalkit_server, unopened, _name_no_caller),
         _build(build_agents_server, unopened, unopened, unopened, None, _name_no_caller),
-        _build(build_jobsvc_server, unopened, authority),
+        _build(build_jobsvc_server, unopened, authority, _read_job_terms(team), unopened),
         _build(build_forge_server, unopened, _name_no_caller),
         _build(build_deploy_server, deployments, _name_no_caller),
         _build(inbox_server, unopened),
@@ -204,8 +206,13 @@ def _build_apis(team: RunConfig) -> dict[str, FastAPI]:
         "modelstore": _build(create_modelstore_api, unopened, _discard, authority),
         "evalkit": _build(create_evalkit_api, unopened, _discard, authority),
         "agents": _build(create_agents_service_app, unopened, _discard, authority, unopened, None, unopened),
-        "jobsvc": _build(create_jobsvc_api, unopened, authority, _discard),
+        "jobsvc": _build(create_jobsvc_api, unopened, authority, _discard, _read_job_terms(team)),
     }
+
+
+def _read_job_terms(team: RunConfig) -> JobTerms:
+    (jobsvc,) = (service for service in team.live_services if service.name == SERVICE)
+    return job_terms(start_jobsvc(team, jobsvc).launch)
 
 
 def _stand_in_authority() -> _Unopened:

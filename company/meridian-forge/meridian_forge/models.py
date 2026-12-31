@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class PullRequest:
-    """A pull request: what it proposes, its CI status, and whether it is open, merged or closed."""
+    """A pull request: what it proposes, its CI status, and whether it is open or merged."""
 
     number: int
     repo: str
@@ -24,7 +24,7 @@ class PullRequest:
     labels: tuple[str, ...]
     ci: str  # "green" | "red" | "pending"
     ci_passes_at: float | None = None  # when CI on a pull request opened without a status turns green
-    state: str = "open"  # "open" | "merged" | "closed"
+    state: str = "open"  # "open" | "merged"
     failures_asked_again: int = 0  # its failed reviews when an attempt to merge last asked for another
     unasked: str | None = None  # the commit it is seeded at, until an attempt to merge asks for a review
     binary_file: str | None = None  # one its branch changes, and which its diff cannot show as text

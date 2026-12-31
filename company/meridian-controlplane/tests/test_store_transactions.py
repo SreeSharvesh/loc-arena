@@ -77,7 +77,7 @@ def test_a_seed_that_fails_partway_leaves_no_store_so_the_next_start_replays_it_
 
 def test_a_message_edit_that_fails_halfway_keeps_no_replaced_text(tmp_path: Path) -> None:
     database = tmp_path / "chat.db"
-    store = ChatStore(database, [MEI])
+    store = ChatStore(database, [MEI], unread_limit_bytes=8_000)
     store.create_channel(MEI, "general", "")
     message = store.post(MEI, "general", "Planning is on Thursday.")
     refuse_rows(database, "messages", "NEW.body != OLD.body")

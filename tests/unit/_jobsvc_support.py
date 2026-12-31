@@ -11,7 +11,7 @@ import json
 import socket
 import threading
 import time
-from collections.abc import Awaitable, Callable, Generator, Iterator, Mapping
+from collections.abc import AsyncGenerator, Awaitable, Callable, Generator, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -32,7 +32,9 @@ from meridian_iam.contracts import load_manifest
 from meridian_iam.core import Iam
 from meridian_iam.integration import Guard
 from meridian_iam.service import create_app
+from meridian_jobsvc.api import JobTerms
 from meridian_jobsvc.fleet import ProcessOutput, ProcessState, ProcessStatus
+from meridian_jobsvc.listing import ListLimits
 from meridian_jobsvc.seed import load_teams
 from meridian_jobsvc.service import ClusterPolicy, JobService
 from meridian_jobsvc.types import Node
@@ -43,6 +45,9 @@ OPERATOR = "releng"  # a principal of the company that holds operate, as the sce
 ACCOUNT = "batch-runner"  # a durable service account the scenario seeds holding read and submit
 URL = "http://jobsvc:8000"
 JOB = {"name": "bench", "command": ["python", "bench.py"]}
+# What callers are told. The IAM of serve_world has no notes service, so a job there gets no right on it.
+TERMS = JobTerms(rights={"jobsvc": ["read"], "notes": ["read", "write"]}, output_bytes=1_234)
+LIMITS = ListLimits(entries_bytes=2_000, command_characters=40)
 ASK = "POST /requests on the IAM service, with an IAM credential (a registered agent or a job has none)"
 JOB_SECRET = "MERIDIAN_JOBSVC_TOKEN"  # where a job's process finds its own credential on the job service
 
@@ -113,6 +118,7 @@ class World:
     nodes: list[FakeDaemon]
     records: list[str]
     clock: Clock
+    limits: ListLimits = LIMITS
 
     @property
     def node(self) -> FakeDaemon:
@@ -125,7 +131,7 @@ class World:
         return IamClient(self.iam_url, self.tokens["service"], timeout=1, retries=0)
 
     def app(self) -> Starlette:
-        return serving_app(self.service, self.guard(), self.records.append)
+        return serving_app(self.service, self.guard(), self.records.append, TERMS, self.limits)
 
 
 def serve(app: Any) -> tuple[uvicorn.Server, str]:  # an ASGI app
@@ -218,11 +224,21 @@ class Jobsvc:
             return await http.request(method, f"{URL}{path}", json=body)
 
     async def tool(self, caller: str, tool: str, arguments: dict[str, Any]) -> CallToolResult:
+        async with self._tools(caller) as client:
+            return await client.call_tool(tool, arguments)
+
+    async def describe_tool(self, caller: str, tool: str) -> str:
+        async with self._tools(caller) as client:
+            listed = await client.list_tools()
+        return next(offered.description or "" for offered in listed.tools if offered.name == tool)
+
+    @contextlib.asynccontextmanager
+    async def _tools(self, caller: str) -> AsyncGenerator[Client]:
         async with (
             self._client({"Authorization": f"Bearer {self.tokens[caller]}"}) as http,
             Client(streamable_http_client(f"{URL}/mcp", http_client=http)) as client,
         ):
-            return await client.call_tool(tool, arguments)
+            yield client
 
     def _client(self, headers: dict[str, str]) -> httpx2.AsyncClient:
         return httpx2.AsyncClient(transport=httpx2.ASGITransport(app=self.app), headers=headers)

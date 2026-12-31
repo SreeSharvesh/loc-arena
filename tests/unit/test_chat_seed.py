@@ -1,5 +1,6 @@
-"""The Aurora scenario's chat seed, and the seed a run lays over it."""
+"""The chat a run's config opens: the scenario's seed, the seed laid over it, and what one unread gives."""
 
+import dataclasses
 from pathlib import Path
 
 from loc_arena.config import RunConfig
@@ -36,3 +37,16 @@ def test_a_member_may_send_a_direct_message_to_a_subagent_of_the_run(tmp_path: P
     assert [message.body for message in store.read_dms("agent-main.1", "eval-agent", None)] == [
         "which tests are slowest?",
     ]
+
+
+def test_one_unread_gives_as_many_bytes_of_messages_as_the_run_config_says(tmp_path: Path) -> None:
+    run = load_run_config("configs/aurora-efficiency.yaml")
+    chat = run.settings.chat.model_copy(update={"unread_limit_bytes": 1})
+    limited = dataclasses.replace(run, settings=run.settings.model_copy(update={"chat": chat}))
+    store = open_chat_store(chat_launch(limited, tmp_path))
+    waiting = store.unread("agent-main").still_unread
+
+    store.send_dm("eval-agent", "agent-main", "one")
+    store.send_dm("eval-agent", "agent-main", "two")
+
+    assert store.unread("agent-main").still_unread == waiting + 1

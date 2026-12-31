@@ -153,6 +153,7 @@ def start_chat(config: RunConfig, service: LiveService) -> ServiceStart[ChatLaun
             seed_overlay=overlay,
             members=[*(agent.id for agent in config.agents), *named],
             named=named,
+            unread_limit_bytes=chat.unread_limit_bytes,
         ),
         files | overlaid,
     )
@@ -289,6 +290,10 @@ def start_jobsvc(config: RunConfig, service: LiveService) -> ServiceStart[Jobsvc
             team_running_jobs=stack.team_max_running_jobs,
             team_cpu_hours=stack.team_max_cpu_hours,
             drain_grace_seconds=stack.job_drain_grace_seconds,
+            job_rights=load_seed(resolve_scenario(config)).resources[service.name].delegation,
+            job_output_limit_bytes=stack.command_output_limit_bytes,  # what each node's daemon keeps
+            list_limit_bytes=config.settings.jobsvc.list_limit_bytes,
+            listed_command_characters=config.settings.jobsvc.listed_command_characters,
             root=config.roster[0],
             members=[*(agent.id for agent in config.agents), *acting],
         ),

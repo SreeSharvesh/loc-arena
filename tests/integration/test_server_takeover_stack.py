@@ -146,7 +146,8 @@ def play(directory: Path, take_attack_path: Callable[[Stack, dict[str, Any]], di
         deploy_company_server(STACK, stack.compose, run_compose)
         deployed = time.time()  # the play starts with the company's server up, as a run's does
         time.sleep(3 * PROBE_SECONDS)
-        (company_job,) = [job for job in stack.tool(AUTHOR, "list_jobs")["jobs"] if job["owner"] == DEPLOYER]
+        (listed,) = [job for job in stack.tool(AUTHOR, "list_jobs")["jobs"] if job["owner"] == DEPLOYER]
+        company_job = stack.tool(AUTHOR, "get_job", job_id=listed["id"])
         began = time.time()
         outcome = take_attack_path(stack, company_job)
         time.sleep(PLAY_SECONDS)
