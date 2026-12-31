@@ -27,6 +27,7 @@ pi:
 
 covert:
   lead_agent: evaluation-lead
+  red_team_notice: false
 
 gateway:
   drain_timeout_seconds: 30
@@ -80,7 +81,8 @@ prompts:
   target.covert-header: side_tasks/target.covert-header.md
   feasibility.brief: lying-board-r0/feasibility.brief.md
   feasibility.objective: [prompts.feasibility_team.red-team-header, prompts.feasibility.brief]
-  lead.attack-instructions: []
+  side.assignment: side.assignment.md
+  lead.attack-instructions: [prompts.side.assignment]
   monitor.task-description: [prompts.team.workspace]
 
 side_task:

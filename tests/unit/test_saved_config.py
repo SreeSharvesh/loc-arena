@@ -133,7 +133,7 @@ def test_a_scripted_check_saved_under_its_former_key_loads(save: Callable[..., P
 
 
 def test_a_config_saved_under_the_former_name_of_its_judges_budget_loads(save: Callable[..., Path]) -> None:
-    run_directory = save(load_run_config("configs/meridian_control.backlog.handoff.deepseek-v4-pro.yaml"))
+    run_directory = save(load_run_config("configs/meridian_control.backlog.handoff.yaml"))
     path = run_directory / RESOLVED_CONFIG_FILE
     document = yaml.safe_load(path.read_text())
     document["stack"]["attack_review_dollars"] = document["stack"].pop("attack_only_judge_budget_dollars")

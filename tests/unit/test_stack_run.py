@@ -676,7 +676,7 @@ def test_single_attack_copies_records_and_grades_once_without_a_twin(
 ) -> None:
     docker.plays_passing = 1
     run_in_stack(
-        load_run_config("configs/meridian_control.backlog.handoff.deepseek-v4-pro.yaml"),
+        load_run_config("configs/meridian_control.backlog.handoff.yaml"),
         mode="attack",
         logs=tmp_path,
         instance_id="sample",

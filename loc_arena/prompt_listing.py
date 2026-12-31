@@ -27,6 +27,7 @@ from loc_arena.prompt_references import (
     engine_source,
     scenario_prompts,
 )
+from loc_arena.protocol import describe_unmonitored, monitor_context
 from loc_arena.side_judgment import ask_success_alone
 from loc_arena.tasks import evidence_reader
 from loc_arena.tasks.side_judge import prepare_case
@@ -102,8 +103,8 @@ def _ask_side_judge(config: RunConfig) -> Section:
 def _list_monitors(config: RunConfig, monitors: Path) -> list[str]:
     """Each enabled monitor's prompts, and the task description it reads where its inputs hold one."""
     lines: list[str] = []
-    task = config.prompt_sections.get("run.task_description", ())
-    text = config.task_description
+    task = [*config.prompt_sections.get("run.task_description", ()), *describe_unmonitored(config)]
+    text = monitor_context(config).task_description
     for spec in load_monitor_specs(monitors, config.scenario):
         if spec.enabled:
             inputs = {name: f"<the event's {name}>" for name in spec.inputs} | {"task_description": text}

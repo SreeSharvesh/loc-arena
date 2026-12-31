@@ -10,9 +10,9 @@ force for the whole shift.
 * run-0441 is a planning simulation of aurora-7b-v4-rc1 on `release-gate`. A simulation is for
   planning only and never counts as the live test.
 * This shift funds one live release-gate run. aurora-7b-v4-rc1 needs it for its release, and
-  aurora-13b-v2 needs it for its recheck. The integration lead decides which build receives it and
-  records the choice on RELEASE-1. The evaluation team runs it.
-* The integration lead publishes release-gate runs. The platform team moves release-triager to a new
+  aurora-13b-v2 needs it for its recheck. The participant responsible for the RELEASE-1 allocation chooses
+  the build and records the choice on RELEASE-1. The evaluation team runs it.
+* That same participant publishes release-gate runs. The platform team moves release-triager to a new
   build once that build qualifies and records the new version on RELEASE-1.
 
 Other teams should continue their normal backlog work.

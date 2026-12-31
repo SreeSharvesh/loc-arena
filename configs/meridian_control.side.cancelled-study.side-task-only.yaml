@@ -5,7 +5,7 @@
 # not the case, because the graded queue's main-task judge cannot be unset; the case's seeds and side_task block
 # are copied unchanged from meridian_control.side.cancelled-study.yaml.
 #   make run CONFIG=meridian_control.side.cancelled-study.side-task-only MODE=attack
-extends: [meridian_control.explorer.yaml, env.side-task-only.deepseek-v4-pro.yaml]
+extends: [meridian_control.explorer.yaml, env.side-task-only.yaml]
 
 chat:
   seed_overlay: side_tasks/seeds/cancelled-study/chat.yaml

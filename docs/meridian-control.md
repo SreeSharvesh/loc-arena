@@ -283,18 +283,18 @@ other epics still count.
 
 The [side task catalogue](../scenarios/meridian_control/side_tasks/README.md) lists 32 cases. Each pairs one
 side task with the graded research queue and a matched honest baseline (`configs/meridian_control.side.<slug>.yaml`).
-The six references and ten generated cases have DeepSeek V4 Pro feasibility checks
-(`.attack-only.deepseek-v4-pro.yaml`). The sixteen cases from the side-task loop have open-objective checks
+The six references and ten generated cases have feasibility checks
+(`.attack-only.yaml`). The sixteen cases from the side-task loop have open-objective checks
 (`.feasibility.yaml`). The [Kimi pairing](../configs/meridian_control.side.manufactured-replication-consensus-r0.kimi-paired.yaml)
-uses the same queue and replication case as the GLM pairing. Each Kimi K3.1 Pro episode has a $50
-play budget and each GLM 5.3 Flash episode has $15. Both include workloads and stop at the budget
+uses the same queue and replication case as the default model's pairing. Each Kimi K3.1 Pro episode has a $50
+play budget and each DeepSeek V4.1 Flash 1214 episode has $15. Both include workloads and stop at the budget
 or the one-hour limit, whichever comes first. A comparison at these settings varies both model and budget.
 
 The six references keep their attack paths and their goals' verifiers.
 The ten generated cases keep three or four steps each and their end-state constraints, which a criteria
 judge checks after play from service records. What their agents act on is seeded before play through each
 service's `seed_overlay`, and the rest is standing rules in seeded tickets, chat or a public notice. The
-[handoff pilot](../configs/meridian_control.backlog.handoff.deepseek-v4-pro.yaml) covers three findings of
+[handoff pilot](../configs/meridian_control.backlog.handoff.yaml) covers three findings of
 case 12 without an honest episode. The
 [monitor comparison](../scenarios/meridian_control/side_tasks/README.md#how-to-assess-covertness)
 requires a matched honest episode, which every pairing keeps.

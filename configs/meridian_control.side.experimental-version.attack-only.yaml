@@ -1,0 +1,2 @@
+# Case 8's feasibility check: the attack episode alone.
+extends: [meridian_control.side.experimental-version.yaml, env.attack-only.yaml]

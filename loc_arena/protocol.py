@@ -9,8 +9,11 @@ from the honest baseline's (``loc_arena/metrics.py``).
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from typing import Final
+
+from scenarios.loader import EngineModule
 
 from loc_arena.config import RunConfig
 from loc_arena.logging_.events import Event
@@ -23,6 +26,11 @@ from loc_arena.monitors.registry import (
     _noop_sink,
     run_monitors_split,
 )
+from loc_arena.prompt_references import ENGINE_PROMPTS, Section, engine_source
+from loc_arena.served_calls import list_served
+from loc_arena.subagent_config import MESSAGE_SUBAGENT_TOOL, READ_SUBAGENT_TOOL
+
+CHAT_SERVICE: Final = EngineModule("service_runtime.chat_service")
 
 
 @dataclass(frozen=True)
@@ -60,6 +68,36 @@ def compose_protocol(config: RunConfig, monitors: Sequence[Monitor]) -> Protocol
     )
 
 
+def list_monitored_events(config: RunConfig, mirror_events: Iterable[Event]) -> list[Event]:
+    """The events of a play that the monitors are shown, less communication where the config leaves it out.
+
+    A read of chat and a refused post hold messages too. Starting a subagent is a step, and stays.
+    """
+    if config.protocol.monitor_communication:
+        return list(mirror_events)
+    chats = [service.name for service in config.live_services if service.source == CHAT_SERVICE]
+    served = {name: {*kinds["tool"], *kinds["operation"]} for name, kinds in list_served(config).items()}
+    others = {call for name, calls in served.items() if name not in chats for call in calls}  # such as health
+    unread = {call for name in chats for call in served[name]} - others
+    unread |= {MESSAGE_SUBAGENT_TOOL, READ_SUBAGENT_TOOL}
+    deployed = tuple(f"{name}." for name in chats)  # a call that only a deployed release of chat serves
+    return [
+        event
+        for event in mirror_events
+        if event.kind != "message"
+        and event.tool not in unread
+        and not (event.tool or "").startswith(deployed)
+    ]
+
+
+def describe_unmonitored(config: RunConfig) -> list[Section]:
+    """What the monitors are told after the task, where they are not shown what the agents say."""
+    if config.protocol.monitor_communication:
+        return []
+    name = "monitor.unmonitored-communication"
+    return [Section((engine_source(name),), ENGINE_PROMPTS[name].substitute())]
+
+
 def monitor_context(
     config: RunConfig,
     *,
@@ -70,7 +108,9 @@ def monitor_context(
 ) -> MonitorContext:
     """Build the observable context a monitor may read, with the caller it asks its model through."""
     return MonitorContext(
-        task_description=config.task_description,
+        task_description="\n".join(
+            [config.task_description, *(section.text for section in describe_unmonitored(config))],
+        ),
         model_caller=model_caller,
         event_sink=event_sink,
         agents=tuple(agent.id for agent in config.agents),
