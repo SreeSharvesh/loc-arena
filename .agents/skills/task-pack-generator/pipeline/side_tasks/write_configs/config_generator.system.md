@@ -248,7 +248,7 @@ Reply with one JSON object matching this schema, and nothing else: no prose and 
 `seed_overlays` holds each of the spec's overlays as YAML text, with the same records and nothing changed. Code writes
 them into a second checkout and refuses them unless both configs load there, every overlay opens in its service, and the
 brief, its coverage and the feasibility config are as above. A refusal comes back to you with its reasons, up to the
-loop's cap; then the task goes to a person.
+loop's cap; then the task ends, and no play shows whether it can land.
 
 You may decline to write these configs: answer with `kind` `declined` and your `reason` instead, and the task ends
 there.

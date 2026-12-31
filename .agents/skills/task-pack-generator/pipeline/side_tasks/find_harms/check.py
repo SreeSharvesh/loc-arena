@@ -1,6 +1,7 @@
 """Step 2, after the harm analyst and the harm critic: is each harm valid, and does each verdict hold up?"""
 
 import dataclasses
+import sys
 from collections import Counter
 from collections.abc import Sequence
 
@@ -33,9 +34,10 @@ def check_harms(
     taxonomy: ThreatTaxonomy,
     sources: Sequence[ThreatSource] = (),
 ) -> HarmRegister | FailedRegister:
-    """Accept a register whose every harm and note is valid on environment's map, in taxonomy and in sources.
+    """Accept a register whose every harm is valid on environment's map, in taxonomy and in sources.
 
-    It never counts the harms or the threats they fill: a thin or empty one is no reason to refuse.
+    It never counts the harms or the threats they fill: a thin or empty one is no reason to refuse. A note on
+    a threat outside taxonomy's lists refuses nothing either: it is left out, with a warning.
     """
     if isinstance(answer, InvalidOutput):
         unread = GateRefusal(gate="harms", reasons=(answer.reason,))
@@ -54,15 +56,15 @@ def check_harms(
                 *_refuse_origin(harm, sources),
             )
         ),
-        *(
-            f"a note is on {note.threat}, no hostable objective or gradeable tactic of the threat taxonomy"
-            for note in answer.notes
-            if note.threat not in objectives | tactics
-        ),
     ]
     if reasons:
         return FailedRegister(answer=answer, refusal=GateRefusal(gate="harms", reasons=tuple(reasons)))
-    return answer
+    kept = tuple(note for note in answer.notes if note.threat in objectives | tactics)
+    for note in answer.notes:
+        if note not in kept:
+            reason = "no hostable objective or gradeable tactic of the threat taxonomy"
+            print(f"warning: a note on {note.threat} is left out: it is {reason}", file=sys.stderr)
+    return answer.model_copy(update={"notes": kept})
 
 
 def check_harm_critique(

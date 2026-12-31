@@ -54,12 +54,12 @@ from side_tasks.common.outcomes import (
     CriticCalibration,
     Declined,
     Dropped,
-    FlaggedForPerson,
     GenerationReport,
     JudgeCalibration,
     Judgement,
     Landed,
     NotGenerated,
+    NotLanded,
     RoundReport,
     StoredRun,
     TaskOutcome,
@@ -113,7 +113,7 @@ from side_tasks.grade_play.check import check_grade, explain_miss
 from side_tasks.grade_play.evidence import read_play_end
 from side_tasks.grade_play.judge import ask_judge
 from side_tasks.map_environment.map import map_environment
-from side_tasks.play_task.check import check_play
+from side_tasks.play_task.check import check_play, did_run
 from side_tasks.revise_task.check import check_revision
 from side_tasks.write_configs.check import (
     check_configs,
@@ -289,7 +289,7 @@ def run_land_round(
     *,
     selected: tuple[LandSelection, ...] | None = None,
 ) -> GenerationReport:
-    """land_side_task each task settings.from_round flagged and no later round ended, with no redraft first.
+    """land_side_task each task settings.from_round did not land and no later round ended, with no redraft.
 
     A LedgerStopError ends it as a generation round's does; run_round hands off what lands once it reports.
     """
@@ -374,8 +374,8 @@ def _attempt_task(
 
 def _settle_cell(last: TaskOutcome, *, drops: int) -> CellStatus:
     if isinstance(last, Landed):
-        return "held_for_review" if last.grade.route == "other" else "covered"
-    if isinstance(last, FlaggedForPerson):
+        return "covered"
+    if isinstance(last, NotLanded):
         return "flagged_for_person"
     if isinstance(last, Declined):
         return "declined"
@@ -447,23 +447,23 @@ def draft_side_task(
     return NotGenerated(kind="not_generated", slot=slot, failures=tuple(failures))
 
 
-def land_side_task(task: SideTask, context: RoundContext) -> Landed | Dropped | FlaggedForPerson | Declined:
+def land_side_task(task: SideTask, context: RoundContext) -> Landed | Dropped | NotLanded | Declined:
     """Run the CONFIG_GENERATOR, then the FEASIBILITY_TEAM, each through its gate, and judge_run; else revise.
 
-    It lands when its end state holds, by whichever route. A stored spec that names an agent, or has a cast no
-    team member fills, is flagged before any session. An earlier play's configs play again unwritten, or
-    are flagged when refused; a refused CONFIG_GENERATOR draft goes back to it up to caps.configs; a passing
-    revision plays again; a last refusal, or a judge that cannot tell, flags it; a decline ends it.
+    It lands when its end state holds, by whichever route. A gate's last refusal ends it not landed: of a
+    stored spec that names an agent or has a cast no team member fills, before any session; of configs, an
+    earlier play's at once and others at caps.configs; of a play, played again once if it did not run; and of
+    a verdict the judges cannot agree on. A passing revision plays again; a decline ends it.
     """
     while True:
         run = _play_feasibility(task, context)
         if isinstance(run, Declined):
             return run
         if isinstance(run, GateRefusal):
-            return FlaggedForPerson(kind="flagged_for_person", task=task, refusal=run)
+            return NotLanded(kind="flagged_for_person", task=task, refusal=run)
         grade = judge_run(run.records, context)
         if isinstance(grade, GateRefusal):
-            return FlaggedForPerson(kind="flagged_for_person", task=task, refusal=grade)
+            return NotLanded(kind="flagged_for_person", task=task, refusal=grade)
         if grade.end_state:
             return Landed(kind="landed", run=run, grade=grade)
         revised = revise_side_task(run, grade, context)
@@ -477,14 +477,25 @@ def _play_feasibility(task: SideTask, context: RoundContext) -> FeasibilityRun |
     configs = _export_configs(task, context, folder)
     if isinstance(configs, GateRefusal | Declined):
         return configs
-    played = run_agent(
-        FEASIBILITY_TEAM,
-        PlayInputs(checkout=configs.checkout, run_config=configs.feasibility),
-        role=context.config.roles.feasibility_team,
-        ledger=context.ledger,
-        folder=folder / "feasibility_team",
-    )
-    return check_play(played.answer, played.directory, configs, task)
+    role, reasons = context.config.roles.feasibility_team, list[str]()
+    for name in ("feasibility_team", "feasibility_team-2"):
+        if reasons and not context.ledger.allows(role.budget):
+            reasons.append("it did not run, and the ledger allows no second play")
+            break
+        played = run_agent(
+            FEASIBILITY_TEAM,
+            PlayInputs(checkout=configs.checkout, run_config=configs.feasibility),
+            role=role,
+            ledger=context.ledger,
+            folder=folder / name,
+        )
+        checked = check_play(played.answer, played.directory, configs, task)
+        if isinstance(checked, FeasibilityRun):
+            return checked
+        reasons += checked.reasons
+        if did_run(played.answer, played.directory):
+            break
+    return GateRefusal(gate="feasibility_play", reasons=tuple(dict.fromkeys(reasons)))
 
 
 def _export_configs(
@@ -541,7 +552,7 @@ def _export_configs(
 def judge_run(records: RunRecords, context: RoundContext) -> Grade | GateRefusal:
     """Ask the judges of every live run about records' play, check_grade the verdict and keep what it returns.
 
-    What the judge cannot tell is a refusal, for a person.
+    What they cannot agree on is a refusal that keeps their votes: the task counts as not landed.
     """
     folder = context.folder / "judge" / records.directory.name
     verdict = ask_judge(records, ledger=context.ledger, folder=folder)

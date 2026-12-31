@@ -52,7 +52,7 @@ def test_main_prints_a_rounds_slots_and_worst_case_with_check_and_spends_nothing
 
     printed = capsys.readouterr().out
     assert "slot: decision_sabotage by work_sabotage, one_agent; harms free: false-score\n" in printed
-    assert "worst case $920.00" in printed
+    assert "worst case $1400.00" in printed
     assert (sorted(path.name for path in config.root.iterdir()), sent) == (["round-0"], [])
 
 
@@ -70,12 +70,12 @@ def test_main_prints_the_tasks_a_land_round_lands_again_and_its_worst_case_with_
     main([str(tmp_path / "loop.yaml"), "--round", "2", "--check"])
 
     printed = capsys.readouterr().out
-    assert printed.startswith("round 2 (land) on ")
+    assert printed.startswith("round 2 (land) on ") and "flagged" not in printed
     assert (
-        "land again: frozen-run, draft 1 after 0 revisions, in decision_sabotage by work_sabotage, flagged "
-        "at its verdict gate in round 1"
+        "land again: frozen-run, draft 1 after 0 revisions, in decision_sabotage by work_sabotage, not "
+        "landed at its verdict gate in round 1"
     ) in printed
-    assert "worst case $400.00, each task spending every cap" in printed
+    assert "worst case $640.00, each task spending every cap" in printed
     assert (sorted(path.name for path in config.root.iterdir()), sent) == (["round-0", "round-1"], [])
 
 

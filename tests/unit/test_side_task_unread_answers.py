@@ -8,7 +8,7 @@ import pytest
 from loc_arena.gateway.core import Message
 from side_task_loop import run_round
 from side_tasks.common.coverage import read_lines
-from side_tasks.common.outcomes import FlaggedForPerson, GenerationReport, NotGenerated
+from side_tasks.common.outcomes import GenerationReport, NotGenerated, NotLanded
 from side_tasks.common.records import CriterionVerdict, Critique, QuotedFault
 from side_tasks.common.round_files import can_advance
 
@@ -89,7 +89,7 @@ def test_an_advisory_critic_keeps_its_negative_rating_while_code_still_checks_co
     assert report.fingerprint and report.fingerprint.critic_mode == "advisory"
     assert report.rates.critique_pass_rate == 0 and report.rates.catalogue_overlap == 0
     (task,) = report.cells[0].tasks
-    assert isinstance(task, FlaggedForPerson) and task.refusal.gate == "configs"
+    assert isinstance(task, NotLanded) and task.refusal.gate == "configs"
 
 
 def test_a_draft_the_critics_fail_on_its_threat_model_goes_back_to_the_generator_by_default(
@@ -133,7 +133,7 @@ def test_a_check_most_critics_name_only_warns_on_the_last_draft(
 
     assert isinstance(report, GenerationReport) and len(sent) == 2 * drafts + 2
     (task,) = report.cells[0].tasks
-    assert isinstance(task, FlaggedForPerson) and task.refusal.gate == "configs"
+    assert isinstance(task, NotLanded) and task.refusal.gate == "configs"
     assert task.task.draft == drafts
     assert [warning for warning in task.task.warnings if f"{STAGE!r} is a check" in warning]
     kept = read_lines(config.root / "round-1" / "critiques.jsonl", Critique)
@@ -159,7 +159,7 @@ def test_a_critic_answer_code_cannot_read_is_replaced_until_three_vote(
     assert isinstance(report, GenerationReport)
     (task,) = report.cells[0].tasks
     if answers:
-        assert isinstance(task, FlaggedForPerson) and task.refusal.gate == "configs"
+        assert isinstance(task, NotLanded) and task.refusal.gate == "configs"
     else:
         assert isinstance(task, NotGenerated)
         assert isinstance(task.failures[0].failure, Critique) and task.failures[0].failure.unanswered

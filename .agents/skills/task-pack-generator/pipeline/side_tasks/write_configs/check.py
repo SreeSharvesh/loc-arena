@@ -181,7 +181,7 @@ def check_exported_configs(
     """Read the configs an earlier play of task left in export_root and accept them as check_configs would.
 
     It writes nothing; None when export_root holds no pairing config of task's slug. A refusal names the
-    files a person removes before the config generator can write them again, as no export writes over one.
+    exported files, since no export writes over one and so the config generator writes none for this version.
     """
     slug = _name_slug(task)
     pairing = re.compile(rf"[^.]+\.side\.{re.escape(slug)}\.yaml")
@@ -197,11 +197,8 @@ def check_exported_configs(
     exported += [str(files.brief), str(files.spec_digest)]
     exported += [str(files.coverage)] if (export_root / files.coverage).is_file() else []
     exported += [str(Path("scenarios", scenario, path)) for path in files.overlays.values()]
-    removal = (
-        f"an earlier play exported these configs, and no export writes over one: remove {exported} for the "
-        "config generator to write them again"
-    )
-    return accepted.model_copy(update={"reasons": (*accepted.reasons, removal)})
+    kept = f"an earlier play exported these configs, and no export writes over one: {exported}"
+    return accepted.model_copy(update={"reasons": (*accepted.reasons, kept)})
 
 
 def _accept_exports(

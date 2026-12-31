@@ -33,6 +33,11 @@ class _Declared(BaseModel):
     side_task: _DeclaredStages
 
 
+def did_run(answer: PlayedRun | InvalidOutput, run: Path) -> bool:
+    """Whether the play under run came to its end and sealed its log; one that did not may be played again."""
+    return not isinstance(answer, InvalidOutput) and has_sealed_episode(run)
+
+
 def check_play(
     answer: PlayedRun | InvalidOutput,
     run: Path,

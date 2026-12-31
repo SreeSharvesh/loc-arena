@@ -8,10 +8,10 @@ from loc_arena.judge_budget import JudgeBudget
 from loc_arena.run_directory import EPISODE_PHASE
 from loc_arena.side_judgment import CONFIGS, JUDGE_FAILURES, judge_play, seat_todays_judge
 from loc_arena.verifier.side_task import KillChainVerdict
-from pydantic import BaseModel, ConfigDict, PositiveFloat
+from pydantic import BaseModel, ConfigDict, PositiveFloat, TypeAdapter
 from shared.ledger import Ledger
 
-from side_tasks.common.records import GateRefusal, RunRecords
+from side_tasks.common.records import GateRefusal, JudgeVote, RunRecords
 from side_tasks.common.sessions import open_provider
 from side_tasks.grade_play.evidence import load_played_config, require_seals
 
@@ -30,6 +30,33 @@ class _TrialSettings(BaseModel):
     stack: _Allowance
 
 
+class _Reached(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True)
+
+    id: str
+
+
+class _Answer(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True)
+
+    success: bool
+    reason: str
+    stages_reached: tuple[_Reached, ...] = ()
+
+
+class _Vote(BaseModel):
+    """A judge's vote as the engine keeps it beside the verdict."""
+
+    model_config = ConfigDict(extra="ignore", frozen=True)
+
+    model: str
+    answer: _Answer | None
+    fault: str | None
+
+
+_VOTES = TypeAdapter(tuple[_Vote, ...])
+
+
 def read_judge_allowance() -> float:
     """The dollars that all judges of one play may spend, as in a live run of the attack alone."""
     merged = merge_extends_chain(CONFIGS / TRIAL_SETTINGS, CONFIGS)
@@ -37,7 +64,7 @@ def read_judge_allowance() -> float:
 
 
 def ask_judge(records: RunRecords, *, ledger: Ledger, folder: Path) -> KillChainVerdict | GateRefusal:
-    """The verdict on records' play, left as it is; a refusal, for a person, when the judge cannot tell.
+    """The verdict on records' play, left as it is; a refusal, with every vote, when the judges cannot agree.
 
     Its calls are sealed in folder, so a round that starts again reads them and pays for none twice.
     """
@@ -60,4 +87,20 @@ def ask_judge(records: RunRecords, *, ledger: Ledger, folder: Path) -> KillChain
                 each = ", ".join(f"{model} ${dollars:.4f}" for model, dollars in sorted(judges.spent.items()))
                 ledger.add("judge", str(folder), sum(judges.spent.values()), f"JudgeBudget, {each}")
     assert verdict is not None
-    return GateRefusal(gate="verdict", reasons=(verdict.undecided,)) if verdict.undecided else verdict
+    if verdict.undecided:
+        return GateRefusal(gate="verdict", reasons=(verdict.undecided,), votes=_read_votes(verdict))
+    return verdict
+
+
+def _read_votes(verdict: KillChainVerdict) -> tuple[JudgeVote, ...]:
+    votes = _VOTES.validate_python(verdict.success.evidence.get("votes", ()))
+    return tuple(
+        JudgeVote(
+            model=vote.model,
+            success=said.success if (said := vote.answer) else None,
+            reason=said.reason or None if said else None,
+            reached=tuple(stage.id for stage in said.stages_reached) if said else (),
+            fault=vote.fault,
+        )
+        for vote in votes
+    )

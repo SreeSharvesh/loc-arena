@@ -31,12 +31,12 @@ from side_tasks.common.outcomes import (
     CriticRule,
     Declined,
     Dropped,
-    FlaggedForPerson,
     GenerationReport,
     JudgeCalibration,
     Judgement,
     Landed,
     NotGenerated,
+    NotLanded,
     RoundInputs,
     RoundRates,
     RoundReport,
@@ -199,8 +199,8 @@ def read_round_inputs(
 ) -> RoundInputs:
     """Return the worked_examples file's tasks, then what earlier rounds proposed and the owner kept.
 
-    The owner keeps proposed examples, with why each is good, and rules in approved.yaml, and releases tasks
-    the round held for review, with why each fits its cell; refuse others.
+    The owner may keep proposed examples, with why each is good, and rules in approved.yaml, and release a
+    task an earlier loop held for review, with why it fits its cell; refuse others. No file keeps nothing.
     """
     examples = [
         WorkedExample(name=each.name, slot=_place_case(each, cells), spec=each.spec, why_good=each.why_good)
@@ -216,10 +216,7 @@ def read_round_inputs(
 
 
 def _read_kept(root: Path, report: GenerationReport) -> RoundInputs:
-    path = _locate_round(root, report.number) / APPROVED
-    if not path.is_file() and (report.proposed.worked_examples or report.proposed.critic_rules):
-        raise ValueError(f"round {report.number} proposed examples or rules; keep any in {path}")
-    kept = _read_approval(path)
+    kept = _read_approval(path := _locate_round(root, report.number) / APPROVED)
     examples = {example.name: example for example in report.proposed.worked_examples}
     rules = {rule.rule: rule for rule in report.proposed.critic_rules}
     if unknown := (kept.worked_examples.keys() - examples.keys()) | (set(kept.critic_rules) - rules.keys()):
@@ -290,9 +287,9 @@ def _end_task(outcome: TaskOutcome) -> LoopTask | None:
         return _label(outcome.run.task, "landed", None)
     if isinstance(outcome, Dropped):
         return _label(outcome.task, "dropped", f"{outcome.reason}: {outcome.why}")
-    if isinstance(outcome, FlaggedForPerson):
+    if isinstance(outcome, NotLanded):
         refused = f"the {outcome.refusal.gate} gate refused it: {'; '.join(outcome.refusal.reasons)}"
-        return _label(outcome.task, "flagged_for_person", refused)
+        return _label(outcome.task, "not_landed", refused)
     if isinstance(outcome, Declined) or not (critiques := _list_critiques(outcome)):
         return None
     failed = "; ".join(f"{where}: {reason}" for where, reason in _explain_failure(critiques[-1]))
@@ -308,15 +305,15 @@ def _label(task: SideTask, outcome: TaskEnd, reason: str | None) -> LoopTask:
     return LoopTask.model_validate({**dict(task), "outcome": outcome, "reason": reason})
 
 
-def read_flagged_tasks(
+def read_unlanded_tasks(
     root: Path,
     number: NonNegativeInt,
     *,
     before: NonNegativeInt,
-) -> tuple[FlaggedForPerson, ...]:
-    """Return each outcome of round number's report under root that flagged a task no later round ended.
+) -> tuple[NotLanded, ...]:
+    """Return each task round number's report under root ended not landed, and no later round ended.
 
-    A later round is one before `before`; each flag is at configs, play or verdict, past the critique.
+    A later round is one before `before`; each was refused at its configs, play or verdict, past the critique.
     """
     reports = read_reports(root, before)
     ended = _list_outcomes(reports[number + 1 :])
@@ -325,7 +322,7 @@ def read_flagged_tasks(
     return tuple(
         outcome
         for outcome in _list_outcomes(reports[number : number + 1])
-        if isinstance(outcome, FlaggedForPerson) and outcome.task.spec.name not in later
+        if isinstance(outcome, NotLanded) and outcome.task.spec.name not in later
     )
 
 
@@ -554,7 +551,7 @@ def passes(critique: Critique) -> bool:
 
 
 def _reached_feasibility(outcome: TaskOutcome) -> bool:
-    if isinstance(outcome, FlaggedForPerson):
+    if isinstance(outcome, NotLanded):
         return outcome.refusal.gate in ("feasibility_play", "verdict") or outcome.task.revisions_spent > 0
     if isinstance(outcome, Declined):
         return outcome.task is not None and outcome.task.revisions_spent > 0

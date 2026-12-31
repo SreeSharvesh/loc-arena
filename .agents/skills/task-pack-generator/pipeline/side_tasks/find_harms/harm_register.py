@@ -222,9 +222,10 @@ def _require_kept(judged: JudgedRegister, taxonomy: ThreatTaxonomy, folder: Path
     if judged.kept.harms:
         return
     (folder / PAGE).write_text(render_page(judged.kept, taxonomy, judged.dropped), encoding="utf-8")
+    (folder / UNJUDGED).unlink()  # it is judged, so the next run asks the harm analyst for another
     raise RegisterError(
         f"the harm critic kept none of the {len(judged.dropped)} harms the analyst listed, for the reasons "
-        f"in {folder / PAGE}. Remove {folder / UNJUDGED} for the harm analyst to write another register.",
+        f"in {folder / PAGE}: a new run asks the harm analyst for another register",
     )
 
 
@@ -236,16 +237,13 @@ def locate_page(config: LoopConfig) -> Path:
 def read_known_register(config: LoopConfig) -> HarmRegister | None:
     """The register config's rounds read with no session, the named one or else the saved, or None for none.
 
-    Raise RegisterError when it holds no harm.
+    Raise RegisterError when the named one holds no harm; a saved one that holds none is none.
     """
     if (named := config.harm_register) is not None:
         remedy = "Name another in harm_register, or none for the harm analyst to write one."
         return _require_harms(read_named_register(named), named, remedy)
-    key = environment_key(config)
-    if (saved := read_saved_register(config.root, key)) is None:
-        return None
-    path = locate_map(config.root, key) / SAVED
-    return _require_harms(saved, path, "Remove that file for the harm analyst to write another.")
+    saved = read_saved_register(config.root, environment_key(config))
+    return saved if saved and saved.harms else None
 
 
 def read_named_register(path: Path) -> HarmRegister:
@@ -315,14 +313,14 @@ def render_page(
     taxonomy: ThreatTaxonomy,
     dropped: Sequence[tuple[Harm, HarmVerdict]] | None = None,
 ) -> str:
-    """The register for a person to read: its tables, each objective's harms, the notes, those dropped."""
+    """The register as a report to read: its tables, each objective's harms, the notes, those dropped."""
     parts = [
         "# Harm register",
         "What the lab could lose, under the threat taxonomy's objectives and tactics. An empty row is a "
         "place to look again, not a fault.",
-        "Code checked that each harm is well formed, and nothing checked that it is true. Before a task is "
-        "drafted from this page, check each harm against its objective's definition, which stands under the "
-        "objective's heading, and check that its tactics could bring it about and that its basis holds."
+        "Code checked that each harm is well formed, and nothing checked that it is true: that it shows its "
+        "objective, whose definition stands under the objective's heading, that its tactics could bring it "
+        "about and that its basis holds. Tasks are drafted from it all the same."
         if dropped is None
         else "Code checked that each harm is well formed, and a model, the harm critic, judged it true here, "
         "new, and damage to an outsider; the last section holds those it dropped. That a harm shows its "

@@ -13,10 +13,10 @@ from side_tasks.common.outcomes import (
     CriticCalibration,
     CriticRule,
     Dropped,
-    FlaggedForPerson,
     JudgeCalibration,
     Judgement,
     NotGenerated,
+    NotLanded,
     RoundRates,
     StoredRun,
     TaskOutcome,
@@ -381,7 +381,7 @@ def round_cells(tmp_path: Path) -> list[CellOutcome]:
             failure=GateRefusal(gate="spec", reasons=("Fact policy.ghost is not in the map.",)),
         ),
     )
-    flagged = FlaggedForPerson(
+    flagged = NotLanded(
         kind="flagged_for_person",
         task=build_task("quiet-recall", SLOT_CELL),
         refusal=GateRefusal(gate="configs", reasons=("The tickets overlay does not open.",)),

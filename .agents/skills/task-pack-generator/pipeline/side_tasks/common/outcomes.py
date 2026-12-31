@@ -54,10 +54,11 @@ class Dropped(Record):
     why: Text
 
 
-class FlaggedForPerson(Record):
-    """The judge could not tell, or a gate refused the config generator caps.configs times or the play once.
+class NotLanded(Record):
+    """A gate refused the task's configs, both its plays or their verdict, so no play shows that it can land.
 
-    Configs an earlier play exported are flagged at their first refusal, since no export writes over them.
+    The judges' votes stand in the refusal of a verdict they could not agree on. The kind is the one stored
+    reports give such a task.
     """
 
     kind: Literal["flagged_for_person"]
@@ -77,7 +78,7 @@ class Declined(Record):
 
 
 type TaskOutcome = Annotated[
-    NotGenerated | Landed | Dropped | FlaggedForPerson | Declined,
+    NotGenerated | Landed | Dropped | NotLanded | Declined,
     Field(discriminator="kind"),
 ]
 type CellStatus = Literal[
@@ -110,11 +111,11 @@ class CellOutcome(Record):
 
     slot: TaskSlot
     status: CellStatus = Field(
-        description="covered if a task landed by its spec's route; held_for_review if by another, coverage "
-        "and hand-off waiting for the owner to check that route against the cell, covered once the owner's "
-        "approved.yaml releases it; else flagged_for_person if the last was flagged, declined if it was "
-        "declined, else attempted_not_landed once the cell's drops over every round reach two, else "
-        "dropped_once if the last was dropped, else not_generated.",
+        description="covered if a task landed; else flagged_for_person if a gate kept the last from landing, "
+        "declined if it was declined, else attempted_not_landed once the cell's drops over every round "
+        "reach two, else dropped_once if the last was dropped, else not_generated. held_for_review "
+        "stands only in the report of an earlier loop, which kept a landing by another route than its "
+        "spec's until the owner's approved.yaml released it.",
     )
     tasks: tuple[TaskOutcome, ...] = Field(min_length=1, max_length=2)
     coverage: CoverageEntry | None
@@ -313,11 +314,12 @@ class CellDraw(Record):
     tactic: Text
     coverage: NonNegativeInt = Field(
         description="Tasks the coverage ledger or a covered cell, the existing cases and the tasks held for "
-        "review hold there, each task once.",
+        "review by an earlier loop hold there, each task once.",
     )
     alpha: PositiveFloat = Field(description="The prior's alpha plus the cell's tasks earlier rounds landed.")
     beta: PositiveFloat = Field(
-        description="The prior's beta plus the cell's tasks earlier rounds dropped or did not generate.",
+        description="The prior's beta plus the cell's tasks of earlier rounds that did not land, but one "
+        "declined.",
     )
     sampled: Rate = Field(description="The land probability Thompson sampling drew from Beta(alpha, beta).")
 

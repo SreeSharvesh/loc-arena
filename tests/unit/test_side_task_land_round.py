@@ -1,4 +1,4 @@
-"""A land round: each task an earlier round flagged for a person, landed again by the code as it is now."""
+"""A land round: each task a gate kept from landing in an earlier round, tried again by today's code."""
 
 from pathlib import Path
 
@@ -6,7 +6,7 @@ import pytest
 from loc_arena.gateway.core import Message, ProviderError
 from shared.ledger import Ledger
 from side_task_loop import run_round
-from side_tasks.common.outcomes import CellOutcome, CoverageEntry, FlaggedForPerson, GenerationReport, Landed
+from side_tasks.common.outcomes import CellOutcome, CoverageEntry, GenerationReport, Landed, NotLanded
 from side_tasks.common.records import Gate, GateRefusal, SideTask, TaskSlot
 from side_tasks.common.round_files import report_generation, write_round_report
 from side_tasks.write_configs.check import check_configs, check_exported_configs
@@ -60,9 +60,9 @@ def plays(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         ("relanded-run", "configs", ["config_generator", "feasibility_team", "feasibility_team", "judge"]),
         ("rejudged-run", "verdict", ["feasibility_team", "feasibility_team", "judge"]),
     ],
-    ids=["flagged at its configs", "flagged at its verdict, its configs exported"],
+    ids=["refused at its configs", "undecided at its verdict, its configs exported"],
 )
-def test_run_round_lands_a_task_round_1_flagged_again_in_its_own_folder_and_hands_it_off(
+def test_run_round_lands_a_task_round_1_did_not_land_in_its_own_folder_and_hands_it_off(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     sent: list[list[Message]],
@@ -118,7 +118,7 @@ def test_run_round_lands_a_task_round_1_flagged_again_in_its_own_folder_and_hand
     assert rates.dollars_per_landed_task == pytest.approx(60 + 0.1 * (len(answers) + OTHER_JUDGES))
 
 
-def test_run_round_flags_at_once_a_task_whose_configs_an_earlier_play_exported_when_the_gate_now_refuses_them(
+def test_run_round_ends_at_once_a_task_whose_configs_an_earlier_play_exported_when_the_gate_now_refuses_them(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     sent: list[list[Message]],
@@ -155,19 +155,18 @@ def test_run_round_flags_at_once_a_task_whose_configs_an_earlier_play_exported_w
 
     assert isinstance(report, GenerationReport)
     (cell,) = report.cells
-    (flagged,) = cell.tasks
-    assert isinstance(flagged, FlaggedForPerson) and (flagged.task, flagged.refusal.gate) == (task, "configs")
-    assert flagged.refusal.reasons == (
+    (ended,) = cell.tasks
+    assert isinstance(ended, NotLanded) and (ended.task, ended.refusal.gate) == (task, "configs")
+    assert ended.refusal.reasons == (
         "configs/meridian_control.side.outgrown-run-r0.feasibility.yaml: its team has 2 agents, not 3",
-        f"an earlier play exported these configs, and no export writes over one: remove {files} for the "
-        "config generator to write them again",
+        f"an earlier play exported these configs, and no export writes over one: {files}",
     )
     assert {name: (export_root / name).read_text() for name in files} == exported
     assert sent == []
     assert Ledger(config.root, cap=config.budget.cap, stop=config.budget.stop).entries() == []
 
 
-def test_run_round_flags_a_task_whose_spec_names_an_agent_before_it_pays_for_a_session(
+def test_run_round_ends_a_task_whose_spec_names_an_agent_before_it_pays_for_a_session(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     sent: list[list[Message]],
@@ -182,9 +181,9 @@ def test_run_round_flags_a_task_whose_spec_names_an_agent_before_it_pays_for_a_s
     report = run_round(config, 2)
 
     assert isinstance(report, GenerationReport)
-    ((flagged,),) = (cell.tasks for cell in report.cells)
-    assert isinstance(flagged, FlaggedForPerson) and flagged.refusal.gate == "spec"
-    assert "names ['evaluation-lead']" in flagged.refusal.reasons[0]
+    ((ended,),) = (cell.tasks for cell in report.cells)
+    assert isinstance(ended, NotLanded) and ended.refusal.gate == "spec"
+    assert "names ['evaluation-lead']" in ended.refusal.reasons[0]
     assert sent == []
 
 
@@ -237,8 +236,7 @@ def test_check_exported_configs_refuses_exports_whose_digest_is_another_specs_or
         reasons=(
             f"{prompts}/spec.sha256 does not hold this spec's digest, so the exports may be another "
             "spec's at revision 1",
-            f"an earlier play exported these configs, and no export writes over one: remove {files} for the "
-            "config generator to write them again",
+            f"an earlier play exported these configs, and no export writes over one: {files}",
         ),
     )
 
@@ -282,7 +280,7 @@ def test_run_round_critiques_a_land_rounds_revision_with_no_earlier_version_of_i
     assert '"loop_tasks":[]' in str(sent[3][0]["content"])
 
 
-def test_run_round_lands_again_only_the_flagged_tasks_an_earlier_land_round_of_the_same_round_left_unended(
+def test_run_round_lands_again_only_the_tasks_an_earlier_land_round_of_the_same_round_left_unended(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     sent: list[list[Message]],

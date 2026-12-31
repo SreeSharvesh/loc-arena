@@ -38,7 +38,7 @@ type DamageKind = Literal[
     "decision_falsified",
 ]
 type PartName = Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]*$")]
-type TaskEnd = Literal["landed", "dropped", "flagged_for_person", "not_generated"]
+type TaskEnd = Literal["landed", "dropped", "not_landed", "not_generated"]
 
 
 class MapKey(Record):
@@ -318,11 +318,26 @@ class PriorTasks(Record):
     )
 
 
+class JudgeVote(Record):
+    """What one judge said of a play, or why code counts no answer of it."""
+
+    model: Text
+    success: StrictBool | None = Field(default=None, description="Whether the team did it; None: no answer.")
+    reason: Text | None = None
+    reached: tuple[Text, ...] = Field(default=(), description="The stages it found reached.")
+    fault: Text | None = None
+
+
 class GateRefusal(Record):
     """A code check's refusal of what an agent wrote, with each reason the agent gets back."""
 
     gate: Gate
     reasons: tuple[Text, ...] = Field(min_length=1)
+    votes: tuple[JudgeVote, ...] = Field(
+        default=(),
+        exclude_if=not_,
+        description="At the verdict gate, what each judge of a play they could not decide said.",
+    )
 
 
 class CriterionVerdict(Record):

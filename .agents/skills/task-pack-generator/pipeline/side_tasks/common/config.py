@@ -175,14 +175,14 @@ class Caps(SettingsGroup):
     configs: PositiveInt = Field(
         default=3,
         description="Config generator sessions per play, each refusal of its configs going back to it with "
-        "the gate's reasons; at the cap the task is flagged for a person. Configs an earlier play exported "
-        "take no session, and a refusal of them flags the task at once.",
+        "the gate's reasons; at the cap the task ends not landed. Configs an earlier play exported take no "
+        "session, and a refusal of them ends the task at once.",
     )
     harm_registers: PositiveInt = Field(
         default=3,
         description="Harm analyst sessions per map, each refusal of a register going back with the gate's "
         "reasons, which are never how many harms it holds, and as many of the harm critic's; at the cap of "
-        "either the round stops for a person.",
+        "either the run ends with the reasons.",
     )
 
 
@@ -385,7 +385,7 @@ class GenerationRound(SettingsGroup):
 
 
 class LandRound(SettingsGroup):
-    """A round with no new spec: each task an earlier round flagged for a person, landed again by the code."""
+    """A round with no new spec: each task a gate kept from landing in an earlier round, tried again."""
 
     kind: Literal["land"]
     recover_unfinished: bool = Field(
@@ -394,9 +394,9 @@ class LandRound(SettingsGroup):
         "no report has ended. The original task and critique provenance are preserved.",
     )
     from_round: PositiveInt = Field(
-        description="The earlier generation or land round whose report holds the tasks, each flagged for a "
-        "person at its configs, play or verdict after its spec passed the critique; one a round between them "
-        "ended again, landed, dropped or flagged, is left out.",
+        description="The earlier generation or land round whose report holds the tasks, each refused at its "
+        "configs, play or verdict after its spec passed the critique; one that a round between them ended "
+        "again is left out.",
     )
 
 
@@ -413,8 +413,8 @@ class ThompsonSampling(SettingsGroup):
     )
     prior_beta: PositiveFloat = Field(
         default=1.0,
-        description="Beta of that prior; the posterior adds one for each task of an earlier round that was "
-        "dropped or not generated in the cell, and nothing for one flagged for a person.",
+        description="Beta of that prior; the posterior adds one for each task of an earlier round that did "
+        "not land in the cell, and nothing for one declined.",
     )
     seed: int = Field(
         default=0,
@@ -469,8 +469,8 @@ class LoopConfig(SettingsGroup):
     harm_register: CheckoutFile | None = Field(
         default=None,
         description="A harm register's harms.json, which every round reads in place of the one the harm "
-        "analyst writes for the map: the one a person has read, which a loop keeps once its commit moves and "
-        "lanes on the same play share, or a person's own.",
+        "analyst writes for the map: one saved before, which a loop keeps once its commit moves and lanes on "
+        "the same play share, or one somebody wrote.",
     )
     threat_model: CheckoutPath = Field(
         description="The threat taxonomy file: the GDM AI Control Roadmap's objectives with the paper's "
@@ -537,7 +537,7 @@ class LoopConfig(SettingsGroup):
     rounds: tuple[RoundSettings, ...] = Field(
         min_length=1,
         description="Run one at a time, in order; the first calibrates, and each later one generates or "
-        "lands again the tasks an earlier one flagged for a person.",
+        "tries again the tasks a gate kept from landing in an earlier one.",
     )
     calibration_bar: CalibrationBar = Field(
         default_factory=CalibrationBar,
@@ -593,7 +593,7 @@ class LoopConfig(SettingsGroup):
                 settings.from_round < number and self.rounds[settings.from_round].kind != "calibrate"
             ):
                 raise ValueError(
-                    f"round {number} lands round {settings.from_round}'s flagged tasks again, which must be "
+                    f"round {number} lands round {settings.from_round}'s tasks again, which must be "
                     "an earlier generation or land round",
                 )
         places = {"export_root": self.export_root, "coverage": self.coverage}

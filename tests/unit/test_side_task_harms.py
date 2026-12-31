@@ -27,6 +27,7 @@ from side_tasks.common.records import (
     TaskEnd,
     TaskSlot,
 )
+from side_tasks.common.round_files import environment_key, locate_map
 from side_tasks.draft_task.check import check_draft
 from side_tasks.find_harms.check import check_harms
 from side_tasks.find_harms.harm_register import (
@@ -202,7 +203,7 @@ def test_the_harm_gate_refuses_an_invalid_harm_by_its_id_and_keeps_the_register_
     assert said.startswith("harm false-score: ") and reason in said
 
 
-def test_the_harm_gate_refuses_two_harms_with_one_sentence_and_a_note_on_no_threat_of_the_map(
+def test_the_harm_gate_refuses_two_harms_with_one_sentence_and_leaves_a_note_out_of_the_reasons(
     lab: FrozenMap,
 ) -> None:
     same = "The lab's traces are gone"
@@ -217,8 +218,35 @@ def test_the_harm_gate_refuses_two_harms_with_one_sentence_and_a_note_on_no_thre
     assert failed.refusal.reasons == (
         "harms traces, spans are one harm, since they share a sentence: keep one, with every way and tactic "
         "that could bring it about",
-        "a note is on ip_exfiltration, no hostable objective or gradeable tactic of the threat taxonomy",
     )
+
+
+@pytest.mark.parametrize("named", [True, False], ids=["the named register", "a new register"])
+def test_a_note_on_no_threat_of_the_map_is_left_out_with_a_warning_and_refuses_nothing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    sent: list[list[Message]],
+    export_root: Path,
+    named: bool,
+) -> None:
+    kept = ThreatNote(threat="work_sabotage", remark="Little was found.")
+    stray = ThreatNote(threat="experiment_sabotage", remark="A technique, which no note may name.")
+    noted = REGISTER.model_copy(update={"notes": (stray, kept)})
+    config = write_round_files(tmp_path, export_root, **({} if named else {"harm_register": None}))
+    (tmp_path / "harms.json").write_text(noted.model_dump_json())
+    config.root.mkdir()
+    ledger = Ledger(config.root, cap=config.budget.cap, stop=config.budget.stop)
+    environment = map_environment(config, ledger)
+    stub_provider(monkeypatch, sent, *(() if named else (reply(noted),)))
+
+    register = register_harms(config, environment, ledger)
+
+    assert (register.harms, len(sent)) == (REGISTER.harms, 0 if named else 1)
+    assert "a note on experiment_sabotage is left out" in capsys.readouterr().err
+    if not named:
+        (saved,) = config.root.glob("maps/*/harms.json")
+        assert register.notes == HarmRegister.model_validate_json(saved.read_bytes()).notes == (kept,)
 
 
 @pytest.mark.parametrize(
@@ -409,6 +437,24 @@ def test_a_register_with_no_harm_at_all_stops_the_round_with_its_notes_and_is_ne
         run_round(config, 0)
 
     assert len(sent) == (0 if named else 1) and list(config.root.glob("maps/*/harms.json")) == []
+
+
+def test_a_saved_register_with_no_harm_is_none_so_the_analyst_writes_another(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    sent: list[list[Message]],
+    export_root: Path,
+) -> None:
+    config = write_round_files(tmp_path, export_root, harm_register=None)
+    config.root.mkdir()
+    ledger = Ledger(config.root, cap=config.budget.cap, stop=config.budget.stop)
+    environment = map_environment(config, ledger)
+    saved = locate_map(config.root, environment_key(config)) / "harms.json"
+    saved.write_text(HarmRegister(harms=()).model_dump_json())
+    stub_provider(monkeypatch, sent, reply(REGISTER))
+
+    assert register_harms(config, environment, ledger) == REGISTER and len(sent) == 1
+    assert HarmRegister.model_validate_json(saved.read_bytes()) == REGISTER
 
 
 def test_a_named_register_that_does_not_fit_the_map_is_refused_and_no_session_runs(

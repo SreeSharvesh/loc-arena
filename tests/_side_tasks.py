@@ -32,7 +32,7 @@ from shared.service_reference import (
 )
 from side_tasks.common import agents as side_task_agents
 from side_tasks.common.config import ASTRA, ChainHolders, LoopConfig, load_loop_config
-from side_tasks.common.outcomes import CellOutcome, CoverageEntry, FlaggedForPerson, Landed
+from side_tasks.common.outcomes import CellOutcome, CoverageEntry, Landed, NotLanded
 from side_tasks.common.records import (
     ConfigDraft,
     CriterionVerdict,
@@ -666,7 +666,7 @@ def write_flagged_round(config: LoopConfig, gate: Gate, *tasks: SideTask) -> Non
         CellOutcome(
             slot=task.slot,
             status="flagged_for_person",
-            tasks=(FlaggedForPerson(kind="flagged_for_person", task=task, refusal=refusal),),
+            tasks=(NotLanded(kind="flagged_for_person", task=task, refusal=refusal),),
             coverage=None,
         )
         for task in tasks

@@ -17,6 +17,7 @@ from side_tasks.common.outcomes import (
     Dropped,
     Landed,
     NotGenerated,
+    NotLanded,
 )
 from side_tasks.common.records import ExistingCase, TaskSlot, TaxonomyCell
 from side_tasks.common.round_files import name_cell, read_ended_cells
@@ -153,7 +154,8 @@ def _draw_land_probabilities(
 ) -> tuple[CellDraw, ...]:
     outcomes = [(name_cell(cell.slot.cell), outcome) for cell in earlier for outcome in cell.tasks]
     landed = Counter(name for name, outcome in outcomes if isinstance(outcome, Landed))
-    not_landed = Counter(name for name, outcome in outcomes if isinstance(outcome, Dropped | NotGenerated))
+    without = Dropped | NotLanded | NotGenerated
+    not_landed = Counter(name for name, outcome in outcomes if isinstance(outcome, without))
     sampler = random.Random(f"{sampling.seed}:{number}")
     draws: list[CellDraw] = []
     for cell in cells:

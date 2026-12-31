@@ -421,7 +421,7 @@ def test_a_stop_after_the_analyst_leaves_its_register_so_the_next_run_pays_the_c
     assert [path.name for path in find_saved(config, "harms*")] == ["harms.json"]
 
 
-def test_a_register_the_harm_critic_keeps_nothing_of_stops_the_round_with_its_page_and_is_not_saved(
+def test_a_register_the_harm_critic_keeps_nothing_of_ends_the_run_with_its_page_and_the_next_asks_anew(
     monkeypatch: pytest.MonkeyPatch,
     sent: list[list[Message]],
     lab: FrozenMap,
@@ -429,14 +429,18 @@ def test_a_register_the_harm_critic_keeps_nothing_of_stops_the_round_with_its_pa
 ) -> None:
     config = configure()
     nothing = [judge(harm.id, damage=deny(f"{harm.id} is soon mended.")) for harm in REAL.harms]
-    stub_provider(monkeypatch, sent, reply(REAL), reply(json.dumps({"verdicts": nothing})))
+    judged = reply(json.dumps({"verdicts": nothing}))
+    stub_provider(monkeypatch, sent, reply(REAL), judged, reply(REAL), reply(judge_by_hand()))
 
     with pytest.raises(RegisterError, match="the harm critic kept none of the 11 harms") as stopped:
         register_harms(config, lab, open_ledger(config))
 
     (page,) = find_saved(config, "harm-register.md")
     assert str(page) in str(stopped.value) and page.read_text().count("is soon mended.") == 11
-    assert find_saved(config, "harms.json") == []
+    assert find_saved(config, "harms.json") == [] and "emove" not in str(stopped.value)
+    assert len(register_harms(config, lab, open_ledger(config)).harms) == 4
+    asked_first, asked_anew = sent[0], sent[2]
+    assert len(sent) == 4 and asked_anew == asked_first
 
 
 def test_a_round_says_that_an_objective_none_of_whose_harms_was_kept_has_none(

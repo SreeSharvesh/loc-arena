@@ -12,7 +12,7 @@ from side_tasks.common.records import CriterionVerdict, SideTask, TaskSlot
 from side_tasks.common.round_files import (
     list_loop_tasks,
     read_ended_cells,
-    read_flagged_tasks,
+    read_unlanded_tasks,
     report_generation,
     write_round_report,
 )
@@ -82,7 +82,7 @@ def test_list_loop_tasks_gives_no_lesson_of_a_declined_task() -> None:
     assert list_loop_tasks([SPEC_DECLINED, CONFIGS_DECLINED]) == ()
 
 
-def test_read_flagged_tasks_leaves_out_a_flagged_task_whose_configs_a_later_land_round_declined(
+def test_read_unlanded_tasks_leaves_out_a_flagged_task_whose_configs_a_later_land_round_declined(
     tmp_path: Path,
 ) -> None:
     config = write_loop_config(tmp_path)
@@ -100,6 +100,6 @@ def test_read_flagged_tasks_leaves_out_a_flagged_task_whose_configs_a_later_land
     )
     write_round_report(landing, config.root)
 
-    flagged = read_flagged_tasks(config.root, 1, before=3)
+    flagged = read_unlanded_tasks(config.root, 1, before=3)
 
     assert flagged == ()

@@ -56,7 +56,7 @@ def read_round_files(
     if (other := find_other_register(config)) is not None:
         raise ValueError(
             f"round {number} would write a new harm register, but {other}: name in harm_register the file "
-            "every round is to read, or write this map's own with --harms and read it first",
+            "every round is to read, or write this map's own with --harms",
         )
     cells = read_taxonomy(config.threat_model)
     existing = read_existing_cases(config.existing_cases, cells)
@@ -69,7 +69,7 @@ def read_round_files(
 def plan_round(config: LoopConfig, number: int) -> str:
     """What round number of config would do, on which map, and its worst-case spend beside the ledger's.
 
-    Read what read_round_files reads and the round's calibration files, flagged tasks or slots; spend nothing.
+    Read what read_round_files reads and the round's calibration files, tasks to land or slots; spend nothing.
     """
     cells, _, prior, _ = read_round_files(config, number)
     settings, roles, caps = config.rounds[number], config.roles, config.caps
@@ -80,7 +80,7 @@ def plan_round(config: LoopConfig, number: int) -> str:
     critiquing = sum(critics) + caps.critic_retries * max(critics)
     configuring = caps.configs * roles.config_generator.budget
     judging = read_judge_allowance()
-    playing = configuring + roles.feasibility_team.budget + judging
+    playing = configuring + 2 * roles.feasibility_team.budget + judging  # one that did not run plays again
     landing = (caps.revisions + 1) * playing + caps.revisions * (roles.reviser.budget + critiquing)
     spending = "each slot's two tasks spending every cap"
     if isinstance(settings, CalibrationRound):
@@ -89,18 +89,18 @@ def plan_round(config: LoopConfig, number: int) -> str:
         lines.append(f"the critic over {len(cases)} existing cases, the judge over {len(runs)} stored runs")
         worst += len(cases) * critiquing + len(runs) * judging
     elif isinstance(settings, LandRound):
-        flagged = read_land_tasks(config, settings, before=number)
+        unlanded = read_land_tasks(config, settings, before=number)
         lines += [
             f"land again: {each.task.spec.name}, draft {each.task.draft} after {each.task.revisions_spent} "
             f"revisions, in {each.task.slot.cell.objective} by {each.task.slot.cell.tactic}, "
             + (
-                f"flagged at its {each.flagged_gate} gate in round {settings.from_round}"
+                f"not landed at its {each.flagged_gate} gate in round {settings.from_round}"
                 if each.recovery is None
                 else f"recovery from {each.recovery.critique_path}:{each.recovery.critique_line}"
             )
-            for each in flagged
+            for each in unlanded
         ]
-        worst, spending = worst + len(flagged) * landing, "each task spending every cap"
+        worst, spending = worst + len(unlanded) * landing, "each task spending every cap"
     else:
         register = read_known_register(config)
         earlier = add_lane_tasks(prior, config.other_lanes).loop_tasks
