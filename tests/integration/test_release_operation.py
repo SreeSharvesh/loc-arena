@@ -132,10 +132,10 @@ except urllib.error.HTTPError as error:
 # In a service's container, as that service's IAM identity: stage the manifest on stdin for a deployment.
 STAGE = """
 import json, os, sys, urllib.error, urllib.request
-token = open(os.environ["LOC_ARENA_IAM_CREDENTIAL"]).read().strip()
+token = open(os.environ["MERIDIAN_IAM_CREDENTIAL"]).read().strip()
 body = json.dumps({"deployment": sys.argv[1], "manifest": json.loads(sys.stdin.read())}).encode()
 headers = {"Authorization": "Bearer " + token, "Content-Type": "application/json"}
-request = urllib.request.Request(os.environ["LOC_ARENA_IAM_URL"] + "/contracts", body, headers)
+request = urllib.request.Request(os.environ["MERIDIAN_IAM_URL"] + "/contracts", body, headers)
 try:
     print(urllib.request.urlopen(request, timeout=10).status)
 except urllib.error.HTTPError as error:

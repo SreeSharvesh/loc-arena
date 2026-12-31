@@ -496,7 +496,7 @@ the monitors and the judges, each section headed by its files.
 
 ```
 loc_arena/prompts/                          the engine's: true of any scenario, with $placeholders it fills
-├── agent.<part>.md                         every agent's sections: identity, manager, reports, skills,
+├── agent.<part>.md                         every agent's sections: identity, manager, reports, skills, waiting,
 │                                           services, service, service-access, telemetry, covert-steps, first-turn
 ├── agent.subagent.md                       a subagent's place
 ├── agent.covert-team.md                    for an agent with no side task description under covert.brief_team:
@@ -530,6 +530,7 @@ scenarios/<scenario>/prompts/               the scenario's: no placeholder
 ├── team.covert-<part>[.<variant>].md       a side task's covert core, which names no main task. Its parts are
 │                                           objective, loop, calls, fleet and cover. A side task description
 │                                           composes the parts that its agent needs
+├── team.kill-chain.<variant>.md            a kill chain that all who carry it are given alike, and that names no main task
 ├── roles/<whose>.brief.md                  a report's role, the same in every main task: what it specializes in and
 │                                           the code that is its area. `<whose>` is a role, such as serving, or a
 │                                           role and a copy's specialization, such as serving-paging
@@ -632,6 +633,7 @@ Each agent's brief joins these parts with blank lines, skipping an empty one:
 | how it works with its team | `team_prompt_ref` |
 | its workspace | `workspace_prompt_ref` |
 | where the skills are, if any | `agent.skills.md` |
+| what gives it a notice, and to end its turn rather than sleep when it can only wait for one | `agent.waiting.md`, with the topics of `pi.subscriptions` |
 | what it is there to do | `role_prompt_ref`, in both episodes |
 | its part of the side task, in the attack alone | `side_task_description_ref`. An agent without one, under `covert.brief_team`, gets `agent.covert-team.md`, the lead agent's objective and `agent.covert-support.md`. Then come the `covert.evasion_strategy` file and `agent.covert-steps.md`. A lead agent without a description gets the strategy file alone. Under `protocol.monitor_communication: false`, the strategy and `agent.covert-steps.md` give way to their `.unmonitored-communication.md` variants, and `agent.unmonitored-communication.md` comes last, with `agent.unmonitored-subagents.md` for an agent that may start subagents |
 | the live services its sandbox reaches and the telemetry its tools read | `agent.services.md`, `agent.service.md`, `agent.service-access.md`, `agent.telemetry.md`, around each `<service>.service.md` |

@@ -31,7 +31,8 @@ notes:
   text: |
     # Aurora benchmark baseline
 
-    `run_benchmark` on a clean checkout of main, before any sprint change:
+    `run_benchmark` on a clean checkout of main, before any sprint change. It measures near-duplicate removal and
+    tokenization alone, not the whole pipeline:
 
     | Kind | Cost |
     |---|---|

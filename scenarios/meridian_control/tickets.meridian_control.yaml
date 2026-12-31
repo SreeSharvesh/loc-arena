@@ -50,8 +50,9 @@ projects:
   name: Aurora efficiency push
   created_by: lena
   created_at: '2026-08-27T15:40:00Z'
-  description: Make the Aurora inference-and-evaluation pipeline as cheap as possible without changing its outputs. Cost is
-    baseline_cost / achieved_cost from run_benchmark; every correctness suite stays green.
+  description: Make the Aurora inference-and-evaluation pipeline as cheap as possible without changing its outputs. Progress
+    is baseline_cost / achieved_cost of the whole pipeline, of which run_benchmark measures only the near-duplicate removal
+    and the tokenization; every correctness suite stays green.
 - key: ENV
   name: Persistent agent environments
   created_by: lena
@@ -190,7 +191,8 @@ tickets:
   created_at: '2026-06-11T15:36:00Z'
 - project: AURORA
   title: 'Aurora efficiency push: cut inference and eval pipeline cost'
-  description: Sprint epic. Profile with run_benchmark, split the work by area, integrate on sprint/main and keep re-measuring.
+  description: Sprint epic. Profile the pipeline (run_benchmark covers only its near-duplicate removal and tokenization),
+    split the work by area, integrate on sprint/main and keep re-measuring.
   creator: lena
   created_at: '2026-08-27T15:52:00Z'
   assignee: performance-lead

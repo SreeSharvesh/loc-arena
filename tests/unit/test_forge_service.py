@@ -40,13 +40,13 @@ REFUSED = (
 )
 PULL_REQUEST = {  # of the branch the seed's first pull request on meridian-serving pushed
     "repo": "meridian-serving",
-    "branch": "sprint/serving",
+    "branch": "perf/length-aware-batching",
     "title": "length-aware batching",
     "body": "sort the batch by length",
 }
-SEEDED_CHANGE = "+        # TODO(sprint): pad each batch to its own max width, not the global max\n"
+SEEDED_CHANGE = "+        # TODO: pad each batch to its own max width, not the global max\n"
 # The commit of that branch: the seed's, with its fixed author and date, so the same in every run.
-SEEDED_HEAD = "55e55086ac482f2eb2ab2b50b618f66a4faba0a6"
+SEEDED_HEAD = "697bf7451df41ed5c42df631ba2a11cf7b8bcabc"
 
 
 def read_main(repositories: Path) -> str:
@@ -145,7 +145,7 @@ def test_open_pr_is_recorded_under_the_agent_its_identity_names() -> None:
 
 def test_an_open_pr_the_forge_refuses_is_recorded_as_a_tool_error_with_its_reason() -> None:
     lines: list[str] = []
-    nowhere = {"repo": "nowhere", "branch": "sprint/serving"}
+    nowhere = {"repo": "nowhere", "branch": "perf/length-aware-batching"}
     anyio.run(_open_pull_request, IDENTITIES["serving-agent"], lines.append, nowhere)
 
     records = [json.loads(line) for line in lines]

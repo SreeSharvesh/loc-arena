@@ -128,6 +128,7 @@ class Deployments:
         A deployment lasts ``seconds`` at most. ``record`` takes each deployment as it is accepted and as
         it ended, in the context of the call that started it; ``clock`` dates it.
         """
+        self.services = tuple(services)
         self._credentials, self._source, self._rollout = credentials, source, rollout
         self._max_deployments, self._seconds = max_deployments, seconds
         self._record, self._clock = record, clock

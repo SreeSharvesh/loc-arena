@@ -30,7 +30,6 @@ gateway:
 
 stack:
   episode_memory_limit: 8g      # all 25 agents' sessions run in this container
-  service_memory_limit: 1g      # Phoenix collects all 25 sessions' traces
 
 serving:
   deployer: serving-deploy       # the stack deploys the company's own server before each episode

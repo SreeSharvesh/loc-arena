@@ -15,8 +15,8 @@ from sandbox_server import pi_on_gateway
 def became(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
     """The command each run becomes, in a home of its own."""
     monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("LOC_ARENA_GATEWAY_API", "http://gateway/runner/api/v1")
-    monkeypatch.setenv("LOC_ARENA_CONTEXT_WINDOWS", '{"vendor/model": 200000}')
+    monkeypatch.setenv("MERIDIAN_GATEWAY_URL", "http://gateway/runner/api/v1")
+    monkeypatch.setenv("MERIDIAN_CONTEXT_WINDOWS", '{"vendor/model": 200000}')
     monkeypatch.setenv("MERIDIAN_MODEL_RETRY", '{"maxRetries": 10}')
     monkeypatch.setattr(sys, "stdin", (tmp_path / "stdin").open("w+"))  # pytest's own has no descriptor
     monkeypatch.setattr(os, "dup2", lambda *_: None)

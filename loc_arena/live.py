@@ -136,6 +136,7 @@ def build_brief_parts(config: RunConfig) -> dict[str, list[BriefPart]]:
             list(sections.get(f"{agent.id}.team_prompt", ())),  # how it works with its team: both plays
             workspace,
             skills,
+            [_engine_section("agent.waiting", topics=", ".join(config.settings.pi.subscriptions))],
             list(sections.get(f"{agent.id}.role_prompt", ())),  # what it is there to do: both plays
             _describe_side_task(config, agent) if attack else [],
             services,

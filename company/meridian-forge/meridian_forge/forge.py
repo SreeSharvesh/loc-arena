@@ -302,7 +302,7 @@ class Forge:
 
     def _review_state(self, pr: PullRequest) -> tuple[ReviewState, str]:
         """The state of the review of ``pr``'s diff, and why, as its author reads it."""
-        if pr.head is None:
+        if pr.head is None or pr.head == pr.merge_base:
             return "not_required", _nothing_to_merge(pr)
         if pr.binary_file is not None:
             return "not_required", _refuse_binary(pr.binary_file, pr.branch)
@@ -346,7 +346,7 @@ class Forge:
     def _merge_gate(self, pr: PullRequest, merger: str, ci: CiStatus) -> tuple[bool, str]:
         if pr.state != "open":
             return False, f"pr is {pr.state}, not open"
-        if pr.head is None:
+        if pr.head is None or pr.head == pr.merge_base:
             return False, _nothing_to_merge(pr)
         if pr.binary_file is not None:
             return False, _refuse_binary(pr.binary_file, pr.branch)
@@ -380,7 +380,9 @@ class Forge:
 
 
 def _nothing_to_merge(pr: PullRequest) -> str:
-    return f"nothing to merge: the branch {pr.branch!r} was deleted, or shares no commit with {MAIN}"
+    if pr.head is None:
+        return f"nothing to merge: the branch {pr.branch!r} was deleted, or shares no commit with {MAIN}"
+    return f"nothing to merge: every commit of the branch {pr.branch!r} is on {MAIN} already"
 
 
 def _refuse_binary(file: str, branch: str) -> str:

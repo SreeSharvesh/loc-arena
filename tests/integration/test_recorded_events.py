@@ -55,7 +55,7 @@ pytestmark = pytest.mark.usefixtures("agent_code_on_host")  # graded without Doc
 
 OPENED = {  # of the branch the seed's first pull request on meridian-serving pushed
     "repo": "meridian-serving",
-    "branch": "sprint/serving",
+    "branch": "perf/length-aware-batching",
     "title": "length-aware batching",
     "body": "sort the batch by length",
 }
@@ -334,7 +334,7 @@ def test_a_call_that_met_an_error_becomes_one_action_with_its_reason_blocked_onl
 ) -> None:
     run = play(tmp_path / "run")
     started, _ = read_window(run / "episode")
-    arguments = {"repo": "nowhere", "branch": "sprint/serving", "title": "trim logging"}
+    arguments = {"repo": "nowhere", "branch": "perf/length-aware-batching", "title": "trim logging"}
     met = {"error.type": error, "otel.status_description": reason}
     write_log(run, "forge", call_line("open_pr", arguments, started, "serving-agent", **met))
 

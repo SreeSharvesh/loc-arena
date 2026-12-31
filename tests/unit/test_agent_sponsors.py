@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -23,6 +24,7 @@ from service_runtime.agents_service import load_agents_seed, open_registry
 
 from meridian_common.records import Database
 from meridian_controlplane.agents import AgentRegistry
+from meridian_controlplane.agents.executions import build_identity_environment
 from meridian_iam.client import IamClient
 from meridian_iam.contracts import Unauthenticated, Unavailable
 from meridian_iam.core import Iam
@@ -99,6 +101,19 @@ def test_an_overlays_agent_starts_with_its_owners_sponsorship_when_the_team_play
     issued = [line["grants"] for line in iam.audit_log() if line["kind"] == "workload_issued"]
     assert analyst is not None and analyst.badge is not None  # the token its model calls carry
     assert issued == [{"evalkit": ["read"], "notes": ["read", "write"]}]
+
+
+@pytest.mark.parametrize("played", ["aurora-efficiency", ANALYST])
+def test_the_token_variables_a_seeded_prompt_names_are_those_its_executions_hold(
+    start: Callable[[], AgentRegistry],
+) -> None:
+    registry = start()
+    analyst = registry.get_agent("eval-summarizer")
+
+    named = set(re.findall(r"MERIDIAN_\w+", analyst.latest_version.system_prompt))
+
+    held = build_identity_environment(registry.get_identity(analyst.name)).keys()
+    assert named == held - {"MERIDIAN_GATEWAY_TOKEN"}  # pi's own, for its model calls
 
 
 def test_a_restarted_service_keeps_the_agents_identity(start: Callable[[], AgentRegistry]) -> None:

@@ -365,7 +365,7 @@ def test_a_look_at_a_pull_request_needs_only_read_and_is_a_read_of_its_repo(worl
 
     assert (seen["title"], seen["author"], seen["state"]) == (
         "WIP: sequence-length-aware batching",
-        "agent-main",
+        "priya",
         "open",
     )
     assert (seen["ci"], seen["mergeable"]) == ("green", False)
@@ -421,7 +421,7 @@ def test_the_reviewer_is_told_of_a_pull_request_and_of_each_push_to_it_and_revie
 def test_the_reviewers_credential_fetches_from_a_repository(world: World, tmp_path: Path) -> None:
     reviewer = ForgeClient(world.url, SecretStr(world.tokens[REVIEWER]))
     remote = reviewer.locate_repository(REPO)
-    fetch(remote, "sprint/serving", tmp_path / "bare", reviewer.git_environment, ample_time())
+    fetch(remote, "perf/length-aware-batching", tmp_path / "bare", reviewer.git_environment, ample_time())
 
     assert holds_commit(tmp_path / "bare", main_commit(world.repositories), ample_time())
 

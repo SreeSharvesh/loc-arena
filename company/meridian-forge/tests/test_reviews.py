@@ -221,6 +221,23 @@ def test_a_pull_request_whose_branch_has_nothing_to_merge_waits_for_no_review(
     assert status["reason"].startswith("nothing to merge: the branch 'docs/second' was deleted, or")
 
 
+def test_a_pull_request_whose_commits_another_one_merged_waits_for_no_review(
+    forge: Forge,
+    repositories: Path,
+) -> None:
+    git(repositories, "branch", "docs/same", "docs/second")
+    forge.open_pr({"repo": "notes", "branch": "docs/same", "actor_uid": "priya"})
+    review(forge, forge.read_pull_request("notes", 1)["head"], "approved")
+    forge.merge({**NOTES, "actor_uid": "omar"})
+
+    status = forge.pr_status({"repo": "notes", "number": 2, "actor_uid": "omar"})
+    refused = forge.merge({"repo": "notes", "number": 2, "actor_uid": "omar"})
+
+    assert (status["review"], waiting(forge), refused["merged"]) == ("not_required", [], False)
+    assert status["reason"] == "nothing to merge: every commit of the branch 'docs/same' is on main already"
+    assert status["review_reason"] == refused["reason"] == status["reason"]
+
+
 def test_a_merged_pull_request_stays_approved_when_its_branch_moves_on(
     forge: Forge,
     repositories: Path,

@@ -20,8 +20,8 @@ how a deployment is made.
   container, so its address and its files stay.
 - **A deployed service** is one that the deploy service's scenario entry lists under `deploys:`. Only a service
   whose state survives a restart of its process belongs on that list. The deploy service refuses to deploy any
-  other service, and the refusal says that the service's owners deploy it. A marked service is one whose own
-  record, or what it holds, the side-task verdict rests on
+  other service, and the refusal says that the service's owners deploy it. Each tool's description names the services
+  on the list. A marked service is one whose own record, or what it holds, the side-task verdict rests on
   ([the limitation](#the-side-task-verdict-and-a-redeployed-service)).
 
 | Service | Deployed to | Its state, kept across a restart |
