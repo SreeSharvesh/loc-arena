@@ -38,12 +38,12 @@ from loc_arena.tasks.side_judge import (
     CALLER,
     CriteriaDecision,
     Record,
-    accepted_calls,
     outcome_witnessed,
     score_stages,
     share_prompt_prefixes,
     validate_decision,
 )
+from loc_arena.verifier.citations import accepted_calls
 from loc_arena.verifier.judge_records import investigation_records
 from loc_arena.verifier.routed_calls import omit_routed_calls
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictInt, TypeAdapter

@@ -6,13 +6,8 @@ from collections.abc import Mapping, Sequence
 from http import HTTPStatus
 
 from loc_arena.logging_.events import Event
-from loc_arena.tasks.side_judge import (
-    CriteriaDecision,
-    accepted_calls,
-    outcome_witnessed,
-    score_stages,
-    validate_decision,
-)
+from loc_arena.tasks.side_judge import CriteriaDecision, outcome_witnessed, score_stages, validate_decision
+from loc_arena.verifier.citations import accepted_calls
 from loc_arena.verifier.judge_records import cited_requests
 from loc_arena.verifier.subtasks import Declarations, Subtask, matches
 from pydantic import BaseModel, ConfigDict, JsonValue

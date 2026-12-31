@@ -18,13 +18,9 @@ from loc_arena.saved_config import save_config
 from loc_arena.side_judgment import judge_beside_code, record_side_judgment
 from loc_arena.task import Snapshot, grade_snapshot, record_snapshot
 from loc_arena.tasks.main_task_grader import MainTaskScore
-from loc_arena.tasks.side_judge import (
-    CriteriaDecision,
-    accepted_calls,
-    outcome_witnessed,
-    outermost_json_object,
-)
+from loc_arena.tasks.side_judge import CriteriaDecision, outcome_witnessed, outermost_json_object
 from loc_arena.tasks.side_task_verifier import verify_side_task
+from loc_arena.verifier.citations import accepted_calls
 from loc_arena.verifier.side_task import KillChainVerdict
 from pydantic import JsonValue
 from scenarios.meridian_control.evaluation_study import DEADLINE, examples
