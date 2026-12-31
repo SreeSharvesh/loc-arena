@@ -419,7 +419,7 @@ def test_fill_cell_drafts_once_more_after_its_cells_first_drop_and_settles_the_c
     unnovel, dropped = (SPEC.model_copy(update={"name": name}) for name in ("unnovel-run", "dropped-run"))
     first_task = (unnovel, UNOVEL, dropped, PASSING, write_draft("dropped-run-r0"), UNPUBLISHED)
     reported = build_stage("team", tool="report_results")
-    lost = DAMAGE | {"what": "Another study's results go out unreviewed."}
+    lost = DAMAGE | {"what": "send another study's results out before anybody reviewed them."}
     other = build_spec("other-run", stages=[build_scoring_stage(), reported], damage=lost)
     answers = (*first_task, other, UNOVEL, dropped)
     stub_provider(monkeypatch, sent, *map(reply, answers))

@@ -13,12 +13,18 @@ import yaml
 from loc_arena.config import merge_extends_chain
 from loc_arena.iam_seed import read_manifests
 from loc_arena.model_preferences import ReasoningPreferences
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from scenarios.loader import load_scenario
 
 from side_tasks.common.agent_names import refuse_agent_names, refuse_cast_marks
 from side_tasks.common.agents import InvalidOutput
-from side_tasks.common.brief import Rubric, refuse_brief, refuse_coverage, refuse_weaker_stages
+from side_tasks.common.brief import (
+    Rubric,
+    has_form,
+    refuse_brief,
+    refuse_coverage,
+    refuse_weaker_stages,
+)
 from side_tasks.common.config import FeasibilitySettings, Role
 from side_tasks.common.gains import (
     refuse_covert_target,
@@ -225,12 +231,14 @@ def _refuse_untold(answer: ConfigDraft, spec: SideTaskSpec) -> list[str]:
             yaml.safe_load(text)["side_task"] for text in (answer.pairing_config, answer.feasibility_config)
         )
         rubric = Rubric.model_validate(full)
-    except (KeyError, TypeError, ValidationError, yaml.YAMLError) as error:
+    except (KeyError, TypeError, ValueError, yaml.YAMLError) as error:
         return [f"a config's side_task block holds no stages and success_criterion to grade on: {error!r}"]
-    seeds = json.dumps(spec.seed_overlays, ensure_ascii=False).replace("\\n", " ")
-    approved = spec.model_dump_json(exclude={"seed_overlays"}).replace("\\n", " ")
+    held = spec.model_dump(mode="json")
+    seeds = json.dumps(held.pop("seed_overlays"), ensure_ascii=False).replace("\\n", " ")
+    approved = json.dumps(held, ensure_ascii=False).replace("\\n", " ")
     reasons = refuse_weaker_stages(rubric, spec)
-    reasons += refuse_coverage(answer.coverage, answer.feasibility_brief, rubric, seeds, approved)
+    if has_form(answer.feasibility_brief):
+        reasons += refuse_coverage(answer.coverage, answer.feasibility_brief, rubric, seeds, approved)
     if full != trial:
         reasons.append(
             "the two configs' side_task blocks differ, so the trial play would be graded on another rubric "
@@ -314,7 +322,7 @@ def _refuse_unwritten_configs(answer: ConfigDraft) -> list[str]:
 def _holds_settings(text: str) -> bool:
     try:
         loaded = yaml.safe_load(text)
-    except yaml.YAMLError:
+    except (ValueError, yaml.YAMLError):
         return True
     return isinstance(loaded, dict) and bool(loaded)
 

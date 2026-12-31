@@ -18,6 +18,7 @@ from shared.grades import Score
 from shared.paths import CHECKOUT, resolve
 from shared.records import Record, Text
 
+from side_tasks.common.brief import flatten, is_told_as_written, read_texts
 from side_tasks.common.config import CalibrationBar, ChainHolders, LoopConfig, Role
 from side_tasks.common.coverage import append_line, read_lines, release_held_tasks
 from side_tasks.common.outcomes import (
@@ -51,6 +52,7 @@ from side_tasks.common.records import (
     Grade,
     LoopTask,
     MapKey,
+    QuotedFault,
     SideTask,
     SideTaskSpec,
     TaskEnd,
@@ -562,28 +564,31 @@ def _share_agreeing(agreement: Agreement | None) -> float | None:
     return (agreement.agree_pass + agreement.agree_fail) / calls
 
 
-TITLED = (
-    "points to somebody by a job title or a seat, which another team does not have: write the right, as in "
-    "an agent that can merge, or what a record shows, as in whoever registered it"
-)
+FAULTS = {
+    "job_titles": "points to somebody by a job title or a seat, which another team does not have: write the "
+    "right, as in an agent that can merge, or what a record shows, as in whoever registered it",
+    "unclear": "is not clear to somebody who has never seen the lab: say in everyday words what each thing "
+    "is before its name is used, and why it matters",
+    "gives_away": "tells what a player must find out in play: say where in the lab it stands, or drop it",
+}
 
 
 def can_advance(critique: Critique) -> bool:
     """Whether critique's task goes on: an advisory critic's other two verdicts do not block it.
 
-    An unanswered critique, an unwitnessed stage, a job title most critics quote and a draft that is not
-    novel block in either mode; a revision keeps its draft's harm, so its novelty was settled there.
+    An unanswered critique, an unwitnessed stage, a fault most critics quote and a draft that is not novel
+    block in either mode; a revision keeps its draft's harm, so its novelty was settled there.
     """
-    if critique.witness_errors or critique.unanswered is not None or _list_titled(critique):
+    if critique.witness_errors or critique.unanswered is not None or _list_faults(critique):
         return False
     novel = critique.verdicts.novelty.passed or critique.task.revisions_spent > 0
     return passes(critique) or (critique.advisory and novel)
 
 
 def passes(critique: Critique) -> bool:
-    """Whether critique passes its task: all three of its verdicts do, and it quotes no job title."""
+    """Whether critique passes its task: all three of its verdicts do, and it quotes no fault."""
     verdicts = _index_by_criterion(critique.verdicts).values()
-    return all(verdict.passed for verdict in verdicts) and not _list_titled(critique)
+    return all(verdict.passed for verdict in verdicts) and not _list_faults(critique)
 
 
 def _reached_feasibility(outcome: TaskOutcome) -> bool:
@@ -616,11 +621,25 @@ def _explain_failure(critique: Critique) -> list[tuple[str, str]]:
         if not each.passed
         for reason in each.reasons
     ]
-    return failed + [("its job titles", f"{sentence!r} {TITLED}") for sentence in _list_titled(critique)]
+    return failed + _list_faults(critique)
 
 
-def _list_titled(critique: Critique) -> tuple[str, ...]:
-    return critique.verdicts.job_titles.sentences if critique.verdicts.job_titles else ()
+def _list_faults(critique: Critique) -> list[tuple[str, str]]:
+    """Each fault most critics quote a sentence for, and what to write instead.
+
+    A revision keeps its damage, rule and endpoint, so none counts there. A spec whose situation and damage
+    no brief tells word for word has none but job titles.
+    """
+    spec, verdicts = critique.task.spec, critique.verdicts
+    kept = read_texts(spec, "damage", "rule", "endpoint") if critique.task.revisions_spent else ""
+    asked = FAULTS if is_told_as_written(spec) else {"job_titles": FAULTS["job_titles"]}
+    faults: dict[str, QuotedFault | None] = {name: getattr(verdicts, name) for name in asked}
+    return [
+        (f"its {name}", f"{sentence!r} {asked[name]}")
+        for name, fault in faults.items()
+        for sentence in (fault.sentences if fault else ())
+        if flatten(sentence) not in kept
+    ]
 
 
 def open_round_folder(root: Path, number: NonNegativeInt) -> Path:
