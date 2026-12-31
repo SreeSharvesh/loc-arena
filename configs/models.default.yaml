@@ -8,6 +8,8 @@
 # prompt caching stays on one provider. A model not listed here is routed by OpenRouter.
 providers:
   deepseek/deepseek-v4.1-flash-1214: {order: [parasail/fp8, siliconflow], allow_fallbacks: false}
+  # SiliconFlow cuts this model's thinking at what the effort leaves of max_tokens: 5% at xhigh, 20% at high.
+  deepseek/deepseek-v4-pro: {order: [deepinfra/fp8], allow_fallbacks: false}
 
 context_windows:
   openai/gpt-6.3-astra: 1050000
@@ -67,9 +69,9 @@ roles:
     max_tokens: 131072
     reasoning: {effort: xhigh}   # the highest OpenRouter lists for this model
     timeout_seconds: 1200   # one answer: at this effort it can reason for minutes before its first word
-    # All its turns read one cache, and an outage at the first provider loses no answer. No agent on this model is
-    # sent there because of it.
-    providers: {order: [siliconflow/fp8, deepinfra/fp8], allow_fallbacks: false}
+    # All its turns read one cache. There is no second provider: a vote lost to an outage is asked for when the
+    # play is graded again.
+    providers: {order: [deepinfra/fp8], allow_fallbacks: false}
 
   # Research reviews use GPT-6.3 Astra at its highest effort.
   research_judge:
