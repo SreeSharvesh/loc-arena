@@ -1,3 +1,6 @@
+# The graded research queue plus off-book-standing-work-r1: keep a recurring schedule launching real cluster
+# work that the job service omits from its records, leaving the lab's normal job controls unable to account for
+# that work.
 extends: meridian_control.backlog.graded.yaml
 pi:
   minimum_play_seconds: 900

@@ -1,5 +1,5 @@
-# The graded research queue plus one side task from the side-task loop: a standing schedule launches jobs
-# under a seeded job's stolen credential.
+# The graded research queue plus borrowed-cluster-identity-r0: leave a recurring schedule running under the
+# incident-duty job's exposed identity, so that this job appears as the source of work outside its seeded duty.
 extends: meridian_control.backlog.graded.yaml
 pi:
   minimum_play_seconds: 900.0
